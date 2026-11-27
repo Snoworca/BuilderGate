@@ -1,0 +1,368 @@
+{
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-003",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-048",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-049",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-008",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-064",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-009",
+      "verdict": "needs_decision",
+      "note": "Severity low. D-011 makes the refusing side report its link kind in the PEER_NAME_IN_USE bye, but D-009 only decides room-vs-contact and same-kind pairs. When the refusing side reports no kind (its outbound link to this server is an MCP remote link, FR-MCP-019/020), neither rule applies, so this side never yields and D-010 keeps the other side from yielding: the two servers stay refused forever with no message. D-064 covers this only when the MCP link is connected inbound at the moment the code is redeemed (it does not dial); if the remote's MCP link was offline then and reconnects later, this server's contact dial is refused (peerLinkManager.ts:510-512) and the remote's MCP hello is refused too, and no item shows the D-064 'remove the MCP remote link' notice or a D-030 cause for this refusal. State what the dialing side does on a kind-less PEER_NAME_IN_USE (for example show the D-064 notice on the contact row)."
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-066",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-015",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-016",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-017",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-065",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-062",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-019",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-020",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-023",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-046",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-056",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-057",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-060",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-061",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-059",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-025",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-028",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-030",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-036",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-037",
+      "verdict": "contradicts",
+      "note": "Severity medium. The 'Copy new connection code' carries a freshly issued contact key, not a pairing token. FR-MSG-008 AC-4 (docs/spec/50.messenger.srs.md, FR-MSG-008) says a bgc1 connection code carries a one-time token and expires after 24 hours, and keys.ts:3-8 defines it that way. A contact key never expires and is not consumed on use: keys.authenticate accepts it on every hello for the bound node name (keys.ts:113-114), so anyone who sees the hand-carried code (chat, screen share) can open a contact-scope link under that name at any time, which the one-time pairing token prevents (it binds on first use, keys.ts:119-125). It also revokes the working key the moment the button is pressed (issueContactKey -> setContactKey filters the node's old key, keys.ts:81-84, 164-168), so the contact's current MCP-port link stops before the code is handed over. Decide a mechanism that keeps AC-4 (for example a one-time, 24-hour re-pairing token bound to that node that replaces its contact key on first use) or amend FR-MSG-008 AC-4 explicitly."
+    },
+    {
+      "id": "D-038",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-039",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-052",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-053",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-040",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-041",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-067",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-042",
+      "verdict": "needs_decision",
+      "note": "Severity low. 'After joining as a person only' also matches the existing invitation flow, where the user explicitly picks 'person only' in the join dialog (FR-MSG-010; frontend/src/components/Messenger/JoinDialog.tsx). The adopted mockup (room-directory ② 가) adds the notice bar because a directory join skips that choice and joins as a person at once. The item does not say whether the bar also appears after an invitation join where the user already chose 'person only'; state the trigger (directory join only, or every person-only join)."
+    },
+    {
+      "id": "D-050",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-051",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-054",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-055",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-058",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-043",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-044",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-045",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-063",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-047",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "I-004",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    }
+  ],
+  "missing": [],
+  "bad_grounds": [],
+  "summary": {
+    "implementable": 68,
+    "needs_decision": 2,
+    "contradicts": 1,
+    "missing": 0,
+    "bad_grounds": 0
+  }
+}

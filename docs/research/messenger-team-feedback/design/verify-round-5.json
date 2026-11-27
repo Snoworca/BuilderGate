@@ -1,0 +1,322 @@
+{
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-003",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-048",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-049",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-008",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-009",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-015",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-016",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-017",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-019",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-020",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-023",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-046",
+      "verdict": "needs_decision",
+      "note": "Binding the relayed code to a node name does not keep the storage PC from redeeming it. The node name in a hello is self-declared: keys.authenticate(key, node) takes the name the dialer sends (keys.ts:109-127), and peerAuth passes it through unchecked (peerAuth.ts:24-33). On the LAN listener the only other check is the address allow list, which the storage PC (on the same internal network) passes. The storage PC relays the code in readable form ('relayed opaquely' means not parsed, not encrypted), so it can dial the issuing participant with hello node = the newcomer's name, get a contact key bound to that name, and lock the real newcomer out (authenticate returns null once that name holds a contact key, keys.ts:119). Decide one of these: (a) the relayed payload is encrypted to the redeemer, for example with a one-time public key that the redeemer sends with its request; (b) the storage PC is trusted for this relay, and the claim '(the storage PC included)' is dropped from D-046 and from PRD-16 reasoning; (c) another proof of the redeemer's identity."
+    },
+    {
+      "id": "D-056",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-025",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-028",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-030",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-036",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-037",
+      "verdict": "needs_decision",
+      "note": "No side has the information this item needs. D-028 logs the warning only at the MCP listener, which is the receiving side. Both listeners serve the same path /mcp/peer (lanListener.ts:3, index.ts:1806), so the dialing side cannot tell from its stored URL that it dials an MCP port. On the receiving side, the contact row belongs to the dialer. 'The remote's company-network address' would then be the dialer's address, which does not help: the dialer's user must re-add the contact with this PC's company-network address, and this PC's user cannot change the dialer's link. After a connect, no message carries a company-network address (connectInfo() appears only in codes and tickets, contacts.ts:383, roomService.ts:1772), so 'when known' has no source. Decide which side shows the warning, which address it shows, and the channel that brings the warning or the address to the dialing side (for example, a ROOM_PEER call made by the receiver after the welcome)."
+    },
+    {
+      "id": "D-038",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-039",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-052",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-053",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-040",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-041",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-042",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-050",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-051",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-054",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-055",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-043",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-044",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-045",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-047",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-004",
+      "verdict": "implementable",
+      "note": ""
+    }
+  ],
+  "missing": [
+    {
+      "what": "The join-contacts mockup's progress and result details have no item. D-024 covers only 'failure + Retry', and the directory mockup has the catch-all D-044, but this mockup has none. The details: (1) progress per person in the same dialog (waiting for acceptance, connecting, done, PC off, failed); (2) 20 seconds without an answer turns 'connecting' into a failure with its reason; (3) a participant whose PC is off is not a failure: it shows 'will connect when the PC is on' with no Retry, while D-024 read alone would give it Retry; (4) Retry works for one person only, and closing the dialog keeps the connections going; (5) after the dialog closes, a one-line info bar ('N people are not contacts yet') shows; it can be closed and hides itself at 0; (6) the members panel shows the reason under 'not a contact', and its 'Add to contacts' button becomes 'Retry'; (7) nothing is written to the room log; (8) Enter presses 'Add to contacts', and Esc does not close the dialog; (9) while the storage PC is off, the newcomer sees that the contact step resumes when it comes back.",
+      "source": "PRD-3 / docs/design/messenger-join-contacts.html ① notes 3-4, ② state table, ③ failure table and 'the room after the dialog closes', ⑤ 'when the storage PC is off'"
+    },
+    {
+      "what": "The permission sentence on the D-022 acceptance card must also describe the real contact scope. D-021 covers only the join dialog. The adopted card (option B) repeats the sentence 'contacts can call MCP tools on each other's PCs ...', which PRD-16 says to correct. An implementer who follows the mockup would ship the overstated text on the card.",
+      "source": "PRD-16 / docs/design/messenger-join-contacts.html ⑤ option B card"
+    }
+  ],
+  "bad_grounds": [],
+  "summary": {
+    "implementable": 58,
+    "needs_decision": 2,
+    "contradicts": 0,
+    "missing": 2,
+    "bad_grounds": 0
+  }
+}

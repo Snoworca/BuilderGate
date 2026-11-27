@@ -1,0 +1,269 @@
+{
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "implementable",
+      "pointer": "frontend/src/components/ContextMenu/contextMenuModel.ts:55-57",
+      "note": "Fix is local to normalizeLevel. Requires SRS update of FR-ARCH-001 AC-2/AC-3: state that a disabled leaf is kept, and say whether a disabled parent whose children were all removed is kept (D-001 wording keeps it, AC-3 omits it)."
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "pointer": "frontend/src/components/Git/gitChipMenu.ts:30-33",
+      "note": "Matches issue #275 direction; gitChipMenu already has no onClick on disabled items."
+    },
+    {
+      "id": "D-003",
+      "verdict": "implementable",
+      "pointer": "server/src/services/messenger/roomService.ts:1586-1640; server/src/index.ts:654-680",
+      "note": "Needs createMessengerPaster to return the gateway refusal code (it returns bare false today, index.ts:657/679), else a busy gateway is indistinguishable from PASTE_FAILED. The #268 repro harness also answers bare false (roomServicePasteRefusal.test.ts header), so the classification of bare false must be settled for I-004. The 30-minute limit is BACKLOG_AGE_MS (delivery.ts:7), a summary threshold, not a drop: past it the message folds into the FR-MSG-006 backlog notice unless pasteAll — say so in the SRS AC."
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "pointer": "server/src/services/messenger/roomService.ts:1547-1548",
+      "note": "meta.pasted is set at planning time today; moving it after success is a local change."
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "pointer": "server/src/services/messenger/roomService.ts:2101-2107; frontend/src/components/Messenger/messengerModel.ts:361-367",
+      "note": "Receipt path already carries skippedReasons; new reason codes need catalog keys. Receipts await pastedInto (roomService.ts:1051,1304), so with retries the receipt waits up to 30 min; define what the room shows meanwhile (delivery.waiting exists)."
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "pointer": null,
+      "note": "Per-session queue and injected clock (deps.now/sleep) already exist."
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "pointer": "server/src/services/peer/peerLinkManager.ts:510-514",
+      "note": "Already HEAD behaviour; a constraint to keep."
+    },
+    {
+      "id": "D-008",
+      "verdict": "implementable",
+      "pointer": "server/src/services/messenger/keys.ts:164-169; server/src/services/messenger/contacts.ts:389-408",
+      "note": "issueContactKey exists; needs a new ROOM_PEER tool and receiver-side link conversion. Only covers the case where the existing link is inbound at the adder; the outbound case is the existing FR-MSG-008 AC-8 merge — state that."
+    },
+    {
+      "id": "D-009",
+      "verdict": "needs-decision",
+      "pointer": "server/src/services/messenger/keys.ts:109-133",
+      "note": "Gap: H2 case when the participant was offline at add time. Host A holds outbound contact link 'B'; B holds outbound room link 'A'. B's hello to A uses a room key, A's hello to B uses B's pairing token, so only B holds a contact key bound to the remote (keys.ts:119-123). If A's name sorts after B's, the name rule picks A, condition 2 fails for A, B is not picked: deadlock remains. Question: who yields in a mixed room/contact pair? Options: (a) a room-kind link always yields before the name rule, (b) relax condition 2 to 'the remote holds any messenger key here', (c) accept the residual deadlock and rely on D-008 only when connected."
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "pointer": "server/src/services/peer/peerLinkManager.test.ts:628-655",
+      "note": "Kind field exists on PeerLinkEntry; keeps the FR-MCP-016 AC-6 impostor tests valid. See bad_grounds for its PRD ground."
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "pointer": "server/src/services/peer/peerLinkManager.ts:65-83,572-576",
+      "note": "Adding an onRefused dep next to onConnected leaves handleHello untouched."
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "pointer": "server/src/services/messenger/types.ts:35-38",
+      "note": "Add visibility to RoomSettings; absent value reads as hidden."
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "pointer": "server/src/services/messenger/roomService.ts:526-530",
+      "note": "createdBy and NOT_CREATOR checks already exist."
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "pointer": "server/src/services/messenger/roomService.ts:225-240; server/src/index.ts:1838-1841",
+      "note": "onLinkConnected hook exists. Not covered: host transfer (FR-MSG-012) — new host must announce and old host withdraw; updates of participant count after joins/leaves. See missing."
+    },
+    {
+      "id": "D-015",
+      "verdict": "implementable",
+      "pointer": "server/src/index.ts:1819-1821",
+      "note": "guardMessengerPeerCall already limits room-key callers; the directory tool must be contact-scope only."
+    },
+    {
+      "id": "D-016",
+      "verdict": "needs-decision",
+      "pointer": "server/src/services/messenger/roomService.ts:225-240",
+      "note": "Last activity time: the mockup shows it but lists it as an open PO question (host must notify every contact on each message, and non-members learn when conversation happens). D-014 announces only on create/make-public/connect, so the field would be stale. Question: (a) keep it and push activity updates (throttled) to all contacts, (b) keep it as of the last announcement only, (c) drop it and show participant count only."
+    },
+    {
+      "id": "D-017",
+      "verdict": "implementable",
+      "pointer": "server/src/services/messenger/roomService.ts:1078-1097",
+      "note": "Self-join needs a host-side join path without an invite; the approve policy today triggers only when invitedBy != createdBy, so it must be extended to self-joins (mockup renames the setting to 'newcomers')."
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "pointer": "server/src/services/messenger/contacts.ts:335-350",
+      "note": "Contact connection state is already known to the client."
+    },
+    {
+      "id": "D-019",
+      "verdict": "implementable",
+      "pointer": "docs/spec/50.messenger.srs.md FR-MSG-013 AC-1",
+      "note": "Consistent with the badge meaning."
+    },
+    {
+      "id": "D-020",
+      "verdict": "needs-decision",
+      "pointer": "frontend/src/components/Messenger/JoinDialog.tsx",
+      "note": "Timing conflicts with D-016 for public-room joins: the dialog must list non-contact participants before the join request, but directory entries carry no participant names (D-016), and the mockup's pre-join timing relies on the invite card's participant list. Question for directory joins: (a) show the dialog right after joining ('Leave room' then leaves), (b) host answers a pre-join participant query (exposes names to any contact who clicks), (c) put names in the directory (reverses D-016)."
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "pointer": "server/src/services/messenger/keys.ts:36",
+      "note": "CONTACT_SCOPES = sessions.list, sessions.search, message.paste, room. Mockup also asks whether the scope is two-way; wording must match the actual direction."
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "pointer": null,
+      "note": "New card + ROOM_PEER notification; contact key issued only after acceptance via the connection code."
+    },
+    {
+      "id": "D-023",
+      "verdict": "implementable",
+      "pointer": "server/src/services/messenger/contacts.ts:381-386",
+      "note": "connectionCode() exists; relay follows the forwardInvite pattern."
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "pointer": "frontend/src/components/Messenger/messengerErrors.ts:18-28",
+      "note": "Reason keys exist (LAN_OFF, LAN_ADDRESS_DENIED, unreachable, fingerprint)."
+    },
+    {
+      "id": "D-025",
+      "verdict": "implementable",
+      "pointer": "server/src/services/messenger/lanListener.ts:247-248",
+      "note": "Change only the no-file fallback; saved files keep their value. FR-MSG-014 has no default-off AC; add an AC."
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "pointer": "server/src/index.ts:1838-1841",
+      "note": "Reuses onLinkConnected."
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "pointer": "frontend/src/components/McpControlManager/McpControlDialog.tsx; frontend/src/components/Messenger/ContactsDialog.tsx",
+      "note": "Text only, both catalogs."
+    },
+    {
+      "id": "D-028",
+      "verdict": "needs-decision",
+      "pointer": "server/src/index.ts:1795-1816",
+      "note": "Requires SRS update of FR-MCP-016 AC-4 / contract §7. Open choice: the run can only ship the warn phase; the stop happens in a later release with no trigger defined. Issue #272 instead says to check stored MCP-port contacts before applying. Question: (a) warn-only now, remove in a named later release, (b) migrate stored contacts to the LAN port (when the remote advertises one) and stop now, (c) stop only when no stored contact uses the MCP port."
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "pointer": "server/src/index.ts:1095,1155; server/src/services/peer/peerLinkManager.ts:818-820",
+      "note": "dropInbound drops every inbound peer today; needs a listener-aware variant (authenticator already knows via 'lan')."
+    },
+    {
+      "id": "D-030",
+      "verdict": "implementable",
+      "pointer": "frontend/src/components/Messenger/messengerModel.ts:222-230",
+      "note": "Receiving-off is only observable when the remote reports it (LAN_OFF on code creation/relay); for a stored contact it is indistinguishable from unreachable. SRS AC should say where each cause is detected."
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "pointer": "frontend/src/components/MetadataBar/MetadataRow.tsx:210",
+      "note": "Shared ContextMenu, Shift+F10/menu-key and long-press patterns exist; messages need roving focus (mockup first release)."
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "pointer": null,
+      "note": "Depends on D-001 landing first."
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "pointer": null,
+      "note": "Shared messengerActions module."
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "pointer": null,
+      "note": "Changes the members-panel remove-session button to confirm; no SRS AC forbids it."
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "pointer": null,
+      "note": "Matches mockup; system lines get Copy only."
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "pointer": "frontend/public/locales/messages.en.json",
+      "note": "Follows FR-I18N-003 and FR-MSG-013 AC-5."
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "pointer": "server/src/services/peer/peerLinkManager.test.ts:628-655",
+      "note": "Kind-less links in these tests never yield under D-010."
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "pointer": "package.json:51",
+      "note": "check:consumer-manifest exists."
+    },
+    {
+      "id": "I-004",
+      "verdict": "contradicts-existing",
+      "pointer": "server/src/services/peer/peerLinkManager.test.ts:657-669",
+      "note": "The #277 repro drives two bare managers whose links have no kind and share accessKey 'good-key', with no messenger layer or contact key. D-009 (messenger kind + bound contact key) and D-010 (kind-less links never yield) forbid exactly this pair from yielding, so the repro cannot go green with only its skip marker removed. Rewrite the repro with messenger-kind links and a yield callback, or move it to the messenger integration level (contacts.test.ts / peerLinkIntegration.test.ts), and say so in I-004. The #268 repro also depends on how a bare false refusal is classified (D-003)."
+    }
+  ],
+  "missing": [
+    "PRD-9 / #272 proposal 1: guidance for the Windows firewall prompt next to the connection code, now that receiving starts on (D-025).",
+    "PRD-3 / #271 mockup (na)-A and issue step 4: a participant whose PC was off continues contact linking automatically when it reconnects to the storage PC.",
+    "PRD-3 / #271 mockup section 4: when the dialog is not shown (all contacts, only invited/approval-pending, already answered in this room, contacts the user deleted) and the one-time dialog for rooms joined before this feature.",
+    "PRD-3 / #271 mockup section 7: try the reverse direction when only one side has LAN receiving on; one request per person across rooms; leaving a room keeps contacts.",
+    "PRD-4 / #265: directory upkeep after host transfer (FR-MSG-012), room deletion or host leaving, and participant-count changes; D-014 announces only on create/make-public/connect.",
+    "PRD-3 / #265 mockup: join as person only with an 'add my sessions' banner, cancel of a pending request, rejected-request notice with re-request, 'new' mark for rooms announced since last open, hidden-room icon/label, removal notice for rooms no longer public.",
+    "PRD-11 / FR-GIT-003 AC-2: disabled items must also take arrow focus; shared ContextMenu skips them (frontend/src/components/ContextMenu/ContextMenu.tsx:78-85,390) and the messenger mockup wants them skipped. D-001 restores visibility only; the focus rule is not decided."
+  ],
+  "bad_grounds": [
+    {
+      "id": "D-010",
+      "ground": "PRD-15",
+      "problem": "PRD-15 excludes inbound connections replacing outbound links; it says nothing about MCP links and the yield rule. Better ground: fills: PRD-12 / hole / FR-MCP-019/020 shared fixed key."
+    },
+    {
+      "id": "D-016",
+      "ground": "PRD-3",
+      "problem": "The mockup shows last activity time but leaves it as an open PO question with no recommendation, so 'adopt the recommendations' does not decide it."
+    },
+    {
+      "id": "D-020",
+      "ground": "PRD-7",
+      "problem": "PRD-7 quotes two choices (add / leave room); the third 'Join without contacts' link comes from the mockup section 7 recommendation (PRD-3), which is itself conditional. Cite PRD-3 for that part."
+    }
+  ],
+  "summary": {
+    "implementable": 34,
+    "needs-decision": 4,
+    "contradicts-existing": 1
+  }
+}

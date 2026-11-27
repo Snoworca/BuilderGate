@@ -1,0 +1,317 @@
+{
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "contradicts",
+      "note": "As worded, the rule keeps any disabled item that ends up with no action and no children, including a parent whose children were all removed by normalization or depth stripping. FR-ARCH-001 AC-2 and AC-3 (docs/spec/10.product-architecture.srs.md:55-56) require such items to be omitted, and the investigation lists that as an invariant (architecture.md #275). The natural code change (contextMenuModel.ts:54-57, add `&& !item.disabled`) would keep a disabled emptied parent. Limit the keep rule to disabled items that were given no children (leaves)."
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-003",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-048",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-049",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-008",
+      "verdict": "needs_decision",
+      "note": "The receiver converts its own outbound link to a contact link unconditionally. A converted link gets settings.inboundScopes instead of ['mcp:room'] (peerLinkManager.ts:418), so the sender gains contact scope (session list, paste) on the receiver. Nothing says the receiver must first hold its own consent for that node (a code it issued, a request it approved, or its 'Add to contacts' click from D-020). Without that, any room host can upgrade itself to a contact of every room-key participant, which conflicts with PRD-16 and with the consent model of D-022. Decide which consent evidence the receiver checks, and when the upgrade happens on the address-request path (at the add or after the remote approves, contacts.ts:420-445 / 568-583). Also say that D-008 applies only when the existing connection is inbound at the adding side; when the adding side already holds the outbound room link, redeemContactCode already replaces it in place (contacts.ts:399-401)."
+    },
+    {
+      "id": "D-009",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-015",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-016",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-017",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-019",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-020",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-023",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-046",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-025",
+      "verdict": "needs_decision",
+      "note": "The server cannot tell a new install from an upgraded one. lan.json is written only when the user changes the setting (lanListener.ts:93, 160, 173), and a missing file falls back to defaults (lanListener.ts:247-249). If the fallback becomes receiving:true, every upgraded install that never touched the switch also starts listening on the company-network port. Decide whether upgrades without a saved file also turn on (with the D-036 notice), or whether a new marker is needed to tell new installs apart."
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-028",
+      "verdict": "needs_decision",
+      "note": "No existing mechanism lets a remote 'advertise' its company-network address: connectInfo() is used only inside codes and tickets (contacts.ts:383, roomService.ts:1772), so a new server-to-server channel is needed but not named. The automatic move is also unguarded. A contact added through the MCP port with https keeps a pinned fingerprint (contacts.ts:497-505), while the company-network listener defaults to http (D-025, lanListener.ts:248), so the move can silently drop TLS pinning. The remote's allow list may also refuse the new address (LAN_ADDRESS_DENIED), which breaks a link that worked before. Decide the channel, whether a move from https to http is allowed, and whether the move is kept only after the new address connects."
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-030",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-036",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-037",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-038",
+      "verdict": "needs_decision",
+      "note": "'Without asking again' does not say who is not asked. If it means the returning participant, it conflicts with D-022 (each existing participant accepts once before a key is issued) and with the adopted mockup, where the participant sees the card when its PC reconnects to the storage PC (messenger-join-contacts.html ⑦ step 3; ② state table 'the same process again'). State that the returning participant gets the D-022 card, and that only the newcomer is not asked again."
+    },
+    {
+      "id": "D-039",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-052",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-053",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-040",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-041",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-042",
+      "verdict": "contradicts",
+      "note": "No 'existing hint' exists. RoomView.tsx uses no such key, and the catalogs have only the join dialog option messenger.join.personOnly / personOnlyHint (messages.ko.json:1882-1883). The adopted mockup (messenger-room-directory.html ② option A) adds a new banner with new keys messenger.joined.personOnly / messenger.joined.addSessions. It opens the '+ Invite' dialog at the my-sessions section, and once closed it does not show again in that room. Describe the new banner instead of pointing to a hint that does not exist."
+    },
+    {
+      "id": "D-050",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-051",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-054",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-055",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-043",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-044",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-045",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-047",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-004",
+      "verdict": "implementable",
+      "note": ""
+    }
+  ],
+  "missing": [
+    {
+      "what": "A directory entry must carry the room's join policy (approve-first or not), and the entry must be announced again when that setting changes. Without it, the client cannot show the recommended 'Request to join' verb before the click. D-016 lists the entry fields without the policy, and D-041 re-announces only on participant-count or storage-PC changes.",
+      "source": "PRD-3 / docs/design/messenger-room-directory.html, decisions table row 'rooms that need approval' (the button text differs before the click); ② states 1"
+    },
+    {
+      "what": "The newcomer's view when an existing participant declines the D-022 acceptance card: show '{name} declined the contact request', with no Retry. Asking again is possible only from the contacts dialog. D-024 covers only connection failures, and it gives them Retry, so a decline would wrongly get a Retry button.",
+      "source": "PRD-3 / docs/design/messenger-join-contacts.html ③ failure reason table, row 'the other side declined' ((가) option B only)"
+    }
+  ],
+  "bad_grounds": [],
+  "summary": {
+    "implementable": 53,
+    "needs_decision": 4,
+    "contradicts": 2,
+    "missing": 2,
+    "bad_grounds": 0
+  }
+}

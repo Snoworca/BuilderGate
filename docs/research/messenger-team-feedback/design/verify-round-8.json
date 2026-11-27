@@ -1,0 +1,351 @@
+{
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-003",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-048",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-049",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-008",
+      "verdict": "needs_decision",
+      "severity": "high",
+      "note": "Two open points. (1) Identity of the inbound peer on the connection-code path. D-008 delivers a contact key, and the pairing token from the redeemed code, to whichever authenticated inbound peer has the code's node name. A code carries only name, urls, fp and token (contacts.ts:386). Inbound names are bound on first use: an open room ticket (invitee '') fits any node that holds no key yet (keys.ts:100-104, 127-133), and the MCP fixed key accepts any hello name. So a colleague C who names its server 'B' and joins one of A's rooms with a shared bgi1 invite code is 'already connected' as B. When A's user then redeems the real B's connection code, D-008 sends A's contact key (sessions list/search, paste) and B's pairing token to C instead of B. This is the attack #277 lists as the reason the earlier designs were reverted: a name pre-bound with an open invite code. Decide how the code path proves that the inbound peer is the server in the code. Options: require the code's addresses or fingerprint to match the inbound peer, as FR-MSG-008 AC-8 `reaches` does (contacts.ts:252-263); dial the code's URL instead and let D-009 settle the pair; or allow D-008 only when the add comes from a room-participant action (members panel, D-020, D-022), where the target is by definition the participant holding that name. (2) MCP remote link case. After the receiver presses the 'remove MCP remote link' button, no item says how the contact is completed. The pairing token was consumed on receipt, and A made no outbound link, so after the removal nobody dials. Decide whether the receiver then creates a contact link with the received key, and to which address. Its MCP link's URL is A's MCP port, which D-027, D-028 and D-037 treat as the wrong port for the messenger."
+    },
+    {
+      "id": "D-009",
+      "verdict": "needs_decision",
+      "severity": "low",
+      "note": "The tie-break needs the remote link's kind ('a room link yields to a contact link whatever the names'), but the side holding a contact link cannot learn it. A refused dial returns only bye PEER_NAME_IN_USE (D-011 exposes the code and link name), and nothing carries the remote's link kind. If a contact-kind side also holds a contact key bound to the remote (for example after a pending D-008 key) and its name sorts after, it yields by name while the room-kind remote also yields. Then both links are removed and nobody dials. Decide whether the bye frame carries the refusing side's link kind, or whether a contact-kind side never yields unless the remote is known to be contact-kind."
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-015",
+      "verdict": "needs_decision",
+      "severity": "low",
+      "note": "'Contact-scope peers' is undefined for kind-less MCP remote links (FR-MCP-019/020, fixed key). The messenger counts every link whose kind is not 'room' as a contact (contacts.ts:242), so an MCP remote link appears among contacts. D-008 and D-010 now treat MCP remote links as distinct from contacts. A fixed-key inbound peer gets allowedRooms 'none', and guardMessengerPeerCall lets 'none' through for room peer tools (keys.ts:198-199). So a directory tool would accept entries from such a peer unless the tool checks for a contact key. Decide whether public rooms are announced to and accepted from MCP remote link peers."
+    },
+    {
+      "id": "D-016",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-017",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-062",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-019",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-020",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-023",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-046",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-056",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-057",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-060",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-061",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-059",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-025",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-028",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-030",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-036",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-037",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-038",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-039",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-052",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-053",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-040",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-041",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-042",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-050",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-051",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-054",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-055",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-058",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-043",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-044",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-045",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-063",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-047",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-004",
+      "verdict": "implementable",
+      "note": ""
+    }
+  ],
+  "missing": [],
+  "bad_grounds": [],
+  "summary": {
+    "implementable": 64,
+    "needs_decision": 3,
+    "contradicts": 0,
+    "missing": 0,
+    "bad_grounds": 0
+  }
+}

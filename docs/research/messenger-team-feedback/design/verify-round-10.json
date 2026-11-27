@@ -1,0 +1,363 @@
+{
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-003",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-048",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-049",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-008",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-064",
+      "verdict": "needs_decision",
+      "note": "Severity medium. D-064 hands every resulting pair of links to D-009, but D-009 cannot resolve the pair when the inbound connection is an MCP remote link (FR-MCP-019/020, fixed key, no messenger kind). Redeeming the code adds an outbound link that drops the inbound peer of the same name (peerLinkManager.ts:255-259 syncLinks). From then on handleHello refuses the remote's MCP hello with PEER_NAME_IN_USE (peerLinkManager.ts:510-512), and nothing yields: D-010 says a kind-less link never yields, and this server holds no contact key bound to the remote, so D-009's second condition fails. If the remote's MCP link name equals this server's node name, neither side ever connects. Otherwise the new contact link connects but the remote's MCP remote link stays refused for good. D-008 handles the same situation on the add-a-participant path (a button that removes the MCP remote link), D-064 does not. Decide what redeeming a code does when the same-name inbound peer is an MCP remote link: refuse with a reason, apply the D-008 removal prompt, or accept the broken MCP link and say so in section 8."
+    },
+    {
+      "id": "D-009",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-066",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-015",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-016",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-017",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-065",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-062",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-019",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-020",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-023",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-046",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-056",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-057",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-060",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-061",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-059",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-025",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-028",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-030",
+      "verdict": "needs_decision",
+      "note": "Severity low. The dialing side cannot always tell 'receiving off' from 'offline'. With receiving off, the remote has no company-network listener open (lanListener.ts loadLanStatus/open), so a dial ends in a refused or failed socket, the same result as a stopped BuilderGate or (with a timeout) a PC that is off. The only point where 'receiving off' is known for certain is when a code is made (LAN_OFF, contacts.ts:384), which is also what the join-contacts mockup's reason table uses. LAN_ADDRESS_DENIED and a fingerprint mismatch are distinguishable. Decide whether 'receiving off' is reported only from LAN_OFF answers (code creation and the D-023 relay) and a refused socket on an existing contact link is shown as 'unreachable or offline'."
+    },
+    {
+      "id": "D-036",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-037",
+      "verdict": "contradicts",
+      "note": "Severity high. The migration path cannot work against the key store. The contact that dials this server's MCP port already holds a contact key this server issued (that is the messenger key D-028 sees). A new connection code carries a fresh pairing token (contacts.ts:382-386). When the contact redeems it, redeemContactCode replaces its existing same-name link, so the working contact key is dropped from its settings (contacts.ts:400-402). Its dial to the company-network port then presents the pairing token, and keys.authenticate refuses a first use for a node that already holds a contact key here ('Review H1', keys.ts:118-119), so the hello fails with PEER_AUTH_FAILED. Following D-037 turns a working contact into one that can never connect. State how the row's code avoids this, for example: the button re-issues that node's contact key (issueContactKey replaces the previous key, keys.ts:20-21) and the code carries it, or the old key is revoked when that code is made."
+    },
+    {
+      "id": "D-038",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-039",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-052",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-053",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-040",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-041",
+      "verdict": "needs_decision",
+      "note": "Severity low. After a transfer (FR-MSG-012 AC-1), D-041 and D-015 make the new storage PC announce the room to its own contacts and admit their directory joins. These may be people the creator does not know. The creator chose 'public' under the adopted hint 'my contacts all see this room and can join' (room-directory mockup, messenger.form.publicHint), so after a transfer the audience changes without the creator being told, and the hint text becomes wrong. Decide whether that is intended (then the hint wording must say 'the storage PC's contacts'), or whether a transfer of a public room keeps the creator's audience or asks the creator."
+    },
+    {
+      "id": "D-042",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-050",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-051",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-054",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-055",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-058",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-043",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-044",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-045",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-063",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-047",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "I-004",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    }
+  ],
+  "missing": [],
+  "bad_grounds": [],
+  "summary": {
+    "implementable": 66,
+    "needs_decision": 3,
+    "contradicts": 1,
+    "missing": 0,
+    "bad_grounds": 0
+  }
+}

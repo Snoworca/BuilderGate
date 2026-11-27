@@ -1,0 +1,285 @@
+{
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "implementable",
+      "note": "normalizeLevel drops actionless childless items at contextMenuModel.ts:55-57; keeping disabled leaves is a local change, other FR-ARCH-001 rules unaffected."
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "note": "gitChipMenu.ts disabled items have no onClick today; rule stays in normalization."
+    },
+    {
+      "id": "D-003",
+      "verdict": "needs_decision",
+      "note": "Receipt timing is not decided. A message's local outcome is one combined promise per clientMsgId over all its sessions (roomService.ts:1567-1568), and the receipt waits for it (roomService.ts:1051 hostReceipt, :1304 sendReceipt). In the host-away path send() itself awaits it (roomService.ts:987-991). Retrying inside that promise for up to 30 minutes would hold the sender's send call and the receipt of every other session of that message for up to 30 minutes. Choose: (a) report the transient reason at the first refusal and send a later receipt when the retry pastes (hostReceipt already clears skippedBy for a later pasted id, roomService.ts:1258-1261); (b) resolve the outcome only at the end and accept the delayed receipt (and make the host-away send not await it)."
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "note": "Today record.meta.pasted is written at planning time (roomService.ts:1558-1559). Moving it after success means planDelivery (delivery.ts:91-95) will see messages still queued for retry as unpasted on the next delivery; the implementation needs an in-flight set so a retried message is not planned twice or folded into a backlog notice."
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "note": "refusalReason (roomService.ts:2102-2107) and skippedReasons path exist."
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "note": "Injected clock (this.now) and per-session queue (enqueuePaste/drainPastes) exist."
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "note": "handleHello refuses PEER_NAME_IN_USE; unchanged."
+    },
+    {
+      "id": "D-008",
+      "verdict": "implementable",
+      "note": "Peer calls run both ways over one connection; receiver-side conversion mirrors the existing same-server merge (contacts.ts:663-668). See D-023 for the overlap with the join flow."
+    },
+    {
+      "id": "D-009",
+      "verdict": "implementable",
+      "note": "Rule is decidable from local facts: holding a contact key bound to the remote (keys.ts authenticate binds on first pairing use) implies the remote's link is a contact link, so the room side yields and the contact side yields only by name; room/room is recorded out of scope."
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "note": "Minimal hook, handleHello untouched (architecture.md section 2)."
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "note": "updateSettings already gates on createdBy (roomService.ts:546)."
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "note": "onLinkConnected hook exists (index.ts:1840 per architecture.md)."
+    },
+    {
+      "id": "D-015",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-016",
+      "verdict": "implementable",
+      "note": "Last activity dropped; see missing entry on the public group's order."
+    },
+    {
+      "id": "D-017",
+      "verdict": "implementable",
+      "note": "peerJoin today admits only a holder of a room key for this room (roomService.ts:722-724); admitting a contact for a public room is an extension of that check."
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-019",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-020",
+      "verdict": "implementable",
+      "note": "Peer invites carry joined people (roomService.ts:697); code invites carry people: [] (roomService.ts:462), so the after-join timing for codes is consistent."
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-023",
+      "verdict": "needs_decision",
+      "note": "Overlaps D-008 when the accepting participant is the storage PC itself: the newcomer is already connected to the storage PC over its outbound room link (ensureRoomLink, contacts.ts:682-698), so D-008 (send a contact key over the existing connection, no code) and D-023 (a connection code relayed by the storage PC) both apply with different results. Decide which mechanism the storage PC uses for its own acceptance. (Redeeming the storage PC's code would also work without a second link, since redeemContactCode replaces a same-server room link, contacts.ts:399-401.)"
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-025",
+      "verdict": "implementable",
+      "note": "Only the missing-file fallback in loadLanStatus (lanListener.ts:248) changes; saved files keep their value."
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-028",
+      "verdict": "implementable",
+      "note": "No existing message carries a contact's LAN address after connect (connectInfo is used only in codes and tickets, contacts.ts:383, roomService.ts:1772); the advertisement needs a ROOM_PEER-style call, consistent with the one-mechanism rule."
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-030",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "note": "Depends on D-001 for dimmed items without onClick."
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-036",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-037",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-038",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-039",
+      "verdict": "implementable",
+      "note": "See missing entry for the other no-dialog cases of mockup section 4."
+    },
+    {
+      "id": "D-040",
+      "verdict": "implementable",
+      "note": "See D-046 for the conflict this creates."
+    },
+    {
+      "id": "D-041",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-042",
+      "verdict": "contradicts",
+      "note": "Carries three normative keywords (\"the room MUST show\", \"a pending join request MUST be cancellable\", \"a refused request MUST be shown\"), against the one-keyword rule of 00.design.md:5. Split into three items. Content is implementable (peerDecline already removes a non-joined person, roomService.ts:745-753)."
+    },
+    {
+      "id": "D-043",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-044",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-045",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-046",
+      "verdict": "contradicts",
+      "note": "Conflicts with D-040. When only the newcomer receives company-network connections, D-040 makes the participant dial the newcomer, so the code is made by the newcomer and redeemed by the participant; a code bound to the newcomer's node name cannot be redeemed then. The binding must name the node that will redeem the code (the dialing side), not always the newcomer. Note also that pairing tokens carry no node today (keys.ts PairingToken {hash, expiresAt}); the binding is new key-store state."
+    },
+    {
+      "id": "D-047",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "note": "Guard: frontend/tests/unit/i18nGuards.test.ts."
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-004",
+      "verdict": "implementable",
+      "note": "The paster today returns bare false for a gateway refusal (index.ts:679 isAccepted), so the paster must pass the gateway code through for the rewritten #268 case; I-004 states this."
+    }
+  ],
+  "missing": [
+    {
+      "what": "Mockup section 4 no-dialog cases not covered by D-039: do not offer contacts the user deleted earlier; list only joined participants (non-contacts who are only invited or approval-pending do not trigger the dialog); rooms joined before this feature show the dialog once on first open.",
+      "source": "PRD-3 / docs/design/messenger-join-contacts.html section 4 and section 1 '언제 뜨는가'"
+    },
+    {
+      "what": "Acceptance card follow-up of the adopted option (ga)-B: the card raises the messenger button badge and is sent to the Google Chat webhook as a contact request (FR-MSG-015), and the same newcomer in several rooms produces one request per person, not per room. D-019 forbids badges only for directory entries; D-022 'once' does not say per person across rooms.",
+      "source": "PRD-3 / docs/design/messenger-join-contacts.html section 5 (option B)"
+    },
+    {
+      "what": "Order of the public-room group. The mockup orders it by last activity with offline storage PCs last; D-016 removes the activity time, so no item defines the order.",
+      "source": "PRD-3 / docs/design/messenger-room-directory.html section 1 row table"
+    },
+    {
+      "what": "Directory row failure notices: clicking a dimmed offline row shows the one-line reason (messenger.public.hostOffNote), and a join that fails because the storage PC went off meanwhile shows an inline retry line and resets the button, with no dialog. D-018 and D-044 do not cover them.",
+      "source": "PRD-3 / docs/design/messenger-room-directory.html section 2 '실패'"
+    }
+  ],
+  "bad_grounds": [],
+  "summary": {
+    "implementable": 47,
+    "needs_decision": 2,
+    "contradicts": 2,
+    "missing": 4,
+    "bad_grounds": 0
+  }
+}

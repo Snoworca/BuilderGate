@@ -653,3 +653,18 @@ test('FR-MCP-016 AC-6: while that link is down, a hello under its name is still 
   assert.equal(impostor.calls.length, 0);
   assert.equal(statusOf(impostor.manager, 'corp')?.lastError, 'PEER_NAME_IN_USE');
 });
+
+test.skip('repro #277: two servers that each hold a link to the other (mutual connection codes) end connected', async () => {
+  const clock = new FakeClock();
+  let alpha: Node | undefined;
+  let zulu: Node | undefined;
+  alpha = makeNode(clock, { name: 'alpha', acceptor: () => zulu!, settings: { links: [{ name: 'zulu', url: 'wss://zulu.example/mcp/peer', accessKey: 'good-key', enabled: true }] } });
+  zulu = makeNode(clock, { name: 'zulu', acceptor: () => alpha!, settings: { links: [{ name: 'alpha', url: 'wss://alpha.example/mcp/peer', accessKey: 'good-key', enabled: true }] } });
+  alpha.manager.start();
+  zulu.manager.start();
+  await clock.advance(10 * 60_000);
+  assert.deepEqual(
+    [statusOf(alpha.manager, 'zulu')?.state, statusOf(zulu.manager, 'alpha')?.state],
+    ['connected', 'connected'],
+  );
+});

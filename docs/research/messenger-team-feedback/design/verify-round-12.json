@@ -1,0 +1,373 @@
+{
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-003",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-048",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-049",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-008",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-064",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-009",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-068",
+      "verdict": "needs_decision",
+      "note": "Severity low. D-011 adds the refusing side's link kind to the PEER_NAME_IN_USE bye as a new field, and D-068 (with D-009 and D-010) treats a refusal 'from a link without a messenger kind' as an MCP remote link. A server that has not been upgraded yet sends the same bye with no kind field at all (peerLinkManager.ts:327 bye(conn, code), :510-512), so during a mixed-version rollout a contact or room link refused by an older server reads as kind-less: this side never yields (D-009) and its contact row tells the user to have the other side remove an MCP remote link that does not exist. Decide how the bye states 'no messenger kind' explicitly (for example a fixed value for MCP remote links) so that an absent field means 'unknown, older server' and gets no D-068 notice."
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-066",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-015",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-016",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-017",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-065",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-062",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-019",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-020",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-023",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-046",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-056",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-057",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-060",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-061",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-059",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-025",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-028",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-030",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-036",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-037",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-038",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-039",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-052",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-053",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-040",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-041",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-067",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-042",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-050",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-051",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-054",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-055",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-058",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-043",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-044",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-045",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-063",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "D-047",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    },
+    {
+      "id": "I-004",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, requirements and other items."
+    }
+  ],
+  "missing": [],
+  "bad_grounds": [],
+  "summary": {
+    "implementable": 71,
+    "needs_decision": 1,
+    "contradicts": 0,
+    "missing": 0,
+    "bad_grounds": 0
+  }
+}

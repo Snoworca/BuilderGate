@@ -1,0 +1,176 @@
+{
+  "source_precedence": "PRD > adopted mockup recommendation (PRD-3) > issue comment > issue body > research",
+  "issues": [
+    {
+      "issue": 265,
+      "outcome": "When a PC creates a room it chooses Public (default) or Hidden. The host PC announces each public room to every connected contact; PCs that were offline exchange the rooms they know when they reconnect. The messenger list shows 'joined rooms' and a collapsible 'public rooms you can join' group in one list; clicking Join enters immediately as a person-only participant (a one-time 'add my sessions' banner follows), or sends a join request with an approval card when the room policy is 'approve after I accept'. Hidden rooms are never announced and carry an eye-closed marker for members.",
+      "key_entities": ["Room.settings.visibility (public|hidden)", "DirEntry {roomId,name,hostNode,version,invitePolicy,people,sessions,lastAt,removed}", "buildergate.room.peer.announce", "buildergate.room.peer.directory", "public-room group in RoomList", "join / join-request / approval card (FR-MSG-009 AC-3)", "host PC", "contact key", "'new' marker since last messenger open", "settings.newcomers (renamed from invitedByOthers)"],
+      "ambiguities": [
+        {
+          "question": "How are 'new' markers and the collapsed state of the public group persisted (per browser vs server-side per user)?",
+          "default": "Per-browser localStorage keyed by host/room; not counted in the header badge.",
+          "why": "Mockup says 'remember collapsed state' and 'new since last open' without a store; client-only keeps server untouched and the badge semantics are explicitly excluded.",
+          "changes_scope": false
+        },
+        {
+          "question": "Should directory exchange be gated by a capability flag (caps:['dir1'] in hello/welcome) or simply tolerate the old-version error result?",
+          "default": "Use call-frame tools and treat an unknown-tool error from an old peer as 'no directory'; add caps only if needed.",
+          "why": "Research recommends call-frame tools because old peers return an error without dropping the link; caps is marked optional.",
+          "changes_scope": false
+        }
+      ],
+      "conflicts": [
+        {"between": "issue body ('open questions: default, join mode, legacy rooms') and first comment ('no team-wide list, no public/hidden')", "winner": "second comment of 2026-11-27 + PRD-4/PRD-5 (broadcast, public default, hidden option)", "note": "first comment is explicitly superseded"},
+        {"between": "mockup 'ask product owner' items", "winner": "mockup recommendations (PRD-3)", "note": "public = host's direct contacts only (no relay); pre-existing rooms = hidden; visibility changeable later by creator only, switching to hidden announces removed; setting renamed to 'newcomers'; no undo beyond Leave; recent-activity time shown; rejected request shown once and can be re-requested; non-members see head counts only, not names"},
+        {"between": "mockup 'host PC off' (greyed, button 'PC off')", "winner": "both kept", "note": "research adds removal after 7 days without contact; compatible"}
+      ]
+    },
+    {
+      "issue": 268,
+      "outcome": "A received room message that must be pasted into a session is pasted even if the session refused input for a moment (viewer replay/recovery in the input gateway, bracketed paste not yet enabled). If a paste finally cannot be done, the room shows that it was not pasted and why, instead of a bare PASTE_FAILED.",
+      "key_entities": ["roomService paste path (pasteBatch/pasteOnce)", "pasted marker (currently set before result)", "SessionInputGateway refusal", "AGENT_NOT_READY (DECSET 2004 off)", "PASTE_FAILED skippedReasons", "FR-MSG-004 new retry AC", "FR-MSG-016 AC-1", "repro test roomServicePasteRefusal.test.ts"],
+      "ambiguities": [
+        {
+          "question": "What is the retry policy for a refused paste (trigger, interval, give-up point)?",
+          "default": "Mark a message pasted only after success; retry when the session becomes input-ready (or bounded backoff), give up when the existing 30-minute backlog window expires, then record a visible reason.",
+          "why": "Intake notes no retry policy exists anywhere; reusing the existing backlog window avoids a new timeout concept.",
+          "changes_scope": true
+        },
+        {
+          "question": "Are the non-reproduced candidates C2-C5 (agent detection once, sender-clock backlog, @person-only targets, ignored host send failure) in scope?",
+          "default": "Out of scope; fix C1 (no retry) and the reason display only.",
+          "why": "Only C1 is reproduced; the issue's done condition is 'reproduce, paste what must be pasted, show why when not'.",
+          "changes_scope": true
+        },
+        {
+          "question": "Which failure reasons are shown to users and how are they worded?",
+          "default": "Distinguish 'session busy / not taking input' (transient, retried) from 'no agent in session' and 'session gone' (final), via i18n keys in en/ko catalogs.",
+          "why": "Issue requires the fact and the reason to be visible; exact taxonomy is unspecified.",
+          "changes_scope": false
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "issue": 271,
+      "outcome": "Before a person joins a room that has participants who are not yet their contacts, a dialog asks 'This room has N participants who are not your contacts yet. Add them to contacts?' with [Add to contacts] (default focus) and [Leave room]. Existing participants each get a non-blocking accept card; accepting makes their PC issue a just-in-time connection code relayed (unopened) by the host PC, and the joiner redeems it to become contacts. Failures leave the joiner in the room with 'not a contact', a reason and Retry; offline participants are handled when they reconnect.",
+      "key_entities": ["join-contacts dialog", "accept card for existing participants", "connection code (FR-MSG-008 AC-4) relayed by host PC", "LAN_OFF reply", "room key vs contact key (FR-MSG-009 AC-2)", "'not a contact' marker + Retry (FR-MSG-009 AC-5)", "permission sentence (PRD-16 wording)"],
+      "ambiguities": [
+        {
+          "question": "Does the dialog get a third option 'join without contacts' (mockup remaining question 1 recommends a small link), or only the two buttons the user named?",
+          "default": "Keep the two buttons and add the small 'join without contacts' link.",
+          "why": "PRD-3 adopts the mockup recommendation and it does not remove the user's two options; mockup itself notes that if the intent is 'everyone in a room is a contact' the two-button version stands.",
+          "changes_scope": false
+        },
+        {
+          "question": "Is the resulting contact relationship bidirectional, so the permission sentence can say 'each other's PC'?",
+          "default": "Make it mutual (both sides end with contact keys, as a normal code redemption already yields), and word the sentence per PRD-16 (session list/search, paste, room messages), not 'MCP tools'.",
+          "why": "Mockup could not confirm direction from code; PRD-16 fixes the scope wording but not direction. Verify in code during SRS.",
+          "changes_scope": false
+        },
+        {
+          "question": "If only one side has LAN receiving on, should the system connect in the reverse direction (mockup Q3)?",
+          "default": "Yes, silently reverse direction.",
+          "why": "Mockup recommends it; it greatly reduces failures and is invisible to users.",
+          "changes_scope": true
+        }
+      ],
+      "conflicts": [
+        {"between": "issue body (automatic contacts, no human acceptance; options ga/na/da on permission scope)", "winner": "PRD-7 dialog + mockup (ga)-B existing participants accept with one card, (na)-A stay in room on failure", "note": "PRD-16 keeps permission scope unchanged"},
+        {"between": "mockup dialog wording 'can call MCP tools'", "winner": "PRD-16", "note": "describe session list/search, paste, room messages"},
+        {"between": "mockup remaining answers", "winner": "mockup recommendations", "note": "show dialog before sending the join request; codes made just before connecting (24h expiry irrelevant); leaving a room keeps contacts and the leave confirmation says so; list shows 6 then scrolls; Esc does not close; pre-existing joined rooms show the dialog once on first open; dialog skipped when 0 non-contacts"}
+      ]
+    },
+    {
+      "issue": 272,
+      "outcome": "On an internal network, pasting one connection code is enough: new installs receive LAN connections by default (HTTP + internal allow list), redeem dials candidate addresses in parallel and waits for the first result, then both sides exchange public room directories so the peer's public rooms appear immediately ('connected - N public rooms'). Failures say why (firewall, receiving off, outside allow list, PC off). The messenger uses only the LAN port (3334); the MCP port (3333) serves local agents and MCP remote links only, and each dialog states its port and purpose in one line.",
+      "key_entities": ["lan.json receiving default true", "LAN listener 3334", "MCP listener 3333 /mcp/peer", "peerAuth messengerKey path removal on 3333", "link kind: contact|mcp", "legacy link classification", "dropInbound via filter", "redeem parallel dial + wait", "contact status cause codes", "GET /mcp/hello", "firewall guidance next to code"],
+      "ambiguities": [
+        {
+          "question": "Which research plan steps are in scope? Steps 1 (cause display), 3 (MCP actions dropping messenger links) and 4 (address rediscovery) belong to #266/#267, which are not in PRD-2.",
+          "default": "In: step 1 cause display (issue item 4), steps 5, 6, 7, and the dropInbound 'via:mcp only' part of step 3 that role separation needs. Out: step 4 address rediscovery and the MCP rename guard; step 2 is handled under #277.",
+          "why": "PRD-13 excludes non-listed issues; #272 body item 4 explicitly asks for failure causes; step 7 cannot be safe without filtering dropInbound.",
+          "changes_scope": true
+        },
+        {
+          "question": "When does a fresh install open the LAN listener: at server boot or when the messenger window first opens?",
+          "default": "First messenger-window open (then persist receiving:true and open at boot afterwards), showing the firewall hint next to the code.",
+          "why": "Research recommends it so the Windows firewall prompt appears in context; persisting avoids peers being unable to reach an unopened PC later.",
+          "changes_scope": false
+        },
+        {
+          "question": "How are rooms currently running over MCP fixed-key links handled when 3333 stops serving messenger traffic?",
+          "default": "Follow research migration: tag new links kind:'contact', classify legacy links by contacts.json record or LAN port, allow room calls over fixed-key links for one release with an in-room notice, block next release.",
+          "why": "Issue says to check existing 3333-saved contacts before applying; research gives a concrete migration; strict cutover could stop live rooms.",
+          "changes_scope": true
+        }
+      ],
+      "conflicts": [
+        {"between": "issue 'messenger contacts saved with 3333 address must be checked'", "winner": "research 2.5 finding", "note": "messenger never created 3333 links; such entries are MCP remote links shown as contacts because kind is missing"}
+      ]
+    },
+    {
+      "issue": 273,
+      "outcome": "Right-click (also long-press sheet and Shift+F10/Menu key) in messenger room rows, messages, participant rows, contact rows and empty list area opens the shared app context menu with the first-release items (open, mark read, invite, copy invite code directly, settings, transfer host, continue in new room, leave; copy selection/message/code block, reply-with-mention; mention, target session, copy name, add contact, remove/kick with confirmation; new room, add contact, paste code). Items without permission are hidden; items blocked by state are dimmed with a reason. Message log empty space and date dividers keep the browser menu. Keyboard navigation through messages is included. Menu actions call the same shared functions as panel buttons; strings use messenger.menu.* keys in en/ko.",
+      "key_entities": ["shared components/ContextMenu", "messenger.menu.* i18n keys", "shared action module used by panel and menu", "room/message/participant/contact/empty-area menus", "message keyboard navigation", "long-press sheet", "new SRS requirement in docs/spec/50.messenger.srs.md"],
+      "ambiguities": [
+        {
+          "question": "Allow Shift+right-click to open the browser's native menu (no recommendation in mockup)?",
+          "default": "Yes.",
+          "why": "Cheap escape hatch for translate/inspect tools; does not affect the app menu.",
+          "changes_scope": false
+        },
+        {
+          "question": "The menu's 'remove from room' asks for confirmation; should the panel button get the same confirmation (no recommendation)?",
+          "default": "Yes, both call one shared action with one confirmation.",
+          "why": "Mockup's own 'one place for actions' rule forbids diverging confirmation/error handling.",
+          "changes_scope": false
+        }
+      ],
+      "conflicts": [
+        {"between": "mockup implementation note 'give dimmed items a no-op onClick'", "winner": "#275 issue body", "note": "fix normalizeContextMenuItems to keep disabled items; no per-item empty onClick"},
+        {"between": "mockup deferred items (paste into my session, room mute, mark unread, recall, message link)", "winner": "mockup first-release scope", "note": "excluded from this run"}
+      ]
+    },
+    {
+      "issue": 275,
+      "outcome": "Dimmed Git branch chip menu items (e.g. no uncommitted changes, nothing to compare) and their reason text are visible in the rendered menu; normalization keeps disabled items even without onClick or submenu.",
+      "key_entities": ["normalizeContextMenuItems (contextMenuModel.ts:54-57)", "gitChipMenu.ts disabled items", "FR-GIT-003 AC-2", "repro test contextMenuDisabledItems.test.ts"],
+      "ambiguities": [],
+      "conflicts": [
+        {"between": "mockup #273 workaround (no-op onClick)", "winner": "#275", "note": "issue forbids the workaround"}
+      ]
+    },
+    {
+      "issue": 277,
+      "outcome": "Two servers that each hold an outgoing link to the other (mutual connection codes, or the host adding a room-link participant as a contact) end up with exactly one connected link instead of rejecting each other forever. Incoming connections are never trusted to replace an established link.",
+      "key_entities": ["peerLinkManager hello rejection PEER_NAME_IN_USE (:510-514)", "deterministic local yield rule", "upgrade of an authenticated room-link connection to a contact link by sending a contact key over it", "FR-MSG-008 AC-4", "FR-MCP-016 AC-6 impostor tests"],
+      "ambiguities": [
+        {
+          "question": "What is the deterministic yield rule and when does it fire?",
+          "default": "Compare node names case-insensitively; the lower name keeps dialing, the higher name pauses its own outgoing link (kept in config) only while it is not connected, and resumes dialing if the incoming link drops. An already connected outgoing link still rejects as today.",
+          "why": "#277 requires a rule decided from local information only; research step 2 gives this concrete rule. It never replaces a live link, so it stays inside PRD-15.",
+          "changes_scope": false
+        },
+        {
+          "question": "How is the contact key delivered over an existing authenticated room-link connection?",
+          "default": "A new call-frame tool on the existing link (no new frame type, no protocol version bump); the peer swaps its room link to a contact link.",
+          "why": "Research: old versions drop links on unknown frames but only return errors for unknown tools.",
+          "changes_scope": false
+        },
+        {
+          "question": "Is the re-add key conflict (one side deleted and re-added, keys.ts:117-119) part of #277?",
+          "default": "No; it is #266 and out of scope.",
+          "why": "#277 title covers only mutual links; PRD-13 excludes unlisted issues.",
+          "changes_scope": true
+        }
+      ],
+      "conflicts": [
+        {"between": "research step 2 wording ('larger side accepts the incoming connection')", "winner": "PRD-15 + #277 direction", "note": "acceptable only as 'yield own unconnected outgoing link by local rule'; an incoming connection must not take over an existing link; peerLinkManager changes kept minimal"},
+        {"between": "mixed-version peers", "winner": "research note", "note": "old peers keep the name conflict; show guidance"}
+      ]
+    }
+  ],
+  "key_entities": ["host PC (room keeper)", "contact / contact key", "room key (entry ticket)", "connection code bgc1. (FR-MSG-008 AC-4)", "peerLinkManager", "LAN listener 3334 vs MCP listener 3333", "link kind contact|mcp", "Room.settings.visibility", "DirEntry + room.peer.announce/directory", "join-contacts dialog and accept card", "roomService paste pipeline", "shared ContextMenu + normalizeContextMenuItems", "i18n en/ko catalogs"],
+  "ambiguity_count": 16
+}
