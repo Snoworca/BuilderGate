@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>방 참여자 연락처 시안</title>
+<style>
+/* #271 시안. 값은 docs/design/messenger.html 과 frontend/src/styles/tokens.css 에서 가져왔다. 앱이 다크 전용이라 이 페이지도 다크다. */
+:root{
+  color-scheme:dark;
+  --page:#171717;--bg-app:#202020;--bg-chrome:#2b2b2b;--bg-surface:#272727;--bg-raised:#2f2f2f;--bg-sunken:#1e1e1e;
+  --bg-hover:rgba(255,255,255,.055);--bg-active:rgba(0,120,212,.2);--accent-tint:rgba(0,120,212,.14);
+  --fg:#dcdcdc;--fg-strong:#f5f5f5;--fg-muted:#a0a0a0;--fg-faint:#767676;
+  --line:#3a3a3a;--line-strong:#4a4a4a;--accent:#0078d4;--accent-fg:#fff;--accent-text:#6cb6ff;
+  --ok:#4cc38a;--warn:#d8a534;--danger:#e05c5c;--danger-text:#f08a8a;
+  --who-human:#e8c37a;--who-local:#6cb6ff;--who-remote:#c49cf0;--mention-bg:rgba(108,182,255,.16);
+  --r-sm:6px;--r-md:8px;--r-lg:10px;--r-pill:999px;
+  --fs-2xs:11px;--fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:16px;
+  --shadow-popover:0 6px 20px rgba(0,0,0,.45);--shadow-dialog:0 14px 40px rgba(0,0,0,.55);
+  --font-sans:'Segoe UI',system-ui,-apple-system,BlinkMacSystemFont,'Helvetica Neue','Malgun Gothic',sans-serif;
+  --font-mono:'Cascadia Code','Fira Code',Consolas,'Courier New',monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--fg);font-family:var(--font-sans);font-size:var(--fs-sm)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent-text);outline-offset:1px}
+.mono{font-family:var(--font-mono)}
+.muted{color:var(--fg-muted)}.faint{color:var(--fg-faint)}
+
+/* 페이지 머리 */
+.page-head{position:sticky;top:0;z-index:20;background:#141414;border-bottom:1px solid var(--line);padding:12px 16px 0}
+.page-head h1{margin:0;font-size:17px;font-weight:600}
+.page-head p{margin:3px 0 8px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:thin}
+.nav a{color:var(--fg-muted);text-decoration:none;height:34px;line-height:34px;padding:0 12px;border-bottom:2px solid transparent;white-space:nowrap;font-size:var(--fs-xs)}
+.nav a:hover{color:var(--fg-strong);border-bottom-color:var(--line-strong)}
+main{max-width:1240px;margin:0 auto;padding:22px 16px 80px}
+section{scroll-margin-top:110px;margin-bottom:56px}
+h2{font-size:16px;margin:0 0 6px;text-wrap:balance}
+h3{font-size:13px;margin:22px 0 8px;color:var(--fg-strong)}
+.note{color:var(--fg-muted);font-size:var(--fs-xs);line-height:1.75;max-width:900px;margin:0}
+.note b{color:var(--fg)}
+.specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:16px}
+.spec{border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;background:var(--bg-surface);min-width:0}
+.spec h4{margin:0 0 6px;font-size:var(--fs-xs);color:var(--fg-strong)}
+.spec ul{margin:0;padding-left:16px;color:var(--fg-muted);font-size:var(--fs-xs);line-height:1.7}
+.spec b{color:var(--fg)}
+code{font-family:var(--font-mono);font-size:11.5px;background:var(--bg-raised);padding:1px 5px;border-radius:4px;color:var(--fg)}
+.tbl{width:100%;border-collapse:collapse;font-size:var(--fs-xs)}
+.tbl th{text-align:left;font-weight:600;color:var(--fg-faint);font-size:var(--fs-2xs);padding:6px 8px;border-bottom:1px solid var(--line)}
+.tbl td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.6}
+.tbl td b{color:var(--fg-strong)}
+.scroll-x{overflow-x:auto;margin-top:14px}
+
+/* 결정 카드 */
+.decide{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-top:14px}
+.dq{border:1px solid var(--line-strong);border-radius:var(--r-lg);background:var(--bg-surface);padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.dq h3{margin:0;font-size:var(--fs-md)}
+.dq p{margin:0;font-size:var(--fs-xs);color:var(--fg-muted);line-height:1.7}
+.opt{border:1px solid var(--line);border-radius:var(--r-md);padding:9px 11px;font-size:var(--fs-xs);line-height:1.65;background:var(--bg-sunken)}
+.opt.rec{border-color:var(--accent);background:var(--accent-tint)}
+.opt b{color:var(--fg-strong)}
+.opt .tag{display:inline-block;font-size:10px;font-weight:700;padding:0 6px;border-radius:var(--r-pill);margin-left:6px;vertical-align:1px}
+.opt .tag.rec{background:var(--accent);color:#fff}
+.opt .tag.pro{background:transparent;border:1px solid var(--line-strong);color:var(--fg-muted)}
+.why{margin:0;padding-left:18px;font-size:var(--fs-xs);color:var(--fg-muted);line-height:1.7}
+.why b{color:var(--fg)}
+
+/* 앱 틀 */
+.app{border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;background:var(--bg-sunken);position:relative}
+.win-h{display:flex;align-items:center;gap:8px;height:38px;padding:0 6px 0 12px;background:var(--bg-chrome);border-bottom:1px solid var(--line);flex:none}
+.win-h b{font-size:var(--fs-sm)}
+.sp{flex:1}
+.wbtn{width:28px;height:28px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--fg-muted)}
+.chat{display:flex;flex-direction:column;min-width:0;flex:1}
+.chat-h{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);flex:none}
+.chat-h .ttl{display:flex;flex-direction:column;line-height:1.3;min-width:0}
+.chat-h .ttl b{font-size:var(--fs-md)}
+.chat-h .ttl span{font-size:var(--fs-2xs);color:var(--fg-faint)}
+.log{flex:1;overflow:hidden;padding:12px 14px;display:flex;flex-direction:column;gap:12px}
+.msg{display:grid;grid-template-columns:30px 1fr;gap:0 10px}
+.av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;color:#1a1a1a;background:var(--who-human);flex:none}
+.av.sm{width:24px;height:24px;font-size:10px}
+.av.l{background:var(--who-local)}.av.r{background:var(--who-remote)}
+.meta{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.who{font-weight:600;font-size:var(--fs-xs);color:var(--who-human)}
+.who.r{color:var(--who-remote)}
+.kind{font-size:10px;padding:0 5px;border-radius:4px;border:1px solid var(--line-strong);color:var(--fg-muted)}
+.time{font-size:var(--fs-2xs);color:var(--fg-faint)}
+.text{font-size:var(--fs-sm);line-height:1.6;overflow-wrap:anywhere}
+.sys{align-self:center;max-width:92%;font-size:var(--fs-2xs);color:var(--fg-muted);background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--r-pill);padding:3px 12px;text-align:center}
+.sys.mine{border-style:dashed}
+.composer{border-top:1px solid var(--line);padding:8px 10px 10px;flex:none;display:flex;gap:8px}
+.ta{flex:1;height:38px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--bg-sunken);padding:9px 10px;color:var(--fg-faint);font-size:var(--fs-sm)}
+.btn{height:28px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--bg-raised);font-size:var(--fs-xs);white-space:nowrap}
+.btn.md{height:32px;padding:0 14px;font-size:var(--fs-sm)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--fg-muted)}
+.btn.danger{color:var(--danger-text)}
+.btn.sm{height:24px;padding:0 9px;font-size:var(--fs-2xs)}
+.btn.focus{box-shadow:0 0 0 2px var(--bg-surface),0 0 0 4px var(--accent-text)}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:10px;padding:1px 8px;border-radius:var(--r-pill);border:1px solid var(--line-strong);white-space:nowrap;color:var(--fg-muted)}
+.pill.ok{color:var(--ok);border-color:rgba(76,195,138,.4)}.pill.wait{color:var(--warn);border-color:rgba(216,165,52,.4)}.pill.bad{color:var(--danger-text);border-color:rgba(224,92,92,.45)}
+.banner{display:flex;gap:10px;align-items:center;border-radius:var(--r-md);padding:8px 12px;font-size:var(--fs-xs);margin:8px 12px 0;flex:none}
+.banner.info{border:1px solid rgba(108,182,255,.45);background:rgba(108,182,255,.08);color:#cfe3f7}
+.banner.info b{color:#e6f1ff}
+.banner.warn{border:1px solid rgba(216,165,52,.5);background:rgba(216,165,52,.1);color:#f0d38f}
+.banner .btn{margin-left:auto;flex:none}
+
+/* 모달 */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:5;padding:16px}
+.blur{filter:blur(2px) saturate(.7);opacity:.55}
+.dialog{width:460px;max-width:100%;background:var(--bg-surface);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-dialog);display:flex;flex-direction:column}
+.dlg-h{display:flex;align-items:center;gap:8px;height:44px;padding:0 8px 0 16px;border-bottom:1px solid var(--line)}
+.dlg-h b{font-size:var(--fs-md)}
+.dlg-b{padding:16px;display:flex;flex-direction:column;gap:12px}
+.dlg-f{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
+.dlg-f .left{margin-right:auto;font-size:var(--fs-2xs);color:var(--fg-faint)}
+.lead{font-size:var(--fs-md);line-height:1.55;color:var(--fg-strong);margin:0}
+.lead-sub{font-size:var(--fs-xs);line-height:1.6;color:var(--fg-muted);margin:0}
+.plist{border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-sunken);overflow:hidden}
+.prow{display:grid;grid-template-columns:24px 1fr auto;gap:4px 10px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line)}
+.prow:last-child{border-bottom:0}
+.prow .nm{font-weight:600;font-size:var(--fs-sm);color:var(--fg-strong);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow .sub{grid-column:2/4;font-size:var(--fs-2xs);color:var(--fg-faint);line-height:1.55}
+.prow .sub.bad{color:var(--danger-text)}
+.prow .sub.wait{color:#e2c27a}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-2xs);white-space:nowrap;color:var(--fg-muted)}
+.st.ok{color:var(--ok)}.st.bad{color:var(--danger-text)}.st.wait{color:var(--warn)}
+.ic-ok,.ic-bad,.ic-wait{width:16px;height:16px;border-radius:50%;display:inline-grid;place-items:center;font-size:10px;font-weight:700;flex:none}
+.ic-ok{background:rgba(76,195,138,.18);color:var(--ok)}
+.ic-bad{background:rgba(224,92,92,.18);color:var(--danger-text)}
+.ic-wait{background:rgba(216,165,52,.16);color:var(--warn)}
+.spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line-strong);border-top-color:var(--accent-text);flex:none}
+@media (prefers-reduced-motion:no-preference){.spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}}
+.perm{display:flex;gap:9px;align-items:flex-start;font-size:var(--fs-xs);line-height:1.6;color:var(--fg-muted);background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--r-md);padding:9px 11px}
+.perm b{color:var(--fg)}
+.perm i{font-style:normal;color:var(--accent-text);flex:none;margin-top:1px}
+.bar{height:4px;border-radius:2px;background:var(--bg-raised);overflow:hidden}
+.bar span{display:block;height:100%;background:var(--accent)}
+
+/* 참여자 패널 */
+.panel{border-left:1px solid var(--line);width:300px;flex:none;display:flex;flex-direction:column;background:var(--bg-surface)}
+.psec{padding:10px 12px 4px;font-size:var(--fs-2xs);color:var(--fg-faint);font-weight:600;letter-spacing:.04em;display:flex;justify-content:space-between}
+.mem{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:var(--fs-xs);flex-wrap:wrap}
+.mem b{color:var(--fg-strong)}
+.mem .r{margin-left:auto;font-size:10px;color:var(--fg-faint)}
+.mem .why2{flex-basis:100%;padding-left:16px;font-size:10px;color:var(--danger-text);line-height:1.5}
+.mem .why2.wait{color:#e2c27a}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--ok)}
+.dot.off{background:var(--fg-faint)}
+.acts{display:flex;gap:6px;padding:0 12px 6px 28px}
+
+/* 인앱 카드 (기존 참여자 화면, 안 B) */
+.card{align-self:stretch;border:1px solid var(--line-strong);background:var(--bg-raised);border-radius:var(--r-md);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.card .th{display:flex;gap:8px;align-items:center;font-size:var(--fs-xs)}
+.card .th b{color:var(--fg-strong)}
+.card p{margin:0;font-size:var(--fs-xs);color:var(--fg-muted);line-height:1.6}
+.card .acts2{display:flex;gap:6px;justify-content:flex-end}
+
+/* A/B 나란히 */
+.ab{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px;margin-top:14px}
+.abcol{min-width:0}
+.abcol .cap{display:flex;gap:8px;align-items:center;font-size:var(--fs-xs);color:var(--fg-strong);font-weight:600;margin-bottom:8px}
+.abcol .cap .tag{font-size:10px;font-weight:700;padding:0 7px;border-radius:var(--r-pill)}
+.tag.rec{background:var(--accent);color:#fff}
+.tag.alt{border:1px solid var(--line-strong);color:var(--fg-muted)}
+
+/* 번호 설명 */
+.co{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--warn);color:#1a1a1a;font-weight:700;font-size:10px;flex:none;box-shadow:0 0 0 3px rgba(216,165,52,.22)}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px 18px;margin-top:12px}
+.legend div{display:flex;gap:8px;font-size:var(--fs-xs);color:var(--fg-muted);line-height:1.6}
+.legend b{color:var(--fg)}
+
+/* 휴대폰 */
+.phones{display:flex;gap:22px;flex-wrap:wrap;margin-top:14px}
+.phone{width:320px;height:640px;border:1px solid var(--line-strong);border-radius:28px;background:var(--bg-surface);overflow:hidden;display:flex;flex-direction:column;position:relative;flex:none}
+.phone-cap{font-size:var(--fs-2xs);color:var(--fg-faint);margin:6px 0 0 4px}
+.ph-bar{height:26px;display:flex;justify-content:space-between;padding:6px 18px 0;font-size:10px;color:var(--fg-muted);flex:none}
+.ph-h{display:flex;align-items:center;gap:8px;height:44px;padding:0 10px;border-bottom:1px solid var(--line);flex:none}
+.ph-h b{font-size:var(--fs-md)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--bg-surface);border-top:1px solid var(--line-strong);border-radius:16px 16px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.5);display:flex;flex-direction:column;z-index:6;max-height:88%}
+.sheet .grab{width:36px;height:4px;border-radius:2px;background:var(--line-strong);margin:8px auto 2px}
+.sheet .dlg-b{padding:10px 16px 12px;overflow:auto}
+.sheet .stack{display:flex;flex-direction:column;gap:8px;padding:10px 16px 16px;border-top:1px solid var(--line)}
+.sheet .stack .btn{height:44px;font-size:var(--fs-md);border-radius:var(--r-md);width:100%}
+.phone .prow{padding:9px 10px}
+
+/* 흐름 */
+.flow{counter-reset:f;display:flex;flex-direction:column;gap:8px;margin-top:12px;max-width:900px}
+.flow li{list-style:none;display:grid;grid-template-columns:28px 1fr;gap:10px;font-size:var(--fs-xs);line-height:1.65;color:var(--fg-muted)}
+.flow li::before{counter-increment:f;content:counter(f);width:22px;height:22px;border-radius:50%;background:var(--bg-raised);border:1px solid var(--line-strong);color:var(--fg-strong);display:grid;place-items:center;font-weight:700;font-size:11px}
+.flow li b{color:var(--fg)}
+.flow{padding:0;margin-left:0}
+
+@media (max-width:640px){
+  .page-head h1{font-size:15px}
+  .ab{grid-template-columns:1fr}
+  .decide{grid-template-columns:1fr}
+  .abcol .app{min-width:0}
+}
+</style>
+</head>
+<body>
+
+<header class="page-head">
+  <h1>방에 들어오면 참여자와 연락처 맺기 · 시안</h1>
+  <p>GitHub 이슈 #271 · 관련 요구사항 FR-MSG-008, FR-MSG-009, FR-MSG-010, FR-MSG-014 · 기존 시안 <code>docs/design/messenger.html</code> 의 ⑤, ⑨를 잇습니다.</p>
+  <nav class="nav" aria-label="시안 목차">
+    <a href="#decide">◎ 정해야 할 것과 권장안</a>
+    <a href="#ask">① 들어올 때 묻기</a>
+    <a href="#progress">② 연결 진행</a>
+    <a href="#fail">③ 일부 실패와 그 뒤</a>
+    <a href="#none">④ 묻지 않는 경우</a>
+    <a href="#others">⑤ 기존 참여자 화면</a>
+    <a href="#narrow">⑥ 좁은 화면</a>
+    <a href="#flow">⑦ 흐름과 남은 질문</a>
+  </nav>
+</header>
+
+<main>
+
+<!-- ================= ◎ 결정 ================= -->
+<section id="decide">
+  <h2>◎ 정해야 할 것 두 가지와 권장안</h2>
+  <p class="note">제안은 이렇습니다. <b>내가 방에 들어갔는데 연락처가 아닌 참여자가 있으면, "연락처에 추가할까요?"를 묻고 (연락처에 추가) 또는 (방 나가기)를 고르게 합니다.</b> 연락처 코드는 기존 연결 코드(FR-MSG-008 AC-4)를 보관 PC가 전달하는 방식으로 씁니다. 아래 두 가지가 아직 정해지지 않았습니다. 시안은 두 가지 모두 <b>권장안</b>으로 그렸고, 다른 안과의 차이는 ⑤와 ③에서 나란히 보입니다.</p>
+
+  <div class="decide">
+    <div class="dq">
+      <h3>(가) 방에 들어온 것을 기존 참여자의 동의로 볼까</h3>
+      <p>연락처가 되면 상대는 내 PC에서 MCP 도구를 부르고, 세션 목록을 보고, 내 세션에 붙여넣기를 요청할 수 있습니다. 지금 방 키는 이것을 모두 거부합니다(FR-MSG-009 AC-2).</p>
+      <div class="opt"><b>안 A. 들어온 것을 동의로 본다</b><span class="tag pro">제안 원안</span><br>새로 온 사람만 대화상자를 봅니다. 기존 참여자의 PC는 묻지 않고 연결 코드를 내줍니다. 누르는 횟수는 0입니다.</div>
+      <div class="opt rec"><b>안 B. 기존 참여자도 한 번 누른다</b><span class="tag rec">권장</span><br>기존 참여자 화면의 방 안에 수락 카드가 하나 뜹니다. 막는 창이 아니라서 대화는 계속됩니다. 수락한 사람의 PC만 연결 코드를 내줍니다.</div>
+      <ul class="why">
+        <li><b>방 설정의 기본값이 「바로 들이기」입니다</b>(FR-MSG-009 AC-3). 안 A에서는 이영희_과장이 누군가를 초대하기만 해도, 그 사람이 홍길동_팀장 PC의 에이전트 세션에 입력할 수 있게 됩니다. 홍길동_팀장은 아무것도 누르지 않았습니다.</li>
+        <li>붙여넣기 권한은 사실상 <b>내 에이전트에게 명령을 내릴 권한</b>입니다. 이 권한은 PC 주인이 직접 줘야 합니다. 기존 시안의 결정표도 "방 하나 때문에 상대 PC를 다룰 권한까지 생긴다"는 이유로 자동 등록을 버렸습니다.</li>
+        <li>안 B의 비용은 카드 하나와 한 번의 클릭입니다. 수락하기 전에도 방 대화는 방 키로 그대로 됩니다.</li>
+        <li>안 A를 고른다면, 적어도 「다른 참여자가 초대한 사람」이 「내가 승인한 뒤 들이기」인 방에서만 자동으로 하기를 권합니다.</li>
+      </ul>
+    </div>
+
+    <div class="dq">
+      <h3>(나) 연락처 연결이 실패해도 방에 남을 수 있을까</h3>
+      <p>실패 이유는 대부분 사람이 고칠 수 없는 환경 문제입니다. 방화벽, 상대 PC 꺼짐, 상대가 「사내망 연결 받기」를 끔, 상대의 접근 허용 목록에 내 주소가 없음(<code>LAN_ADDRESS_DENIED</code>), 보안 정보가 다름.</p>
+      <div class="opt rec"><b>안 A. 남는다</b><span class="tag rec">권장</span><br>연결된 사람만 연락처가 되고, 나머지는 「연락처 아님」으로 남습니다. 이유와 「다시 시도」가 보이고, PC가 꺼져 있던 사람은 켜지면 자동으로 이어서 연결합니다.</div>
+      <div class="opt"><b>안 B. 모두 연결될 때까지 방을 쓸 수 없다</b><br>실패가 하나라도 있으면 「다시 시도」나 「방 나가기」만 고를 수 있습니다.</div>
+      <ul class="why">
+        <li>방 대화는 보관 PC를 거치므로 <b>연락처가 없어도 이미 됩니다.</b> 연결 실패로 막을 이유가 기술적으로 없습니다.</li>
+        <li>실패한 상대와는 방 키만 있으므로 권한이 넓어지지 않습니다. <b>남겨 두어도 보안상 잃는 것이 없습니다.</b></li>
+        <li>안 B에서는 상대가 퇴근하며 PC를 끄기만 해도 내가 방을 쓸 수 없습니다. 사용자 잘못이 아닌 일로 사용자를 내쫓습니다.</li>
+        <li>안 A를 고르면 「방 나가기」의 뜻도 달라집니다. 실패해도 남을 수 있으니, 거절했다고 나가게 할 이유가 약해집니다(⑦의 질문 1).</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ① 묻기 ================= -->
+<section id="ask">
+  <h2>① 방에 들어올 때 묻기</h2>
+  <p class="note">박민수_부장이 이영희_과장의 초대로 「로그인 API 변경」에 들어옵니다. 이영희_과장은 이미 연락처이고, 홍길동_팀장, 김철수_대리, 최지훈_사원, 정수아_주임은 연락처가 아닙니다. 참여 창에서 <b>참여하기</b>를 누르면 방이 열리면서 이 대화상자가 그 위에 뜹니다. <b>연락처가 아닌 사람만</b> 목록에 나옵니다.</p>
+
+  <div class="scroll-x"><div class="app" style="min-width:900px;height:560px;display:flex;flex-direction:column">
+    <div class="win-h"><b>메신저</b><span class="faint" style="font-size:11px">· 박민수_부장의 화면</span><span class="sp"></span><button class="wbtn" aria-label="닫기">✕</button></div>
+    <div class="chat blur" aria-hidden="true">
+      <div class="chat-h"><div class="ttl"><b>로그인 API 변경</b><span>홍길동_팀장 PC에 보관 · 사람 6 · 세션 7</span></div></div>
+      <div class="log">
+        <div class="msg"><span class="av">홍</span><div><div class="meta"><span class="who">홍길동_팀장</span><span class="time">09:40</span></div><div class="text">토큰 만료 응답을 419로 통일합니다.</div></div></div>
+        <div class="msg"><span class="av">이</span><div><div class="meta"><span class="who">이영희_과장</span><span class="time">10:02</span></div><div class="text">보안 검토는 박민수 부장님께 부탁드렸습니다.</div></div></div>
+      </div>
+      <div class="composer"><div class="ta">메시지 입력</div><button class="btn primary" style="height:38px">보내기</button></div>
+    </div>
+    <div class="scrim" style="top:38px">
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="d1t">
+        <div class="dlg-h"><b id="d1t">「로그인 API 변경」 참여자</b><span class="sp"></span></div>
+        <div class="dlg-b">
+          <p class="lead">이 방에 아직 연락처가 아닌 참여자가 4명 있습니다.<br>연락처에 추가할까요?</p>
+          <div class="plist">
+            <div class="prow"><span class="av sm">홍</span><span class="nm">홍길동_팀장</span><span class="faint" style="font-size:10px">이 방을 보관</span></div>
+            <div class="prow"><span class="av sm">김</span><span class="nm">김철수_대리</span><span class="faint" style="font-size:10px">세션 2개</span></div>
+            <div class="prow"><span class="av sm">최</span><span class="nm">최지훈_사원</span><span class="faint" style="font-size:10px">세션 1개</span></div>
+            <div class="prow"><span class="av sm">정</span><span class="nm">정수아_주임</span><span class="faint" style="font-size:10px">사람으로만</span></div>
+          </div>
+          <div class="perm"><i>ⓘ</i><span>연락처끼리는 <b>서로의 PC에서 MCP 도구를 부르고, 세션 목록을 보고, 세션에 붙여넣기를 요청</b>할 수 있습니다.</span></div>
+          <p class="lead-sub">이미 연락처인 이영희_과장 님은 그대로입니다. 상대가 수락하면 연락처가 됩니다.</p>
+        </div>
+        <div class="dlg-f">
+          <button class="btn md">방 나가기</button>
+          <button class="btn md primary focus">연락처에 추가</button>
+        </div>
+      </div>
+    </div>
+  </div></div>
+
+  <div class="legend">
+    <div><span class="co">1</span><span><b>질문은 한 문장</b>입니다. 몇 명인지 먼저 말하고, 이름은 목록으로 보입니다. 사람마다 체크 상자를 두지 않습니다. 고를 것이 늘면 결정이 느려집니다. 특정 사람만 빼고 싶으면 나중에 연락처 창에서 지웁니다.</span></div>
+    <div><span class="co">2</span><span><b>권한은 한 문장</b>으로 알립니다. "연락처"라는 말이 무엇을 여는지 처음 보는 사람도 알 수 있게 합니다. 경고처럼 빨갛게 칠하지 않습니다.</span></div>
+    <div><span class="co">3</span><span><b>기본 버튼은 「연락처에 추가」</b>이고, 창이 뜨면 이 버튼에 포커스가 있습니다. Enter 로 바로 누릅니다. Esc 는 아무것도 하지 않고 창을 닫지 않습니다. 고르지 않고 넘어가는 길을 만들지 않는 것이 제안의 뜻이기 때문입니다.</span></div>
+    <div><span class="co">4</span><span><b>「방 나가기」는 회색 보조 버튼</b>입니다. 누르면 확인을 한 번 더 묻지 않고 나갑니다. 아직 아무것도 쓰지 않았으므로 잃는 것이 없습니다.</span></div>
+  </div>
+
+  <div class="specs">
+    <div class="spec"><h4>언제 뜨는가</h4><ul>
+      <li><b>참여한 직후 한 번.</b> 초대를 받아 들어오거나 초대 코드로 들어왔을 때입니다.</li>
+      <li>이 기능 전에 이미 들어와 있던 방은, 처음 열 때 한 번 뜹니다.</li>
+      <li>그 뒤에 들어온 사람은 그 사람의 화면에서 묻습니다. 나는 ⑤의 카드를 봅니다.</li>
+      <li>목록에는 <b>참여한 사람</b>만 넣습니다. 「초대 대기」, 「승인 대기」인 사람은 그 사람이 들어올 때 처리합니다.</li>
+    </ul></div>
+    <div class="spec"><h4>방 나가기를 누르면</h4><ul>
+      <li>그 방에서 나가고 방 목록으로 돌아갑니다. 기존 「방 나가기」와 같습니다.</li>
+      <li>권장: 대화상자를 <b>참여 요청을 보내기 전에</b> 띄웁니다. 초대 카드에 참여자 목록이 이미 있으므로 가능합니다. 그러면 "참여했습니다 → 나갔습니다" 시스템 메시지 두 줄이 남지 않습니다.</li>
+    </ul></div>
+    <div class="spec"><h4>문구 후보</h4><ul>
+      <li>제목: 「{방}」 참여자</li>
+      <li>질문: 이 방에 아직 연락처가 아닌 참여자가 {n}명 있습니다. 연락처에 추가할까요?</li>
+      <li>권한: 연락처끼리는 서로의 PC에서 MCP 도구를 부르고, 세션 목록을 보고, 세션에 붙여넣기를 요청할 수 있습니다.</li>
+      <li>버튼: 연락처에 추가 / 방 나가기</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- ================= ② 진행 ================= -->
+<section id="progress">
+  <h2>② 연결하는 동안: 사람마다 상태가 보입니다</h2>
+  <p class="note">「연락처에 추가」를 누르면 <b>같은 창의 내용이 진행 화면으로 바뀝니다.</b> 새 창을 띄우지 않습니다. 각 참여자의 PC가 연결 코드를 만들어 보관 PC를 거쳐 보내고, 이 PC가 그 코드로 상대 PC에 직접 연결합니다. 사람마다 따로 진행되므로 한 사람이 늦어도 다른 사람을 기다리지 않습니다. <b>창을 닫아도 연결은 계속됩니다.</b></p>
+
+  <div class="scroll-x"><div class="app" style="min-width:900px;height:500px;display:flex;flex-direction:column">
+    <div class="win-h"><b>메신저</b><span class="faint" style="font-size:11px">· 박민수_부장의 화면</span><span class="sp"></span><button class="wbtn" aria-label="닫기">✕</button></div>
+    <div class="chat blur" aria-hidden="true">
+      <div class="chat-h"><div class="ttl"><b>로그인 API 변경</b><span>홍길동_팀장 PC에 보관 · 사람 6 · 세션 7</span></div></div>
+      <div class="log"></div>
+    </div>
+    <div class="scrim" style="top:38px">
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="d2t">
+        <div class="dlg-h"><b id="d2t">연락처 추가 중</b><span class="sp"></span><button class="wbtn" aria-label="닫기">✕</button></div>
+        <div class="dlg-b">
+          <div class="bar" aria-hidden="true"><span style="width:25%"></span></div>
+          <div class="plist" role="list" aria-live="polite">
+            <div class="prow" role="listitem"><span class="av sm">홍</span><span class="nm">홍길동_팀장</span><span class="st ok"><span class="ic-ok">✓</span>연락처가 되었습니다</span></div>
+            <div class="prow" role="listitem"><span class="av sm">김</span><span class="nm">김철수_대리</span><span class="st"><span class="spin" aria-hidden="true"></span>연결하는 중</span></div>
+            <div class="prow" role="listitem"><span class="av sm">최</span><span class="nm">최지훈_사원</span><span class="st"><span class="spin" aria-hidden="true"></span>연결하는 중</span></div>
+            <div class="prow" role="listitem"><span class="av sm">정</span><span class="nm">정수아_주임</span><span class="st wait"><span class="ic-wait">…</span>수락을 기다리는 중</span>
+              <span class="sub wait">정수아_주임 님 화면에 요청을 보냈습니다. 수락하면 바로 이어서 연결합니다.</span></div>
+          </div>
+          <p class="lead-sub">그동안에도 이 방에서 대화할 수 있습니다.</p>
+        </div>
+        <div class="dlg-f">
+          <span class="left">4명 중 1명 완료</span>
+          <button class="btn md primary focus">방으로 가기</button>
+        </div>
+      </div>
+    </div>
+  </div></div>
+
+  <h3>한 사람의 상태 순서</h3>
+  <div style="overflow-x:auto"><table class="tbl" style="min-width:720px">
+    <tr><th>상태</th><th>보이는 문구</th><th>뜻</th><th>시간이 오래 걸리면</th></tr>
+    <tr><td><span class="st wait"><span class="ic-wait">…</span></span></td><td>수락을 기다리는 중</td><td>(가) 안 B에서만 있습니다. 상대 화면에 카드가 떴고 아직 누르지 않았습니다</td><td>창을 닫아도 그대로 기다립니다. 상대가 수락하면 알림 없이 조용히 연락처가 됩니다</td></tr>
+    <tr><td><span class="spin" style="display:inline-block"></span></td><td>연결하는 중</td><td>상대 PC가 코드를 만들어 보냈고, 이 PC가 연결을 거는 중입니다. "코드 받는 중"과 "연결하는 중"을 나누지 않습니다. 사용자에게는 같은 기다림입니다</td><td>20초가 지나면 실패로 바꾸고 이유를 보입니다(③)</td></tr>
+    <tr><td><span class="st ok"><span class="ic-ok">✓</span></span></td><td>연락처가 되었습니다</td><td>상대 PC와 연락처 연결이 맺어졌습니다. 「연락처 아님」 표시가 사라집니다</td><td>-</td></tr>
+    <tr><td><span class="st wait"><span class="ic-wait">◷</span></span></td><td>PC가 꺼져 있습니다 · 켜지면 이어서 연결합니다</td><td>실패가 아닙니다. 상대 PC가 다시 보관 PC에 연결되면 같은 과정을 자동으로 다시 합니다(이슈 4단계)</td><td>창을 닫아도 그대로 기다립니다</td></tr>
+    <tr><td><span class="st bad"><span class="ic-bad">!</span></span></td><td>연결하지 못했습니다 + 이유</td><td>③의 이유 표를 따릅니다</td><td>「다시 시도」</td></tr>
+  </table></div>
+</section>
+
+<!-- ================= ③ 실패 ================= -->
+<section id="fail">
+  <h2>③ 일부만 실패했을 때와 그 뒤의 방</h2>
+  <p class="note">연결이 끝나면 창이 결과 화면으로 바뀝니다. 실패한 사람에게는 <b>이유와 할 일</b>을 한 줄씩 보입니다. 권장안 (나)-A에 따라 <b>실패해도 방에 그대로 남습니다.</b> 그 사람과는 지금처럼 방 키로 대화합니다.</p>
+
+  <div class="scroll-x"><div class="app" style="min-width:900px;height:560px;display:flex;flex-direction:column">
+    <div class="win-h"><b>메신저</b><span class="faint" style="font-size:11px">· 박민수_부장의 화면</span><span class="sp"></span><button class="wbtn" aria-label="닫기">✕</button></div>
+    <div class="chat blur" aria-hidden="true">
+      <div class="chat-h"><div class="ttl"><b>로그인 API 변경</b><span>홍길동_팀장 PC에 보관 · 사람 6 · 세션 7</span></div></div>
+      <div class="log"></div>
+    </div>
+    <div class="scrim" style="top:38px">
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="d3t">
+        <div class="dlg-h"><b id="d3t">연락처 추가 결과</b><span class="sp"></span><button class="wbtn" aria-label="닫기">✕</button></div>
+        <div class="dlg-b">
+          <p class="lead">4명 중 1명과 연락처가 되었습니다.</p>
+          <div class="plist" role="list">
+            <div class="prow" role="listitem"><span class="av sm">홍</span><span class="nm">홍길동_팀장</span><span class="st ok"><span class="ic-ok">✓</span>연락처</span></div>
+            <div class="prow" role="listitem"><span class="av sm">김</span><span class="nm">김철수_대리</span><button class="btn sm">다시 시도</button>
+              <span class="sub bad">김철수_대리 님 PC의 접근 허용 목록에 이 PC의 주소(10.0.3.57)가 없습니다. 목록에 추가해 달라고 부탁하세요.</span></div>
+            <div class="prow" role="listitem"><span class="av sm">최</span><span class="nm">최지훈_사원</span><button class="btn sm">다시 시도</button>
+              <span class="sub bad">최지훈_사원 님 PC에 닿지 않습니다. 방화벽이 막고 있거나 다른 네트워크에 있을 수 있습니다.</span></div>
+            <div class="prow" role="listitem"><span class="av sm">정</span><span class="nm">정수아_주임</span><span class="st wait"><span class="ic-wait">◷</span>PC 꺼짐</span>
+              <span class="sub wait">PC가 켜지면 이어서 연결합니다. 따로 할 일은 없습니다.</span></div>
+          </div>
+          <p class="lead-sub">연락처가 되지 못한 사람과도 이 방에서는 그대로 대화할 수 있습니다.</p>
+        </div>
+        <div class="dlg-f">
+          <button class="btn md primary focus">방으로 가기</button>
+        </div>
+      </div>
+    </div>
+  </div></div>
+
+  <h3>실패 이유와 문구</h3>
+  <div style="overflow-x:auto"><table class="tbl" style="min-width:820px">
+    <tr><th>원인</th><th>보이는 문구 (이름은 상대 이름)</th><th>다시 시도</th><th>자동으로 다시</th></tr>
+    <tr><td><b>상대 PC 꺼짐</b></td><td>PC가 켜지면 이어서 연결합니다. 따로 할 일은 없습니다.</td><td>없음</td><td>상대 PC가 보관 PC에 다시 연결될 때</td></tr>
+    <tr><td><b>상대가 「사내망 연결 받기」를 끔</b><br><span class="faint">연결 코드에 넣을 주소가 없음(<code>LAN_OFF</code>)</span></td><td>{이름} 님이 「사내망 연결 받기」를 꺼 두어 연결할 수 없습니다. 켜 달라고 부탁하세요.</td><td>있음</td><td>상대가 켜면 (상대 PC가 알 수 있으므로)</td></tr>
+    <tr><td><b>접근 허용 목록 거부</b><br><span class="faint"><code>LAN_ADDRESS_DENIED</code></span></td><td>{이름} 님 PC의 접근 허용 목록에 이 PC의 주소({내 주소})가 없습니다. 목록에 추가해 달라고 부탁하세요.</td><td>있음</td><td>없음</td></tr>
+    <tr><td><b>닿지 않음</b><br><span class="faint">방화벽, 다른 네트워크, 20초 안에 응답 없음</span></td><td>{이름} 님 PC에 닿지 않습니다. 방화벽이 막고 있거나 다른 네트워크에 있을 수 있습니다.</td><td>있음</td><td>없음</td></tr>
+    <tr><td><b>보안 정보 다름</b><br><span class="faint">HTTPS 인증서 해시값 불일치</span></td><td>{이름} 님 PC의 보안 정보가 처음 연결할 때와 다릅니다. 본인에게 확인한 뒤 다시 시도하세요.</td><td>있음</td><td>없음</td></tr>
+    <tr><td><b>상대가 거절</b><br><span class="faint">(가) 안 B에서만</span></td><td>{이름} 님이 연락처 추가를 거절했습니다.</td><td>없음</td><td>없음. 다시 요청하는 길은 연락처 창뿐입니다</td></tr>
+    <tr><td><b>내가 「사내망 연결 받기」를 끔</b></td><td>실패가 아닙니다. 이 PC가 상대에게 연결을 거는 방향이라 내 설정과 상관없이 됩니다.</td><td>-</td><td>-</td></tr>
+  </table></div>
+  <p class="note" style="margin-top:8px">문구는 기존 카탈로그의 <code>messenger.connect.error.unreachable</code>, <code>messenger.connect.error.fingerprint</code>, <code>messenger.error.LAN_ADDRESS_DENIED</code> 를 다듬어 씁니다. "다시 시도"는 그 사람 한 명만 다시 합니다. 모두 다시 하는 버튼은 두지 않습니다.</p>
+
+  <h3>창을 닫은 뒤의 방: 대화는 그대로, 남은 일은 조용히</h3>
+  <div class="scroll-x"><div class="app" style="min-width:900px;height:520px;display:flex;flex-direction:column">
+    <div class="win-h"><b>메신저</b><span class="faint" style="font-size:11px">· 박민수_부장의 화면</span><span class="sp"></span><button class="wbtn" aria-label="닫기">✕</button></div>
+    <div style="display:flex;flex:1;min-height:0">
+      <div class="chat">
+        <div class="chat-h"><div class="ttl"><b>로그인 API 변경</b><span>홍길동_팀장 PC에 보관 · 사람 6 · 세션 7</span></div><button class="btn sm" style="margin-left:auto">참여자</button></div>
+        <div class="banner info" role="status"><span aria-hidden="true">ⓘ</span><span><b>3명과는 아직 연락처가 아닙니다.</b> 이 방의 대화는 그대로 됩니다.</span><button class="btn sm">자세히</button><button class="wbtn" aria-label="알림 닫기" style="width:22px;height:22px">✕</button></div>
+        <div class="log">
+          <div class="sys">박민수_부장 님이 참여했습니다</div>
+          <div class="msg"><span class="av">박</span><div><div class="meta"><span class="who">박민수_부장</span><span class="time">10:05</span></div><div class="text">리프레시 토큰은 httpOnly 쿠키로만 보관해 주세요.</div></div></div>
+          <div class="msg"><span class="av">김</span><div><div class="meta"><span class="who">김철수_대리</span><span class="pill">연락처 아님</span><span class="time">10:06</span></div><div class="text">네, 프런트에서는 쿠키를 읽지 않게 바꾸겠습니다.</div></div></div>
+        </div>
+        <div class="composer"><div class="ta">메시지 입력</div><button class="btn primary" style="height:38px">보내기</button></div>
+      </div>
+      <div class="panel">
+        <div class="win-h" style="background:var(--bg-surface)"><b>참여자</b><span class="sp"></span><button class="wbtn" aria-label="닫기">✕</button></div>
+        <div style="overflow:auto">
+          <div class="psec"><span>사람과 세션</span><span>6 · 7</span></div>
+          <div class="mem"><span class="dot"></span><b>박민수_부장</b><span class="r">나</span></div>
+          <div class="mem"><span class="dot"></span><b>홍길동_팀장</b><span class="r">연락처 · 이 방을 보관</span></div>
+          <div class="mem"><span class="dot"></span><b>이영희_과장</b><span class="r">연락처</span></div>
+          <div class="mem"><span class="dot"></span><b>김철수_대리</b><span class="pill">연락처 아님</span><span class="why2">접근 허용 목록에 이 PC 주소가 없습니다</span></div>
+          <div class="acts"><button class="btn sm">다시 시도</button></div>
+          <div class="mem"><span class="dot"></span><b>최지훈_사원</b><span class="pill">연락처 아님</span><span class="why2">PC에 닿지 않습니다</span></div>
+          <div class="acts"><button class="btn sm">다시 시도</button></div>
+          <div class="mem"><span class="dot off"></span><b>정수아_주임</b><span class="pill">연락처 아님</span><span class="why2 wait">PC가 켜지면 이어서 연결합니다</span></div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+  <div class="legend">
+    <div><span class="co">1</span><span><b>안내 띠는 한 줄</b>이고 경고색이 아니라 정보색입니다. 대화에는 문제가 없기 때문입니다. 닫으면 이 방에서는 다시 띄우지 않습니다. 남은 사람이 0명이 되면 저절로 사라집니다.</span></div>
+    <div><span class="co">2</span><span><b>참여자 패널</b>의 「연락처 아님」 아래에 이유를 한 줄 붙입니다. 지금 있는 「{이름} 연락처에 추가」 버튼은, 한 번 시도한 사람에게는 「다시 시도」로 바꿉니다.</span></div>
+    <div><span class="co">3</span><span><b>방 기록에는 아무것도 남기지 않습니다.</b> 연락처는 두 사람 사이의 일이라, 방 전체에 알릴 필요가 없습니다.</span></div>
+  </div>
+</section>
+
+<!-- ================= ④ 묻지 않음 ================= -->
+<section id="none">
+  <h2>④ 묻지 않는 경우: 모두 이미 연락처이면 바로 방이 열립니다</h2>
+  <p class="note">대화상자는 <b>할 일이 있을 때만</b> 뜹니다. 아래 경우에는 참여하기를 누르면 곧바로 방이 열리고, 아무것도 묻지 않습니다. 사용자는 이 기능이 있다는 것조차 느끼지 못합니다.</p>
+  <div style="overflow-x:auto"><table class="tbl" style="min-width:720px">
+    <tr><th>경우</th><th>동작</th></tr>
+    <tr><td><b>참여한 사람 모두가 이미 연락처</b></td><td>묻지 않습니다. 방이 바로 열립니다.</td></tr>
+    <tr><td><b>나 혼자 있는 방</b>, 또는 내 세션만 있는 방</td><td>묻지 않습니다.</td></tr>
+    <tr><td><b>연락처가 아닌 사람이 「초대 대기」, 「승인 대기」뿐</b></td><td>지금은 묻지 않습니다. 그 사람이 들어오면 그 사람 화면에서 묻고, 나는 ⑤의 카드를 봅니다.</td></tr>
+    <tr><td><b>전에 이 방에서 이미 답한 경우</b></td><td>다시 묻지 않습니다. 실패한 사람은 참여자 패널의 「다시 시도」로 처리합니다.</td></tr>
+    <tr><td><b>연락처였다가 내가 지운 사람</b></td><td>묻지 않습니다. 내가 일부러 지운 사람을 다시 권하지 않습니다. 참여자 패널의 「연락처에 추가」는 그대로 있습니다.</td></tr>
+  </table></div>
+
+  <div class="scroll-x"><div class="app" style="min-width:760px;height:300px;display:flex;flex-direction:column">
+    <div class="win-h"><b>메신저</b><span class="faint" style="font-size:11px">· 참여하기를 누른 직후. 대화상자 없이 바로 방이 열림</span><span class="sp"></span><button class="wbtn" aria-label="닫기">✕</button></div>
+    <div class="chat">
+      <div class="chat-h"><div class="ttl"><b>대시보드 차트 개편</b><span>이영희_과장 PC에 보관 · 사람 3 · 세션 4</span></div></div>
+      <div class="log">
+        <div class="sys">박민수_부장 님이 참여했습니다</div>
+        <div class="msg"><span class="av">이</span><div><div class="meta"><span class="who">이영희_과장</span><span class="time">14:20</span></div><div class="text">어서 오세요. 지난 대화는 위로 올리면 보입니다.</div></div></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- ================= ⑤ 기존 참여자 ================= -->
+<section id="others">
+  <h2>⑤ 기존 참여자에게는 어떻게 보이는가: (가)의 안 A와 안 B</h2>
+  <p class="note">홍길동_팀장의 화면입니다. 박민수_부장이 방에 들어와 「연락처에 추가」를 눌렀습니다. 두 안의 차이는 <b>홍길동_팀장이 무엇을 누르는가</b>뿐입니다. 어느 안이든 <b>방 전체에 알리지 않고, 내 화면에만</b> 보입니다.</p>
+
+  <div class="ab">
+    <div class="abcol">
+      <div class="cap"><span class="tag alt">안 A</span>들어온 것을 동의로 본다 · 누를 것 없음</div>
+      <div class="app" style="height:440px;display:flex;flex-direction:column">
+        <div class="win-h"><b>메신저</b><span class="faint" style="font-size:11px">· 홍길동_팀장의 화면</span><span class="sp"></span></div>
+        <div class="chat">
+          <div class="chat-h"><div class="ttl"><b>로그인 API 변경</b><span>내 PC에 보관 · 사람 6 · 세션 7</span></div></div>
+          <div class="log">
+            <div class="sys">이영희_과장 님이 박민수_부장 님을 초대했습니다 · 박민수_부장 님이 참여했습니다</div>
+            <div class="sys mine">박민수_부장 님과 연락처가 되었습니다 <span class="faint">· 나에게만 보임</span></div>
+            <div class="msg"><span class="av">박</span><div><div class="meta"><span class="who">박민수_부장</span><span class="pill ok">연락처</span><span class="time">10:05</span></div><div class="text">리프레시 토큰은 httpOnly 쿠키로만 보관해 주세요.</div></div></div>
+          </div>
+          <div class="composer"><div class="ta">메시지 입력</div><button class="btn primary" style="height:38px">보내기</button></div>
+        </div>
+      </div>
+      <ul class="why" style="margin-top:10px">
+        <li>좋은 점: 아무도 누를 것이 없습니다. 이슈 원문의 "사람이 수락하지 않아도 된다"와 같습니다.</li>
+        <li>문제: 홍길동_팀장은 이 줄을 보고 나서야 박민수_부장이 <b>자기 에이전트 세션에 입력할 수 있게 된 것</b>을 압니다. 되돌리려면 연락처 창에서 지워야 합니다.</li>
+        <li>필요한 보완: 이 줄 옆에 「연락처에서 지우기」를 두어야 합니다.</li>
+      </ul>
+    </div>
+
+    <div class="abcol">
+      <div class="cap"><span class="tag rec">안 B · 권장</span>기존 참여자도 한 번 누른다</div>
+      <div class="app" style="height:440px;display:flex;flex-direction:column">
+        <div class="win-h"><b>메신저</b><span class="faint" style="font-size:11px">· 홍길동_팀장의 화면</span><span class="sp"></span></div>
+        <div class="chat">
+          <div class="chat-h"><div class="ttl"><b>로그인 API 변경</b><span>내 PC에 보관 · 사람 6 · 세션 7</span></div></div>
+          <div class="log">
+            <div class="sys">이영희_과장 님이 박민수_부장 님을 초대했습니다 · 박민수_부장 님이 참여했습니다</div>
+            <div class="card" role="group" aria-label="연락처 요청">
+              <div class="th"><span class="av sm">박</span><b>박민수_부장</b><span class="faint">님이 연락처가 되기를 원합니다</span></div>
+              <p>연락처끼리는 서로의 PC에서 MCP 도구를 부르고, 세션 목록을 보고, 세션에 붙여넣기를 요청할 수 있습니다.</p>
+              <div class="acts2"><button class="btn sm ghost">거절</button><button class="btn sm primary">수락</button></div>
+            </div>
+            <div class="msg"><span class="av">박</span><div><div class="meta"><span class="who">박민수_부장</span><span class="pill">연락처 아님</span><span class="time">10:05</span></div><div class="text">리프레시 토큰은 httpOnly 쿠키로만 보관해 주세요.</div></div></div>
+          </div>
+          <div class="composer"><div class="ta">메시지 입력</div><button class="btn primary" style="height:38px">보내기</button></div>
+        </div>
+      </div>
+      <ul class="why" style="margin-top:10px">
+        <li>카드는 <b>방 기록 안에 끼우지만 나에게만</b> 보입니다. 대화를 막지 않습니다.</li>
+        <li>메신저 버튼에 배지가 붙고, 구글챗 웹훅이 있으면 "연락처 요청"으로 알립니다(FR-MSG-015).</li>
+        <li>수락하면 카드가 "박민수_부장 님과 연락처가 되었습니다" 한 줄로 바뀝니다. 거절해도 박민수_부장은 방에 그대로 있습니다.</li>
+        <li>같은 사람이 여러 방에 있어도 요청은 한 번만 뜹니다. 연락처는 사람 사이의 일이기 때문입니다.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="specs">
+    <div class="spec"><h4>이 방을 보관하는 PC가 꺼져 있으면</h4><ul>
+      <li>연결 코드는 보관 PC를 거쳐 오가므로, 보관 PC가 켜질 때까지 모두 기다립니다.</li>
+      <li>새로 온 사람 화면: "홍길동_팀장 님 PC가 켜지면 연락처 추가를 이어 갑니다."</li>
+    </ul></div>
+    <div class="spec"><h4>나중에 설정으로 줄일 수 있는 것</h4><ul>
+      <li>안 B에서 카드가 귀찮은 사람을 위해 연락처 창에 「같은 방 참여자의 연락처 요청을 자동으로 수락」을 둘 수 있습니다. <b>기본값은 끔</b>입니다. 이슈의 (나)안과 같습니다.</li>
+      <li>첫 출시에는 넣지 않기를 권합니다. 카드가 실제로 얼마나 자주 뜨는지 본 뒤에 정합니다.</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- ================= ⑥ 좁은 화면 ================= -->
+<section id="narrow">
+  <h2>⑥ 좁은 화면 (640px 이하)</h2>
+  <p class="note">폭이 좁으면 대화상자는 <b>아래에서 올라오는 시트</b>가 됩니다. 버튼은 엄지가 닿는 아래쪽에 세로로 쌓고, 기본 버튼을 위에 둡니다. 참여자 패널은 지금처럼 화면 전체를 씁니다.</p>
+  <div class="phones">
+    <div>
+      <div class="phone">
+        <div class="ph-bar"><span>10:04</span><span>5G ▮▮▮</span></div>
+        <div class="ph-h blur"><b>로그인 API 변경</b></div>
+        <div class="log blur" style="padding:10px"><div class="msg"><span class="av">홍</span><div><div class="meta"><span class="who">홍길동_팀장</span></div><div class="text">토큰 만료 응답을 419로 통일합니다.</div></div></div></div>
+        <div style="position:absolute;inset:0;background:rgba(0,0,0,.5);z-index:5"></div>
+        <div class="sheet" role="dialog" aria-modal="true" aria-label="「로그인 API 변경」 참여자">
+          <div class="grab" aria-hidden="true"></div>
+          <div class="dlg-b">
+            <p class="lead" style="font-size:15px">이 방에 아직 연락처가 아닌 참여자가 4명 있습니다. 연락처에 추가할까요?</p>
+            <div class="plist">
+              <div class="prow"><span class="av sm">홍</span><span class="nm">홍길동_팀장</span><span></span></div>
+              <div class="prow"><span class="av sm">김</span><span class="nm">김철수_대리</span><span></span></div>
+              <div class="prow"><span class="av sm">최</span><span class="nm">최지훈_사원</span><span></span></div>
+              <div class="prow"><span class="av sm">정</span><span class="nm">정수아_주임</span><span></span></div>
+            </div>
+            <div class="perm"><i>ⓘ</i><span>연락처끼리는 서로의 PC에서 MCP 도구를 부르고, 세션 목록을 보고, 세션에 붙여넣기를 요청할 수 있습니다.</span></div>
+          </div>
+          <div class="stack">
+            <button class="btn primary">연락처에 추가</button>
+            <button class="btn">방 나가기</button>
+          </div>
+        </div>
+      </div>
+      <p class="phone-cap">ⓐ 묻기</p>
+    </div>
+
+    <div>
+      <div class="phone">
+        <div class="ph-bar"><span>10:05</span><span>5G ▮▮▮</span></div>
+        <div class="ph-h blur"><b>로그인 API 변경</b></div>
+        <div style="position:absolute;inset:0;background:rgba(0,0,0,.5);z-index:5"></div>
+        <div class="sheet" role="dialog" aria-modal="true" aria-label="연락처 추가 결과">
+          <div class="grab" aria-hidden="true"></div>
+          <div class="dlg-b">
+            <p class="lead" style="font-size:15px">4명 중 1명과 연락처가 되었습니다.</p>
+            <div class="plist">
+              <div class="prow"><span class="av sm">홍</span><span class="nm">홍길동_팀장</span><span class="st ok"><span class="ic-ok">✓</span></span></div>
+              <div class="prow"><span class="av sm">김</span><span class="nm">김철수_대리</span><button class="btn sm">다시 시도</button>
+                <span class="sub bad">상대 PC의 접근 허용 목록에 이 PC 주소가 없습니다. 추가해 달라고 부탁하세요.</span></div>
+              <div class="prow"><span class="av sm">최</span><span class="nm">최지훈_사원</span><button class="btn sm">다시 시도</button>
+                <span class="sub bad">PC에 닿지 않습니다. 방화벽이나 다른 네트워크 때문일 수 있습니다.</span></div>
+              <div class="prow"><span class="av sm">정</span><span class="nm">정수아_주임</span><span class="st wait"><span class="ic-wait">◷</span></span>
+                <span class="sub wait">PC가 켜지면 이어서 연결합니다.</span></div>
+            </div>
+            <p class="lead-sub">연락처가 되지 못한 사람과도 이 방에서는 그대로 대화할 수 있습니다.</p>
+          </div>
+          <div class="stack"><button class="btn primary">방으로 가기</button></div>
+        </div>
+      </div>
+      <p class="phone-cap">ⓑ 일부 실패</p>
+    </div>
+
+    <div>
+      <div class="phone">
+        <div class="ph-bar"><span>10:06</span><span>5G ▮▮▮</span></div>
+        <div class="ph-h"><button class="wbtn" aria-label="뒤로">‹</button><div style="display:flex;flex-direction:column;line-height:1.2"><b>로그인 API 변경</b><span class="faint" style="font-size:10px">사람 6 · 세션 7</span></div></div>
+        <div class="banner info" style="flex-wrap:wrap;margin:8px 10px 0"><span><b>3명과는 아직 연락처가 아닙니다.</b> 대화는 그대로 됩니다.</span><button class="btn sm" style="margin-left:0">자세히</button></div>
+        <div class="log" style="padding:10px">
+          <div class="sys">박민수_부장 님이 참여했습니다</div>
+          <div class="msg"><span class="av">김</span><div><div class="meta"><span class="who">김철수_대리</span><span class="pill">연락처 아님</span></div><div class="text">네, 프런트에서는 쿠키를 읽지 않게 바꾸겠습니다.</div></div></div>
+        </div>
+        <div class="composer"><div class="ta">메시지</div><button class="btn primary" style="height:38px">↑</button></div>
+      </div>
+      <p class="phone-cap">ⓒ 그 뒤의 방</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ⑦ 흐름 ================= -->
+<section id="flow">
+  <h2>⑦ 권장안의 흐름과 남은 질문</h2>
+  <p class="note">권장안은 (가)-B, (나)-A입니다. 이슈의 구현 방향(기존 연결 코드를 보관 PC로 전달)을 그대로 쓰고, 그 앞에 기존 참여자의 수락 한 단계만 더합니다.</p>
+  <ol class="flow">
+    <li><span><b>박민수_부장이 참여하기를 누릅니다.</b> 참여 요청을 보내기 전에, 초대 카드의 참여자 목록으로 연락처가 아닌 사람을 셉니다. 0명이면 바로 참여합니다(④).</span></li>
+    <li><span><b>대화상자에서 「연락처에 추가」를 누릅니다.</b> 참여가 확정되고, 보관 PC가 다른 참여자에게 "박민수_부장이 연락처를 원한다"고 알립니다.</span></li>
+    <li><span><b>각 참여자 화면에 수락 카드가 뜹니다</b>(⑤ 안 B). PC가 꺼져 있던 사람은 켜져서 보관 PC에 연결될 때 카드를 봅니다.</span></li>
+    <li><span><b>수락한 참여자의 PC가 연결 코드를 만들어</b> 보관 PC로 보냅니다. 보관 PC는 그것을 박민수_부장 PC로 전달하기만 하고 열어 보지 않습니다. 「사내망 연결 받기」가 꺼져 있으면 코드 대신 <code>LAN_OFF</code> 를 보냅니다.</span></li>
+    <li><span><b>박민수_부장 PC가 코드로 상대 PC에 직접 연결</b>하고 연락처가 됩니다. 사람마다 결과를 대화상자로 돌려줍니다(②, ③).</span></li>
+    <li><span><b>실패해도 방에는 남습니다.</b> 그 사람과는 방 키로 대화하고, 참여자 패널에서 다시 시도합니다.</span></li>
+  </ol>
+
+  <h3>남은 질문</h3>
+  <div style="overflow-x:auto"><table class="tbl" style="min-width:760px">
+    <tr><th style="width:28px">#</th><th>질문</th><th>제 의견</th></tr>
+    <tr><td>1</td><td><b>「방 나가기」 대신 「지금은 안 함」을 둘까요?</b> (나)-A로 실패한 사람이 남을 수 있다면, 거절한 사람만 나가게 할 이유가 약합니다.</td><td>세 번째 선택지 「연락처 없이 참여」를 작은 글자 링크로 두기를 권합니다. 지금 동작 그대로라서 새로 만들 것이 없습니다. 다만 제안의 뜻이 "방에 있으면 모두 연락처"라면 지금 시안대로 둡니다.</td></tr>
+    <tr><td>2</td><td><b>연락처 권한은 정말 양방향인가요?</b> 연결 코드를 쓰면 박민수_부장 PC가 상대 PC의 연락처 키를 얻습니다. 상대가 박민수_부장 PC의 MCP 도구를 부를 수 있는지는 코드에서 확인하지 못했습니다.</td><td>대화상자의 "서로의 PC에서" 문구는 이 답에 따라 바뀝니다. 한쪽 방향이면 "{이름} 님 PC에서 …를 할 수 있게 됩니다"로 고칩니다.</td></tr>
+    <tr><td>3</td><td><b>한쪽만 「사내망 연결 받기」를 켰을 때 반대 방향으로 연결할까요?</b> 상대가 꺼 두었어도 내가 켜 두었으면, 내가 코드를 만들어 상대가 걸게 할 수 있습니다. 접근 허용 목록 거부도 반대 방향이면 풀릴 수 있습니다.</td><td>실패를 크게 줄이므로 권합니다. 사용자에게는 방향을 보이지 않습니다.</td></tr>
+    <tr><td>4</td><td><b>연결 코드의 만료 시간.</b> 지금 연결 코드는 24시간입니다. 안 B에서 수락이 늦으면 코드는 수락한 뒤에 만들므로 문제가 없지만, PC 꺼짐 대기에서는 상대가 켜진 뒤에 새로 만들어야 합니다.</td><td>코드는 미리 만들어 두지 않고, 연결 직전에 만듭니다.</td></tr>
+    <tr><td>5</td><td><b>방에서 나가면 연락처도 지울까요?</b></td><td>지우지 않기를 권합니다. 연락처는 사람 사이의 일이고 방과 수명이 다릅니다. 방을 나갈 때 확인 문구에 "연락처는 그대로 남습니다"를 덧붙입니다.</td></tr>
+    <tr><td>6</td><td><b>사람 수가 많은 방</b>(예: 15명)에서도 목록 하나로 충분할까요?</td><td>목록은 6명까지 보이고 나머지는 스크롤합니다. 질문 문장에 숫자가 있으므로 전체 규모는 바로 보입니다.</td></tr>
+  </table></div>
+</section>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>메신저 우클릭 메뉴 시안</title>
+<style>
+/* 값은 frontend/src/styles/tokens.css(어두운 테마)와 components/ContextMenu/ContextMenu.css 에서 옮겼다.
+   메뉴 모양(.cm*)은 공용 메뉴와 같아야 하므로 새 값을 만들지 않는다. */
+:root{
+  color-scheme:dark;
+  --page:#171717;--bg-app:#202020;--bg-chrome:#2b2b2b;--bg-surface:#272727;--bg-raised:#2f2f2f;--bg-sunken:#1e1e1e;
+  --bg-hover:rgba(255,255,255,.055);--bg-active:rgba(0,120,212,.2);
+  --fg:#dcdcdc;--fg-strong:#f5f5f5;--fg-muted:#a0a0a0;--fg-faint:#767676;
+  --line:#3a3a3a;--line-strong:#4a4a4a;--accent:#0078d4;--accent-text:#6cb6ff;
+  --ok:#4cc38a;--warn:#d8a534;--warn-text:#e2b451;--danger:#e05c5c;--danger-text:#ec8f8f;--danger-tint:rgba(224,92,92,.14);
+  --who-human:#e8c37a;--who-local:#6cb6ff;--who-remote:#c49cf0;--mention-bg:rgba(108,182,255,.16);
+  --r-sm:6px;--r-md:8px;--r-lg:10px;--r-pill:999px;
+  --sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--ctl-touch:44px;
+  --fs-2xs:11px;--fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:16px;
+  --shadow-popover:0 10px 28px rgba(0,0,0,.5);--shadow-dialog:0 24px 64px rgba(0,0,0,.55);
+  --font-sans:'Segoe UI',system-ui,-apple-system,BlinkMacSystemFont,'Helvetica Neue','Malgun Gothic',sans-serif;
+  --font-mono:'Cascadia Code','Fira Code',Consolas,'Courier New',monospace;
+  --tag-have:#4cc38a;--tag-ui:#6cb6ff;--tag-srv:#e2b451;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--fg);font-family:var(--font-sans);font-size:var(--fs-sm)}
+button{font:inherit;color:inherit;cursor:pointer}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i14{width:14px;height:14px}
+
+/* 페이지 머리와 목차 */
+.page-head{position:sticky;top:0;z-index:50;background:#141414;border-bottom:1px solid var(--line);padding:12px 16px 0}
+.page-head h1{margin:0;font-size:17px;font-weight:600}
+.page-head p{margin:3px 0 8px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.nav{display:flex;gap:2px;overflow-x:auto;align-items:center}
+.nav a{color:var(--fg-muted);text-decoration:none;height:34px;line-height:34px;padding:0 12px;border-bottom:2px solid transparent;white-space:nowrap;font-size:var(--fs-xs)}
+.nav a:hover{color:var(--fg-strong);border-bottom-color:var(--line-strong)}
+.nav .sp{flex:1}
+.toggle{height:26px;padding:0 10px;border-radius:var(--r-pill);border:1px solid var(--line-strong);background:var(--bg-raised);font-size:var(--fs-2xs);white-space:nowrap;margin:0 0 6px 8px}
+.toggle[aria-pressed="true"]{border-color:var(--accent);color:var(--accent-text)}
+main{max-width:1240px;margin:0 auto;padding:24px 16px 96px}
+section{scroll-margin-top:96px;margin-bottom:56px}
+h2{font-size:16px;margin:0 0 6px}
+h3{font-size:13px;margin:22px 0 8px;color:var(--fg-strong)}
+.note{color:var(--fg-muted);font-size:var(--fs-xs);line-height:1.75;max-width:900px;margin:0}
+.note b,.cards b{color:var(--fg)}
+code{font-family:var(--font-mono);font-size:11.5px;background:var(--bg-raised);padding:1px 5px;border-radius:4px;color:var(--fg)}
+kbd{font-family:var(--font-mono);font-size:10.5px;border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:4px;padding:0 5px;color:var(--fg)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:14px}
+.card{border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;background:var(--bg-surface);min-width:0}
+.card h4{margin:0 0 6px;font-size:var(--fs-xs);color:var(--fg-strong)}
+.card p,.card ul{margin:0;color:var(--fg-muted);font-size:var(--fs-xs);line-height:1.7}
+.card ul{padding-left:16px}
+.card.rec{border-color:rgba(0,120,212,.55);background:rgba(0,120,212,.07)}
+.ref{font-family:var(--font-mono);font-size:var(--fs-2xs);color:var(--accent-text);border:1px solid var(--line-strong);border-radius:var(--r-pill);padding:0 7px;white-space:nowrap}
+
+/* 구분 표시 */
+.tag{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:var(--r-pill);font-size:10.5px;font-weight:600;white-space:nowrap;border:1px solid;flex:none}
+.tag.have{color:var(--tag-have);border-color:rgba(76,195,138,.45);background:rgba(76,195,138,.08)}
+.tag.ui{color:var(--tag-ui);border-color:rgba(108,182,255,.45);background:rgba(108,182,255,.08)}
+.tag.srv{color:var(--tag-srv);border-color:rgba(226,180,81,.45);background:rgba(226,180,81,.08)}
+body.clean .cm .tag{display:none}
+.legend-row{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:var(--fs-xs);color:var(--fg-muted);align-items:center}
+.legend-row span.l{display:inline-flex;gap:6px;align-items:center}
+
+/* 앱 장면 */
+.scroll-x{overflow-x:auto;margin-top:14px;padding-bottom:4px}
+.stage{position:relative;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--bg-sunken);overflow:hidden}
+.stage-cap{position:absolute;left:12px;top:10px;font-size:var(--fs-2xs);color:var(--fg-faint);font-family:var(--font-mono)}
+.win{position:absolute;background:var(--bg-surface);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-dialog);display:flex;flex-direction:column;overflow:hidden}
+.win-h{display:flex;align-items:center;gap:8px;height:38px;padding:0 6px 0 12px;background:var(--bg-chrome);border-bottom:1px solid var(--line);flex:none}
+.win-h b{font-size:var(--fs-sm)}
+.win-h .sp{flex:1}
+.wbtn{width:28px;height:28px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--fg-muted);display:grid;place-items:center}
+.msgr{display:flex;flex:1;min-height:0}
+.rooms{width:236px;border-right:1px solid var(--line);display:flex;flex-direction:column;background:var(--bg-surface);flex:none}
+.rooms.full{width:auto;flex:1;border-right:0}
+.rooms-tools{display:flex;gap:6px;padding:8px}
+.search{flex:1;height:28px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--bg-sunken);padding:0 8px;font-size:var(--fs-xs);color:var(--fg-faint);display:flex;align-items:center;min-width:0}
+.pbtn{width:28px;height:28px;border-radius:var(--r-sm);border:0;background:var(--accent);color:#fff;display:grid;place-items:center}
+.sec{padding:10px 12px 4px;font-size:var(--fs-2xs);color:var(--fg-faint);font-weight:600;letter-spacing:.04em;display:flex;justify-content:space-between}
+.room{display:grid;grid-template-columns:1fr auto;gap:2px 6px;padding:7px 10px;margin:1px 6px;border-radius:var(--r-sm)}
+.room.on{background:var(--bg-active)}
+.room.target{box-shadow:inset 0 0 0 1px var(--accent-text);background:var(--bg-hover)}
+.room .n{font-weight:600;color:var(--fg-strong);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.room .t{font-size:var(--fs-2xs);color:var(--fg-faint);text-align:right}
+.room .l{font-size:var(--fs-2xs);color:var(--fg-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.room .u{justify-self:end;min-width:18px;height:16px;padding:0 5px;border-radius:var(--r-pill);background:var(--accent);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center}
+.room .u.mention{background:var(--danger)}
+.contact{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:var(--fs-xs)}
+.contact.target{box-shadow:inset 0 0 0 1px var(--accent-text);background:var(--bg-hover);border-radius:var(--r-sm);margin:0 6px;padding:6px}
+.contact .st{margin-left:auto;font-size:var(--fs-2xs);color:var(--fg-faint)}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--ok)}
+.dot.off{background:var(--fg-faint)}.dot.wait{background:var(--warn)}
+.empty-hit{margin:6px;border:1px dashed var(--accent-text);border-radius:var(--r-sm);height:70px;display:grid;place-items:center;font-size:var(--fs-2xs);color:var(--accent-text)}
+.chat{flex:1;display:flex;flex-direction:column;min-width:0}
+.chat-h{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);flex:none}
+.chat-h .ttl{display:flex;flex-direction:column;line-height:1.3;min-width:0}
+.chat-h .ttl b{font-size:var(--fs-md)}
+.chat-h .ttl span{font-size:var(--fs-2xs);color:var(--fg-faint)}
+.avs{display:flex;margin-left:auto;padding-left:6px}
+.av{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:700;color:#1a1a1a;border:2px solid var(--bg-surface);margin-left:-6px;flex:none}
+.av.h{background:var(--who-human)}.av.l{background:var(--who-local)}.av.r{background:var(--who-remote)}
+.btn{height:28px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--bg-raised);font-size:var(--fs-xs);white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.btn.sm{height:24px;padding:0 9px;font-size:var(--fs-2xs)}
+.btn.danger{color:var(--danger-text);background:transparent;border-color:transparent}
+.log{flex:1;overflow:hidden;padding:12px 14px;display:flex;flex-direction:column;gap:12px}
+.day-sep{display:flex;align-items:center;gap:10px;color:var(--fg-faint);font-size:var(--fs-2xs)}
+.day-sep::before,.day-sep::after{content:"";flex:1;height:1px;background:var(--line)}
+.msg{display:grid;grid-template-columns:30px 1fr;gap:0 10px;border-radius:var(--r-sm);padding:4px;margin:-4px}
+.msg.target{box-shadow:inset 0 0 0 1px var(--accent-text);background:var(--bg-hover)}
+.msg .av{margin:0;width:30px;height:30px;font-size:11px;border:0}
+.meta{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.who{font-weight:600;font-size:var(--fs-xs)}
+.who.h{color:var(--who-human)}.who.l{color:var(--who-local)}.who.r{color:var(--who-remote)}
+.kind{font-size:10px;padding:0 5px;border-radius:4px;border:1px solid var(--line-strong);color:var(--fg-muted)}
+.time{font-size:var(--fs-2xs);color:var(--fg-faint)}
+.text{font-size:var(--fs-sm);line-height:1.6;color:var(--fg);overflow-wrap:anywhere}
+.text code{font-size:12px}
+.text pre{margin:6px 0 0;background:#141414;border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 10px;font-family:var(--font-mono);font-size:11.5px;color:#cfcfcf;white-space:pre}
+.text .selected{background:rgba(0,120,212,.45);color:#fff}
+.mt{color:var(--accent-text);background:var(--mention-bg);border-radius:4px;padding:0 3px;font-weight:600;white-space:nowrap}
+.mt .pc{color:var(--who-remote)}
+.deliv{display:flex;gap:10px;flex-wrap:wrap;margin-top:3px;font-size:var(--fs-2xs);color:var(--fg-faint)}
+.deliv .ok{color:var(--ok)}
+.sys{align-self:center;font-size:var(--fs-2xs);color:var(--fg-muted);background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--r-pill);padding:3px 12px}
+.composer{border-top:1px solid var(--line);padding:8px 10px 10px;flex:none}
+.ta{min-height:38px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--bg-sunken);padding:9px 10px;font-size:var(--fs-sm);color:var(--fg-faint)}
+.ta .mt{color:var(--accent-text)}
+.ta .caret{display:inline-block;width:1px;height:14px;background:var(--fg-strong);vertical-align:-2px;margin-left:1px}
+.panel{padding:4px 0}
+.mem{padding:2px 0}
+.mem .row{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:var(--fs-xs);margin:0 6px;border-radius:var(--r-sm)}
+.mem .row.target{box-shadow:inset 0 0 0 1px var(--accent-text);background:var(--bg-hover)}
+.mem .row.ind{padding-left:30px}
+.mem .row .st{margin-left:auto;font-size:var(--fs-2xs);color:var(--fg-faint)}
+.pill{display:inline-flex;align-items:center;font-size:10px;padding:0 7px;height:17px;border-radius:var(--r-pill);border:1px solid var(--line-strong);color:var(--fg-muted);white-space:nowrap}
+.term-ic{color:var(--who-local);display:grid;place-items:center}
+.term-ic.r{color:var(--who-remote)}
+.cursor{position:absolute;width:14px;height:20px;z-index:20;pointer-events:none}
+.cursor path{fill:#fff;stroke:#000;stroke-width:1}
+.finger{position:absolute;width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.55);z-index:20;pointer-events:none}
+
+/* 공용 메뉴를 그대로 옮긴 모양 (ContextMenu.css) */
+.cm{position:absolute;z-index:30;background:var(--bg-raised);border:1px solid var(--line-strong);border-radius:var(--r-md);padding:var(--sp-1);box-shadow:var(--shadow-popover);min-width:200px;max-width:340px}
+.cm.static{position:relative;display:inline-block;vertical-align:top}
+.cmi{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);color:var(--fg);font-size:var(--fs-md);border-radius:var(--r-sm);user-select:none;position:relative}
+.cmi:hover:not(.dis),.cmi.hl{background:var(--bg-hover)}
+.cmi.focus{outline:2px solid var(--accent);outline-offset:-2px}
+.cmi.dis{opacity:.5;cursor:not-allowed}
+.cmi.dz{color:var(--danger-text)}
+.cmi.dz:hover:not(.dis){background:var(--danger-tint)}
+.cmi-ic{display:inline-flex;align-items:center;justify-content:center;width:16px;color:var(--fg-muted);flex:none}
+.cmi.dz .cmi-ic{color:var(--danger-text)}
+.cmi-l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmi-l.st{display:flex;flex-direction:column;gap:2px;white-space:normal}
+.cmi-d{font-size:var(--fs-xs);color:var(--fg-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmi-k{font-size:var(--fs-xs);color:var(--fg-muted);margin-left:auto;padding-left:var(--sp-4);white-space:nowrap;flex:none}
+.cmi-ar{display:inline-flex;color:var(--fg-muted);margin-left:var(--sp-2);flex:none}
+.cmsep{height:1px;background:var(--line);margin:var(--sp-1) var(--sp-2)}
+.cm .tag{margin-left:6px}
+
+/* 휴대폰 시트 (ContextMenu.css 의 .context-menu-dialog) */
+.phones{display:flex;gap:22px;flex-wrap:wrap;margin-top:14px}
+.phone{width:320px;height:640px;border:1px solid var(--line-strong);border-radius:28px;background:var(--bg-surface);overflow:hidden;display:flex;flex-direction:column;position:relative;flex:none}
+.ph-bar{height:26px;display:flex;justify-content:space-between;padding:6px 18px 0;font-size:10px;color:var(--fg-muted);flex:none}
+.phone .chat-h{height:46px}
+.phone .log{padding:10px}
+.phone .msg{grid-template-columns:26px 1fr;gap:0 8px}
+.phone .msg .av{width:26px;height:26px}
+.phone .text{font-size:12.5px}
+.sheet-bd{position:absolute;inset:0;background:rgba(0,0,0,.42);display:flex;align-items:flex-end;justify-content:center;padding:12px;z-index:25}
+.sheet{width:100%;background:var(--bg-chrome);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-dialog);overflow:hidden}
+.sheet-h{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.sheet-h .ttl{color:var(--fg-strong);font-size:var(--fs-md);font-weight:600;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet-b{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line-strong);background:transparent;border-radius:var(--r-sm);min-height:var(--ctl-touch);padding:0 12px;font-size:var(--fs-sm)}
+.sheet-b.x{width:var(--ctl-touch);padding:0}
+.sheet-b.hide{opacity:0}
+.sheet-l{padding:4px}
+.sheet .cmi{min-height:var(--ctl-touch)}
+
+/* 표 */
+.tbl{width:100%;border-collapse:collapse;font-size:var(--fs-xs);margin-top:12px}
+.tbl th{text-align:left;font-weight:600;color:var(--fg-faint);font-size:var(--fs-2xs);padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.6;color:var(--fg-muted)}
+.tbl td:first-child{color:var(--fg);white-space:nowrap}
+.tbl td.c{white-space:nowrap}
+.minis{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px;align-items:flex-start}
+.mini-cap{font-size:var(--fs-2xs);color:var(--fg-faint);margin:0 0 6px;font-weight:600}
+.flow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.confirm{width:340px;background:var(--bg-surface);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-dialog);padding:14px 16px;font-size:var(--fs-sm)}
+.confirm .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.scope{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-top:12px}
+.scope ol,.scope ul{margin:6px 0 0;padding-left:18px;color:var(--fg-muted);font-size:var(--fs-xs);line-height:1.8}
+.q{counter-reset:q;list-style:none;padding:0;margin:12px 0 0;max-width:900px}
+.q li{counter-increment:q;position:relative;padding:10px 12px 10px 40px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-surface);margin-bottom:8px;font-size:var(--fs-xs);line-height:1.7;color:var(--fg-muted)}
+.q li::before{content:counter(q);position:absolute;left:12px;top:10px;width:18px;height:18px;border-radius:50%;background:var(--warn);color:#1a1a1a;font-weight:700;font-size:10px;display:grid;place-items:center}
+.q li b{color:var(--fg)}
+@media (max-width:640px){.page-head h1{font-size:15px}.toggle{margin-bottom:4px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- components/common/iconGlyphs.ts 의 경로를 그대로 옮겼다 (24x24, 선 굵기 2) -->
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><path d="M11 9h7a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-7a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2z"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14"/><path d="M15 5l3 3-3 3"/><path d="M20 16H6"/><path d="M9 13l-3 3 3 3"/></symbol>
+  <symbol id="i-resume" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 17l6-5-6-5"/><path d="M12 19h8"/></symbol>
+  <symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V7a2 2 0 0 0 -2 -2h-2"/><path d="M10 3h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1z"/></symbol>
+  <symbol id="i-bookmark-plus" viewBox="0 0 24 24"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/><path d="M12 7v6"/><path d="M9 10h6"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-document" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-min" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+</svg>
+
+<header class="page-head">
+  <h1>메신저 우클릭 메뉴 시안 <span class="ref">#273</span> <span class="ref">FR-MSG-013</span></h1>
+  <p>방 목록·대화·참여자 패널에서 오른쪽 버튼(휴대폰은 길게 누르기, 키보드는 <kbd>Shift</kbd>+<kbd>F10</kbd>)으로 여는 메뉴. 앱의 공용 메뉴(<code>components/ContextMenu</code>)를 그대로 쓴다.</p>
+  <nav class="nav" aria-label="목차">
+    <a href="#rules">원칙</a>
+    <a href="#room">① 방</a>
+    <a href="#message">② 메시지</a>
+    <a href="#member">③ 참여자</a>
+    <a href="#empty">④ 빈 곳·연락처</a>
+    <a href="#input">⑤ 터치·키보드·좁은 창</a>
+    <a href="#excluded">⑥ 넣지 않은 항목</a>
+    <a href="#scope">⑦ 첫 출시 범위·질문</a>
+    <span class="sp"></span>
+    <button type="button" class="toggle" id="tagToggle" aria-pressed="true">메뉴 안에 구분 표시</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ───────────────────────── 원칙 ───────────────────────── -->
+<section id="rules">
+  <h2>원칙</h2>
+  <p class="note">지금 메신저 창에서 오른쪽 버튼을 누르면 브라우저 기본 메뉴(뒤로, 새로고침, 다른 이름으로 저장…)가 뜬다(<code>components/Messenger</code> 에 <code>onContextMenu</code> 0건). 터미널 탭·워크스페이스 탭·그리드는 이미 공용 메뉴를 쓰므로, 메신저도 같은 메뉴를 써서 <b>앱 어디서 눌러도 같은 모양, 같은 키 조작</b>이 되게 한다.</p>
+  <div class="cards">
+    <div class="card"><h4>1. 모양은 새로 만들지 않는다</h4><p>항목 높이, 아이콘(16px), 구분선, 흐린 항목, 빨간 글자, 하위 메뉴(▸), 휴대폰 시트는 모두 공용 메뉴가 이미 가진 것이다. 메신저 쪽은 <b>항목 목록만</b> 만든다.</p></div>
+    <div class="card"><h4>2. 메뉴는 지름길이다</h4><p>메뉴에 있는 일은 화면의 버튼이나 입력으로도 할 수 있어야 한다. 그래서 대부분이 <b>지금 있는 기능</b>이고, 새로 만드는 것은 복사·@지정처럼 화면만 바꾸면 되는 가벼운 동작이다.</p></div>
+    <div class="card rec"><h4>3. 권한이 없으면 숨기고, 지금 못 하면 흐리게</h4><p>방을 만든 사람만 할 수 있는 일(보관 PC 옮기기, 내보내기)은 다른 참여자의 메뉴에서 <b>숨긴다</b>. 권한은 있는데 지금 상태 때문에 못 하는 일(보관 PC 꺼짐, 읽지 않은 메시지 없음)은 <b>흐리게 두고 아래 줄에 이유</b>를 적는다. 브랜치 칩 메뉴(<code>gitChipMenu.ts</code>, FR-GIT-003)가 이미 이렇게 이유를 적는다.</p></div>
+    <div class="card"><h4>4. 입력칸은 브라우저 메뉴를 그대로</h4><p>검색칸과 메시지 입력칸에서는 맞춤법 제안, 붙여넣기, 번역이 필요하다. 이 두 곳에는 메뉴를 달지 않는다.</p></div>
+    <div class="card"><h4>5. 되돌릴 수 없는 일은 맨 아래</h4><p>방 나가기, 내보내기, 세션 빼기, 연락처 지우기는 구분선 아래 빨간 글자로 두고, 지금 패널의 확인 창 문구를 그대로 거친다.</p></div>
+  </div>
+  <div class="legend-row">
+    <span>각 항목의 구분:</span>
+    <span class="l"><span class="tag have">있음</span> 지금 있는 기능 (화면의 버튼으로 할 수 있다)</span>
+    <span class="l"><span class="tag ui">새 기능·화면</span> 새 기능 필요 — 서버는 이미 되고 화면만 고친다</span>
+    <span class="l"><span class="tag srv">새 기능·서버</span> 새 기능 필요 — 서버 작업이 필요하다</span>
+  </div>
+  <p class="note" style="margin-top:8px">머리의 「메뉴 안에 구분 표시」를 끄면 실제로 보일 깨끗한 메뉴만 남는다.</p>
+</section>
+
+<!-- ───────────────────────── ① 방 ───────────────────────── -->
+<section id="room">
+  <h2>① 방 목록의 방 <span class="ref">FR-MSG-001</span> <span class="ref">FR-MSG-009</span> <span class="ref">FR-MSG-012</span></h2>
+  <p class="note">방 줄을 오른쪽 버튼으로 누르면 그 줄에 파란 테두리가 생겨 메뉴가 어느 방의 것인지 보인다. 방을 열지 않고도 초대·설정·나가기를 할 수 있다. 아래는 <b>방을 만든 사람(홍길동_팀장)</b>이 보는 메뉴이고, 「보관 PC 옮기기」 하위 메뉴가 열려 있다.</p>
+  <div class="scroll-x">
+    <div class="stage" style="width:1100px;height:560px">
+      <span class="stage-cap">데스크톱 · 메신저 창 (모달리스)</span>
+      <div class="win" style="left:40px;top:34px;width:760px;height:500px">
+        <div class="win-h"><b>메신저</b><span class="sp"></span><button class="wbtn" aria-label="최소화"><svg class="i i14"><use href="#i-min"/></svg></button><button class="wbtn" aria-label="닫기"><svg class="i i14"><use href="#i-close"/></svg></button></div>
+        <div class="msgr">
+          <div class="rooms">
+            <div class="rooms-tools"><div class="search">방·메시지 검색</div><button class="pbtn" aria-label="새 방"><svg class="i"><use href="#i-plus"/></svg></button></div>
+            <div class="sec"><span>방</span><span>3</span></div>
+            <div class="room on"><span class="n">대시보드 차트 개편</span><span class="t">10:42</span><span class="l">나: 차트 색은 그대로 둡니다</span><span></span></div>
+            <div class="room target"><span class="n">로그인 API 변경</span><span class="t">10:37</span><span class="l">김철수_대리::frontend-auth: 토큰 갱신…</span><span class="u mention">3</span></div>
+            <div class="room"><span class="n">#235 연결된 서버 검색</span><span class="t">어제</span><span class="l">이영희_과장: 내일 다시 볼게요</span><span></span></div>
+            <div class="sec"><span>연락처</span><span>3</span></div>
+            <div class="contact"><span class="dot"></span>김철수_대리<span class="st">연결됨</span></div>
+            <div class="contact"><span class="dot"></span>이영희_과장<span class="st">연결됨</span></div>
+            <div class="contact"><span class="dot off"></span>박민수_부장<span class="st">PC 꺼짐 · 2시간 전</span></div>
+          </div>
+          <div class="chat">
+            <div class="chat-h"><div class="ttl"><b>대시보드 차트 개편</b><span>홍길동_팀장 PC에 보관 · 사람 2 · 세션 3</span></div><div class="avs"><span class="av h">홍</span><span class="av h">이</span><span class="av l">d</span><span class="av r">c</span></div><button class="btn sm"><svg class="i i14"><use href="#i-plus"/></svg>초대</button></div>
+            <div class="log">
+              <div class="day-sep">오늘</div>
+              <div class="msg"><span class="av h">이</span><div><div class="meta"><span class="who h">이영희_과장</span><span class="kind">사람</span><span class="time">10:40</span></div><div class="text">범례 위치만 바꾸면 될 것 같아요.</div></div></div>
+              <div class="msg"><span class="av h">홍</span><div><div class="meta"><span class="who h">홍길동_팀장</span><span class="kind">사람</span><span class="time">10:42</span></div><div class="text">차트 색은 그대로 둡니다.</div></div></div>
+            </div>
+            <div class="composer"><div class="ta">메시지 입력. @ 로 사람이나 세션을 지정합니다</div></div>
+          </div>
+        </div>
+      </div>
+      <svg class="cursor" style="left:150px;top:150px" viewBox="0 0 14 20"><path d="M1 1l0 16 4-4 3 6 2-1-3-6 6 0z"/></svg>
+      <div class="cm" role="menu" style="left:156px;top:156px;width:300px">
+        <div class="cmi focus"><span class="cmi-ic"><svg class="i"><use href="#i-chat"/></svg></span><span class="cmi-l">열기</span><span class="tag have">있음</span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-check"/></svg></span><span class="cmi-l">읽음으로 표시</span><span class="tag ui">새 기능·화면</span></div>
+        <div class="cmsep"></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-plus"/></svg></span><span class="cmi-l">초대…</span><span class="tag have">있음</span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-copy"/></svg></span><span class="cmi-l">초대 코드 복사</span><span class="tag have">있음</span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-settings"/></svg></span><span class="cmi-l">참여자와 방 설정</span><span class="tag have">있음</span></div>
+        <div class="cmsep"></div>
+        <div class="cmi hl"><span class="cmi-ic"><svg class="i"><use href="#i-swap"/></svg></span><span class="cmi-l">보관 PC 옮기기</span><span class="tag have">있음</span><span class="cmi-ar"><svg class="i i14"><use href="#i-chev"/></svg></span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-resume"/></svg></span><span class="cmi-l">기록을 가지고 새 방에서 이어가기</span><span class="tag have">있음</span></div>
+        <div class="cmsep"></div>
+        <div class="cmi dz"><span class="cmi-ic"><svg class="i"><use href="#i-close"/></svg></span><span class="cmi-l">방 나가기</span><span class="tag have">있음</span></div>
+      </div>
+      <div class="cm" role="menu" style="left:458px;top:338px;width:250px">
+        <div class="cmi"><span class="cmi-l">김철수_대리 PC</span></div>
+        <div class="cmi dis"><span class="cmi-l st"><span>박민수_부장 PC</span><span class="cmi-d">PC 꺼짐 · 켜진 PC로만 옮길 수 있습니다</span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <table class="tbl">
+    <thead><tr><th>항목</th><th>언제 보이나</th><th>누르면</th><th>구분</th></tr></thead>
+    <tbody>
+      <tr><td>열기</td><td>항상. 맨 위 기본 동작</td><td>그 방을 연다. 640px 보다 좁은 창이면 대화 화면으로 넘어간다</td><td class="c"><span class="tag have">지금 있는 기능</span></td></tr>
+      <tr><td>읽음으로 표시</td><td>항상. 읽지 않은 수가 0이면 흐리게 + 「읽지 않은 메시지가 없습니다」</td><td>방을 열지 않고 배지를 지운다. 서버의 <code>POST /rooms/:id/read</code> 는 순번을 생략하면 마지막 순번까지 읽음으로 하므로 서버는 이미 된다. 화면의 <code>messengerApi.markRead</code> 만 순번 없이 부를 수 있게 고친다</td><td class="c"><span class="tag ui">새 기능 필요 · 화면만</span></td></tr>
+      <tr><td>초대…</td><td>항상</td><td>지금의 초대 창(방 머리의 「＋ 초대」와 같은 창)을 연다</td><td class="c"><span class="tag have">지금 있는 기능</span></td></tr>
+      <tr><td>초대 코드 복사</td><td>항상. 보관 PC가 꺼져 있으면 흐리게 + 「보관 PC가 꺼져 있어 코드를 만들 수 없습니다」(보관 PC가 아니면 서버가 보관 PC에 입장권을 받아 오기 때문)</td><td>초대 창의 「초대 코드 복사」와 같은 동작. 코드를 만들어 복사하고 「복사했습니다 · 한 번 쓰면 사라지고 7일 뒤 만료됩니다」를 잠깐 보인다 <span class="ref">FR-MSG-009 AC-1·6</span></td><td class="c"><span class="tag have">지금 있는 기능</span></td></tr>
+      <tr><td>참여자와 방 설정</td><td>항상</td><td>참여자 패널을 연다(방 설정은 그 패널 아래쪽에 있다)</td><td class="c"><span class="tag have">지금 있는 기능</span></td></tr>
+      <tr><td>보관 PC 옮기기 ▸</td><td><b>방을 만든 사람에게만.</b> 보관 PC가 꺼져 있으면 흐리게 + 「보관 PC가 켜져 있을 때만 옮길 수 있습니다」. 하위 메뉴는 참여 중인 다른 사람의 PC, 꺼진 PC는 흐리게</td><td>지금 패널의 「옮길 PC」 고르기 + 「옮기기」를 한 번에 한다. 확인 창: 「○○ PC로 이 방을 옮길까요? 기록과 마지막 순번이 함께 갑니다.」 <span class="ref">FR-MSG-012 AC-1</span></td><td class="c"><span class="tag have">지금 있는 기능</span></td></tr>
+      <tr><td>기록을 가지고 새 방에서 이어가기</td><td>항상 (지금 패널도 모두에게 보인다)</td><td>지금 패널 버튼과 같은 동작 <span class="ref">FR-MSG-012 AC-2</span></td><td class="c"><span class="tag have">지금 있는 기능</span></td></tr>
+      <tr><td>방 나가기</td><td>항상</td><td>지금과 같은 확인 창 「「로그인 API 변경」에서 나갈까요?」를 거친다</td><td class="c"><span class="tag have">지금 있는 기능</span></td></tr>
+    </tbody>
+  </table>
+
+  <h3>보는 사람과 상태에 따라 달라지는 모양</h3>
+  <div class="minis">
+    <div>
+      <p class="mini-cap">참여자(방을 만든 사람이 아님) — 옮기기 항목이 없다</p>
+      <div class="cm static" style="width:270px">
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-chat"/></svg></span><span class="cmi-l">열기</span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-check"/></svg></span><span class="cmi-l">읽음으로 표시</span></div>
+        <div class="cmsep"></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-plus"/></svg></span><span class="cmi-l">초대…</span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-copy"/></svg></span><span class="cmi-l">초대 코드 복사</span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-settings"/></svg></span><span class="cmi-l">참여자와 방 설정</span></div>
+        <div class="cmsep"></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-resume"/></svg></span><span class="cmi-l">기록을 가지고 새 방에서 이어가기</span></div>
+        <div class="cmsep"></div>
+        <div class="cmi dz"><span class="cmi-ic"><svg class="i"><use href="#i-close"/></svg></span><span class="cmi-l">방 나가기</span></div>
+      </div>
+    </div>
+    <div>
+      <p class="mini-cap">보관 PC가 꺼진 방, 읽지 않은 메시지 없음 — 흐리게 + 이유</p>
+      <div class="cm static" style="width:300px">
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-chat"/></svg></span><span class="cmi-l">열기</span></div>
+        <div class="cmi dis"><span class="cmi-ic"><svg class="i"><use href="#i-check"/></svg></span><span class="cmi-l st"><span>읽음으로 표시</span><span class="cmi-d">읽지 않은 메시지가 없습니다</span></span></div>
+        <div class="cmsep"></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-plus"/></svg></span><span class="cmi-l">초대…</span></div>
+        <div class="cmi dis"><span class="cmi-ic"><svg class="i"><use href="#i-copy"/></svg></span><span class="cmi-l st"><span>초대 코드 복사</span><span class="cmi-d">보관 PC가 꺼져 있어 코드를 만들 수 없습니다</span></span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-settings"/></svg></span><span class="cmi-l">참여자와 방 설정</span></div>
+        <div class="cmsep"></div>
+        <div class="cmi dis"><span class="cmi-ic"><svg class="i"><use href="#i-swap"/></svg></span><span class="cmi-l st"><span>보관 PC 옮기기</span><span class="cmi-d">보관 PC가 켜져 있을 때만 옮길 수 있습니다</span></span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-resume"/></svg></span><span class="cmi-l">기록을 가지고 새 방에서 이어가기</span></div>
+        <div class="cmsep"></div>
+        <div class="cmi dz"><span class="cmi-ic"><svg class="i"><use href="#i-close"/></svg></span><span class="cmi-l">방 나가기</span></div>
+      </div>
+    </div>
+    <div>
+      <p class="mini-cap">방 나가기를 누른 뒤 — 지금 패널과 같은 확인 창</p>
+      <div class="confirm">「로그인 API 변경」에서 나갈까요?<div class="acts"><button class="btn">취소</button><button class="btn primary">확인</button></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── ② 메시지 ───────────────────────── -->
+<section id="message">
+  <h2>② 대화의 메시지 <span class="ref">FR-MSG-002</span> <span class="ref">FR-MSG-003</span> <span class="ref">FR-MSG-004</span></h2>
+  <p class="note">메시지를 오른쪽 버튼으로 누르면 그 메시지 전체(아바타부터 전달 상태 줄까지)에 테두리가 생긴다. 다른 PC 세션(김철수_대리::frontend-auth)이 보낸, 코드 블록이 든 에이전트 메시지를 누른 모습이다. 「지정해서 답하기」를 누르면 입력창에 <code>@김철수_대리::frontend-auth </code> 가 들어가고 커서가 그 뒤에 선다(입력하던 글은 지우지 않고 맨 앞에 넣는다).</p>
+  <div class="scroll-x">
+    <div class="stage" style="width:1100px;height:600px">
+      <span class="stage-cap">데스크톱 · 대화</span>
+      <div class="win" style="left:40px;top:34px;width:760px;height:540px">
+        <div class="win-h"><b>메신저</b><span class="sp"></span><button class="wbtn" aria-label="닫기"><svg class="i i14"><use href="#i-close"/></svg></button></div>
+        <div class="msgr">
+          <div class="rooms">
+            <div class="rooms-tools"><div class="search">방·메시지 검색</div><button class="pbtn" aria-label="새 방"><svg class="i"><use href="#i-plus"/></svg></button></div>
+            <div class="sec"><span>방</span><span>3</span></div>
+            <div class="room on"><span class="n">로그인 API 변경</span><span class="t">10:37</span><span class="l">김철수_대리::frontend-auth: 토큰 갱신…</span><span></span></div>
+            <div class="room"><span class="n">대시보드 차트 개편</span><span class="t">10:42</span><span class="l">나: 차트 색은 그대로 둡니다</span><span></span></div>
+          </div>
+          <div class="chat">
+            <div class="chat-h"><div class="ttl"><b>로그인 API 변경</b><span>홍길동_팀장 PC에 보관 · 사람 2 · 세션 3</span></div><div class="avs"><span class="av h">홍</span><span class="av h">김</span><span class="av l">a</span><span class="av r">f</span></div><button class="btn sm"><svg class="i i14"><use href="#i-plus"/></svg>초대</button></div>
+            <div class="log">
+              <div class="sys">김철수_대리 님이 방에 세션을 넣었습니다: frontend-auth</div>
+              <div class="msg"><span class="av h">홍</span><div><div class="meta"><span class="who h">홍길동_팀장</span><span class="kind">사람</span><span class="time">10:31</span></div><div class="text"><span class="mt"><span class="pc">@김철수_대리::</span>frontend-auth</span> 토큰 갱신 경로 테스트 돌려 주세요.</div><div class="deliv"><span class="ok">붙여넣음 1/1</span><span>1:1</span></div></div></div>
+              <div class="msg target"><span class="av r">f</span><div><div class="meta"><span class="who r">김철수_대리::frontend-auth</span><span class="kind">에이전트</span><span class="time">10:37</span></div><div class="text">토큰 갱신 테스트 12개 중 11개 통과. 실패한 것은 만료 직전 재시도입니다.<pre>npm run test -- auth/refresh.spec.ts</pre></div><div class="deliv"><span class="ok">전달됨</span><span>연속 1</span></div></div></div>
+            </div>
+            <div class="composer"><div class="ta"><span class="mt"><span class="pc">@김철수_대리::</span>frontend-auth</span> <span class="caret"></span></div></div>
+          </div>
+        </div>
+      </div>
+      <svg class="cursor" style="left:470px;top:300px" viewBox="0 0 14 20"><path d="M1 1l0 16 4-4 3 6 2-1-3-6 6 0z"/></svg>
+      <div class="cm" role="menu" style="left:476px;top:306px;width:310px">
+        <div class="cmi focus"><span class="cmi-ic"><svg class="i"><use href="#i-copy"/></svg></span><span class="cmi-l">메시지 복사</span><span class="tag ui">새 기능·화면</span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-document"/></svg></span><span class="cmi-l">코드 블록 복사</span><span class="tag ui">새 기능·화면</span></div>
+        <div class="cmsep"></div>
+        <div class="cmi hl"><span class="cmi-ic"><svg class="i"><use href="#i-chat"/></svg></span><span class="cmi-l st"><span>지정해서 답하기</span><span class="cmi-d">@김철수_대리::frontend-auth</span></span><span class="tag ui">새 기능·화면</span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-terminal"/></svg></span><span class="cmi-l">내 세션에 붙여넣기</span><span class="tag ui">새 기능·화면</span><span class="cmi-ar"><svg class="i i14"><use href="#i-chev"/></svg></span></div>
+      </div>
+    </div>
+  </div>
+
+  <table class="tbl">
+    <thead><tr><th>항목</th><th>언제 보이나</th><th>누르면</th><th>구분</th></tr></thead>
+    <tbody>
+      <tr><td>선택한 부분 복사 <kbd>Ctrl+C</kbd></td><td>메시지 안의 글자를 끌어서 고른 채 눌렀을 때만, 맨 위에</td><td>고른 부분만 복사한다. 오른쪽의 Ctrl+C 는 브라우저에 이미 있는 키를 알려 줄 뿐이다</td><td class="c"><span class="tag ui">새 기능 필요 · 화면만</span></td></tr>
+      <tr><td>메시지 복사</td><td>보통 메시지와 보내는 중인 메시지</td><td>본문을 그대로 복사한다. @지정은 화면에 보이는 현재 이름으로 바꿔 넣는다(FR-MSG-003 AC-5 와 같은 규칙)</td><td class="c"><span class="tag ui">새 기능 필요 · 화면만</span></td></tr>
+      <tr><td>코드 블록 복사</td><td>코드 블록이 있을 때만. 둘 이상이면 하위 메뉴로 「1. npm run test…」처럼 첫 줄을 보인다</td><td>블록 안 글자만 복사한다. 에이전트가 낸 명령을 내 터미널에 옮길 때 쓴다</td><td class="c"><span class="tag ui">새 기능 필요 · 화면만</span></td></tr>
+      <tr><td>지정해서 답하기</td><td>내가 보낸 사람 메시지에는 없다. 시스템 줄에는 없다</td><td>보낸 이를 입력창에 지정한다. 사람이면 <code>@사람</code>(붙여넣지 않고 그 사람의 읽지 않은 수만 빨간색, FR-MSG-003 AC-4), 내 PC 세션이면 <code>@세션</code>, 다른 PC 세션이면 <code>@사람::세션</code>. 아래 줄에 넣을 글을 미리 보인다</td><td class="c"><span class="tag ui">새 기능 필요 · 화면만</span></td></tr>
+      <tr><td>내 세션에 붙여넣기 ▸</td><td>이 PC에 세션이 하나 이상 있을 때. 하위 메뉴는 내 세션과 에이전트 상태(「Claude Code 입력 대기」). <b>에이전트가 없는 세션은 흐리게 + 「에이전트가 없는 세션에는 붙여넣지 않습니다」</b></td><td>그 세션 입력창에 본문을 붙여넣고 <b>Enter 는 치지 않는다</b>. 다른 사람의 글이 셸 명령으로 실행되지 않게 한다는 FR-MSG-004 AC-1 의 약속을 손으로 붙여넣을 때도 지킨다. 메신저 창에서 터미널로 글을 넘기는 연결이 지금 없으므로 화면 작업이 가장 크다</td><td class="c"><span class="tag ui">새 기능 필요 · 화면만</span></td></tr>
+    </tbody>
+  </table>
+
+  <h3>경우별 모양</h3>
+  <div class="minis">
+    <div>
+      <p class="mini-cap">글자를 고른 채 눌렀을 때</p>
+      <div class="cm static" style="width:280px">
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-copy"/></svg></span><span class="cmi-l">선택한 부분 복사</span><span class="cmi-k">Ctrl+C</span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-copy"/></svg></span><span class="cmi-l">메시지 복사</span></div>
+        <div class="cmsep"></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-chat"/></svg></span><span class="cmi-l st"><span>지정해서 답하기</span><span class="cmi-d">@이영희_과장</span></span></div>
+      </div>
+    </div>
+    <div>
+      <p class="mini-cap">「내 세션에 붙여넣기 ▸」 하위 메뉴</p>
+      <div class="cm static" style="width:300px">
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-terminal"/></svg></span><span class="cmi-l st"><span>api-server</span><span class="cmi-d">Claude Code 입력 대기</span></span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-terminal"/></svg></span><span class="cmi-l st"><span>dashboard-api</span><span class="cmi-d">Codex 작업 중</span></span></div>
+        <div class="cmi dis"><span class="cmi-ic"><svg class="i"><use href="#i-terminal"/></svg></span><span class="cmi-l st"><span>build-shell</span><span class="cmi-d">에이전트가 없는 세션에는 붙여넣지 않습니다</span></span></div>
+      </div>
+    </div>
+    <div>
+      <p class="mini-cap">내가 보낸, 아직 보내는 중인 메시지</p>
+      <div class="cm static" style="width:230px">
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-copy"/></svg></span><span class="cmi-l">메시지 복사</span></div>
+      </div>
+    </div>
+    <div style="max-width:300px">
+      <p class="mini-cap">시스템 줄, 날짜 구분선, 로그의 빈 곳</p>
+      <p class="note">시스템 줄은 「복사」 하나만 둔다. 날짜 구분선과 빈 곳은 해 줄 일이 없으므로 <b>앱 메뉴를 띄우지 않고 브라우저 기본 메뉴를 그대로 둔다</b>(질문 2).</p>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── ③ 참여자 ───────────────────────── -->
+<section id="member">
+  <h2>③ 참여자 패널의 사람과 세션 <span class="ref">FR-MSG-001 AC-3·4</span> <span class="ref">FR-MSG-009 AC-5</span></h2>
+  <p class="note">참여자 패널(모달리스 창)에서 사람 줄과 세션 줄을 누른다. 지금 줄마다 늘어선 「연락처에 추가」「내보내기」「빼기」 버튼은 그대로 두고, 메뉴는 그 버튼들로 가는 지름길과 @지정을 더한다. 아래는 방을 만든 사람이 <b>연락처가 아닌 최민준_사원</b>을 누른 모습이다.</p>
+  <div class="scroll-x">
+    <div class="stage" style="width:1100px;height:540px">
+      <span class="stage-cap">데스크톱 · 참여자 패널</span>
+      <div class="win" style="left:40px;top:34px;width:360px;height:480px">
+        <div class="win-h"><b>참여자 · 로그인 API 변경</b><span class="sp"></span><button class="wbtn" aria-label="닫기"><svg class="i i14"><use href="#i-close"/></svg></button></div>
+        <div class="panel">
+          <div class="sec"><span>사람과 세션</span><span>3 · 4</span></div>
+          <div class="mem">
+            <div class="row"><span class="dot"></span><b>홍길동_팀장</b><span class="st">나 · 이 방을 보관</span></div>
+            <div class="row ind"><span class="term-ic"><svg class="i i14"><use href="#i-terminal"/></svg></span>api-server</div>
+            <div class="row ind"><span class="term-ic"><svg class="i i14"><use href="#i-terminal"/></svg></span>dashboard-api</div>
+          </div>
+          <div class="mem">
+            <div class="row"><span class="dot"></span><b>김철수_대리</b><span class="st">연락처</span></div>
+            <div class="row ind"><span class="term-ic r"><svg class="i i14"><use href="#i-terminal"/></svg></span>frontend-auth</div>
+          </div>
+          <div class="mem">
+            <div class="row target"><span class="dot"></span><b>최민준_사원</b><span class="pill">연락처 아님</span><span class="st">김철수_대리 님이 초대</span></div>
+            <div class="row ind"><span class="term-ic r"><svg class="i i14"><use href="#i-terminal"/></svg></span>qa-runner</div>
+            <div class="row ind"><button class="btn sm">최민준_사원 연락처에 추가</button><button class="btn sm danger">내보내기</button></div>
+          </div>
+        </div>
+      </div>
+      <svg class="cursor" style="left:150px;top:290px" viewBox="0 0 14 20"><path d="M1 1l0 16 4-4 3 6 2-1-3-6 6 0z"/></svg>
+      <div class="cm" role="menu" style="left:156px;top:296px;width:310px">
+        <div class="cmi focus"><span class="cmi-ic"><svg class="i"><use href="#i-chat"/></svg></span><span class="cmi-l st"><span>지정해서 쓰기</span><span class="cmi-d">@최민준_사원 · 붙여넣지 않고 알림만</span></span><span class="tag ui">새 기능·화면</span></div>
+        <div class="cmi hl"><span class="cmi-ic"><svg class="i"><use href="#i-terminal"/></svg></span><span class="cmi-l">이 사람의 세션 지정</span><span class="tag ui">새 기능·화면</span><span class="cmi-ar"><svg class="i i14"><use href="#i-chev"/></svg></span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-copy"/></svg></span><span class="cmi-l">이름 복사</span><span class="tag ui">새 기능·화면</span></div>
+        <div class="cmsep"></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-bookmark-plus"/></svg></span><span class="cmi-l">연락처에 추가</span><span class="tag have">있음</span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-swap"/></svg></span><span class="cmi-l">이 PC로 보관 PC 옮기기</span><span class="tag have">있음</span></div>
+        <div class="cmsep"></div>
+        <div class="cmi dz"><span class="cmi-ic"><svg class="i"><use href="#i-close"/></svg></span><span class="cmi-l">방에서 내보내기</span><span class="tag have">있음</span></div>
+      </div>
+      <div class="cm" role="menu" style="left:468px;top:344px;width:230px">
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-terminal"/></svg></span><span class="cmi-l st"><span>qa-runner</span><span class="cmi-d">@최민준_사원::qa-runner</span></span></div>
+      </div>
+      <div style="position:absolute;left:740px;top:40px;width:330px">
+        <p class="mini-cap">내 세션 줄(api-server)을 눌렀을 때</p>
+        <div class="cm static" style="width:300px">
+          <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-chat"/></svg></span><span class="cmi-l st"><span>지정해서 쓰기</span><span class="cmi-d">@api-server</span></span><span class="tag ui">새 기능·화면</span></div>
+          <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-external"/></svg></span><span class="cmi-l">세션으로 가기</span><span class="tag ui">새 기능·화면</span></div>
+          <div class="cmsep"></div>
+          <div class="cmi dz"><span class="cmi-ic"><svg class="i"><use href="#i-close"/></svg></span><span class="cmi-l">방에서 빼기</span><span class="tag have">있음</span></div>
+        </div>
+        <p class="mini-cap" style="margin-top:18px">참여자가 다른 PC 세션(frontend-auth)을 눌렀을 때</p>
+        <div class="cm static" style="width:300px">
+          <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-chat"/></svg></span><span class="cmi-l st"><span>지정해서 쓰기</span><span class="cmi-d">@김철수_대리::frontend-auth</span></span></div>
+          <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-copy"/></svg></span><span class="cmi-l">이름 복사</span></div>
+        </div>
+        <p class="note" style="margin-top:8px">다른 PC의 세션은 열 수 없으므로 「세션으로 가기」가 없다. 방을 만든 사람이 아니고 세션 주인도 아니면 「방에서 빼기」도 없다.</p>
+      </div>
+    </div>
+  </div>
+
+  <table class="tbl">
+    <thead><tr><th>항목</th><th>언제 보이나</th><th>누르면</th><th>구분</th></tr></thead>
+    <tbody>
+      <tr><td>지정해서 쓰기</td><td>나 자신을 뺀 모든 사람·세션</td><td>입력창에 <code>@사람</code> / <code>@세션</code> / <code>@사람::세션</code> 을 넣고 메신저 창을 앞으로 가져온다. 사람 줄의 설명은 지금 @ 고르기의 「사람만 지정」 안내와 같은 뜻이다</td><td class="c"><span class="tag ui">새 기능 필요 · 화면만</span></td></tr>
+      <tr><td>이 사람의 세션 지정 ▸</td><td>그 사람이 세션을 하나 이상 넣었을 때</td><td>고른 세션을 <code>@사람::세션</code> 으로 넣는다</td><td class="c"><span class="tag ui">새 기능 필요 · 화면만</span></td></tr>
+      <tr><td>이름 복사</td><td>항상</td><td>지정에 쓰는 이름(<code>최민준_사원</code>, <code>김철수_대리::frontend-auth</code>)을 복사한다</td><td class="c"><span class="tag ui">새 기능 필요 · 화면만</span></td></tr>
+      <tr><td>연락처에 추가</td><td>연락처가 아닌 사람에게만 (이미 연락처면 숨김)</td><td>지금 줄 아래 버튼과 같은 동작 <span class="ref">FR-MSG-009 AC-5</span></td><td class="c"><span class="tag have">지금 있는 기능</span></td></tr>
+      <tr><td>이 PC로 보관 PC 옮기기</td><td><b>방을 만든 사람에게만</b>, 그 사람이 참여 중이고 보관 PC가 아닐 때. 그 PC나 보관 PC가 꺼져 있으면 흐리게 + 이유</td><td>방 설정의 「보관 PC 옮기기」와 같은 동작. 확인 창을 거친다</td><td class="c"><span class="tag have">지금 있는 기능</span></td></tr>
+      <tr><td>방에서 내보내기</td><td><b>방을 만든 사람에게만</b>, 나 자신 제외</td><td>지금과 같은 확인 창 「최민준_사원 님을 방에서 내보낼까요? 그 사람의 세션도 빠집니다.」 <span class="ref">FR-MSG-001 AC-4</span></td><td class="c"><span class="tag have">지금 있는 기능</span></td></tr>
+      <tr><td>세션으로 가기</td><td>내 PC의 세션에만</td><td>그 세션의 워크스페이스와 탭으로 옮겨 터미널에 포커스를 준다. 메신저 창은 그대로 둔다</td><td class="c"><span class="tag ui">새 기능 필요 · 화면만</span></td></tr>
+      <tr><td>방에서 빼기</td><td>세션 줄. 방을 만든 사람이거나 그 세션의 주인일 때</td><td>지금 「빼기」 버튼과 같은 동작. 지금 버튼은 확인 없이 바로 빼는데, 메뉴는 실수로 누르기 쉬우므로 확인 창 「api-server 를 방에서 뺄까요?」를 더하기를 권한다</td><td class="c"><span class="tag have">지금 있는 기능</span></td></tr>
+    </tbody>
+  </table>
+  <p class="note" style="margin-top:8px">「받은 메시지를 바로 입력(Enter)」과 「밀린 메시지 전부 붙여넣기」 스위치는 메뉴에 넣지 않고 패널에 둔다. 공용 메뉴에는 켜짐 표시(✓)가 있는 항목 종류가 없어서, 넣으려면 공용 메뉴부터 고쳐야 하고 얻는 것이 적다.</p>
+</section>
+
+<!-- ───────────────────────── ④ 빈 곳·연락처 ───────────────────────── -->
+<section id="empty">
+  <h2>④ 방 목록의 빈 곳과 연락처 <span class="ref">FR-MSG-008</span> <span class="ref">FR-MSG-010</span></h2>
+  <p class="note">방 목록 아래쪽 빈 곳(점선)을 누르면 「무언가를 새로 만드는」 메뉴가, 연락처 줄을 누르면 그 사람에 대한 메뉴가 뜬다. 초대 카드·승인 카드·연결 요청 카드는 이미 버튼이 보이므로 메뉴를 달지 않는다.</p>
+  <div class="scroll-x">
+    <div class="stage" style="width:1100px;height:470px">
+      <span class="stage-cap">데스크톱 · 방 목록</span>
+      <div class="win" style="left:40px;top:34px;width:280px;height:410px">
+        <div class="win-h"><b>메신저</b><span class="sp"></span><button class="wbtn" aria-label="닫기"><svg class="i i14"><use href="#i-close"/></svg></button></div>
+        <div class="rooms full">
+          <div class="rooms-tools"><div class="search">방·메시지 검색</div><button class="pbtn" aria-label="새 방"><svg class="i"><use href="#i-plus"/></svg></button></div>
+          <div class="sec"><span>방</span><span>2</span></div>
+          <div class="room"><span class="n">로그인 API 변경</span><span class="t">10:37</span><span class="l">김철수_대리::frontend-auth: 토큰 갱신…</span><span class="u mention">3</span></div>
+          <div class="room"><span class="n">대시보드 차트 개편</span><span class="t">10:42</span><span class="l">나: 차트 색은 그대로 둡니다</span><span class="u">5</span></div>
+          <div class="sec"><span>연락처</span><span>2</span></div>
+          <div class="contact"><span class="dot"></span>김철수_대리<span class="st">연결됨</span></div>
+          <div class="contact target"><span class="dot off"></span>박민수_부장<span class="st">PC 꺼짐 · 2시간 전</span></div>
+          <div class="empty-hit">빈 곳</div>
+        </div>
+      </div>
+      <svg class="cursor" style="left:150px;top:390px" viewBox="0 0 14 20"><path d="M1 1l0 16 4-4 3 6 2-1-3-6 6 0z"/></svg>
+      <div class="cm" role="menu" style="left:156px;top:220px;width:300px">
+        <div class="cmi focus"><span class="cmi-ic"><svg class="i"><use href="#i-plus"/></svg></span><span class="cmi-l">새 방…</span><span class="tag have">있음</span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-bookmark-plus"/></svg></span><span class="cmi-l">연락처 추가…</span><span class="tag have">있음</span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-clipboard"/></svg></span><span class="cmi-l st"><span>코드 붙여넣기…</span><span class="cmi-d">연결 코드(bgc1.)나 초대 코드(bgi1.)</span></span><span class="tag have">있음</span></div>
+        <div class="cmsep"></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-check"/></svg></span><span class="cmi-l">모든 방 읽음으로 표시</span><span class="tag ui">새 기능·화면</span></div>
+      </div>
+      <p class="note" style="position:absolute;left:470px;top:236px;width:230px">메뉴가 아래로 넘칠 때는 공용 메뉴의 위치 계산(<code>placeRootContextMenu</code>)이 위로 올려 화면 안에 둔다. 그래서 커서보다 위에 떠 있다.</p>
+      <div style="position:absolute;left:740px;top:40px;width:330px">
+        <p class="mini-cap">연락처 줄(박민수_부장)을 눌렀을 때</p>
+        <div class="cm static" style="width:300px">
+          <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-plus"/></svg></span><span class="cmi-l">이 사람과 새 방 만들기…</span><span class="tag ui">새 기능·화면</span></div>
+          <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-copy"/></svg></span><span class="cmi-l">이름 복사</span><span class="tag ui">새 기능·화면</span></div>
+          <div class="cmsep"></div>
+          <div class="cmi dz"><span class="cmi-ic"><svg class="i"><use href="#i-trash"/></svg></span><span class="cmi-l">연락처 지우기</span><span class="tag have">있음</span></div>
+        </div>
+        <p class="mini-cap" style="margin-top:18px">아직 상대 수락을 기다리는 연락처</p>
+        <div class="cm static" style="width:300px">
+          <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-copy"/></svg></span><span class="cmi-l">이름 복사</span></div>
+          <div class="cmsep"></div>
+          <div class="cmi dz"><span class="cmi-ic"><svg class="i"><use href="#i-close"/></svg></span><span class="cmi-l">연결 요청 취소</span><span class="tag have">있음</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <table class="tbl">
+    <thead><tr><th>항목</th><th>언제 보이나</th><th>누르면</th><th>구분</th></tr></thead>
+    <tbody>
+      <tr><td>새 방…</td><td>빈 곳</td><td>「＋」 버튼과 같은 방 만들기 창</td><td class="c"><span class="tag have">지금 있는 기능</span></td></tr>
+      <tr><td>연락처 추가…</td><td>빈 곳</td><td>연락처 창을 열고 「주소 또는 연결 코드」 칸에 포커스</td><td class="c"><span class="tag have">지금 있는 기능</span></td></tr>
+      <tr><td>코드 붙여넣기…</td><td>빈 곳</td><td>같은 칸을 연다. 클립보드를 몰래 읽지 않고 사람이 붙여넣게 한다(브라우저 권한 요청 창을 피한다). 연락처 창은 이미 bgc1·bgi1 두 코드를 받는다</td><td class="c"><span class="tag have">지금 있는 기능</span></td></tr>
+      <tr><td>모든 방 읽음으로 표시</td><td>빈 곳. 읽지 않은 방이 없으면 흐리게</td><td>읽지 않은 방마다 순번 없는 읽음 요청을 보낸다. 서버 변경 없음</td><td class="c"><span class="tag ui">새 기능 필요 · 화면만</span></td></tr>
+      <tr><td>이 사람과 새 방 만들기…</td><td>연결된 연락처, 꺼진 연락처 (초대는 켜지면 전달된다, FR-MSG-010 AC-4)</td><td>방 만들기 창을 그 사람을 미리 고른 채로 연다</td><td class="c"><span class="tag ui">새 기능 필요 · 화면만</span></td></tr>
+      <tr><td>연락처 지우기 / 연결 요청 취소</td><td>연락처 줄</td><td>연락처 창의 버튼과 같은 동작과 같은 확인 창 <span class="ref">FR-MSG-008 AC-6</span></td><td class="c"><span class="tag have">지금 있는 기능</span></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ───────────────────────── ⑤ 터치·키보드·좁은 창 ───────────────────────── -->
+<section id="input">
+  <h2>⑤ 터치, 키보드, 좁은 창</h2>
+  <p class="note">세 경우 모두 공용 메뉴가 이미 하는 일을 따른다. 메신저가 새로 할 일은 <b>무엇을 누를 수 있게(포커스 받게) 할지</b>와 <b>길게 누르기를 연결할지</b>뿐이다.</p>
+
+  <h3>휴대폰 — 길게 누르면 아래에서 시트가 올라온다</h3>
+  <div class="phones">
+    <div class="phone">
+      <div class="ph-bar"><span>10:38</span><span>●●● 5G</span></div>
+      <div class="chat-h"><span style="color:var(--fg-muted);font-size:18px">‹</span><div class="ttl"><b>로그인 API 변경</b><span>사람 2 · 세션 3</span></div></div>
+      <div class="log">
+        <div class="msg"><span class="av h">홍</span><div><div class="meta"><span class="who h">홍길동_팀장</span><span class="time">10:31</span></div><div class="text">토큰 갱신 경로 테스트 돌려 주세요.</div></div></div>
+        <div class="msg target"><span class="av r">f</span><div><div class="meta"><span class="who r">김철수_대리::frontend-auth</span><span class="time">10:37</span></div><div class="text">12개 중 11개 통과. 실패한 것은 만료 직전 재시도입니다.</div></div></div>
+      </div>
+      <div class="sheet-bd">
+        <div class="sheet" role="dialog" aria-label="메시지 메뉴">
+          <div class="sheet-h"><button class="sheet-b hide">뒤로</button><div class="ttl">김철수_대리::frontend-auth</div><button class="sheet-b x" aria-label="닫기"><svg class="i"><use href="#i-close"/></svg></button></div>
+          <div class="sheet-l">
+            <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-copy"/></svg></span><span class="cmi-l">메시지 복사</span></div>
+            <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-document"/></svg></span><span class="cmi-l">텍스트 선택</span><span class="tag ui">새 기능·화면</span></div>
+            <div class="cmsep"></div>
+            <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-chat"/></svg></span><span class="cmi-l">지정해서 답하기</span></div>
+            <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-terminal"/></svg></span><span class="cmi-l">내 세션에 붙여넣기</span><span class="cmi-ar"><svg class="i i14"><use href="#i-chev"/></svg></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="phone">
+      <div class="ph-bar"><span>10:38</span><span>●●● 5G</span></div>
+      <div class="chat-h"><span style="color:var(--fg-muted);font-size:18px">‹</span><div class="ttl"><b>로그인 API 변경</b><span>사람 2 · 세션 3</span></div></div>
+      <div class="log"></div>
+      <div class="sheet-bd">
+        <div class="sheet" role="dialog" aria-label="내 세션에 붙여넣기">
+          <div class="sheet-h"><button class="sheet-b">뒤로</button><div class="ttl">… &gt; 내 세션에 붙여넣기</div><button class="sheet-b x" aria-label="닫기"><svg class="i"><use href="#i-close"/></svg></button></div>
+          <div class="sheet-l">
+            <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-terminal"/></svg></span><span class="cmi-l st"><span>api-server</span><span class="cmi-d">Claude Code 입력 대기</span></span></div>
+            <div class="cmi dis"><span class="cmi-ic"><svg class="i"><use href="#i-terminal"/></svg></span><span class="cmi-l st"><span>build-shell</span><span class="cmi-d">에이전트가 없는 세션에는 붙여넣지 않습니다</span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="flex:1;min-width:280px">
+      <div class="cards" style="margin-top:0;grid-template-columns:1fr">
+        <div class="card"><h4>길게 누르기</h4><ul>
+          <li>0.5초 길게 누르면 연다. 터미널 탭과 같은 <code>useLongPress(…, 500)</code> 를 쓴다.</li>
+          <li>손가락을 떼도 시트가 닫히지 않는다(공용 메뉴가 이미 지킨다, FR-FEX-020 AC-2).</li>
+          <li>길게 누르기 직후 0.8초 안에 오는 <code>contextmenu</code> 이벤트는 무시해 메뉴가 두 번 뜨지 않게 한다(브랜치 칩 <code>MetadataRow.tsx</code> 와 같은 방법).</li>
+          <li>메시지를 길게 누르면 휴대폰의 글자 고르기 대신 메뉴가 뜨므로, 시트에 <b>「텍스트 선택」</b>을 둔다. 터미널 메뉴에 이미 같은 이름의 항목이 있다.</li>
+        </ul></div>
+        <div class="card"><h4>시트</h4><ul>
+          <li>휴대폰 배치(767px 이하)에서는 공용 메뉴가 저절로 시트가 된다. 줄 높이 44px, 하위 메뉴는 다음 쪽으로 넘어가고 「뒤로」가 생긴다.</li>
+          <li>시트 제목이 지금은 늘 「메뉴」다. 누른 대상(방 이름, 보낸 이)을 제목으로 보이면 무엇에 대한 메뉴인지 바로 안다. 공용 메뉴에 제목을 넘기는 값 하나를 더하면 된다 <span class="tag ui">새 기능·화면</span></li>
+          <li>iPad처럼 터치지만 넓은 화면은 시트가 아니라 손가락 위치에 보통 메뉴가 뜬다(지금 동작).</li>
+        </ul></div>
+      </div>
+    </div>
+  </div>
+
+  <h3>키보드 — <kbd>Shift</kbd>+<kbd>F10</kbd> 또는 메뉴 키</h3>
+  <table class="tbl">
+    <thead><tr><th>키</th><th>동작</th><th>지금 상태</th></tr></thead>
+    <tbody>
+      <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd>, 메뉴 키</td><td>포커스가 있는 방·메시지·사람·세션 줄의 왼쪽 위에 메뉴를 연다. 첫 항목에 포커스</td><td>브랜치 칩(<code>MetadataRow.tsx</code>)이 같은 키를 이미 쓴다. 메신저 줄에 같은 처리를 단다</td></tr>
+      <tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Home</kbd> <kbd>End</kbd></td><td>항목 사이를 옮긴다. 흐린 항목은 건너뛴다</td><td>공용 메뉴에 있음</td></tr>
+      <tr><td><kbd>→</kbd> / <kbd>←</kbd></td><td>하위 메뉴를 열고 닫는다</td><td>공용 메뉴에 있음</td></tr>
+      <tr><td><kbd>Enter</kbd> <kbd>Space</kbd></td><td>항목을 실행한다</td><td>공용 메뉴에 있음</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>닫고 누른 줄로 포커스를 돌려준다</td><td>공용 메뉴에 있음 (<code>restoreFocusElement</code> 로 그 줄을 넘긴다)</td></tr>
+      <tr><td>포커스 받기</td><td><b>방 줄</b>은 이미 버튼이라 <kbd>Tab</kbd> 으로 닿는다. <b>메시지, 사람 줄, 세션 줄, 연락처 줄</b>은 지금 포커스를 받지 않는다. 대화 목록 안에서 <kbd>↑</kbd><kbd>↓</kbd> 로 메시지 사이를 옮기는 방식(목록에 포커스 하나만 두는 방식)을 권한다</td><td><span class="tag ui">새 기능 필요 · 화면만</span></td></tr>
+    </tbody>
+  </table>
+
+  <h3>좁은 창 — 메신저 창이 640px 보다 좁을 때 <span class="ref">FR-MSG-013 AC-2</span></h3>
+  <div class="scroll-x">
+    <div class="stage" style="width:1100px;height:440px">
+      <span class="stage-cap">데스크톱 · 화면 오른쪽 끝에 붙인 560px 메신저 창</span>
+      <div class="win" style="left:500px;top:34px;width:560px;height:390px">
+        <div class="win-h"><b>메신저</b><span class="sp"></span><button class="wbtn" aria-label="닫기"><svg class="i i14"><use href="#i-close"/></svg></button></div>
+        <div class="rooms full">
+          <div class="rooms-tools"><div class="search">방·메시지 검색</div><button class="pbtn" aria-label="새 방"><svg class="i"><use href="#i-plus"/></svg></button></div>
+          <div class="sec"><span>방</span><span>3</span></div>
+          <div class="room"><span class="n">대시보드 차트 개편</span><span class="t">10:42</span><span class="l">나: 차트 색은 그대로 둡니다</span><span></span></div>
+          <div class="room target"><span class="n">로그인 API 변경</span><span class="t">10:37</span><span class="l">김철수_대리::frontend-auth: 토큰 갱신 테스트 12개 중 11개 통과</span><span class="u mention">3</span></div>
+          <div class="room"><span class="n">#235 연결된 서버 검색</span><span class="t">어제</span><span class="l">이영희_과장: 내일 다시 볼게요</span><span></span></div>
+        </div>
+      </div>
+      <svg class="cursor" style="left:900px;top:170px" viewBox="0 0 14 20"><path d="M1 1l0 16 4-4 3 6 2-1-3-6 6 0z"/></svg>
+      <div class="cm" role="menu" style="left:600px;top:176px;width:300px">
+        <div class="cmi focus"><span class="cmi-ic"><svg class="i"><use href="#i-chat"/></svg></span><span class="cmi-l">열기</span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-check"/></svg></span><span class="cmi-l">읽음으로 표시</span></div>
+        <div class="cmsep"></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-plus"/></svg></span><span class="cmi-l">초대…</span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-copy"/></svg></span><span class="cmi-l">초대 코드 복사</span></div>
+        <div class="cmi"><span class="cmi-ic"><svg class="i"><use href="#i-settings"/></svg></span><span class="cmi-l">참여자와 방 설정</span></div>
+        <div class="cmsep"></div>
+        <div class="cmi dz"><span class="cmi-ic"><svg class="i"><use href="#i-close"/></svg></span><span class="cmi-l">방 나가기</span></div>
+      </div>
+      <div style="position:absolute;left:40px;top:60px;width:420px">
+        <div class="cards" style="margin-top:0;grid-template-columns:1fr">
+          <div class="card"><h4>달라지는 것</h4><ul>
+            <li>좁은 창은 데스크톱이므로 <b>시트가 아니라 보통 메뉴</b>다. 시트는 화면(뷰포트)이 휴대폰 너비일 때만 쓴다.</li>
+            <li>메뉴는 창이 아니라 화면 기준으로 놓인다. 오른쪽에 공간이 없으면 커서 왼쪽으로 뒤집혀 열린다(그림). 창 밖으로 나가도 괜찮다.</li>
+            <li>방 목록만 보이는 상태에서 「열기」를 누르면 대화 화면으로 넘어간다. 대화 화면에서는 왼쪽 위 ‹ 로 돌아온다.</li>
+            <li>항목은 넓은 창과 같다. 너비 때문에 항목을 빼지 않는다.</li>
+          </ul></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── ⑥ 넣지 않은 항목 ───────────────────────── -->
+<section id="excluded">
+  <h2>⑥ 넣지 않은 항목과 이유</h2>
+  <p class="note">다른 메신저에 흔히 있지만 이 제품의 서버가 지원하지 않거나, 이 제품에서는 뜻이 달라지는 항목이다. 메뉴에 「곧 지원」처럼 흐리게 두지 않고 아예 넣지 않는다.</p>
+  <table class="tbl">
+    <thead><tr><th>항목</th><th>이유</th><th>구분</th></tr></thead>
+    <tbody>
+      <tr><td>메시지 회수·삭제</td><td>이미 에이전트 세션에 붙여넣은 글은 되돌릴 수 없고, 기록 사본이 모든 참여 PC에 있다(FR-MSG-002 AC-3). 지워도 에이전트는 이미 읽었으므로 「지웠다」는 표시가 오해를 만든다. 필요하면 「정정」 메시지를 새로 보내는 편이 정직하다</td><td class="c"><span class="tag srv">새 기능 필요 · 서버</span></td></tr>
+      <tr><td>메시지 링크 복사</td><td>메시지를 가리키는 주소가 없고, 받는 쪽이 그 주소를 열 방법도 없다. 순번은 방 안에서만 뜻이 있다</td><td class="c"><span class="tag srv">새 기능 필요 · 서버</span></td></tr>
+      <tr><td>알림 끄기(방 음소거)</td><td>지금은 방마다 알림을 끄는 설정이 없다. 끄면 배지(FR-MSG-001 AC-2), 메신저 버튼 배지(FR-MSG-013 AC-1), 구글챗 알림(FR-MSG-015)이 모두 바뀌어야 한다. 쓰임이 확인되면 다음 단계로 (질문 6)</td><td class="c"><span class="tag srv">새 기능 필요 · 서버</span></td></tr>
+      <tr><td>안 읽음으로 표시</td><td>서버의 읽음 순번은 앞으로만 간다(<code>roomService.markRead</code> 가 큰 값만 남긴다)</td><td class="c"><span class="tag srv">새 기능 필요 · 서버</span></td></tr>
+      <tr><td>방 이름 바꾸기</td><td>방 설정 API는 초대 정책만 받는다. 방 이름은 에이전트에게 붙여넣는 프리픽스(<code>[BG-ROOM:…]</code>)에 들어가므로 바꾸면 에이전트가 같은 방인지 헷갈린다</td><td class="c"><span class="tag srv">새 기능 필요 · 서버</span></td></tr>
+      <tr><td>다른 PC 세션 열기</td><td>입장권으로 맺은 연결은 그 방의 메시지만 오간다(FR-MSG-009 AC-2). 다른 PC의 터미널을 열 길이 없다</td><td class="c">넣지 않음</td></tr>
+      <tr><td>스위치(바로 입력, 전부 붙여넣기)</td><td>공용 메뉴에 켜짐 표시 항목이 없다. 패널의 스위치로 충분하다</td><td class="c">넣지 않음</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ───────────────────────── ⑦ 범위와 질문 ───────────────────────── -->
+<section id="scope">
+  <h2>⑦ 첫 출시 범위 추천</h2>
+  <p class="note"><b>서버를 건드리지 않고</b>, 이미 있는 동작으로 가는 지름길과 가벼운 화면 기능만 첫 출시에 넣는다. 「내 세션에 붙여넣기」처럼 메신저 창과 터미널을 새로 이어야 하는 것은 둘째로 미룬다.</p>
+  <div class="scope">
+    <div class="card rec"><h4>첫 출시 (서버 변경 없음)</h4>
+      <ol>
+        <li><b>방:</b> 열기, 읽음으로 표시, 초대…, 초대 코드 복사, 참여자와 방 설정, 보관 PC 옮기기 ▸(만든 사람), 기록을 가지고 새 방에서 이어가기, 방 나가기</li>
+        <li><b>메시지:</b> 선택한 부분 복사, 메시지 복사, 코드 블록 복사, 지정해서 답하기 (시스템 줄은 복사만)</li>
+        <li><b>참여자:</b> 지정해서 쓰기, 이 사람의 세션 지정 ▸, 이름 복사, 연락처에 추가, 이 PC로 보관 PC 옮기기(만든 사람), 방에서 내보내기(만든 사람), 방에서 빼기(확인 창 추가)</li>
+        <li><b>빈 곳:</b> 새 방…, 연락처 추가…, 코드 붙여넣기…</li>
+        <li><b>연락처:</b> 이름 복사, 연락처 지우기 / 연결 요청 취소</li>
+        <li><b>조작:</b> 오른쪽 버튼, 길게 누르기(시트), <kbd>Shift</kbd>+<kbd>F10</kbd>·메뉴 키 — 방 줄과 참여자·연락처 줄. 메시지는 목록 안 <kbd>↑</kbd><kbd>↓</kbd> 이동과 함께</li>
+      </ol>
+    </div>
+    <div class="card"><h4>둘째 (화면만, 조금 큼)</h4>
+      <ul>
+        <li>내 세션에 붙여넣기 ▸ (Enter 없이, 에이전트 없는 세션 제외)</li>
+        <li>세션으로 가기</li>
+        <li>이 사람과 새 방 만들기…</li>
+        <li>모든 방 읽음으로 표시</li>
+        <li>시트 제목에 대상 이름 (공용 메뉴에 값 하나 추가)</li>
+        <li>휴대폰 시트의 「텍스트 선택」</li>
+      </ul>
+    </div>
+    <div class="card"><h4>나중 (서버 작업, 쓰임 확인 뒤)</h4>
+      <ul>
+        <li>방 알림 끄기</li>
+        <li>안 읽음으로 표시</li>
+        <li>(권하지 않음) 메시지 회수, 메시지 링크</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>구현할 때 알아 둘 것</h3>
+  <div class="cards">
+    <div class="card"><h4>흐린 항목도 onClick 이 있어야 보인다</h4><p>공용 메뉴의 <code>normalizeContextMenuItems</code> 는 <code>onClick</code> 도 하위 메뉴도 없는 항목을 지운다. 흐리게 보일 항목에도 아무것도 하지 않는 <code>onClick</code> 을 넣어야 한다(공용 메뉴는 흐린 항목의 클릭을 실행하지 않는다). 같은 이유로 <code>gitChipMenu.ts</code> 의 흐린 항목(「바뀐 파일 없음」 등)이 실제 화면에서는 사라지고 있을 수 있다. 단위 테스트는 메뉴 목록만 보고 화면을 보지 않으므로 따로 확인이 필요하다(FR-GIT-003).</p></div>
+    <div class="card"><h4>동작은 한 곳에서</h4><p>메뉴의 「내보내기」「방 나가기」「옮기기」는 패널 버튼과 같은 함수를 불러야 한다. 확인 창 문구와 오류 처리가 둘로 갈라지지 않게 동작을 패널 밖 공용 모듈로 옮긴 뒤 둘 다 그것을 부른다.</p></div>
+    <div class="card"><h4>글자는 카탈로그로</h4><p>새 문구는 <code>messenger.menu.*</code> 키로 en·ko 두 카탈로그에 넣는다. 같은 말은 기존 키를 다시 쓴다: <code>messenger.settings.leave</code>, <code>messenger.members.remove</code>, <code>messenger.invite.code</code>, <code>messenger.settings.transfer</code>, <code>messenger.settings.continue</code>, <code>messenger.copied</code>. <code>{name}</code> 같은 값 바로 뒤에 받침에 따라 바뀌는 조사를 두지 않는다(i18n 규칙).</p></div>
+    <div class="card"><h4>요구사항</h4><p>결정 뒤 <code>docs/spec/50.messenger.srs.md</code> 에 새 요구사항(예: 「메신저의 우클릭 메뉴」)을 등록한다. 수용 기준은 메뉴별 항목 목록, 권한별 숨김, 상태별 흐림과 이유, 입력칸 제외, 키보드·길게 누르기로 나눈다.</p></div>
+  </div>
+
+  <h3>결정이 필요한 질문</h3>
+  <ol class="q">
+    <li><b>권한 없는 항목: 숨김(추천) 또는 흐리게.</b> 방을 만든 사람만 하는 일을 다른 참여자에게 흐리게 보이면 「누가 할 수 있는지」는 알지만 메뉴가 길어지고 대부분의 사람에게는 쓸 수 없는 줄이 늘어난다. 추천은 숨김, 상태 때문에 못 하는 일만 흐리게 + 이유.</li>
+    <li><b>로그의 빈 곳과 날짜 구분선:</b> 브라우저 기본 메뉴를 그대로 둘지(추천), 아무 메뉴도 띄우지 않을지.</li>
+    <li><b>「내 세션에 붙여넣기」:</b> 둘째로 미뤄도 되는지. 넣는다면 Enter 없이 붙여넣고 에이전트 없는 세션을 막는 규칙(추천)으로 충분한지.</li>
+    <li><b>브라우저 메뉴로 가는 탈출구:</b> <kbd>Shift</kbd>+오른쪽 버튼으로 브라우저 기본 메뉴를 열게 둘지 (번역·검사 도구가 필요한 사람용).</li>
+    <li><b>「초대 코드 복사」를 메뉴에서 바로 만들지:</b> 누를 때마다 1회용·7일짜리 입장권이 하나 생긴다. 바로 복사(추천, 지금 초대 창 버튼과 같다)와 초대 창 열기 중 무엇이 좋은지.</li>
+    <li><b>방 알림 끄기 수요:</b> 에이전트가 많이 말하는 방을 조용히 두고 싶은 요구가 있으면 서버 작업으로 따로 잡는다.</li>
+    <li><b>메시지 키보드 이동을 첫 출시에 넣을지:</b> 넣지 않으면 키보드만 쓰는 사람은 메시지 메뉴를 열 수 없다. 추천은 첫 출시에 포함.</li>
+    <li><b>「방에서 빼기」 확인 창:</b> 지금 패널 버튼은 확인 없이 빼는데, 메뉴에서만 확인을 묻는 것은 어긋난다. 패널 버튼에도 같은 확인을 더할지.</li>
+  </ol>
+</section>
+
+</main>
+<script>
+(function(){
+  var b=document.getElementById('tagToggle');
+  b.addEventListener('click',function(){
+    var on=b.getAttribute('aria-pressed')==='true';
+    b.setAttribute('aria-pressed',on?'false':'true');
+    document.body.classList.toggle('clean',on);
+  });
+})();
+</script>
+</body>
+</html>
