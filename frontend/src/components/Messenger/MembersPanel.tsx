@@ -24,7 +24,7 @@ interface MembersPanelProps {
   onChanged: () => void;
   onLeft: () => Promise<void>;
   onContinued: (room: Room) => Promise<void>;
-  onAddContact: (node: string) => void;
+  onAddContact: (node: string) => Promise<void>;
 }
 
 export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false, onClose, onChanged, onLeft, onContinued, onAddContact }: MembersPanelProps) {
@@ -141,7 +141,7 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
               })}
               {!isMe && (!isContact || isCreator) && (
                 <div className="msgr-row msgr-indent-row">
-                  {!isContact && <Button size="sm" variant="secondary" onClick={() => onAddContact(person.node)}>{t('messenger.members.addContact', { name: person.node })}</Button>}
+                  {!isContact && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => onAddContact(person.node))}>{t('messenger.members.addContact', { name: person.node })}</Button>}
                   {isCreator && <Button size="sm" variant="danger-text" disabled={busy} onClick={() => kick(person.node)}>{t('messenger.members.remove')}</Button>}
                 </div>
               )}

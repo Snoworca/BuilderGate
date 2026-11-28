@@ -303,7 +303,7 @@ function MessengerWindow({ messenger, isMobile, openRoomId, onOpenRoom, onClose,
           onChanged={() => { void room.reload(); void refresh(); }}
           onLeft={async () => { leftByMeRef.current = true; await refresh(); setMembersOpen(false); onOpenRoom(null); leftByMeRef.current = false; }}
           onContinued={async (next) => { await refresh(); setMembersOpen(false); onOpenRoom(next.id); }}
-          onAddContact={(node) => void addParticipant(node)}
+          onAddContact={addParticipant}
         />
       )}
     </>

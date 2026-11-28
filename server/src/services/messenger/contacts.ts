@@ -473,6 +473,9 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   const isContact = (node: string) =>
     contactLinks().some((link) => sameName(link.name, node)) || deps.keys.allowedRooms(node) === 'all';
 
+  /** Whether that node holds a contact key from me, pending (offered, not used yet) or active. */
+  const holdsContactKey = (node: string) => deps.keys.contactNodes().some((holder) => sameName(holder, node));
+
   /** A link without a messenger kind: one set up in the MCP settings with the fixed key. */
   const isMcpLink = (name: string) => {
     const link = findLink(name);
@@ -721,7 +724,10 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     // Review H1/M2: a request never replaces a contact or a request that is already waiting.
     if (isContact(fromNode)) return { status: 409, body: { ok: false, code: 'NAME_TAKEN' } };
     const pending = pendingIncoming();
-    if (pending.some((entry) => sameName(entry.fromNode, fromNode))) return { status: 409, body: { ok: false, code: 'REQUEST_PENDING' } };
+    // FR-MSG-008 AC-10 (FND-211): accepting would replace the contact key I offered that node and it still holds.
+    if (holdsContactKey(fromNode) || pending.some((entry) => sameName(entry.fromNode, fromNode))) {
+      return { status: 409, body: { ok: false, code: 'REQUEST_PENDING' } };
+    }
     if (call.remoteAddress && pending.filter((entry) => entry.fromAddress === call.remoteAddress).length >= MAX_PENDING_PER_ADDRESS) {
       return { status: 429, body: { ok: false, code: 'TOO_MANY_REQUESTS' } };
     }
@@ -930,6 +936,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     // claim any name, including one that differs only in case.
     const inbound = deps.peers.list().find((peer) => peer.direction === 'inbound' && peer.name === node && peer.state === 'connected');
     if (isContact(node) || !inbound || hellos.get(node)?.messengerKey !== true) return { ok: true, via: 'none' };
+    // FR-MSG-008 AC-10 (FND-211): a key already offered stays the one the receiver holds; no second offer replaces it.
+    if (holdsContactKey(inbound.name)) return { ok: true, via: 'peer', ...(awaitsAcceptance(inbound.name) ? { state: 'pending' } : {}) };
     // FR-MSG-008 AC-10 (FND-202): no contact scope before the receiver consents by connecting with the key.
     const key = deps.keys.issueContactKey(inbound.name, { pending: true });
     const { urls, fp } = connectInfo();
