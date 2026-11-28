@@ -327,6 +327,17 @@ test('FR-MSG-019 AC-3: the shared actions confirm destructive steps and call the
   assert.deepEqual(calls, ['leave:r1', 'transfer:r1,kim', 'inviteCode:r1', 'copy:bgi1.x', 'room:r1', 'markRead:r1,42']);
 });
 
+test('FR-MSG-019 AC-3 / FR-MSG-014 AC-1: removing a contact tells the caller it was confirmed before the call, and not when declined', async () => {
+  const calls: string[] = [];
+  let answer = false;
+  const actions = createMessengerActions({ api: fakeApi(calls), confirm: () => answer, copy: async () => undefined });
+  assert.equal(await actions.removeContact({ name: 'park' }, () => calls.push('confirmed')), false);
+  assert.equal(calls.length, 0, 'declined: neither the hook nor the call');
+  answer = true;
+  assert.equal(await actions.removeContact({ name: 'park' }, () => calls.push('confirmed')), true);
+  assert.deepEqual(calls, ['confirmed', 'removeContact:park']);
+});
+
 // ---------------------------------------------------------------- AC-4: session removal asks
 
 test('FR-MSG-019 AC-4: taking a session out of a room asks first, from the panel and from the menu alike', async () => {

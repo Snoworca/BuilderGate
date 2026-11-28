@@ -10,7 +10,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import selfsigned from 'selfsigned';
 import WebSocket from 'ws';
-import { carriesForwardingHeader, createLanReceiver, LAN_WHITELIST, lanAddressAllowed, openLanPeerListener, type LanListenerHandle, type LanProtocol } from './lanListener.js';
+import { carriesForwardingHeader, createLanReceiver, LAN_WHITELIST, lanAddressAllowed, lanStateView, openLanPeerListener, type LanListenerHandle, type LanProtocol } from './lanListener.js';
 
 const INTERNAL = [...LAN_WHITELIST];
 
@@ -62,6 +62,24 @@ test('FR-MSG-014 AC-7: an install without lan.json (new or upgraded) opens recei
   assert.equal(receiver.isAllowed('192.168.0.9'), true);
   assert.equal(receiver.isAllowed('8.8.8.8'), false);
   await assert.rejects(fs.access(lanPath), 'the default is not written down as if the user had chosen it');
+});
+
+test('FR-MSG-014 AC-7: a corrupt or empty lan.json is no readable setting -- on by default at boot like a missing one', async () => {
+  for (const text of ['{not json', '', '[]']) {
+    const dir = await tempDir();
+    const lanPath = path.join(dir, 'lan.json');
+    await fs.writeFile(lanPath, text);
+    const opener = fakeOpener();
+    const receiver = createLanReceiver({ path: lanPath, defaultPort: 3334, open: opener.open });
+    await receiver.startFromSaved();
+    assert.deepEqual(opener.opened, [3334], `opened for ${JSON.stringify(text)}`);
+    assert.deepEqual(receiver.status(), { receiving: true, port: 3334, protocol: 'http', allowList: INTERNAL, receivingByDefault: true });
+  }
+});
+
+test('FR-MSG-014 AC-8: the messenger state carries the company-network port, so the port line never shows an empty port', () => {
+  assert.deepEqual(lanStateView({ receiving: true, port: 3334, protocol: 'http', allowList: INTERNAL, receivingByDefault: true }), { receiving: true, port: 3334 });
+  assert.deepEqual(lanStateView({ receiving: false, port: 4000, protocol: 'https', allowList: INTERNAL, error: 'LAN_PORT_IN_USE' }), { receiving: false, port: 4000, error: 'LAN_PORT_IN_USE' });
 });
 
 test('FR-MSG-014 AC-7: a saved setting is kept -- a saved off stays off at boot', async () => {

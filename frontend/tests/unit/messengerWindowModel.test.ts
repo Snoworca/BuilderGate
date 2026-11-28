@@ -363,3 +363,56 @@ test('FR-MSG-014 AC-1: the contacts window shows the current state with a turn-o
   assert.match(dialog, /mode === 'receiving' && <><b>\{t\('messenger\.lan\.onTitle'/, 'on shows the current state');
   assert.match(dialog, /lanOn \? t\('messenger\.lan\.turnOff'\) : t\('messenger\.lan\.turnOn'\)/, 'one button turns it on when off');
 });
+
+// FR-MSG-014 AC-8 (R2-FND-003): the port-purpose line names a port only once it is known.
+import { knownLanPort, runDialogAction } from '../../src/components/Messenger/messengerWindowModel.ts';
+
+test('FR-MSG-014 AC-8: the contacts dialog hides the port-purpose line while the port is unknown, never 「사내망 포트()」', () => {
+  assert.equal(knownLanPort({ receiving: false }), null);
+  assert.equal(knownLanPort({ receiving: true, port: 3334 }), '3334');
+  const dialog = sourceOf('../../src/components/Messenger/ContactsDialog.tsx');
+  assert.match(dialog, /knownLanPort\(lan\)/, 'the dialog asks for the known port');
+  assert.doesNotMatch(dialog, /portPurpose', \{ port: String\(lan\.port \?\? ''\)/, 'no empty-port fallback for the line');
+});
+
+test('FR-MSG-014 AC-8: the MCP security tab states the MCP port purpose in one line under the port input', () => {
+  const dialog = sourceOf('../../src/components/McpControlManager/McpControlDialog.tsx');
+  assert.match(dialog, /<Field label=\{t\('mcp\.security\.port'\)\}[^>]*help=\{t\('mcp\.peers\.portPurpose'\)\}/, 'the port input carries the purpose line');
+  for (const [lang, catalog] of Object.entries(catalogs)) {
+    assert.doesNotMatch(catalog['mcp.peers.portPurpose'] ?? '', lang === 'ko' ? /이 탭/ : /this tab/, `${lang}: the line reads right on both MCP tabs`);
+  }
+});
+
+// FR-MSG-014 AC-1 / FR-MSG-019 AC-3 (R2-FND-004): a declined confirmation leaves the contacts dialog as it was.
+function dialogUi() {
+  const log: string[] = [];
+  return {
+    log,
+    ui: {
+      begin: () => log.push('begin'),
+      changed: () => log.push('changed'),
+      failed: (reason: unknown) => log.push(`failed:${String(reason)}`),
+      end: () => log.push('end'),
+    },
+  };
+}
+
+test('FR-MSG-014 AC-1: declining a confirmation in the contacts dialog clears no message and reports no change', async () => {
+  const { log, ui } = dialogUi();
+  await runDialogAction(async () => false, ui);
+  assert.deepEqual(log, []);
+});
+
+test('FR-MSG-014 AC-1: a contacts-dialog action begins once it goes ahead, then reports the change or the failure', async () => {
+  const confirmed = dialogUi();
+  await runDialogAction(async (begin) => { begin(); confirmed.log.push('call'); return true; }, confirmed.ui);
+  assert.deepEqual(confirmed.log, ['begin', 'call', 'changed', 'end']);
+
+  const plain = dialogUi();
+  await runDialogAction(async () => { plain.log.push('call'); }, plain.ui);
+  assert.deepEqual(plain.log, ['call', 'begin', 'changed', 'end'], 'an action without a confirmation still reports its change');
+
+  const refused = dialogUi();
+  await runDialogAction(async (begin) => { begin(); throw 'NOPE'; }, refused.ui);
+  assert.deepEqual(refused.log, ['begin', 'failed:NOPE', 'end']);
+});
