@@ -1742,3 +1742,14 @@ test('FR-MSG-017 AC-5: a connection that came with the fixed MCP key under a con
   alice.peers[0]!.state = 'disconnected';
   assert.deepEqual(alice.net.contactScope(), ['bob']);
 });
+
+test('FR-MSG-017 AC-5: the directory contact scope names each node once without case, so a contact key and a contact link of the same PC are one entry', async () => {
+  // The same PC holds my contact key as 'bob' and has a contact-kind link spelled 'Bob': node names are compared without case.
+  const alice = await makeSide('alice', {
+    links: [{ name: 'Bob', url: 'wss://10.0.0.2:3334/mcp/peer', accessKey: 'bob-key', enabled: true, kind: 'contact' }],
+  });
+  alice.keys.issueContactKey('bob');
+  const scope = alice.net.contactScope();
+  assert.equal(scope.length, 1, JSON.stringify(scope));
+  assert.equal(scope[0]!.toLowerCase(), 'bob');
+});
