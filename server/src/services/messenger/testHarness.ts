@@ -45,7 +45,7 @@ export class FakeNetwork {
   readonly online = new Set<string>();
   readonly links = new Set<string>();
   clock = new Date(2026, 10, 7, 10, 0, 0).getTime();
-  calls: Array<{ from: string; to: string; tool: string }> = [];
+  calls: Array<{ from: string; to: string; tool: string; args: Rec }> = [];
   /** Calls of these tools fail as if the link were down. */
   readonly dropTools = new Set<string>();
 
@@ -82,7 +82,7 @@ export class FakeNetwork {
         nodeName: () => name,
         isConnected: (node) => this.connected(name, node),
         call: async (node, tool, args) => {
-          this.calls.push({ from: name, to: node, tool });
+          this.calls.push({ from: name, to: node, tool, args: JSON.parse(JSON.stringify(args)) as Rec });
           if (!this.servers.has(node)) return { ok: false, code: 'PEER_NOT_FOUND', peer: node };
           if (!this.connected(name, node) || this.dropTools.has(tool)) return { ok: false, code: 'PEER_DISCONNECTED', peer: node };
           const target = this.servers.get(node)!;
@@ -118,6 +118,8 @@ export class FakeNetwork {
         },
         dropRoomLink: (hostNode) => { server.dropped.push(hostNode); },
         isContact: (node) => this.contact(name, node),
+        // FR-MSG-017 AC-5: befriended servers are each other's contact scope; a plain link() (a room-key or MCP remote link) is not.
+        contactScope: () => [...this.contacts].map((pair) => pair.split('|')).filter((pair) => pair.includes(name)).map((pair) => pair.find((node) => node !== name) ?? name),
       },
       keys: {
         issueRoomTicket: (input) => {

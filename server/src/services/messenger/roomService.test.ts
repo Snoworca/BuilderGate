@@ -771,3 +771,423 @@ test('FR-MSG-004 AC-3: a message after the previous paste finished is not held b
   await alice.svc.postFromUi(roomId, '둘');
   assert.deepEqual(alice.sleeps, []);
 });
+
+// ---------------------------------------------------------------------------------------------
+// FR-MSG-017: public and hidden rooms, the public-room directory between contacts.
+
+const DIRECTORY_TOOL = 'buildergate.room.peer.directory';
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+}
+
+async function directoryNet() {
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }]);
+  const bob = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }]);
+  const carol = await net.add('carol', [{ sessionKey: 'c1', name: 'tester' }]);
+  net.befriend('alice', 'bob');
+  return { net, alice, bob, carol };
+}
+
+/** A room made here (public unless `visibility` says otherwise); `invitePolicy` is set right after, in the room settings. */
+async function publicRoom(net: FakeNetwork, server: FakeServer, input: Rec = {}): Promise<string> {
+  const { invitePolicy, ...create } = input;
+  const created = await server.svc.createRoom({ name: '릴리즈', sessions: [], people: [], ...create } as never) as Rec;
+  assert.equal(created.ok, true, JSON.stringify(created));
+  const roomId = (created.room as Rec).id as string;
+  if (invitePolicy !== undefined) assert.equal((await server.svc.updateSettings(roomId, { invitePolicy }) as Rec).ok, true);
+  await net.idle();
+  return roomId;
+}
+
+function directoryOf(server: FakeServer): Rec[] {
+  return (server.svc.state() as unknown as { directory: Rec[] }).directory;
+}
+
+function summaryOf(server: FakeServer, roomId: string): Rec {
+  return (server.svc.state().rooms as unknown as Rec[]).find((room) => room.id === roomId)!;
+}
+
+test('FR-MSG-017 AC-1: a room is public by default, hidden when chosen, and a room from before the change reads as hidden', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const open = await publicRoom(net, alice);
+  const hidden = await publicRoom(net, alice, { name: '인사', visibility: 'hidden' });
+  assert.equal(summaryOf(alice, open).visibility, 'public');
+  assert.equal(summaryOf(alice, hidden).visibility, 'hidden');
+  assert.equal((await alice.svc.createRoom({ name: 'x', sessions: [], people: [], visibility: 'everyone' } as never) as Rec).code, 'VALIDATION_ERROR');
+  assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), [open]);
+
+  // A stored room without a visibility (made before this change) is hidden and never announced.
+  await net.idle();
+  const state = await alice.store.load();
+  for (const record of state.rooms) delete (record.room.settings as Partial<typeof record.room.settings> & { visibility?: unknown }).visibility;
+  await alice.store.saveState(state);
+  const restarted = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }], alice.store);
+  assert.equal(summaryOf(restarted, open).visibility, 'hidden');
+  net.calls.length = 0;
+  restarted.svc.onLinkConnected('bob');
+  await net.idle();
+  const sent = net.calls.filter((call) => call.from === 'alice' && call.tool === DIRECTORY_TOOL);
+  assert.equal(sent.some((call) => ((call.args.rooms as Rec[] | undefined) ?? []).some((entry) => entry.roomId === open)), false);
+  assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), [], 'the entry announced before the restart goes');
+});
+
+test('FR-MSG-017 AC-2: Continue in a new room keeps the original visibility; an original without one gives a hidden room', async () => {
+  const { net, alice } = await directoryNet();
+  const open = await publicRoom(net, alice);
+  const continued = await alice.svc.continueRoom(open) as Rec;
+  assert.equal(summaryOf(alice, (continued.room as Rec).id as string).visibility, 'public');
+  const hidden = await publicRoom(net, alice, { name: '인사', visibility: 'hidden' });
+  assert.equal(summaryOf(alice, ((await alice.svc.continueRoom(hidden)) as Rec & { room: Rec }).room.id as string).visibility, 'hidden');
+
+  await net.idle();
+  const state = await alice.store.load();
+  for (const record of state.rooms) delete (record.room.settings as { visibility?: unknown }).visibility;
+  await alice.store.saveState(state);
+  const restarted = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }], alice.store);
+  const legacy = await restarted.svc.continueRoom(open) as Rec;
+  assert.equal(summaryOf(restarted, (legacy.room as Rec).id as string).visibility, 'hidden');
+});
+
+test('FR-MSG-017 AC-3: only the creator changes the visibility; making a public room hidden takes it off the contacts\' lists', async () => {
+  const { net, alice, bob, carol } = await directoryNet();
+  net.befriend('alice', 'carol');
+  const roomId = await publicRoom(net, alice);
+  assert.equal(directoryOf(bob).length, 1);
+  assert.equal(directoryOf(carol).length, 1);
+  assert.equal((await bob.svc.joinPublic(roomId) as Rec).ok, true);
+  await net.idle();
+  assert.equal((await bob.svc.updateSettings(roomId, { visibility: 'hidden' } as never) as Rec).code, 'NOT_CREATOR');
+  assert.equal((await alice.svc.updateSettings(roomId, { visibility: 'sideways' } as never) as Rec).code, 'VALIDATION_ERROR');
+  net.calls.length = 0;
+  assert.equal((await alice.svc.updateSettings(roomId, { visibility: 'hidden' } as never) as Rec).ok, true);
+  await net.idle();
+  assert.equal(summaryOf(alice, roomId).visibility, 'hidden');
+  const removal = net.calls.find((call) => call.tool === DIRECTORY_TOOL && call.to === 'carol');
+  assert.deepEqual(removal?.args.removed, [roomId]);
+  assert.deepEqual(directoryOf(carol).filter((entry) => entry.roomId === roomId), [], 'a contact that did not join loses the entry');
+});
+
+test('FR-MSG-017 AC-4, AC-23: the storage PC announces a public room when made or made public, and a connecting contact link exchanges both sides\' public rooms', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const hidden = await publicRoom(net, alice, { name: '인사', visibility: 'hidden' });
+  assert.deepEqual(directoryOf(bob), []);
+  await alice.svc.updateSettings(hidden, { visibility: 'public' } as never);
+  await net.idle();
+  assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), [hidden]);
+
+  // Both made a public room while the link was down; when it connects each side sends what it holds.
+  net.links.clear();
+  const aliceRoom = await publicRoom(net, alice, { name: '디자인' });
+  const bobRoom = await publicRoom(net, bob, { name: '보안' });
+  assert.equal(directoryOf(bob).some((entry) => entry.roomId === aliceRoom), false);
+  net.link('alice', 'bob');
+  net.calls.length = 0;
+  alice.svc.onLinkConnected('bob');
+  bob.svc.onLinkConnected('alice');
+  await net.idle();
+  assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId).sort(), [aliceRoom, hidden].sort());
+  assert.deepEqual(directoryOf(alice).map((entry) => entry.roomId), [bobRoom]);
+  // AC-23: a link made with a connection code uses this same exchange and no other mechanism.
+  const exchanges = net.calls.filter((call) => call.tool === DIRECTORY_TOOL);
+  assert.deepEqual(exchanges.map((call) => `${call.from}>${call.to}`).sort(), ['alice>bob', 'bob>alice']);
+});
+
+test('FR-MSG-017 AC-5: directory entries go only to and from contact-scope peers, only for rooms the sender holds; a directory join admits only them', async () => {
+  const { net, alice, bob, carol } = await directoryNet();
+  net.link('alice', 'carol'); // a room-key or MCP remote link: connected, not a contact
+  const roomId = await publicRoom(net, alice);
+  assert.deepEqual(directoryOf(carol), []);
+  assert.equal(net.calls.some((call) => call.tool === DIRECTORY_TOOL && call.to === 'carol'), false);
+  carol.svc.onLinkConnected('alice');
+  alice.svc.onLinkConnected('carol');
+  await net.idle();
+  assert.equal(net.calls.some((call) => call.tool === DIRECTORY_TOOL && (call.to === 'carol' || call.from === 'carol')), false);
+
+  // Received from outside the contact scope: refused, nothing stored.
+  const fromCarol = await callRoomPeerTool(alice.svc, DIRECTORY_TOOL, { rooms: [{ roomId: 'rm_carol', name: 'c', hostNode: 'carol', people: 1, joinMode: 'open' }] }, { type: 'mcp-peer', peer: 'carol', scopes: ['mcp:room'] });
+  assert.equal(fromCarol.ok, false);
+  assert.deepEqual(directoryOf(alice), []);
+  // A contact may announce only rooms it holds itself.
+  await callRoomPeerTool(bob.svc, DIRECTORY_TOOL, { rooms: [{ roomId: 'rm_other', name: 'o', hostNode: 'carol', people: 1, joinMode: 'open' }] }, { type: 'mcp-peer', peer: 'alice', scopes: ['mcp:room'] });
+  assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), [roomId]);
+
+  const joinArgs = { roomId, sessions: [], personOnly: true, directory: true };
+  assert.equal((await callRoomPeerTool(alice.svc, 'buildergate.room.peer.join', joinArgs, { type: 'mcp-peer', peer: 'carol', scopes: ['mcp:room'] })).code, 'NOT_INVITED');
+  const hidden = await publicRoom(net, alice, { name: '인사', visibility: 'hidden' });
+  const hiddenJoin = await callRoomPeerTool(alice.svc, 'buildergate.room.peer.join', { ...joinArgs, roomId: hidden }, { type: 'mcp-peer', peer: 'bob', scopes: ['mcp:room'] });
+  assert.equal(hiddenJoin.code, 'ROOM_NOT_PUBLIC');
+  assert.equal((await callRoomPeerTool(alice.svc, 'buildergate.room.peer.join', joinArgs, { type: 'mcp-peer', peer: 'bob', scopes: ['mcp:room'] })).ok, true);
+});
+
+test('FR-MSG-017 AC-6: an entry carries the name, storage PC, participant count and join mode, and no names or activity time', async () => {
+  const { net, alice } = await directoryNet();
+  net.calls.length = 0;
+  const roomId = await publicRoom(net, alice);
+  const sent = net.calls.find((call) => call.tool === DIRECTORY_TOOL && call.to === 'bob');
+  const entry = (sent?.args.rooms as Rec[])[0]!;
+  assert.deepEqual({ ...entry, roomId: undefined }, { roomId: undefined, name: '릴리즈', hostNode: 'alice', people: 1, joinMode: 'open' });
+  await alice.svc.postFromUi(roomId, '활동');
+  await alice.svc.updateSettings(roomId, { invitePolicy: 'approve' });
+  alice.svc.onLinkConnected('bob');
+  await net.idle();
+  const payloads = net.calls.filter((call) => call.tool === DIRECTORY_TOOL).flatMap((call) => (call.args.rooms as Rec[] | undefined) ?? []);
+  assert.ok(payloads.length >= 3, 'create, update and connect exchange all sent an entry');
+  for (const payload of payloads) assert.deepEqual(Object.keys(payload).sort(), ['hostNode', 'joinMode', 'name', 'people', 'roomId']);
+});
+
+test('FR-MSG-017 AC-7, AC-8: a not-joined public room joins at once, or by a request the creator approves with no second acceptance and with its unread count', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const open = await publicRoom(net, alice);
+  const joined = await bob.svc.joinPublic(open) as Rec;
+  assert.equal(joined.ok, true, JSON.stringify(joined));
+  await net.idle();
+  assert.deepEqual(bob.svc.state().rooms.map((room) => room.id), [open]);
+  assert.deepEqual(directoryOf(bob), []);
+  const onAlice = await alice.svc.getRoom(open, {}) as Rec & { room: Rec };
+  assert.deepEqual((onAlice.room.people as Rec[]).map((p) => [p.node, p.state]), [['alice', 'joined'], ['bob', 'joined']]);
+
+  const gated = await publicRoom(net, alice, { name: '보안', invitePolicy: 'approve' });
+  assert.equal(directoryOf(bob).find((entry) => entry.roomId === gated)?.joinMode, 'approve');
+  const asked = await bob.svc.joinPublic(gated) as Rec;
+  assert.deepEqual({ ok: asked.ok, pending: asked.pending }, { ok: true, pending: true });
+  await net.idle();
+  assert.equal(directoryOf(bob).find((entry) => entry.roomId === gated)?.request, 'pending');
+  const card = alice.svc.state().approvals.find((approval) => approval.roomId === gated)!;
+  assert.deepEqual({ invitee: card.invitee, invitedBy: card.invitedBy }, { invitee: 'bob', invitedBy: 'bob' });
+  net.clock += 60_000;
+  await alice.svc.postFromUi(gated, '요청 뒤에 온 말');
+  assert.equal((await alice.svc.decideApproval(card.id, true) as Rec).ok, true);
+  await net.idle();
+  assert.equal(bob.svc.state().invites.length, 0, 'no second acceptance');
+  const room = summaryOf(bob, gated);
+  assert.ok(room, 'the room moved into the joined group');
+  assert.equal(room.unread, 1);
+});
+
+test('FR-MSG-017 AC-9: a contact removed from a public room stays refused until invited again and is not announced the room meanwhile', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice);
+  await bob.svc.joinPublic(roomId);
+  await net.idle();
+  net.calls.length = 0;
+  await alice.svc.removeMember(roomId, 'bob');
+  await net.idle();
+  assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), []);
+  alice.svc.onLinkConnected('bob');
+  await net.idle();
+  assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), []);
+  const carried = net.calls.filter((call) => call.tool === DIRECTORY_TOOL && call.to === 'bob'
+    && ((call.args.rooms as Rec[] | undefined) ?? []).some((entry) => entry.roomId === roomId));
+  assert.deepEqual(carried, [], 'the storage PC does not announce the room to the removed contact');
+  const again = await callRoomPeerTool(alice.svc, 'buildergate.room.peer.join', { roomId, sessions: [], personOnly: true, directory: true }, { type: 'mcp-peer', peer: 'bob', scopes: ['mcp:room'] });
+  assert.equal(again.code, 'NOT_INVITED');
+
+  await alice.svc.invite(roomId, { people: ['bob'] });
+  await net.idle();
+  const invite = bob.svc.state().invites.find((candidate) => candidate.room.id === roomId)!;
+  assert.equal((await bob.svc.acceptInvite(invite.id, { personOnly: true }) as Rec).ok, true);
+});
+
+test('FR-MSG-017 AC-10, AC-19: a not-joined public room of an offline storage PC is kept, shown off and cannot be joined, across a restart too', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice);
+  assert.equal(directoryOf(bob)[0]!.hostOnline, true);
+  net.online.delete('alice');
+  assert.equal(directoryOf(bob)[0]!.hostOnline, false);
+  assert.equal((await bob.svc.joinPublic(roomId) as Rec).code, 'HOST_OFFLINE');
+  const restarted = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }], bob.store);
+  assert.deepEqual(directoryOf(restarted).map((entry) => [entry.roomId, entry.hostOnline]), [[roomId, false]]);
+});
+
+test('FR-MSG-017 AC-11, AC-20: a newly announced room does not raise the unread badge and is new until the window is opened', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice);
+  assert.deepEqual(bob.svc.state().unread, { total: 0, mention: 0 });
+  assert.equal(directoryOf(bob)[0]!.isNew, true);
+  assert.equal((await bob.svc.markDirectorySeen() as Rec).ok, true);
+  assert.equal(directoryOf(bob)[0]!.isNew, false);
+  await alice.svc.updateSettings(roomId, { invitePolicy: 'approve' });
+  await net.idle();
+  assert.equal(directoryOf(bob)[0]!.isNew, false, 'an update of a known room is not new');
+});
+
+test('FR-MSG-017 AC-12, AC-13, AC-17: a count or join-mode change re-announces with a newer time; a move to another storage PC removes it from the old one\'s contacts', async () => {
+  const { net, alice, bob, carol } = await directoryNet();
+  net.befriend('bob', 'carol');
+  const roomId = await publicRoom(net, alice);
+  const first = directoryOf(bob)[0]!;
+  net.clock += 60_000;
+  await alice.svc.updateSettings(roomId, { invitePolicy: 'approve' });
+  await net.idle();
+  const second = directoryOf(bob)[0]!;
+  assert.equal(second.joinMode, 'approve');
+  assert.ok(String(second.announcedAt) > String(first.announcedAt));
+  await alice.svc.updateSettings(roomId, { invitePolicy: 'auto' });
+  net.befriend('alice', 'carol');
+  alice.svc.onLinkConnected('carol');
+  await net.idle();
+  assert.equal(directoryOf(carol).find((entry) => entry.roomId === roomId)?.people, 1);
+  await bob.svc.joinPublic(roomId);
+  await net.idle();
+  assert.equal(directoryOf(carol).find((entry) => entry.roomId === roomId)?.people, 2, 'a count change is announced again');
+
+  // Moved to bob: alice tells her contacts to drop it, bob announces it to his.
+  net.contacts.delete(['alice', 'carol'].sort().join('|'));
+  net.calls.length = 0;
+  assert.equal((await alice.svc.transfer(roomId, 'bob') as Rec).ok, true);
+  await net.idle();
+  const removal = net.calls.find((call) => call.from === 'alice' && call.tool === DIRECTORY_TOOL && strings(call.args.removed).includes(roomId));
+  assert.ok(removal, 'the old storage PC takes the room off its contacts\' lists');
+  const announced = net.calls.find((call) => call.from === 'bob' && call.to === 'carol' && call.tool === DIRECTORY_TOOL);
+  assert.equal(((announced?.args.rooms as Rec[]) ?? [])[0]?.hostNode, 'bob');
+  assert.equal(directoryOf(carol).find((entry) => entry.roomId === roomId)?.hostNode, 'bob');
+});
+
+test('FR-MSG-017 AC-14: a room joined from the directory shows the person-only notice until it is closed', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice);
+  await bob.svc.joinPublic(roomId);
+  await net.idle();
+  assert.equal(summaryOf(bob, roomId).joinNotice, true);
+  assert.equal(summaryOf(alice, roomId).joinNotice, undefined);
+  assert.equal((await bob.svc.dismissJoinNotice(roomId) as Rec).ok, true);
+  assert.equal(summaryOf(bob, roomId).joinNotice, undefined);
+  await net.idle();
+  const restarted = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }], bob.store);
+  assert.equal(summaryOf(restarted, roomId).joinNotice, undefined);
+
+  // A room joined through an invitation (with the join dialog's session choice) shows no such notice.
+  const invited = await alice.svc.createRoom({ name: '초대', sessions: [], people: ['bob'] }) as Rec;
+  await net.idle();
+  const invite = restarted.svc.state().invites[0]!;
+  await restarted.svc.acceptInvite(invite.id, { sessions: ['b1'], personOnly: false });
+  await net.idle();
+  assert.equal(summaryOf(restarted, (invited.room as Rec).id as string).joinNotice, undefined);
+});
+
+test('FR-MSG-017 AC-15, AC-16: the requester can cancel a waiting request, and sees a refused one', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
+  await bob.svc.joinPublic(roomId);
+  await net.idle();
+  assert.equal((await bob.svc.cancelJoinRequest(roomId) as Rec).ok, true);
+  await net.idle();
+  assert.equal(directoryOf(bob)[0]!.request, undefined);
+  assert.deepEqual(alice.svc.state().approvals, []);
+  const onAlice = await alice.svc.getRoom(roomId, {}) as Rec & { room: Rec };
+  assert.deepEqual((onAlice.room.people as Rec[]).map((p) => p.node), ['alice']);
+
+  await bob.svc.joinPublic(roomId);
+  await net.idle();
+  const card = alice.svc.state().approvals[0]!;
+  await alice.svc.decideApproval(card.id, false);
+  await net.idle();
+  assert.equal(directoryOf(bob)[0]!.request, 'refused');
+  // Asking again is possible and clears the refusal.
+  assert.equal((await bob.svc.joinPublic(roomId) as Rec).pending, true);
+  await net.idle();
+  assert.equal(directoryOf(bob)[0]!.request, 'pending');
+});
+
+test('FR-MSG-017 AC-22: leaving a room keeps the contacts made there; the room is listed again', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice);
+  await bob.svc.joinPublic(roomId);
+  await net.idle();
+  assert.equal((await bob.svc.leave(roomId) as Rec).ok, true);
+  await net.idle();
+  assert.equal(net.contact('alice', 'bob'), true);
+  assert.deepEqual(bob.dropped, [], 'the link to a contact stays');
+  assert.deepEqual(alice.revoked, [{ roomId, node: 'bob' }], 'only the room key is taken back, not the contact');
+  assert.deepEqual(directoryOf(bob).map((entry) => [entry.roomId, entry.people]), [[roomId, 1]]);
+});
+
+test('FR-MSG-017 AC-7, AC-8: a storage PC cannot make a contact join a room it never asked to join', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const hidden = await publicRoom(net, alice, { name: '인사', visibility: 'hidden' });
+  const room = (await alice.svc.getRoom(hidden, {}) as Rec).room as Rec;
+  const forged = { roomId: hidden, name: '인사', hostNode: 'alice', people: 1, joinMode: 'approve', request: 'pending' };
+  await callRoomPeerTool(bob.svc, DIRECTORY_TOOL, { rooms: [forged] }, { type: 'mcp-peer', peer: 'alice', scopes: ['mcp:room'] });
+  assert.equal(directoryOf(bob)[0]?.request, undefined, 'the storage PC cannot mark a request as sent');
+  await callRoomPeerTool(bob.svc, 'buildergate.room.peer.invite', { roomId: hidden, room, autoJoin: true }, { type: 'mcp-peer', peer: 'alice', scopes: ['mcp:room'] });
+  await net.idle();
+  assert.deepEqual(bob.svc.state().rooms.map((summary) => summary.id), []);
+});
+
+test('FR-MSG-017 AC-8: a request approved while the requester was off joins it on reconnect with no second acceptance', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
+  await bob.svc.joinPublic(roomId);
+  await net.idle();
+  net.online.delete('bob');
+  await alice.svc.decideApproval(alice.svc.state().approvals[0]!.id, true);
+  await net.idle();
+  net.online.add('bob');
+  alice.svc.onLinkConnected('bob');
+  bob.svc.onLinkConnected('alice');
+  await net.idle();
+  assert.deepEqual(bob.svc.state().rooms.map((summary) => summary.id), [roomId]);
+  assert.equal(bob.svc.state().invites.length, 0);
+});
+
+test('FR-MSG-017 AC-5, AC-19: rooms of a node that is no longer a contact are not listed and cannot be joined', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice);
+  net.contacts.clear();
+  assert.deepEqual(directoryOf(bob), []);
+  assert.equal((await bob.svc.joinPublic(roomId) as Rec).code, 'ROOM_NOT_FOUND');
+});
+
+test('FR-MSG-017 AC-9: the removed contacts stay with the storage PC (moved along with the room), not in the room members see', async () => {
+  const { net, alice, bob, carol } = await directoryNet();
+  net.befriend('alice', 'carol');
+  net.befriend('bob', 'carol');
+  const roomId = await publicRoom(net, alice);
+  await bob.svc.joinPublic(roomId);
+  await carol.svc.joinPublic(roomId);
+  await net.idle();
+  await alice.svc.removeMember(roomId, 'carol');
+  await net.idle();
+  net.calls.length = 0;
+  await alice.svc.transfer(roomId, 'bob');
+  await net.idle();
+  for (const call of net.calls.filter((candidate) => candidate.tool !== 'buildergate.room.peer.adopt')) {
+    assert.equal(JSON.stringify(call.args).includes('"refused"'), false, `${call.tool} carries the removed names`);
+  }
+  assert.equal(JSON.stringify((await bob.svc.getRoom(roomId, {}) as Rec).room).includes('"refused"'), false);
+  const again = await callRoomPeerTool(bob.svc, 'buildergate.room.peer.join', { roomId, sessions: [], personOnly: true, directory: true }, { type: 'mcp-peer', peer: 'carol', scopes: ['mcp:room'] });
+  assert.equal(again.code, 'NOT_INVITED', 'the new storage PC keeps the refusal');
+});
+
+test('FR-MSG-017 AC-6: an announcement with a bad room name or too many rooms is not kept', async () => {
+  const { bob } = await directoryNet();
+  const entry = (roomId: string, name: string) => ({ roomId, name, hostNode: 'alice', people: 1, joinMode: 'open' });
+  await callRoomPeerTool(bob.svc, DIRECTORY_TOOL, { rooms: [entry('rm_long', 'x'.repeat(61)), entry('rm_bad', 'a|b'), entry('rm_ok', 'ok')] }, { type: 'mcp-peer', peer: 'alice', scopes: ['mcp:room'] });
+  assert.deepEqual(directoryOf(bob).map((candidate) => candidate.roomId), ['rm_ok']);
+  const flood = Array.from({ length: 1_000 }, (_, index) => entry(`rm_f${index}`, `f${index}`));
+  await callRoomPeerTool(bob.svc, DIRECTORY_TOOL, { rooms: flood, full: true }, { type: 'mcp-peer', peer: 'alice', scopes: ['mcp:room'] });
+  assert.ok(directoryOf(bob).length <= 200, `kept ${directoryOf(bob).length}`);
+});
+
+test('FR-MSG-017 AC-16: a refused request stays shown after the room moves to another storage PC', async () => {
+  const { net, alice, bob, carol } = await directoryNet();
+  net.befriend('alice', 'carol');
+  net.befriend('bob', 'carol');
+  const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
+  await carol.svc.joinPublic(roomId);
+  await net.idle();
+  await alice.svc.decideApproval(alice.svc.state().approvals[0]!.id, true);
+  await net.idle();
+  await bob.svc.joinPublic(roomId);
+  await net.idle();
+  await alice.svc.decideApproval(alice.svc.state().approvals[0]!.id, false);
+  await net.idle();
+  assert.equal(directoryOf(bob)[0]?.request, 'refused');
+  assert.equal((await alice.svc.transfer(roomId, 'carol') as Rec).ok, true);
+  await net.idle();
+  carol.svc.onLinkConnected('bob');
+  await net.idle();
+  assert.equal(directoryOf(bob).find((entry) => entry.roomId === roomId)?.request, 'refused');
+});

@@ -108,3 +108,45 @@ test('FR-MSG-010 AC-2, FR-MSG-005 AC-3, FR-MSG-012: invite, session settings, re
     assert.equal((await req('POST', '/api/messenger/approvals/apr_none', { approve: true })).status, 404);
   });
 });
+
+test('FR-MSG-017 AC-7, AC-14, AC-15, AC-20: the directory in /state, join, cancel, seen and closing the person-only notice', async () => {
+  await withRoutes(async (req, net) => {
+    const bob = net.servers.get('bob')!;
+    const open = (await bob.svc.createRoom({ name: '릴리즈', sessions: [], people: [] }) as { room: { id: string } }).room.id;
+    const gated = (await bob.svc.createRoom({ name: '보안', sessions: [], people: [] }) as { room: { id: string } }).room.id;
+    await bob.svc.updateSettings(gated, { invitePolicy: 'approve' });
+    await net.idle();
+    const state = await req('GET', '/api/messenger/state');
+    assert.deepEqual(state.json.directory.map((entry: any) => entry.roomId).sort(), [open, gated].sort());
+    assert.equal(state.json.directory.every((entry: any) => entry.isNew === true), true);
+    assert.deepEqual((await req('POST', '/api/messenger/directory/seen')).json, { ok: true });
+    assert.equal((await req('GET', '/api/messenger/state')).json.directory.some((entry: any) => entry.isNew), false);
+
+    const joined = await req('POST', `/api/messenger/directory/${open}/join`);
+    assert.equal(joined.status, 200);
+    assert.equal(joined.json.room.id, open);
+    await net.idle();
+    assert.equal((await req('GET', '/api/messenger/state')).json.rooms.find((room: any) => room.id === open).joinNotice, true);
+    assert.deepEqual((await req('POST', `/api/messenger/rooms/${open}/join-notice/dismiss`)).json, { ok: true });
+
+    assert.equal((await req('POST', `/api/messenger/directory/${gated}/join`)).json.pending, true);
+    await net.idle();
+    assert.deepEqual((await req('POST', `/api/messenger/directory/${gated}/cancel`)).json, { ok: true });
+    assert.equal((await req('POST', '/api/messenger/directory/rm_none/join')).status, 404);
+    net.online.delete('bob');
+    const offline = await req('POST', `/api/messenger/directory/${gated}/join`);
+    assert.equal(offline.status, 409);
+    assert.equal(offline.json.code, 'HOST_OFFLINE');
+  });
+});
+
+test('FR-MSG-017 AC-1, AC-3: a room made over REST is public unless hidden is chosen, and its visibility changes in the settings', async () => {
+  await withRoutes(async (req) => {
+    const open = await req('POST', '/api/messenger/rooms', { name: '공개', sessions: [], people: [] });
+    assert.equal(open.json.room.visibility, 'public');
+    const hidden = await req('POST', '/api/messenger/rooms', { name: '숨김', sessions: [], people: [], visibility: 'hidden' });
+    assert.equal(hidden.json.room.visibility, 'hidden');
+    const changed = await req('PATCH', `/api/messenger/rooms/${hidden.json.room.id}/settings`, { visibility: 'public' });
+    assert.equal(changed.json.room.settings.visibility, 'public');
+  });
+});

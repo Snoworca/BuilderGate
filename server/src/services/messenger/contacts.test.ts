@@ -1709,3 +1709,17 @@ test('FR-MSG-008 AC-16: a contact link refused by the other PC allow list names 
   assert.notEqual(row?.error, undefined, `allow-list refusal (${reason}) shows as offline with no cause`);
   assert.equal(row?.error, 'LAN_ADDRESS_DENIED');
 });
+
+test('FR-MSG-017 AC-5: the directory contact scope is contact-key holders and my contact-kind links, never room-key or MCP remote links', async () => {
+  const alice = await makeSide('alice', {
+    links: [
+      { name: 'carol', url: 'wss://10.0.0.3:3334/mcp/peer', accessKey: 'carol-key', enabled: true, kind: 'contact' },
+      { name: 'host1', url: 'wss://10.0.0.4:3334/mcp/peer', accessKey: 'ticket', enabled: true, kind: 'room' },
+      { name: 'mcpbox', url: 'wss://10.0.0.5:3334/mcp/peer', accessKey: 'fixed', enabled: true },
+    ],
+  });
+  alice.keys.issueContactKey('bob');
+  const ticket = alice.keys.issueRoomTicket({ roomId: 'rm_x', invitee: 'dave' });
+  assert.ok(alice.keys.authenticate(ticket.token, 'dave'));
+  assert.deepEqual(alice.net.contactScope().map((node) => node.toLowerCase()).sort(), ['bob', 'carol']);
+});
