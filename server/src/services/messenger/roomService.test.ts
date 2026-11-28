@@ -1456,3 +1456,24 @@ test('FR-MSG-017 AC-7: two joins of the same open public room at once (two windo
   assert.equal(joinedLines.length, 1, 'one joined line for bob');
   assert.deepEqual(bob.svc.state().rooms.map((room) => room.id), [roomId]);
 });
+
+test('FR-MSG-017 AC-7: an invitation accepted with sessions after the person already joined from the directory logs each added session', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice);
+  // The invitation arrives first; the person then joins from the directory, which leaves that invitation in the list.
+  assert.equal((await alice.svc.invite(roomId, { people: ['bob'] }) as Rec).ok, true);
+  await net.idle();
+  const invite = bob.svc.state().invites.find((candidate) => candidate.room.id === roomId)!;
+  assert.ok(invite, 'the invitation reached bob');
+  assert.equal((await bob.svc.joinPublic(roomId) as Rec).ok, true);
+  await net.idle();
+  const accepted = await bob.svc.acceptInvite(invite.id, { sessions: ['b1'], personOnly: false }) as Rec;
+  assert.equal(accepted.ok, true, JSON.stringify(accepted));
+  await net.idle();
+  const onAlice = await alice.svc.getRoom(roomId, {}) as Rec & { room: Rec; messages: Rec[] };
+  const added = (onAlice.room.sessions as Rec[]).filter((session) => session.node === 'bob');
+  assert.equal(added.length, 1, 'the session bob chose is in the room');
+  const lines = onAlice.messages.filter((message) => (message.system as Rec | undefined)?.actor === 'bob').map((message) => (message.system as Rec).event);
+  assert.equal(lines.filter((event) => event === 'joined').length, 1, 'one joined line for bob');
+  assert.equal(lines.filter((event) => event === 'session-added').length, added.length, 'a session-added line for each session bob added');
+});
