@@ -283,6 +283,8 @@ export class RoomService {
   /** Contract §3: a link came up — sync the rooms it hosts, deliver what waited for it. */
   onLinkConnected(node: string): void {
     this.track((async () => {
+      // FR-MSG-017 AC-4, AC-23: a contact link that comes up gets every public room held here, whatever made the link.
+      if (this.inContactScope(node)) await this.sendDirectorySnapshot(node);
       for (const record of [...this.records.values()]) {
         if (record.meta.left) continue;
         if (sameNode(record.room.hostNode, node) && !this.isHost(record.room)) await this.syncRoom(record.room.id);
@@ -290,10 +292,6 @@ export class RoomService {
           || (pending.needsTicket && sameNode(pending.invitee, node)));
         if (waiting) await this.flushInvites(record.room.id);
       }
-      // FR-MSG-017 AC-4, AC-23: a contact link that comes up gets every public room held here, whatever made the link.
-      // FR-MSG-017 AC-8: after the invitations above, so an approved request for a room moved away meanwhile still finds
-      // its pending entry for this server (the snapshot takes that entry off).
-      if (this.inContactScope(node)) await this.sendDirectorySnapshot(node);
       await this.flushApprovals();
       for (const invite of this.invites.filter((candidate) => candidate.declined && sameNode(candidate.room.hostNode, node))) await this.flushDecline(invite);
       for (const invite of this.invites.filter((candidate) => candidate.accepting && sameNode(candidate.room.hostNode, node))) {
@@ -837,8 +835,9 @@ export class RoomService {
     };
     this.invites = [...this.invites.filter((candidate) => candidate.room.id !== roomId), invite];
     // @req FR-MSG-017 AC-8
-    // Only the storage PC this server asked may join it: after a move, that is the old storage PC, not `room.hostNode`.
-    const asked = args.autoJoin === true ? this.pendingRequest(roomId, from) : undefined;
+    // Only the storage PC this server asked, and only into its own room: `room.hostNode` is the sender's word, so a sender
+    // naming another storage PC gets an ordinary invitation (after a move, the approval falls back to one too).
+    const asked = args.autoJoin === true && sameNode(invite.room.hostNode, from) ? this.pendingRequest(roomId, from) : undefined;
     if (asked) {
       const readSeq = typeof args.readSeq === 'number' && Number.isFinite(args.readSeq) && args.readSeq >= 0 ? Math.trunc(args.readSeq) : undefined;
       this.track(this.joinApproved(invite, asked, readSeq));
