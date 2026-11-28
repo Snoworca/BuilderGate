@@ -172,12 +172,12 @@ export const DEFAULT_MESSENGER_CONTACTS_PATH = './data/messenger/contacts.json';
 export const CONTACT_POLL_MS = 5_000;
 export const CONTACT_REQUEST_TTL_MS = 24 * 3_600_000;
 /**
- * FR-MSG-008 AC-10 (D-008): how long a contact key I offered waits for the receiver to connect with it before I take it
- * back. The receiver keeps the offer one request lifetime; the second covers a receiver that accepted near its end.
- * Declared limit: a sender that stays unreachable for that second lifetime after a late acceptance takes the key back too.
+ * FR-MSG-008 AC-10 (D-008, FND-402): how long a contact key I offered waits for the receiver to connect with it before I
+ * take it back: the lifetime of the receiver's offer card, so neither side holds the pair after the card is gone.
+ * Declared limit: a receiver that accepts near the end of that lifetime and connects only after it finds the key taken back.
  */
-export const SENT_OFFER_TAKE_BACK_MS = 2 * CONTACT_REQUEST_TTL_MS;
-/** FR-MSG-008 AC-10 (FND-403): peer-call outcomes after the offer was sent, where the receiver may have stored it. */
+export const SENT_OFFER_TAKE_BACK_MS = CONTACT_REQUEST_TTL_MS;
+/** FR-MSG-008 AC-10 (FND-403): peer-call outcomes after the offer may have been sent, where the receiver may have stored it. */
 const OFFER_OUTCOME_UNKNOWN_CODES: ReadonlySet<string> = new Set(['PEER_CALL_TIMEOUT', 'PEER_DISCONNECTED']);
 export const MAX_PENDING_CONTACT_REQUESTS = 20;
 /** Review M2: one address cannot fill the waiting list. */
@@ -265,6 +265,8 @@ interface SentOffer {
   /** Lower-cased. */
   node: string;
   at: number;
+  /** FR-MSG-008 AC-10 (FND-410): the call ended without an answer, so the receiver never acknowledged the offer. */
+  unconfirmed?: true;
 }
 
 interface Candidates {
@@ -299,6 +301,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   const refusals = new Map<string, PeerRefusal['refusingKind']>();
   /** Node (exact name, as the peer link names its connection) -> how its admitted inbound connection authenticated (FR-MSG-008 AC-10, AC-11, AC-17). */
   const hellos = new Map<string, PeerHello>();
+  /** Lower-cased node -> the key of an offer whose call ended without an answer, resent as is (FR-MSG-008 AC-10, FND-410). */
+  const unconfirmedOfferKeys = new Map<string, string>();
   let saving: Promise<void> = Promise.resolve();
   let linkChain: Promise<unknown> = Promise.resolve();
   let timer: NodeJS.Timeout | undefined;
@@ -739,8 +743,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     // Review H1/M2: a request never replaces a contact or a request that is already waiting.
     if (isContact(fromNode)) return { status: 409, body: { ok: false, code: 'NAME_TAKEN' } };
     const pending = pendingIncoming();
-    // FR-MSG-008 AC-10 (FND-211): accepting would replace the contact key I offered that node and it still holds.
-    if (holdsContactKey(fromNode) || pending.some((entry) => sameName(entry.fromNode, fromNode))) {
+    // FR-MSG-008 AC-10 (FND-211, FND-410): accepting would replace the contact key I offered that node and it acknowledged.
+    if (holdsAcknowledgedKey(fromNode) || pending.some((entry) => sameName(entry.fromNode, fromNode))) {
       return { status: 409, body: { ok: false, code: 'REQUEST_PENDING' } };
     }
     if (call.remoteAddress && pending.filter((entry) => entry.fromAddress === call.remoteAddress).length >= MAX_PENDING_PER_ADDRESS) {
@@ -780,6 +784,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     state.incoming = state.incoming.filter((entry) => entry !== request);
     save();
     const key = deps.keys.issueContactKey(request.fromNode);
+    // FR-MSG-008 AC-10 (FND-410): this key replaces an unacknowledged offer's, which must not take it back later.
+    endAwaiting(request.fromNode);
     notify('contact-added');
     return { status: 200, body: { ok: true, state: 'accepted', name: myName(), key } };
   };
@@ -870,15 +876,21 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
 
   const awaitsAcceptance = (node: string) => state.offersSent.some((sent) => sent.node === node.toLowerCase());
 
-  const markAwaiting = (node: string) => {
-    state.offersSent = [...state.offersSent.filter((sent) => sent.node !== node.toLowerCase()), { node: node.toLowerCase(), at: now() }];
+  const markAwaiting = (node: string, unconfirmed = false) => {
+    const sent: SentOffer = { node: node.toLowerCase(), at: now(), ...(unconfirmed ? { unconfirmed: true as const } : {}) };
+    state.offersSent = [...state.offersSent.filter((entry) => entry.node !== sent.node), sent];
     save();
   };
 
   const endAwaiting = (node: string) => {
     state.offersSent = state.offersSent.filter((sent) => sent.node !== node.toLowerCase());
+    unconfirmedOfferKeys.delete(node.toLowerCase());
     save();
   };
+
+  /** FR-MSG-008 AC-10 (FND-410): the contact key I gave that node is one it acknowledged receiving, or one it already uses. */
+  const holdsAcknowledgedKey = (node: string) =>
+    holdsContactKey(node) && !state.offersSent.some((sent) => sent.node === node.toLowerCase() && sent.unconfirmed === true);
 
   /** FR-MSG-008 AC-10 (D-008): the offer to `node` is over without acceptance; the key I issued for it goes too. */
   const takeBackOffer = (node: string) => {
@@ -959,25 +971,33 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     // to this PC must go first.
     if (hellos.get(node)?.messengerKey === false) return { ok: false, code: 'PEER_HAS_MCP_LINK' };
     if (hellos.get(node)?.messengerKey !== true) return { ok: true, via: 'none' };
-    // FR-MSG-008 AC-10 (FND-211): a key already offered stays the one the receiver holds; no second offer replaces it.
-    if (holdsContactKey(inbound.name)) return { ok: true, via: 'peer', ...(awaitsAcceptance(inbound.name) ? { state: 'pending' } : {}) };
+    // FR-MSG-008 AC-10 (FND-211): a key the receiver acknowledged stays the one it holds; no second offer replaces it.
+    if (holdsAcknowledgedKey(inbound.name)) return { ok: true, via: 'peer', ...(awaitsAcceptance(inbound.name) ? { state: 'pending' } : {}) };
     return offerContactKey(inbound.name);
   };
 
   /** FR-MSG-008 AC-10 (D-008): sends `node` a contact key over its connection; a refused offer takes the key back. */
   const offerContactKey = async (node: string): Promise<NetResult> => {
-    // FR-MSG-008 AC-10 (FND-202): no contact scope before the receiver consents by connecting with the key.
-    const key = deps.keys.issueContactKey(node, { pending: true });
+    // FR-MSG-008 AC-10 (FND-202): no contact scope before the receiver consents by connecting with the key. An offer
+    // whose call ended without an answer goes again with its key (FND-410): the receiver may hold a copy.
+    const key = unconfirmedOfferKeys.get(node.toLowerCase()) ?? deps.keys.issueContactKey(node, { pending: true });
     const { urls, fp } = connectInfo();
     const answer = await deps.peers.call({ peer: node, tool: MESSENGER_CONTACT_OFFER_TOOL, arguments: { name: myName(), key, urls, fp }, scopes: [] });
     if (answer.ok === false) {
       // FR-MSG-008 AC-10 (FND-403): the call may have reached the receiver, which may hold the offer; the key waits for
       // its acceptance, a decline or the take-back. Only the receiver's own refusal takes it back at once.
-      if (OFFER_OUTCOME_UNKNOWN_CODES.has(String(answer.code))) markAwaiting(node);
-      else deps.keys.revokeContact(node);
+      // A call that never left (sent: false, FND-410) reached no one, so it is taken back like a refusal.
+      if (OFFER_OUTCOME_UNKNOWN_CODES.has(String(answer.code)) && answer.sent !== false) {
+        unconfirmedOfferKeys.set(node.toLowerCase(), key);
+        markAwaiting(node, true);
+      } else {
+        deps.keys.revokeContact(node);
+        endAwaiting(node);
+      }
       return { ok: false, code: typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED' };
     }
     if (answer.state === 'pending') markAwaiting(node);
+    else endAwaiting(node);
     notify('contact-added');
     return { ok: true, via: 'peer', ...(typeof answer.state === 'string' ? { state: answer.state } : {}) };
   };

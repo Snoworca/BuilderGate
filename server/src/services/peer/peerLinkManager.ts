@@ -776,7 +776,8 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
     const peer = peers.get(input.peer);
     if (!peer) return { ok: false, code: 'PEER_NOT_FOUND', peer: input.peer };
     const conn = peer.conn;
-    if (!conn) return { ok: false, code: 'PEER_DISCONNECTED', peer: peer.name };
+    // FR-MSG-008 AC-10 (FND-410): nothing was sent, so the remote cannot have acted on it.
+    if (!conn) return { ok: false, code: 'PEER_DISCONNECTED', peer: peer.name, sent: false };
     const id = randomUUID();
     return new Promise<PeerResult>((resolve) => {
       const timer = clock.setTimeout(() => {
