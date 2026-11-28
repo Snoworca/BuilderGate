@@ -1295,7 +1295,7 @@ test('FR-MSG-017 AC-8, AC-14: an approved request whose join meets an offline st
   assert.equal(room.joinNotice, true, 'the person-only notice shows');
 });
 
-test('FR-MSG-017 AC-8: an approved request still waiting to be sent when the room moves to another storage PC joins with no second acceptance and its unread count', async () => {
+test('FR-MSG-017 AC-7, AC-8: an approved request still waiting to be sent when the room moves to another storage PC arrives as an ordinary invitation, with no automatic join', async () => {
   const { net, alice, bob, carol } = await directoryNet();
   net.befriend('alice', 'carol');
   net.befriend('bob', 'carol');
@@ -1321,8 +1321,27 @@ test('FR-MSG-017 AC-8: an approved request still waiting to be sent when the roo
   await carol.svc.tick();
   await bob.svc.tick();
   await net.idle();
-  assert.equal(bob.svc.state().invites.length, 0, 'no second acceptance');
-  const room = summaryOf(bob, roomId);
-  assert.ok(room, 'the room moved into the joined group');
-  assert.equal(room.unread, 1, 'what was said after the request reads as unread');
+  // Declared limit: only the storage PC asked may join bob automatically, and the room's storage PC is now carol.
+  assert.equal(summaryOf(bob, roomId), undefined, 'no automatic join into the moved room');
+  assert.equal(bob.svc.state().invites.length, 1, 'an ordinary invitation is left for bob to decide');
+});
+
+test('FR-MSG-017 AC-7, AC-8: a storage PC holding a waiting request cannot steer an automatic join into another storage PC\'s room', async () => {
+  const { net, alice, bob, carol } = await directoryNet();
+  net.befriend('bob', 'carol');
+  // carol invites bob into carol's hidden room; bob has not accepted.
+  const created = await carol.svc.createRoom({ name: '인사', sessions: [], people: ['bob'], visibility: 'hidden' } as never) as Rec;
+  assert.equal(created.ok, true, JSON.stringify(created));
+  const roomId = (created.room as Rec).id as string;
+  await net.idle();
+  assert.equal(bob.svc.state().invites.length, 1, 'carol\'s invitation waits for bob');
+  // alice announces the same room id as its own approve-mode room and answers bob's join with a waiting request.
+  await bob.svc.peerDirectory('alice', { rooms: [{ roomId, name: 'bait', hostNode: 'alice', people: 1, joinMode: 'approve' }] });
+  (alice.svc as unknown as { peerJoin: () => Promise<Rec> }).peerJoin = async () => ({ ok: false, code: 'APPROVAL_PENDING' });
+  assert.equal((await bob.svc.joinPublic(roomId, 'alice') as Rec).pending, true);
+  // alice now "approves" with carol's room as the join target.
+  await bob.svc.peerInvite('alice', { roomId, room: { id: roomId, name: 'bait', hostNode: 'carol', people: [], sessions: [] }, autoJoin: true });
+  await net.idle();
+  assert.deepEqual(bob.svc.state().rooms.map((summary) => summary.id), [], 'bob did not join carol\'s room without consent');
+  assert.equal(bob.svc.state().invites.length, 1, 'an ordinary invitation is left for bob to decide');
 });
