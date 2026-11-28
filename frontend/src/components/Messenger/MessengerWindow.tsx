@@ -15,7 +15,7 @@ import { RoomFormDialog } from './RoomFormDialog.tsx';
 import { RoomList } from './RoomList.tsx';
 import { BackButton, RoomView } from './RoomView.tsx';
 import type { PickerWorkspace } from './SessionPicker.tsx';
-import { messengerLayout, visiblePanes } from './messengerModel.ts';
+import { messengerLayout, participantAddStaysInPanel, visiblePanes } from './messengerModel.ts';
 import { autoOpenRoomId, fitMessengerWindow, MESSENGER_MIN_SIZE, nextPlacedRect, openRoomGone, removedRoomNotice } from './messengerWindowModel.ts';
 import { readDialogGeometry, writeDialogGeometry } from '../dialog/dialogGeometry';
 import type { DialogRect } from '../dialog/types';
@@ -176,6 +176,20 @@ function MessengerWindow({ messenger, isMobile, openRoomId, onOpenRoom, onClose,
   const { sessions: localSessions } = useLocalSessions();
   const room = useRoomDetail(openRoomId, change);
 
+  // FR-MSG-008 AC-10: a participant already connected here gets a contact key over that connection;
+  // otherwise (or when that fails) the contacts dialog asks for a code or an address as before.
+  const addParticipant = async (node: string) => {
+    const made = await messengerApi.addParticipant(node).catch((reason: unknown) => {
+      if (participantAddStaysInPanel(reason)) throw reason;
+      return null;
+    });
+    if (made !== null && made.via !== 'none') {
+      void refresh();
+      return;
+    }
+    onDialog({ kind: 'contacts', name: node });
+  };
+
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
@@ -292,7 +306,7 @@ function MessengerWindow({ messenger, isMobile, openRoomId, onOpenRoom, onClose,
           onChanged={() => { void room.reload(); void refresh(); }}
           onLeft={async () => { leftByMeRef.current = true; await refresh(); setMembersOpen(false); onOpenRoom(null); leftByMeRef.current = false; }}
           onContinued={async (next) => { await refresh(); setMembersOpen(false); onOpenRoom(next.id); }}
-          onAddContact={(node) => onDialog({ kind: 'contacts', name: node })}
+          onAddContact={addParticipant}
         />
       )}
     </>

@@ -4,7 +4,7 @@
 // @req FR-MSG-001 FR-MSG-002 FR-MSG-005 FR-MSG-008 FR-MSG-013
 
 import type { MessageKey } from '../../i18n/i18n.ts';
-import type { Contact, MessageFrom, Receipts, RoomMessage, RoomSession, RoomSummary } from './messengerTypes.ts';
+import type { Contact, ContactRequest, MessageFrom, Receipts, RoomMessage, RoomSession, RoomSummary } from './messengerTypes.ts';
 
 // ---------------------------------------------------------------- folding
 
@@ -220,16 +220,44 @@ export function classifyContactInput(raw: string): ContactInputKind {
 export type ConnectFailureKey =
   | 'messenger.connect.error.codeExpired'
   | 'messenger.connect.error.unreachable'
-  | 'messenger.connect.error.fingerprint';
+  | 'messenger.connect.error.fingerprint'
+  | 'messenger.connect.error.receivingOff'
+  | 'messenger.connect.error.notAllowed'
+  | 'messenger.connect.error.remoteMcpLink';
 
-/** The failure wording table of mockup ④, by the server's refusal codes. */
+/**
+ * The failure wording table of mockup ④, by the server's refusal codes. FR-MSG-008 AC-16: a socket
+ * failure is unreachable or offline. Every LAN_OFF the server answers is this PC's own switch
+ * (FND-201), so it is left to messenger.error.LAN_OFF; receivingOff is for the other PC's switch (PEER_RECEIVING_OFF, FND-803).
+ */
 export function connectFailureKey(code: string | undefined): ConnectFailureKey | null {
   switch (code) {
     case 'CODE_INVALID': return 'messenger.connect.error.codeExpired';
     case 'ADDRESS_UNREACHABLE': return 'messenger.connect.error.unreachable';
     case 'TLS_FINGERPRINT_CHANGED': return 'messenger.connect.error.fingerprint';
+    case 'LAN_ADDRESS_DENIED': return 'messenger.connect.error.notAllowed';
+    case 'PEER_HAS_MCP_LINK': return 'messenger.connect.error.remoteMcpLink';
+    case 'PEER_RECEIVING_OFF': return 'messenger.connect.error.receivingOff';
     default: return null;
   }
+}
+
+/**
+ * FR-MSG-008 AC-10 (FND-302): an add the server refused because the participant's connection here is its MCP remote link
+ * stays in the members panel, which says that link must go first; any other failure falls back to the contacts dialog.
+ */
+export function participantAddStaysInPanel(reason: unknown): boolean {
+  return reason !== null && typeof reason === 'object' && (reason as { code?: unknown }).code === 'PEER_HAS_MCP_LINK';
+}
+
+/** FR-MSG-008 AC-10: an offered contact key that meets my own MCP remote link to its sender. */
+export function contactRequestNote(request: ContactRequest): 'messenger.request.mcpLinkFirst' | null {
+  return request.kind === 'offer' && request.mcpLink === true ? 'messenger.request.mcpLinkFirst' : null;
+}
+
+/** FR-MSG-008 AC-17: a contact whose messenger key comes in on the MCP port. */
+export function contactPortNote(contact: Contact): 'messenger.contact.viaMcpPort' | null {
+  return contact.viaMcpPort === true ? 'messenger.contact.viaMcpPort' : null;
 }
 
 // ---------------------------------------------------------------- session picker
@@ -335,14 +363,18 @@ export type ContactStatusKey =
   | 'messenger.contact.offline'
   | 'messenger.contact.offlineSince'
   | 'messenger.contact.requested'
+  | 'messenger.contact.awaitingAcceptance'
   | 'messenger.contact.pendingIn'
   | 'messenger.contact.fingerprintChanged'
+  | 'messenger.contact.remoteMcpLink'
   | 'messenger.error.LINK_SAVE_FAILED';
 
 /** A contact's state line: an error first, then the state; 「PC 꺼짐 · n시간 전」 only while disconnected. */
 export function contactStatus(contact: Contact, now: Date): { key: ContactStatusKey; ago?: { value: number; unit: RelativeUnit } } {
   if (contact.error === 'TLS_FINGERPRINT_CHANGED') return { key: 'messenger.contact.fingerprintChanged' };
   if (contact.error === 'LINK_SAVE_FAILED') return { key: 'messenger.error.LINK_SAVE_FAILED' };
+  if (contact.error === 'PEER_HAS_MCP_LINK') return { key: 'messenger.contact.remoteMcpLink' };
+  if (contact.awaitingAcceptance === true) return { key: 'messenger.contact.awaitingAcceptance' };
   switch (contact.state) {
     case 'connected': return { key: 'messenger.contact.connected' };
     case 'requested': return { key: 'messenger.contact.requested' };

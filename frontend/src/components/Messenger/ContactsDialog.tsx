@@ -7,7 +7,7 @@ import { Button, Select, TextInput } from '../ui';
 import { t } from '../../i18n/i18n.ts';
 import { messengerApi, MessengerError } from '../../services/api.ts';
 import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';
-import { classifyContactInput, connectFailureKey, validatePersonName } from './messengerModel.ts';
+import { classifyContactInput, connectFailureKey, contactPortNote, contactRequestNote, validatePersonName } from './messengerModel.ts';
 import { lanAllowListText, lanMode, lanPatchBody, lanSettingsChanges, lanWarnings, parseLanPort, visibleConnectionCode, type LanProtocol } from './messengerWindowModel.ts';
 import { errorText } from './messengerFormat.ts';
 import { messengerErrorKey } from './messengerErrors.ts';
@@ -175,6 +175,13 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
     }
   };
 
+  // FR-MSG-008 AC-17: a code for that contact only; the person hands it over, nothing redeems it by itself.
+  const copyNewCode = (contactName: string) => guard(async () => {
+    const result = await messengerApi.reconnectCode(contactName);
+    await copyTextToClipboard(result.code);
+    setDone(t('messenger.contact.newCodeCopied'));
+  });
+
   const removeContact = (contactName: string) => {
     if (!window.confirm(t('messenger.contacts.removeConfirm', { name: contactName }))) return;
     void guard(async () => { await messengerApi.removeContact(contactName); });
@@ -286,7 +293,10 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
             <thead><tr><th>{t('messenger.contacts.col.name')}</th><th>{t('messenger.contacts.col.state')}</th><th /></tr></thead>
             <tbody>
               {state.contacts.length === 0 && <tr><td colSpan={3} className="msgr-faint">{t('messenger.contacts.none')}</td></tr>}
-              {state.contacts.map((contact) => (
+              {state.contacts.map((contact) => {
+                const portNote = contactPortNote(contact);
+                const blockedByMcpLink = state.requests.some((request) => request.fromNode === contact.name && contactRequestNote(request) !== null);
+                return (
                 <tr key={contact.name}>
                   <td><b>{contact.name}</b>{contact.address && <div className="msgr-faint msgr-mono">{contact.address}</div>}</td>
                   <td>
@@ -294,6 +304,17 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
                       <span className={`msgr-dot ${contactDot(contact)}`} aria-hidden="true" />
                       {contactStateText(contact)}
                     </span>
+                    {portNote !== null && (
+                      <div className="msgr-hint">
+                        {t(portNote)}{' '}
+                        <Button size="sm" variant="secondary" icon="copy" disabled={busy || !lan.receiving} onClick={() => void copyNewCode(contact.name)}>{t('messenger.contact.copyNewCode')}</Button>
+                      </div>
+                    )}
+                    {blockedByMcpLink && (
+                      <div className="msgr-hint" role="note">
+                        {t('messenger.request.mcpLinkFirst', { name: contact.name })}
+                      </div>
+                    )}
                   </td>
                   <td className="msgr-right">
                     <Button size="sm" variant="danger-text" disabled={busy} onClick={() => removeContact(contact.name)}>
@@ -301,7 +322,8 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
                     </Button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
 

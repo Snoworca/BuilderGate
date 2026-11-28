@@ -135,12 +135,12 @@ import {
   closeMcpNodeHttpListener,
   createMcpNodeHttpListener,
 } from './services/McpNodeHttpListener.js';
-import { createPeerLinkManager, type PeerLinkManager } from './services/peer/peerLinkManager.js';
+import { acceptedThroughLanListener, createPeerLinkManager, type PeerLinkManager } from './services/peer/peerLinkManager.js';
 import { createMcpFileUploads } from './services/mcpFileUpload.js';
 import { createPeerLinkControl, createPeerLinkFileStore, type PeerLinkControl } from './services/peer/peerLinkStore.js';
 import { normalizeFingerprint } from './services/peer/peerLinkSettings.js';
 import { createMessengerKeys, guardMessengerPeerCall } from './services/messenger/keys.js';
-import { createMessengerNet, type MessengerNet } from './services/messenger/contacts.js';
+import { createMessengerNet, MESSENGER_CONTACT_KEY_TOOL, MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, MESSENGER_CONTACT_REQUEST_TOOL, type MessengerNet, type PeerHello } from './services/messenger/contacts.js';
 import { createContactRequestRawHandler, contactHttpClient } from './services/messenger/contactHttp.js';
 import { createPeerHelloAuthenticator } from './services/messenger/peerAuth.js';
 import { createLanReceiver, lanAddressAllowed, openLanPeerListener, type LanReceiver } from './services/messenger/lanListener.js';
@@ -262,6 +262,15 @@ let peerLinkManagerRef: PeerLinkManager | null = null;
 let mcpFixedAccessKeyVaultRef: McpFixedAccessKeyVault | null = null;
 // FR-MSG-008/009/014: contacts, messenger keys and LAN receiving (services/messenger/contacts.ts).
 let messengerNetRef: MessengerNet | null = null;
+/**
+ * FR-MSG-008 AC-10 (D-008): the contact peer tools -- a contact request over my own link, the receiver's decline or its key
+ * request over its connection to me -- and the messenger handler each goes to; contacts.ts checks which connection each came over.
+ */
+const CONTACT_PEER_TOOLS: ReadonlyMap<string, (net: MessengerNet, peer: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>> = new Map([
+  [MESSENGER_CONTACT_REQUEST_TOOL, (net, peer, args) => net.receiveContactRequest(peer, args)],
+  [MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, (net, peer, args) => net.receiveContactRequestAnswer(peer, args)],
+  [MESSENGER_CONTACT_KEY_TOOL, (net, peer, args) => net.receiveContactKeyRequest(peer, args)],
+]);
 // FR-MSG-014: the dedicated LAN listener for peer links and contact requests (lanListener.ts).
 let messengerLanRef: LanReceiver | null = null;
 // FR-MSG-001..007, 009..013, 015: messenger rooms (services/messenger/roomService.ts).
@@ -1797,32 +1806,55 @@ async function startServer(): Promise<void> {
       const result = asRecord(evaluateAddress({ remoteAddress: asString(record.remoteAddress) ?? '', headers: asRecord(record.headers) }));
       return result.ok === false ? asString(result.code) ?? 'MCP_TRANSPORT_DENIED' : null;
     };
+    // Contract §7: messenger keys first (they work with the fixed key off), then the fixed key.
+    const authenticatePeerHello = createPeerHelloAuthenticator({
+      keys: messengerKeys,
+      checkAddress: (request) => mcpAddressDenial(asRecord(request)),
+      // FR-MSG-014 AC-4: the allow list saved in the messenger settings, read per request.
+      lanAddressAllowed: (address) => messengerLanRef?.isAllowed(address) ?? lanAddressAllowed(address),
+      fixedKey: async (key, request) => {
+        const record = asRecord(request);
+        const evaluateRequest = mcpListenerController.evaluateRequest as (input: unknown) => unknown;
+        const result = asRecord(await evaluateRequest({
+          method: 'GET',
+          path: '/mcp/peer',
+          headers: asRecord(record.headers),
+          credential: classifyMcpBearerCredential(key),
+          remoteAddress: asString(record.remoteAddress) ?? '',
+        }));
+        const actor = asRecord(result.actor);
+        if (result.ok === false || actor.type !== 'mcp-fixed-access-key') {
+          return { ok: false, code: 'PEER_AUTH_FAILED' };
+        }
+        return { ok: true, scopes: stringArray(actor.scopes) };
+      },
+    });
+    // FR-MSG-008 AC-10/AC-11/AC-17: how the last hello of a node authenticated; the messenger learns it only
+    // when the manager admits that connection (a hello can still be refused PEER_NAME_IN_USE after authenticate).
+    // Declared limit (review FND-102): keyed by node name. It needs the manager to admit a connection in the same turn
+    // as its authenticate resolves (pinned by peerLinkManager.test.ts, FND-102); even then, two hellos of one name whose
+    // checks finish in the same batch of microtasks can mix up or lose the hand-off.
+    const authenticatedHellos = new Map<string, PeerHello>();
     const peerLinkManager: PeerLinkManager = createPeerLinkManager({
       dial: dialPeerWebSocket,
-      // Contract §7: messenger keys first (they work with the fixed key off), then the fixed key.
-      authenticate: createPeerHelloAuthenticator({
-        keys: messengerKeys,
-        checkAddress: (request) => mcpAddressDenial(asRecord(request)),
-        // FR-MSG-014 AC-4: the allow list saved in the messenger settings, read per request.
-        lanAddressAllowed: (address) => messengerLanRef?.isAllowed(address) ?? lanAddressAllowed(address),
-        fixedKey: async (key, request) => {
-          const record = asRecord(request);
-          const evaluateRequest = mcpListenerController.evaluateRequest as (input: unknown) => unknown;
-          const result = asRecord(await evaluateRequest({
-            method: 'GET',
-            path: '/mcp/peer',
-            headers: asRecord(record.headers),
-            credential: classifyMcpBearerCredential(key),
-            remoteAddress: asString(record.remoteAddress) ?? '',
-          }));
-          const actor = asRecord(result.actor);
-          if (result.ok === false || actor.type !== 'mcp-fixed-access-key') {
-            return { ok: false, code: 'PEER_AUTH_FAILED' };
-          }
-          return { ok: true, scopes: stringArray(actor.scopes) };
-        },
-      }),
+      authenticate: async (key, request, node) => {
+        const result = await authenticatePeerHello(key, request, node);
+        // FR-MSG-008 AC-10/AC-17: whether the node proved itself with a messenger key, and through which listener.
+        if (result.ok) {
+          const bound = messengerKeys.bound(key);
+          const messengerKey = bound?.node.toLowerCase() === node.toLowerCase();
+          // FR-MSG-008 AC-10 (FND-601): a contact key tells the messenger the receiver now uses the key issued for its request.
+          const contactKey = messengerKey && bound?.kind === 'contact';
+          authenticatedHellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey, contactKey });
+        } else {
+          authenticatedHellos.delete(node);
+        }
+        return result;
+      },
       callTool: async (tool, args, actor) => {
+        // FR-MSG-008 AC-10 (D-008): the contact peer tools go to the messenger.
+        const contactTool = CONTACT_PEER_TOOLS.get(tool);
+        if (contactTool) return messengerNetRef ? contactTool(messengerNetRef, actor.peer, args) : { ok: false, code: 'MESSENGER_UNAVAILABLE' };
         // FR-MSG-009 AC-2: a room-key link reaches room peer tools of its own rooms only.
         const refused = guardMessengerPeerCall({ tool, args, actor }, messengerKeys.allowedRooms);
         if (refused) return refused;
@@ -1843,9 +1875,17 @@ async function startServer(): Promise<void> {
         });
       },
       onConnected: (info) => {
+        const hello = info.direction === 'inbound' ? authenticatedHellos.get(info.name) : undefined;
+        if (hello) {
+          authenticatedHellos.delete(info.name);
+          messengerNetRef?.notePeerHello(info.name, hello);
+        }
         messengerNetRef?.onPeerConnected(info);
         messengerRoomsRef?.onLinkConnected(info.name);
       },
+      // FR-MSG-008 AC-12/AC-14: the messenger settles a pair of links refused PEER_NAME_IN_USE.
+      onRefused: (info) => messengerNetRef?.onPeerRefused(info),
+      onDisconnected: (info) => messengerNetRef?.onPeerDisconnected(info),
       audit: (event) => console.info('[MCP Peer]', JSON.stringify(event)),
     }, initialPeerLinkSettings);
     peerLinkManagerRef = peerLinkManager;
@@ -1878,6 +1918,7 @@ async function startServer(): Promise<void> {
         nodeName: () => peerLinkManager.nodeName(),
         list: () => peerLinkManager.list(),
         dropPeer: (name) => peerLinkManager.dropPeer(name),
+        call: (input) => peerLinkManager.call(input),
       },
       peerSettings: { get: () => peerLinks.settings(), update: (patch) => peerLinks.update(patch) },
       lan: messengerLan,

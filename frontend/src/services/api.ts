@@ -1227,6 +1227,12 @@ export const messengerApi = {
     messengerCall<{ ok: true; kind: 'contact'; contact: Contact } | { ok: true; kind: 'invite'; invite: Invite }>('POST', '/codes/redeem', { code }),
   addContact: (name: string, address: string) => messengerCall<{ ok: true; contact: Contact }>('POST', '/contacts', { name, address }),
   removeContact: (name: string) => messengerCall<{ ok: true }>('DELETE', `/contacts/${encodeURIComponent(name)}`),
+  // FR-MSG-008 AC-10: 'peer' or 'offer' when the contact was made over an existing connection; 'none' when a code or address is still needed.
+  addParticipant: (node: string) =>
+    messengerCall<{ ok: true; via: 'peer' | 'offer' | 'none'; state?: string }>('POST', '/contacts/participant', { node }),
+  // FR-MSG-008 AC-17: a connection code for one contact, handed over by hand.
+  reconnectCode: (name: string) =>
+    messengerCall<{ ok: true; code: string; expiresAt: string }>('POST', `/contacts/${encodeURIComponent(name)}/code`),
   answerRequest: (id: string, accept: boolean) =>
     messengerCall<{ ok: true }>('POST', `/requests/${encodeURIComponent(id)}/${accept ? 'accept' : 'decline'}`),
   lan: () => messengerCall<{ ok: true } & LanStatus>('GET', '/lan'),

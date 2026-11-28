@@ -365,3 +365,104 @@ test('FR-MSG-011 AC-3: the composer waiting-host notice goes away once the stora
   assert.equal(composerNotice('waiting-host', true), null);
   assert.equal(composerNotice(null, false), null);
 });
+
+// FR-MSG-008 AC-10..AC-17 (#277, #272)
+import { contactPortNote, contactRequestNote } from '../../src/components/Messenger/messengerModel.ts';
+
+test('FR-MSG-008 AC-16: a failed connection names its cause: receiving off only for LAN_OFF, the allow list, unreachable or offline, the certificate', () => {
+  assert.equal(connectFailureKey('LAN_OFF'), null, 'FND-201: every LAN_OFF the server answers is this PC\'s own switch, worded by messenger.error.LAN_OFF');
+  assert.equal(connectFailureKey('LAN_ADDRESS_DENIED'), 'messenger.connect.error.notAllowed');
+  assert.equal(connectFailureKey('ADDRESS_UNREACHABLE'), 'messenger.connect.error.unreachable');
+  assert.equal(connectFailureKey('TLS_FINGERPRINT_CHANGED'), 'messenger.connect.error.fingerprint');
+});
+
+test('FR-MSG-008 AC-11/AC-14: a code refused for, and a contact row blocked by, the other side\'s MCP remote link say it must be removed first', () => {
+  assert.equal(connectFailureKey('PEER_HAS_MCP_LINK'), 'messenger.connect.error.remoteMcpLink');
+  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'PEER_HAS_MCP_LINK' }, new Date()), { key: 'messenger.contact.remoteMcpLink' });
+});
+
+test('FR-MSG-008 AC-10: an offered contact key that meets my MCP remote link says that link must be removed first', () => {
+  assert.equal(contactRequestNote({ id: 'o1', fromNode: 'k', at: '', kind: 'offer', mcpLink: true }), 'messenger.request.mcpLinkFirst');
+  assert.equal(contactRequestNote({ id: 'o1', fromNode: 'k', at: '', kind: 'offer' }), null);
+  assert.equal(contactRequestNote({ id: 'r1', fromNode: 'k', at: '' }), null);
+});
+
+test('FR-MSG-008 AC-17: a contact that connects through the MCP port is marked on its row', () => {
+  assert.equal(contactPortNote({ name: 'k', state: 'connected', viaMcpPort: true }), 'messenger.contact.viaMcpPort');
+  assert.equal(contactPortNote({ name: 'k', state: 'connected' }), null);
+});
+
+test('FR-MSG-008 AC-10 (FND-004): a contact whose offer the other side has not accepted yet says it waits for them, in both catalogs', async () => {
+  const { readFileSync } = await import('node:fs');
+  assert.deepEqual(contactStatus({ name: 'k', state: 'requested', awaitingAcceptance: true }, new Date()), { key: 'messenger.contact.awaitingAcceptance' });
+  assert.deepEqual(contactStatus({ name: 'k', state: 'requested' }, new Date()), { key: 'messenger.contact.requested' }, 'an address request keeps its own line');
+  for (const lang of ['en', 'ko']) {
+    const catalog = JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
+    assert.equal(typeof catalog['messenger.contact.awaitingAcceptance'], 'string', lang);
+  }
+});
+
+test('FR-MSG-008 AC-16 (FND-201): a LAN_OFF from my own connection code, re-pairing code or invite ticket is worded as my switch, not the other PC\'s', async () => {
+  const { messengerErrorKey } = await import('../../src/components/Messenger/messengerErrors.ts');
+  assert.notEqual(connectFailureKey('LAN_OFF'), 'messenger.connect.error.receivingOff');
+  assert.equal(connectFailureKey('LAN_OFF'), null, 'no add-form name is put into the wording');
+  assert.equal(messengerErrorKey('LAN_OFF'), 'messenger.error.LAN_OFF');
+});
+
+test('FR-MSG-008 AC-16/AC-17 (FND-201): "Copy new connection code" is disabled while receiving is off, like "Make code"', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../../src/components/Messenger/ContactsDialog.tsx', import.meta.url), 'utf8');
+  const button = source.split('\n').find((line) => line.includes('copyNewCode(contact.name)'));
+  assert.ok(button, 'the row button exists');
+  assert.match(button!, /disabled=\{busy \|\| !lan\.receiving\}/u);
+});
+
+test('FR-MSG-008 AC-10 (FND-211): the members panel "Add to contacts" button is disabled while its request is in flight', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../../src/components/Messenger/MembersPanel.tsx', import.meta.url), 'utf8');
+  const button = source.split('\n').find((line) => line.includes('onAddContact(person.node)'));
+  assert.ok(button, 'the row button exists');
+  assert.match(button!, /disabled=\{busy\}/u);
+  assert.match(button!, /run\(\(\) => onAddContact\(person\.node\)\)/u, 'the click holds busy until the request settles');
+  assert.match(source, /onAddContact: \(node: string\) => Promise<void>;/u, 'the handler reports when the request settles');
+});
+
+test('FR-MSG-008 AC-10 (FND-302): an add refused PEER_HAS_MCP_LINK stays in the members panel, which says the other side must remove its MCP remote link first; other failures open the contacts dialog', async () => {
+  const { participantAddStaysInPanel } = await import('../../src/components/Messenger/messengerModel.ts');
+  assert.equal(participantAddStaysInPanel({ code: 'PEER_HAS_MCP_LINK' }), true);
+  assert.equal(participantAddStaysInPanel({ code: 'PEER_CALL_TIMEOUT' }), false);
+  assert.equal(participantAddStaysInPanel(new Error('network')), false);
+  assert.equal(participantAddStaysInPanel(null), false);
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../../src/components/Messenger/MessengerWindow.tsx', import.meta.url), 'utf8');
+  assert.match(source, /if \(participantAddStaysInPanel\(reason\)\) throw reason;/u, 'the panel shows that refusal');
+  const en = JSON.parse(readFileSync(new URL('../../public/locales/messages.en.json', import.meta.url), 'utf8')) as Record<string, string>;
+  assert.match(en['messenger.error.PEER_HAS_MCP_LINK']!, /remove it first/u);
+});
+
+test('FR-MSG-008 AC-10: the waiting line speaks of a contact request, not an offer, in both catalogs', async () => {
+  const { readFileSync } = await import('node:fs');
+  const catalog = (lang: string) => JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
+  assert.match(catalog('en')['messenger.contact.awaitingAcceptance']!, /contact request/u);
+  assert.doesNotMatch(catalog('en')['messenger.contact.awaitingAcceptance']!, /offer/u);
+  assert.match(catalog('ko')['messenger.contact.awaitingAcceptance']!, /연락처 요청/u);
+});
+
+test('FR-MSG-008 AC-10 (FND-701): a contact row blocked by my MCP remote link only says that link must be removed first; there is no "remove MCP link and connect" button or option', async () => {
+  const { readFileSync } = await import('node:fs');
+  const dialog = readFileSync(new URL('../../src/components/Messenger/ContactsDialog.tsx', import.meta.url), 'utf8');
+  assert.match(dialog, /t\('messenger\.request\.mcpLinkFirst', \{ name: contact\.name \}\)/u, 'the note stays');
+  assert.doesNotMatch(dialog, /removeMcpLink/u);
+  const api = readFileSync(new URL('../../src/services/api.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(api, /removeMcpLink/u, 'accepting a request takes no option');
+  for (const lang of ['en', 'ko']) {
+    const catalog = JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
+    assert.equal(catalog['messenger.request.removeMcpLinkAndConnect'], undefined, `${lang}: no button text`);
+    assert.doesNotMatch(catalog['messenger.error.MCP_LINK_FIRST'] ?? '', /Remove MCP link and connect|MCP 링크 지우고 연결/u, `${lang}: the error names no removed button`);
+  }
+});
+
+test('FR-MSG-008 AC-10 AC-16 (FND-803): the other PC\'s receiving off (PEER_RECEIVING_OFF) is worded as its switch; my own LAN_OFF stays null', () => {
+  assert.equal(connectFailureKey('PEER_RECEIVING_OFF'), 'messenger.connect.error.receivingOff');
+  assert.equal(connectFailureKey('LAN_OFF'), null);
+});

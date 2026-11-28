@@ -16,6 +16,8 @@ function fakeNet(calls: Call[]): Partial<MessengerNet> {
     addContactByAddress: async (input) => { calls.push(['add', input]); return { ok: true, contact: { name: input.name, state: 'requested' } }; },
     removeContact: async (name) => { calls.push(['remove', name]); return name === 'nobody' ? { ok: false, code: 'CONTACT_NOT_FOUND' } : { ok: true }; },
     acceptRequest: async (id) => { calls.push(['accept', id]); return { ok: true }; },
+    addParticipantContact: async (node) => { calls.push(['participant', node]); return { ok: true, via: 'peer' }; },
+    reconnectCode: (name) => { calls.push(['reconnectCode', name]); return name === 'nobody' ? { ok: false, code: 'CONTACT_NOT_FOUND' } : { ok: true, code: 'bgc1.r', expiresAt: '2026-11-29T00:00:00.000Z' }; },
     declineRequest: async (id) => { calls.push(['decline', id]); return { ok: true }; },
     lan: async () => ({ ok: true, receiving: false, port: 3334, protocol: 'http', allowList: ['10.0.0.0/8'] }),
     setLan: async (input) => { calls.push(['setLan', input]); return input.port === 3334 ? { ok: false, code: 'LAN_PORT_IN_USE', port: 3334 } : { ok: true, receiving: input.receiving, port: input.port ?? 3334 }; },
@@ -107,5 +109,22 @@ test('FR-MSG-014 AC-3/AC-4: PATCH /lan passes the protocol and the allow list th
     assert.equal((await req('PATCH', '/api/messenger/lan', { receiving: true, allowList: '10.0.0.0/8' })).status, 400);
     assert.equal((await req('PATCH', '/api/messenger/lan', { receiving: true, allowList: [10] })).status, 400);
     assert.equal(calls.length, 1);
+  });
+});
+
+test('FR-MSG-008 AC-10 (FND-701): POST /contacts/participant adds a room participant, and accept takes no removeMcpLink option', async () => {
+  await withRoutes(async (req, calls) => {
+    assert.deepEqual((await req('POST', '/api/messenger/contacts/participant', { node: 'bob' })).json, { ok: true, via: 'peer' });
+    assert.equal((await req('POST', '/api/messenger/contacts/participant', {})).json.code, 'INVALID_INPUT');
+    assert.equal((await req('POST', '/api/messenger/requests/r1/accept', { removeMcpLink: true })).status, 200);
+    assert.deepEqual(calls, [['participant', 'bob'], ['accept', 'r1']]);
+  });
+});
+
+test('FR-MSG-008 AC-17: POST /contacts/:name/code makes a new connection code for that contact', async () => {
+  await withRoutes(async (req, calls) => {
+    assert.equal((await req('POST', '/api/messenger/contacts/alice/code')).json.code, 'bgc1.r');
+    assert.equal((await req('POST', '/api/messenger/contacts/nobody/code')).status, 404);
+    assert.deepEqual(calls, [['reconnectCode', 'alice'], ['reconnectCode', 'nobody']]);
   });
 });

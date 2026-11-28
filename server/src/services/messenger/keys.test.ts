@@ -207,3 +207,69 @@ test('review M4/H2: room-only is judged from the link scopes, not the scopes the
   assert.equal(guardMessengerPeerCall({ tool: 'buildergate.room.peer.deliver', args: { roomId: 'rm_x' }, actor: host }, () => 'none'), null);
   assert.deepEqual(guardMessengerPeerCall({ tool: 'buildergate.session.list', args: {}, actor: host }, () => 'none'), { ok: false, code: 'INVALID_SCOPE' });
 });
+
+test('FR-MSG-008 AC-17: a re-pairing token is bound to one node, replaces that node\'s contact key on its first use only, and expires after 24 hours', async () => {
+  const { keys, clock } = await makeKeys();
+  const oldKey = keys.issueContactKey('corp');
+  const { token, expiresAt } = keys.issuePairingToken({ node: 'corp' });
+  assert.equal(expiresAt, new Date(DAY).toISOString());
+  assert.equal(keys.authenticate(token, 'home'), null);
+  assert.deepEqual(keys.authenticate(oldKey, 'corp'), { kind: 'contact', scopes: CONTACT_SCOPES });
+  assert.deepEqual(keys.authenticate(token, 'CORP'), { kind: 'contact', scopes: CONTACT_SCOPES });
+  assert.equal(keys.authenticate(oldKey, 'corp'), null);
+  assert.deepEqual(keys.contactNodes(), ['corp'], 'still one contact key for the node');
+
+  const late = keys.issuePairingToken({ node: 'corp' });
+  clock.t += DAY + 1;
+  assert.equal(keys.authenticate(late.token, 'corp'), null);
+});
+
+test('FR-MSG-008 AC-10/AC-17: bound names the node a contact or room key is bound to, without using up a token', async () => {
+  const { keys } = await makeKeys();
+  const contact = keys.issueContactKey('corp');
+  const ticket = keys.issueRoomTicket({ roomId: 'r1', invitee: 'home' });
+  const pairing = keys.issuePairingToken();
+  assert.equal(keys.bound(contact)?.node ?? null, 'corp');
+  assert.equal(keys.bound(ticket.token)?.node ?? null, null, 'an unused ticket is bound to no node yet');
+  assert.equal(keys.bound(pairing.token)?.node ?? null, null);
+  assert.equal(keys.bound('fixed-mcp-key')?.node ?? null, null);
+  keys.authenticate(ticket.token, 'home');
+  assert.equal(keys.bound(ticket.token)?.node ?? null, 'home');
+  assert.deepEqual(keys.authenticate(pairing.token, 'lab'), { kind: 'contact', scopes: CONTACT_SCOPES }, 'bound did not use the pairing token');
+});
+
+test('FR-MSG-008 AC-10 (FND-004): bound tells a contact key from a room key, without using up a token', async () => {
+  const { keys } = await makeKeys();
+  const contact = keys.issueContactKey('corp');
+  const ticket = keys.issueRoomTicket({ roomId: 'r1', invitee: 'home' });
+  const pairing = keys.issuePairingToken();
+  assert.equal(keys.bound(contact)?.kind ?? null, 'contact');
+  assert.equal(keys.bound(ticket.token)?.kind ?? null, null, 'an unused ticket is no key yet');
+  assert.equal(keys.bound(pairing.token)?.kind ?? null, null);
+  assert.equal(keys.bound('fixed-mcp-key')?.kind ?? null, null);
+  assert.equal(keys.bound('')?.kind ?? null, null);
+  keys.authenticate(ticket.token, 'home');
+  assert.equal(keys.bound(ticket.token)?.kind ?? null, 'room');
+  assert.deepEqual(keys.authenticate(pairing.token, 'lab'), { kind: 'contact', scopes: CONTACT_SCOPES }, 'bound did not use the pairing token');
+});
+
+// ---- FR-MSG-008 AC-10 (review FND-202, decision D-008): a contact key offered and not yet accepted ----
+
+// ---- FR-MSG-008 AC-6, AC-17 (FND-401): a re-pairing token outlives no contact ----
+
+test('FR-MSG-008 AC-6, AC-17 (FND-401): revoking a contact also voids the re-pairing token bound to that node', async () => {
+  const { keys } = await makeKeys();
+  keys.issueContactKey('corp');
+  const { token } = keys.issuePairingToken({ node: 'corp' });
+  keys.revokeContact('CORP');
+  assert.equal(keys.authenticate(token, 'corp'), null, 'the removed contact cannot come back with its re-pairing token');
+  assert.notEqual(keys.allowedRooms('corp'), 'all');
+  assert.deepEqual(keys.contactNodes(), []);
+});
+
+test('FR-MSG-008 AC-17 (FND-401): a re-pairing token only replaces the contact key its node holds; with none it authenticates nothing', async () => {
+  const { keys } = await makeKeys();
+  const { token } = keys.issuePairingToken({ node: 'corp' });
+  assert.equal(keys.authenticate(token, 'corp'), null);
+  assert.deepEqual(keys.contactNodes(), [], 'no contact key is made from it');
+});
