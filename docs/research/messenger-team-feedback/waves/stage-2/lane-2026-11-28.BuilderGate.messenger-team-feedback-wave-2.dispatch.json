@@ -1,0 +1,62 @@
+{
+ "run_id": "2026-11-28.BuilderGate.messenger-team-feedback",
+ "wave": "wave-2",
+ "unit_id": "2026-11-28.BuilderGate.messenger-team-feedback-wave-2",
+ "stage": 2,
+ "laneId": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2",
+ "target": "messenger",
+ "requirements": [
+  "FR-MSG-008"
+ ],
+ "base_sha": "555a892fdfc302ab1c9d8c44a7c194fbfa55e98b",
+ "branch": "kiwi/orch/2026-11-28.BuilderGate.messenger-team-feedback/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2",
+ "worktree": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2",
+ "write_set": [
+  "frontend/public/locales/messages.en.json",
+  "frontend/public/locales/messages.ko.json",
+  "frontend/src/components/Messenger/ContactsDialog.tsx",
+  "frontend/src/components/Messenger/MessengerWindow.tsx",
+  "frontend/src/components/Messenger/messengerErrors.ts",
+  "frontend/src/components/Messenger/messengerModel.ts",
+  "frontend/src/components/Messenger/messengerTypes.ts",
+  "frontend/src/services/api.ts",
+  "frontend/tests/unit/messengerErrors.test.ts",
+  "frontend/tests/unit/messengerModel.test.ts",
+  "server/src/index.ts",
+  "server/src/routes/messengerNetRoutes.test.ts",
+  "server/src/routes/messengerNetRoutes.ts",
+  "server/src/services/messenger/contacts.test.ts",
+  "server/src/services/messenger/contacts.ts",
+  "server/src/services/messenger/keys.test.ts",
+  "server/src/services/messenger/keys.ts",
+  "server/src/services/peer/peerLinkManager.test.ts",
+  "server/src/services/peer/peerLinkManager.ts"
+ ],
+ "verification_cmd": "cd server && npx tsx --test src/services/peer/*.test.ts src/services/messenger/*.test.ts src/routes/messenger*.test.ts && npx tsc --noEmit -p tsconfig.json && cd ../frontend && node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/i18nGuards.test.ts tests/unit/contextMenu*.test.ts && npx tsc -b",
+ "regression_baseline": {
+  "head_sha": "555a892fdfc302ab1c9d8c44a7c194fbfa55e98b",
+  "note": "server messenger/peer 321 pass/0 fail/1 skip (#277 repro), server test-runner 533 passed, frontend unit messenger 100 pass at 555a892f",
+  "known_failure": "npm run check:consumer-manifest differential disabledSha256 assertion (pre-existing)",
+  "worktree_env": "react-mosaic patch does not apply in lane node_modules, so frontend tsc -b fails at MosaicContainer.tsx:961 in a worktree; host re-checks after merge"
+ },
+ "queue": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/.kiwi/deferred-srs-mutations.jsonl",
+ "manifest": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/.kiwi/lane-manifest.json",
+ "lane_plan": "/home/beom/work/git/BuilderGate/docs/research/messenger-team-feedback/waves/stage-2/lanes.lock.json",
+ "design": "docs/research/messenger-team-feedback/design/00.design.md",
+ "prd": "docs/prd/2026-11-28.messenger-team-feedback.prd.md",
+ "flags": [
+  "--auto"
+ ],
+ "forbidden": [
+  "SRS mutation tools or any write under docs/spec/ or docs/sds/",
+  "writing kiwi/pipeline.jsonl or kiwi/waves.jsonl",
+  "merge, push, PR",
+  "weakening or deleting existing tests",
+  "git add -A / git commit -a (stage explicit pathspecs)",
+  "AI signatures or Co-Authored-By in commit messages; step markers in commit titles",
+  "stopping or killing processes on TCP 2001/2002 (production daemon); pkill pattern kills; taskkill /T",
+  "running Playwright while another 'playwright test' process exists",
+  "writing BUILDERGATE_PASSWORD values or any secret to files",
+  "running the consumer manifest reseal (host does it: orchestrator-only); if server/src/index.ts must change, change it \u2014 the host reseals after merge"
+ ]
+}
