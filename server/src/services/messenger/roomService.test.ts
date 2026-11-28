@@ -1443,3 +1443,16 @@ test('FR-MSG-017 AC-19: a damaged directory.json entry without a storage PC or r
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('FR-MSG-017 AC-7: two joins of the same open public room at once (two windows) join once, with one joined line', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice);
+  const results = await Promise.all([bob.svc.joinPublic(roomId), bob.svc.joinPublic(roomId)]) as Rec[];
+  assert.ok(results.some((result) => result.ok === true), JSON.stringify(results));
+  await net.idle();
+  const onAlice = await alice.svc.getRoom(roomId, {}) as Rec & { room: Rec; messages: Rec[] };
+  assert.deepEqual((onAlice.room.people as Rec[]).map((p) => [p.node, p.state]), [['alice', 'joined'], ['bob', 'joined']]);
+  const joinedLines = onAlice.messages.filter((message) => (message.system as Rec | undefined)?.event === 'joined' && (message.system as Rec).actor === 'bob');
+  assert.equal(joinedLines.length, 1, 'one joined line for bob');
+  assert.deepEqual(bob.svc.state().rooms.map((room) => room.id), [roomId]);
+});
