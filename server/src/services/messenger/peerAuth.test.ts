@@ -3,6 +3,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createPeerHelloAuthenticator } from './peerAuth.js';
+import type { MessengerKeys } from './keys.js';
+
+/** Keys that know one contact key, for 'corp', with the room scope only. */
+const roomOnlyContactKeys: Pick<MessengerKeys, 'authenticate'> = {
+  authenticate: (key, node) => (key === 'contact-key' && node === 'corp' ? { kind: 'contact', scopes: ['mcp:room'] } : null),
+};
 
 function make(options: { denied?: string | null } = {}) {
   const fixedCalls: string[] = [];
@@ -45,7 +51,7 @@ test('contract §7: the listener guard still applies to messenger keys', async (
 test('FR-MSG-014: a hello that came through the LAN listener is checked by the LAN whitelist and never by the fixed key', async () => {
   const fixedCalls: string[] = [];
   const authenticate = createPeerHelloAuthenticator({
-    keys: { authenticate: (key, node) => (key === 'contact-key' && node === 'corp' ? { kind: 'contact', scopes: ['mcp:room'] } : null) },
+    keys: roomOnlyContactKeys,
     checkAddress: () => 'MCP_LOOPBACK_ONLY',
     lanAddressAllowed: (address) => address === '192.168.0.7',
     fixedKey: async (key) => { fixedCalls.push(key); return { ok: true, scopes: ['mcp:sessions.list'] }; },
@@ -79,7 +85,7 @@ test('FR-MCP-016 AC-8: no warning for the fixed key, a refused key, a denied add
   await denied.authenticate('contact-key', {}, 'corp');
   const lanWarnings: string[] = [];
   const lan = createPeerHelloAuthenticator({
-    keys: { authenticate: (key, node) => (key === 'contact-key' && node === 'corp' ? { kind: 'contact', scopes: ['mcp:room'] } : null) },
+    keys: roomOnlyContactKeys,
     checkAddress: () => null,
     lanAddressAllowed: () => true,
     fixedKey: async () => ({ ok: false, code: 'PEER_AUTH_FAILED' }),
@@ -97,7 +103,7 @@ test('FR-MCP-016 AC-8: without a handler the warning goes to the server log and 
   console.warn = (...args: unknown[]) => { logged.push(args); };
   try {
     const authenticate = createPeerHelloAuthenticator({
-      keys: { authenticate: (key, node) => (key === 'contact-key' && node === 'corp' ? { kind: 'contact', scopes: ['mcp:room'] } : null) },
+      keys: roomOnlyContactKeys,
       checkAddress: () => null,
       fixedKey: async () => ({ ok: false, code: 'PEER_AUTH_FAILED' }),
     });
