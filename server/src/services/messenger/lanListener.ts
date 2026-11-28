@@ -75,10 +75,17 @@ export function lanAddressAllowed(remoteAddress: string, allowList: readonly str
 
 /**
  * What the messenger state shows of the receiver: whether it is open, on which port (FR-MSG-014
- * AC-8: the port-purpose line names it), and why receiving that is on is not open (AC-6).
+ * AC-8: the port-purpose line names it), why receiving that is on is not open (AC-6), and whether it is
+ * on only by default (AC-9).
  */
-export function lanStateView(status: LanStatus): Pick<LanStatus, 'receiving' | 'port' | 'error'> {
-  return { receiving: status.receiving, port: status.port, ...(status.error ? { error: status.error } : {}) };
+export function lanStateView(status: LanStatus): Pick<LanStatus, 'receiving' | 'port' | 'error' | 'receivingByDefault'> {
+  return {
+    receiving: status.receiving,
+    port: status.port,
+    ...(status.error ? { error: status.error } : {}),
+    // AC-9: the contacts dialog shows the firewall notice from the state alone, without waiting on GET /lan.
+    ...(status.receivingByDefault ? { receivingByDefault: status.receivingByDefault } : {}),
+  };
 }
 
 export function createLanReceiver(deps: {
