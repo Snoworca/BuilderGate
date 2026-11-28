@@ -391,3 +391,13 @@ test('FR-MSG-008 AC-17: a contact that connects through the MCP port is marked o
   assert.equal(contactPortNote({ name: 'k', state: 'connected', viaMcpPort: true }), 'messenger.contact.viaMcpPort');
   assert.equal(contactPortNote({ name: 'k', state: 'connected' }), null);
 });
+
+test('FR-MSG-008 AC-10 (FND-004): a contact whose offer the other side has not accepted yet says it waits for them, in both catalogs', async () => {
+  const { readFileSync } = await import('node:fs');
+  assert.deepEqual(contactStatus({ name: 'k', state: 'requested', awaitingAcceptance: true }, new Date()), { key: 'messenger.contact.awaitingAcceptance' });
+  assert.deepEqual(contactStatus({ name: 'k', state: 'requested' }, new Date()), { key: 'messenger.contact.requested' }, 'an address request keeps its own line');
+  for (const lang of ['en', 'ko']) {
+    const catalog = JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
+    assert.equal(typeof catalog['messenger.contact.awaitingAcceptance'], 'string', lang);
+  }
+});

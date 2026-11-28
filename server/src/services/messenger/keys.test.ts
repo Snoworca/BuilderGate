@@ -237,3 +237,18 @@ test('FR-MSG-008 AC-10/AC-17: boundNode names the node a contact or room key is 
   assert.equal(keys.boundNode(ticket.token), 'home');
   assert.deepEqual(keys.authenticate(pairing.token, 'lab'), { kind: 'contact', scopes: CONTACT_SCOPES }, 'boundNode did not use the pairing token');
 });
+
+test('FR-MSG-008 AC-10 (FND-004): boundKind tells a contact key from a room key, without using up a token', async () => {
+  const { keys } = await makeKeys();
+  const contact = keys.issueContactKey('corp');
+  const ticket = keys.issueRoomTicket({ roomId: 'r1', invitee: 'home' });
+  const pairing = keys.issuePairingToken();
+  assert.equal(keys.boundKind(contact), 'contact');
+  assert.equal(keys.boundKind(ticket.token), null, 'an unused ticket is no key yet');
+  assert.equal(keys.boundKind(pairing.token), null);
+  assert.equal(keys.boundKind('fixed-mcp-key'), null);
+  assert.equal(keys.boundKind(''), null);
+  keys.authenticate(ticket.token, 'home');
+  assert.equal(keys.boundKind(ticket.token), 'room');
+  assert.deepEqual(keys.authenticate(pairing.token, 'lab'), { kind: 'contact', scopes: CONTACT_SCOPES }, 'boundKind did not use the pairing token');
+});

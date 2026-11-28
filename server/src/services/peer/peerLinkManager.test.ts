@@ -897,3 +897,35 @@ test('FR-MSG-008 AC-17 (review FND-003): an admitted inbound connection reports 
   assert.equal(sent[0]?.code, 'PEER_NAME_IN_USE');
   assert.deepEqual(events, []);
 });
+
+// FR-MSG-008 AC-10/AC-17 (review FND-102, declared limit): server/src/index.ts hands how a hello authenticated to
+// onConnected through a map keyed by node name, written when authenticate resolves. That needs the manager to
+// admit the connection in the same turn as authenticate resolves, with no await in between: another hello of the
+// same name could otherwise rewrite the entry first. (Two hellos of one name whose checks finish in the same batch
+// of microtasks can still mix it up; that part stays a declared limit.) Characterization test of the ordering.
+test('FR-MSG-008 AC-10 AC-17 (FND-102): onConnected runs in the same turn as authenticate resolves, before any other continuation of that resolution', async () => {
+  const clock = new FakeClock();
+  const handOff = new Map<string, string>();
+  let release!: (value: { ok: true; scopes: string[] }) => void;
+  let authenticated: Promise<{ ok: true; scopes: string[] }> | undefined;
+  const seen: string[] = [];
+  const azure = makeNode(clock, {
+    name: 'azure',
+    authenticate: (_key, _request, node) => {
+      authenticated = new Promise<{ ok: true; scopes: string[] }>((resolve) => { release = resolve; })
+        .then((result) => { handOff.set(node, 'this hello'); return result; });
+      return authenticated;
+    },
+    onConnected: (info) => { seen.push(handOff.get(info.name) ?? 'nothing'); },
+  });
+  const sent: Rec[] = [];
+  const handlers = azure.manager.accept({ send: (t) => sent.push(JSON.parse(t)), close: () => {} }, { remoteAddress: '10.0.0.9' });
+  handlers.onText(JSON.stringify({ t: 'hello', v: 1, node: 'corp', epoch: 'x', heartbeatMs: 15_000, key: 'k' }));
+  assert.ok(authenticated, 'the hello is checked as soon as it arrives');
+  // A second hello of the same name whose check finishes right after: its continuation is queued behind the manager's.
+  void authenticated.then(() => { handOff.set('corp', 'a later hello'); });
+  release({ ok: true, scopes: [] });
+  await settle();
+  assert.equal(sent[0]?.t, 'welcome');
+  assert.deepEqual(seen, ['this hello']);
+});

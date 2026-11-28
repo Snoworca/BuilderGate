@@ -8,8 +8,11 @@ import { test } from 'node:test';
 import { createMessengerKeys, CONTACT_SCOPES } from './keys.js';
 import {
   checkContactName,
+  CONTACT_REQUEST_TTL_MS,
+  SENT_OFFER_TAKE_BACK_MS,
   createMessengerNet,
   decodeMessengerCode,
+  MESSENGER_CONTACT_OFFER_ANSWER_TOOL,
   MESSENGER_CONTACT_OFFER_TOOL,
   type ContactHttp,
   type MessengerNet,
@@ -1091,4 +1094,94 @@ test('FR-MSG-008 AC-17 (review FND-003): the MCP-port note goes when that inboun
   bob.peers.splice(0, bob.peers.length);
   bob.net.onPeerDisconnected({ name: 'alice', direction: 'inbound' });
   assert.equal(bob.net.contactsView()[0]!.viaMcpPort, undefined);
+});
+
+// ---- FR-MSG-008 AC-10 (review FND-004, decision D-008): the sender's side of a contact offer ----
+
+/** alice offers bob, connected here inbound with a messenger key, a contact key; bob answers `state`. */
+async function offeredTo(state: 'pending' | 'converted') {
+  const alice = await makeSide('alice', { protocol: 'http', callAnswer: () => ({ ok: true, state }) });
+  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
+  const result = await alice.net.addParticipantContact('bob');
+  assert.deepEqual([result.ok, result.state], [true, state]);
+  return { alice, key: String(alice.calls[0]!.arguments.key) };
+}
+const rowOf = (side: Side, name: string) => side.net.contactsView().find((contact) => contact.name === name);
+
+test('FR-MSG-008 AC-10 (FND-004): while the receiver has not approved the offer, the sender\'s contact row waits for the other side to accept', async () => {
+  const { alice } = await offeredTo('pending');
+  assert.deepEqual(rowOf(alice, 'bob'), { name: 'bob', state: 'requested', awaitingAcceptance: true });
+  const converted = await offeredTo('converted');
+  assert.equal(rowOf(converted.alice, 'bob')?.awaitingAcceptance, undefined, 'a receiver that consented already converted its link');
+  assert.equal(rowOf(converted.alice, 'bob')?.state, 'connected');
+});
+
+test('FR-MSG-008 AC-10 (FND-004): the wait ends when the receiver connects with the offered contact key; a hello with its room key does not end it', async () => {
+  const { alice } = await offeredTo('pending');
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: false });
+  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, true);
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: true });
+  assert.deepEqual(rowOf(alice, 'bob'), { name: 'bob', state: 'connected' });
+});
+
+test('FR-MSG-008 AC-10 (FND-004): when the receiver declines, the sender revokes the contact key it issued for that node', async () => {
+  const { alice, key } = await offeredTo('pending');
+  const answer = await alice.net.receiveContactOfferAnswer('bob', { state: 'declined' });
+  assert.equal(answer.ok, true);
+  assert.equal(alice.keys.authenticate(key, 'bob'), null, 'no dangling key');
+  assert.deepEqual(alice.keys.contactNodes(), []);
+  assert.equal(rowOf(alice, 'bob'), undefined);
+  assert.equal(alice.net.isContact('bob'), false);
+});
+
+test('FR-MSG-008 AC-10 (FND-004): a decline is taken only from the receiver\'s messenger-key connection and only while its offer waits', async () => {
+  const fixedKey = await offeredTo('pending');
+  fixedKey.alice.net.notePeerHello('bob', { listener: 'mcp', messengerKey: false });
+  assert.deepEqual([(await fixedKey.alice.net.receiveContactOfferAnswer('bob', { state: 'declined' })).code], ['INVALID_REQUEST']);
+  assert.equal(fixedKey.alice.keys.authenticate(fixedKey.key, 'bob')?.kind, 'contact', 'a fixed MCP key may claim any name');
+
+  const accepted = await offeredTo('pending');
+  accepted.alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: true });
+  assert.equal((await accepted.alice.net.receiveContactOfferAnswer('bob', { state: 'declined' })).code, 'INVALID_REQUEST');
+  assert.equal(accepted.alice.keys.authenticate(accepted.key, 'bob')?.kind, 'contact', 'an accepted contact is removed only by removing it');
+
+  const other = await offeredTo('pending');
+  assert.equal((await other.alice.net.receiveContactOfferAnswer('bob', { state: 'accepted' })).code, 'INVALID_REQUEST');
+  assert.equal((await other.alice.net.receiveContactOfferAnswer('carol', { state: 'declined' })).code, 'INVALID_REQUEST');
+  assert.equal(rowOf(other.alice, 'bob')?.awaitingAcceptance, true);
+});
+
+test('FR-MSG-008 AC-10 (FND-004): removing a contact whose offer waits ends the wait', async () => {
+  const { alice } = await offeredTo('pending');
+  assert.equal((await alice.net.removeContact('bob')).ok, true);
+  alice.keys.issueContactKey('bob');
+  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, undefined);
+});
+
+test('FR-MSG-008 AC-10 (FND-004): declining a waiting offer tells its sender over my link to it', async () => {
+  const bob = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')] }), 'alice');
+  assert.equal((await bob.net.receiveContactOffer('alice', offer('alice'))).state, 'pending');
+  const [request] = bob.net.requestsView();
+  assert.equal((await bob.net.declineRequest(request!.id)).ok, true);
+  assert.deepEqual(bob.calls, [{ peer: 'alice', tool: MESSENGER_CONTACT_OFFER_ANSWER_TOOL, arguments: { state: 'declined' } }]);
+  assert.deepEqual(bob.net.requestsView(), []);
+  assert.equal(bob.settings().links[0]!.accessKey, 'key-1');
+
+  const plain = await makeSide('bob');
+  const made = await postRequest(plain, 'alice', 'secret-1234');
+  await plain.net.declineRequest(String((made.body as Rec).id));
+  assert.deepEqual(plain.calls, [], 'an address request is answered by its poll, not a peer call');
+});
+
+test('FR-MSG-008 AC-10 (FND-004): an offer the receiver never answers (it expired there, or the decline was lost) is taken back after twice the request lifetime, with its key', async () => {
+  assert.equal(SENT_OFFER_TAKE_BACK_MS, 2 * CONTACT_REQUEST_TTL_MS, 'a receiver that accepted near the end of its lifetime gets one more lifetime to connect with the key');
+  const { alice, key } = await offeredTo('pending');
+  alice.clock.t += SENT_OFFER_TAKE_BACK_MS - 1;
+  await alice.net.tick();
+  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, true, 'the receiver may still connect with the key');
+  alice.clock.t += 2;
+  await alice.net.tick();
+  assert.equal(alice.keys.authenticate(key, 'bob'), null, 'no dangling key');
+  assert.equal(rowOf(alice, 'bob'), undefined);
 });
