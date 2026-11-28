@@ -22,7 +22,8 @@
 //   onPeerConnected(info)                               renames a link to the name the remote calls itself
 //   onPeerRefused(info)                                 a dial refused PEER_NAME_IN_USE: yield my link when the rule says so
 //   addParticipantContact(node) · receiveContactOffer(fromNode, args)   a contact key over an existing connection
-//   notePeerHello(node, hello) · reconnectCode(name)    how a node authenticated; contacts whose messenger key came in on the MCP port
+//   notePeerHello(node, hello) · reconnectCode(name)    how an admitted inbound connection authenticated; contacts whose messenger key came in on the MCP port
+//   onPeerDisconnected(info)                            an inbound connection ended: forget how it authenticated
 //   tick()                                              one poll step (address requests, address rotation)
 //   start() / stop()                                    tick every 5 s
 //   whenIdle()                                          resolves when queued link changes are saved
@@ -136,8 +137,10 @@ export interface MessengerNet {
   /** The MESSENGER_CONTACT_OFFER_TOOL call of `fromNode`, which arrived over my link to it. */
   receiveContactOffer(fromNode: string, args: Record<string, unknown>): Promise<NetResult>;
   onPeerRefused(info: PeerRefusal): void;
-  /** A hello of `node` authenticated: through which listener, and with a messenger key bound to it or not (FR-MSG-008 AC-10, AC-17). */
+  /** The inbound connection of `node` was admitted: through which listener, and with a messenger key bound to it or not (FR-MSG-008 AC-10, AC-11, AC-17). */
   notePeerHello(node: string, hello: { listener: 'mcp' | 'lan'; messengerKey: boolean }): void;
+  /** A connection went down; for an inbound one, how it authenticated no longer holds (FR-MSG-008 AC-17). */
+  onPeerDisconnected(info: { name: string; direction: 'outbound' | 'inbound' }): void;
   /** A connection code for that contact only, which replaces its key when first used (FR-MSG-008 AC-17). */
   reconnectCode(name: string): { ok: true; code: string; expiresAt: string } | { ok: false; code: 'LAN_OFF' | 'CONTACT_NOT_FOUND' };
   lan(): Promise<{ ok: true } & LanStatus>;
@@ -263,7 +266,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   const tryingSince = new Map<string, number>();
   /** Lower-cased link name -> the kind of the link that last refused it PEER_NAME_IN_USE (FR-MSG-008 AC-14). */
   const refusals = new Map<string, PeerRefusal['refusingKind']>();
-  /** Node (exact name, as the peer link names its connection) -> how its last hello authenticated (FR-MSG-008 AC-10, AC-17). */
+  /** Node (exact name, as the peer link names its connection) -> how its admitted inbound connection authenticated (FR-MSG-008 AC-10, AC-11, AC-17). */
   const hellos = new Map<string, { listener: 'mcp' | 'lan'; messengerKey: boolean }>();
   let saving: Promise<void> = Promise.resolve();
   let linkChain: Promise<unknown> = Promise.resolve();
@@ -369,7 +372,6 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
       address: addressOfUrl(link.url),
       ...seenOf(link.name),
       ...(error ? { error } : {}),
-      ...portNote(link.name),
     };
   };
 
@@ -392,7 +394,9 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
       if (listed(node)) continue;
       // FR-MSG-008 AC-8: a contact I also hold a room link to is reached over that link (an outbound peer).
       const connected = deps.peers.list().some((peer) => sameName(peer.name, node) && peer.state === 'connected');
-      view.push({ name: node, state: connected ? 'connected' : 'disconnected', ...seenOf(node), ...portNote(node) });
+      // FR-MSG-008 AC-14: a room link to that contact is a messenger link too.
+      const error = linkError(node, statusOf(node, 'outbound')?.lastError);
+      view.push({ name: node, state: connected ? 'connected' : 'disconnected', ...seenOf(node), ...(error ? { error } : {}), ...portNote(node) });
     }
     for (const request of state.outgoing) {
       if (listed(request.name)) continue;
@@ -478,6 +482,20 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     hellos.set(node, { ...hello });
   };
 
+  // @req FR-MSG-008 AC-17
+  const onPeerDisconnected: MessengerNet['onPeerDisconnected'] = ({ name, direction }) => {
+    if (direction === 'inbound') hellos.delete(name);
+  };
+
+  /** FR-MSG-008 AC-11: the connected inbound connection of that name came with the fixed MCP key, not a messenger key. */
+  const inboundIsMcpLink = (name: string) => {
+    const inbound = statusOf(name, 'inbound');
+    if (inbound?.state !== 'connected') return false;
+    const hello = hellos.get(inbound.name);
+    // Without a recorded hello, the keys held for that node are the only evidence.
+    return hello ? !hello.messengerKey : deps.keys.allowedRooms(name) === 'none';
+  };
+
   const redeemContactCode = (payload: Record<string, unknown>) => serially(async (): Promise<NetResult> => {
     const name = payload.name;
     const urls = Array.isArray(payload.urls) ? payload.urls.filter((url): url is string => typeof url === 'string' && isAllowedPeerUrl(url)) : [];
@@ -487,7 +505,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     }
     if (sameName(name, myName())) return { ok: false, code: 'NAME_IS_SELF' };
     // FR-MSG-008 AC-11: a messenger link connected inbound does not stop the dial (AC-12 settles the pair); an MCP remote link does.
-    if (statusOf(name, 'inbound')?.state === 'connected' && deps.keys.allowedRooms(name) === 'none') return { ok: false, code: 'PEER_HAS_MCP_LINK' };
+    if (inboundIsMcpLink(name)) return { ok: false, code: 'PEER_HAS_MCP_LINK' };
     const fingerprint = typeof payload.fp === 'string' ? normalizeFingerprint(payload.fp) : undefined;
     const codeAddresses = urls.map(addressOfUrl).filter((address): address is string => address !== undefined);
     if (roomLinkElsewhere(name, { addresses: codeAddresses, fp: fingerprint })) return { ok: false, code: 'NAME_TAKEN' };
@@ -969,6 +987,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     receiveContactOffer,
     onPeerRefused,
     notePeerHello,
+    onPeerDisconnected,
     reconnectCode,
     lan,
     setLan,

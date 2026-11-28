@@ -1820,6 +1820,9 @@ async function startServer(): Promise<void> {
         return { ok: true, scopes: stringArray(actor.scopes) };
       },
     });
+    // FR-MSG-008 AC-10/AC-11/AC-17: how the last hello of a node authenticated; the messenger learns it only
+    // when the manager admits that connection (a hello can still be refused PEER_NAME_IN_USE after authenticate).
+    const authenticatedHellos = new Map<string, { listener: 'mcp' | 'lan'; messengerKey: boolean }>();
     const peerLinkManager: PeerLinkManager = createPeerLinkManager({
       dial: dialPeerWebSocket,
       authenticate: async (key, request, node) => {
@@ -1827,7 +1830,9 @@ async function startServer(): Promise<void> {
         // FR-MSG-008 AC-10/AC-17: whether the node proved itself with a messenger key, and through which listener.
         if (result.ok) {
           const messengerKey = messengerKeys.boundNode(key)?.toLowerCase() === node.toLowerCase();
-          messengerNetRef?.notePeerHello(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey });
+          authenticatedHellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey });
+        } else {
+          authenticatedHellos.delete(node);
         }
         return result;
       },
@@ -1856,11 +1861,17 @@ async function startServer(): Promise<void> {
         });
       },
       onConnected: (info) => {
+        const hello = info.direction === 'inbound' ? authenticatedHellos.get(info.name) : undefined;
+        if (hello) {
+          authenticatedHellos.delete(info.name);
+          messengerNetRef?.notePeerHello(info.name, hello);
+        }
         messengerNetRef?.onPeerConnected(info);
         messengerRoomsRef?.onLinkConnected(info.name);
       },
       // FR-MSG-008 AC-12/AC-14: the messenger settles a pair of links refused PEER_NAME_IN_USE.
       onRefused: (info) => messengerNetRef?.onPeerRefused(info),
+      onDisconnected: (info) => messengerNetRef?.onPeerDisconnected(info),
       audit: (event) => console.info('[MCP Peer]', JSON.stringify(event)),
     }, initialPeerLinkSettings);
     peerLinkManagerRef = peerLinkManager;

@@ -77,6 +77,8 @@ export interface PeerLinkManagerDeps {
   onConnected?: (info: { name: string; direction: 'outbound' | 'inbound'; remoteNode: string }) => void;
   /** A dial of this server was refused with bye before the link came up. */
   onRefused?: (info: PeerRefusal) => void;
+  /** A link that came up (onConnected) went down. */
+  onDisconnected?: (info: { name: string; direction: 'outbound' | 'inbound' }) => void;
   /** Runs an MCP tool for a request that arrived over a link. */
   callTool: (tool: string, args: Record<string, unknown>, actor: PeerActor) => Promise<PeerResult>;
   /** FR-MCP-024 AC-3: an unpinned link met its certificate at `url`; the caller saves it on the link. */
@@ -386,6 +388,7 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
       peer.calls.delete(id);
     }
     audit({ event: 'peer.disconnected', peer: peer.name, direction: peer.direction });
+    deps.onDisconnected?.({ name: peer.name, direction: peer.direction });
     forgetIfIdle(peer);
   };
 
