@@ -790,3 +790,25 @@ for (const [code, reason] of GATEWAY_REFUSAL_REASONS) {
     assert.equal(pastedText(alice, 'a1').includes('x'), false);
   });
 }
+
+// FR-MSG-004 AC-4: an input gateway refusal certainly wrote nothing, so the entrance notice it ended goes again with the next
+// delivery — and once it is written, never again.
+for (const code of ['TARGET_SESSION_GONE', 'AMBIGUOUS_TARGET', 'INPUT_REJECTED_ENTER_POLICY']) {
+  test(`FR-MSG-004 AC-4: an entrance notice the input gateway refused with ${code} is sent again by the next delivery, and pasted only once`, async () => {
+    const net = new FakeNetwork();
+    const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'a1' }]);
+    alice.bracketed.add('a1');
+    alice.refusePaste.set('a1', code);
+    const created = await alice.svc.createRoom({ name: 'r', sessions: ['a1'], people: [] }) as Rec;
+    const roomId = (created.room as Rec).id as string;
+    await net.idle();
+    alice.refusePaste.delete('a1');
+    for (const text of ['거부 뒤 첫 글', '거부 뒤 둘째 글']) {
+      await alice.svc.postFromUi(roomId, text);
+      await net.idle();
+    }
+    const pasted = pastedText(alice, 'a1');
+    assert.equal(pasted.split('이 세션이 방에 들어왔습니다').length - 1, 1, `notice not sent again exactly once: ${pasted}`);
+    assert.ok(pasted.indexOf('이 세션이 방에 들어왔습니다') < pasted.indexOf('거부 뒤 첫 글'), pasted);
+  });
+}
