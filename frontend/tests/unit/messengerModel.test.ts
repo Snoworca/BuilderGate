@@ -466,3 +466,7 @@ test('FR-MSG-008 AC-10 AC-16 (FND-803): the other PC\'s receiving off (PEER_RECE
   assert.equal(connectFailureKey('PEER_RECEIVING_OFF'), 'messenger.connect.error.receivingOff');
   assert.equal(connectFailureKey('LAN_OFF'), null);
 });
+
+test('FR-MSG-008 AC-16: a contact whose link the other PC allow list refused says so, not "PC off"', () => {
+  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'LAN_ADDRESS_DENIED', lastSeen: '2026-11-07T09:00:00Z' }, new Date('2026-11-07T12:00:00Z')), { key: 'messenger.error.LAN_ADDRESS_DENIED' });
+});

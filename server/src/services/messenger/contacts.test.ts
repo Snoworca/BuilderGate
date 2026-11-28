@@ -2,6 +2,7 @@
 // codes, the add-by-address request flow, room links and the LAN toggle, over in-memory fakes.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -20,6 +21,7 @@ import {
 import { DEFAULT_PEER_LINK_SETTINGS, validatePeerLinkSettings, type PeerLinkSettings } from '../peer/peerLinkSettings.js';
 import type { PeerStatus } from '../peer/peerLinkManager.js';
 import { createLanReceiver, type LanProtocol } from './lanListener.js';
+import { createPeerUpgradeHandler, dialPeerWebSocket } from '../peer/peerWsTransport.js';
 
 type Rec = Record<string, unknown>;
 const FP_A = 'aa'.repeat(32);
@@ -1684,4 +1686,26 @@ test('FR-MSG-008 AC-10 (R-811): a second accept of the same card while the first
   release();
   assert.deepEqual(await first, { ok: true });
   assert.deepEqual(contactLinkNames(bob), ['alice']);
+});
+
+test('FR-MSG-008 AC-16: a contact link refused by the other PC allow list names that cause, not plain offline', async () => {
+  const server = http.createServer();
+  const onUpgrade = createPeerUpgradeHandler({ manager: { accept: () => ({ onText() {}, onClose() {} }) }, isAllowed: () => false });
+  server.on('upgrade', (req, socket, head) => { onUpgrade(req, socket, head); });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+  const reason = await new Promise<string>((resolve) => {
+    dialPeerWebSocket({ name: 'bob', url: `ws://127.0.0.1:${port}/mcp/peer`, accessKey: 'k', enabled: true, kind: 'contact' }, { onOpen() {}, onText() {}, onClose: (closeReason) => resolve(closeReason ?? '') });
+  });
+  server.close();
+  const alice = await makeSide('alice');
+  const code = alice.net.connectionCode();
+  const bob = await makeSide('bob');
+  assert.ok(code.ok);
+  assert.equal((await bob.net.redeemCode(String(code.code))).ok, true);
+  bob.peers.push({ name: 'alice', direction: 'outbound', state: 'disconnected', queued: 0, lastError: reason });
+  const row = bob.net.contactsView().find((contact) => contact.name === 'alice');
+  assert.equal(row?.state, 'disconnected');
+  assert.notEqual(row?.error, undefined, `allow-list refusal (${reason}) shows as offline with no cause`);
+  assert.equal(row?.error, 'LAN_ADDRESS_DENIED');
 });
