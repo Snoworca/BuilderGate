@@ -192,14 +192,17 @@ export function buildTerminalContextMenuItems(
             disabled: openPath.screenPending === true || openPath.screen.length === 0,
             // AC-8: shown disabled while the server checks which paths can be opened.
             ...(openPath.screenPending === true ? { description: t('contextMenu.screenFiles.checking') } : {}),
-            // AC-4: with no children and no action the menu would drop the entry
-            // instead of showing it disabled.
-            onClick: openPath.screen.length === 0 ? () => undefined : undefined,
-            children: openPath.screen.map((target) => ({
-              label: describeTerminalPath(target.path, tab?.cwd ?? '').name,
-              description: folderLabelOf(target.path, tab?.cwd ?? ''),
-              onClick: () => openPath.onOpen(target),
-            } satisfies ContextMenuItem)),
+            // AC-4 (FR-ARCH-001 AC-5/AC-6): with no files it is a disabled leaf, which the
+            // shared normalization keeps; an empty children list would make it an empty category.
+            ...(openPath.screen.length > 0
+              ? {
+                  children: openPath.screen.map((target) => ({
+                    label: describeTerminalPath(target.path, tab?.cwd ?? '').name,
+                    description: folderLabelOf(target.path, tab?.cwd ?? ''),
+                    onClick: () => openPath.onOpen(target),
+                  } satisfies ContextMenuItem)),
+                }
+              : {}),
           } satisfies ContextMenuItem,
         ]
       : []),
