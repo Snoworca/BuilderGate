@@ -248,9 +248,7 @@ export function RoomList({
           </div>
         ))}
       </div>
-      {menu.menu !== null && (
-        <ContextMenu position={menu.menu.position} items={menu.menu.items} restoreFocusElement={menu.menu.restoreFocusElement} onClose={menu.close} />
-      )}
+      {menu.menuProps !== null && <ContextMenu {...menu.menuProps} />}
     </div>
   );
 }
@@ -395,9 +393,7 @@ function PublicRoomRow({ entry, isNew, gone = false, onGone, onJoined, onChanged
       )}
       {noteText !== null && <div className="msgr-public-note" role="status">{noteText}</div>}
       {error !== null && <div className="msgr-err msgr-err-pad" role="alert">{error}</div>}
-      {menu.menu !== null && (
-        <ContextMenu position={menu.menu.position} items={menu.menu.items} restoreFocusElement={menu.menu.restoreFocusElement} onClose={menu.close} />
-      )}
+      {menu.menuProps !== null && <ContextMenu {...menu.menuProps} />}
     </div>
   );
 }

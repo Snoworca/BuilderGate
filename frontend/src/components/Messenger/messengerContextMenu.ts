@@ -62,19 +62,35 @@ export function buildRoomMenu({ summary, detail, me, connected, actions }: RoomM
 
 function moveRoomItem(detail: RoomDetail, me: string, connected: ReadonlySet<string>, transfer: (node: string) => void): ContextMenuItem {
   const label = t('messenger.settings.transfer');
-  if (!detail.host.online) return { label, disabled: true, description: t('messenger.menu.hostOffForMove') };
-  const targets = detail.room.people.filter((person) => person.state === 'joined' && person.node !== detail.room.hostNode);
+  if (!detail.host.online) return hostOffForMoveItem(label);
+  const targets = detail.room.people.filter((person) => canReceiveRoom(person, detail.room));
   if (targets.length === 0) return { label, disabled: true, description: t('messenger.menu.noMoveTarget') };
   return {
     label,
     children: targets.map((person): ContextMenuItem => {
       const pcLabel = t('messenger.menu.movePc', { name: person.node });
-      const online = person.node === me || connected.has(person.node.toLowerCase());
-      return online
+      return isPcOnForMove(person.node, me, connected.has(person.node.toLowerCase()))
         ? { label: pcLabel, onClick: () => transfer(person.node) }
         : { label: pcLabel, disabled: true, description: t('messenger.menu.pcOff') };
     }),
   };
+}
+
+// The move rules both the room menu and the participant menu follow, so the two cannot drift.
+
+/** A participant the room can move to: joined, and not its host already. */
+function canReceiveRoom(person: RoomPerson, room: Pick<Room, 'hostNode'>): boolean {
+  return person.state === 'joined' && person.node !== room.hostNode;
+}
+
+/** A PC can take the room when it is on; my own PC always is. */
+function isPcOnForMove(node: string, me: string, online: boolean): boolean {
+  return node === me || online;
+}
+
+/** The host hands the room over, so nothing moves while it is off. */
+function hostOffForMoveItem(label: string): ContextMenuItem {
+  return { label, disabled: true, description: t('messenger.menu.hostOffForMove') };
 }
 
 // ---------------------------------------------------------------- public rooms
@@ -214,7 +230,7 @@ export function buildPersonMenu({ person, room, me, isContact, online, hostOnlin
   const copyName: ContextMenuItem = { label: t('messenger.menu.copyName'), onClick: () => actions.copy(person.node) };
   const joined = person.state === 'joined';
   const isCreator = room.createdBy === me;
-  const move = isCreator && joined && person.node !== room.hostNode ? movePersonHereItem(person.node, person.node === me || online, hostOnline, actions.transfer) : null;
+  const move = isCreator && canReceiveRoom(person, room) ? movePersonHereItem(person.node, isPcOnForMove(person.node, me, online), hostOnline, actions.transfer) : null;
   // My own row: no mention, contact or removal; the creator may still move the room to this PC.
   if (person.node === me) return normalizeContextMenuItems(move === null ? [copyName] : [copyName, SEPARATOR, move]);
   const items: ContextMenuItem[] = [];
@@ -242,7 +258,7 @@ export function buildPersonMenu({ person, room, me, isContact, online, hostOnlin
 
 function movePersonHereItem(node: string, online: boolean, hostOnline: boolean, transfer: (node: string) => void): ContextMenuItem {
   const label = t('messenger.menu.moveHere');
-  if (!hostOnline) return { label, disabled: true, description: t('messenger.menu.hostOffForMove') };
+  if (!hostOnline) return hostOffForMoveItem(label);
   if (!online) return { label, disabled: true, description: t('messenger.menu.personOffForMove') };
   return { label, onClick: () => transfer(node) };
 }
@@ -419,5 +435,8 @@ export function useMessengerMenu() {
   /** True right after a long press opened a menu: the click that follows must not act. */
   const justLongPressed = () => isLongPressEcho(longPressAtRef.current, Date.now());
 
-  return { menu, close, trigger, justLongPressed };
+  /** Spread onto the surface's ContextMenu while a menu is open; null otherwise. */
+  const menuProps = menu === null ? null : { ...menu, onClose: close };
+
+  return { menuProps, trigger, justLongPressed };
 }

@@ -1,7 +1,7 @@
 // The message box (mockups ①, ②): Enter sends, Shift+Enter breaks the line,
 // `@` opens the picker, and the 받는 대상 row shows who will get it.
 // @req FR-MSG-002 FR-MSG-003 FR-MSG-019
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Icon } from '../common';
 import { Button } from '../ui';
@@ -66,12 +66,16 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
 
   // A request made before this composer existed (another room) is not applied to it.
   const appliedInsertRef = useRef(insert?.id);
+  // Reads the latest text without making each keystroke re-run the effect.
+  const applyInsert = useEffectEvent((mention: string) => {
+    const next = prependMention(value, mention);
+    setText(next.value, next.caret);
+  });
   useEffect(() => {
     if (insert === null || insert.id === appliedInsertRef.current) return;
     appliedInsertRef.current = insert.id;
-    const next = prependMention(value, insert.text);
-    setText(next.value, next.caret);
-  }, [insert]); // eslint-disable-line react-hooks/exhaustive-deps
+    applyInsert(insert.text);
+  }, [insert]);
 
   /** `personOnly`: the 「사람만 지정」 choice of a person row, `@name ` without `::`. */
   const choose = (item: PickerItem | undefined, personOnly = false) => {

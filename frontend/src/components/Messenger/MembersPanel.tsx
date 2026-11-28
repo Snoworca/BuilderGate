@@ -240,9 +240,7 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
           {error !== null && <div className="msgr-err" role="alert">{error}</div>}
         </div>
       </div>
-      {menu.menu !== null && (
-        <ContextMenu position={menu.menu.position} items={menu.menu.items} restoreFocusElement={menu.menu.restoreFocusElement} onClose={menu.close} />
-      )}
+      {menu.menuProps !== null && <ContextMenu {...menu.menuProps} />}
     </WindowDialog>
   );
 }

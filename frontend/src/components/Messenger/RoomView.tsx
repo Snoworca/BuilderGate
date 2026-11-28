@@ -328,9 +328,7 @@ export function RoomView({
       </div>
       {actionError !== null && <div className="msgr-err msgr-err-pad" role="alert">{actionError}</div>}
       <Composer room={mentionRoom} picker={pickerSource} onSend={send} insert={composerInsert} notice={composerNotice(notice, hostOnline) === null ? null : t('messenger.composer.waitingHost')} />
-      {menu.menu !== null && (
-        <ContextMenu position={menu.menu.position} items={menu.menu.items} restoreFocusElement={menu.menu.restoreFocusElement} onClose={menu.close} />
-      )}
+      {menu.menuProps !== null && <ContextMenu {...menu.menuProps} />}
     </div>
   );
 }
