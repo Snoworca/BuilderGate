@@ -64,3 +64,30 @@ test('FR-ARCH-001 AC-1: activating a parent item by click, Enter or Right opens 
   await act(async () => { row("park's PC").click(); });
   assert.deepEqual(picked, ['park', 'closed'], 'a child item runs and closes the menu');
 });
+
+// B-FND-003
+// @req FR-ARCH-001 AC-5
+test('FR-ARCH-001 AC-5: a disabled leaf without an action is shown dimmed with its reason and cannot be activated', async () => {
+  const picked: string[] = [];
+  await render(React.createElement(ContextMenu, {
+    position: { x: 20, y: 20 },
+    onClose: () => picked.push('closed'),
+    items: [
+      { label: 'No changes', disabled: true, description: 'Nothing to commit' },
+      { label: 'Run', onClick: () => picked.push('run') },
+    ],
+  }));
+  const disabled = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    .find((item) => item.querySelector('.context-menu-label-main')?.textContent === 'No changes');
+  assert.equal(disabled !== undefined, true, 'the disabled item is listed');
+  assert.equal(disabled!.getAttribute('aria-disabled'), 'true');
+  assert.equal(disabled!.classList.contains('disabled'), true, 'drawn dimmed');
+  assert.equal(disabled!.querySelector('.context-menu-description')?.textContent, 'Nothing to commit', 'with its reason');
+
+  await act(async () => { disabled!.click(); });
+  await keyDown(disabled!, 'Enter');
+  await keyDown(disabled!, ' ');
+  await settle(20);
+  assert.deepEqual(picked, [], 'click, Enter and Space run nothing and close nothing');
+  assert.equal(rootMenu() !== null, true, 'the menu stays open');
+});
