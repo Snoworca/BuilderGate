@@ -102,6 +102,7 @@ function makeNode(clock: FakeClock, opts: {
   authenticate?: PeerLinkManagerDeps['authenticate'];
   onConnected?: PeerLinkManagerDeps['onConnected'];
   onRefused?: PeerLinkManagerDeps['onRefused'];
+  onDisconnected?: PeerLinkManagerDeps['onDisconnected'];
   /** The upgrade request the acceptor sees for this node's dials (who opened it, through which listener). */
   acceptRequest?: Rec;
 }): Node {
@@ -122,6 +123,7 @@ function makeNode(clock: FakeClock, opts: {
     },
     onConnected: opts.onConnected,
     onRefused: opts.onRefused,
+    onDisconnected: opts.onDisconnected,
   }, { ...DEFAULT_PEER_LINK_SETTINGS, nodeName: opts.name, ...opts.settings });
   return node;
 }
@@ -860,4 +862,38 @@ test('FR-MSG-008 AC-9 (review K1): a hello under the name of my outbound link wr
   await settle();
   assert.deepEqual([sent[0]?.code, sent[0]?.kind], ['PEER_NAME_IN_USE', 'contact']);
   assert.deepEqual(corp.manager.list().map((peer) => peer.name), ['azure']);
+});
+
+test('FR-MSG-008 AC-17 (review FND-003): an admitted inbound connection reports connect and, when it ends, disconnect; a hello refused PEER_NAME_IN_USE reports neither', async () => {
+  const clock = new FakeClock();
+  const events: string[] = [];
+  const azure = makeNode(clock, {
+    name: 'azure',
+    onConnected: (info) => events.push(`up ${info.direction} ${info.name}`),
+    onDisconnected: (info) => events.push(`down ${info.direction} ${info.name}`),
+  });
+  const corp = makeNode(clock, { name: 'corp', acceptor: () => azure, settings: { links: [LINK] } });
+  corp.manager.start();
+  await clock.advance(0);
+  assert.deepEqual(events, ['up inbound corp']);
+  azure.manager.dropPeer('corp');
+  await clock.advance(0);
+  assert.deepEqual(events, ['up inbound corp', 'down inbound corp']);
+
+  const refusing = makeNode(clock, {
+    name: 'refusing',
+    acceptor: () => OFFLINE,
+    settings: { links: [{ ...LINK, kind: 'contact' as const }] },
+    onConnected: (info) => events.push(`up ${info.direction} ${info.name}`),
+    onDisconnected: (info) => events.push(`down ${info.direction} ${info.name}`),
+  });
+  refusing.manager.start();
+  await clock.advance(0);
+  events.length = 0;
+  const sent: Rec[] = [];
+  const handlers = refusing.manager.accept({ send: (t) => sent.push(JSON.parse(t)), close: () => {} }, { remoteAddress: '10.0.0.9' });
+  handlers.onText(JSON.stringify({ t: 'hello', v: 1, node: 'azure', epoch: 'x', heartbeatMs: 15_000, key: 'good-key' }));
+  await settle();
+  assert.equal(sent[0]?.code, 'PEER_NAME_IN_USE');
+  assert.deepEqual(events, []);
 });

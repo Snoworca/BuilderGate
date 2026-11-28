@@ -1056,3 +1056,39 @@ test('FR-MSG-008 AC-10 (review N1): a fixed-key peer whose name differs only in 
   assert.equal(alice.keys.authenticate(String(alice.calls[0]!.arguments.key), 'bob')?.kind, 'contact');
   assert.deepEqual(alice.keys.contactNodes(), ['bob']);
 });
+
+test('FR-MSG-008 AC-11 (review FND-001): a connection code is not dialed while the inbound connection of that name authenticated with the fixed MCP key, even with a contact key for that node left over', async () => {
+  const alice = await makeSide('alice');
+  const bob = await makeSide('bob');
+  bob.keys.issueContactKey('alice');
+  bob.peers.push({ name: 'alice', direction: 'inbound', state: 'connected', queued: 0 });
+  bob.net.notePeerHello('alice', { listener: 'mcp', messengerKey: false });
+  const result = await bob.net.redeemCode(alice.net.connectionCode().code);
+  assert.deepEqual([result.ok, result.code], [false, 'PEER_HAS_MCP_LINK']);
+  assert.deepEqual(linkNames(bob), []);
+});
+
+test('FR-MSG-008 AC-14 (review FND-002): a contact reached only over a room link, refused PEER_NAME_IN_USE by an MCP remote link (kind none), shows the notice on its row', async () => {
+  const bob = await makeSide('bob', { links: [ROOM_LINK('alice')] });
+  bob.keys.issueContactKey('alice');
+  await refuse(bob, 'alice', 'none');
+  assert.equal(bob.net.contactsView().find((contact) => contact.name === 'alice')?.error, 'PEER_HAS_MCP_LINK');
+});
+
+test('FR-MSG-008 AC-17 (review FND-003): the MCP-port note is never shown on the row of my own outbound contact link', async () => {
+  const bob = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')] }), 'alice');
+  bob.keys.issueContactKey('alice');
+  bob.net.notePeerHello('alice', { listener: 'mcp', messengerKey: true });
+  assert.equal(bob.net.contactsView().find((contact) => contact.name === 'alice')?.viaMcpPort, undefined);
+});
+
+test('FR-MSG-008 AC-17 (review FND-003): the MCP-port note goes when that inbound connection ends', async () => {
+  const bob = await makeSide('bob');
+  bob.keys.issueContactKey('alice');
+  bob.peers.push({ name: 'alice', direction: 'inbound', state: 'connected', queued: 0 });
+  bob.net.notePeerHello('alice', { listener: 'mcp', messengerKey: true });
+  assert.equal(bob.net.contactsView()[0]!.viaMcpPort, true);
+  bob.peers.splice(0, bob.peers.length);
+  bob.net.onPeerDisconnected({ name: 'alice', direction: 'inbound' });
+  assert.equal(bob.net.contactsView()[0]!.viaMcpPort, undefined);
+});
