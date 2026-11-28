@@ -966,6 +966,34 @@ test('FR-MSG-017 AC-7, AC-8: a not-joined public room joins at once, or by a req
   assert.equal(room.unread, 1);
 });
 
+// The unread count after an approval follows the storage PC's log, not the requester's own clock.
+async function approvedUnread(skewMs: number): Promise<number> {
+  const { net, alice, bob } = await directoryNet();
+  bob.clockSkewMs = skewMs;
+  const gated = await publicRoom(net, alice, { name: '보안', invitePolicy: 'approve' });
+  await alice.svc.postFromUi(gated, '요청 전에 온 말');
+  await net.idle();
+  net.clock += 60_000;
+  assert.equal((await bob.svc.joinPublic(gated) as Rec).pending, true);
+  await net.idle();
+  net.clock += 60_000;
+  await alice.svc.postFromUi(gated, '요청 뒤에 온 말');
+  const card = alice.svc.state().approvals.find((approval) => approval.roomId === gated)!;
+  assert.equal((await alice.svc.decideApproval(card.id, true) as Rec).ok, true);
+  await net.idle();
+  const room = summaryOf(bob, gated);
+  assert.ok(room, 'the room moved into the joined group');
+  return room.unread as number;
+}
+
+test('FR-MSG-017 AC-8: a requester whose clock runs ahead still sees what was said after its request as unread', async () => {
+  assert.equal(await approvedUnread(5 * 60_000), 1);
+});
+
+test('FR-MSG-017 AC-8: a requester whose clock runs behind does not see what was said before its request as unread', async () => {
+  assert.equal(await approvedUnread(-5 * 60_000), 1);
+});
+
 test('FR-MSG-017 AC-9: a contact removed from a public room stays refused until invited again and is not announced the room meanwhile', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice);
