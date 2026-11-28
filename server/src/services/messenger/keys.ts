@@ -118,8 +118,9 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
   };
 
   // @req FR-MSG-008 AC-17
+  // FR-MSG-008 AC-17 (FND-401): a token bound to a node only replaces the contact key that node holds.
   const pairingFits = (pairing: PairingToken, node: string) =>
-    (pairing.node === undefined ? !holdsContactKey(node) : sameNode(pairing.node, node));
+    (pairing.node === undefined ? !holdsContactKey(node) : sameNode(pairing.node, node) && holdsContactKey(node));
 
   /** The contact or room key `key` is, with the node it is bound to; null for any other key. */
   const boundKey = (key: string): { node: string; kind: 'contact' | 'room' } | null => {
@@ -196,6 +197,8 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
     },
     revokeContact: (node) => {
       state.contactKeys = state.contactKeys.filter((entry) => !sameNode(entry.node, node));
+      // FR-MSG-008 AC-6 (FND-401): a re-pairing token bound to the node goes with its contact key.
+      state.pairingTokens = state.pairingTokens.filter((entry) => entry.node === undefined || !sameNode(entry.node, node));
       save();
     },
     issueContactKey: (node, options) => {

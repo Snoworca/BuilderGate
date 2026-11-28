@@ -177,6 +177,8 @@ export const CONTACT_REQUEST_TTL_MS = 24 * 3_600_000;
  * Declared limit: a sender that stays unreachable for that second lifetime after a late acceptance takes the key back too.
  */
 export const SENT_OFFER_TAKE_BACK_MS = 2 * CONTACT_REQUEST_TTL_MS;
+/** FR-MSG-008 AC-10 (FND-403): peer-call outcomes after the offer was sent, where the receiver may have stored it. */
+const OFFER_OUTCOME_UNKNOWN_CODES: ReadonlySet<string> = new Set(['PEER_CALL_TIMEOUT', 'PEER_DISCONNECTED']);
 export const MAX_PENDING_CONTACT_REQUESTS = 20;
 /** Review M2: one address cannot fill the waiting list. */
 export const MAX_PENDING_PER_ADDRESS = 3;
@@ -969,7 +971,10 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const { urls, fp } = connectInfo();
     const answer = await deps.peers.call({ peer: node, tool: MESSENGER_CONTACT_OFFER_TOOL, arguments: { name: myName(), key, urls, fp }, scopes: [] });
     if (answer.ok === false) {
-      deps.keys.revokeContact(node);
+      // FR-MSG-008 AC-10 (FND-403): the call may have reached the receiver, which may hold the offer; the key waits for
+      // its acceptance, a decline or the take-back. Only the receiver's own refusal takes it back at once.
+      if (OFFER_OUTCOME_UNKNOWN_CODES.has(String(answer.code))) markAwaiting(node);
+      else deps.keys.revokeContact(node);
       return { ok: false, code: typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED' };
     }
     if (answer.state === 'pending') markAwaiting(node);
