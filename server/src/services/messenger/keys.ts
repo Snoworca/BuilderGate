@@ -28,6 +28,8 @@ export interface MessengerKeys {
   allowedRooms(node: string): string[] | 'all' | 'none';
   /** The node a contact or room key is bound to; null for any other key. Uses nothing up (FR-MSG-008 AC-10). */
   boundNode(key: string): string | null;
+  /** Whether a key is a contact key or a room key; null for any other key. Uses nothing up (FR-MSG-008 AC-10). */
+  boundKind(key: string): 'contact' | 'room' | null;
 }
 
 export interface MessengerKeyStore extends MessengerKeys {
@@ -113,6 +115,16 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
   const pairingFits = (pairing: PairingToken, node: string) =>
     (pairing.node === undefined ? !holdsContactKey(node) : sameNode(pairing.node, node));
 
+  /** The contact or room key `key` is, with the node it is bound to; null for any other key. */
+  const boundKey = (key: string): { node: string; kind: 'contact' | 'room' } | null => {
+    if (key === '') return null;
+    const hash = hashKey(key);
+    const contact = state.contactKeys.find((entry) => sameHash(entry.hash, hash));
+    if (contact) return { node: contact.node, kind: 'contact' };
+    const room = state.roomKeys.find((entry) => sameHash(entry.hash, hash));
+    return room ? { node: room.node, kind: 'room' } : null;
+  };
+
   const contactAuth = (): MessengerKeyAuth => ({ kind: 'contact', scopes: [...CONTACT_SCOPES] });
   const roomAuth = (key: RoomKey): MessengerKeyAuth => ({ kind: 'room', scopes: [...ROOM_SCOPES], rooms: [...key.rooms] });
 
@@ -184,12 +196,9 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
       return roomKey ? [...roomKey.rooms] : 'none';
     },
     // @req FR-MSG-008 AC-10 AC-17
-    boundNode: (key) => {
-      if (key === '') return null;
-      const hash = hashKey(key);
-      const holder = state.contactKeys.find((entry) => sameHash(entry.hash, hash)) ?? state.roomKeys.find((entry) => sameHash(entry.hash, hash));
-      return holder?.node ?? null;
-    },
+    boundNode: (key) => boundKey(key)?.node ?? null,
+    // @req FR-MSG-008 AC-10
+    boundKind: (key) => boundKey(key)?.kind ?? null,
     whenSaved: () => saving,
     contactNodes: () => state.contactKeys.map((entry) => entry.node),
   };

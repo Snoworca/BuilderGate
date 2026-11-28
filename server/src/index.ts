@@ -140,7 +140,7 @@ import { createMcpFileUploads } from './services/mcpFileUpload.js';
 import { createPeerLinkControl, createPeerLinkFileStore, type PeerLinkControl } from './services/peer/peerLinkStore.js';
 import { normalizeFingerprint } from './services/peer/peerLinkSettings.js';
 import { createMessengerKeys, guardMessengerPeerCall } from './services/messenger/keys.js';
-import { createMessengerNet, MESSENGER_CONTACT_OFFER_TOOL, type MessengerNet } from './services/messenger/contacts.js';
+import { createMessengerNet, MESSENGER_CONTACT_OFFER_ANSWER_TOOL, MESSENGER_CONTACT_OFFER_TOOL, type MessengerNet, type PeerHello } from './services/messenger/contacts.js';
 import { createContactRequestRawHandler, contactHttpClient } from './services/messenger/contactHttp.js';
 import { createPeerHelloAuthenticator } from './services/messenger/peerAuth.js';
 import { createLanReceiver, lanAddressAllowed, openLanPeerListener, type LanReceiver } from './services/messenger/lanListener.js';
@@ -1822,7 +1822,10 @@ async function startServer(): Promise<void> {
     });
     // FR-MSG-008 AC-10/AC-11/AC-17: how the last hello of a node authenticated; the messenger learns it only
     // when the manager admits that connection (a hello can still be refused PEER_NAME_IN_USE after authenticate).
-    const authenticatedHellos = new Map<string, { listener: 'mcp' | 'lan'; messengerKey: boolean }>();
+    // Declared limit (review FND-102): keyed by node name. It needs the manager to admit a connection in the same turn
+    // as its authenticate resolves (pinned by peerLinkManager.test.ts, FND-102); even then, two hellos of one name whose
+    // checks finish in the same batch of microtasks can mix up or lose the hand-off.
+    const authenticatedHellos = new Map<string, PeerHello>();
     const peerLinkManager: PeerLinkManager = createPeerLinkManager({
       dial: dialPeerWebSocket,
       authenticate: async (key, request, node) => {
@@ -1830,7 +1833,8 @@ async function startServer(): Promise<void> {
         // FR-MSG-008 AC-10/AC-17: whether the node proved itself with a messenger key, and through which listener.
         if (result.ok) {
           const messengerKey = messengerKeys.boundNode(key)?.toLowerCase() === node.toLowerCase();
-          authenticatedHellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey });
+          const contactKey = messengerKey && messengerKeys.boundKind(key) === 'contact';
+          authenticatedHellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey, contactKey });
         } else {
           authenticatedHellos.delete(node);
         }
@@ -1840,6 +1844,10 @@ async function startServer(): Promise<void> {
         // FR-MSG-008 AC-10: a contact key offered over my own link; contacts.ts checks it came over that link.
         if (tool === MESSENGER_CONTACT_OFFER_TOOL) {
           return messengerNetRef ? messengerNetRef.receiveContactOffer(actor.peer, args) : { ok: false, code: 'MESSENGER_UNAVAILABLE' };
+        }
+        // FR-MSG-008 AC-10 (D-008): the receiver declined my offer; contacts.ts checks it came over its own connection.
+        if (tool === MESSENGER_CONTACT_OFFER_ANSWER_TOOL) {
+          return messengerNetRef ? messengerNetRef.receiveContactOfferAnswer(actor.peer, args) : { ok: false, code: 'MESSENGER_UNAVAILABLE' };
         }
         // FR-MSG-009 AC-2: a room-key link reaches room peer tools of its own rooms only.
         const refused = guardMessengerPeerCall({ tool, args, actor }, messengerKeys.allowedRooms);

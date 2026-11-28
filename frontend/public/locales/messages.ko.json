@@ -1773,6 +1773,7 @@
   "messenger.contact.connected": "연결됨",
   "messenger.contact.offline": "PC 꺼짐",
   "messenger.contact.requested": "상대 수락 대기",
+  "messenger.contact.awaitingAcceptance": "상대가 연락처 추가를 수락하기를 기다리는 중",
   "messenger.contact.pendingIn": "연결 요청 받음",
   "messenger.invite.card.title": "{name} 님이 방에 초대했습니다",
   "messenger.invite.participants": "참여자: {list}",

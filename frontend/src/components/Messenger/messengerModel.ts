@@ -354,6 +354,7 @@ export type ContactStatusKey =
   | 'messenger.contact.offline'
   | 'messenger.contact.offlineSince'
   | 'messenger.contact.requested'
+  | 'messenger.contact.awaitingAcceptance'
   | 'messenger.contact.pendingIn'
   | 'messenger.contact.fingerprintChanged'
   | 'messenger.contact.remoteMcpLink'
@@ -364,6 +365,7 @@ export function contactStatus(contact: Contact, now: Date): { key: ContactStatus
   if (contact.error === 'TLS_FINGERPRINT_CHANGED') return { key: 'messenger.contact.fingerprintChanged' };
   if (contact.error === 'LINK_SAVE_FAILED') return { key: 'messenger.error.LINK_SAVE_FAILED' };
   if (contact.error === 'PEER_HAS_MCP_LINK') return { key: 'messenger.contact.remoteMcpLink' };
+  if (contact.awaitingAcceptance === true) return { key: 'messenger.contact.awaitingAcceptance' };
   switch (contact.state) {
     case 'connected': return { key: 'messenger.contact.connected' };
     case 'requested': return { key: 'messenger.contact.requested' };

@@ -1825,6 +1825,7 @@
   "messenger.contact.connected": "Connected",
   "messenger.contact.offline": "PC off",
   "messenger.contact.requested": "Waiting for them to accept",
+  "messenger.contact.awaitingAcceptance": "Waiting for them to accept your contact offer",
   "messenger.contact.pendingIn": "Asked to connect",
   "messenger.invite.card.title": "{name} invited you to a room",
   "messenger.invite.participants": "Members: {list}",
