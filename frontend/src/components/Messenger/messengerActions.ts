@@ -19,7 +19,7 @@ export interface MessengerActionDeps {
 // @req FR-MSG-019 AC-3 AC-4
 export function createMessengerActions({ api, confirm, copy }: MessengerActionDeps) {
   /** Runs `call` once the user agrees to `message`; false when they decline. */
-  async function confirmed(message: string, call: () => Promise<unknown>): Promise<boolean> {
+  async function runAfterConfirm(message: string, call: () => Promise<unknown>): Promise<boolean> {
     if (!confirm(message)) return false;
     await call();
     return true;
@@ -27,19 +27,19 @@ export function createMessengerActions({ api, confirm, copy }: MessengerActionDe
 
   return {
     leaveRoom(room: { id: string; name: string }): Promise<boolean> {
-      return confirmed(t('messenger.settings.leaveConfirm', { room: room.name }), () => api.leave(room.id));
+      return runAfterConfirm(t('messenger.settings.leaveConfirm', { room: room.name }), () => api.leave(room.id));
     },
 
     removePerson(roomId: string, node: string): Promise<boolean> {
-      return confirmed(t('messenger.members.removeConfirm', { name: node }), () => api.removeMember(roomId, node));
+      return runAfterConfirm(t('messenger.members.removeConfirm', { name: node }), () => api.removeMember(roomId, node));
     },
 
     removeSession(roomId: string, session: Pick<RoomSession, 'id' | 'name'>): Promise<boolean> {
-      return confirmed(t('messenger.members.removeSessionConfirm', { name: session.name }), () => api.removeMember(roomId, session.id));
+      return runAfterConfirm(t('messenger.members.removeSessionConfirm', { name: session.name }), () => api.removeMember(roomId, session.id));
     },
 
     transferRoom(roomId: string, node: string): Promise<boolean> {
-      return confirmed(t('messenger.menu.transferConfirm', { host: node }), () => api.transfer(roomId, node));
+      return runAfterConfirm(t('messenger.menu.transferConfirm', { host: node }), () => api.transfer(roomId, node));
     },
 
     async continueRoom(roomId: string): Promise<Room> {
@@ -53,7 +53,7 @@ export function createMessengerActions({ api, confirm, copy }: MessengerActionDe
     },
 
     removeContact(contact: Pick<Contact, 'name'>): Promise<boolean> {
-      return confirmed(t('messenger.contacts.removeConfirm', { name: contact.name }), () => api.removeContact(contact.name));
+      return runAfterConfirm(t('messenger.contacts.removeConfirm', { name: contact.name }), () => api.removeContact(contact.name));
     },
 
     /** Reads up to the room's last message without opening it. */

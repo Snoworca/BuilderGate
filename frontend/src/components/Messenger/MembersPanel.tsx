@@ -12,7 +12,7 @@ import { errorText, useViewportRect } from './messengerFormat.ts';
 import { sessionAgentNote } from './messengerModel.ts';
 import { roomVisibility, transferHintKey } from './messengerWindowModel.ts';
 import { messengerActions } from './messengerActions.ts';
-import { buildPersonMenu, buildSessionMenu, useMessengerMenu } from './messengerContextMenu.ts';
+import { buildPersonMenu, buildSessionMenu, isConnected, useMessengerMenu } from './messengerContextMenu.ts';
 import type { Contact, InvitePolicy, Room, RoomDetail, RoomSession, RoomVisibility } from './messengerTypes.ts';
 
 const MOVE_TARGET_ID = 'msgr-move-target';
@@ -101,7 +101,7 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
         {people.map((person) => {
           const isMe = person.node === me;
           const isContact = isMe || contactNames.has(person.node.toLowerCase());
-          const online = isMe || connected.has(person.node.toLowerCase()) || (person.node === room.hostNode && detail.host.online);
+          const online = isMe || isConnected(connected, person.node) || (person.node === room.hostNode && detail.host.online);
           const sessions = room.sessions.filter((session) => session.node === person.node);
           const note = isMe
             ? [t('messenger.members.me'), person.node === room.hostNode ? t('messenger.members.keeps') : ''].filter(Boolean).join(' · ')

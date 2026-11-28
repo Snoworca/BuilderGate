@@ -69,7 +69,7 @@ function moveRoomItem(detail: RoomDetail, me: string, connected: ReadonlySet<str
     label,
     children: targets.map((person): ContextMenuItem => {
       const pcLabel = t('messenger.menu.movePc', { name: person.node });
-      return isPcOnForMove(person.node, me, connected.has(person.node.toLowerCase()))
+      return isPcOnForMove(person.node, me, isConnected(connected, person.node))
         ? { label: pcLabel, onClick: () => transfer(person.node) }
         : { label: pcLabel, disabled: true, description: t('messenger.menu.pcOff') };
     }),
@@ -81,6 +81,11 @@ function moveRoomItem(detail: RoomDetail, me: string, connected: ReadonlySet<str
 /** A participant the room can move to: joined, and not its host already. */
 function canReceiveRoom(person: RoomPerson, room: Pick<Room, 'hostNode'>): boolean {
   return person.state === 'joined' && person.node !== room.hostNode;
+}
+
+/** Whether `node` is among the connected PCs; node names compare case-insensitively. */
+export function isConnected(connected: ReadonlySet<string>, node: string): boolean {
+  return connected.has(node.toLowerCase());
 }
 
 /** A PC can take the room when it is on; my own PC always is. */
