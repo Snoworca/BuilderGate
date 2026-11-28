@@ -157,7 +157,7 @@ import {
   visiblePublicRows,
   writePublicGroupCollapsed,
 } from '../../src/components/Messenger/messengerWindowModel.ts';
-import type { DirectoryEntry, LanStatus } from '../../src/components/Messenger/messengerTypes.ts';
+import type { DirectoryEntry } from '../../src/components/Messenger/messengerTypes.ts';
 
 const entry = (roomId: string, extra: Partial<DirectoryEntry> = {}): DirectoryEntry => ({
   roomId, name: roomId, hostNode: 'alice', people: 2, joinMode: 'open', hostOnline: true,
@@ -320,8 +320,7 @@ const sourceOf = (relative: string) => readFileSync(new URL(relative, import.met
 test('FR-MSG-014 AC-9: receiving that is on by default tells the user Windows may ask to allow the firewall', () => {
   assert.equal(lanFirewallNoteKey({ receiving: true, receivingByDefault: true }), 'messenger.lan.defaultOnFirewall');
   assert.equal(lanFirewallNoteKey({ receiving: true }), 'messenger.lan.firewallHint', 'a saved choice keeps the short hint');
-  const failing: LanStatus = { receiving: false, error: 'LAN_PORT_IN_USE', receivingByDefault: true };
-  assert.equal(lanFirewallNoteKey(failing), null, 'not open, nothing for the firewall to ask');
+  assert.equal(lanFirewallNoteKey({ receiving: false, error: 'LAN_PORT_IN_USE', receivingByDefault: true }), null, 'not open, nothing for the firewall to ask');
   assert.equal(lanFirewallNoteKey({ receiving: false }), null);
   for (const [lang, catalog] of Object.entries(catalogs)) {
     const text = catalog['messenger.lan.defaultOnFirewall'] ?? '';
