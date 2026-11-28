@@ -898,6 +898,17 @@ test('FR-MSG-017 AC-4, AC-23: the storage PC announces a public room when made o
   assert.deepEqual(exchanges.map((call) => `${call.from}>${call.to}`).sort(), ['alice>bob', 'bob>alice']);
 });
 
+test('FR-MSG-017 AC-5: the contact scope names each node once in any case, so a room is announced once to each contact', async () => {
+  const { net, alice } = await directoryNet();
+  // The same PC befriended again under another spelling, and reachable under it: node names are compared without case.
+  net.befriend('alice', 'Bob');
+  net.online.add('Bob');
+  net.calls = [];
+  await publicRoom(net, alice);
+  const toBob = net.calls.filter((call) => call.from === 'alice' && call.tool === DIRECTORY_TOOL && call.to.toLowerCase() === 'bob');
+  assert.equal(toBob.length, 1, JSON.stringify(toBob.map((call) => call.to)));
+});
+
 test('FR-MSG-017 AC-5: directory entries go only to and from contact-scope peers, only for rooms the sender holds; a directory join admits only them', async () => {
   const { net, alice, bob, carol } = await directoryNet();
   net.link('alice', 'carol'); // a room-key or MCP remote link: connected, not a contact

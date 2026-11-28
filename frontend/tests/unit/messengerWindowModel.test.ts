@@ -143,6 +143,7 @@ import { readFileSync } from 'node:fs';
 import {
   joinFailure,
   joinNoticeVisible,
+  isNewPublicRow,
   newPublicRoomDot,
   PUBLIC_GROUP_LIMIT,
   publicRoomRows,
@@ -302,4 +303,11 @@ test('FR-MSG-017 AC-5, AC-7: two storage PCs listing the same room id give two r
   assert.equal(rows.length, 2);
   assert.equal(new Set(rows.map(publicRowKey)).size, 2);
   assert.equal(publicRowKey(entry('rm_a', { hostNode: 'Alice' })), publicRowKey(entry('rm_a')), 'node names are compared without case');
+});
+
+test('FR-MSG-017 AC-20: a public row is new when its entry says so or when its key was seen arriving in this window', () => {
+  assert.equal(isNewPublicRow(entry('a', { isNew: true }), new Set()), true);
+  assert.equal(isNewPublicRow(entry('a'), new Set([publicRowKey(entry('a'))])), true);
+  assert.equal(isNewPublicRow(entry('a', { hostNode: 'Alice' }), new Set([publicRowKey(entry('a'))])), true, 'the key ignores the case of the node name');
+  assert.equal(isNewPublicRow(entry('a'), new Set([publicRowKey(entry('b'))])), false);
 });
