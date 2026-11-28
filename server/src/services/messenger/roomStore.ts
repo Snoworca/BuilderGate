@@ -35,6 +35,8 @@ export interface RoomMeta {
   hostOfflineSince?: string;
   /** clientMsgIds already pasted here (bounded). */
   pasted: string[];
+  /** FR-MSG-004 AC-7: clientMsgIds whose pastes here ended, pasted or not — never pasted again (bounded; absent in older files). */
+  settled?: string[];
   /** Local sessions that got the entrance notice. */
   greeted: string[];
   pendingInvites: PendingInvite[];

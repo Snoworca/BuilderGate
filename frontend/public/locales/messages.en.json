@@ -2062,6 +2062,8 @@
   "messenger.delivery.skippedNotReady.other": "{count} sessions' agent screens were not ready",
   "messenger.delivery.skippedInputBusy.one": "{count} session was busy restoring its screen and took no input",
   "messenger.delivery.skippedInputBusy.other": "{count} sessions were busy restoring their screens and took no input",
+  "messenger.delivery.skippedNotInRoom.one": "{count} session left the room before the message was pasted",
+  "messenger.delivery.skippedNotInRoom.other": "{count} sessions left the room before the message was pasted",
   "messenger.room.removedNotice": "You are no longer in “{room}”: you were removed or the room ended.",
   "messenger.room.removedNoticeClose": "Close",
   "shortcut.action.toggleComposer": "Show/hide the input box",

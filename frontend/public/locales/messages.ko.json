@@ -1999,6 +1999,7 @@
   "messenger.room.moveSuggested": "이 PC가 지난 7일 동안 {hours}시간 꺼져 있어 다른 참여자의 메시지가 기다렸습니다. 밤새 켜 두는 PC로 옮기면 좋습니다.",
   "messenger.delivery.skippedNotReady.other": "{count}개 세션은 에이전트 화면이 준비되지 않음",
   "messenger.delivery.skippedInputBusy.other": "{count}개 세션은 화면을 복구하는 중이라 입력을 받지 않음",
+  "messenger.delivery.skippedNotInRoom.other": "{count}개 세션은 붙여 넣기 전에 방에서 나감",
   "messenger.room.removedNotice": "「{room}」 방에서 더 이상 참여하고 있지 않습니다. 내보내졌거나 방이 사라졌습니다.",
   "messenger.room.removedNoticeClose": "닫기",
   "shortcut.action.toggleComposer": "입력창 표시/숨기기",
