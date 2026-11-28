@@ -2,12 +2,13 @@
 // room on the right; narrower than 640px (or on a phone) one pane at a time.
 // The layer also hosts what must show while the window is closed: the
 // invitation toast and the dialogs.
-// @req FR-MSG-013 FR-MSG-010 FR-MSG-017
+// @req FR-MSG-013 FR-MSG-010 FR-MSG-017 FR-MSG-019
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { WindowDialog } from '../dialog';
 import { Button } from '../ui';
 import { t } from '../../i18n/i18n.ts';
 import { messengerApi } from '../../services/api.ts';
+import { messengerActions } from './messengerActions.ts';
 import { ContactsDialog } from './ContactsDialog.tsx';
 import { InviteToast, JoinDialog } from './JoinDialog.tsx';
 import { MembersPanel } from './MembersPanel.tsx';
@@ -29,8 +30,10 @@ const UNBOUNDED_VIEWPORT = { width: Number.MAX_SAFE_INTEGER, height: Number.MAX_
 
 type MessengerDialog =
   | { kind: 'new-room' }
-  | { kind: 'invite' }
-  | { kind: 'contacts'; name?: string }
+  // FR-MSG-019: a room row's menu invites to that room, which need not be the open one.
+  | { kind: 'invite'; roomId?: string }
+  // FR-MSG-019: 「연락처 추가…」 and 「코드 붙여넣기…」 open the dialog on its address-or-code box.
+  | { kind: 'contacts'; name?: string; focusAddress?: boolean }
   | { kind: 'join'; invite: Invite };
 
 interface MessengerLayerProps {
@@ -106,6 +109,7 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
         <ContactsDialog
           state={state}
           initialName={dialog.name}
+          focusAddress={dialog.focusAddress}
           onInvite={(invite) => { void refresh(); setDialog({ kind: 'join', invite }); }}
           onClose={() => setDialog(null)}
           onChanged={() => void refresh()}
@@ -114,7 +118,7 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
       {state && (dialog?.kind === 'new-room' || dialog?.kind === 'invite') && (
         <RoomFormHost
           kind={dialog.kind}
-          roomId={openRoomId}
+          roomId={dialog.kind === 'invite' ? dialog.roomId ?? openRoomId : openRoomId}
           messenger={messenger}
           workspaces={workspaces}
           onClose={() => setDialog(null)}
@@ -194,15 +198,24 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, onOpe
   // FR-MSG-008 AC-10: a participant already connected here gets a contact key over that connection;
   // otherwise (or when that fails) the contacts dialog asks for a code or an address as before.
   const addParticipant = async (node: string) => {
-    const made = await messengerApi.addParticipant(node).catch((reason: unknown) => {
+    const linked = await messengerActions.addParticipant(node).catch((reason: unknown) => {
       if (participantAddStaysInPanel(reason)) throw reason;
-      return null;
+      return false;
     });
-    if (made !== null && made.via !== 'none') {
+    if (linked) {
       void refresh();
       return;
     }
     onDialog({ kind: 'contacts', name: node });
+  };
+
+  // FR-MSG-019: 「지정해서 답하기」 and 「지정해서 쓰기」 put a mention in front of the composer's text.
+  const [composerInsert, setComposerInsert] = useState<{ text: string; id: number } | null>(null);
+  const insertMention = (text: string) => setComposerInsert((current) => ({ text, id: (current?.id ?? 0) + 1 }));
+  const openMembersOf = (roomId: string) => {
+    onOpenRoom(roomId);
+    setMembersFocusMove(false);
+    setMembersOpen(true);
   };
 
   useLayoutEffect(() => {
@@ -285,6 +298,10 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, onOpe
                 onNewRoom={() => onDialog({ kind: 'new-room' })}
                 onJoin={(invite) => onDialog({ kind: 'join', invite })}
                 onOpenContacts={() => onDialog({ kind: 'contacts' })}
+                onOpenContactsAddress={() => onDialog({ kind: 'contacts', focusAddress: true })}
+                onInvite={(roomId) => onDialog({ kind: 'invite', roomId })}
+                onOpenMembers={openMembersOf}
+                onLeftRoom={(roomId) => { if (roomId === openRoomId) leftByMeRef.current = true; void refresh(); }}
                 onChanged={() => void refresh()}
               />
             )}
@@ -301,6 +318,8 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, onOpe
                 onOpenMove={() => { setMembersFocusMove(true); setMembersOpen(true); }}
                 onInvite={() => onDialog({ kind: 'invite' })}
                 onJoinNoticeClosed={() => void refresh()}
+                composerInsert={composerInsert}
+                onMention={insertMention}
               />
             )}
             {panes.room && openRoomId === null && (
@@ -326,6 +345,7 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, onOpe
           onLeft={async () => { leftByMeRef.current = true; await refresh(); setMembersOpen(false); onOpenRoom(null); leftByMeRef.current = false; }}
           onContinued={async (next) => { await refresh(); setMembersOpen(false); onOpenRoom(next.id); }}
           onAddContact={addParticipant}
+          onMention={insertMention}
         />
       )}
     </>

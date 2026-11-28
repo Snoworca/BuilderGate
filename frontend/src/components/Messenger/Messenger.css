@@ -436,3 +436,11 @@
 @media (max-width: 640px) {
   .msgr-hidden-tag { display: none; }
 }
+
+/* FR-MSG-019: rows that open a context menu take the keyboard focus, and the row whose menu is
+   open is outlined so the menu shows what it belongs to (mockup ①, ②). */
+.msgr-msg:focus-visible,
+.msgr-sys:focus-visible,
+.msgr-contact[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+.msgr [data-menu-open],
+.msgr-members-panel [data-menu-open] { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-sm); }

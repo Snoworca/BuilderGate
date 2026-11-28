@@ -1,11 +1,12 @@
 // Mockup ④: my name, my connection code, the company-network switch, the
 // contacts table and one input for an address or a code.
-// @req FR-MSG-008 FR-MSG-014
+// @req FR-MSG-008 FR-MSG-014 FR-MSG-019
 import { useEffect, useState } from 'react';
 import { WindowDialog } from '../dialog';
 import { Button, Select, TextInput } from '../ui';
 import { t } from '../../i18n/i18n.ts';
 import { messengerApi, MessengerError } from '../../services/api.ts';
+import { messengerActions } from './messengerActions.ts';
 import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';
 import { classifyContactInput, connectFailureKey, contactPortNote, contactRequestNote, validatePersonName } from './messengerModel.ts';
 import { lanAllowListText, lanFirewallNoteKey, lanMode, lanPatchBody, lanSettingsChanges, lanWarnings, parseLanPort, visibleConnectionCode, type LanProtocol } from './messengerWindowModel.ts';
@@ -18,6 +19,8 @@ interface ContactsDialogProps {
   state: MessengerState;
   /** Fills the new contact's name (「연락처에 추가」 in the members panel). */
   initialName?: string;
+  /** FR-MSG-019: opened from 「연락처 추가…」 or 「코드 붙여넣기…」; the address-or-code box takes the keyboard. */
+  focusAddress?: boolean;
   /** A pasted invite code (bgi1.) was redeemed: open its join dialog. */
   onInvite?: (invite: Invite) => void;
   onClose: () => void;
@@ -34,7 +37,11 @@ function refusalText(reason: unknown, failureName: string): string | null {
   return failure === null ? null : t(failure, { name: failureName });
 }
 
-export function ContactsDialog({ state, initialName, onInvite, onClose, onChanged }: ContactsDialogProps) {
+export function ContactsDialog({ state, initialName, focusAddress = false, onInvite, onClose, onChanged }: ContactsDialogProps) {
+  // The person pastes the code; the clipboard is never read behind their back (mockup ④).
+  useEffect(() => {
+    if (focusAddress) document.getElementById('msgr-contact-address')?.focus();
+  }, [focusAddress]);
   const [myName, setMyName] = useState(state.me.name);
   const [code, setCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -184,8 +191,7 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
   });
 
   const removeContact = (contactName: string) => {
-    if (!window.confirm(t('messenger.contacts.removeConfirm', { name: contactName }))) return;
-    void guard(async () => { await messengerApi.removeContact(contactName); });
+    void guard(async () => { await messengerActions.removeContact({ name: contactName }); });
   };
 
   return (

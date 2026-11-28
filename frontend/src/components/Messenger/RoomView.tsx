@@ -2,20 +2,24 @@
 // and host-offline banners, the log with day separators and folds, the composer.
 // A hidden room says so in its header; a room joined from the public-room list
 // offers to add my sessions (public-room mockup ②, ④).
-// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013 FR-MSG-017
+// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013 FR-MSG-017 FR-MSG-019
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../ui';
+import { ContextMenu } from '../ContextMenu';
+import type { ContextMenuItem } from '../ContextMenu';
 import { t, tn } from '../../i18n/i18n.ts';
 import { messengerApi } from '../../services/api.ts';
 import type { McpSessionRecord } from '../../types';
 import { Composer } from './Composer.tsx';
-import { MessageItem, SystemLine } from './MessageItem.tsx';
+import { MessageItem, SystemLine, systemLineText } from './MessageItem.tsx';
+import { messengerActions } from './messengerActions.ts';
+import { buildMessageMenu, buildSystemLineMenu, nextMessageIndex, useMessengerMenu, type MenuBuilder } from './messengerContextMenu.ts';
 import type { MentionRoom } from './mentions.ts';
 import type { PickerSource } from './mentionPicker.ts';
 import { agentChip, foldAgentRuns, moveSuggestion, senderView, sessionAgentNote, composerNotice } from './messengerModel.ts';
 import { dayKey, errorText, formatDay, formatTime } from './messengerFormat.ts';
 import { joinNoticeVisible, roomVisibility } from './messengerWindowModel.ts';
-import type { MessengerState, RoomSummary } from './messengerTypes.ts';
+import type { MessengerState, RoomMessage, RoomSummary } from './messengerTypes.ts';
 import type { UseRoomDetailResult } from './useMessenger.ts';
 
 interface RoomViewProps {
@@ -31,9 +35,22 @@ interface RoomViewProps {
   onInvite: () => void;
   /** FR-MSG-017 AC-14: the person-only notice was closed; the room list refetches. */
   onJoinNoticeClosed: () => void;
+  /** FR-MSG-019: a mention to put in front of the composer's text. */
+  composerInsert: { text: string; id: number } | null;
+  /** FR-MSG-019: 「지정해서 답하기」 asks for a mention in the composer. */
+  onMention: (text: string) => void;
 }
 
-export function RoomView({ summary, state, room, localSessions, showBack, onBack, onOpenMembers, onOpenMove, onInvite, onJoinNoticeClosed }: RoomViewProps) {
+/** The text selected inside `element`, or '' when the selection is elsewhere or empty. */
+function selectionInside(element: HTMLElement): string {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || !element.contains(selection.anchorNode) || !element.contains(selection.focusNode)) return '';
+  return selection.toString();
+}
+
+export function RoomView({
+  summary, state, room, localSessions, showBack, onBack, onOpenMembers, onOpenMove, onInvite, onJoinNoticeClosed, composerInsert, onMention,
+}: RoomViewProps) {
   const me = state.me.name;
   const detail = room.detail;
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -43,6 +60,10 @@ export function RoomView({ summary, state, room, localSessions, showBack, onBack
   const logRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
   const readSeqRef = useRef(0);
+  // FR-MSG-019 AC-7: one message of the log holds the focus; Up and Down move it.
+  // Kept by message, not by position, so loading older messages does not move it.
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const menu = useMessengerMenu();
 
   const roomData = detail?.room;
   const sessions = roomData?.sessions ?? [];
@@ -151,7 +172,35 @@ export function RoomView({ summary, state, room, localSessions, showBack, onBack
     }),
   ];
 
+  const copy = (text: string) => void messengerActions.copyText(text).catch((reason) => setActionError(errorText(reason)));
+  const messageMenu = (message: RoomMessage): MenuBuilder => (element) => buildMessageMenu({
+    message, me, room: mentionRoom, sessions, selection: selectionInside(element), actions: { copy, mention: onMention },
+  });
+  const systemMenu = (message: RoomMessage): MenuBuilder => (): ContextMenuItem[] => buildSystemLineMenu(systemLineText(message, me, sessions), copy);
+  const navIds = items.flatMap((item) => (item.kind === 'fold' ? [] : [item.message.clientMsgId]));
+  const navCount = navIds.length;
+  const focused = focusedId !== null && navIds.includes(focusedId) ? navIds.indexOf(focusedId) : navCount - 1;
+  const navProps = (index: number, build: MenuBuilder) => ({
+    tabIndex: index === focused ? 0 : -1,
+    'data-msgr-nav': index,
+    'aria-haspopup': 'menu' as const,
+    onFocus: () => setFocusedId(navIds[index] ?? null),
+    ...menu.trigger(build),
+  });
+  const moveFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    const row = event.target as HTMLElement;
+    if (row.dataset.msgrNav === undefined) return;
+    event.preventDefault();
+    const next = nextMessageIndex(Number(row.dataset.msgrNav), navCount, event.key);
+    if (next === null) return;
+    logRef.current?.querySelector<HTMLElement>(`[data-msgr-nav="${next}"]`)?.focus();
+    // The focus scrolled the log; record that before the re-render would pin it to the bottom.
+    markReadIfAtBottom();
+  };
+
   let lastDay = '';
+  let navIndex = 0;
   return (
     <div className="msgr-chat">
       <div className="msgr-chat-h">
@@ -223,7 +272,12 @@ export function RoomView({ summary, state, room, localSessions, showBack, onBack
         </div>
       )}
 
-      <div className="msgr-log" ref={logRef} onScroll={markReadIfAtBottom}>
+      <div
+        className="msgr-log"
+        ref={logRef}
+        onScroll={markReadIfAtBottom}
+        onKeyDown={moveFocus}
+      >
         {room.hasOlder && (
           <Button size="sm" variant="secondary" className="msgr-older" onClick={() => { atBottomRef.current = false; void room.loadOlder(); }}>
             {t('messenger.room.loadOlder')}
@@ -247,6 +301,8 @@ export function RoomView({ summary, state, room, localSessions, showBack, onBack
             );
           }
           const message = item.message;
+          const index = navIndex;
+          navIndex += 1;
           const kickable = isCreator && message.system?.event === 'invited' && message.system.subject !== undefined
             && message.system.actor !== me
             && roomData.people.some((person) => person.node === message.system?.subject);
@@ -254,8 +310,8 @@ export function RoomView({ summary, state, room, localSessions, showBack, onBack
             <Fragment key={message.clientMsgId}>
               {separator}
               {message.system !== undefined || message.from.kind === 'system'
-                ? <SystemLine message={message} me={me} sessions={sessions} onKick={kickable ? (node) => void run(() => messengerApi.removeMember(roomData.id, node)) : undefined} />
-                : <MessageItem message={message} room={mentionRoom} me={me} sessions={sessions} delivery={{ hostOnline, hostNode }} />}
+                ? <SystemLine message={message} me={me} sessions={sessions} onKick={kickable ? (node) => void run(() => messengerActions.removePerson(roomData.id, node)) : undefined} rowProps={navProps(index, systemMenu(message))} />
+                : <MessageItem message={message} room={mentionRoom} me={me} sessions={sessions} delivery={{ hostOnline, hostNode }} rowProps={navProps(index, messageMenu(message))} />}
             </Fragment>
           );
         })}
@@ -271,7 +327,10 @@ export function RoomView({ summary, state, room, localSessions, showBack, onBack
         )}
       </div>
       {actionError !== null && <div className="msgr-err msgr-err-pad" role="alert">{actionError}</div>}
-      <Composer room={mentionRoom} picker={pickerSource} onSend={send} notice={composerNotice(notice, hostOnline) === null ? null : t('messenger.composer.waitingHost')} />
+      <Composer room={mentionRoom} picker={pickerSource} onSend={send} insert={composerInsert} notice={composerNotice(notice, hostOnline) === null ? null : t('messenger.composer.waitingHost')} />
+      {menu.menu !== null && (
+        <ContextMenu position={menu.menu.position} items={menu.menu.items} restoreFocusElement={menu.menu.restoreFocusElement} onClose={menu.close} />
+      )}
     </div>
   );
 }
