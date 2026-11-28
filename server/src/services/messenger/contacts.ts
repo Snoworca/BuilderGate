@@ -815,7 +815,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
 
   const removeContact = (name: string) => serially(async (): Promise<NetResult> => {
     const link = contactLinks().find((entry) => sameName(entry.name, name));
-    const keyHolder = deps.keys.contactNodes().find((node) => sameName(node, name));
+    const keyHolder = contactKeyHolder(name);
     const outgoing = state.outgoing.filter((request) => sameName(request.name, name));
     const incoming = state.incoming.filter((request) => sameName(request.fromNode, name));
     const offers = state.offers.filter((offer) => sameName(offer.fromNode, name));
