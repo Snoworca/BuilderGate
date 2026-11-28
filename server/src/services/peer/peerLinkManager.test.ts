@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { createMessengerNet, MESSENGER_CONTACT_OFFER_ANSWER_TOOL, MESSENGER_CONTACT_OFFER_TOOL, type MessengerNet, type PeerHello } from '../messenger/contacts.js';
+import { createMessengerNet, MESSENGER_CONTACT_KEY_TOOL, MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, MESSENGER_CONTACT_REQUEST_TOOL, type MessengerNet, type PeerHello } from '../messenger/contacts.js';
 import { createMessengerKeys, type MessengerKeyStore } from '../messenger/keys.js';
 import { acceptedThroughLanListener, createPeerLinkManager, type PeerClock, type PeerDialHandlers, type PeerLinkManager, type PeerLinkManagerDeps } from './peerLinkManager.js';
 import { DEFAULT_PEER_LINK_SETTINGS, validatePeerLinkSettings, type PeerLinkSettings } from './peerLinkSettings.js';
@@ -453,19 +453,6 @@ test('FR-MCP-019 AC-4: peer.call returns the remote result, fails fast when disc
   assert.equal((await slow).code, 'PEER_CALL_TIMEOUT');
 });
 
-test('FR-MSG-008 AC-10 (FND-410): a call that never left (no connection) says sent: false; a timeout after sending does not', async () => {
-  const clock = new FakeClock();
-  const { corp } = pair(clock, { toolResult: () => new Promise<Rec>(() => {}) });
-  const offline = await corp.manager.call({ peer: 'azure', tool: 'buildergate.session.list', arguments: {}, scopes: ALL });
-  assert.deepEqual([offline.code, offline.sent], ['PEER_DISCONNECTED', false]);
-  corp.manager.start();
-  await clock.advance(0);
-  const slow = corp.manager.call({ peer: 'azure', tool: 'buildergate.session.list', arguments: {}, scopes: ALL });
-  await clock.advance(30_000);
-  const timedOut = await slow;
-  assert.deepEqual([timedOut.code, timedOut.sent], ['PEER_CALL_TIMEOUT', undefined]);
-});
-
 test('FR-MCP-019 AC-5: the remote runs with the link scopes intersected with the caller scopes', async () => {
   const clock = new FakeClock();
   const { corp, azure } = pair(clock, { dialer: { inboundScopes: ['mcp:sessions.list'] } });
@@ -778,7 +765,7 @@ async function messengerServer(clock: FakeClock, name: string, address: string, 
   let epochCount = 0;
   const keys = createMessengerKeys({ path: path.join(dir, 'keys.json'), now: () => clock.now(), random: () => `${name}-key-${++keyCount}` });
   let net: MessengerNet | undefined;
-  // Wired as server/src/index.ts wires them: hellos noted on connect, contact-offer tools routed to the messenger.
+  // Wired as server/src/index.ts wires them: hellos noted on connect, contact-request tools routed to the messenger.
   const hellos = new Map<string, PeerHello>();
   const manager = createPeerLinkManager({
     clock,
@@ -793,12 +780,13 @@ async function messengerServer(clock: FakeClock, name: string, address: string, 
       }
       const bound = keys.bound(key);
       const messengerKey = bound?.node.toLowerCase() === node.toLowerCase();
-      hellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey, contactKey: messengerKey && bound?.kind === 'contact' });
+      hellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey });
       return { ok: true, scopes: auth.scopes };
     },
     callTool: async (tool, args, actor) => {
-      if (tool === MESSENGER_CONTACT_OFFER_TOOL) return net!.receiveContactOffer(actor.peer, args);
-      if (tool === MESSENGER_CONTACT_OFFER_ANSWER_TOOL) return net!.receiveContactOfferAnswer(actor.peer, args);
+      if (tool === MESSENGER_CONTACT_REQUEST_TOOL) return net!.receiveContactRequest(actor.peer, args);
+      if (tool === MESSENGER_CONTACT_REQUEST_ANSWER_TOOL) return net!.receiveContactRequestAnswer(actor.peer, args);
+      if (tool === MESSENGER_CONTACT_KEY_TOOL) return net!.receiveContactKeyRequest(actor.peer, args);
       return { ok: true };
     },
     onConnected: (info) => {
@@ -885,9 +873,8 @@ test('FR-MSG-008 AC-19 repro #277: a room link plus a contact added by code end 
   assert.equal(alpha.settings().links.some((link) => link.kind === 'room'), false);
 });
 
-// FR-MSG-008 AC-10 (FND-501): the receiver already consented, so it converts its link inside the offer call; the adder still
-// gets the converted answer, because the link restart comes after the call-result leaves.
-test('FR-MSG-008 AC-10 (FND-501): a participant that consented first converts at once and the host adding it is told converted', async () => {
+/** alpha joined zulu's room, so alpha holds a room link to zulu and zulu sees alpha connected inbound with alpha's room key. */
+async function roomGuestAndHost() {
   const clock = new FakeClock();
   const network = new Map<string, MessengerServer>();
   const alpha = await messengerServer(clock, 'alpha', '10.0.0.1', network);
@@ -897,14 +884,35 @@ test('FR-MSG-008 AC-10 (FND-501): a participant that consented first converts at
   const ticket = zulu.keys.issueRoomTicket({ roomId: 'r1', invitee: 'alpha' });
   assert.equal((await alpha.net.ensureRoomLink({ hostNode: 'zulu', urls: zulu.net.connectInfo().urls, fp: '', token: ticket.token })).ok, true);
   await clock.advance(2_000);
+  return { clock, alpha, zulu };
+}
+
+const settleBoth = async (clock: FakeClock, ...servers: MessengerServer[]) => {
+  await clock.advance(10 * 60_000);
+  for (const server of servers) await server.net.whenIdle();
+};
+
+// FR-MSG-008 AC-10 (FND-501): the receiver fetches the key and converts its link after its answer to the request leaves,
+// so restarting that link never loses the answer.
+test('FR-MSG-008 AC-10 (FND-501): on the real stack a participant that consented first is told accepted, fetches the key over the same connection and ends a connected contact', async () => {
+  const { clock, alpha, zulu } = await roomGuestAndHost();
   assert.equal((await alpha.net.addParticipantContact('zulu')).via, 'none');
   const added = await zulu.net.addParticipantContact('alpha');
-  assert.deepEqual(added, { ok: true, via: 'peer', state: 'converted' });
-  await clock.advance(10 * 60_000);
-  await alpha.net.whenIdle();
-  await zulu.net.whenIdle();
+  assert.deepEqual(added, { ok: true, via: 'peer', state: 'accepted' });
+  await settleBoth(clock, alpha, zulu);
   assert.deepEqual([contactState(alpha, 'zulu'), contactState(zulu, 'alpha')], ['connected', 'connected']);
   assert.equal(zulu.keys.allowedRooms('alpha'), 'all');
+  assert.deepEqual(alpha.settings().links.map((link) => link.kind), ['contact']);
+});
+
+test('FR-MSG-008 AC-10: on the real stack a request waits as a card, issues no key, and accepting it fetches the key and converts the room link', async () => {
+  const { clock, alpha, zulu } = await roomGuestAndHost();
+  assert.deepEqual(await zulu.net.addParticipantContact('alpha'), { ok: true, via: 'peer', state: 'pending' });
+  assert.deepEqual(zulu.keys.contactNodes(), [], 'no key before alpha accepts');
+  const [card] = alpha.net.requestsView();
+  assert.equal((await alpha.net.acceptRequest(card!.id)).ok, true);
+  await settleBoth(clock, alpha, zulu);
+  assert.deepEqual([contactState(alpha, 'zulu'), contactState(zulu, 'alpha')], ['connected', 'connected']);
   assert.deepEqual(alpha.settings().links.map((link) => link.kind), ['contact']);
 });
 

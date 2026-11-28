@@ -9,11 +9,11 @@ import { createMessengerKeys, CONTACT_SCOPES } from './keys.js';
 import {
   checkContactName,
   CONTACT_REQUEST_TTL_MS,
-  SENT_OFFER_TAKE_BACK_MS,
   createMessengerNet,
   decodeMessengerCode,
-  MESSENGER_CONTACT_OFFER_ANSWER_TOOL,
-  MESSENGER_CONTACT_OFFER_TOOL,
+  MESSENGER_CONTACT_KEY_TOOL,
+  MESSENGER_CONTACT_REQUEST_ANSWER_TOOL,
+  MESSENGER_CONTACT_REQUEST_TOOL,
   type ContactHttp,
   type MessengerNet,
 } from './contacts.js';
@@ -902,33 +902,6 @@ test('FR-MSG-008 AC-11: a connection code is not dialed while an MCP remote link
   assert.deepEqual(linkNames(bob), []);
 });
 
-test('FR-MSG-008 AC-10: adding a participant connected here inbound sends a contact key and my company-network address over that connection, with no second link', async () => {
-  const alice = await makeSide('alice', { protocol: 'http' });
-  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
-  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
-  const result = await alice.net.addParticipantContact('bob');
-  assert.deepEqual([result.ok, result.via], [true, 'peer']);
-  assert.deepEqual(linkNames(alice), []);
-  assert.equal(alice.calls.length, 1);
-  const call = alice.calls[0]!;
-  assert.deepEqual([call.peer, call.tool], ['bob', MESSENGER_CONTACT_OFFER_TOOL]);
-  assert.deepEqual([call.arguments.name, call.arguments.urls, call.arguments.fp], ['alice', ['ws://192.168.0.5:3334/mcp/peer', 'ws://10.1.2.3:3334/mcp/peer'], '']);
-  assert.equal(alice.keys.authenticate(String(call.arguments.key), 'bob')?.kind, 'contact', 'the key is a contact key bound to bob');
-  assert.equal(alice.net.isContact('bob'), true);
-});
-
-test('FR-MSG-008 AC-10: a participant not connected here sends nothing; a refused offer takes the key back', async () => {
-  const alice = await makeSide('alice');
-  assert.deepEqual([(await alice.net.addParticipantContact('bob')).via, alice.calls.length], ['none', 0]);
-
-  const refused = await makeSide('alice', { callAnswer: () => ({ ok: false, code: 'PEER_DISCONNECTED' }) });
-  refused.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
-  refused.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
-  const result = await refused.net.addParticipantContact('bob');
-  assert.deepEqual([result.ok, result.code], [false, 'PEER_DISCONNECTED']);
-  assert.equal(refused.net.isContact('bob'), false);
-});
-
 test('FR-MSG-008 AC-6, AC-17 (FND-401): removing a contact also voids the new connection code made for it', async () => {
   const bob = await makeSide('bob');
   bob.keys.issueContactKey('alice');
@@ -936,221 +909,6 @@ test('FR-MSG-008 AC-6, AC-17 (FND-401): removing a contact also voids the new co
   assert.deepEqual(await bob.net.removeContact('alice'), { ok: true });
   assert.equal(bob.keys.authenticate(token, 'alice'), null, 'the removed contact cannot come back with the code handed out for it');
   assert.notEqual(bob.keys.allowedRooms('alice'), 'all');
-});
-
-/** alice, with bob connected here inbound with a messenger key; each offer call takes the next answer. */
-const aliceWithBobInbound = async (answers: Rec[]) => {
-  const alice = await makeSide('alice', { callAnswer: () => answers.shift() ?? { ok: true } });
-  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
-  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
-  return alice;
-};
-
-for (const answerState of ['converted', 'pending']) {
-  test(`FR-MSG-008 AC-10: adding the same participant again after the offer was answered ${answerState} sends no second offer and keeps the key the receiver holds`, async () => {
-    const alice = await aliceWithBobInbound([{ ok: true, state: answerState }, { ok: true, state: answerState }]);
-    await alice.net.addParticipantContact('bob');
-    const second = await alice.net.addParticipantContact('bob');
-    assert.deepEqual([second.ok, second.via], [true, 'peer'], 'the second click still reports the offer, so the window refreshes');
-    assert.equal(alice.calls.length, 1, 'no second offer');
-    assert.notEqual(alice.keys.authenticate(String(alice.calls[0]!.arguments.key), 'bob'), null, 'the key bob stored still works');
-  });
-}
-
-test('FR-MSG-008 AC-10: a repeated add whose offer call would fail never deletes the key the receiver already holds', async () => {
-  const alice = await aliceWithBobInbound([{ ok: true, state: 'converted' }, { ok: false, code: 'PEER_CALL_TIMEOUT' }]);
-  await alice.net.addParticipantContact('bob');
-  await alice.net.addParticipantContact('bob');
-  assert.deepEqual(alice.keys.contactNodes(), ['bob']);
-  assert.notEqual(alice.keys.authenticate(String(alice.calls[0]!.arguments.key), 'bob'), null);
-});
-
-for (const code of ['PEER_CALL_TIMEOUT', 'PEER_DISCONNECTED']) {
-  test(`FR-MSG-008 AC-10 (FND-403): an offer call that ends in ${code} after the receiver stored it keeps the offered key, so accepting the card connects`, async () => {
-    let bob: Side | undefined;
-    const alice = await makeSide('alice', { protocol: 'http',
-      callAnswer: async (call) => {
-        if (call.tool === MESSENGER_CONTACT_OFFER_TOOL) await bob!.net.receiveContactOffer('alice', call.arguments);
-        return { ok: false, code };
-      } });
-    bob = await linkedTo(makeSide('bob', { links: [ROOM_LINK('alice')] }), 'alice');
-    alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
-    alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
-    await alice.net.addParticipantContact('bob');
-    assert.deepEqual(alice.keys.contactNodes(), ['bob'], 'the offered key is kept while the outcome is unknown');
-    const [request] = bob.net.requestsView();
-    assert.equal((await bob.net.acceptRequest(request!.id)).ok, true);
-    const link = bob.settings().links.find((entry) => entry.name === 'alice')!;
-    assert.equal(alice.keys.authenticate(link.accessKey, 'bob')?.kind, 'contact', 'bob\'s accepted link authenticates at alice');
-  });
-}
-
-test('FR-MSG-008 AC-10 (FND-403): an offer whose call failed in transit is taken back once unanswered past the take-back time', async () => {
-  const alice = await aliceWithBobInbound([{ ok: false, code: 'PEER_CALL_TIMEOUT' }]);
-  await alice.net.addParticipantContact('bob');
-  assert.deepEqual(alice.keys.contactNodes(), ['bob']);
-  alice.clock.t += SENT_OFFER_TAKE_BACK_MS + 1;
-  await alice.net.tick();
-  assert.deepEqual(alice.keys.contactNodes(), [], 'the unanswered key goes');
-});
-
-/** alice adds bob; the first offer call answers `first`, later ones reach bob's receiveContactOffer. */
-async function offerAfterFirstCall(first: Rec) {
-  let bob: Side | undefined;
-  let answered = false;
-  const alice = await makeSide('alice', {
-    protocol: 'http',
-    callAnswer: async (call) => {
-      if (call.tool !== MESSENGER_CONTACT_OFFER_TOOL) return { ok: true };
-      if (!answered) { answered = true; return first; }
-      return { ...(await bob!.net.receiveContactOffer('alice', call.arguments)) };
-    },
-  });
-  bob = await makeSide('bob');
-  await bob.net.ensureRoomLink({ hostNode: 'alice', urls: ['ws://192.168.0.5:3334/mcp/peer'], fp: '', token: 'ticket-1' });
-  bob.peers.push({ name: 'alice', direction: 'outbound', state: 'connected', queued: 0 });
-  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
-  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
-  const result = await alice.net.addParticipantContact('bob');
-  return { alice, bob, result };
-}
-
-test('FR-MSG-008 AC-10 (FND-410): an offer whose frame was never sent takes the key back, so a retry, bob\'s address request and bob\'s code paste all work', async () => {
-  const { alice, bob, result } = await offerAfterFirstCall({ ok: false, code: 'PEER_DISCONNECTED', sent: false });
-  assert.deepEqual([result.ok, result.code], [false, 'PEER_DISCONNECTED']);
-  assert.deepEqual(alice.keys.contactNodes(), [], 'nothing reached bob, so no key stays');
-  assert.equal((await postRequest(alice, 'bob', 's'.repeat(32))).status, 200, 'bob may ask by address');
-  const redeemed = await bob.net.redeemCode(alice.net.connectionCode().code);
-  assert.equal(redeemed.ok, true);
-  assert.notEqual(alice.keys.authenticate(bob.settings().links[0]!.accessKey, 'bob'), null, 'bob\'s pasted code connects');
-});
-
-test('FR-MSG-008 AC-10 (FND-410): after an offer whose frame was never sent, adding bob again sends a new offer', async () => {
-  const { alice, bob } = await offerAfterFirstCall({ ok: false, code: 'PEER_DISCONNECTED', sent: false });
-  const second = await alice.net.addParticipantContact('bob');
-  assert.deepEqual([second.ok, alice.calls.length], [true, 2]);
-  assert.equal(bob.net.requestsView().length, 1, 'the retry reached bob');
-});
-
-test('FR-MSG-008 AC-10 (FND-410): after an offer whose outcome is unknown, adding bob again resends the same key, which then reaches him', async () => {
-  const { alice, bob } = await offerAfterFirstCall({ ok: false, code: 'PEER_CALL_TIMEOUT' });
-  const second = await alice.net.addParticipantContact('bob');
-  assert.deepEqual([second.ok, alice.calls.length], [true, 2], 'the retry sends the offer again');
-  assert.equal(alice.calls[1]!.arguments.key, alice.calls[0]!.arguments.key, 'the same key, so a copy bob may hold stays valid');
-  assert.equal(bob.net.requestsView().length, 1);
-  assert.notEqual(alice.keys.authenticate(String(alice.calls[0]!.arguments.key), 'bob'), null);
-});
-
-test('FR-MSG-008 AC-10 (FND-410): while an offer\'s outcome is unknown, bob\'s address request is received, not refused REQUEST_PENDING', async () => {
-  const { alice } = await offerAfterFirstCall({ ok: false, code: 'PEER_CALL_TIMEOUT' });
-  assert.equal((await postRequest(alice, 'bob', 's'.repeat(32))).status, 200);
-});
-
-test('FR-MSG-008 AC-10 (FND-410): accepting bob\'s address request while my offer\'s outcome is unknown gives him a key the offer take-back leaves alone', async () => {
-  const { alice } = await offerAfterFirstCall({ ok: false, code: 'PEER_CALL_TIMEOUT' });
-  const made = await postRequest(alice, 'bob', 's'.repeat(32));
-  const id = String((made.body as Rec).id);
-  await alice.net.acceptRequest(id);
-  const key = String(((await poll(alice, id, 's'.repeat(32))).body as Rec).key);
-  alice.clock.t += SENT_OFFER_TAKE_BACK_MS + 1;
-  await alice.net.tick();
-  assert.equal(alice.keys.authenticate(key, 'bob')?.kind, 'contact', 'the key from the accepted request stays');
-});
-
-test('FR-MSG-008 AC-10 (FND-403): an offer the receiver refuses itself takes the key back at once', async () => {
-  const alice = await aliceWithBobInbound([{ ok: false, code: 'INVALID_REQUEST' }]);
-  const result = await alice.net.addParticipantContact('bob');
-  assert.deepEqual([result.ok, result.code], [false, 'INVALID_REQUEST']);
-  assert.deepEqual(alice.keys.contactNodes(), []);
-});
-
-test('FR-MSG-008 AC-10: an address request from a node whose offered contact key is still pending is refused, so accepting it cannot replace that key', async () => {
-  const alice = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
-  await alice.net.addParticipantContact('bob');
-  const offered = String(alice.calls[0]!.arguments.key);
-  const answer = await postRequest(alice, 'bob', 'secret-1234');
-  assert.deepEqual([answer.status, (answer.body as Rec).code], [409, 'REQUEST_PENDING']);
-  assert.notEqual(alice.keys.authenticate(offered, 'bob'), null, 'the offered key bob holds still works');
-});
-
-const offer = (from: string, key = 'contact-key-from-alice') => ({ name: from, key, urls: ['ws://192.168.0.5:3334/mcp/peer'], fp: '' });
-/** The offer arrives over my own link to `name`, which is up. */
-const linkedTo = async (side: Promise<Side>, name: string) => {
-  const ready = await side;
-  ready.peers.push({ name, direction: 'outbound', state: 'connected', queued: 0 });
-  return ready;
-};
-
-test('FR-MSG-008 AC-10: with my own consent for that node (my Add to contacts click) an offer turns my room link to it into a contact link with the received key', async () => {
-  const bob = await linkedTo(makeSide('bob', { links: [ROOM_LINK('alice')] }), 'alice');
-  assert.equal((await bob.net.addParticipantContact('alice')).via, 'none', 'my click records consent; nothing is connected inbound');
-  const answer = await bob.net.receiveContactOffer('alice', offer('alice'));
-  assert.deepEqual([answer.ok, answer.state], [true, 'converted']);
-  await bob.net.whenIdle(); // FR-MSG-008 AC-10 (FND-501): the link converts after the answer leaves.
-  assert.deepEqual(bob.settings().links.map((link) => [link.name, link.kind, link.accessKey, link.url]), [['alice', 'contact', 'contact-key-from-alice', 'ws://10.0.0.7:3334/mcp/peer']]);
-  assert.deepEqual(bob.net.requestsView(), []);
-});
-
-test('FR-MSG-008 AC-10: a request I approved from that node counts as consent', async () => {
-  const bob = await linkedTo(makeSide('bob', { links: [ROOM_LINK('alice')] }), 'alice');
-  const made = await postRequest(bob, 'alice', 'secret-1234');
-  await bob.net.acceptRequest(String((made.body as Rec).id));
-  assert.equal((await bob.net.receiveContactOffer('alice', offer('alice'))).state, 'converted');
-  await bob.net.whenIdle(); // FR-MSG-008 AC-10 (FND-501): the link converts after the answer leaves.
-  assert.equal(bob.settings().links[0]!.kind, 'contact');
-});
-
-test('FR-MSG-008 AC-10 (FND-501): with consent, a conversion that fails after the converted answer leaves the offer waiting as a request', async () => {
-  const bob = await linkedTo(makeSide('bob'), 'alice');
-  assert.equal((await bob.net.addParticipantContact('alice')).via, 'none');
-  // A blank key passes the offer check but not the link settings check, so the conversion that runs after the answer fails.
-  const answer = await bob.net.receiveContactOffer('alice', offer('alice', '   '));
-  assert.deepEqual([answer.ok, answer.state], [true, 'converted']);
-  await bob.net.whenIdle();
-  assert.deepEqual(bob.settings().links, []);
-  assert.deepEqual(bob.net.requestsView().map((request) => [request.fromNode, request.kind]), [['alice', 'offer']]);
-});
-
-test('FR-MSG-008 AC-10: without consent the offer waits as a contact request and converts the link when approved', async () => {
-  const bob = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')] }), 'alice');
-  const answer = await bob.net.receiveContactOffer('alice', offer('alice'));
-  assert.deepEqual([answer.ok, answer.state], [true, 'pending']);
-  assert.equal(bob.settings().links[0]!.accessKey, 'key-1', 'nothing changes before I approve');
-  const [request] = bob.net.requestsView();
-  assert.deepEqual([request?.fromNode, request?.kind, request?.mcpLink], ['alice', 'offer', undefined]);
-  assert.equal((await bob.net.acceptRequest(request!.id)).ok, true);
-  assert.deepEqual(bob.settings().links.map((link) => [link.kind, link.accessKey]), [['contact', 'contact-key-from-alice']]);
-  assert.deepEqual(bob.net.requestsView(), []);
-});
-
-test('FR-MSG-008 AC-10: an MCP remote link is never converted; the request says it must be removed first and its button removes it and dials the sender\'s company-network address with the key', async () => {
-  const bob = await linkedTo(makeSide('bob', { links: [MCP_LINK('alice')] }), 'alice');
-  await bob.net.addParticipantContact('alice');
-  assert.equal((await bob.net.receiveContactOffer('alice', offer('alice'))).state, 'pending');
-  assert.deepEqual(bob.settings().links, [MCP_LINK('alice')]);
-  const [request] = bob.net.requestsView();
-  assert.equal(request?.mcpLink, true);
-  const plain = await bob.net.acceptRequest(request!.id);
-  assert.deepEqual([plain.ok, plain.code], [false, 'MCP_LINK_FIRST'], 'my own MCP remote link is in the way, not theirs');
-  assert.deepEqual(bob.settings().links, [MCP_LINK('alice')]);
-  assert.equal((await bob.net.acceptRequest(request!.id, { removeMcpLink: true })).ok, true);
-  assert.deepEqual(bob.settings().links.map((link) => [link.name, link.kind, link.accessKey, link.url]), [['alice', 'contact', 'contact-key-from-alice', 'ws://192.168.0.5:3334/mcp/peer']]);
-});
-
-test('FR-MSG-008 AC-10: an offer that does not arrive over my own connected link to its sender is refused, so a caller cannot pick a name and an address', async () => {
-  const bob = await makeSide('bob');
-  await bob.net.addParticipantContact('alice');
-  bob.peers.push({ name: 'alice', direction: 'inbound', state: 'connected', queued: 0 });
-  const answer = await bob.net.receiveContactOffer('alice', offer('alice'));
-  assert.deepEqual([answer.ok, answer.code], [false, 'INVALID_REQUEST']);
-  assert.deepEqual([linkNames(bob), bob.net.requestsView()], [[], []]);
-});
-
-test('FR-MSG-008 AC-10: an offer whose name is not the caller\'s, or without a key, is refused', async () => {
-  const bob = await linkedTo(makeSide('bob', { links: [ROOM_LINK('alice')] }), 'alice');
-  assert.equal((await bob.net.receiveContactOffer('alice', offer('mallory'))).ok, false);
-  assert.equal((await bob.net.receiveContactOffer('alice', { ...offer('alice'), key: '' })).ok, false);
-  assert.deepEqual(bob.net.requestsView(), []);
 });
 
 test('FR-MSG-008 AC-16: adding by address names the cause: unreachable for a socket failure, the allow list for a 403 LAN_ADDRESS_DENIED', async () => {
@@ -1204,27 +962,6 @@ test('FR-MSG-008 AC-10 (FND-302): adding a participant whose connection here cam
   assert.deepEqual([result.ok, result.code, alice.calls.length], [false, 'PEER_HAS_MCP_LINK', 0]);
 });
 
-test('FR-MSG-008 AC-10 (review K1): an offer under a name that matches my link only without case is refused', async () => {
-  const bob = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')] }), 'alice');
-  await bob.net.addParticipantContact('alice');
-  bob.peers.push({ name: 'ALICE', direction: 'inbound', state: 'connected', queued: 0 });
-  const answer = await bob.net.receiveContactOffer('ALICE', offer('ALICE', 'evil-key'));
-  assert.deepEqual([answer.ok, answer.code], [false, 'INVALID_REQUEST']);
-  assert.equal(bob.settings().links[0]!.accessKey, 'key-1');
-});
-
-test('FR-MSG-008 AC-10 (review N1): a fixed-key peer whose name differs only in case never receives the key meant for the participant', async () => {
-  const alice = await makeSide('alice');
-  alice.peers.push({ name: 'BOB', direction: 'inbound', state: 'connected', queued: 0 });
-  alice.net.notePeerHello('BOB', { listener: 'mcp', messengerKey: false });
-  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
-  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
-  assert.equal((await alice.net.addParticipantContact('bob')).via, 'peer');
-  assert.deepEqual(alice.calls.map((call) => call.peer), ['bob']);
-  assert.equal(alice.keys.authenticate(String(alice.calls[0]!.arguments.key), 'bob')?.kind, 'contact');
-  assert.deepEqual(alice.keys.contactNodes(), ['bob']);
-});
-
 test('FR-MSG-008 AC-11 (review FND-001): a connection code is not dialed while the inbound connection of that name authenticated with the fixed MCP key, even with a contact key for that node left over', async () => {
   const alice = await makeSide('alice');
   const bob = await makeSide('bob');
@@ -1261,188 +998,266 @@ test('FR-MSG-008 AC-17 (review FND-003): the MCP-port note goes when that inboun
   assert.equal(bob.net.contactsView()[0]!.viaMcpPort, undefined);
 });
 
-// ---- FR-MSG-008 AC-10 (review FND-004, decision D-008): the sender's side of a contact offer ----
+// ---- FR-MSG-008 AC-10 (design D-008): a contact request over the existing connection; the key only after acceptance ----
 
-/** alice offers bob, connected here inbound with a messenger key, a contact key; bob answers `state`. */
-async function offeredTo(state: 'pending' | 'converted') {
-  const alice = await makeSide('alice', { protocol: 'http', callAnswer: () => ({ ok: true, state }) });
+const rowOf = (side: Side, name: string) => side.net.contactsView().find((contact) => contact.name === name);
+/** A contact request as the adder sends it: no key, its name and company-network addresses. */
+const peerRequest = (from: string) => ({ name: from, urls: ['ws://192.168.0.5:3334/mcp/peer'], fp: '' });
+/** My key request over my link to the adder answers `answer` (default: the key it issues). */
+const keyAnswer = (answer: Rec = { ok: true, key: 'contact-key-from-alice' }) =>
+  (call: { tool: string }) => (call.tool === MESSENGER_CONTACT_KEY_TOOL ? answer : { ok: true });
+/** The request arrives over my own link to `name`, which is up. */
+const linkedTo = async (side: Promise<Side>, name: string) => {
+  const ready = await side;
+  ready.peers.push({ name, direction: 'outbound', state: 'connected', queued: 0 });
+  return ready;
+};
+/** alice, with bob connected here inbound with a messenger key; each request call takes the next answer. */
+const aliceWithBobInbound = async (answers: Rec[]) => {
+  const alice = await makeSide('alice', { callAnswer: () => answers.shift() ?? { ok: true } });
   alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
   alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
-  const result = await alice.net.addParticipantContact('bob');
-  assert.deepEqual([result.ok, result.state], [true, state]);
-  return { alice, key: String(alice.calls[0]!.arguments.key) };
-}
-const rowOf = (side: Side, name: string) => side.net.contactsView().find((contact) => contact.name === name);
-
-test('FR-MSG-008 AC-10 (FND-004): while the receiver has not approved the offer, the sender\'s contact row waits for the other side to accept', async () => {
-  const { alice } = await offeredTo('pending');
-  assert.deepEqual(rowOf(alice, 'bob'), { name: 'bob', state: 'requested', awaitingAcceptance: true });
-  const converted = await offeredTo('converted');
-  assert.equal(rowOf(converted.alice, 'bob')?.awaitingAcceptance, undefined, 'a receiver that consented already converted its link');
-  assert.equal(rowOf(converted.alice, 'bob')?.state, 'connected');
-});
-
-test('FR-MSG-008 AC-10 (FND-004): the wait ends when the receiver connects with the offered contact key; a hello with its room key does not end it', async () => {
-  const { alice } = await offeredTo('pending');
-  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: false });
-  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, true);
-  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: true });
-  assert.deepEqual(rowOf(alice, 'bob'), { name: 'bob', state: 'connected' });
-});
-
-test('FR-MSG-008 AC-10 (FND-004): when the receiver declines, the sender revokes the contact key it issued for that node', async () => {
-  const { alice, key } = await offeredTo('pending');
-  const answer = await alice.net.receiveContactOfferAnswer('bob', { state: 'declined' });
-  assert.equal(answer.ok, true);
-  assert.equal(alice.keys.authenticate(key, 'bob'), null, 'no dangling key');
-  assert.deepEqual(alice.keys.contactNodes(), []);
-  assert.equal(rowOf(alice, 'bob'), undefined);
-  assert.equal(alice.net.isContact('bob'), false);
-});
-
-test('FR-MSG-008 AC-10 (FND-004): a decline is taken only from the receiver\'s messenger-key connection and only while its offer waits', async () => {
-  const fixedKey = await offeredTo('pending');
-  fixedKey.alice.net.notePeerHello('bob', { listener: 'mcp', messengerKey: false });
-  assert.deepEqual([(await fixedKey.alice.net.receiveContactOfferAnswer('bob', { state: 'declined' })).code], ['INVALID_REQUEST']);
-  assert.equal(fixedKey.alice.keys.authenticate(fixedKey.key, 'bob')?.kind, 'contact', 'a fixed MCP key may claim any name');
-
-  const accepted = await offeredTo('pending');
-  accepted.alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: true });
-  assert.equal((await accepted.alice.net.receiveContactOfferAnswer('bob', { state: 'declined' })).code, 'INVALID_REQUEST');
-  assert.equal(accepted.alice.keys.authenticate(accepted.key, 'bob')?.kind, 'contact', 'an accepted contact is removed only by removing it');
-
-  const other = await offeredTo('pending');
-  assert.equal((await other.alice.net.receiveContactOfferAnswer('bob', { state: 'accepted' })).code, 'INVALID_REQUEST');
-  assert.equal((await other.alice.net.receiveContactOfferAnswer('carol', { state: 'declined' })).code, 'INVALID_REQUEST');
-  assert.equal(rowOf(other.alice, 'bob')?.awaitingAcceptance, true);
-});
-
-test('FR-MSG-008 AC-10 (FND-004): removing a contact whose offer waits ends the wait', async () => {
-  const { alice } = await offeredTo('pending');
-  assert.equal((await alice.net.removeContact('bob')).ok, true);
-  alice.keys.issueContactKey('bob');
-  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, undefined);
-});
-
-test('FR-MSG-008 AC-10 (FND-004): declining a waiting offer tells its sender over my link to it', async () => {
-  const bob = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')] }), 'alice');
-  assert.equal((await bob.net.receiveContactOffer('alice', offer('alice'))).state, 'pending');
-  const [request] = bob.net.requestsView();
-  assert.equal((await bob.net.declineRequest(request!.id)).ok, true);
-  assert.deepEqual(bob.calls, [{ peer: 'alice', tool: MESSENGER_CONTACT_OFFER_ANSWER_TOOL, arguments: { state: 'declined' } }]);
-  assert.deepEqual(bob.net.requestsView(), []);
-  assert.equal(bob.settings().links[0]!.accessKey, 'key-1');
-
-  const plain = await makeSide('bob');
-  const made = await postRequest(plain, 'alice', 'secret-1234');
-  await plain.net.declineRequest(String((made.body as Rec).id));
-  assert.deepEqual(plain.calls, [], 'an address request is answered by its poll, not a peer call');
-});
-
-test('FR-MSG-008 AC-10 (FND-004, FND-402): an offer the receiver never answers (it expired there, or the decline was lost) is taken back when the receiver\'s card expires, with its key', async () => {
-  assert.equal(SENT_OFFER_TAKE_BACK_MS, CONTACT_REQUEST_TTL_MS, 'one lifetime on both sides');
-  const { alice, key } = await offeredTo('pending');
-  alice.clock.t += SENT_OFFER_TAKE_BACK_MS - 1;
-  await alice.net.tick();
-  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, true, 'the receiver may still connect with the key');
-  alice.clock.t += 2;
-  await alice.net.tick();
-  assert.equal(alice.keys.authenticate(key, 'bob'), null, 'no dangling key');
-  assert.equal(rowOf(alice, 'bob'), undefined);
-});
-
-test('FR-MSG-008 AC-10 (FND-402): once the receiver\'s card has expired, my pending offered key is gone too, so bob\'s code paste and address request work', async () => {
-  const { alice, key } = await offeredTo('pending');
-  alice.clock.t += CONTACT_REQUEST_TTL_MS + 1;
-  await alice.net.tick();
-  assert.equal(alice.keys.authenticate(key, 'bob'), null, 'the offered key is taken back at the card lifetime');
-  assert.equal((await postRequest(alice, 'bob', 's'.repeat(32))).status, 200);
-});
-
-// ---- FR-MSG-008 AC-10 (review FND-202, decision D-008): the offered key stays provisional until the receiver consents ----
-
-test('FR-MSG-008 AC-10 (FND-202): while the offer waits the receiver is not a contact yet; its room key keeps reaching only its rooms', async () => {
-  const alice = await makeSide('alice', { protocol: 'http', callAnswer: () => ({ ok: true, state: 'pending' }) });
-  const ticket = alice.keys.issueRoomTicket({ roomId: 'r1', invitee: 'bob' });
-  alice.keys.authenticate(ticket.token, 'bob');
-  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
-  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: false });
-  const result = await alice.net.addParticipantContact('bob');
-  assert.deepEqual([result.ok, result.state], [true, 'pending']);
-  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, true);
-  assert.equal(alice.net.isContact('bob'), false, 'room tickets, the members list and room links still treat bob as a room guest');
-  assert.deepEqual(alice.keys.allowedRooms('bob'), ['r1']);
-});
-
-test('FR-MSG-008 AC-10 (FND-202): the receiver becomes a contact when it connects with the offered key', async () => {
-  const { alice, key } = await offeredTo('pending');
-  assert.equal(alice.net.isContact('bob'), false);
-  assert.equal(alice.keys.authenticate(key, 'bob')?.kind, 'contact');
-  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: true });
-  assert.equal(alice.net.isContact('bob'), true);
-  assert.equal(alice.keys.allowedRooms('bob'), 'all');
-});
-
-test('FR-MSG-008 AC-10 (FND-202): a room bob was invited to during the wait keeps its ticket and stays reachable after a decline', async () => {
-  const { alice, key } = await offeredTo('pending');
-  const invited = alice.keys.issueRoomTicket({ roomId: 'r2', invitee: 'bob' });
-  assert.equal(alice.keys.authenticate(invited.token, 'bob')?.kind, 'room', 'the ticket of a room invited during the wait works');
-  assert.equal((await alice.net.receiveContactOfferAnswer('bob', { state: 'declined' })).ok, true);
-  assert.equal(alice.keys.authenticate(key, 'bob'), null, 'no contact key remains');
-  assert.deepEqual(alice.keys.contactNodes(), []);
-  assert.deepEqual(alice.keys.allowedRooms('bob'), ['r2']);
-});
-
-test('FR-MSG-008 AC-10 (FND-205): declining an offer answers at once while the sender has not answered the peer call, and the answer is still sent', async () => {
-  const bob = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')], callAnswer: () => new Promise<Rec>(() => {}) }), 'alice');
-  assert.equal((await bob.net.receiveContactOffer('alice', offer('alice'))).state, 'pending');
-  const [request] = bob.net.requestsView();
-  const outcome = await Promise.race([
-    bob.net.declineRequest(request!.id),
-    new Promise<string>((resolve) => { setTimeout(() => resolve('still waiting after 200 ms'), 200); }),
-  ]);
-  assert.deepEqual(outcome, { ok: true });
-  assert.deepEqual(bob.calls, [{ peer: 'alice', tool: MESSENGER_CONTACT_OFFER_ANSWER_TOOL, arguments: { state: 'declined' } }]);
-  assert.deepEqual(bob.net.requestsView(), []);
-});
-
-// ---- FR-MSG-008 AC-4, AC-10 (review FND-301, FND-311): a pasted connection code while my offer to that node waits ----
-
-/** alice offers bob a contact key over bob's room link to her; bob has not consented, so the offer waits as a card. */
-async function offerWaitingAtBob() {
+  return alice;
+};
+/** alice (the adder) and bob (holding a room link to alice): each side's peer tools reach the other directly. */
+async function pairOverRoomLink() {
+  let alice: Side | undefined;
   let bob: Side | undefined;
-  const alice = await makeSide('alice', {
+  alice = await makeSide('alice', {
     protocol: 'http',
-    callAnswer: async (call) => (call.tool === MESSENGER_CONTACT_OFFER_TOOL ? { ...(await bob!.net.receiveContactOffer('alice', call.arguments)) } : { ok: true }),
+    callAnswer: async (call) => (call.tool === MESSENGER_CONTACT_REQUEST_TOOL ? { ...(await bob!.net.receiveContactRequest('alice', call.arguments)) } : { ok: true }),
   });
-  bob = await makeSide('bob');
+  bob = await makeSide('bob', {
+    callAnswer: async (call) => {
+      if (call.tool === MESSENGER_CONTACT_KEY_TOOL) return { ...(await alice!.net.receiveContactKeyRequest('bob', call.arguments)) };
+      if (call.tool === MESSENGER_CONTACT_REQUEST_ANSWER_TOOL) return { ...(await alice!.net.receiveContactRequestAnswer('bob', call.arguments)) };
+      return { ok: true };
+    },
+  });
   await bob.net.ensureRoomLink({ hostNode: 'alice', urls: ['ws://192.168.0.5:3334/mcp/peer'], fp: '', token: 'ticket-1' });
   bob.peers.push({ name: 'alice', direction: 'outbound', state: 'connected', queued: 0 });
   alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
   alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
-  assert.equal((await alice.net.addParticipantContact('bob')).state, 'pending');
-  assert.equal(bob.net.requestsView().length, 1, 'the offer waits as a card');
-  return { alice, bob, offered: String(alice.calls[0]!.arguments.key) };
+  return { alice, bob };
 }
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-test('FR-MSG-008 AC-4, AC-10 (FND-301, FND-311): with my offer waiting at bob, bob pasting my connection code accepts that offer, so his link carries the offered key and ends connected', async () => {
-  const { alice, bob, offered } = await offerWaitingAtBob();
-  assert.equal((await bob.net.redeemCode(alice.net.connectionCode().code)).ok, true);
-  const [link, ...rest] = bob.settings().links;
-  assert.deepEqual([link!.name, link!.kind, rest.length], ['alice', 'contact', 0], 'the room link was converted');
-  assert.equal(link!.accessKey, offered, 'the offer was accepted instead of opening a new pairing');
-  assert.deepEqual(bob.net.requestsView(), [], 'no offer card is left');
-  assert.equal(alice.keys.authenticate(link!.accessKey, 'bob')?.kind, 'contact', 'my server accepts the link');
-  // The hello alice's server notes for that connection (index.ts derives contactKey from the key bound to bob).
-  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: alice.keys.bound(link!.accessKey)?.kind === 'contact' });
-  assert.deepEqual(rowOf(alice, 'bob'), { name: 'bob', state: 'connected' }, 'bob no longer awaits acceptance');
+test('FR-MSG-008 AC-10: adding a participant connected here inbound sends a contact request without a key, with my name and company-network address, and issues no key yet', async () => {
+  const { alice, bob } = await pairOverRoomLink();
+  const result = await alice.net.addParticipantContact('bob');
+  assert.deepEqual([result.ok, result.via, result.state], [true, 'peer', 'pending']);
+  assert.deepEqual(alice.calls.map((call) => [call.peer, call.tool]), [['bob', MESSENGER_CONTACT_REQUEST_TOOL]]);
+  assert.deepEqual(alice.calls[0]!.arguments, { name: 'alice', urls: ['ws://192.168.0.5:3334/mcp/peer', 'ws://10.1.2.3:3334/mcp/peer'], fp: '' });
+  assert.deepEqual(alice.keys.contactNodes(), [], 'no key before bob accepts');
+  assert.deepEqual(linkNames(alice), [], 'no second link');
+  assert.deepEqual(rowOf(alice, 'bob'), { name: 'bob', state: 'requested', awaitingAcceptance: true });
+  assert.deepEqual(bob.net.requestsView().map((request) => [request.fromNode, request.kind]), [['alice', 'offer']]);
 });
 
-test('FR-MSG-008 AC-10 (FND-311): after bob pastes my code, adding me from the room participant list keeps his working link', async () => {
-  const { alice, bob } = await offerWaitingAtBob();
-  await bob.net.redeemCode(alice.net.connectionCode().code);
-  const before = bob.settings().links[0]!.accessKey;
+test('FR-MSG-008 AC-10: when bob accepts, he asks me for the key over the same connection, I issue it then, and his room link becomes a contact link with it', async () => {
+  const { alice, bob } = await pairOverRoomLink();
+  await alice.net.addParticipantContact('bob');
+  const [card] = bob.net.requestsView();
+  assert.equal((await bob.net.acceptRequest(card!.id)).ok, true);
+  assert.deepEqual(bob.calls.map((call) => [call.peer, call.tool]), [['alice', MESSENGER_CONTACT_KEY_TOOL]]);
+  const links = bob.settings().links;
+  assert.deepEqual(links.map((link) => [link.name, link.kind]), [['alice', 'contact']]);
+  assert.equal(alice.keys.authenticate(links[0]!.accessKey, 'bob')?.kind, 'contact', 'the link carries the key I issued');
+  assert.deepEqual(bob.net.requestsView(), []);
+  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, undefined, 'my side no longer waits');
+});
+
+test('FR-MSG-008 AC-10: a participant that already consented accepts at once; the key is fetched and the link converted after the answer leaves', async () => {
+  const { alice, bob } = await pairOverRoomLink();
+  assert.equal((await bob.net.addParticipantContact('alice')).via, 'none', 'bob\'s click records consent; nothing is connected inbound there');
+  const result = await alice.net.addParticipantContact('bob');
+  assert.deepEqual([result.ok, result.via, result.state], [true, 'peer', 'accepted']);
+  await bob.net.whenIdle();
+  const links = bob.settings().links;
+  assert.deepEqual(links.map((link) => [link.name, link.kind]), [['alice', 'contact']]);
+  assert.equal(alice.keys.authenticate(links[0]!.accessKey, 'bob')?.kind, 'contact');
+  assert.deepEqual(bob.net.requestsView(), []);
+});
+
+test('FR-MSG-008 AC-10: a declined request leaves no key on my side and ends my wait', async () => {
+  const { alice, bob } = await pairOverRoomLink();
+  await alice.net.addParticipantContact('bob');
+  const [card] = bob.net.requestsView();
+  assert.deepEqual(await bob.net.declineRequest(card!.id), { ok: true });
+  await settle();
+  assert.deepEqual(bob.calls.map((call) => [call.tool, call.arguments]), [[MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, { state: 'declined' }]]);
+  assert.deepEqual(alice.keys.contactNodes(), []);
+  assert.equal(rowOf(alice, 'bob'), undefined);
+  assert.deepEqual(bob.net.requestsView(), []);
+});
+
+test('FR-MSG-008 AC-10: a lost request leaves no key; adding again sends the request again', async () => {
+  const alice = await aliceWithBobInbound([{ ok: false, code: 'PEER_CALL_TIMEOUT' }]);
+  const result = await alice.net.addParticipantContact('bob');
+  assert.deepEqual([result.ok, result.code], [false, 'PEER_CALL_TIMEOUT']);
+  assert.deepEqual(alice.keys.contactNodes(), []);
+  assert.equal(rowOf(alice, 'bob'), undefined);
+  assert.equal((await alice.net.addParticipantContact('bob')).ok, true);
+  assert.equal(alice.calls.length, 2);
+});
+
+test('FR-MSG-008 AC-10: adding again while my request waits sends no second request', async () => {
+  const alice = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
+  await alice.net.addParticipantContact('bob');
+  const second = await alice.net.addParticipantContact('bob');
+  assert.deepEqual([second.ok, second.via, second.state], [true, 'peer', 'pending']);
+  assert.equal(alice.calls.length, 1);
+});
+
+test('FR-MSG-008 AC-10: the key is issued idempotently: asking again returns the same key', async () => {
+  const alice = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
+  await alice.net.addParticipantContact('bob');
+  const first = await alice.net.receiveContactKeyRequest('bob', {});
+  const second = await alice.net.receiveContactKeyRequest('bob', {});
+  assert.equal(first.ok, true);
+  assert.equal(typeof first.key, 'string');
+  assert.equal(second.key, first.key);
+  assert.deepEqual(alice.keys.contactNodes(), ['bob']);
+});
+
+test('FR-MSG-008 AC-10: a key request is refused without my consent, over the fixed MCP key, or not over the node\'s own connection here', async () => {
+  const stranger = await aliceWithBobInbound([]);
+  assert.deepEqual(await stranger.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'INVALID_REQUEST' });
+  const fixedKey = await makeSide('alice');
+  fixedKey.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+  fixedKey.net.notePeerHello('bob', { listener: 'mcp', messengerKey: false });
+  await fixedKey.net.addParticipantContact('bob');
+  assert.equal((await fixedKey.net.receiveContactKeyRequest('bob', {})).ok, false);
+  const outboundOnly = await linkedTo(makeSide('alice'), 'bob');
+  await outboundOnly.net.addParticipantContact('bob');
+  assert.equal((await outboundOnly.net.receiveContactKeyRequest('bob', {})).ok, false);
+  assert.deepEqual([stranger, fixedKey, outboundOnly].map((side) => side.keys.contactNodes()), [[], [], []]);
+});
+
+test('FR-MSG-008 AC-10: a request from that node\'s own connection declines my waiting request; any other caller or state is refused', async () => {
+  const alice = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
+  assert.equal((await alice.net.receiveContactRequestAnswer('bob', { state: 'declined' })).ok, false, 'nothing waits yet');
+  await alice.net.addParticipantContact('bob');
+  alice.net.notePeerHello('bob', { listener: 'mcp', messengerKey: false });
+  assert.equal((await alice.net.receiveContactRequestAnswer('bob', { state: 'declined' })).ok, false, 'not over its messenger-key connection');
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
+  assert.equal((await alice.net.receiveContactRequestAnswer('bob', { state: 'accepted' })).ok, false);
+  assert.deepEqual(await alice.net.receiveContactRequestAnswer('bob', { state: 'declined' }), { ok: true });
+  assert.equal(rowOf(alice, 'bob'), undefined);
+});
+
+test('FR-MSG-008 AC-10: my waiting request ends when it expires with the receiver\'s card, or when I remove that contact', async () => {
+  const expiring = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
+  await expiring.net.addParticipantContact('bob');
+  expiring.clock.t += CONTACT_REQUEST_TTL_MS + 1;
+  await expiring.net.tick();
+  assert.equal(rowOf(expiring, 'bob'), undefined);
+  const removed = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
+  await removed.net.addParticipantContact('bob');
+  assert.deepEqual(await removed.net.removeContact('bob'), { ok: true });
+  assert.equal(rowOf(removed, 'bob'), undefined);
+});
+
+test('FR-MSG-008 AC-10: with my own consent (my Add to contacts click) a request turns my room link into a contact link with the key I then fetch', async () => {
+  const bob = await linkedTo(makeSide('bob', { links: [ROOM_LINK('alice')], callAnswer: keyAnswer() }), 'alice');
+  assert.equal((await bob.net.addParticipantContact('alice')).via, 'none');
+  const answer = await bob.net.receiveContactRequest('alice', peerRequest('alice'));
+  assert.deepEqual([answer.ok, answer.state], [true, 'accepted']);
+  await bob.net.whenIdle();
+  assert.deepEqual(bob.calls.map((call) => [call.peer, call.tool]), [['alice', MESSENGER_CONTACT_KEY_TOOL]]);
+  assert.deepEqual(bob.settings().links.map((link) => [link.name, link.kind, link.accessKey, link.url]), [['alice', 'contact', 'contact-key-from-alice', 'ws://10.0.0.7:3334/mcp/peer']]);
+  assert.deepEqual(bob.net.requestsView(), []);
+});
+
+test('FR-MSG-008 AC-10: an address request I approved from that node counts as consent', async () => {
+  const bob = await linkedTo(makeSide('bob', { links: [ROOM_LINK('alice')], callAnswer: keyAnswer() }), 'alice');
+  const made = await postRequest(bob, 'alice', 'secret-1234');
+  await bob.net.acceptRequest(String((made.body as Rec).id));
+  assert.equal((await bob.net.receiveContactRequest('alice', peerRequest('alice'))).state, 'accepted');
+  await bob.net.whenIdle();
+  assert.equal(bob.settings().links[0]!.kind, 'contact');
+});
+
+test('FR-MSG-008 AC-10 (FND-501): with consent, a key fetch that fails after the accepted answer leaves the request waiting as a card', async () => {
+  const bob = await linkedTo(makeSide('bob', { callAnswer: keyAnswer({ ok: false, code: 'PEER_CALL_TIMEOUT' }) }), 'alice');
   await bob.net.addParticipantContact('alice');
-  assert.equal(bob.settings().links[0]!.accessKey, before);
-  assert.notEqual(alice.keys.authenticate(bob.settings().links[0]!.accessKey, 'bob'), null, 'the link still authenticates');
+  assert.equal((await bob.net.receiveContactRequest('alice', peerRequest('alice'))).state, 'accepted');
+  await bob.net.whenIdle();
+  assert.deepEqual(bob.settings().links, []);
+  assert.deepEqual(bob.net.requestsView().map((request) => [request.fromNode, request.kind]), [['alice', 'offer']]);
+});
+
+test('FR-MSG-008 AC-10: without consent the request waits as a card; nothing is fetched or changed until I accept', async () => {
+  const bob = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')], callAnswer: keyAnswer() }), 'alice');
+  const answer = await bob.net.receiveContactRequest('alice', peerRequest('alice'));
+  assert.deepEqual([answer.ok, answer.state], [true, 'pending']);
+  assert.deepEqual([bob.settings().links[0]!.accessKey, bob.calls.length], ['key-1', 0]);
+  const [request] = bob.net.requestsView();
+  assert.deepEqual([request?.fromNode, request?.kind, request?.mcpLink], ['alice', 'offer', undefined]);
+  assert.equal((await bob.net.acceptRequest(request!.id)).ok, true);
+  assert.deepEqual(bob.settings().links.map((link) => [link.kind, link.accessKey]), [['contact', 'contact-key-from-alice']]);
+  assert.deepEqual(bob.net.requestsView(), []);
+});
+
+test('FR-MSG-008 AC-10: accepting fails with the key request\'s code and keeps the card when the key cannot be fetched', async () => {
+  const bob = await linkedTo(makeSide('bob', { links: [ROOM_LINK('alice')], callAnswer: keyAnswer({ ok: false, code: 'PEER_CALL_TIMEOUT' }) }), 'alice');
+  await bob.net.receiveContactRequest('alice', peerRequest('alice'));
+  const [request] = bob.net.requestsView();
+  assert.deepEqual(await bob.net.acceptRequest(request!.id), { ok: false, code: 'PEER_CALL_TIMEOUT' });
+  assert.deepEqual(bob.settings().links, [ROOM_LINK('alice')]);
+  assert.equal(bob.net.requestsView().length, 1);
+});
+
+test('FR-MSG-008 AC-10: an MCP remote link is never converted; the card says it must be removed first and its button removes it and dials the adder\'s company-network address with the fetched key', async () => {
+  const bob = await linkedTo(makeSide('bob', { links: [MCP_LINK('alice')], callAnswer: keyAnswer() }), 'alice');
+  await bob.net.addParticipantContact('alice');
+  assert.equal((await bob.net.receiveContactRequest('alice', peerRequest('alice'))).state, 'pending');
+  assert.deepEqual(bob.settings().links, [MCP_LINK('alice')]);
+  const [request] = bob.net.requestsView();
+  assert.equal(request?.mcpLink, true);
+  const plain = await bob.net.acceptRequest(request!.id);
+  assert.deepEqual([plain.ok, plain.code, bob.calls.length], [false, 'MCP_LINK_FIRST', 0], 'my own MCP remote link is in the way; no key is asked for');
+  assert.equal((await bob.net.acceptRequest(request!.id, { removeMcpLink: true })).ok, true);
+  assert.deepEqual(bob.settings().links.map((link) => [link.name, link.kind, link.accessKey, link.url]), [['alice', 'contact', 'contact-key-from-alice', 'ws://192.168.0.5:3334/mcp/peer']]);
+});
+
+test('FR-MSG-008 AC-10: a request that does not arrive over my own connected link to its sender, or under another name, is refused', async () => {
+  const bob = await makeSide('bob');
+  await bob.net.addParticipantContact('alice');
+  bob.peers.push({ name: 'alice', direction: 'inbound', state: 'connected', queued: 0 });
+  assert.deepEqual(await bob.net.receiveContactRequest('alice', peerRequest('alice')), { ok: false, code: 'INVALID_REQUEST' });
+  const linked = await linkedTo(makeSide('bob', { links: [ROOM_LINK('alice')] }), 'alice');
+  assert.equal((await linked.net.receiveContactRequest('alice', peerRequest('mallory'))).ok, false);
+  assert.deepEqual([linkNames(bob), bob.net.requestsView(), linked.net.requestsView()], [[], [], []]);
+});
+
+test('FR-MSG-008 AC-10 (review K1): a request under a name that matches my link only without case is refused', async () => {
+  const bob = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')], callAnswer: keyAnswer() }), 'alice');
+  await bob.net.addParticipantContact('alice');
+  bob.peers.push({ name: 'ALICE', direction: 'inbound', state: 'connected', queued: 0 });
+  assert.deepEqual(await bob.net.receiveContactRequest('ALICE', peerRequest('ALICE')), { ok: false, code: 'INVALID_REQUEST' });
+  await bob.net.whenIdle();
+  assert.deepEqual([bob.settings().links[0]!.accessKey, bob.calls.length], ['key-1', 0]);
+});
+
+test('FR-MSG-008 AC-10 (review N1): a fixed-key peer whose name differs only in case never receives the request meant for the participant', async () => {
+  const alice = await makeSide('alice', { callAnswer: () => ({ ok: true, state: 'pending' }) });
+  alice.peers.push({ name: 'BOB', direction: 'inbound', state: 'connected', queued: 0 });
+  alice.net.notePeerHello('BOB', { listener: 'mcp', messengerKey: false });
+  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
+  assert.equal((await alice.net.addParticipantContact('bob')).via, 'peer');
+  assert.deepEqual(alice.calls.map((call) => [call.peer, call.tool]), [['bob', MESSENGER_CONTACT_REQUEST_TOOL]]);
+  assert.deepEqual(await alice.net.receiveContactKeyRequest('BOB', {}), { ok: false, code: 'INVALID_REQUEST' });
+  assert.deepEqual(alice.keys.contactNodes(), []);
+});
+
+test('FR-MSG-008 AC-10 (FND-205): declining a request answers at once while the adder has not answered the peer call, and the answer is still sent', async () => {
+  const bob = await linkedTo(makeSide('bob', { callAnswer: () => new Promise<Rec>(() => {}) }), 'alice');
+  await bob.net.receiveContactRequest('alice', peerRequest('alice'));
+  const [request] = bob.net.requestsView();
+  const answer = await Promise.race([bob.net.declineRequest(request!.id), new Promise((resolve) => setTimeout(() => resolve('still waiting after 200 ms'), 200))]);
+  assert.deepEqual(answer, { ok: true });
+  assert.deepEqual(bob.calls.map((call) => [call.peer, call.tool, call.arguments]), [['alice', MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, { state: 'declined' }]]);
+  assert.deepEqual(bob.net.requestsView(), []);
 });
