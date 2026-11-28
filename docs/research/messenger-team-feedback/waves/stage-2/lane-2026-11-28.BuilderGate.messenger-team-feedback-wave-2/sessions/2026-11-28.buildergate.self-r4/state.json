@@ -1,0 +1,200 @@
+{
+ "run_id": "2026-11-28.buildergate.self-r4",
+ "skill": "kiwi-review-fix-loop",
+ "schema_version": "1.0.0",
+ "started_at": "2026-11-28T16:00:00Z",
+ "mode": "self",
+ "mode_flags": [
+  "--auto",
+  "--no-pipeline-emit",
+  "--req-filter FR-MSG-008",
+  "--base 555a892f",
+  "--head HEAD"
+ ],
+ "phase": "8",
+ "finding_queue": [
+  {
+   "id": "FND-401",
+   "class": "immediate_fix",
+   "status": "resolved"
+  },
+  {
+   "id": "FND-403",
+   "class": "immediate_fix",
+   "status": "resolved"
+  },
+  {
+   "id": "FND-410",
+   "class": "immediate_fix",
+   "status": "open",
+   "introduced_by_round": 1
+  },
+  {
+   "id": "FND-402",
+   "class": "discussion_needed",
+   "status": "user-decision"
+  },
+  {
+   "id": "FND-404",
+   "class": "discussion_needed",
+   "status": "user-decision"
+  }
+ ],
+ "fix_iter": 1,
+ "recheck_iter": 1,
+ "clean_code_round": 0,
+ "clean_code_dismissed": [
+  {
+   "id": "CC-201",
+   "reason": "Not valid: the three strings serve different UI surfaces with different wording: the contact-row note (AC-14), a generic error, and the mockup ④ connect-failure table (AC-11). Mapping a code in both messengerErrors and connectFailureKey is the existing project pattern for every code."
+  },
+  {
+   "id": "CC-001",
+   "reason": "Not valid: ContactOffer (a key offered over a live connection, which converts a link and expires with the take-back timer) and IncomingRequest (an address request decided over HTTP) have different data and lifecycles. requestsView already presents both through one view type with kind. Merging the stores is a redesign beyond this scope."
+  },
+  {
+   "id": "CC-002",
+   "reason": "Not valid / pre-existing: contactLinks() predates this diff (§3/§10.4). isMcpLink is an explicit predicate on link.kind, not a subtraction of contactLinks."
+  },
+  {
+   "id": "CC-003",
+   "reason": "Conflicts with host decision 3: the name-keyed authenticatedHellos hand-off in the authenticate hook is kept, and its ordering is pinned by a test as a declared limit. Restructuring it is out of scope."
+  },
+  {
+   "id": "CC-006",
+   "reason": "Follows the file's convention: messengerModel.test.ts already imports per test section (lines 165, 192, 206, 238, 269, 307, 335)."
+  },
+  {
+   "id": "CC-102",
+   "reason": "Not valid: allowedRooms(name)==='none' means the node holds none of my messenger keys, so its inbound hello was authenticated with the fixed key. That is equivalent evidence, not a heuristic."
+  }
+ ],
+ "clean_code_skip": false,
+ "guarantee_scope": "FR-MSG-008 AC-9..AC-19 as implemented in 555a892fdfc302ab1c9d8c44a7c194fbfa55e98b..HEAD on the lane branch, plus host decisions r2 items 1 and 3; FND-005 entry points (D-020/D-022) are wave-5 (FR-MSG-018) and out of scope; authenticatedHellos name-keyed hand-off is a declared limit; host decisions r3: FND-311/312 accept waiting offer on paste + H1 restored, FND-302 shown on the adder side, FND-313 declared limit",
+ "declared_limits": [
+  {
+   "id": "FND-313",
+   "reason": "pre-existing class: takeBackOffer may revoke a key that became active; no proven end-to-end path (host decision)",
+   "evidence": ".kiwi/sessions/2026-11-28.buildergate.self-r3/r3b.test.mts S3"
+  }
+ ],
+ "limits": {
+  "round_cap": 5,
+  "token_budget": null
+ },
+ "rounds": [
+  {
+   "round": 1,
+   "tree_sha": "6bdd0f3f3acf6e487d3fcc50bdc6e6053d3d6162",
+   "scope": "full",
+   "scope_widen_reason": null,
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/Messenger/ContactsDialog.tsx",
+    "frontend/src/components/Messenger/MembersPanel.tsx",
+    "frontend/src/components/Messenger/MessengerWindow.tsx",
+    "frontend/src/components/Messenger/messengerErrors.ts",
+    "frontend/src/components/Messenger/messengerModel.ts",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/src/services/api.ts",
+    "frontend/tests/unit/messengerErrors.test.ts",
+    "frontend/tests/unit/messengerModel.test.ts",
+    "server/src/index.ts",
+    "server/src/routes/messengerNetRoutes.test.ts",
+    "server/src/routes/messengerNetRoutes.ts",
+    "server/src/services/messenger/contacts.test.ts",
+    "server/src/services/messenger/contacts.ts",
+    "server/src/services/messenger/keys.test.ts",
+    "server/src/services/messenger/keys.ts",
+    "server/src/services/peer/peerLinkManager.test.ts",
+    "server/src/services/peer/peerLinkManager.ts"
+   ],
+   "tokens_used": 280000,
+   "residual_count": 2,
+   "coverage_passed": true,
+   "findings": [
+    {
+     "id": "FND-401",
+     "tier": "block",
+     "family": "contact-removal-leaves-node-bound-pairing-token",
+     "introduced_by_round": null
+    },
+    {
+     "id": "FND-403",
+     "tier": "block",
+     "family": "offer-revoked-on-transport-failure",
+     "introduced_by_round": null
+    }
+   ]
+  },
+  {
+   "round": 2,
+   "tree_sha": "513895832d6f29ccd03e9c7ff746bf1b01f8fd7f",
+   "scope": "since-prev",
+   "scope_widen_reason": null,
+   "files": [
+    "server/src/services/messenger/contacts.test.ts",
+    "server/src/services/messenger/contacts.ts",
+    "server/src/services/messenger/keys.test.ts",
+    "server/src/services/messenger/keys.ts"
+   ],
+   "tokens_used": 210000,
+   "residual_count": 2,
+   "coverage_passed": true,
+   "findings": [
+    {
+     "id": "FND-410",
+     "tier": "block",
+     "family": "offer-kept-after-undelivered-call",
+     "introduced_by_round": 1
+    }
+   ]
+  }
+ ],
+ "regression_baseline": {
+  "head": "7ec261ee",
+  "server": "382 pass/0 fail/0 skip",
+  "frontend": "128 pass/0 fail/1 skip",
+  "tsc_frontend": "only MosaicContainer.tsx:961 (env)"
+ },
+ "regression_pass": true,
+ "pr_responded": false,
+ "failed": false,
+ "self_scope": {
+  "source": "base-head",
+  "commit_range": "555a892f..HEAD(7ec261ee)",
+  "files": [
+   "frontend/public/locales/messages.en.json",
+   "frontend/public/locales/messages.ko.json",
+   "frontend/src/components/Messenger/ContactsDialog.tsx",
+   "frontend/src/components/Messenger/MembersPanel.tsx",
+   "frontend/src/components/Messenger/MessengerWindow.tsx",
+   "frontend/src/components/Messenger/messengerErrors.ts",
+   "frontend/src/components/Messenger/messengerModel.ts",
+   "frontend/src/components/Messenger/messengerTypes.ts",
+   "frontend/src/services/api.ts",
+   "frontend/tests/unit/messengerErrors.test.ts",
+   "frontend/tests/unit/messengerModel.test.ts",
+   "server/src/index.ts",
+   "server/src/routes/messengerNetRoutes.test.ts",
+   "server/src/routes/messengerNetRoutes.ts",
+   "server/src/services/messenger/contacts.test.ts",
+   "server/src/services/messenger/contacts.ts",
+   "server/src/services/messenger/keys.test.ts",
+   "server/src/services/messenger/keys.ts",
+   "server/src/services/peer/peerLinkManager.test.ts",
+   "server/src/services/peer/peerLinkManager.ts"
+  ],
+  "excluded_prose": [],
+  "refused_artifacts": [],
+  "unclassified_files": []
+ },
+ "regression_result": {
+  "head": "5a4fb751",
+  "server": "389/0/0",
+  "frontend": "128/0/1",
+  "new_failures": 0
+ },
+ "outcome": "NEEDS_USER"
+}

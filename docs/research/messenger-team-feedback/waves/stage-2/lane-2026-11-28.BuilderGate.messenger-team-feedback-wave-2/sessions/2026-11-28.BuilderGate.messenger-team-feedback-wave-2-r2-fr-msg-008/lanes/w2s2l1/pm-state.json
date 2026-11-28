@@ -1,0 +1,47 @@
+{
+ "run_id": "2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2-fr-msg-008",
+ "base_sha": "57f6e7784578c866aaa8aa03526c526f5d5e559e",
+ "sds_path": null,
+ "sds_sha256": null,
+ "target_slug": "messenger",
+ "req_ids": [
+  "FR-MSG-008"
+ ],
+ "req_filter": [
+  "FR-MSG-008"
+ ],
+ "write_set": [],
+ "started_at": "2026-11-28T04:42:29Z",
+ "pm_version": "0.1",
+ "run": {
+  "status": "done",
+  "attempts": 1,
+  "commits": [
+   {
+    "req_id": "FR-MSG-008",
+    "test_sha": "bf01df52",
+    "implementation_sha": "27548e1f"
+   }
+  ],
+  "questions": [],
+  "ended_at": "2026-11-28T04:58:32Z",
+  "changed": true,
+  "commit_sha": "27548e1f",
+  "coder_run_id": "2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2-fr-msg-008/lanes/w2s2l1",
+  "result_summary": "decisions items 1 and 3 done test-first; server 366/0/0, frontend 124/0/1"
+ },
+ "lifecycle_gate_state": {
+  "evaluated_at": "2026-11-28T04:42:29Z",
+  "blocked_req_ids": [],
+  "stability_snapshot": {
+   "FR-MSG-008": "evolving"
+  },
+  "status_snapshot": {
+   "FR-MSG-008": "implemented"
+  }
+ },
+ "final_mutations": [],
+ "pending_mutations": [],
+ "report_path": "reports/pm-final.md",
+ "last_updated_at": "2026-11-28T04:58:32Z"
+}

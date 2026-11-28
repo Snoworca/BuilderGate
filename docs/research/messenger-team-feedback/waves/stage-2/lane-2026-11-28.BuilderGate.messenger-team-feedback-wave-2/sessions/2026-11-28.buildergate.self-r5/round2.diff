@@ -1,0 +1,159 @@
+diff --git a/server/src/services/messenger/contacts.test.ts b/server/src/services/messenger/contacts.test.ts
+index 52333af8..12a4c480 100644
+--- a/server/src/services/messenger/contacts.test.ts
++++ b/server/src/services/messenger/contacts.test.ts
+@@ -1088,0 +1089 @@ test('FR-MSG-008 AC-10: with my own consent for that node (my Add to contacts cl
++  await bob.net.whenIdle(); // FR-MSG-008 AC-10 (FND-501): the link converts after the answer leaves.
+@@ -1097,0 +1099 @@ test('FR-MSG-008 AC-10: a request I approved from that node counts as consent',
++  await bob.net.whenIdle(); // FR-MSG-008 AC-10 (FND-501): the link converts after the answer leaves.
+@@ -1100,0 +1103,11 @@ test('FR-MSG-008 AC-10: a request I approved from that node counts as consent',
++test('FR-MSG-008 AC-10 (FND-501): with consent, a conversion that fails after the converted answer leaves the offer waiting as a request', async () => {
++  const bob = await linkedTo(makeSide('bob'), 'alice');
++  assert.equal((await bob.net.addParticipantContact('alice')).via, 'none');
++  // A blank key passes the offer check but not the link settings check, so the conversion that runs after the answer fails.
++  const answer = await bob.net.receiveContactOffer('alice', offer('alice', '   '));
++  assert.deepEqual([answer.ok, answer.state], [true, 'converted']);
++  await bob.net.whenIdle();
++  assert.deepEqual(bob.settings().links, []);
++  assert.deepEqual(bob.net.requestsView().map((request) => [request.fromNode, request.kind]), [['alice', 'offer']]);
++});
++
+diff --git a/server/src/services/messenger/contacts.ts b/server/src/services/messenger/contacts.ts
+index fd93ae4e..523fc601 100644
+--- a/server/src/services/messenger/contacts.ts
++++ b/server/src/services/messenger/contacts.ts
+@@ -877 +877,4 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+-  const awaitsAcceptance = (node: string) => state.offersSent.some((sent) => sent.node === node.toLowerCase());
++  /** FR-MSG-008 AC-10 (CC-502): a sent offer is to `node`, whatever the letter case it is written in. */
++  const sentTo = (sent: SentOffer, node: string) => sent.node === node.toLowerCase();
++
++  const awaitsAcceptance = (node: string) => state.offersSent.some((sent) => sentTo(sent, node));
+@@ -881 +884 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+-    state.offersSent = [...state.offersSent.filter((entry) => entry.node !== sent.node), sent];
++    state.offersSent = [...state.offersSent.filter((entry) => !sentTo(entry, node)), sent];
+@@ -886 +889 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+-    state.offersSent = state.offersSent.filter((sent) => sent.node !== node.toLowerCase());
++    state.offersSent = state.offersSent.filter((sent) => !sentTo(sent, node));
+@@ -893 +896 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+-    holdsContactKey(node) && !state.offersSent.some((sent) => sent.node === node.toLowerCase() && sent.unconfirmed === true);
++    holdsContactKey(node) && !state.offersSent.some((sent) => sentTo(sent, node) && sent.unconfirmed === true);
+@@ -909,7 +912,4 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+-  /**
+-   * Turns my link to the offer's sender into a contact link with the offered key: a messenger link
+-   * keeps its address, an MCP remote link only goes when the user asked (removeMcpLink), and with no
+-   * link the sender's company-network address is dialed. Runs inside `serially`.
+-   */
+-  // @req FR-MSG-008 AC-10
+-  const convertLink = async (offer: ContactOffer, removeMcpLink: boolean): Promise<NetResult> => {
++  /** FR-MSG-008 AC-10 (FND-501): the contact link an offer turns my link to its sender into, or why convertLink refuses it. */
++  const conversionOf = (offer: ContactOffer, removeMcpLink: boolean):
++    | { ok: false; code: string }
++    | { ok: true; link?: PeerLinkEntry; keep?: PeerLinkEntry; next: PeerLinkEntry } => {
+@@ -929,0 +930,13 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
++    return { ok: true, link, keep, next };
++  };
++
++  /**
++   * Turns my link to the offer's sender into a contact link with the offered key: a messenger link
++   * keeps its address, an MCP remote link only goes when the user asked (removeMcpLink), and with no
++   * link the sender's company-network address is dialed. Runs inside `serially`.
++   */
++  // @req FR-MSG-008 AC-10
++  const convertLink = async (offer: ContactOffer, removeMcpLink: boolean): Promise<NetResult> => {
++    const conversion = conversionOf(offer, removeMcpLink);
++    if (!conversion.ok) return { ok: false, code: conversion.code };
++    const { link, keep, next } = conversion;
+@@ -1027,2 +1040,10 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+-      const converted = await convertLink(offer, false);
+-      return converted.ok ? { ok: true, state: 'converted' } : converted;
++      const conversion = conversionOf(offer, false);
++      if (!conversion.ok) return { ok: false, code: conversion.code };
++      // FR-MSG-008 AC-10 (FND-501): converting restarts my link to the sender, the one this answer goes back over. The
++      // conversion runs next on the chain a turn later, so the answer leaves first; a failed one leaves the offer as a card.
++      void serially(async () => {
++        await new Promise<void>((resolve) => setImmediate(resolve));
++        const converted = await convertLink(offer, false);
++        if (!converted.ok) holdOffer(offer);
++      });
++      return { ok: true, state: 'converted' };
+@@ -1030,3 +1051 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+-    state.offers = [...state.offers.filter((entry) => !sameName(entry.fromNode, fromNode)), offer];
+-    save();
+-    notify('request-received');
++    holdOffer(offer);
+@@ -1035,0 +1055,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
++  /** FR-MSG-008 AC-10: the offer waits as a contact request card until the user accepts or declines it. */
++  const holdOffer = (offer: ContactOffer) => {
++    state.offers = [...state.offers.filter((entry) => !sameName(entry.fromNode, offer.fromNode)), offer];
++    save();
++    notify('request-received');
++  };
++
+diff --git a/server/src/services/peer/peerLinkManager.test.ts b/server/src/services/peer/peerLinkManager.test.ts
+index 62e2ba59..36d96651 100644
+--- a/server/src/services/peer/peerLinkManager.test.ts
++++ b/server/src/services/peer/peerLinkManager.test.ts
+@@ -8 +8 @@ import { test } from 'node:test';
+-import { createMessengerNet, type MessengerNet } from '../messenger/contacts.js';
++import { createMessengerNet, MESSENGER_CONTACT_OFFER_ANSWER_TOOL, MESSENGER_CONTACT_OFFER_TOOL, type MessengerNet, type PeerHello } from '../messenger/contacts.js';
+@@ -10 +10 @@ import { createMessengerKeys, type MessengerKeyStore } from '../messenger/keys.j
+-import { createPeerLinkManager, type PeerClock, type PeerDialHandlers, type PeerLinkManager, type PeerLinkManagerDeps } from './peerLinkManager.js';
++import { acceptedThroughLanListener, createPeerLinkManager, type PeerClock, type PeerDialHandlers, type PeerLinkManager, type PeerLinkManagerDeps } from './peerLinkManager.js';
+@@ -780,0 +781,2 @@ async function messengerServer(clock: FakeClock, name: string, address: string,
++  // Wired as server/src/index.ts wires them: hellos noted on connect, contact-offer tools routed to the messenger.
++  const hellos = new Map<string, PeerHello>();
+@@ -786 +788 @@ async function messengerServer(clock: FakeClock, name: string, address: string,
+-    authenticate: async (key, _request, node) => {
++    authenticate: async (key, request, node) => {
+@@ -788 +790,21 @@ async function messengerServer(clock: FakeClock, name: string, address: string,
+-      return auth ? { ok: true, scopes: auth.scopes } : { ok: false, code: 'PEER_AUTH_FAILED' };
++      if (!auth) {
++        hellos.delete(node);
++        return { ok: false, code: 'PEER_AUTH_FAILED' };
++      }
++      const bound = keys.bound(key);
++      const messengerKey = bound?.node.toLowerCase() === node.toLowerCase();
++      hellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey, contactKey: messengerKey && bound?.kind === 'contact' });
++      return { ok: true, scopes: auth.scopes };
++    },
++    callTool: async (tool, args, actor) => {
++      if (tool === MESSENGER_CONTACT_OFFER_TOOL) return net!.receiveContactOffer(actor.peer, args);
++      if (tool === MESSENGER_CONTACT_OFFER_ANSWER_TOOL) return net!.receiveContactOfferAnswer(actor.peer, args);
++      return { ok: true };
++    },
++    onConnected: (info) => {
++      const hello = info.direction === 'inbound' ? hellos.get(info.name) : undefined;
++      if (hello) {
++        hellos.delete(info.name);
++        net?.notePeerHello(info.name, hello);
++      }
++      net?.onPeerConnected(info);
+@@ -790,2 +811,0 @@ async function messengerServer(clock: FakeClock, name: string, address: string,
+-    callTool: async () => ({ ok: true }),
+-    onConnected: (info) => net?.onPeerConnected(info),
+@@ -792,0 +813 @@ async function messengerServer(clock: FakeClock, name: string, address: string,
++    onDisconnected: (info) => net?.onPeerDisconnected(info),
+@@ -866,0 +888,23 @@ test('FR-MSG-008 AC-19 repro #277: a room link plus a contact added by code end
++// FR-MSG-008 AC-10 (FND-501): the receiver already consented, so it converts its link inside the offer call; the adder still
++// gets the converted answer, because the link restart comes after the call-result leaves.
++test('FR-MSG-008 AC-10 (FND-501): a participant that consented first converts at once and the host adding it is told converted', async () => {
++  const clock = new FakeClock();
++  const network = new Map<string, MessengerServer>();
++  const alpha = await messengerServer(clock, 'alpha', '10.0.0.1', network);
++  const zulu = await messengerServer(clock, 'zulu', '10.0.0.2', network);
++  alpha.manager.start();
++  zulu.manager.start();
++  const ticket = zulu.keys.issueRoomTicket({ roomId: 'r1', invitee: 'alpha' });
++  assert.equal((await alpha.net.ensureRoomLink({ hostNode: 'zulu', urls: zulu.net.connectInfo().urls, fp: '', token: ticket.token })).ok, true);
++  await clock.advance(2_000);
++  assert.equal((await alpha.net.addParticipantContact('zulu')).via, 'none');
++  const added = await zulu.net.addParticipantContact('alpha');
++  assert.deepEqual(added, { ok: true, via: 'peer', state: 'converted' });
++  await clock.advance(10 * 60_000);
++  await alpha.net.whenIdle();
++  await zulu.net.whenIdle();
++  assert.deepEqual([contactState(alpha, 'zulu'), contactState(zulu, 'alpha')], ['connected', 'connected']);
++  assert.equal(zulu.keys.allowedRooms('alpha'), 'all');
++  assert.deepEqual(alpha.settings().links.map((link) => link.kind), ['contact']);
++});
++

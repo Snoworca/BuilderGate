@@ -1,0 +1,138 @@
+{
+  "resolved_findings": [
+    {
+      "id": "FND-301",
+      "status": "resolved",
+      "evidence": {
+        "command": "cd <worktree>/server && npx tsx --test ../.kiwi/sessions/2026-11-28.buildergate.self-r3/r3.test.mts; npx tsx --test src/services/messenger/keys.test.ts src/services/messenger/contacts.test.ts",
+        "output": "R3-A pass, R3-C pass (R3-B fails = FND-302, left as is); keys.test.ts + contacts.test.ts: tests 119, pass 119, fail 0, including the two new FND-301 tests"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "FND-311",
+      "verdict": "keep",
+      "evidence": {
+        "command": "cd <worktree>/server && npx tsx --test --test-name-pattern=S4 /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/r3b/r3b.test.mts",
+        "output": "cards after paste: [{\"id\":\"...\",\"fromNode\":\"alice\",...,\"kind\":\"offer\"}]\n✖ S4 ... AssertionError: after accepting the leftover card bob's only link to alice must still authenticate (actual: null)",
+        "intent_output": "After bob pastes alice's code (now accepted by alice's server, FND-301 fix), the offer card from alice should be gone or accepting it should keep a link alice accepts; instead the card remains and accepting it replaces bob's working pasted-code link with the offered key that the paste already revoked on alice (PEER_AUTH_FAILED)."
+      },
+      "drop_reason": "",
+      "title": "Pasting the sender's code leaves the receiver's offer card, and accepting it breaks the working contact link",
+      "location": "server/src/services/messenger/keys.ts:123-124 (new pairingFits makes the paste replace the pending key) with server/src/services/messenger/contacts.ts:540-560 redeemContactCode (does not clear state.offers of that name) and contacts.ts:930-932 addParticipantContact / acceptRequest -> convertLink",
+      "description": "New state reachable only after this round: the paste now succeeds and setContactKey replaces alice's pending offered key with the token. Bob's side still lists alice's offer (requestsView kind 'offer'). Clicking accept on that card, or adding alice from the room participant list (addParticipantContact checks the waiting offer before isContact), runs convertLink, which saves offer.key as the accessKey of bob's only link to alice. alice.keys.authenticate(offer.key,'bob') is null, so bob's link to alice is dead until a new code is pasted. AC-4/AC-10: a pasted code connects; a consent path must not disconnect an existing contact.",
+      "suggested_fix": "In redeemContactCode drop the waiting offer of that name (state.offers) once the code link is saved; or, simpler and keeping review H1 intact, when a waiting offer from the code's node exists, accept that offer (convertLink with the offer key) instead of using the open token, and keep the keys.ts open-token rule as before (covers FND-301 while the card exists). Add a test that pastes the code with the card present, then accepts / adds from the room, and asserts the link still authenticates.",
+      "is_behavioral": true,
+      "tags": [
+        "FR-MSG-008",
+        "AC-4",
+        "AC-10",
+        "regression-introduced",
+        "contacts.ts",
+        "keys.ts"
+      ]
+    },
+    {
+      "id": "FND-312",
+      "verdict": "residual",
+      "evidence": {
+        "command": "cd <worktree>/server && npx tsx --test --test-name-pattern='S1|S2' /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/r3b/r3b.test.mts",
+        "output": "✔ S1 baseline 609cf98a: an open code used under a name holding a pending offered key is refused (H1)\n✔ S2 current: whoever holds ANY open code of alice can claim the name bob while alice's offer to bob waits; bob's offered key dies and alice sees bob as an accepted, connected contact",
+        "intent_output": "Behavior change is proven (any holder of any open bgc1 code of alice, e.g. one given to carol or relayed through a room host per the join-contacts AC-4, can say hello as 'bob', get CONTACT_SCOPES incl. message.paste, revoke bob's offered key, and end alice's 'awaiting acceptance' row as if bob accepted). Whether this is harmful is a judgment: at baseline the same holder could already claim 'bob' before any offer, or while bob held only a room key."
+      },
+      "drop_reason": "Harm beyond baseline is not proven by execution; the code holder was given a code by alice. Needs a user/design decision on whether a pending offer should protect the name (review H1). The FND-311 suggested fix (accept the waiting offer on paste) would make this change unnecessary.",
+      "title": "Open pairing token may now take over a name that holds a pending offered key (review H1 narrowed)",
+      "location": "server/src/services/messenger/keys.ts:123-124, keys.ts:156",
+      "description": "pairingFits now uses holdsActiveContactKey, so an open token fits a node with a pending key and its first use replaces that key. The code comment at keys.ts:156 still states H1 'a first use never takes over a name that already holds a key here'.",
+      "suggested_fix": "Decide policy; if a pending offer should protect the name, revert to holdsContactKey and solve FND-301 on the receiver side (see FND-311).",
+      "is_behavioral": true,
+      "tags": [
+        "security",
+        "FR-MSG-008",
+        "AC-4",
+        "AC-10",
+        "H1",
+        "decision-needed"
+      ]
+    },
+    {
+      "id": "FND-313",
+      "verdict": "residual",
+      "evidence": {
+        "command": "cd <worktree>/server && npx tsx --test --test-name-pattern=S3 /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/r3b/r3b.test.mts",
+        "output": "✖ S3 ... AssertionError: the pasted-code key (AC-4, no acceptance needed) should survive the offer take-back (actual: undefined)",
+        "intent_output": "If the paste's hello authenticates (token consumed, key active) but the connection is not admitted (PEER_NAME_IN_USE after authenticate) and bob stays away past SENT_OFFER_TAKE_BACK_MS, alice's tick -> takeBackOffer revokes the now active contact key."
+      },
+      "drop_reason": "Precondition (authenticated but unadmitted hello, then no admitted reconnect for 48 h) is not shown reachable end to end; the same take-back-of-an-activated-key class already exists for the offered-key path before this round (takeBackOffer never checks whether the key became active).",
+      "title": "takeBackOffer can revoke a contact key that became active through a pasted code",
+      "location": "server/src/services/messenger/contacts.ts:864-868 takeBackOffer, contacts.ts:707-708 pruneIncoming",
+      "description": "takeBackOffer revokes whatever contact key the node holds when awaitsAcceptance is still set, including a key that is no longer pending.",
+      "suggested_fix": "In takeBackOffer revoke only if the held key is still pending (expose a pending check on keys), otherwise just endAwaiting.",
+      "is_behavioral": true,
+      "tags": [
+        "FR-MSG-008",
+        "AC-10",
+        "pre-existing-class",
+        "contacts.ts"
+      ]
+    }
+  ],
+  "clean_code": [
+    {
+      "principle": "Comments must not lie (Clean Code ch.4): stale invariant",
+      "location": "server/src/services/messenger/keys.ts:156",
+      "note": "'Review H1: a first use never takes over a name that already holds a key here' is no longer true for a node holding a pending contact key (keys.ts:123-124)."
+    },
+    {
+      "principle": "Comments must not lie (Clean Code ch.4): stale interface doc",
+      "location": "server/src/services/messenger/keys.ts:18",
+      "note": "issuePairingToken doc says an open token 'is for a node that holds no key yet'; it now also fits a node with a pending contact key or only a room key."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "server/src/services/messenger/contacts.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "offeredTo"
+      ],
+      "findings": [
+        "FND-311"
+      ]
+    },
+    {
+      "file": "server/src/services/messenger/keys.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "issueContactKey"
+      ],
+      "findings": [
+        "FND-312"
+      ]
+    },
+    {
+      "file": "server/src/services/messenger/keys.ts",
+      "hunks_total": 3,
+      "anchors": [
+        "holdsContactKey",
+        "// @req FR-MSG-008 AC-4 AC-10 AC-17",
+        "holdsActiveContactKey"
+      ],
+      "findings": [
+        "FND-311",
+        "FND-312"
+      ]
+    },
+    {
+      "file": "server/src/services/messenger/contacts.ts",
+      "hunks_total": 0,
+      "anchors": [],
+      "findings": [
+        "FND-311",
+        "FND-313"
+      ]
+    }
+  ],
+  "summary": "FND-301 resolved: R3-A and R3-C pass, keys+contacts suites 119/119. FND-302 left as is (R3-B still fails, by design). New block FND-311 (proven): pasting the sender's code now succeeds, but the receiver's offer card from that sender stays, and accepting it (or adding the sender from the room) replaces the working link with the offered key the paste already revoked, so the link fails auth. Residuals: FND-312 (an open token may now take over a name holding a pending key; review H1 narrowed, needs a policy decision), FND-313 (takeBackOffer can revoke a key that became active; pre-existing class). Clean code: two stale comments in keys.ts (lines 18, 156)."
+}

@@ -1,0 +1,68 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-611",
+      "tier": "block",
+      "family": "contact-key-lifecycle-revocation",
+      "family_equals_round1_family": true,
+      "introduced_by_round": 1,
+      "title": "Expiry revokes a contact key the receiver already saved on its converted link when it has not reconnected yet",
+      "blocking_reason": "AC-10 violation on a real call path: AC-10 says the receiver, after accepting, converts its outbound messenger link to a contact link with the issued key. pruneIncoming (contacts.ts:715-717) measures expiry from the request's original `at`, and markKeyIssued (:1016-1023) neither ends nor refreshes the request, so a late acceptance followed by an ordinary sleep or network change makes revokeUnusedKey (:889-893) take back a key in use. Result: a one-sided broken contact (receiver keeps a contact link that fails PEER_AUTH_FAILED and lists the sender; the sender lists nothing). Regression of the round-1 FND-601 fix: on 96e48835 issuing the key ended the request and expiry never touched it.",
+      "repro": {
+        "command": "cd <worktree>/server && npx tsx --test --test-name-pattern SCRATCH ../.kiwi/sessions/2026-11-28.buildergate.self-r6/expiry-in-use-key.test.ts",
+        "result": "red confirmed at HEAD d0b75567 (zulu holders after expiry [], alpha link lastError PEER_AUTH_FAILED, actual ['disconnected', undefined] expected ['connected','connected']); the same s1.part.ts generated against the 96e48835 copy passes (pass 1, fail 0)."
+      },
+      "location": { "file": "server/src/services/messenger/contacts.ts", "line_range": "715-717, 889-893, 1016-1023" },
+      "fix_hypothesis": "Start a fresh window when the key is issued: markKeyIssued sets the request's `at` to now() (a repeated key request refreshes it too), so expiry measures time since acceptance, not since the request was sent. Fold revocation and ending into one endSentRequest(node, reason) operation (see CC-611) used by decline, expiry and removeContact, and keep revoke-on-expiry only for a keyIssued request that saw no contact-key hello in that fresh window. Update the comment at :715 so it no longer claims the card 'was never converted'. Regression test: s1.part.ts as a real-stack test in peerLinkManager.test.ts (accept at 23 h, receiver offline past the original 24 h, both sides 'connected' after wake), keeping the FND-601 lost-answer + decline/expiry tests green. Note: an unused key and a saved key whose holder stays offline for a full window still look the same to the sender; the fresh window narrows this but cannot remove it. If a longer offline period after acceptance must also be kept, that is an AC-10 decision for the user.",
+      "estimated_complexity": "low",
+      "is_behavioral": true
+    },
+    {
+      "id": "FND-612",
+      "tier": "block",
+      "family": "contact-request-lifecycle",
+      "family_equals_round1_family": false,
+      "introduced_by_round": 1,
+      "title": "A connected contact is hidden behind a waiting-request row for up to 24 h when it pairs by code while the request is open",
+      "blocking_reason": "Hiding an ordinary correct state on a real call path: pairing with the sender's connection code while a keyless request is open (AC-11 allows it) gives a live contact link (zulu inbound 'connected', hello.contactKey true). notePeerHello (contacts.ts:529) ends the request only when keyIssued, so the request stays open, and the new contactsView skip (:427) hides the key holder behind a 'requested / awaitingAcceptance' row until expiry. addParticipantContact then also answers via 'none'. Regression of round 1: on 96e48835 the key-holder row was listed and suppressed the requested row.",
+      "repro": {
+        "command": "cd <worktree>/server && npx tsx --test --test-name-pattern SCRATCH ../.kiwi/sessions/2026-11-28.buildergate.self-r6/paired-shown-requested.test.ts",
+        "result": "red confirmed at HEAD d0b75567 (zulu view [{name:'alpha', state:'requested', awaitingAcceptance:true}] while zulu inbound is 'connected'); the same s2.part.ts generated against the 96e48835 copy passes (pass 1, fail 0)."
+      },
+      "location": { "file": "server/src/services/messenger/contacts.ts", "line_range": "427, 524-534" },
+      "fix_hypothesis": "End the open sent request in notePeerHello on any contact-key hello from that node (drop the `sent.keyIssued` condition): a contact-key connection proves the node is my contact, whether the key was issued or paired. Also narrow the contactsView skip to `awaitsAcceptance(node) && keyIssued for that request` so a paired key holder is never hidden. Regression test: s2.part.ts as a real-stack test (pair by code while the request waits; the sender lists the receiver 'connected', no requested row, request ended).",
+      "estimated_complexity": "low",
+      "is_behavioral": true
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    { "id": "FND-611", "tier": "block", "family": "contact-key-lifecycle-revocation", "introduced_by_round": 1, "family_action": null },
+    { "id": "FND-612", "tier": "block", "family": "contact-request-lifecycle", "introduced_by_round": 1, "family_action": null }
+  ],
+  "discussion_needed": [
+    {
+      "id": "FND-613",
+      "rationale": "Residual, not proven as a failure of this round. While an issued key is unused (lost key answer), the sender already counts the node as a contact (holdsContactKey/isContact true): pairing by the sender's code is refused (keys.ts:140-142 H1 rule; scratch s3 showed PEER_AUTH_FAILED), address requests get NAME_TAKEN, and ensureRoomLink skips. Round 1 bounded this to the request's lifetime (decline/expiry); before, the unused key stayed forever. Whether an issued-but-unused key should already grant contact status is a requirement interpretation AC-10 does not settle, and the FND-611 fix (a fresh window from acceptance) lengthens this period.",
+      "questions_for_user": [
+        "Should an issued key that the receiver has not connected with yet already make the node a contact at the sender (refusing pairing by code, answering address requests with NAME_TAKEN, skipping the room link), or should it count only after the first connection with that key?",
+        "If it should not count yet, is it acceptable that pairing by code during that window replaces the issued key (which then becomes the FND-612 path)?"
+      ]
+    },
+    {
+      "id": "FND-603",
+      "rationale": "Open residual carried over from round 1 (issued key kept in memory only, so a repeated key request after a sender restart replaces the key instead of returning it). Round 2 did not change it; still waiting for the user's AC-10 interpretation.",
+      "questions_for_user": [
+        "Must AC-10's 'if the node already has a key, that key is returned' also hold across a sender restart, or is replacing an unused key after a restart acceptable?"
+      ]
+    }
+  ],
+  "rejected": [],
+  "clean_code": [
+    {
+      "id": "CC-611",
+      "decision": "accept",
+      "reason": "The temporal coupling is real (decline calls revokeUnusedKey then endAwaiting, expiry loops separately before reassigning participantRequestsSent, removeContact ends without revoking and relies on a separate revoke) and it caused FND-611: no single place decides what ending a request means. The FND-611 and FND-612 fixes touch exactly these paths, so folding them into one endSentRequest(node, reason) operation costs little now and removes the risk of a path that ends a request but forgets the key."
+    }
+  ]
+}

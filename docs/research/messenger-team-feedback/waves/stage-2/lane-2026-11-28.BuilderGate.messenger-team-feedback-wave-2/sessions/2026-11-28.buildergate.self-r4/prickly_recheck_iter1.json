@@ -1,0 +1,35 @@
+{
+  "resolved_findings": [
+    {"id": "FND-401", "resolved": true, "evidence": {"command": "cd <worktree>/server && npx tsx --test ../.kiwi/sessions/2026-11-28.buildergate.self-r4/r4.test.ts", "output": "✔ R4-A: removing a contact also voids the re-pairing code issued for it (AC-6 / AC-17)"}, "note": "keys.ts revokeContact now drops node-bound pairing tokens and pairingFits requires a held contact key for a bound token; new tests FND-401 in contacts.test.ts and keys.test.ts pass."},
+    {"id": "FND-403", "resolved": true, "evidence": {"command": "same as above", "output": "✔ R4-C: an offer whose answer timed out after bob stored it: accepting it must not leave bob with a dead link (AC-10)"}, "note": "Key is kept and markAwaiting runs for PEER_CALL_TIMEOUT / PEER_DISCONNECTED. Full suite: npx tsx --test src/services/messenger/*.test.ts src/services/peer/*.test.ts -> tests 377, pass 377, fail 0. R4-B in the same file still fails (FND-402, residual, not re-judged)."}
+  ],
+  "findings": [
+    {
+      "id": "FND-410",
+      "verdict": "keep",
+      "evidence": {
+        "command": "cd <worktree>/server && npx tsx --test /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/r4b/n1.test.ts ; same file against git archive 7ec261ee (scratchpad/r4b/base/n1base.test.ts)",
+        "output": "HEAD 5a4fb751: first {\"ok\":false,\"code\":\"PEER_DISCONNECTED\"} row {\"name\":\"bob\",\"state\":\"requested\",\"awaitingAcceptance\":true}; second {\"ok\":true,\"via\":\"peer\",\"state\":\"pending\"} calls 1; ✖ N1-a (0 !== 1 'the retry reaches bob'); request {\"status\":409,\"body\":{\"ok\":false,\"code\":\"REQUEST_PENDING\"}} ✖ N1-c; redeem ok:true at bob but alice.keys.authenticate(link.accessKey,'bob') === null ✖ N1-b. Base 7ec261ee: calls 2 ✔ N1-a, status 200 ✔ N1-c, ✔ N1-b.",
+        "intent_output": "An offer call that ended in PEER_DISCONNECTED or PEER_CALL_TIMEOUT without reaching the receiver (receiver server restarted or hung before handling the frame) must not block the pair: AC-10 says the adder sends the key over the connection, so a repeated add re-sends it; and the receiver's own address request / code paste (AC-1..AC-4) must still work."
+      },
+      "drop_reason": "",
+      "title": "An offer lost in transit now blocks the pair for SENT_OFFER_TAKE_BACK_MS (48 h): retry sends nothing, receiver's request gets REQUEST_PENDING",
+      "location": "server/src/services/messenger/contacts.ts:976 (markAwaiting on unknown outcome) with contacts.ts:965 (FND-211 early return) and contacts.ts:742-745 (receiveRequest REQUEST_PENDING)",
+      "description": "The new branch keeps the pending key and marks the offer awaiting for every PEER_CALL_TIMEOUT / PEER_DISCONNECTED, including calls whose frame never reached the receiver (peerLinkManager.call returns the same PEER_DISCONNECTED when the frame was not delivered, and a timeout carries no delivery proof). From then on: (1) addParticipantContact hits the FND-211 early return (holdsContactKey) and answers {ok:true, via:'peer', state:'pending'} with no second call, so the adder's retry silently does nothing; (2) the receiver's address request to the adder answers 409 REQUEST_PENDING; (3) the receiver pasting the adder's connection code saves a link that the adder refuses (open token vs pending key, H1). The pair stays stuck until the 48 h take-back. The user first sees ok:false (the window falls back to the contacts dialog) while the contacts list shows the node as 'requested / awaiting acceptance', then a retry reports success. Before this round (7ec261ee) all three paths worked because the key was revoked.",
+      "suggested_fix": "Let a repeated add re-send the offer when its previous call outcome was unknown (e.g. keep the issued plaintext key in memory with the offersSent entry and re-send the same key, so a receiver that did store it still accepts a valid key), or record the unknown outcome separately from a 'pending' answer so the FND-211 early return applies only to an offer the receiver confirmed; add tests N1-a and N1-c as red first.",
+      "is_behavioral": true,
+      "tags": ["regression", "AC-10", "FND-403-followup", "medium"]
+    }
+  ],
+  "clean_code": [
+    {"principle": "§10.2 one responsibility in one place: 'a bound re-pairing token dies with its node's contact key' is now enforced twice, by deleting tokens in revokeContact and by requiring holdsContactKey in pairingFits; one of them is redundant and they can drift", "location": "server/src/services/messenger/keys.ts:123 and server/src/services/messenger/keys.ts:201"},
+    {"principle": "§10.3 boundary owned by the inner side / stringly coupling: contacts.ts hard-codes peerLinkManager's result codes 'PEER_CALL_TIMEOUT' and 'PEER_DISCONNECTED' as literals instead of a shared exported constant or a delivery-outcome field, and the same literal cannot tell 'not sent' from 'sent, no answer'", "location": "server/src/services/messenger/contacts.ts:181"}
+  ],
+  "coverage_rows": [
+    {"file": "server/src/services/messenger/contacts.test.ts", "hunks_total": 2, "anchors": ["assert.deepEqual(await bob.net.removeContact('alice'), { ok: true });", "for (const code of ['PEER_CALL_TIMEOUT', 'PEER_DISCONNECTED']) {"], "findings": []},
+    {"file": "server/src/services/messenger/contacts.ts", "hunks_total": 2, "anchors": ["const OFFER_OUTCOME_UNKNOWN_CODES: ReadonlySet<string> = new Set(['PEER_CALL_TIMEOUT', 'PEER_DISCONNECTED']);", "if (OFFER_OUTCOME_UNKNOWN_CODES.has(String(answer.code))) markAwaiting(node);"], "findings": ["FND-410"]},
+    {"file": "server/src/services/messenger/keys.test.ts", "hunks_total": 1, "anchors": ["keys.revokeContact('CORP');"], "findings": []},
+    {"file": "server/src/services/messenger/keys.ts", "hunks_total": 3, "anchors": ["// FR-MSG-008 AC-17 (FND-401): a token bound to a node only replaces the contact key that node holds.", "(pairing.node === undefined ? !holdsContactKey(node) : sameNode(pairing.node, node) && holdsContactKey(node));", "state.pairingTokens = state.pairingTokens.filter((entry) => entry.node === undefined || !sameNode(entry.node, node));"], "findings": []}
+  ],
+  "summary": "FND-401 and FND-403 are resolved (R4-A, R4-C pass; messenger+peer suites 377/377). One new execution-proven regression FND-410 (medium): keeping the key on every PEER_CALL_TIMEOUT/PEER_DISCONNECTED also covers offers that never reached the receiver, and the FND-211 early return plus REQUEST_PENDING then block the pair for 48 h (retry sends nothing, receiver's request refused); proven by scratchpad n1.test.ts failing on 5a4fb751 and passing on 7ec261ee. Checked without new findings: all three revokeContact callers (removeContact, takeBackOffer, offer refusal) and the bound-token rule vs AC-17 (reconnectCode only issues tokens for key holders, so the holdsContactKey requirement does not block a legitimate re-pair); PEER_NOT_FOUND still revokes correctly (never sent). Residual (unproven): PEER_REMOTE_ERROR after the receiver stored the offer would still revoke, but receiveContactOffer has no throwing step after storing."
+}

@@ -1,0 +1,295 @@
+✔ FR-MSG-008 AC-1: names with spaces, ::, @ or /, my own name and a taken name are refused with their own codes (14.617048ms)
+✔ FR-MSG-008 AC-2: renaming me checks the name and changes the peer-link node name (41.630039ms)
+✔ FR-MSG-008 AC-4: a connection code carries my name, my LAN addresses, the certificate hash and a one-time token (44.13121ms)
+✔ FR-MSG-008 AC-4: redeeming a connection code adds a contact link with the token and pinned certificate, no acceptance needed (15.370941ms)
+✔ FR-MSG-008 AC-4: a code from myself, a broken code and an invite code without a handler are refused (4.541505ms)
+✔ FR-MSG-008 AC-3/AC-5: adding by address asks the other side, waits for acceptance, then links with the pinned certificate (23.304084ms)
+✔ FR-MSG-008 AC-3: a declined request goes away on the requester side (10.772693ms)
+✔ FR-MSG-008 AC-5: a certificate that changes while waiting stops the request with TLS_FINGERPRINT_CHANGED (23.514451ms)
+✔ FR-MSG-008 AC-5: a linked contact whose certificate changed shows TLS_FINGERPRINT_CHANGED (13.052463ms)
+✔ FR-MSG-008 AC-3 (contract §7): an unreachable address answers ADDRESS_UNREACHABLE and a bad one ADDRESS_INVALID (6.224184ms)
+✔ contract §7: at most 20 incoming requests wait; the oldest is dropped (9.419418ms)
+✔ contract §7: a request with a bad name or secret is refused, and polling needs the right secret (7.56685ms)
+✔ contract §1: a link that turns out to have another name is renamed to the remote's own name (11.174168ms)
+✔ FR-MSG-008 AC-6: removing a contact removes its link, revokes the key I gave it and drops its connection (4.771999ms)
+✔ FR-MSG-009: a room link is kept out of the contact list and is not a contact (8.877127ms)
+✔ FR-MSG-009: a room link to someone who is already a contact changes nothing (8.593037ms)
+✔ FR-MSG-008 AC-4 (contract §7): a link that does not come up moves to the next address of its code (9.28251ms)
+✔ FR-MSG-014: the LAN toggle goes to the dedicated listener and reports its port; the MCP config is not touched (10.958693ms)
+✔ FR-MSG-014: a busy port answers LAN_PORT_IN_USE with the port (2.043174ms)
+✔ FR-MSG-014: without a server certificate LAN receiving answers LAN_TLS_UNAVAILABLE and changes nothing (2.241953ms)
+✔ FR-MSG-014 AC-3: over http receiving turns on without a certificate; choosing https still needs one (10.101028ms)
+✔ FR-MSG-014 AC-4: the allow list goes to the listener with the rest of the LAN settings (2.335807ms)
+✔ FR-MSG-008 AC-4, FR-MSG-009 AC-1: over http the addresses handed out are ws:// and carry no certificate hash (6.716492ms)
+✔ FR-MSG-008 AC-7: an address without a scheme tries http first and links over ws:// with no certificate pinned (11.019048ms)
+✔ FR-MSG-008 AC-7: an address without a scheme falls back to https when http does not answer, and pins the certificate (6.462542ms)
+✔ FR-MSG-008 AC-7: a scheme written in the address is the only one tried (4.268444ms)
+✔ FR-MSG-014: with receiving off there are no addresses to hand out, and a connection code answers LAN_OFF (7.140317ms)
+✔ contract §7: the rooms side can attach the invite redeemer after creation (2.178268ms)
+✔ review M1: an accepted request hands out its key once, and removing the contact leaves nothing to poll (2.779754ms)
+✔ review M1: removing a contact also drops its waiting requests (2.683526ms)
+✔ review M2: a second request from the same name while one waits answers 409, and one address may hold 3 at most (5.11315ms)
+✔ review H1: a request from a name that is already my contact is refused (3.351134ms)
+✔ review L4: a malformed id answers 404, not an error (3.448957ms)
+✔ review L2: a request that failed is still dropped after 24 hours (12.479388ms)
+✔ FR-MSG-008 AC-8 (supersedes review L3): adding by address someone I hold a room link to turns that link into a contact link (36.544145ms)
+✔ review H4 / FR-MSG-008 AC-2: my name cannot change while a contact link, contact key or room link exists (8.505387ms)
+✔ FR-MSG-014: an address without a port goes to the default LAN port (MCP port + 1) (1.780885ms)
+✔ FR-MSG-008: a contact shows when its link was last up, and that survives a restart (13.179547ms)
+✔ FR-MSG-008: lastSeen follows a link renamed to the remote's name, and goes with a removed contact (9.73917ms)
+✔ FR-MSG-008 AC-7: the https retry sends a fresh secret, not the one that went out in the clear over http (10.371859ms)
+✔ FR-MSG-008 AC-8: redeeming the code of someone I hold a room link to turns that link into a contact link (4.512335ms)
+✔ FR-MSG-008 AC-8: accepting the request of someone I hold a room link to keeps one link, does not give the room key contact scope, and shows them as a connected contact (15.88943ms)
+✔ FR-MSG-008 AC-8: a contact link renamed to the remote's own name merges with my room link of that name to the same server (9.099442ms)
+✔ FR-MSG-008 AC-8: a contact link is not merged into another contact link that already has the remote's name (26.382387ms)
+✔ FR-MSG-014 AC-6: while the listener failed to open there are no addresses to hand out, and a connection code answers LAN_OFF (3.674055ms)
+✔ FR-MSG-008 AC-8 (P4): a contact added by address is named by the remote's own name once it accepts (13.477257ms)
+✔ FR-MSG-008 AC-8 (M1): the remote's name is not taken from a room link to another server; the typed name stays (12.592844ms)
+✔ FR-MSG-008 AC-8 (M1): a typed name equal to a room link to another server is NAME_TAKEN (3.97149ms)
+✔ FR-MSG-008 AC-8 (M1): a connection code does not replace a room link of the same name to another server (3.216231ms)
+✔ FR-MSG-008 AC-8 (M1): no merge with a room link to another server, and an MCP link without a messenger kind is never merged (17.002718ms)
+✔ FR-MSG-008 AC-8 (H1): a server added by address that calls itself after an existing contact keeps the typed name (11.219211ms)
+✔ FR-MSG-008 AC-8 (H1): a link is not renamed on connection after an existing contact (20.651975ms)
+✔ FR-MSG-008 AC-8 (M2): a link set up in the MCP panel keeps having no messenger kind when renamed on connection (11.754253ms)
+✔ FR-MSG-008 AC-12: between two contact links the side whose name sorts after the remote's (ignoring case) removes its own link (15.018703ms)
+✔ FR-MSG-008 AC-12: a room link yields to a contact link whatever the names, and a contact link never yields to a room link (7.613532ms)
+✔ FR-MSG-008 AC-12: without a contact key bound to the remote, for another refusal code, or for an unknown or none refusing kind the link stays (16.539453ms)
+✔ FR-MSG-008 AC-13: a link without a messenger kind (an MCP remote link) is never removed by the yield rule (3.935078ms)
+✔ FR-MSG-008 AC-14: a messenger link refused PEER_NAME_IN_USE by an MCP remote link (kind none) tells on its contact row that the other side must remove that link first (3.905808ms)
+✔ FR-MSG-008 AC-11: a connection code dials its address even when a messenger link of that name is connected inbound (4.433885ms)
+✔ FR-MSG-008 AC-11: a connection code is not dialed while an MCP remote link of that name is connected inbound, and says the other side must remove it first (5.324567ms)
+✔ FR-MSG-008 AC-6, AC-17 (FND-401): removing a contact also voids the new connection code made for it (2.434005ms)
+✔ FR-MSG-008 AC-16: adding by address names the cause: unreachable for a socket failure, the allow list for a 403 LAN_ADDRESS_DENIED (5.079487ms)
+✔ FR-MSG-008 AC-17: a contact whose messenger key came in on the MCP port is marked on its row until it connects through the company-network listener (3.926664ms)
+✔ FR-MSG-008 AC-17: a new connection code for that contact carries a one-time 24 h re-pairing token bound to the node, which replaces its old key only when first used (6.501465ms)
+✔ FR-MSG-008 AC-10 (review K2): a participant connected inbound with the fixed MCP key, or not yet seen with a messenger key, gets no contact key (2.095073ms)
+✔ FR-MSG-008 AC-10 (FND-302): adding a participant whose connection here came with the fixed MCP key answers PEER_HAS_MCP_LINK, so my side says the other side must remove its MCP remote link first (3.539173ms)
+✔ FR-MSG-008 AC-11 (review FND-001): a connection code is not dialed while the inbound connection of that name authenticated with the fixed MCP key, even with a contact key for that node left over (3.835049ms)
+✔ FR-MSG-008 AC-14 (review FND-002): a contact reached only over a room link, refused PEER_NAME_IN_USE by an MCP remote link (kind none), shows the notice on its row (1.795713ms)
+✔ FR-MSG-008 AC-17 (review FND-003): the MCP-port note is never shown on the row of my own outbound contact link (2.292998ms)
+✔ FR-MSG-008 AC-17 (review FND-003): the MCP-port note goes when that inbound connection ends (7.175579ms)
+✔ FR-MSG-008 AC-10: adding a participant connected here inbound sends a contact request without a key, with my name and company-network address, and issues no key yet (10.843907ms)
+✔ FR-MSG-008 AC-10: when bob accepts, he asks me for the key over the same connection, I issue it then, and his room link becomes a contact link with it (27.047571ms)
+✔ FR-MSG-008 AC-10: a participant that already consented accepts at once; the key is fetched and the link converted after the answer leaves (26.937944ms)
+✔ FR-MSG-008 AC-10: a declined request leaves no key on my side and ends my wait (9.189269ms)
+✔ FR-MSG-008 AC-10: a lost request leaves no key; adding again sends the request again (3.397809ms)
+✔ FR-MSG-008 AC-10: adding again while my request waits sends no second request (1.689919ms)
+✔ FR-MSG-008 AC-10: the key is issued idempotently: asking again returns the same key (7.834014ms)
+✔ FR-MSG-008 AC-10: a key request is refused without my consent, over the fixed MCP key, or not over the node's own connection here (9.988645ms)
+✔ FR-MSG-008 AC-10: a request from that node's own connection declines my waiting request; any other caller or state is refused (3.383265ms)
+✔ FR-MSG-008 AC-10: my waiting request ends when it expires with the receiver's card, or when I remove that contact (24.848426ms)
+✔ FR-MSG-008 AC-10: with my own consent (my Add to contacts click) a request turns my room link into a contact link with the key I then fetch (18.963824ms)
+✔ FR-MSG-008 AC-10: an address request I approved from that node counts as consent (16.984683ms)
+✔ FR-MSG-008 AC-10 (FND-501): with consent, a key fetch that fails after the accepted answer leaves the request waiting as a card (12.49317ms)
+✔ FR-MSG-008 AC-10: without consent the request waits as a card; nothing is fetched or changed until I accept (2.352889ms)
+✔ FR-MSG-008 AC-10: accepting fails with the key request's code and keeps the card when the key cannot be fetched (14.177857ms)
+✔ FR-MSG-008 AC-10 (FND-701): an MCP remote link is never converted or removed: the card only says it must be removed first, and accepting answers MCP_LINK_FIRST without asking for a key (3.686435ms)
+✔ FR-MSG-008 AC-10: a request that does not arrive over my own connected link to its sender, or under another name, is refused (10.455075ms)
+✔ FR-MSG-008 AC-10 (review K1): a request under a name that matches my link only without case is refused (23.887313ms)
+✔ FR-MSG-008 AC-10 (review N1): a fixed-key peer whose name differs only in case never receives the request meant for the participant (2.577694ms)
+✔ FR-MSG-008 AC-10 (FND-205): declining a request answers at once while the adder has not answered the peer call, and the answer is still sent (13.031275ms)
+✔ FR-MSG-008 AC-10 (FND-602): no contact key without a request I sent that is still open: not for consent alone, not after a decline (6.567082ms)
+✔ FR-MSG-008 AC-10 (FND-611): issuing the key ends my request; from then on it is an ordinary contact key that neither a late decline nor the 24 h expiry takes back (8.800118ms)
+✔ FR-MSG-008 AC-10 (FND-601): a receiver whose key answer was lost asks again and gets the same key; after my restart it gets a fresh key that replaces the unused one (14.551686ms)
+✔ FR-MSG-008 AC-10 (FND-612): a node that pairs with my connection code while my request waits ends that request and shows as a connected contact (4.920577ms)
+✔ FR-MSG-008 AC-10 (FND-601): the receiver connecting with the issued contact key ends my request, and a later expiry keeps the key (10.789019ms)
+✔ FR-MSG-008 AC-10 (FND-702): a receiver that already consented may ask for the key before my request call returns; the key is issued and the request ends (2.364574ms)
+✔ FR-MSG-008 AC-10 (FND-702): the request is open while its call is out; a call that fails ends it, so no row waits and no key request is honoured (6.797168ms)
+✔ FR-MSG-008 AC-10 (FND-703): the request carries my request time, and the receiver's card expires with it, never later than its arrival (14.261931ms)
+✔ FR-MSG-008 AC-10 (FND-801): the sender answers REQUEST_GONE once its request ended without a key (withdrawn, declined, expired); wrong callers still get INVALID_REQUEST (17.385997ms)
+✔ FR-MSG-008 AC-10 (FND-801): accepting a card whose sender withdrew its request answers REQUEST_GONE and drops the card; the link is untouched (3.278286ms)
+✔ FR-MSG-008 AC-10 (FND-801): with consent, a key fetch answered REQUEST_GONE leaves no card behind (12.33994ms)
+✔ FR-MSG-008 AC-10 (FND-802): accepting a request does not hold the shared link chain during the key call; an unrelated removal completes meanwhile (13.244992ms)
+✔ FR-MSG-008 AC-10 AC-16 (FND-803): accepting with no link to the sender and no sender address answers PEER_RECEIVING_OFF with its name, not my LAN_OFF (1.659346ms)
+✖ FR-MSG-008 AC-10 (FND-811): removing the sender while my accept key call is out cancels the accept: the key that arrives saves no link, gives no consent, and the sender is told the request was declined (30.859687ms)
+✖ FR-MSG-008 AC-10 (FND-811): removing a consented sender while the background accept key call is out cancels it: no link, no consent, no card, and the sender is told it was declined (27.700047ms)
+✖ FR-MSG-008 AC-10 (FND-812): declining the card while my accept key call is out cancels the accept: the key that arrives saves no link and is answered with a decline (3.624063ms)
+✖ FR-MSG-008 AC-10 (FND-811, FND-812): end to end, the receiver removing the sender while the issued key travels back leaves neither a contact link there nor the issued key here (42.700429ms)
+✖ FR-MSG-008 AC-10 (FND-811, FND-812): the sender accepts the decline of a request whose key it just issued and that is still unused: it ends the request and revokes that key (5.700175ms)
+✔ FR-MSG-008 AC-10 (FND-811, FND-812): a decline revokes nothing once the key was used, after a re-pairing code replaced it, or from a wrong caller (FND-611 holds there) (16.535941ms)
+✔ FR-MSG-008 AC-10 (FND-811, FND-812): a key that came from a connection code, not from a request, is never revoked by a decline (7.163097ms)
+✖ FR-MSG-008 AC-10 (FND-813): a consented background accept whose save fails keeps the request as a card, logs once, leaks no unhandled rejection, and whenIdle resolves (55.370079ms)
+✖ FR-MSG-008 AC-10 (FND-805): removing a waiting contact request card tells its sender the request was declined, without waiting for the answer (2.282585ms)
+✖ FR-MSG-008 AC-10 (R-811): a second accept of the same card while the first is in flight sends no second key request and answers ok with state pending (208.809243ms)
+ℹ tests 113
+ℹ suites 0
+ℹ pass 105
+ℹ fail 8
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2564.410319
+
+✖ failing tests:
+
+test at src/services/messenger/contacts.test.ts:1:79061
+✖ FR-MSG-008 AC-10 (FND-811): removing the sender while my accept key call is out cancels the accept: the key that arrives saves no link, gives no consent, and the sender is told the request was declined (30.859687ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   ok: true
+  -   code: 'REQUEST_NOT_FOUND',
+  -   ok: false
+    }
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/services/messenger/contacts.test.ts:1531:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { ok: true },
+    expected: { ok: false, code: 'REQUEST_NOT_FOUND' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/contacts.test.ts:1:80136
+✖ FR-MSG-008 AC-10 (FND-811): removing a consented sender while the background accept key call is out cancels it: no link, no consent, no card, and the sender is told it was declined (27.700047ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   code: 'CONTACT_NOT_FOUND',
+  +   ok: false
+  -   ok: true
+    }
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/services/messenger/contacts.test.ts:1545:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { ok: false, code: 'CONTACT_NOT_FOUND' },
+    expected: { ok: true },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/contacts.test.ts:1:80902
+✖ FR-MSG-008 AC-10 (FND-812): declining the card while my accept key call is out cancels the accept: the key that arrives saves no link and is answered with a decline (3.624063ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   ok: true
+  -   code: 'REQUEST_NOT_FOUND',
+  -   ok: false
+    }
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/services/messenger/contacts.test.ts:1563:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { ok: true },
+    expected: { ok: false, code: 'REQUEST_NOT_FOUND' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/contacts.test.ts:1:81659
+✖ FR-MSG-008 AC-10 (FND-811, FND-812): end to end, the receiver removing the sender while the issued key travels back leaves neither a contact link there nor the issued key here (42.700429ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   'alice'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/services/messenger/contacts.test.ts:1585:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'alice' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/contacts.test.ts:1:82580
+✖ FR-MSG-008 AC-10 (FND-811, FND-812): the sender accepts the decline of a request whose key it just issued and that is still unused: it ends the request and revokes that key (5.700175ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   code: 'INVALID_REQUEST',
+  +   ok: false
+  -   ok: true
+    }
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/services/messenger/contacts.test.ts:1595:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { ok: false, code: 'INVALID_REQUEST' },
+    expected: { ok: true },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/contacts.test.ts:1:85878
+✖ FR-MSG-008 AC-10 (FND-813): a consented background accept whose save fails keeps the request as a card, logs once, leaks no unhandled rejection, and whenIdle resolves (55.370079ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'rejected: Error: EIO: settings write failed'
+  - 'idle'
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/services/messenger/contacts.test.ts:1657:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'rejected: Error: EIO: settings write failed',
+    expected: 'idle',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/contacts.test.ts:1:87135
+✖ FR-MSG-008 AC-10 (FND-805): removing a waiting contact request card tells its sender the request was declined, without waiting for the answer (2.282585ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   [
+  -     'alice',
+  -     'buildergate.messenger.peer.contactRequestAnswer',
+  -     {
+  -       state: 'declined'
+  -     }
+  -   ]
+  - ]
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/services/messenger/contacts.test.ts:1672:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ [ 'alice', 'buildergate.messenger.peer.contactRequestAnswer', [Object] ] ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/contacts.test.ts:1:87840
+✖ FR-MSG-008 AC-10 (R-811): a second accept of the same card while the first is in flight sends no second key request and answers ok with state pending (208.809243ms)
+  AssertionError [ERR_ASSERTION]: one key request while one accept is out
+  
+  2 !== 1
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/services/messenger/contacts.test.ts:1682:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

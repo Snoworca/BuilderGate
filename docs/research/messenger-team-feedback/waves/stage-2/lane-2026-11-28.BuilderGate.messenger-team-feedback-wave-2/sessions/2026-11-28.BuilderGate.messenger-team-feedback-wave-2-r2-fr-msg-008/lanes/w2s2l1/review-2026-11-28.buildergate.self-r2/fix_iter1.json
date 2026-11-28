@@ -1,0 +1,127 @@
+{
+ "iter": 1,
+ "red": [
+  {
+   "finding_id": "FND-201",
+   "file": "frontend/tests/unit/messengerModel.test.ts",
+   "test": "FR-MSG-008 AC-16: a failed connection names its cause: receiving off only for LAN_OFF, the allow list, unreachable or offline, the certificate",
+   "failure": "AssertionError [ERR_ASSERTION]: FND-201: every LAN_OFF the server answers is this PC's own switch, worded by messenger.error.LAN_OFF"
+  },
+  {
+   "finding_id": "FND-201",
+   "file": "frontend/tests/unit/messengerModel.test.ts",
+   "test": "FR-MSG-008 AC-16 (FND-201): a LAN_OFF from my own connection code, re-pairing code or invite ticket is worded as my switch, not the other PC's",
+   "failure": "AssertionError [ERR_ASSERTION]: Expected \"actual\" to be strictly unequal to: 'messenger.connect.error.receivingOff'"
+  },
+  {
+   "finding_id": "FND-201",
+   "file": "frontend/tests/unit/messengerModel.test.ts",
+   "test": "FR-MSG-008 AC-16/AC-17 (FND-201): \"Copy new connection code\" is disabled while receiving is off, like \"Make code\"",
+   "failure": "AssertionError [ERR_ASSERTION]: The input did not match the regular expression /disabled=\\{busy \\|\\| !lan\\.receiving\\}/u"
+  },
+  {
+   "finding_id": "FND-202",
+   "file": "server/src/services/messenger/keys.test.ts",
+   "test": "FR-MSG-008 AC-10 (FND-202): a contact key issued as pending authenticates, but reaches only the node's room-key rooms until its first use",
+   "failure": "AssertionError [ERR_ASSERTION]: no contact scope before bob consents"
+  },
+  {
+   "finding_id": "FND-202",
+   "file": "server/src/services/messenger/keys.test.ts",
+   "test": "FR-MSG-008 AC-10 (FND-202): a room ticket for a node whose offered contact key is pending can be used, and its room survives the take-back",
+   "failure": "AssertionError [ERR_ASSERTION]: a room invited during the wait is reachable with its ticket"
+  },
+  {
+   "finding_id": "FND-202",
+   "file": "server/src/services/messenger/keys.test.ts",
+   "test": "FR-MSG-008 AC-10 (FND-202): a room-only link of a node whose offer waits is refused for a room outside its room key",
+   "failure": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal (null vs INVALID_SCOPE)"
+  },
+  {
+   "finding_id": "FND-202",
+   "file": "server/src/services/messenger/keys.test.ts",
+   "test": "FR-MSG-008 AC-10 (FND-202): the pending mark survives a restart, and a key file without it stays a full contact key",
+   "failure": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal ('all' vs 'none')"
+  },
+  {
+   "finding_id": "FND-202",
+   "file": "server/src/services/messenger/contacts.test.ts",
+   "test": "FR-MSG-008 AC-10 (FND-202): while the offer waits the receiver is not a contact yet; its room key keeps reaching only its rooms",
+   "failure": "AssertionError [ERR_ASSERTION]: room tickets, the members list and room links still treat bob as a room guest"
+  },
+  {
+   "finding_id": "FND-202",
+   "file": "server/src/services/messenger/contacts.test.ts",
+   "test": "FR-MSG-008 AC-10 (FND-202): the receiver becomes a contact when it connects with the offered key",
+   "failure": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal (true vs false)"
+  },
+  {
+   "finding_id": "FND-202",
+   "file": "server/src/services/messenger/contacts.test.ts",
+   "test": "FR-MSG-008 AC-10 (FND-202): a room bob was invited to during the wait keeps its ticket and stays reachable after a decline",
+   "failure": "AssertionError [ERR_ASSERTION]: the ticket of a room invited during the wait works"
+  },
+  {
+   "finding_id": "FND-205",
+   "file": "server/src/services/messenger/contacts.test.ts",
+   "test": "FR-MSG-008 AC-10 (FND-205): declining an offer answers at once while the sender has not answered the peer call, and the answer is still sent",
+   "failure": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal ('still waiting after 200 ms' vs {ok:true})"
+  }
+ ],
+ "fixes": [
+  {
+   "finding_id": "FND-201",
+   "files_changed": [
+    {
+     "path": "frontend/src/components/Messenger/messengerModel.ts",
+     "line_range": "228-241",
+     "loc_changed": 6
+    },
+    {
+     "path": "frontend/src/components/Messenger/ContactsDialog.tsx",
+     "line_range": "315",
+     "loc_changed": 2
+    }
+   ],
+   "rationale_full": "Every LAN_OFF the server answers is this PC's own listener (connection code, re-pairing code, invite ticket). connectFailureKey no longer maps LAN_OFF, so guard() falls back to errorText -> messenger.error.LAN_OFF ('Turn on Accept company-network connections first') with no add-form {name}. The receivingOff catalog key and its ConnectFailureKey union member stay for a remote-originated code (none today). 'Copy new connection code' is disabled while !lan.receiving, like 'Make code'. The pre-existing assertion connectFailureKey('LAN_OFF') === receivingOff (added in this lane, fc389eb8) encoded the defect and was inverted to null in the test commit, as the fix direction requires; no assertion was removed.",
+   "mock_scan_passed": true,
+   "external_module_touch": false
+  },
+  {
+   "finding_id": "FND-202",
+   "files_changed": [
+    {
+     "path": "server/src/services/messenger/keys.ts",
+     "line_range": "8-9,25-31,56,94-97,112-119,144-153,202-213",
+     "loc_changed": 38
+    },
+    {
+     "path": "server/src/services/messenger/contacts.ts",
+     "line_range": "933-934",
+     "loc_changed": 2
+    }
+   ],
+   "rationale_full": "keys.ts stays the single owner of allowedRooms: ContactKey gets an optional persisted pending mark; issueContactKey(node, { pending?: boolean }) (additive optional param). allowedRooms answers 'all' only for an active contact key, so a pending node gets its room-key rooms or 'none', which also covers guardMessengerPeerCall (INVALID_SCOPE outside the room key). ticketFits ignores a pending contact key so room tickets issued during the wait can be redeemed and survive a take-back. authenticate with a pending contact key authenticates normally and activates it (first use = acceptance; the contact-key hello then ends the wait in contacts.ts). revokeContact removes pending keys unchanged. addParticipantContact issues the offered key pending, so net.isContact is false while awaiting and roomService.ticketFor issues tickets. Old key files without the mark stay full contact keys.",
+   "mock_scan_passed": true,
+   "external_module_touch": false
+  },
+  {
+   "finding_id": "FND-205",
+   "files_changed": [
+    {
+     "path": "server/src/services/messenger/contacts.ts",
+     "line_range": "913-917",
+     "loc_changed": 7
+    }
+   ],
+   "rationale_full": "declineRequest fires the offer-answer peer call without awaiting it (void ... .catch(() => undefined) so a rejection cannot become an unhandled rejection) and returns {ok:true} at once; the offer is already removed and the call is still sent.",
+   "mock_scan_passed": true,
+   "external_module_touch": false
+  }
+ ],
+ "commits": {
+  "test": "dacf69069bda11bbcf2af93f08abeee244f6e2bd",
+  "impl": "b928078dd820a22a1008d0c31cb964e3c19357f7"
+ },
+ "green": "server 374/0/0 (prior 366 + 8 new), tsc --noEmit OK; frontend 126/0/1 (prior 124/0/1 + 2 new)"
+}

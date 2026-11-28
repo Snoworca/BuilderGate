@@ -1,0 +1,76 @@
+== server: npx tsx --test src/services/messenger/contacts.test.ts
+✖ FR-MSG-008 AC-10: a key request is refused without my consent, over the fixed MCP key, or not over the node's own connection here (5.774273ms)
+✖ FR-MSG-008 AC-10 (FND-602): no contact key without a request I sent that is still open: not for consent alone, not after a decline (1.079912ms)
+✖ FR-MSG-008 AC-10 (FND-702): the request is open while its call is out; a call that fails ends it, so no row waits and no key request is honoured (1.590746ms)
+✖ FR-MSG-008 AC-10 (FND-801): the sender answers REQUEST_GONE once its request ended without a key (withdrawn, declined, expired); wrong callers still get INVALID_REQUEST (1.447535ms)
+✖ FR-MSG-008 AC-10 (FND-801): accepting a card whose sender withdrew its request answers REQUEST_GONE and drops the card; the link is untouched (2.318737ms)
+✖ FR-MSG-008 AC-10 (FND-801): with consent, a key fetch answered REQUEST_GONE leaves no card behind (4.011397ms)
+✖ FR-MSG-008 AC-10 (FND-802): accepting a request does not hold the shared link chain during the key call; an unrelated removal completes meanwhile (6.445318ms)
+✖ FR-MSG-008 AC-10 AC-16 (FND-803): accepting with no link to the sender and no sender address answers PEER_RECEIVING_OFF with its name, not my LAN_OFF (1.472544ms)
+✖ failing tests:
+✖ FR-MSG-008 AC-10: a key request is refused without my consent, over the fixed MCP key, or not over the node's own connection here (5.774273ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+    actual: { ok: false, code: 'INVALID_REQUEST' },
+    expected: { ok: false, code: 'REQUEST_GONE' },
+✖ FR-MSG-008 AC-10 (FND-602): no contact key without a request I sent that is still open: not for consent alone, not after a decline (1.079912ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+    actual: { ok: false, code: 'INVALID_REQUEST' },
+    expected: { ok: false, code: 'REQUEST_GONE' },
+✖ FR-MSG-008 AC-10 (FND-702): the request is open while its call is out; a call that fails ends it, so no row waits and no key request is honoured (1.590746ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+    actual: { ok: false, code: 'INVALID_REQUEST' },
+    expected: { ok: false, code: 'REQUEST_GONE' },
+✖ FR-MSG-008 AC-10 (FND-801): the sender answers REQUEST_GONE once its request ended without a key (withdrawn, declined, expired); wrong callers still get INVALID_REQUEST (1.447535ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+    actual: { ok: false, code: 'INVALID_REQUEST' },
+    expected: { ok: false, code: 'REQUEST_GONE' },
+✖ FR-MSG-008 AC-10 (FND-801): accepting a card whose sender withdrew its request answers REQUEST_GONE and drops the card; the link is untouched (2.318737ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+    actual: { ok: false, code: 'INVALID_REQUEST' },
+    expected: { ok: false, code: 'REQUEST_GONE' },
+✖ FR-MSG-008 AC-10 (FND-801): with consent, a key fetch answered REQUEST_GONE leaves no card behind (4.011397ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+    actual: [ { id: 'bob-r1', fromNode: 'alice', at: '1970-01-01T00:00:00.000Z', kind: 'offer' } ],
+    expected: [],
+✖ FR-MSG-008 AC-10 (FND-802): accepting a request does not hold the shared link chain during the key call; an unrelated removal completes meanwhile (6.445318ms)
+  AssertionError [ERR_ASSERTION]: the removal did not wait for the key call (PEER_CALL_TIMEOUT_MS = 30 s)
+    actual: false,
+    expected: true,
+✖ FR-MSG-008 AC-10 AC-16 (FND-803): accepting with no link to the sender and no sender address answers PEER_RECEIVING_OFF with its name, not my LAN_OFF (1.472544ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+    actual: { ok: false, code: 'LAN_OFF' },
+    expected: { ok: false, code: 'PEER_RECEIVING_OFF', name: 'alice' },
+
+== frontend: node --experimental-strip-types --test tests/unit/messengerErrors.test.ts tests/unit/messengerModel.test.ts
+✖ FR-MSG-013 AC-5: every messenger refusal code has a message in en and ko (6.036455ms)
+✖ FR-MSG-008 AC-10 (FND-801): REQUEST_GONE has its own wording in en and ko, which does not point at the user's input (2.259602ms)
+✖ FR-MSG-008 AC-10 AC-16 (FND-803): PEER_RECEIVING_OFF is worded as the other PC's switch, filled with the name the refusal carries (0.186017ms)
+✖ FR-MSG-008 AC-10 AC-16 (FND-803): the other PC's receiving off (PEER_RECEIVING_OFF) is worded as its switch; my own LAN_OFF stays null (0.700896ms)
+✖ failing tests:
+✖ FR-MSG-013 AC-5: every messenger refusal code has a message in en and ko (6.036455ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+    actual: [ 'REQUEST_GONE', 'PEER_RECEIVING_OFF' ],
+    expected: [],
+✖ FR-MSG-008 AC-10 (FND-801): REQUEST_GONE has its own wording in en and ko, which does not point at the user's input (2.259602ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+    actual: null,
+    expected: 'messenger.error.REQUEST_GONE',
+✖ FR-MSG-008 AC-10 AC-16 (FND-803): PEER_RECEIVING_OFF is worded as the other PC's switch, filled with the name the refusal carries (0.186017ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+    actual: null,
+    expected: 'messenger.connect.error.receivingOff',
+✖ FR-MSG-008 AC-10 AC-16 (FND-803): the other PC's receiving off (PEER_RECEIVING_OFF) is worded as its switch; my own LAN_OFF stays null (0.700896ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+    actual: null,
+    expected: 'messenger.connect.error.receivingOff',

@@ -1,0 +1,74 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-601",
+      "tier": "block",
+      "family": "contact-key-lifecycle-revocation",
+      "introduced_by_round": null,
+      "title": "A key request whose answer is lost leaves a contact key at the sender that a later decline (or expiry) never takes back",
+      "blocking_reason": "AC-10 violation ('a declined or lost request leaves no key to take back') on a real call path: PEER_CALL_TIMEOUT or a failed conversion at the receiver is an ordinary network/runtime outcome; the receiver keeps the card, the user declines (or the card expires), receiveContactRequestAnswer refuses because endAwaiting already ran, and the sender keeps an active contact key, lists the receiver as a connected contact and grants it contact scope (allowedRooms 'all').",
+      "repro": {
+        "command": "cd <worktree>/server && npx tsx --test ../.kiwi/sessions/2026-11-28.buildergate.self-r6/lostkey.test.ts",
+        "result": "red confirmed at HEAD 96e48835: zulu.keys.contactNodes() is ['alpha'], expected []"
+      },
+      "location": { "file": "server/src/services/messenger/contacts.ts", "line_range": "973-997" },
+      "fix_hypothesis": "Keep the outgoing request open after the key is issued: receiveContactKeyRequest records the issued key as issued-but-unused for that request and does not call endAwaiting (or keeps an issued marker). The request ends (endAwaiting, notify contact-added) only when the receiver's link first authenticates with that issued key (hello hand-off sees keys.bound(key) = contact for that node). receiveContactRequestAnswer accepts a 'declined' answer while the request is open even if a key was issued, and then revokes the issued-but-unused key (keys.revokeContact(node) + issuedKeys.delete). Request expiry (CONTACT_REQUEST_TTL_MS) applies the same revocation to an issued-but-unused key. A repeated key request while the request is open returns the same key (idempotent). Regression tests: lostkey.test.ts (lost answer + decline -> no key, no contact row) and an expiry variant.",
+      "estimated_complexity": "medium",
+      "is_behavioral": true
+    },
+    {
+      "id": "FND-602",
+      "tier": "block",
+      "family": "contact-key-issue-authorization",
+      "introduced_by_round": null,
+      "title": "The contact key is issued on demand to any room-key holder the user once clicked, with no outstanding request (also after a decline)",
+      "blocking_reason": "Scope escalation on a real call path. server/src/index.ts callTool routes MESSENGER_CONTACT_KEY_TOOL to receiveContactKeyRequest before guardMessengerPeerCall (lines 1851-1856), so a peer authenticated with only a room key reaches it; contacts.ts gates only on overItsMessengerConnection (true for a room-key connection bound to the node) and the persistent hasConsent, which addParticipantContact records even when nothing is sent (via 'none') and which survives a decline. A room-key holder can therefore obtain a contact key and contact scope (allowedRooms 'all') with no request sent or accepted, contrary to AC-10 ('the key is issued only after the receiver accepts and asks').",
+      "repro": {
+        "command": "cd <worktree>/server && npx tsx --test ../.kiwi/sessions/2026-11-28.buildergate.self-r6/declinedkey.test.ts",
+        "result": "red confirmed at HEAD 96e48835: both cases (after decline; add that fell back to a code with no request sent) answer { ok: true, key } and zulu.keys.contactNodes() is ['alpha']"
+      },
+      "location": { "file": "server/src/services/messenger/contacts.ts", "line_range": "989-997" },
+      "fix_hypothesis": "Issue the key only while a request this server sent to that node is outstanding: receiveContactKeyRequest requires awaitsAcceptance(fromNode) (or a request-scoped one-time id sent in contactRequest and echoed back in contactKey) in addition to overItsMessengerConnection; otherwise answer ok:false INVALID_REQUEST and issue nothing. Decline and expiry clear that outstanding state (shared with the FND-601 fix, so a declined/expired request can never be redeemed). hasConsent stays only as the receiver's auto-accept decision in receiveContactRequest. Regression tests: declinedkey.test.ts (no key after decline; no key when no request was sent; allowedRooms stays the room list).",
+      "estimated_complexity": "low",
+      "is_behavioral": true
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    { "id": "FND-601", "tier": "block", "family": "contact-key-lifecycle-revocation", "introduced_by_round": null, "family_action": null },
+    { "id": "FND-602", "tier": "block", "family": "contact-key-issue-authorization", "introduced_by_round": null, "family_action": null }
+  ],
+  "discussion_needed": [
+    {
+      "id": "FND-603",
+      "rationale": "Residual, not proven as a separate failure. issuedKeys keeps the plaintext key in memory only, so after a sender restart a repeated key request replaces the node's contact key instead of returning it. With the normal client this hits only a key never put into use, and once FND-602 limits issue to an outstanding request (and FND-601 keeps the request open until first use) a replacement after restart can only hit an unused key. Whether AC-10's 'if the node already has a key, that key is returned' must survive a restart is a requirement interpretation the reviewer could not settle.",
+      "questions_for_user": [
+        "AC-10 says a repeated key request returns the existing key. Must this also hold across a sender restart (which would need the issued-but-unused key stored durably, e.g. encrypted at rest), or is replacing an unused key after a restart acceptable?",
+        "If replacement after restart is acceptable, should AC-10 be clarified to say the key is returned 'while the request is open in this run' so the declared behavior is explicit?"
+      ]
+    }
+  ],
+  "rejected": [
+    {
+      "id": "FND-604",
+      "reason": "Reviewer verdict drop: a request the sender withdraws leaves a stale card at the receiver, but accepting it fails INVALID_REQUEST, it expires with the TTL and no key is left, so AC-10 holds; a UX wish outside the stated criteria."
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC-601",
+      "decision": "accept",
+      "reason": "Valid §10.2 concern: the peerLinkManager.test.ts messengerServer harness re-implements index.ts's hello hand-off and the three contact-tool routes, so the tests can stay green while index.ts drifts (the route order before guardMessengerPeerCall is exactly what FND-602 depends on). Recommend extracting the hand-off/routing into one function used by both; it touches index.ts wiring, so schedule it with or after the FND-601/602 fix rather than as a blocker."
+    },
+    {
+      "id": "CC-602",
+      "decision": "accept",
+      "reason": "The branch in messengerNetRoutes.ts only chooses between two equivalent acceptRequest calls; acceptRequest(id, { removeMcpLink: body.removeMcpLink === true }) is the same behavior with less branching. Trivial, no behavior change."
+    },
+    {
+      "id": "CC-603",
+      "decision": "accept",
+      "reason": "issued! relies on bound?.kind implying issued is defined; restructuring so TypeScript narrows removes the non-null assertion. Falls inside receiveContactKeyRequest, which the FND-601/FND-602 fix rewrites, so fold it into that change."
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+✔ FR-MSG-008 AC-1/AC-2: PATCH /me renames, and a refused name answers 400 with its code (51.533798ms)
+✔ FR-MSG-008 AC-3/AC-4/AC-6: code, redeem, add by address, delete, and request decisions (16.457658ms)
+✔ FR-MSG-014: GET /lan reads receiving and port, PATCH /lan takes receiving and an optional port (9.999237ms)
+✔ FR-MSG-014: GET /code with receiving off answers 400 LAN_OFF (3.01505ms)
+✔ contract §9: missing fields answer 400 INVALID_INPUT without calling the service (7.915932ms)
+✔ FR-MSG-014 AC-3/AC-4: PATCH /lan passes the protocol and the allow list through, and refuses malformed ones (7.031605ms)
+✖ FR-MSG-008 AC-10: POST /contacts/participant adds a room participant, and accept passes removeMcpLink through (2.998819ms)
+✖ FR-MSG-008 AC-17: POST /contacts/:name/code makes a new connection code for that contact (8.032047ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 6
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 460.669769
+
+✖ failing tests:
+
+test at src/routes/messengerNetRoutes.test.ts:1:6456
+✖ FR-MSG-008 AC-10: POST /contacts/participant adds a room participant, and accept passes removeMcpLink through (2.998819ms)
+  SyntaxError: Unexpected token '<', "<!DOCTYPE "... is not valid JSON
+      at JSON.parse (<anonymous>)
+      at <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/routes/messengerNetRoutes.test.ts:35:72)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/routes/messengerNetRoutes.test.ts:117:23)
+      at async <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/routes/messengerNetRoutes.test.ts:33:5)
+      at async withLocalHttpServer (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/testing/localHttpTestServer.ts:44:12)
+      at async withRoutes (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/routes/messengerNetRoutes.test.ts:32:3)
+      at async TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/routes/messengerNetRoutes.test.ts:116:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at src/routes/messengerNetRoutes.test.ts:1:7028
+✖ FR-MSG-008 AC-17: POST /contacts/:name/code makes a new connection code for that contact (8.032047ms)
+  SyntaxError: Unexpected token '<', "<!DOCTYPE "... is not valid JSON
+      at JSON.parse (<anonymous>)
+      at <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/routes/messengerNetRoutes.test.ts:35:72)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/routes/messengerNetRoutes.test.ts:126:19)
+      at async <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/routes/messengerNetRoutes.test.ts:33:5)
+      at async withLocalHttpServer (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/testing/localHttpTestServer.ts:44:12)
+      at async withRoutes (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/routes/messengerNetRoutes.test.ts:32:3)
+      at async TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/routes/messengerNetRoutes.test.ts:125:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

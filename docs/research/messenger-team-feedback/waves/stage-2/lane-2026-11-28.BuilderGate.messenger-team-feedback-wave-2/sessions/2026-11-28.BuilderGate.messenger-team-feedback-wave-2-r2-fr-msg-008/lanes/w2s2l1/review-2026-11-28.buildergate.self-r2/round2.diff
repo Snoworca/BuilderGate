@@ -1,0 +1,306 @@
+diff --git a/frontend/src/components/Messenger/ContactsDialog.tsx b/frontend/src/components/Messenger/ContactsDialog.tsx
+index 57736bdb..de06ed99 100644
+--- a/frontend/src/components/Messenger/ContactsDialog.tsx
++++ b/frontend/src/components/Messenger/ContactsDialog.tsx
+@@ -312,7 +312,7 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
+                     {portNote !== null && (
+                       <div className="msgr-hint">
+                         {t(portNote)}{' '}
+-                        <Button size="sm" variant="secondary" icon="copy" disabled={busy} onClick={() => void copyNewCode(contact.name)}>{t('messenger.contact.copyNewCode')}</Button>
++                        <Button size="sm" variant="secondary" icon="copy" disabled={busy || !lan.receiving} onClick={() => void copyNewCode(contact.name)}>{t('messenger.contact.copyNewCode')}</Button>
+                       </div>
+                     )}
+                     {blockedOffer !== undefined && (
+diff --git a/frontend/src/components/Messenger/messengerModel.ts b/frontend/src/components/Messenger/messengerModel.ts
+index f4a21edc..2398b7f1 100644
+--- a/frontend/src/components/Messenger/messengerModel.ts
++++ b/frontend/src/components/Messenger/messengerModel.ts
+@@ -226,15 +226,15 @@ export type ConnectFailureKey =
+   | 'messenger.connect.error.remoteMcpLink';
+ 
+ /**
+- * The failure wording table of mockup ④, by the server's refusal codes. FR-MSG-008 AC-16: receiving
+- * off only for a LAN_OFF answer; a socket failure is unreachable or offline.
++ * The failure wording table of mockup ④, by the server's refusal codes. FR-MSG-008 AC-16: a socket
++ * failure is unreachable or offline. Every LAN_OFF the server answers is this PC's own switch
++ * (FND-201), so it is left to messenger.error.LAN_OFF; receivingOff is for a code from the other PC.
+  */
+ export function connectFailureKey(code: string | undefined): ConnectFailureKey | null {
+   switch (code) {
+     case 'CODE_INVALID': return 'messenger.connect.error.codeExpired';
+     case 'ADDRESS_UNREACHABLE': return 'messenger.connect.error.unreachable';
+     case 'TLS_FINGERPRINT_CHANGED': return 'messenger.connect.error.fingerprint';
+-    case 'LAN_OFF': return 'messenger.connect.error.receivingOff';
+     case 'LAN_ADDRESS_DENIED': return 'messenger.connect.error.notAllowed';
+     case 'PEER_HAS_MCP_LINK': return 'messenger.connect.error.remoteMcpLink';
+     default: return null;
+diff --git a/frontend/tests/unit/messengerModel.test.ts b/frontend/tests/unit/messengerModel.test.ts
+index 994e43f7..7aaa9da6 100644
+--- a/frontend/tests/unit/messengerModel.test.ts
++++ b/frontend/tests/unit/messengerModel.test.ts
+@@ -370,7 +370,7 @@ test('FR-MSG-011 AC-3: the composer waiting-host notice goes away once the stora
+ import { contactPortNote, contactRequestNote } from '../../src/components/Messenger/messengerModel.ts';
+ 
+ test('FR-MSG-008 AC-16: a failed connection names its cause: receiving off only for LAN_OFF, the allow list, unreachable or offline, the certificate', () => {
+-  assert.equal(connectFailureKey('LAN_OFF'), 'messenger.connect.error.receivingOff');
++  assert.equal(connectFailureKey('LAN_OFF'), null, 'FND-201: every LAN_OFF the server answers is this PC\'s own switch, worded by messenger.error.LAN_OFF');
+   assert.equal(connectFailureKey('LAN_ADDRESS_DENIED'), 'messenger.connect.error.notAllowed');
+   assert.equal(connectFailureKey('ADDRESS_UNREACHABLE'), 'messenger.connect.error.unreachable');
+   assert.equal(connectFailureKey('TLS_FINGERPRINT_CHANGED'), 'messenger.connect.error.fingerprint');
+@@ -401,3 +401,18 @@ test('FR-MSG-008 AC-10 (FND-004): a contact whose offer the other side has not a
+     assert.equal(typeof catalog['messenger.contact.awaitingAcceptance'], 'string', lang);
+   }
+ });
++
++test('FR-MSG-008 AC-16 (FND-201): a LAN_OFF from my own connection code, re-pairing code or invite ticket is worded as my switch, not the other PC\'s', async () => {
++  const { messengerErrorKey } = await import('../../src/components/Messenger/messengerErrors.ts');
++  assert.notEqual(connectFailureKey('LAN_OFF'), 'messenger.connect.error.receivingOff');
++  assert.equal(connectFailureKey('LAN_OFF'), null, 'no add-form name is put into the wording');
++  assert.equal(messengerErrorKey('LAN_OFF'), 'messenger.error.LAN_OFF');
++});
++
++test('FR-MSG-008 AC-16/AC-17 (FND-201): "Copy new connection code" is disabled while receiving is off, like "Make code"', async () => {
++  const { readFileSync } = await import('node:fs');
++  const source = readFileSync(new URL('../../src/components/Messenger/ContactsDialog.tsx', import.meta.url), 'utf8');
++  const button = source.split('\n').find((line) => line.includes('copyNewCode(contact.name)'));
++  assert.ok(button, 'the row button exists');
++  assert.match(button!, /disabled=\{busy \|\| !lan\.receiving\}/u);
++});
+diff --git a/server/src/services/messenger/contacts.test.ts b/server/src/services/messenger/contacts.test.ts
+index 2049da6e..165b7124 100644
+--- a/server/src/services/messenger/contacts.test.ts
++++ b/server/src/services/messenger/contacts.test.ts
+@@ -1185,3 +1185,50 @@ test('FR-MSG-008 AC-10 (FND-004): an offer the receiver never answers (it expire
+   assert.equal(alice.keys.authenticate(key, 'bob'), null, 'no dangling key');
+   assert.equal(rowOf(alice, 'bob'), undefined);
+ });
++
++// ---- FR-MSG-008 AC-10 (review FND-202, decision D-008): the offered key stays provisional until the receiver consents ----
++
++test('FR-MSG-008 AC-10 (FND-202): while the offer waits the receiver is not a contact yet; its room key keeps reaching only its rooms', async () => {
++  const alice = await makeSide('alice', { protocol: 'http', callAnswer: () => ({ ok: true, state: 'pending' }) });
++  const ticket = alice.keys.issueRoomTicket({ roomId: 'r1', invitee: 'bob' });
++  alice.keys.authenticate(ticket.token, 'bob');
++  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
++  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: false });
++  const result = await alice.net.addParticipantContact('bob');
++  assert.deepEqual([result.ok, result.state], [true, 'pending']);
++  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, true);
++  assert.equal(alice.net.isContact('bob'), false, 'room tickets, the members list and room links still treat bob as a room guest');
++  assert.deepEqual(alice.keys.allowedRooms('bob'), ['r1']);
++});
++
++test('FR-MSG-008 AC-10 (FND-202): the receiver becomes a contact when it connects with the offered key', async () => {
++  const { alice, key } = await offeredTo('pending');
++  assert.equal(alice.net.isContact('bob'), false);
++  assert.equal(alice.keys.authenticate(key, 'bob')?.kind, 'contact');
++  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: true });
++  assert.equal(alice.net.isContact('bob'), true);
++  assert.equal(alice.keys.allowedRooms('bob'), 'all');
++});
++
++test('FR-MSG-008 AC-10 (FND-202): a room bob was invited to during the wait keeps its ticket and stays reachable after a decline', async () => {
++  const { alice, key } = await offeredTo('pending');
++  const invited = alice.keys.issueRoomTicket({ roomId: 'r2', invitee: 'bob' });
++  assert.equal(alice.keys.authenticate(invited.token, 'bob')?.kind, 'room', 'the ticket of a room invited during the wait works');
++  assert.equal((await alice.net.receiveContactOfferAnswer('bob', { state: 'declined' })).ok, true);
++  assert.equal(alice.keys.authenticate(key, 'bob'), null, 'no contact key remains');
++  assert.deepEqual(alice.keys.contactNodes(), []);
++  assert.deepEqual(alice.keys.allowedRooms('bob'), ['r2']);
++});
++
++test('FR-MSG-008 AC-10 (FND-205): declining an offer answers at once while the sender has not answered the peer call, and the answer is still sent', async () => {
++  const bob = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')], callAnswer: () => new Promise<Rec>(() => {}) }), 'alice');
++  assert.equal((await bob.net.receiveContactOffer('alice', offer('alice'))).state, 'pending');
++  const [request] = bob.net.requestsView();
++  const outcome = await Promise.race([
++    bob.net.declineRequest(request!.id),
++    new Promise<string>((resolve) => { setTimeout(() => resolve('still waiting after 200 ms'), 200); }),
++  ]);
++  assert.deepEqual(outcome, { ok: true });
++  assert.deepEqual(bob.calls, [{ peer: 'alice', tool: MESSENGER_CONTACT_OFFER_ANSWER_TOOL, arguments: { state: 'declined' } }]);
++  assert.deepEqual(bob.net.requestsView(), []);
++});
+diff --git a/server/src/services/messenger/contacts.ts b/server/src/services/messenger/contacts.ts
+index adab691f..20beec10 100644
+--- a/server/src/services/messenger/contacts.ts
++++ b/server/src/services/messenger/contacts.ts
+@@ -910,8 +910,10 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+     state.offers = state.offers.filter((entry) => entry !== offer);
+     save();
+     notify('request-declined');
+-    // FR-MSG-008 AC-10 (D-008): the sender takes back the key it issued. Best effort: the offer is gone here either way.
+-    await deps.peers.call({ peer: offer.fromNode, tool: MESSENGER_CONTACT_OFFER_ANSWER_TOOL, arguments: { state: 'declined' }, scopes: [] });
++    // FR-MSG-008 AC-10 (D-008): the sender takes back the key it issued. Best effort: the offer is gone here either way,
++    // so the answer is not awaited (FND-205); a silent sender would hold the decline for the whole peer-call timeout.
++    void deps.peers.call({ peer: offer.fromNode, tool: MESSENGER_CONTACT_OFFER_ANSWER_TOOL, arguments: { state: 'declined' }, scopes: [] })
++      .catch(() => undefined);
+     return { ok: true };
+   };
+ 
+@@ -928,7 +930,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+     // claim any name, including one that differs only in case.
+     const inbound = deps.peers.list().find((peer) => peer.direction === 'inbound' && peer.name === node && peer.state === 'connected');
+     if (isContact(node) || !inbound || hellos.get(node)?.messengerKey !== true) return { ok: true, via: 'none' };
+-    const key = deps.keys.issueContactKey(inbound.name);
++    // FR-MSG-008 AC-10 (FND-202): no contact scope before the receiver consents by connecting with the key.
++    const key = deps.keys.issueContactKey(inbound.name, { pending: true });
+     const { urls, fp } = connectInfo();
+     const answer = await deps.peers.call({ peer: inbound.name, tool: MESSENGER_CONTACT_OFFER_TOOL, arguments: { name: myName(), key, urls, fp }, scopes: [] });
+     if (answer.ok === false) {
+diff --git a/server/src/services/messenger/keys.test.ts b/server/src/services/messenger/keys.test.ts
+index bca7258e..e3d83e00 100644
+--- a/server/src/services/messenger/keys.test.ts
++++ b/server/src/services/messenger/keys.test.ts
+@@ -252,3 +252,50 @@ test('FR-MSG-008 AC-10 (FND-004): boundKind tells a contact key from a room key,
+   assert.equal(keys.boundKind(ticket.token), 'room');
+   assert.deepEqual(keys.authenticate(pairing.token, 'lab'), { kind: 'contact', scopes: CONTACT_SCOPES }, 'boundKind did not use the pairing token');
+ });
++
++// ---- FR-MSG-008 AC-10 (review FND-202, decision D-008): a contact key offered and not yet accepted ----
++
++test('FR-MSG-008 AC-10 (FND-202): a contact key issued as pending authenticates, but reaches only the node\'s room-key rooms until its first use', async () => {
++  const { keys } = await makeKeys();
++  const ticket = keys.issueRoomTicket({ roomId: 'r1', invitee: 'bob' });
++  assert.equal(keys.authenticate(ticket.token, 'bob')?.kind, 'room');
++  const key = keys.issueContactKey('bob', { pending: true });
++  assert.deepEqual(keys.allowedRooms('bob'), ['r1'], 'no contact scope before bob consents');
++  assert.deepEqual(keys.contactNodes(), ['bob'], 'the offered key is still held for bob');
++  keys.issueContactKey('carol', { pending: true });
++  assert.equal(keys.allowedRooms('carol'), 'none', 'a pending key without a room key reaches no room');
++  assert.deepEqual(keys.authenticate(key, 'bob'), { kind: 'contact', scopes: CONTACT_SCOPES }, 'a pending key authenticates normally');
++  assert.equal(keys.allowedRooms('bob'), 'all', 'its first use is the acceptance');
++});
++
++test('FR-MSG-008 AC-10 (FND-202): a room ticket for a node whose offered contact key is pending can be used, and its room survives the take-back', async () => {
++  const { keys } = await makeKeys();
++  keys.issueContactKey('bob', { pending: true });
++  const invited = keys.issueRoomTicket({ roomId: 'r2', invitee: 'bob' });
++  assert.equal(keys.authenticate(invited.token, 'bob')?.kind, 'room', 'a room invited during the wait is reachable with its ticket');
++  keys.revokeContact('bob');
++  assert.deepEqual(keys.contactNodes(), [], 'revoking removes a pending key too');
++  assert.deepEqual(keys.allowedRooms('bob'), ['r2'], 'the room invited during the wait is kept after a decline or expiry');
++});
++
++test('FR-MSG-008 AC-10 (FND-202): a room-only link of a node whose offer waits is refused for a room outside its room key', async () => {
++  const { keys } = await makeKeys();
++  const ticket = keys.issueRoomTicket({ roomId: 'r1', invitee: 'bob' });
++  keys.authenticate(ticket.token, 'bob');
++  keys.issueContactKey('bob', { pending: true });
++  const actor = { type: 'mcp-peer', peer: 'bob', scopes: ['mcp:room'] };
++  assert.deepEqual(guardMessengerPeerCall({ tool: 'buildergate.room.peer.post', args: { roomId: 'r9' }, actor }, keys.allowedRooms), { ok: false, code: 'INVALID_SCOPE' });
++  assert.equal(guardMessengerPeerCall({ tool: 'buildergate.room.peer.post', args: { roomId: 'r1' }, actor }, keys.allowedRooms), null);
++});
++
++test('FR-MSG-008 AC-10 (FND-202): the pending mark survives a restart, and a key file without it stays a full contact key', async () => {
++  const { keys, keysPath } = await makeKeys();
++  const key = keys.issueContactKey('bob', { pending: true });
++  keys.issueContactKey('carol');
++  await keys.whenSaved();
++  const reloaded = createMessengerKeys({ path: keysPath, now: () => 0, random: counter() });
++  assert.equal(reloaded.allowedRooms('bob'), 'none');
++  assert.equal(reloaded.allowedRooms('carol'), 'all');
++  reloaded.authenticate(key, 'bob');
++  assert.equal(reloaded.allowedRooms('bob'), 'all');
++});
+diff --git a/server/src/services/messenger/keys.ts b/server/src/services/messenger/keys.ts
+index 80693939..12aea456 100644
+--- a/server/src/services/messenger/keys.ts
++++ b/server/src/services/messenger/keys.ts
+@@ -5,7 +5,8 @@
+ //   contact key bound to the node that used it.
+ // - room ticket (in a bgi1 invite code or room.peer.ticket): one-time, 7 d. Its first use turns it
+ //   into that node's room key, which reaches only the rooms of its tickets.
+-// - contact key: issued when an address request is accepted, or made from a pairing token.
++// - contact key: issued when an address request is accepted, or made from a pairing token. One
++//   offered over an existing connection (FR-MSG-008 AC-10) is pending until its first use.
+ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+ import fs from 'node:fs';
+ import path from 'node:path';
+@@ -21,8 +22,12 @@ export interface MessengerKeys {
+   /** Kick: removes that room from the node's room key. */
+   revokeRoomKey(input: { roomId: string; node: string }): void;
+   revokeContact(node: string): void;
+-  /** Used when accepting an address request. Replaces the node's previous contact key. */
+-  issueContactKey(node: string): string;
++  /**
++   * Used when accepting an address request. Replaces the node's previous contact key. A pending key
++   * (an offer the node has not accepted, FR-MSG-008 AC-10) authenticates, but grants no contact
++   * scope in allowedRooms until its first use.
++   */
++  issueContactKey(node: string, options?: { pending?: boolean }): string;
+   /** null when the key is not a messenger key. First use of a pairing token -> contact key for node; first use of a ticket -> room key for node. */
+   authenticate(key: string, node: string): MessengerKeyAuth | null;
+   allowedRooms(node: string): string[] | 'all' | 'none';
+@@ -48,7 +53,7 @@ export const PAIRING_TOKEN_TTL_MS = 24 * 3_600_000;
+ export const ROOM_TICKET_TTL_MS = 7 * 24 * 3_600_000;
+ export const ROOM_PEER_TOOL_PREFIX = 'buildergate.room.peer.';
+ 
+-interface ContactKey { node: string; hash: string; createdAt: string }
++interface ContactKey { node: string; hash: string; createdAt: string; pending?: true }
+ interface PairingToken { hash: string; expiresAt: string; node?: string }
+ interface RoomTicket { hash: string; roomId: string; invitee: string; expiresAt: string }
+ interface RoomKey { node: string; hash: string; rooms: string[]; createdAt: string }
+@@ -86,9 +91,9 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
+     save();
+   };
+ 
+-  const setContactKey = (node: string, hash: string) => {
++  const setContactKey = (node: string, hash: string, pending = false) => {
+     state.contactKeys = state.contactKeys.filter((entry) => !sameNode(entry.node, node));
+-    state.contactKeys.push({ node, hash, createdAt: new Date(now()).toISOString() });
++    state.contactKeys.push({ node, hash, createdAt: new Date(now()).toISOString(), ...(pending ? { pending: true as const } : {}) });
+   };
+ 
+   const addRoomToKey = (node: string, hash: string, roomId: string): RoomKey => {
+@@ -104,10 +109,13 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
+   };
+ 
+   const holdsContactKey = (node: string) => state.contactKeys.some((entry) => sameNode(entry.node, node));
++  // @req FR-MSG-008 AC-10
++  const holdsActiveContactKey = (node: string) => state.contactKeys.some((entry) => sameNode(entry.node, node) && entry.pending !== true);
+   const holdsRoomKey = (node: string) => state.roomKeys.some((entry) => sameNode(entry.node, node));
+   /** A ticket names its invitee, or is open ('') and then only for a node that holds no key yet. */
+   const ticketFits = (ticket: RoomTicket, node: string) => {
+-    if (holdsContactKey(node)) return false;
++    // FR-MSG-008 AC-10 (FND-202): a node whose offered contact key is still pending is invited with tickets.
++    if (holdsActiveContactKey(node)) return false;
+     return ticket.invitee === '' ? !holdsRoomKey(node) : sameNode(ticket.invitee, node);
+   };
+ 
+@@ -133,7 +141,15 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
+     pruneExpired();
+     const hash = hashKey(key);
+     const contact = state.contactKeys.find((entry) => sameHash(entry.hash, hash));
+-    if (contact) return sameNode(contact.node, node) ? contactAuth() : null;
++    if (contact && !sameNode(contact.node, node)) return null;
++    if (contact) {
++      // FR-MSG-008 AC-10 (FND-202): the node connects with the offered key, so it accepted.
++      if (contact.pending) {
++        delete contact.pending;
++        save();
++      }
++      return contactAuth();
++    }
+     const roomKey = state.roomKeys.find((entry) => sameHash(entry.hash, hash));
+     if (roomKey) return sameNode(roomKey.node, node) ? roomAuth(roomKey) : null;
+     const pairing = state.pairingTokens.find((entry) => sameHash(entry.hash, hash));
+@@ -183,15 +199,15 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
+       state.contactKeys = state.contactKeys.filter((entry) => !sameNode(entry.node, node));
+       save();
+     },
+-    issueContactKey: (node) => {
++    issueContactKey: (node, options) => {
+       const token = random();
+-      setContactKey(node, hashKey(token));
++      setContactKey(node, hashKey(token), options?.pending === true);
+       save();
+       return token;
+     },
+     authenticate,
+     allowedRooms: (node) => {
+-      if (state.contactKeys.some((entry) => sameNode(entry.node, node))) return 'all';
++      if (holdsActiveContactKey(node)) return 'all';
+       const roomKey = state.roomKeys.find((entry) => sameNode(entry.node, node));
+       return roomKey ? [...roomKey.rooms] : 'none';
+     },

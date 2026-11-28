@@ -1,0 +1,108 @@
+{
+ "resolved_findings": [
+  {
+   "id": "FND-501",
+   "verdict": "resolved",
+   "evidence": {
+    "command": "cd /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server && npx tsx --test --test-name-pattern=consented ../.kiwi/sessions/2026-11-28.buildergate.self-r5/r5-offer-e2e.test.mts",
+    "output": "ADDED {\"ok\":true,\"via\":\"peer\",\"state\":\"converted\"} ... both sides 'connected'; tests 1 pass 1 fail 0",
+    "intent_output": "adder told converted and both contacts connected"
+   },
+   "note": "Also: npx tsx --test src/services/messenger/contacts.test.ts src/services/peer/peerLinkManager.test.ts -> tests 154 pass 154 fail 0 (includes the new peerLinkManager e2e and the deferred-failure unit test)."
+  }
+ ],
+ "findings": [
+  {
+   "id": "FND-511",
+   "verdict": "block",
+   "evidence": {
+    "command": "cd /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server && npx tsx --test /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/.kiwi/sessions/2026-11-28.buildergate.self-r5/r5b-deferred-fail.test.mts",
+    "output": "ADDED {\"ok\":true,\"via\":\"peer\",\"state\":\"converted\"}\nZULU contacts [{\"name\":\"alpha\",\"state\":\"connected\",...}] keys [\"alpha\"]\nALPHA card {...\"kind\":\"offer\"} links [\"room\"]\nAFTER DECLINE zulu keys [\"alpha\"] contacts [{\"name\":\"alpha\",\"state\":\"connected\"...}]\nAFTER 25h zulu keys [\"alpha\"]\nAssertionError: 1 !== 0 (tests 1 pass 0 fail 1)",
+    "intent_output": "After the receiver declines the held card, the sender holds no contact key for it and shows no contact (zulu.keys.contactNodes() == []). Baseline 18270d05 with the same injected save failure: ADDED {\"ok\":false,\"code\":\"LINK_SAVE_FAILED\"}, ZULU contacts [] keys [] (sender cleaned up)."
+   },
+   "drop_reason": null,
+   "title": "A consented conversion that fails after the 'converted' answer strands the sender's contact key: no take-back, and the receiver's later decline is rejected",
+   "location": "server/src/services/messenger/contacts.ts:1040-1049 (deferred convertLink/holdOffer) with :1012-1013 (sender endAwaiting on 'converted') and receiveContactOfferAnswer (awaitsAcceptance check)",
+   "description": "receiveContactOffer now answers {state:'converted'} before the link is saved. The sender treats that as final: endAwaiting() drops its offersSent entry and notifies contact-added, so it lists the receiver as a 'connected' contact while the receiver still has only the room link. If the deferred convertLink then fails (saveLinks refused: settings validation/write failure), the receiver calls holdOffer and shows a contact-request card. (1) The 24 h take-back in tick() never covers this key, because offersSent no longer has the entry. (2) When the receiver declines the card, declineRequest sends {state:'declined'}, but the sender's receiveContactOfferAnswer requires awaitsAcceptance(fromNode) and returns INVALID_REQUEST, so the key is never revoked. Before this round the same failure returned LINK_SAVE_FAILED to the sender, which revoked the key and showed no contact. Reproduced end to end over the peerLinkManager harness, with one injected settings-save failure on the receiver.",
+   "suggested_fix": "When the deferred conversion fails, tell the sender. For example, send MESSENGER_CONTACT_OFFER_ANSWER_TOOL {state:'declined'} or a new 'failed' state that the sender accepts without awaitsAcceptance, so the sender runs takeBackOffer. Or have the sender keep a 'converted-unconfirmed' offersSent entry until notePeerHello sees the contact key, so the decline and the 24 h take-back still apply. Add an e2e test like r5b-deferred-fail.test.mts.",
+   "is_behavioral": true,
+   "tags": [
+    "FR-MSG-008",
+    "AC-10",
+    "D-008",
+    "regression",
+    "key-leak",
+    "take-back"
+   ]
+  }
+ ],
+ "clean_code": [
+  {
+   "id": "CC-511",
+   "principle": "Temporal coupling / hidden dependency on transport timing (Clean Code: make temporal couplings explicit)",
+   "location": "server/src/services/messenger/contacts.ts:1045",
+   "note": "One setImmediate tick is assumed to be enough for the call-result to leave over the link before convertLink restarts it. The messenger layer depends on the peer transport's send scheduling and nothing enforces this; a transport that queues the reply later would bring back FND-501 silently. Prefer an explicit hook (e.g. run the conversion after the call-result is flushed, or on a 'reply sent' callback from the peer layer)."
+  },
+  {
+   "id": "CC-512",
+   "principle": "DRY / one computation per decision (§10.2)",
+   "location": "server/src/services/messenger/contacts.ts:1040 and :940",
+   "note": "conversionOf runs once to validate the answer, then convertLink runs it again on later state. The two results can differ, so a 'converted' answer is sent based on a check that is not the one finally applied. That is the root of FND-511's 'answer says converted, conversion fails' split."
+  }
+ ],
+ "coverage_rows": [
+  {
+   "file": "server/src/services/messenger/contacts.test.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "await bob.net.whenIdle(); // FR-MSG-008 AC-10 (FND-501): the link converts after the answer leaves.",
+    "test('FR-MSG-008 AC-10 (FND-501): with consent, a conversion that fails after the converted answer leaves the offer waiting as a request', async () => {"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/messenger/contacts.ts",
+   "hunks_total": 9,
+   "anchors": [
+    "const sentTo = (sent: SentOffer, node: string) => sent.node === node.toLowerCase();",
+    "state.offersSent = [...state.offersSent.filter((entry) => !sentTo(entry, node)), sent];",
+    "state.offersSent = state.offersSent.filter((sent) => !sentTo(sent, node));",
+    "holdsContactKey(node) && !state.offersSent.some((sent) => sentTo(sent, node) && sent.unconfirmed === true);",
+    "const conversionOf = (offer: ContactOffer, removeMcpLink: boolean):",
+    "return { ok: true, link, keep, next };",
+    "await new Promise<void>((resolve) => setImmediate(resolve));",
+    "holdOffer(offer);",
+    "const holdOffer = (offer: ContactOffer) => {"
+   ],
+   "findings": [
+    "FND-511"
+   ]
+  },
+  {
+   "file": "server/src/services/peer/peerLinkManager.test.ts",
+   "hunks_total": 8,
+   "anchors": [
+    "import { createMessengerNet, MESSENGER_CONTACT_OFFER_ANSWER_TOOL, MESSENGER_CONTACT_OFFER_TOOL, type MessengerNet, type PeerHello } from '../messenger/contacts.js';",
+    "import { acceptedThroughLanListener, createPeerLinkManager, type PeerClock, type PeerDialHandlers, type PeerLinkManager, type PeerLinkManagerDeps } from './peerLinkManager.js';",
+    "const hellos = new Map<string, PeerHello>();",
+    "authenticate: async (key, request, node) => {",
+    "hellos.delete(node);",
+    "callTool: async () => ({ ok: true }),",
+    "onDisconnected: (info) => net?.onPeerDisconnected(info),",
+    "test('FR-MSG-008 AC-10 (FND-501): a participant that consented first converts at once and the host adding it is told converted', async () => {"
+   ],
+   "findings": []
+  }
+ ],
+ "residuals": [
+  {
+   "title": "Restart between the converted answer and the deferred conversion loses the offer for good",
+   "description": "The offer is never saved on the receiver before the answer: holdOffer is skipped and only the consent is persisted. A process exit in that window leaves the sender with endAwaiting done and a key it holds as acknowledged, so a later addParticipantContact returns via:'peer' without offering again (holdsAcknowledgedKey), and the receiver never gets the key. The window is about one tick, and no execution proof was made."
+  },
+  {
+   "title": "Stale held card can survive a deferred conversion",
+   "description": "convertLink removes only the exact offer object, so an older held offer from the same sender (consent given while isMcpLink was true) stays as a card. This is not introduced by this round, which keeps the same filter, and was not run."
+  }
+ ],
+ "summary": "FND-501 is resolved: the repro passes, and contacts.test.ts plus peerLinkManager.test.ts give 154/154. One new block finding, FND-511 (execution-proven, regression against 18270d05): a deferred conversion that fails after the 'converted' answer leaves the sender showing a connected contact and holding a contact key that neither the 24 h take-back nor the receiver's decline can revoke. Checked and found no defect: a decline or removeContact in the window (the offer is not in state.offers, and removeContact is serialized after the deferred task), ordering with acceptRequest and addParticipantContact (all serialized behind the deferred task), and redeemContactCode's waiting-offer branch (no change, still serialized). A restart in the window is recorded as a residual."
+}

@@ -1,0 +1,34 @@
+{
+ "mode": "self",
+ "pr_url": null,
+ "pr_number": null,
+ "self_scope": {
+  "source": "base-head",
+  "files": [
+   "frontend/public/locales/messages.en.json",
+   "frontend/public/locales/messages.ko.json",
+   "frontend/src/components/Messenger/ContactsDialog.tsx",
+   "frontend/src/components/Messenger/MessengerWindow.tsx",
+   "frontend/src/components/Messenger/messengerErrors.ts",
+   "frontend/src/components/Messenger/messengerModel.ts",
+   "frontend/src/components/Messenger/messengerTypes.ts",
+   "frontend/src/services/api.ts",
+   "frontend/tests/unit/messengerErrors.test.ts",
+   "frontend/tests/unit/messengerModel.test.ts",
+   "server/src/index.ts",
+   "server/src/routes/messengerNetRoutes.test.ts",
+   "server/src/routes/messengerNetRoutes.ts",
+   "server/src/services/messenger/contacts.test.ts",
+   "server/src/services/messenger/contacts.ts",
+   "server/src/services/messenger/keys.test.ts",
+   "server/src/services/messenger/keys.ts",
+   "server/src/services/peer/peerLinkManager.test.ts",
+   "server/src/services/peer/peerLinkManager.ts"
+  ],
+  "commit_range": "555a892fdfc302ab1c9d8c44a7c194fbfa55e98b..HEAD",
+  "diff_loc": 1513,
+  "excluded_prose": [],
+  "refused_artifacts": [],
+  "unclassified_files": []
+ }
+}

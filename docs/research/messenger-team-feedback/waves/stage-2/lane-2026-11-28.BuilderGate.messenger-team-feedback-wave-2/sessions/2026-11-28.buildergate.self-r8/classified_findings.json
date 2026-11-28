@@ -1,0 +1,57 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-801",
+      "rationale": "keep + block. Rerun confirmed: server PROBE T1 red (after alice removes her waiting request through removeContact, which explicitly accepts awaitsAcceptance rows, bob's accept answers INVALID_REQUEST twice and the card stays) and frontend PROBE T1 red (the answer renders as 'The request was not valid. Check what you entered.'). Real call path: ContactsDialog remove on an awaiting row, then RoomList accept. An ordinary correct input (accepting a card the UI shows) is refused on every try for up to CONTACT_REQUEST_TTL_MS with wording that blames user input; the card can only be declined. Sender-side ending of a request is never reflected on the receiver card.",
+      "estimated_complexity": "medium",
+      "is_behavioral": true,
+      "tags": ["AC-10", "error-path", "i18n", "contact-request-lifecycle"]
+    },
+    {
+      "id": "FND-802",
+      "rationale": "keep + block. Rerun confirmed PROBE T19 red: while acceptRequest's MESSENGER_CONTACT_KEY_TOOL call is outstanding, an unrelated removeContact('carol') does not complete, because acceptParticipantRequest awaits deps.peers.call (PEER_CALL_TIMEOUT_MS = 30 s) inside serially(). Reproduces on the real accept path (acceptRequest, addParticipantContact waiting path, consented receiveContactRequest) with any slow or silent sender, and stalls every other serialized operation (removeContact, redeemCode, renames, AC-12 yields, other nodes' receiveContactRequest, whose own caller can time out and end its request while this side later holds a card). Violates the project no-I/O-under-lock rule; declineRequest already avoids it (FND-205).",
+      "estimated_complexity": "medium",
+      "is_behavioral": true,
+      "tags": ["AC-10", "AC-12", "blocking", "concurrency"]
+    },
+    {
+      "id": "FND-803",
+      "rationale": "keep + block. Rerun confirmed PROBE T2 red: conversionOf answers LAN_OFF when bob has no link to the sender and the request carried no urls (the sender's receiving is off), while bob's own receiving is on; the UI maps every server LAN_OFF to messenger.error.LAN_OFF ('turn on your own switch'), so the cause is shown on the wrong PC, against AC-16 (causes shown distinctly). The probe removes the link by mutating settings, but the real path exists: roomService.ts:1553 calls dropRoomLink when the room link is no longer used, while the card waits. Impact low, fix small (a distinct code mapped to the existing messenger.connect.error.receivingOff key, which also resolves CC-801).",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["AC-10", "AC-16", "i18n", "low"]
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    { "id": "FND-801", "tier": "block", "family": "contact-request-lifecycle", "introduced_by_round": null, "family_action": "single-rule" },
+    { "id": "FND-802", "tier": "block", "family": "peer-call-under-serial-chain", "introduced_by_round": null, "family_action": null },
+    { "id": "FND-803", "tier": "block", "family": "failure-cause-wording", "introduced_by_round": null, "family_action": null }
+  ],
+  "discussion_needed": [
+    {
+      "id": "FND-804",
+      "rationale": "Reviewer verdict residual (not reproduced): yieldsTo compares myName() with link.name rather than the remote's real node name. Every path the reviewer could build names the refused link after the remote's real name, so no failing case exists. Kept for the user by the fixed rule.",
+      "questions_for_user": [
+        "AC-12 compares node names. Is it acceptable to rely on the invariant that a refused messenger link always carries the remote's real node name, or should the PEER_NAME_IN_USE bye carry the refusing node's name and yieldsTo compare against that?",
+        "If the invariant is accepted, should it be pinned by a test or recorded as a declared limit?"
+      ]
+    },
+    {
+      "id": "FND-805",
+      "rationale": "Reviewer verdict residual (spec gap): removing a pending participant card through removeContact drops it locally without the MESSENGER_CONTACT_REQUEST_ANSWER_TOOL call that declineRequest makes, so the sender's row keeps 'Waiting for them to accept your contact request' until the 24 h TTL. AC-10 does not say what removing a pending card means.",
+      "questions_for_user": [
+        "Should removing a pending contact request card on the receiver count as a decline and notify the sender (as declineRequest does), or stay a silent local removal?",
+        "If it should notify, should AC-10 be amended to state it?"
+      ]
+    }
+  ],
+  "rejected": [],
+  "clean_code": [
+    { "id": "CC-801", "status": "accepted", "reason": "Valid and inside this diff: messenger.connect.error.receivingOff was added to the ConnectFailureKey union and both catalogs, but connectFailureKey never returns it (PROBE CC red). Resolve with FND-803 by mapping the new remote-receiving-off code to this key; if FND-803 is fixed another way, remove the dead key, its catalog entries and the test pin." },
+    { "id": "CC-802", "status": "accepted", "reason": "Valid §10.2 duplication added by this diff: the refusal-code extraction `typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED'` appears twice in new code (acceptParticipantRequest, sendContactRequest) beside the existing line 600. Extract one helper." },
+    { "id": "CC-803", "status": "accepted", "reason": "Valid §10.2 duplication: the diff adds three identical dispatch branches in server/src/index.ts (receiveContactRequest, receiveContactRequestAnswer, receiveContactKeyRequest) differing only in the handler; a tool-to-handler map keeps one branch." },
+    { "id": "CC-804", "status": "accepted", "reason": "Valid §10.2 (same responsibility in two places): addParticipantContact judges 'the inbound connection is an MCP remote link' inline from hellos.get(node)?.messengerKey with no fallback, while inboundIsMcpLink judges the same thing with the keys fallback; the two can disagree. Not the same principle+location as dismissed CC-102 (which only judged the fallback's validity). Use one predicate." },
+    { "id": "CC-805", "status": "dismissed", "reason": "No actionable location: createMessengerNet's closure size predates this diff, and splitting it is a redesign beyond the review scope (surgical-change policy §3/§10.4)." }
+  ]
+}

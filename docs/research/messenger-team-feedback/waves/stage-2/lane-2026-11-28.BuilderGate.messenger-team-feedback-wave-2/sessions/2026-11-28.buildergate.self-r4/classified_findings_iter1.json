@@ -1,0 +1,45 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-410",
+      "tier": "block",
+      "title": "An offer lost in transit blocks the pair for SENT_OFFER_TAKE_BACK_MS (48 h): retry sends nothing, receiver's address request gets 409 REQUEST_PENDING, receiver's code paste yields a link the adder refuses",
+      "location": "server/src/services/messenger/contacts.ts:976 (markAwaiting on OFFER_OUTCOME_UNKNOWN_CODES), contacts.ts:965 (FND-211 early return), contacts.ts:742-745 (REQUEST_PENDING); server/src/services/peer/peerLinkManager.ts:779 (PEER_DISCONNECTED returned before any frame is sent)",
+      "blocking_reason": "AC-10 regression on a real call path; ordinary correct input rejected (receiver's address request refused, AC-1..AC-4 path) and the adder's retry silently reports success without sending. peerLinkManager.call returns PEER_DISCONNECTED at :779 with no send, so the 'outcome unknown' set includes calls proven undelivered.",
+      "repro": {
+        "command": "cd <worktree>/server && npx tsx --test ../.kiwi/sessions/2026-11-28.buildergate.self-r4/n1.test.ts",
+        "head_5a4fb751": "RED: N1-a calls 1 (retry sends nothing, answers {ok:true,via:'peer',state:'pending'}); N1-b redeem ok at bob but alice refuses the key; N1-c {status:409,code:'REQUEST_PENDING'}",
+        "base_7ec261ee": "GREEN: N1-a calls 2; N1-b pass; N1-c status 200 (temporary git worktree at 7ec261ee, removed afterwards)"
+      },
+      "family": "offer-kept-after-undelivered-call",
+      "family_equals_round1_family": false,
+      "family_note": "Not the same family as FND-403 (offer-revoked-on-transport-failure) but its inverse: the FND-403 fix overshoots by treating every transport failure as 'may have been delivered'.",
+      "introduced_by_round": 1,
+      "fix_hypothesis": "Separate 'not sent' from 'sent, no answer': (1) peerLinkManager.call must report a frame that was never sent with a distinct code (e.g. PEER_NOT_CONNECTED at :779, or a delivered:false field) and contacts.ts revokes on it as before; (2) for a truly unknown outcome (timeout / disconnect after send) keep the pending key but let a repeated addParticipantContact re-send the offer (keep the plaintext key in memory next to the offersSent entry and re-send the same key, so a receiver that stored it still holds a valid key), and do not let an unconfirmed offer trigger REQUEST_PENDING / H1 refusal of the receiver's own request or code — e.g. record the unknown outcome as its own state so the FND-211 early return and receiveRequest only apply to offers the receiver confirmed as pending. Write N1-a, N1-b, N1-c as red tests in contacts.test.ts first; keep the FND-403 R4-C test green."
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    {"id": "FND-410", "tier": "block", "family": "offer-kept-after-undelivered-call", "introduced_by_round": 1, "family_action": null}
+  ],
+  "discussion_needed": [
+    {"id": "FND-402", "status": "residual", "note": "Open residual from round 1, unchanged; R4-B still fails per reviewer. Not re-judged."},
+    {"id": "FND-404", "status": "residual", "note": "Open residual from round 1, unchanged. Not re-judged."}
+  ],
+  "rejected": [],
+  "resolved_confirmed": ["FND-401", "FND-403"],
+  "clean_code": [
+    {
+      "principle": "§10.2 duplicate enforcement: bound re-pairing token dies with its node's contact key (keys.ts revokeContact token filter and pairingFits holdsContactKey)",
+      "location": "server/src/services/messenger/keys.ts:123, keys.ts:201",
+      "decision": "dismiss",
+      "reason": "Not a pure duplicate. The revokeContact filter cleans state written from now on; the pairingFits check also covers bound tokens already persisted on disk by builds before 5a4fb751 whose contact was removed then (those tokens are still in state until expiry). Removing either one reopens FND-401 for one of the two cases. A one-line comment naming this split would help, but it is not a defect."
+    },
+    {
+      "principle": "§10.3 stringly coupling: contacts.ts hard-codes peerLinkManager result codes and cannot tell 'not sent' from 'sent, no answer'",
+      "location": "server/src/services/messenger/contacts.ts:181",
+      "decision": "accept",
+      "reason": "The second half of this note is the root cause of FND-410 (peerLinkManager.ts:779 returns PEER_DISCONNECTED without sending). Fold into the FND-410 fix: peerLinkManager exports the delivery-outcome distinction (code constant or field) and contacts.ts consumes it instead of literals. No separate work item."
+    }
+  ]
+}

@@ -1,0 +1,195 @@
+{
+ "resolved_findings": [
+  "FND-801",
+  "FND-802",
+  "FND-803"
+ ],
+ "unresolved": [],
+ "findings": [
+  {
+   "id": "FND-811",
+   "axis": "correctness",
+   "verdict": "keep",
+   "evidence": {
+    "command": "cd server && npx tsx --test --test-name-pattern \"R2-A\" /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/.kiwi/sessions/2026-11-28.buildergate.self-r8/r8review2.harness.ts",
+    "output": "✖ PROBE R2-A: removing alice while the accept key call is out is undone when the key arrives (contact link + consent come back)\n  AssertionError [ERR_ASSERTION]: the removed contact came back: accept answered {\"ok\":true}, links [[\"alice\",\"contact\"]]",
+    "intent_output": "Same probe against the pre-round tree (oldtree/, git archive 42c66ff): removeContact('alice') waits behind the accept on the link chain and runs after the save, so the later removal wins (the probe blocks on the removal until the key is released: '종료됨' at the 60 s timeout). On the current tree the removal runs first and saveAcceptedLink then re-creates the contact link and re-adds consent."
+   },
+   "title": "A contact removed (or its card removed) while the accept key call is out comes back when the key arrives",
+   "location": {
+    "file": "server/src/services/messenger/contacts.ts",
+    "line_range": "914-950"
+   },
+   "description": "Since FND-802 the key call runs off `serially`, so removeContact(sender) can run between the call and saveAcceptedLink. saveAcceptedLink re-checks only conversionOf (link kind / url); it does not check that the request is still in state.participantRequests. It then saves a contact link with the issued key, setCandidates and giveConsent, undoing the user's later removal (the card and consent were removed, and are not visible as pending). The same applies to the consented auto-accept path (removeContact clears the consent, then the background accept re-adds it). Introduced by this round: before, removal queued behind the accept and removed the result.",
+   "suggested_fix": "In saveAcceptedLink (inside serially) return a non-ok code (e.g. REQUEST_GONE-like local code or NOT_FOUND) when the request was removed from state.participantRequests in the user path, and for the consented path record a token/epoch that removeContact invalidates; add a regression test for removal during the key call.",
+   "is_behavioral": true,
+   "tags": [
+    "race",
+    "regression",
+    "FND-802-fix",
+    "AC-10"
+   ]
+  },
+  {
+   "id": "FND-812",
+   "axis": "correctness",
+   "verdict": "keep",
+   "evidence": {
+    "command": "cd server && npx tsx --test --test-name-pattern \"R2-B\" /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/.kiwi/sessions/2026-11-28.buildergate.self-r8/r8review2.harness.ts",
+    "output": "✖ PROBE R2-B: declining the card while the accept key call is out still makes alice a contact\n  AssertionError [ERR_ASSERTION]: declined card became a contact: accept answered {\"ok\":true}",
+    "intent_output": "Also fails on the pre-round tree (oldtree/): declineRequest was never serialized, so this is pre-existing in the lane (555a892f..HEAD), not introduced by this round. The sender already ended its request when it issued the key, so the declined answer is refused there (INVALID_REQUEST) and both sides end up contacts."
+   },
+   "title": "Declining a card while its accept key call is out still converts the link to a contact",
+   "location": {
+    "file": "server/src/services/messenger/contacts.ts",
+    "line_range": "930-971"
+   },
+   "description": "declineRequest removes the card immediately and does not cancel an accept in flight; saveAcceptedLink saves the contact link anyway and answers ok. Same root cause as FND-811 (no check that the request is still open at save time). Pre-existing in the lane, not caused by this round's fix.",
+   "suggested_fix": "Same check as FND-811: saveAcceptedLink refuses when the request is no longer in state.participantRequests.",
+   "is_behavioral": true,
+   "tags": [
+    "race",
+    "pre-existing-in-lane",
+    "AC-10"
+   ]
+  },
+  {
+   "id": "FND-813",
+   "axis": "robustness",
+   "verdict": "keep",
+   "evidence": {
+    "command": "cd server && npx tsx --test --test-name-pattern \"R2-C\" /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/.kiwi/sessions/2026-11-28.buildergate.self-r8/r8review2.harness.ts",
+    "output": "✖ PROBE R2-C: a consented auto-accept whose save throws leaves an unhandled rejection (was handled by serially before)\n  Error: EIO: settings write failed\n      at saveLinks (server/src/services/messenger/contacts.ts:330:44)\n      at saveAcceptedLink (server/src/services/messenger/contacts.ts:943:25)",
+    "intent_output": "Same probe on the pre-round tree (oldtree/): ✔ PROBE R2-C (the old `void serially(...)` attached a rejection handler through linkChain). Now `background = linkChain.then(...).finally(...)` has no rejection handler: a throwing peerSettings.update surfaces as an unhandled rejection (production logs '[Fatal] Unhandled rejection', index.ts:374) and whenIdle's Promise.all(backgroundAccepts) rejects."
+   },
+   "title": "The consented background accept leaks an unhandled promise rejection when its save throws",
+   "location": {
+    "file": "server/src/services/messenger/contacts.ts",
+    "line_range": "1059-1066"
+   },
+   "description": "The `background` promise chain in receiveContactRequest ends with .finally and is never given a catch. Any throw from acceptParticipantRequest/saveAcceptedLink (settings store write failure) becomes an unhandled rejection, which was handled before this round, and makes whenIdle() reject. No card is held in that case either.",
+   "suggested_fix": "Add a .catch that logs and holds the card (or at least swallows) before .finally; keep whenIdle non-rejecting.",
+   "is_behavioral": true,
+   "tags": [
+    "unhandled-rejection",
+    "regression",
+    "FND-802-fix"
+   ]
+  }
+ ],
+ "residual": [
+  {
+   "id": "R-811",
+   "title": "Two concurrent accepts of the same card both send a key request",
+   "tried": "cd server && npx tsx --test --test-name-pattern \"R2-D\" /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/.kiwi/sessions/2026-11-28.buildergate.self-r8/r8review2.harness.ts -> AssertionError: key calls while one accept was out: 2. Pre-round tree also issues a second key call (sequentially, after the first). The sender returns the same issued key to a key holder (holdsContactKey) and the second save rewrites the same contact link, so no user-visible harm was proven; recorded, not kept."
+  },
+  {
+   "id": "R-812",
+   "title": "Background failure path re-holds an older request over a newer card from the same sender",
+   "tried": "Reasoned only: holdParticipantRequest replaces by sender name, so a failed consented accept that finishes after a newer request was held could put the older request (older at/urls) back. No probe written; consented senders re-send rarely."
+  }
+ ],
+ "notes": {
+  "previous_probes_rerun": "server r8review.harness.ts: T1, T19, T2 all ✔ (3/3). frontend r8review.frontend.test.ts: T1 still ✖ because it asserts INVALID_REQUEST wording, but the withdrawn case no longer answers INVALID_REQUEST (REQUEST_GONE, own wording; PROBE T1 server ✔); CC probe ✖ only because its code list omits PEER_RECEIVING_OFF, which now maps to receivingOff (messengerModel.test.ts FND-803 test ✔).",
+  "regression_suites": "server contacts.test.ts 103/103 pass; frontend messengerErrors+messengerModel 55/55 pass; tsc --noEmit clean for server and frontend.",
+  "tests_weakened": "No: the three INVALID_REQUEST->REQUEST_GONE edits are the intended behaviour change; the wrong-caller INVALID_REQUEST cases are kept in the new FND-801 test."
+ },
+ "clean_code": [
+  {
+   "id": "CC-811",
+   "principle": "DRY (§10.2): one rule written twice",
+   "location": "server/src/services/messenger/contacts.ts:922 (also 1004, 602)",
+   "description": "`typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED'` (the refusal code of a peer answer) is repeated; the round re-wrote line 922 into a local instead of sharing a helper such as refusalCode(answer)."
+  }
+ ],
+ "coverage_rows": [
+  {
+   "file": "frontend/public/locales/messages.en.json",
+   "hunks_total": 1,
+   "anchors": [
+    "+  \"messenger.error.REQUEST_GONE\": \"This contact request is no longer open. The sender withdrew it, or it expired. Ask them to send it again.\","
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/public/locales/messages.ko.json",
+   "hunks_total": 1,
+   "anchors": [
+    "+  \"messenger.error.REQUEST_GONE\": \"이 연락처 요청은 이제 유효하지 않습니다. 보낸 사람이 요청을 취소했거나 기한이 지났습니다. 다시 보내 달라고 요청하세요.\","
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerErrors.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "+  // FR-MSG-008 AC-10 (FND-801): the sender no longer has the request; AC-16 (FND-803): the sender's receiving is off."
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerModel.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "- * (FND-201), so it is left to messenger.error.LAN_OFF; receivingOff is for a code from the other PC.",
+    "+    case 'PEER_RECEIVING_OFF': return 'messenger.connect.error.receivingOff';"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/messengerErrors.test.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "+  // FR-MSG-008 AC-10 (FND-801), AC-16 (FND-803)",
+    "+test('FR-MSG-008 AC-10 (FND-801): REQUEST_GONE has its own wording in en and ko, which does not point at the user\\'s input', () => {"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/messengerModel.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "+test('FR-MSG-008 AC-10 AC-16 (FND-803): the other PC\\'s receiving off (PEER_RECEIVING_OFF) is worded as its switch; my own LAN_OFF stays null', () => {"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/messenger/contacts.test.ts",
+   "hunks_total": 5,
+   "anchors": [
+    "-  assert.deepEqual(await stranger.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'INVALID_REQUEST' });",
+    "-  assert.deepEqual(await consentOnly.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'INVALID_REQUEST' });",
+    "-  assert.deepEqual(await declined.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'INVALID_REQUEST' });",
+    "-  assert.deepEqual(await alice.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'INVALID_REQUEST' });",
+    "+// FR-MSG-008 AC-10 (FND-801): one rule for a request that no longer exists on the sender. A correctly authenticated caller with"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/messenger/contacts.ts",
+   "hunks_total": 14,
+   "anchors": [
+    "+  /** FR-MSG-008 AC-10 (FND-802): consented accepts running off the chain while their key call is out; whenIdle waits for them. */",
+    "-  /** The link a contact request turns my link to its sender into: why that is refused, or what it keeps. */",
+    "-    | { ok: false; code: string }",
+    "-    return url === undefined ? { ok: false, code: 'LAN_OFF' } : { ok: true, keep: link, url };",
+    "-   * touched (the user removes it first), and with no link the sender's company-network address is dialed. Runs inside `serially`.",
+    "-    if (!conversion.ok) return { ok: false, code: conversion.code };",
+    "-      return { ok: false, code: typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED' };",
+    "+    return serially(() => saveAcceptedLink(request, answer.key as string));",
+    "-      accessKey: answer.key,",
+    "-    return request ? serially(() => acceptParticipantRequest(request)) : decide(id, 'accepted');",
+    "-      const accepted = await serially(() => acceptParticipantRequest(waiting));",
+    "-    if (!overItsMessengerConnection(fromNode) || !(awaitsAcceptance(fromNode) || holdsContactKey(fromNode))) {",
+    "-      // asked for and the link converted next on the chain a turn later, so the answer leaves first; a failure leaves a card.",
+    "+      await Promise.all(backgroundAccepts);"
+   ],
+   "findings": [
+    "FND-811",
+    "FND-812",
+    "FND-813",
+    "CC-811"
+   ]
+  }
+ ]
+}

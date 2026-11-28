@@ -1,0 +1,55 @@
+✔ FR-MSG-008 AC-4: a pairing token used once becomes a contact key bound to the node that used it (11.955786ms)
+✔ FR-MSG-008 AC-4: a pairing token expires after 24 hours (5.340802ms)
+✔ FR-MSG-009 AC-1: a room ticket is one-time, limited to its room, and expires after 7 days (2.207144ms)
+✔ FR-MSG-009 AC-1: a second ticket for the same node adds its room to that node's room key (1.452761ms)
+✔ FR-MSG-009 AC-4: kicking removes that room from the node's room key; the last room removes the key (2.470462ms)
+✔ FR-MSG-008 AC-6: a revoked contact key no longer authenticates; issueContactKey replaces the old one (2.352187ms)
+✔ FR-MSG-008: a key that is not a messenger key answers null (1.633521ms)
+✔ FR-MSG-008/009: keys are stored hashed and survive a restart (19.14396ms)
+✔ FR-MSG-009 AC-2: a room-key link may call room peer tools only (0.465817ms)
+✔ FR-MSG-009 AC-2: a room-key link may reach only the rooms of its key (0.273642ms)
+✔ FR-MSG-009 AC-2: contacts and fixed-key peers are not narrowed by the guard (0.194429ms)
+✔ FR-MSG-008: contactNodes lists the nodes holding a contact key here (1.660617ms)
+✔ review H1: a ticket made for one node cannot be used under another node's name (0.980678ms)
+✔ review H1: a ticket cannot take over a contact's name, and an open ticket cannot take over a room guest (1.626804ms)
+✔ review H1: a pairing token cannot take over a name that already holds a contact key (0.922852ms)
+✔ review: after a second ticket the first room-key value stops working (1.326111ms)
+✔ review M4/H2: room-only is judged from the link scopes, not the scopes the caller sent (0.311296ms)
+✖ FR-MSG-008 AC-17: a re-pairing token is bound to one node, replaces that node's contact key on its first use only, and expires after 24 hours (4.021903ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 17
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 314.244212
+
+✖ failing tests:
+
+test at src/services/messenger/keys.test.ts:1:9988
+✖ FR-MSG-008 AC-17: a re-pairing token is bound to one node, replaces that node's contact key on its first use only, and expires after 24 hours (4.021903ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + {
+  +   kind: 'contact',
+  +   scopes: [
+  +     'mcp:sessions.list',
+  +     'mcp:sessions.search',
+  +     'mcp:message.paste',
+  +     'mcp:room'
+  +   ]
+  + }
+  - null
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/services/messenger/keys.test.ts:216:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { kind: 'contact', scopes: [ 'mcp:sessions.list', 'mcp:sessions.search', 'mcp:message.paste', 'mcp:room' ] },
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

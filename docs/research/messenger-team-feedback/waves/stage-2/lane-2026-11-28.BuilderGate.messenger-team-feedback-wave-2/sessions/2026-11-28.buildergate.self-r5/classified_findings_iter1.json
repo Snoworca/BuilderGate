@@ -1,0 +1,56 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-511",
+      "tier": "block",
+      "title": "A consented conversion that fails after the 'converted' answer strands the sender's contact key: no 24 h take-back, and the receiver's later decline is rejected with INVALID_REQUEST",
+      "location": { "file": "server/src/services/messenger/contacts.ts", "line_range": "1033-1049 (receiveContactOffer deferred convertLink/holdOffer), 998-1001 (offerContactKey endAwaiting on 'converted'), 1006-1015 (receiveContactOfferAnswer awaitsAcceptance check)" },
+      "verification": {
+        "repro_red": true,
+        "command": "cd <worktree>/server && npx tsx --test ../.kiwi/sessions/2026-11-28.buildergate.self-r5/r5b-deferred-fail.test.mts",
+        "observed": "On HEAD fc46b35a: tests 1, pass 0, fail 1. AssertionError at r5b-deferred-fail.test.mts:121 'decline of the held offer must take back the sender key' 1 !== 0. Sender (zulu) keeps the contact key for alpha after alpha declines the held card and after 25 h.",
+        "harness_faithful": "Yes for the messenger and peer layers (real createMessengerNet, keys, peerLinkManager). The failure is injected as peerSettings.update returning { ok:false } on the receiver."
+      },
+      "real_path": "Yes. The injected { ok:false } form corresponds to validatePeerLinkSettings refusing the link; for a well-formed offer from a BuilderGate peer that is hard to reach (only a malformed offer such as a whitespace-only key, which passes the receiveContactOffer key !== '' check but fails validateLink accessKey 'required', or a user settings change in the one-tick window). But the disk write path is reachable in production: peerLinkStore createPeerLinkControl.update -> commit -> store.save -> publishStoreAtomically can reject (ENOSPC, EACCES, Windows EPERM on rename under antivirus/file lock). saveLinks awaits deps.peerSettings.update without a catch, so convertLink rejects inside the deferred serially task; holdOffer is then never called and the serially chain swallows the error. Result is the same stranded sender key and 'connected' contact on the sender, and worse on the receiver (no card at all, the offer is lost). Before round 1 (18270d05) the conversion ran inside the call, so the failure reached the sender as an error (LINK_SAVE_FAILED for the ok:false case, which revoked the key; a rejection surfaced as a failed call that kept the offer under awaiting/take-back). AC-10 (D-008) requires that a declined or not-accepted offer takes back the issued key, so this is an AC violation plus key leak on a real path -> block.",
+      "pre_existing": "No. Introduced by the round-1 fix fc46b35a (answer 'converted' before the deferred convertLink).",
+      "fix_hypothesis": "Make the sender learn the deferred outcome. Preferred: the sender keeps an offersSent entry for a 'converted' answer (e.g. a converted-unconfirmed flag) and ends it only when notePeerHello/connection proves the receiver uses the contact key; until then the 24 h take-back and a later 'declined' answer still apply (receiveContactOfferAnswer keeps its awaitsAcceptance check). On the receiver, wrap the deferred convertLink so both an { ok:false } result and a rejection run holdOffer (try/catch around the await, not control flow on expected results), so the offer survives as a card and the decline path reaches the sender. Alternative: on deferred failure send MESSENGER_CONTACT_OFFER_ANSWER_TOOL with a state the sender accepts for a recently converted node and runs takeBackOffer. Add r5b-deferred-fail.test.mts as a real-stack regression in peerLinkManager.test.ts, plus a variant where store.save rejects.",
+      "estimated_complexity": "medium",
+      "is_behavioral": true
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    { "id": "FND-511", "tier": "block", "family": "converted-answer-split-from-deferred-conversion-outcome", "introduced_by_round": 1, "family_action": null }
+  ],
+  "discussion_needed": [
+    {
+      "id": "FND-512",
+      "rationale": "Residual (not execution-proven): between the 'converted' answer and the deferred convertLink the receiver has persisted only the consent, not the offer. A process exit in that one-tick window leaves the sender with endAwaiting done and a key treated as acknowledged (holdsAcknowledgedKey), so a later addParticipantContact returns via:'peer' without re-offering and the receiver never gets the key. Same root as FND-511 (round-1 deferral); a fix for FND-511 that keeps a converted-unconfirmed entry on the sender and persists the offer before answering would likely cover it.",
+      "questions_for_user": [
+        "답변(converted)과 실제 링크 전환 사이 한 틱 동안 프로세스가 종료되는 경우까지 보장 범위에 넣을까요, 아니면 FND-511 수정에 포함해 함께 막고 별도 테스트 없이 선언된 한계로 기록할까요?",
+        "수신 측이 converted 로 답하기 전에 제안(offer)을 먼저 저장해 두는 방식(재시작 후 카드로 복원)을 허용합니까?"
+      ]
+    },
+    {
+      "id": "FND-513",
+      "rationale": "Residual (not run): convertLink removes only the exact offer object from state.offers. In the deferred path the new offer is never added to state.offers, so an older held offer from the same sender (held while isMcpLink was true) stays as a card after the link converts with the newer key. Accepting that stale card later would convert again with the old key. The reviewer notes the filter is unchanged from before this round, so it may be pre-existing rather than introduced by round 1.",
+      "questions_for_user": [
+        "같은 상대가 보낸 이전 제안 카드가 남아 있을 때 새 제안으로 전환되면 이전 카드를 함께 지워야 합니까(상대 이름 기준 제거)?",
+        "기존부터 있던 동작이라면 이번 범위에서 고칠까요, 별도 이슈로 넘길까요?"
+      ]
+    }
+  ],
+  "rejected": [],
+  "clean_code": [
+    {
+      "id": "CC-511",
+      "decision": "accept",
+      "reason": "Valid hidden temporal coupling: the messenger layer assumes one setImmediate tick lets the call-result leave before applySettings restarts the link; nothing in the peer transport guarantees it, so a transport change would silently bring back FND-501. Handle together with FND-511 (e.g. an explicit after-reply hook from the peer layer, or a comment plus the real-stack regression test that pins the ordering)."
+    },
+    {
+      "id": "CC-512",
+      "decision": "accept",
+      "reason": "conversionOf runs for the answer and again inside convertLink on later state, so the 'converted' answer is based on a check that is not the one applied; this is the structural root of FND-511. The FND-511 fix should make the deferred outcome authoritative (report or keep awaiting) rather than rely on the pre-check matching."
+    }
+  ]
+}

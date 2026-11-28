@@ -1,0 +1,501 @@
+{
+ "findings": [
+  {
+   "id": "FND-201",
+   "axis": "P8",
+   "verdict": "keep",
+   "title": "My own LAN_OFF is shown as 'the other PC has receiving turned off' (AC-16 wording points at the wrong side)",
+   "evidence": {
+    "command": "cd server && npx tsx --test <scratchpad>/lanoff.test.ts  (net.reconnectCode('alice') with my lan.status().receiving=false, then frontend connectFailureKey(code))",
+    "output": "server reconnectCode -> {\"ok\":false,\"code\":\"LAN_OFF\"}  frontend connectFailureKey -> messenger.connect.error.receivingOff ... AssertionError: my own LAN_OFF must not be blamed on the other PC (actual 'messenger.connect.error.receivingOff')",
+    "intent_output": "A LAN_OFF produced by this PC's own listener (connectionCode/reconnectCode/makeTicket/convertLink) keeps messenger.error.LAN_OFF ('Turn on Accept company-network connections first.'); receivingOff ('{name}'s PC has Accept company-network connections turned off') only for a LAN_OFF answered by the remote."
+   },
+   "drop_reason": "",
+   "location": {
+    "file": "frontend/src/components/Messenger/messengerModel.ts",
+    "line_range": "232-243 (connectFailureKey LAN_OFF case); ContactsDialog.tsx 29-35, 62-80 (guard -> refusalText), 179-184, 315 (copyNewCode button not disabled when !lan.receiving)"
+   },
+   "description": "connectFailureKey now maps LAN_OFF to messenger.connect.error.receivingOff. No server path relays a remote LAN_OFF: every LAN_OFF the server returns means THIS PC's company-network listener has no addresses (contacts.ts makeContactCode:500, roomService makeTicket/peerTicket). ContactsDialog's shared guard() runs refusalText -> connectFailureKey for every action, so clicking the new 'Copy new connection code' (enabled even when lan.receiving is false) or makeCode while the listener is on-but-not-open shows \"{name}'s PC has Accept company-network connections turned off. Ask them to turn it on.\" with {name} = the unrelated add-contact input (often empty). Before this diff the same LAN_OFF read 'Turn on Accept company-network connections first.' This is a regression and contradicts AC-16 ('연결 받기 꺼짐은 LAN_OFF 응답일 때만' = only when the remote answered LAN_OFF).",
+   "suggested_fix": "Drop LAN_OFF from connectFailureKey (or map it only for a remote-originated code such as a distinct REMOTE_LAN_OFF), keep messenger.error.LAN_OFF for local LAN_OFF; disable 'Copy new connection code' when !lan.receiving like makeCode; add a test that reconnectCode/connectionCode LAN_OFF is not worded as the other PC.",
+   "is_behavioral": true,
+   "tags": [
+    "AC-16",
+    "regression",
+    "i18n"
+   ]
+  },
+  {
+   "id": "FND-202",
+   "axis": "P1",
+   "verdict": "keep",
+   "title": "A node whose contact offer is still waiting already counts as a contact (isContact true, allowedRooms 'all') before it accepts",
+   "evidence": {
+    "command": "cd server && npx tsx --test <scratchpad>/awaiting.test.ts  (alice: bob inbound connected with messenger key; addParticipantContact('bob') answered state 'pending')",
+    "output": "add -> {\"ok\":true,\"via\":\"peer\",\"state\":\"pending\"}  row -> {\"name\":\"bob\",\"state\":\"requested\",\"awaitingAcceptance\":true}  isContact(bob) -> true  allowedRooms(bob) -> \"all\" ... AssertionError: bob has not accepted ... (isContact true !== false)",
+    "intent_output": "While the row says 'waiting for them to accept' (decision D-008), isContact('bob') is false and allowedRooms('bob') stays the room list, so nothing treats bob as a contact until it connects with the offered key."
+   },
+   "drop_reason": "",
+   "location": {
+    "file": "server/src/services/messenger/contacts.ts",
+    "line_range": "473-474 (isContact), 457 (issueContactKey before acceptance); keys.ts 193-197 (allowedRooms)"
+   },
+   "description": "addParticipantContact issues the contact key immediately. keys.allowedRooms(node) returns 'all' for any node holding a contact key and net.isContact() checks allowedRooms === 'all', so during the up-to-48 h wait the receiver is a contact everywhere except the contacts row: roomService.ticketFor (roomService.ts:1991) sends no room ticket to it, the members list marks it contact:true (roomService.ts:656) so the add-contact action/flow differs, a second addParticipantContact returns via 'none' (the UI then opens the code dialog), and guardMessengerPeerCall lets its room-only link reach room peer tools of every room. If it then declines or the offer expires, takeBackOffer revokes the key, and a room it was invited to during the wait was granted without a ticket, so its room key lacks that room. Contradicts D-008 (not a contact until the receiver approves).",
+   "suggested_fix": "Keep awaiting nodes out of isContact/allowedRooms 'all' (e.g. isContact excludes awaitsAcceptance(node), or mark the offered key pending in keys until its first use), with a test pinning isContact false while awaiting and true after the contact-key hello.",
+   "is_behavioral": true,
+   "tags": [
+    "AC-10",
+    "D-008"
+   ]
+  },
+  {
+   "id": "FND-203",
+   "axis": "P3",
+   "verdict": "drop",
+   "title": "An unauthenticated bye PEER_NAME_IN_USE over http can make me delete my own contact link (AC-12 yield)",
+   "evidence": {
+    "command": "(not run as a separate repro; the existing AC-12 tests drive exactly this path)",
+    "output": "",
+    "intent_output": ""
+   },
+   "drop_reason": "Behavior mandated by AC-12 (yield on a PEER_NAME_IN_USE answer at the link's address); plain-http peer links without certificate pinning are an accepted risk of FR-MSG-014/#270. Not a defect of this diff.",
+   "location": {
+    "file": "server/src/services/messenger/contacts.ts",
+    "line_range": "onPeerRefused / yieldsTo"
+   },
+   "description": "",
+   "suggested_fix": "",
+   "is_behavioral": true,
+   "tags": [
+    "AC-12"
+   ]
+  },
+  {
+   "id": "FND-204",
+   "axis": "P3",
+   "verdict": "drop",
+   "title": "Room-only link of a waiting receiver can call invite/room tools of any room",
+   "evidence": {
+    "command": "",
+    "output": "",
+    "intent_output": ""
+   },
+   "drop_reason": "Folded into FND-202 (same root cause: allowedRooms 'all' while awaiting); roomService.hostedFor still checks membership for host tools, so no separate proven escalation.",
+   "location": {
+    "file": "server/src/services/messenger/keys.ts",
+    "line_range": "212-228"
+   },
+   "description": "",
+   "suggested_fix": "",
+   "is_behavioral": true,
+   "tags": [
+    "AC-10"
+   ]
+  },
+  {
+   "id": "FND-205",
+   "axis": "P4",
+   "verdict": "keep",
+   "title": "declineRequest of an offer holds the HTTP request open up to PEER_CALL_TIMEOUT_MS (30 s) waiting for the sender's answer",
+   "evidence": {
+    "command": "cd server && npx tsx --test <scratchpad>/decline.test.ts  (bob holds a pending offer from alice; peers.call to alice never resolves, as the real manager does for up to PEER_CALL_TIMEOUT_MS=30_000; race declineRequest against a 1000 ms timer)",
+    "output": "callStarted= true decline -> STILL WAITING after 1000 ms elapsed 1001 ms requests left 0 ... ✖ FND-205 (assert 'STILL WAITING after 1000 ms' !== '{\"ok\":true}')",
+    "intent_output": "decline -> {\"ok\":true} right away; the answer to the sender is best effort (contacts.ts comment 'Best effort: the offer is gone here either way'), so it must not hold the POST /requests/:id/decline response until the 30 s call timeout."
+   },
+   "drop_reason": "",
+   "location": {
+    "file": "server/src/services/messenger/contacts.ts",
+    "line_range": "433-442"
+   },
+   "description": "declineRequest removes the offer, then awaits deps.peers.call(...) to tell the sender. With a silent sender the HTTP decline stays open until PEER_CALL_TIMEOUT_MS (30 s), so the Decline button stays busy although the decline already took effect; this contradicts the code's own 'best effort' contract.",
+   "suggested_fix": "void the call (catch nothing needed; call never rejects) and return immediately.",
+   "is_behavioral": true,
+   "tags": [
+    "AC-10"
+   ]
+  }
+ ],
+ "clean_code": [
+  {
+   "id": "CC-201",
+   "principle": "Zero duplication (one concept, one message)",
+   "location": {
+    "file": "frontend/public/locales/messages.en.json",
+    "line_range": "1937-1940 (messenger.contact.remoteMcpLink, messenger.error.PEER_HAS_MCP_LINK, messenger.connect.error.remoteMcpLink) + ko"
+   },
+   "description": "Three catalog strings (and two mappings: messengerErrors PEER_HAS_MCP_LINK and connectFailureKey PEER_HAS_MCP_LINK) word the same 'remote must remove its MCP link' condition."
+  },
+  {
+   "id": "CC-202",
+   "principle": "DRY",
+   "location": {
+    "file": "server/src/services/messenger/contacts.ts",
+    "line_range": "465 vs 378-381, 355"
+   },
+   "description": "offersSent removal/replace by lower-cased node is open-coded in addParticipantContact and removeContact instead of reusing endAwaiting."
+  },
+  {
+   "id": "CC-203",
+   "principle": "DRY / one entry point for a security check",
+   "location": {
+    "file": "server/src/services/messenger/contacts.ts",
+    "line_range": "455-456, 475-476"
+   },
+   "description": "'connected inbound of exactly this name, authenticated with a messenger key' is written twice (addParticipantContact, receiveContactOfferAnswer); a helper would keep the two checks from drifting."
+  },
+  {
+   "id": "CC-204",
+   "principle": "Mixed responsibility",
+   "location": {
+    "file": "frontend/src/components/Messenger/ContactsDialog.tsx",
+    "line_range": "62-80, 179-188"
+   },
+   "description": "One guard() serves every action but words failures with the add-contact input's name (refusalText/connectFailureKey); row actions (copy new code, remove MCP link) inherit connect-failure wording meant for the add form (root of FND-201)."
+  },
+  {
+   "id": "CC-001",
+   "principle": "Single responsibility / duplication",
+   "location": {
+    "file": "server/src/services/messenger/contacts.ts",
+    "line_range": "248-256, 225-239, 344-355"
+   },
+   "description": "Re-confirmed: ContactOffer and IncomingRequest are two stores of 'incoming contact request', merged by hand in requestsView/contactsView/removeContact."
+  },
+  {
+   "id": "CC-002",
+   "principle": "Naming / intent",
+   "location": {
+    "file": "server/src/services/messenger/contacts.ts",
+    "line_range": "321, 477-480"
+   },
+   "description": "Re-confirmed: contactLinks() includes kind-less MCP links, isMcpLink subtracts them again."
+  },
+  {
+   "id": "CC-003",
+   "principle": "Mixed responsibility",
+   "location": {
+    "file": "server/src/index.ts",
+    "line_range": "1835-1846"
+   },
+   "description": "Re-confirmed: authenticate hook also records UI/hand-off state (authenticatedHellos)."
+  },
+  {
+   "id": "CC-004",
+   "principle": "DRY",
+   "location": {
+    "file": "server/src/index.ts",
+    "line_range": "1838; peerLinkManager.ts 533; contacts.ts 354-355, 374-379, 465"
+   },
+   "description": "Re-confirmed: inline .toLowerCase() comparisons duplicate sameName/sameNode."
+  },
+  {
+   "id": "CC-005",
+   "principle": "Simplicity",
+   "location": {
+    "file": "server/src/routes/messengerNetRoutes.ts",
+    "line_range": "47-50"
+   },
+   "description": "Re-confirmed: acceptRequest ternary duplicates the call instead of passing { removeMcpLink: body.removeMcpLink === true }."
+  },
+  {
+   "id": "CC-006",
+   "principle": "Code organization",
+   "location": {
+    "file": "frontend/tests/unit/messengerModel.test.ts",
+    "line_range": "370"
+   },
+   "description": "Re-confirmed: mid-file import added by this diff (file already had the pattern)."
+  },
+  {
+   "id": "CC-102",
+   "principle": "Explicit over heuristic",
+   "location": {
+    "file": "server/src/services/messenger/contacts.ts",
+    "line_range": "294-300"
+   },
+   "description": "Re-confirmed: inboundIsMcpLink falls back to allowedRooms==='none' when no hello is recorded."
+  },
+  {
+   "id": "CC-103",
+   "principle": "Consistency",
+   "location": {
+    "file": "server/src/services/messenger/contacts.ts",
+    "line_range": "184-187 vs 297, 456, 476"
+   },
+   "description": "Re-confirmed: hellos looked up by exact connection name in some places and by key-holder/contact name in others (portNote)."
+  }
+ ],
+ "coverage_rows": [
+  {
+   "file": "frontend/public/locales/messages.en.json",
+   "hunks_total": 3,
+   "anchors": [
+    "\"messenger.contact.awaitingAcceptance\": \"Waiting for them to accept your contact offer\",",
+    "\"messenger.connect.error.unreachable\": \"Cannot connect to {name}'s PC. Check that you are on the same company network and that they turned on Accept company-network connections.\",",
+    "\"messenger.request.mcpLinkFirst\": \"To accept {name} as a contact, remove your MCP remote link to {name} first.\","
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/public/locales/messages.ko.json",
+   "hunks_total": 3,
+   "anchors": [
+    "\"messenger.contact.awaitingAcceptance\": \"상대가 연락처 추가를 수락하기를 기다리는 중\",",
+    "\"messenger.connect.error.unreachable\": \"{name} 님의 PC에 연결할 수 없습니다. 같은 사내망에 있는지, 상대가 「사내망 연결 받기」를 켰는지 확인해 주세요.\",",
+    "\"messenger.request.mcpLinkFirst\": \"{name} 님을 연락처로 받으려면 {name} 님으로 가는 MCP 원격 링크를 먼저 지워야 합니다.\","
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/ContactsDialog.tsx",
+   "hunks_total": 5,
+   "anchors": [
+    "import { classifyContactInput, connectFailureKey, validatePersonName } from './messengerModel.ts';",
+    "// FR-MSG-008 AC-17: a code for that contact only; the person hands it over, nothing redeems it by itself.",
+    "const blockedOffer = state.requests.find((request) => request.fromNode === contact.name && contactRequestNote(request) !== null);",
+    "<Button size=\"sm\" variant=\"secondary\" icon=\"copy\" disabled={busy} onClick={() => void copyNewCode(contact.name)}>{t('messenger.contact.copyNewCode')}</Button>",
+    "})}"
+   ],
+   "findings": [
+    "FND-201"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/MessengerWindow.tsx",
+   "hunks_total": 2,
+   "anchors": [
+    "// FR-MSG-008 AC-10: a participant already connected here gets a contact key over that connection;",
+    "onAddContact={(node) => onDialog({ kind: 'contacts', name: node })}"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerErrors.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "PEER_HAS_MCP_LINK: 'messenger.error.PEER_HAS_MCP_LINK',"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerModel.ts",
+   "hunks_total": 8,
+   "anchors": [
+    "import type { Contact, MessageFrom, Receipts, RoomMessage, RoomSession, RoomSummary } from './messengerTypes.ts';",
+    "| 'messenger.connect.error.remoteMcpLink';",
+    "* The failure wording table of mockup ④, by the server's refusal codes. FR-MSG-008 AC-16: receiving",
+    "case 'PEER_HAS_MCP_LINK': return 'messenger.connect.error.remoteMcpLink';",
+    "/** FR-MSG-008 AC-10: an offered contact key that meets my own MCP remote link to its sender. */",
+    "| 'messenger.contact.awaitingAcceptance'",
+    "| 'messenger.contact.remoteMcpLink'",
+    "if (contact.error === 'PEER_HAS_MCP_LINK') return { key: 'messenger.contact.remoteMcpLink' };"
+   ],
+   "findings": [
+    "FND-201"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerTypes.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "/** Why the link is not usable, when the server knows. PEER_HAS_MCP_LINK: the other side's MCP remote link to this PC is in the way. */",
+    "/** A contact key offered over an existing connection (FR-MSG-008 AC-10); absent for an address request. */"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/services/api.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "messengerCall<{ ok: true }>('POST', `/requests/${encodeURIComponent(id)}/${accept ? 'accept' : 'decline'}`),"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/messengerErrors.test.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "// FR-MSG-008 AC-10/AC-11",
+    "test('FR-MSG-008 AC-16: only the receiving-off message speaks of the receiving switch; unreachable means unreachable or offline', () => {"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/messengerModel.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "import { contactPortNote, contactRequestNote } from '../../src/components/Messenger/messengerModel.ts';"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/index.ts",
+   "hunks_total": 8,
+   "anchors": [
+    "import { createPeerLinkManager, type PeerLinkManager } from './services/peer/peerLinkManager.js';",
+    "import { createMessengerNet, type MessengerNet } from './services/messenger/contacts.js';",
+    "// FR-MSG-008 AC-10/AC-11/AC-17: how the last hello of a node authenticated; the messenger learns it only",
+    "// FR-MSG-008 AC-10/AC-17: whether the node proved itself with a messenger key, and through which listener.",
+    "// FR-MSG-008 AC-10: a contact key offered over my own link; contacts.ts checks it came over that link.",
+    "const hello = info.direction === 'inbound' ? authenticatedHellos.get(info.name) : undefined;",
+    "// FR-MSG-008 AC-12/AC-14: the messenger settles a pair of links refused PEER_NAME_IN_USE.",
+    "call: (input) => peerLinkManager.call(input),"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/routes/messengerNetRoutes.test.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "acceptRequest: async (id) => { calls.push(['accept', id]); return { ok: true }; },",
+    "test('FR-MSG-008 AC-10: POST /contacts/participant adds a room participant, and accept passes removeMcpLink through', async () => {"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/routes/messengerNetRoutes.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "// FR-MSG-008 AC-10: a room participant added from the members panel, the join dialog or the acceptance card.",
+    "router.post('/requests/:id/accept', route((req) => net.acceptRequest(String(req.params.id))));"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/messenger/contacts.test.ts",
+   "hunks_total": 9,
+   "anchors": [
+    "SENT_OFFER_TAKE_BACK_MS,",
+    "MESSENGER_CONTACT_OFFER_ANSWER_TOOL,",
+    "calls: Array<{ peer: string; tool: string; arguments: Rec }>;",
+    "callAnswer?: (call: { peer: string; tool: string; arguments: Rec }) => Rec | Promise<Rec>;",
+    "const calls: Side['calls'] = [];",
+    "const call = { peer: input.peer, tool: input.tool, arguments: input.arguments };",
+    "return { net, settings: () => current, peers, dropped, notes, lanState, keys, clock };",
+    "peers: { nodeName: () => 'alice', list: () => [], dropPeer: () => {}, call: async () => ({ ok: true }) },",
+    "// ---- FR-MSG-008 AC-10..AC-17 (#277, #272): one link per server pair, failure causes, MCP-port contacts ----"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/messenger/contacts.ts",
+   "hunks_total": 33,
+   "anchors": [
+    "//   onPeerRefused(info)                                 a dial refused PEER_NAME_IN_USE: yield my link when the rule says so",
+    "import type { PeerRefusal, PeerStatus } from '../peer/peerLinkManager.js';",
+    "/** TLS_FINGERPRINT_CHANGED: the remote presented another certificate (FR-MSG-008 AC-5). */",
+    "/** Its messenger key came in on the MCP port, not the company-network listener (FR-MSG-008 AC-17). */",
+    "/** A contact key offered over an existing connection (FR-MSG-008 AC-10); absent for an address request. */",
+    "peers: { nodeName(): string; list(): PeerStatus[]; dropPeer(name: string): void };",
+    "/** removeMcpLink: an offer that meets my MCP remote link removes that link first (FR-MSG-008 AC-10). */",
+    "/** A room participant added as a contact: records my consent, and offers a key over its inbound connection. */",
+    "* FR-MSG-008 AC-10 (D-008): how long a contact key I offered waits for the receiver to connect with it before I take it",
+    "/** FR-MSG-008 AC-10: a contact key offered over an existing connection, waiting for my approval. */",
+    "/** Nodes I offered a contact key that have not accepted it yet (FR-MSG-008 AC-10). */",
+    "/** Lower-cased link name -> the kind of the link that last refused it PEER_NAME_IN_USE (FR-MSG-008 AC-14). */",
+    "const error = status?.lastError === 'PEER_TLS_FINGERPRINT_MISMATCH' ? 'TLS_FINGERPRINT_CHANGED' : undefined;",
+    "const linkError = (name: string, lastError: string | undefined): string | undefined => {",
+    "view.push({ name: node, state: 'requested', awaitingAcceptance: true });",
+    "view.push({ name: node, state: connected ? 'connected' : 'disconnected', ...seenOf(node) });",
+    "if (!listed(offer.fromNode)) view.push({ name: offer.fromNode, state: 'pending-in' });",
+    "const requestsView = (): ContactRequestView[] => pendingIncoming().map((request) => ({",
+    "/** A link without a messenger kind: one set up in the MCP settings with the fixed key. */",
+    "/** A bgc1 code with my addresses; for `node`, its token is a re-pairing token bound to that node. */",
+    "const { token, expiresAt } = deps.keys.issuePairingToken(node === undefined ? undefined : { node });",
+    "return node === undefined ? { ok: false, code: 'CONTACT_NOT_FOUND' } : makeContactCode(node);",
+    "// FR-MSG-008 AC-11: a messenger link connected inbound does not stop the dial (AC-12 settles the pair); an MCP remote link does.",
+    "const offers = state.offers.filter((offer) => now() - offer.at <= CONTACT_REQUEST_TTL_MS);",
+    "state.offers = offers;",
+    "// FR-MSG-008 AC-10: a request I approved is my consent to that node.",
+    "if (!link && !keyHolder && outgoing.length === 0 && incoming.length === 0) return { ok: false, code: 'CONTACT_NOT_FOUND' };",
+    "state.offersSent = state.offersSent.filter((sent) => sent.node !== name.toLowerCase());",
+    "refusals.delete(name.toLowerCase());",
+    "// -------------------------------------------------------------------------------------------",
+    "declineRequest: (id) => decide(id, 'declined'),",
+    "const empty: ContactsFile = { outgoing: [], incoming: [], candidates: {}, lastSeen: {} };",
+    "consents: Array.isArray(parsed.consents) ? parsed.consents.filter((node): node is string => typeof node === 'string') : [],"
+   ],
+   "findings": [
+    "FND-201",
+    "FND-202",
+    "FND-203",
+    "FND-204",
+    "FND-205"
+   ]
+  },
+  {
+   "file": "server/src/services/messenger/keys.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "test('FR-MSG-008 AC-17: a re-pairing token is bound to one node, replaces that node\\'s contact key on its first use only, and expires after 24 hours', async () => {"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/messenger/keys.ts",
+   "hunks_total": 9,
+   "anchors": [
+    "* One-time, 24 h. With `node`, a re-pairing token only that node may use; its first use replaces",
+    "/** The node a contact or room key is bound to; null for any other key. Uses nothing up (FR-MSG-008 AC-10). */",
+    "interface PairingToken { hash: string; expiresAt: string; node?: string }",
+    "(pairing.node === undefined ? !holdsContactKey(node) : sameNode(pairing.node, node));",
+    "// Review H1: a first use never takes over a name that already holds a key here.",
+    "setContactKey(pairing.node ?? node, hash);",
+    "issuePairingToken: (input) => {",
+    "state.pairingTokens.push({ hash: hashKey(token), expiresAt, ...(input ? { node: input.node } : {}) });",
+    "boundNode: (key) => boundKey(key)?.node ?? null,"
+   ],
+   "findings": [
+    "FND-202",
+    "FND-204"
+   ]
+  },
+  {
+   "file": "server/src/services/peer/peerLinkManager.test.ts",
+   "hunks_total": 12,
+   "anchors": [
+    "import fs from 'node:fs/promises';",
+    "import { createPeerLinkManager, type PeerClock, type PeerLinkManager, type PeerLinkManagerDeps } from './peerLinkManager.js';",
+    "/** Opens one in-memory wire from a dialer's handlers to an acceptor; frames arrive on a later tick. */",
+    "onDisconnected?: PeerLinkManagerDeps['onDisconnected'];",
+    "dial: (_link, handlers) => connectWire(handlers, opts.acceptor!().manager, opts.acceptRequest ?? { remoteAddress: '10.0.0.1' }, opts.wires),",
+    "onDisconnected: opts.onDisconnected,",
+    "test('FR-MCP-016 AC-6: a hello under the name of a link this server dials is refused with PEER_NAME_IN_USE, so another holder of a valid key never gets its traffic', async () => {",
+    "test('FR-MCP-016 AC-6: while that link is down, a hello under its name is still refused and the queued message waits for the real server', async () => {",
+    "test.skip('repro #277: two servers that each hold a link to the other (mutual connection codes) end connected', async () => {",
+    "alpha = makeNode(clock, { name: 'alpha', acceptor: () => zulu!, settings: { links: [{ name: 'zulu', url: 'wss://zulu.example/mcp/peer', accessKey: 'good-key', enabled: true }] } });",
+    "assert.equal((await alpha.net.ensureRoomLink({ hostNode: 'zulu', urls: zulu.net.connectInfo().urls, fp: '', token: ticket.token })).ok, true);",
+    "[statusOf(alpha.manager, 'zulu')?.state, statusOf(zulu.manager, 'alpha')?.state],"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/peer/peerLinkManager.ts",
+   "hunks_total": 9,
+   "anchors": [
+    "onDisconnected?: (info: { name: string; direction: 'outbound' | 'inbound' }) => void;",
+    "* The kind of the link that refused a hello with PEER_NAME_IN_USE: a messenger link (contact,",
+    "const bye = (conn: Connection, code: string, detail: Record<string, unknown> = {}) => {",
+    "deps.onDisconnected?.({ name: peer.name, direction: peer.direction });",
+    "const outbound = [...peers.values()].find((candidate) => candidate.direction === 'outbound' && candidate.name.toLowerCase() === node.toLowerCase());",
+    "const existing = peers.get(node);",
+    "peer.waitLongest = peer.lastError === 'PEER_AUTH_FAILED' || peer.lastError === 'PEER_NAME_IN_USE';",
+    "deps.onRefused?.({ code, name: peer.name, refusingKind: refusingKindOf(code, frame.kind) });",
+    "return kind === 'contact' || kind === 'room' || kind === 'none' ? kind : 'unknown';"
+   ],
+   "findings": [
+    "FND-203"
+   ]
+  }
+ ],
+ "summary": {
+  "findings_total": 5,
+  "keep": 3,
+  "drop": 2,
+  "residual": 0,
+  "clean_code": 12,
+  "files_covered": 19,
+  "hunks_covered": 113,
+  "baseline_tests": "server 366/366 pass; frontend 106/106 pass",
+  "notes": "No tracked files changed; repro tests live in scratchpad (lanoff.test.ts, awaiting.test.ts). FND-205 proven red by decline.test.ts."
+ }
+}

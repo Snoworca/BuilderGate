@@ -1,0 +1,90 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2-fr-msg-008/lanes/w2s2l1",
+  "req_ids": [
+    "FR-MSG-008"
+  ],
+  "spawn_context": "pm-child",
+  "mode": "normal",
+  "flags": [
+    "--auto",
+    "--defer-srs-mutation"
+  ],
+  "phase": "done",
+  "failed": false,
+  "next_resume_hint": null,
+  "regression_baseline": {
+    "head_sha": "57f6e778",
+    "note": "prior green server 357/0/0 frontend 123/0/1; pinned base 555a892f"
+  },
+  "red_evidence": {
+    "command": "npx tsx --test src/services/messenger/{keys,contacts}.test.ts src/services/peer/peerLinkManager.test.ts; node --experimental-strip-types --test tests/unit/messengerModel.test.ts",
+    "exit_code": 1,
+    "captured_failure": "see red_evidence_meta.items",
+    "timestamp": "2026-11-28"
+  },
+  "red_evidence_meta": {
+    "items": [
+      {
+        "test_id": "server/src/services/messenger/keys.test.ts > FR-MSG-008 AC-10 (FND-004): boundKind tells a contact key from a room key, without using up a token",
+        "failure": "TypeError: keys.boundKind is not a function"
+      },
+      {
+        "test_id": "server/src/services/messenger/contacts.test.ts (module load, before the answer-tool constant existed)",
+        "failure": "SyntaxError: The requested module './contacts.js' does not provide an export named 'MESSENGER_CONTACT_OFFER_ANSWER_TOOL'"
+      },
+      {
+        "test_id": "contacts.test.ts > FR-MSG-008 AC-10 (FND-004): while the receiver has not approved the offer, the sender's contact row waits for the other side to accept",
+        "failure": "AssertionError: actual { name: 'bob', state: 'connected' } expected { name: 'bob', state: 'requested', awaitingAcceptance: true }"
+      },
+      {
+        "test_id": "contacts.test.ts > FR-MSG-008 AC-10 (FND-004): the wait ends when the receiver connects with the offered contact key; a hello with its room key does not end it",
+        "failure": "AssertionError: actual undefined expected true"
+      },
+      {
+        "test_id": "contacts.test.ts > FR-MSG-008 AC-10 (FND-004): when the receiver declines, the sender revokes the contact key it issued for that node",
+        "failure": "TypeError: alice.net.receiveContactOfferAnswer is not a function"
+      },
+      {
+        "test_id": "contacts.test.ts > FR-MSG-008 AC-10 (FND-004): a decline is taken only from the receiver's messenger-key connection and only while its offer waits",
+        "failure": "TypeError: fixedKey.alice.net.receiveContactOfferAnswer is not a function"
+      },
+      {
+        "test_id": "contacts.test.ts > FR-MSG-008 AC-10 (FND-004): declining a waiting offer tells its sender over my link to it",
+        "failure": "AssertionError: actual [] expected [{ peer: 'alice', tool: 'buildergate.messenger.peer.contactOfferAnswer', arguments: { state: 'declined' } }]"
+      },
+      {
+        "test_id": "contacts.test.ts > FR-MSG-008 AC-10 (FND-004): an offer the receiver never answers ... is taken back after twice the request lifetime, with its key (review F1, written before the fix)",
+        "failure": "AssertionError: no dangling key; actual { kind: 'contact', ... } expected null"
+      },
+      {
+        "test_id": "frontend/tests/unit/messengerModel.test.ts > FR-MSG-008 AC-10 (FND-004): a contact whose offer the other side has not accepted yet says it waits for them, in both catalogs",
+        "failure": "AssertionError: actual { key: 'messenger.contact.requested' } expected { key: 'messenger.contact.awaitingAcceptance' }"
+      },
+      {
+        "test_id": "peerLinkManager.test.ts > FR-MSG-008 AC-10 AC-17 (FND-102) [characterization; green on arrival; red under mutation 'await Promise.resolve()' after authenticate in handleHello, reverted]",
+        "failure": "AssertionError: actual [ 'a later hello' ] expected [ 'this hello' ]"
+      }
+    ]
+  },
+  "green_evidence": {
+    "command": "server: npx tsx --test src/services/peer/*.test.ts src/services/messenger/*.test.ts src/routes/messenger*.test.ts && npx tsc --noEmit; frontend: node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/i18nGuards.test.ts tests/unit/contextMenu*.test.ts",
+    "exit_code": 0,
+    "timestamp": "2026-11-28",
+    "counts": "server 366/0/0, tsc 0; frontend 124/0/1 (pre-existing skip)"
+  },
+  "review": {
+    "rounds": 3,
+    "kept": [
+      "F1 medium: unanswered offer left a dangling key -> fixed with SENT_OFFER_TAKE_BACK_MS take-back",
+      "F2 low: FND-102 comments overstated the guarantee -> fixed",
+      "R1 low: take-back could revoke a late-accepted key -> cutoff widened to 2x TTL, remaining case declared limit"
+    ],
+    "final": "nothing kept"
+  },
+  "declared_limits": [
+    "FND-102: name-keyed authenticatedHellos hand-off; two same-name hellos finishing in one microtask batch can mix it up",
+    "D-008: a sender unreachable for a second request lifetime after a late acceptance takes the key back"
+  ],
+  "queue": "7 trace-link references refreshed in place; 4 evidence + 6 trace-link lines appended; replay plan inputRefusals []"
+}

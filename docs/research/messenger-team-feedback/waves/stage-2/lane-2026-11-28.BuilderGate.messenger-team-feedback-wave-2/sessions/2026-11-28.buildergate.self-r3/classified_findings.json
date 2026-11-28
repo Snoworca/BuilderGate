@@ -1,0 +1,40 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-301",
+      "tier": "block",
+      "family": "pending-key-blocks-open-pairing",
+      "introduced_by_round": null,
+      "is_behavioral": true,
+      "verification": "Re-ran r3.test.mts on HEAD 473d2661 (cd server && npx tsx --test <session>/r3.test.mts): R3-A red ('the pasted code should connect bob', authenticate -> undefined kind), R3-C red (bob's replacement contact link carries a token alice refuses -> null). keys.ts:123-124 pairingFits uses holdsContactKey (counts pending) for a node-less token, while ticketFits (:117) already uses holdsActiveContactKey (FND-202).",
+      "rationale": "Reviewer verdict keep. Blocking: an ordinary correct input (pasting the sender's normal connection code, FR-MSG-008 AC-4) is rejected on a real call path (addParticipantContact from MembersPanel issues a pending key; bob's redeemContactCode replaces his working same-server room link with a contact link refused PEER_AUTH_FAILED). Bob loses the room connection for up to SENT_OFFER_TAKE_BACK_MS (48 h). Regression introduced by the pending-key state in this range.",
+      "fix_hypothesis": {
+        "rationale": "In keys.ts make pairingFits for a token without a node use holdsActiveContactKey(node), matching ticketFits. On first use setContactKey(node, hash) already replaces the node's existing (pending) key, so the stale offered key stops authenticating. In contacts.ts, end the sender's awaiting state for that node when its contact key becomes active through a pairing token (endAwaiting; e.g. by checking holdsActiveContactKey / the key no longer pending in contactsView or the hello hook), so the row stops showing 'waiting for acceptance'. Regression tests first: keys.test.ts 'pending key for bob + open pairing token -> authenticate(token,\"bob\").kind === \"contact\" and the pending key no longer authenticates'; contacts.test.ts R3-C equivalent (bob's replacement link authenticates at alice; alice's row no longer awaits).",
+        "estimated_complexity": "medium"
+      }
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    { "id": "FND-301", "tier": "block", "family": "pending-key-blocks-open-pairing", "introduced_by_round": null, "family_action": null }
+  ],
+  "discussion_needed": [
+    {
+      "id": "FND-302",
+      "rationale": "Reviewer verdict residual, so discussion_needed by the fixed rule. R3-B is red on HEAD as described (via 'none', 0 peer calls for an inbound hello {listener:'mcp', messengerKey:false}). The security half is already settled: review K2 deliberately refuses an offer over a fixed-key inbound connection (pinned by contacts.test.ts:1069 'FR-MSG-008 AC-10 (review K2) ...', and D-010 / AC-13 fills note 'a shared fixed key cannot prove which server dialed'). What is not settled is the SRS text: AC-10's last sentence (MCP remote link guidance and 'remove MCP link and connect' button on the receiver) remains in 50.messenger.srs.md:521 but is unreachable end to end, because one link per name means the receiver's link to the sender is MCP exactly when the sender's inbound hello used the fixed key. ContactRequestView.mcpLink, convertLink MCP_LINK_FIRST, acceptRequest({removeMcpLink}) and the ContactsDialog button are reachable only from unit tests. No host decision found amending AC-10 in the r1/r2 reports or classified findings.",
+      "questions_for_user": [
+        "K2 대로 고정 키(MCP 원격 링크) 연결로는 연락처 키를 보내지 않는 것을 유지한다면, AC-10 의 마지막 문장(MCP 원격 링크를 먼저 지우라는 안내와 '링크 지우고 연결' 버튼)을 삭제하거나 '해당 없음'으로 좁히도록 SRS 를 고칠까요?",
+        "AC-10 문구를 고치면, 지금은 단위 테스트에서만 닿는 수신 측 코드(ContactRequestView.mcpLink, convertLink 의 MCP_LINK_FIRST, acceptRequest 의 removeMcpLink, ContactsDialog 의 'MCP 링크 지우고 연결' 버튼과 i18n 키)를 이번 범위에서 걷어낼까요, 아니면 이후를 위해 남겨 둘까요?",
+        "반대로 AC-10 을 유지해야 한다면, 고정 키 연결로는 키 없이 '연락처 요청'만 보내고 수신 측이 승인한 뒤 메신저 키로 인증된 경로로 키를 발급하는 식의 안전한 제안 방식을 새 요구로 정의할까요?"
+      ]
+    }
+  ],
+  "rejected": [],
+  "clean_code": [
+    { "id": "CC-301", "status": "accepted", "reason": "Valid DRY finding on code added in this range: addParticipantContact (diff +473, inbound find + hellos.get(node)?.messengerKey !== true) and receiveContactOfferAnswer (diff +496, overItsConnection + same hello check) encode one security rule twice with different code. A single helper keeps the two checks from drifting. Principle and location given." },
+    { "id": "CC-302", "status": "accepted", "reason": "Valid: deps.keys.contactNodes().some/find((x) => sameName(x, name)) appears in new code at holdsContactKey (+248), +277, +400, +528 although holdsContactKey already exists; one helper returning the stored holder name covers all uses. All occurrences are in lines added by this range." },
+    { "id": "CC-303", "status": "accepted", "reason": "Valid: the lower-cased offersSent filter is hand-written at +370 (removeContact) and +485 (addParticipantContact) while endAwaiting (+394) already encapsulates it; all new code. Reusing endAwaiting (plus a markAwaiting) keeps the lower-casing rule in one spot." },
+    { "id": "CC-304", "status": "accepted", "reason": "Valid (§10.1 one entry point per concept): boundNode and boundKind are both added in this range over the same private boundKey lookup, and the new index.ts authenticator (diff +82/+83, index.ts:1835-1836) calls both per hello, hashing and scanning twice. A single bound(key): {node, kind} | null is one entry point and one lookup." },
+    { "id": "CC-305", "status": "accepted", "reason": "Valid (single responsibility): addParticipantContact is new in this range and combines consent recording, waiting-offer conversion, inbound selection, hello check, key issue, peer call, revoke-on-failure and awaiting state. Splitting the sender-offer step from the consent/waiting-offer step is within the changed code and would also make the FND-301 fix easier to test. Low priority; apply only as part of touching this function." }
+  ]
+}

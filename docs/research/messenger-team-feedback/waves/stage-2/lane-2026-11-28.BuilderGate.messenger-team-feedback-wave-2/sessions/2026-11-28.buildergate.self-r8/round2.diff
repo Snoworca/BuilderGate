@@ -1,0 +1,366 @@
+diff --git a/frontend/public/locales/messages.en.json b/frontend/public/locales/messages.en.json
+index a5e9db18..5cbe3999 100644
+--- a/frontend/public/locales/messages.en.json
++++ b/frontend/public/locales/messages.en.json
+@@ -2030,6 +2030,7 @@
+   "messenger.error.REQUEST_PENDING": "A request is already waiting for an answer.",
+   "messenger.error.TOO_MANY_REQUESTS": "Too many requests. Wait a moment and try again.",
+   "messenger.error.REQUEST_REFUSED": "The other side declined the request.",
++  "messenger.error.REQUEST_GONE": "This contact request is no longer open. The sender withdrew it, or it expired. Ask them to send it again.",
+   "messenger.error.NOT_FOUND": "It is no longer there. The list has been refreshed.",
+   "messenger.error.CONTACT_NOT_FOUND": "No such contact.",
+   "messenger.error.INVITE_NOT_FOUND": "The invitation is no longer valid.",
+diff --git a/frontend/public/locales/messages.ko.json b/frontend/public/locales/messages.ko.json
+index 41d7db25..7139e1a6 100644
+--- a/frontend/public/locales/messages.ko.json
++++ b/frontend/public/locales/messages.ko.json
+@@ -1972,6 +1972,7 @@
+   "messenger.error.REQUEST_PENDING": "이미 보낸 요청이 답을 기다리고 있습니다.",
+   "messenger.error.TOO_MANY_REQUESTS": "요청이 너무 많습니다. 잠시 뒤 다시 해 보세요.",
+   "messenger.error.REQUEST_REFUSED": "상대가 요청을 거절했습니다.",
++  "messenger.error.REQUEST_GONE": "이 연락처 요청은 이제 유효하지 않습니다. 보낸 사람이 요청을 취소했거나 기한이 지났습니다. 다시 보내 달라고 요청하세요.",
+   "messenger.error.NOT_FOUND": "이미 없어졌습니다. 목록을 새로 고쳤습니다.",
+   "messenger.error.CONTACT_NOT_FOUND": "그런 연락처가 없습니다.",
+   "messenger.error.INVITE_NOT_FOUND": "초대가 더 이상 유효하지 않습니다.",
+diff --git a/frontend/src/components/Messenger/messengerErrors.ts b/frontend/src/components/Messenger/messengerErrors.ts
+index 16030c66..b7cdc15c 100644
+--- a/frontend/src/components/Messenger/messengerErrors.ts
++++ b/frontend/src/components/Messenger/messengerErrors.ts
+@@ -34,6 +34,9 @@ const MESSENGER_ERROR_KEYS = {
+   REQUEST_PENDING: 'messenger.error.REQUEST_PENDING',
+   TOO_MANY_REQUESTS: 'messenger.error.TOO_MANY_REQUESTS',
+   REQUEST_REFUSED: 'messenger.error.REQUEST_REFUSED',
++  // FR-MSG-008 AC-10 (FND-801): the sender no longer has the request; AC-16 (FND-803): the sender's receiving is off.
++  REQUEST_GONE: 'messenger.error.REQUEST_GONE',
++  PEER_RECEIVING_OFF: 'messenger.connect.error.receivingOff',
+   NOT_FOUND: 'messenger.error.NOT_FOUND',
+   CONTACT_NOT_FOUND: 'messenger.error.CONTACT_NOT_FOUND',
+   REQUEST_NOT_FOUND: 'messenger.error.NOT_FOUND',
+diff --git a/frontend/src/components/Messenger/messengerModel.ts b/frontend/src/components/Messenger/messengerModel.ts
+index 9667193d..b6cde710 100644
+--- a/frontend/src/components/Messenger/messengerModel.ts
++++ b/frontend/src/components/Messenger/messengerModel.ts
+@@ -228,7 +228,7 @@ export type ConnectFailureKey =
+ /**
+  * The failure wording table of mockup ④, by the server's refusal codes. FR-MSG-008 AC-16: a socket
+  * failure is unreachable or offline. Every LAN_OFF the server answers is this PC's own switch
+- * (FND-201), so it is left to messenger.error.LAN_OFF; receivingOff is for a code from the other PC.
++ * (FND-201), so it is left to messenger.error.LAN_OFF; receivingOff is for the other PC's switch (PEER_RECEIVING_OFF, FND-803).
+  */
+ export function connectFailureKey(code: string | undefined): ConnectFailureKey | null {
+   switch (code) {
+@@ -237,6 +237,7 @@ export function connectFailureKey(code: string | undefined): ConnectFailureKey |
+     case 'TLS_FINGERPRINT_CHANGED': return 'messenger.connect.error.fingerprint';
+     case 'LAN_ADDRESS_DENIED': return 'messenger.connect.error.notAllowed';
+     case 'PEER_HAS_MCP_LINK': return 'messenger.connect.error.remoteMcpLink';
++    case 'PEER_RECEIVING_OFF': return 'messenger.connect.error.receivingOff';
+     default: return null;
+   }
+ }
+diff --git a/frontend/tests/unit/messengerErrors.test.ts b/frontend/tests/unit/messengerErrors.test.ts
+index ab544d2d..c156e268 100644
+--- a/frontend/tests/unit/messengerErrors.test.ts
++++ b/frontend/tests/unit/messengerErrors.test.ts
+@@ -20,6 +20,8 @@ const SERVER_CODES = [
+   'TARGET_NOT_FOUND', 'TLS_FINGERPRINT_CHANGED', 'MESSENGER_UNAVAILABLE',
+   // FR-MSG-008 AC-10/AC-11
+   'PEER_HAS_MCP_LINK',
++  // FR-MSG-008 AC-10 (FND-801), AC-16 (FND-803)
++  'REQUEST_GONE', 'PEER_RECEIVING_OFF',
+ ];
+ 
+ const catalog = (lang: string) => JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
+@@ -57,3 +59,19 @@ test('FR-MSG-008 AC-16: only the receiving-off message speaks of the receiving s
+   assert.match(ko['messenger.connect.error.receivingOff']!, /사내망 연결 받기/u);
+   assert.ok(en['messenger.connect.error.notAllowed'] && ko['messenger.connect.error.notAllowed']);
+ });
++
++test('FR-MSG-008 AC-10 (FND-801): REQUEST_GONE has its own wording in en and ko, which does not point at the user\'s input', () => {
++  const en = catalog('en');
++  const ko = catalog('ko');
++  assert.equal(messengerErrorKey('REQUEST_GONE'), 'messenger.error.REQUEST_GONE');
++  assert.doesNotMatch(en['messenger.error.REQUEST_GONE']!, /Check what you entered/u);
++  assert.doesNotMatch(ko['messenger.error.REQUEST_GONE']!, /입력한 값/u);
++  assert.equal(messengerErrorKey('INVALID_REQUEST'), 'messenger.error.INVALID_INPUT', 'a wrong caller keeps the plain refusal');
++});
++
++test('FR-MSG-008 AC-10 AC-16 (FND-803): PEER_RECEIVING_OFF is worded as the other PC\'s switch, filled with the name the refusal carries', () => {
++  assert.equal(messengerErrorKey('PEER_RECEIVING_OFF'), 'messenger.connect.error.receivingOff');
++  assert.equal(messengerErrorParams({ ok: false, code: 'PEER_RECEIVING_OFF', name: 'alice' }).name, 'alice');
++  assert.match(catalog('en')['messenger.connect.error.receivingOff']!, /\{name\}/u);
++  assert.match(catalog('ko')['messenger.connect.error.receivingOff']!, /\{name\}/u);
++});
+diff --git a/frontend/tests/unit/messengerModel.test.ts b/frontend/tests/unit/messengerModel.test.ts
+index abc085b2..1389cd2b 100644
+--- a/frontend/tests/unit/messengerModel.test.ts
++++ b/frontend/tests/unit/messengerModel.test.ts
+@@ -461,3 +461,8 @@ test('FR-MSG-008 AC-10 (FND-701): a contact row blocked by my MCP remote link on
+     assert.doesNotMatch(catalog['messenger.error.MCP_LINK_FIRST'] ?? '', /Remove MCP link and connect|MCP 링크 지우고 연결/u, `${lang}: the error names no removed button`);
+   }
+ });
++
++test('FR-MSG-008 AC-10 AC-16 (FND-803): the other PC\'s receiving off (PEER_RECEIVING_OFF) is worded as its switch; my own LAN_OFF stays null', () => {
++  assert.equal(connectFailureKey('PEER_RECEIVING_OFF'), 'messenger.connect.error.receivingOff');
++  assert.equal(connectFailureKey('LAN_OFF'), null);
++});
+diff --git a/server/src/services/messenger/contacts.test.ts b/server/src/services/messenger/contacts.test.ts
+index f9709bba..37e1fb08 100644
+--- a/server/src/services/messenger/contacts.test.ts
++++ b/server/src/services/messenger/contacts.test.ts
+@@ -1124,7 +1124,8 @@ test('FR-MSG-008 AC-10: the key is issued idempotently: asking again returns the
+ 
+ test('FR-MSG-008 AC-10: a key request is refused without my consent, over the fixed MCP key, or not over the node\'s own connection here', async () => {
+   const stranger = await aliceWithBobInbound([]);
+-  assert.deepEqual(await stranger.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'INVALID_REQUEST' });
++  // FND-801: over its own messenger-key connection, a node I sent no open request answers REQUEST_GONE (no key either way).
++  assert.deepEqual(await stranger.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'REQUEST_GONE' });
+   const fixedKey = await makeSide('alice');
+   fixedKey.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+   fixedKey.net.notePeerHello('bob', { listener: 'mcp', messengerKey: false });
+@@ -1273,11 +1274,11 @@ test('FR-MSG-008 AC-10 (FND-602): no contact key without a request I sent that i
+   consentOnly.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+   assert.equal((await consentOnly.net.addParticipantContact('bob')).via, 'none', 'consent recorded, nothing sent');
+   consentOnly.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
+-  assert.deepEqual(await consentOnly.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'INVALID_REQUEST' });
++  assert.deepEqual(await consentOnly.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'REQUEST_GONE' });
+   const declined = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
+   await declined.net.addParticipantContact('bob');
+   assert.deepEqual(await declined.net.receiveContactRequestAnswer('bob', { state: 'declined' }), { ok: true });
+-  assert.deepEqual(await declined.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'INVALID_REQUEST' });
++  assert.deepEqual(await declined.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'REQUEST_GONE' });
+   assert.deepEqual([consentOnly, declined].map((side) => side.keys.contactNodes()), [[], []]);
+ });
+ 
+@@ -1375,7 +1376,7 @@ test('FR-MSG-008 AC-10 (FND-702): the request is open while its call is out; a c
+   assert.deepEqual(await alice.net.addParticipantContact('bob'), { ok: false, code: 'PEER_CALL_TIMEOUT' });
+   assert.equal(openDuringCall, true);
+   assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, undefined);
+-  assert.deepEqual(await alice.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'INVALID_REQUEST' });
++  assert.deepEqual(await alice.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'REQUEST_GONE' });
+   assert.deepEqual(alice.keys.contactNodes(), []);
+ });
+ 
+@@ -1402,3 +1403,83 @@ test('FR-MSG-008 AC-10 (FND-703): the request carries my request time, and the r
+   await without.net.receiveContactRequest('alice', peerRequest('alice'));
+   assert.equal(without.net.requestsView()[0]?.at, new Date(60_000).toISOString(), 'a request without a time reads as the arrival');
+ });
++
++// FR-MSG-008 AC-10 (FND-801): one rule for a request that no longer exists on the sender. A correctly authenticated caller with
++// neither an open request nor a contact key here is answered REQUEST_GONE; the receiver drops its card on that code.
++test('FR-MSG-008 AC-10 (FND-801): the sender answers REQUEST_GONE once its request ended without a key (withdrawn, declined, expired); wrong callers still get INVALID_REQUEST', async () => {
++  const withdrawn = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
++  await withdrawn.net.addParticipantContact('bob');
++  assert.deepEqual(await withdrawn.net.removeContact('bob'), { ok: true });
++  assert.deepEqual(await withdrawn.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'REQUEST_GONE' });
++  const declined = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
++  await declined.net.addParticipantContact('bob');
++  await declined.net.receiveContactRequestAnswer('bob', { state: 'declined' });
++  assert.deepEqual(await declined.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'REQUEST_GONE' });
++  const expired = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
++  await expired.net.addParticipantContact('bob');
++  expired.clock.t += CONTACT_REQUEST_TTL_MS + 1;
++  await expired.net.tick();
++  assert.deepEqual(await expired.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'REQUEST_GONE' });
++  // Wrong callers: no connection here, the fixed MCP key, or a name that differs from the connection's.
++  const noConnection = await makeSide('alice');
++  assert.deepEqual(await noConnection.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'INVALID_REQUEST' });
++  const fixedKey = await makeSide('alice');
++  fixedKey.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
++  fixedKey.net.notePeerHello('bob', { listener: 'mcp', messengerKey: false });
++  assert.deepEqual(await fixedKey.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'INVALID_REQUEST' });
++  assert.deepEqual(await withdrawn.net.receiveContactKeyRequest('BOB', {}), { ok: false, code: 'INVALID_REQUEST' });
++  assert.deepEqual([withdrawn, declined, expired, noConnection, fixedKey].map((side) => side.keys.contactNodes()), [[], [], [], [], []]);
++});
++
++test('FR-MSG-008 AC-10 (FND-801): accepting a card whose sender withdrew its request answers REQUEST_GONE and drops the card; the link is untouched', async () => {
++  const { alice, bob } = await pairOverRoomLink();
++  await alice.net.addParticipantContact('bob');
++  assert.deepEqual(await alice.net.removeContact('bob'), { ok: true });
++  const [card] = bob.net.requestsView();
++  assert.deepEqual(await bob.net.acceptRequest(card!.id), { ok: false, code: 'REQUEST_GONE' });
++  assert.deepEqual(bob.net.requestsView(), [], 'the card ends instead of refusing every accept');
++  assert.deepEqual(bob.settings().links.map((link) => [link.name, link.kind]), [['alice', 'room']]);
++  assert.ok(bob.notes.includes('request-gone'));
++});
++
++test('FR-MSG-008 AC-10 (FND-801): with consent, a key fetch answered REQUEST_GONE leaves no card behind', async () => {
++  const bob = await linkedTo(makeSide('bob', { callAnswer: keyAnswer({ ok: false, code: 'REQUEST_GONE' }) }), 'alice');
++  await bob.net.addParticipantContact('alice');
++  assert.equal((await bob.net.receiveContactRequest('alice', peerRequest('alice'))).state, 'accepted');
++  await bob.net.whenIdle();
++  assert.deepEqual(bob.settings().links, []);
++  assert.deepEqual(bob.net.requestsView(), []);
++});
++
++test('FR-MSG-008 AC-10 (FND-802): accepting a request does not hold the shared link chain during the key call; an unrelated removal completes meanwhile', async () => {
++  let release: (() => void) | undefined;
++  const bob = await makeSide('bob', {
++    links: [CONTACT_LINK('carol'), ROOM_LINK('alice')],
++    callAnswer: (call) => (call.tool === MESSENGER_CONTACT_KEY_TOOL
++      ? new Promise<Rec>((resolve) => { release = () => resolve({ ok: true, key: 'contact-key-from-alice' }); })
++      : { ok: true }),
++  });
++  bob.peers.push({ name: 'alice', direction: 'outbound', state: 'connected', queued: 0 });
++  await bob.net.receiveContactRequest('alice', peerRequest('alice'));
++  const [card] = bob.net.requestsView();
++  const accepting = bob.net.acceptRequest(card!.id);
++  let removed = false;
++  const removal = bob.net.removeContact('carol').then(() => { removed = true; });
++  for (let i = 0; i < 20; i += 1) await settle();
++  const removedWhileKeyCallOut = removed;
++  release?.();
++  await removal;
++  assert.equal(removedWhileKeyCallOut, true, 'the removal did not wait for the key call (PEER_CALL_TIMEOUT_MS = 30 s)');
++  assert.deepEqual(await accepting, { ok: true });
++  assert.deepEqual(bob.settings().links.map((link) => [link.name, link.kind, link.accessKey]), [['alice', 'contact', 'contact-key-from-alice']]);
++  assert.deepEqual(bob.net.requestsView(), []);
++});
++
++test('FR-MSG-008 AC-10 AC-16 (FND-803): accepting with no link to the sender and no sender address answers PEER_RECEIVING_OFF with its name, not my LAN_OFF', async () => {
++  const bob = await linkedTo(makeSide('bob', { receiving: true, callAnswer: keyAnswer() }), 'alice');
++  await bob.net.receiveContactRequest('alice', { name: 'alice', urls: [], fp: '' });
++  const [card] = bob.net.requestsView();
++  assert.deepEqual(await bob.net.acceptRequest(card!.id), { ok: false, code: 'PEER_RECEIVING_OFF', name: 'alice' });
++  assert.equal(bob.calls.length, 0, 'no key is asked for a link that cannot be made');
++  assert.equal(bob.net.requestsView().length, 1, 'the card stays: the sender may turn its receiving on');
++});
+diff --git a/server/src/services/messenger/contacts.ts b/server/src/services/messenger/contacts.ts
+index 21ac9acb..aedc9a0e 100644
+--- a/server/src/services/messenger/contacts.ts
++++ b/server/src/services/messenger/contacts.ts
+@@ -300,6 +300,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+   const issuedKeys = new Map<string, string>();
+   let saving: Promise<void> = Promise.resolve();
+   let linkChain: Promise<unknown> = Promise.resolve();
++  /** FR-MSG-008 AC-10 (FND-802): consented accepts running off the chain while their key call is out; whenIdle waits for them. */
++  const backgroundAccepts = new Set<Promise<void>>();
+   let timer: NodeJS.Timeout | undefined;
+   let ticking = false;
+ 
+@@ -883,35 +885,57 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+     save();
+   };
+ 
+-  /** The link a contact request turns my link to its sender into: why that is refused, or what it keeps. */
++  /**
++   * The link a contact request turns my link to its sender into: why that is refused, or what it keeps. With no link to the
++   * sender and no address from it, the sender's receiving is off (FR-MSG-008 AC-16, FND-803): not my own LAN_OFF.
++   */
+   const conversionOf = (request: ParticipantRequest):
+-    | { ok: false; code: string }
++    | { ok: false; code: string; name?: string }
+     | { ok: true; keep?: PeerLinkEntry; url: string } => {
+     const link = findLink(request.fromNode);
+     if (link && link.kind === undefined) return { ok: false, code: 'MCP_LINK_FIRST' };
+     const url = link?.url ?? request.urls[0];
+-    return url === undefined ? { ok: false, code: 'LAN_OFF' } : { ok: true, keep: link, url };
++    return url === undefined ? { ok: false, code: 'PEER_RECEIVING_OFF', name: request.fromNode } : { ok: true, keep: link, url };
++  };
++
++  /** FR-MSG-008 AC-10 (FND-801): the sender has no such request any more; the card that answers it ends. */
++  const dropParticipantRequest = (request: ParticipantRequest) => {
++    if (!state.participantRequests.includes(request)) return;
++    state.participantRequests = state.participantRequests.filter((entry) => entry !== request);
++    save();
++    notify('request-gone');
+   };
+ 
+   /**
+    * FR-MSG-008 AC-10 (D-008): having accepted, asks the request's sender over the same connection for the contact key, then
+    * turns my link to it into a contact link with that key: a messenger link keeps its address, an MCP remote link is never
+-   * touched (the user removes it first), and with no link the sender's company-network address is dialed. Runs inside `serially`.
++   * touched (the user removes it first), and with no link the sender's company-network address is dialed. The key call runs
++   * off the link chain (FND-802: up to the peer-call timeout); only the re-check and the save run inside `serially`. A sender
++   * that answers REQUEST_GONE has no such request any more, and the card ends (FND-801).
+    */
+   // @req FR-MSG-008 AC-10
+   const acceptParticipantRequest = async (request: ParticipantRequest): Promise<NetResult> => {
+     const conversion = conversionOf(request);
+-    if (!conversion.ok) return { ok: false, code: conversion.code };
++    if (!conversion.ok) return conversion;
+     const answer = await deps.peers.call({ peer: request.fromNode, tool: MESSENGER_CONTACT_KEY_TOOL, arguments: { name: myName() }, scopes: [] });
+     if (answer.ok === false || typeof answer.key !== 'string' || answer.key === '') {
+-      return { ok: false, code: typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED' };
++      const code = typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED';
++      if (code === 'REQUEST_GONE') await serially(async () => dropParticipantRequest(request));
++      return { ok: false, code };
+     }
++    return serially(() => saveAcceptedLink(request, answer.key as string));
++  };
++
++  /** FR-MSG-008 AC-10: my link to the sender, checked again now, becomes a contact link with `key`. Runs inside `serially`. */
++  const saveAcceptedLink = async (request: ParticipantRequest, key: string): Promise<NetResult> => {
++    const conversion = conversionOf(request);
++    if (!conversion.ok) return conversion;
+     const { keep, url } = conversion;
+     const fingerprint = keep ? keep.tlsFingerprintSha256 : normalizeFingerprint(request.fp);
+     const next: PeerLinkEntry = {
+       name: keep?.name ?? request.fromNode,
+       url,
+-      accessKey: answer.key,
++      accessKey: key,
+       enabled: true,
+       kind: 'contact',
+       ...(fingerprint ? { tlsFingerprintSha256: fingerprint } : {}),
+@@ -928,7 +952,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+ 
+   const acceptRequest: MessengerNet['acceptRequest'] = (id) => {
+     const request = state.participantRequests.find((entry) => entry.id === id);
+-    return request ? serially(() => acceptParticipantRequest(request)) : decide(id, 'accepted');
++    return request ? acceptParticipantRequest(request) : decide(id, 'accepted');
+   };
+ 
+   const declineRequest: MessengerNet['declineRequest'] = async (id) => {
+@@ -950,7 +974,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+     giveConsent(node);
+     const waiting = state.participantRequests.find((request) => sameName(request.fromNode, node));
+     if (waiting && !isMcpLink(node)) {
+-      const accepted = await serially(() => acceptParticipantRequest(waiting));
++      const accepted = await acceptParticipantRequest(waiting);
+       return accepted.ok ? { ok: true, via: 'offer' } : accepted;
+     }
+     // Only over a connection authenticated with a messenger key bound to that name.
+@@ -1004,9 +1028,9 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+    */
+   // @req FR-MSG-008 AC-10
+   const receiveContactKeyRequest: MessengerNet['receiveContactKeyRequest'] = async (fromNode) => {
+-    if (!overItsMessengerConnection(fromNode) || !(awaitsAcceptance(fromNode) || holdsContactKey(fromNode))) {
+-      return { ok: false, code: 'INVALID_REQUEST' };
+-    }
++    if (!overItsMessengerConnection(fromNode)) return { ok: false, code: 'INVALID_REQUEST' };
++    // FND-801: the caller is that node, but my request ended without a key (withdrawn, declined, expired, its call failed).
++    if (!(awaitsAcceptance(fromNode) || holdsContactKey(fromNode))) return { ok: false, code: 'REQUEST_GONE' };
+     const issued = issuedKeys.get(fromNode.toLowerCase());
+     const bound = issued === undefined ? null : deps.keys.bound(issued);
+     const key = issued !== undefined && bound?.kind === 'contact' && sameName(bound.node, fromNode) ? issued : deps.keys.issueContactKey(fromNode);
+@@ -1030,12 +1054,16 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+     const request: ParticipantRequest = { id: random(), fromNode, urls, fp: typeof args.fp === 'string' ? args.fp : '', at };
+     if (hasConsent(fromNode) && !isMcpLink(fromNode)) {
+       // FR-MSG-008 AC-10 (FND-501): converting restarts my link to the sender, the one this answer goes back over. The key is
+-      // asked for and the link converted next on the chain a turn later, so the answer leaves first; a failure leaves a card.
+-      void serially(async () => {
+-        await new Promise<void>((resolve) => setImmediate(resolve));
+-        const accepted = await acceptParticipantRequest(request);
+-        if (!accepted.ok) holdParticipantRequest(request);
+-      });
++      // asked for after this chain step ends and a turn later, so the answer leaves first; the key call itself runs off the
++      // chain (FND-802). A failure leaves a card, except when the sender no longer has the request (FND-801).
++      const background = linkChain
++        .then(() => new Promise<void>((resolve) => setImmediate(resolve)))
++        .then(() => acceptParticipantRequest(request))
++        .then(async (accepted) => {
++          if (!accepted.ok && accepted.code !== 'REQUEST_GONE') await serially(async () => holdParticipantRequest(request));
++        })
++        .finally(() => { backgroundAccepts.delete(background); });
++      backgroundAccepts.add(background);
+       return { ok: true, state: 'accepted' };
+     }
+     holdParticipantRequest(request);
+@@ -1156,6 +1184,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+     },
+     setInviteRedeemer: (redeem) => { redeemInvite = redeem; },
+     whenIdle: async () => {
++      await Promise.all(backgroundAccepts);
+       await linkChain;
+       await saving;
+     },

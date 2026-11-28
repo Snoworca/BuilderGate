@@ -1,0 +1,63 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-901",
+      "rationale": "keep + block. Rerun confirmed r9_review1.test.ts 'FND-901' red (1 key request, expected 0). Real call path exists: receiveContactRequest (consented, serially) records the attempt with startAccept and starts runAccept only after linkChain and one setImmediate (contacts.ts:1164-1172), so a removeContact already queued on the chain, or arriving before that turn, runs first and sets attempt.cancelled=true (contacts.ts:852). fetchKeyAndSave (contacts.ts:975-987) never checks cancelled before calling MESSENGER_CONTACT_KEY_TOOL, so the sender issues a contact key, ends its request and notifies contact-added for a node that has already removed it. This breaks the declared cancel contract (user decision after r8: removeContact cancels the per-node accept; the in-code comment says 'a removal before it starts cancels it too') and amended AC-10 (key requested/issued only after the receiver accepts). Recovery depends on the best-effort decline sent from saveAcceptedLink after the key arrives; on a failed or timed-out key call no decline is sent, so the sender keeps an issued key (counted as a contact, FND-613) for a node that removed it. The fix is a cancelled check before the key call (decline + acceptCancelled). Introduced by 08c136a6 (attempt cancellation added without a pre-call check; the off-chain key call is from e5516451).",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["AC-10", "race", "cancel", "contact-request-lifecycle"]
+    },
+    {
+      "id": "FND-902",
+      "rationale": "keep + block. Rerun confirmed 'FND-902' (stale card bob-r1 still in requestsView after the contact link is saved) and 'FND-902b' (after bob declines the stale card, alice's contactNodes is [] instead of ['bob']) red. The real call path exists: (1) alice's card waits on bob; (2) alice's removeContact only calls endAwaiting and does not tell bob, so the card stays (contacts.ts:829-862); (3) bob consents by accepting an address request from alice (decide -> giveConsent, contacts.ts:820); (4) alice adds bob again, and the consented path never calls holdParticipantRequest, so the older card is not replaced. saveAcceptedLink removes only the new request object (entry !== request, contacts.ts:1013). Declining the stale card calls sendDecline. alice is not awaiting, so revokeUnusedRequestKey (contacts.ts:1112-1123) revokes the key bob has just saved on his contact link, as long as no contactKey hello has cleared unusedRequestKeys yet (contacts.ts:547). A peer makes the other side revoke a key it should keep: block. The leftover card also shows an actionable request for a node that is already a contact. Introduced by 08c136a6 (revokeUnusedRequestKey takes back the key on any decline from that node, without matching the request); the stale-card removal by object identity dates from e5516451/96e48835.",
+      "estimated_complexity": "medium",
+      "is_behavioral": true,
+      "tags": ["AC-10", "stale-card", "revoke", "contact-request-lifecycle"]
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    {
+      "id": "FND-901",
+      "tier": "block",
+      "family": "contact-request-lifecycle",
+      "introduced_by_round": null,
+      "family_action": "single-rule: the family appeared in r6 iter1 (FND-612), r8 round 1 (FND-801) and r8 iter1 (FND-811, FND-812), and appears here again. Make one owner of 'is this accept/request still open' gate every step that acts on it: check attempt.cancelled before the key call as well as at save. Fix together with FND-902, with one regression test per entry point (removal before the accept starts, decline of a stale card after a consented accept)."
+    },
+    {
+      "id": "FND-902",
+      "tier": "block",
+      "family": "contact-request-lifecycle",
+      "introduced_by_round": null,
+      "family_action": "single-rule (same as FND-901): a request from a node is ended per node, not per object. A successful accept drops every card from that node (or the consented path replaces an older card when it starts). The sender takes back an unused key only for a decline of the request that key was issued for, not for any decline from that node."
+    }
+  ],
+  "discussion_needed": [
+    {
+      "id": "FND-903",
+      "rationale": "residual, reasoning only (not reproduced). unusedRequestKeys and acceptAttempts are in memory (contacts.ts:311-318). If the sender restarts between issuing the key and receiving the receiver's cancel decline, the decline answers INVALID_REQUEST and the unused issued key stays. The window is one key round trip plus a restart. This is next to the declared 'fresh key after restart' host decision.",
+      "questions": [
+        "Accept as a declared limit, like the r6 decision that issued keys are kept in memory only (a fresh key after restart)?",
+        "Or persist unusedRequestKeys (node -> key) with the contacts file, so a decline after a restart can still revoke the unused key?"
+      ]
+    }
+  ],
+  "rejected": [
+    {
+      "id": "FND-904",
+      "reason": "Reviewer verdict drop, confirmed. When a card is removed while its accept is out, removeContact sends one decline (contacts.ts:854) and saveAcceptedLink sends a second one when the key arrives. The second decline gets INVALID_REQUEST on the sender (not awaiting, and unusedRequestKeys is already consumed or never set) and changes no state. Duplicate best-effort traffic, not a defect."
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC-901",
+      "status": "accepted",
+      "reason": "Valid §10.2 (same responsibility in two places), in code added by 08c136a6: `acceptAttempts.get(node.toLowerCase()); if (attempt) attempt.cancelled = true;` appears in removeContact (835/852) and declineRequest (1030-1031). A cancelAccept(node) beside startAccept/runAccept keeps the attempt lifecycle in one place. It fits the FND-901 fix, which adds a third cancellation check."
+    },
+    {
+      "id": "CC-902",
+      "status": "dismissed",
+      "reason": "Same principle and location as dismissed CC-805 (r8): createMessengerNet's ~1100-line closure predates this diff, and splitting out the handshake is a redesign beyond the review scope (§3/§10.4)."
+    }
+  ]
+}
