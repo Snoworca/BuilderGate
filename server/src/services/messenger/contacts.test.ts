@@ -1046,6 +1046,17 @@ test('FR-MSG-008 AC-10 (FND-410): while an offer\'s outcome is unknown, bob\'s a
   assert.equal((await postRequest(alice, 'bob', 's'.repeat(32))).status, 200);
 });
 
+test('FR-MSG-008 AC-10 (FND-410): accepting bob\'s address request while my offer\'s outcome is unknown gives him a key the offer take-back leaves alone', async () => {
+  const { alice } = await offerAfterFirstCall({ ok: false, code: 'PEER_CALL_TIMEOUT' });
+  const made = await postRequest(alice, 'bob', 's'.repeat(32));
+  const id = String((made.body as Rec).id);
+  await alice.net.acceptRequest(id);
+  const key = String(((await poll(alice, id, 's'.repeat(32))).body as Rec).key);
+  alice.clock.t += SENT_OFFER_TAKE_BACK_MS + 1;
+  await alice.net.tick();
+  assert.equal(alice.keys.authenticate(key, 'bob')?.kind, 'contact', 'the key from the accepted request stays');
+});
+
 test('FR-MSG-008 AC-10 (FND-403): an offer the receiver refuses itself takes the key back at once', async () => {
   const alice = await aliceWithBobInbound([{ ok: false, code: 'INVALID_REQUEST' }]);
   const result = await alice.net.addParticipantContact('bob');
