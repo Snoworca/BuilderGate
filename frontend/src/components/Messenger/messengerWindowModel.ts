@@ -2,7 +2,7 @@
 // on its own, how a burst of broadcasts merges, which Enter is an IME one, the tab dot, the LAN port.
 // @req FR-MSG-013 FR-MSG-014 FR-MSG-017
 import { messengerLayout, sortRooms } from './messengerModel.ts';
-import type { DirectoryEntry, RoomVisibility } from './messengerTypes.ts';
+import type { DirectoryEntry, LanStatus, RoomVisibility } from './messengerTypes.ts';
 import { formatMcpControlListInput, MCP_ANY_ADDRESS, parseMcpControlListInput } from '../McpControlManager/mcpControlDialogModel.ts';
 import { clampDialogRect } from '../dialog/dialogGeometry.ts';
 import type { DialogRect, DialogSize } from '../dialog/types.ts';
@@ -132,7 +132,7 @@ export function lanMode(lan: { receiving: boolean; error?: string }): 'receiving
  * FR-MSG-014 AC-9: the firewall note under an open listener. Receiving that is on by default (nothing
  * saved yet) says Windows may ask to allow it; a listener that is not open gives the firewall nothing to ask.
  */
-export function lanFirewallNoteKey(lan: { receiving: boolean; receivingByDefault?: boolean }): 'messenger.lan.defaultOnFirewall' | 'messenger.lan.firewallHint' | null {
+export function lanFirewallNoteKey(lan: LanStatus): 'messenger.lan.defaultOnFirewall' | 'messenger.lan.firewallHint' | null {
   if (!lan.receiving) return null;
   return lan.receivingByDefault === true ? 'messenger.lan.defaultOnFirewall' : 'messenger.lan.firewallHint';
 }

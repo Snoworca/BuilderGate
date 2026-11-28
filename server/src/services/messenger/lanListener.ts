@@ -83,9 +83,11 @@ export function createLanReceiver(deps: {
 }): LanReceiver {
   const filePath = path.resolve(deps.path ?? DEFAULT_LAN_SETTINGS_PATH);
   const timer = deps.timer ?? systemPeerClock;
-  /** The saved choice; whether the listener is open is `handle`. */
-  let state: LanStatus = loadLanStatus(filePath, deps.defaultPort);
-  let saved = fs.existsSync(filePath);
+  const loaded = loadLanStatus(filePath, deps.defaultPort);
+  /** The saved choice, or the default while nothing is saved (`saved`); whether the listener is open is `handle`. */
+  let state: LanStatus = loaded.status;
+  /** A lan.json exists: `state` is the user's choice, not the default (FR-MSG-014 AC-9). */
+  let saved = loaded.saved;
   let handle: LanListenerHandle | undefined;
   let chain: Promise<unknown> = Promise.resolve();
   let openError: string | undefined;
@@ -257,16 +259,21 @@ function answer(request: IncomingMessage, response: ServerResponse, status: numb
   return true;
 }
 
-function loadLanStatus(filePath: string, defaultPort: number): LanStatus {
+/** One look at lan.json: the settings, and whether a file was there (a corrupt one still counts as saved). */
+function loadLanStatus(filePath: string, defaultPort: number): { status: LanStatus; saved: boolean } {
   const fallback: LanStatus = { receiving: false, port: defaultPort, protocol: 'http', allowList: [...LAN_WHITELIST] };
   // FR-MSG-014 AC-7: nothing saved means the user never turned it off (new install or upgrade): on.
-  if (!fs.existsSync(filePath)) return { ...fallback, receiving: true };
-  const parsed = parseRecord(fs.readFileSync(filePath, 'utf8'));
+  if (!fs.existsSync(filePath)) return { status: { ...fallback, receiving: true }, saved: false };
+  return { status: parseLanStatus(fs.readFileSync(filePath, 'utf8'), fallback), saved: true };
+}
+
+function parseLanStatus(text: string, fallback: LanStatus): LanStatus {
+  const parsed = parseRecord(text);
   if (!parsed) return fallback;
   const port = parsed.port;
   return {
     receiving: parsed.receiving === true,
-    port: typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65_535 ? port : defaultPort,
+    port: typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65_535 ? port : fallback.port,
     // A file saved before the protocol choice came from an https-only listener: keep https so the
     // wss:// addresses other PCs saved for this one keep working. Only a new install starts on http.
     protocol: LAN_PROTOCOLS.includes(parsed.protocol as LanProtocol) ? parsed.protocol as LanProtocol : 'https',
