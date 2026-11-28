@@ -1071,8 +1071,16 @@ test('FR-MSG-008 AC-10 (review K2): a participant connected inbound with the fix
   alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
   assert.deepEqual([(await alice.net.addParticipantContact('bob')).via, alice.calls.length], ['none', 0]);
   alice.net.notePeerHello('bob', { listener: 'mcp', messengerKey: false });
-  assert.deepEqual([(await alice.net.addParticipantContact('bob')).via, alice.calls.length], ['none', 0]);
+  assert.equal(alice.calls.length, 0);
   assert.equal(alice.net.isContact('bob'), false);
+});
+
+test('FR-MSG-008 AC-10 (FND-302): adding a participant whose connection here came with the fixed MCP key answers PEER_HAS_MCP_LINK, so my side says the other side must remove its MCP remote link first', async () => {
+  const alice = await makeSide('alice');
+  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+  alice.net.notePeerHello('bob', { listener: 'mcp', messengerKey: false });
+  const result = await alice.net.addParticipantContact('bob');
+  assert.deepEqual([result.ok, result.code, alice.calls.length], [false, 'PEER_HAS_MCP_LINK', 0]);
 });
 
 test('FR-MSG-008 AC-10 (review K1): an offer under a name that matches my link only without case is refused', async () => {
@@ -1269,18 +1277,43 @@ test('FR-MSG-008 AC-10 (FND-205): declining an offer answers at once while the s
   assert.deepEqual(bob.net.requestsView(), []);
 });
 
-// ---- FR-MSG-008 AC-4, AC-10 (review FND-301): a pasted connection code while my offer to that node waits ----
+// ---- FR-MSG-008 AC-4, AC-10 (review FND-301, FND-311): a pasted connection code while my offer to that node waits ----
 
-test('FR-MSG-008 AC-4, AC-10 (FND-301): with my offer to bob waiting, bob pasting my connection code replaces his room link with a contact link my server accepts, and the wait ends', async () => {
-  const { alice } = await offeredTo('pending');
-  const bob = await makeSide('bob');
+/** alice offers bob a contact key over bob's room link to her; bob has not consented, so the offer waits as a card. */
+async function offerWaitingAtBob() {
+  let bob: Side | undefined;
+  const alice = await makeSide('alice', {
+    protocol: 'http',
+    callAnswer: async (call) => (call.tool === MESSENGER_CONTACT_OFFER_TOOL ? { ...(await bob!.net.receiveContactOffer('alice', call.arguments)) } : { ok: true }),
+  });
+  bob = await makeSide('bob');
   await bob.net.ensureRoomLink({ hostNode: 'alice', urls: ['ws://192.168.0.5:3334/mcp/peer'], fp: '', token: 'ticket-1' });
+  bob.peers.push({ name: 'alice', direction: 'outbound', state: 'connected', queued: 0 });
+  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
+  assert.equal((await alice.net.addParticipantContact('bob')).state, 'pending');
+  assert.equal(bob.net.requestsView().length, 1, 'the offer waits as a card');
+  return { alice, bob, offered: String(alice.calls[0]!.arguments.key) };
+}
+
+test('FR-MSG-008 AC-4, AC-10 (FND-301, FND-311): with my offer waiting at bob, bob pasting my connection code accepts that offer, so his link carries the offered key and ends connected', async () => {
+  const { alice, bob, offered } = await offerWaitingAtBob();
   assert.equal((await bob.net.redeemCode(alice.net.connectionCode().code)).ok, true);
   const [link, ...rest] = bob.settings().links;
-  assert.deepEqual([link!.name, link!.kind, rest.length], ['alice', 'contact', 0], 'the room link was replaced');
-  assert.equal(alice.keys.authenticate(link!.accessKey, 'bob')?.kind, 'contact', 'my server accepts the token of the pasted code');
+  assert.deepEqual([link!.name, link!.kind, rest.length], ['alice', 'contact', 0], 'the room link was converted');
+  assert.equal(link!.accessKey, offered, 'the offer was accepted instead of opening a new pairing');
+  assert.deepEqual(bob.net.requestsView(), [], 'no offer card is left');
+  assert.equal(alice.keys.authenticate(link!.accessKey, 'bob')?.kind, 'contact', 'my server accepts the link');
   // The hello alice's server notes for that connection (index.ts derives contactKey from the key bound to bob).
-  const contactKey = alice.keys.boundNode(link!.accessKey) === 'bob' && alice.keys.boundKind(link!.accessKey) === 'contact';
-  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey });
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: alice.keys.boundKind(link!.accessKey) === 'contact' });
   assert.deepEqual(rowOf(alice, 'bob'), { name: 'bob', state: 'connected' }, 'bob no longer awaits acceptance');
+});
+
+test('FR-MSG-008 AC-10 (FND-311): after bob pastes my code, adding me from the room participant list keeps his working link', async () => {
+  const { alice, bob } = await offerWaitingAtBob();
+  await bob.net.redeemCode(alice.net.connectionCode().code);
+  const before = bob.settings().links[0]!.accessKey;
+  await bob.net.addParticipantContact('alice');
+  assert.equal(bob.settings().links[0]!.accessKey, before);
+  assert.notEqual(alice.keys.authenticate(bob.settings().links[0]!.accessKey, 'bob'), null, 'the link still authenticates');
 });

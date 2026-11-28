@@ -426,3 +426,16 @@ test('FR-MSG-008 AC-10 (FND-211): the members panel "Add to contacts" button is 
   assert.match(button!, /run\(\(\) => onAddContact\(person\.node\)\)/u, 'the click holds busy until the request settles');
   assert.match(source, /onAddContact: \(node: string\) => Promise<void>;/u, 'the handler reports when the request settles');
 });
+
+test('FR-MSG-008 AC-10 (FND-302): an add refused PEER_HAS_MCP_LINK stays in the members panel, which says the other side must remove its MCP remote link first; other failures open the contacts dialog', async () => {
+  const { participantAddStaysInPanel } = await import('../../src/components/Messenger/messengerModel.ts');
+  assert.equal(participantAddStaysInPanel({ code: 'PEER_HAS_MCP_LINK' }), true);
+  assert.equal(participantAddStaysInPanel({ code: 'PEER_CALL_TIMEOUT' }), false);
+  assert.equal(participantAddStaysInPanel(new Error('network')), false);
+  assert.equal(participantAddStaysInPanel(null), false);
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../../src/components/Messenger/MessengerWindow.tsx', import.meta.url), 'utf8');
+  assert.match(source, /if \(participantAddStaysInPanel\(reason\)\) throw reason;/u, 'the panel shows that refusal');
+  const en = JSON.parse(readFileSync(new URL('../../public/locales/messages.en.json', import.meta.url), 'utf8')) as Record<string, string>;
+  assert.match(en['messenger.error.PEER_HAS_MCP_LINK']!, /remove it first/u);
+});
