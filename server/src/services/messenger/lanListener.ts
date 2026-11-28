@@ -259,25 +259,29 @@ function answer(request: IncomingMessage, response: ServerResponse, status: numb
   return true;
 }
 
-/** One look at lan.json: the settings, and whether a file was there (a corrupt one still counts as saved). */
-function loadLanStatus(filePath: string, defaultPort: number): { status: LanStatus; saved: boolean } {
-  const fallback: LanStatus = { receiving: false, port: defaultPort, protocol: 'http', allowList: [...LAN_WHITELIST] };
-  // FR-MSG-014 AC-7: nothing saved means the user never turned it off (new install or upgrade): on.
-  if (!fs.existsSync(filePath)) return { status: { ...fallback, receiving: true }, saved: false };
-  return { status: parseLanStatus(fs.readFileSync(filePath, 'utf8'), fallback), saved: true };
+/** The settings used when lan.json is missing or unreadable. */
+function defaultLanStatus(defaultPort: number): LanStatus {
+  return { receiving: false, port: defaultPort, protocol: 'http', allowList: [...LAN_WHITELIST] };
 }
 
-function parseLanStatus(text: string, fallback: LanStatus): LanStatus {
+/** One look at lan.json: the settings, and whether a file was there (a corrupt one still counts as saved). */
+function loadLanStatus(filePath: string, defaultPort: number): { status: LanStatus; saved: boolean } {
+  // FR-MSG-014 AC-7: nothing saved means the user never turned it off (new install or upgrade): on.
+  if (!fs.existsSync(filePath)) return { status: { ...defaultLanStatus(defaultPort), receiving: true }, saved: false };
+  return { status: parseLanStatus(fs.readFileSync(filePath, 'utf8'), defaultPort), saved: true };
+}
+
+function parseLanStatus(text: string, defaultPort: number): LanStatus {
   const parsed = parseRecord(text);
-  if (!parsed) return fallback;
+  if (!parsed) return defaultLanStatus(defaultPort);
   const port = parsed.port;
   return {
     receiving: parsed.receiving === true,
-    port: typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65_535 ? port : fallback.port,
+    port: typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65_535 ? port : defaultPort,
     // A file saved before the protocol choice came from an https-only listener: keep https so the
     // wss:// addresses other PCs saved for this one keep working. Only a new install starts on http.
     protocol: LAN_PROTOCOLS.includes(parsed.protocol as LanProtocol) ? parsed.protocol as LanProtocol : 'https',
-    allowList: isValidAddressAllowList(parsed.allowList) ? [...parsed.allowList] : fallback.allowList,
+    allowList: isValidAddressAllowList(parsed.allowList) ? [...parsed.allowList] : [...LAN_WHITELIST],
   };
 }
 
