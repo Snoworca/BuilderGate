@@ -1,0 +1,52 @@
+{
+  "immediate_fix": [
+    {
+      "id": "A-001",
+      "rationale": "Kept and block. Repro A1 re-run by the classifier fails red (a2 receives '[BG-ROOM:r | a1] a2 가 들어오기 전 글' after restart). Real call path: invite session a2 to a room, restart the server within 30 minutes, next delivery. replanAfterStart replans every unsettled logged message, including messages that never had a planned local paste, so a message from before a2 joined is silently pasted into a2. This exceeds settled decision 1 (replan only messages never settled for a paste) and is not the accepted limit (per-session outcome lost on restart), because no paste was ever planned for this message. Silent paste contrary to the declared contract (FR-MSG-004 AC-4 join flow: only the entrance notice; AC-6/AC-10 replan semantics).",
+      "estimated_complexity": "medium",
+      "is_behavioral": true,
+      "tags": ["restart", "replan", "FR-MSG-004", "AC-4", "AC-6", "AC-10"]
+    },
+    {
+      "id": "A-002",
+      "rationale": "Kept and block. Repro A2 re-run by the classifier fails red ('[BG-ROOM:팀 | alice] 셸에는 안 감' pasted after the upgrade restart). Real call path: the first start() after upgrading over a store written by the previous version (no meta.settled). settledOf falls back to meta.pasted, which never held NO_AGENT skips, so every NO_AGENT skip younger than 30 minutes is pasted once the session has an agent. Silent paste contrary to FR-MSG-004 AC-1 (a NO_AGENT skip is final; shell-session text must not later be pasted) and to the in-version test asserting that rule.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["migration", "restart", "FR-MSG-004", "AC-1"]
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    { "id": "A-001", "tier": "block", "family": "restart-replan-scope", "introduced_by_round": null, "family_action": null },
+    { "id": "A-002", "tier": "block", "family": "restart-replan-scope", "introduced_by_round": null, "family_action": null }
+  ],
+  "discussion_needed": [],
+  "rejected": [
+    {
+      "id": "B-001",
+      "rationale": "Reviewer probe passed: acceptedThroughLanListener reads an own property set only by lanListener.ts on a spread copy of the request; an HTTP 'via' header cannot set request.via, so the MCP address guard and dropInbound cannot be bypassed. FR-MCP-016 AC-4/AC-9 hold.",
+      "rejection_category": "not_a_defect"
+    },
+    {
+      "id": "B-002",
+      "rationale": "Node names are case-insensitive identities (sameNode); the logged value still identifies the contact. FR-MCP-016 AC-8 is met; cosmetic spelling difference only.",
+      "rejection_category": "not_a_defect"
+    },
+    {
+      "id": "B-003",
+      "rationale": "Not executed, no evidence. FR-MCP-016 AC-8 requires a warning each time a messenger key is accepted at the MCP listener; the key is accepted before handleHello refuses PEER_NAME_IN_USE, so logging it does not break the AC.",
+      "rejection_category": "no_evidence_and_consistent_with_ac"
+    }
+  ],
+  "clean_code": [
+    { "id": "CC-A01", "decision": "accept", "reason": "Principle and location given; deliverLocally (roomService.ts 1556-1605) does mix several responsibilities. Address only where the A-001/A-002 fix touches it (surgical changes)." },
+    { "id": "CC-A02", "decision": "accept", "reason": "Verified: KeptReceipt (roomService.ts:2254) matches the inline receipt parameter type of sendReceipt (roomService.ts:1327) field for field; concept duplicated." },
+    { "id": "CC-A03", "decision": "accept", "reason": "Valid one-responsibility concern: meta.settled and meta.pasted overlap with different eviction policies; meta.pasted is read only as a legacy fallback, which is the root of A-002. Resolve together with the A-002 fix." },
+    { "id": "CC-A04", "decision": "accept", "reason": "Principle and location given; the paste-refusal log contract is split across finishPaste and concludePastes with differing payloads." },
+    { "id": "CC-A05", "decision": "accept", "reason": "Principle and location given; receipt -> PasteOutcome -> receipt round trip invents a 'SKIPPED' reason only to reuse mergeOutcomes." },
+    { "id": "CC-B01", "decision": "accept", "reason": "Principle and location given; peerAuth.ts imports a one-line LAN-tag predicate from the large peerLinkManager module, coupling the tag contract to a consumer instead of its producer (lanListener.ts). Low priority." },
+    { "id": "CC-B02", "decision": "dismissed", "reason": "Conflicts with project convention: the codebase places '// @req <REQ> AC-n' between a JSDoc block and its declaration in 15 places under server/src; this occurrence follows that convention." },
+    { "id": "CC-B03", "decision": "accept", "reason": "Principle and location given; the keys.authenticate stub is repeated inline in peerAuth.test.ts 78-110 instead of extending make() with options." },
+    { "id": "CC-B04", "decision": "accept", "reason": "Verified at peerAuth.ts 35-38: the request is read twice (helper for via, a separate record cast for remoteAddress). Minor readability cleanup." }
+  ]
+}

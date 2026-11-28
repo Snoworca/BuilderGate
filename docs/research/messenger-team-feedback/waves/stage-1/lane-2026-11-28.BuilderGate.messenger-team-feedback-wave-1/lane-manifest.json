@@ -1,0 +1,448 @@
+{
+ "branch": "kiwi/orch/2026-11-28.BuilderGate.messenger-team-feedback/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2",
+ "base_sha": "1c8aa0e23bc6cab442b9b8733317af65e613f890",
+ "head_sha": "997d2d8855cf854846d35e2ddd30f46e69851f0c",
+ "commits": [
+  {
+   "sha": "3f63c12de6ab4a597fb848f18e3069aa5b86e87a",
+   "req": "FR-MCP-016",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1"
+  },
+  {
+   "sha": "6d170e85ee03978974d8fd978cfc43648c8b7e30",
+   "req": "FR-MCP-016",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1"
+  },
+  {
+   "sha": "70726f7dcc4d02a835202e2db75d188e54c7bf5b",
+   "req": "FR-MSG-004",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1"
+  },
+  {
+   "sha": "969858f9bc0af551bda615e0143738e7be4253ac",
+   "req": "FR-MSG-004",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1"
+  },
+  {
+   "sha": "6911846134ce14b1596972a91330bce97213e639",
+   "req": "FR-MSG-004",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1",
+   "origin": "review-fix (attempt 1)"
+  },
+  {
+   "sha": "82fbceaba65009abc5aac684594368d5f01877c3",
+   "req": "FR-MSG-004",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1",
+   "origin": "review-fix (attempt 1)"
+  },
+  {
+   "sha": "b1af1bbcf109ebd00095ea4e353994b67ea4a881",
+   "req": "FR-MSG-004",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2",
+   "origin": "remediation FND-201 + host decisions (attempt 2)"
+  },
+  {
+   "sha": "e5be2ada589df2d2819b67ba6cd19d8e279482f9",
+   "req": "FR-MSG-004",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2",
+   "origin": "remediation FND-201 + host decisions (attempt 2)"
+  },
+  {
+   "sha": "c3b985f906d75dd36bb662e32e6acbcfe2a946f8",
+   "req": "FR-MSG-004",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2",
+   "origin": "review-fix A-001/A-002"
+  },
+  {
+   "sha": "59f81d685d9b497354883674e4ed3f3570146207",
+   "req": "FR-MSG-004",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2",
+   "origin": "review-fix A-001/A-002"
+  },
+  {
+   "sha": "c0e25d142265d16f68e4ff5887b1d5dd0af04291",
+   "req": "FR-MSG-004",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2",
+   "origin": "review-fix R2-001"
+  },
+  {
+   "sha": "3842126dd39ae5e959d0522036abb33396ca82a5",
+   "req": "FR-MSG-004",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2",
+   "origin": "review-fix R2-001"
+  },
+  {
+   "sha": "c3f8a0f58bcf988084dfec2f771b025442854f67",
+   "req": "FR-MCP-016",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2",
+   "origin": "review clean-code round"
+  },
+  {
+   "sha": "ac7dfab7096181b13bc39bb3e9cb58a1b75a9426",
+   "req": "FR-MSG-004",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2",
+   "origin": "review clean-code round"
+  },
+  {
+   "sha": "c0c798d250cece05597cf87678af1aabae49436d",
+   "req": "FR-MCP-016",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2",
+   "origin": "review clean-code round"
+  },
+  {
+   "sha": "71cc56e3ee2ef23d2621a844f7f59b2ad49b6795",
+   "req": "FR-MSG-004",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2",
+   "origin": "review clean-code round"
+  },
+  {
+   "sha": "997d2d8855cf854846d35e2ddd30f46e69851f0c",
+   "req": "FR-MSG-004",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2",
+   "origin": "review clean-code round"
+  }
+ ],
+ "requirements": {
+  "landed": [
+   "FR-MCP-016",
+   "FR-MSG-004"
+  ],
+  "failed": null,
+  "held": []
+ },
+ "deferred_queue": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1/.kiwi/deferred-srs-mutations.jsonl",
+ "reports": [
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-1-fr-mcp-016/lanes/w1s1l1/reports/pm-final.md",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-1-fr-msg-004/lanes/w1s1l1/reports/pm-final.md",
+  ".kiwi/analysis/kiwi-review-fix-loop-2026-11-28.buildergate.self-w1s1l1/report.md",
+  ".kiwi/analysis/kiwi-review-fix-loop-2026-11-28.buildergate.self-w1s1l1/test_sufficiency.raw.json",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2-fr-msg-004/lanes/w1s1l1/pm-state.json",
+  ".kiwi/analysis/kiwi-review-fix-loop-2026-11-28.buildergate.self-w1r2/report.md",
+  ".kiwi/analysis/kiwi-review-fix-loop-2026-11-28.buildergate.self-w1r2/test_sufficiency.raw.json"
+ ],
+ "red_evidence": [
+  {
+   "test_id": "peerAuth.test.ts > FR-MCP-016 AC-8: a messenger key on the MCP listener still authenticates and warns with the contact name each time",
+   "failure": "deepStrictEqual actual [] expected ['corp','corp','guest']",
+   "attempt": 1
+  },
+  {
+   "test_id": "peerAuth.test.ts > FR-MCP-016 AC-8: without a handler the warning goes to the server log and names the contact",
+   "failure": "logged.length 0 !== 1",
+   "attempt": 1
+  },
+  {
+   "test_id": "peerLinkManager.test.ts > FR-MCP-016 AC-9: dropInbound keeps a messenger link that came in over the company-network (LAN) listener",
+   "failure": "AssertionError: the link that came through the LAN listener stays open",
+   "attempt": 1
+  },
+  {
+   "test_id": "FR-MCP-016 AC-4 (new test)",
+   "failure": "none - existing behavior already satisfied AC-4; test green from the start",
+   "attempt": 1
+  },
+  {
+   "test_id": "roomServicePasteRefusal.test.ts > FR-MSG-004 AC-12 repro #268 (skip removed, citation restored)",
+   "failure": "AssertionError: the first message never reached session a1 (INPUT_REJECTED_REPLAY_PENDING mapped to final PASTE_FAILED)",
+   "attempt": 1
+  },
+  {
+   "test_id": "FR-MSG-004 AC-6: refused messages are retried in order on the same session queue",
+   "failure": "AssertionError: not retried",
+   "attempt": 1
+  },
+  {
+   "test_id": "FR-MSG-004 AC-6: retrying stops once the 30-minute backlog limit has passed",
+   "failure": "none - guard behavior, green before implementation",
+   "attempt": 1
+  },
+  {
+   "test_id": "FR-MSG-004 AC-7: a message is recorded as pasted only after its paste succeeded",
+   "failure": "AssertionError: recorded as pasted while refused",
+   "attempt": 1
+  },
+  {
+   "test_id": "FR-MSG-004 AC-8: a message finally not pasted shows the concrete reason, not PASTE_FAILED",
+   "failure": "skippedReasons {PASTE_FAILED:1} expected {AGENT_NOT_READY:1}",
+   "attempt": 1
+  },
+  {
+   "test_id": "FR-MSG-004 AC-9: the first refusal is reported at once with its reason ... a later success clears it",
+   "failure": "skippedReasons {PASTE_FAILED:1} expected {INPUT_BUSY:1}",
+   "attempt": 1
+  },
+  {
+   "test_id": "FR-MSG-004 AC-9: on a member server the refusal reason reaches the room through ROOM_PEER.receipt",
+   "failure": "skippedReasons {PASTE_FAILED:1}",
+   "attempt": 1
+  },
+  {
+   "test_id": "FR-MSG-004 AC-10: messages waiting for a retry are neither planned again nor put in the backlog summary",
+   "failure": "AssertionError: message 1 pasted once (actual 0)",
+   "attempt": 1
+  },
+  {
+   "test_id": "FR-MSG-004 AC-11: retries follow the injected clock and never wait inside a delivery",
+   "failure": "AssertionError: still within 30 minutes of the injected clock, so it is retried",
+   "attempt": 1
+  },
+  {
+   "test_id": "FR-MSG-004 AC-6: a refusal after the text was already written (only the Enter refused) is final",
+   "failure": "SyntaxError: no export named 'pasterAnswer'",
+   "attempt": 1
+  },
+  {
+   "test_id": "FR-MSG-004 AC-9: receipts kept while the host is unreachable are merged per message",
+   "failure": "pasted 2 expected 3",
+   "attempt": 1
+  },
+  {
+   "test_id": "FR-MSG-004 AC-9: a message sent while the host is away clears its refusal mark in the outbox",
+   "failure": "[{pasted:0,skipped:1,INPUT_BUSY:1}] expected [{pasted:1}]",
+   "attempt": 1
+  },
+  {
+   "test_id": "frontend messengerModel.test.ts > FR-MSG-004 AC-8: a session whose input gateway was busy gets its own hint",
+   "failure": "actual [] expected [{key:'messenger.delivery.skippedInputBusy',count:1}]",
+   "attempt": 1
+  },
+  {
+   "test_id": "review FND-001 > FR-MSG-004 AC-7: a local paste that failed for good (text written, only Enter refused) is not pasted again when the host numbered copy arrives",
+   "failure": "pasted again into b2",
+   "attempt": 1
+  },
+  {
+   "test_id": "review FND-001 > FR-MSG-004 AC-7: a local paste that ended with MULTILINE_UNSUPPORTED is not pasted again",
+   "failure": "pasted after it ended",
+   "attempt": 1
+  },
+  {
+   "test_id": "review FND-002 > FR-MSG-004 AC-1: a retried paste is not written into a session whose agent has exited, and ends with NO_AGENT",
+   "failure": "pasted into a shell: 'rm -rf ~/work'",
+   "attempt": 1
+  },
+  {
+   "test_id": "review FND-003 > FR-MSG-004 AC-1: a session removed from the room / after leaving the room does not get a retried room paste",
+   "failure": "pasted into a removed session / after leaving",
+   "attempt": 1
+  },
+  {
+   "test_id": "review FND-101 > FR-MSG-004 AC-7: a local paste that failed for good is not pasted again after a server restart",
+   "failure": "pasted again after the restart (1 vs 0)",
+   "attempt": 1
+  },
+  {
+   "test_id": "review FND-102 > FR-MSG-004 AC-1: a first-attempt paste queued behind one in flight is not written once the agent has exited / into a removed session (NOT_IN_ROOM)",
+   "failure": "pasted into a shell / removed session",
+   "attempt": 1
+  },
+  {
+   "test_id": "review FND-103 > FR-MSG-004 AC-4: an entrance notice that ended unpasted is sent again once an agent runs",
+   "failure": "no entrance notice",
+   "attempt": 1
+  },
+  {
+   "test_id": "review frontend > FR-MSG-004 AC-8: a session removed from the room before its paste gets its own hint",
+   "failure": "actual [] expected skippedNotInRoom",
+   "attempt": 1
+  },
+  {
+   "attempt": 2,
+   "test_id": "FR-MSG-004 AC-4: an entrance notice that ended with PASTE_FAILED (its text may be on the screen) is not pasted again by later deliveries",
+   "failure": "AssertionError: entrance notice written again (FND-201)"
+  },
+  {
+   "attempt": 2,
+   "test_id": "FR-MSG-004 AC-6: a retried paste logs its first refusal and its final outcome only, not every 5-second retry",
+   "failure": "logged on every retry: 7 x messenger.paste.failed INPUT_BUSY (expected 1) (decision 2)"
+  },
+  {
+   "attempt": 2,
+   "test_id": "FR-MSG-004 AC-6: the 30-minute retry limit counts from the message time, not from when the paste was queued",
+   "failure": "retried 31 minutes after the message (decision 3)"
+  },
+  {
+   "attempt": 2,
+   "test_id": "FR-MSG-004 AC-7: the settled record keeps every message younger than 30 minutes past its size limit, so none is pasted twice",
+   "failure": "pasted again after the record filled up (decision 4)"
+  },
+  {
+   "attempt": 2,
+   "test_id": "FR-MSG-004 AC-1: on the line-by-line path (no bracketed paste) every queued paste is checked again before it is written",
+   "failure": "written after the agent exited (decision 5)"
+  },
+  {
+   "attempt": 2,
+   "test_id": "FR-MSG-004 AC-1: on the line-by-line path (no bracketed paste) a session removed from the room mid-batch gets no further line (NOT_IN_ROOM)",
+   "failure": "written into a removed session (decision 5)"
+  },
+  {
+   "attempt": 2,
+   "test_id": "FR-MSG-004 AC-6: after a restart a message whose paste never settled is planned again by the next delivery, within 30 minutes of the message",
+   "failure": "b1: not planned again once (actual 0) (decision 1)"
+  },
+  {
+   "attempt": 2,
+   "test_id": "FR-MSG-004 AC-1: a message skipped as NO_AGENT in every local session is final, so a restart does not paste it later",
+   "failure": "a final NO_AGENT skip was pasted after the restart (decision 1)"
+  },
+  {
+   "attempt": 2,
+   "test_id": "FR-MSG-004 AC-6: a message stamped ahead of this server clock is retried no longer than 30 minutes after it arrived",
+   "failure": "retried 31 minutes after it arrived (decision 3)"
+  },
+  {
+   "attempt": 2,
+   "test_id": "FR-MSG-004 AC-6: after a restart a message older than 30 minutes is not planned again / AC-4 notice refused until the limit is sent again / fixed 5 s interval",
+   "failure": "none - green from the start (guard/coverage tests)"
+  },
+  {
+   "attempt": 2,
+   "test_id": "decision 6: the two AC-1 tests rewritten with beforePaste instead of wait()/pasteMs",
+   "failure": "none - test rewrite, same assertions kept"
+  },
+  {
+   "attempt": 2,
+   "test_id": "review A-001 > FR-MSG-004 AC-6: after a restart a session that joined later is not given a message from before it joined",
+   "failure": "a message from before a2 joined was pasted after the restart"
+  },
+  {
+   "attempt": 2,
+   "test_id": "review A-002 > FR-MSG-004 AC-1: on the first restart from a store without the settled record, a message skipped as NO_AGENT is not pasted",
+   "failure": "a NO_AGENT skip was pasted after the upgrade restart"
+  },
+  {
+   "attempt": 2,
+   "test_id": "review R2-001 > FR-MSG-004 AC-6: after continueRoom and a restart, a message copied from the old room is not pasted again into a session that already got it",
+   "failure": "a copied message was pasted again into a1 after the restart"
+  },
+  {
+   "attempt": 2,
+   "test_id": "review R2-001 > acceptInvite restart case",
+   "failure": "none - green from the start (regression guard)"
+  }
+ ],
+ "review_outcome": {
+  "status": "PASS",
+  "verdict_source": "speckiwi review-round check (round 3): PASS",
+  "run_id": "2026-11-28.buildergate.self-w1r2",
+  "rounds": 3,
+  "kept": [
+   {
+    "id": "R3-004",
+    "tier": "record",
+    "family": "join-history-gap",
+    "introduced_by_round": null,
+    "note": "declared limit, not fixed: a message posted after the host accepts a join and before the first history fetch is in the joiner's room log but never pasted into its sessions (also after restart); pre-existing (red at c3b985f9 and c0e25d14), join path FR-MSG-010 outside this lane's guarantee scope; evidence .kiwi/analysis/kiwi-review-fix-loop-2026-11-28.buildergate.self-w1r2/evidence/R3-004.clsR3.test.ts; host may promote to blocking"
+   }
+  ],
+  "resolved": [
+   "FND-201",
+   "FND-004/005/006/202/203/204 via host decisions 1-6",
+   "A-001",
+   "A-002",
+   "R2-001"
+  ],
+  "residual": [],
+  "declared_limits": [
+   "R3-004",
+   "per-session paste outcome not persisted across restart (host decision 1)"
+  ],
+  "clean_code": {
+   "rounds": 3,
+   "fixed": [
+    "CC-A01",
+    "CC-A02",
+    "CC-A03 (partly)",
+    "CC-A04",
+    "CC-A05",
+    "CC-B03",
+    "CC-B04",
+    "CC-R2-01",
+    "CC-R2-02",
+    "CC-R3-01",
+    "CC-R3-04",
+    "CC2-01",
+    "CC2-02",
+    "CC2-03",
+    "CC2-04",
+    "CC2-05",
+    "CC3-01",
+    "CC3-03",
+    "CC3-04"
+   ],
+   "unresolved": [
+    "CC-R2-03 (reverted: changed stored meta pasted 3->0)",
+    "CC-B01 (file move not allowed)",
+    "CC-R3-03 (PASTED_KEEP policy unification risks behaviour)",
+    "CC2-06 (stubs differ in scopes)",
+    "CC3-02 part (id list computed twice; dedupe semantics differ)"
+   ],
+   "dismissed": [
+    "CC-B02",
+    "CC-R3-02"
+   ]
+  },
+  "report": ".kiwi/analysis/kiwi-review-fix-loop-2026-11-28.buildergate.self-w1r2/report.md"
+ },
+ "intentionally_empty": null,
+ "design_refuted": [],
+ "srs_deltas": [
+  {
+   "req": "FR-MSG-004",
+   "note": "review fix added a receipt skip reason NOT_IN_ROOM (session removed from the room / room left before the paste) shown in the room UI; AC-8 lists concrete reasons but not this one - host may want an AC clarification"
+  },
+  {
+   "req": "FR-MSG-004",
+   "note": "host decision 1 behaviour: after a restart, messages whose local paste was planned and never settled are planned again within 30 minutes of the message time; messages this server never planned (no local target, sender's own, before a session joined, copied by continueRoom, joined history) are settled and never replanned; per-session outcome is not persisted. Host may want this stated in AC-6/AC-7"
+  },
+  {
+   "req": "FR-MSG-010",
+   "note": "declared limit R3-004 (join history gap) - candidate for a separate requirement fix"
+  },
+  {
+   "req": "FR-MSG-004",
+   "note": "deferred trace links for roomService.ts refreshed to current HEAD: 1559-1843, 2215-2322, 2410-2423"
+  }
+ ],
+ "out_of_lease_paths": [
+  {
+   "path": "server/src/services/messenger/roomStore.ts",
+   "commit": "82fbceab",
+   "reason": "review fix FND-101 needs the 'settled' (already handled) list persisted; RoomMeta is declared here, so an optional additive field settled?: string[] was added (old meta files fall back to meta.pasted via settledOf)"
+  }
+ ],
+ "test_sufficiency": {
+  "command": "speckiwi coverage --tests --ids FR-MCP-016,FR-MSG-004 --root <worktree> --json",
+  "passed": true,
+  "gaps": []
+ },
+ "preflight": {
+  "command": "speckiwi orchestrate preflight --json --mcp-root /home/beom/work/git/BuilderGate --git-root <worktree> --role lane --lane-id lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1 --lane-plan .../lanes.lock.json",
+  "result": "ok, topology linked-worktree",
+  "note": "--mcp-root <worktree> is refused by design (lane-root-is-host-root, same-root); the host root was used"
+ },
+ "verification": {
+  "command": "cd server && npx tsx --test src/services/peer/*.test.ts src/services/messenger/*.test.ts src/routes/messenger*.test.ts && npx tsc --noEmit -p tsconfig.json && cd ../frontend && node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/i18nGuards.test.ts tests/unit/contextMenu*.test.ts && npx tsc -b",
+  "exit_code": 2,
+  "summary": "server 299 tests: 298 pass / 0 fail / 1 skip (baseline d0ff1e8e 257/0, no new failure); server tsc ok; frontend 118 tests: 117 pass / 0 fail / 1 skip; frontend tsc -b fails with 1 error TS2769 in src/components/Grid/MosaicContainer.tsx:961 (reorderEnabled) - file not touched by this lane",
+  "tsc_b_finding": "environmental: this worktree's frontend/node_modules/react-mosaic-component@6.1.1 is unpatched (lib/contextTypes.d.ts has no reorderEnabled; tools/ensure-react-mosaic-patch.cjs runs only as npm prebuild), while /home/beom/work/git/BuilderGate/frontend/node_modules has the patch; typescript is 5.9.3 in both. Running `node tools/ensure-react-mosaic-patch.cjs` (or npm run prebuild) in the worktree frontend should clear it; not done by the lane (outside write_set)."
+ }
+}

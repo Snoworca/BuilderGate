@@ -1,0 +1,62 @@
+{
+ "run_id": "2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2-fr-msg-004",
+ "base_sha": "82fbceaba65009abc5aac684594368d5f01877c3",
+ "sds_path": null,
+ "sds_sha256": null,
+ "target_slug": "messenger",
+ "req_ids": [
+  "FR-MSG-004"
+ ],
+ "req_filter": [
+  "FR-MSG-004"
+ ],
+ "write_set": [
+  "server/src/services/messenger/roomService.ts",
+  "server/src/services/messenger/roomServicePasteRefusal.test.ts",
+  "server/src/services/messenger/testHarness.ts"
+ ],
+ "started_at": "2026-11-28T01:32:53Z",
+ "last_updated_at": "2026-11-28T01:53:48Z",
+ "pm_version": "0.1",
+ "run": {
+  "status": "done",
+  "started_at": "2026-11-28T01:32:53Z",
+  "ended_at": "2026-11-28T01:53:48Z",
+  "coder_run_id": "2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2-fr-msg-004",
+  "result_summary": "FND-201 + host decisions 1-6 fixed test-first; server 294/0/1, tsc ok, frontend 117/0/1",
+  "changed": true,
+  "commit_sha": "e5be2ada",
+  "commits": [
+   {
+    "req_id": "FR-MSG-004",
+    "test_sha": "b1af1bbc",
+    "implementation_sha": "e5be2ada"
+   }
+  ],
+  "questions": [
+   {
+    "severity": "business-decision",
+    "blocking": false,
+    "resolution": "answered by host decision 1 (no new persistence): kept as declared limit - per-session outcome is not persisted across restart"
+   }
+  ],
+  "attempts": 1
+ },
+ "last_question": null,
+ "last_error": null,
+ "lifecycle_gate_state": {
+  "evaluated_at": "2026-11-28T01:32:53Z",
+  "blocked_req_ids": [],
+  "stability_snapshot": {
+   "FR-MSG-004": "evolving"
+  },
+  "status_snapshot": {
+   "FR-MSG-004": "implemented"
+  }
+ },
+ "req_coverage": {},
+ "final_mutations": [],
+ "pending_mutations": [],
+ "report_path": ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2-fr-msg-004/lanes/w1s1l1/reports/pm-20261128T015348Z.md",
+ "doculight_viewer_id": null
+}

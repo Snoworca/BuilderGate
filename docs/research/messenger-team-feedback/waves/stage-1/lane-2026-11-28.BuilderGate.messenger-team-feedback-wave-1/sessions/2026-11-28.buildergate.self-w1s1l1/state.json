@@ -1,0 +1,142 @@
+{
+ "run_id": "2026-11-28.buildergate.self-w1s1l1",
+ "skill": "kiwi-review-fix-loop",
+ "schema_version": "1.0.0",
+ "started_at": "2026-11-28T01:03:31Z",
+ "mode": "self",
+ "mode_flags": [
+  "--auto",
+  "--no-pipeline-emit"
+ ],
+ "phase": "6",
+ "finding_queue": [],
+ "fix_iter": 2,
+ "recheck_iter": 2,
+ "clean_code_round": 0,
+ "clean_code_dismissed": [],
+ "clean_code_skip": false,
+ "guarantee_scope": "lane wave-1 diff 1c8aa0e2..969858f9: FR-MCP-016 AC-4/8/9 (peer auth warning on messenger keys at MCP listener, dropInbound keeps LAN links) and FR-MSG-004 AC-6..12 (transient paste refusal retry, receipts, pending tracking, injected clock); server messenger/peer + frontend messenger model",
+ "declared_limits": [],
+ "limits": {
+  "round_cap": 5,
+  "token_budget": null
+ },
+ "rounds": [
+  {
+   "round": 1,
+   "tree_sha": "2e6aab8725e7eb5a735067881b294dd115ffac4e",
+   "scope": "full",
+   "scope_widen_reason": null,
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/Messenger/messengerModel.ts",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/tests/unit/messengerModel.test.ts",
+    "server/src/index.ts",
+    "server/src/services/messenger/peerAuth.test.ts",
+    "server/src/services/messenger/peerAuth.ts",
+    "server/src/services/messenger/roomService.ts",
+    "server/src/services/messenger/roomServicePasteRefusal.test.ts",
+    "server/src/services/peer/peerLinkManager.test.ts",
+    "server/src/services/peer/peerLinkManager.ts"
+   ],
+   "tokens_used": 0,
+   "residual_count": 3,
+   "coverage_passed": true,
+   "findings": [
+    {
+     "id": "FND-001",
+     "tier": "block",
+     "family": "pasted-mark-after-final-failure-replan",
+     "introduced_by_round": null
+    },
+    {
+     "id": "FND-002",
+     "tier": "block",
+     "family": "retry-skips-delivery-preconditions",
+     "introduced_by_round": null
+    },
+    {
+     "id": "FND-003",
+     "tier": "block",
+     "family": "retry-skips-delivery-preconditions",
+     "introduced_by_round": null
+    }
+   ]
+  },
+  {
+   "round": 2,
+   "tree_sha": "7fe7e2c66271cf27756cc7120de01032a88b813a",
+   "scope": "since-prev",
+   "scope_widen_reason": null,
+   "files": [
+    "server/src/services/messenger/roomService.ts",
+    "server/src/services/messenger/roomServicePasteRefusal.test.ts"
+   ],
+   "tokens_used": 0,
+   "residual_count": 4,
+   "coverage_passed": true,
+   "findings": [
+    {
+     "id": "FND-101",
+     "tier": "block",
+     "family": "pasted-mark-after-final-failure-replan",
+     "introduced_by_round": null
+    },
+    {
+     "id": "FND-102",
+     "tier": "block",
+     "family": "retry-skips-delivery-preconditions",
+     "introduced_by_round": null
+    },
+    {
+     "id": "FND-103",
+     "tier": "block",
+     "family": "greeting-mark-lifecycle",
+     "introduced_by_round": 1
+    }
+   ]
+  },
+  {
+   "round": 3,
+   "tree_sha": "30527c6fed8ba1cea333b40cf4d4360c86dd216c",
+   "scope": "since-prev",
+   "scope_widen_reason": null,
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/Messenger/messengerModel.ts",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/tests/unit/messengerModel.test.ts",
+    "server/src/services/messenger/roomService.ts",
+    "server/src/services/messenger/roomServicePasteRefusal.test.ts",
+    "server/src/services/messenger/roomStore.ts"
+   ],
+   "tokens_used": 0,
+   "residual_count": 6,
+   "coverage_passed": true,
+   "findings": [
+    {
+     "id": "FND-201",
+     "tier": "block",
+     "family": "greeting-mark-lifecycle",
+     "introduced_by_round": 2
+    }
+   ]
+  }
+ ],
+ "regression_baseline": {
+  "pinned": "d0ff1e8e",
+  "server_messenger_peer": "257 pass / 0 fail",
+  "lane_head_reference": {
+   "server": "274 pass/0 fail/1 skip",
+   "frontend": "116/0/1",
+   "tsc_server": "ok",
+   "tsc_b_frontend": "1 pre-existing error MosaicContainer.tsx reorderEnabled (file not in lane diff)"
+  }
+ },
+ "regression_pass": false,
+ "pr_responded": false,
+ "failed": false
+}

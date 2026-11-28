@@ -1,0 +1,235 @@
+{
+  "findings": [
+    {
+      "id": "B-001",
+      "axis": "P4",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cp /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/review-b/zz_probe_b.test.ts server/src/services/messenger/ && cd server && npx tsx --test src/services/messenger/zz_probe_b.test.ts (file removed afterwards)",
+        "output": "probe 1: authenticate('ck', IncomingMessage{headers:{via:'lan'}}, 'corp') with checkAddress denial -> {ok:false, code:'PEER_AUTH_FAILED'}; pass 1 fail 0",
+        "intent_output": "A request from the MCP listener must never take the LAN path; a via header cannot set request.via"
+      },
+      "drop_reason": "Proven not a defect: acceptedThroughLanListener reads an own property that only lanListener.ts sets on a spread copy; an HTTP header cannot forge it.",
+      "title": "Can an MCP-listener upgrade forge the LAN tag and bypass the MCP address guard or skip dropInbound?",
+      "location": {
+        "file": "server/src/services/peer/peerLinkManager.ts",
+        "line_range": "858-866"
+      },
+      "description": "Checked whether via:'lan' can be injected by a client.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [
+        "FR-MCP-016",
+        "AC-4",
+        "AC-9"
+      ]
+    },
+    {
+      "id": "B-002",
+      "axis": "P1",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cp /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/review-b/zz_probe_b.test.ts server/src/services/messenger/ && cd server && npx tsx --test src/services/messenger/zz_probe_b.test.ts (file removed afterwards)",
+        "output": "probe 2: stored contact 'corp' (case-insensitive match), hello node 'CORP' -> warned= [\"CORP\"]",
+        "intent_output": "Warning names the contact"
+      },
+      "drop_reason": "Node names are case-insensitive identities (sameNode); the logged value still names the contact. AC-8 is met; not a functional defect.",
+      "title": "AC-8 warning logs the hello's spelling of the node name, not the stored contact spelling",
+      "location": {
+        "file": "server/src/services/messenger/peerAuth.ts",
+        "line_range": "42-45"
+      },
+      "description": "The warning uses the hello node string rather than the stored contact record's name.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [
+        "FR-MCP-016",
+        "AC-8"
+      ]
+    },
+    {
+      "id": "B-003",
+      "axis": "P1",
+      "verdict": "drop",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "Not executed; AC-8 says warn each time a messenger key is accepted, and the key is accepted before handleHello later refuses PEER_NAME_IN_USE. Wording does not require suppressing it.",
+      "title": "AC-8 warning is emitted even when the link is then refused with PEER_NAME_IN_USE",
+      "location": {
+        "file": "server/src/services/peer/peerLinkManager.ts",
+        "line_range": "506-515"
+      },
+      "description": "authenticate() logs before the outbound-name collision check.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [
+        "FR-MCP-016",
+        "AC-8"
+      ]
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC-B01",
+      "principle": "Dependency direction / small modules: a messenger auth helper imports a one-line predicate from the large peer link manager module",
+      "location": {
+        "file": "server/src/services/messenger/peerAuth.ts",
+        "line_range": "8"
+      },
+      "description": "peerAuth.ts now depends on peer/peerLinkManager.ts only for acceptedThroughLanListener; the LAN tag contract (set in lanListener.ts) could live beside the tag producer or in a tiny shared module."
+    },
+    {
+      "id": "CC-B02",
+      "principle": "Comment placement: JSDoc separated from its function by a line comment",
+      "location": {
+        "file": "server/src/services/peer/peerLinkManager.ts",
+        "line_range": "854-861"
+      },
+      "description": "The JSDoc block is followed by '// @req FR-MCP-016 AC-9' before the function, which detaches the JSDoc from acceptedThroughLanListener in editors/TypeDoc."
+    },
+    {
+      "id": "CC-B03",
+      "principle": "DRY in tests",
+      "location": {
+        "file": "server/src/services/messenger/peerAuth.test.ts",
+        "line_range": "78-110"
+      },
+      "description": "The same keys.authenticate stub lambda is written inline twice more instead of reusing make() with options (e.g. lanAddressAllowed, no handler)."
+    },
+    {
+      "id": "CC-B04",
+      "principle": "Half-migrated helper use",
+      "location": {
+        "file": "server/src/services/messenger/peerAuth.ts",
+        "line_range": "35-38"
+      },
+      "description": "The LAN branch now uses acceptedThroughLanListener(request) but still builds `record` only to read remoteAddress; the via check and the record cast are two readings of the same request."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "frontend/public/locales/messages.en.json",
+      "hunks_total": 1,
+      "anchors": [
+        "\"messenger.delivery.skippedInputBusy.one\": \"{count} session was busy restoring its screen and took no input\","
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/public/locales/messages.ko.json",
+      "hunks_total": 1,
+      "anchors": [
+        "\"messenger.delivery.skippedInputBusy.other\": \"{count}개 세션은 화면을 복구하는 중이라 입력을 받지 않음\","
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/Messenger/messengerModel.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "SkipReasonKey",
+        "if ((reasons.NOT_IN_ROOM ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedNotInRoom', count: reasons.NOT_IN_ROOM as number });"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/Messenger/messengerTypes.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "skippedReasons?: { NO_AGENT?: number; PASTE_FAILED?: number; MULTILINE_UNSUPPORTED?: number; AGENT_NOT_READY?: number; INPUT_BUSY?: number; NOT_IN_ROOM?: number };"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/tests/unit/messengerModel.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "test('FR-MSG-004 AC-8: a session whose input gateway was busy gets its own hint instead of a bare paste failure', () => {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/index.ts",
+      "hunks_total": 5,
+      "anchors": [
+        "pasterAnswer",
+        "let textWritten = false;",
+        "return pasterAnswer({ accepted: isAccepted(result), code: result.code, textWritten });",
+        "// FR-MCP-016: a changed IP list or transport applies to links already open, too (AC-9: LAN links stay).",
+        "// FR-MCP-016: links opened with the old key must authenticate again (AC-9: LAN links stay)."
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/messenger/peerAuth.test.ts",
+      "hunks_total": 4,
+      "anchors": [
+        "const warnings: string[] = [];",
+        "onMessengerKeyAtMcpListener: (contact) => { warnings.push(contact); },",
+        "return { authenticate, fixedCalls, warnings };",
+        "test('FR-MCP-016 AC-4: the MCP listener accepts the fixed key or a messenger key and refuses anything else', async () => {"
+      ],
+      "findings": [
+        "CC-B03"
+      ]
+    },
+    {
+      "file": "server/src/services/messenger/peerAuth.ts",
+      "hunks_total": 5,
+      "anchors": [
+        "import { acceptedThroughLanListener } from '../peer/peerLinkManager.js';",
+        "logMessengerKeyAtMcpListener",
+        "onMessengerKeyAtMcpListener?: (contact: string) => void;",
+        "if (acceptedThroughLanListener(request)) {",
+        "const viaMessengerKey = messengerKey(key, node);"
+      ],
+      "findings": [
+        "B-002",
+        "CC-B01",
+        "CC-B04"
+      ]
+    },
+    {
+      "file": "server/src/services/peer/peerLinkManager.test.ts",
+      "hunks_total": 3,
+      "anchors": [
+        "acceptRequest?: Rec;",
+        "}, opts.acceptRequest ?? { remoteAddress: '10.0.0.1' });",
+        "test('FR-MCP-016 AC-9: dropInbound keeps a messenger link that came in over the company-network (LAN) listener', async () => {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/peer/peerLinkManager.ts",
+      "hunks_total": 3,
+      "anchors": [
+        "/** Closes every link a remote opened here; they must authenticate again (key rotated, MCP off). */",
+        "if (peer.direction === 'inbound' && !cameThroughLanListener(peer.conn)) dropConnection(peer.conn);",
+        "acceptedThroughLanListener"
+      ],
+      "findings": [
+        "B-001",
+        "B-003",
+        "CC-B02"
+      ]
+    }
+  ],
+  "summary": {
+    "files_reviewed": 10,
+    "hunks_reviewed": 27,
+    "findings_total": 3,
+    "keep": 0,
+    "drop": 3,
+    "residual": 0,
+    "clean_code": 4,
+    "tests_run": {
+      "server": "npx tsx --test peerAuth.test.ts peerLinkManager.test.ts -> 45 tests, 44 pass, 0 fail, 1 skipped (pre-existing test.skip repro #277)",
+      "frontend": "node --experimental-strip-types --test tests/unit/messengerModel.test.ts -> 36 pass, 0 fail"
+    },
+    "tracked_tree_unchanged": true,
+    "note": "messenger.ko.json uses only .other plural forms, consistent with existing ko keys (Intl ko plural is only 'other')."
+  }
+}

@@ -1,0 +1,216 @@
+{
+  "findings": [
+    {
+      "id": "CC2-F01",
+      "axis": "functional",
+      "verdict": "keep",
+      "evidence": {
+        "command": "cp scratchpad/review-cc2/zzCc2Probe.test.ts server/src/services/messenger/ && cd server && npx tsx --test src/services/messenger/zzCc2Probe.test.ts (HEAD ac7dfab7); same file in a temporary detached worktree at HEAD~2 (3842126d, base). Probe: alice creates room with an opening message, posts one more, bob accepts the invite; prints bob's persisted store meta.pasted.length / meta.settled.length / bob pastes. Test file and worktree removed afterwards.",
+        "output": "HEAD: PROBE pasted=0 settled=3 bobPastes=1\nBASE (HEAD~2): PROBE pasted=3 settled=3 bobPastes=1",
+        "intent_output": "A behaviour-preserving refactor should leave the persisted invitee meta identical (pasted=3 on both). It differs: HEAD persists pasted=[] where the base persisted the 3 fetched history ids."
+      },
+      "drop_reason": "",
+      "title": "acceptInvite no longer persists fetched history in meta.pasted (persisted store format change)",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "1402"
+      },
+      "description": "Commit ac7dfab7 drops `pasted: history` from the meta written by acceptInvite. Every reader of meta.pasted was checked: settledOf() reads it only when `settled` is absent, which cannot happen for a record created here (metaWithSettledLog always sets settled); remember() (line 1679) only writes it; the test helper pastedIds (roomServicePasteRefusal.test.ts:35) is used only in a solo-room test with no invite. So in-process paste/settle behaviour is unchanged (pastes 1 on both, settled identical) and the suite passes. But rooms.json written by an invitee now differs: meta.pasted no longer holds the history. Since meta.pasted is kept precisely for old stores/readers (fixer skip reason), any reader that still trusts pasted alone — e.g. a rollback to a build that predates `settled` — would treat the fetched history as unpasted and paste it again. Not a pure refactor; either restore `pasted: history` or declare the format change in the commit/SRS.",
+      "is_behavioral": true,
+      "tags": [
+        "FR-MSG-004",
+        "persistence",
+        "rollback-compat",
+        "low-severity"
+      ]
+    },
+    {
+      "id": "CC2-F02",
+      "axis": "functional",
+      "verdict": "drop",
+      "evidence": {
+        "command": "code reading + suite run",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "Equivalent: when settled exists, metaWithSettledLog([], {...meta, settled}) = {...emptyMeta(), ...meta, settled: appendOnce(settled, [])} = same content as {...emptyMeta(), ...meta} (appendOnce with no ids returns a copy, no dedupe/trim). Legacy branch: settledOf() returns meta.pasted when settled is undefined/null, same as before.",
+      "title": "start() via settledOf()",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "189-191"
+      },
+      "description": "No behaviour change.",
+      "is_behavioral": false,
+      "tags": [
+        "FR-MSG-004"
+      ]
+    },
+    {
+      "id": "CC2-F03",
+      "axis": "functional",
+      "verdict": "drop",
+      "evidence": {
+        "command": "code reading",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "Rewritten mergeReceipts matches the old mergeOutcomes path exactly: pasted union in a-then-b order, skipped reasons inserted a-then-b with b overriding (same as Object.fromEntries + Object.assign), pasted ids deleted, same key order.",
+      "title": "mergeReceipts rewrite",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "2281-2289"
+      },
+      "description": "No behaviour change.",
+      "is_behavioral": false,
+      "tags": [
+        "FR-MSG-002"
+      ]
+    },
+    {
+      "id": "CC2-F04",
+      "axis": "functional",
+      "verdict": "drop",
+      "evidence": {
+        "command": "code reading",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "logPaste emits the same objects: finishPaste {event, sessionKey, reason} without retrying key; concludePastes {event:'messenger.paste.failed', sessionKey, reason, retrying:true} in the same key order (reason non-null there).",
+      "title": "logPaste helper",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "1814-1832"
+      },
+      "description": "No behaviour change.",
+      "is_behavioral": false,
+      "tags": [
+        "FR-MSG-004 AC-6"
+      ]
+    },
+    {
+      "id": "CC2-F05",
+      "axis": "functional",
+      "verdict": "drop",
+      "evidence": {
+        "command": "code reading",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "deliver split: same filter (alreadyPasted), same NO_AGENT outcomes, same unplanned set (incl. duplicates), settle+persist still before localPastes update; synchronous so reordering of the add() and unplanned collection is unobservable.",
+      "title": "deliver -> settleUnplanned/addLocalOutcomes",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "1589-1618"
+      },
+      "description": "No behaviour change.",
+      "is_behavioral": false,
+      "tags": [
+        "FR-MSG-004"
+      ]
+    },
+    {
+      "id": "CC2-F06",
+      "axis": "functional",
+      "verdict": "drop",
+      "evidence": {
+        "command": "code reading (peerLinkManager.ts:859 acceptedThroughLanListener = isRecord(request) && request.via === 'lan')",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "The LAN branch is only entered for a record, so destructuring cannot throw and remoteAddress is read the same; the non-LAN branch never used `record`.",
+      "title": "peerAuth LAN branch reads request once",
+      "location": {
+        "file": "server/src/services/messenger/peerAuth.ts",
+        "line_range": "35-37"
+      },
+      "description": "No behaviour change (FR-MCP-016).",
+      "is_behavioral": false,
+      "tags": [
+        "FR-MCP-016"
+      ]
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC2-01",
+      "principle": "Zero duplication (CLAUDE.md 10.2) — same responsibility in two places",
+      "location": "server/src/services/messenger/roomService.ts:2281-2289 vs 2317-2326",
+      "description": "The rewrite of mergeReceipts re-implements mergeOutcomes' rule (union pasted, later skipped reason wins, pasted removes skipped). The old version reused mergeOutcomes; now the 'pasted in either counts as pasted' rule has two owners that can drift."
+    },
+    {
+      "id": "CC2-02",
+      "principle": "Single owner of a rule / comment truthfulness",
+      "location": "server/src/services/messenger/roomService.ts:191 and 2222",
+      "description": "settledOf's JSDoc says it is 'the one owner of the legacy rule', but start() still detects legacy itself (`record.meta.settled ? [] : log`), so legacy detection lives in two places and the comment overstates."
+    },
+    {
+      "id": "CC2-03",
+      "principle": "Clarity over cleverness",
+      "location": "server/src/services/messenger/roomService.ts:189-191",
+      "description": "One expression folds two cases via a ternary on the first argument plus settledOf on the second; it needs a two-line comment to explain. Two explicit branches (or a named helper such as `loadedMeta(record, log)`) would read without the comment."
+    },
+    {
+      "id": "CC2-04",
+      "principle": "Flag arguments (Clean Code ch.3)",
+      "location": "server/src/services/messenger/roomService.ts:1820",
+      "description": "logPaste(sessionKey, reason, retrying = false) takes a boolean flag that changes the logged shape; the call `this.logPaste(sessionKey, reason, true)` (1832) does not say what `true` means at the call site."
+    },
+    {
+      "id": "CC2-05",
+      "principle": "Avoid unchecked casts / let the type system carry the guard",
+      "location": "server/src/services/messenger/peerAuth.ts:36",
+      "description": "`request as { remoteAddress?: unknown }` relies on acceptedThroughLanListener having checked isRecord, but that function is not a type predicate, so the cast is unchecked by the compiler. The old code narrowed itself. (Making it `request is {via:'lan'} & Record<string, unknown>` would remove the cast without moving the file.)"
+    },
+    {
+      "id": "CC2-06",
+      "principle": "Zero duplication in tests (10.2)",
+      "location": "server/src/services/messenger/peerAuth.test.ts:8-11 vs 18-22",
+      "description": "roomOnlyContactKeys was extracted, but make() still inlines its own contact-key stub with the same 'contact-key'/'corp' predicate; two stubs of the same key table remain in one file."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "server/src/services/messenger/peerAuth.test.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "roomOnlyContactKeys: Pick<MessengerKeys, 'authenticate'>",
+        "keys: roomOnlyContactKeys,"
+      ]
+    },
+    {
+      "file": "server/src/services/messenger/peerAuth.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "const record = request !== null && typeof request === 'object' ? request as Record<string, unknown> : {};",
+        "const { remoteAddress } = request as { remoteAddress?: unknown };"
+      ]
+    },
+    {
+      "file": "server/src/services/messenger/roomService.ts",
+      "hunks_total": 11,
+      "anchors": [
+        "const meta = metaWithSettledLog(record.meta.settled ? [] : log, { ...record.meta, settled: settledOf(record.meta) });",
+        "private async sendReceipt(record: RoomRecord, receipt: KeptReceipt): Promise<void> {",
+        "const history = messages.map((m) => m.clientMsgId);",
+        "const fresh = messages.filter((message) => !alreadyPasted.has(message.clientMsgId));",
+        "private settleUnplanned(record: RoomRecord, unplanned: readonly string[]): void {",
+        "return jobs;",
+        "if (reason !== null || job.reported !== null) this.logPaste(sessionKey, reason);",
+        "private logPaste(sessionKey: string, reason: string | null, retrying = false): void {",
+        "this.logPaste(sessionKey, reason, true);",
+        "The one owner of the legacy rule",
+        "const merged = mergeOutcomes([asOutcome(a), asOutcome(b)]);"
+      ]
+    }
+  ],
+  "summary": {
+    "range": "HEAD~2..HEAD (3842126d..ac7dfab7); note: 3ed5f50a... given as the base is the tree object of 3842126d, and c164c420... is a tree too, so commits were resolved via HEAD~2/HEAD",
+    "suite": "npx tsx --test src/services/peer/*.test.ts src/services/messenger/*.test.ts src/routes/messenger*.test.ts -> tests 299, pass 298, fail 0, skipped 1, exit 0",
+    "findings_keep": 1,
+    "findings_drop": 5,
+    "findings_residual": 0,
+    "clean_code_issues": 6,
+    "tracked_files_modified": false,
+    "temp_artifacts_removed": "probe test file and temporary base worktree removed; git worktree pruned"
+  }
+}

@@ -1,0 +1,404 @@
+{
+ "findings": [
+  {
+   "id": "A-001",
+   "axis": "P1",
+   "verdict": "keep",
+   "evidence": {
+    "command": "cp /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/review-a/reviewA_repro.test.ts server/src/services/messenger/ && cd server && npx tsx --test src/services/messenger/reviewA_repro.test.ts (temp file removed afterwards) -- test 'repro A1'",
+    "output": "✖ repro A1 ... AssertionError: after restart a message from before a2 joined was pasted into a2: [BG-ROOM:r | a1] a2 가 들어오기 전 글\\n[BG-ROOM:r | alice] 재시작 뒤 글",
+    "intent_output": "✔ repro A1 — a2 gets only messages sent after it joined (as before the restart, where the same message was not pasted into a2)"
+   },
+   "drop_reason": "",
+   "title": "After a restart, recentUnsettled replans log messages that had no local target when they arrived, so a session added later receives room messages from before it joined",
+   "location": {
+    "file": "server/src/services/messenger/roomService.ts",
+    "line_range": "1560-1561, 1612-1617"
+   },
+   "description": "replanAfterStart makes the first delivery after start() replan every logged message younger than 30 minutes that is not in meta.settled. A message is only added to settled when a local paste job settled or every local session skipped it as NO_AGENT. A message that had no local target at arrival (e.g. sent by local session a1 itself, or arriving while this server was person-only) is never settled. When session a2 is later invited and the server restarts within 30 minutes, planDelivery(isForSession) targets a2 with that old message and pastes it. Before the restart the same message was never pasted into a2 (only the entrance notice). This goes beyond decision 1 (replan only what 'never settled' for a paste) and is not the accepted per-session limit: no paste was ever planned for this message.",
+   "suggested_fix": "Replan only messages for which a paste was actually planned and not settled (persist the planned-but-unsettled ids, or mark messages with no local target as settled at delivery time like the NO_AGENT case), and add the repro as a red test first.",
+   "is_behavioral": true,
+   "tags": [
+    "restart",
+    "replan",
+    "AC-6",
+    "AC-4"
+   ]
+  },
+  {
+   "id": "A-002",
+   "axis": "P2",
+   "verdict": "keep",
+   "evidence": {
+    "command": "cp /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/review-a/reviewA_repro.test.ts server/src/services/messenger/ && cd server && npx tsx --test src/services/messenger/reviewA_repro.test.ts (temp file removed afterwards) -- test 'repro A2'",
+    "output": "✖ repro A2 ... AssertionError: pasted after upgrade restart: [BG-ROOM:팀 | alice] 셸에는 안 감\\n[BG-ROOM:팀 | alice] 재시작 뒤 새 글",
+    "intent_output": "✔ repro A2 — a message skipped as NO_AGENT before the upgrade is not pasted after the first restart on the new version (same as the in-version test 'a message skipped as NO_AGENT in every local session is final')"
+   },
+   "drop_reason": "",
+   "title": "Upgrade path: settledOf falls back to meta.pasted for a store without `settled`, so NO_AGENT skips from the old version are replanned and pasted after the first restart",
+   "location": {
+    "file": "server/src/services/messenger/roomService.ts",
+    "line_range": "2199-2201, 1560-1568"
+   },
+   "description": "settledOf(meta) returns meta.pasted when meta.settled is absent (store written by the previous version). The previous version never put NO_AGENT-skipped messages into pasted, and the new start() sets replanAfterStart for every room. On the first delivery after upgrading, every NO_AGENT skip younger than 30 minutes is replanned and pasted once the session has an agent, contradicting the new final-NO_AGENT rule (AC-1 test 'a message skipped as NO_AGENT in every local session is final, so a restart does not paste it later'). Repro simulates the old store by deleting meta.settled.",
+   "suggested_fix": "When meta.settled is absent, treat the room as having no unsettled history (skip the replan for that room, or seed settled from all logged clientMsgIds on load).",
+   "is_behavioral": true,
+   "tags": [
+    "migration",
+    "restart",
+    "AC-1"
+   ]
+  },
+  {
+   "id": "B-001",
+   "axis": "P4",
+   "verdict": "drop",
+   "evidence": {
+    "command": "cp /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/review-b/zz_probe_b.test.ts server/src/services/messenger/ && cd server && npx tsx --test src/services/messenger/zz_probe_b.test.ts (file removed afterwards)",
+    "output": "probe 1: authenticate('ck', IncomingMessage{headers:{via:'lan'}}, 'corp') with checkAddress denial -> {ok:false, code:'PEER_AUTH_FAILED'}; pass 1 fail 0",
+    "intent_output": "A request from the MCP listener must never take the LAN path; a via header cannot set request.via"
+   },
+   "drop_reason": "Proven not a defect: acceptedThroughLanListener reads an own property that only lanListener.ts sets on a spread copy; an HTTP header cannot forge it.",
+   "title": "Can an MCP-listener upgrade forge the LAN tag and bypass the MCP address guard or skip dropInbound?",
+   "location": {
+    "file": "server/src/services/peer/peerLinkManager.ts",
+    "line_range": "858-866"
+   },
+   "description": "Checked whether via:'lan' can be injected by a client.",
+   "suggested_fix": "",
+   "is_behavioral": true,
+   "tags": [
+    "FR-MCP-016",
+    "AC-4",
+    "AC-9"
+   ]
+  },
+  {
+   "id": "B-002",
+   "axis": "P1",
+   "verdict": "drop",
+   "evidence": {
+    "command": "cp /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/review-b/zz_probe_b.test.ts server/src/services/messenger/ && cd server && npx tsx --test src/services/messenger/zz_probe_b.test.ts (file removed afterwards)",
+    "output": "probe 2: stored contact 'corp' (case-insensitive match), hello node 'CORP' -> warned= [\"CORP\"]",
+    "intent_output": "Warning names the contact"
+   },
+   "drop_reason": "Node names are case-insensitive identities (sameNode); the logged value still names the contact. AC-8 is met; not a functional defect.",
+   "title": "AC-8 warning logs the hello's spelling of the node name, not the stored contact spelling",
+   "location": {
+    "file": "server/src/services/messenger/peerAuth.ts",
+    "line_range": "42-45"
+   },
+   "description": "The warning uses the hello node string rather than the stored contact record's name.",
+   "suggested_fix": "",
+   "is_behavioral": true,
+   "tags": [
+    "FR-MCP-016",
+    "AC-8"
+   ]
+  },
+  {
+   "id": "B-003",
+   "axis": "P1",
+   "verdict": "drop",
+   "evidence": {
+    "command": "",
+    "output": "",
+    "intent_output": ""
+   },
+   "drop_reason": "Not executed; AC-8 says warn each time a messenger key is accepted, and the key is accepted before handleHello later refuses PEER_NAME_IN_USE. Wording does not require suppressing it.",
+   "title": "AC-8 warning is emitted even when the link is then refused with PEER_NAME_IN_USE",
+   "location": {
+    "file": "server/src/services/peer/peerLinkManager.ts",
+    "line_range": "506-515"
+   },
+   "description": "authenticate() logs before the outbound-name collision check.",
+   "suggested_fix": "",
+   "is_behavioral": true,
+   "tags": [
+    "FR-MCP-016",
+    "AC-8"
+   ]
+  }
+ ],
+ "clean_code": [
+  {
+   "id": "CC-A01",
+   "principle": "Single responsibility / function size",
+   "location": {
+    "file": "server/src/services/messenger/roomService.ts",
+    "line_range": "1556-1605"
+   },
+   "description": "deliverLocally now mixes greeting, restart replanning, clock clamping, in-flight accounting, job enqueueing with settle callbacks, NO_AGENT finalization and outcome merging (about 60 lines, several local closures)."
+  },
+  {
+   "id": "CC-A02",
+   "principle": "Zero duplication (same concept twice)",
+   "location": {
+    "file": "server/src/services/messenger/roomService.ts",
+    "line_range": "1327, 2264"
+   },
+   "description": "KeptReceipt type duplicates the inline receipt parameter type of sendReceipt instead of sendReceipt using KeptReceipt."
+  },
+  {
+   "id": "CC-A03",
+   "principle": "One responsibility in one place",
+   "location": {
+    "file": "server/src/services/messenger/roomService.ts",
+    "line_range": "1664-1666, 2199-2206"
+   },
+   "description": "Two bounded records now overlap: meta.settled is the dedup source and meta.pasted is written (remember) but only read as a legacy fallback in settledOf; two different eviction policies (settledWith keeps <30 min, remember slices) for related lists."
+  },
+  {
+   "id": "CC-A04",
+   "principle": "Zero duplication",
+   "location": {
+    "file": "server/src/services/messenger/roomService.ts",
+    "line_range": "1783-1786, 1797-1799"
+   },
+   "description": "Paste refusal logging is split between finishPaste and concludePastes with slightly different payloads (retrying:true only in one), so the log contract lives in two places."
+  },
+  {
+   "id": "CC-A05",
+   "principle": "Avoid round-trip conversions",
+   "location": {
+    "file": "server/src/services/messenger/roomService.ts",
+    "line_range": "2266-2274"
+   },
+   "description": "mergeReceipts converts receipts to PasteOutcome (inventing 'SKIPPED' reason) and back only to reuse mergeOutcomes."
+  },
+  {
+   "id": "CC-B01",
+   "principle": "Dependency direction / small modules: a messenger auth helper imports a one-line predicate from the large peer link manager module",
+   "location": {
+    "file": "server/src/services/messenger/peerAuth.ts",
+    "line_range": "8"
+   },
+   "description": "peerAuth.ts now depends on peer/peerLinkManager.ts only for acceptedThroughLanListener; the LAN tag contract (set in lanListener.ts) could live beside the tag producer or in a tiny shared module."
+  },
+  {
+   "id": "CC-B02",
+   "principle": "Comment placement: JSDoc separated from its function by a line comment",
+   "location": {
+    "file": "server/src/services/peer/peerLinkManager.ts",
+    "line_range": "854-861"
+   },
+   "description": "The JSDoc block is followed by '// @req FR-MCP-016 AC-9' before the function, which detaches the JSDoc from acceptedThroughLanListener in editors/TypeDoc."
+  },
+  {
+   "id": "CC-B03",
+   "principle": "DRY in tests",
+   "location": {
+    "file": "server/src/services/messenger/peerAuth.test.ts",
+    "line_range": "78-110"
+   },
+   "description": "The same keys.authenticate stub lambda is written inline twice more instead of reusing make() with options (e.g. lanAddressAllowed, no handler)."
+  },
+  {
+   "id": "CC-B04",
+   "principle": "Half-migrated helper use",
+   "location": {
+    "file": "server/src/services/messenger/peerAuth.ts",
+    "line_range": "35-38"
+   },
+   "description": "The LAN branch now uses acceptedThroughLanListener(request) but still builds `record` only to read remoteAddress; the via check and the record cast are two readings of the same request."
+  }
+ ],
+ "coverage_rows": [
+  {
+   "file": "server/src/services/messenger/roomService.ts",
+   "hunks_total": 40,
+   "anchors": [
+    "import { entranceNotice, displayMember, hasInvalidNameChars, isForSession, planDelivery, senderLabel, stripControls, type PasteJob } from './delivery.js';",
+    "/** true when written; false for a write error; { ok:false, code } for a refusal (AGENT_NOT_READY, PASTE_MULTILINE_UNSUPPORTED). */",
+    "private readonly pasteQueues = new Map<string, QueuedPaste[]>();",
+    "private readonly parked = new Set<string>();",
+    "this.replanAfterStart.add(record.room.id);",
+    "for (const sessionKey of [...this.parked]) this.startDrain(sessionKey);",
+    "this.track(this.pastedInto(message.clientMsgId).then((outcome) => this.serial(record.room.id, async () => this.hostReceipt(record, this.self(), seq, outcome))));",
+    "})));",
+    "private receiptFor(record: RoomRecord, seq: number, outcome: PasteOutcome): Promise<void> {",
+    "const pending = record.meta.pendingReceipts ?? [];",
+    "private deliverLocally(record: RoomRecord, arrived: RoomMessage[]): PasteJob[] {",
+    "// Security: only a session where an AI agent runs gets room text; in a shell it would run as a command.",
+    "const messages = [...replanned, ...arrived];",
+    "const alreadyPasted = new Set(record.meta.pasted);",
+    "const covered = new Set(jobs.flatMap((job) => job.clientMsgIds));",
+    "};",
+    "const target = { roomId: record.room.id, sessionId };",
+    "const skippedHere: string[] = [];",
+    "if (!planned.has(message.clientMsgId) && !skippedHere.includes(message.clientMsgId)) skippedHere.push(message.clientMsgId);",
+    "if (skippedHere.length > 0) {",
+    "private agentSessions(): Set<string> {",
+    "const { sessionKey } = session;",
+    "return new Promise((resolve) => {",
+    "queue.push({ text, submit, resolve });",
+    "this.startDrain(sessionKey);",
+    "this.parked.delete(sessionKey);",
+    "* session is parked until tick() or a new paste — nothing waits here.",
+    "const queue = this.pasteQueues.get(sessionKey) ?? [];",
+    "queue.unshift(...held);",
+    "this.pasteQueues.delete(sessionKey);",
+    "return batch.filter((job) => {",
+    "return;",
+    "const reason = await this.pasteOnce(sessionKey, job.text, job.submit);",
+    "for (const job of batch) job.resolve(await this.pasteOnce(sessionKey, job.text, job.submit, true));",
+    "private async pasteOnce(sessionKey: string, text: string, submit: boolean): Promise<string | null> {",
+    "return reason;",
+    "return meta.settled ?? meta.pasted;",
+    "roomId: string;",
+    "if (write.accepted) return true;",
+    "if (code === 'INPUT_REJECTED_REPLAY_PENDING') return 'INPUT_BUSY';"
+   ],
+   "findings": [
+    "A-001",
+    "A-002"
+   ]
+  },
+  {
+   "file": "server/src/services/messenger/roomServicePasteRefusal.test.ts",
+   "hunks_total": 12,
+   "anchors": [
+    "// The harness `failPaste` answers the same `false`; the refusal clears before the next message.",
+    "import { FakeNetwork } from './testHarness.js';",
+    "const MINUTE = 60_000;",
+    "net.befriend('alice', 'bob');",
+    "alice.refusePaste.set('a1', 'AGENT_NOT_READY');",
+    "assert.equal(created.ok, true, JSON.stringify(created));",
+    "await alice.svc.postFromUi(roomId, '에이전트 복귀 후');",
+    "test('FR-MSG-004 AC-4: an entrance notice that ended with PASTE_FAILED (its text may be on the screen) is not pasted again by later deliveries', async () => {",
+    "let noticeTries = 0;",
+    "for (const text of ['첫 메시지', '둘째 메시지']) {",
+    "assert.equal(pastedText(bob, 'b2').includes('늦게 도착한 지시'), false, `retried 31 minutes after the message: ${pastedText(bob, 'b2')}`);",
+    "assert.ok("
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/messenger/roomStore.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "settled?: string[];"
+   ],
+   "findings": [
+    "A-002"
+   ]
+  },
+  {
+   "file": "server/src/services/messenger/testHarness.ts",
+   "hunks_total": 4,
+   "anchors": [
+    "logs: Rec[];",
+    "roomKeys: new Map(), failPaste: new Set(), refusePaste: new Map(), bracketed: new Set(), pasteMs: 0, sleeps: [], roomLinkResult: { ok: true }, lanOn: true,",
+    "await server.beforePaste?.(sessionKey, text);",
+    "log: (event) => { server.logs.push(event); },"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/public/locales/messages.en.json",
+   "hunks_total": 1,
+   "anchors": [
+    "\"messenger.delivery.skippedInputBusy.one\": \"{count} session was busy restoring its screen and took no input\","
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/public/locales/messages.ko.json",
+   "hunks_total": 1,
+   "anchors": [
+    "\"messenger.delivery.skippedInputBusy.other\": \"{count}개 세션은 화면을 복구하는 중이라 입력을 받지 않음\","
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerModel.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "SkipReasonKey",
+    "if ((reasons.NOT_IN_ROOM ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedNotInRoom', count: reasons.NOT_IN_ROOM as number });"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerTypes.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "skippedReasons?: { NO_AGENT?: number; PASTE_FAILED?: number; MULTILINE_UNSUPPORTED?: number; AGENT_NOT_READY?: number; INPUT_BUSY?: number; NOT_IN_ROOM?: number };"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/messengerModel.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "test('FR-MSG-004 AC-8: a session whose input gateway was busy gets its own hint instead of a bare paste failure', () => {"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/index.ts",
+   "hunks_total": 5,
+   "anchors": [
+    "pasterAnswer",
+    "let textWritten = false;",
+    "return pasterAnswer({ accepted: isAccepted(result), code: result.code, textWritten });",
+    "// FR-MCP-016: a changed IP list or transport applies to links already open, too (AC-9: LAN links stay).",
+    "// FR-MCP-016: links opened with the old key must authenticate again (AC-9: LAN links stay)."
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/messenger/peerAuth.test.ts",
+   "hunks_total": 4,
+   "anchors": [
+    "const warnings: string[] = [];",
+    "onMessengerKeyAtMcpListener: (contact) => { warnings.push(contact); },",
+    "return { authenticate, fixedCalls, warnings };",
+    "test('FR-MCP-016 AC-4: the MCP listener accepts the fixed key or a messenger key and refuses anything else', async () => {"
+   ],
+   "findings": [
+    "CC-B03"
+   ]
+  },
+  {
+   "file": "server/src/services/messenger/peerAuth.ts",
+   "hunks_total": 5,
+   "anchors": [
+    "import { acceptedThroughLanListener } from '../peer/peerLinkManager.js';",
+    "logMessengerKeyAtMcpListener",
+    "onMessengerKeyAtMcpListener?: (contact: string) => void;",
+    "if (acceptedThroughLanListener(request)) {",
+    "const viaMessengerKey = messengerKey(key, node);"
+   ],
+   "findings": [
+    "B-002",
+    "CC-B01",
+    "CC-B04"
+   ]
+  },
+  {
+   "file": "server/src/services/peer/peerLinkManager.test.ts",
+   "hunks_total": 3,
+   "anchors": [
+    "acceptRequest?: Rec;",
+    "}, opts.acceptRequest ?? { remoteAddress: '10.0.0.1' });",
+    "test('FR-MCP-016 AC-9: dropInbound keeps a messenger link that came in over the company-network (LAN) listener', async () => {"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/peer/peerLinkManager.ts",
+   "hunks_total": 3,
+   "anchors": [
+    "/** Closes every link a remote opened here; they must authenticate again (key rotated, MCP off). */",
+    "if (peer.direction === 'inbound' && !cameThroughLanListener(peer.conn)) dropConnection(peer.conn);",
+    "acceptedThroughLanListener"
+   ],
+   "findings": [
+    "B-001",
+    "B-003",
+    "CC-B02"
+   ]
+  }
+ ]
+}

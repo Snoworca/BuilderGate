@@ -1,0 +1,83 @@
+{
+  "findings": [
+    {
+      "id": "R2-001",
+      "axis": "correctness",
+      "verdict": "keep",
+      "evidence": {
+        "command": "cp /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/review-r2/reviewR2_repro.test.ts server/src/services/messenger/ && cd server && npx tsx --test src/services/messenger/reviewR2_repro.test.ts; rm src/services/messenger/reviewR2_repro.test.ts",
+        "output": "before restart pastes of copied msg into a1: 1 | after restart: 1 | a1 pastes after restart: [\"[BG-ROOM:r | alice] 이어가기 전 글\\n[BG-ROOM:r | alice] 재시작 뒤 새 방 글\"] ... AssertionError: copied message pasted again after restart 1 !== 0",
+        "intent_output": "after restart: 0 (a message copied into the continued room by continueRoom was already pasted into a1 in the old room and never arrived in the new room; the restart replan must not paste it again)"
+      },
+      "drop_reason": "",
+      "title": "continueRoom seeds a log with an empty settled list, so the restart replan pastes copied messages again (unresolved path of the A-001 class)",
+      "location": { "file": "server/src/services/messenger/roomService.ts", "line_range": "597-614 (continueRoom record meta), 1565 (replan), 1618-1622 (recentUnsettled)" },
+      "description": "This round settles messages only when they pass through deliverLocally (unplanned) or at acceptInvite (settled: history). continueRoom copies the old room's log into a new room with the same clientMsgIds but builds meta from emptyMeta() (settled: []). After a server restart the new room is in replanAfterStart, recentUnsettled returns the copied messages younger than 30 minutes, and planDelivery pastes them into the local sessions that already received them in the old room. Same failure class as A-001 (log messages that never arrived as a delivery here are replanned); the fix covers arrival and acceptInvite but not continueRoom.",
+      "is_behavioral": true,
+      "tags": ["FR-MSG-004", "AC-6", "AC-7", "restart", "duplicate-paste", "FR-MSG-012", "A-001-sibling"]
+    },
+    {
+      "id": "R2-002",
+      "axis": "upgrade",
+      "verdict": "drop",
+      "evidence": { "command": "git show main:server/src/services/messenger/roomService.ts | grep -n 'replanAfterStart\\|settled'", "output": "only unrelated local variables named settled (lines 992, 1929); no replanAfterStart", "intent_output": "" },
+      "drop_reason": "On the first start from a store without meta.settled every logged id is treated as settled, so a paste that was waiting for a retry at shutdown is not replanned on that one restart. main has no restart replan at all (retry state was memory-only), so this equals the upgraded-from behavior and is a one-time upgrade trade-off, not a regression.",
+      "title": "Upgrade restart does not replan pastes in flight at shutdown",
+      "location": { "file": "server/src/services/messenger/roomService.ts", "line_range": "188-191" },
+      "description": "settled = meta.settled ?? appendOnce(pasted, all log ids).",
+      "is_behavioral": true,
+      "tags": ["upgrade", "AC-6"]
+    },
+    {
+      "id": "R2-003",
+      "axis": "performance",
+      "verdict": "residual",
+      "evidence": { "command": "", "output": "", "intent_output": "" },
+      "drop_reason": "",
+      "title": "persist() now runs on every delivery that has an unplanned message (own echo, human-only node, messages for other nodes)",
+      "location": { "file": "server/src/services/messenger/roomService.ts", "line_range": "1599-1604" },
+      "description": "Previously the extra saveState ran only for NO_AGENT skips; now almost every arrival on a node with no target session serializes and writes the whole state file, and settled grows by one id per message (trimmed only past PASTED_KEEP and only for entries older than 30 minutes). Not measured; no functional failure proven.",
+      "is_behavioral": false,
+      "tags": ["io", "growth"]
+    }
+  ],
+  "resolved_findings": ["A-001", "A-002"],
+  "clean_code": [
+    { "principle": "Dead code / stale comment: settledOf falls back to meta.pasted for a store from before settled, but start(), emptyMeta() and acceptInvite now always set settled, so the fallback is unreachable and the doc comment is stale", "location": "server/src/services/messenger/roomService.ts:2203-2206 (also RoomMeta.settled still optional at server/src/services/messenger/roomStore.ts:39)" },
+    { "principle": "Single responsibility / function length: deliverLocally now plans, enqueues, records NO_AGENT outcomes, settles unplanned ids and persists in one ~55-line method", "location": "server/src/services/messenger/roomService.ts:1560-1614" },
+    { "principle": "Intention-revealing data: acceptInvite stores fetched history in both pasted and settled, recording messages that were never pasted as pasted; settled alone now expresses 'do not plan'", "location": "server/src/services/messenger/roomService.ts:1401-1402" }
+  ],
+  "coverage_rows": [
+    {
+      "file": "server/src/services/messenger/roomService.ts",
+      "hunks_total": 8,
+      "anchors": [
+        "const settled = record.meta.settled ?? appendOnce(record.meta.pasted, log.map((message) => message.clientMsgId));",
+        "this.logs.set(record.room.id, log);",
+        "const history = messages.map((m) => m.clientMsgId);",
+        "const unplanned: string[] = [];",
+        "if (!planned.has(message.clientMsgId)) unplanned.push(message.clientMsgId);",
+        "if (!planned.has(message.clientMsgId) && !skippedHere.includes(message.clientMsgId)) skippedHere.push(message.clientMsgId);",
+        "record.meta.settled = this.settledWith(record, unplanned);",
+        "return { readSeq: 0, mySeq: 0, pasted: [], settled: [], greeted: [], pendingInvites: [] as PendingInvite[] };"
+      ]
+    },
+    {
+      "file": "server/src/services/messenger/roomServicePasteRefusal.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "test('FR-MSG-004 AC-6: after a restart a session that joined later is not given a message from before it joined', async () => {"
+      ]
+    }
+  ],
+  "summary": {
+    "kept": 1,
+    "dropped": 1,
+    "residual": 1,
+    "resolved": ["A-001", "A-002"],
+    "blocking_kept": ["R2-001"],
+    "regression_suite": "cd server && npx tsx --test src/services/messenger/*.test.ts -> tests 221, pass 221, fail 0",
+    "previous_repro": "reviewA_repro.test.ts -> 2 pass, 0 fail (copy deleted)",
+    "tracked_files_modified": false
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "immediate_fix": [
+    {
+      "id": "R2-001",
+      "rationale": "Kept and block. Repro re-run by the classifier fails red at HEAD 59f81d68 (a1 receives '[BG-ROOM:r | alice] 이어가기 전 글' again after restart; 'copied message pasted again after restart 1 !== 0'). Real call path: continueRoom (roomService.ts:610) copies the old room's log with the same clientMsgIds into a new record built from emptyMeta() (settled: []); after a server restart within 30 minutes the new room is in replanAfterStart and the next delivery replans the copied messages, so a session that already received the text in the old room gets it pasted a second time. Same failure class as A-001: a logged message that never had a planned paste here is replanned. Not covered by the accepted limit (per-session outcome lost on restart), because no paste was ever planned for the copied messages in the new room; not what settled decision 1 intends (replan only pastes that were planned and never finished, as the 59f81d68 commit message states). Silent duplicate paste contrary to FR-MSG-004 AC-6/AC-7 (pasted once) and AC-10. introduced_by_round=null: the same repro run against roomService.ts from c3b985f9 (pre-fix, temporary copy under scratchpad/r2-pre, deleted) is also red with identical output, so the defect predates the round-1 fix (pre-fix settledOf fell back to meta.pasted, which continueRoom also left empty).",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["restart", "replan", "continueRoom", "duplicate-paste", "FR-MSG-004", "AC-6", "AC-7", "AC-10", "A-001-sibling"]
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    {
+      "id": "R2-001",
+      "tier": "block",
+      "family": "restart-replan-scope",
+      "introduced_by_round": null,
+      "family_action": "Third finding of the same family (A-001, A-002, R2-001). Fix by sweeping the family, not the single path: enumerate every RoomRecord creation path (start roomService.ts:191, createRoom :355, continueRoom :610, acceptInvite :1402) and make each one seed settled with every logged clientMsgId that has no planned paste on this server; add one restart regression test per path that writes log entries (continueRoom is the uncovered one)."
+    }
+  ],
+  "discussion_needed": [],
+  "rejected": [
+    {
+      "id": "R2-002",
+      "rationale": "Reviewer verdict drop confirmed: main has no restart replan (grep finds no replanAfterStart), so not replanning in-flight pastes on the single upgrade restart equals the upgraded-from behavior. One-time upgrade trade-off that also matches settled decision 1 (no new persistence beyond 'pasted once'), not a regression.",
+      "rejection_category": "not_a_defect"
+    },
+    {
+      "id": "R2-003",
+      "rationale": "Settled by execution (temporary test reviewR2_growth.test.ts, copy deleted): 3,000 own-echo messages from session a1 (no local paste target), one every 2 s on the injected clock. settled sizes at 500/1000/1500/2000/2500/3000 messages = 500/1000/1500/2000/2000/2000, and 2000 after 31 minutes idle plus one message: bounded by PASTED_KEEP (2,000) and the 30-minute eviction rule of settled decision 4 (it can exceed 2,000 only by messages younger than 30 minutes, which decision 4 requires to keep). No functional failure: after a restart and one new post, a1 received only the new message and no earlier echo; 0 posts rejected. Cost measured: saveState calls per message 3.00 at HEAD vs 2.00 at c3b985f9 (one extra whole-state write per message with an unplanned id). Performance/style claim with no proven failure and no performance requirement in the guarantee scope.",
+      "rejection_category": "performance_without_proven_failure"
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC-R2-01",
+      "decision": "accept",
+      "reason": "Verified: every record creation path now sets settled (start :191 via ?? fallback, emptyMeta :2200 used by createRoom :355 and continueRoom :610, acceptInvite :1402), so settledOf's meta.pasted fallback (:2204-2206) is unreachable and its doc comment is stale; RoomMeta.settled is still optional in roomStore.ts:39. Address together with the R2-001 sweep (surgical)."
+    },
+    {
+      "id": "CC-R2-02",
+      "decision": "accept",
+      "reason": "Principle and location given; deliverLocally (roomService.ts:1560-1614, about 55 lines) plans, enqueues, records NO_AGENT outcomes, settles unplanned ids and persists. Same concern as round-1 CC-A01; change only where the R2-001 fix touches it."
+    },
+    {
+      "id": "CC-R2-03",
+      "decision": "accept",
+      "reason": "Verified at roomService.ts:1401-1402: fetched history is written to both pasted and settled although it was never pasted; settled alone expresses 'do not plan'. Overlaps round-1 CC-A03 (pasted/settled dual record). Low priority."
+    }
+  ]
+}

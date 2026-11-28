@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "2026-11-28.BuilderGate.messenger-team-feedback-wave-1-r2-fr-msg-004",
+  "sds_path": null,
+  "target": "messenger",
+  "req_ids": [
+    "FR-MSG-004"
+  ],
+  "mode": "normal",
+  "flags": [
+    "--auto",
+    "--regression-baseline d0ff1e8e",
+    "--defer-srs-mutation"
+  ],
+  "spawn_context": "pm-child",
+  "phase": "done",
+  "next_resume_hint": null,
+  "failed": false,
+  "red_evidence": {
+    "command": "cd server && npx tsx --test --test-reporter=spec src/services/messenger/roomServicePasteRefusal.test.ts",
+    "exit_code": 1,
+    "captured_failure": "see analysis/red_run.txt and analysis/red_run_final_vs_old_impl.txt (7 fail vs old impl)",
+    "timestamp": "2026-11-28T01:45:00Z"
+  },
+  "regression_baseline": {
+    "command": "server+frontend messenger suites",
+    "head_sha": "d0ff1e8e",
+    "note": "pinned by parent; prior round 283/0/1 server, 117/0/1 frontend"
+  },
+  "green_evidence": {
+    "command": "server messenger/peer/routes suites + frontend messenger suites",
+    "exit_code": 0,
+    "timestamp": "2026-11-28T02:30:00Z"
+  },
+  "regression_summary": {
+    "server": "294 pass/0 fail/1 skip",
+    "tsc": "ok",
+    "frontend": "117/0/1; tsc -b only pre-existing MosaicContainer.tsx error"
+  },
+  "residual": [
+    "per-message settled granularity: a message pasted or NO_AGENT in one local session but pending in another is not replanned correctly after restart (needs per-session persistence, excluded by decision 1)"
+  ]
+}
