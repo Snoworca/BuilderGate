@@ -898,7 +898,7 @@ test('FR-MSG-017 AC-4, AC-23: the storage PC announces a public room when made o
   assert.deepEqual(exchanges.map((call) => `${call.from}>${call.to}`).sort(), ['alice>bob', 'bob>alice']);
 });
 
-test('FR-MSG-017 AC-5: the contact scope names each node once in any case, so a room is announced once to each contact', async () => {
+test('FR-MSG-017 AC-5 (port contract, on the fake contact scope): a contact scope that names each node once in any case announces a room once to each contact', async () => {
   const { net, alice } = await directoryNet();
   // The same PC befriended again under another spelling, and reachable under it: node names are compared without case.
   net.befriend('alice', 'Bob');

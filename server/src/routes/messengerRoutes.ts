@@ -56,6 +56,12 @@ function hostNodeOf(req: Request): string | Rec {
   return { ok: false, code: 'VALIDATION_ERROR', fieldErrors: { hostNode: 'the storage PC of the row chosen' } };
 }
 
+/** Runs `action` with the parsed hostNode, or returns the VALIDATION_ERROR of hostNodeOf without calling it. */
+function withHostNode<T>(req: Request, action: (hostNode: string) => T): T | Rec {
+  const hostNode = hostNodeOf(req);
+  return typeof hostNode === 'string' ? action(hostNode) : hostNode;
+}
+
 function numberQuery(value: unknown): number | undefined {
   const parsed = typeof value === 'string' && value !== '' ? Number(value) : NaN;
   return Number.isFinite(parsed) ? parsed : undefined;
@@ -94,14 +100,8 @@ export function createMessengerRoutes(deps: MessengerRoutesDeps): Router {
   // FR-MSG-017: the public-room directory.
   router.post('/directory/seen', handle(() => rooms.markDirectorySeen()));
   // AC-5: two storage PCs may list the same room id; the body's hostNode names the row chosen.
-  router.post('/directory/:roomId/join', handle((req) => {
-    const hostNode = hostNodeOf(req);
-    return typeof hostNode === 'string' ? rooms.joinPublic(req.params.roomId, hostNode) : hostNode;
-  }));
-  router.post('/directory/:roomId/cancel', handle((req) => {
-    const hostNode = hostNodeOf(req);
-    return typeof hostNode === 'string' ? rooms.cancelJoinRequest(req.params.roomId, hostNode) : hostNode;
-  }));
+  router.post('/directory/:roomId/join', handle((req) => withHostNode(req, (hostNode) => rooms.joinPublic(req.params.roomId, hostNode))));
+  router.post('/directory/:roomId/cancel', handle((req) => withHostNode(req, (hostNode) => rooms.cancelJoinRequest(req.params.roomId, hostNode))));
   router.post('/rooms/:id/join-notice/dismiss', handle((req) => rooms.dismissJoinNotice(req.params.id)));
   router.post('/invites/:id/accept', handle((req) => rooms.acceptInvite(req.params.id, body(req))));
   router.post('/invites/:id/decline', handle((req) => rooms.declineInvite(req.params.id)));
