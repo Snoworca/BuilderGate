@@ -145,7 +145,7 @@ import { createContactRequestRawHandler, contactHttpClient } from './services/me
 import { createPeerHelloAuthenticator } from './services/messenger/peerAuth.js';
 import { createLanReceiver, lanAddressAllowed, openLanPeerListener, type LanReceiver } from './services/messenger/lanListener.js';
 import { createMessengerNetRoutes } from './routes/messengerNetRoutes.js';
-import { createRoomService, type RoomService } from './services/messenger/roomService.js';
+import { createRoomService, pasterAnswer, type RoomService } from './services/messenger/roomService.js';
 import { createFileRoomStore } from './services/messenger/roomStore.js';
 import { callRoomPeerTool, isRoomPeerTool } from './services/messenger/roomPeerTools.js';
 import { createWebhookNotifier } from './services/messenger/webhookNotifier.js';
@@ -668,7 +668,12 @@ function createMessengerPaster(): (sessionKey: string, text: string, submit: boo
       readReplayState: () => readMcpReplayState(targetBinding),
       evaluateInputPolicy: () => ({ ok: true }),
     });
-    const result = await submitWithSeparateEnter((request) => gateway.submitInput(request), {
+    let textWritten = false;
+    const result = await submitWithSeparateEnter((request) => {
+      const answer = gateway.submitInput(request);
+      textWritten ||= isAccepted(answer);
+      return answer;
+    }, {
       target: { sessionKey },
       data: framed.body,
       actor: { type: 'messenger', sessionKey: '0', scopes: ['mcp:message.paste', 'mcp:message.submit'] },
@@ -676,7 +681,8 @@ function createMessengerPaster(): (sessionKey: string, text: string, submit: boo
       replayPolicy: 'reject',
       source: ROOM_PASTE_SOURCE,
     }, { delay: currentSubmitEnterDelay() });
-    return isAccepted(result);
+    // FR-MSG-004 AC-6/AC-8: the gateway's refusal code (e.g. INPUT_REJECTED_REPLAY_PENDING) decides retry and receipt reason.
+    return pasterAnswer({ accepted: isAccepted(result), code: result.code, textWritten });
   };
 }
 
@@ -1091,7 +1097,7 @@ function setupRoutes(): void {
         webhookService: webhookInvocationService,
         configStore: mcpControlConfigStore,
       }));
-      // FR-MCP-016: a changed IP list or transport applies to links already open, too.
+      // FR-MCP-016: a changed IP list or transport applies to links already open, too (AC-9: LAN links stay).
       if (result.ok !== false) peerLinkManagerRef?.dropInbound();
       sendMcpControlRouteResult(res, result);
     } catch (error) {
@@ -1151,7 +1157,7 @@ function setupRoutes(): void {
       const result = asRecord(await callMcpControlRoute(mcpControlService, 'rotateFixedAccessKey', {
         auth: { type: 'browser-jwt' },
       }));
-      // FR-MCP-016: links opened with the old key must authenticate again.
+      // FR-MCP-016: links opened with the old key must authenticate again (AC-9: LAN links stay).
       if (result.ok !== false) peerLinkManagerRef?.dropInbound();
       sendMcpControlRouteResult(res, result);
     } catch (error) {

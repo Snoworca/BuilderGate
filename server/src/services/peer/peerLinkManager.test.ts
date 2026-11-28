@@ -68,6 +68,8 @@ function makeNode(clock: FakeClock, opts: {
   toolResult?: (tool: string, args: Rec) => Rec | Promise<Rec>;
   authenticate?: PeerLinkManagerDeps['authenticate'];
   onConnected?: PeerLinkManagerDeps['onConnected'];
+  /** The upgrade request the acceptor sees for this node's dials (who opened it, through which listener). */
+  acceptRequest?: Rec;
 }): Node {
   const calls: Node['calls'] = [];
   let epochCounter = 0;
@@ -91,7 +93,7 @@ function makeNode(clock: FakeClock, opts: {
             if (!wire.dropToDialer) setImmediate(() => handlers.onText(text));
           },
           close: () => wire.close(),
-        }, { remoteAddress: '10.0.0.1' });
+        }, opts.acceptRequest ?? { remoteAddress: '10.0.0.1' });
         handlers.onOpen();
       });
       return {
@@ -504,6 +506,29 @@ test('FR-MCP-016: dropInbound closes the links remotes opened here, so they must
   await clock.advance(1_000);
   assert.equal(wires.length, 2);
   assert.equal(statusOf(azure.manager, 'corp')?.state, 'connected');
+});
+
+test('FR-MCP-016 AC-9: dropInbound keeps a messenger link that came in over the company-network (LAN) listener', async () => {
+  const clock = new FakeClock();
+  const wires: Wire[] = [];
+  const azure = makeNode(clock, { name: 'azure' });
+  const corp = makeNode(clock, { name: 'corp', acceptor: () => azure, wires, settings: { links: [LINK] } });
+  const lanWires: Wire[] = [];
+  const office = makeNode(clock, {
+    name: 'office', acceptor: () => azure, wires: lanWires, settings: { links: [LINK] },
+    acceptRequest: { remoteAddress: '192.168.0.7', via: 'lan' },
+  });
+  corp.manager.start();
+  office.manager.start();
+  await clock.advance(0);
+  assert.equal(statusOf(azure.manager, 'corp')?.state, 'connected');
+  assert.equal(statusOf(azure.manager, 'office')?.state, 'connected');
+  azure.manager.dropInbound();
+  await clock.advance(0);
+  assert.equal(wires[0]!.open, false, 'the link that came through the MCP listener must authenticate again');
+  assert.equal(lanWires[0]!.open, true, 'the link that came through the LAN listener stays open');
+  assert.equal(lanWires.length, 1);
+  assert.equal(statusOf(azure.manager, 'office')?.state, 'connected');
 });
 
 test('FR-MCP-019 AC-1: an inbound peer that is gone with nothing queued is forgotten', async () => {

@@ -4,7 +4,7 @@
 // WebSocket, Express or MCP: it talks to the world through the ports in RoomServiceDeps.
 import { createHash, randomBytes } from 'node:crypto';
 import { addOfflineReport, OFFLINE_WINDOW_MS } from './offlineReports.js';
-import { entranceNotice, displayMember, hasInvalidNameChars, isForSession, planDelivery, senderLabel, stripControls, type PasteJob } from './delivery.js';
+import { BACKLOG_AGE_MS, entranceNotice, displayMember, hasInvalidNameChars, isForSession, planDelivery, senderLabel, stripControls, type PasteJob } from './delivery.js';
 import { resolveMentions, resolveTargets, type MentionRoster } from './mentions.js';
 import { resumeRoom, sequenceMessage } from './sequencing.js';
 import type { Approval, Invite, MessengerSettings, PendingInvite, ReceiptEntry, RoomMeta, RoomRecord, RoomStore, Ticket } from './roomStore.js';
@@ -53,7 +53,7 @@ export interface RoomServiceDeps {
   store: RoomStore;
   transport: RoomTransport;
   sessions: { list(): LocalSession[] };
-  /** true when written; false for a write error; { ok:false, code } for a refusal (AGENT_NOT_READY, PASTE_MULTILINE_UNSUPPORTED). */
+  /** true when written; false for a write error; { ok:false, code } for a refusal (AGENT_NOT_READY, PASTE_MULTILINE_UNSUPPORTED, an input gateway code). */
   paster: { paste(sessionKey: string, text: string, submit: boolean): Promise<boolean | { ok: false; code: string }> };
   notify: (change: { roomId?: string; reason: string }) => void;
   /** FR-MSG-015: posts `text` to the webhook at `url`. */
@@ -164,9 +164,15 @@ export class RoomService {
   private approvals: Approval[] = [];
   private settings: MessengerSettings = {};
   private readonly chains = new Map<string, Promise<unknown>>();
-  /** FR-MSG-004 AC-3: pastes waiting per session, gathered into one block when they come close together. */
-  private readonly pasteQueues = new Map<string, Array<{ text: string; submit: boolean; resolve: (reason: string | null) => void }>>();
+  /** FR-MSG-004 AC-3/AC-6: pastes waiting per session (new, or refused for a moment and kept for a retry), in order. */
+  private readonly pasteQueues = new Map<string, QueuedPaste[]>();
   private readonly draining = new Set<string>();
+  /** FR-MSG-004 AC-6: sessions whose queue head was refused for a moment; tick() or the next paste retries them. */
+  private readonly parked = new Set<string>();
+  /** FR-MSG-004 AC-10: pastes still to settle, by clientMsgId — not planned again, not summarized. */
+  private readonly inFlight = new Map<string, number>();
+  /** FR-MSG-004 AC-6: rooms loaded at start; their next delivery plans again what never settled (the retry queue is not stored). */
+  private readonly replanAfterStart = new Set<string>();
   private readonly background = new Set<Promise<unknown>>();
   private saving: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -179,8 +185,11 @@ export class RoomService {
   async start(): Promise<void> {
     const loaded = await this.deps.store.load();
     for (const record of loaded.rooms) {
-      this.records.set(record.room.id, { room: record.room, meta: { ...emptyMeta(), ...record.meta } });
-      this.logs.set(record.room.id, await this.deps.store.readLog(record.room.id));
+      const log = await this.deps.store.readLog(record.room.id);
+      const meta = loadedMeta(record.meta, log);
+      this.records.set(record.room.id, { room: record.room, meta });
+      this.replanAfterStart.add(record.room.id);
+      this.logs.set(record.room.id, log);
       this.outboxes.set(record.room.id, await this.deps.store.readOutbox(record.room.id));
       const stored = await this.deps.store.readReceipts(record.room.id);
       this.receipts.set(record.room.id, new Map(Object.entries(stored).map(([seq, entry]) => [Number(seq), entry])));
@@ -208,6 +217,7 @@ export class RoomService {
   }
 
   async tick(): Promise<void> {
+    for (const sessionKey of [...this.parked]) this.startDrain(sessionKey);
     for (const record of [...this.records.values()]) {
       if (record.meta.left) continue;
       await this.reconcileSessions(record);
@@ -341,7 +351,7 @@ export class RoomService {
       sessions: sessions.map((session) => ({ ...this.sessionEntry(self, session), enter: enterOf.get(session.sessionKey) ?? true })),
       agentRun: 0, held: false, lastSeq: 0,
     };
-    const record: RoomRecord = { room, meta: { ...emptyMeta() } };
+    const record: RoomRecord = { room, meta: metaWithSettledLog([]) };
     this.records.set(room.id, record);
     this.logs.set(room.id, []);
     this.outboxes.set(room.id, []);
@@ -596,7 +606,7 @@ export class RoomService {
       sessions: old.room.sessions.filter((session) => sameNode(session.node, self) && live.has(session.sessionKey)),
       agentRun: 0, held: false, lastSeq: copied.length,
     };
-    const record: RoomRecord = { room, meta: { ...emptyMeta(), mySeq: copied.length, readSeq: copied.length } };
+    const record: RoomRecord = { room, meta: metaWithSettledLog(copied, { mySeq: copied.length, readSeq: copied.length }) };
     record.meta.pendingInvites = room.people.filter((person) => person.state === 'invited')
       .map((person) => ({ invitee: person.node, invitedBy: self, ...this.ticketFor(record, person.node) }));
     this.records.set(id, record);
@@ -1048,7 +1058,7 @@ export class RoomService {
       if (message.from.kind === 'system' || message.seq === null) continue;
       const seq = message.seq;
       outcomesOut?.set(message.clientMsgId, this.localPastes.get(message.clientMsgId) ?? Promise.resolve(EMPTY_OUTCOME));
-      this.track(this.pastedInto(message.clientMsgId).then((outcome) => this.serial(record.room.id, async () => this.hostReceipt(record, this.self(), seq, outcome))));
+      this.track(this.pastedInto(message.clientMsgId).then((outcome) => this.receiptFor(record, seq, outcome)));
     }
     this.changed(record.room.id, fresh.length > 0 ? 'message' : 'room');
     return stored;
@@ -1301,9 +1311,7 @@ export class RoomService {
     for (const message of applied) {
       if (message.from.kind === 'system' || message.seq === null) continue;
       const seq = message.seq;
-      this.track(this.pastedInto(message.clientMsgId).then((outcome) => this.sendReceipt(record, {
-        seq, pasted: outcome.pasted, skipped: Object.keys(outcome.skipped), skippedReasons: outcome.skipped,
-      })));
+      this.track(this.pastedInto(message.clientMsgId).then((outcome) => this.receiptFor(record, seq, outcome)));
     }
     const self = this.self();
     if (!record.room.people.some((person) => sameNode(person.node, self))) this.markLeft(record);
@@ -1311,11 +1319,21 @@ export class RoomService {
     return gap;
   }
 
+  /** FR-MSG-002 AC-4: what this server pasted `seq` into — on the host it is recorded, a member tells the host. */
+  private receiptFor(record: RoomRecord, seq: number, outcome: PasteOutcome): Promise<void> {
+    if (this.isHost(record.room)) return this.serial(record.room.id, async () => this.hostReceipt(record, this.self(), seq, outcome));
+    return this.sendReceipt(record, { seq, pasted: outcome.pasted, skipped: Object.keys(outcome.skipped), skippedReasons: outcome.skipped });
+  }
+
   /** FR-MSG-002 AC-4: tells the host; kept for the next sync when the host is off. */
-  private async sendReceipt(record: RoomRecord, receipt: { seq: number; pasted: string[]; skipped: string[]; skippedReasons?: Record<string, string> }): Promise<void> {
+  private async sendReceipt(record: RoomRecord, receipt: KeptReceipt): Promise<void> {
     const result = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.receipt, { roomId: record.room.id, delivered: true, ...receipt });
     if (result.ok === true || !OFFLINE_CODES.has(asString(result.code) ?? '')) return;
-    record.meta.pendingReceipts = [...(record.meta.pendingReceipts ?? []).filter((pending) => pending.seq !== receipt.seq), receipt].slice(-RECEIPTS_KEEP);
+    const pending = record.meta.pendingReceipts ?? [];
+    const earlier = pending.find((kept) => kept.seq === receipt.seq);
+    // FR-MSG-004 AC-9: a retry's late receipt adds to the one kept for the same message instead of replacing it.
+    const merged = earlier ? mergeReceipts(earlier, receipt) : receipt;
+    record.meta.pendingReceipts = [...pending.filter((kept) => kept.seq !== receipt.seq), merged].slice(-RECEIPTS_KEEP);
     this.persist();
   }
 
@@ -1379,7 +1397,8 @@ export class RoomService {
     const recent = Array.isArray(result.messages) ? result.messages.filter(isMessage) : [];
     const { messages, receipts } = await this.fetchHistory(invite.room.hostNode, room.id, recent);
     const lastSeq = Math.max(room.lastSeq, ...messages.map((message) => message.seq ?? 0));
-    const record: RoomRecord = { room, meta: { ...emptyMeta(), mySeq: lastSeq, readSeq: lastSeq, pasted: messages.map((m) => m.clientMsgId) } };
+    const history = messages.map((message) => message.clientMsgId);
+    const record: RoomRecord = { room, meta: metaWithSettledLog(messages, { mySeq: lastSeq, readSeq: lastSeq, pasted: history }) };
     this.records.set(room.id, record);
     this.outboxes.set(room.id, []);
     await this.deps.store.writeLog(room.id, messages.map(stripReceipts));
@@ -1536,100 +1555,291 @@ export class RoomService {
   // ---------------------------------------------------------------------------------------------
   // Local delivery, webhook, bookkeeping
 
-  /** Contract §6. Marks the covered messages as pasted and queues the pastes per session. */
-  private deliverLocally(record: RoomRecord, messages: RoomMessage[]): PasteJob[] {
+  /** Contract §6. Queues the pastes per session; a message counts as pasted once a paste of it succeeded (FR-MSG-004 AC-7). */
+  private deliverLocally(record: RoomRecord, arrived: RoomMessage[]): PasteJob[] {
     const self = this.self();
-    // Security: only a session where an AI agent runs gets room text; in a shell it would run as a command.
-    const agents = new Set(this.deps.sessions.list().filter((session) => session.agent !== null).map((session) => session.sessionKey));
+    const agents = this.agentSessions();
     const canPaste = (sessionKey: string) => agents.has(sessionKey);
     this.greet(record, canPaste);
+    const replanned = this.replanAfterStart.delete(record.room.id) ? this.recentUnsettled(record, arrived) : [];
+    const messages = [...replanned, ...arrived];
     if (messages.length === 0) return [];
-    const alreadyPasted = new Set(record.meta.pasted);
+    const late = new Set(replanned.map((message) => message.clientMsgId));
+    const now = this.now().getTime();
+    // AC-6: the retry limit runs from the message time, never from later than its arrival here (a sender clock ahead).
+    const sentAt = new Map(messages.map((message) => [message.clientMsgId, Math.min(Date.parse(message.at) || now, now)]));
+    const alreadyPasted = new Set([...settledOf(record.meta), ...this.inFlight.keys()]);
     const jobs = planDelivery({ room: record.room, messages, selfNode: self, pasted: alreadyPasted, now: this.now(), canPaste });
-    const covered = new Set(jobs.flatMap((job) => job.clientMsgIds));
-    record.meta.pasted = [...record.meta.pasted, ...messages.map((m) => m.clientMsgId).filter((id) => covered.has(id))].slice(-PASTED_KEEP);
     const outcomes = new Map<string, Array<Promise<PasteOutcome>>>();
-    const add = (id: string, outcome: Promise<PasteOutcome>) => outcomes.set(id, [...(outcomes.get(id) ?? []), outcome]);
+    const add = (id: string, outcome: Promise<PasteOutcome>) => {
+      if (!late.has(id)) outcomes.set(id, [...(outcomes.get(id) ?? []), outcome]);
+    };
     for (const job of jobs) {
       const sessionId = sessionMemberId(self, job.sessionKey);
-      const done = this.enqueuePaste(job.sessionKey, job.text, job.submit)
-        .then((reason): PasteOutcome => (reason === null ? { pasted: [sessionId], skipped: {} } : { pasted: [], skipped: { [sessionId]: reason } }));
+      for (const id of job.clientMsgIds) this.inFlight.set(id, (this.inFlight.get(id) ?? 0) + 1);
+      const target = { roomId: record.room.id, sessionId };
+      const since = Math.max(...job.clientMsgIds.map((id) => sentAt.get(id) ?? now));
+      const answered = job.clientMsgIds.some((id) => late.has(id));
+      const done = this.enqueuePaste(job.sessionKey, job.text, job.submit, target, since,
+        (reason, earlier) => this.settlePaste(record, job.clientMsgIds, sessionId, reason, earlier, answered || earlier !== null))
+        .then((reason) => pasteOutcome(sessionId, reason));
       for (const id of job.clientMsgIds) add(id, done);
     }
-    for (const message of messages) {
-      if (alreadyPasted.has(message.clientMsgId)) continue;
+    const fresh = messages.filter((message) => !alreadyPasted.has(message.clientMsgId));
+    for (const message of fresh) {
       for (const session of record.room.sessions) {
         if (!sameNode(session.node, self) || canPaste(session.sessionKey) || !isForSession(message, session.id)) continue;
         add(message.clientMsgId, Promise.resolve({ pasted: [], skipped: { [session.id]: 'NO_AGENT' } }));
       }
     }
+    const planned = new Set(jobs.flatMap((job) => job.clientMsgIds));
+    this.settleUnplanned(record, fresh.map((message) => message.clientMsgId).filter((id) => !planned.has(id)));
+    this.addLocalOutcomes(outcomes);
+    return jobs;
+  }
+
+  /**
+   * FR-MSG-004 AC-1/AC-6: messages with no paste here (NO_AGENT everywhere, or no local session they are for) — final, so a
+   * restart does not plan them again, also not into a session that joined later.
+   */
+  private settleUnplanned(record: RoomRecord, unplanned: readonly string[]): void {
+    if (unplanned.length === 0) return;
+    record.meta.settled = this.settledWith(record, unplanned);
+    this.persist();
+  }
+
+  /** Adds this delivery's paste outcomes to what this server pasted each message into (read by pastedInto). */
+  private addLocalOutcomes(outcomes: ReadonlyMap<string, Array<Promise<PasteOutcome>>>): void {
     for (const [id, list] of outcomes) {
       const before = this.localPastes.get(id) ?? Promise.resolve({ pasted: [], skipped: {} });
       this.localPastes.set(id, Promise.all([before, ...list]).then(mergeOutcomes));
     }
-    return jobs;
   }
 
-  /** FR-MSG-004 AC-4: once per session that joins — when an agent runs there (else when one first does). */
+  /** Security (FR-MSG-004 AC-1): only a session where an AI agent runs gets room text; in a shell it would run as a command. */
+  private agentSessions(): Set<string> {
+    return new Set(this.deps.sessions.list().filter((session) => session.agent !== null).map((session) => session.sessionKey));
+  }
+
+  /** FR-MSG-004 AC-6: logged messages within the backlog limit, other than `arrived` — planned again after a restart (planDelivery skips settled ones). */
+  private recentUnsettled(record: RoomRecord, arrived: readonly RoomMessage[]): RoomMessage[] {
+    const now = this.now().getTime();
+    const fresh = new Set(arrived.map((message) => message.clientMsgId));
+    return this.logOf(record.room.id).filter((message) => !fresh.has(message.clientMsgId) && now - Date.parse(message.at) <= BACKLOG_AGE_MS);
+  }
+
+  /**
+   * Why a queued paste ends now, unwritten — null when it may go. FR-MSG-004 AC-6/AC-8: still refused once its message is
+   * older than the backlog limit, with its last refusal. AC-1: checked before every write, the first one too — the room left or the session
+   * removed ends it with NOT_IN_ROOM, no agent there any more with NO_AGENT.
+   */
+  private endReason(sessionKey: string, job: QueuedPaste, agents: ReadonlySet<string>, now: number): string | null {
+    if (job.refused !== null && now - job.since > BACKLOG_AGE_MS) return job.refused;
+    const { roomId, sessionId } = job.target;
+    const record = this.records.get(roomId);
+    if (!record || record.meta.left || !record.room.sessions.some((session) => session.id === sessionId)) return 'NOT_IN_ROOM';
+    return agents.has(sessionKey) ? null : 'NO_AGENT';
+  }
+
+  /**
+   * FR-MSG-004 AC-4: once per session that joins — when an agent runs there (else when one first does).
+   * A notice that surely ended unwritten (no agent, not in the room, refused until the limit) takes the mark back, so the
+   * next delivery greets again; after any other failure its text may be on the screen, so it is not written again.
+   */
   private greet(record: RoomRecord, canPaste: (sessionKey: string) => boolean): void {
     const self = this.self();
     const mine = record.room.sessions.filter((session) => sameNode(session.node, self));
     const greeted = record.meta.greeted.filter((key) => mine.some((session) => session.sessionKey === key));
     for (const session of mine) {
-      if (greeted.includes(session.sessionKey) || !canPaste(session.sessionKey)) continue;
-      greeted.push(session.sessionKey);
-      this.enqueuePaste(session.sessionKey, entranceNotice(record.room, self), session.enter);
+      const { sessionKey } = session;
+      if (greeted.includes(sessionKey) || !canPaste(sessionKey)) continue;
+      greeted.push(sessionKey);
+      const target = { roomId: record.room.id, sessionId: session.id };
+      this.enqueuePaste(sessionKey, entranceNotice(record.room, self), session.enter, target, this.now().getTime(), (reason) => {
+        if (reason === null || !UNWRITTEN_ENDS.has(reason)) return;
+        record.meta.greeted = record.meta.greeted.filter((key) => key !== sessionKey);
+        this.persist();
+      });
     }
     record.meta.greeted = greeted;
   }
 
-  /** Answers null when written, else why not (AGENT_NOT_READY, MULTILINE_UNSUPPORTED, PASTE_FAILED). */
-  private enqueuePaste(sessionKey: string, text: string, submit: boolean): Promise<string | null> {
-    return new Promise((resolve) => {
-      const queue = this.pasteQueues.get(sessionKey) ?? [];
-      queue.push({ text, submit, resolve });
-      this.pasteQueues.set(sessionKey, queue);
-      if (!this.draining.has(sessionKey)) this.track(this.drainPastes(sessionKey));
+  /**
+   * FR-MSG-004 AC-7/AC-9/AC-10: a paste settled — handled for good either way (never planned again, also after a restart);
+   * recorded as pasted only on success; a `late` result (after a first refusal, or planned again after a restart) gets its own receipt.
+   */
+  private settlePaste(record: RoomRecord, clientMsgIds: string[], sessionId: string, reason: string | null, earlier: string | null, late: boolean): void {
+    for (const id of clientMsgIds) {
+      const left = (this.inFlight.get(id) ?? 1) - 1;
+      if (left > 0) this.inFlight.set(id, left);
+      else this.inFlight.delete(id);
+    }
+    record.meta.settled = this.settledWith(record, clientMsgIds);
+    if (reason === null) record.meta.pasted = remember(record.meta.pasted, clientMsgIds);
+    this.persist();
+    if (!late) return;
+    const outcome = pasteOutcome(sessionId, reason);
+    const ids = new Set(clientMsgIds);
+    for (const message of this.logOf(record.room.id)) {
+      if (ids.has(message.clientMsgId) && message.seq !== null) this.track(this.receiptFor(record, message.seq, outcome));
+    }
+    if (earlier !== null) this.track(this.amendLocalReceipt(record, ids, earlier, reason));
+  }
+
+  /**
+   * FR-MSG-004 AC-7: the settled record with `ids` added. Past PASTED_KEEP it lets go of the oldest entries whose message is
+   * older than the backlog limit only, so letting go never makes a message pastable again.
+   */
+  private settledWith(record: RoomRecord, ids: readonly string[]): string[] {
+    const list = appendOnce(settledOf(record.meta), ids);
+    let excess = list.length - PASTED_KEEP;
+    if (excess <= 0) return list;
+    const roomId = record.room.id;
+    const sentAt = new Map([...this.logOf(roomId), ...this.outboxOf(roomId)].map((message) => [message.clientMsgId, Date.parse(message.at)]));
+    const expired = this.now().getTime() - BACKLOG_AGE_MS;
+    return list.filter((id) => {
+      if (excess <= 0 || (sentAt.get(id) ?? 0) >= expired) return true;
+      excess -= 1;
+      return false;
     });
+  }
+
+  /** FR-MSG-004 AC-9: a message still waiting for the host shows a retry's late result in its outbox receipt. */
+  private amendLocalReceipt(record: RoomRecord, ids: ReadonlySet<string>, earlier: string, reason: string | null): Promise<void> {
+    const roomId = record.room.id;
+    return this.serial(roomId, async () => {
+      const before = this.outboxOf(roomId);
+      if (!before.some((queued) => ids.has(queued.clientMsgId) && queued.localReceipt)) return;
+      const outbox = before.map((queued) => (ids.has(queued.clientMsgId) && queued.localReceipt
+        ? { ...queued, localReceipt: amendCounts(queued.localReceipt, earlier, reason) } : queued));
+      this.outboxes.set(roomId, outbox);
+      await this.deps.store.writeOutbox(roomId, outbox);
+      this.changed(roomId, 'receipt');
+    });
+  }
+
+  /**
+   * Answers null when written, else why not (AGENT_NOT_READY, INPUT_BUSY, MULTILINE_UNSUPPORTED, PASTE_FAILED).
+   * FR-MSG-004 AC-6/AC-9: a refusal for a moment is answered at once and the paste stays queued for a retry;
+   * `settled` hears the final result and the refusal answered first (null when the final result was that first answer).
+   */
+  private enqueuePaste(sessionKey: string, text: string, submit: boolean, target: PasteTarget, since: number, settled?: (reason: string | null, earlier: string | null) => void): Promise<string | null> {
+    return new Promise((report) => {
+      const queue = this.pasteQueues.get(sessionKey) ?? [];
+      queue.push({ text, submit, target, since, report, settled, reported: null, refused: null });
+      this.pasteQueues.set(sessionKey, queue);
+      this.startDrain(sessionKey);
+    });
+  }
+
+  private startDrain(sessionKey: string): void {
+    this.parked.delete(sessionKey);
+    if (!this.draining.has(sessionKey)) this.track(this.drainPastes(sessionKey));
   }
 
   /**
    * FR-MSG-004 AC-3: the first paste for a session goes at once; what arrives while it is in flight
    * (text, then the Enter delay — about a second) goes as one block as soon as it finishes.
+   * FR-MSG-004 AC-6/AC-11: pastes refused for a moment go back to the head of the queue, in order, and the
+   * session is parked until tick() or a new paste — nothing waits here.
    */
   private async drainPastes(sessionKey: string): Promise<void> {
     this.draining.add(sessionKey);
     try {
       await Promise.resolve(); // everything one delivery queues for this session comes in the same batch
       for (;;) {
-        const batch = this.pasteQueues.get(sessionKey)?.splice(0) ?? [];
+        const queue = this.pasteQueues.get(sessionKey) ?? [];
+        const batch = this.dropEnded(sessionKey, queue.splice(0));
         if (batch.length === 0) break;
-        await this.pasteBatch(sessionKey, batch);
+        const held = await this.pasteBatch(sessionKey, batch);
+        if (held.length === 0) continue;
+        queue.unshift(...held);
+        this.pasteQueues.set(sessionKey, queue);
+        if (queue.every((job) => job.refused !== null)) {
+          this.parked.add(sessionKey);
+          break;
+        }
       }
     } finally {
       this.draining.delete(sessionKey);
-      this.pasteQueues.delete(sessionKey);
+      if ((this.pasteQueues.get(sessionKey)?.length ?? 0) === 0) this.pasteQueues.delete(sessionKey);
     }
   }
 
-  /** One bracketed block of prefixed lines; if the session cannot take several lines, one by one. */
-  private async pasteBatch(sessionKey: string, batch: Array<{ text: string; submit: boolean; resolve: (reason: string | null) => void }>): Promise<void> {
+  /** The pastes of `batch` that may still be written; the others end here, unpasted, with their endReason. */
+  private dropEnded(sessionKey: string, batch: QueuedPaste[]): QueuedPaste[] {
+    const agents = this.agentSessions();
+    const now = this.now().getTime();
+    return batch.filter((job) => {
+      const reason = this.endReason(sessionKey, job, agents, now);
+      if (reason === null) return true;
+      this.finishPaste(sessionKey, job, reason);
+      return false;
+    });
+  }
+
+  /**
+   * One bracketed block of prefixed lines; if the session cannot take several lines, one by one, each checked again
+   * before it is written (FR-MSG-004 AC-1). Answers the pastes kept for a retry.
+   */
+  private async pasteBatch(sessionKey: string, batch: QueuedPaste[]): Promise<QueuedPaste[]> {
     if (batch.length > 1) {
-      const together = await this.pasteOnce(sessionKey, batch.map((job) => job.text).join('\n'), batch.some((job) => job.submit), false);
-      if (together !== 'MULTILINE_UNSUPPORTED') {
-        for (const job of batch) job.resolve(together);
-        return;
-      }
+      const together = await this.pasteOnce(sessionKey, batch.map((job) => job.text).join('\n'), batch.some((job) => job.submit));
+      if (together !== 'MULTILINE_UNSUPPORTED') return this.concludePastes(sessionKey, batch, together);
     }
-    for (const job of batch) job.resolve(await this.pasteOnce(sessionKey, job.text, job.submit, true));
+    for (const [index, job] of batch.entries()) {
+      const ended = this.endReason(sessionKey, job, this.agentSessions(), this.now().getTime());
+      if (ended !== null) {
+        this.finishPaste(sessionKey, job, ended);
+        continue;
+      }
+      const reason = await this.pasteOnce(sessionKey, job.text, job.submit);
+      if (TRANSIENT_REFUSALS.has(reason ?? '')) return this.concludePastes(sessionKey, batch.slice(index), reason);
+      this.finishPaste(sessionKey, job, reason);
+    }
+    return [];
   }
 
-  private async pasteOnce(sessionKey: string, text: string, submit: boolean, logRefusal: boolean): Promise<string | null> {
+  private async pasteOnce(sessionKey: string, text: string, submit: boolean): Promise<string | null> {
     const result = await this.deps.paster.paste(sessionKey, text, submit).catch(() => false as const);
-    if (result === true) return null;
-    const reason = refusalReason(result);
-    if (logRefusal || reason !== 'MULTILINE_UNSUPPORTED') this.log({ event: 'messenger.paste.failed', sessionKey, reason });
-    return reason;
+    return result === true ? null : refusalReason(result);
+  }
+
+  /**
+   * The final result of a paste: answered unless already answered by its first refusal, then settled. Logged when it
+   * failed, or when it follows a logged refusal (FR-MSG-004 AC-6: the first refusal and the final outcome, no retry in between).
+   */
+  private finishPaste(sessionKey: string, job: QueuedPaste, reason: string | null): void {
+    if (reason !== null || job.reported !== null) this.logPasteEnd(sessionKey, reason);
+    if (job.reported === null) job.report(reason);
+    job.settled?.(reason, job.reported);
+  }
+
+  /** FR-MSG-004 AC-6: the final outcome of a paste — a refusal, or a success after a logged refusal. */
+  private logPasteEnd(sessionKey: string, reason: string | null): void {
+    this.log(pasteLogEntry(sessionKey, reason));
+  }
+
+  /** FR-MSG-004 AC-6: the first refusal of a paste that stays queued for a retry. */
+  private logPasteRetrying(sessionKey: string, reason: string): void {
+    this.log({ ...pasteLogEntry(sessionKey, reason), retrying: true });
+  }
+
+  /** Applies one paste result to `jobs`; answers and logs the first refusal of those kept for a retry (FR-MSG-004 AC-6/AC-9). */
+  private concludePastes(sessionKey: string, jobs: QueuedPaste[], reason: string | null): QueuedPaste[] {
+    if (reason === null || !TRANSIENT_REFUSALS.has(reason)) {
+      for (const job of jobs) this.finishPaste(sessionKey, job, reason);
+      return [];
+    }
+    for (const job of jobs) {
+      if (job.reported === null) {
+        this.logPasteRetrying(sessionKey, reason);
+        job.report(reason);
+        job.reported = reason;
+      }
+      job.refused = reason;
+    }
+    return jobs;
   }
 
   /** What this server pasted the message into and skipped; cleared once read. */
@@ -2001,8 +2211,50 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
   return new RoomService(deps);
 }
 
+/** FR-MSG-004 AC-6: the log entry of a paste outcome — a refusal, or a success after a logged refusal. */
+function pasteLogEntry(sessionKey: string, reason: string | null): Rec {
+  return { event: reason === null ? 'messenger.paste.retried' : 'messenger.paste.failed', sessionKey, reason };
+}
+
 function emptyMeta(): RoomMeta {
-  return { readSeq: 0, mySeq: 0, pasted: [], greeted: [], pendingInvites: [] as PendingInvite[] };
+  return { readSeq: 0, mySeq: 0, pasted: [], settled: [], greeted: [], pendingInvites: [] as PendingInvite[] };
+}
+
+/**
+ * FR-MSG-004 AC-6/AC-7: the meta of a room record whose log is filled with `log` — messages this room did not plan to paste
+ * (copied, fetched, or from a store that never recorded what settled). They count as settled, so a restart never plans them again.
+ */
+function metaWithSettledLog(log: readonly RoomMessage[], meta: Partial<RoomMeta> = {}): RoomMeta {
+  return { ...emptyMeta(), ...meta, settled: appendOnce(meta.settled ?? [], log.map((message) => message.clientMsgId)) };
+}
+
+/**
+ * FR-MSG-004 AC-1/AC-6: the meta of a stored room record on start. A store with `settled` keeps it as it is; a store from
+ * before `settled` does not know what ended unpasted, so its pasted ids and its whole log count as settled and nothing
+ * logged is planned again.
+ */
+function loadedMeta(meta: RoomMeta, log: readonly RoomMessage[]): RoomMeta {
+  if (meta.settled) return metaWithSettledLog([], meta);
+  return metaWithSettledLog(log, { ...meta, settled: meta.pasted });
+}
+
+/**
+ * FR-MSG-004 AC-7: clientMsgIds handled here for good, pasted or not. Every record meta has `settled` (emptyMeta, or
+ * loadedMeta for a stored one); the `pasted` fallback only covers the optional `settled` type.
+ */
+function settledOf(meta: RoomMeta): string[] {
+  return meta.settled ?? meta.pasted;
+}
+
+/** `list` with `ids` added once each, the newest PASTED_KEEP kept. */
+function remember(list: readonly string[], ids: readonly string[]): string[] {
+  return appendOnce(list, ids).slice(-PASTED_KEEP);
+}
+
+/** `list` with `ids` it does not have yet added at the end. */
+function appendOnce(list: readonly string[], ids: readonly string[]): string[] {
+  const known = new Set(list);
+  return [...list, ...ids.filter((id) => !known.has(id))];
 }
 
 function invitedPending(room: Room): string[] {
@@ -2016,6 +2268,58 @@ function isMessage(value: unknown): value is RoomMessage {
 }
 
 const EMPTY_OUTCOME: PasteOutcome = Object.freeze({ pasted: [], skipped: {} }) as PasteOutcome;
+
+/** The room and session member a queued paste is for (FR-MSG-004 AC-1: checked again before every write). */
+interface PasteTarget {
+  roomId: string;
+  sessionId: string;
+}
+
+/** A paste waiting in a session queue. `reported` / `refused`: the first and the last refusal for a moment (FR-MSG-004 AC-6), else null. */
+interface QueuedPaste {
+  text: string;
+  submit: boolean;
+  target: PasteTarget;
+  since: number;
+  report: (reason: string | null) => void;
+  settled?: (reason: string | null, earlier: string | null) => void;
+  reported: string | null;
+  refused: string | null;
+}
+
+/** FR-MSG-004 AC-6: refusals that pass — the input gateway busy with a replay, the agent screen without bracketed paste. */
+const TRANSIENT_REFUSALS: ReadonlySet<string> = new Set(['AGENT_NOT_READY', 'INPUT_BUSY']);
+
+/** FR-MSG-004 AC-4: ends after which nothing of the paste reached the screen — no agent, not in the room, refused until the limit. */
+const UNWRITTEN_ENDS: ReadonlySet<string> = new Set(['NO_AGENT', 'NOT_IN_ROOM', ...TRANSIENT_REFUSALS]);
+
+function pasteOutcome(sessionId: string, reason: string | null): PasteOutcome {
+  return reason === null ? { pasted: [sessionId], skipped: {} } : { pasted: [], skipped: { [sessionId]: reason } };
+}
+
+type KeptReceipt = { seq: number; pasted: string[]; skipped: string[]; skippedReasons?: Record<string, string> };
+
+/** Two receipts of one message from this server, as one: a session pasted in either counts as pasted. */
+function mergeReceipts(a: KeptReceipt, b: KeptReceipt): KeptReceipt {
+  const asOutcome = (receipt: KeptReceipt): PasteOutcome => ({
+    pasted: receipt.pasted,
+    skipped: Object.fromEntries(receipt.skipped.map((id) => [id, receipt.skippedReasons?.[id] ?? 'SKIPPED'])),
+  });
+  const merged = mergeOutcomes([asOutcome(a), asOutcome(b)]);
+  return { seq: b.seq, pasted: merged.pasted, skipped: Object.keys(merged.skipped), skippedReasons: merged.skipped };
+}
+
+/** An outbox receipt after one session's refusal `earlier` settled as `reason` (null = pasted). */
+function amendCounts(receipt: NonNullable<RoomMessage['localReceipt']>, earlier: string, reason: string | null): NonNullable<RoomMessage['localReceipt']> {
+  const reasons = { ...(receipt.skippedReasons ?? {}) };
+  const left = (reasons[earlier] ?? 0) - 1;
+  if (left > 0) reasons[earlier] = left;
+  else delete reasons[earlier];
+  if (reason !== null) reasons[reason] = (reasons[reason] ?? 0) + 1;
+  const pasted = receipt.pasted + (reason === null ? 1 : 0);
+  const skipped = Object.values(reasons).reduce((sum, count) => sum + count, 0);
+  return { pasted, ...(skipped > 0 ? { skipped, skippedReasons: reasons } : {}) };
+}
 
 function deliveryOf(local: PasteOutcome, waiting: number): SendResult['delivery'] {
   const reasons: Record<string, number> = {};
@@ -2099,10 +2403,21 @@ function checkSettings(patch: Rec): { invitePolicy?: 'auto' | 'approve'; holdLim
   return out;
 }
 
+/**
+ * FR-MSG-004 AC-6/AC-8: what a paster answers for one input gateway delivery. A refusal after the text was
+ * written (only the Enter refused) is a write error, never a refusal for a moment — a retry would paste the text twice.
+ */
+export function pasterAnswer(write: { accepted: boolean; code: unknown; textWritten: boolean }): boolean | { ok: false; code: string } {
+  if (write.accepted) return true;
+  if (write.textWritten) return false;
+  return { ok: false, code: typeof write.code === 'string' && write.code ? write.code : 'PASTE_FAILED' };
+}
+
 /** A paster refusal code as a receipt reason; anything else that is not a write is a write error. */
 function refusalReason(result: unknown): string {
   const code = typeof result === 'object' && result !== null ? (result as { code?: unknown }).code : undefined;
   if (code === 'AGENT_NOT_READY') return 'AGENT_NOT_READY';
+  if (code === 'INPUT_REJECTED_REPLAY_PENDING') return 'INPUT_BUSY';
   if (code === 'PASTE_MULTILINE_UNSUPPORTED') return 'MULTILINE_UNSUPPORTED';
   return 'PASTE_FAILED';
 }
