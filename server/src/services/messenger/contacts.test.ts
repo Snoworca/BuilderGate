@@ -929,6 +929,42 @@ test('FR-MSG-008 AC-10: a participant not connected here sends nothing; a refuse
   assert.equal(refused.net.isContact('bob'), false);
 });
 
+/** alice, with bob connected here inbound with a messenger key; each offer call takes the next answer. */
+const aliceWithBobInbound = async (answers: Rec[]) => {
+  const alice = await makeSide('alice', { callAnswer: () => answers.shift() ?? { ok: true } });
+  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
+  return alice;
+};
+
+for (const answerState of ['converted', 'pending']) {
+  test(`FR-MSG-008 AC-10: adding the same participant again after the offer was answered ${answerState} sends no second offer and keeps the key the receiver holds`, async () => {
+    const alice = await aliceWithBobInbound([{ ok: true, state: answerState }, { ok: true, state: answerState }]);
+    await alice.net.addParticipantContact('bob');
+    const second = await alice.net.addParticipantContact('bob');
+    assert.deepEqual([second.ok, second.via], [true, 'peer'], 'the second click still reports the offer, so the window refreshes');
+    assert.equal(alice.calls.length, 1, 'no second offer');
+    assert.notEqual(alice.keys.authenticate(String(alice.calls[0]!.arguments.key), 'bob'), null, 'the key bob stored still works');
+  });
+}
+
+test('FR-MSG-008 AC-10: a repeated add whose offer call would fail never deletes the key the receiver already holds', async () => {
+  const alice = await aliceWithBobInbound([{ ok: true, state: 'converted' }, { ok: false, code: 'PEER_CALL_TIMEOUT' }]);
+  await alice.net.addParticipantContact('bob');
+  await alice.net.addParticipantContact('bob');
+  assert.deepEqual(alice.keys.contactNodes(), ['bob']);
+  assert.notEqual(alice.keys.authenticate(String(alice.calls[0]!.arguments.key), 'bob'), null);
+});
+
+test('FR-MSG-008 AC-10: an address request from a node whose offered contact key is still pending is refused, so accepting it cannot replace that key', async () => {
+  const alice = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
+  await alice.net.addParticipantContact('bob');
+  const offered = String(alice.calls[0]!.arguments.key);
+  const answer = await postRequest(alice, 'bob', 'secret-1234');
+  assert.deepEqual([answer.status, (answer.body as Rec).code], [409, 'REQUEST_PENDING']);
+  assert.notEqual(alice.keys.authenticate(offered, 'bob'), null, 'the offered key bob holds still works');
+});
+
 const offer = (from: string, key = 'contact-key-from-alice') => ({ name: from, key, urls: ['ws://192.168.0.5:3334/mcp/peer'], fp: '' });
 /** The offer arrives over my own link to `name`, which is up. */
 const linkedTo = async (side: Promise<Side>, name: string) => {

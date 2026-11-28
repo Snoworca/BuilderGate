@@ -416,3 +416,13 @@ test('FR-MSG-008 AC-16/AC-17 (FND-201): "Copy new connection code" is disabled w
   assert.ok(button, 'the row button exists');
   assert.match(button!, /disabled=\{busy \|\| !lan\.receiving\}/u);
 });
+
+test('FR-MSG-008 AC-10 (FND-211): the members panel "Add to contacts" button is disabled while its request is in flight', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../../src/components/Messenger/MembersPanel.tsx', import.meta.url), 'utf8');
+  const button = source.split('\n').find((line) => line.includes('onAddContact(person.node)'));
+  assert.ok(button, 'the row button exists');
+  assert.match(button!, /disabled=\{busy\}/u);
+  assert.match(button!, /run\(\(\) => onAddContact\(person\.node\)\)/u, 'the click holds busy until the request settles');
+  assert.match(source, /onAddContact: \(node: string\) => Promise<void>;/u, 'the handler reports when the request settles');
+});
