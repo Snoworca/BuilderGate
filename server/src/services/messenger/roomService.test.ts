@@ -1366,3 +1366,42 @@ test('FR-MSG-017 AC-4, AC-23: a connecting contact link still gets the public-ro
   assert.ok(bob.logs.some((entry) => entry.event === 'messenger.background.failed'), 'the sync failed');
   assert.ok(directoryOf(alice).some((entry) => entry.roomId === roomId), 'the snapshot still reached alice');
 });
+
+test('FR-MSG-017 AC-9, AC-15: removing a person whose directory request waits takes the room off their list and drops the approval card', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
+  assert.equal((await bob.svc.joinPublic(roomId) as Rec).pending, true);
+  await net.idle();
+  assert.equal(alice.svc.state().approvals.length, 1);
+  assert.equal((await alice.svc.removeMember(roomId, 'bob') as Rec).ok, true);
+  await net.idle();
+  assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), [], 'the removed requester no longer lists the room, so no request stays pending');
+  assert.deepEqual(alice.svc.state().approvals, [], 'the creator\'s card for the removed request goes');
+  // Still refused until invited again.
+  const again = await callRoomPeerTool(alice.svc, 'buildergate.room.peer.join', { roomId, sessions: [], personOnly: true, directory: true }, { type: 'mcp-peer', peer: 'bob', scopes: ['mcp:room'] });
+  assert.equal(again.code, 'NOT_INVITED');
+});
+
+test('FR-MSG-017 AC-9: removing an invited contact before they join takes the public room off their list', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice, { people: ['bob'] });
+  assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), [roomId]);
+  assert.equal((await alice.svc.removeMember(roomId, 'bob') as Rec).ok, true);
+  await net.idle();
+  assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), []);
+});
+
+test('FR-MSG-017 AC-9: a directory join the storage PC refuses as NOT_INVITED takes the dead row off the list', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice);
+  await bob.svc.joinPublic(roomId);
+  await net.idle();
+  await alice.svc.removeMember(roomId, 'bob');
+  await net.idle();
+  // A row that outlived the removal (an announcement that crossed it on the way).
+  await callRoomPeerTool(bob.svc, DIRECTORY_TOOL, { rooms: [{ roomId, name: '릴리즈', hostNode: 'alice', people: 1, joinMode: 'open' }] }, { type: 'mcp-peer', peer: 'alice', scopes: ['mcp:room'] });
+  assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), [roomId]);
+  const joined = await bob.svc.joinPublic(roomId) as Rec;
+  assert.deepEqual({ ok: joined.ok, code: joined.code }, { ok: false, code: 'ROOM_NOT_PUBLIC' }, 'the window shows it as gone, not as a generic error');
+  assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), []);
+});
