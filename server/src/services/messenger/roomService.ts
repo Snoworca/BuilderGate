@@ -276,15 +276,13 @@ export class RoomService {
     await this.flushApprovals();
     for (const invite of this.invites.filter((candidate) => candidate.declined)) await this.flushDecline(invite);
     for (const invite of this.invites.filter((candidate) => candidate.accepting && !candidate.declined)) {
-      if (this.deps.transport.isConnected(invite.room.hostNode)) await this.join(invite, invite.accepting!);
+      if (this.deps.transport.isConnected(invite.room.hostNode)) await this.retryJoin(invite);
     }
   }
 
   /** Contract §3: a link came up — sync the rooms it hosts, deliver what waited for it. */
   onLinkConnected(node: string): void {
     this.track((async () => {
-      // FR-MSG-017 AC-4, AC-23: a contact link that comes up gets every public room held here, whatever made the link.
-      if (this.inContactScope(node)) await this.sendDirectorySnapshot(node);
       for (const record of [...this.records.values()]) {
         if (record.meta.left) continue;
         if (sameNode(record.room.hostNode, node) && !this.isHost(record.room)) await this.syncRoom(record.room.id);
@@ -292,10 +290,14 @@ export class RoomService {
           || (pending.needsTicket && sameNode(pending.invitee, node)));
         if (waiting) await this.flushInvites(record.room.id);
       }
+      // FR-MSG-017 AC-4, AC-23: a contact link that comes up gets every public room held here, whatever made the link.
+      // FR-MSG-017 AC-8: after the invitations above, so an approved request for a room moved away meanwhile still finds
+      // its pending entry for this server (the snapshot takes that entry off).
+      if (this.inContactScope(node)) await this.sendDirectorySnapshot(node);
       await this.flushApprovals();
       for (const invite of this.invites.filter((candidate) => candidate.declined && sameNode(candidate.room.hostNode, node))) await this.flushDecline(invite);
       for (const invite of this.invites.filter((candidate) => candidate.accepting && sameNode(candidate.room.hostNode, node))) {
-        await this.join(invite, invite.accepting!);
+        await this.retryJoin(invite);
       }
     })());
   }
@@ -835,7 +837,8 @@ export class RoomService {
     };
     this.invites = [...this.invites.filter((candidate) => candidate.room.id !== roomId), invite];
     // @req FR-MSG-017 AC-8
-    const asked = args.autoJoin === true && sameNode(invite.room.hostNode, from) ? this.pendingRequest(roomId, from) : undefined;
+    // Only the storage PC this server asked may join it: after a move, that is the old storage PC, not `room.hostNode`.
+    const asked = args.autoJoin === true ? this.pendingRequest(roomId, from) : undefined;
     if (asked) {
       const readSeq = typeof args.readSeq === 'number' && Number.isFinite(args.readSeq) && args.readSeq >= 0 ? Math.trunc(args.readSeq) : undefined;
       this.track(this.joinApproved(invite, asked, readSeq));
@@ -1587,7 +1590,8 @@ export class RoomService {
     });
     if (result.ok !== true) {
       if (OFFLINE_CODES.has(asString(result.code) ?? '')) {
-        invite.accepting = choice;
+        // FR-MSG-017 AC-8, AC-14: the retry enters the room the way this join would have.
+        invite.accepting = { ...choice, ...entering };
         this.persist();
         this.changed(undefined, 'invite');
         return { ok: true, pending: true, room: invite.room };
@@ -1595,6 +1599,12 @@ export class RoomService {
       return fail(asString(result.code) ?? 'JOIN_FAILED');
     }
     return this.enterJoinedRoom(invite.room.hostNode, result, { ...entering, inviteId: invite.id });
+  }
+
+  /** Joins again an accepted invitation whose host was offline, with the choice and entering options it kept. */
+  private retryJoin(invite: Invite): Promise<Rec> {
+    const { sessions, personOnly, enter, ...entering } = invite.accepting!;
+    return this.join(invite, { sessions, personOnly, ...(enter !== undefined ? { enter } : {}) }, entering);
   }
 
   /** The host admitted this server (its peer.join answer `result`): keep the room, its whole log and receipts here. */

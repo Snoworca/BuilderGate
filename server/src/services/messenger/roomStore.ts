@@ -79,8 +79,11 @@ export interface Invite {
   ticket?: Ticket;
   /** M-3: declined while the host was away; sent when a link to the host exists, then removed. */
   declined?: boolean;
-  /** Accepted, waiting for the link to the host to join. */
-  accepting?: { sessions: string[]; personOnly: boolean; enter?: boolean };
+  /**
+   * Accepted, waiting for the link to the host to join. FR-MSG-017 AC-8, AC-14: an approved directory request also keeps
+   * where its unread messages start (`readSeq`, else `readAfter`) and its person-only notice, so the retry keeps them.
+   */
+  accepting?: { sessions: string[]; personOnly: boolean; enter?: boolean; readSeq?: number; readAfter?: string; joinNotice?: boolean };
 }
 
 export interface Approval {
