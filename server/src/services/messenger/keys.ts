@@ -15,7 +15,7 @@ import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
 export interface MessengerKeys {
   /**
    * One-time, 24 h. With `node`, a re-pairing token only that node may use; its first use replaces
-   * the node's contact key (FR-MSG-008 AC-17). Without, it is for a node that holds no key yet.
+   * the node's contact key (FR-MSG-008 AC-17). Without, it is for a node that holds no contact key here yet, pending or active.
    */
   issuePairingToken(input?: { node: string }): { token: string; expiresAt: string };
   issueRoomTicket(input: { roomId: string; invitee: string }): { token: string; expiresAt: string };
@@ -151,7 +151,8 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
     const roomKey = state.roomKeys.find((entry) => sameHash(entry.hash, hash));
     if (roomKey) return sameNode(roomKey.node, node) ? roomAuth(roomKey) : null;
     const pairing = state.pairingTokens.find((entry) => sameHash(entry.hash, hash));
-    // Review H1: a first use never takes over a name that already holds a key here, unless the token was made for that node (AC-17).
+    // Review H1: a first use never takes over a name that already holds a contact key here, pending or active (FR-MSG-008 AC-10),
+    // unless the token was made for that node (AC-17).
     if (pairing && !pairingFits(pairing, node)) return null;
     if (pairing) {
       state.pairingTokens = state.pairingTokens.filter((entry) => entry !== pairing);
