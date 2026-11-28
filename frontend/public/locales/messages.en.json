@@ -548,7 +548,7 @@
   "mcp.tab.webhooks": "Webhooks",
   "mcp.tab.peers": "Remote links",
   "mcp.peers.intro": "Link this server to another BuilderGate over one WebSocket that this server opens. Once linked, both sides can send messages and call tools. To reach a remote session, write the message.send target as \"<remote name>/<alias>\".",
-  "mcp.peers.portPurpose": "The MCP port is used by this PC's agents and MCP remote links (this tab). The messenger does not use the MCP port; it uses the company-network port (the messenger's contacts dialog).",
+  "mcp.peers.portPurpose": "The MCP port is used by this PC's agents and MCP remote links. The messenger does not use the MCP port; it uses the company-network port (the messenger's contacts dialog).",
   "mcp.peers.statusTitle": "Link state",
   "mcp.peers.statusEmpty": "No links.",
   "mcp.peers.certificateChanged": "The remote's certificate differs from the one seen on the first connection. If the remote made a new certificate, choose Trust new certificate.",

@@ -18,9 +18,10 @@ export interface MessengerActionDeps {
 
 // @req FR-MSG-019 AC-3 AC-4
 export function createMessengerActions({ api, confirm, copy }: MessengerActionDeps) {
-  /** Runs `call` once the user agrees to `message`; false when they decline. */
-  async function runAfterConfirm(message: string, call: () => Promise<unknown>): Promise<boolean> {
+  /** Runs `call` once the user agrees to `message` (telling `onConfirmed` first); false when they decline. */
+  async function runAfterConfirm(message: string, call: () => Promise<unknown>, onConfirmed?: () => void): Promise<boolean> {
     if (!confirm(message)) return false;
+    onConfirmed?.();
     await call();
     return true;
   }
@@ -52,8 +53,9 @@ export function createMessengerActions({ api, confirm, copy }: MessengerActionDe
       await copy(result.code);
     },
 
-    removeContact(contact: Pick<Contact, 'name'>): Promise<boolean> {
-      return runAfterConfirm(t('messenger.contacts.removeConfirm', { name: contact.name }), () => api.removeContact(contact.name));
+    /** `onConfirmed` runs after the user agrees and before the call (the contacts dialog turns busy then). */
+    removeContact(contact: Pick<Contact, 'name'>, onConfirmed?: () => void): Promise<boolean> {
+      return runAfterConfirm(t('messenger.contacts.removeConfirm', { name: contact.name }), () => api.removeContact(contact.name), onConfirmed);
     },
 
     /** Reads up to the room's last message without opening it. */

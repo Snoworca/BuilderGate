@@ -143,7 +143,7 @@ import { createMessengerKeys, guardMessengerPeerCall } from './services/messenge
 import { createMessengerNet, MESSENGER_CONTACT_KEY_TOOL, MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, MESSENGER_CONTACT_REQUEST_TOOL, type MessengerNet, type PeerHello } from './services/messenger/contacts.js';
 import { createContactRequestRawHandler, contactHttpClient } from './services/messenger/contactHttp.js';
 import { createPeerHelloAuthenticator } from './services/messenger/peerAuth.js';
-import { createLanReceiver, lanAddressAllowed, openLanPeerListener, type LanReceiver } from './services/messenger/lanListener.js';
+import { createLanReceiver, lanAddressAllowed, lanStateView, openLanPeerListener, type LanReceiver } from './services/messenger/lanListener.js';
 import { createMessengerNetRoutes } from './routes/messengerNetRoutes.js';
 import { createRoomService, pasterAnswer, pasterTargetAnswer, type RoomService } from './services/messenger/roomService.js';
 import { createFileRoomStore } from './services/messenger/roomStore.js';
@@ -1023,11 +1023,8 @@ function setupRoutes(): void {
       rooms: messengerRoomsRef,
       ...(net ? {
         net,
-        lan: async () => {
-          const { receiving, error } = await net.lan();
-          // FR-MSG-014 AC-6: the window sees why receiving that is on is not open.
-          return { receiving, ...(error ? { error } : {}) };
-        },
+        // FR-MSG-014 AC-6/AC-8: the window sees why receiving that is on is not open, and the port.
+        lan: async () => lanStateView(await net.lan()),
       } : {}),
     }));
   }

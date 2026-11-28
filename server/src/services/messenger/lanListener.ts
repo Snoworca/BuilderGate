@@ -5,7 +5,7 @@
 // The MCP listener the local agents use is never touched.
 //
 //   createLanReceiver(deps)  the toggle: { receiving, port } in data/messenger/lan.json, opened at boot;
-//                            without that file it is on by default (FR-MSG-014 AC-7)
+//                            without a readable file it is on by default (FR-MSG-014 AC-7)
 //   openLanPeerListener(o)   the listener itself
 //   lanAddressAllowed(addr)  the per-connection address check
 import fs from 'node:fs';
@@ -43,7 +43,7 @@ export type LanStatus = {
   allowList: string[];
   /** FR-MSG-014 AC-6: why a listener that is on is not open; it is being tried again. */
   error?: string;
-  /** FR-MSG-014 AC-7/AC-9: on because nothing is saved yet (no lan.json), not because the user chose it. */
+  /** FR-MSG-014 AC-7/AC-9: on because nothing readable is saved yet, not because the user chose it. */
   receivingByDefault?: true;
 };
 
@@ -73,6 +73,14 @@ export function lanAddressAllowed(remoteAddress: string, allowList: readonly str
   return remoteAddress === '::1' || matchesWhitelist(remoteAddress, ['127.0.0.0/8', ...allowList]);
 }
 
+/**
+ * What the messenger state shows of the receiver: whether it is open, on which port (FR-MSG-014
+ * AC-8: the port-purpose line names it), and why receiving that is on is not open (AC-6).
+ */
+export function lanStateView(status: LanStatus): Pick<LanStatus, 'receiving' | 'port' | 'error'> {
+  return { receiving: status.receiving, port: status.port, ...(status.error ? { error: status.error } : {}) };
+}
+
 export function createLanReceiver(deps: {
   path?: string;
   defaultPort: number;
@@ -86,7 +94,7 @@ export function createLanReceiver(deps: {
   const loaded = loadLanStatus(filePath, deps.defaultPort);
   /** The saved choice, or the default while nothing is saved (`saved`); whether the listener is open is `handle`. */
   let state: LanStatus = loaded.status;
-  /** A lan.json exists: `state` is the user's choice, not the default (FR-MSG-014 AC-9). */
+  /** A readable lan.json was there: `state` is the user's choice, not the default (FR-MSG-014 AC-9). */
   let saved = loaded.saved;
   let handle: LanListenerHandle | undefined;
   let chain: Promise<unknown> = Promise.resolve();
@@ -259,21 +267,23 @@ function answer(request: IncomingMessage, response: ServerResponse, status: numb
   return true;
 }
 
-/** The settings used when lan.json is missing or unreadable. */
+/** The settings used when lan.json holds no readable setting: on by default (FR-MSG-014 AC-7). */
 function defaultLanStatus(defaultPort: number): LanStatus {
-  return { receiving: false, port: defaultPort, protocol: 'http', allowList: [...LAN_WHITELIST] };
+  return { receiving: true, port: defaultPort, protocol: 'http', allowList: [...LAN_WHITELIST] };
 }
 
-/** One look at lan.json: the settings, and whether a file was there (a corrupt one still counts as saved). */
+/**
+ * One look at lan.json: the settings, and whether they were the user's (`saved`). FR-MSG-014 AC-7:
+ * no readable setting -- no file, an empty or a corrupt one -- means the user never turned it off
+ * (new install or upgrade): on by default, and not saved.
+ */
 function loadLanStatus(filePath: string, defaultPort: number): { status: LanStatus; saved: boolean } {
-  // FR-MSG-014 AC-7: nothing saved means the user never turned it off (new install or upgrade): on.
-  if (!fs.existsSync(filePath)) return { status: { ...defaultLanStatus(defaultPort), receiving: true }, saved: false };
-  return { status: parseLanStatus(fs.readFileSync(filePath, 'utf8'), defaultPort), saved: true };
+  const parsed = fs.existsSync(filePath) ? parseRecord(fs.readFileSync(filePath, 'utf8')) : undefined;
+  if (!parsed) return { status: defaultLanStatus(defaultPort), saved: false };
+  return { status: parseLanStatus(parsed, defaultPort), saved: true };
 }
 
-function parseLanStatus(text: string, defaultPort: number): LanStatus {
-  const parsed = parseRecord(text);
-  if (!parsed) return defaultLanStatus(defaultPort);
+function parseLanStatus(parsed: Record<string, unknown>, defaultPort: number): LanStatus {
   const port = parsed.port;
   return {
     receiving: parsed.receiving === true,

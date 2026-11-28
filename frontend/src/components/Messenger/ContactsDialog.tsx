@@ -9,7 +9,7 @@ import { messengerApi, MessengerError } from '../../services/api.ts';
 import { messengerActions } from './messengerActions.ts';
 import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';
 import { classifyContactInput, connectFailureKey, contactPortNote, contactRequestNote, validatePersonName } from './messengerModel.ts';
-import { lanAllowListText, lanFirewallNoteKey, lanMode, lanPatchBody, lanSettingsChanges, lanWarnings, parseLanPort, visibleConnectionCode, type LanProtocol } from './messengerWindowModel.ts';
+import { knownLanPort, lanAllowListText, lanFirewallNoteKey, lanMode, lanPatchBody, lanSettingsChanges, lanWarnings, parseLanPort, runDialogAction, visibleConnectionCode, type LanProtocol } from './messengerWindowModel.ts';
 import { errorText } from './messengerFormat.ts';
 import { messengerErrorKey } from './messengerErrors.ts';
 import { contactDot, contactStateText } from './RoomList.tsx';
@@ -67,25 +67,28 @@ export function ContactsDialog({ state, initialName, focusAddress = false, onInv
   const nameError = isCode || name === '' ? null : validatePersonName(name, { myName: state.me.name, existing: others });
   const canConnect = !busy && (isCode || (kind === 'address' && name.trim() !== '' && nameError === null));
 
-  const guard = async (action: () => Promise<void>) => {
-    setBusy(true);
-    setError(null);
-    setDetail(null);
-    setShowDetail(false);
-    setDone(null);
-    try {
-      await action();
-      onChanged();
-    } catch (reason) {
+  const dialogUi = {
+    begin: () => {
+      setBusy(true);
+      setError(null);
+      setDetail(null);
+      setShowDetail(false);
+      setDone(null);
+    },
+    changed: onChanged,
+    failed: (reason: unknown) => {
       const worded = refusalText(reason, name.trim() || address.trim());
       setError(worded ?? errorText(reason));
       if (worded !== null && reason instanceof MessengerError && connectFailureKey(reason.code) !== null) {
         setDetail(`${address.trim()} · ${errorText(reason)}`);
       }
-    } finally {
-      setBusy(false);
-    }
+    },
+    end: () => setBusy(false),
   };
+  const guard = (action: () => Promise<void>) => runDialogAction(async (begin) => {
+    begin();
+    await action();
+  }, dialogUi);
 
   const connect = () => guard(async () => {
     if (isCode) {
@@ -173,6 +176,7 @@ export function ContactsDialog({ state, initialName, focusAddress = false, onInv
   });
 
   const shownCode = visibleConnectionCode(code, lan.receiving);
+  const lanPort = knownLanPort(lan);
   const copyCode = async () => {
     if (shownCode === null) return;
     try {
@@ -190,8 +194,9 @@ export function ContactsDialog({ state, initialName, focusAddress = false, onInv
     setDone(t('messenger.contact.newCodeCopied'));
   });
 
+  // R2-FND-004: a declined confirmation leaves the messages and the window state as they were.
   const removeContact = (contactName: string) => {
-    void guard(async () => { await messengerActions.removeContact({ name: contactName }); });
+    void runDialogAction((begin) => messengerActions.removeContact({ name: contactName }, begin), dialogUi);
   };
 
   return (
@@ -261,7 +266,7 @@ export function ContactsDialog({ state, initialName, focusAddress = false, onInv
               </Button>
             </span>
           </div>
-          <div className="msgr-hint">{t('messenger.lan.portPurpose', { port: String(lan.port ?? '') })}</div>
+          {lanPort !== null && <div className="msgr-hint">{t('messenger.lan.portPurpose', { port: lanPort })}</div>}
           {!port.ok && <div className="msgr-err">{t('messenger.lan.portInvalid')}</div>}
 
           <div className="msgr-field">

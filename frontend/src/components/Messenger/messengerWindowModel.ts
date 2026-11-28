@@ -137,6 +137,43 @@ export function lanFirewallNoteKey(lan: LanStatus): 'messenger.lan.defaultOnFire
   return lan.receivingByDefault === true ? 'messenger.lan.defaultOnFirewall' : 'messenger.lan.firewallHint';
 }
 
+/** FR-MSG-014 AC-8: the port the port-purpose line names, or null while it is unknown (the line is hidden). */
+export function knownLanPort(lan: LanStatus): string | null {
+  return lan.port === undefined ? null : String(lan.port);
+}
+
+/** How the contacts dialog shows an action: busy and cleared messages, then a change or a failure. */
+export interface DialogActionUi {
+  begin(): void;
+  changed(): void;
+  failed(reason: unknown): void;
+  end(): void;
+}
+
+/**
+ * Runs a dialog action. The action calls `begin` once it goes ahead (an action that does not is begun
+ * when it settles); one that answers false -- a declined confirmation -- leaves the dialog as it was:
+ * no message cleared, no change reported (FR-MSG-014 AC-1, R2-FND-004).
+ */
+export async function runDialogAction(action: (begin: () => void) => Promise<boolean | void>, ui: DialogActionUi): Promise<void> {
+  let begun = false;
+  const begin = () => {
+    if (begun) return;
+    begun = true;
+    ui.begin();
+  };
+  try {
+    if (await action(begin) === false) return;
+    begin();
+    ui.changed();
+  } catch (reason) {
+    begin();
+    ui.failed(reason);
+  } finally {
+    if (begun) ui.end();
+  }
+}
+
 /** D3: my connection code is shown only while company-network connections are accepted. */
 export function visibleConnectionCode(code: string | null, receiving: boolean): string | null {
   return receiving ? code : null;
