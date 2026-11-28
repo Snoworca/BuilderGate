@@ -994,6 +994,58 @@ test('FR-MSG-008 AC-10 (FND-403): an offer whose call failed in transit is taken
   assert.deepEqual(alice.keys.contactNodes(), [], 'the unanswered key goes');
 });
 
+/** alice adds bob; the first offer call answers `first`, later ones reach bob's receiveContactOffer. */
+async function offerAfterFirstCall(first: Rec) {
+  let bob: Side | undefined;
+  let answered = false;
+  const alice = await makeSide('alice', {
+    protocol: 'http',
+    callAnswer: async (call) => {
+      if (call.tool !== MESSENGER_CONTACT_OFFER_TOOL) return { ok: true };
+      if (!answered) { answered = true; return first; }
+      return { ...(await bob!.net.receiveContactOffer('alice', call.arguments)) };
+    },
+  });
+  bob = await makeSide('bob');
+  await bob.net.ensureRoomLink({ hostNode: 'alice', urls: ['ws://192.168.0.5:3334/mcp/peer'], fp: '', token: 'ticket-1' });
+  bob.peers.push({ name: 'alice', direction: 'outbound', state: 'connected', queued: 0 });
+  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
+  const result = await alice.net.addParticipantContact('bob');
+  return { alice, bob, result };
+}
+
+test('FR-MSG-008 AC-10 (FND-410): an offer whose frame was never sent takes the key back, so a retry, bob\'s address request and bob\'s code paste all work', async () => {
+  const { alice, bob, result } = await offerAfterFirstCall({ ok: false, code: 'PEER_DISCONNECTED', sent: false });
+  assert.deepEqual([result.ok, result.code], [false, 'PEER_DISCONNECTED']);
+  assert.deepEqual(alice.keys.contactNodes(), [], 'nothing reached bob, so no key stays');
+  assert.equal((await postRequest(alice, 'bob', 's'.repeat(32))).status, 200, 'bob may ask by address');
+  const redeemed = await bob.net.redeemCode(alice.net.connectionCode().code);
+  assert.equal(redeemed.ok, true);
+  assert.notEqual(alice.keys.authenticate(bob.settings().links[0]!.accessKey, 'bob'), null, 'bob\'s pasted code connects');
+});
+
+test('FR-MSG-008 AC-10 (FND-410): after an offer whose frame was never sent, adding bob again sends a new offer', async () => {
+  const { alice, bob } = await offerAfterFirstCall({ ok: false, code: 'PEER_DISCONNECTED', sent: false });
+  const second = await alice.net.addParticipantContact('bob');
+  assert.deepEqual([second.ok, alice.calls.length], [true, 2]);
+  assert.equal(bob.net.requestsView().length, 1, 'the retry reached bob');
+});
+
+test('FR-MSG-008 AC-10 (FND-410): after an offer whose outcome is unknown, adding bob again resends the same key, which then reaches him', async () => {
+  const { alice, bob } = await offerAfterFirstCall({ ok: false, code: 'PEER_CALL_TIMEOUT' });
+  const second = await alice.net.addParticipantContact('bob');
+  assert.deepEqual([second.ok, alice.calls.length], [true, 2], 'the retry sends the offer again');
+  assert.equal(alice.calls[1]!.arguments.key, alice.calls[0]!.arguments.key, 'the same key, so a copy bob may hold stays valid');
+  assert.equal(bob.net.requestsView().length, 1);
+  assert.notEqual(alice.keys.authenticate(String(alice.calls[0]!.arguments.key), 'bob'), null);
+});
+
+test('FR-MSG-008 AC-10 (FND-410): while an offer\'s outcome is unknown, bob\'s address request is received, not refused REQUEST_PENDING', async () => {
+  const { alice } = await offerAfterFirstCall({ ok: false, code: 'PEER_CALL_TIMEOUT' });
+  assert.equal((await postRequest(alice, 'bob', 's'.repeat(32))).status, 200);
+});
+
 test('FR-MSG-008 AC-10 (FND-403): an offer the receiver refuses itself takes the key back at once', async () => {
   const alice = await aliceWithBobInbound([{ ok: false, code: 'INVALID_REQUEST' }]);
   const result = await alice.net.addParticipantContact('bob');
@@ -1263,8 +1315,8 @@ test('FR-MSG-008 AC-10 (FND-004): declining a waiting offer tells its sender ove
   assert.deepEqual(plain.calls, [], 'an address request is answered by its poll, not a peer call');
 });
 
-test('FR-MSG-008 AC-10 (FND-004): an offer the receiver never answers (it expired there, or the decline was lost) is taken back after twice the request lifetime, with its key', async () => {
-  assert.equal(SENT_OFFER_TAKE_BACK_MS, 2 * CONTACT_REQUEST_TTL_MS, 'a receiver that accepted near the end of its lifetime gets one more lifetime to connect with the key');
+test('FR-MSG-008 AC-10 (FND-004, FND-402): an offer the receiver never answers (it expired there, or the decline was lost) is taken back when the receiver\'s card expires, with its key', async () => {
+  assert.equal(SENT_OFFER_TAKE_BACK_MS, CONTACT_REQUEST_TTL_MS, 'one lifetime on both sides');
   const { alice, key } = await offeredTo('pending');
   alice.clock.t += SENT_OFFER_TAKE_BACK_MS - 1;
   await alice.net.tick();
@@ -1273,6 +1325,14 @@ test('FR-MSG-008 AC-10 (FND-004): an offer the receiver never answers (it expire
   await alice.net.tick();
   assert.equal(alice.keys.authenticate(key, 'bob'), null, 'no dangling key');
   assert.equal(rowOf(alice, 'bob'), undefined);
+});
+
+test('FR-MSG-008 AC-10 (FND-402): once the receiver\'s card has expired, my pending offered key is gone too, so bob\'s code paste and address request work', async () => {
+  const { alice, key } = await offeredTo('pending');
+  alice.clock.t += CONTACT_REQUEST_TTL_MS + 1;
+  await alice.net.tick();
+  assert.equal(alice.keys.authenticate(key, 'bob'), null, 'the offered key is taken back at the card lifetime');
+  assert.equal((await postRequest(alice, 'bob', 's'.repeat(32))).status, 200);
 });
 
 // ---- FR-MSG-008 AC-10 (review FND-202, decision D-008): the offered key stays provisional until the receiver consents ----

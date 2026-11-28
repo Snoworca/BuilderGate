@@ -453,6 +453,19 @@ test('FR-MCP-019 AC-4: peer.call returns the remote result, fails fast when disc
   assert.equal((await slow).code, 'PEER_CALL_TIMEOUT');
 });
 
+test('FR-MSG-008 AC-10 (FND-410): a call that never left (no connection) says sent: false; a timeout after sending does not', async () => {
+  const clock = new FakeClock();
+  const { corp } = pair(clock, { toolResult: () => new Promise<Rec>(() => {}) });
+  const offline = await corp.manager.call({ peer: 'azure', tool: 'buildergate.session.list', arguments: {}, scopes: ALL });
+  assert.deepEqual([offline.code, offline.sent], ['PEER_DISCONNECTED', false]);
+  corp.manager.start();
+  await clock.advance(0);
+  const slow = corp.manager.call({ peer: 'azure', tool: 'buildergate.session.list', arguments: {}, scopes: ALL });
+  await clock.advance(30_000);
+  const timedOut = await slow;
+  assert.deepEqual([timedOut.code, timedOut.sent], ['PEER_CALL_TIMEOUT', undefined]);
+});
+
 test('FR-MCP-019 AC-5: the remote runs with the link scopes intersected with the caller scopes', async () => {
   const clock = new FakeClock();
   const { corp, azure } = pair(clock, { dialer: { inboundScopes: ['mcp:sessions.list'] } });
