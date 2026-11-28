@@ -352,6 +352,12 @@ export function isLongPressEcho(longPressAt: number, now: number): boolean {
   return longPressAt > 0 && now - longPressAt < AFTER_LONG_PRESS_MS;
 }
 
+// @req FR-MSG-019 AC-1
+/** A menu row's accessible name: its name and the state it shows, so the state is not lost to assistive technology. */
+export function menuRowName(...parts: Array<string | false | null | undefined>): string {
+  return parts.filter((part): part is string => typeof part === 'string' && part !== '').join(', ');
+}
+
 // @req FR-MSG-019 AC-7
 /** After a menu closes, the row takes the focus back unless an item's action moved it somewhere on purpose. */
 export function shouldRestoreRowFocus(active: { closest: (selector: string) => unknown } | null, body: unknown): boolean {

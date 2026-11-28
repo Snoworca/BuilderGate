@@ -12,7 +12,7 @@ import { errorText, useViewportRect } from './messengerFormat.ts';
 import { sessionAgentNote } from './messengerModel.ts';
 import { roomVisibility, transferHintKey } from './messengerWindowModel.ts';
 import { messengerActions } from './messengerActions.ts';
-import { buildPersonMenu, buildSessionMenu, isConnected, useMessengerMenu } from './messengerContextMenu.ts';
+import { buildPersonMenu, buildSessionMenu, isConnected, menuRowName, useMessengerMenu } from './messengerContextMenu.ts';
 import type { Contact, InvitePolicy, Room, RoomDetail, RoomSession, RoomVisibility } from './messengerTypes.ts';
 
 const MOVE_TARGET_ID = 'msgr-move-target';
@@ -115,7 +115,7 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
                 className="msgr-contact"
                 tabIndex={0}
                 role="button"
-                aria-label={person.node}
+                aria-label={menuRowName(person.node, !isContact && t('messenger.members.notContact'), note)}
                 aria-haspopup="menu"
                 {...menu.trigger(() => buildPersonMenu({ person, room, me, isContact, online, hostOnline: detail.host.online, actions: personActions }))}
               >
@@ -126,19 +126,23 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
               </div>
               {sessions.map((session) => {
                 const canRemove = isCreator || session.node === me;
+                const noAgent = sessionAgentNote(session) !== null;
                 return (
-                  <div key={session.id} className={`msgr-member-session${sessionAgentNote(session) ? ' is-no-agent' : ''}`}>
-                    <div
-                      className="msgr-contact msgr-indent"
-                      tabIndex={0}
-                      role="button"
-                      aria-label={session.name}
-                      aria-haspopup="menu"
-                      {...menu.trigger(() => buildSessionMenu({ session, room, me, actions: sessionActions }))}
-                    >
-                      <span className={`msgr-term-ic ${session.node === me ? 'is-local' : 'is-remote'}`} aria-hidden="true"><Icon name="terminal" size={14} /></span>
-                      <span className="msgr-contact-name">{session.name}</span>
-                      {sessionAgentNote(session) !== null && <span className="msgr-faint msgr-no-agent">{t('messenger.members.noAgent')}</span>}
+                  <div key={session.id} className={`msgr-member-session${noAgent ? ' is-no-agent' : ''}`}>
+                    {/* The button sits beside the menu row, not in it: a row announced as a button holds no other control. */}
+                    <div className="msgr-session-row">
+                      <div
+                        className="msgr-contact msgr-indent msgr-grow"
+                        tabIndex={0}
+                        role="button"
+                        aria-label={menuRowName(session.name, noAgent && t('messenger.members.noAgent'))}
+                        aria-haspopup="menu"
+                        {...menu.trigger(() => buildSessionMenu({ session, room, me, actions: sessionActions }))}
+                      >
+                        <span className={`msgr-term-ic ${session.node === me ? 'is-local' : 'is-remote'}`} aria-hidden="true"><Icon name="terminal" size={14} /></span>
+                        <span className="msgr-contact-name">{session.name}</span>
+                        {noAgent && <span className="msgr-faint msgr-no-agent">{t('messenger.members.noAgent')}</span>}
+                      </div>
                       {canRemove && (
                         <Button size="sm" variant="danger-text" disabled={busy} onClick={() => removeSession(session)}>
                           {t('messenger.members.removeSession')}

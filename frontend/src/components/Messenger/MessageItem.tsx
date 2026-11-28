@@ -62,12 +62,18 @@ export function systemLineText(message: RoomMessage, me: string, sessions: RoomS
 export function SystemLine({ message, me, sessions, onKick, rowProps }: SystemLineProps) {
   const text = systemLineText(message, me, sessions);
   const subject = message.system?.subject;
-  return (
-    <div {...rowProps} className={`msgr-sys${onKick && subject ? ' msgr-sys-action' : ''}`}>
-      <span>{text}</span>
-      {onKick && subject && (
+  if (onKick && subject) {
+    // The button sits beside the menu row, not in it: a row announced as a button holds no other control.
+    return (
+      <div className="msgr-sys msgr-sys-action">
+        <div {...rowProps} className="msgr-sys-text">{text}</div>
         <Button size="sm" variant="danger-text" onClick={() => onKick(subject)}>{t('messenger.members.remove')}</Button>
-      )}
+      </div>
+    );
+  }
+  return (
+    <div {...rowProps} className="msgr-sys">
+      <span>{text}</span>
     </div>
   );
 }

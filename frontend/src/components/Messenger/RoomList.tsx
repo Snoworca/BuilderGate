@@ -13,7 +13,7 @@ import {
 } from './messengerWindowModel.ts';
 import { errorText, formatAgo, formatListTime } from './messengerFormat.ts';
 import { messengerActions } from './messengerActions.ts';
-import { buildContactMenu, buildEmptySpaceMenu, buildPublicRoomMenu, buildRoomMenu, isEmptySpacePress, useMessengerMenu } from './messengerContextMenu.ts';
+import { buildContactMenu, buildEmptySpaceMenu, buildPublicRoomMenu, buildRoomMenu, isEmptySpacePress, menuRowName, useMessengerMenu } from './messengerContextMenu.ts';
 import type { Contact, DirectoryEntry, Invite, MessengerState, RoomSummary, SearchResult } from './messengerTypes.ts';
 
 /** How long a room that is no longer public stays listed with its notice (public-room mockup ②). */
@@ -246,7 +246,7 @@ export function RoomList({
 
         <div className="msgr-sec"><span>{t('messenger.section.contacts')}</span><span>{state.contacts.length}</span></div>
         {state.contacts.map((contact) => (
-          <div key={contact.name} className="msgr-contact" tabIndex={0} role="button" aria-label={contact.name} aria-haspopup="menu" {...menu.trigger(() => buildContactMenu({ contact, actions: contactActions }))}>
+          <div key={contact.name} className="msgr-contact" tabIndex={0} role="button" aria-label={menuRowName(contact.name, contactStateText(contact))} aria-haspopup="menu" {...menu.trigger(() => buildContactMenu({ contact, actions: contactActions }))}>
             <span className={`msgr-dot ${contactDot(contact)}`} aria-hidden="true" />
             <span className="msgr-contact-name">{contact.name}</span>
             <span className="msgr-faint msgr-contact-state">{contactStateText(contact)}</span>
