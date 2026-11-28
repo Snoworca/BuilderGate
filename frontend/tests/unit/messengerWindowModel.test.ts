@@ -311,3 +311,40 @@ test('FR-MSG-017 AC-20: a public row is new when its entry says so or when its k
   assert.equal(isNewPublicRow(entry('a', { hostNode: 'Alice' }), new Set([publicRowKey(entry('a'))])), true, 'the key ignores the case of the node name');
   assert.equal(isNewPublicRow(entry('a'), new Set([publicRowKey(entry('b'))])), false);
 });
+
+// FR-MSG-014 AC-8/AC-9 (#272): what the company-network banner says about the firewall and the ports.
+import { lanFirewallNoteKey } from '../../src/components/Messenger/messengerWindowModel.ts';
+
+const sourceOf = (relative: string) => readFileSync(new URL(relative, import.meta.url), 'utf8');
+
+test('FR-MSG-014 AC-9: receiving that is on by default tells the user Windows may ask to allow the firewall', () => {
+  assert.equal(lanFirewallNoteKey({ receiving: true, receivingByDefault: true }), 'messenger.lan.defaultOnFirewall');
+  assert.equal(lanFirewallNoteKey({ receiving: true }), 'messenger.lan.firewallHint', 'a saved choice keeps the short hint');
+  assert.equal(lanFirewallNoteKey({ receiving: false, error: 'LAN_PORT_IN_USE', receivingByDefault: true }), null, 'not open, nothing for the firewall to ask');
+  assert.equal(lanFirewallNoteKey({ receiving: false }), null);
+  for (const [lang, catalog] of Object.entries(catalogs)) {
+    const text = catalog['messenger.lan.defaultOnFirewall'] ?? '';
+    assert.match(text, /Windows/, `${lang}: names Windows`);
+    assert.match(text, lang === 'ko' ? /방화벽/ : /firewall/i, `${lang}: names the firewall`);
+    assert.match(text, lang === 'ko' ? /기본/ : /default/i, `${lang}: says it is on by default`);
+  }
+  assert.match(sourceOf('../../src/components/Messenger/ContactsDialog.tsx'), /lanFirewallNoteKey\(lan\)/, 'the contacts dialog shows that note');
+});
+
+test('FR-MSG-014 AC-8: the contacts dialog and the MCP settings tab each state their port and purpose in one line', () => {
+  for (const [lang, catalog] of Object.entries(catalogs)) {
+    const messenger = catalog['messenger.lan.portPurpose'] ?? '';
+    const mcp = catalog['mcp.peers.portPurpose'] ?? '';
+    for (const [key, text] of [['messenger.lan.portPurpose', messenger], ['mcp.peers.portPurpose', mcp]] as const) {
+      assert.ok(text.length > 0, `${lang}: ${key} exists`);
+      assert.doesNotMatch(text, /\n/, `${lang}: ${key} is one line`);
+      assert.match(text, lang === 'ko' ? /사내망 포트/ : /company-network port/i, `${lang}: ${key} names the company-network port`);
+      assert.match(text, lang === 'ko' ? /MCP 포트/ : /MCP port/, `${lang}: ${key} names the MCP port`);
+      assert.match(text, lang === 'ko' ? /에이전트/ : /agents/, `${lang}: ${key} says the MCP port serves this PC's agents`);
+      assert.match(text, lang === 'ko' ? /원격 연결/ : /remote links/, `${lang}: ${key} says the MCP port serves MCP remote links`);
+    }
+    assert.match(messenger, /\{port\}/, `${lang}: the contacts dialog line carries the company-network port number`);
+  }
+  assert.match(sourceOf('../../src/components/Messenger/ContactsDialog.tsx'), /t\('messenger\.lan\.portPurpose'/, 'the contacts dialog shows its line');
+  assert.match(sourceOf('../../src/components/McpControlManager/PeerLinksPanel.tsx'), /t\('mcp\.peers\.portPurpose'\)/, 'the MCP settings tab shows its line');
+});
