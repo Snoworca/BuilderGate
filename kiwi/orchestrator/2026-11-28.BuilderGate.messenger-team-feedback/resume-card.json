@@ -1,26 +1,23 @@
 {
   "schema_version": "1.0.0",
   "run_id": "2026-11-28.BuilderGate.messenger-team-feedback",
-  "run_contract": "docs/research/messenger-team-feedback/00.run-contract.md@sha256:b6852f5bc96e6b034724196bacd0f652a097668f3ee8b5cecc5e3f3b1ab363c5",
+  "run_contract": "docs/research/messenger-team-feedback/00.run-contract.md@sha256:a267424ce18ed0c64dc0562778210d6cfaa46a907e92c6d7882f5fdd444db7b3",
   "position": {
     "wave": 0,
     "stage": 0,
-    "phase": "intake"
+    "phase": "srs"
   },
   "next_action": {
-    "verb": "intake-issue",
+    "verb": "register-wave-srs",
     "args": {
-      "issues": [
-        265,
-        268,
-        271,
-        272,
-        273,
-        275,
-        277
-      ]
+      "prd": "docs/prd/2026-11-28.messenger-team-feedback.prd.md",
+      "target": "messenger",
+      "research_doc": "docs/research/messenger-team-feedback/design/00.design.md",
+      "constraints_doc": "docs/research/messenger-team-feedback/design/constraints.json"
     },
-    "preconditions": []
+    "preconditions": [
+      "P-DESIGN-FROZEN"
+    ]
   },
   "frozen": {
     "engine": "kiwi-orchestrator",
@@ -58,5 +55,5 @@
   "open": [],
   "blocked_on": null,
   "invariant_digest": "sha256:d7a10bcf866a8a88bf9e2b1e27ea1d1f2567943fcb4c7609d97e6f46af3d7d7f",
-  "written_at": "2026-11-27T22:03:01.212Z"
+  "written_at": "2026-11-27T23:59:19.200Z"
 }
