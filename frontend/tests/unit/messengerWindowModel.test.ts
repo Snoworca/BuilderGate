@@ -147,6 +147,7 @@ import {
   PUBLIC_GROUP_LIMIT,
   publicRoomRows,
   publicRowAction,
+  publicRowKey,
   publicRowNote,
   readPublicGroupCollapsed,
   roomListEmptyState,
@@ -294,4 +295,11 @@ test('FR-MSG-017 AC-21: the approval setting is named for newcomers, invited or 
 test('FR-MSG-017 AC-22: the leave confirmation says the contacts made in the room stay', () => {
   assert.match(catalogs.ko['messenger.settings.leaveConfirm'] ?? '', /연락처/);
   assert.match(catalogs.en['messenger.settings.leaveConfirm'] ?? '', /contacts/);
+});
+
+test('FR-MSG-017 AC-5, AC-7: two storage PCs listing the same room id give two rows with different keys', () => {
+  const rows = publicRoomRows([entry('rm_a'), entry('rm_a', { hostNode: 'mallory', name: 'fake' })], [], '');
+  assert.equal(rows.length, 2);
+  assert.equal(new Set(rows.map(publicRowKey)).size, 2);
+  assert.equal(publicRowKey(entry('rm_a', { hostNode: 'Alice' })), publicRowKey(entry('rm_a')), 'node names are compared without case');
 });

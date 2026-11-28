@@ -1191,3 +1191,57 @@ test('FR-MSG-017 AC-16: a refused request stays shown after the room moves to an
   await net.idle();
   assert.equal(directoryOf(bob).find((entry) => entry.roomId === roomId)?.request, 'refused');
 });
+
+test('FR-MSG-017 AC-5, AC-12: a contact announcing another storage PC\'s room id neither replaces nor removes that PC\'s entry', async () => {
+  const { net, alice, bob } = await directoryNet();
+  await net.add('mallory', []);
+  net.befriend('bob', 'mallory');
+  const roomId = await publicRoom(net, alice);
+  const mallory = { type: 'mcp-peer', peer: 'mallory', scopes: ['mcp:room'] };
+  const rows = () => directoryOf(bob).map((entry) => [entry.hostNode, entry.name]).sort();
+  assert.deepEqual(rows(), [['alice', '릴리즈']]);
+  await callRoomPeerTool(bob.svc, DIRECTORY_TOOL, { rooms: [{ roomId, name: '가짜', hostNode: 'mallory', people: 1, joinMode: 'open' }] }, mallory);
+  assert.deepEqual(rows(), [['alice', '릴리즈'], ['mallory', '가짜']]);
+  await callRoomPeerTool(bob.svc, DIRECTORY_TOOL, { removed: [roomId] }, mallory);
+  assert.deepEqual(rows(), [['alice', '릴리즈']]);
+  await callRoomPeerTool(bob.svc, DIRECTORY_TOOL, { rooms: [{ roomId, name: '가짜', hostNode: 'mallory', people: 1, joinMode: 'open' }] }, mallory);
+  await callRoomPeerTool(bob.svc, DIRECTORY_TOOL, { full: true, rooms: [] }, mallory);
+  assert.deepEqual(rows(), [['alice', '릴리즈']]);
+  // Both listed: the join goes to the storage PC of the row chosen.
+  await callRoomPeerTool(bob.svc, DIRECTORY_TOOL, { rooms: [{ roomId, name: '가짜', hostNode: 'mallory', people: 1, joinMode: 'open' }] }, mallory);
+  net.calls.length = 0;
+  assert.equal((await bob.svc.joinPublic(roomId, 'alice') as Rec).ok, true);
+  assert.deepEqual(net.calls.filter((call) => call.tool === 'buildergate.room.peer.join').map((call) => call.to), ['alice']);
+});
+
+/** Makes `host` announce `roomId` to `requester` again before it handles each directory join (a new entry object arrives mid-call). */
+function reannounceDuringJoin(host: FakeServer, requester: FakeServer, roomId: string): void {
+  const original = host.svc.peerJoin.bind(host.svc);
+  host.svc.peerJoin = async (from: string, args: Rec) => {
+    await callRoomPeerTool(requester.svc, DIRECTORY_TOOL, { rooms: [{ roomId, name: '릴리즈', hostNode: host.name, people: 1, joinMode: 'approve' }] }, { type: 'mcp-peer', peer: host.name, scopes: ['mcp:room'] });
+    return original(from, args);
+  };
+}
+
+test('FR-MSG-017 AC-15: a request whose room is announced again while it is being sent can still be cancelled', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
+  reannounceDuringJoin(alice, bob, roomId);
+  assert.equal((await bob.svc.joinPublic(roomId) as Rec).pending, true);
+  await net.idle();
+  assert.equal(directoryOf(bob)[0]?.request, 'pending');
+  const cancelled = await bob.svc.cancelJoinRequest(roomId) as Rec;
+  assert.equal(cancelled.ok, true, JSON.stringify(cancelled));
+});
+
+test('FR-MSG-017 AC-8: a request whose room is announced again while it is being sent joins on approval with no second acceptance', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
+  reannounceDuringJoin(alice, bob, roomId);
+  await bob.svc.joinPublic(roomId);
+  await net.idle();
+  await alice.svc.decideApproval(alice.svc.state().approvals[0]!.id, true);
+  await net.idle();
+  assert.equal(bob.svc.state().invites.length, 0, 'no second acceptance');
+  assert.deepEqual(bob.svc.state().rooms.map((summary) => summary.id), [roomId]);
+});

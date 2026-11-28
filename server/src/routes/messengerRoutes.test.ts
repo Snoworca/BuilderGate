@@ -150,3 +150,17 @@ test('FR-MSG-017 AC-1, AC-3: a room made over REST is public unless hidden is ch
     assert.equal(changed.json.room.settings.visibility, 'public');
   });
 });
+
+test('FR-MSG-017 AC-5, AC-7: a directory join or cancel names the storage PC of the row chosen', async () => {
+  await withRoutes(async (req, net) => {
+    const bob = net.servers.get('bob')!;
+    const gated = (await bob.svc.createRoom({ name: '보안', sessions: [], people: [] }) as { room: { id: string } }).room.id;
+    await bob.svc.updateSettings(gated, { invitePolicy: 'approve' });
+    await net.idle();
+    assert.equal((await req('POST', `/api/messenger/directory/${gated}/join`, { hostNode: 'carol' })).status, 404);
+    assert.equal((await req('POST', `/api/messenger/directory/${gated}/join`, { hostNode: 'bob' })).json.pending, true);
+    await net.idle();
+    assert.equal((await req('POST', `/api/messenger/directory/${gated}/cancel`, { hostNode: 'carol' })).status, 404);
+    assert.deepEqual((await req('POST', `/api/messenger/directory/${gated}/cancel`, { hostNode: 'bob' })).json, { ok: true });
+  });
+});

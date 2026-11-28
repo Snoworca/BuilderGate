@@ -22,6 +22,7 @@ import { DEFAULT_PEER_LINK_SETTINGS, validatePeerLinkSettings, type PeerLinkSett
 import type { PeerStatus } from '../peer/peerLinkManager.js';
 import { createLanReceiver, type LanProtocol } from './lanListener.js';
 import { createPeerUpgradeHandler, dialPeerWebSocket } from '../peer/peerWsTransport.js';
+import { createPeerHelloAuthenticator } from './peerAuth.js';
 
 type Rec = Record<string, unknown>;
 const FP_A = 'aa'.repeat(32);
@@ -1722,4 +1723,22 @@ test('FR-MSG-017 AC-5: the directory contact scope is contact-key holders and my
   const ticket = alice.keys.issueRoomTicket({ roomId: 'rm_x', invitee: 'dave' });
   assert.ok(alice.keys.authenticate(ticket.token, 'dave'));
   assert.deepEqual(alice.net.contactScope().map((node) => node.toLowerCase()).sort(), ['bob', 'carol']);
+});
+
+test('FR-MSG-017 AC-5: a connection that came with the fixed MCP key under a contact\'s name is not in the directory contact scope while it lasts', async () => {
+  const alice = await makeSide('alice');
+  alice.keys.issueContactKey('bob');
+  // The fixed MCP key may claim any node name, even the name of an offline contact.
+  const authenticate = createPeerHelloAuthenticator({ keys: alice.keys, checkAddress: () => null, fixedKey: async () => ({ ok: true, scopes: ['mcp:read'] }) });
+  assert.equal((await authenticate('the-fixed-mcp-key', {}, 'bob')).ok, true);
+  alice.net.notePeerHello('bob', { listener: 'mcp', messengerKey: false });
+  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+  assert.deepEqual(alice.net.contactScope(), [], 'directory entries, announcements and directory joins are refused to it');
+  // Its own messenger-key connection puts it back in the scope.
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
+  assert.deepEqual(alice.net.contactScope(), ['bob']);
+  // Disconnected, the contact key alone keeps it in the scope (the room directory keeps its rooms, AC-10).
+  alice.net.notePeerHello('bob', { listener: 'mcp', messengerKey: false });
+  alice.peers[0]!.state = 'disconnected';
+  assert.deepEqual(alice.net.contactScope(), ['bob']);
 });
