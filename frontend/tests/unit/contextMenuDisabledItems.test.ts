@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { installCatalog } from '../../src/i18n/i18n.ts';
 import { normalizeContextMenuItems } from '../../src/components/ContextMenu/contextMenuModel.ts';
 import { buildGitChipMenu } from '../../src/components/Git/gitChipMenu.ts';
+import { buildTerminalContextMenuItems } from '../../src/utils/contextMenuBuilder.ts';
 
 const en = JSON.parse(readFileSync(new URL('../../public/locales/messages.en.json', import.meta.url), 'utf8')) as Record<string, string>;
 installCatalog('en', en);
@@ -30,4 +31,18 @@ test('FR-ARCH-001 AC-5 AC-6 AC-7 repro #275: a disabled item without an action s
   assert.ok(disabled.every((item) => 'description' in item && typeof item.description === 'string' && item.description.length > 0));
   // AC-6: the caller keeps them visible without a no-op click handler.
   assert.ok(items.filter((item) => 'disabled' in item && item.disabled).every((item) => !('onClick' in item) || item.onClick === undefined));
+});
+
+test('FR-ARCH-001 AC-5 AC-6: the terminal menu keeps 「Files on screen」 disabled with no files without a no-op click handler', () => {
+  const items = buildTerminalContextMenuItems({
+    tab: undefined, tabs: [], maxTabs: 8, onAddTab: noop, onCloseTab: noop,
+    onCopy: async () => undefined, onPaste: async () => undefined, hasSelection: false,
+    openPath: { near: null, screen: [], onOpen: noop },
+  });
+  const built = items.find((item) => !item.separator && item.label === en['contextMenu.screenFiles']);
+  assert.ok(built && !built.separator);
+  assert.equal(built.onClick, undefined, 'AC-6: the caller passes no no-op click handler');
+  const rendered = normalizeContextMenuItems(items).find((item) => !item.separator && item.label === en['contextMenu.screenFiles']);
+  assert.ok(rendered && !rendered.separator, 'AC-5: the shared normalization keeps the disabled item');
+  assert.equal(rendered.disabled, true);
 });
