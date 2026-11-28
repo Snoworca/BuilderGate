@@ -1405,3 +1405,22 @@ test('FR-MSG-017 AC-9: a directory join the storage PC refuses as NOT_INVITED ta
   assert.deepEqual({ ok: joined.ok, code: joined.code }, { ok: false, code: 'ROOM_NOT_PUBLIC' }, 'the window shows it as gone, not as a generic error');
   assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), []);
 });
+
+test('FR-MSG-017 AC-9, AC-15: a creator whose room is held by another storage PC loses the card of a waiting requester it removes', async () => {
+  const { net, alice, bob, carol } = await directoryNet();
+  net.befriend('bob', 'carol');
+  const roomId = await publicRoom(net, alice);
+  await bob.svc.joinPublic(roomId);
+  await net.idle();
+  assert.equal((await alice.svc.transfer(roomId, 'bob') as Rec).ok, true);
+  await net.idle();
+  await alice.svc.updateSettings(roomId, { invitePolicy: 'approve' });
+  await net.idle();
+  assert.equal((await carol.svc.joinPublic(roomId, 'bob') as Rec).pending, true);
+  await net.idle();
+  assert.equal(alice.svc.state().approvals.length, 1, 'the creator holds a copy of the card');
+  assert.equal((await alice.svc.removeMember(roomId, 'carol') as Rec).ok, true);
+  await net.idle();
+  assert.deepEqual(alice.svc.state().approvals, []);
+  assert.deepEqual(directoryOf(carol).map((entry) => entry.roomId), []);
+});
