@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  isContextMenuKey,
   MAX_CONTEXT_MENU_DEPTH,
   normalizeContextMenuItems,
 } from '../../src/components/ContextMenu/contextMenuModel.ts';
@@ -136,4 +137,12 @@ test('FR-ARCH-001 AC-5 AC-3 drops a disabled item given an empty children list',
   ]);
 
   assert.deepEqual(labelsOf(items), ['A']);
+});
+
+test('FR-MSG-019 AC-1 AC-7: Shift+F10 and the menu key open a context menu; other keys do not', () => {
+  assert.equal(isContextMenuKey({ key: 'F10', shiftKey: true }), true);
+  assert.equal(isContextMenuKey({ key: 'ContextMenu', shiftKey: false }), true);
+  assert.equal(isContextMenuKey({ key: 'F10', shiftKey: false }), false);
+  assert.equal(isContextMenuKey({ key: 'ArrowDown', shiftKey: true }), false);
+  assert.equal(isContextMenuKey({ key: 'Enter', shiftKey: false }), false);
 });
