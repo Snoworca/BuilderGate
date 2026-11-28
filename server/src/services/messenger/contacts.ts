@@ -80,6 +80,8 @@ export const MESSENGER_CONTACT_KEY_TOOL = 'buildergate.messenger.peer.contactKey
 export interface PeerHello {
   listener: 'mcp' | 'lan';
   messengerKey: boolean;
+  /** FR-MSG-008 AC-10 (FND-601): the messenger key was a contact key bound to the node, not a room key. */
+  contactKey?: boolean;
 }
 
 export type NetResult = { ok: boolean; code?: string } & Record<string, unknown>;
@@ -255,11 +257,13 @@ interface ParticipantRequest {
   at: number;
 }
 
-/** FR-MSG-008 AC-10: a contact request I sent over a connection; it ends when the key is issued, it is declined, or it expires. */
+/** FR-MSG-008 AC-10: a contact request I sent over a connection; it ends when the receiver connects with the key, it is declined, or it expires. */
 interface SentParticipantRequest {
   /** As the connection names the node. */
   node: string;
   at: number;
+  /** FR-MSG-008 AC-10 (FND-601): the receiver accepted and I issued its contact key, which it has not connected with yet. */
+  keyIssued?: true;
 }
 
 interface Candidates {
@@ -276,7 +280,7 @@ interface ContactsFile {
   participantRequests: ParticipantRequest[];
   /** Lower-cased nodes I agreed to have as contacts (FR-MSG-008 AC-10). */
   consents: string[];
-  /** Contact requests I sent that have not been answered yet (FR-MSG-008 AC-10). */
+  /** Contact requests I sent whose key the receiver has not connected with yet (FR-MSG-008 AC-10). */
   participantRequestsSent: SentParticipantRequest[];
 }
 
@@ -419,7 +423,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const view: Contact[] = contactLinks().map(linkContact);
     const listed = (name: string) => view.some((contact) => sameName(contact.name, name));
     for (const node of deps.keys.contactNodes()) {
-      if (listed(node)) continue;
+      // FR-MSG-008 AC-10 (FND-601): a key issued for my open request shows as that request until the receiver connects with it.
+      if (listed(node) || awaitsAcceptance(node)) continue;
       // FR-MSG-008 AC-8: a contact I also hold a room link to is reached over that link (an outbound peer).
       const connected = deps.peers.list().some((peer) => sameName(peer.name, node) && peer.state === 'connected');
       // FR-MSG-008 AC-14: a room link to that contact is a messenger link too.
@@ -520,6 +525,11 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   // @req FR-MSG-008 AC-10 AC-17
   const notePeerHello: MessengerNet['notePeerHello'] = (node, hello) => {
     hellos.set(node, { ...hello });
+    // FR-MSG-008 AC-10 (FND-601): the receiver connected with the contact key I issued for my request, so the request is done.
+    if (hello.contactKey === true && state.participantRequestsSent.some((sent) => sentTo(sent, node) && sent.keyIssued)) {
+      endAwaiting(node);
+      notify('contact-added');
+    }
   };
 
   // @req FR-MSG-008 AC-17
@@ -702,8 +712,9 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   const pruneIncoming = () => {
     const kept = state.incoming.filter((request) => request.state === 'pending' || now() - request.at <= CONTACT_REQUEST_TTL_MS);
     const participants = state.participantRequests.filter((request) => now() - request.at <= CONTACT_REQUEST_TTL_MS);
-    // FR-MSG-008 AC-10: a request I sent ends with the receiver's card; there is no key to take back.
+    // FR-MSG-008 AC-10: a request I sent ends with the receiver's card, which was never converted: an issued key goes too (FND-601).
     const sent = state.participantRequestsSent.filter((request) => now() - request.at <= CONTACT_REQUEST_TTL_MS);
+    for (const expired of state.participantRequestsSent) if (!sent.includes(expired)) revokeUnusedKey(expired);
     if (sent.length < state.participantRequestsSent.length) notify('request-expired');
     if (kept.length === state.incoming.length && participants.length === state.participantRequests.length && sent.length === state.participantRequestsSent.length) return;
     state.incoming = kept;
@@ -866,6 +877,21 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     save();
   };
 
+  const markKeyIssued = (node: string) => {
+    state.participantRequestsSent = state.participantRequestsSent.map((sent) => (sentTo(sent, node) ? { ...sent, keyIssued: true as const } : sent));
+    save();
+  };
+
+  /**
+   * FR-MSG-008 AC-10 (FND-601): a request declined or expired while its receiver still has its card never converted, so the
+   * contact key issued for it was never used and is taken back.
+   */
+  const revokeUnusedKey = (sent: SentParticipantRequest) => {
+    if (!sent.keyIssued) return;
+    deps.keys.revokeContact(sent.node);
+    issuedKeys.delete(sent.node.toLowerCase());
+  };
+
   // @req FR-MSG-008 AC-10
   const giveConsent = (node: string) => {
     if (hasConsent(node)) return;
@@ -972,28 +998,28 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   // @req FR-MSG-008 AC-10
   const receiveContactRequestAnswer: MessengerNet['receiveContactRequestAnswer'] = async (fromNode, args) => {
     // A fixed MCP key may claim any name, so only the receiver's own messenger-key connection counts.
-    if (!overItsMessengerConnection(fromNode) || !awaitsAcceptance(fromNode) || args.state !== 'declined') {
-      return { ok: false, code: 'INVALID_REQUEST' };
-    }
+    const open = state.participantRequestsSent.find((sent) => sentTo(sent, fromNode));
+    if (!overItsMessengerConnection(fromNode) || !open || args.state !== 'declined') return { ok: false, code: 'INVALID_REQUEST' };
+    revokeUnusedKey(open);
     endAwaiting(fromNode);
     notify('request-declined');
     return { ok: true };
   };
 
   /**
-   * FR-MSG-008 AC-10 (D-008): the receiver accepted my request and asks for its contact key. Issued only to a node I agreed
-   * to have as a contact, over its own messenger-key connection; asked again, the same key comes back. The key is kept in
+   * FR-MSG-008 AC-10 (D-008): the receiver accepted my request and asks for its contact key. Issued only while a request I
+   * sent to that node is open (FND-602: consent alone issues nothing), over its own messenger-key connection; asked again,
+   * the same key comes back. The request stays open until the receiver connects with the key (FND-601). The key is kept in
    * memory only, so after a restart a new one replaces it.
    */
   // @req FR-MSG-008 AC-10
   const receiveContactKeyRequest: MessengerNet['receiveContactKeyRequest'] = async (fromNode) => {
-    if (!overItsMessengerConnection(fromNode) || !hasConsent(fromNode)) return { ok: false, code: 'INVALID_REQUEST' };
+    if (!overItsMessengerConnection(fromNode) || !awaitsAcceptance(fromNode)) return { ok: false, code: 'INVALID_REQUEST' };
     const issued = issuedKeys.get(fromNode.toLowerCase());
     const bound = issued === undefined ? null : deps.keys.bound(issued);
-    const key = bound?.kind === 'contact' && sameName(bound.node, fromNode) ? issued! : deps.keys.issueContactKey(fromNode);
+    const key = issued !== undefined && bound?.kind === 'contact' && sameName(bound.node, fromNode) ? issued : deps.keys.issueContactKey(fromNode);
     issuedKeys.set(fromNode.toLowerCase(), key);
-    endAwaiting(fromNode);
-    notify('contact-added');
+    markKeyIssued(fromNode);
     return { ok: true, key };
   };
 
