@@ -1273,3 +1273,56 @@ test('FR-MSG-017 AC-8: a request whose room is announced again while it is being
   assert.equal(bob.svc.state().invites.length, 0, 'no second acceptance');
   assert.deepEqual(bob.svc.state().rooms.map((summary) => summary.id), [roomId]);
 });
+
+test('FR-MSG-017 AC-8, AC-14: an approved request whose join meets an offline storage PC keeps its unread count and notice on the retry', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
+  await bob.svc.joinPublic(roomId);
+  await net.idle();
+  await alice.svc.postFromUi(roomId, '요청 뒤에 온 말');
+  // The approval reaches bob, but bob's join call meets the link going down.
+  net.dropTools.add('buildergate.room.peer.join');
+  await alice.svc.decideApproval(alice.svc.state().approvals[0]!.id, true);
+  await net.idle();
+  assert.equal(bob.svc.state().rooms.length, 0, 'the join waits for the storage PC');
+  net.dropTools.delete('buildergate.room.peer.join');
+  await bob.svc.tick();
+  await net.idle();
+  const room = summaryOf(bob, roomId);
+  assert.ok(room, 'the retry joined the room');
+  assert.equal(bob.svc.state().invites.length, 0, 'no second acceptance');
+  assert.equal(room.unread, 1, 'what was said after the request reads as unread');
+  assert.equal(room.joinNotice, true, 'the person-only notice shows');
+});
+
+test('FR-MSG-017 AC-8: an approved request still waiting to be sent when the room moves to another storage PC joins with no second acceptance and its unread count', async () => {
+  const { net, alice, bob, carol } = await directoryNet();
+  net.befriend('alice', 'carol');
+  net.befriend('bob', 'carol');
+  const roomId = await publicRoom(net, alice);
+  await carol.svc.joinPublic(roomId);
+  assert.equal((await alice.svc.updateSettings(roomId, { invitePolicy: 'approve' }) as Rec).ok, true);
+  await net.idle();
+  await bob.svc.joinPublic(roomId);
+  await net.idle();
+  await alice.svc.postFromUi(roomId, '요청 뒤에 온 말');
+  net.online.delete('bob');
+  assert.equal((await alice.svc.decideApproval(alice.svc.state().approvals[0]!.id, true) as Rec).ok, true);
+  await net.idle();
+  assert.equal((await alice.svc.transfer(roomId, 'carol') as Rec).ok, true);
+  await net.idle();
+  net.online.add('bob');
+  for (const [a, b] of [['alice', 'bob'], ['carol', 'bob']] as const) {
+    net.servers.get(a)!.svc.onLinkConnected(b);
+    net.servers.get(b)!.svc.onLinkConnected(a);
+  }
+  await net.idle();
+  await alice.svc.tick();
+  await carol.svc.tick();
+  await bob.svc.tick();
+  await net.idle();
+  assert.equal(bob.svc.state().invites.length, 0, 'no second acceptance');
+  const room = summaryOf(bob, roomId);
+  assert.ok(room, 'the room moved into the joined group');
+  assert.equal(room.unread, 1, 'what was said after the request reads as unread');
+});
