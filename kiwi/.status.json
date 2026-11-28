@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-11-28T03:36:18.323Z",
+  "generatedAt": "2026-11-28T03:55:23.905Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "648609847d4bb7f357765efa4d006b093bda6295ae5f983e91e8afc406565660",
+    "value": "ccbf828f8849da5be437e209afee83620b13d449b42d5df97e3b0c209dff8bb6",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -32,9 +32,9 @@
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
-        "sha256": "c306e592c2c1ccdaa7380711c181f4cfe8508eda1ddc68bbe31db56bd8a3245e",
+        "sha256": "eb017fa986858fcecc67c4fda8915ddff7fe9f4d50256f9b6c0bcb7685b4260b",
         "size": 237020,
-        "mtimeMs": 1795836951449.1975
+        "mtimeMs": 1795838112412.5874
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
@@ -92,9 +92,9 @@
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
-        "sha256": "ef06bf54aa33af7dc5022da4d6e7003db08e79d410dc22a0c30d8ca86c57e706",
-        "size": 83938,
-        "mtimeMs": 1795836953186.1975
+        "sha256": "3605a34157974b51be3f734b3d99624f4d15f7219fc56f42ec957463926d9198",
+        "size": 84324,
+        "mtimeMs": 1795838122141.5876
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",

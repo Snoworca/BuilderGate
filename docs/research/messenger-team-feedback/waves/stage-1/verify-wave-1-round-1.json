@@ -1,0 +1,178 @@
+{
+  "wave": "wave-1",
+  "round": 1,
+  "acs": [
+    {
+      "ac": "FR-MCP-016 AC-4",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/peerAuth.ts:41-45",
+        "server/src/services/peer/peerLinkManager.ts:506-511"
+      ],
+      "tests": [
+        "server/src/services/messenger/peerAuth.test.ts:FR-MCP-016 AC-4: the MCP listener accepts the fixed key or a messenger key and refuses anything else",
+        "server/src/services/peer/peerLinkManager.test.ts:FR-MCP-016 AC-4: a wrong key gets bye and nothing else, and the link is not registered",
+        "server/src/services/peer/peerLinkManager.test.ts:FR-MCP-016 AC-4: a connection that sends no hello within 10 s is closed"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "FR-MCP-016 AC-8",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/peerAuth.ts:16-18",
+        "server/src/services/messenger/peerAuth.ts:41-45"
+      ],
+      "tests": [
+        "server/src/services/messenger/peerAuth.test.ts:FR-MCP-016 AC-8: a messenger key on the MCP listener still authenticates and warns with the contact name each time",
+        "server/src/services/messenger/peerAuth.test.ts:FR-MCP-016 AC-8: no warning for the fixed key, a refused key, a denied address or the LAN listener",
+        "server/src/services/messenger/peerAuth.test.ts:FR-MCP-016 AC-8: without a handler the warning goes to the server log and names the contact"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "FR-MCP-016 AC-9",
+      "implemented": true,
+      "code": [
+        "server/src/services/peer/peerLinkManager.ts:821-825",
+        "server/src/services/peer/peerLinkManager.ts:858-866",
+        "server/src/index.ts:1100-1101",
+        "server/src/index.ts:1160-1161"
+      ],
+      "tests": [
+        "server/src/services/peer/peerLinkManager.test.ts:FR-MCP-016 AC-9: dropInbound keeps a messenger link that came in over the company-network (LAN) listener"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "FR-MSG-004 AC-6",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/roomService.ts:220",
+        "server/src/services/messenger/roomService.ts:1636-1642",
+        "server/src/services/messenger/roomService.ts:1746-1770",
+        "server/src/services/messenger/roomService.ts:1829-1843",
+        "server/src/services/messenger/roomService.ts:2291",
+        "server/src/index.ts:671-685"
+      ],
+      "tests": [
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:FR-MSG-004 AC-6: refused messages are retried in order on the same session queue (input gateway busy, then bracketed paste off)",
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:FR-MSG-004 AC-6: retrying stops once the 30-minute backlog limit has passed",
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:FR-MSG-004 AC-6: after a restart a message whose paste never settled is planned again by the next delivery, within 30 minutes of the message"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "FR-MSG-004 AC-7",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/roomService.ts:1671-1680"
+      ],
+      "tests": [
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:FR-MSG-004 AC-7: a message is recorded as pasted only after its paste succeeded"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "FR-MSG-004 AC-8",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/roomService.ts:1636-1637",
+        "server/src/services/messenger/roomService.ts:2417-2423"
+      ],
+      "tests": [
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:FR-MSG-004 AC-8: a message finally not pasted shows the concrete reason, not PASTE_FAILED"
+      ],
+      "pass": true,
+      "note": "transient refusals end with their concrete reason; non-transient input-gateway refusal codes still collapse to PASTE_FAILED (see kept F-1)"
+    },
+    {
+      "ac": "FR-MSG-004 AC-9",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/roomService.ts:1323-1340",
+        "server/src/services/messenger/roomService.ts:1681-1688",
+        "server/src/services/messenger/roomService.ts:1708-1720",
+        "server/src/services/messenger/roomService.ts:1829-1843"
+      ],
+      "tests": [
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:FR-MSG-004 AC-9: the first refusal is reported at once with its reason, other sessions are not held, and a later success clears it",
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:FR-MSG-004 AC-9: on a member server the refusal reason reaches the room through ROOM_PEER.receipt and a later success clears it"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "FR-MSG-004 AC-10",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/roomService.ts:173",
+        "server/src/services/messenger/roomService.ts:1571",
+        "server/src/services/messenger/roomService.ts:1671-1677"
+      ],
+      "tests": [
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:FR-MSG-004 AC-10: messages waiting for a retry are neither planned again nor put in the backlog summary by a later delivery"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "FR-MSG-004 AC-11",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/roomService.ts:171",
+        "server/src/services/messenger/roomService.ts:220",
+        "server/src/services/messenger/roomService.ts:1735-1770",
+        "server/src/services/messenger/roomService.ts:2194"
+      ],
+      "tests": [
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:FR-MSG-004 AC-11: retries follow the injected clock and never wait inside a delivery"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "FR-MSG-004 AC-12",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:40-53",
+        "server/src/services/messenger/testHarness.ts:97-101"
+      ],
+      "tests": [
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:FR-MSG-004 AC-12 repro #268: a message refused for a moment by the input gateway is still pasted once the session takes input again"
+      ],
+      "pass": true
+    }
+  ],
+  "kept": [
+    {
+      "id": "F-1",
+      "ac": "FR-MSG-004 AC-8",
+      "severity": "low",
+      "description": "refusalReason (roomService.ts:2417-2423) maps only AGENT_NOT_READY, INPUT_REJECTED_REPLAY_PENDING and PASTE_MULTILINE_UNSUPPORTED to concrete reasons. The real paster now forwards every input-gateway refusal code (index.ts:685, pasterAnswer), but a non-transient gateway refusal such as TARGET_SESSION_GONE / TARGET_NOT_LIVE / TARGET_NOT_FOUND (SessionInputGateway.ts:12-19) ends the paste unpasted and the room receipt shows a bare PASTE_FAILED, contrary to the literal AC-8 text ('끝내 붙여넣지 못한 메시지는 PASTE_FAILED 만이 아니라 구체적인 이유'). Interpretation caveat: D-005 sits under design §2.1 'Transient refusals'; if AC-8 is meant to cover only messages that ran out of transient retries, this finding should be dropped by the gate owner.",
+      "red_test_source": "server/src/services/messenger/zz-verify-ac8.test.ts (deleted after run):\nimport test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { FakeNetwork } from './testHarness.js';\ntype Rec = Record<string, unknown>;\ntest('verify FR-MSG-004 AC-8: a gateway refusal that ends a paste shows its concrete reason, not PASTE_FAILED', async () => {\n  const net = new FakeNetwork();\n  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'a1' }]);\n  alice.bracketed.add('a1');\n  const created = await alice.svc.createRoom({ name: 'r', sessions: ['a1'], people: [] }) as Rec;\n  const roomId = (created.room as Rec).id as string;\n  await net.idle();\n  alice.refusePaste.set('a1', 'TARGET_SESSION_GONE');\n  await alice.svc.postFromUi(roomId, 'x');\n  await net.idle();\n  const receipts = (((await alice.svc.getRoom(roomId, {}) as Rec).messages as Rec[]).at(-1)!).receipts as Rec;\n  assert.notDeepEqual(receipts.skippedReasons, { PASTE_FAILED: 1 });\n});",
+      "failure": "AssertionError [ERR_ASSERTION]: Expected \"actual\" not to be strictly deep-equal to: { PASTE_FAILED: 1 } — actual: { PASTE_FAILED: 1 }, operator: 'notDeepStrictEqual' (zz-verify-ac8.test.ts:16:10; 1 test, 0 pass, 1 fail)"
+    }
+  ],
+  "dropped": [
+    {
+      "id": "D-1",
+      "reason": "Suspected: after a restart a refused message is retried only when a new message reaches the room. Red test zz-verify-restart.test.ts (restart, then three tick() calls with no new message) PASSED — tick replans it; not a defect."
+    },
+    {
+      "id": "D-2",
+      "reason": "Suspected lock in the paste path (AC-11/D-006): amendLocalReceipt uses the pre-existing per-room promise chain serial(), which does not block a thread; no mutex/semaphore/synchronous wait added and no setTimeout/Date.now in the retry path (clock via deps.now, roomService.ts:2194). Not provable red."
+    },
+    {
+      "id": "D-3",
+      "reason": "Suspected receipt loss when two sessions of one member settle late separately: hostReceipt merges per session id (pasted wins over skipped) and sendReceipt merges kept receipts (mergeReceipts); covered by passing AC-9 tests. Not provable red."
+    },
+    {
+      "id": "D-4",
+      "reason": "Suspected LAN tag loss when lanListener spreads the upgrade request: peerWsTransport.ts:99-105 hands accept() a plain object with remoteAddress, so the spread keeps it; AC-9 test passes. Not provable red."
+    }
+  ],
+  "regression": {
+    "command": "cd server && npx tsx --test src/services/peer/*.test.ts src/services/messenger/*.test.ts src/routes/messenger*.test.ts",
+    "exit_code": 0,
+    "summary": "299 tests: 298 pass, 0 fail, 1 skipped (repro #277 in peer tests, outside this wave). #268 repro (roomServicePasteRefusal.test.ts:40) is not skipped and cites FR-MSG-004 AC-12. FR-MCP-016 AC-6 impostor tests (peerLinkManager.test.ts:189, 468, 653, 667) pass (I-002). Already-checked ACs FR-MCP-016 AC-1..AC-7 and FR-MSG-004 AC-1..AC-5 tests pass."
+  },
+  "verdict": "fail"
+}
