@@ -108,6 +108,7 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
     return created;
   };
 
+  const holdsContactKey = (node: string) => state.contactKeys.some((entry) => sameNode(entry.node, node));
   // @req FR-MSG-008 AC-10
   const holdsActiveContactKey = (node: string) => state.contactKeys.some((entry) => sameNode(entry.node, node) && entry.pending !== true);
   const holdsRoomKey = (node: string) => state.roomKeys.some((entry) => sameNode(entry.node, node));
@@ -118,10 +119,9 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
     return ticket.invitee === '' ? !holdsRoomKey(node) : sameNode(ticket.invitee, node);
   };
 
-  // @req FR-MSG-008 AC-4 AC-10 AC-17
-  // FR-MSG-008 AC-4 (FND-301): an open token also fits a node whose offered key is pending; its first use replaces that key.
+  // @req FR-MSG-008 AC-17
   const pairingFits = (pairing: PairingToken, node: string) =>
-    (pairing.node === undefined ? !holdsActiveContactKey(node) : sameNode(pairing.node, node));
+    (pairing.node === undefined ? !holdsContactKey(node) : sameNode(pairing.node, node));
 
   /** The contact or room key `key` is, with the node it is bound to; null for any other key. */
   const boundKey = (key: string): { node: string; kind: 'contact' | 'room' } | null => {

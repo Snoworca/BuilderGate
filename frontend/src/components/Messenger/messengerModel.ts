@@ -242,6 +242,14 @@ export function connectFailureKey(code: string | undefined): ConnectFailureKey |
 }
 
 /** FR-MSG-008 AC-10: an offered contact key that meets my own MCP remote link to its sender. */
+/**
+ * FR-MSG-008 AC-10 (FND-302): an add the server refused because the participant's connection here is its MCP remote link
+ * stays in the members panel, which says that link must go first; any other failure falls back to the contacts dialog.
+ */
+export function participantAddStaysInPanel(reason: unknown): boolean {
+  return reason !== null && typeof reason === 'object' && (reason as { code?: unknown }).code === 'PEER_HAS_MCP_LINK';
+}
+
 export function contactRequestNote(request: ContactRequest): 'messenger.request.mcpLinkFirst' | null {
   return request.kind === 'offer' && request.mcpLink === true ? 'messenger.request.mcpLinkFirst' : null;
 }

@@ -550,6 +550,14 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const fingerprint = typeof payload.fp === 'string' ? normalizeFingerprint(payload.fp) : undefined;
     const codeAddresses = urls.map(addressOfUrl).filter((address): address is string => address !== undefined);
     if (roomLinkElsewhere(name, { addresses: codeAddresses, fp: fingerprint })) return { ok: false, code: 'NAME_TAKEN' };
+    // FR-MSG-008 AC-4, AC-10 (FND-311): my sender's offer is waiting, so the code is my consent to it. Its key is the one the
+    // sender holds for me; an open token would not fit a name the sender gave a key to (review H1).
+    const waiting = state.offers.find((offer) => sameName(offer.fromNode, name));
+    if (waiting) {
+      const converted = await convertLink(waiting, false);
+      const link = findLink(waiting.fromNode);
+      return converted.ok && link ? { ok: true, kind: 'contact', contact: linkContact(link) } : converted;
+    }
     // FR-MSG-008 AC-8: an explicit kind, so a room link of the same name it replaces does not pass on 'room'.
     const link: PeerLinkEntry = { name, url: urls[0]!, accessKey: token, enabled: true, kind: 'contact', ...(fingerprint ? { tlsFingerprintSha256: fingerprint } : {}) };
     const saved = await saveLinks([...links().filter((entry) => !sameName(entry.name, name)), link]);
@@ -935,7 +943,11 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     // Only the connection of exactly that name, authenticated with a messenger key bound to it: a fixed MCP key may
     // claim any name, including one that differs only in case.
     const inbound = deps.peers.list().find((peer) => peer.direction === 'inbound' && peer.name === node && peer.state === 'connected');
-    if (isContact(node) || !inbound || hellos.get(node)?.messengerKey !== true) return { ok: true, via: 'none' };
+    if (isContact(node) || !inbound) return { ok: true, via: 'none' };
+    // FR-MSG-008 AC-10 (FND-302): its connection came with the fixed MCP key (review K2: no offer over it); that MCP remote link
+    // to this PC must go first.
+    if (hellos.get(node)?.messengerKey === false) return { ok: false, code: 'PEER_HAS_MCP_LINK' };
+    if (hellos.get(node)?.messengerKey !== true) return { ok: true, via: 'none' };
     // FR-MSG-008 AC-10 (FND-211): a key already offered stays the one the receiver holds; no second offer replaces it.
     if (holdsContactKey(inbound.name)) return { ok: true, via: 'peer', ...(awaitsAcceptance(inbound.name) ? { state: 'pending' } : {}) };
     // FR-MSG-008 AC-10 (FND-202): no contact scope before the receiver consents by connecting with the key.
