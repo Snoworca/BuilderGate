@@ -1695,7 +1695,6 @@ export class RoomService {
     else record.meta.announced = signature;
     const self = this.self();
     const targets = (this.deps.net?.contactScope() ?? []).filter((node) => !sameNode(node, self) && this.deps.transport.isConnected(node));
-    // contactScope() names each node once (case-insensitive), so no second dedupe here.
     for (const node of targets) this.track(this.sendDirectoryEntry(record, node));
   }
 

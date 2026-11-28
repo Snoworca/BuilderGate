@@ -180,6 +180,12 @@ export function publicRowKey(entry: Pick<DirectoryEntry, 'roomId' | 'hostNode'>)
   return `${entry.hostNode.toLowerCase()}/${entry.roomId}`;
 }
 
+// @req FR-MSG-017 AC-20
+/** A row is new when its entry says so, or when its key (see publicRowKey) arrived while this window was open. */
+export function isNewPublicRow(entry: DirectoryEntry, newPublicKeys: ReadonlySet<string>): boolean {
+  return entry.isNew || newPublicKeys.has(publicRowKey(entry));
+}
+
 // @req FR-MSG-017 AC-21
 /** The rows the group shows, and how many more Show all would add. */
 export function visiblePublicRows(rows: readonly DirectoryEntry[], showAll: boolean): { rows: DirectoryEntry[]; more: number } {

@@ -7,7 +7,7 @@ import { t } from '../../i18n/i18n.ts';
 import { messengerApi, MessengerError } from '../../services/api.ts';
 import { contactStatus, roomBadge, sortRooms } from './messengerModel.ts';
 import {
-  joinFailure, newPublicRoomDot, publicRoomRows, publicRowAction, publicRowKey, publicRowNote, readPublicGroupCollapsed, roomListEmptyState,
+  isNewPublicRow, joinFailure, newPublicRoomDot, publicRoomRows, publicRowAction, publicRowKey, publicRowNote, readPublicGroupCollapsed, roomListEmptyState,
   visiblePublicRows, writePublicGroupCollapsed, type JoinFailure,
 } from './messengerWindowModel.ts';
 import { errorText, formatAgo, formatListTime } from './messengerFormat.ts';
@@ -137,7 +137,7 @@ export function RoomList({ state, openRoomId, newPublicKeys, onOpenRoom, onJoine
               <>
                 <div className="msgr-sec"><span>{t('messenger.section.public')}</span><span>{foundPublic.length}</span></div>
                 {foundPublic.map((entry) => (
-                  <PublicRoomRow key={publicRowKey(entry)} entry={entry} isNew={entry.isNew || newPublicKeys.has(publicRowKey(entry))} onJoined={onJoinedRoom} onChanged={onChanged} />
+                  <PublicRoomRow key={publicRowKey(entry)} entry={entry} isNew={isNewPublicRow(entry, newPublicKeys)} onJoined={onJoinedRoom} onChanged={onChanged} />
                 ))}
               </>
             )}
@@ -209,7 +209,6 @@ function PublicRoomGroup({ rows, newPublicKeys, onJoined, onChanged }: {
   const [gone, setGone] = useState<DirectoryEntry[]>([]);
   const listed = [...rows, ...gone.filter((entry) => !rows.some((row) => publicRowKey(row) === publicRowKey(entry)))];
   if (listed.length === 0) return null;
-  const isNew = (entry: DirectoryEntry) => entry.isNew || newPublicKeys.has(publicRowKey(entry));
   const { rows: shown, more } = visiblePublicRows(listed, showAll);
   const toggle = () => {
     writePublicGroupCollapsed(browserStorage(), !collapsed);
@@ -230,12 +229,12 @@ function PublicRoomGroup({ rows, newPublicKeys, onJoined, onChanged }: {
       >
         <span>{t('messenger.section.public')}</span>
         <span>
-          {collapsed && newPublicRoomDot(listed.map((entry) => ({ ...entry, isNew: isNew(entry) }))) && <span className="msgr-new-dot" aria-hidden="true" />}
+          {collapsed && newPublicRoomDot(listed.map((entry) => ({ ...entry, isNew: isNewPublicRow(entry, newPublicKeys) }))) && <span className="msgr-new-dot" aria-hidden="true" />}
           {listed.length}
         </span>
       </button>
       {!collapsed && shown.map((entry) => (
-        <PublicRoomRow key={publicRowKey(entry)} entry={entry} isNew={isNew(entry)} gone={gone.some((candidate) => publicRowKey(candidate) === publicRowKey(entry))} onGone={keepGone} onJoined={onJoined} onChanged={onChanged} />
+        <PublicRoomRow key={publicRowKey(entry)} entry={entry} isNew={isNewPublicRow(entry, newPublicKeys)} gone={gone.some((candidate) => publicRowKey(candidate) === publicRowKey(entry))} onGone={keepGone} onJoined={onJoined} onChanged={onChanged} />
       ))}
       {!collapsed && more > 0 && (
         <button type="button" className="msgr-more" onClick={() => setShowAll(true)}>{t('messenger.public.more', { count: listed.length })}</button>
