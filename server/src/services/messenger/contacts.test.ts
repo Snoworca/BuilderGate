@@ -1064,6 +1064,8 @@ test('FR-MSG-008 AC-10: when bob accepts, he asks me for the key over the same c
   assert.deepEqual(links.map((link) => [link.name, link.kind]), [['alice', 'contact']]);
   assert.equal(alice.keys.authenticate(links[0]!.accessKey, 'bob')?.kind, 'contact', 'the link carries the key I issued');
   assert.deepEqual(bob.net.requestsView(), []);
+  // FR-MSG-008 AC-10 (FND-601): bob's converted link connects with that key (index.ts notes which key authenticated).
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: alice.keys.bound(links[0]!.accessKey)?.kind === 'contact' });
   assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, undefined, 'my side no longer waits');
 });
 
@@ -1260,4 +1262,55 @@ test('FR-MSG-008 AC-10 (FND-205): declining a request answers at once while the 
   assert.deepEqual(answer, { ok: true });
   assert.deepEqual(bob.calls.map((call) => [call.peer, call.tool, call.arguments]), [['alice', MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, { state: 'declined' }]]);
   assert.deepEqual(bob.net.requestsView(), []);
+});
+
+// FR-MSG-008 AC-10 (FND-602): a contact key is issued only for a request I sent that is still open, not for consent alone.
+test('FR-MSG-008 AC-10 (FND-602): no contact key without a request I sent that is still open: not for consent alone, not after a decline', async () => {
+  const consentOnly = await makeSide('alice');
+  consentOnly.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+  assert.equal((await consentOnly.net.addParticipantContact('bob')).via, 'none', 'consent recorded, nothing sent');
+  consentOnly.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
+  assert.deepEqual(await consentOnly.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'INVALID_REQUEST' });
+  const declined = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
+  await declined.net.addParticipantContact('bob');
+  assert.deepEqual(await declined.net.receiveContactRequestAnswer('bob', { state: 'declined' }), { ok: true });
+  assert.deepEqual(await declined.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'INVALID_REQUEST' });
+  assert.deepEqual([consentOnly, declined].map((side) => side.keys.contactNodes()), [[], []]);
+});
+
+// FR-MSG-008 AC-10 (FND-601): an issued key stays with the open request until the receiver connects with it.
+test('FR-MSG-008 AC-10 (FND-601): after the key is issued my request still waits, asking again returns the same key, and a decline then revokes the unused key', async () => {
+  const alice = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
+  await alice.net.addParticipantContact('bob');
+  const first = await alice.net.receiveContactKeyRequest('bob', {});
+  assert.equal(first.ok, true);
+  assert.deepEqual(rowOf(alice, 'bob'), { name: 'bob', state: 'requested', awaitingAcceptance: true }, 'waits until the key is used');
+  assert.equal((await alice.net.receiveContactKeyRequest('bob', {})).key, first.key);
+  assert.deepEqual(await alice.net.receiveContactRequestAnswer('bob', { state: 'declined' }), { ok: true });
+  assert.deepEqual(alice.keys.contactNodes(), []);
+  assert.equal(alice.keys.authenticate(String(first.key), 'bob'), null);
+  assert.equal(rowOf(alice, 'bob'), undefined);
+});
+
+test('FR-MSG-008 AC-10 (FND-601): my request expiring after its key was issued but never used revokes that key', async () => {
+  const alice = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
+  await alice.net.addParticipantContact('bob');
+  const issued = await alice.net.receiveContactKeyRequest('bob', {});
+  alice.clock.t += CONTACT_REQUEST_TTL_MS + 1;
+  await alice.net.tick();
+  assert.deepEqual(alice.keys.contactNodes(), []);
+  assert.equal(alice.keys.authenticate(String(issued.key), 'bob'), null);
+  assert.equal(rowOf(alice, 'bob'), undefined);
+});
+
+test('FR-MSG-008 AC-10 (FND-601): the receiver connecting with the issued contact key ends my request, and a later expiry keeps the key', async () => {
+  const alice = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
+  await alice.net.addParticipantContact('bob');
+  const issued = await alice.net.receiveContactKeyRequest('bob', {});
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: true });
+  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, undefined);
+  alice.clock.t += CONTACT_REQUEST_TTL_MS + 1;
+  await alice.net.tick();
+  assert.deepEqual(alice.keys.contactNodes(), ['bob']);
+  assert.equal(alice.keys.authenticate(String(issued.key), 'bob')?.kind, 'contact');
 });

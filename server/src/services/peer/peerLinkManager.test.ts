@@ -758,7 +758,7 @@ interface MessengerServer {
 }
 
 /** A BuilderGate server: real messenger keys and contacts over a peer link manager; peers are found by the host of a link's address. */
-async function messengerServer(clock: FakeClock, name: string, address: string, network: Map<string, MessengerServer>): Promise<MessengerServer> {
+async function messengerServer(clock: FakeClock, name: string, address: string, network: Map<string, MessengerServer>, wires?: Wire[]): Promise<MessengerServer> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'peer-277-'));
   let settings: PeerLinkSettings = { ...DEFAULT_PEER_LINK_SETTINGS, nodeName: name };
   let keyCount = 0;
@@ -771,7 +771,7 @@ async function messengerServer(clock: FakeClock, name: string, address: string, 
     clock,
     random: () => 0.5,
     createEpoch: () => `${name}-e${++epochCount}`,
-    dial: (link, handlers) => connectWire(handlers, (network.get(new URL(link.url).hostname) ?? OFFLINE).manager, { via: 'lan', remoteAddress: address }),
+    dial: (link, handlers) => connectWire(handlers, (network.get(new URL(link.url).hostname) ?? OFFLINE).manager, { via: 'lan', remoteAddress: address }, wires),
     authenticate: async (key, request, node) => {
       const auth = keys.authenticate(key, node);
       if (!auth) {
@@ -780,7 +780,7 @@ async function messengerServer(clock: FakeClock, name: string, address: string, 
       }
       const bound = keys.bound(key);
       const messengerKey = bound?.node.toLowerCase() === node.toLowerCase();
-      hellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey });
+      hellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey, contactKey: messengerKey && bound?.kind === 'contact' });
       return { ok: true, scopes: auth.scopes };
     },
     callTool: async (tool, args, actor) => {
@@ -874,10 +874,10 @@ test('FR-MSG-008 AC-19 repro #277: a room link plus a contact added by code end 
 });
 
 /** alpha joined zulu's room, so alpha holds a room link to zulu and zulu sees alpha connected inbound with alpha's room key. */
-async function roomGuestAndHost() {
+async function roomGuestAndHost(alphaWires?: Wire[]) {
   const clock = new FakeClock();
   const network = new Map<string, MessengerServer>();
-  const alpha = await messengerServer(clock, 'alpha', '10.0.0.1', network);
+  const alpha = await messengerServer(clock, 'alpha', '10.0.0.1', network, alphaWires);
   const zulu = await messengerServer(clock, 'zulu', '10.0.0.2', network);
   alpha.manager.start();
   zulu.manager.start();
@@ -914,6 +914,39 @@ test('FR-MSG-008 AC-10: on the real stack a request waits as a card, issues no k
   await settleBoth(clock, alpha, zulu);
   assert.deepEqual([contactState(alpha, 'zulu'), contactState(zulu, 'alpha')], ['connected', 'connected']);
   assert.deepEqual(alpha.settings().links.map((link) => link.kind), ['contact']);
+});
+
+// FR-MSG-008 AC-10 (FND-602): a room-key holder gets no contact key on demand once the request it declined is gone.
+test('FR-MSG-008 AC-10 (FND-602): on the real stack, after the receiver declined, a key request over its connection gets no contact key', async () => {
+  const { clock, alpha, zulu } = await roomGuestAndHost();
+  assert.deepEqual(await zulu.net.addParticipantContact('alpha'), { ok: true, via: 'peer', state: 'pending' });
+  const [card] = alpha.net.requestsView();
+  assert.equal((await alpha.net.declineRequest(card!.id)).ok, true);
+  await settleBoth(clock, alpha, zulu);
+  const answer = await alpha.manager.call({ peer: 'zulu', tool: MESSENGER_CONTACT_KEY_TOOL, arguments: { name: 'alpha' }, scopes: [] });
+  assert.equal(answer.ok, false);
+  assert.deepEqual(zulu.keys.contactNodes(), []);
+});
+
+// FR-MSG-008 AC-10 (FND-601): the key answer is lost, so the receiver keeps its card; declining it takes the unused key back.
+test('FR-MSG-008 AC-10 (FND-601): on the real stack a key answer that is lost, then a decline of the card, leaves no contact key at the adder', async () => {
+  const wires: Wire[] = [];
+  const { clock, alpha, zulu } = await roomGuestAndHost(wires);
+  assert.deepEqual(await zulu.net.addParticipantContact('alpha'), { ok: true, via: 'peer', state: 'pending' });
+  const [card] = alpha.net.requestsView();
+  for (const wire of wires) wire.dropToDialer = true;
+  const accepting = alpha.net.acceptRequest(card!.id);
+  await clock.advance(31_000);
+  assert.equal((await accepting).ok, false);
+  assert.deepEqual(contactState(zulu, 'alpha'), 'requested', 'the adder still waits; the key was not used');
+  for (const wire of wires) wire.dropToDialer = false;
+  await settleBoth(clock, alpha, zulu);
+  const [still] = alpha.net.requestsView();
+  assert.ok(still, 'the card stays after a failed accept');
+  assert.equal((await alpha.net.declineRequest(still!.id)).ok, true);
+  await settleBoth(clock, alpha, zulu);
+  assert.deepEqual(zulu.keys.contactNodes(), []);
+  assert.equal(contactState(zulu, 'alpha'), undefined);
 });
 
 test('FR-MSG-008 AC-9 (review K1): a hello under the name of my outbound link written in other letter case is refused too', async () => {
