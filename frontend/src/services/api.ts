@@ -1233,9 +1233,8 @@ export const messengerApi = {
   // FR-MSG-008 AC-17: a connection code for one contact, handed over by hand.
   reconnectCode: (name: string) =>
     messengerCall<{ ok: true; code: string; expiresAt: string }>('POST', `/contacts/${encodeURIComponent(name)}/code`),
-  // FR-MSG-008 AC-10: removeMcpLink accepts an offered key that meets this PC's MCP remote link to its sender.
-  answerRequest: (id: string, accept: boolean, options?: { removeMcpLink: true }) =>
-    messengerCall<{ ok: true }>('POST', `/requests/${encodeURIComponent(id)}/${accept ? 'accept' : 'decline'}`, options),
+  answerRequest: (id: string, accept: boolean) =>
+    messengerCall<{ ok: true }>('POST', `/requests/${encodeURIComponent(id)}/${accept ? 'accept' : 'decline'}`),
   lan: () => messengerCall<{ ok: true } & LanStatus>('GET', '/lan'),
   // FR-MSG-014 AC-3/AC-4: protocol and allowList are sent only when they change.
   setLan: (body: { receiving: boolean; port?: number; protocol?: 'http' | 'https'; allowList?: string[] }) =>

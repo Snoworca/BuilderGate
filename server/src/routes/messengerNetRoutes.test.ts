@@ -15,7 +15,7 @@ function fakeNet(calls: Call[]): Partial<MessengerNet> {
     redeemCode: async (code) => { calls.push(['redeemCode', code]); return { ok: true, kind: 'contact', contact: { name: 'bob', state: 'disconnected' } }; },
     addContactByAddress: async (input) => { calls.push(['add', input]); return { ok: true, contact: { name: input.name, state: 'requested' } }; },
     removeContact: async (name) => { calls.push(['remove', name]); return name === 'nobody' ? { ok: false, code: 'CONTACT_NOT_FOUND' } : { ok: true }; },
-    acceptRequest: async (id, options) => { calls.push(['accept', options === undefined ? id : [id, options]]); return { ok: true }; },
+    acceptRequest: async (id) => { calls.push(['accept', id]); return { ok: true }; },
     addParticipantContact: async (node) => { calls.push(['participant', node]); return { ok: true, via: 'peer' }; },
     reconnectCode: (name) => { calls.push(['reconnectCode', name]); return name === 'nobody' ? { ok: false, code: 'CONTACT_NOT_FOUND' } : { ok: true, code: 'bgc1.r', expiresAt: '2026-11-29T00:00:00.000Z' }; },
     declineRequest: async (id) => { calls.push(['decline', id]); return { ok: true }; },

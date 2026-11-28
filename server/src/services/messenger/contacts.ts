@@ -145,8 +145,8 @@ export interface MessengerNet {
   redeemCode(code: string): Promise<NetResult>;
   addContactByAddress(input: { name: string; address: string }): Promise<NetResult>;
   removeContact(name: string): Promise<NetResult>;
-  /** removeMcpLink: a contact request that meets my MCP remote link removes that link first (FR-MSG-008 AC-10). */
-  acceptRequest(id: string, options?: { removeMcpLink?: boolean }): Promise<NetResult>;
+  /** A contact request that meets my MCP remote link answers MCP_LINK_FIRST: the user removes that link first (FR-MSG-008 AC-10). */
+  acceptRequest(id: string): Promise<NetResult>;
   declineRequest(id: string): Promise<NetResult>;
   /** A room participant added as a contact: records my consent, and sends a contact request over its inbound connection. */
   addParticipantContact(node: string): Promise<NetResult>;
@@ -863,9 +863,12 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
 
   const awaitsAcceptance = (node: string) => state.participantRequestsSent.some((sent) => sentTo(sent, node));
 
-  const markAwaiting = (node: string) => {
-    state.participantRequestsSent = [...state.participantRequestsSent.filter((sent) => !sentTo(sent, node)), { node, at: now() }];
+  /** Opens my request to `node` and returns its time. */
+  const markAwaiting = (node: string): number => {
+    const at = now();
+    state.participantRequestsSent = [...state.participantRequestsSent.filter((sent) => !sentTo(sent, node)), { node, at }];
     save();
+    return at;
   };
 
   const endAwaiting = (node: string) => {
@@ -881,30 +884,29 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   };
 
   /** The link a contact request turns my link to its sender into: why that is refused, or what it keeps. */
-  const conversionOf = (request: ParticipantRequest, removeMcpLink: boolean):
+  const conversionOf = (request: ParticipantRequest):
     | { ok: false; code: string }
-    | { ok: true; link?: PeerLinkEntry; keep?: PeerLinkEntry; url: string } => {
+    | { ok: true; keep?: PeerLinkEntry; url: string } => {
     const link = findLink(request.fromNode);
-    if (link && link.kind === undefined && !removeMcpLink) return { ok: false, code: 'MCP_LINK_FIRST' };
-    const keep = link !== undefined && link.kind !== undefined ? link : undefined;
-    const url = keep?.url ?? request.urls[0];
-    return url === undefined ? { ok: false, code: 'LAN_OFF' } : { ok: true, link, keep, url };
+    if (link && link.kind === undefined) return { ok: false, code: 'MCP_LINK_FIRST' };
+    const url = link?.url ?? request.urls[0];
+    return url === undefined ? { ok: false, code: 'LAN_OFF' } : { ok: true, keep: link, url };
   };
 
   /**
    * FR-MSG-008 AC-10 (D-008): having accepted, asks the request's sender over the same connection for the contact key, then
-   * turns my link to it into a contact link with that key: a messenger link keeps its address, an MCP remote link only goes
-   * when the user asked (removeMcpLink), and with no link the sender's company-network address is dialed. Runs inside `serially`.
+   * turns my link to it into a contact link with that key: a messenger link keeps its address, an MCP remote link is never
+   * touched (the user removes it first), and with no link the sender's company-network address is dialed. Runs inside `serially`.
    */
   // @req FR-MSG-008 AC-10
-  const acceptParticipantRequest = async (request: ParticipantRequest, removeMcpLink: boolean): Promise<NetResult> => {
-    const conversion = conversionOf(request, removeMcpLink);
+  const acceptParticipantRequest = async (request: ParticipantRequest): Promise<NetResult> => {
+    const conversion = conversionOf(request);
     if (!conversion.ok) return { ok: false, code: conversion.code };
     const answer = await deps.peers.call({ peer: request.fromNode, tool: MESSENGER_CONTACT_KEY_TOOL, arguments: { name: myName() }, scopes: [] });
     if (answer.ok === false || typeof answer.key !== 'string' || answer.key === '') {
       return { ok: false, code: typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED' };
     }
-    const { link, keep, url } = conversion;
+    const { keep, url } = conversion;
     const fingerprint = keep ? keep.tlsFingerprintSha256 : normalizeFingerprint(request.fp);
     const next: PeerLinkEntry = {
       name: keep?.name ?? request.fromNode,
@@ -914,7 +916,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
       kind: 'contact',
       ...(fingerprint ? { tlsFingerprintSha256: fingerprint } : {}),
     };
-    const saved = await saveLinks([...links().filter((entry) => entry !== link), next]);
+    const saved = await saveLinks([...links().filter((entry) => entry !== keep), next]);
     if (!saved.ok) return saved;
     if (!keep) setCandidates(next.name, request.urls);
     state.participantRequests = state.participantRequests.filter((entry) => entry !== request);
@@ -924,9 +926,9 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     return { ok: true };
   };
 
-  const acceptRequest: MessengerNet['acceptRequest'] = (id, options = {}) => {
+  const acceptRequest: MessengerNet['acceptRequest'] = (id) => {
     const request = state.participantRequests.find((entry) => entry.id === id);
-    return request ? serially(() => acceptParticipantRequest(request, options.removeMcpLink === true)) : decide(id, 'accepted');
+    return request ? serially(() => acceptParticipantRequest(request)) : decide(id, 'accepted');
   };
 
   const declineRequest: MessengerNet['declineRequest'] = async (id) => {
@@ -948,7 +950,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     giveConsent(node);
     const waiting = state.participantRequests.find((request) => sameName(request.fromNode, node));
     if (waiting && !isMcpLink(node)) {
-      const accepted = await serially(() => acceptParticipantRequest(waiting, false));
+      const accepted = await serially(() => acceptParticipantRequest(waiting));
       return accepted.ok ? { ok: true, via: 'offer' } : accepted;
     }
     // Only over a connection authenticated with a messenger key bound to that name.
@@ -963,12 +965,20 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     return sendContactRequest(inbound.name);
   };
 
-  /** FR-MSG-008 AC-10 (D-008): asks `node` over its connection to be my contact. A refused or lost request leaves nothing behind. */
+  /**
+   * FR-MSG-008 AC-10 (D-008): asks `node` over its connection to be my contact. A refused or lost request leaves nothing behind.
+   * The request is open before the call leaves (FND-702): a receiver that already consented answers 'accepted' and asks for
+   * the key at once, and that key request may be read before this call returns. It carries my request time so the receiver's
+   * card expires when this request does (FND-703).
+   */
   const sendContactRequest = async (node: string): Promise<NetResult> => {
     const { urls, fp } = connectInfo();
-    const answer = await deps.peers.call({ peer: node, tool: MESSENGER_CONTACT_REQUEST_TOOL, arguments: { name: myName(), urls, fp }, scopes: [] });
-    if (answer.ok === false) return { ok: false, code: typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED' };
-    markAwaiting(node);
+    const at = markAwaiting(node);
+    const answer = await deps.peers.call({ peer: node, tool: MESSENGER_CONTACT_REQUEST_TOOL, arguments: { name: myName(), urls, fp, at }, scopes: [] });
+    if (answer.ok === false) {
+      endAwaiting(node);
+      return { ok: false, code: typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED' };
+    }
     notify('request-sent');
     return { ok: true, via: 'peer', ...(typeof answer.state === 'string' ? { state: answer.state } : {}) };
   };
@@ -1014,13 +1024,16 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const overMyLink = deps.peers.list().some((peer) => peer.direction === 'outbound' && peer.name === fromNode && peer.state === 'connected');
     if (!overMyLink || typeof args.name !== 'string' || !sameName(args.name, fromNode)) return { ok: false, code: 'INVALID_REQUEST' };
     const urls = Array.isArray(args.urls) ? args.urls.filter((url): url is string => typeof url === 'string' && isAllowedPeerUrl(url)) : [];
-    const request: ParticipantRequest = { id: random(), fromNode, urls, fp: typeof args.fp === 'string' ? args.fp : '', at: now() };
+    // FR-MSG-008 AC-10 (FND-703): the card expires with the sender's request; a time ahead of my clock reads as the arrival.
+    const arrival = now();
+    const at = typeof args.at === 'number' && Number.isFinite(args.at) ? Math.min(args.at, arrival) : arrival;
+    const request: ParticipantRequest = { id: random(), fromNode, urls, fp: typeof args.fp === 'string' ? args.fp : '', at };
     if (hasConsent(fromNode) && !isMcpLink(fromNode)) {
       // FR-MSG-008 AC-10 (FND-501): converting restarts my link to the sender, the one this answer goes back over. The key is
       // asked for and the link converted next on the chain a turn later, so the answer leaves first; a failure leaves a card.
       void serially(async () => {
         await new Promise<void>((resolve) => setImmediate(resolve));
-        const accepted = await acceptParticipantRequest(request, false);
+        const accepted = await acceptParticipantRequest(request);
         if (!accepted.ok) holdParticipantRequest(request);
       });
       return { ok: true, state: 'accepted' };

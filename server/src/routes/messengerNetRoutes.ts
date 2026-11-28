@@ -44,10 +44,7 @@ export function createMessengerNetRoutes(net: MessengerNet): Router {
   router.delete('/contacts/:name', route((req) => net.removeContact(String(req.params.name))));
   // FR-MSG-008 AC-17: a new connection code for a contact that connects through the MCP port.
   router.post('/contacts/:name/code', route((req) => net.reconnectCode(String(req.params.name))));
-  router.post('/requests/:id/accept', route((req) => {
-    const id = String(req.params.id);
-    return (req.body as Record<string, unknown> | undefined)?.removeMcpLink === true ? net.acceptRequest(id, { removeMcpLink: true }) : net.acceptRequest(id);
-  }));
+  router.post('/requests/:id/accept', route((req) => net.acceptRequest(String(req.params.id))));
   router.post('/requests/:id/decline', route((req) => net.declineRequest(String(req.params.id))));
 
   router.get('/lan', route(() => net.lan()));

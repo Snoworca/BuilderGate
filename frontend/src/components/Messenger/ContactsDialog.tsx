@@ -182,11 +182,6 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
     setDone(t('messenger.contact.newCodeCopied'));
   });
 
-  // FR-MSG-008 AC-10: removes this PC's MCP remote link to the sender, then dials it with the offered key.
-  const removeMcpLinkAndConnect = (requestId: string) => guard(async () => {
-    await messengerApi.answerRequest(requestId, true, { removeMcpLink: true });
-  });
-
   const removeContact = (contactName: string) => {
     if (!window.confirm(t('messenger.contacts.removeConfirm', { name: contactName }))) return;
     void guard(async () => { await messengerApi.removeContact(contactName); });
@@ -300,7 +295,7 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
               {state.contacts.length === 0 && <tr><td colSpan={3} className="msgr-faint">{t('messenger.contacts.none')}</td></tr>}
               {state.contacts.map((contact) => {
                 const portNote = contactPortNote(contact);
-                const blockedOffer = state.requests.find((request) => request.fromNode === contact.name && contactRequestNote(request) !== null);
+                const blockedByMcpLink = state.requests.some((request) => request.fromNode === contact.name && contactRequestNote(request) !== null);
                 return (
                 <tr key={contact.name}>
                   <td><b>{contact.name}</b>{contact.address && <div className="msgr-faint msgr-mono">{contact.address}</div>}</td>
@@ -315,10 +310,9 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
                         <Button size="sm" variant="secondary" icon="copy" disabled={busy || !lan.receiving} onClick={() => void copyNewCode(contact.name)}>{t('messenger.contact.copyNewCode')}</Button>
                       </div>
                     )}
-                    {blockedOffer !== undefined && (
+                    {blockedByMcpLink && (
                       <div className="msgr-hint" role="note">
-                        {t('messenger.request.mcpLinkFirst', { name: contact.name })}{' '}
-                        <Button size="sm" variant="secondary" disabled={busy} onClick={() => void removeMcpLinkAndConnect(blockedOffer.id)}>{t('messenger.request.removeMcpLinkAndConnect')}</Button>
+                        {t('messenger.request.mcpLinkFirst', { name: contact.name })}
                       </div>
                     )}
                   </td>
