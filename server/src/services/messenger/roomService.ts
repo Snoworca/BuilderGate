@@ -186,8 +186,9 @@ export class RoomService {
     const loaded = await this.deps.store.load();
     for (const record of loaded.rooms) {
       const log = await this.deps.store.readLog(record.room.id);
-      // FR-MSG-004 AC-1/AC-6: a store from before `settled` does not know what ended unpasted, so nothing logged is planned again.
-      const meta = record.meta.settled ? { ...emptyMeta(), ...record.meta } : metaWithSettledLog(log, { ...record.meta, settled: record.meta.pasted });
+      // FR-MSG-004 AC-1/AC-6: a store with `settled` keeps it as it is; a store from before `settled` does not know what ended
+      // unpasted, so its whole log counts as settled and nothing logged is planned again.
+      const meta = metaWithSettledLog(record.meta.settled ? [] : log, { ...record.meta, settled: settledOf(record.meta) });
       this.records.set(record.room.id, { room: record.room, meta });
       this.replanAfterStart.add(record.room.id);
       this.logs.set(record.room.id, log);
@@ -1327,7 +1328,7 @@ export class RoomService {
   }
 
   /** FR-MSG-002 AC-4: tells the host; kept for the next sync when the host is off. */
-  private async sendReceipt(record: RoomRecord, receipt: { seq: number; pasted: string[]; skipped: string[]; skippedReasons?: Record<string, string> }): Promise<void> {
+  private async sendReceipt(record: RoomRecord, receipt: KeptReceipt): Promise<void> {
     const result = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.receipt, { roomId: record.room.id, delivered: true, ...receipt });
     if (result.ok === true || !OFFLINE_CODES.has(asString(result.code) ?? '')) return;
     const pending = record.meta.pendingReceipts ?? [];
@@ -1398,8 +1399,7 @@ export class RoomService {
     const recent = Array.isArray(result.messages) ? result.messages.filter(isMessage) : [];
     const { messages, receipts } = await this.fetchHistory(invite.room.hostNode, room.id, recent);
     const lastSeq = Math.max(room.lastSeq, ...messages.map((message) => message.seq ?? 0));
-    const history = messages.map((m) => m.clientMsgId);
-    const record: RoomRecord = { room, meta: metaWithSettledLog(messages, { mySeq: lastSeq, readSeq: lastSeq, pasted: history }) };
+    const record: RoomRecord = { room, meta: metaWithSettledLog(messages, { mySeq: lastSeq, readSeq: lastSeq }) };
     this.records.set(room.id, record);
     this.outboxes.set(room.id, []);
     await this.deps.store.writeLog(room.id, messages.map(stripReceipts));
@@ -1586,27 +1586,35 @@ export class RoomService {
         .then((reason) => pasteOutcome(sessionId, reason));
       for (const id of job.clientMsgIds) add(id, done);
     }
-    const planned = new Set(jobs.flatMap((job) => job.clientMsgIds));
-    const unplanned: string[] = [];
-    for (const message of messages) {
-      if (alreadyPasted.has(message.clientMsgId)) continue;
-      if (!planned.has(message.clientMsgId)) unplanned.push(message.clientMsgId);
+    const fresh = messages.filter((message) => !alreadyPasted.has(message.clientMsgId));
+    for (const message of fresh) {
       for (const session of record.room.sessions) {
         if (!sameNode(session.node, self) || canPaste(session.sessionKey) || !isForSession(message, session.id)) continue;
         add(message.clientMsgId, Promise.resolve({ pasted: [], skipped: { [session.id]: 'NO_AGENT' } }));
       }
     }
-    if (unplanned.length > 0) {
-      // AC-1/AC-6: no paste here (NO_AGENT everywhere, or no local session it is for) — final, so a restart does not plan it
-      // again, also not into a session that joined later.
-      record.meta.settled = this.settledWith(record, unplanned);
-      this.persist();
-    }
+    const planned = new Set(jobs.flatMap((job) => job.clientMsgIds));
+    this.settleUnplanned(record, fresh.map((message) => message.clientMsgId).filter((id) => !planned.has(id)));
+    this.addLocalOutcomes(outcomes);
+    return jobs;
+  }
+
+  /**
+   * FR-MSG-004 AC-1/AC-6: messages with no paste here (NO_AGENT everywhere, or no local session they are for) — final, so a
+   * restart does not plan them again, also not into a session that joined later.
+   */
+  private settleUnplanned(record: RoomRecord, unplanned: readonly string[]): void {
+    if (unplanned.length === 0) return;
+    record.meta.settled = this.settledWith(record, unplanned);
+    this.persist();
+  }
+
+  /** Adds this delivery's paste outcomes to what this server pasted each message into (read by pastedInto). */
+  private addLocalOutcomes(outcomes: ReadonlyMap<string, Array<Promise<PasteOutcome>>>): void {
     for (const [id, list] of outcomes) {
       const before = this.localPastes.get(id) ?? Promise.resolve({ pasted: [], skipped: {} });
       this.localPastes.set(id, Promise.all([before, ...list]).then(mergeOutcomes));
     }
-    return jobs;
   }
 
   /** Security (FR-MSG-004 AC-1): only a session where an AI agent runs gets room text; in a shell it would run as a command. */
@@ -1803,11 +1811,14 @@ export class RoomService {
    * failed, or when it follows a logged refusal (FR-MSG-004 AC-6: the first refusal and the final outcome, no retry in between).
    */
   private finishPaste(sessionKey: string, job: QueuedPaste, reason: string | null): void {
-    if (reason !== null || job.reported !== null) {
-      this.log({ event: reason === null ? 'messenger.paste.retried' : 'messenger.paste.failed', sessionKey, reason });
-    }
+    if (reason !== null || job.reported !== null) this.logPaste(sessionKey, reason);
     if (job.reported === null) job.report(reason);
     job.settled?.(reason, job.reported);
+  }
+
+  /** FR-MSG-004 AC-6: the paste log — a refusal (`retrying` while it stays queued for a retry), or a success after a logged refusal. */
+  private logPaste(sessionKey: string, reason: string | null, retrying = false): void {
+    this.log({ event: reason === null ? 'messenger.paste.retried' : 'messenger.paste.failed', sessionKey, reason, ...(retrying ? { retrying: true } : {}) });
   }
 
   /** Applies one paste result to `jobs`; answers and logs the first refusal of those kept for a retry (FR-MSG-004 AC-6/AC-9). */
@@ -1818,7 +1829,7 @@ export class RoomService {
     }
     for (const job of jobs) {
       if (job.reported === null) {
-        this.log({ event: 'messenger.paste.failed', sessionKey, reason, retrying: true });
+        this.logPaste(sessionKey, reason, true);
         job.report(reason);
         job.reported = reason;
       }
@@ -2208,7 +2219,7 @@ function metaWithSettledLog(log: readonly RoomMessage[], meta: Partial<RoomMeta>
   return { ...emptyMeta(), ...meta, settled: appendOnce(meta.settled ?? [], log.map((message) => message.clientMsgId)) };
 }
 
-/** FR-MSG-004 AC-7: clientMsgIds handled here for good, pasted or not; a store from before `settled` has only `pasted`. */
+/** FR-MSG-004 AC-7: clientMsgIds handled here for good, pasted or not. The one owner of the legacy rule: a store from before `settled` has only `pasted` (start() fills `settled` from it). */
 function settledOf(meta: RoomMeta): string[] {
   return meta.settled ?? meta.pasted;
 }
@@ -2268,12 +2279,13 @@ type KeptReceipt = { seq: number; pasted: string[]; skipped: string[]; skippedRe
 
 /** Two receipts of one message from this server, as one: a session pasted in either counts as pasted. */
 function mergeReceipts(a: KeptReceipt, b: KeptReceipt): KeptReceipt {
-  const asOutcome = (receipt: KeptReceipt): PasteOutcome => ({
-    pasted: receipt.pasted,
-    skipped: Object.fromEntries(receipt.skipped.map((id) => [id, receipt.skippedReasons?.[id] ?? 'SKIPPED'])),
-  });
-  const merged = mergeOutcomes([asOutcome(a), asOutcome(b)]);
-  return { seq: b.seq, pasted: merged.pasted, skipped: Object.keys(merged.skipped), skippedReasons: merged.skipped };
+  const pasted = [...new Set([...a.pasted, ...b.pasted])];
+  const skippedReasons: Record<string, string> = {};
+  for (const receipt of [a, b]) {
+    for (const id of receipt.skipped) skippedReasons[id] = receipt.skippedReasons?.[id] ?? 'SKIPPED';
+  }
+  for (const id of pasted) delete skippedReasons[id];
+  return { seq: b.seq, pasted, skipped: Object.keys(skippedReasons), skippedReasons };
 }
 
 /** An outbox receipt after one session's refusal `earlier` settled as `reason` (null = pasted). */
