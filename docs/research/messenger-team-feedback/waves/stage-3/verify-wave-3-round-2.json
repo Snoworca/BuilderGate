@@ -1,0 +1,355 @@
+{
+  "wave": "wave-3",
+  "round": 2,
+  "window": "b8a9c98f..HEAD (merge b5aa2b9b, fix a25325ae, HEAD a25325ae)",
+  "acs": [
+    {
+      "ac": "AC-1",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-1, AC-3: a room made over REST is public unless hidden is chosen, and its visibility changes in the settings",
+        "FR-MSG-017 AC-1: a room is public by default, hidden when chosen, and a room from before the change reads as hidden",
+        "FR-MSG-017 AC-1, AC-21: a room without a visibility reads as hidden"
+      ],
+      "tests_pass": true,
+      "note": "createRoom defaults public (roomService.ts createRoom); roomVisibility() reads missing visibility as hidden; RoomFormDialog default public.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-2",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-2: Continue in a new room keeps the original visibility; an original without one gives a hidden room"
+      ],
+      "tests_pass": true,
+      "note": "continueRoom copies old.room.settings, so visibility (or its absence -> hidden) is inherited.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-3",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-1, AC-3: a room made over REST is public unless hidden is chosen, and its visibility changes in the settings",
+        "FR-MSG-017 AC-3: only the creator changes the visibility; making a public room hidden takes it off the contacts' lists"
+      ],
+      "tests_pass": true,
+      "note": "updateSettings/hostMemberOp 'settings' require creator; announceIfChanged sends removal when the room stops being public.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-4",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-4, AC-23: the storage PC announces a public room when made or made public, and a connecting contact link exchanges both sides' public rooms",
+        "FR-MSG-017 AC-4, AC-23: a connecting contact link still gets the public-room snapshot when syncing another room over it fails"
+      ],
+      "tests_pass": true,
+      "note": "announceIfChanged on create/publicise; onLinkConnected -> sendDirectorySnapshot (index.ts onConnected -> messengerRoomsRef.onLinkConnected).",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-5",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-5, AC-7: a directory join or cancel names the storage PC of the row chosen",
+        "FR-MSG-017 AC-5: a directory join or cancel without a storage PC name is refused as a validation error",
+        "FR-MSG-017 AC-5: the directory contact scope is contact-key holders and my contact-kind links, never room-key or MCP remote links",
+        "FR-MSG-017 AC-5: a connection that came with the fixed MCP key under a contact's name is not in the directory contact scope while it lasts",
+        "FR-MSG-017 AC-5: the directory contact scope names each node once without case, so a contact key and a contact link of the same PC are one entry",
+        "FR-MSG-017 AC-5 (port contract, on the fake contact scope): a contact scope that names each node once in any case announces a room once to each contact",
+        "FR-MSG-017 AC-5: directory entries go only to and from contact-scope peers, only for rooms the sender holds; a directory join admits only them",
+        "FR-MSG-017 AC-5, AC-19: rooms of a node that is no longer a contact are not listed and cannot be joined",
+        "FR-MSG-017 AC-5, AC-12: a contact announcing another storage PC's room id neither replaces nor removes that PC's entry",
+        "FR-MSG-017 AC-5, AC-7: two storage PCs listing the same room id give two rows with different keys",
+        "FR-MSG-017 AC-5: kicking a room-key (non-contact) member of a public room sends no directory message over the room-key link",
+        "FR-MSG-017 AC-5: refusing a directory request of a node that has left the contact scope sends it no directory entry"
+      ],
+      "tests_pass": true,
+      "note": "Round-1 F-1 resolved (a25325ae): every buildergate.room.peer.directory send (announceIfChanged, kick removal in hostMemberOp, refused-request entry in hostDecide, link-connect snapshot) now goes through RoomService.sendDirectory, which sends only to a connected contact-scope peer; it is the only transport.call of ROOM_PEER.directory in roomService.ts. Receive side peerDirectory and directory join (directoryJoinRefusal) still check contactScope(); joinPublic only targets contact-scope storage PCs.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-6",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-6: an entry carries the name, storage PC, participant count and join mode, and no names or activity time",
+        "FR-MSG-017 AC-6: an announcement with a bad room name or too many rooms is not kept"
+      ],
+      "tests_pass": true,
+      "note": "DirectoryAnnouncement carries roomId,name,hostNode,people,joinMode only.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-7",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-7, AC-14, AC-15, AC-20: the directory in /state, join, cancel, seen and closing the person-only notice",
+        "FR-MSG-017 AC-5, AC-7: a directory join or cancel names the storage PC of the row chosen",
+        "FR-MSG-017 AC-7, AC-8: a not-joined public room joins at once, or by a request the creator approves with no second acceptance and with its unread count",
+        "FR-MSG-017 AC-7, AC-8: a storage PC cannot make a contact join a room it never asked to join",
+        "FR-MSG-017 AC-7, AC-8: an approved request still waiting to be sent when the room moves to another storage PC arrives as an ordinary invitation, with no automatic join",
+        "FR-MSG-017 AC-7, AC-8: a storage PC holding a waiting request cannot steer an automatic join into another storage PC's room",
+        "FR-MSG-017 AC-7: two joins of the same open public room at once (two windows) join once, with one joined line",
+        "FR-MSG-017 AC-7: an invitation accepted with sessions after the person already joined from the directory logs each added session",
+        "FR-MSG-017 AC-7: the public group lists only rooms not joined",
+        "FR-MSG-017 AC-7, AC-10, AC-15: the row button joins, requests, waits (cancellable) or is off with the storage PC",
+        "FR-MSG-017 AC-5, AC-7: two storage PCs listing the same room id give two rows with different keys"
+      ],
+      "tests_pass": true,
+      "note": "joinPublic + peerJoin directory branch; RoomList PublicRoomGroup/PublicRoomRow.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-8",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-7, AC-8: a not-joined public room joins at once, or by a request the creator approves with no second acceptance and with its unread count",
+        "FR-MSG-017 AC-8: a requester whose clock runs ahead still sees what was said after its request as unread",
+        "FR-MSG-017 AC-8: a requester whose clock runs behind does not see what was said before its request as unread",
+        "FR-MSG-017 AC-7, AC-8: a storage PC cannot make a contact join a room it never asked to join",
+        "FR-MSG-017 AC-8: a request approved while the requester was off joins it on reconnect with no second acceptance",
+        "FR-MSG-017 AC-8: a request whose room is announced again while it is being sent joins on approval with no second acceptance",
+        "FR-MSG-017 AC-8, AC-14: an approved request whose join meets an offline storage PC keeps its unread count and notice on the retry",
+        "FR-MSG-017 AC-7, AC-8: an approved request still waiting to be sent when the room moves to another storage PC arrives as an ordinary invitation, with no automatic join",
+        "FR-MSG-017 AC-7, AC-8: a storage PC holding a waiting request cannot steer an automatic join into another storage PC's room"
+      ],
+      "tests_pass": true,
+      "note": "hostDecide selfJoin -> pendingInvite autoJoin+readSeq -> peerInvite joinApproved with no second acceptance.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-9",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-9: a contact removed from a public room stays refused until invited again and is not announced the room meanwhile",
+        "FR-MSG-017 AC-9: the removed contacts stay with the storage PC (moved along with the room), not in the room members see",
+        "FR-MSG-017 AC-9, AC-15: removing a person whose directory request waits takes the room off their list and drops the approval card",
+        "FR-MSG-017 AC-9: removing an invited contact before they join takes the public room off their list",
+        "FR-MSG-017 AC-9: a directory join the storage PC refuses as NOT_INVITED takes the dead row off the list",
+        "FR-MSG-017 AC-9, AC-15: a creator whose room is held by another storage PC loses the card of a waiting requester it removes"
+      ],
+      "tests_pass": true,
+      "note": "meta.refused set on kick, carried on transfer, checked by directoryJoinRefusal and announcementFor; H-2 test passes.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-10",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-10, AC-19: a not-joined public room of an offline storage PC is kept, shown off and cannot be joined, across a restart too",
+        "FR-MSG-017 AC-7, AC-10, AC-15: the row button joins, requests, waits (cancellable) or is off with the storage PC"
+      ],
+      "tests_pass": true,
+      "note": "directoryView.hostOnline; joinPublic HOST_OFFLINE; RoomList row is-off/hostOff action.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-11",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-11, AC-20: a newly announced room does not raise the unread badge and is new until the window is opened"
+      ],
+      "tests_pass": true,
+      "note": "headerBadge counts unread.total + invites/approvals/contact requests only; directory not counted.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-12",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-12, AC-13, AC-17: a count or join-mode change re-announces with a newer time; a move to another storage PC removes it from the old one's contacts",
+        "FR-MSG-017 AC-5, AC-12: a contact announcing another storage PC's room id neither replaces nor removes that PC's entry"
+      ],
+      "tests_pass": true,
+      "note": "announceIfChanged signature (people, joinMode); hostTransfer/peerAdopt call changed() so old host removes and new host announces.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-13",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-12, AC-13, AC-17: a count or join-mode change re-announces with a newer time; a move to another storage PC removes it from the old one's contacts",
+        "FR-MSG-017 AC-13: moving a public room tells the mover the new storage PC's contacts will see it; a hidden room says nothing",
+        "FR-MSG-017 AC-13: the public hints say the room is listed to the storage PC's contacts"
+      ],
+      "tests_pass": true,
+      "note": "messenger.form.publicHint, messenger.settings.publicHint, transferHintKey in MembersPanel.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-14",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-7, AC-14, AC-15, AC-20: the directory in /state, join, cancel, seen and closing the person-only notice",
+        "FR-MSG-017 AC-14: a room joined from the directory shows the person-only notice until it is closed",
+        "FR-MSG-017 AC-8, AC-14: an approved request whose join meets an offline storage PC keeps its unread count and notice on the retry",
+        "FR-MSG-017 AC-14: the person-only notice shows for a room joined from the directory until closed"
+      ],
+      "tests_pass": true,
+      "note": "enterJoinedRoom joinNotice; RoomView banner with onInvite; dismissJoinNotice persists.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-15",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-7, AC-14, AC-15, AC-20: the directory in /state, join, cancel, seen and closing the person-only notice",
+        "FR-MSG-017 AC-15, AC-16: the requester can cancel a waiting request, and sees a refused one",
+        "FR-MSG-017 AC-15: a request whose room is announced again while it is being sent can still be cancelled",
+        "FR-MSG-017 AC-9, AC-15: removing a person whose directory request waits takes the room off their list and drops the approval card",
+        "FR-MSG-017 AC-9, AC-15: a creator whose room is held by another storage PC loses the card of a waiting requester it removes",
+        "FR-MSG-017 AC-7, AC-10, AC-15: the row button joins, requests, waits (cancellable) or is off with the storage PC"
+      ],
+      "tests_pass": true,
+      "note": "cancelJoinRequest -> peer.decline drops approval card; RoomList cancel menu.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-16",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-15, AC-16: the requester can cancel a waiting request, and sees a refused one",
+        "FR-MSG-017 AC-16: a refused request stays shown after the room moves to another storage PC",
+        "FR-MSG-017 AC-16, AC-18: one line under the row — why it is off, a retry note, a refusal, or no longer public"
+      ],
+      "tests_pass": true,
+      "note": "refusedRequests on host -> announcementFor request 'refused'; publicRowNote 'rejected'.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-17",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-12, AC-13, AC-17: a count or join-mode change re-announces with a newer time; a move to another storage PC removes it from the old one's contacts",
+        "FR-MSG-017 AC-17: newest announced or updated first, rooms of an offline storage PC last"
+      ],
+      "tests_pass": true,
+      "note": "announcedAt updated on change; publicRoomRows sorts newest first, offline last.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-18",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-16, AC-18: one line under the row — why it is off, a retry note, a refusal, or no longer public"
+      ],
+      "tests_pass": true,
+      "note": "publicRowNote hostOff/joinFailed lines; join button restored in finally.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-19",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-10, AC-19: a not-joined public room of an offline storage PC is kept, shown off and cannot be joined, across a restart too",
+        "FR-MSG-017 AC-5, AC-19: rooms of a node that is no longer a contact are not listed and cannot be joined",
+        "FR-MSG-017 AC-19: a damaged directory.json entry without a storage PC or room id does not break later directory updates",
+        "FR-MSG-017 AC-19 (file): the received public-room directory is written and read back",
+        "FR-MSG-017 AC-19 (memory): the received public-room directory is written and read back"
+      ],
+      "tests_pass": true,
+      "note": "directory.json via store.readDirectory/writeDirectory; view keeps entries of offline contacts.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-20",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-7, AC-14, AC-15, AC-20: the directory in /state, join, cancel, seen and closing the person-only notice",
+        "FR-MSG-017 AC-11, AC-20: a newly announced room does not raise the unread badge and is new until the window is opened",
+        "FR-MSG-017 AC-20, AC-21: a collapsed group shows a dot when a room in it is new",
+        "FR-MSG-017 AC-20: a public row is new when its entry says so or when its key was seen arriving in this window"
+      ],
+      "tests_pass": true,
+      "note": "DirectoryEntry.seen; MessengerWindow calls markDirectorySeen on open and keeps newPublicKeys for the open window.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-21",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-21: search finds public rooms by name; past five rooms the rest wait behind Show all",
+        "FR-MSG-017 AC-21: the collapsed public group is remembered; a storage that refuses reads as open",
+        "FR-MSG-017 AC-20, AC-21: a collapsed group shows a dot when a room in it is new",
+        "FR-MSG-017 AC-21: the empty states — no joined room with public ones, nothing and no contacts, nothing at all",
+        "FR-MSG-017 AC-1, AC-21: a room without a visibility reads as hidden",
+        "FR-MSG-017 AC-21: the approval setting is named for newcomers, invited or joining from the list"
+      ],
+      "tests_pass": true,
+      "note": "hidden icon/tag, gone notice, collapsible remembered group with Show all past 5, search, empty states, renamed approval setting.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-22",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-22: leaving a room keeps the contacts made there; the room is listed again",
+        "FR-MSG-017 AC-22: the leave confirmation says the contacts made in the room stay"
+      ],
+      "tests_pass": true,
+      "note": "leave keeps contacts; messenger.settings.leaveConfirm text.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-23",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-4, AC-23: the storage PC announces a public room when made or made public, and a connecting contact link exchanges both sides' public rooms",
+        "FR-MSG-017 AC-4, AC-23: a connecting contact link still gets the public-room snapshot when syncing another room over it fails"
+      ],
+      "tests_pass": true,
+      "note": "no separate exchange: same onLinkConnected snapshot path for code-redeemed links.",
+      "status": "pass"
+    },
+    {
+      "ac": "AC-24",
+      "implemented": true,
+      "tests": [
+        "FR-MSG-017 AC-24: every new directory text is in the en and ko catalogs under the same key"
+      ],
+      "tests_pass": true,
+      "note": "new keys present in messages.en.json and messages.ko.json; i18nGuards and AC-24 test pass.",
+      "status": "pass"
+    }
+  ],
+  "kept": [],
+  "dropped": [
+    {
+      "id": "D-1",
+      "reason": "Round-1 F-1 re-checked: all directory sends route through sendDirectory (contact scope + connected); the two FR-MSG-017 AC-5 tests from 5ebe0e60 pass at HEAD. Resolved, not re-kept."
+    },
+    {
+      "id": "D-2",
+      "reason": "Probe zz-verify-w3r2.test.ts (link-connect snapshot to a room-key-only peer and to a kicked contact; kicked contact's directory join) passed: no directory message to the room-key peer, the kicked contact's snapshot omits the room and its join is refused. Probe deleted."
+    },
+    {
+      "id": "D-3",
+      "reason": "Suspected D-015 gap: cancelJoinRequest sends ROOM_PEER.decline to the storage PC without a contact-scope check. A decline carries only a roomId and is not a directory entry; AC-5 limits directory entries and directory joins, and room-key links are still filtered by guardMessengerPeerCall. Not an AC violation."
+    },
+    {
+      "id": "D-4",
+      "reason": "onLinkConnected dropped its outer inContactScope check; equivalent, because sendDirectorySnapshot -> sendDirectory performs the same check before sending."
+    },
+    {
+      "id": "D-5",
+      "reason": "Round-1 dropped items (en *.one plural keys, gone-notice timing, member-invite clears refused, index.ts wiring, badge, cancel/approve race) re-confirmed unchanged by a25325ae; reasons stand."
+    }
+  ],
+  "regression": {
+    "server": {
+      "command": "cd server && npx tsx --test src/services/peer/*.test.ts src/services/messenger/*.test.ts src/routes/messenger*.test.ts",
+      "tests": 449,
+      "pass": 449,
+      "fail": 0
+    },
+    "frontend": {
+      "command": "cd frontend && node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/i18nGuards.test.ts",
+      "tests": 133,
+      "pass": 133,
+      "fail": 0
+    },
+    "earlier_waves": "paste retry (FR-MSG-004), request-first contacts (FR-MSG-008), #277 and H-2 kicked-contact tests are in these suites and pass",
+    "red_test_file": "server/src/services/messenger/zz-verify-w3r2.test.ts created, run (1 pass, no red), deleted"
+  },
+  "verdict": "pass"
+}
