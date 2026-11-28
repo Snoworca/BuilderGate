@@ -653,3 +653,51 @@ test('FR-MSG-004 AC-4: an entrance notice refused until the 30-minute limit is s
   assert.equal(pasted.split('이 세션이 방에 들어왔습니다').length - 1, 1, `notice not sent again once: ${pasted}`);
   assert.ok(pasted.indexOf('이 세션이 방에 들어왔습니다') < pasted.indexOf('만료 뒤 글'), pasted);
 });
+
+test('FR-MSG-004 AC-6: after a restart a session that joined later is not given a message from before it joined', async () => {
+  const net = new FakeNetwork();
+  const sessions = [{ sessionKey: 'a1', name: 'a1' }, { sessionKey: 'a2', name: 'a2' }];
+  const a2 = await net.add('alice', sessions);
+  for (const key of ['a1', 'a2']) a2.bracketed.add(key);
+  const created = await a2.svc.createRoom({ name: 'r', sessions: ['a1'], people: [] }) as Rec;
+  const roomId = (created.room as Rec).id as string;
+  await net.idle();
+  await a2.svc.postFromSession('a1', roomId, 'a2 가 들어오기 전 글');
+  await net.idle();
+  const invited = await a2.svc.invite(roomId, { sessions: ['a2'] }) as Rec;
+  assert.equal(invited.ok, true, JSON.stringify(invited));
+  await net.idle();
+  await a2.svc.postFromUi(roomId, '들어온 뒤 글');
+  await net.idle();
+  assert.equal(pastedText(a2, 'a2').includes('a2 가 들어오기 전 글'), false, 'not pasted before the restart');
+  const restarted = await net.add('alice', sessions, a2.store);
+  for (const key of ['a1', 'a2']) restarted.bracketed.add(key);
+  await restarted.svc.postFromUi(roomId, '재시작 뒤 글');
+  await net.idle();
+  const pasted = pastedText(restarted, 'a2');
+  assert.ok(pasted.includes('재시작 뒤 글'), pasted);
+  assert.equal(pasted.includes('a2 가 들어오기 전 글'), false, `a message from before a2 joined was pasted after the restart: ${pasted}`);
+  assert.equal(pastedText(restarted, 'a1').includes('a2 가 들어오기 전 글'), false, 'the sender got its own message after the restart');
+});
+
+test('FR-MSG-004 AC-1: on the first restart from a store without the settled record, a message skipped as NO_AGENT is not pasted', async () => {
+  const { net, alice, bob, roomId } = await hostAndMember();
+  for (const session of bob.sessions) session.agent = null;
+  await alice.svc.postFromUi(roomId, '셸에는 안 감');
+  await net.idle();
+  const state = await bob.store.load();
+  for (const room of state.rooms) delete room.meta.settled; // a store file from before `settled`
+  await bob.store.saveState(state);
+  const restarted = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }, { sessionKey: 'b2', name: 'helper' }], bob.store);
+  for (const key of ['b1', 'b2']) restarted.bracketed.add(key);
+  await alice.svc.postFromUi(roomId, '재시작 뒤 새 글');
+  await net.idle();
+  const pasted = pastedText(restarted, 'b2');
+  assert.ok(pasted.includes('재시작 뒤 새 글'), pasted);
+  assert.equal(pasted.includes('셸에는 안 감'), false, `a NO_AGENT skip was pasted after the upgrade restart: ${pasted}`);
+  const again = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }, { sessionKey: 'b2', name: 'helper' }], restarted.store);
+  for (const key of ['b1', 'b2']) again.bracketed.add(key);
+  await alice.svc.postFromUi(roomId, '두 번째 재시작 뒤 글');
+  await net.idle();
+  assert.equal(pastedText(again, 'b2').includes('셸에는 안 감'), false, `pasted after the second restart: ${pastedText(again, 'b2')}`);
+});
