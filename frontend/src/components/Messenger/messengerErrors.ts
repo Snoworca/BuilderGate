@@ -34,6 +34,9 @@ const MESSENGER_ERROR_KEYS = {
   REQUEST_PENDING: 'messenger.error.REQUEST_PENDING',
   TOO_MANY_REQUESTS: 'messenger.error.TOO_MANY_REQUESTS',
   REQUEST_REFUSED: 'messenger.error.REQUEST_REFUSED',
+  // FR-MSG-008 AC-10 (FND-801): the sender no longer has the request; AC-16 (FND-803): the sender's receiving is off.
+  REQUEST_GONE: 'messenger.error.REQUEST_GONE',
+  PEER_RECEIVING_OFF: 'messenger.connect.error.receivingOff',
   NOT_FOUND: 'messenger.error.NOT_FOUND',
   CONTACT_NOT_FOUND: 'messenger.error.CONTACT_NOT_FOUND',
   REQUEST_NOT_FOUND: 'messenger.error.NOT_FOUND',

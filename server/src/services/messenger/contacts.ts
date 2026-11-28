@@ -300,6 +300,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   const issuedKeys = new Map<string, string>();
   let saving: Promise<void> = Promise.resolve();
   let linkChain: Promise<unknown> = Promise.resolve();
+  /** FR-MSG-008 AC-10 (FND-802): consented accepts running off the chain while their key call is out; whenIdle waits for them. */
+  const backgroundAccepts = new Set<Promise<void>>();
   let timer: NodeJS.Timeout | undefined;
   let ticking = false;
 
@@ -883,35 +885,57 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     save();
   };
 
-  /** The link a contact request turns my link to its sender into: why that is refused, or what it keeps. */
+  /**
+   * The link a contact request turns my link to its sender into: why that is refused, or what it keeps. With no link to the
+   * sender and no address from it, the sender's receiving is off (FR-MSG-008 AC-16, FND-803): not my own LAN_OFF.
+   */
   const conversionOf = (request: ParticipantRequest):
-    | { ok: false; code: string }
+    | { ok: false; code: string; name?: string }
     | { ok: true; keep?: PeerLinkEntry; url: string } => {
     const link = findLink(request.fromNode);
     if (link && link.kind === undefined) return { ok: false, code: 'MCP_LINK_FIRST' };
     const url = link?.url ?? request.urls[0];
-    return url === undefined ? { ok: false, code: 'LAN_OFF' } : { ok: true, keep: link, url };
+    return url === undefined ? { ok: false, code: 'PEER_RECEIVING_OFF', name: request.fromNode } : { ok: true, keep: link, url };
+  };
+
+  /** FR-MSG-008 AC-10 (FND-801): the sender has no such request any more; the card that answers it ends. */
+  const dropParticipantRequest = (request: ParticipantRequest) => {
+    if (!state.participantRequests.includes(request)) return;
+    state.participantRequests = state.participantRequests.filter((entry) => entry !== request);
+    save();
+    notify('request-gone');
   };
 
   /**
    * FR-MSG-008 AC-10 (D-008): having accepted, asks the request's sender over the same connection for the contact key, then
    * turns my link to it into a contact link with that key: a messenger link keeps its address, an MCP remote link is never
-   * touched (the user removes it first), and with no link the sender's company-network address is dialed. Runs inside `serially`.
+   * touched (the user removes it first), and with no link the sender's company-network address is dialed. The key call runs
+   * off the link chain (FND-802: up to the peer-call timeout); only the re-check and the save run inside `serially`. A sender
+   * that answers REQUEST_GONE has no such request any more, and the card ends (FND-801).
    */
   // @req FR-MSG-008 AC-10
   const acceptParticipantRequest = async (request: ParticipantRequest): Promise<NetResult> => {
     const conversion = conversionOf(request);
-    if (!conversion.ok) return { ok: false, code: conversion.code };
+    if (!conversion.ok) return conversion;
     const answer = await deps.peers.call({ peer: request.fromNode, tool: MESSENGER_CONTACT_KEY_TOOL, arguments: { name: myName() }, scopes: [] });
     if (answer.ok === false || typeof answer.key !== 'string' || answer.key === '') {
-      return { ok: false, code: typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED' };
+      const code = typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED';
+      if (code === 'REQUEST_GONE') await serially(async () => dropParticipantRequest(request));
+      return { ok: false, code };
     }
+    return serially(() => saveAcceptedLink(request, answer.key as string));
+  };
+
+  /** FR-MSG-008 AC-10: my link to the sender, checked again now, becomes a contact link with `key`. Runs inside `serially`. */
+  const saveAcceptedLink = async (request: ParticipantRequest, key: string): Promise<NetResult> => {
+    const conversion = conversionOf(request);
+    if (!conversion.ok) return conversion;
     const { keep, url } = conversion;
     const fingerprint = keep ? keep.tlsFingerprintSha256 : normalizeFingerprint(request.fp);
     const next: PeerLinkEntry = {
       name: keep?.name ?? request.fromNode,
       url,
-      accessKey: answer.key,
+      accessKey: key,
       enabled: true,
       kind: 'contact',
       ...(fingerprint ? { tlsFingerprintSha256: fingerprint } : {}),
@@ -928,7 +952,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
 
   const acceptRequest: MessengerNet['acceptRequest'] = (id) => {
     const request = state.participantRequests.find((entry) => entry.id === id);
-    return request ? serially(() => acceptParticipantRequest(request)) : decide(id, 'accepted');
+    return request ? acceptParticipantRequest(request) : decide(id, 'accepted');
   };
 
   const declineRequest: MessengerNet['declineRequest'] = async (id) => {
@@ -950,7 +974,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     giveConsent(node);
     const waiting = state.participantRequests.find((request) => sameName(request.fromNode, node));
     if (waiting && !isMcpLink(node)) {
-      const accepted = await serially(() => acceptParticipantRequest(waiting));
+      const accepted = await acceptParticipantRequest(waiting);
       return accepted.ok ? { ok: true, via: 'offer' } : accepted;
     }
     // Only over a connection authenticated with a messenger key bound to that name.
@@ -1004,9 +1028,9 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
    */
   // @req FR-MSG-008 AC-10
   const receiveContactKeyRequest: MessengerNet['receiveContactKeyRequest'] = async (fromNode) => {
-    if (!overItsMessengerConnection(fromNode) || !(awaitsAcceptance(fromNode) || holdsContactKey(fromNode))) {
-      return { ok: false, code: 'INVALID_REQUEST' };
-    }
+    if (!overItsMessengerConnection(fromNode)) return { ok: false, code: 'INVALID_REQUEST' };
+    // FND-801: the caller is that node, but my request ended without a key (withdrawn, declined, expired, its call failed).
+    if (!(awaitsAcceptance(fromNode) || holdsContactKey(fromNode))) return { ok: false, code: 'REQUEST_GONE' };
     const issued = issuedKeys.get(fromNode.toLowerCase());
     const bound = issued === undefined ? null : deps.keys.bound(issued);
     const key = issued !== undefined && bound?.kind === 'contact' && sameName(bound.node, fromNode) ? issued : deps.keys.issueContactKey(fromNode);
@@ -1030,12 +1054,16 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const request: ParticipantRequest = { id: random(), fromNode, urls, fp: typeof args.fp === 'string' ? args.fp : '', at };
     if (hasConsent(fromNode) && !isMcpLink(fromNode)) {
       // FR-MSG-008 AC-10 (FND-501): converting restarts my link to the sender, the one this answer goes back over. The key is
-      // asked for and the link converted next on the chain a turn later, so the answer leaves first; a failure leaves a card.
-      void serially(async () => {
-        await new Promise<void>((resolve) => setImmediate(resolve));
-        const accepted = await acceptParticipantRequest(request);
-        if (!accepted.ok) holdParticipantRequest(request);
-      });
+      // asked for after this chain step ends and a turn later, so the answer leaves first; the key call itself runs off the
+      // chain (FND-802). A failure leaves a card, except when the sender no longer has the request (FND-801).
+      const background = linkChain
+        .then(() => new Promise<void>((resolve) => setImmediate(resolve)))
+        .then(() => acceptParticipantRequest(request))
+        .then(async (accepted) => {
+          if (!accepted.ok && accepted.code !== 'REQUEST_GONE') await serially(async () => holdParticipantRequest(request));
+        })
+        .finally(() => { backgroundAccepts.delete(background); });
+      backgroundAccepts.add(background);
       return { ok: true, state: 'accepted' };
     }
     holdParticipantRequest(request);
@@ -1156,6 +1184,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     },
     setInviteRedeemer: (redeem) => { redeemInvite = redeem; },
     whenIdle: async () => {
+      await Promise.all(backgroundAccepts);
       await linkChain;
       await saving;
     },

@@ -1972,6 +1972,7 @@
   "messenger.error.REQUEST_PENDING": "이미 보낸 요청이 답을 기다리고 있습니다.",
   "messenger.error.TOO_MANY_REQUESTS": "요청이 너무 많습니다. 잠시 뒤 다시 해 보세요.",
   "messenger.error.REQUEST_REFUSED": "상대가 요청을 거절했습니다.",
+  "messenger.error.REQUEST_GONE": "이 연락처 요청은 이제 유효하지 않습니다. 보낸 사람이 요청을 취소했거나 기한이 지났습니다. 다시 보내 달라고 요청하세요.",
   "messenger.error.NOT_FOUND": "이미 없어졌습니다. 목록을 새로 고쳤습니다.",
   "messenger.error.CONTACT_NOT_FOUND": "그런 연락처가 없습니다.",
   "messenger.error.INVITE_NOT_FOUND": "초대가 더 이상 유효하지 않습니다.",

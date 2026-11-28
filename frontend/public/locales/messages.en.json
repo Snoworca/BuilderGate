@@ -2030,6 +2030,7 @@
   "messenger.error.REQUEST_PENDING": "A request is already waiting for an answer.",
   "messenger.error.TOO_MANY_REQUESTS": "Too many requests. Wait a moment and try again.",
   "messenger.error.REQUEST_REFUSED": "The other side declined the request.",
+  "messenger.error.REQUEST_GONE": "This contact request is no longer open. The sender withdrew it, or it expired. Ask them to send it again.",
   "messenger.error.NOT_FOUND": "It is no longer there. The list has been refreshed.",
   "messenger.error.CONTACT_NOT_FOUND": "No such contact.",
   "messenger.error.INVITE_NOT_FOUND": "The invitation is no longer valid.",
