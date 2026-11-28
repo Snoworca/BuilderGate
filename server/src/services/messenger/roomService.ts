@@ -882,16 +882,15 @@ export class RoomService {
       // Joined already (a second window joining at the same time, or a retried join): no second joined line or join time.
       const already = person.state === 'joined';
       const joined = already ? person : { ...person, state: 'joined' as const, joinedAt: this.nowIso() };
-      const sessions = args.personOnly === true ? [] : parseSessionArgs(args.sessions)
-        .filter((session) => !record.room.sessions.some((existing) => existing.id === sessionMemberId(from, session.sessionKey)))
-        .map((session) => ({ ...this.sessionEntry(from, session), enter: session.enter, pasteAll: session.pasteAll, agent: session.agent }));
+      const sessions = args.personOnly === true ? [] : this.newSessionEntries(record, from, args.sessions);
       record.room = {
         ...record.room,
         people: record.room.people.map((candidate) => candidate === person ? joined : candidate),
         sessions: [...record.room.sessions, ...sessions],
       };
       this.approvals = this.approvals.filter((approval) => !(approval.roomId === record.room.id && sameNode(approval.invitee, from)));
-      await this.hostAppend(record, already ? [] : [this.systemMessage(record.room.id, 'joined', from)]);
+      // Joined already but bringing new sessions (an invitation accepted after a directory join): log them as add-sessions does.
+      await this.hostAppend(record, already ? this.sessionAddedLines(record.room.id, from, sessions) : [this.systemMessage(record.room.id, 'joined', from)]);
       return { ok: true, room: record.room, messages: this.withReceipts(record.room.id, this.logOf(record.room.id).slice(-JOIN_HISTORY)) };
     });
   }
@@ -1301,6 +1300,18 @@ export class RoomService {
     return { ok: true, approval: false, messages: [this.systemMessage(record.room.id, 'invited', invitedBy, invitee)] };
   }
 
+  /** Room entries for the sessions `from` asks to add (`raw`, as sent), leaving out those already in the room. */
+  private newSessionEntries(record: RoomRecord, from: string, raw: unknown) {
+    return parseSessionArgs(raw)
+      .filter((session) => !record.room.sessions.some((existing) => existing.id === sessionMemberId(from, session.sessionKey)))
+      .map((session) => ({ ...this.sessionEntry(from, session), enter: session.enter, pasteAll: session.pasteAll, agent: session.agent }));
+  }
+
+  /** One session-added line per session `from` added to the room. */
+  private sessionAddedLines(roomId: string, from: string, sessions: ReadonlyArray<{ id: string }>): RoomMessage[] {
+    return sessions.map((session) => this.systemMessage(roomId, 'session-added', from, session.id));
+  }
+
   /** Changes asked by a member (or by this server for itself). */
   private async hostMemberOp(record: RoomRecord, from: string, args: Rec): Promise<Rec> {
     const op = asString(args.op);
@@ -1318,11 +1329,9 @@ export class RoomService {
       switch (op) {
         case 'add-sessions': {
           if (parseSessionArgs(args.sessions).some((session) => hasInvalidNameChars(session.name))) return fail('NAME_INVALID_CHAR');
-          const sessions = parseSessionArgs(args.sessions)
-            .filter((session) => !record.room.sessions.some((existing) => existing.id === sessionMemberId(from, session.sessionKey)))
-            .map((session) => ({ ...this.sessionEntry(from, session), enter: session.enter, pasteAll: session.pasteAll, agent: session.agent }));
+          const sessions = this.newSessionEntries(record, from, args.sessions);
           record.room = { ...record.room, sessions: [...record.room.sessions, ...sessions] };
-          await this.hostAppend(record, sessions.map((session) => this.systemMessage(roomId, 'session-added', from, session.id)));
+          await this.hostAppend(record, this.sessionAddedLines(roomId, from, sessions));
           return { ok: true, room: record.room };
         }
         case 'remove-session': {
