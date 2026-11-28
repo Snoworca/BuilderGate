@@ -218,6 +218,7 @@
     "tests/unit/mobileLayoutQuery.test.ts",
     "tests/unit/terminalLargeWriteSync.test.ts",
     "tests/unit/contextMenuBackdropPress.test.ts",
+    "tests/unit/contextMenuDisabledItems.test.ts",
     "tests/unit/fileExplorerDownload.test.ts",
     "tests/unit/editorBoldToggle.test.ts",
     "tests/unit/editorCodeBlockLanguages.test.ts",

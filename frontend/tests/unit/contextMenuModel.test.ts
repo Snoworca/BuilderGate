@@ -78,3 +78,62 @@ test('normalizeContextMenuItems preserves disabled action items with handlers', 
   assert.equal(items[0].label, '복사');
   assert.equal(items[0].disabled, true);
 });
+
+function labelsOf(items: ContextMenuItem[]): string[] {
+  return items.map(item => item.separator ? 'separator' : item.label);
+}
+
+test('FR-ARCH-001 AC-5 keeps a disabled leaf without an action, with its description', () => {
+  const items = normalizeContextMenuItems([
+    action('A'),
+    { label: 'No changes', disabled: true, description: 'Nothing to show' },
+  ]);
+
+  assert.deepEqual(labelsOf(items), ['A', 'No changes']);
+  const kept = items[1];
+  assert.ok(!kept.separator);
+  assert.equal(kept.disabled, true);
+  assert.equal(kept.description, 'Nothing to show');
+  assert.equal(kept.onClick, undefined);
+  assert.equal(kept.children, undefined);
+});
+
+test('FR-ARCH-001 AC-5 still drops an actionless leaf that is not disabled', () => {
+  const items = normalizeContextMenuItems([
+    action('A'),
+    { label: 'inert', description: 'no action' },
+  ]);
+
+  assert.deepEqual(labelsOf(items), ['A']);
+});
+
+test('FR-ARCH-001 AC-5 still drops a disabled parent whose children were all dropped', () => {
+  const items = normalizeContextMenuItems([
+    action('A'),
+    {
+      label: 'disabled emptied parent',
+      disabled: true,
+      children: [{ separator: true }, { label: 'inert child' }],
+    },
+  ]);
+
+  assert.deepEqual(labelsOf(items), ['A']);
+});
+
+test('FR-ARCH-001 AC-5 still drops a disabled parent whose children were stripped by the depth limit', () => {
+  const items = normalizeContextMenuItems([
+    action('A'),
+    { label: 'disabled deep parent', disabled: true, children: [action('child')] },
+  ], { maxDepth: 1 });
+
+  assert.deepEqual(labelsOf(items), ['A']);
+});
+
+test('FR-ARCH-001 AC-5 AC-3 drops a disabled item given an empty children list', () => {
+  const items = normalizeContextMenuItems([
+    action('A'),
+    { label: 'disabled empty category', disabled: true, children: [] },
+  ]);
+
+  assert.deepEqual(labelsOf(items), ['A']);
+});
