@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
-import type { JoinMode, Room, RoomMessage } from './types.js';
+import type { DirectoryRequest, JoinMode, Room, RoomMessage } from './types.js';
 
 export const DEFAULT_MESSENGER_DIR = './data/messenger';
 
@@ -70,6 +70,16 @@ export interface RoomRecord {
   meta: RoomMeta;
 }
 
+/** FR-MSG-017 AC-8, AC-14: how a room joined from the directory starts here. */
+export interface JoinedRoomOptions {
+  /** Messages after this time read as unread; by default the whole log reads as read. */
+  readAfter?: string;
+  /** Messages after this host sequence number read as unread; wins over `readAfter`, which depends on this server's clock. */
+  readSeq?: number;
+  /** Show the person-only notice until it is closed. */
+  joinNotice?: boolean;
+}
+
 export interface Invite {
   id: string;
   room: { id: string; name: string; hostNode: string; people: string[]; sessions: string[] };
@@ -83,7 +93,7 @@ export interface Invite {
    * Accepted, waiting for the link to the host to join. FR-MSG-017 AC-8, AC-14: an approved directory request also keeps
    * where its unread messages start (`readSeq`, else `readAfter`) and its person-only notice, so the retry keeps them.
    */
-  accepting?: { sessions: string[]; personOnly: boolean; enter?: boolean; readSeq?: number; readAfter?: string; joinNotice?: boolean };
+  accepting?: { sessions: string[]; personOnly: boolean; enter?: boolean } & JoinedRoomOptions;
 }
 
 export interface Approval {
@@ -130,7 +140,7 @@ export interface DirectoryEntry {
   /** The user opened the messenger window since it was announced (AC-20). */
   seen: boolean;
   /** This server's directory join request, as the storage PC last told (AC-15, AC-16). */
-  request?: 'pending' | 'refused';
+  request?: DirectoryRequest;
   /** When this server asked to join; messages after it count as unread once approved (AC-8). */
   requestedAt?: string;
 }

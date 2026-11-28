@@ -4,6 +4,8 @@
 export type InvitePolicy = 'auto' | 'approve';
 /** FR-MSG-017 AC-1: a room without one (made before this setting) is hidden. */
 export type RoomVisibility = 'public' | 'hidden';
+/** FR-MSG-017 AC-15, AC-16: my directory join request, as its storage PC last told: waiting, or refused. */
+export type DirectoryRequest = 'pending' | 'refused';
 
 export interface RoomPerson {
   node: string;
@@ -119,7 +121,7 @@ export interface DirectoryEntry {
   /** Announced since the messenger window was last opened (AC-20). */
   isNew: boolean;
   /** My join request, as its storage PC last told (AC-15, AC-16). */
-  request?: 'pending' | 'refused';
+  request?: DirectoryRequest;
 }
 
 export type ContactState = 'connected' | 'disconnected' | 'requested' | 'pending-in';

@@ -16,7 +16,7 @@ import { RoomList } from './RoomList.tsx';
 import { BackButton, RoomView } from './RoomView.tsx';
 import type { PickerWorkspace } from './SessionPicker.tsx';
 import { messengerLayout, participantAddStaysInPanel, visiblePanes } from './messengerModel.ts';
-import { autoOpenRoomId, fitMessengerWindow, MESSENGER_MIN_SIZE, nextPlacedRect, openRoomGone, removedRoomNotice } from './messengerWindowModel.ts';
+import { autoOpenRoomId, fitMessengerWindow, MESSENGER_MIN_SIZE, nextPlacedRect, openRoomGone, publicRowKey, removedRoomNotice } from './messengerWindowModel.ts';
 import { readDialogGeometry, writeDialogGeometry } from '../dialog/dialogGeometry';
 import type { DialogRect } from '../dialog/types';
 import { errorText, useLocalSessions, useViewportRect } from './messengerFormat.ts';
@@ -53,14 +53,15 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
   useEffect(() => { if (open) void refresh(); }, [open, refresh]);
 
   // FR-MSG-017 AC-20: public rooms announced before this opening stay marked new while the window is open; the server
-  // then counts them as seen, so the next opening marks only rooms announced after this one.
-  const [newPublicIds, setNewPublicIds] = useState<ReadonlySet<string>>(() => new Set());
+  // then counts them as seen, so the next opening marks only rooms announced after this one. Keyed by publicRowKey: two
+  // storage PCs may list the same room id.
+  const [newPublicKeys, setNewPublicKeys] = useState<ReadonlySet<string>>(() => new Set());
   const seenOnOpenRef = useRef(false);
   useEffect(() => {
     if (!open) { seenOnOpenRef.current = false; return; }
     if (!state || seenOnOpenRef.current) return;
     seenOnOpenRef.current = true;
-    setNewPublicIds(new Set((state.directory ?? []).filter((entry) => entry.isNew).map((entry) => entry.roomId)));
+    setNewPublicKeys(new Set((state.directory ?? []).filter((entry) => entry.isNew).map(publicRowKey)));
     void messengerApi.markDirectorySeen().catch(() => undefined);
   }, [open, state]);
 
@@ -81,7 +82,7 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
           messenger={messenger}
           isMobile={isMobile}
           openRoomId={openRoomId}
-          newPublicIds={newPublicIds}
+          newPublicKeys={newPublicKeys}
           onOpenRoom={setOpenRoomId}
           onClose={onClose}
           onDialog={setDialog}
@@ -165,13 +166,13 @@ interface MessengerWindowProps {
   messenger: UseMessengerResult;
   isMobile: boolean;
   openRoomId: string | null;
-  newPublicIds: ReadonlySet<string>;
+  newPublicKeys: ReadonlySet<string>;
   onOpenRoom: (roomId: string | null) => void;
   onClose: () => void;
   onDialog: (dialog: MessengerDialog) => void;
 }
 
-function MessengerWindow({ messenger, isMobile, openRoomId, newPublicIds, onOpenRoom, onClose, onDialog }: MessengerWindowProps) {
+function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, onOpenRoom, onClose, onDialog }: MessengerWindowProps) {
   const { state, error, change, refresh } = messenger;
   const rootRef = useRef<HTMLDivElement>(null);
   // Unknown until measured: a guess would pick the split layout and open a room on a narrow window.
@@ -278,7 +279,7 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicIds, onOpen
               <RoomList
                 state={state}
                 openRoomId={openRoomId}
-                newPublicIds={newPublicIds}
+                newPublicKeys={newPublicKeys}
                 onOpenRoom={(roomId) => onOpenRoom(roomId)}
                 onJoinedRoom={(roomId) => { void refresh().then(() => onOpenRoom(roomId)); }}
                 onNewRoom={() => onDialog({ kind: 'new-room' })}

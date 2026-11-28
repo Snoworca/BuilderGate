@@ -122,19 +122,19 @@ test('FR-MSG-017 AC-7, AC-14, AC-15, AC-20: the directory in /state, join, cance
     assert.deepEqual((await req('POST', '/api/messenger/directory/seen')).json, { ok: true });
     assert.equal((await req('GET', '/api/messenger/state')).json.directory.some((entry: any) => entry.isNew), false);
 
-    const joined = await req('POST', `/api/messenger/directory/${open}/join`);
+    const joined = await req('POST', `/api/messenger/directory/${open}/join`, { hostNode: 'bob' });
     assert.equal(joined.status, 200);
     assert.equal(joined.json.room.id, open);
     await net.idle();
     assert.equal((await req('GET', '/api/messenger/state')).json.rooms.find((room: any) => room.id === open).joinNotice, true);
     assert.deepEqual((await req('POST', `/api/messenger/rooms/${open}/join-notice/dismiss`)).json, { ok: true });
 
-    assert.equal((await req('POST', `/api/messenger/directory/${gated}/join`)).json.pending, true);
+    assert.equal((await req('POST', `/api/messenger/directory/${gated}/join`, { hostNode: 'bob' })).json.pending, true);
     await net.idle();
-    assert.deepEqual((await req('POST', `/api/messenger/directory/${gated}/cancel`)).json, { ok: true });
-    assert.equal((await req('POST', '/api/messenger/directory/rm_none/join')).status, 404);
+    assert.deepEqual((await req('POST', `/api/messenger/directory/${gated}/cancel`, { hostNode: 'bob' })).json, { ok: true });
+    assert.equal((await req('POST', '/api/messenger/directory/rm_none/join', { hostNode: 'bob' })).status, 404);
     net.online.delete('bob');
-    const offline = await req('POST', `/api/messenger/directory/${gated}/join`);
+    const offline = await req('POST', `/api/messenger/directory/${gated}/join`, { hostNode: 'bob' });
     assert.equal(offline.status, 409);
     assert.equal(offline.json.code, 'HOST_OFFLINE');
   });
@@ -162,5 +162,22 @@ test('FR-MSG-017 AC-5, AC-7: a directory join or cancel names the storage PC of 
     await net.idle();
     assert.equal((await req('POST', `/api/messenger/directory/${gated}/cancel`, { hostNode: 'carol' })).status, 404);
     assert.deepEqual((await req('POST', `/api/messenger/directory/${gated}/cancel`, { hostNode: 'bob' })).json, { ok: true });
+  });
+});
+
+test('FR-MSG-017 AC-5: a directory join or cancel without a storage PC name is refused as a validation error', async () => {
+  await withRoutes(async (req, net) => {
+    const bob = net.servers.get('bob')!;
+    const open = (await bob.svc.createRoom({ name: '릴리즈', sessions: [], people: [] }) as { room: { id: string } }).room.id;
+    await net.idle();
+    for (const action of ['join', 'cancel']) {
+      for (const payload of [undefined, {}, { hostNode: 7 }, { hostNode: '' }]) {
+        const refused = await req('POST', `/api/messenger/directory/${open}/${action}`, payload);
+        assert.equal(refused.status, 400, `${action} ${JSON.stringify(payload)}`);
+        assert.equal(refused.json.code, 'VALIDATION_ERROR');
+        assert.ok(refused.json.fieldErrors?.hostNode, 'names the missing field');
+      }
+    }
+    assert.equal((await req('GET', '/api/messenger/state')).json.rooms.some((room: any) => room.id === open), false, 'nothing was joined');
   });
 });

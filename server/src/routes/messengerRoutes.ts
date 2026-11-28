@@ -46,10 +46,16 @@ function body(req: Request): Rec {
   return req.body !== null && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body as Rec : {};
 }
 
-/** FR-MSG-017 AC-5: the storage PC a directory join or cancel names, when the body has one. */
-function hostNodeOf(req: Request): string | undefined {
+/**
+ * FR-MSG-017 AC-5: runs a directory join or cancel for the storage PC the body names. Two storage PCs may list the same
+ * room id, so a body without a non-empty string hostNode is refused rather than guessed.
+ */
+function withHostNode(req: Request, work: (hostNode: string) => Promise<Rec>): Promise<Rec> | Rec {
   const hostNode = body(req).hostNode;
-  return typeof hostNode === 'string' && hostNode !== '' ? hostNode : undefined;
+  if (typeof hostNode !== 'string' || hostNode === '') {
+    return { ok: false, code: 'VALIDATION_ERROR', fieldErrors: { hostNode: 'the storage PC of the row chosen' } };
+  }
+  return work(hostNode);
 }
 
 function numberQuery(value: unknown): number | undefined {
@@ -90,8 +96,8 @@ export function createMessengerRoutes(deps: MessengerRoutesDeps): Router {
   // FR-MSG-017: the public-room directory.
   router.post('/directory/seen', handle(() => rooms.markDirectorySeen()));
   // AC-5: two storage PCs may list the same room id; the body's hostNode names the row chosen.
-  router.post('/directory/:roomId/join', handle((req) => rooms.joinPublic(req.params.roomId, hostNodeOf(req))));
-  router.post('/directory/:roomId/cancel', handle((req) => rooms.cancelJoinRequest(req.params.roomId, hostNodeOf(req))));
+  router.post('/directory/:roomId/join', handle((req) => withHostNode(req, (hostNode) => rooms.joinPublic(req.params.roomId, hostNode))));
+  router.post('/directory/:roomId/cancel', handle((req) => withHostNode(req, (hostNode) => rooms.cancelJoinRequest(req.params.roomId, hostNode))));
   router.post('/rooms/:id/join-notice/dismiss', handle((req) => rooms.dismissJoinNotice(req.params.id)));
   router.post('/invites/:id/accept', handle((req) => rooms.acceptInvite(req.params.id, body(req))));
   router.post('/invites/:id/decline', handle((req) => rooms.declineInvite(req.params.id)));

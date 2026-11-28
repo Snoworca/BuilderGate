@@ -860,7 +860,7 @@ test('FR-MSG-017 AC-3: only the creator changes the visibility; making a public 
   const roomId = await publicRoom(net, alice);
   assert.equal(directoryOf(bob).length, 1);
   assert.equal(directoryOf(carol).length, 1);
-  assert.equal((await bob.svc.joinPublic(roomId) as Rec).ok, true);
+  assert.equal((await bob.svc.joinPublic(roomId, 'alice') as Rec).ok, true);
   await net.idle();
   assert.equal((await bob.svc.updateSettings(roomId, { visibility: 'hidden' } as never) as Rec).code, 'NOT_CREATOR');
   assert.equal((await alice.svc.updateSettings(roomId, { visibility: 'sideways' } as never) as Rec).code, 'VALIDATION_ERROR');
@@ -944,7 +944,7 @@ test('FR-MSG-017 AC-6: an entry carries the name, storage PC, participant count 
 test('FR-MSG-017 AC-7, AC-8: a not-joined public room joins at once, or by a request the creator approves with no second acceptance and with its unread count', async () => {
   const { net, alice, bob } = await directoryNet();
   const open = await publicRoom(net, alice);
-  const joined = await bob.svc.joinPublic(open) as Rec;
+  const joined = await bob.svc.joinPublic(open, 'alice') as Rec;
   assert.equal(joined.ok, true, JSON.stringify(joined));
   await net.idle();
   assert.deepEqual(bob.svc.state().rooms.map((room) => room.id), [open]);
@@ -954,7 +954,7 @@ test('FR-MSG-017 AC-7, AC-8: a not-joined public room joins at once, or by a req
 
   const gated = await publicRoom(net, alice, { name: '보안', invitePolicy: 'approve' });
   assert.equal(directoryOf(bob).find((entry) => entry.roomId === gated)?.joinMode, 'approve');
-  const asked = await bob.svc.joinPublic(gated) as Rec;
+  const asked = await bob.svc.joinPublic(gated, 'alice') as Rec;
   assert.deepEqual({ ok: asked.ok, pending: asked.pending }, { ok: true, pending: true });
   await net.idle();
   assert.equal(directoryOf(bob).find((entry) => entry.roomId === gated)?.request, 'pending');
@@ -978,7 +978,7 @@ async function approvedUnread(skewMs: number): Promise<number> {
   await alice.svc.postFromUi(gated, '요청 전에 온 말');
   await net.idle();
   net.clock += 60_000;
-  assert.equal((await bob.svc.joinPublic(gated) as Rec).pending, true);
+  assert.equal((await bob.svc.joinPublic(gated, 'alice') as Rec).pending, true);
   await net.idle();
   net.clock += 60_000;
   await alice.svc.postFromUi(gated, '요청 뒤에 온 말');
@@ -1001,7 +1001,7 @@ test('FR-MSG-017 AC-8: a requester whose clock runs behind does not see what was
 test('FR-MSG-017 AC-9: a contact removed from a public room stays refused until invited again and is not announced the room meanwhile', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice);
-  await bob.svc.joinPublic(roomId);
+  await bob.svc.joinPublic(roomId, 'alice');
   await net.idle();
   net.calls.length = 0;
   await alice.svc.removeMember(roomId, 'bob');
@@ -1028,7 +1028,7 @@ test('FR-MSG-017 AC-10, AC-19: a not-joined public room of an offline storage PC
   assert.equal(directoryOf(bob)[0]!.hostOnline, true);
   net.online.delete('alice');
   assert.equal(directoryOf(bob)[0]!.hostOnline, false);
-  assert.equal((await bob.svc.joinPublic(roomId) as Rec).code, 'HOST_OFFLINE');
+  assert.equal((await bob.svc.joinPublic(roomId, 'alice') as Rec).code, 'HOST_OFFLINE');
   const restarted = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }], bob.store);
   assert.deepEqual(directoryOf(restarted).map((entry) => [entry.roomId, entry.hostOnline]), [[roomId, false]]);
 });
@@ -1061,7 +1061,7 @@ test('FR-MSG-017 AC-12, AC-13, AC-17: a count or join-mode change re-announces w
   alice.svc.onLinkConnected('carol');
   await net.idle();
   assert.equal(directoryOf(carol).find((entry) => entry.roomId === roomId)?.people, 1);
-  await bob.svc.joinPublic(roomId);
+  await bob.svc.joinPublic(roomId, 'alice');
   await net.idle();
   assert.equal(directoryOf(carol).find((entry) => entry.roomId === roomId)?.people, 2, 'a count change is announced again');
 
@@ -1080,7 +1080,7 @@ test('FR-MSG-017 AC-12, AC-13, AC-17: a count or join-mode change re-announces w
 test('FR-MSG-017 AC-14: a room joined from the directory shows the person-only notice until it is closed', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice);
-  await bob.svc.joinPublic(roomId);
+  await bob.svc.joinPublic(roomId, 'alice');
   await net.idle();
   assert.equal(summaryOf(bob, roomId).joinNotice, true);
   assert.equal(summaryOf(alice, roomId).joinNotice, undefined);
@@ -1102,23 +1102,23 @@ test('FR-MSG-017 AC-14: a room joined from the directory shows the person-only n
 test('FR-MSG-017 AC-15, AC-16: the requester can cancel a waiting request, and sees a refused one', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
-  await bob.svc.joinPublic(roomId);
+  await bob.svc.joinPublic(roomId, 'alice');
   await net.idle();
-  assert.equal((await bob.svc.cancelJoinRequest(roomId) as Rec).ok, true);
+  assert.equal((await bob.svc.cancelJoinRequest(roomId, 'alice') as Rec).ok, true);
   await net.idle();
   assert.equal(directoryOf(bob)[0]!.request, undefined);
   assert.deepEqual(alice.svc.state().approvals, []);
   const onAlice = await alice.svc.getRoom(roomId, {}) as Rec & { room: Rec };
   assert.deepEqual((onAlice.room.people as Rec[]).map((p) => p.node), ['alice']);
 
-  await bob.svc.joinPublic(roomId);
+  await bob.svc.joinPublic(roomId, 'alice');
   await net.idle();
   const card = alice.svc.state().approvals[0]!;
   await alice.svc.decideApproval(card.id, false);
   await net.idle();
   assert.equal(directoryOf(bob)[0]!.request, 'refused');
   // Asking again is possible and clears the refusal.
-  assert.equal((await bob.svc.joinPublic(roomId) as Rec).pending, true);
+  assert.equal((await bob.svc.joinPublic(roomId, 'alice') as Rec).pending, true);
   await net.idle();
   assert.equal(directoryOf(bob)[0]!.request, 'pending');
 });
@@ -1126,7 +1126,7 @@ test('FR-MSG-017 AC-15, AC-16: the requester can cancel a waiting request, and s
 test('FR-MSG-017 AC-22: leaving a room keeps the contacts made there; the room is listed again', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice);
-  await bob.svc.joinPublic(roomId);
+  await bob.svc.joinPublic(roomId, 'alice');
   await net.idle();
   assert.equal((await bob.svc.leave(roomId) as Rec).ok, true);
   await net.idle();
@@ -1151,7 +1151,7 @@ test('FR-MSG-017 AC-7, AC-8: a storage PC cannot make a contact join a room it n
 test('FR-MSG-017 AC-8: a request approved while the requester was off joins it on reconnect with no second acceptance', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
-  await bob.svc.joinPublic(roomId);
+  await bob.svc.joinPublic(roomId, 'alice');
   await net.idle();
   net.online.delete('bob');
   await alice.svc.decideApproval(alice.svc.state().approvals[0]!.id, true);
@@ -1169,7 +1169,7 @@ test('FR-MSG-017 AC-5, AC-19: rooms of a node that is no longer a contact are no
   const roomId = await publicRoom(net, alice);
   net.contacts.clear();
   assert.deepEqual(directoryOf(bob), []);
-  assert.equal((await bob.svc.joinPublic(roomId) as Rec).code, 'ROOM_NOT_FOUND');
+  assert.equal((await bob.svc.joinPublic(roomId, 'alice') as Rec).code, 'ROOM_NOT_FOUND');
 });
 
 test('FR-MSG-017 AC-9: the removed contacts stay with the storage PC (moved along with the room), not in the room members see', async () => {
@@ -1177,8 +1177,8 @@ test('FR-MSG-017 AC-9: the removed contacts stay with the storage PC (moved alon
   net.befriend('alice', 'carol');
   net.befriend('bob', 'carol');
   const roomId = await publicRoom(net, alice);
-  await bob.svc.joinPublic(roomId);
-  await carol.svc.joinPublic(roomId);
+  await bob.svc.joinPublic(roomId, 'alice');
+  await carol.svc.joinPublic(roomId, 'alice');
   await net.idle();
   await alice.svc.removeMember(roomId, 'carol');
   await net.idle();
@@ -1208,11 +1208,11 @@ test('FR-MSG-017 AC-16: a refused request stays shown after the room moves to an
   net.befriend('alice', 'carol');
   net.befriend('bob', 'carol');
   const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
-  await carol.svc.joinPublic(roomId);
+  await carol.svc.joinPublic(roomId, 'alice');
   await net.idle();
   await alice.svc.decideApproval(alice.svc.state().approvals[0]!.id, true);
   await net.idle();
-  await bob.svc.joinPublic(roomId);
+  await bob.svc.joinPublic(roomId, 'alice');
   await net.idle();
   await alice.svc.decideApproval(alice.svc.state().approvals[0]!.id, false);
   await net.idle();
@@ -1259,10 +1259,10 @@ test('FR-MSG-017 AC-15: a request whose room is announced again while it is bein
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
   reannounceDuringJoin(alice, bob, roomId);
-  assert.equal((await bob.svc.joinPublic(roomId) as Rec).pending, true);
+  assert.equal((await bob.svc.joinPublic(roomId, 'alice') as Rec).pending, true);
   await net.idle();
   assert.equal(directoryOf(bob)[0]?.request, 'pending');
-  const cancelled = await bob.svc.cancelJoinRequest(roomId) as Rec;
+  const cancelled = await bob.svc.cancelJoinRequest(roomId, 'alice') as Rec;
   assert.equal(cancelled.ok, true, JSON.stringify(cancelled));
 });
 
@@ -1270,7 +1270,7 @@ test('FR-MSG-017 AC-8: a request whose room is announced again while it is being
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
   reannounceDuringJoin(alice, bob, roomId);
-  await bob.svc.joinPublic(roomId);
+  await bob.svc.joinPublic(roomId, 'alice');
   await net.idle();
   await alice.svc.decideApproval(alice.svc.state().approvals[0]!.id, true);
   await net.idle();
@@ -1281,7 +1281,7 @@ test('FR-MSG-017 AC-8: a request whose room is announced again while it is being
 test('FR-MSG-017 AC-8, AC-14: an approved request whose join meets an offline storage PC keeps its unread count and notice on the retry', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
-  await bob.svc.joinPublic(roomId);
+  await bob.svc.joinPublic(roomId, 'alice');
   await net.idle();
   await alice.svc.postFromUi(roomId, '요청 뒤에 온 말');
   // The approval reaches bob, but bob's join call meets the link going down.
@@ -1304,10 +1304,10 @@ test('FR-MSG-017 AC-7, AC-8: an approved request still waiting to be sent when t
   net.befriend('alice', 'carol');
   net.befriend('bob', 'carol');
   const roomId = await publicRoom(net, alice);
-  await carol.svc.joinPublic(roomId);
+  await carol.svc.joinPublic(roomId, 'alice');
   assert.equal((await alice.svc.updateSettings(roomId, { invitePolicy: 'approve' }) as Rec).ok, true);
   await net.idle();
-  await bob.svc.joinPublic(roomId);
+  await bob.svc.joinPublic(roomId, 'alice');
   await net.idle();
   await alice.svc.postFromUi(roomId, '요청 뒤에 온 말');
   net.online.delete('bob');
@@ -1374,7 +1374,7 @@ test('FR-MSG-017 AC-4, AC-23: a connecting contact link still gets the public-ro
 test('FR-MSG-017 AC-9, AC-15: removing a person whose directory request waits takes the room off their list and drops the approval card', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
-  assert.equal((await bob.svc.joinPublic(roomId) as Rec).pending, true);
+  assert.equal((await bob.svc.joinPublic(roomId, 'alice') as Rec).pending, true);
   await net.idle();
   assert.equal(alice.svc.state().approvals.length, 1);
   assert.equal((await alice.svc.removeMember(roomId, 'bob') as Rec).ok, true);
@@ -1398,14 +1398,14 @@ test('FR-MSG-017 AC-9: removing an invited contact before they join takes the pu
 test('FR-MSG-017 AC-9: a directory join the storage PC refuses as NOT_INVITED takes the dead row off the list', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice);
-  await bob.svc.joinPublic(roomId);
+  await bob.svc.joinPublic(roomId, 'alice');
   await net.idle();
   await alice.svc.removeMember(roomId, 'bob');
   await net.idle();
   // A row that outlived the removal (an announcement that crossed it on the way).
   await callRoomPeerTool(bob.svc, DIRECTORY_TOOL, { rooms: [{ roomId, name: '릴리즈', hostNode: 'alice', people: 1, joinMode: 'open' }] }, { type: 'mcp-peer', peer: 'alice', scopes: ['mcp:room'] });
   assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), [roomId]);
-  const joined = await bob.svc.joinPublic(roomId) as Rec;
+  const joined = await bob.svc.joinPublic(roomId, 'alice') as Rec;
   assert.deepEqual({ ok: joined.ok, code: joined.code }, { ok: false, code: 'ROOM_NOT_PUBLIC' }, 'the window shows it as gone, not as a generic error');
   assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), []);
 });
@@ -1414,7 +1414,7 @@ test('FR-MSG-017 AC-9, AC-15: a creator whose room is held by another storage PC
   const { net, alice, bob, carol } = await directoryNet();
   net.befriend('bob', 'carol');
   const roomId = await publicRoom(net, alice);
-  await bob.svc.joinPublic(roomId);
+  await bob.svc.joinPublic(roomId, 'alice');
   await net.idle();
   assert.equal((await alice.svc.transfer(roomId, 'bob') as Rec).ok, true);
   await net.idle();
@@ -1447,7 +1447,7 @@ test('FR-MSG-017 AC-19: a damaged directory.json entry without a storage PC or r
 test('FR-MSG-017 AC-7: two joins of the same open public room at once (two windows) join once, with one joined line', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice);
-  const results = await Promise.all([bob.svc.joinPublic(roomId), bob.svc.joinPublic(roomId)]) as Rec[];
+  const results = await Promise.all([bob.svc.joinPublic(roomId, 'alice'), bob.svc.joinPublic(roomId, 'alice')]) as Rec[];
   assert.ok(results.some((result) => result.ok === true), JSON.stringify(results));
   await net.idle();
   const onAlice = await alice.svc.getRoom(roomId, {}) as Rec & { room: Rec; messages: Rec[] };
@@ -1465,7 +1465,7 @@ test('FR-MSG-017 AC-7: an invitation accepted with sessions after the person alr
   await net.idle();
   const invite = bob.svc.state().invites.find((candidate) => candidate.room.id === roomId)!;
   assert.ok(invite, 'the invitation reached bob');
-  assert.equal((await bob.svc.joinPublic(roomId) as Rec).ok, true);
+  assert.equal((await bob.svc.joinPublic(roomId, 'alice') as Rec).ok, true);
   await net.idle();
   const accepted = await bob.svc.acceptInvite(invite.id, { sessions: ['b1'], personOnly: false }) as Rec;
   assert.equal(accepted.ok, true, JSON.stringify(accepted));

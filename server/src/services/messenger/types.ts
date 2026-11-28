@@ -5,6 +5,8 @@ export type InvitePolicy = 'auto' | 'approve';
 export type RoomVisibility = 'public' | 'hidden';
 /** FR-MSG-017 AC-6: how a directory entry says one joins: at once, or after the creator approves. */
 export type JoinMode = 'open' | 'approve';
+/** FR-MSG-017 AC-15, AC-16: this server's directory join request, as the storage PC last told: waiting, or refused. */
+export type DirectoryRequest = 'pending' | 'refused';
 export type PersonState = 'joined' | 'invited' | 'approval';
 export type SenderKind = 'human' | 'agent' | 'system';
 export type SystemEvent =

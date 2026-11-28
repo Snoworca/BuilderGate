@@ -20,7 +20,7 @@ interface RoomListProps {
   state: MessengerState;
   openRoomId: string | null;
   /** FR-MSG-017 AC-20: public rooms announced since the window was last opened. */
-  newPublicIds: ReadonlySet<string>;
+  newPublicKeys: ReadonlySet<string>;
   onOpenRoom: (roomId: string) => void;
   /** FR-MSG-017 AC-7: a public room was joined; open it once the list holds it. */
   onJoinedRoom: (roomId: string) => void;
@@ -34,7 +34,7 @@ function browserStorage(): Storage | null {
   return typeof window === 'undefined' ? null : window.localStorage;
 }
 
-export function RoomList({ state, openRoomId, newPublicIds, onOpenRoom, onJoinedRoom, onNewRoom, onJoin, onOpenContacts, onChanged }: RoomListProps) {
+export function RoomList({ state, openRoomId, newPublicKeys, onOpenRoom, onJoinedRoom, onNewRoom, onJoin, onOpenContacts, onChanged }: RoomListProps) {
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<SearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -137,7 +137,7 @@ export function RoomList({ state, openRoomId, newPublicIds, onOpenRoom, onJoined
               <>
                 <div className="msgr-sec"><span>{t('messenger.section.public')}</span><span>{foundPublic.length}</span></div>
                 {foundPublic.map((entry) => (
-                  <PublicRoomRow key={publicRowKey(entry)} entry={entry} isNew={entry.isNew || newPublicIds.has(entry.roomId)} onJoined={onJoinedRoom} onChanged={onChanged} />
+                  <PublicRoomRow key={publicRowKey(entry)} entry={entry} isNew={entry.isNew || newPublicKeys.has(publicRowKey(entry))} onJoined={onJoinedRoom} onChanged={onChanged} />
                 ))}
               </>
             )}
@@ -179,7 +179,7 @@ export function RoomList({ state, openRoomId, newPublicIds, onOpenRoom, onJoined
                 </button>
               );
             })}
-            <PublicRoomGroup rows={publicRows} newPublicIds={newPublicIds} onJoined={onJoinedRoom} onChanged={onChanged} />
+            <PublicRoomGroup rows={publicRows} newPublicKeys={newPublicKeys} onJoined={onJoinedRoom} onChanged={onChanged} />
           </>
         )}
 
@@ -198,9 +198,9 @@ export function RoomList({ state, openRoomId, newPublicIds, onOpenRoom, onJoined
 
 // @req FR-MSG-017 AC-7 AC-17 AC-20 AC-21
 /** The public rooms I can join: folded as the user left it, five rows until Show all; hidden when empty. */
-function PublicRoomGroup({ rows, newPublicIds, onJoined, onChanged }: {
+function PublicRoomGroup({ rows, newPublicKeys, onJoined, onChanged }: {
   rows: DirectoryEntry[];
-  newPublicIds: ReadonlySet<string>;
+  newPublicKeys: ReadonlySet<string>;
   onJoined: (roomId: string) => void;
   onChanged: () => void;
 }) {
@@ -209,7 +209,7 @@ function PublicRoomGroup({ rows, newPublicIds, onJoined, onChanged }: {
   const [gone, setGone] = useState<DirectoryEntry[]>([]);
   const listed = [...rows, ...gone.filter((entry) => !rows.some((row) => publicRowKey(row) === publicRowKey(entry)))];
   if (listed.length === 0) return null;
-  const isNew = (entry: DirectoryEntry) => entry.isNew || newPublicIds.has(entry.roomId);
+  const isNew = (entry: DirectoryEntry) => entry.isNew || newPublicKeys.has(publicRowKey(entry));
   const { rows: shown, more } = visiblePublicRows(listed, showAll);
   const toggle = () => {
     writePublicGroupCollapsed(browserStorage(), !collapsed);
