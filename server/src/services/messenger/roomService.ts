@@ -2448,6 +2448,15 @@ const PASTER_REFUSAL_REASONS: ReadonlyMap<string, string> = new Map([
   ...Object.entries(GATEWAY_REFUSAL_REASONS),
 ]);
 
+/**
+ * FR-MSG-004 AC-8: what a paster answers when resolving the target session refused (TARGET_NOT_LIVE, TARGET_NOT_FOUND) —
+ * the refusal code, like an input gateway refusal, since nothing was written; null when the target resolved.
+ */
+export function pasterTargetAnswer(target: Readonly<Record<string, unknown>>): { ok: false; code: string } | null {
+  if (target.ok !== false) return null;
+  return { ok: false, code: typeof target.code === 'string' && target.code ? target.code : 'PASTE_FAILED' };
+}
+
 /** A paster refusal code as a receipt reason; an unknown code, or anything else that is not a write, is a write error. */
 function refusalReason(result: unknown): string {
   const code = typeof result === 'object' && result !== null ? (result as { code?: unknown }).code : undefined;

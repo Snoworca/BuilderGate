@@ -145,7 +145,7 @@ import { createContactRequestRawHandler, contactHttpClient } from './services/me
 import { createPeerHelloAuthenticator } from './services/messenger/peerAuth.js';
 import { createLanReceiver, lanAddressAllowed, openLanPeerListener, type LanReceiver } from './services/messenger/lanListener.js';
 import { createMessengerNetRoutes } from './routes/messengerNetRoutes.js';
-import { createRoomService, pasterAnswer, type RoomService } from './services/messenger/roomService.js';
+import { createRoomService, pasterAnswer, pasterTargetAnswer, type RoomService } from './services/messenger/roomService.js';
 import { createFileRoomStore } from './services/messenger/roomStore.js';
 import { callRoomPeerTool, isRoomPeerTool } from './services/messenger/roomPeerTools.js';
 import { createWebhookNotifier } from './services/messenger/webhookNotifier.js';
@@ -654,7 +654,8 @@ function messengerAgentOf(session: StringRecord): { kind: string; status: string
 function createMessengerPaster(): (sessionKey: string, text: string, submit: boolean) => Promise<boolean | { ok: false; code: string }> {
   return async (sessionKey, text, submit) => {
     const targetBinding = resolveMcpGatewayTarget(sessionKey, '0');
-    if (targetBinding.ok === false) return false;
+    const targetRefusal = pasterTargetAnswer(targetBinding);
+    if (targetRefusal) return targetRefusal;
     const sessionId = asString(asRecord(targetBinding.binding).currentSessionId) ?? '';
     const framed = buildRoomPaste(text, { bracketed: sessionManager.getBracketedPasteMode(sessionId), submit });
     if (!framed.ok) {
