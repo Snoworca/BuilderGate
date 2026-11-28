@@ -936,6 +936,43 @@ test('FR-MSG-017 AC-5: directory entries go only to and from contact-scope peers
   assert.equal((await callRoomPeerTool(alice.svc, 'buildergate.room.peer.join', joinArgs, { type: 'mcp-peer', peer: 'bob', scopes: ['mcp:room'] })).ok, true);
 });
 
+test('FR-MSG-017 AC-5: kicking a room-key (non-contact) member of a public room sends no directory message over the room-key link', async () => {
+  const { net, alice, bob, carol } = await directoryNet();
+  net.befriend('bob', 'carol');
+  const created = await alice.svc.createRoom({ name: '결제팀', sessions: ['a1'], people: ['bob'] }) as Rec;
+  const roomId = (created.room as Rec).id as string;
+  await net.idle();
+  assert.equal((await bob.svc.acceptInvite(bob.svc.state().invites[0]!.id, { sessions: ['b1'], personOnly: false }) as Rec).ok, true);
+  await net.idle();
+  assert.equal((await bob.svc.invite(roomId, { people: ['carol'] }) as Rec).ok, true);
+  await net.idle();
+  assert.equal((await carol.svc.acceptInvite(carol.svc.state().invites[0]!.id, { sessions: ['c1'], personOnly: false }) as Rec).ok, true);
+  await net.idle();
+  // carol reaches alice only over a room-key link: not in alice's contact scope.
+  assert.equal(net.contact('alice', 'carol'), false);
+  net.calls.length = 0;
+  assert.equal((await alice.svc.removeMember(roomId, 'carol') as Rec).ok, true);
+  await net.idle();
+  const toCarol = net.calls.filter((call) => call.tool === DIRECTORY_TOOL && call.to === 'carol');
+  assert.deepEqual(toCarol, [], 'a directory message went to a non-contact over a room-key link');
+});
+
+test('FR-MSG-017 AC-5: refusing a directory request of a node that has left the contact scope sends it no directory entry', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice, { name: '보안', invitePolicy: 'approve' });
+  assert.equal((await bob.svc.joinPublic(roomId, 'alice') as Rec).pending, true);
+  await net.idle();
+  const card = alice.svc.state().approvals.find((approval) => approval.roomId === roomId)!;
+  // bob is no longer in alice's contact scope (e.g. his connection now came with the fixed MCP key); the link stays up.
+  net.contacts.delete('alice|bob');
+  assert.equal(net.connected('alice', 'bob'), true);
+  net.calls.length = 0;
+  assert.equal((await alice.svc.decideApproval(card.id, false) as Rec).ok, true);
+  await net.idle();
+  const entries = net.calls.filter((call) => call.tool === DIRECTORY_TOOL && call.to === 'bob');
+  assert.deepEqual(entries, [], 'a directory message went to a node outside the contact scope');
+});
+
 test('FR-MSG-017 AC-6: an entry carries the name, storage PC, participant count and join mode, and no names or activity time', async () => {
   const { net, alice } = await directoryNet();
   net.calls.length = 0;
