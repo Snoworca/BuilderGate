@@ -355,7 +355,8 @@ export function contactStatus(contact: Contact, now: Date): { key: ContactStatus
 }
 
 export type SkipReasonKey = 'messenger.delivery.skippedNoAgent' | 'messenger.delivery.skippedFailed' | 'messenger.delivery.skippedMultiline' | 'messenger.delivery.skippedNotReady'
-  | 'messenger.delivery.skippedInputBusy' | 'messenger.delivery.skippedNotInRoom';
+  | 'messenger.delivery.skippedInputBusy' | 'messenger.delivery.skippedNotInRoom' | 'messenger.delivery.skippedSessionGone'
+  | 'messenger.delivery.skippedTargetUncertain' | 'messenger.delivery.skippedInputRefused';
 
 /** Why some targets were not pasted into, one hint per reason (「1개 세션은 에이전트 없음」). */
 export function skipReasonHints(receipts: Receipts | undefined): Array<{ key: SkipReasonKey; count: number }> {
@@ -368,6 +369,9 @@ export function skipReasonHints(receipts: Receipts | undefined): Array<{ key: Sk
   if ((reasons.AGENT_NOT_READY ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedNotReady', count: reasons.AGENT_NOT_READY as number });
   if ((reasons.INPUT_BUSY ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedInputBusy', count: reasons.INPUT_BUSY as number });
   if ((reasons.NOT_IN_ROOM ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedNotInRoom', count: reasons.NOT_IN_ROOM as number });
+  if ((reasons.SESSION_GONE ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedSessionGone', count: reasons.SESSION_GONE as number });
+  if ((reasons.TARGET_UNCERTAIN ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedTargetUncertain', count: reasons.TARGET_UNCERTAIN as number });
+  if ((reasons.INPUT_REFUSED ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedInputRefused', count: reasons.INPUT_REFUSED as number });
   return hints;
 }
 

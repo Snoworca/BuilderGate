@@ -7,6 +7,7 @@ import { addOfflineReport, OFFLINE_WINDOW_MS } from './offlineReports.js';
 import { BACKLOG_AGE_MS, entranceNotice, displayMember, hasInvalidNameChars, isForSession, planDelivery, senderLabel, stripControls, type PasteJob } from './delivery.js';
 import { resolveMentions, resolveTargets, type MentionRoster } from './mentions.js';
 import { resumeRoom, sequenceMessage } from './sequencing.js';
+import type { INPUT_GATEWAY_DENIAL_CODES } from '../SessionInputGateway.js';
 import type { Approval, Invite, MessengerSettings, PendingInvite, ReceiptEntry, RoomMeta, RoomRecord, RoomStore, Ticket } from './roomStore.js';
 import {
   DEFAULT_HOLD_LIMIT, ROOM_NAME_MAX, sameNode, sessionMemberId,
@@ -2413,11 +2414,39 @@ export function pasterAnswer(write: { accepted: boolean; code: unknown; textWrit
   return { ok: false, code: typeof write.code === 'string' && write.code ? write.code : 'PASTE_FAILED' };
 }
 
-/** A paster refusal code as a receipt reason; anything else that is not a write is a write error. */
+/**
+ * FR-MSG-004 AC-8: every input gateway refusal as its receipt reason — the session closed, the session it means is
+ * not certain, or input there is not allowed. Typed against the gateway's code list, so a new code must be placed here.
+ */
+const GATEWAY_REFUSAL_REASONS: Record<(typeof INPUT_GATEWAY_DENIAL_CODES)[number], string> = {
+  INPUT_REJECTED_REPLAY_PENDING: 'INPUT_BUSY',
+  TARGET_SESSION_GONE: 'SESSION_GONE',
+  STALE_SESSION_ID: 'SESSION_GONE',
+  TARGET_NOT_LIVE: 'SESSION_GONE',
+  TARGET_NOT_FOUND: 'SESSION_GONE',
+  TARGET_MUTATION_IDENTITY_STALE: 'TARGET_UNCERTAIN',
+  AMBIGUOUS_TARGET: 'TARGET_UNCERTAIN',
+  INPUT_REJECTED_ENTER_POLICY: 'INPUT_REFUSED',
+  INVALID_AGENT_STATUS: 'INPUT_REFUSED',
+  INVALID_BINDING_LIFECYCLE: 'INPUT_REFUSED',
+  CLOSE_CONFIRMATION_REQUIRED: 'INPUT_REFUSED',
+  MCP_WHITELIST_EMPTY: 'INPUT_REFUSED',
+  MCP_WHITELIST_DENIED: 'INPUT_REFUSED',
+  WEBHOOK_RATE_LIMITED: 'INPUT_REFUSED',
+  WEBHOOK_PROMPT_TOO_LARGE: 'INPUT_REFUSED',
+  WEBHOOK_KEY_REVOKED: 'INPUT_REFUSED',
+  WEBHOOK_HEADER_FORBIDDEN: 'INPUT_REFUSED',
+  WEBHOOK_KEY_INVALID: 'INPUT_REFUSED',
+};
+
+const PASTER_REFUSAL_REASONS: ReadonlyMap<string, string> = new Map([
+  ['AGENT_NOT_READY', 'AGENT_NOT_READY'],
+  ['PASTE_MULTILINE_UNSUPPORTED', 'MULTILINE_UNSUPPORTED'],
+  ...Object.entries(GATEWAY_REFUSAL_REASONS),
+]);
+
+/** A paster refusal code as a receipt reason; an unknown code, or anything else that is not a write, is a write error. */
 function refusalReason(result: unknown): string {
   const code = typeof result === 'object' && result !== null ? (result as { code?: unknown }).code : undefined;
-  if (code === 'AGENT_NOT_READY') return 'AGENT_NOT_READY';
-  if (code === 'INPUT_REJECTED_REPLAY_PENDING') return 'INPUT_BUSY';
-  if (code === 'PASTE_MULTILINE_UNSUPPORTED') return 'MULTILINE_UNSUPPORTED';
-  return 'PASTE_FAILED';
+  return (typeof code === 'string' ? PASTER_REFUSAL_REASONS.get(code) : undefined) ?? 'PASTE_FAILED';
 }
