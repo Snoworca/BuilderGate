@@ -878,7 +878,10 @@ export class RoomService {
       }
       if (person.state === 'approval') return fail('APPROVAL_PENDING');
       if (parseSessionArgs(args.sessions).some((session) => hasInvalidNameChars(session.name))) return fail('NAME_INVALID_CHAR');
-      const joined = { ...person, state: 'joined' as const, joinedAt: this.nowIso() };
+      // @req FR-MSG-017 AC-7
+      // Joined already (a second window joining at the same time, or a retried join): no second joined line or join time.
+      const already = person.state === 'joined';
+      const joined = already ? person : { ...person, state: 'joined' as const, joinedAt: this.nowIso() };
       const sessions = args.personOnly === true ? [] : parseSessionArgs(args.sessions)
         .filter((session) => !record.room.sessions.some((existing) => existing.id === sessionMemberId(from, session.sessionKey)))
         .map((session) => ({ ...this.sessionEntry(from, session), enter: session.enter, pasteAll: session.pasteAll, agent: session.agent }));
@@ -888,7 +891,7 @@ export class RoomService {
         sessions: [...record.room.sessions, ...sessions],
       };
       this.approvals = this.approvals.filter((approval) => !(approval.roomId === record.room.id && sameNode(approval.invitee, from)));
-      await this.hostAppend(record, [this.systemMessage(record.room.id, 'joined', from)]);
+      await this.hostAppend(record, already ? [] : [this.systemMessage(record.room.id, 'joined', from)]);
       return { ok: true, room: record.room, messages: this.withReceipts(record.room.id, this.logOf(record.room.id).slice(-JOIN_HISTORY)) };
     });
   }
