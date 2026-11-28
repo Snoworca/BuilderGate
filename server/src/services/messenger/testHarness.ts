@@ -38,6 +38,8 @@ export interface FakeServer {
   logs: Rec[];
   /** Awaited before each paste is answered — holds a paste in flight, or changes the world mid-batch, without real time. */
   beforePaste: ((sessionKey: string, text: string) => void | Promise<void>) | null;
+  /** How far this server's wall clock runs ahead of the shared clock (negative: behind); 0 by default. */
+  clockSkewMs: number;
 }
 
 export class FakeNetwork {
@@ -45,7 +47,7 @@ export class FakeNetwork {
   readonly online = new Set<string>();
   readonly links = new Set<string>();
   clock = new Date(2026, 10, 7, 10, 0, 0).getTime();
-  calls: Array<{ from: string; to: string; tool: string }> = [];
+  calls: Array<{ from: string; to: string; tool: string; args: Rec }> = [];
   /** Calls of these tools fail as if the link were down. */
   readonly dropTools = new Set<string>();
 
@@ -71,7 +73,7 @@ export class FakeNetwork {
   async add(name: string, sessions: Array<{ sessionKey: string; name: string; agent?: { kind: string; status: string } | null }>, store = createMemoryRoomStore()): Promise<FakeServer> {
     const server: FakeServer = {
       name, store, pastes: [], webhooks: [], notes: [], roomLinks: [], dropped: [], revoked: [], tickets: [],
-      roomKeys: new Map(), failPaste: new Set(), refusePaste: new Map(), bracketed: new Set(), pasteMs: 0, sleeps: [], roomLinkResult: { ok: true }, lanOn: true, logs: [], beforePaste: null,
+      roomKeys: new Map(), failPaste: new Set(), refusePaste: new Map(), bracketed: new Set(), pasteMs: 0, sleeps: [], roomLinkResult: { ok: true }, lanOn: true, logs: [], beforePaste: null, clockSkewMs: 0,
       sessions: sessions.map((s) => ({ agent: { kind: 'claude', status: 'ready' }, ...s })),
       svc: undefined as unknown as RoomService,
     };
@@ -82,7 +84,7 @@ export class FakeNetwork {
         nodeName: () => name,
         isConnected: (node) => this.connected(name, node),
         call: async (node, tool, args) => {
-          this.calls.push({ from: name, to: node, tool });
+          this.calls.push({ from: name, to: node, tool, args: JSON.parse(JSON.stringify(args)) as Rec });
           if (!this.servers.has(node)) return { ok: false, code: 'PEER_NOT_FOUND', peer: node };
           if (!this.connected(name, node) || this.dropTools.has(tool)) return { ok: false, code: 'PEER_DISCONNECTED', peer: node };
           const target = this.servers.get(node)!;
@@ -118,6 +120,12 @@ export class FakeNetwork {
         },
         dropRoomLink: (hostNode) => { server.dropped.push(hostNode); },
         isContact: (node) => this.contact(name, node),
+        // FR-MSG-017 AC-5: befriended servers are each other's contact scope; a plain link() (a room-key or MCP remote link) is not.
+        // Like the port says, each name appears once without case; as in contacts.ts, a Map by lowercase name keeps the last spelling.
+        contactScope: () => {
+          const nodes = [...this.contacts].map((pair) => pair.split('|')).filter((pair) => pair.includes(name)).map((pair) => pair.find((node) => node !== name) ?? name);
+          return [...new Map(nodes.map((node) => [node.toLowerCase(), node])).values()];
+        },
       },
       keys: {
         issueRoomTicket: (input) => {
@@ -128,7 +136,7 @@ export class FakeNetwork {
         // Like keys.ts: a contact key reaches every room; a room key only its rooms.
         allowedRooms: (node) => server.roomKeys.get(node) ?? (this.contact(name, node) ? 'all' : 'none'),
       },
-      now: () => new Date(this.clock),
+      now: () => new Date(this.clock + server.clockSkewMs),
       randomId: () => `${name}${String(++ids).padStart(4, '0')}`,
       sleep: async (ms) => { server.sleeps.push(ms); },
       log: (event) => { server.logs.push(event); },

@@ -1,6 +1,8 @@
 // The conversation pane (mockups ①, ⑥, ⑨, ⑩): header with members, the hold
 // and host-offline banners, the log with day separators and folds, the composer.
-// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013
+// A hidden room says so in its header; a room joined from the public-room list
+// offers to add my sessions (public-room mockup ②, ④).
+// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013 FR-MSG-017
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../ui';
 import { t, tn } from '../../i18n/i18n.ts';
@@ -12,6 +14,7 @@ import type { MentionRoom } from './mentions.ts';
 import type { PickerSource } from './mentionPicker.ts';
 import { agentChip, foldAgentRuns, moveSuggestion, senderView, sessionAgentNote, composerNotice } from './messengerModel.ts';
 import { dayKey, errorText, formatDay, formatTime } from './messengerFormat.ts';
+import { joinNoticeVisible, roomVisibility } from './messengerWindowModel.ts';
 import type { MessengerState, RoomSummary } from './messengerTypes.ts';
 import type { UseRoomDetailResult } from './useMessenger.ts';
 
@@ -26,14 +29,17 @@ interface RoomViewProps {
   /** FR-MSG-012 AC-1: open the members panel with focus on the move control. */
   onOpenMove: () => void;
   onInvite: () => void;
+  /** FR-MSG-017 AC-14: the person-only notice was closed; the room list refetches. */
+  onJoinNoticeClosed: () => void;
 }
 
-export function RoomView({ summary, state, room, localSessions, showBack, onBack, onOpenMembers, onOpenMove, onInvite }: RoomViewProps) {
+export function RoomView({ summary, state, room, localSessions, showBack, onBack, onOpenMembers, onOpenMove, onInvite, onJoinNoticeClosed }: RoomViewProps) {
   const me = state.me.name;
   const detail = room.detail;
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [notice, setNotice] = useState<'waiting-host' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [noticeClosed, setNoticeClosed] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
   const readSeqRef = useRef(0);
@@ -152,7 +158,12 @@ export function RoomView({ summary, state, room, localSessions, showBack, onBack
         {showBack && <BackButton onClick={onBack} />}
         <div className="msgr-ttl">
           <b>{roomData.name}</b>
-          <span>{t('messenger.room.info', { host: roomData.hostNode, people: joinedPeople.length, sessions: sessions.length })}</span>
+          <span>
+            {roomVisibility(roomData.settings) === 'hidden' && (
+              <span className="msgr-hidden-tag" title={t('messenger.room.hiddenTitle')}>{t('messenger.room.hidden')}</span>
+            )}
+            {t('messenger.room.info', { host: roomData.hostNode, people: joinedPeople.length, sessions: sessions.length })}
+          </span>
         </div>
         <button type="button" className="msgr-members" aria-label={t('messenger.room.members')} title={t('messenger.room.members')} onClick={onOpenMembers}>
           {avatars.slice(0, 6).map((avatar) => (
@@ -163,6 +174,25 @@ export function RoomView({ summary, state, room, localSessions, showBack, onBack
         <Button size="sm" icon="plus" onClick={onInvite}>{t('messenger.room.invite')}</Button>
       </div>
 
+      {joinNoticeVisible(summary) && !noticeClosed && (
+        <div className="msgr-banner msgr-banner-info msgr-joined-notice" role="status">
+          <span aria-hidden="true">ⓘ</span>
+          <span>{t('messenger.joined.personOnly')}</span>
+          <Button size="sm" variant="secondary" onClick={onInvite}>{t('messenger.joined.addSessions')}</Button>
+          <button
+            type="button"
+            className="msgr-banner-x"
+            aria-label={t('common.close')}
+            title={t('common.close')}
+            onClick={() => {
+              setNoticeClosed(true);
+              void messengerApi.dismissJoinNotice(roomData.id).then(onJoinNoticeClosed).catch((reason) => setActionError(errorText(reason)));
+            }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
       {!hostOnline && (
         <div className="msgr-banner msgr-banner-warn" role="status">
           <span aria-hidden="true">⏾</span>

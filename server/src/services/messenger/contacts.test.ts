@@ -22,6 +22,7 @@ import { DEFAULT_PEER_LINK_SETTINGS, validatePeerLinkSettings, type PeerLinkSett
 import type { PeerStatus } from '../peer/peerLinkManager.js';
 import { createLanReceiver, type LanProtocol } from './lanListener.js';
 import { createPeerUpgradeHandler, dialPeerWebSocket } from '../peer/peerWsTransport.js';
+import { createPeerHelloAuthenticator } from './peerAuth.js';
 
 type Rec = Record<string, unknown>;
 const FP_A = 'aa'.repeat(32);
@@ -1708,4 +1709,47 @@ test('FR-MSG-008 AC-16: a contact link refused by the other PC allow list names 
   assert.equal(row?.state, 'disconnected');
   assert.notEqual(row?.error, undefined, `allow-list refusal (${reason}) shows as offline with no cause`);
   assert.equal(row?.error, 'LAN_ADDRESS_DENIED');
+});
+
+test('FR-MSG-017 AC-5: the directory contact scope is contact-key holders and my contact-kind links, never room-key or MCP remote links', async () => {
+  const alice = await makeSide('alice', {
+    links: [
+      { name: 'carol', url: 'wss://10.0.0.3:3334/mcp/peer', accessKey: 'carol-key', enabled: true, kind: 'contact' },
+      { name: 'host1', url: 'wss://10.0.0.4:3334/mcp/peer', accessKey: 'ticket', enabled: true, kind: 'room' },
+      { name: 'mcpbox', url: 'wss://10.0.0.5:3334/mcp/peer', accessKey: 'fixed', enabled: true },
+    ],
+  });
+  alice.keys.issueContactKey('bob');
+  const ticket = alice.keys.issueRoomTicket({ roomId: 'rm_x', invitee: 'dave' });
+  assert.ok(alice.keys.authenticate(ticket.token, 'dave'));
+  assert.deepEqual(alice.net.contactScope().map((node) => node.toLowerCase()).sort(), ['bob', 'carol']);
+});
+
+test('FR-MSG-017 AC-5: a connection that came with the fixed MCP key under a contact\'s name is not in the directory contact scope while it lasts', async () => {
+  const alice = await makeSide('alice');
+  alice.keys.issueContactKey('bob');
+  // The fixed MCP key may claim any node name, even the name of an offline contact.
+  const authenticate = createPeerHelloAuthenticator({ keys: alice.keys, checkAddress: () => null, fixedKey: async () => ({ ok: true, scopes: ['mcp:read'] }) });
+  assert.equal((await authenticate('the-fixed-mcp-key', {}, 'bob')).ok, true);
+  alice.net.notePeerHello('bob', { listener: 'mcp', messengerKey: false });
+  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+  assert.deepEqual(alice.net.contactScope(), [], 'directory entries, announcements and directory joins are refused to it');
+  // Its own messenger-key connection puts it back in the scope.
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
+  assert.deepEqual(alice.net.contactScope(), ['bob']);
+  // Disconnected, the contact key alone keeps it in the scope (the room directory keeps its rooms, AC-10).
+  alice.net.notePeerHello('bob', { listener: 'mcp', messengerKey: false });
+  alice.peers[0]!.state = 'disconnected';
+  assert.deepEqual(alice.net.contactScope(), ['bob']);
+});
+
+test('FR-MSG-017 AC-5: the directory contact scope names each node once without case, so a contact key and a contact link of the same PC are one entry', async () => {
+  // The same PC holds my contact key as 'bob' and has a contact-kind link spelled 'Bob': node names are compared without case.
+  const alice = await makeSide('alice', {
+    links: [{ name: 'Bob', url: 'wss://10.0.0.2:3334/mcp/peer', accessKey: 'bob-key', enabled: true, kind: 'contact' }],
+  });
+  alice.keys.issueContactKey('bob');
+  const scope = alice.net.contactScope();
+  assert.equal(scope.length, 1, JSON.stringify(scope));
+  assert.equal(scope[0]!.toLowerCase(), 'bob');
 });

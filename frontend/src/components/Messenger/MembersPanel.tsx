@@ -1,6 +1,6 @@
 // Mockup ⑨: people with their sessions indented, per-session toggles, removal,
-// room settings, moving the storage PC, continuing elsewhere and leaving.
-// @req FR-MSG-001 FR-MSG-004 FR-MSG-006 FR-MSG-009 FR-MSG-012
+// room settings (visibility included), moving the storage PC, continuing elsewhere and leaving.
+// @req FR-MSG-001 FR-MSG-004 FR-MSG-006 FR-MSG-009 FR-MSG-012 FR-MSG-017
 import { useState, useEffect } from 'react';
 import { WindowDialog } from '../dialog';
 import { Icon } from '../common';
@@ -9,7 +9,8 @@ import { t } from '../../i18n/i18n.ts';
 import { messengerApi } from '../../services/api.ts';
 import { errorText, useViewportRect } from './messengerFormat.ts';
 import { sessionAgentNote } from './messengerModel.ts';
-import type { Contact, InvitePolicy, Room, RoomDetail } from './messengerTypes.ts';
+import { roomVisibility, transferHintKey } from './messengerWindowModel.ts';
+import type { Contact, InvitePolicy, Room, RoomDetail, RoomVisibility } from './messengerTypes.ts';
 
 const MOVE_TARGET_ID = 'msgr-move-target';
 
@@ -41,6 +42,8 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
   const people = room.people;
   const joined = people.filter((person) => person.state === 'joined');
   const moveTargets = joined.filter((person) => person.node !== room.hostNode);
+  const visibility = roomVisibility(room.settings);
+  const transferHint = moveTo === '' ? null : transferHintKey(visibility);
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -151,7 +154,28 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
 
         <div className="msgr-sec"><span>{t('messenger.settings.title')}</span></div>
         <div className="msgr-settings">
-          <span className="msgr-faint">{t('messenger.settings.invitedByOthers')}</span>
+          <span className="msgr-faint">{t('messenger.form.visibility')}</span>
+          <div className="msgr-seg" role="radiogroup" aria-label={t('messenger.form.visibility')}>
+            {(['public', 'hidden'] as RoomVisibility[]).map((option) => (
+              <button
+                key={option}
+                type="button"
+                role="radio"
+                aria-checked={visibility === option}
+                className={visibility === option ? 'is-on' : undefined}
+                disabled={!isCreator || busy}
+                onClick={() => void run(() => messengerApi.updateSettings(room.id, { visibility: option }))}
+              >
+                {t(option === 'public' ? 'messenger.form.public' : 'messenger.form.hidden')}
+              </button>
+            ))}
+          </div>
+          <span className="msgr-hint">
+            {visibility === 'public' ? t('messenger.settings.publicHint', { host: room.hostNode }) : t('messenger.form.hiddenHint')}
+          </span>
+          {visibility === 'public' && isCreator && <span className="msgr-hint">{t('messenger.settings.hideHint')}</span>}
+
+          <span className="msgr-faint">{t('messenger.settings.newcomers')}</span>
           <div className="msgr-seg" role="radiogroup">
             {(['auto', 'approve'] as InvitePolicy[]).map((policy) => (
               <button
@@ -167,6 +191,7 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
               </button>
             ))}
           </div>
+          <span className="msgr-hint">{t('messenger.settings.newcomersHint')}</span>
           <span className="msgr-hint">{t('messenger.settings.autoHint')}</span>
           {!isCreator && <span className="msgr-hint">{t('messenger.settings.creatorOnly')}</span>}
 
@@ -183,6 +208,7 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
                 </Button>
               </div>
               <span className="msgr-hint">{t('messenger.settings.transferHint')}</span>
+              {transferHint !== null && <span className="msgr-hint" role="status">{t(transferHint, { host: moveTo })}</span>}
             </>
           )}
 

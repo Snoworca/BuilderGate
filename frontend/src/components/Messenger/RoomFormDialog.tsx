@@ -1,6 +1,7 @@
 // Mockup ③: a new room, or ＋ 초대 into an existing one. My sessions join at
-// once; people get an invitation and choose their own sessions (⑤).
-// @req FR-MSG-001 FR-MSG-009
+// once; people get an invitation and choose their own sessions (⑤). A new room
+// is public or hidden (public-room mockup ③).
+// @req FR-MSG-001 FR-MSG-009 FR-MSG-017
 import { useState } from 'react';
 import { WindowDialog } from '../dialog';
 import { Icon } from '../common';
@@ -12,7 +13,7 @@ import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';
 import type { McpSessionRecord } from '../../types';
 import { SessionPicker, type PickerWorkspace } from './SessionPicker.tsx';
 import { errorText } from './messengerFormat.ts';
-import type { Contact, Room } from './messengerTypes.ts';
+import type { Contact, Room, RoomVisibility } from './messengerTypes.ts';
 
 interface RoomFormDialogProps {
   /** Absent for a new room. */
@@ -33,6 +34,8 @@ const toggle = (set: ReadonlySet<string>, value: string) => {
 
 export function RoomFormDialog({ room, me, contacts, sessions, workspaces, onClose, onDone }: RoomFormDialogProps) {
   const [name, setName] = useState('');
+  // FR-MSG-017 AC-1: public unless the creator picks hidden.
+  const [visibility, setVisibility] = useState<RoomVisibility>('public');
   const [query, setQuery] = useState('');
   const [chosenSessions, setChosenSessions] = useState<Set<string>>(() => new Set());
   const [people, setPeople] = useState<Set<string>>(() => new Set());
@@ -74,7 +77,7 @@ export function RoomFormDialog({ room, me, contacts, sessions, workspaces, onClo
         }
         onDone(room.id);
       } else {
-        const created = await messengerApi.createRoom({ name: trimmed, ...input });
+        const created = await messengerApi.createRoom({ name: trimmed, ...input, visibility });
         onDone(created.room.id);
       }
     } catch (reason) {
@@ -116,6 +119,23 @@ export function RoomFormDialog({ room, me, contacts, sessions, workspaces, onClo
               <div>
                 <TextInput id="msgr-room-name" value={name} maxLength={60} onChange={(event) => { setName(event.target.value); setServerNameError(false); }} autoFocus />
                 <div className="msgr-hint">{t('messenger.form.nameHint')}</div>
+              </div>
+            </div>
+          )}
+          {!room && (
+            <div className="msgr-field">
+              <span className="msgr-field-label">{t('messenger.form.visibility')}</span>
+              <div className="msgr-seg-choice" role="radiogroup" aria-label={t('messenger.form.visibility')}>
+                <label className={visibility === 'public' ? 'is-on' : undefined}>
+                  <input type="radio" name="msgr-room-visibility" checked={visibility === 'public'} onChange={() => setVisibility('public')} />
+                  {' '}<b>{t('messenger.form.public')}</b>
+                  <div className="msgr-hint">{t('messenger.form.publicHint')}</div>
+                </label>
+                <label className={visibility === 'hidden' ? 'is-on' : undefined}>
+                  <input type="radio" name="msgr-room-visibility" checked={visibility === 'hidden'} onChange={() => setVisibility('hidden')} />
+                  {' '}<b>{t('messenger.form.hidden')}</b>
+                  <div className="msgr-hint">{t('messenger.form.hiddenHint')}</div>
+                </label>
               </div>
             </div>
           )}

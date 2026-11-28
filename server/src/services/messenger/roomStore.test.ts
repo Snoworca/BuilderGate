@@ -55,3 +55,22 @@ test('FR-MSG-002 AC-3: the file store writes one jsonl line per message under ro
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+for (const [label, make] of [
+  ['file', (dir: string) => createFileRoomStore(dir)],
+  ['memory', () => createMemoryRoomStore()],
+] as const) {
+  test(`FR-MSG-017 AC-19 (${label}): the received public-room directory is written and read back`, async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-rooms-'));
+    try {
+      const store = make(dir);
+      assert.deepEqual(await store.readDirectory(), []);
+      const entry = { roomId: 'rm_pub', name: '릴리즈', hostNode: 'alice', people: 3, joinMode: 'open' as const, announcedAt: '2026-11-28T00:00:00.000Z', seen: false };
+      await store.writeDirectory([entry]);
+      assert.deepEqual(await store.readDirectory(), [entry]);
+      if (label === 'file') assert.deepEqual(await createFileRoomStore(dir).readDirectory(), [entry]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}

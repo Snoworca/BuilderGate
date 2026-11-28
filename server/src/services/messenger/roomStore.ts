@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
-import type { Room, RoomMessage } from './types.js';
+import type { DirectoryRequest, JoinMode, Room, RoomMessage } from './types.js';
 
 export const DEFAULT_MESSENGER_DIR = './data/messenger';
 
@@ -26,6 +26,10 @@ export interface PendingInvite {
   via?: string;
   /** M-2: asked while the host was away; the ticket is requested when the host link is up. */
   needsTicket?: boolean;
+  /** FR-MSG-017 AC-8: an approved directory join request; the requester joins on receipt, with no second acceptance. */
+  autoJoin?: boolean;
+  /** FR-MSG-017 AC-8: the host's last sequence number when the request came; later messages read as unread. */
+  readSeq?: number;
 }
 
 export interface RoomMeta {
@@ -48,11 +52,32 @@ export interface RoomMeta {
   offlineReports?: Array<{ from: string; to: string }>;
   /** Set on the old host after a transfer, for members that still sync here. */
   movedTo?: { host: string; tickets: Record<string, Ticket> };
+  /** FR-MSG-017 AC-12 (host): the directory entry last announced for this room; absent when none is out. */
+  announced?: string;
+  /**
+   * FR-MSG-017 AC-9 (host): people removed from the room, refused a directory join and not announced it until invited
+   * again. Kept here, not in the room members see; a move hands it to the new storage PC.
+   */
+  refused?: string[];
+  /** FR-MSG-017 AC-16 (host): requesters whose directory join request was refused, until they ask again. */
+  refusedRequests?: string[];
+  /** FR-MSG-017 AC-14: joined from the directory, the person-only notice not closed yet. */
+  joinNotice?: boolean;
 }
 
 export interface RoomRecord {
   room: Room;
   meta: RoomMeta;
+}
+
+/** FR-MSG-017 AC-8, AC-14: how a room joined from the directory starts here. */
+export interface JoinedRoomOptions {
+  /** Messages after this time read as unread; by default the whole log reads as read. */
+  readAfter?: string;
+  /** Messages after this host sequence number read as unread; wins over `readAfter`, which depends on this server's clock. */
+  readSeq?: number;
+  /** Show the person-only notice until it is closed. */
+  joinNotice?: boolean;
 }
 
 export interface Invite {
@@ -64,8 +89,11 @@ export interface Invite {
   ticket?: Ticket;
   /** M-3: declined while the host was away; sent when a link to the host exists, then removed. */
   declined?: boolean;
-  /** Accepted, waiting for the link to the host to join. */
-  accepting?: { sessions: string[]; personOnly: boolean; enter?: boolean };
+  /**
+   * Accepted, waiting for the link to the host to join. FR-MSG-017 AC-8, AC-14: an approved directory request also keeps
+   * where its unread messages start (`readSeq`, else `readAfter`) and its person-only notice, so the retry keeps them.
+   */
+  accepting?: { sessions: string[]; personOnly: boolean; enter?: boolean } & JoinedRoomOptions;
 }
 
 export interface Approval {
@@ -79,6 +107,11 @@ export interface Approval {
   remote?: boolean;
   /** On the host: whether the creator's server has the card (false while it is off). */
   notified?: boolean;
+  /**
+   * FR-MSG-017 AC-8 (host): the room's last sequence number when the approval was asked. The host's own count, so the
+   * requester's unread count does not depend on its wall clock. Absent in older files.
+   */
+  seq?: number;
 }
 
 /** FR-MSG-002 AC-4: per sequence number. `nodes`/`sessions` are kept on the host only. */
@@ -93,6 +126,31 @@ export interface ReceiptEntry {
   sessions?: string[];
   /** Host only: session id → why it was not pasted. */
   skippedBy?: Record<string, string>;
+}
+
+/** FR-MSG-017 AC-6, AC-19: a public room a contact's storage PC announced, as kept here. */
+export interface DirectoryEntry {
+  roomId: string;
+  name: string;
+  hostNode: string;
+  people: number;
+  joinMode: JoinMode;
+  /** When it was announced or last changed here (AC-17). */
+  announcedAt: string;
+  /** The user opened the messenger window since it was announced (AC-20). */
+  seen: boolean;
+  /** This server's directory join request, as the storage PC last told (AC-15, AC-16). */
+  request?: DirectoryRequest;
+  /** When this server asked to join; messages after it count as unread once approved (AC-8). */
+  requestedAt?: string;
+}
+
+/** FR-MSG-017 AC-19: a directory.json entry with the fields this server reads; anything else is a damaged entry. */
+function isStoredDirectoryEntry(value: unknown): value is DirectoryEntry {
+  if (typeof value !== 'object' || value === null) return false;
+  const entry = value as Record<string, unknown>;
+  return typeof entry.roomId === 'string' && entry.roomId !== '' && typeof entry.hostNode === 'string' && entry.hostNode !== ''
+    && typeof entry.name === 'string' && typeof entry.people === 'number' && (entry.joinMode === 'open' || entry.joinMode === 'approve');
 }
 
 export interface MessengerSettings {
@@ -116,6 +174,9 @@ export interface RoomStore {
   writeOutbox(roomId: string, messages: RoomMessage[]): Promise<void>;
   readReceipts(roomId: string): Promise<Record<string, ReceiptEntry>>;
   writeReceipts(roomId: string, receipts: Record<string, ReceiptEntry>): Promise<void>;
+  /** FR-MSG-017 AC-19: the received public-room directory (directory.json). */
+  readDirectory(): Promise<DirectoryEntry[]>;
+  writeDirectory(entries: DirectoryEntry[]): Promise<void>;
 }
 
 const ROOM_ID = /^rm_[A-Za-z0-9]{1,64}$/;
@@ -198,6 +259,12 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomSt
     },
     readReceipts: async (roomId) => readJson<Record<string, ReceiptEntry>>(roomFile(roomId, '.receipts.json'), {}),
     writeReceipts: async (roomId, receipts) => publish(roomFile(roomId, '.receipts.json'), JSON.stringify(receipts)),
+    readDirectory: async () => {
+      const stored = await readJson<{ entries?: unknown }>(path.join(root, 'directory.json'), {});
+      // A damaged entry (no room id or storage PC) is dropped here: every directory lookup reads those fields as strings.
+      return Array.isArray(stored.entries) ? stored.entries.filter(isStoredDirectoryEntry) : [];
+    },
+    writeDirectory: (entries) => publish(path.join(root, 'directory.json'), JSON.stringify({ entries }, null, 2)),
   };
 }
 
@@ -209,6 +276,7 @@ export function createMemoryRoomStore(): RoomStore {
   const logs = new Map<string, RoomMessage[]>();
   const outboxes = new Map<string, RoomMessage[]>();
   const receipts = new Map<string, Record<string, ReceiptEntry>>();
+  let directory: DirectoryEntry[] = [];
   return {
     load: async () => copy({ ...state, settings }),
     saveState: async (next) => { state = copy(next); },
@@ -223,5 +291,7 @@ export function createMemoryRoomStore(): RoomStore {
     writeOutbox: async (roomId, messages) => { outboxes.set(roomId, copy(messages)); },
     readReceipts: async (roomId) => copy(receipts.get(roomId) ?? {}),
     writeReceipts: async (roomId, value) => { receipts.set(roomId, copy(value)); },
+    readDirectory: async () => copy(directory),
+    writeDirectory: async (entries) => { directory = copy(entries); },
   };
 }
