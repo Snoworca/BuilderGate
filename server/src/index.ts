@@ -1091,7 +1091,7 @@ function setupRoutes(): void {
         webhookService: webhookInvocationService,
         configStore: mcpControlConfigStore,
       }));
-      // FR-MCP-016: a changed IP list or transport applies to links already open, too.
+      // FR-MCP-016: a changed IP list or transport applies to links already open, too (AC-9: LAN links stay).
       if (result.ok !== false) peerLinkManagerRef?.dropInbound();
       sendMcpControlRouteResult(res, result);
     } catch (error) {
@@ -1151,7 +1151,7 @@ function setupRoutes(): void {
       const result = asRecord(await callMcpControlRoute(mcpControlService, 'rotateFixedAccessKey', {
         auth: { type: 'browser-jwt' },
       }));
-      // FR-MCP-016: links opened with the old key must authenticate again.
+      // FR-MCP-016: links opened with the old key must authenticate again (AC-9: LAN links stay).
       if (result.ok !== false) peerLinkManagerRef?.dropInbound();
       sendMcpControlRouteResult(res, result);
     } catch (error) {

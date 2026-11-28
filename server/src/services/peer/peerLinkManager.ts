@@ -115,7 +115,10 @@ export interface PeerLinkManager {
   call(input: { peer: string; tool: string; arguments: Record<string, unknown>; scopes: string[] }): Promise<PeerResult>;
   list(): PeerStatus[];
   messageStatus(messageId: string): PeerMessageView | undefined;
-  /** Closes every link a remote opened here; they must authenticate again (key rotated, MCP off). */
+  /**
+   * Closes every link a remote opened through the MCP listener; they must authenticate again (MCP key
+   * rotated, MCP settings saved). Links that came in over the messenger LAN listener stay (FR-MCP-016 AC-9).
+   */
   dropInbound(): void;
   /** Closes the link a remote named `name` opened here (its key was revoked). Outbound links follow the settings. */
   dropPeer(name: string): void;
@@ -816,7 +819,9 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
     hasPeer: (name) => peers.has(name),
     nodeName: () => settings.nodeName,
     dropInbound: () => {
-      for (const peer of [...peers.values()]) if (peer.direction === 'inbound') dropConnection(peer.conn);
+      for (const peer of [...peers.values()]) {
+        if (peer.direction === 'inbound' && !cameThroughLanListener(peer.conn)) dropConnection(peer.conn);
+      }
     },
     dropPeer: (name) => {
       const peer = peers.get(name);
@@ -844,6 +849,20 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
       };
     },
   };
+}
+
+/**
+ * The messenger LAN listener tags the upgrade request it hands to accept() with via: 'lan'
+ * (lanListener.ts); requests from the MCP listener carry no tag.
+ */
+// @req FR-MCP-016 AC-9
+export function acceptedThroughLanListener(request: unknown): boolean {
+  return isRecord(request) && request.via === 'lan';
+}
+
+// @req FR-MCP-016 AC-9
+function cameThroughLanListener(conn: Connection | undefined): boolean {
+  return conn !== undefined && acceptedThroughLanListener(conn.request);
 }
 
 function sameLink(a: PeerLinkEntry, b: PeerLinkEntry): boolean {
