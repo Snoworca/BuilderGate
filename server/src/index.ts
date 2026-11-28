@@ -262,6 +262,15 @@ let peerLinkManagerRef: PeerLinkManager | null = null;
 let mcpFixedAccessKeyVaultRef: McpFixedAccessKeyVault | null = null;
 // FR-MSG-008/009/014: contacts, messenger keys and LAN receiving (services/messenger/contacts.ts).
 let messengerNetRef: MessengerNet | null = null;
+/**
+ * FR-MSG-008 AC-10 (D-008): the contact peer tools -- a contact request over my own link, the receiver's decline or its key
+ * request over its connection to me -- and the messenger handler each goes to; contacts.ts checks which connection each came over.
+ */
+const CONTACT_PEER_TOOLS: ReadonlyMap<string, (net: MessengerNet, peer: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>> = new Map([
+  [MESSENGER_CONTACT_REQUEST_TOOL, (net, peer, args) => net.receiveContactRequest(peer, args)],
+  [MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, (net, peer, args) => net.receiveContactRequestAnswer(peer, args)],
+  [MESSENGER_CONTACT_KEY_TOOL, (net, peer, args) => net.receiveContactKeyRequest(peer, args)],
+]);
 // FR-MSG-014: the dedicated LAN listener for peer links and contact requests (lanListener.ts).
 let messengerLanRef: LanReceiver | null = null;
 // FR-MSG-001..007, 009..013, 015: messenger rooms (services/messenger/roomService.ts).
@@ -1843,17 +1852,9 @@ async function startServer(): Promise<void> {
         return result;
       },
       callTool: async (tool, args, actor) => {
-        // FR-MSG-008 AC-10 (D-008): a contact request over my own link, the receiver's decline or its key request over its
-        // connection to me; contacts.ts checks which connection each came over.
-        if (tool === MESSENGER_CONTACT_REQUEST_TOOL) {
-          return messengerNetRef ? messengerNetRef.receiveContactRequest(actor.peer, args) : { ok: false, code: 'MESSENGER_UNAVAILABLE' };
-        }
-        if (tool === MESSENGER_CONTACT_REQUEST_ANSWER_TOOL) {
-          return messengerNetRef ? messengerNetRef.receiveContactRequestAnswer(actor.peer, args) : { ok: false, code: 'MESSENGER_UNAVAILABLE' };
-        }
-        if (tool === MESSENGER_CONTACT_KEY_TOOL) {
-          return messengerNetRef ? messengerNetRef.receiveContactKeyRequest(actor.peer, args) : { ok: false, code: 'MESSENGER_UNAVAILABLE' };
-        }
+        // FR-MSG-008 AC-10 (D-008): the contact peer tools go to the messenger.
+        const contactTool = CONTACT_PEER_TOOLS.get(tool);
+        if (contactTool) return messengerNetRef ? contactTool(messengerNetRef, actor.peer, args) : { ok: false, code: 'MESSENGER_UNAVAILABLE' };
         // FR-MSG-009 AC-2: a room-key link reaches room peer tools of its own rooms only.
         const refused = guardMessengerPeerCall({ tool, args, actor }, messengerKeys.allowedRooms);
         if (refused) return refused;
