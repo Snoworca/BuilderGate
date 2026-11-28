@@ -185,9 +185,12 @@ export class RoomService {
   async start(): Promise<void> {
     const loaded = await this.deps.store.load();
     for (const record of loaded.rooms) {
-      this.records.set(record.room.id, { room: record.room, meta: { ...emptyMeta(), ...record.meta } });
+      const log = await this.deps.store.readLog(record.room.id);
+      // FR-MSG-004 AC-1/AC-6: a store from before `settled` does not know what ended unpasted, so nothing logged is planned again.
+      const settled = record.meta.settled ?? appendOnce(record.meta.pasted, log.map((message) => message.clientMsgId));
+      this.records.set(record.room.id, { room: record.room, meta: { ...emptyMeta(), ...record.meta, settled } });
       this.replanAfterStart.add(record.room.id);
-      this.logs.set(record.room.id, await this.deps.store.readLog(record.room.id));
+      this.logs.set(record.room.id, log);
       this.outboxes.set(record.room.id, await this.deps.store.readOutbox(record.room.id));
       const stored = await this.deps.store.readReceipts(record.room.id);
       this.receipts.set(record.room.id, new Map(Object.entries(stored).map(([seq, entry]) => [Number(seq), entry])));
@@ -1395,7 +1398,8 @@ export class RoomService {
     const recent = Array.isArray(result.messages) ? result.messages.filter(isMessage) : [];
     const { messages, receipts } = await this.fetchHistory(invite.room.hostNode, room.id, recent);
     const lastSeq = Math.max(room.lastSeq, ...messages.map((message) => message.seq ?? 0));
-    const record: RoomRecord = { room, meta: { ...emptyMeta(), mySeq: lastSeq, readSeq: lastSeq, pasted: messages.map((m) => m.clientMsgId) } };
+    const history = messages.map((m) => m.clientMsgId);
+    const record: RoomRecord = { room, meta: { ...emptyMeta(), mySeq: lastSeq, readSeq: lastSeq, pasted: history, settled: history } };
     this.records.set(room.id, record);
     this.outboxes.set(room.id, []);
     await this.deps.store.writeLog(room.id, messages.map(stripReceipts));
@@ -1583,18 +1587,19 @@ export class RoomService {
       for (const id of job.clientMsgIds) add(id, done);
     }
     const planned = new Set(jobs.flatMap((job) => job.clientMsgIds));
-    const skippedHere: string[] = [];
+    const unplanned: string[] = [];
     for (const message of messages) {
       if (alreadyPasted.has(message.clientMsgId)) continue;
+      if (!planned.has(message.clientMsgId)) unplanned.push(message.clientMsgId);
       for (const session of record.room.sessions) {
         if (!sameNode(session.node, self) || canPaste(session.sessionKey) || !isForSession(message, session.id)) continue;
         add(message.clientMsgId, Promise.resolve({ pasted: [], skipped: { [session.id]: 'NO_AGENT' } }));
-        if (!planned.has(message.clientMsgId) && !skippedHere.includes(message.clientMsgId)) skippedHere.push(message.clientMsgId);
       }
     }
-    if (skippedHere.length > 0) {
-      // AC-1: skipped as NO_AGENT in every session here — final, so a restart does not plan it again.
-      record.meta.settled = this.settledWith(record, skippedHere);
+    if (unplanned.length > 0) {
+      // AC-1/AC-6: no paste here (NO_AGENT everywhere, or no local session it is for) — final, so a restart does not plan it
+      // again, also not into a session that joined later.
+      record.meta.settled = this.settledWith(record, unplanned);
       this.persist();
     }
     for (const [id, list] of outcomes) {
@@ -2192,7 +2197,7 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
 }
 
 function emptyMeta(): RoomMeta {
-  return { readSeq: 0, mySeq: 0, pasted: [], greeted: [], pendingInvites: [] as PendingInvite[] };
+  return { readSeq: 0, mySeq: 0, pasted: [], settled: [], greeted: [], pendingInvites: [] as PendingInvite[] };
 }
 
 /** FR-MSG-004 AC-7: clientMsgIds handled here for good, pasted or not; a store from before `settled` has only `pasted`. */
