@@ -146,3 +146,83 @@ test('FR-MSG-019 AC-1 AC-7: Shift+F10 and the menu key open a context menu; othe
   assert.equal(isContextMenuKey({ key: 'ArrowDown', shiftKey: true }), false);
   assert.equal(isContextMenuKey({ key: 'Enter', shiftKey: false }), false);
 });
+
+test('FR-ARCH-001 AC-2: a level-5 parent whose only children sit at level 6 loses them, is omitted, and the cut stays observable', () => {
+  const diagnostics: string[] = [];
+  const items = normalizeContextMenuItems([
+    action('L1', [
+      action('L2', [
+        action('L3', [
+          { label: 'L4 category', children: [
+            { label: 'L5 category', children: [action('L6a'), { separator: true }, action('L6b', [action('L7')])] },
+          ] },
+          action('L4 kept'),
+        ]),
+      ]),
+    ]),
+  ], {
+    onDepthExceeded: (diagnostic) => {
+      diagnostics.push(`${diagnostic.strippedLevel}:${diagnostic.strippedLabel}:${diagnostic.path.join('/')}`);
+    },
+  });
+
+  const childrenOf = (item: ContextMenuItem) => (item.separator ? [] : item.children ?? []);
+  const level3 = childrenOf(childrenOf(items[0])[0])[0];
+  assert.ok(!level3.separator);
+  assert.deepEqual(labelsOf(level3.children!), ['L4 kept'], 'the actionless L4 → L5 chain with nothing left under it is omitted');
+  assert.deepEqual(diagnostics, [
+    '6:L6a:L1/L2/L3/L4 category/L5 category/L6a',
+    '6:L6b:L1/L2/L3/L4 category/L5 category/L6b',
+  ]);
+});
+
+test('FR-ARCH-001 AC-2: without a depth callback, stripping below level 5 still renders the allowed levels', () => {
+  const items = normalizeContextMenuItems([
+    action('L1', [action('L2', [action('L3', [action('L4', [action('L5', [action('L6', [action('L7')])])])])])]),
+  ]);
+
+  let current = items[0];
+  const labels = [current.separator ? '' : current.label];
+  while (!current.separator && current.children) {
+    current = current.children[0];
+    labels.push(current.separator ? '' : current.label);
+  }
+  assert.deepEqual(labels, ['L1', 'L2', 'L3', 'L4', 'L5']);
+});
+
+test('FR-ARCH-001 AC-4: separators next to omitted items are never leading, trailing, doubled, or left around an empty group', () => {
+  const omitted: ContextMenuItem = { label: 'empty category', children: [{ separator: true }] };
+  const items = normalizeContextMenuItems([
+    omitted,
+    { separator: true },
+    action('A'),
+    { separator: true },
+    { label: 'inert leaf' },
+    { separator: true },
+    omitted,
+    { separator: true },
+    action('B'),
+    { separator: true },
+    omitted,
+  ]);
+
+  assert.deepEqual(labelsOf(items), ['A', 'separator', 'B']);
+});
+
+test('FR-ARCH-001 AC-4: the same separator rules hold inside a child menu', () => {
+  const items = normalizeContextMenuItems([
+    action('Parent', [
+      { separator: true },
+      { label: 'inert' },
+      { separator: true },
+      action('X'),
+      { separator: true },
+      { label: 'gone', children: [] },
+      { separator: true },
+    ]),
+  ]);
+
+  const parent = items[0];
+  assert.ok(!parent.separator);
+  assert.deepEqual(labelsOf(parent.children!), ['X']);
+});
