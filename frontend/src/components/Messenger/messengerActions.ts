@@ -11,7 +11,7 @@ import type { Contact, Room, RoomSession } from './messengerTypes.ts';
 type MessengerApi = typeof messengerApi;
 
 export interface MessengerActionDeps {
-  api: Pick<MessengerApi, 'leave' | 'removeMember' | 'transfer' | 'continueRoom' | 'inviteCode' | 'removeContact' | 'room' | 'markRead' | 'addParticipant'>;
+  api: Pick<MessengerApi, 'leave' | 'removeMember' | 'transfer' | 'continueRoom' | 'inviteCode' | 'removeContact' | 'markRead' | 'addParticipant'>;
   confirm: (message: string) => boolean;
   copy: (text: string) => Promise<void>;
 }
@@ -58,10 +58,9 @@ export function createMessengerActions({ api, confirm, copy }: MessengerActionDe
       return runAfterConfirm(t('messenger.contacts.removeConfirm', { name: contact.name }), () => api.removeContact(contact.name), onConfirmed);
     },
 
-    /** Reads up to the room's last message without opening it. */
+    /** Reads up to the room's last message without opening it; with no sequence number the storage PC reads up to its last. */
     async markRoomRead(roomId: string): Promise<void> {
-      const detail = await api.room(roomId);
-      await api.markRead(roomId, detail.room.lastSeq);
+      await api.markRead(roomId);
     },
 
     /**

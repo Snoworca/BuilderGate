@@ -19,6 +19,7 @@ import type { PickerWorkspace } from './SessionPicker.tsx';
 import { messengerLayout, participantAddStaysInPanel, visiblePanes } from './messengerModel.ts';
 import { autoOpenRoomId, fitMessengerWindow, MESSENGER_MIN_SIZE, nextPlacedRect, openRoomGone, publicRowKey, removedRoomNotice } from './messengerWindowModel.ts';
 import { readDialogGeometry, writeDialogGeometry } from '../dialog/dialogGeometry';
+import { raiseDialogById } from '../dialog/dialogStack';
 import type { DialogRect } from '../dialog/types';
 import { errorText, useLocalSessions, useViewportRect } from './messengerFormat.ts';
 import type { Invite } from './messengerTypes.ts';
@@ -212,6 +213,11 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, onOpe
   // FR-MSG-019: 「지정해서 답하기」 and 「지정해서 쓰기」 put a mention in front of the composer's text.
   const [composerInsert, setComposerInsert] = useState<{ text: string; id: number } | null>(null);
   const insertMention = (text: string) => setComposerInsert((current) => ({ text, id: (current?.id ?? 0) + 1 }));
+  // From the members panel the composer sits behind it; bring the window that holds it forward.
+  const insertMentionFromMembers = (text: string) => {
+    insertMention(text);
+    raiseDialogById('messenger', 'modeless');
+  };
   const openMembersOf = (roomId: string) => {
     onOpenRoom(roomId);
     setMembersFocusMove(false);
@@ -332,9 +338,10 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, onOpe
         )}
       </div>
     </WindowDialog>
-      {membersOpen && state && room.detail && (
+      {/* The open room's detail may still be the previous room's for a render; never show that one's panel. */}
+      {membersOpen && state && room.detail && room.detail.room.id === openRoomId && (
         <MembersPanel
-          key={room.detail.room.id}
+          key={openRoomId}
           detail={room.detail}
           me={state.me.name}
           contacts={state.contacts}
@@ -345,7 +352,7 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, onOpe
           onLeft={async () => { leftByMeRef.current = true; await refresh(); setMembersOpen(false); onOpenRoom(null); leftByMeRef.current = false; }}
           onContinued={async (next) => { await refresh(); setMembersOpen(false); onOpenRoom(next.id); }}
           onAddContact={addParticipant}
-          onMention={insertMention}
+          onMention={insertMentionFromMembers}
         />
       )}
     </>

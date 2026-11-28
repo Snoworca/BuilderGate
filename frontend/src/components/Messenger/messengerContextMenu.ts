@@ -386,10 +386,10 @@ export function useMessengerMenu() {
   // A menu built after a fetch opens only if nothing else was asked for meanwhile.
   const requestRef = useRef(0);
 
-  const show = useCallback(async (build: MenuBuilder, element: HTMLElement, x: number, y: number) => {
+  const show = useCallback(async (built: ReturnType<MenuBuilder>, element: HTMLElement, x: number, y: number) => {
     requestRef.current += 1;
     const request = requestRef.current;
-    const items = await build(element);
+    const items = await built;
     if (request !== requestRef.current || !element.isConnected || !hasRenderableContextMenuItems(items)) return;
     markTarget(element);
     setMenu({ position: { x, y }, items, restoreFocusElement: element });
@@ -399,7 +399,7 @@ export function useMessengerMenu() {
     const press = pressRef.current;
     if (press === null) return;
     longPressAtRef.current = Date.now();
-    void show(press.build, press.element, clientX, clientY);
+    void show(press.build(press.element), press.element, clientX, clientY);
   }, LONG_PRESS_MS, { doubleTap: false });
 
   // Esc or a press outside gives the focus back to the row, so Up and Down go on from there (mockup ⑤).
@@ -413,20 +413,32 @@ export function useMessengerMenu() {
     }
   }, [markTarget]);
 
+  /** The items are decided first: a row with nothing to offer leaves the browser's menu alone. */
+  const claim = (event: ReactMouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>, build: MenuBuilder): ReturnType<MenuBuilder> | null => {
+    const built = build(event.currentTarget);
+    if (Array.isArray(built) && !hasRenderableContextMenuItems(built)) return null;
+    event.preventDefault();
+    event.stopPropagation();
+    return built;
+  };
+
   const trigger = (build: MenuBuilder) => ({
     onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
       if (keepsBrowserMenu(event.target as PressTarget)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (isLongPressEcho(longPressAtRef.current, Date.now())) return;
-      void show(build, event.currentTarget, event.clientX, event.clientY);
+      if (isLongPressEcho(longPressAtRef.current, Date.now())) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      const built = claim(event, build);
+      if (built !== null) void show(built, event.currentTarget, event.clientX, event.clientY);
     },
     onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
       if (!isContextMenuKey(event) || keepsBrowserMenu(event.target as PressTarget)) return;
-      event.preventDefault();
-      event.stopPropagation();
+      const built = claim(event, build);
+      if (built === null) return;
       const rect = event.currentTarget.getBoundingClientRect();
-      void show(build, event.currentTarget, rect.left, rect.top);
+      void show(built, event.currentTarget, rect.left, rect.top);
     },
     onTouchStart: (event: ReactTouchEvent<HTMLElement>) => {
       event.stopPropagation();

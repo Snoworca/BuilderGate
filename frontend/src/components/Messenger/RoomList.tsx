@@ -77,10 +77,16 @@ export function RoomList({
   };
 
   // FR-MSG-019: the room, contact and empty-space menus run the same actions as the panels.
-  const [notice, setNotice] = useState<string | null>(null);
+  // Each notice is a new object, so a newer one restarts the timer: an older timer is cleared, never left to hide it early.
+  const [notice, setNotice] = useState<{ text: string } | null>(null);
+  useEffect(() => {
+    if (notice === null) return undefined;
+    const timer = window.setTimeout(() => setNotice(null), COPIED_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const menu = useMessengerMenu();
   const connected = new Set(state.contacts.filter((contact) => contact.state === 'connected').map((contact) => contact.name.toLowerCase()));
-  const copy = (text: string) => void act(() => messengerActions.copyText(text));
+  const copy = (text: string) => void messengerActions.copyText(text).catch((reason) => setError(errorText(reason)));
   const roomMenu = (room: RoomSummary) => async () => {
     // The creator-only items need the room itself; without it they stay hidden.
     const detail = await messengerApi.room(room.id).catch(() => null);
@@ -95,8 +101,7 @@ export function RoomList({
         invite: () => onInvite(room.id),
         copyInviteCode: () => void act(async () => {
           await messengerActions.copyInviteCode(room.id);
-          setNotice(t('messenger.menu.inviteCodeCopied'));
-          window.setTimeout(() => setNotice(null), COPIED_NOTICE_MS);
+          setNotice({ text: t('messenger.menu.inviteCodeCopied') });
         }),
         openMembers: () => onOpenMembers(room.id),
         transfer: (node) => void act(() => messengerActions.transferRoom(room.id, node)),
@@ -134,7 +139,7 @@ export function RoomList({
         onTouchEnd={emptySpace.onTouchEnd}
       >
         {error !== null && <div className="msgr-err msgr-err-pad" role="alert">{error}</div>}
-        {notice !== null && <div className="msgr-ok msgr-err-pad" role="status">{notice}</div>}
+        {notice !== null && <div className="msgr-ok msgr-err-pad" role="status">{notice.text}</div>}
 
         {state.invites.map((invite) => (
           <div key={invite.id} className="msgr-card">
@@ -241,7 +246,7 @@ export function RoomList({
 
         <div className="msgr-sec"><span>{t('messenger.section.contacts')}</span><span>{state.contacts.length}</span></div>
         {state.contacts.map((contact) => (
-          <div key={contact.name} className="msgr-contact" tabIndex={0} aria-haspopup="menu" {...menu.trigger(() => buildContactMenu({ contact, actions: contactActions }))}>
+          <div key={contact.name} className="msgr-contact" tabIndex={0} role="button" aria-label={contact.name} aria-haspopup="menu" {...menu.trigger(() => buildContactMenu({ contact, actions: contactActions }))}>
             <span className={`msgr-dot ${contactDot(contact)}`} aria-hidden="true" />
             <span className="msgr-contact-name">{contact.name}</span>
             <span className="msgr-faint msgr-contact-state">{contactStateText(contact)}</span>

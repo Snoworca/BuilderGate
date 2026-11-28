@@ -177,12 +177,17 @@ export function RoomView({
     message, me, room: mentionRoom, sessions, selection: selectionInside(element), actions: { copy, mention: onMention },
   });
   const systemMenu = (message: RoomMessage): MenuBuilder => (): ContextMenuItem[] => buildSystemLineMenu(systemLineText(message, me, sessions), copy);
+  const messageLabel = (message: RoomMessage) => (message.from.node === me
+    ? t('messenger.room.lastFromMe', { text: message.text })
+    : t('messenger.room.lastFrom', { from: message.from.node, text: message.text }));
   const navIds = items.flatMap((item) => (item.kind === 'fold' ? [] : [item.message.clientMsgId]));
   const navCount = navIds.length;
   const focused = focusedId !== null && navIds.includes(focusedId) ? navIds.indexOf(focusedId) : navCount - 1;
-  const navProps = (index: number, build: MenuBuilder) => ({
+  const navProps = (index: number, build: MenuBuilder, label: string) => ({
     tabIndex: index === focused ? 0 : -1,
     'data-msgr-nav': index,
+    role: 'button',
+    'aria-label': label,
     'aria-haspopup': 'menu' as const,
     onFocus: () => setFocusedId(navIds[index] ?? null),
     ...menu.trigger(build),
@@ -310,8 +315,8 @@ export function RoomView({
             <Fragment key={message.clientMsgId}>
               {separator}
               {message.system !== undefined || message.from.kind === 'system'
-                ? <SystemLine message={message} me={me} sessions={sessions} onKick={kickable ? (node) => void run(() => messengerActions.removePerson(roomData.id, node)) : undefined} rowProps={navProps(index, systemMenu(message))} />
-                : <MessageItem message={message} room={mentionRoom} me={me} sessions={sessions} delivery={{ hostOnline, hostNode }} rowProps={navProps(index, messageMenu(message))} />}
+                ? <SystemLine message={message} me={me} sessions={sessions} onKick={kickable ? (node) => void run(() => messengerActions.removePerson(roomData.id, node)) : undefined} rowProps={navProps(index, systemMenu(message), systemLineText(message, me, sessions))} />
+                : <MessageItem message={message} room={mentionRoom} me={me} sessions={sessions} delivery={{ hostOnline, hostNode }} rowProps={navProps(index, messageMenu(message), messageLabel(message))} />}
             </Fragment>
           );
         })}

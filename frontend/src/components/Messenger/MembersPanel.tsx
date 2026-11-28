@@ -114,6 +114,8 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
               <div
                 className="msgr-contact"
                 tabIndex={0}
+                role="button"
+                aria-label={person.node}
                 aria-haspopup="menu"
                 {...menu.trigger(() => buildPersonMenu({ person, room, me, isContact, online, hostOnline: detail.host.online, actions: personActions }))}
               >
@@ -129,6 +131,8 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
                     <div
                       className="msgr-contact msgr-indent"
                       tabIndex={0}
+                      role="button"
+                      aria-label={session.name}
                       aria-haspopup="menu"
                       {...menu.trigger(() => buildSessionMenu({ session, room, me, actions: sessionActions }))}
                     >
