@@ -1185,3 +1185,50 @@ test('FR-MSG-008 AC-10 (FND-004): an offer the receiver never answers (it expire
   assert.equal(alice.keys.authenticate(key, 'bob'), null, 'no dangling key');
   assert.equal(rowOf(alice, 'bob'), undefined);
 });
+
+// ---- FR-MSG-008 AC-10 (review FND-202, decision D-008): the offered key stays provisional until the receiver consents ----
+
+test('FR-MSG-008 AC-10 (FND-202): while the offer waits the receiver is not a contact yet; its room key keeps reaching only its rooms', async () => {
+  const alice = await makeSide('alice', { protocol: 'http', callAnswer: () => ({ ok: true, state: 'pending' }) });
+  const ticket = alice.keys.issueRoomTicket({ roomId: 'r1', invitee: 'bob' });
+  alice.keys.authenticate(ticket.token, 'bob');
+  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: false });
+  const result = await alice.net.addParticipantContact('bob');
+  assert.deepEqual([result.ok, result.state], [true, 'pending']);
+  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, true);
+  assert.equal(alice.net.isContact('bob'), false, 'room tickets, the members list and room links still treat bob as a room guest');
+  assert.deepEqual(alice.keys.allowedRooms('bob'), ['r1']);
+});
+
+test('FR-MSG-008 AC-10 (FND-202): the receiver becomes a contact when it connects with the offered key', async () => {
+  const { alice, key } = await offeredTo('pending');
+  assert.equal(alice.net.isContact('bob'), false);
+  assert.equal(alice.keys.authenticate(key, 'bob')?.kind, 'contact');
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: true });
+  assert.equal(alice.net.isContact('bob'), true);
+  assert.equal(alice.keys.allowedRooms('bob'), 'all');
+});
+
+test('FR-MSG-008 AC-10 (FND-202): a room bob was invited to during the wait keeps its ticket and stays reachable after a decline', async () => {
+  const { alice, key } = await offeredTo('pending');
+  const invited = alice.keys.issueRoomTicket({ roomId: 'r2', invitee: 'bob' });
+  assert.equal(alice.keys.authenticate(invited.token, 'bob')?.kind, 'room', 'the ticket of a room invited during the wait works');
+  assert.equal((await alice.net.receiveContactOfferAnswer('bob', { state: 'declined' })).ok, true);
+  assert.equal(alice.keys.authenticate(key, 'bob'), null, 'no contact key remains');
+  assert.deepEqual(alice.keys.contactNodes(), []);
+  assert.deepEqual(alice.keys.allowedRooms('bob'), ['r2']);
+});
+
+test('FR-MSG-008 AC-10 (FND-205): declining an offer answers at once while the sender has not answered the peer call, and the answer is still sent', async () => {
+  const bob = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')], callAnswer: () => new Promise<Rec>(() => {}) }), 'alice');
+  assert.equal((await bob.net.receiveContactOffer('alice', offer('alice'))).state, 'pending');
+  const [request] = bob.net.requestsView();
+  const outcome = await Promise.race([
+    bob.net.declineRequest(request!.id),
+    new Promise<string>((resolve) => { setTimeout(() => resolve('still waiting after 200 ms'), 200); }),
+  ]);
+  assert.deepEqual(outcome, { ok: true });
+  assert.deepEqual(bob.calls, [{ peer: 'alice', tool: MESSENGER_CONTACT_OFFER_ANSWER_TOOL, arguments: { state: 'declined' } }]);
+  assert.deepEqual(bob.net.requestsView(), []);
+});

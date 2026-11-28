@@ -252,3 +252,50 @@ test('FR-MSG-008 AC-10 (FND-004): boundKind tells a contact key from a room key,
   assert.equal(keys.boundKind(ticket.token), 'room');
   assert.deepEqual(keys.authenticate(pairing.token, 'lab'), { kind: 'contact', scopes: CONTACT_SCOPES }, 'boundKind did not use the pairing token');
 });
+
+// ---- FR-MSG-008 AC-10 (review FND-202, decision D-008): a contact key offered and not yet accepted ----
+
+test('FR-MSG-008 AC-10 (FND-202): a contact key issued as pending authenticates, but reaches only the node\'s room-key rooms until its first use', async () => {
+  const { keys } = await makeKeys();
+  const ticket = keys.issueRoomTicket({ roomId: 'r1', invitee: 'bob' });
+  assert.equal(keys.authenticate(ticket.token, 'bob')?.kind, 'room');
+  const key = keys.issueContactKey('bob', { pending: true });
+  assert.deepEqual(keys.allowedRooms('bob'), ['r1'], 'no contact scope before bob consents');
+  assert.deepEqual(keys.contactNodes(), ['bob'], 'the offered key is still held for bob');
+  keys.issueContactKey('carol', { pending: true });
+  assert.equal(keys.allowedRooms('carol'), 'none', 'a pending key without a room key reaches no room');
+  assert.deepEqual(keys.authenticate(key, 'bob'), { kind: 'contact', scopes: CONTACT_SCOPES }, 'a pending key authenticates normally');
+  assert.equal(keys.allowedRooms('bob'), 'all', 'its first use is the acceptance');
+});
+
+test('FR-MSG-008 AC-10 (FND-202): a room ticket for a node whose offered contact key is pending can be used, and its room survives the take-back', async () => {
+  const { keys } = await makeKeys();
+  keys.issueContactKey('bob', { pending: true });
+  const invited = keys.issueRoomTicket({ roomId: 'r2', invitee: 'bob' });
+  assert.equal(keys.authenticate(invited.token, 'bob')?.kind, 'room', 'a room invited during the wait is reachable with its ticket');
+  keys.revokeContact('bob');
+  assert.deepEqual(keys.contactNodes(), [], 'revoking removes a pending key too');
+  assert.deepEqual(keys.allowedRooms('bob'), ['r2'], 'the room invited during the wait is kept after a decline or expiry');
+});
+
+test('FR-MSG-008 AC-10 (FND-202): a room-only link of a node whose offer waits is refused for a room outside its room key', async () => {
+  const { keys } = await makeKeys();
+  const ticket = keys.issueRoomTicket({ roomId: 'r1', invitee: 'bob' });
+  keys.authenticate(ticket.token, 'bob');
+  keys.issueContactKey('bob', { pending: true });
+  const actor = { type: 'mcp-peer', peer: 'bob', scopes: ['mcp:room'] };
+  assert.deepEqual(guardMessengerPeerCall({ tool: 'buildergate.room.peer.post', args: { roomId: 'r9' }, actor }, keys.allowedRooms), { ok: false, code: 'INVALID_SCOPE' });
+  assert.equal(guardMessengerPeerCall({ tool: 'buildergate.room.peer.post', args: { roomId: 'r1' }, actor }, keys.allowedRooms), null);
+});
+
+test('FR-MSG-008 AC-10 (FND-202): the pending mark survives a restart, and a key file without it stays a full contact key', async () => {
+  const { keys, keysPath } = await makeKeys();
+  const key = keys.issueContactKey('bob', { pending: true });
+  keys.issueContactKey('carol');
+  await keys.whenSaved();
+  const reloaded = createMessengerKeys({ path: keysPath, now: () => 0, random: counter() });
+  assert.equal(reloaded.allowedRooms('bob'), 'none');
+  assert.equal(reloaded.allowedRooms('carol'), 'all');
+  reloaded.authenticate(key, 'bob');
+  assert.equal(reloaded.allowedRooms('bob'), 'all');
+});

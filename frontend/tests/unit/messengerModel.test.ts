@@ -370,7 +370,7 @@ test('FR-MSG-011 AC-3: the composer waiting-host notice goes away once the stora
 import { contactPortNote, contactRequestNote } from '../../src/components/Messenger/messengerModel.ts';
 
 test('FR-MSG-008 AC-16: a failed connection names its cause: receiving off only for LAN_OFF, the allow list, unreachable or offline, the certificate', () => {
-  assert.equal(connectFailureKey('LAN_OFF'), 'messenger.connect.error.receivingOff');
+  assert.equal(connectFailureKey('LAN_OFF'), null, 'FND-201: every LAN_OFF the server answers is this PC\'s own switch, worded by messenger.error.LAN_OFF');
   assert.equal(connectFailureKey('LAN_ADDRESS_DENIED'), 'messenger.connect.error.notAllowed');
   assert.equal(connectFailureKey('ADDRESS_UNREACHABLE'), 'messenger.connect.error.unreachable');
   assert.equal(connectFailureKey('TLS_FINGERPRINT_CHANGED'), 'messenger.connect.error.fingerprint');
@@ -400,4 +400,19 @@ test('FR-MSG-008 AC-10 (FND-004): a contact whose offer the other side has not a
     const catalog = JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
     assert.equal(typeof catalog['messenger.contact.awaitingAcceptance'], 'string', lang);
   }
+});
+
+test('FR-MSG-008 AC-16 (FND-201): a LAN_OFF from my own connection code, re-pairing code or invite ticket is worded as my switch, not the other PC\'s', async () => {
+  const { messengerErrorKey } = await import('../../src/components/Messenger/messengerErrors.ts');
+  assert.notEqual(connectFailureKey('LAN_OFF'), 'messenger.connect.error.receivingOff');
+  assert.equal(connectFailureKey('LAN_OFF'), null, 'no add-form name is put into the wording');
+  assert.equal(messengerErrorKey('LAN_OFF'), 'messenger.error.LAN_OFF');
+});
+
+test('FR-MSG-008 AC-16/AC-17 (FND-201): "Copy new connection code" is disabled while receiving is off, like "Make code"', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../../src/components/Messenger/ContactsDialog.tsx', import.meta.url), 'utf8');
+  const button = source.split('\n').find((line) => line.includes('copyNewCode(contact.name)'));
+  assert.ok(button, 'the row button exists');
+  assert.match(button!, /disabled=\{busy \|\| !lan\.receiving\}/u);
 });
