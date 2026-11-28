@@ -79,12 +79,15 @@ function fakeApi(calls: string[]) {
     inviteCode: async (id: string) => { calls.push(`inviteCode:${id}`); return { ok: true as const, code: 'bgi1.x' }; },
     removeContact: async (name: string) => { calls.push(`removeContact:${name}`); return { ok: true as const }; },
     room: async (id: string) => { calls.push(`room:${id}`); return { ok: true as const, ...detailOf(roomOf('hong')) }; },
-    markRead: async (id: string, seq: number) => { calls.push(`markRead:${id},${seq}`); return { ok: true as const }; },
+    markRead: async (id: string, seq?: number) => { calls.push(seq === undefined ? `markRead:${id}` : `markRead:${id},${seq}`); return { ok: true as const }; },
     addParticipant: async (node: string) => { calls.push(`addParticipant:${node}`); return { ok: true as const, via: 'none' as const }; },
   };
 }
 
 const summary = { id: 'r1', name: 'Login API', unread: 3, hostOnline: true };
+
+// The rendered behaviour (right click, long press, Shift+F10, the menu key, Up/Down in the log, the browser
+// menu kept in text fields and the composer mention insert) is in msgrMenuDom.test.ts.
 
 // ---------------------------------------------------------------- AC-1: first-release items
 
@@ -237,16 +240,6 @@ test('FR-MSG-019 AC-1: a contextmenu event right after a long press is the same 
   assert.equal(isLongPressEcho(0, 5_000), false, 'no long press yet');
 });
 
-test('FR-MSG-019 AC-1: every messenger list surface opens the shared menu through one trigger', () => {
-  const hook = source('messengerContextMenu.ts');
-  assert.match(hook, /useLongPress\(/, 'long press reuses the shared hook');
-  assert.match(hook, /isContextMenuKey\(/, 'Shift+F10 and the menu key use the shared key test');
-  for (const file of ['RoomList.tsx', 'RoomView.tsx', 'MembersPanel.tsx']) {
-    assert.match(source(file), /useMessengerMenu\(/, `${file} opens menus through useMessengerMenu`);
-    assert.match(source(file), /<ContextMenu\b/, `${file} renders the shared ContextMenu`);
-  }
-});
-
 // ---------------------------------------------------------------- AC-2: hidden vs dimmed
 
 test('FR-MSG-019 AC-2: items without permission are hidden; items blocked by state are dimmed with the reason', () => {
@@ -323,8 +316,14 @@ test('FR-MSG-019 AC-3: the shared actions confirm destructive steps and call the
   await actions.leaveRoom({ id: 'r1', name: 'Login API' });
   await actions.transferRoom('r1', 'kim');
   await actions.copyInviteCode('r1');
+  assert.deepEqual(calls, ['leave:r1', 'transfer:r1,kim', 'inviteCode:r1', 'copy:bgi1.x']);
+});
+
+test('FR-MSG-019 AC-3: 「Mark as read」 reads up to the last message without fetching the room first', async () => {
+  const calls: string[] = [];
+  const actions = createMessengerActions({ api: fakeApi(calls), confirm: () => true, copy: async () => undefined });
   await actions.markRoomRead('r1');
-  assert.deepEqual(calls, ['leave:r1', 'transfer:r1,kim', 'inviteCode:r1', 'copy:bgi1.x', 'room:r1', 'markRead:r1,42']);
+  assert.deepEqual(calls, ['markRead:r1'], 'no sequence number: the storage PC reads up to its last one');
 });
 
 test('FR-MSG-019 AC-3 / FR-MSG-014 AC-1: removing a contact tells the caller it was confirmed before the call, and not when declined', async () => {
@@ -372,17 +371,6 @@ test('FR-MSG-019 AC-5: text fields keep the browser menu; only a press on the li
   assert.equal(isEmptySpacePress({ tagName: 'BUTTON' }, list), false);
 });
 
-test('FR-MSG-019 AC-5: the search box, the composer, day dividers and the empty log carry no app menu', () => {
-  assert.doesNotMatch(source('Composer.tsx'), /onContextMenu/);
-  const view = source('RoomView.tsx');
-  for (const line of view.split('\n').filter((candidate) => /msgr-day-sep|className="msgr-log"|msgr-empty/.test(candidate))) {
-    assert.doesNotMatch(line, /onContextMenu|menu\.trigger/, line.trim());
-  }
-  const list = source('RoomList.tsx');
-  const search = list.slice(list.indexOf('className="msgr-search"') - 200, list.indexOf('className="msgr-search"') + 400);
-  assert.doesNotMatch(search, /onContextMenu|menu\.trigger/);
-});
-
 // ---------------------------------------------------------------- AC-6: public rows
 
 test('FR-MSG-019 AC-6: a public room row opens a menu with only Join, Request to join or Cancel request', () => {
@@ -409,13 +397,6 @@ test('FR-MSG-019 AC-7: Up and Down move between messages and stop at the ends', 
   assert.equal(nextMessageIndex(0, 5, 'ArrowUp'), 0);
   assert.equal(nextMessageIndex(4, 5, 'ArrowDown'), 4);
   assert.equal(nextMessageIndex(null, 0, 'ArrowDown'), null);
-});
-
-test('FR-MSG-019 AC-7: messages take the focus in the log and open their menu from the keyboard', () => {
-  const view = source('RoomView.tsx');
-  assert.match(view, /nextMessageIndex\(/, 'the log moves the focus with Up and Down');
-  assert.match(view, /tabIndex/, 'messages are focusable');
-  assert.match(source('MessageItem.tsx'), /rowProps/, 'a message line takes the focus and menu props');
 });
 
 // ---------------------------------------------------------------- AC-8: catalogs
