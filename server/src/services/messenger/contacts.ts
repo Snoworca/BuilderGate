@@ -177,6 +177,9 @@ export interface MessengerNet {
 /** FR-MSG-008 AC-10 (FND-811, FND-812): the accept ended because its card was removed or declined meanwhile. */
 const acceptCancelled = (): NetResult => ({ ok: false, code: 'REQUEST_NOT_FOUND' });
 
+/** The code a refusing answer from another server gives, REQUEST_REFUSED when it names none. */
+const refusalCode = (answer: Record<string, unknown>): string => (typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED');
+
 export const DEFAULT_MESSENGER_CONTACTS_PATH = './data/messenger/contacts.json';
 export const CONTACT_POLL_MS = 5_000;
 export const CONTACT_REQUEST_TTL_MS = 24 * 3_600_000;
@@ -554,13 +557,21 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     if (direction === 'inbound') hellos.delete(name);
   };
 
+  /**
+   * FR-MSG-008 AC-10, AC-11: whether that admitted inbound connection is an MCP remote link (it came with the fixed MCP key)
+   * rather than a messenger link (a messenger key bound to the node); undefined when no hello was recorded for it.
+   */
+  const inboundCameWithMcpKey = (inbound: PeerStatus): boolean | undefined => {
+    const hello = hellos.get(inbound.name);
+    return hello === undefined ? undefined : !hello.messengerKey;
+  };
+
   /** FR-MSG-008 AC-11: the connected inbound connection of that name came with the fixed MCP key, not a messenger key. */
   const inboundIsMcpLink = (name: string) => {
     const inbound = statusOf(name, 'inbound');
     if (inbound?.state !== 'connected') return false;
-    const hello = hellos.get(inbound.name);
     // Without a recorded hello, the keys held for that node are the only evidence.
-    return hello ? !hello.messengerKey : deps.keys.allowedRooms(name) === 'none';
+    return inboundCameWithMcpKey(inbound) ?? deps.keys.allowedRooms(name) === 'none';
   };
 
   const redeemContactCode = (payload: Record<string, unknown>) => serially(async (): Promise<NetResult> => {
@@ -617,7 +628,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     if (answer.status === 0) return { ok: false, code: 'ADDRESS_UNREACHABLE' };
     const body = asRecord(answer.body);
     if (answer.status !== 200 || body.ok !== true || typeof body.id !== 'string') {
-      return { ok: false, code: typeof body.code === 'string' ? body.code : 'REQUEST_REFUSED' };
+      return { ok: false, code: refusalCode(body) };
     }
     state.outgoing.push({ id: body.id, name: input.name, address, secret, fp: answer.fingerprint, scheme, startedAt: now() });
     save();
@@ -967,7 +978,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     if (!conversion.ok) return conversion;
     const answer = await deps.peers.call({ peer: request.fromNode, tool: MESSENGER_CONTACT_KEY_TOOL, arguments: { name: myName() }, scopes: [] });
     if (answer.ok === false || typeof answer.key !== 'string' || answer.key === '') {
-      const code = typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED';
+      const code = refusalCode(answer);
       if (code === 'REQUEST_GONE') await serially(async () => dropParticipantRequest(request));
       return attempt.cancelled ? acceptCancelled() : { ok: false, code };
     }
@@ -1048,8 +1059,10 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     if (isContact(node) || !inbound) return { ok: true, via: 'none' };
     // FR-MSG-008 AC-10 (FND-302): its connection came with the fixed MCP key (review K2: no request over it); that MCP remote
     // link to this PC must go first.
-    if (hellos.get(node)?.messengerKey === false) return { ok: false, code: 'PEER_HAS_MCP_LINK' };
-    if (hellos.get(node)?.messengerKey !== true) return { ok: true, via: 'none' };
+    const viaMcpKey = inboundCameWithMcpKey(inbound);
+    if (viaMcpKey === true) return { ok: false, code: 'PEER_HAS_MCP_LINK' };
+    // Without a recorded hello nothing shows how it authenticated: no request over it.
+    if (viaMcpKey !== false) return { ok: true, via: 'none' };
     // FR-MSG-008 AC-10: one request at a time; the one already sent waits for its answer.
     if (awaitsAcceptance(inbound.name)) return { ok: true, via: 'peer', state: 'pending' };
     return sendContactRequest(inbound.name);
@@ -1067,14 +1080,17 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const answer = await deps.peers.call({ peer: node, tool: MESSENGER_CONTACT_REQUEST_TOOL, arguments: { name: myName(), urls, fp, at }, scopes: [] });
     if (answer.ok === false) {
       endAwaiting(node);
-      return { ok: false, code: typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED' };
+      return { ok: false, code: refusalCode(answer) };
     }
     notify('request-sent');
     return { ok: true, via: 'peer', ...(typeof answer.state === 'string' ? { state: answer.state } : {}) };
   };
 
   /** FR-MSG-008 AC-10: the call came over that node's own connection here, authenticated with a messenger key bound to it. */
-  const overItsMessengerConnection = (node: string) => connectedInbound(node) !== undefined && hellos.get(node)?.messengerKey === true;
+  const overItsMessengerConnection = (node: string) => {
+    const inbound = connectedInbound(node);
+    return inbound !== undefined && inboundCameWithMcpKey(inbound) === false;
+  };
 
   // @req FR-MSG-008 AC-10
   const receiveContactRequestAnswer: MessengerNet['receiveContactRequestAnswer'] = async (fromNode, args) => {
