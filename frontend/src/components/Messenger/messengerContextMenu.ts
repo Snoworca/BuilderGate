@@ -212,9 +212,12 @@ export interface PersonMenuInput {
 // @req FR-MSG-019 AC-1 AC-2
 export function buildPersonMenu({ person, room, me, isContact, online, hostOnline, actions }: PersonMenuInput): ContextMenuItem[] {
   const copyName: ContextMenuItem = { label: t('messenger.menu.copyName'), onClick: () => actions.copy(person.node) };
-  if (person.node === me) return [copyName];
-  const items: ContextMenuItem[] = [];
   const joined = person.state === 'joined';
+  const isCreator = room.createdBy === me;
+  const move = isCreator && joined && person.node !== room.hostNode ? movePersonHereItem(person.node, person.node === me || online, hostOnline, actions.transfer) : null;
+  // My own row: no mention, contact or removal; the creator may still move the room to this PC.
+  if (person.node === me) return normalizeContextMenuItems(move === null ? [copyName] : [copyName, SEPARATOR, move]);
+  const items: ContextMenuItem[] = [];
   if (joined) {
     const mention = formatMention(null, person.node);
     items.push({ label: t('messenger.menu.mention'), description: t('messenger.menu.personOnlyNote', { mention }), onClick: () => actions.mention(`${mention} `) });
@@ -231,16 +234,17 @@ export function buildPersonMenu({ person, room, me, isContact, online, hostOnlin
   }
   items.push(copyName, SEPARATOR);
   if (!isContact) items.push({ label: t('messenger.menu.addToContacts'), onClick: () => actions.addContact(person.node) });
-  const isCreator = room.createdBy === me;
-  if (isCreator && joined && person.node !== room.hostNode) {
-    const label = t('messenger.menu.moveHere');
-    if (!hostOnline) items.push({ label, disabled: true, description: t('messenger.menu.hostOffForMove') });
-    else if (!online) items.push({ label, disabled: true, description: t('messenger.menu.personOffForMove') });
-    else items.push({ label, onClick: () => actions.transfer(person.node) });
-  }
+  if (move !== null) items.push(move);
   if (isCreator) items.push(SEPARATOR, { label: t('messenger.menu.removeFromRoom'), destructive: true, onClick: () => actions.remove(person.node) });
   // The groups above are optional; the shared normalization drops a separator left at the end.
   return normalizeContextMenuItems(items);
+}
+
+function movePersonHereItem(node: string, online: boolean, hostOnline: boolean, transfer: (node: string) => void): ContextMenuItem {
+  const label = t('messenger.menu.moveHere');
+  if (!hostOnline) return { label, disabled: true, description: t('messenger.menu.hostOffForMove') };
+  if (!online) return { label, disabled: true, description: t('messenger.menu.personOffForMove') };
+  return { label, onClick: () => transfer(node) };
 }
 
 export interface SessionMenuInput {
