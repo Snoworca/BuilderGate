@@ -1,0 +1,355 @@
+{
+ "branch": "kiwi/orch/2026-11-28.BuilderGate.messenger-team-feedback/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2",
+ "head_sha": "40265f8ca77c0c2ae5426def56dcdced297a1d63",
+ "commits": [
+  {
+   "sha": "b662e854",
+   "title": "test(messenger): cover public and hidden rooms and the room directory",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3"
+  },
+  {
+   "sha": "aeaf0242",
+   "title": "feat(messenger): add public and hidden rooms with a contact room directory",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3"
+  },
+  {
+   "sha": "dac2f303",
+   "title": "test(messenger): cover directory scope, per-host entries and re-announced join requests",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3"
+  },
+  {
+   "sha": "f039f695",
+   "title": "fix(messenger): key directory entries by storage PC and drop fixed-key callers from the contact scope",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3"
+  },
+  {
+   "sha": "ec00de68",
+   "title": "test(messenger): cover approved directory join unread count under requester clock skew",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3"
+  },
+  {
+   "sha": "8c6ea5db",
+   "title": "fix(messenger): count unread after an approved directory join from the host's sequence number",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3"
+  },
+  {
+   "sha": "8ca5e077",
+   "title": "test(messenger): cover approved directory joins retried after an offline host and queued across a storage PC move",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3"
+  },
+  {
+   "sha": "aeffd8b7",
+   "title": "fix(messenger): keep an approved directory join's unread start and notice on retry, and deliver it across a storage PC move",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3"
+  },
+  {
+   "sha": "e7513d4e",
+   "title": "test(messenger): require approved directory joins to come only from the room's own storage PC",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  },
+  {
+   "sha": "4a306f86",
+   "title": "fix(messenger): auto-join an approved directory request only into the approving storage PC's own room",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  },
+  {
+   "sha": "a46b2f3b",
+   "title": "test(messenger): cover the directory snapshot of a connecting link when a room sync over it fails",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  },
+  {
+   "sha": "433a97de",
+   "title": "test(messenger): require removing a not-yet-joined person to take the public room off their directory",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  },
+  {
+   "sha": "f4161056",
+   "title": "test(messenger): require the creator's copy of a removed requester's approval card to go",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  },
+  {
+   "sha": "30972469",
+   "title": "fix(messenger): take the public room off a removed not-yet-joined person's directory and drop their approval cards",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  },
+  {
+   "sha": "8de5a3f5",
+   "title": "test(messenger): require a damaged directory.json entry not to break the messenger state",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  },
+  {
+   "sha": "142210d4",
+   "title": "fix(messenger): drop damaged directory.json entries when reading the public-room directory",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  },
+  {
+   "sha": "199a26dd",
+   "title": "test(messenger): require two simultaneous directory joins of one room to log a single joined line",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  },
+  {
+   "sha": "51311dc0",
+   "title": "fix(messenger): log no second joined line when an already-joined person joins a room again",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  },
+  {
+   "sha": "a86a2549",
+   "title": "test(messenger): require session-added lines when an already-joined person accepts an invitation with sessions",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  },
+  {
+   "sha": "425b1342",
+   "title": "fix(messenger): log session-added lines when an already-joined person joins again with new sessions",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  },
+  {
+   "sha": "ecd0872d",
+   "title": "refactor(messenger): require the storage PC for directory joins and share directory request types",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  },
+  {
+   "sha": "9114b491",
+   "title": "test(messenger): require one public-row new check and a contact scope that names each node once",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  },
+  {
+   "sha": "a00212ff",
+   "title": "refactor(messenger): share the public-row new check, dedupe the fake contact scope, and parse hostNode apart from dispatch",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  },
+  {
+   "sha": "077131b4",
+   "title": "test(messenger): check the production contact scope lists case-only duplicates once",
+   "kind": "test",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  },
+  {
+   "sha": "40265f8c",
+   "title": "refactor(messenger): share the hostNode check of directory join and cancel, align the fake contact scope with contacts.ts",
+   "kind": "impl",
+   "lane": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-r2"
+  }
+ ],
+ "requirements": {
+  "landed": [
+   "FR-MSG-017"
+  ],
+  "failed": null,
+  "held": []
+ },
+ "deferred_queue": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/.kiwi/deferred-srs-mutations.jsonl (32 entries; 24 evidence + 6 trace-link references refreshed to HEAD line ranges; update_status / add_completed_work entries unchanged)",
+ "reports": [
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-3-fr-msg-017/lanes/w3s3l1/reports/pm-final.md",
+  "docs/analysis/kiwi-review-fix-loop-2026-11-28.buildergate.self-w3l1rfl/report.md",
+  "docs/analysis/kiwi-review-fix-loop-2026-11-28.buildergate.self-w3r2rfl/report.md"
+ ],
+ "red_evidence": [
+  {
+   "test_id": "roomService/roomStore/routes/contacts/messengerWindowModel FR-MSG-017 AC-1..AC-24 (initial)",
+   "failure": "summary.visibility undefined; state().directory undefined; joinPublic/readDirectory/contactScope not functions; no export PUBLIC_GROUP_LIMIT"
+  },
+  {
+   "test_id": "contacts.test.ts FR-MSG-017 AC-5 fixed-MCP-key connection under a contact name",
+   "failure": "actual ['bob'], expected []"
+  },
+  {
+   "test_id": "roomService.test.ts FR-MSG-017 AC-5, AC-12 another storage PC's room id",
+   "failure": "actual [['mallory','가짜']]"
+  },
+  {
+   "test_id": "roomService.test.ts FR-MSG-017 AC-15 / AC-8 re-announced during join",
+   "failure": "undefined vs 'pending'; 1 vs 0"
+  },
+  {
+   "test_id": "roomService.test.ts FR-MSG-017 AC-8 requester clock ahead/behind",
+   "failure": "0 vs 1; 2 vs 1"
+  },
+  {
+   "test_id": "roomService.test.ts FR-MSG-017 AC-8, AC-14 retry after offline storage PC",
+   "failure": "0 !== 1"
+  },
+  {
+   "test_id": "roomService.test.ts FR-MSG-017 AC-7, AC-8: a storage PC holding a waiting request cannot steer an automatic join into another storage PC's room",
+   "failure": "bob joined carol's room: actual ['rm_xdbscm54rfzrmp65'], expected []"
+  },
+  {
+   "test_id": "roomService.test.ts FR-MSG-017 AC-4, AC-23: a connecting contact link still gets the public-room snapshot when syncing another room over it fails",
+   "failure": "red only against aeffd8b7's roomService.ts (snapshot not delivered); committed after the fix 4a306f86 that reverted the ordering (test-after, red shown by temporary revert)"
+  },
+  {
+   "test_id": "roomService.test.ts FR-MSG-017 AC-9, AC-15 removing a not-yet-joined person (4 tests)",
+   "failure": "directory still listed the room; NOT_INVITED instead of ROOM_NOT_PUBLIC; creator's card copy stayed"
+  },
+  {
+   "test_id": "roomService.test.ts FR-MSG-017 AC-19 damaged directory.json entry",
+   "failure": "TypeError: Cannot read properties of undefined (reading 'toLowerCase') in state()"
+  },
+  {
+   "test_id": "roomService.test.ts FR-MSG-017 AC-7 two simultaneous directory joins",
+   "failure": "joined lines actual 2, expected 1"
+  },
+  {
+   "test_id": "roomService.test.ts FR-MSG-017 AC-7 invitation accepted with sessions after directory join",
+   "failure": "session-added lines 0 !== 1"
+  },
+  {
+   "test_id": "messengerRoutes.test.ts FR-MSG-017 AC-5 join/cancel without storage PC name → 400",
+   "failure": "red before hostNode was required"
+  },
+  {
+   "test_id": "messengerWindowModel.test.ts FR-MSG-017 AC-20 isNewPublicRow / roomService AC-5 port contract",
+   "failure": "no export isNewPublicRow; announced to ['bob','Bob'] twice"
+  }
+ ],
+ "review_outcome": {
+  "status": "PASS",
+  "kept": [
+   "r1: FND-001,002,003,005,201,202 fixed; FND-301 fixed by option A (r2)",
+   "r2 run: FND-001 (directory removal on kick of not-yet-joined), FND-003 (damaged directory.json), FND-004 (double joined line), FND-101 (session-added on re-join) fixed"
+  ],
+  "open_findings": [],
+  "questions": [],
+  "check_review_round": "round 3 of run 2026-11-28.buildergate.self-w3r2rfl: PASS (block 0, residual 0)",
+  "dropped": [
+   "FND-002 (state() contact-scope cost, unmeasured perf)",
+   "FND-201 of r2 round 3: an invitation received before a directory join stays in the invites list; reproduced but violates no FR-MSG-017 AC (accepting it later is harmless) — noted as a possible SRS clarification"
+  ],
+  "clean_code": {
+   "rounds": 3,
+   "fixed": [
+    "CC-A",
+    "CC-D",
+    "CC-E",
+    "CC-F",
+    "CC-G",
+    "CC-K",
+    "CC-301",
+    "CC-302",
+    "CC-303",
+    "CC-401",
+    "CC-402",
+    "CC-403"
+   ],
+   "dismissed": [
+    "CC-C",
+    "CC-H",
+    "CC-I",
+    "CC-J",
+    "CC-L"
+   ],
+   "unresolved": [
+    {
+     "id": "CC-B",
+     "reason": "reducing joinFailure's offline codes to HOST_OFFLINE would require removing the lane-added assertion joinFailure('PEER_DISCONNECTED') (messengerWindowModel.test.ts:221); not applied"
+    }
+   ]
+  },
+  "process_notes": [
+   "classification in some rounds was done by the lead without a separate classifier subagent when the mapping was unambiguous (AC-violating reproduced defects → block)",
+   "test sufficiency: AC-25 gap (release step; delta proposes non-test)"
+  ]
+ },
+ "declared_limits": [
+  {
+   "id": "FND-301-move",
+   "reason": "An approval pending while the room moves to another storage PC falls back to an ordinary invitation (auto-join is accepted only when the sender is the room's own storage PC and holds this server's pending request).",
+   "evidence": "roomService.ts peerInvite: args.autoJoin === true && sameNode(invite.room.hostNode, from) ? pendingRequest(...); test 'FR-MSG-017 AC-7, AC-8: an approved request still waiting to be sent when the room moves to another storage PC arrives as an ordinary invitation, with no automatic join'"
+  },
+  {
+   "id": "FND-302",
+   "reason": "Made red against aeffd8b7 and fixed by restoring the snapshot-first order (4a306f86, test a46b2f3b). Remaining baseline behaviour: if the first await (the snapshot call itself) rejects, that connection's sync/invite flush is skipped until the next tick or connection.",
+   "evidence": "peerLinkManager.ts:775-789 call resolves failures as {ok:false}; rejects only on a synchronous socket.send throw; track() logs messenger.background.failed"
+  },
+  {
+   "id": "FND-303",
+   "reason": "Could not be made red: unreachable after option A. Auto-join only targets invite.room.hostNode == sender, and Invite.room.hostNode is never rewritten, so an auto-join never reaches a new storage PC; the move case becomes an ordinary invitation and the old host's full snapshot clears the pending entry.",
+   "evidence": "fixer analysis of roomService.ts join/retryJoin; adjusted move test"
+  },
+  {
+   "id": "retry-non-offline",
+   "reason": "A retried accepted join refused with a non-offline code keeps invite.accepting and retries each tick (pre-existing since base b8a9c98f).",
+   "evidence": "roomService.ts join()/tick"
+  },
+  {
+   "id": "isContact-fixed-key",
+   "reason": "Binding a node name to the fixed MCP key in the older isContact path needs the peer link layer (outside write set); the directory path excludes names whose current inbound connection came with the fixed MCP key.",
+   "evidence": "contacts.ts contactScope connectedWithMcpKey"
+  }
+ ],
+ "adjusted_lane_tests": [
+  {
+   "file": "server/src/services/messenger/roomService.test.ts",
+   "old_title": "FR-MSG-017 AC-8: an approved request still waiting to be sent when the room moves to another storage PC joins with no second acceptance and its unread count",
+   "new_title": "FR-MSG-017 AC-7, AC-8: an approved request still waiting to be sent when the room moves to another storage PC arrives as an ordinary invitation, with no automatic join",
+   "change": "setup unchanged; final assertions (invites 0, joined summary present, unread 1) replaced by (no joined summary, invites length 1) per host decision option A; declared-limit comment added"
+  },
+  {
+   "file": "server/src/services/messenger/roomService.test.ts",
+   "old_title": "FR-MSG-017 AC-5: the contact scope names each node once in any case, so a room is announced once to each contact",
+   "new_title": "FR-MSG-017 AC-5 (port contract, on the fake contact scope): a contact scope that names each node once in any case announces a room once to each contact",
+   "change": "rename only; production check added in contacts.test.ts"
+  },
+  {
+   "file": "server/src/services/messenger/roomService.test.ts",
+   "old_title": "(32 call sites)",
+   "new_title": "(same)",
+   "change": "joinPublic(x)/cancelJoinRequest(x) → joinPublic(x,'alice')/cancelJoinRequest(x,'alice'); assertions unchanged"
+  },
+  {
+   "file": "server/src/routes/messengerRoutes.test.ts",
+   "old_title": "(5 requests in the directory route test)",
+   "new_title": "(same)",
+   "change": "join/cancel requests now send body { hostNode: 'bob' }; assertions unchanged"
+  }
+ ],
+ "intentionally_empty": null,
+ "design_refuted": [
+  "D-015: RoomNetPort.isContact counts kind-less MCP remote links as contacts, so a separate contactScope() was added in contacts.ts; it also excludes a name whose current inbound connection came with the fixed MCP key",
+  "D-044: no closed-eye glyph in the shared icon set (iconGlyphs.ts, outside the write set); RoomList.tsx draws it as inline SVG"
+ ],
+ "srs_deltas": [
+  "AC-8: after an approved directory request, unread starts after the storage PC's last sequence number at request time (Approval.seq → readSeq), not the requester's clock; a direct join counts the whole log as read",
+  "Directory entries are keyed by (storage PC, room ID); REST POST /directory/:roomId/join and /cancel require body.hostNode (400 VALIDATION_ERROR otherwise)",
+  "AC-25 is a release-step criterion (consumer manifest reseal before commit), not product behaviour; propose marking it non-test (no catalogued source changed in this lane)",
+  "Possible clarification (not required): an invitation received before a directory join stays in the invites list after the join"
+ ],
+ "out_of_lease_paths": [
+  {
+   "path": "server/src/services/messenger/contacts.ts",
+   "reason": "production RoomNetPort.contactScope() required by D-015 and the fixed-MCP-key exclusion; without it index.ts does not type-check"
+  },
+  {
+   "path": "server/src/services/messenger/contacts.test.ts",
+   "reason": "tests for contactScope() (contact key, contact link, room link, MCP link, fixed-key impersonation, case-only duplicates)"
+  }
+ ],
+ "test_sufficiency": "speckiwi coverage --tests --ids FR-MSG-017: AC-1..AC-24 cited by passing tests; gap AC-25 only (release step; delta proposes non-test). Not filled: no meaningful automated test for a release step.",
+ "verification": {
+  "command": "cd server && npx tsx --test src/services/peer/*.test.ts src/services/messenger/*.test.ts src/routes/messenger*.test.ts && npx tsc --noEmit -p tsconfig.json && cd ../frontend && node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/i18nGuards.test.ts tests/unit/contextMenu*.test.ts && npx tsc -b",
+  "exit_code": 2,
+  "summary": "server 447 pass/0 fail/0 skip; server tsc pass; frontend 151 pass/0 fail/1 skip; frontend tsc -b only MosaicContainer.tsx:961 TS2769 (known worktree env: react-mosaic patch not applied)"
+ }
+}

@@ -1,0 +1,166 @@
+✖ FR-MSG-017 AC-1: a room is public by default, hidden when chosen, and a room from before the change reads as hidden (18.405413ms)
+✖ FR-MSG-017 AC-2: Continue in a new room keeps the original visibility; an original without one gives a hidden room (3.181827ms)
+✖ FR-MSG-017 AC-3: only the creator changes the visibility; making a public room hidden takes it off the contacts' lists (1.385599ms)
+✖ FR-MSG-017 AC-4, AC-23: the storage PC announces a public room when made or made public, and a connecting contact link exchanges both sides' public rooms (1.872735ms)
+✖ FR-MSG-017 AC-5: directory entries go only to and from contact-scope peers, only for rooms the sender holds; a directory join admits only them (0.787289ms)
+✖ FR-MSG-017 AC-6: an entry carries the name, storage PC, participant count and join mode, and no names or activity time (0.978661ms)
+✖ FR-MSG-017 AC-7, AC-8: a not-joined public room joins at once, or by a request the creator approves with no second acceptance and with its unread count (2.311752ms)
+✖ FR-MSG-017 AC-9: a contact removed from a public room stays refused until invited again and is not announced the room meanwhile (0.715911ms)
+✖ FR-MSG-017 AC-10, AC-19: a not-joined public room of an offline storage PC is kept, shown off and cannot be joined, across a restart too (1.047191ms)
+✖ FR-MSG-017 AC-11, AC-20: a newly announced room does not raise the unread badge and is new until the window is opened (1.301702ms)
+✖ FR-MSG-017 AC-12, AC-13, AC-17: a count or join-mode change re-announces with a newer time; a move to another storage PC removes it from the old one's contacts (0.623887ms)
+✖ FR-MSG-017 AC-14: a room joined from the directory shows the person-only notice until it is closed (0.660357ms)
+✖ FR-MSG-017 AC-15, AC-16: the requester can cancel a waiting request, and sees a refused one (1.427235ms)
+✖ FR-MSG-017 AC-22: leaving a room keeps the contacts made there; the room is listed again (0.654134ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 0
+ℹ fail 14
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 397.054047
+
+✖ failing tests:
+
+test at src/services/messenger/roomService.test.ts:1:37423
+✖ FR-MSG-017 AC-1: a room is public by default, hidden when chosen, and a room from before the change reads as hidden (18.405413ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - 'public'
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:812:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'public',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/roomService.test.ts:1:38525
+✖ FR-MSG-017 AC-2: Continue in a new room keeps the original visibility; an original without one gives a hidden room (3.181827ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - 'public'
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:834:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'public',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/roomService.test.ts:1:39387
+✖ FR-MSG-017 AC-3: only the creator changes the visibility; making a public room hidden takes it off the contacts' lists (1.385599ms)
+  TypeError: Cannot read properties of undefined (reading 'length')
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:849:31)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at src/services/messenger/roomService.test.ts:1:40302
+✖ FR-MSG-017 AC-4, AC-23: the storage PC announces a public room when made or made public, and a connecting contact link exchanges both sides' public rooms (1.872735ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  
+  undefined !== []
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:866:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/roomService.test.ts:1:41383
+✖ FR-MSG-017 AC-5: directory entries go only to and from contact-scope peers, only for rooms the sender holds; a directory join admits only them (0.787289ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  
+  undefined !== []
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:891:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/roomService.test.ts:1:42874
+✖ FR-MSG-017 AC-6: an entry carries the name, storage PC, participant count and join mode, and no names or activity time (0.978661ms)
+  TypeError: Cannot read properties of undefined (reading '0')
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:916:29)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at src/services/messenger/roomService.test.ts:1:43428
+✖ FR-MSG-017 AC-7, AC-8: a not-joined public room joins at once, or by a request the creator approves with no second acceptance and with its unread count (2.311752ms)
+  TypeError: bob.svc.joinPublic is not a function
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:924:32)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at src/services/messenger/roomService.test.ts:1:44978
+✖ FR-MSG-017 AC-9: a contact removed from a public room stays refused until invited again and is not announced the room meanwhile (0.715911ms)
+  TypeError: bob.svc.joinPublic is not a function
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:953:17)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at src/services/messenger/roomService.test.ts:1:45935
+✖ FR-MSG-017 AC-10, AC-19: a not-joined public room of an offline storage PC is kept, shown off and cannot be joined, across a restart too (1.047191ms)
+  TypeError: Cannot read properties of undefined (reading '0')
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:973:31)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at src/services/messenger/roomService.test.ts:1:46551
+✖ FR-MSG-017 AC-11, AC-20: a newly announced room does not raise the unread badge and is new until the window is opened (1.301702ms)
+  TypeError: Cannot read properties of undefined (reading '0')
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:985:31)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at src/services/messenger/roomService.test.ts:1:47147
+✖ FR-MSG-017 AC-12, AC-13, AC-17: a count or join-mode change re-announces with a newer time; a move to another storage PC removes it from the old one's contacts (0.623887ms)
+  TypeError: Cannot read properties of undefined (reading '0')
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:997:32)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at src/services/messenger/roomService.test.ts:1:48515
+✖ FR-MSG-017 AC-14: a room joined from the directory shows the person-only notice until it is closed (0.660357ms)
+  TypeError: bob.svc.joinPublic is not a function
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:1027:17)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at src/services/messenger/roomService.test.ts:1:49147
+✖ FR-MSG-017 AC-15, AC-16: the requester can cancel a waiting request, and sees a refused one (1.427235ms)
+  TypeError: bob.svc.joinPublic is not a function
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:1041:17)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at src/services/messenger/roomService.test.ts:1:50045
+✖ FR-MSG-017 AC-22: leaving a room keeps the contacts made there; the room is listed again (0.654134ms)
+  TypeError: bob.svc.joinPublic is not a function
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:1065:17)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

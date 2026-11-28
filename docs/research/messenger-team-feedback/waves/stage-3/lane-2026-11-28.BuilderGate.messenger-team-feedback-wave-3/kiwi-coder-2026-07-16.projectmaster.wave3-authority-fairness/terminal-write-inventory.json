@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "1.2.0",
+  "requirementIds": [
+    "FR-BGSTAB-022",
+    "REL-BGSTAB-007",
+    "PERF-BGSTAB-010"
+  ],
+  "generatedAt": "2026-09-02T23:16:02.396Z",
+  "sourceHashes": {
+    "frontend/src/components/Terminal/TerminalView.tsx": "4824c7431fbbb8b940d255684799f7970977a985d0b02b67aa96790f2ce6709c",
+    "frontend/src/components/Terminal/TerminalContainer.tsx": "b3258f26c4d9c465e24e6a7cd762130e79c9c5583ca91d6744f832c7d72640bb",
+    "frontend/src/contexts/WebSocketContext.tsx": "6da67f17469ab52576966f60e2f45a4167660b5e3b104ac65869884fc0266dc5",
+    "frontend/src/types/ws-protocol.ts": "07fd350715eeec6778eeb9dab0b70d3b2914fd3039d6ba4550cf53eec70146ed",
+    "frontend/src/utils/terminalCheckpointRuntime.ts": "368bdeea09f3a58fc32ab061c6ffcfb2639e28d802afb264f93de7fb1106be3d",
+    "frontend/src/utils/terminalWriteCoordinator.ts": "b0d334d9d2dbb406d169fb83c93d18c3cd6f5fbe295ee968768036f40bbe4a1f",
+    "frontend/src/utils/terminalWriteCoordinatorRuntime.ts": "f4ea3f2dc67f02a0a47d4bc43b8552843d81f4cf8910c702990309c59e2f9952",
+    "frontend/src/utils/terminalRawMutationAdapter.ts": "ebace0848b1962f9e20abd6d1611a1766ded098ac0c311ea2bae38074476d4b2",
+    "frontend/src/utils/visibleOutputRecovery.ts": "b19b3c2215089785260e1cc8a835bc66101161fd2fd999ca3db308ed282b2ffd",
+    "frontend/tests/support/terminalSoleWriterInventory.ts": "2b5cfb61d88db7655dde2b91624b6ac4deff4051a3e0ef0dc87410d985d1abfa",
+    "frontend/tests/unit/terminalCheckpointRuntime.test.ts": "d402d9bb561a916f5cac1f31bad221fcf85dfc95b68cd9b948f831865c922b76",
+    "frontend/tests/unit/terminalSoleWriterInventory.test.ts": "b12db06853bf68472005dd9dcbe825549dd9c3cf71d27441352d3c216edf4b9a",
+    "frontend/tests/unit/terminalWriteCoordinator.test.ts": "31432da9c648b9639837750a5223e30f2ea77808b3a25e50e4f7dac11188be88",
+    "frontend/tests/e2e/wave3-terminal-authority-fairness.spec.ts": "8bc220b4d8dda0f9e7203fdb05bc940ac44ea977b70c7b5bf598a0ce2a8f6c8d",
+    "frontend/playwright.config.ts": "b4bba5c168d8975ef8940bacb3abee6299f428fd949fa7823e2a607be19ff39d",
+    "server/src/types/ws-protocol.ts": "977914ef9f39ba732e13fd931376f9fda7f433e841e6d0766fe7fccbfcf58312",
+    "server/src/ws/WsRouter.ts": "747fc20f4f72b01ec12604e5a7bb5059a8118660a58269cb445fb70bcd43132d"
+  },
+  "config": {
+    "origin": "https://localhost:2222",
+    "project": "Desktop Chrome",
+    "exactCommand": "npx playwright test tests/e2e/wave3-terminal-authority-fairness.spec.ts --project \"Desktop Chrome\"",
+    "inputHash": "a01ab480c8b6d9a490238cc78c9c29628a39d8c255647aebc33dacb919cb8f0e",
+    "playwrightConfigHash": "b4bba5c168d8975ef8940bacb3abee6299f428fd949fa7823e2a607be19ff39d"
+  },
+  "soleWriterInventory": {
+    "scannedRoot": "frontend/src",
+    "analysisMode": "typescript-ast-type-checker",
+    "allowedRawMutationAdapter": "frontend/src/utils/terminalRawMutationAdapter.ts",
+    "allowedRawMutationAdapterImporter": "frontend/src/utils/terminalWriteCoordinatorRuntime.ts",
+    "rawMutationFindingsOutsideAdapter": [],
+    "rawMutationFindingCount": 0,
+    "rawAdapterImportFindingsOutsideCoordinator": [],
+    "rawAdapterImportFindingCount": 0,
+    "adapterOperations": [
+      {
+        "operation": "terminal.write",
+        "present": true
+      },
+      {
+        "operation": "terminal.reset",
+        "present": true
+      },
+      {
+        "operation": "terminal.resize",
+        "present": true
+      },
+      {
+        "operation": "terminal.clear",
+        "present": true
+      },
+      {
+        "operation": "fitAddon.fit",
+        "present": true
+      },
+      {
+        "operation": "terminal.options.windowsPty",
+        "present": true
+      }
+    ]
+  },
+  "e2e": {
+    "rawEvidencePath": "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/ph-003/sole-writer-https-e2e.raw.json",
+    "rawEvidenceSha256": "19e287020b51603a05b96b1320b1d3c01768a9002ffd868c6ad2e376d1f5f179",
+    "expected": 6,
+    "executed": 6,
+    "passed": 0,
+    "failed": 6
+  },
+  "capability": {
+    "terminalCheckpointWire": "unknown-or-active",
+    "observed": null,
+    "browserCoordinatorFaultHarness": "active-production-module",
+    "mockedActiveBrowserIngress": "not-verified",
+    "mockedActiveBrowserEvidence": null,
+    "checkpointCapabilityRollback": "not-verified",
+    "checkpointCapabilityRollbackEvidence": null,
+    "wireCheckpointImplementationEvidence": "unknown"
+  },
+  "activation": {
+    "eligible": false,
+    "mockedActiveBrowserPathVerified": false,
+    "checkpointRollbackVerified": false,
+    "runtimeServerActivationVerified": false,
+    "verdict": "REJECTED_EVIDENCE_OR_INVENTORY_FAILURE",
+    "reason": "one or more HTTPS E2E cases failed"
+  }
+}

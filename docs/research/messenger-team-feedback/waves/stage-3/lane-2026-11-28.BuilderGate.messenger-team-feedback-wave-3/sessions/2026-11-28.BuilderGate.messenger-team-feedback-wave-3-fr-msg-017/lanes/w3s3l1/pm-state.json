@@ -1,0 +1,44 @@
+{
+ "run_id": "2026-11-28.BuilderGate.messenger-team-feedback-wave-3-fr-msg-017",
+ "base_sha": "b8a9c98f13b2e7d8fb407a4d2eabcc4bc8052822",
+ "sds_path": null,
+ "sds_sha256": null,
+ "target_slug": "messenger",
+ "req_ids": [
+  "FR-MSG-017"
+ ],
+ "req_filter": [
+  "FR-MSG-017"
+ ],
+ "write_set": [],
+ "started_at": "2026-11-28T12:22:27Z",
+ "pm_version": "0.1",
+ "run": {
+  "status": "done",
+  "attempts": 1,
+  "commits": [
+   {
+    "req_id": "FR-MSG-017",
+    "test_sha": "b662e854",
+    "implementation_sha": "aeaf0242"
+   }
+  ],
+  "questions": [],
+  "changed": true,
+  "coder_run_id": "2026-11-28.BuilderGate.messenger-team-feedback-wave-3-fr-msg-017",
+  "commit_sha": "aeaf0242",
+  "result_summary": "FR-MSG-017 implemented; server 426 pass, frontend 149 pass"
+ },
+ "lifecycle_gate_state": {
+  "blocked_req_ids": [],
+  "stability_snapshot": {
+   "FR-MSG-017": "evolving"
+  },
+  "status_snapshot": {
+   "FR-MSG-017": "planned"
+  }
+ },
+ "final_mutations": [],
+ "pending_mutations": [],
+ "report_path": ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-3-fr-msg-017/lanes/w3s3l1/reports/pm-final.md"
+}

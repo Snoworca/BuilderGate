@@ -1,0 +1,5 @@
+{"schema_version":"1.0.0","run_id":"2026-11-28.BuilderGate.messenger-team-feedback-wave-3-fr-msg-017","sds_path":null,"target":"messenger","req_ids":["FR-MSG-017"],"spawn_context":"pm-child","phase":"done","failed":false,"next_resume_hint":null,
+"red_evidence":{"command":"npx tsx --test --test-name-pattern FR-MSG-017 (server) / node --experimental-strip-types --test tests/unit/messengerWindowModel.test.ts","exit_code":1,"captured_failure":"see docs/analysis/kiwi-coder-2026-11-28.BuilderGate.messenger-team-feedback-wave-3-fr-msg-017/red_*.txt"},
+"green_evidence":{"command":"verification command from PM brief","exit_code":0,"summary":"server 426/426, server tsc ok, frontend unit 149 pass 1 skip, frontend tsc -b only the known MosaicContainer.tsx:961 error"},
+"regression_baseline":{"head_sha":"b8a9c98f13b2e7d8fb407a4d2eabcc4bc8052822","server_pass":401,"frontend_pass":134},
+"deferred_mutations_queued":32}
