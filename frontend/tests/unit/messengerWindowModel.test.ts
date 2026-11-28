@@ -348,3 +348,18 @@ test('FR-MSG-014 AC-8: the contacts dialog and the MCP settings tab each state t
   assert.match(sourceOf('../../src/components/Messenger/ContactsDialog.tsx'), /t\('messenger\.lan\.portPurpose'/, 'the contacts dialog shows its line');
   assert.match(sourceOf('../../src/components/McpControlManager/PeerLinksPanel.tsx'), /t\('mcp\.peers\.portPurpose'\)/, 'the MCP settings tab shows its line');
 });
+
+test('FR-MSG-014 AC-1: the contacts window shows the current state with a turn-on button; off says another PC needs it turned on', () => {
+  assert.equal(lanMode({ receiving: false }), 'off');
+  assert.match(catalogs.ko['messenger.lan.offTitle'] ?? '', /다른 PC가 이 PC에 연결하려면.*사내망 연결 받기.*켜야 합니다/);
+  assert.match(catalogs.en['messenger.lan.offTitle'] ?? '', /another PC to connect.*turn on/i);
+  for (const [lang, catalog] of Object.entries(catalogs)) {
+    for (const key of ['messenger.lan.turnOn', 'messenger.lan.turnOff', 'messenger.lan.onTitle', 'messenger.lan.offTitle']) {
+      assert.ok((catalog[key] ?? '') !== '', `${lang}: ${key} exists`);
+    }
+  }
+  const dialog = sourceOf('../../src/components/Messenger/ContactsDialog.tsx');
+  assert.match(dialog, /mode === 'off' && <><b>\{t\('messenger\.lan\.offTitle'\)\}/, 'off shows the turn-on notice');
+  assert.match(dialog, /mode === 'receiving' && <><b>\{t\('messenger\.lan\.onTitle'/, 'on shows the current state');
+  assert.match(dialog, /lanOn \? t\('messenger\.lan\.turnOff'\) : t\('messenger\.lan\.turnOn'\)/, 'one button turns it on when off');
+});
