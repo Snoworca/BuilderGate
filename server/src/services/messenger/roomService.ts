@@ -186,9 +186,7 @@ export class RoomService {
     const loaded = await this.deps.store.load();
     for (const record of loaded.rooms) {
       const log = await this.deps.store.readLog(record.room.id);
-      // FR-MSG-004 AC-1/AC-6: a store with `settled` keeps it as it is; a store from before `settled` does not know what ended
-      // unpasted, so its whole log counts as settled and nothing logged is planned again.
-      const meta = metaWithSettledLog(record.meta.settled ? [] : log, { ...record.meta, settled: settledOf(record.meta) });
+      const meta = loadedMeta(record.meta, log);
       this.records.set(record.room.id, { room: record.room, meta });
       this.replanAfterStart.add(record.room.id);
       this.logs.set(record.room.id, log);
@@ -1399,7 +1397,8 @@ export class RoomService {
     const recent = Array.isArray(result.messages) ? result.messages.filter(isMessage) : [];
     const { messages, receipts } = await this.fetchHistory(invite.room.hostNode, room.id, recent);
     const lastSeq = Math.max(room.lastSeq, ...messages.map((message) => message.seq ?? 0));
-    const record: RoomRecord = { room, meta: metaWithSettledLog(messages, { mySeq: lastSeq, readSeq: lastSeq }) };
+    const history = messages.map((m) => m.clientMsgId);
+    const record: RoomRecord = { room, meta: metaWithSettledLog(messages, { mySeq: lastSeq, readSeq: lastSeq, pasted: history }) };
     this.records.set(room.id, record);
     this.outboxes.set(room.id, []);
     await this.deps.store.writeLog(room.id, messages.map(stripReceipts));
@@ -1811,14 +1810,19 @@ export class RoomService {
    * failed, or when it follows a logged refusal (FR-MSG-004 AC-6: the first refusal and the final outcome, no retry in between).
    */
   private finishPaste(sessionKey: string, job: QueuedPaste, reason: string | null): void {
-    if (reason !== null || job.reported !== null) this.logPaste(sessionKey, reason);
+    if (reason !== null || job.reported !== null) this.logPasteEnd(sessionKey, reason);
     if (job.reported === null) job.report(reason);
     job.settled?.(reason, job.reported);
   }
 
-  /** FR-MSG-004 AC-6: the paste log — a refusal (`retrying` while it stays queued for a retry), or a success after a logged refusal. */
-  private logPaste(sessionKey: string, reason: string | null, retrying = false): void {
-    this.log({ event: reason === null ? 'messenger.paste.retried' : 'messenger.paste.failed', sessionKey, reason, ...(retrying ? { retrying: true } : {}) });
+  /** FR-MSG-004 AC-6: the final outcome of a paste — a refusal, or a success after a logged refusal. */
+  private logPasteEnd(sessionKey: string, reason: string | null): void {
+    this.log({ event: reason === null ? 'messenger.paste.retried' : 'messenger.paste.failed', sessionKey, reason });
+  }
+
+  /** FR-MSG-004 AC-6: the first refusal of a paste that stays queued for a retry. */
+  private logPasteRetrying(sessionKey: string, reason: string): void {
+    this.log({ event: 'messenger.paste.failed', sessionKey, reason, retrying: true });
   }
 
   /** Applies one paste result to `jobs`; answers and logs the first refusal of those kept for a retry (FR-MSG-004 AC-6/AC-9). */
@@ -1829,7 +1833,7 @@ export class RoomService {
     }
     for (const job of jobs) {
       if (job.reported === null) {
-        this.logPaste(sessionKey, reason, true);
+        this.logPasteRetrying(sessionKey, reason);
         job.report(reason);
         job.reported = reason;
       }
@@ -2219,7 +2223,17 @@ function metaWithSettledLog(log: readonly RoomMessage[], meta: Partial<RoomMeta>
   return { ...emptyMeta(), ...meta, settled: appendOnce(meta.settled ?? [], log.map((message) => message.clientMsgId)) };
 }
 
-/** FR-MSG-004 AC-7: clientMsgIds handled here for good, pasted or not. The one owner of the legacy rule: a store from before `settled` has only `pasted` (start() fills `settled` from it). */
+/**
+ * FR-MSG-004 AC-1/AC-6: the meta of a stored room record on start. A store with `settled` keeps it as it is; a store from
+ * before `settled` does not know what ended unpasted, so its pasted ids and its whole log count as settled and nothing
+ * logged is planned again.
+ */
+function loadedMeta(meta: RoomMeta, log: readonly RoomMessage[]): RoomMeta {
+  if (meta.settled) return { ...emptyMeta(), ...meta, settled: [...meta.settled] };
+  return metaWithSettledLog(log, { ...meta, settled: meta.pasted });
+}
+
+/** FR-MSG-004 AC-7: clientMsgIds handled here for good, pasted or not; a meta without `settled` has only `pasted`. */
 function settledOf(meta: RoomMeta): string[] {
   return meta.settled ?? meta.pasted;
 }
@@ -2279,13 +2293,12 @@ type KeptReceipt = { seq: number; pasted: string[]; skipped: string[]; skippedRe
 
 /** Two receipts of one message from this server, as one: a session pasted in either counts as pasted. */
 function mergeReceipts(a: KeptReceipt, b: KeptReceipt): KeptReceipt {
-  const pasted = [...new Set([...a.pasted, ...b.pasted])];
-  const skippedReasons: Record<string, string> = {};
-  for (const receipt of [a, b]) {
-    for (const id of receipt.skipped) skippedReasons[id] = receipt.skippedReasons?.[id] ?? 'SKIPPED';
-  }
-  for (const id of pasted) delete skippedReasons[id];
-  return { seq: b.seq, pasted, skipped: Object.keys(skippedReasons), skippedReasons };
+  const asOutcome = (receipt: KeptReceipt): PasteOutcome => ({
+    pasted: receipt.pasted,
+    skipped: Object.fromEntries(receipt.skipped.map((id) => [id, receipt.skippedReasons?.[id] ?? 'SKIPPED'])),
+  });
+  const merged = mergeOutcomes([asOutcome(a), asOutcome(b)]);
+  return { seq: b.seq, pasted: merged.pasted, skipped: Object.keys(merged.skipped), skippedReasons: merged.skipped };
 }
 
 /** An outbox receipt after one session's refusal `earlier` settled as `reason` (null = pasted). */
