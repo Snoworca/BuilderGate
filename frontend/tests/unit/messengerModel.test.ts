@@ -340,6 +340,12 @@ test('FR-MSG-004 AC-2: a session whose screen is not a ready agent TUI gets its 
   ]);
 });
 
+test('FR-MSG-004 AC-8: a session whose input gateway was busy gets its own hint instead of a bare paste failure', () => {
+  assert.deepEqual(skipReasonHints({ targets: 2, delivered: 1, pasted: 1, skipped: 1, skippedReasons: { INPUT_BUSY: 1 } }), [
+    { key: 'messenger.delivery.skippedInputBusy', count: 1 },
+  ]);
+});
+
 test('FR-MSG-011 AC-3: the composer waiting-host notice goes away once the storage PC is back', () => {
   assert.equal(composerNotice('waiting-host', false), 'waiting-host');
   assert.equal(composerNotice('waiting-host', true), null);
