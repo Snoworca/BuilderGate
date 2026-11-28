@@ -18,6 +18,8 @@ const SERVER_CODES = [
   'SESSION_NOT_IN_ROOM', 'TARGET_OFFLINE', 'TRANSFER_FAILED',
   // contract §5 and the contact error field
   'TARGET_NOT_FOUND', 'TLS_FINGERPRINT_CHANGED', 'MESSENGER_UNAVAILABLE',
+  // FR-MSG-008 AC-10/AC-11
+  'PEER_HAS_MCP_LINK',
 ];
 
 const catalog = (lang: string) => JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
@@ -44,4 +46,14 @@ test('FR-MSG-003 AC-3: the refusal body fills the message (candidates listed, nu
     port: '3334',
     code: 'AMBIGUOUS_TARGET',
   });
+});
+
+test('FR-MSG-008 AC-16: only the receiving-off message speaks of the receiving switch; unreachable means unreachable or offline', () => {
+  const en = catalog('en');
+  const ko = catalog('ko');
+  assert.doesNotMatch(en['messenger.connect.error.unreachable']!, /Accept company-network connections/u);
+  assert.doesNotMatch(ko['messenger.connect.error.unreachable']!, /사내망 연결 받기/u);
+  assert.match(en['messenger.connect.error.receivingOff']!, /Accept company-network connections/u);
+  assert.match(ko['messenger.connect.error.receivingOff']!, /사내망 연결 받기/u);
+  assert.ok(en['messenger.connect.error.notAllowed'] && ko['messenger.connect.error.notAllowed']);
 });

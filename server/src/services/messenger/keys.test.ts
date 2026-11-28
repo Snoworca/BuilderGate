@@ -207,3 +207,33 @@ test('review M4/H2: room-only is judged from the link scopes, not the scopes the
   assert.equal(guardMessengerPeerCall({ tool: 'buildergate.room.peer.deliver', args: { roomId: 'rm_x' }, actor: host }, () => 'none'), null);
   assert.deepEqual(guardMessengerPeerCall({ tool: 'buildergate.session.list', args: {}, actor: host }, () => 'none'), { ok: false, code: 'INVALID_SCOPE' });
 });
+
+test('FR-MSG-008 AC-17: a re-pairing token is bound to one node, replaces that node\'s contact key on its first use only, and expires after 24 hours', async () => {
+  const { keys, clock } = await makeKeys();
+  const oldKey = keys.issueContactKey('corp');
+  const { token, expiresAt } = keys.issuePairingToken({ node: 'corp' });
+  assert.equal(expiresAt, new Date(DAY).toISOString());
+  assert.equal(keys.authenticate(token, 'home'), null);
+  assert.deepEqual(keys.authenticate(oldKey, 'corp'), { kind: 'contact', scopes: CONTACT_SCOPES });
+  assert.deepEqual(keys.authenticate(token, 'CORP'), { kind: 'contact', scopes: CONTACT_SCOPES });
+  assert.equal(keys.authenticate(oldKey, 'corp'), null);
+  assert.deepEqual(keys.contactNodes(), ['corp'], 'still one contact key for the node');
+
+  const late = keys.issuePairingToken({ node: 'corp' });
+  clock.t += DAY + 1;
+  assert.equal(keys.authenticate(late.token, 'corp'), null);
+});
+
+test('FR-MSG-008 AC-10/AC-17: boundNode names the node a contact or room key is bound to, without using up a token', async () => {
+  const { keys } = await makeKeys();
+  const contact = keys.issueContactKey('corp');
+  const ticket = keys.issueRoomTicket({ roomId: 'r1', invitee: 'home' });
+  const pairing = keys.issuePairingToken();
+  assert.equal(keys.boundNode(contact), 'corp');
+  assert.equal(keys.boundNode(ticket.token), null, 'an unused ticket is bound to no node yet');
+  assert.equal(keys.boundNode(pairing.token), null);
+  assert.equal(keys.boundNode('fixed-mcp-key'), null);
+  keys.authenticate(ticket.token, 'home');
+  assert.equal(keys.boundNode(ticket.token), 'home');
+  assert.deepEqual(keys.authenticate(pairing.token, 'lab'), { kind: 'contact', scopes: CONTACT_SCOPES }, 'boundNode did not use the pairing token');
+});

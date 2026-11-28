@@ -365,3 +365,29 @@ test('FR-MSG-011 AC-3: the composer waiting-host notice goes away once the stora
   assert.equal(composerNotice('waiting-host', true), null);
   assert.equal(composerNotice(null, false), null);
 });
+
+// FR-MSG-008 AC-10..AC-17 (#277, #272)
+import { contactPortNote, contactRequestNote } from '../../src/components/Messenger/messengerModel.ts';
+
+test('FR-MSG-008 AC-16: a failed connection names its cause: receiving off only for LAN_OFF, the allow list, unreachable or offline, the certificate', () => {
+  assert.equal(connectFailureKey('LAN_OFF'), 'messenger.connect.error.receivingOff');
+  assert.equal(connectFailureKey('LAN_ADDRESS_DENIED'), 'messenger.connect.error.notAllowed');
+  assert.equal(connectFailureKey('ADDRESS_UNREACHABLE'), 'messenger.connect.error.unreachable');
+  assert.equal(connectFailureKey('TLS_FINGERPRINT_CHANGED'), 'messenger.connect.error.fingerprint');
+});
+
+test('FR-MSG-008 AC-11/AC-14: a code refused for, and a contact row blocked by, the other side\'s MCP remote link say it must be removed first', () => {
+  assert.equal(connectFailureKey('PEER_HAS_MCP_LINK'), 'messenger.connect.error.remoteMcpLink');
+  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'PEER_HAS_MCP_LINK' }, new Date()), { key: 'messenger.contact.remoteMcpLink' });
+});
+
+test('FR-MSG-008 AC-10: an offered contact key that meets my MCP remote link says that link must be removed first', () => {
+  assert.equal(contactRequestNote({ id: 'o1', fromNode: 'k', at: '', kind: 'offer', mcpLink: true }), 'messenger.request.mcpLinkFirst');
+  assert.equal(contactRequestNote({ id: 'o1', fromNode: 'k', at: '', kind: 'offer' }), null);
+  assert.equal(contactRequestNote({ id: 'r1', fromNode: 'k', at: '' }), null);
+});
+
+test('FR-MSG-008 AC-17: a contact that connects through the MCP port is marked on its row', () => {
+  assert.equal(contactPortNote({ name: 'k', state: 'connected', viaMcpPort: true }), 'messenger.contact.viaMcpPort');
+  assert.equal(contactPortNote({ name: 'k', state: 'connected' }), null);
+});
