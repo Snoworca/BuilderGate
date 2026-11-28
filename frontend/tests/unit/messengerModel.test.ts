@@ -352,6 +352,14 @@ test('FR-MSG-004 AC-8: a session removed from the room before its paste gets its
   ]);
 });
 
+test('FR-MSG-004 AC-8: an input gateway refusal shows its own hint — session gone, target uncertain, input refused', () => {
+  assert.deepEqual(skipReasonHints({ targets: 4, delivered: 4, pasted: 1, skipped: 3, skippedReasons: { SESSION_GONE: 1, TARGET_UNCERTAIN: 1, INPUT_REFUSED: 1 } }), [
+    { key: 'messenger.delivery.skippedSessionGone', count: 1 },
+    { key: 'messenger.delivery.skippedTargetUncertain', count: 1 },
+    { key: 'messenger.delivery.skippedInputRefused', count: 1 },
+  ]);
+});
+
 test('FR-MSG-011 AC-3: the composer waiting-host notice goes away once the storage PC is back', () => {
   assert.equal(composerNotice('waiting-host', false), 'waiting-host');
   assert.equal(composerNotice('waiting-host', true), null);

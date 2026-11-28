@@ -755,3 +755,38 @@ test('FR-MSG-004 AC-6: after joining a room and a restart, the history fetched a
     assert.equal(pasted.includes('들어오기 전 기록'), false, `history from the join was pasted into ${key} after the restart: ${pasted}`);
   }
 });
+
+// FR-MSG-004 AC-8: every input gateway refusal code (SessionInputGateway.ts INPUT_GATEWAY_DENIAL_CODES) ends with its own
+// receipt reason; only a code nobody knows stays a bare PASTE_FAILED.
+const GATEWAY_REFUSAL_REASONS: Array<[code: string, reason: string]> = [
+  ['TARGET_SESSION_GONE', 'SESSION_GONE'],
+  ['STALE_SESSION_ID', 'SESSION_GONE'],
+  ['TARGET_NOT_LIVE', 'SESSION_GONE'],
+  ['TARGET_NOT_FOUND', 'SESSION_GONE'],
+  ['TARGET_MUTATION_IDENTITY_STALE', 'TARGET_UNCERTAIN'],
+  ['AMBIGUOUS_TARGET', 'TARGET_UNCERTAIN'],
+  ['INPUT_REJECTED_ENTER_POLICY', 'INPUT_REFUSED'],
+  ['INVALID_AGENT_STATUS', 'INPUT_REFUSED'],
+  ['INVALID_BINDING_LIFECYCLE', 'INPUT_REFUSED'],
+  ['CLOSE_CONFIRMATION_REQUIRED', 'INPUT_REFUSED'],
+  ['MCP_WHITELIST_EMPTY', 'INPUT_REFUSED'],
+  ['MCP_WHITELIST_DENIED', 'INPUT_REFUSED'],
+  ['WEBHOOK_RATE_LIMITED', 'INPUT_REFUSED'],
+  ['WEBHOOK_PROMPT_TOO_LARGE', 'INPUT_REFUSED'],
+  ['WEBHOOK_KEY_REVOKED', 'INPUT_REFUSED'],
+  ['WEBHOOK_HEADER_FORBIDDEN', 'INPUT_REFUSED'],
+  ['WEBHOOK_KEY_INVALID', 'INPUT_REFUSED'],
+  ['SOMETHING_NOBODY_KNOWS', 'PASTE_FAILED'],
+];
+
+for (const [code, reason] of GATEWAY_REFUSAL_REASONS) {
+  test(`FR-MSG-004 AC-8: a paste the input gateway refuses with ${code} ends with the receipt reason ${reason}`, async () => {
+    const { net, alice, roomId } = await soloRoom();
+    alice.refusePaste.set('a1', code);
+    await alice.svc.postFromUi(roomId, 'x');
+    await net.idle();
+    const receipts = await lastReceipts(alice, roomId);
+    assert.deepEqual(receipts?.skippedReasons, { [reason]: 1 });
+    assert.equal(pastedText(alice, 'a1').includes('x'), false);
+  });
+}
