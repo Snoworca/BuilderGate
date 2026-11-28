@@ -75,11 +75,27 @@ export interface PeerLinkManagerDeps {
   authenticate: (key: string, request: unknown, node: string) => Promise<{ ok: true; scopes: string[] } | { ok: false; code: string }>;
   /** A link came up. `remoteNode` is the name the remote calls itself (its hello or welcome). */
   onConnected?: (info: { name: string; direction: 'outbound' | 'inbound'; remoteNode: string }) => void;
+  /** A dial of this server was refused with bye before the link came up. */
+  onRefused?: (info: PeerRefusal) => void;
   /** Runs an MCP tool for a request that arrived over a link. */
   callTool: (tool: string, args: Record<string, unknown>, actor: PeerActor) => Promise<PeerResult>;
   /** FR-MCP-024 AC-3: an unpinned link met its certificate at `url`; the caller saves it on the link. */
   onFingerprintLearned?: (name: string, url: string, fingerprint: string) => void;
   audit?: (event: Record<string, unknown>) => void;
+}
+
+/**
+ * The kind of the link that refused a hello with PEER_NAME_IN_USE: a messenger link (contact,
+ * room) or a link without a messenger kind (none). A bye without it, from a server not yet
+ * upgraded, and every other refusal read as unknown.
+ */
+export type PeerRefusingKind = 'contact' | 'room' | 'none' | 'unknown';
+
+export interface PeerRefusal {
+  code: string;
+  /** The name of this server's link whose dial was refused. */
+  name: string;
+  refusingKind: PeerRefusingKind;
 }
 
 export type PeerLinkState = 'connecting' | 'connected' | 'disconnected';
@@ -327,8 +343,8 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
     if (peer && current && peer.direction === 'outbound' && peers.get(peer.name) === peer) scheduleRetry(peer);
   };
 
-  const bye = (conn: Connection, code: string) => {
-    send(conn, { t: 'bye', code });
+  const bye = (conn: Connection, code: string, detail: Record<string, unknown> = {}) => {
+    send(conn, { t: 'bye', code, ...detail });
     closeAndRetry(conn);
   };
 
@@ -510,11 +526,14 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
       bye(conn, auth.code);
       return;
     }
-    const existing = peers.get(node);
-    if (existing?.direction === 'outbound') {
-      bye(conn, 'PEER_NAME_IN_USE');
+    // FR-MSG-008 AC-9: names compare without case, as the messenger compares them.
+    const outbound = [...peers.values()].find((candidate) => candidate.direction === 'outbound' && candidate.name.toLowerCase() === node.toLowerCase());
+    if (outbound) {
+      // @req FR-MSG-008 AC-15
+      bye(conn, 'PEER_NAME_IN_USE', { kind: outbound.link?.kind ?? 'none' });
       return;
     }
+    const existing = peers.get(node);
     const peer = existing ?? newPeer(node, 'inbound');
     if (peer.conn) dropConnection(peer.conn);
     peers.set(node, peer);
@@ -573,9 +592,11 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
     }
     const peer = conn.peer!;
     if (frame.t === 'bye') {
-      peer.lastError = typeof frame.code === 'string' ? frame.code : 'PEER_CLOSED';
-      peer.waitLongest = peer.lastError === 'PEER_AUTH_FAILED' || peer.lastError === 'PEER_NAME_IN_USE';
+      const code = typeof frame.code === 'string' ? frame.code : 'PEER_CLOSED';
+      peer.lastError = code;
+      peer.waitLongest = code === 'PEER_AUTH_FAILED' || code === 'PEER_NAME_IN_USE';
       closeAndRetry(conn);
+      deps.onRefused?.({ code, name: peer.name, refusingKind: refusingKindOf(code, frame.kind) });
       return;
     }
     if (frame.t !== 'welcome' || !isPositiveInt(frame.heartbeatMs)) {
@@ -863,6 +884,12 @@ export function acceptedThroughLanListener(request: unknown): request is Record<
 // @req FR-MCP-016 AC-9
 function cameThroughLanListener(conn: Connection | undefined): boolean {
   return conn !== undefined && acceptedThroughLanListener(conn.request);
+}
+
+// @req FR-MSG-008 AC-15
+function refusingKindOf(code: string, kind: unknown): PeerRefusingKind {
+  if (code !== 'PEER_NAME_IN_USE') return 'unknown';
+  return kind === 'contact' || kind === 'room' || kind === 'none' ? kind : 'unknown';
 }
 
 function sameLink(a: PeerLinkEntry, b: PeerLinkEntry): boolean {

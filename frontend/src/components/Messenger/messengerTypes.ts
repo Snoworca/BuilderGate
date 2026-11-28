@@ -109,8 +109,10 @@ export interface Contact {
   address?: string;
   /** When the link was last up (ISO); shown only while disconnected. */
   lastSeen?: string;
-  /** Why the link is not usable, when the server knows. */
-  error?: 'TLS_FINGERPRINT_CHANGED' | 'LINK_SAVE_FAILED';
+  /** Why the link is not usable, when the server knows. PEER_HAS_MCP_LINK: the other side's MCP remote link to this PC is in the way. */
+  error?: 'TLS_FINGERPRINT_CHANGED' | 'LINK_SAVE_FAILED' | 'PEER_HAS_MCP_LINK';
+  /** Its messenger key comes in on the MCP port (FR-MSG-008 AC-17). */
+  viaMcpPort?: true;
 }
 
 export interface Invite {
@@ -130,6 +132,10 @@ export interface ContactRequest {
   /** The requester's IP. */
   fromAddress?: string;
   at: string;
+  /** A contact key offered over an existing connection (FR-MSG-008 AC-10); absent for an address request. */
+  kind?: 'offer';
+  /** My MCP remote link to that node must be removed before accepting. */
+  mcpLink?: true;
 }
 
 export interface Approval {

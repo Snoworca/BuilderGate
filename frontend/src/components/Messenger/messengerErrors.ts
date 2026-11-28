@@ -26,6 +26,8 @@ const MESSENGER_ERROR_KEYS = {
   ADDRESS_INVALID: 'messenger.contacts.addressInvalid',
   ADDRESS_UNREACHABLE: 'messenger.connect.error.unreachable',
   TLS_FINGERPRINT_CHANGED: 'messenger.connect.error.fingerprint',
+  PEER_HAS_MCP_LINK: 'messenger.error.PEER_HAS_MCP_LINK',
+  MCP_LINK_FIRST: 'messenger.error.MCP_LINK_FIRST',
   LINK_SAVE_FAILED: 'messenger.error.LINK_SAVE_FAILED',
   INVITE_UNSUPPORTED: 'messenger.error.INVITE_UNSUPPORTED',
   ALREADY_MEMBER: 'messenger.error.ALREADY_MEMBER',

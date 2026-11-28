@@ -135,12 +135,12 @@ import {
   closeMcpNodeHttpListener,
   createMcpNodeHttpListener,
 } from './services/McpNodeHttpListener.js';
-import { createPeerLinkManager, type PeerLinkManager } from './services/peer/peerLinkManager.js';
+import { acceptedThroughLanListener, createPeerLinkManager, type PeerLinkManager } from './services/peer/peerLinkManager.js';
 import { createMcpFileUploads } from './services/mcpFileUpload.js';
 import { createPeerLinkControl, createPeerLinkFileStore, type PeerLinkControl } from './services/peer/peerLinkStore.js';
 import { normalizeFingerprint } from './services/peer/peerLinkSettings.js';
 import { createMessengerKeys, guardMessengerPeerCall } from './services/messenger/keys.js';
-import { createMessengerNet, type MessengerNet } from './services/messenger/contacts.js';
+import { createMessengerNet, MESSENGER_CONTACT_OFFER_TOOL, type MessengerNet } from './services/messenger/contacts.js';
 import { createContactRequestRawHandler, contactHttpClient } from './services/messenger/contactHttp.js';
 import { createPeerHelloAuthenticator } from './services/messenger/peerAuth.js';
 import { createLanReceiver, lanAddressAllowed, openLanPeerListener, type LanReceiver } from './services/messenger/lanListener.js';
@@ -1797,32 +1797,45 @@ async function startServer(): Promise<void> {
       const result = asRecord(evaluateAddress({ remoteAddress: asString(record.remoteAddress) ?? '', headers: asRecord(record.headers) }));
       return result.ok === false ? asString(result.code) ?? 'MCP_TRANSPORT_DENIED' : null;
     };
+    // Contract §7: messenger keys first (they work with the fixed key off), then the fixed key.
+    const authenticatePeerHello = createPeerHelloAuthenticator({
+      keys: messengerKeys,
+      checkAddress: (request) => mcpAddressDenial(asRecord(request)),
+      // FR-MSG-014 AC-4: the allow list saved in the messenger settings, read per request.
+      lanAddressAllowed: (address) => messengerLanRef?.isAllowed(address) ?? lanAddressAllowed(address),
+      fixedKey: async (key, request) => {
+        const record = asRecord(request);
+        const evaluateRequest = mcpListenerController.evaluateRequest as (input: unknown) => unknown;
+        const result = asRecord(await evaluateRequest({
+          method: 'GET',
+          path: '/mcp/peer',
+          headers: asRecord(record.headers),
+          credential: classifyMcpBearerCredential(key),
+          remoteAddress: asString(record.remoteAddress) ?? '',
+        }));
+        const actor = asRecord(result.actor);
+        if (result.ok === false || actor.type !== 'mcp-fixed-access-key') {
+          return { ok: false, code: 'PEER_AUTH_FAILED' };
+        }
+        return { ok: true, scopes: stringArray(actor.scopes) };
+      },
+    });
     const peerLinkManager: PeerLinkManager = createPeerLinkManager({
       dial: dialPeerWebSocket,
-      // Contract §7: messenger keys first (they work with the fixed key off), then the fixed key.
-      authenticate: createPeerHelloAuthenticator({
-        keys: messengerKeys,
-        checkAddress: (request) => mcpAddressDenial(asRecord(request)),
-        // FR-MSG-014 AC-4: the allow list saved in the messenger settings, read per request.
-        lanAddressAllowed: (address) => messengerLanRef?.isAllowed(address) ?? lanAddressAllowed(address),
-        fixedKey: async (key, request) => {
-          const record = asRecord(request);
-          const evaluateRequest = mcpListenerController.evaluateRequest as (input: unknown) => unknown;
-          const result = asRecord(await evaluateRequest({
-            method: 'GET',
-            path: '/mcp/peer',
-            headers: asRecord(record.headers),
-            credential: classifyMcpBearerCredential(key),
-            remoteAddress: asString(record.remoteAddress) ?? '',
-          }));
-          const actor = asRecord(result.actor);
-          if (result.ok === false || actor.type !== 'mcp-fixed-access-key') {
-            return { ok: false, code: 'PEER_AUTH_FAILED' };
-          }
-          return { ok: true, scopes: stringArray(actor.scopes) };
-        },
-      }),
+      authenticate: async (key, request, node) => {
+        const result = await authenticatePeerHello(key, request, node);
+        // FR-MSG-008 AC-10/AC-17: whether the node proved itself with a messenger key, and through which listener.
+        if (result.ok) {
+          const messengerKey = messengerKeys.boundNode(key)?.toLowerCase() === node.toLowerCase();
+          messengerNetRef?.notePeerHello(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey });
+        }
+        return result;
+      },
       callTool: async (tool, args, actor) => {
+        // FR-MSG-008 AC-10: a contact key offered over my own link; contacts.ts checks it came over that link.
+        if (tool === MESSENGER_CONTACT_OFFER_TOOL) {
+          return messengerNetRef ? messengerNetRef.receiveContactOffer(actor.peer, args) : { ok: false, code: 'MESSENGER_UNAVAILABLE' };
+        }
         // FR-MSG-009 AC-2: a room-key link reaches room peer tools of its own rooms only.
         const refused = guardMessengerPeerCall({ tool, args, actor }, messengerKeys.allowedRooms);
         if (refused) return refused;
@@ -1846,6 +1859,8 @@ async function startServer(): Promise<void> {
         messengerNetRef?.onPeerConnected(info);
         messengerRoomsRef?.onLinkConnected(info.name);
       },
+      // FR-MSG-008 AC-12/AC-14: the messenger settles a pair of links refused PEER_NAME_IN_USE.
+      onRefused: (info) => messengerNetRef?.onPeerRefused(info),
       audit: (event) => console.info('[MCP Peer]', JSON.stringify(event)),
     }, initialPeerLinkSettings);
     peerLinkManagerRef = peerLinkManager;
@@ -1878,6 +1893,7 @@ async function startServer(): Promise<void> {
         nodeName: () => peerLinkManager.nodeName(),
         list: () => peerLinkManager.list(),
         dropPeer: (name) => peerLinkManager.dropPeer(name),
+        call: (input) => peerLinkManager.call(input),
       },
       peerSettings: { get: () => peerLinks.settings(), update: (patch) => peerLinks.update(patch) },
       lan: messengerLan,
