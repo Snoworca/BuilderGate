@@ -328,7 +328,7 @@ test('FR-MSG-014 AC-9: receiving that is on by default tells the user Windows ma
     assert.match(text, lang === 'ko' ? /방화벽/ : /firewall/i, `${lang}: names the firewall`);
     assert.match(text, lang === 'ko' ? /기본/ : /default/i, `${lang}: says it is on by default`);
   }
-  assert.match(sourceOf('../../src/components/Messenger/ContactsDialog.tsx'), /lanFirewallNoteKey\(lan\)/, 'the contacts dialog shows that note');
+  // The dialog showing that note is rendered in msgrLanNoticeDom.test.ts.
 });
 
 test('FR-MSG-014 AC-8: the contacts dialog and the MCP settings tab each state their port and purpose in one line', () => {
@@ -345,7 +345,7 @@ test('FR-MSG-014 AC-8: the contacts dialog and the MCP settings tab each state t
     }
     assert.match(messenger, /\{port\}/, `${lang}: the contacts dialog line carries the company-network port number`);
   }
-  assert.match(sourceOf('../../src/components/Messenger/ContactsDialog.tsx'), /t\('messenger\.lan\.portPurpose'/, 'the contacts dialog shows its line');
+  // The contacts dialog showing its line is rendered in msgrLanNoticeDom.test.ts.
   assert.match(sourceOf('../../src/components/McpControlManager/PeerLinksPanel.tsx'), /t\('mcp\.peers\.portPurpose'\)/, 'the MCP settings tab shows its line');
 });
 
@@ -370,9 +370,7 @@ import { knownLanPort, runDialogAction } from '../../src/components/Messenger/me
 test('FR-MSG-014 AC-8: the contacts dialog hides the port-purpose line while the port is unknown, never 「사내망 포트()」', () => {
   assert.equal(knownLanPort({ receiving: false }), null);
   assert.equal(knownLanPort({ receiving: true, port: 3334 }), '3334');
-  const dialog = sourceOf('../../src/components/Messenger/ContactsDialog.tsx');
-  assert.match(dialog, /knownLanPort\(lan\)/, 'the dialog asks for the known port');
-  assert.doesNotMatch(dialog, /portPurpose', \{ port: String\(lan\.port \?\? ''\)/, 'no empty-port fallback for the line');
+  // The dialog hiding the line while the port is unknown is rendered in msgrLanNoticeDom.test.ts.
 });
 
 test('FR-MSG-014 AC-8: the MCP security tab states the MCP port purpose in one line under the port input', () => {
@@ -380,6 +378,9 @@ test('FR-MSG-014 AC-8: the MCP security tab states the MCP port purpose in one l
   assert.match(dialog, /<Field label=\{t\('mcp\.security\.port'\)\}[^>]*help=\{t\('mcp\.peers\.portPurpose'\)\}/, 'the port input carries the purpose line');
   for (const [lang, catalog] of Object.entries(catalogs)) {
     assert.doesNotMatch(catalog['mcp.peers.portPurpose'] ?? '', lang === 'ko' ? /이 탭/ : /this tab/, `${lang}: the line reads right on both MCP tabs`);
+    // C-FND-003: where the company-network port is shown is said with a verb, not hung on the port in brackets.
+    assert.doesNotMatch(catalog['mcp.peers.portPurpose'] ?? '', /\([^)]*\)\.?$/, `${lang}: no bracketed place name at the end of the line`);
+    assert.match(catalog['mcp.peers.portPurpose'] ?? '', lang === 'ko' ? /연락처 창에서 확인/ : /shown in the messenger's contacts dialog/, `${lang}: says the port is shown in the contacts dialog`);
   }
 });
 

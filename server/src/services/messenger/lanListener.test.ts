@@ -78,8 +78,14 @@ test('FR-MSG-014 AC-7: a corrupt or empty lan.json is no readable setting -- on 
 });
 
 test('FR-MSG-014 AC-8: the messenger state carries the company-network port, so the port line never shows an empty port', () => {
-  assert.deepEqual(lanStateView({ receiving: true, port: 3334, protocol: 'http', allowList: INTERNAL, receivingByDefault: true }), { receiving: true, port: 3334 });
+  assert.deepEqual(lanStateView({ receiving: true, port: 3334, protocol: 'http', allowList: INTERNAL }), { receiving: true, port: 3334 });
   assert.deepEqual(lanStateView({ receiving: false, port: 4000, protocol: 'https', allowList: INTERNAL, error: 'LAN_PORT_IN_USE' }), { receiving: false, port: 4000, error: 'LAN_PORT_IN_USE' });
+});
+
+// C-FND-001
+test('FR-MSG-014 AC-9: the messenger state says receiving is on by default, so the contacts dialog shows the firewall notice without a second request', () => {
+  assert.deepEqual(lanStateView({ receiving: true, port: 3334, protocol: 'http', allowList: INTERNAL, receivingByDefault: true }), { receiving: true, port: 3334, receivingByDefault: true });
+  assert.equal('receivingByDefault' in lanStateView({ receiving: true, port: 3334, protocol: 'http', allowList: INTERNAL }), false, 'a saved choice is not reported as the default');
 });
 
 test('FR-MSG-014 AC-7: a saved setting is kept -- a saved off stays off at boot', async () => {
