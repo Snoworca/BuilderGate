@@ -65,8 +65,9 @@ test('FR-MSG-019 AC-1: every row that opens a menu is announced as a button with
     const name = row.getAttribute('aria-label') ?? (row.tagName === 'BUTTON' ? row.textContent : '');
     assert.ok(name !== null && name.trim() !== '', `${row.className} has an accessible name`);
   }
-  assert.equal(document.querySelector('.msgr-rooms .msgr-contact')?.getAttribute('aria-label'), 'kim');
-  assert.equal(memberRow('kim').getAttribute('aria-label'), 'kim');
+  // A-FND-001: the name comes first and the state the row shows follows it.
+  assert.equal(document.querySelector('.msgr-rooms .msgr-contact')?.getAttribute('aria-label'), 'kim, Connected');
+  assert.equal(memberRow('kim').getAttribute('aria-label'), 'kim, Contact');
   assert.equal(document.querySelector('.msgr-member-session .msgr-contact')?.getAttribute('aria-label'), 'api-server');
   const messages = Array.from(document.querySelectorAll('.msgr-log [data-msgr-nav]')).map((row) => row.getAttribute('aria-label'));
   assert.deepEqual(messages, ['kim: first', 'Me: second']);

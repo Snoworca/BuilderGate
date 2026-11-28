@@ -352,10 +352,7 @@ test('FR-MSG-019 AC-4: taking a session out of a room asks first, from the panel
   assert.equal(await actions.removeSession('r1', target), true);
   assert.deepEqual(calls, ['removeMember:r1,hong::k1']);
   assert.deepEqual(asked, ['Take api-server out of the room?', 'Take api-server out of the room?']);
-
-  const panel = source('MembersPanel.tsx');
-  assert.match(panel, /messengerActions\.removeSession\(/, 'the panel button takes the confirming path');
-  assert.doesNotMatch(panel, /removeMember\(room\.id, session\.id\)/, 'no unconfirmed removal is left in the panel');
+  // The panel button and the menu item are clicked on the rendered panel in msgrRowActionsDom.test.ts.
 });
 
 // ---------------------------------------------------------------- AC-5: browser menu kept

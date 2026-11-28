@@ -390,6 +390,7 @@
     "./tests/unit/msgrMenuDom.test.ts",
     "./tests/unit/msgrResidualDom.test.ts",
     "./tests/unit/sharedContextMenuDom.test.ts",
+    "./tests/unit/msgrRowActionsDom.test.ts",
     "./tests/unit/msgrLanNoticeDom.test.ts"
   ],
   // src/editor 는 tsconfig.editor.json 이 검사한다. exclude 는 tsconfig.app.json 에서
