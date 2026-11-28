@@ -473,8 +473,13 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   const isContact = (node: string) =>
     contactLinks().some((link) => sameName(link.name, node)) || deps.keys.allowedRooms(node) === 'all';
 
-  /** Whether that node holds a contact key from me, pending (offered, not used yet) or active. */
-  const holdsContactKey = (node: string) => deps.keys.contactNodes().some((holder) => sameName(holder, node));
+  /** The node name a contact key from me is bound to, pending (offered, not used yet) or active; undefined without one. */
+  const contactKeyHolder = (node: string) => deps.keys.contactNodes().find((holder) => sameName(holder, node));
+  const holdsContactKey = (node: string) => contactKeyHolder(node) !== undefined;
+
+  /** The connected inbound connection of exactly that name: a fixed MCP key may claim any name, even one differing in case. */
+  const connectedInbound = (node: string) =>
+    deps.peers.list().find((peer) => peer.direction === 'inbound' && peer.name === node && peer.state === 'connected');
 
   /** A link without a messenger kind: one set up in the MCP settings with the fixed key. */
   const isMcpLink = (name: string) => {
@@ -509,7 +514,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
 
   // @req FR-MSG-008 AC-17
   const reconnectCode: MessengerNet['reconnectCode'] = (name) => {
-    const node = deps.keys.contactNodes().find((holder) => sameName(holder, name));
+    const node = contactKeyHolder(name);
     return node === undefined ? { ok: false, code: 'CONTACT_NOT_FOUND' } : makeContactCode(node);
   };
 
@@ -820,7 +825,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     state.incoming = state.incoming.filter((request) => !incoming.includes(request));
     state.offers = state.offers.filter((offer) => !offers.includes(offer));
     state.consents = state.consents.filter((node) => node !== name.toLowerCase());
-    state.offersSent = state.offersSent.filter((sent) => sent.node !== name.toLowerCase());
+    endAwaiting(name);
     delete state.lastSeen[name.toLowerCase()];
     save();
     notify('contact-removed');
@@ -863,6 +868,11 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
 
   const awaitsAcceptance = (node: string) => state.offersSent.some((sent) => sent.node === node.toLowerCase());
 
+  const markAwaiting = (node: string) => {
+    state.offersSent = [...state.offersSent.filter((sent) => sent.node !== node.toLowerCase()), { node: node.toLowerCase(), at: now() }];
+    save();
+  };
+
   const endAwaiting = (node: string) => {
     state.offersSent = state.offersSent.filter((sent) => sent.node !== node.toLowerCase());
     save();
@@ -870,7 +880,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
 
   /** FR-MSG-008 AC-10 (D-008): the offer to `node` is over without acceptance; the key I issued for it goes too. */
   const takeBackOffer = (node: string) => {
-    const holder = deps.keys.contactNodes().find((entry) => sameName(entry, node));
+    const holder = contactKeyHolder(node);
     if (holder !== undefined) deps.keys.revokeContact(holder);
     endAwaiting(node);
   };
@@ -940,9 +950,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
       const converted = await serially(() => convertLink(waiting, false));
       return converted.ok ? { ok: true, via: 'offer' } : converted;
     }
-    // Only the connection of exactly that name, authenticated with a messenger key bound to it: a fixed MCP key may
-    // claim any name, including one that differs only in case.
-    const inbound = deps.peers.list().find((peer) => peer.direction === 'inbound' && peer.name === node && peer.state === 'connected');
+    // Only over a connection authenticated with a messenger key bound to that name.
+    const inbound = connectedInbound(node);
     if (isContact(node) || !inbound) return { ok: true, via: 'none' };
     // FR-MSG-008 AC-10 (FND-302): its connection came with the fixed MCP key (review K2: no offer over it); that MCP remote link
     // to this PC must go first.
@@ -950,18 +959,20 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     if (hellos.get(node)?.messengerKey !== true) return { ok: true, via: 'none' };
     // FR-MSG-008 AC-10 (FND-211): a key already offered stays the one the receiver holds; no second offer replaces it.
     if (holdsContactKey(inbound.name)) return { ok: true, via: 'peer', ...(awaitsAcceptance(inbound.name) ? { state: 'pending' } : {}) };
+    return offerContactKey(inbound.name);
+  };
+
+  /** FR-MSG-008 AC-10 (D-008): sends `node` a contact key over its connection; a refused offer takes the key back. */
+  const offerContactKey = async (node: string): Promise<NetResult> => {
     // FR-MSG-008 AC-10 (FND-202): no contact scope before the receiver consents by connecting with the key.
-    const key = deps.keys.issueContactKey(inbound.name, { pending: true });
+    const key = deps.keys.issueContactKey(node, { pending: true });
     const { urls, fp } = connectInfo();
-    const answer = await deps.peers.call({ peer: inbound.name, tool: MESSENGER_CONTACT_OFFER_TOOL, arguments: { name: myName(), key, urls, fp }, scopes: [] });
+    const answer = await deps.peers.call({ peer: node, tool: MESSENGER_CONTACT_OFFER_TOOL, arguments: { name: myName(), key, urls, fp }, scopes: [] });
     if (answer.ok === false) {
-      deps.keys.revokeContact(inbound.name);
+      deps.keys.revokeContact(node);
       return { ok: false, code: typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED' };
     }
-    if (answer.state === 'pending') {
-      state.offersSent = [...state.offersSent.filter((sent) => sent.node !== inbound.name.toLowerCase()), { node: inbound.name.toLowerCase(), at: now() }];
-      save();
-    }
+    if (answer.state === 'pending') markAwaiting(node);
     notify('contact-added');
     return { ok: true, via: 'peer', ...(typeof answer.state === 'string' ? { state: answer.state } : {}) };
   };
@@ -969,8 +980,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   // @req FR-MSG-008 AC-10
   const receiveContactOfferAnswer: MessengerNet['receiveContactOfferAnswer'] = async (fromNode, args) => {
     // Only over the receiver's own connection, authenticated with a messenger key bound to it: a fixed MCP key may claim any name.
-    const overItsConnection = deps.peers.list().some((peer) => peer.direction === 'inbound' && peer.name === fromNode && peer.state === 'connected');
-    if (!overItsConnection || hellos.get(fromNode)?.messengerKey !== true || !awaitsAcceptance(fromNode) || args.state !== 'declined') {
+    if (!connectedInbound(fromNode) || hellos.get(fromNode)?.messengerKey !== true || !awaitsAcceptance(fromNode) || args.state !== 'declined') {
       return { ok: false, code: 'INVALID_REQUEST' };
     }
     takeBackOffer(fromNode);
@@ -1002,7 +1012,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   const yieldsTo = (link: PeerLinkEntry, refusingKind: PeerRefusal['refusingKind']): boolean => {
     if (link.kind !== 'contact' && link.kind !== 'room') return false;
     if (refusingKind !== 'contact' && refusingKind !== 'room') return false;
-    if (!deps.keys.contactNodes().some((node) => sameName(node, link.name))) return false;
+    if (!holdsContactKey(link.name)) return false;
     if (link.kind !== refusingKind) return link.kind === 'room';
     return myName().toLowerCase() > link.name.toLowerCase();
   };
