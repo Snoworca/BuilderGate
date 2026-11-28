@@ -118,3 +118,6 @@ docs/srs/*/
 docs/research/
 # SpecKiwi: derived status cache, rewritten on every change; never commit it (speckiwi remove takes this entry back)
 kiwi/.status.json
+
+# session handoff notes (local only)
+docs/next/
