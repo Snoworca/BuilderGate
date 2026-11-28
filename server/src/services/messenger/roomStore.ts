@@ -135,6 +135,14 @@ export interface DirectoryEntry {
   requestedAt?: string;
 }
 
+/** FR-MSG-017 AC-19: a directory.json entry with the fields this server reads; anything else is a damaged entry. */
+function isStoredDirectoryEntry(value: unknown): value is DirectoryEntry {
+  if (typeof value !== 'object' || value === null) return false;
+  const entry = value as Record<string, unknown>;
+  return typeof entry.roomId === 'string' && entry.roomId !== '' && typeof entry.hostNode === 'string' && entry.hostNode !== ''
+    && typeof entry.name === 'string' && typeof entry.people === 'number' && (entry.joinMode === 'open' || entry.joinMode === 'approve');
+}
+
 export interface MessengerSettings {
   webhookUrl?: string;
 }
@@ -243,7 +251,8 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomSt
     writeReceipts: async (roomId, receipts) => publish(roomFile(roomId, '.receipts.json'), JSON.stringify(receipts)),
     readDirectory: async () => {
       const stored = await readJson<{ entries?: unknown }>(path.join(root, 'directory.json'), {});
-      return Array.isArray(stored.entries) ? stored.entries as DirectoryEntry[] : [];
+      // A damaged entry (no room id or storage PC) is dropped here: every directory lookup reads those fields as strings.
+      return Array.isArray(stored.entries) ? stored.entries.filter(isStoredDirectoryEntry) : [];
     },
     writeDirectory: (entries) => publish(path.join(root, 'directory.json'), JSON.stringify({ entries }, null, 2)),
   };
