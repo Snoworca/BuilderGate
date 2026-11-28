@@ -461,3 +461,8 @@ test('FR-MSG-008 AC-10 (FND-701): a contact row blocked by my MCP remote link on
     assert.doesNotMatch(catalog['messenger.error.MCP_LINK_FIRST'] ?? '', /Remove MCP link and connect|MCP 링크 지우고 연결/u, `${lang}: the error names no removed button`);
   }
 });
+
+test('FR-MSG-008 AC-10 AC-16 (FND-803): the other PC\'s receiving off (PEER_RECEIVING_OFF) is worded as its switch; my own LAN_OFF stays null', () => {
+  assert.equal(connectFailureKey('PEER_RECEIVING_OFF'), 'messenger.connect.error.receivingOff');
+  assert.equal(connectFailureKey('LAN_OFF'), null);
+});

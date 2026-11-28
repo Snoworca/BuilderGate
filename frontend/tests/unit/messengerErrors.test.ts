@@ -20,6 +20,8 @@ const SERVER_CODES = [
   'TARGET_NOT_FOUND', 'TLS_FINGERPRINT_CHANGED', 'MESSENGER_UNAVAILABLE',
   // FR-MSG-008 AC-10/AC-11
   'PEER_HAS_MCP_LINK',
+  // FR-MSG-008 AC-10 (FND-801), AC-16 (FND-803)
+  'REQUEST_GONE', 'PEER_RECEIVING_OFF',
 ];
 
 const catalog = (lang: string) => JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
@@ -56,4 +58,20 @@ test('FR-MSG-008 AC-16: only the receiving-off message speaks of the receiving s
   assert.match(en['messenger.connect.error.receivingOff']!, /Accept company-network connections/u);
   assert.match(ko['messenger.connect.error.receivingOff']!, /사내망 연결 받기/u);
   assert.ok(en['messenger.connect.error.notAllowed'] && ko['messenger.connect.error.notAllowed']);
+});
+
+test('FR-MSG-008 AC-10 (FND-801): REQUEST_GONE has its own wording in en and ko, which does not point at the user\'s input', () => {
+  const en = catalog('en');
+  const ko = catalog('ko');
+  assert.equal(messengerErrorKey('REQUEST_GONE'), 'messenger.error.REQUEST_GONE');
+  assert.doesNotMatch(en['messenger.error.REQUEST_GONE']!, /Check what you entered/u);
+  assert.doesNotMatch(ko['messenger.error.REQUEST_GONE']!, /입력한 값/u);
+  assert.equal(messengerErrorKey('INVALID_REQUEST'), 'messenger.error.INVALID_INPUT', 'a wrong caller keeps the plain refusal');
+});
+
+test('FR-MSG-008 AC-10 AC-16 (FND-803): PEER_RECEIVING_OFF is worded as the other PC\'s switch, filled with the name the refusal carries', () => {
+  assert.equal(messengerErrorKey('PEER_RECEIVING_OFF'), 'messenger.connect.error.receivingOff');
+  assert.equal(messengerErrorParams({ ok: false, code: 'PEER_RECEIVING_OFF', name: 'alice' }).name, 'alice');
+  assert.match(catalog('en')['messenger.connect.error.receivingOff']!, /\{name\}/u);
+  assert.match(catalog('ko')['messenger.connect.error.receivingOff']!, /\{name\}/u);
 });
