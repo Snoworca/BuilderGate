@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
-import type { Room, RoomMessage } from './types.js';
+import type { JoinMode, Room, RoomMessage } from './types.js';
 
 export const DEFAULT_MESSENGER_DIR = './data/messenger';
 
@@ -26,6 +26,8 @@ export interface PendingInvite {
   via?: string;
   /** M-2: asked while the host was away; the ticket is requested when the host link is up. */
   needsTicket?: boolean;
+  /** FR-MSG-017 AC-8: an approved directory join request; the requester joins on receipt, with no second acceptance. */
+  autoJoin?: boolean;
 }
 
 export interface RoomMeta {
@@ -48,6 +50,17 @@ export interface RoomMeta {
   offlineReports?: Array<{ from: string; to: string }>;
   /** Set on the old host after a transfer, for members that still sync here. */
   movedTo?: { host: string; tickets: Record<string, Ticket> };
+  /** FR-MSG-017 AC-12 (host): the directory entry last announced for this room; absent when none is out. */
+  announced?: string;
+  /**
+   * FR-MSG-017 AC-9 (host): people removed from the room, refused a directory join and not announced it until invited
+   * again. Kept here, not in the room members see; a move hands it to the new storage PC.
+   */
+  refused?: string[];
+  /** FR-MSG-017 AC-16 (host): requesters whose directory join request was refused, until they ask again. */
+  refusedRequests?: string[];
+  /** FR-MSG-017 AC-14: joined from the directory, the person-only notice not closed yet. */
+  joinNotice?: boolean;
 }
 
 export interface RoomRecord {
@@ -95,6 +108,23 @@ export interface ReceiptEntry {
   skippedBy?: Record<string, string>;
 }
 
+/** FR-MSG-017 AC-6, AC-19: a public room a contact's storage PC announced, as kept here. */
+export interface DirectoryEntry {
+  roomId: string;
+  name: string;
+  hostNode: string;
+  people: number;
+  joinMode: JoinMode;
+  /** When it was announced or last changed here (AC-17). */
+  announcedAt: string;
+  /** The user opened the messenger window since it was announced (AC-20). */
+  seen: boolean;
+  /** This server's directory join request, as the storage PC last told (AC-15, AC-16). */
+  request?: 'pending' | 'refused';
+  /** When this server asked to join; messages after it count as unread once approved (AC-8). */
+  requestedAt?: string;
+}
+
 export interface MessengerSettings {
   webhookUrl?: string;
 }
@@ -116,6 +146,9 @@ export interface RoomStore {
   writeOutbox(roomId: string, messages: RoomMessage[]): Promise<void>;
   readReceipts(roomId: string): Promise<Record<string, ReceiptEntry>>;
   writeReceipts(roomId: string, receipts: Record<string, ReceiptEntry>): Promise<void>;
+  /** FR-MSG-017 AC-19: the received public-room directory (directory.json). */
+  readDirectory(): Promise<DirectoryEntry[]>;
+  writeDirectory(entries: DirectoryEntry[]): Promise<void>;
 }
 
 const ROOM_ID = /^rm_[A-Za-z0-9]{1,64}$/;
@@ -198,6 +231,11 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomSt
     },
     readReceipts: async (roomId) => readJson<Record<string, ReceiptEntry>>(roomFile(roomId, '.receipts.json'), {}),
     writeReceipts: async (roomId, receipts) => publish(roomFile(roomId, '.receipts.json'), JSON.stringify(receipts)),
+    readDirectory: async () => {
+      const stored = await readJson<{ entries?: unknown }>(path.join(root, 'directory.json'), {});
+      return Array.isArray(stored.entries) ? stored.entries as DirectoryEntry[] : [];
+    },
+    writeDirectory: (entries) => publish(path.join(root, 'directory.json'), JSON.stringify({ entries }, null, 2)),
   };
 }
 
@@ -209,6 +247,7 @@ export function createMemoryRoomStore(): RoomStore {
   const logs = new Map<string, RoomMessage[]>();
   const outboxes = new Map<string, RoomMessage[]>();
   const receipts = new Map<string, Record<string, ReceiptEntry>>();
+  let directory: DirectoryEntry[] = [];
   return {
     load: async () => copy({ ...state, settings }),
     saveState: async (next) => { state = copy(next); },
@@ -223,5 +262,7 @@ export function createMemoryRoomStore(): RoomStore {
     writeOutbox: async (roomId, messages) => { outboxes.set(roomId, copy(messages)); },
     readReceipts: async (roomId) => copy(receipts.get(roomId) ?? {}),
     writeReceipts: async (roomId, value) => { receipts.set(roomId, copy(value)); },
+    readDirectory: async () => copy(directory),
+    writeDirectory: async (entries) => { directory = copy(entries); },
   };
 }

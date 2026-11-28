@@ -1,4 +1,4 @@
-// FR-MSG-001..013, 015 (contract §9): the messenger REST surface for the window, mounted at
+// FR-MSG-001..013, 015, 017 (contract §9): the messenger REST surface for the window, mounted at
 // /api/messenger behind the JWT middleware. Contacts, codes and LAN live in messengerNetRoutes.ts
 // (same prefix); /state merges their views. Every result is { ok, ... } or { ok: false, code }.
 import { Router, type Request, type Response } from 'express';
@@ -17,6 +17,8 @@ const STATUS_BY_CODE: Record<string, number> = {
   INVITE_NOT_FOUND: 404,
   APPROVAL_NOT_FOUND: 404,
   NOT_CREATOR: 403,
+  REQUEST_NOT_FOUND: 404,
+  ROOM_NOT_PUBLIC: 404,
   HOST_OFFLINE: 409,
   TARGET_OFFLINE: 409,
 };
@@ -79,6 +81,11 @@ export function createMessengerRoutes(deps: MessengerRoutesDeps): Router {
   router.post('/rooms/:id/resume', handle((req) => rooms.resume(req.params.id)));
   router.post('/rooms/:id/transfer', handle((req) => rooms.transfer(req.params.id, String(body(req).node ?? ''))));
   router.post('/rooms/:id/continue', handle((req) => rooms.continueRoom(req.params.id)));
+  // FR-MSG-017: the public-room directory.
+  router.post('/directory/seen', handle(() => rooms.markDirectorySeen()));
+  router.post('/directory/:roomId/join', handle((req) => rooms.joinPublic(req.params.roomId)));
+  router.post('/directory/:roomId/cancel', handle((req) => rooms.cancelJoinRequest(req.params.roomId)));
+  router.post('/rooms/:id/join-notice/dismiss', handle((req) => rooms.dismissJoinNotice(req.params.id)));
   router.post('/invites/:id/accept', handle((req) => rooms.acceptInvite(req.params.id, body(req))));
   router.post('/invites/:id/decline', handle((req) => rooms.declineInvite(req.params.id)));
   router.post('/approvals/:id', handle((req) => rooms.decideApproval(req.params.id, body(req).approve === true)));

@@ -1,6 +1,10 @@
 // FR-MSG-001..015: the shapes of docs/design/messenger.contract.md §2. Plain data, no behaviour.
 
 export type InvitePolicy = 'auto' | 'approve';
+/** FR-MSG-017 AC-1: public rooms are announced to the storage PC's contacts; hidden ones only to invited people. */
+export type RoomVisibility = 'public' | 'hidden';
+/** FR-MSG-017 AC-6: how a directory entry says one joins: at once, or after the creator approves. */
+export type JoinMode = 'open' | 'approve';
 export type PersonState = 'joined' | 'invited' | 'approval';
 export type SenderKind = 'human' | 'agent' | 'system';
 export type SystemEvent =
@@ -34,6 +38,8 @@ export interface SessionAgent {
 export interface RoomSettings {
   invitePolicy: InvitePolicy;
   holdLimit: number;
+  /** FR-MSG-017 AC-1: absent on a room made before this setting, which reads as hidden (roomVisibility). */
+  visibility?: RoomVisibility;
 }
 
 export interface Room {
@@ -73,6 +79,11 @@ export const ROOM_NAME_MAX = 60;
 
 export function sessionMemberId(node: string, sessionKey: string): string {
   return `${node}::${sessionKey}`;
+}
+
+// @req FR-MSG-017 AC-1 AC-2
+export function roomVisibility(room: Pick<Room, 'settings'>): RoomVisibility {
+  return room.settings.visibility ?? 'hidden';
 }
 
 export function sameNode(a: string, b: string): boolean {

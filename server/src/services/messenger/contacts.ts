@@ -16,6 +16,7 @@
 //   ensureRoomLink({ hostNode, urls, fp, token })       link to a room host with a ticket (no-op for a contact)
 //   dropRoomLink(hostNode)                              remove that room link (a contact link stays)
 //   isContact(node): boolean
+//   contactScope(): string[]                          FR-MSG-017: who exchanges public-room directory entries with me
 //   renameMe(name) · connectionCode() · redeemCode(code) · addContactByAddress({ name, address })
 //   removeContact(name) · acceptRequest(id) · declineRequest(id) · lan() · setLan({ receiving, port?, protocol?, allowList? })
 //   handleContactRequest(call)                          POST/GET /mcp/contact-request on the LAN listener
@@ -139,6 +140,8 @@ export interface MessengerNet {
   ensureRoomLink(input: { hostNode: string; urls: string[]; fp: string; token: string }): Promise<NetResult>;
   dropRoomLink(hostNode: string): Promise<NetResult>;
   isContact(node: string): boolean;
+  /** FR-MSG-017 AC-5: nodes holding a contact key I issued, and my contact-kind links; never room-key or MCP remote links. */
+  contactScope(): string[];
   renameMe(name: string): Promise<NetResult>;
   /** LAN_OFF when receiving is off: a code without addresses could not be used. */
   connectionCode(): { ok: true; code: string; expiresAt: string } | { ok: false; code: 'LAN_OFF' };
@@ -495,6 +498,12 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
 
   const isContact = (node: string) =>
     contactLinks().some((link) => sameName(link.name, node)) || deps.keys.allowedRooms(node) === 'all';
+
+  // @req FR-MSG-017 AC-5
+  const contactScope = () => {
+    const nodes = [...deps.keys.contactNodes(), ...links().filter((link) => link.kind === 'contact').map((link) => link.name)];
+    return [...new Map(nodes.map((node) => [node.toLowerCase(), node])).values()];
+  };
 
   /** The node name a contact key from me is bound to, pending (offered, not used yet) or active; undefined without one. */
   const contactKeyHolder = (node: string) => deps.keys.contactNodes().find((holder) => sameName(holder, node));
@@ -1268,6 +1277,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     ensureRoomLink,
     dropRoomLink,
     isContact,
+    contactScope,
     renameMe,
     connectionCode,
     redeemCode,

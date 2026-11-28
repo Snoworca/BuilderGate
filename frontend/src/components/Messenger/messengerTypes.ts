@@ -2,6 +2,8 @@
 // @req FR-MSG-013
 
 export type InvitePolicy = 'auto' | 'approve';
+/** FR-MSG-017 AC-1: a room without one (made before this setting) is hidden. */
+export type RoomVisibility = 'public' | 'hidden';
 
 export interface RoomPerson {
   node: string;
@@ -28,7 +30,7 @@ export interface Room {
   hostNode: string;
   createdBy: string;
   createdAt: string;
-  settings: { invitePolicy: InvitePolicy; holdLimit: number };
+  settings: { invitePolicy: InvitePolicy; holdLimit: number; visibility?: RoomVisibility };
   people: RoomPerson[];
   sessions: RoomSession[];
   agentRun: number;
@@ -98,6 +100,26 @@ export interface RoomSummary {
   invitedPending: string[];
   /** People whose invitation waits for the storage PC to come on (mockup ⑨). */
   invitesWaitingHost?: string[];
+  /** FR-MSG-017 AC-1: absent from an older server. */
+  visibility?: RoomVisibility;
+  /** FR-MSG-017 AC-14: joined from the public-room list; the person-only notice is not closed yet. */
+  joinNotice?: true;
+}
+
+/** FR-MSG-017: a public room a contact's storage PC announced, not joined here. */
+export interface DirectoryEntry {
+  roomId: string;
+  name: string;
+  hostNode: string;
+  people: number;
+  joinMode: 'open' | 'approve';
+  hostOnline: boolean;
+  /** When it was announced or last changed (AC-17). */
+  announcedAt: string;
+  /** Announced since the messenger window was last opened (AC-20). */
+  isNew: boolean;
+  /** My join request, as its storage PC last told (AC-15, AC-16). */
+  request?: 'pending' | 'refused';
 }
 
 export type ContactState = 'connected' | 'disconnected' | 'requested' | 'pending-in';
@@ -169,6 +191,8 @@ export interface MessengerState {
   invites: Invite[];
   requests: ContactRequest[];
   approvals: Approval[];
+  /** FR-MSG-017: absent from an older server. */
+  directory?: DirectoryEntry[];
   sessionRooms: Record<string, string[]>;
   unread: { total: number; mention: number | boolean };
 }
