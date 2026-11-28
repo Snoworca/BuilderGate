@@ -874,23 +874,26 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
 
   const hasConsent = (node: string) => state.consents.includes(node.toLowerCase());
 
-  const awaitsAcceptance = (node: string) => state.offersSent.some((sent) => sent.node === node.toLowerCase());
+  /** FR-MSG-008 AC-10 (CC-502): a sent offer is to `node`, whatever the letter case it is written in. */
+  const sentTo = (sent: SentOffer, node: string) => sent.node === node.toLowerCase();
+
+  const awaitsAcceptance = (node: string) => state.offersSent.some((sent) => sentTo(sent, node));
 
   const markAwaiting = (node: string, unconfirmed = false) => {
     const sent: SentOffer = { node: node.toLowerCase(), at: now(), ...(unconfirmed ? { unconfirmed: true as const } : {}) };
-    state.offersSent = [...state.offersSent.filter((entry) => entry.node !== sent.node), sent];
+    state.offersSent = [...state.offersSent.filter((entry) => !sentTo(entry, node)), sent];
     save();
   };
 
   const endAwaiting = (node: string) => {
-    state.offersSent = state.offersSent.filter((sent) => sent.node !== node.toLowerCase());
+    state.offersSent = state.offersSent.filter((sent) => !sentTo(sent, node));
     unconfirmedOfferKeys.delete(node.toLowerCase());
     save();
   };
 
   /** FR-MSG-008 AC-10 (FND-410): the contact key I gave that node is one it acknowledged receiving, or one it already uses. */
   const holdsAcknowledgedKey = (node: string) =>
-    holdsContactKey(node) && !state.offersSent.some((sent) => sent.node === node.toLowerCase() && sent.unconfirmed === true);
+    holdsContactKey(node) && !state.offersSent.some((sent) => sentTo(sent, node) && sent.unconfirmed === true);
 
   /** FR-MSG-008 AC-10 (D-008): the offer to `node` is over without acceptance; the key I issued for it goes too. */
   const takeBackOffer = (node: string) => {
@@ -906,13 +909,10 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     save();
   };
 
-  /**
-   * Turns my link to the offer's sender into a contact link with the offered key: a messenger link
-   * keeps its address, an MCP remote link only goes when the user asked (removeMcpLink), and with no
-   * link the sender's company-network address is dialed. Runs inside `serially`.
-   */
-  // @req FR-MSG-008 AC-10
-  const convertLink = async (offer: ContactOffer, removeMcpLink: boolean): Promise<NetResult> => {
+  /** FR-MSG-008 AC-10 (FND-501): the contact link an offer turns my link to its sender into, or why convertLink refuses it. */
+  const conversionOf = (offer: ContactOffer, removeMcpLink: boolean):
+    | { ok: false; code: string }
+    | { ok: true; link?: PeerLinkEntry; keep?: PeerLinkEntry; next: PeerLinkEntry } => {
     const link = findLink(offer.fromNode);
     if (link && link.kind === undefined && !removeMcpLink) return { ok: false, code: 'MCP_LINK_FIRST' };
     const keep = link !== undefined && link.kind !== undefined ? link : undefined;
@@ -927,6 +927,19 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
       kind: 'contact',
       ...(fingerprint ? { tlsFingerprintSha256: fingerprint } : {}),
     };
+    return { ok: true, link, keep, next };
+  };
+
+  /**
+   * Turns my link to the offer's sender into a contact link with the offered key: a messenger link
+   * keeps its address, an MCP remote link only goes when the user asked (removeMcpLink), and with no
+   * link the sender's company-network address is dialed. Runs inside `serially`.
+   */
+  // @req FR-MSG-008 AC-10
+  const convertLink = async (offer: ContactOffer, removeMcpLink: boolean): Promise<NetResult> => {
+    const conversion = conversionOf(offer, removeMcpLink);
+    if (!conversion.ok) return { ok: false, code: conversion.code };
+    const { link, keep, next } = conversion;
     const saved = await saveLinks([...links().filter((entry) => entry !== link), next]);
     if (!saved.ok) return saved;
     if (!keep) setCandidates(next.name, offer.urls);
@@ -1024,14 +1037,27 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const urls = Array.isArray(args.urls) ? args.urls.filter((url): url is string => typeof url === 'string' && isAllowedPeerUrl(url)) : [];
     const offer: ContactOffer = { id: random(), fromNode, key, urls, fp: typeof args.fp === 'string' ? args.fp : '', at: now() };
     if (hasConsent(fromNode) && !isMcpLink(fromNode)) {
-      const converted = await convertLink(offer, false);
-      return converted.ok ? { ok: true, state: 'converted' } : converted;
+      const conversion = conversionOf(offer, false);
+      if (!conversion.ok) return { ok: false, code: conversion.code };
+      // FR-MSG-008 AC-10 (FND-501): converting restarts my link to the sender, the one this answer goes back over. The
+      // conversion runs next on the chain a turn later, so the answer leaves first; a failed one leaves the offer as a card.
+      void serially(async () => {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        const converted = await convertLink(offer, false);
+        if (!converted.ok) holdOffer(offer);
+      });
+      return { ok: true, state: 'converted' };
     }
-    state.offers = [...state.offers.filter((entry) => !sameName(entry.fromNode, fromNode)), offer];
-    save();
-    notify('request-received');
+    holdOffer(offer);
     return { ok: true, state: 'pending' };
   });
+
+  /** FR-MSG-008 AC-10: the offer waits as a contact request card until the user accepts or declines it. */
+  const holdOffer = (offer: ContactOffer) => {
+    state.offers = [...state.offers.filter((entry) => !sameName(entry.fromNode, offer.fromNode)), offer];
+    save();
+    notify('request-received');
+  };
 
   // @req FR-MSG-008 AC-12 AC-13
   const yieldsTo = (link: PeerLinkEntry, refusingKind: PeerRefusal['refusingKind']): boolean => {
