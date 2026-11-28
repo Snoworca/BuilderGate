@@ -40,6 +40,8 @@ interface PasteOutcome {
 interface JoinedRoomOptions {
   /** Messages after this time read as unread; by default the whole log reads as read. */
   readAfter?: string;
+  /** Messages after this host sequence number read as unread; wins over `readAfter`, which depends on this server's clock. */
+  readSeq?: number;
   /** Show the person-only notice until it is closed. */
   joinNotice?: boolean;
 }
@@ -835,7 +837,8 @@ export class RoomService {
     // @req FR-MSG-017 AC-8
     const asked = args.autoJoin === true && sameNode(invite.room.hostNode, from) ? this.pendingRequest(roomId, from) : undefined;
     if (asked) {
-      this.track(this.joinApproved(invite, asked));
+      const readSeq = typeof args.readSeq === 'number' && Number.isFinite(args.readSeq) && args.readSeq >= 0 ? Math.trunc(args.readSeq) : undefined;
+      this.track(this.joinApproved(invite, asked, readSeq));
       return { ok: true };
     }
     this.changed(undefined, 'invite');
@@ -1272,6 +1275,8 @@ export class RoomService {
       const creatorIsHere = sameNode(record.room.createdBy, this.self());
       this.approvals.push({
         id: `apr_${this.randomId()}`, roomId: record.room.id, invitee, invitedBy, ...(message ? { message } : {}), at: now,
+        // FR-MSG-017 AC-8: what the log held when asked, by the host's count (not by anyone's clock).
+        seq: record.room.lastSeq,
         ...(creatorIsHere ? {} : { notified: false }),
       });
       this.changed(record.room.id, 'approval');
@@ -1422,7 +1427,7 @@ export class RoomService {
         invitee: approval.invitee, invitedBy: approval.invitedBy,
         ...(approval.message ? { message: approval.message } : {}),
         ...(direct ? this.ticketFor(record, approval.invitee) : { ...this.ticketForce(record, approval.invitee), via: approval.invitedBy }),
-        ...(selfJoin ? { autoJoin: true } : {}),
+        ...(selfJoin ? { autoJoin: true, ...(typeof approval.seq === 'number' ? { readSeq: approval.seq } : {}) } : {}),
       });
       await this.hostAppend(record, [invited]);
     });
@@ -1600,8 +1605,10 @@ export class RoomService {
     const lastSeq = Math.max(room.lastSeq, ...messages.map((message) => message.seq ?? 0));
     const history = messages.map((message) => message.clientMsgId);
     // FR-MSG-017 AC-8: an approved request reads as unread what was said after it was sent.
-    const readSeq = options.readAfter === undefined ? lastSeq
-      : Math.max(0, ...messages.filter((message) => message.at <= options.readAfter!).map((message) => message.seq ?? 0));
+    // The host's sequence number is preferred: `readAfter` compares the host's times with this server's clock.
+    const readSeq = options.readSeq !== undefined ? Math.min(options.readSeq, lastSeq)
+      : options.readAfter === undefined ? lastSeq
+        : Math.max(0, ...messages.filter((message) => message.at <= options.readAfter!).map((message) => message.seq ?? 0));
     const record: RoomRecord = { room, meta: metaWithSettledLog(messages, { mySeq: lastSeq, readSeq, pasted: history }) };
     if (options.joinNotice) record.meta.joinNotice = true;
     this.records.set(room.id, record);
@@ -1679,8 +1686,10 @@ export class RoomService {
   }
 
   /** AC-8: the creator approved this server's request; join with no second acceptance. */
-  private async joinApproved(invite: Invite, asked: DirectoryEntry): Promise<void> {
-    const joined = await this.join(invite, { sessions: [], personOnly: true }, { joinNotice: true, readAfter: asked.requestedAt });
+  private async joinApproved(invite: Invite, asked: DirectoryEntry, readSeq?: number): Promise<void> {
+    // The host's sequence number when it got the request; a host without it leaves the requester's own request time.
+    const unreadFrom = readSeq !== undefined ? { readSeq } : { readAfter: asked.requestedAt };
+    const joined = await this.join(invite, { sessions: [], personOnly: true }, { joinNotice: true, ...unreadFrom });
     if (joined.ok === true && joined.pending !== true) {
       this.updateDirectory((entries) => entries.map((entry) => directoryKey(entry) === directoryKey(asked) ? withoutRequest(entry) : entry));
     }
@@ -1772,7 +1781,7 @@ export class RoomService {
         })
         : await this.deps.transport.call(target, ROOM_PEER.invite, {
           roomId, room: record.room, ...(pending.ticket ? { ticket: pending.ticket } : {}), ...(pending.message ? { message: pending.message } : {}),
-          ...(pending.autoJoin ? { autoJoin: true } : {}),
+          ...(pending.autoJoin ? { autoJoin: true, ...(typeof pending.readSeq === 'number' ? { readSeq: pending.readSeq } : {}) } : {}),
         });
       if (OFFLINE_CODES.has(asString(result.code) ?? '')) continue;
       if (result.ok !== true) this.log({ event: 'messenger.invite.failed', roomId, invitee: pending.invitee, code: result.code });

@@ -28,6 +28,8 @@ export interface PendingInvite {
   needsTicket?: boolean;
   /** FR-MSG-017 AC-8: an approved directory join request; the requester joins on receipt, with no second acceptance. */
   autoJoin?: boolean;
+  /** FR-MSG-017 AC-8: the host's last sequence number when the request came; later messages read as unread. */
+  readSeq?: number;
 }
 
 export interface RoomMeta {
@@ -92,6 +94,11 @@ export interface Approval {
   remote?: boolean;
   /** On the host: whether the creator's server has the card (false while it is off). */
   notified?: boolean;
+  /**
+   * FR-MSG-017 AC-8 (host): the room's last sequence number when the approval was asked. The host's own count, so the
+   * requester's unread count does not depend on its wall clock. Absent in older files.
+   */
+  seq?: number;
 }
 
 /** FR-MSG-002 AC-4: per sequence number. `nodes`/`sessions` are kept on the host only. */
