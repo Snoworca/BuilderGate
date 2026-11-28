@@ -910,8 +910,10 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     state.offers = state.offers.filter((entry) => entry !== offer);
     save();
     notify('request-declined');
-    // FR-MSG-008 AC-10 (D-008): the sender takes back the key it issued. Best effort: the offer is gone here either way.
-    await deps.peers.call({ peer: offer.fromNode, tool: MESSENGER_CONTACT_OFFER_ANSWER_TOOL, arguments: { state: 'declined' }, scopes: [] });
+    // FR-MSG-008 AC-10 (D-008): the sender takes back the key it issued. Best effort: the offer is gone here either way,
+    // so the answer is not awaited (FND-205); a silent sender would hold the decline for the whole peer-call timeout.
+    void deps.peers.call({ peer: offer.fromNode, tool: MESSENGER_CONTACT_OFFER_ANSWER_TOOL, arguments: { state: 'declined' }, scopes: [] })
+      .catch(() => undefined);
     return { ok: true };
   };
 
@@ -928,7 +930,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     // claim any name, including one that differs only in case.
     const inbound = deps.peers.list().find((peer) => peer.direction === 'inbound' && peer.name === node && peer.state === 'connected');
     if (isContact(node) || !inbound || hellos.get(node)?.messengerKey !== true) return { ok: true, via: 'none' };
-    const key = deps.keys.issueContactKey(inbound.name);
+    // FR-MSG-008 AC-10 (FND-202): no contact scope before the receiver consents by connecting with the key.
+    const key = deps.keys.issueContactKey(inbound.name, { pending: true });
     const { urls, fp } = connectInfo();
     const answer = await deps.peers.call({ peer: inbound.name, tool: MESSENGER_CONTACT_OFFER_TOOL, arguments: { name: myName(), key, urls, fp }, scopes: [] });
     if (answer.ok === false) {

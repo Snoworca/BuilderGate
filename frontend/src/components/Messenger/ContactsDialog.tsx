@@ -312,7 +312,7 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
                     {portNote !== null && (
                       <div className="msgr-hint">
                         {t(portNote)}{' '}
-                        <Button size="sm" variant="secondary" icon="copy" disabled={busy} onClick={() => void copyNewCode(contact.name)}>{t('messenger.contact.copyNewCode')}</Button>
+                        <Button size="sm" variant="secondary" icon="copy" disabled={busy || !lan.receiving} onClick={() => void copyNewCode(contact.name)}>{t('messenger.contact.copyNewCode')}</Button>
                       </div>
                     )}
                     {blockedOffer !== undefined && (

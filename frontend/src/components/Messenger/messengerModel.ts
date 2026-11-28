@@ -226,15 +226,15 @@ export type ConnectFailureKey =
   | 'messenger.connect.error.remoteMcpLink';
 
 /**
- * The failure wording table of mockup ④, by the server's refusal codes. FR-MSG-008 AC-16: receiving
- * off only for a LAN_OFF answer; a socket failure is unreachable or offline.
+ * The failure wording table of mockup ④, by the server's refusal codes. FR-MSG-008 AC-16: a socket
+ * failure is unreachable or offline. Every LAN_OFF the server answers is this PC's own switch
+ * (FND-201), so it is left to messenger.error.LAN_OFF; receivingOff is for a code from the other PC.
  */
 export function connectFailureKey(code: string | undefined): ConnectFailureKey | null {
   switch (code) {
     case 'CODE_INVALID': return 'messenger.connect.error.codeExpired';
     case 'ADDRESS_UNREACHABLE': return 'messenger.connect.error.unreachable';
     case 'TLS_FINGERPRINT_CHANGED': return 'messenger.connect.error.fingerprint';
-    case 'LAN_OFF': return 'messenger.connect.error.receivingOff';
     case 'LAN_ADDRESS_DENIED': return 'messenger.connect.error.notAllowed';
     case 'PEER_HAS_MCP_LINK': return 'messenger.connect.error.remoteMcpLink';
     default: return null;
