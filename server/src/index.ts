@@ -140,7 +140,7 @@ import { createMcpFileUploads } from './services/mcpFileUpload.js';
 import { createPeerLinkControl, createPeerLinkFileStore, type PeerLinkControl } from './services/peer/peerLinkStore.js';
 import { normalizeFingerprint } from './services/peer/peerLinkSettings.js';
 import { createMessengerKeys, guardMessengerPeerCall } from './services/messenger/keys.js';
-import { createMessengerNet, MESSENGER_CONTACT_OFFER_ANSWER_TOOL, MESSENGER_CONTACT_OFFER_TOOL, type MessengerNet, type PeerHello } from './services/messenger/contacts.js';
+import { createMessengerNet, MESSENGER_CONTACT_KEY_TOOL, MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, MESSENGER_CONTACT_REQUEST_TOOL, type MessengerNet, type PeerHello } from './services/messenger/contacts.js';
 import { createContactRequestRawHandler, contactHttpClient } from './services/messenger/contactHttp.js';
 import { createPeerHelloAuthenticator } from './services/messenger/peerAuth.js';
 import { createLanReceiver, lanAddressAllowed, openLanPeerListener, type LanReceiver } from './services/messenger/lanListener.js';
@@ -1832,23 +1832,24 @@ async function startServer(): Promise<void> {
         const result = await authenticatePeerHello(key, request, node);
         // FR-MSG-008 AC-10/AC-17: whether the node proved itself with a messenger key, and through which listener.
         if (result.ok) {
-          const bound = messengerKeys.bound(key);
-          const messengerKey = bound?.node.toLowerCase() === node.toLowerCase();
-          const contactKey = messengerKey && bound?.kind === 'contact';
-          authenticatedHellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey, contactKey });
+          const messengerKey = messengerKeys.bound(key)?.node.toLowerCase() === node.toLowerCase();
+          authenticatedHellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey });
         } else {
           authenticatedHellos.delete(node);
         }
         return result;
       },
       callTool: async (tool, args, actor) => {
-        // FR-MSG-008 AC-10: a contact key offered over my own link; contacts.ts checks it came over that link.
-        if (tool === MESSENGER_CONTACT_OFFER_TOOL) {
-          return messengerNetRef ? messengerNetRef.receiveContactOffer(actor.peer, args) : { ok: false, code: 'MESSENGER_UNAVAILABLE' };
+        // FR-MSG-008 AC-10 (D-008): a contact request over my own link, the receiver's decline or its key request over its
+        // connection to me; contacts.ts checks which connection each came over.
+        if (tool === MESSENGER_CONTACT_REQUEST_TOOL) {
+          return messengerNetRef ? messengerNetRef.receiveContactRequest(actor.peer, args) : { ok: false, code: 'MESSENGER_UNAVAILABLE' };
         }
-        // FR-MSG-008 AC-10 (D-008): the receiver declined my offer; contacts.ts checks it came over its own connection.
-        if (tool === MESSENGER_CONTACT_OFFER_ANSWER_TOOL) {
-          return messengerNetRef ? messengerNetRef.receiveContactOfferAnswer(actor.peer, args) : { ok: false, code: 'MESSENGER_UNAVAILABLE' };
+        if (tool === MESSENGER_CONTACT_REQUEST_ANSWER_TOOL) {
+          return messengerNetRef ? messengerNetRef.receiveContactRequestAnswer(actor.peer, args) : { ok: false, code: 'MESSENGER_UNAVAILABLE' };
+        }
+        if (tool === MESSENGER_CONTACT_KEY_TOOL) {
+          return messengerNetRef ? messengerNetRef.receiveContactKeyRequest(actor.peer, args) : { ok: false, code: 'MESSENGER_UNAVAILABLE' };
         }
         // FR-MSG-009 AC-2: a room-key link reaches room peer tools of its own rooms only.
         const refused = guardMessengerPeerCall({ tool, args, actor }, messengerKeys.allowedRooms);
