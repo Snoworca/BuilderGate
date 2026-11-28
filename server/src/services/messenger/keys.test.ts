@@ -299,3 +299,12 @@ test('FR-MSG-008 AC-10 (FND-202): the pending mark survives a restart, and a key
   reloaded.authenticate(key, 'bob');
   assert.equal(reloaded.allowedRooms('bob'), 'all');
 });
+
+test('FR-MSG-008 AC-4, AC-10 (FND-301): an open connection code connects a node whose offered contact key is pending, and becomes its contact key in place of the offered one', async () => {
+  const { keys } = await makeKeys();
+  const offered = keys.issueContactKey('bob', { pending: true });
+  const pairing = keys.issuePairingToken();
+  assert.deepEqual(keys.authenticate(pairing.token, 'bob'), { kind: 'contact', scopes: CONTACT_SCOPES }, 'a pasted code connects without acceptance');
+  assert.equal(keys.allowedRooms('bob'), 'all', 'the token is an accepted contact key');
+  assert.equal(keys.authenticate(offered, 'bob'), null, 'the offered key it replaced no longer authenticates');
+});

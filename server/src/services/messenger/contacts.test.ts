@@ -1268,3 +1268,19 @@ test('FR-MSG-008 AC-10 (FND-205): declining an offer answers at once while the s
   assert.deepEqual(bob.calls, [{ peer: 'alice', tool: MESSENGER_CONTACT_OFFER_ANSWER_TOOL, arguments: { state: 'declined' } }]);
   assert.deepEqual(bob.net.requestsView(), []);
 });
+
+// ---- FR-MSG-008 AC-4, AC-10 (review FND-301): a pasted connection code while my offer to that node waits ----
+
+test('FR-MSG-008 AC-4, AC-10 (FND-301): with my offer to bob waiting, bob pasting my connection code replaces his room link with a contact link my server accepts, and the wait ends', async () => {
+  const { alice } = await offeredTo('pending');
+  const bob = await makeSide('bob');
+  await bob.net.ensureRoomLink({ hostNode: 'alice', urls: ['ws://192.168.0.5:3334/mcp/peer'], fp: '', token: 'ticket-1' });
+  assert.equal((await bob.net.redeemCode(alice.net.connectionCode().code)).ok, true);
+  const [link, ...rest] = bob.settings().links;
+  assert.deepEqual([link!.name, link!.kind, rest.length], ['alice', 'contact', 0], 'the room link was replaced');
+  assert.equal(alice.keys.authenticate(link!.accessKey, 'bob')?.kind, 'contact', 'my server accepts the token of the pasted code');
+  // The hello alice's server notes for that connection (index.ts derives contactKey from the key bound to bob).
+  const contactKey = alice.keys.boundNode(link!.accessKey) === 'bob' && alice.keys.boundKind(link!.accessKey) === 'contact';
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey });
+  assert.deepEqual(rowOf(alice, 'bob'), { name: 'bob', state: 'connected' }, 'bob no longer awaits acceptance');
+});
