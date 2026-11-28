@@ -34,6 +34,10 @@ export interface FakeServer {
   roomLinkResult: Record<string, unknown>;
   /** LAN receiving: off means connectInfo() has no addresses. */
   lanOn: boolean;
+  /** Every event the service logged. */
+  logs: Rec[];
+  /** Awaited before each paste is answered — holds a paste in flight, or changes the world mid-batch, without real time. */
+  beforePaste: ((sessionKey: string, text: string) => void | Promise<void>) | null;
 }
 
 export class FakeNetwork {
@@ -67,7 +71,7 @@ export class FakeNetwork {
   async add(name: string, sessions: Array<{ sessionKey: string; name: string; agent?: { kind: string; status: string } | null }>, store = createMemoryRoomStore()): Promise<FakeServer> {
     const server: FakeServer = {
       name, store, pastes: [], webhooks: [], notes: [], roomLinks: [], dropped: [], revoked: [], tickets: [],
-      roomKeys: new Map(), failPaste: new Set(), refusePaste: new Map(), bracketed: new Set(), pasteMs: 0, sleeps: [], roomLinkResult: { ok: true }, lanOn: true,
+      roomKeys: new Map(), failPaste: new Set(), refusePaste: new Map(), bracketed: new Set(), pasteMs: 0, sleeps: [], roomLinkResult: { ok: true }, lanOn: true, logs: [], beforePaste: null,
       sessions: sessions.map((s) => ({ agent: { kind: 'claude', status: 'ready' }, ...s })),
       svc: undefined as unknown as RoomService,
     };
@@ -90,6 +94,7 @@ export class FakeNetwork {
       paster: {
         paste: async (sessionKey, text, submit) => {
           if (server.pasteMs > 0) await new Promise((resolve) => setTimeout(resolve, server.pasteMs));
+          await server.beforePaste?.(sessionKey, text);
           if (server.failPaste.has(sessionKey)) return false;
           const refused = server.refusePaste.get(sessionKey)
             ?? (text.includes('\n') && !server.bracketed.has(sessionKey) ? 'PASTE_MULTILINE_UNSUPPORTED' : undefined);
@@ -126,6 +131,7 @@ export class FakeNetwork {
       now: () => new Date(this.clock),
       randomId: () => `${name}${String(++ids).padStart(4, '0')}`,
       sleep: async (ms) => { server.sleeps.push(ms); },
+      log: (event) => { server.logs.push(event); },
     });
     await server.svc.start();
     await server.svc.setWebhook('https://chat.example/hook');

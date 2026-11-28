@@ -334,7 +334,23 @@ async function receiptsOfText(server: FakeServer, roomId: string, text: string):
   return messages.find((message) => message.text === text)?.receipts as Rec | undefined;
 }
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Event-loop turns only (no clock): lets queued work reach the paste queue. */
+async function turns(count = 20): Promise<void> {
+  for (let i = 0; i < count; i += 1) await new Promise((resolve) => setImmediate(resolve));
+}
+
+/** Holds the first paste whose text contains `text` in flight until `release()` — no real time involved. */
+function holdPaste(server: FakeServer, text: string): { started: () => boolean; release: () => void } {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let started = false;
+  server.beforePaste = async (_sessionKey, pasted) => {
+    if (started || !pasted.includes(text)) return;
+    started = true;
+    await gate;
+  };
+  return { started: () => started, release: () => release() };
+}
 
 test('FR-MSG-004 AC-7: a local paste that failed for good is not pasted again after a server restart when the host numbered copy arrives', async () => {
   const { net, bob, roomId } = await hostAndMember();
@@ -355,12 +371,14 @@ test('FR-MSG-004 AC-7: a local paste that failed for good is not pasted again af
 
 test('FR-MSG-004 AC-1: a first-attempt paste queued behind one in flight is not written once the agent has exited, and ends with NO_AGENT', async () => {
   const { alice, roomId } = await soloRoom();
-  alice.pasteMs = 100;
+  const held = holdPaste(alice, '앞선 지시');
   const first = alice.svc.postFromUi(roomId, '앞선 지시');
-  await wait(20);
+  await turns();
+  assert.equal(held.started(), true, 'the first paste is in flight');
   const second = alice.svc.postFromUi(roomId, 'rm -rf ~/queued');
-  await wait(20);
+  await turns();
   alice.sessions[0]!.agent = null;
+  held.release();
   await Promise.all([first, second]);
   await alice.svc.idle();
   assert.equal(pastedText(alice, 'a1').includes('rm -rf ~/queued'), false, `pasted into a shell: ${JSON.stringify(alice.pastes)}`);
@@ -369,13 +387,15 @@ test('FR-MSG-004 AC-1: a first-attempt paste queued behind one in flight is not 
 
 test('FR-MSG-004 AC-1: a first-attempt paste queued behind one in flight is not written into a session removed from the room, and ends with NOT_IN_ROOM (AC-8)', async () => {
   const { alice, roomId } = await soloRoom(['a1', 'a2']);
-  alice.pasteMs = 100;
+  const held = holdPaste(alice, '앞선 지시');
   const first = alice.svc.postFromUi(roomId, '앞선 지시');
-  await wait(20);
+  await turns();
+  assert.equal(held.started(), true, 'the first paste is in flight');
   const second = alice.svc.postFromUi(roomId, '내보낸 뒤 지시');
-  await wait(20);
+  await turns();
   const removed = await alice.svc.removeMember(roomId, 'alice::a1') as Rec;
   assert.equal(removed.ok, true, JSON.stringify(removed));
+  held.release();
   await Promise.all([first, second]);
   await alice.svc.idle();
   assert.equal(pastedText(alice, 'a1').includes('내보낸 뒤 지시'), false, `pasted into a removed session: ${JSON.stringify(alice.pastes)}`);
@@ -403,4 +423,233 @@ test('FR-MSG-004 AC-4: an entrance notice that ended unpasted (agent gone) is se
   const pasted = pastedText(alice, 'a1');
   assert.ok(pasted.includes('이 세션이 방에 들어왔습니다'), `no entrance notice: ${pasted}`);
   assert.ok(pasted.indexOf('이 세션이 방에 들어왔습니다') < pasted.indexOf('에이전트 복귀 후'), `notice after the message: ${pasted}`);
+});
+
+test('FR-MSG-004 AC-4: an entrance notice that ended with PASTE_FAILED (its text may be on the screen) is not pasted again by later deliveries', async () => {
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'a1' }]);
+  alice.bracketed.add('a1');
+  alice.failPaste.add('a1');
+  let noticeTries = 0;
+  alice.beforePaste = (_sessionKey, text) => { if (text.includes('이 세션이 방에 들어왔습니다')) noticeTries += 1; };
+  const created = await alice.svc.createRoom({ name: 'r', sessions: ['a1'], people: [] }) as Rec;
+  const roomId = (created.room as Rec).id as string;
+  await net.idle();
+  alice.failPaste.delete('a1');
+  for (const text of ['첫 메시지', '둘째 메시지']) {
+    await alice.svc.postFromUi(roomId, text);
+    await net.idle();
+  }
+  const pasted = pastedText(alice, 'a1');
+  assert.equal(pasted.includes('이 세션이 방에 들어왔습니다'), false, `entrance notice written again: ${pasted}`);
+  assert.equal(noticeTries, 1, 'the notice was tried once and not again');
+  assert.ok(pasted.includes('첫 메시지') && pasted.includes('둘째 메시지'), pasted);
+});
+
+test('FR-MSG-004 AC-6: a retried paste logs its first refusal and its final outcome only, not every 5-second retry', async () => {
+  const { net, alice, roomId } = await soloRoom();
+  let tries = 0;
+  alice.beforePaste = (_sessionKey, text) => { if (text.includes('로그')) tries += 1; };
+  alice.refusePaste.set('a1', BUSY);
+  await alice.svc.postFromUi(roomId, '로그');
+  await net.idle();
+  for (let i = 0; i < 6; i += 1) {
+    net.clock += 5_000;
+    await alice.svc.tick();
+    await net.idle();
+  }
+  const pasteLogs = () => alice.logs.filter((entry) => String(entry.event).startsWith('messenger.paste.'));
+  assert.equal(tries, 7, 'tried at once, then again on every 5-second tick');
+  assert.equal(pasteLogs().length, 1, `logged on every retry: ${JSON.stringify(pasteLogs())}`);
+  assert.equal(pasteLogs()[0]!.reason, 'INPUT_BUSY');
+
+  alice.refusePaste.delete('a1');
+  net.clock += 5_000;
+  await alice.svc.tick();
+  await net.idle();
+  assert.ok(pastedText(alice, 'a1').includes('로그'));
+  assert.equal(pasteLogs().length, 2, `final outcome not logged once: ${JSON.stringify(pasteLogs())}`);
+  assert.equal(pasteLogs()[1]!.reason ?? null, null);
+});
+
+test('FR-MSG-004 AC-6: the 30-minute retry limit counts from the message time, not from when the paste was queued', async () => {
+  const { net, alice, bob, roomId } = await hostAndMember();
+  net.online.delete('bob');
+  await alice.svc.postFromUi(roomId, '늦게 도착한 지시');
+  net.clock += 20 * MINUTE;
+  net.online.add('bob');
+  bob.refusePaste.set('b2', BUSY);
+  await bob.svc.tick();
+  await net.idle();
+  assert.equal(pastedText(bob, 'b2').includes('늦게 도착한 지시'), false, 'refused for now');
+  assert.deepEqual((await receiptsOfText(alice, roomId, '늦게 도착한 지시'))?.skippedReasons, { INPUT_BUSY: 1 }, 'delivered to bob and refused there');
+
+  net.clock += 11 * MINUTE;
+  bob.refusePaste.delete('b2');
+  await bob.svc.tick();
+  await net.idle();
+  assert.equal(pastedText(bob, 'b2').includes('늦게 도착한 지시'), false, `retried 31 minutes after the message: ${pastedText(bob, 'b2')}`);
+});
+
+test('FR-MSG-004 AC-7: the settled record keeps every message younger than 30 minutes past its size limit, so none is pasted twice', async () => {
+  const { net, alice, bob, roomId } = await hostAndMember();
+  net.online.delete('alice');
+  await bob.svc.postFromSession('b1', roomId, '맨 처음 지시');
+  await net.idle();
+  // 2,000 settled messages from the last minutes, the first one oldest — as many pastes would leave them.
+  const [first] = await bob.store.readOutbox(roomId);
+  const fillers = Array.from({ length: 1_999 }, (_, i) => ({ ...first!, clientMsgId: `fill-${i}`, seq: null, text: `채우기 ${i}`, localReceipt: undefined }));
+  await bob.store.appendLog(roomId, fillers);
+  const state = await bob.store.load();
+  const meta = state.rooms.find((room) => room.room.id === roomId)!.meta;
+  meta.settled = [first!.clientMsgId, ...fillers.map((filler) => filler.clientMsgId)];
+  await bob.store.saveState(state);
+  const restarted = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }, { sessionKey: 'b2', name: 'helper' }], bob.store);
+  for (const key of ['b1', 'b2']) restarted.bracketed.add(key);
+
+  net.online.add('alice');
+  await alice.svc.postFromUi(roomId, '한 건 더');
+  await net.idle();
+  for (let i = 0; i < 3; i += 1) {
+    await restarted.svc.tick();
+    await net.idle();
+  }
+  assert.ok(pastedText(restarted, 'b2').includes('한 건 더'), 'the record grew past its size limit');
+  const again = restarted.pastes.filter((paste) => paste.sessionKey === 'b2' && paste.text.includes('맨 처음 지시'));
+  assert.equal(again.length, 0, `pasted again after the record filled up: ${JSON.stringify(restarted.pastes)}`);
+
+  net.clock += 31 * MINUTE;
+  await alice.svc.postFromUi(roomId, '나중 지시');
+  await net.idle();
+  const later = await restarted.store.load();
+  const settled = later.rooms.find((room) => room.room.id === roomId)!.meta.settled ?? [];
+  assert.ok(settled.length <= 2_000, `the record stays bounded once its messages are past 30 minutes: ${settled.length}`);
+});
+
+test('FR-MSG-004 AC-1: on the line-by-line path (no bracketed paste) every queued paste is checked again before it is written', async () => {
+  const { net, alice, bob, roomId } = await hostAndMember();
+  bob.bracketed.delete('b2');
+  net.online.delete('bob');
+  for (const text of ['한 줄 하나', 'rm -rf ~/line']) await alice.svc.postFromUi(roomId, text);
+  let triedTogether = false;
+  bob.beforePaste = (sessionKey, text) => {
+    if (sessionKey === 'b2' && text.includes('\n')) triedTogether = true;
+    if (sessionKey === 'b2' && !text.includes('\n') && text.includes('한 줄 하나')) bob.sessions.find((s) => s.sessionKey === 'b2')!.agent = null;
+  };
+  net.online.add('bob');
+  await bob.svc.tick();
+  await net.idle();
+  const pasted = pastedText(bob, 'b2');
+  assert.ok(pasted.includes('한 줄 하나'), pasted);
+  assert.equal(triedTogether, true, 'the block was refused first, so the lines went one by one');
+  assert.equal(pasted.includes('rm -rf ~/line'), false, `written after the agent exited: ${pasted}`);
+  assert.deepEqual(await receiptsOfText(alice, roomId, 'rm -rf ~/line'), { targets: 3, delivered: 2, pasted: 2, skipped: 1, skippedReasons: { NO_AGENT: 1 } });
+});
+
+test('FR-MSG-004 AC-1: on the line-by-line path (no bracketed paste) a session removed from the room mid-batch gets no further line (NOT_IN_ROOM)', async () => {
+  const { net, alice, bob, roomId } = await hostAndMember();
+  bob.bracketed.delete('b2');
+  net.online.delete('bob');
+  for (const text of ['한 줄 둘', '내보낸 뒤 한 줄']) await alice.svc.postFromUi(roomId, text);
+  let triedTogether = false;
+  bob.beforePaste = async (sessionKey, text) => {
+    if (sessionKey === 'b2' && text.includes('\n')) triedTogether = true;
+    if (sessionKey !== 'b2' || text.includes('\n') || !text.includes('한 줄 둘')) return;
+    const removed = await bob.svc.removeMember(roomId, 'bob::b2') as Rec;
+    assert.equal(removed.ok, true, JSON.stringify(removed));
+  };
+  net.online.add('bob');
+  await bob.svc.tick();
+  await net.idle();
+  const pasted = pastedText(bob, 'b2');
+  assert.equal(triedTogether, true, 'the block was refused first, so the lines went one by one');
+  assert.ok(pasted.includes('한 줄 둘'), pasted);
+  assert.equal(pasted.includes('내보낸 뒤 한 줄'), false, `written into a removed session: ${pasted}`);
+});
+
+test('FR-MSG-004 AC-6: after a restart a message whose paste never settled is planned again by the next delivery, within 30 minutes of the message', async () => {
+  const { net, alice, bob, roomId } = await hostAndMember();
+  bob.refusePaste.set('b1', BUSY);
+  bob.refusePaste.set('b2', BUSY);
+  await alice.svc.postFromUi(roomId, '재시작 전 지시');
+  await net.idle();
+  const restarted = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }, { sessionKey: 'b2', name: 'helper' }], bob.store);
+  for (const key of ['b1', 'b2']) restarted.bracketed.add(key);
+  await alice.svc.postFromUi(roomId, '재시작 후 지시');
+  await net.idle();
+  for (const key of ['b1', 'b2']) {
+    const pasted = pastedText(restarted, key);
+    assert.equal(pasted.split('재시작 전 지시').length - 1, 1, `${key}: not planned again once: ${pasted}`);
+    assert.ok(pasted.indexOf('재시작 전 지시') < pasted.indexOf('재시작 후 지시'), `${key}: order lost: ${pasted}`);
+  }
+  assert.deepEqual(await receiptsOfText(alice, roomId, '재시작 전 지시'), { targets: 3, delivered: 2, pasted: 3 }, 'the late paste clears the refusal mark');
+});
+
+test('FR-MSG-004 AC-6: after a restart a message older than 30 minutes is not planned again', async () => {
+  const { net, alice, bob, roomId } = await hostAndMember();
+  bob.refusePaste.set('b2', BUSY);
+  bob.refusePaste.set('b1', BUSY);
+  await alice.svc.postFromUi(roomId, '오래된 미정산 지시');
+  await net.idle();
+  net.clock += 31 * MINUTE;
+  const restarted = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }, { sessionKey: 'b2', name: 'helper' }], bob.store);
+  for (const key of ['b1', 'b2']) restarted.bracketed.add(key);
+  await alice.svc.postFromUi(roomId, '새 지시');
+  await net.idle();
+  const pasted = pastedText(restarted, 'b2');
+  assert.equal(pasted.includes('오래된 미정산 지시') || pasted.includes('자리를 비운 동안'), false, `planned after 30 minutes: ${pasted}`);
+  assert.ok(pasted.includes('새 지시'), pasted);
+});
+
+test('FR-MSG-004 AC-1: a message skipped as NO_AGENT in every local session is final, so a restart does not paste it later', async () => {
+  const { net, alice, bob, roomId } = await hostAndMember();
+  for (const session of bob.sessions) session.agent = null;
+  await alice.svc.postFromUi(roomId, '셸에는 안 감');
+  await net.idle();
+  assert.deepEqual((await receiptsOfText(alice, roomId, '셸에는 안 감'))?.skippedReasons, { NO_AGENT: 2 });
+  const restarted = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }, { sessionKey: 'b2', name: 'helper' }], bob.store);
+  for (const key of ['b1', 'b2']) restarted.bracketed.add(key);
+  await alice.svc.postFromUi(roomId, '재시작 뒤 새 글');
+  await net.idle();
+  const pasted = pastedText(restarted, 'b2');
+  assert.ok(pasted.includes('재시작 뒤 새 글'), pasted);
+  assert.equal(pasted.includes('셸에는 안 감'), false, `a final NO_AGENT skip was pasted after the restart: ${pasted}`);
+  assert.deepEqual((await receiptsOfText(alice, roomId, '셸에는 안 감'))?.skippedReasons, { NO_AGENT: 2 });
+});
+
+test('FR-MSG-004 AC-6: a message stamped ahead of this server clock is retried no longer than 30 minutes after it arrived', async () => {
+  const { net, alice, bob, roomId } = await hostAndMember();
+  const base = net.clock;
+  net.clock = base + 120 * MINUTE;
+  net.online.delete('bob');
+  await alice.svc.postFromUi(roomId, '미래 시각 글');
+  net.clock = base;
+  net.online.add('bob');
+  bob.refusePaste.set('b2', BUSY);
+  await bob.svc.tick();
+  await net.idle();
+  net.clock += 31 * MINUTE;
+  bob.refusePaste.delete('b2');
+  await bob.svc.tick();
+  await net.idle();
+  assert.equal(pastedText(bob, 'b2').includes('미래 시각 글'), false, `retried 31 minutes after it arrived: ${pastedText(bob, 'b2')}`);
+});
+
+test('FR-MSG-004 AC-4: an entrance notice refused until the 30-minute limit is sent again by the next delivery', async () => {
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'a1' }]);
+  alice.bracketed.add('a1');
+  alice.refusePaste.set('a1', BUSY);
+  const created = await alice.svc.createRoom({ name: 'r', sessions: ['a1'], people: [] }) as Rec;
+  const roomId = (created.room as Rec).id as string;
+  await net.idle();
+  net.clock += 31 * MINUTE;
+  await alice.svc.tick();
+  await net.idle();
+  alice.refusePaste.delete('a1');
+  await alice.svc.postFromUi(roomId, '만료 뒤 글');
+  await net.idle();
+  const pasted = pastedText(alice, 'a1');
+  assert.equal(pasted.split('이 세션이 방에 들어왔습니다').length - 1, 1, `notice not sent again once: ${pasted}`);
+  assert.ok(pasted.indexOf('이 세션이 방에 들어왔습니다') < pasted.indexOf('만료 뒤 글'), pasted);
 });
