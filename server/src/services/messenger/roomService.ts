@@ -1397,7 +1397,7 @@ export class RoomService {
     const recent = Array.isArray(result.messages) ? result.messages.filter(isMessage) : [];
     const { messages, receipts } = await this.fetchHistory(invite.room.hostNode, room.id, recent);
     const lastSeq = Math.max(room.lastSeq, ...messages.map((message) => message.seq ?? 0));
-    const history = messages.map((m) => m.clientMsgId);
+    const history = messages.map((message) => message.clientMsgId);
     const record: RoomRecord = { room, meta: metaWithSettledLog(messages, { mySeq: lastSeq, readSeq: lastSeq, pasted: history }) };
     this.records.set(room.id, record);
     this.outboxes.set(room.id, []);
@@ -1817,12 +1817,12 @@ export class RoomService {
 
   /** FR-MSG-004 AC-6: the final outcome of a paste — a refusal, or a success after a logged refusal. */
   private logPasteEnd(sessionKey: string, reason: string | null): void {
-    this.log({ event: reason === null ? 'messenger.paste.retried' : 'messenger.paste.failed', sessionKey, reason });
+    this.log(pasteLogEntry(sessionKey, reason));
   }
 
   /** FR-MSG-004 AC-6: the first refusal of a paste that stays queued for a retry. */
   private logPasteRetrying(sessionKey: string, reason: string): void {
-    this.log({ event: 'messenger.paste.failed', sessionKey, reason, retrying: true });
+    this.log({ ...pasteLogEntry(sessionKey, reason), retrying: true });
   }
 
   /** Applies one paste result to `jobs`; answers and logs the first refusal of those kept for a retry (FR-MSG-004 AC-6/AC-9). */
@@ -2211,6 +2211,11 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
   return new RoomService(deps);
 }
 
+/** FR-MSG-004 AC-6: the log entry of a paste outcome — a refusal, or a success after a logged refusal. */
+function pasteLogEntry(sessionKey: string, reason: string | null): Rec {
+  return { event: reason === null ? 'messenger.paste.retried' : 'messenger.paste.failed', sessionKey, reason };
+}
+
 function emptyMeta(): RoomMeta {
   return { readSeq: 0, mySeq: 0, pasted: [], settled: [], greeted: [], pendingInvites: [] as PendingInvite[] };
 }
@@ -2229,11 +2234,14 @@ function metaWithSettledLog(log: readonly RoomMessage[], meta: Partial<RoomMeta>
  * logged is planned again.
  */
 function loadedMeta(meta: RoomMeta, log: readonly RoomMessage[]): RoomMeta {
-  if (meta.settled) return { ...emptyMeta(), ...meta, settled: [...meta.settled] };
+  if (meta.settled) return metaWithSettledLog([], meta);
   return metaWithSettledLog(log, { ...meta, settled: meta.pasted });
 }
 
-/** FR-MSG-004 AC-7: clientMsgIds handled here for good, pasted or not; a meta without `settled` has only `pasted`. */
+/**
+ * FR-MSG-004 AC-7: clientMsgIds handled here for good, pasted or not. Every record meta has `settled` (emptyMeta, or
+ * loadedMeta for a stored one); the `pasted` fallback only covers the optional `settled` type.
+ */
 function settledOf(meta: RoomMeta): string[] {
   return meta.settled ?? meta.pasted;
 }
