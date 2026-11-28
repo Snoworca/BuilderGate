@@ -4,7 +4,8 @@
 // and never a request relayed by a proxy (forwarding headers).
 // The MCP listener the local agents use is never touched.
 //
-//   createLanReceiver(deps)  the toggle: { receiving, port } in data/messenger/lan.json, opened at boot
+//   createLanReceiver(deps)  the toggle: { receiving, port } in data/messenger/lan.json, opened at boot;
+//                            without that file it is on by default (FR-MSG-014 AC-7)
 //   openLanPeerListener(o)   the listener itself
 //   lanAddressAllowed(addr)  the per-connection address check
 import fs from 'node:fs';
@@ -42,6 +43,8 @@ export type LanStatus = {
   allowList: string[];
   /** FR-MSG-014 AC-6: why a listener that is on is not open; it is being tried again. */
   error?: string;
+  /** FR-MSG-014 AC-7/AC-9: on because nothing is saved yet (no lan.json), not because the user chose it. */
+  receivingByDefault?: true;
 };
 
 export type LanSetResult = ({ ok: true } & LanStatus) | { ok: false; code: string; port?: number };
@@ -82,6 +85,7 @@ export function createLanReceiver(deps: {
   const timer = deps.timer ?? systemPeerClock;
   /** The saved choice; whether the listener is open is `handle`. */
   let state: LanStatus = loadLanStatus(filePath, deps.defaultPort);
+  let saved = fs.existsSync(filePath);
   let handle: LanListenerHandle | undefined;
   let chain: Promise<unknown> = Promise.resolve();
   let openError: string | undefined;
@@ -90,7 +94,10 @@ export function createLanReceiver(deps: {
   /** L1: set by stop(), so a retry that was already due does not open the listener after shutdown. */
   let stopped = false;
 
-  const save = () => publishStoreAtomically(filePath, JSON.stringify({ version: 1, ...state }, null, 2), { writeBackup: false, ensureDirectory: true });
+  const save = async () => {
+    await publishStoreAtomically(filePath, JSON.stringify({ version: 1, ...state }, null, 2), { writeBackup: false, ensureDirectory: true });
+    saved = true;
+  };
 
   const close = async () => {
     const current = handle;
@@ -175,7 +182,13 @@ export function createLanReceiver(deps: {
   };
 
   // FR-MSG-014 AC-6: receiving means the listener is open, not only that it was turned on.
-  const view = (): LanStatus => ({ ...state, receiving: handle !== undefined, allowList: [...state.allowList], ...(openError ? { error: openError } : {}) });
+  const view = (): LanStatus => ({
+    ...state,
+    receiving: handle !== undefined,
+    allowList: [...state.allowList],
+    ...(openError ? { error: openError } : {}),
+    ...(saved ? {} : { receivingByDefault: true as const }),
+  });
 
   const serially = <T>(fn: () => Promise<T>): Promise<T> => {
     const run = chain.then(fn);
@@ -246,7 +259,8 @@ function answer(request: IncomingMessage, response: ServerResponse, status: numb
 
 function loadLanStatus(filePath: string, defaultPort: number): LanStatus {
   const fallback: LanStatus = { receiving: false, port: defaultPort, protocol: 'http', allowList: [...LAN_WHITELIST] };
-  if (!fs.existsSync(filePath)) return fallback;
+  // FR-MSG-014 AC-7: nothing saved means the user never turned it off (new install or upgrade): on.
+  if (!fs.existsSync(filePath)) return { ...fallback, receiving: true };
   const parsed = parseRecord(fs.readFileSync(filePath, 'utf8'));
   if (!parsed) return fallback;
   const port = parsed.port;

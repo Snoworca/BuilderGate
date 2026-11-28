@@ -8,7 +8,7 @@ import { t } from '../../i18n/i18n.ts';
 import { messengerApi, MessengerError } from '../../services/api.ts';
 import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';
 import { classifyContactInput, connectFailureKey, contactPortNote, contactRequestNote, validatePersonName } from './messengerModel.ts';
-import { lanAllowListText, lanMode, lanPatchBody, lanSettingsChanges, lanWarnings, parseLanPort, visibleConnectionCode, type LanProtocol } from './messengerWindowModel.ts';
+import { lanAllowListText, lanFirewallNoteKey, lanMode, lanPatchBody, lanSettingsChanges, lanWarnings, parseLanPort, visibleConnectionCode, type LanProtocol } from './messengerWindowModel.ts';
 import { errorText } from './messengerFormat.ts';
 import { messengerErrorKey } from './messengerErrors.ts';
 import { contactDot, contactStateText } from './RoomList.tsx';
@@ -127,6 +127,7 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
   };
 
   const mode = lanMode(lan);
+  const firewallNote = lanFirewallNoteKey(lan);
   // FR-MSG-014 AC-6: on but not open still counts as on, so the switch and Apply keep the choice.
   const lanOn = mode !== 'off';
   const port = parseLanPort(portText);
@@ -235,7 +236,7 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
           <div className="msgr-banner msgr-banner-info">
             <span aria-hidden="true">ⓘ</span>
             <span>
-              {mode === 'receiving' && <><b>{t('messenger.lan.onTitle', { port: String(lan.port ?? '') })}</b><br />{t('messenger.lan.firewallHint')}</>}
+              {mode === 'receiving' && <><b>{t('messenger.lan.onTitle', { port: String(lan.port ?? '') })}</b><br />{firewallNote && t(firewallNote)}</>}
               {mode === 'failing' && (
                 <><b>{t('messenger.lan.failedTitle')}</b><br />{t(messengerErrorKey(lan.error) ?? 'messenger.error.INTERNAL_ERROR', { port: String(lan.port ?? '') })}</>
               )}
@@ -254,6 +255,7 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
               </Button>
             </span>
           </div>
+          <div className="msgr-hint">{t('messenger.lan.portPurpose', { port: String(lan.port ?? '') })}</div>
           {!port.ok && <div className="msgr-err">{t('messenger.lan.portInvalid')}</div>}
 
           <div className="msgr-field">

@@ -128,6 +128,15 @@ export function lanMode(lan: { receiving: boolean; error?: string }): 'receiving
   return lan.error === undefined ? 'off' : 'failing';
 }
 
+/**
+ * FR-MSG-014 AC-9: the firewall note under an open listener. Receiving that is on by default (nothing
+ * saved yet) says Windows may ask to allow it; a listener that is not open gives the firewall nothing to ask.
+ */
+export function lanFirewallNoteKey(lan: { receiving: boolean; receivingByDefault?: boolean }): 'messenger.lan.defaultOnFirewall' | 'messenger.lan.firewallHint' | null {
+  if (!lan.receiving) return null;
+  return lan.receivingByDefault === true ? 'messenger.lan.defaultOnFirewall' : 'messenger.lan.firewallHint';
+}
+
 /** D3: my connection code is shown only while company-network connections are accepted. */
 export function visibleConnectionCode(code: string | null, receiving: boolean): string | null {
   return receiving ? code : null;
