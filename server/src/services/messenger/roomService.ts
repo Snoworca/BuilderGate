@@ -2291,8 +2291,11 @@ interface QueuedPaste {
 /** FR-MSG-004 AC-6: refusals that pass — the input gateway busy with a replay, the agent screen without bracketed paste. */
 const TRANSIENT_REFUSALS: ReadonlySet<string> = new Set(['AGENT_NOT_READY', 'INPUT_BUSY']);
 
-/** FR-MSG-004 AC-4: ends after which nothing of the paste reached the screen — no agent, not in the room, refused until the limit. */
-const UNWRITTEN_ENDS: ReadonlySet<string> = new Set(['NO_AGENT', 'NOT_IN_ROOM', ...TRANSIENT_REFUSALS]);
+/**
+ * FR-MSG-004 AC-4: ends after which nothing of the paste reached the screen — no agent, not in the room, refused until the limit,
+ * or refused by the input gateway before any text was written.
+ */
+const UNWRITTEN_ENDS: ReadonlySet<string> = new Set(['NO_AGENT', 'NOT_IN_ROOM', ...TRANSIENT_REFUSALS, 'SESSION_GONE', 'TARGET_UNCERTAIN', 'INPUT_REFUSED']);
 
 function pasteOutcome(sessionId: string, reason: string | null): PasteOutcome {
   return reason === null ? { pasted: [sessionId], skipped: {} } : { pasted: [], skipped: { [sessionId]: reason } };
