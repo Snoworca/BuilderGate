@@ -278,7 +278,7 @@ export class RoomService {
   onLinkConnected(node: string): void {
     this.track((async () => {
       // FR-MSG-017 AC-4, AC-23: a contact link that comes up gets every public room held here, whatever made the link.
-      if (this.inContactScope(node)) await this.sendDirectorySnapshot(node);
+      await this.sendDirectorySnapshot(node);
       for (const record of [...this.records.values()]) {
         if (record.meta.left) continue;
         if (sameNode(record.room.hostNode, node) && !this.isHost(record.room)) await this.syncRoom(record.room.id);
@@ -1694,20 +1694,30 @@ export class RoomService {
     if (signature === undefined) delete record.meta.announced;
     else record.meta.announced = signature;
     const self = this.self();
-    const targets = (this.deps.net?.contactScope() ?? []).filter((node) => !sameNode(node, self) && this.deps.transport.isConnected(node));
-    for (const node of targets) this.track(this.sendDirectoryEntry(record, node));
+    for (const node of this.deps.net?.contactScope() ?? []) {
+      if (!sameNode(node, self)) this.track(this.sendDirectoryEntry(record, node));
+    }
   }
 
   private async sendDirectoryEntry(record: RoomRecord, node: string): Promise<void> {
-    if (!this.deps.transport.isConnected(node)) return;
-    const entry = this.announcementFor(record, node);
-    await this.deps.transport.call(node, ROOM_PEER.directory, entry ? { rooms: [entry] } : { removed: [record.room.id] });
+    await this.sendDirectory(node, () => {
+      const entry = this.announcementFor(record, node);
+      return entry ? { rooms: [entry] } : { removed: [record.room.id] };
+    });
   }
 
   /** AC-4, AC-23: every public room held here, for a contact whose link just connected. */
   private async sendDirectorySnapshot(node: string): Promise<void> {
-    const rooms = [...this.records.values()].map((record) => this.announcementFor(record, node)).filter((entry): entry is Rec => entry !== null);
-    await this.deps.transport.call(node, ROOM_PEER.directory, { full: true, rooms });
+    await this.sendDirectory(node, () => ({
+      full: true,
+      rooms: [...this.records.values()].map((record) => this.announcementFor(record, node)).filter((entry): entry is Rec => entry !== null),
+    }));
+  }
+
+  /** AC-5: the one way a directory message leaves this server — only to a connected contact-scope peer, never over a room-key or MCP remote link. */
+  private async sendDirectory(node: string, message: () => Rec): Promise<void> {
+    if (!this.inContactScope(node) || !this.deps.transport.isConnected(node)) return;
+    await this.deps.transport.call(node, ROOM_PEER.directory, message());
   }
 
   /** A pending directory request of this server for `roomId`, which `host` holds. */
