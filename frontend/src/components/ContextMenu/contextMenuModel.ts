@@ -53,7 +53,9 @@ function normalizeLevel(
     }
 
     const hasAction = typeof item.onClick === 'function';
-    if (!hasAction && normalizedChildren.length === 0) {
+    // @req FR-ARCH-001 AC-5
+    const isDisabledLeaf = item.disabled === true && item.children === undefined;
+    if (!hasAction && !isDisabledLeaf && normalizedChildren.length === 0) {
       continue;
     }
 
