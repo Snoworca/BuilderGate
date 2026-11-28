@@ -1345,3 +1345,24 @@ test('FR-MSG-017 AC-7, AC-8: a storage PC holding a waiting request cannot steer
   assert.deepEqual(bob.svc.state().rooms.map((summary) => summary.id), [], 'bob did not join carol\'s room without consent');
   assert.equal(bob.svc.state().invites.length, 1, 'an ordinary invitation is left for bob to decide');
 });
+
+test('FR-MSG-017 AC-4, AC-23: a connecting contact link still gets the public-room snapshot when syncing another room over it fails', async () => {
+  const { net, alice, bob } = await directoryNet();
+  // bob is a member of a room alice holds, so a link to alice also syncs that room.
+  const created = await alice.svc.createRoom({ name: '결제팀', sessions: [], people: ['bob'] } as never) as Rec;
+  assert.equal(created.ok, true, JSON.stringify(created));
+  await net.idle();
+  assert.equal((await bob.svc.acceptInvite(bob.svc.state().invites[0]!.id, { sessions: [], personOnly: true }) as Rec).ok, true);
+  await net.idle();
+  // bob makes a public room while alice is away, so only the snapshot can tell alice about it.
+  net.online.delete('alice');
+  const roomId = await publicRoom(net, bob);
+  net.online.add('alice');
+  assert.ok(!directoryOf(alice).some((entry) => entry.roomId === roomId));
+  // The sync call over the new link throws (a transport or store failure on alice's side).
+  (alice.svc as unknown as { peerSync: () => Promise<Rec> }).peerSync = async () => { throw new Error('store write failed'); };
+  bob.svc.onLinkConnected('alice');
+  await net.idle();
+  assert.ok(bob.logs.some((entry) => entry.event === 'messenger.background.failed'), 'the sync failed');
+  assert.ok(directoryOf(alice).some((entry) => entry.roomId === roomId), 'the snapshot still reached alice');
+});
