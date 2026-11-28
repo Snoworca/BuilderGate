@@ -1047,7 +1047,7 @@ test('FR-MSG-008 AC-10: adding a participant connected here inbound sends a cont
   const result = await alice.net.addParticipantContact('bob');
   assert.deepEqual([result.ok, result.via, result.state], [true, 'peer', 'pending']);
   assert.deepEqual(alice.calls.map((call) => [call.peer, call.tool]), [['bob', MESSENGER_CONTACT_REQUEST_TOOL]]);
-  assert.deepEqual(alice.calls[0]!.arguments, { name: 'alice', urls: ['ws://192.168.0.5:3334/mcp/peer', 'ws://10.1.2.3:3334/mcp/peer'], fp: '' });
+  assert.deepEqual(alice.calls[0]!.arguments, { name: 'alice', urls: ['ws://192.168.0.5:3334/mcp/peer', 'ws://10.1.2.3:3334/mcp/peer'], fp: '', at: 0 });
   assert.deepEqual(alice.keys.contactNodes(), [], 'no key before bob accepts');
   assert.deepEqual(linkNames(alice), [], 'no second link');
   assert.deepEqual(rowOf(alice, 'bob'), { name: 'bob', state: 'requested', awaitingAcceptance: true });
@@ -1210,7 +1210,7 @@ test('FR-MSG-008 AC-10: accepting fails with the key request\'s code and keeps t
   assert.equal(bob.net.requestsView().length, 1);
 });
 
-test('FR-MSG-008 AC-10: an MCP remote link is never converted; the card says it must be removed first and its button removes it and dials the adder\'s company-network address with the fetched key', async () => {
+test('FR-MSG-008 AC-10 (FND-701): an MCP remote link is never converted or removed: the card only says it must be removed first, and accepting answers MCP_LINK_FIRST without asking for a key', async () => {
   const bob = await linkedTo(makeSide('bob', { links: [MCP_LINK('alice')], callAnswer: keyAnswer() }), 'alice');
   await bob.net.addParticipantContact('alice');
   assert.equal((await bob.net.receiveContactRequest('alice', peerRequest('alice'))).state, 'pending');
@@ -1219,8 +1219,11 @@ test('FR-MSG-008 AC-10: an MCP remote link is never converted; the card says it 
   assert.equal(request?.mcpLink, true);
   const plain = await bob.net.acceptRequest(request!.id);
   assert.deepEqual([plain.ok, plain.code, bob.calls.length], [false, 'MCP_LINK_FIRST', 0], 'my own MCP remote link is in the way; no key is asked for');
-  assert.equal((await bob.net.acceptRequest(request!.id, { removeMcpLink: true })).ok, true);
-  assert.deepEqual(bob.settings().links.map((link) => [link.name, link.kind, link.accessKey, link.url]), [['alice', 'contact', 'contact-key-from-alice', 'ws://192.168.0.5:3334/mcp/peer']]);
+  // The amended AC-10 (D-008) has no "remove MCP link and connect": an old client's option changes nothing.
+  const withOldOption = await (bob.net.acceptRequest as (id: string, options?: unknown) => ReturnType<MessengerNet['acceptRequest']>)(request!.id, { removeMcpLink: true });
+  assert.deepEqual([withOldOption.ok, withOldOption.code, bob.calls.length], [false, 'MCP_LINK_FIRST', 0]);
+  assert.deepEqual(bob.settings().links, [MCP_LINK('alice')], 'the MCP remote link stays until the user removes it');
+  assert.equal(bob.net.requestsView().length, 1, 'the card stays');
 });
 
 test('FR-MSG-008 AC-10: a request that does not arrive over my own connected link to its sender, or under another name, is refused', async () => {
@@ -1336,4 +1339,66 @@ test('FR-MSG-008 AC-10 (FND-601): the receiver connecting with the issued contac
   await alice.net.tick();
   assert.deepEqual(alice.keys.contactNodes(), ['bob']);
   assert.equal(alice.keys.authenticate(String(issued.key), 'bob')?.kind, 'contact');
+});
+
+test('FR-MSG-008 AC-10 (FND-702): a receiver that already consented may ask for the key before my request call returns; the key is issued and the request ends', async () => {
+  let keyReply: Rec | undefined;
+  let alice: Side | undefined;
+  alice = await makeSide('alice', {
+    callAnswer: async (call) => {
+      if (call.tool !== MESSENGER_CONTACT_REQUEST_TOOL) return { ok: true };
+      // The 'accepted' answer and the key request arrive in the same read: the key request is handled first.
+      keyReply = { ...(await alice!.net.receiveContactKeyRequest('bob', {})) };
+      return { ok: true, state: 'accepted' };
+    },
+  });
+  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
+  const result = await alice.net.addParticipantContact('bob');
+  assert.deepEqual([result.ok, result.state], [true, 'accepted']);
+  assert.equal(keyReply?.ok, true, 'the key request is honoured');
+  assert.deepEqual(alice.keys.contactNodes(), ['bob']);
+  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, undefined, 'the request ended with the key and is not opened again');
+});
+
+test('FR-MSG-008 AC-10 (FND-702): the request is open while its call is out; a call that fails ends it, so no row waits and no key request is honoured', async () => {
+  let openDuringCall: boolean | undefined;
+  let alice: Side | undefined;
+  alice = await makeSide('alice', {
+    callAnswer: () => {
+      openDuringCall = rowOf(alice!, 'bob')?.awaitingAcceptance;
+      return { ok: false, code: 'PEER_CALL_TIMEOUT' };
+    },
+  });
+  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
+  assert.deepEqual(await alice.net.addParticipantContact('bob'), { ok: false, code: 'PEER_CALL_TIMEOUT' });
+  assert.equal(openDuringCall, true);
+  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, undefined);
+  assert.deepEqual(await alice.net.receiveContactKeyRequest('bob', {}), { ok: false, code: 'INVALID_REQUEST' });
+  assert.deepEqual(alice.keys.contactNodes(), []);
+});
+
+test('FR-MSG-008 AC-10 (FND-703): the request carries my request time, and the receiver\'s card expires with it, never later than its arrival', async () => {
+  const alice = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
+  alice.clock.t = 7_000;
+  await alice.net.addParticipantContact('bob');
+  assert.equal(alice.calls[0]!.arguments.at, 7_000);
+
+  const bob = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')] }), 'alice');
+  bob.clock.t = 60_000;
+  await bob.net.receiveContactRequest('alice', { ...peerRequest('alice'), at: 1_000 });
+  assert.equal(bob.net.requestsView()[0]?.at, new Date(1_000).toISOString());
+  bob.clock.t = 1_000 + CONTACT_REQUEST_TTL_MS + 1;
+  await bob.net.tick();
+  assert.deepEqual(bob.net.requestsView(), [], 'the card ends with the sender\'s request, not when its own arrival would expire');
+
+  const ahead = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')] }), 'alice');
+  ahead.clock.t = 60_000;
+  await ahead.net.receiveContactRequest('alice', { ...peerRequest('alice'), at: 9_999_999 });
+  assert.equal(ahead.net.requestsView()[0]?.at, new Date(60_000).toISOString(), 'a time ahead of my clock reads as the arrival');
+  const without = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')] }), 'alice');
+  without.clock.t = 60_000;
+  await without.net.receiveContactRequest('alice', peerRequest('alice'));
+  assert.equal(without.net.requestsView()[0]?.at, new Date(60_000).toISOString(), 'a request without a time reads as the arrival');
 });

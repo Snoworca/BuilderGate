@@ -112,12 +112,12 @@ test('FR-MSG-014 AC-3/AC-4: PATCH /lan passes the protocol and the allow list th
   });
 });
 
-test('FR-MSG-008 AC-10: POST /contacts/participant adds a room participant, and accept passes removeMcpLink through', async () => {
+test('FR-MSG-008 AC-10 (FND-701): POST /contacts/participant adds a room participant, and accept takes no removeMcpLink option', async () => {
   await withRoutes(async (req, calls) => {
     assert.deepEqual((await req('POST', '/api/messenger/contacts/participant', { node: 'bob' })).json, { ok: true, via: 'peer' });
     assert.equal((await req('POST', '/api/messenger/contacts/participant', {})).json.code, 'INVALID_INPUT');
     assert.equal((await req('POST', '/api/messenger/requests/r1/accept', { removeMcpLink: true })).status, 200);
-    assert.deepEqual(calls, [['participant', 'bob'], ['accept', ['r1', { removeMcpLink: true }]]]);
+    assert.deepEqual(calls, [['participant', 'bob'], ['accept', 'r1']]);
   });
 });
 

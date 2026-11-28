@@ -447,3 +447,17 @@ test('FR-MSG-008 AC-10: the waiting line speaks of a contact request, not an off
   assert.doesNotMatch(catalog('en')['messenger.contact.awaitingAcceptance']!, /offer/u);
   assert.match(catalog('ko')['messenger.contact.awaitingAcceptance']!, /연락처 요청/u);
 });
+
+test('FR-MSG-008 AC-10 (FND-701): a contact row blocked by my MCP remote link only says that link must be removed first; there is no "remove MCP link and connect" button or option', async () => {
+  const { readFileSync } = await import('node:fs');
+  const dialog = readFileSync(new URL('../../src/components/Messenger/ContactsDialog.tsx', import.meta.url), 'utf8');
+  assert.match(dialog, /t\('messenger\.request\.mcpLinkFirst', \{ name: contact\.name \}\)/u, 'the note stays');
+  assert.doesNotMatch(dialog, /removeMcpLink/u);
+  const api = readFileSync(new URL('../../src/services/api.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(api, /removeMcpLink/u, 'accepting a request takes no option');
+  for (const lang of ['en', 'ko']) {
+    const catalog = JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
+    assert.equal(catalog['messenger.request.removeMcpLinkAndConnect'], undefined, `${lang}: no button text`);
+    assert.doesNotMatch(catalog['messenger.error.MCP_LINK_FIRST'] ?? '', /Remove MCP link and connect|MCP 링크 지우고 연결/u, `${lang}: the error names no removed button`);
+  }
+});
