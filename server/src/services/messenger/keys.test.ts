@@ -307,3 +307,22 @@ test('FR-MSG-008 AC-4, AC-10 (FND-312, review H1): an open connection code never
   assert.equal(keys.authenticate(pairing.token, 'bob'), null, 'whoever holds an open code cannot claim bob while my offer waits');
   assert.equal(keys.authenticate(offered, 'bob')?.kind, 'contact', 'the offered key bob holds still works');
 });
+
+// ---- FR-MSG-008 AC-6, AC-17 (FND-401): a re-pairing token outlives no contact ----
+
+test('FR-MSG-008 AC-6, AC-17 (FND-401): revoking a contact also voids the re-pairing token bound to that node', async () => {
+  const { keys } = await makeKeys();
+  keys.issueContactKey('corp');
+  const { token } = keys.issuePairingToken({ node: 'corp' });
+  keys.revokeContact('CORP');
+  assert.equal(keys.authenticate(token, 'corp'), null, 'the removed contact cannot come back with its re-pairing token');
+  assert.notEqual(keys.allowedRooms('corp'), 'all');
+  assert.deepEqual(keys.contactNodes(), []);
+});
+
+test('FR-MSG-008 AC-17 (FND-401): a re-pairing token only replaces the contact key its node holds; with none it authenticates nothing', async () => {
+  const { keys } = await makeKeys();
+  const { token } = keys.issuePairingToken({ node: 'corp' });
+  assert.equal(keys.authenticate(token, 'corp'), null);
+  assert.deepEqual(keys.contactNodes(), [], 'no contact key is made from it');
+});

@@ -929,6 +929,15 @@ test('FR-MSG-008 AC-10: a participant not connected here sends nothing; a refuse
   assert.equal(refused.net.isContact('bob'), false);
 });
 
+test('FR-MSG-008 AC-6, AC-17 (FND-401): removing a contact also voids the new connection code made for it', async () => {
+  const bob = await makeSide('bob');
+  bob.keys.issueContactKey('alice');
+  const token = String(decodeMessengerCode(String(bob.net.reconnectCode('alice').code))!.payload.token);
+  assert.deepEqual(await bob.net.removeContact('alice'), { ok: true });
+  assert.equal(bob.keys.authenticate(token, 'alice'), null, 'the removed contact cannot come back with the code handed out for it');
+  assert.notEqual(bob.keys.allowedRooms('alice'), 'all');
+});
+
 /** alice, with bob connected here inbound with a messenger key; each offer call takes the next answer. */
 const aliceWithBobInbound = async (answers: Rec[]) => {
   const alice = await makeSide('alice', { callAnswer: () => answers.shift() ?? { ok: true } });
@@ -954,6 +963,42 @@ test('FR-MSG-008 AC-10: a repeated add whose offer call would fail never deletes
   await alice.net.addParticipantContact('bob');
   assert.deepEqual(alice.keys.contactNodes(), ['bob']);
   assert.notEqual(alice.keys.authenticate(String(alice.calls[0]!.arguments.key), 'bob'), null);
+});
+
+for (const code of ['PEER_CALL_TIMEOUT', 'PEER_DISCONNECTED']) {
+  test(`FR-MSG-008 AC-10 (FND-403): an offer call that ends in ${code} after the receiver stored it keeps the offered key, so accepting the card connects`, async () => {
+    let bob: Side | undefined;
+    const alice = await makeSide('alice', { protocol: 'http',
+      callAnswer: async (call) => {
+        if (call.tool === MESSENGER_CONTACT_OFFER_TOOL) await bob!.net.receiveContactOffer('alice', call.arguments);
+        return { ok: false, code };
+      } });
+    bob = await linkedTo(makeSide('bob', { links: [ROOM_LINK('alice')] }), 'alice');
+    alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+    alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
+    await alice.net.addParticipantContact('bob');
+    assert.deepEqual(alice.keys.contactNodes(), ['bob'], 'the offered key is kept while the outcome is unknown');
+    const [request] = bob.net.requestsView();
+    assert.equal((await bob.net.acceptRequest(request!.id)).ok, true);
+    const link = bob.settings().links.find((entry) => entry.name === 'alice')!;
+    assert.equal(alice.keys.authenticate(link.accessKey, 'bob')?.kind, 'contact', 'bob\'s accepted link authenticates at alice');
+  });
+}
+
+test('FR-MSG-008 AC-10 (FND-403): an offer whose call failed in transit is taken back once unanswered past the take-back time', async () => {
+  const alice = await aliceWithBobInbound([{ ok: false, code: 'PEER_CALL_TIMEOUT' }]);
+  await alice.net.addParticipantContact('bob');
+  assert.deepEqual(alice.keys.contactNodes(), ['bob']);
+  alice.clock.t += SENT_OFFER_TAKE_BACK_MS + 1;
+  await alice.net.tick();
+  assert.deepEqual(alice.keys.contactNodes(), [], 'the unanswered key goes');
+});
+
+test('FR-MSG-008 AC-10 (FND-403): an offer the receiver refuses itself takes the key back at once', async () => {
+  const alice = await aliceWithBobInbound([{ ok: false, code: 'INVALID_REQUEST' }]);
+  const result = await alice.net.addParticipantContact('bob');
+  assert.deepEqual([result.ok, result.code], [false, 'INVALID_REQUEST']);
+  assert.deepEqual(alice.keys.contactNodes(), []);
 });
 
 test('FR-MSG-008 AC-10: an address request from a node whose offered contact key is still pending is refused, so accepting it cannot replace that key', async () => {
