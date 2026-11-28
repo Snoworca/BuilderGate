@@ -367,13 +367,16 @@ export type ContactStatusKey =
   | 'messenger.contact.pendingIn'
   | 'messenger.contact.fingerprintChanged'
   | 'messenger.contact.remoteMcpLink'
-  | 'messenger.error.LINK_SAVE_FAILED';
+  | 'messenger.error.LINK_SAVE_FAILED'
+  | 'messenger.error.LAN_ADDRESS_DENIED';
 
 /** A contact's state line: an error first, then the state; 「PC 꺼짐 · n시간 전」 only while disconnected. */
 export function contactStatus(contact: Contact, now: Date): { key: ContactStatusKey; ago?: { value: number; unit: RelativeUnit } } {
   if (contact.error === 'TLS_FINGERPRINT_CHANGED') return { key: 'messenger.contact.fingerprintChanged' };
   if (contact.error === 'LINK_SAVE_FAILED') return { key: 'messenger.error.LINK_SAVE_FAILED' };
   if (contact.error === 'PEER_HAS_MCP_LINK') return { key: 'messenger.contact.remoteMcpLink' };
+  // FR-MSG-008 AC-16: the other PC's allow list refused the link -- the same cause an address add shows.
+  if (contact.error === 'LAN_ADDRESS_DENIED') return { key: 'messenger.error.LAN_ADDRESS_DENIED' };
   if (contact.awaitingAcceptance === true) return { key: 'messenger.contact.awaitingAcceptance' };
   switch (contact.state) {
     case 'connected': return { key: 'messenger.contact.connected' };

@@ -49,6 +49,12 @@ export function dialPeerWebSocket(link: PeerLinkEntry, handlers: PeerDialHandler
     }
     if (pinned === undefined) handlers.onCertificate?.(presented);
   });
+  // FR-MSG-008 AC-16: the other PC's allow list answers the upgrade with 403; that refusal gets a code
+  // of its own. Any other status keeps the reason ws would give.
+  ws.on('unexpected-response', (_request, response) => {
+    reportClose(response.statusCode === 403 ? 'LAN_ADDRESS_DENIED' : `Unexpected server response: ${response.statusCode}`);
+    ws.terminate();
+  });
   ws.on('open', () => {
     if (!reported) handlers.onOpen();
   });

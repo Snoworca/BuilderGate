@@ -426,9 +426,10 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     };
   };
 
-  // @req FR-MSG-008 AC-14
+  // @req FR-MSG-008 AC-14, FR-MSG-008 AC-16
   const linkError = (name: string, lastError: string | undefined): string | undefined => {
     if (lastError === 'PEER_TLS_FINGERPRINT_MISMATCH') return 'TLS_FINGERPRINT_CHANGED';
+    if (lastError === 'LAN_ADDRESS_DENIED') return 'LAN_ADDRESS_DENIED';
     return lastError === 'PEER_NAME_IN_USE' && refusals.get(name.toLowerCase()) === 'none' ? 'PEER_HAS_MCP_LINK' : undefined;
   };
 
