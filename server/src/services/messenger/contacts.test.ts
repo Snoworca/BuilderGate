@@ -1086,6 +1086,7 @@ test('FR-MSG-008 AC-10: with my own consent for that node (my Add to contacts cl
   assert.equal((await bob.net.addParticipantContact('alice')).via, 'none', 'my click records consent; nothing is connected inbound');
   const answer = await bob.net.receiveContactOffer('alice', offer('alice'));
   assert.deepEqual([answer.ok, answer.state], [true, 'converted']);
+  await bob.net.whenIdle(); // FR-MSG-008 AC-10 (FND-501): the link converts after the answer leaves.
   assert.deepEqual(bob.settings().links.map((link) => [link.name, link.kind, link.accessKey, link.url]), [['alice', 'contact', 'contact-key-from-alice', 'ws://10.0.0.7:3334/mcp/peer']]);
   assert.deepEqual(bob.net.requestsView(), []);
 });
@@ -1095,7 +1096,19 @@ test('FR-MSG-008 AC-10: a request I approved from that node counts as consent', 
   const made = await postRequest(bob, 'alice', 'secret-1234');
   await bob.net.acceptRequest(String((made.body as Rec).id));
   assert.equal((await bob.net.receiveContactOffer('alice', offer('alice'))).state, 'converted');
+  await bob.net.whenIdle(); // FR-MSG-008 AC-10 (FND-501): the link converts after the answer leaves.
   assert.equal(bob.settings().links[0]!.kind, 'contact');
+});
+
+test('FR-MSG-008 AC-10 (FND-501): with consent, a conversion that fails after the converted answer leaves the offer waiting as a request', async () => {
+  const bob = await linkedTo(makeSide('bob'), 'alice');
+  assert.equal((await bob.net.addParticipantContact('alice')).via, 'none');
+  // A blank key passes the offer check but not the link settings check, so the conversion that runs after the answer fails.
+  const answer = await bob.net.receiveContactOffer('alice', offer('alice', '   '));
+  assert.deepEqual([answer.ok, answer.state], [true, 'converted']);
+  await bob.net.whenIdle();
+  assert.deepEqual(bob.settings().links, []);
+  assert.deepEqual(bob.net.requestsView().map((request) => [request.fromNode, request.kind]), [['alice', 'offer']]);
 });
 
 test('FR-MSG-008 AC-10: without consent the offer waits as a contact request and converts the link when approved', async () => {

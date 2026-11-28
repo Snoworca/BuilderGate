@@ -5,9 +5,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { createMessengerNet, type MessengerNet } from '../messenger/contacts.js';
+import { createMessengerNet, MESSENGER_CONTACT_OFFER_ANSWER_TOOL, MESSENGER_CONTACT_OFFER_TOOL, type MessengerNet, type PeerHello } from '../messenger/contacts.js';
 import { createMessengerKeys, type MessengerKeyStore } from '../messenger/keys.js';
-import { createPeerLinkManager, type PeerClock, type PeerDialHandlers, type PeerLinkManager, type PeerLinkManagerDeps } from './peerLinkManager.js';
+import { acceptedThroughLanListener, createPeerLinkManager, type PeerClock, type PeerDialHandlers, type PeerLinkManager, type PeerLinkManagerDeps } from './peerLinkManager.js';
 import { DEFAULT_PEER_LINK_SETTINGS, validatePeerLinkSettings, type PeerLinkSettings } from './peerLinkSettings.js';
 
 type Rec = Record<string, unknown>;
@@ -778,18 +778,39 @@ async function messengerServer(clock: FakeClock, name: string, address: string, 
   let epochCount = 0;
   const keys = createMessengerKeys({ path: path.join(dir, 'keys.json'), now: () => clock.now(), random: () => `${name}-key-${++keyCount}` });
   let net: MessengerNet | undefined;
+  // Wired as server/src/index.ts wires them: hellos noted on connect, contact-offer tools routed to the messenger.
+  const hellos = new Map<string, PeerHello>();
   const manager = createPeerLinkManager({
     clock,
     random: () => 0.5,
     createEpoch: () => `${name}-e${++epochCount}`,
     dial: (link, handlers) => connectWire(handlers, (network.get(new URL(link.url).hostname) ?? OFFLINE).manager, { via: 'lan', remoteAddress: address }),
-    authenticate: async (key, _request, node) => {
+    authenticate: async (key, request, node) => {
       const auth = keys.authenticate(key, node);
-      return auth ? { ok: true, scopes: auth.scopes } : { ok: false, code: 'PEER_AUTH_FAILED' };
+      if (!auth) {
+        hellos.delete(node);
+        return { ok: false, code: 'PEER_AUTH_FAILED' };
+      }
+      const bound = keys.bound(key);
+      const messengerKey = bound?.node.toLowerCase() === node.toLowerCase();
+      hellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey, contactKey: messengerKey && bound?.kind === 'contact' });
+      return { ok: true, scopes: auth.scopes };
     },
-    callTool: async () => ({ ok: true }),
-    onConnected: (info) => net?.onPeerConnected(info),
+    callTool: async (tool, args, actor) => {
+      if (tool === MESSENGER_CONTACT_OFFER_TOOL) return net!.receiveContactOffer(actor.peer, args);
+      if (tool === MESSENGER_CONTACT_OFFER_ANSWER_TOOL) return net!.receiveContactOfferAnswer(actor.peer, args);
+      return { ok: true };
+    },
+    onConnected: (info) => {
+      const hello = info.direction === 'inbound' ? hellos.get(info.name) : undefined;
+      if (hello) {
+        hellos.delete(info.name);
+        net?.notePeerHello(info.name, hello);
+      }
+      net?.onPeerConnected(info);
+    },
     onRefused: (info) => net?.onPeerRefused(info),
+    onDisconnected: (info) => net?.onPeerDisconnected(info),
   }, settings);
   net = createMessengerNet({
     keys,
@@ -862,6 +883,29 @@ test('FR-MSG-008 AC-19 repro #277: a room link plus a contact added by code end 
   assert.deepEqual([linkState(alpha, 'zulu'), linkState(zulu, 'alpha')], ['connected', 'connected']);
   assert.deepEqual([contactState(alpha, 'zulu'), contactState(zulu, 'alpha')], ['connected', 'connected']);
   assert.equal(alpha.settings().links.some((link) => link.kind === 'room'), false);
+});
+
+// FR-MSG-008 AC-10 (FND-501): the receiver already consented, so it converts its link inside the offer call; the adder still
+// gets the converted answer, because the link restart comes after the call-result leaves.
+test('FR-MSG-008 AC-10 (FND-501): a participant that consented first converts at once and the host adding it is told converted', async () => {
+  const clock = new FakeClock();
+  const network = new Map<string, MessengerServer>();
+  const alpha = await messengerServer(clock, 'alpha', '10.0.0.1', network);
+  const zulu = await messengerServer(clock, 'zulu', '10.0.0.2', network);
+  alpha.manager.start();
+  zulu.manager.start();
+  const ticket = zulu.keys.issueRoomTicket({ roomId: 'r1', invitee: 'alpha' });
+  assert.equal((await alpha.net.ensureRoomLink({ hostNode: 'zulu', urls: zulu.net.connectInfo().urls, fp: '', token: ticket.token })).ok, true);
+  await clock.advance(2_000);
+  assert.equal((await alpha.net.addParticipantContact('zulu')).via, 'none');
+  const added = await zulu.net.addParticipantContact('alpha');
+  assert.deepEqual(added, { ok: true, via: 'peer', state: 'converted' });
+  await clock.advance(10 * 60_000);
+  await alpha.net.whenIdle();
+  await zulu.net.whenIdle();
+  assert.deepEqual([contactState(alpha, 'zulu'), contactState(zulu, 'alpha')], ['connected', 'connected']);
+  assert.equal(zulu.keys.allowedRooms('alpha'), 'all');
+  assert.deepEqual(alpha.settings().links.map((link) => link.kind), ['contact']);
 });
 
 test('FR-MSG-008 AC-9 (review K1): a hello under the name of my outbound link written in other letter case is refused too', async () => {
