@@ -701,3 +701,57 @@ test('FR-MSG-004 AC-1: on the first restart from a store without the settled rec
   await net.idle();
   assert.equal(pastedText(again, 'b2').includes('셸에는 안 감'), false, `pasted after the second restart: ${pastedText(again, 'b2')}`);
 });
+
+test('FR-MSG-004 AC-6: after continueRoom and a restart, a message copied from the old room is not pasted again into a session that already got it', async () => {
+  const net = new FakeNetwork();
+  const sessions = [{ sessionKey: 'a1', name: 'a1' }, { sessionKey: 'a2', name: 'a2' }];
+  const alice = await net.add('alice', sessions);
+  for (const key of ['a1', 'a2']) alice.bracketed.add(key);
+  const created = await alice.svc.createRoom({ name: 'r', sessions: ['a1', 'a2'], people: [] }) as Rec;
+  const roomId = (created.room as Rec).id as string;
+  await net.idle();
+  await alice.svc.postFromUi(roomId, '이어가기 전 글');
+  await net.idle();
+  assert.equal(alice.pastes.filter((paste) => paste.sessionKey === 'a1' && paste.text.includes('이어가기 전 글')).length, 1, 'pasted once in the old room');
+  const continued = await alice.svc.continueRoom(roomId) as Rec;
+  assert.equal(continued.ok, true, JSON.stringify(continued));
+  const newId = (continued.room as Rec).id as string;
+  await net.idle();
+  net.clock += MINUTE;
+  const restarted = await net.add('alice', sessions, alice.store);
+  for (const key of ['a1', 'a2']) restarted.bracketed.add(key);
+  await restarted.svc.postFromUi(newId, '재시작 뒤 새 방 글');
+  await net.idle();
+  for (const key of ['a1', 'a2']) {
+    const pasted = pastedText(restarted, key);
+    assert.ok(pasted.includes('재시작 뒤 새 방 글'), pasted);
+    assert.equal(pasted.includes('이어가기 전 글'), false, `a copied message was pasted again into ${key} after the restart: ${pasted}`);
+  }
+});
+
+test('FR-MSG-004 AC-6: after joining a room and a restart, the history fetched at the join is not pasted into the member sessions', async () => {
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }]);
+  const bobSessions = [{ sessionKey: 'b1', name: 'api' }, { sessionKey: 'b2', name: 'helper' }];
+  const bob = await net.add('bob', bobSessions);
+  net.befriend('alice', 'bob');
+  for (const [server, key] of [[alice, 'a1'], [bob, 'b1'], [bob, 'b2']] as const) server.bracketed.add(key);
+  const created = await alice.svc.createRoom({ name: '팀', sessions: ['a1'], people: ['bob'] }) as Rec;
+  const roomId = (created.room as Rec).id as string;
+  await net.idle();
+  await alice.svc.postFromUi(roomId, '들어오기 전 기록');
+  await net.idle();
+  const accepted = await bob.svc.acceptInvite(bob.svc.state().invites[0]!.id, { sessions: ['b1', 'b2'], personOnly: false }) as Rec;
+  assert.equal(accepted.ok, true, JSON.stringify(accepted));
+  await net.idle();
+  net.clock += MINUTE;
+  const restarted = await net.add('bob', bobSessions, bob.store);
+  for (const key of ['b1', 'b2']) restarted.bracketed.add(key);
+  await alice.svc.postFromUi(roomId, '재시작 뒤 글');
+  await net.idle();
+  for (const key of ['b1', 'b2']) {
+    const pasted = pastedText(restarted, key);
+    assert.ok(pasted.includes('재시작 뒤 글'), pasted);
+    assert.equal(pasted.includes('들어오기 전 기록'), false, `history from the join was pasted into ${key} after the restart: ${pasted}`);
+  }
+});
