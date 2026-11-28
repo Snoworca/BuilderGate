@@ -1278,29 +1278,52 @@ test('FR-MSG-008 AC-10 (FND-602): no contact key without a request I sent that i
   assert.deepEqual([consentOnly, declined].map((side) => side.keys.contactNodes()), [[], []]);
 });
 
-// FR-MSG-008 AC-10 (FND-601): an issued key stays with the open request until the receiver connects with it.
-test('FR-MSG-008 AC-10 (FND-601): after the key is issued my request still waits, asking again returns the same key, and a decline then revokes the unused key', async () => {
-  const alice = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
-  await alice.net.addParticipantContact('bob');
-  const first = await alice.net.receiveContactKeyRequest('bob', {});
-  assert.equal(first.ok, true);
-  assert.deepEqual(rowOf(alice, 'bob'), { name: 'bob', state: 'requested', awaitingAcceptance: true }, 'waits until the key is used');
-  assert.equal((await alice.net.receiveContactKeyRequest('bob', {})).key, first.key);
-  assert.deepEqual(await alice.net.receiveContactRequestAnswer('bob', { state: 'declined' }), { ok: true });
-  assert.deepEqual(alice.keys.contactNodes(), []);
-  assert.equal(alice.keys.authenticate(String(first.key), 'bob'), null);
-  assert.equal(rowOf(alice, 'bob'), undefined);
-});
 
-test('FR-MSG-008 AC-10 (FND-601): my request expiring after its key was issued but never used revokes that key', async () => {
+
+test('FR-MSG-008 AC-10 (FND-611): issuing the key ends my request; from then on it is an ordinary contact key that neither a late decline nor the 24 h expiry takes back', async () => {
   const alice = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
   await alice.net.addParticipantContact('bob');
   const issued = await alice.net.receiveContactKeyRequest('bob', {});
+  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, undefined, 'the request ended with the key');
+  assert.equal((await alice.net.receiveContactRequestAnswer('bob', { state: 'declined' })).ok, false, 'nothing waits to be declined');
   alice.clock.t += CONTACT_REQUEST_TTL_MS + 1;
   await alice.net.tick();
-  assert.deepEqual(alice.keys.contactNodes(), []);
-  assert.equal(alice.keys.authenticate(String(issued.key), 'bob'), null);
-  assert.equal(rowOf(alice, 'bob'), undefined);
+  assert.deepEqual(alice.keys.contactNodes(), ['bob']);
+  assert.equal(alice.keys.authenticate(String(issued.key), 'bob')?.kind, 'contact');
+});
+
+test('FR-MSG-008 AC-10 (FND-601): a receiver whose key answer was lost asks again and gets the same key; after my restart it gets a fresh key that replaces the unused one', async () => {
+  const dir = await tempDir();
+  const alice = await makeSide('alice', { dir, callAnswer: () => ({ ok: true, state: 'pending' }) });
+  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
+  await alice.net.addParticipantContact('bob');
+  const first = String((await alice.net.receiveContactKeyRequest('bob', {})).key);
+  assert.equal((await alice.net.receiveContactKeyRequest('bob', {})).key, first, 'the same key within this run');
+  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, undefined, 'my request ended when the key was issued; asking again needs no open request');
+  await alice.keys.whenSaved();
+  await alice.net.whenIdle();
+  const restarted = await makeSide('alice', { dir });
+  restarted.keys.issuePairingToken(); // the fake key generator restarts its counter; move it past the key issued before
+  restarted.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+  restarted.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
+  const fresh = await restarted.net.receiveContactKeyRequest('bob', {});
+  assert.equal(fresh.ok, true);
+  assert.notEqual(fresh.key, first);
+  assert.equal(restarted.keys.authenticate(first, 'bob'), null, 'the unused key is replaced');
+  assert.equal(restarted.keys.authenticate(String(fresh.key), 'bob')?.kind, 'contact');
+});
+
+test('FR-MSG-008 AC-10 (FND-612): a node that pairs with my connection code while my request waits ends that request and shows as a connected contact', async () => {
+  const alice = await aliceWithBobInbound([{ ok: true, state: 'pending' }]);
+  await alice.net.addParticipantContact('bob');
+  const made = alice.net.connectionCode();
+  assert.ok(made.ok);
+  const token = String(decodeMessengerCode(made.code)!.payload.token);
+  assert.equal(alice.keys.authenticate(token, 'bob')?.kind, 'contact', 'no key was issued for the request, so the open code fits');
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: true });
+  assert.deepEqual(rowOf(alice, 'bob'), { name: 'bob', state: 'connected' });
+  assert.equal((await alice.net.receiveContactRequestAnswer('bob', { state: 'declined' })).ok, false, 'the request ended');
 });
 
 test('FR-MSG-008 AC-10 (FND-601): the receiver connecting with the issued contact key ends my request, and a later expiry keeps the key', async () => {

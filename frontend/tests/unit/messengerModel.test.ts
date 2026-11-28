@@ -439,3 +439,11 @@ test('FR-MSG-008 AC-10 (FND-302): an add refused PEER_HAS_MCP_LINK stays in the 
   const en = JSON.parse(readFileSync(new URL('../../public/locales/messages.en.json', import.meta.url), 'utf8')) as Record<string, string>;
   assert.match(en['messenger.error.PEER_HAS_MCP_LINK']!, /remove it first/u);
 });
+
+test('FR-MSG-008 AC-10: the waiting line speaks of a contact request, not an offer, in both catalogs', async () => {
+  const { readFileSync } = await import('node:fs');
+  const catalog = (lang: string) => JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
+  assert.match(catalog('en')['messenger.contact.awaitingAcceptance']!, /contact request/u);
+  assert.doesNotMatch(catalog('en')['messenger.contact.awaitingAcceptance']!, /offer/u);
+  assert.match(catalog('ko')['messenger.contact.awaitingAcceptance']!, /연락처 요청/u);
+});

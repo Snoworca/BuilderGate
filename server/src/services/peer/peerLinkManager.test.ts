@@ -928,8 +928,8 @@ test('FR-MSG-008 AC-10 (FND-602): on the real stack, after the receiver declined
   assert.deepEqual(zulu.keys.contactNodes(), []);
 });
 
-// FR-MSG-008 AC-10 (FND-601): the key answer is lost, so the receiver keeps its card; declining it takes the unused key back.
-test('FR-MSG-008 AC-10 (FND-601): on the real stack a key answer that is lost, then a decline of the card, leaves no contact key at the adder', async () => {
+// FR-MSG-008 AC-10 (FND-601): the key answer is lost, so the receiver keeps its card; accepting again fetches the same key.
+test('FR-MSG-008 AC-10 (FND-601): on the real stack a key answer that is lost leaves the card, and accepting it again gets the same key and ends a connected contact', async () => {
   const wires: Wire[] = [];
   const { clock, alpha, zulu } = await roomGuestAndHost(wires);
   assert.deepEqual(await zulu.net.addParticipantContact('alpha'), { ok: true, via: 'peer', state: 'pending' });
@@ -938,15 +938,14 @@ test('FR-MSG-008 AC-10 (FND-601): on the real stack a key answer that is lost, t
   const accepting = alpha.net.acceptRequest(card!.id);
   await clock.advance(31_000);
   assert.equal((await accepting).ok, false);
-  assert.deepEqual(contactState(zulu, 'alpha'), 'requested', 'the adder still waits; the key was not used');
   for (const wire of wires) wire.dropToDialer = false;
   await settleBoth(clock, alpha, zulu);
   const [still] = alpha.net.requestsView();
   assert.ok(still, 'the card stays after a failed accept');
-  assert.equal((await alpha.net.declineRequest(still!.id)).ok, true);
+  assert.equal((await alpha.net.acceptRequest(still!.id)).ok, true);
   await settleBoth(clock, alpha, zulu);
-  assert.deepEqual(zulu.keys.contactNodes(), []);
-  assert.equal(contactState(zulu, 'alpha'), undefined);
+  assert.deepEqual([contactState(alpha, 'zulu'), contactState(zulu, 'alpha')], ['connected', 'connected']);
+  assert.deepEqual(zulu.keys.contactNodes(), ['alpha']);
 });
 
 test('FR-MSG-008 AC-9 (review K1): a hello under the name of my outbound link written in other letter case is refused too', async () => {
