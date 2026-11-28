@@ -174,6 +174,9 @@ export interface MessengerNet {
   setInviteRedeemer(redeem: (payload: Record<string, unknown>) => Promise<Record<string, unknown>>): void;
 }
 
+/** FR-MSG-008 AC-10 (FND-811, FND-812): the accept ended because its card was removed or declined meanwhile. */
+const acceptCancelled = (): NetResult => ({ ok: false, code: 'REQUEST_NOT_FOUND' });
+
 export const DEFAULT_MESSENGER_CONTACTS_PATH = './data/messenger/contacts.json';
 export const CONTACT_POLL_MS = 5_000;
 export const CONTACT_REQUEST_TTL_MS = 24 * 3_600_000;
@@ -264,6 +267,12 @@ interface SentParticipantRequest {
   at: number;
 }
 
+/** FR-MSG-008 AC-10 (FND-811, FND-812): my accept of a contact request while its key call is out; removing the node or declining the card cancels it. */
+interface AcceptAttempt {
+  request: ParticipantRequest;
+  cancelled: boolean;
+}
+
 interface Candidates {
   urls: string[];
   index: number;
@@ -298,6 +307,13 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   const hellos = new Map<string, PeerHello>();
   /** Lower-cased node -> the contact key issued to it for a contact request, returned again when asked again (FR-MSG-008 AC-10). */
   const issuedKeys = new Map<string, string>();
+  /**
+   * Lower-cased node -> the contact key issued for my request to it that it has not connected with yet (FR-MSG-008 AC-10,
+   * FND-811, FND-812): the one key the receiver's decline may still take back.
+   */
+  const unusedRequestKeys = new Map<string, string>();
+  /** Lower-cased node -> my accept of its contact request whose key call is out (FND-811, FND-812; one at a time, R-811). */
+  const acceptAttempts = new Map<string, AcceptAttempt>();
   let saving: Promise<void> = Promise.resolve();
   let linkChain: Promise<unknown> = Promise.resolve();
   /** FR-MSG-008 AC-10 (FND-802): consented accepts running off the chain while their key call is out; whenIdle waits for them. */
@@ -524,6 +540,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   // @req FR-MSG-008 AC-10 AC-17
   const notePeerHello: MessengerNet['notePeerHello'] = (node, hello) => {
     hellos.set(node, { ...hello });
+    // FND-811: the key issued for my request is in use now; a decline no longer takes it back.
+    if (hello.contactKey === true) unusedRequestKeys.delete(node.toLowerCase());
     // FR-MSG-008 AC-10 (FND-612): a node that connects with a contact key, issued or paired, is my contact; a request to it is done.
     if (hello.contactKey === true && awaitsAcceptance(node)) {
       endAwaiting(node);
@@ -803,7 +821,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const outgoing = state.outgoing.filter((request) => sameName(request.name, name));
     const incoming = state.incoming.filter((request) => sameName(request.fromNode, name));
     const participants = state.participantRequests.filter((request) => sameName(request.fromNode, name));
-    if (!link && !keyHolder && outgoing.length === 0 && incoming.length === 0 && participants.length === 0 && !awaitsAcceptance(name)) {
+    const attempt = acceptAttempts.get(name.toLowerCase());
+    if (!link && !keyHolder && outgoing.length === 0 && incoming.length === 0 && participants.length === 0 && !awaitsAcceptance(name) && !attempt) {
       return { ok: false, code: 'CONTACT_NOT_FOUND' };
     }
     if (link) {
@@ -818,6 +837,10 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     state.outgoing = state.outgoing.filter((request) => !outgoing.includes(request));
     state.incoming = state.incoming.filter((request) => !incoming.includes(request));
     state.participantRequests = state.participantRequests.filter((request) => !participants.includes(request));
+    // FR-MSG-008 AC-10 (FND-811): an accept whose key call is out ends here; the key it gets is discarded (saveAcceptedLink).
+    if (attempt) attempt.cancelled = true;
+    // FR-MSG-008 AC-10 (FND-805): a removed card is a declined request; its sender stops waiting.
+    for (const request of participants) sendDecline(request.fromNode);
     state.consents = state.consents.filter((node) => node !== name.toLowerCase());
     endAwaiting(name);
     delete state.lastSeen[name.toLowerCase()];
@@ -915,19 +938,52 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
    */
   // @req FR-MSG-008 AC-10
   const acceptParticipantRequest = async (request: ParticipantRequest): Promise<NetResult> => {
+    const attempt = startAccept(request);
+    // R-811: an accept of that node already out is the one that answers; a second one sends nothing.
+    return attempt ? runAccept(attempt) : { ok: true, state: 'pending' };
+  };
+
+  /** FR-MSG-008 AC-10 (FND-811, R-811): records my accept of `request`; undefined while another accept of that node is out. */
+  const startAccept = (request: ParticipantRequest): AcceptAttempt | undefined => {
+    const node = request.fromNode.toLowerCase();
+    if (acceptAttempts.has(node)) return undefined;
+    const attempt: AcceptAttempt = { request, cancelled: false };
+    acceptAttempts.set(node, attempt);
+    return attempt;
+  };
+
+  const runAccept = async (attempt: AcceptAttempt): Promise<NetResult> => {
+    try {
+      return await fetchKeyAndSave(attempt);
+    } finally {
+      const node = attempt.request.fromNode.toLowerCase();
+      if (acceptAttempts.get(node) === attempt) acceptAttempts.delete(node);
+    }
+  };
+
+  const fetchKeyAndSave = async (attempt: AcceptAttempt): Promise<NetResult> => {
+    const { request } = attempt;
     const conversion = conversionOf(request);
     if (!conversion.ok) return conversion;
     const answer = await deps.peers.call({ peer: request.fromNode, tool: MESSENGER_CONTACT_KEY_TOOL, arguments: { name: myName() }, scopes: [] });
     if (answer.ok === false || typeof answer.key !== 'string' || answer.key === '') {
       const code = typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED';
       if (code === 'REQUEST_GONE') await serially(async () => dropParticipantRequest(request));
-      return { ok: false, code };
+      return attempt.cancelled ? acceptCancelled() : { ok: false, code };
     }
-    return serially(() => saveAcceptedLink(request, answer.key as string));
+    return serially(() => saveAcceptedLink(attempt, answer.key as string));
   };
 
-  /** FR-MSG-008 AC-10: my link to the sender, checked again now, becomes a contact link with `key`. Runs inside `serially`. */
-  const saveAcceptedLink = async (request: ParticipantRequest, key: string): Promise<NetResult> => {
+  /**
+   * FR-MSG-008 AC-10: my link to the sender, checked again now, becomes a contact link with `key`. Runs inside `serially`.
+   * An accept cancelled meanwhile (FND-811, FND-812) saves nothing: the key is discarded and the sender told it was declined.
+   */
+  const saveAcceptedLink = async (attempt: AcceptAttempt, key: string): Promise<NetResult> => {
+    const { request } = attempt;
+    if (attempt.cancelled) {
+      sendDecline(request.fromNode);
+      return acceptCancelled();
+    }
     const conversion = conversionOf(request);
     if (!conversion.ok) return conversion;
     const { keep, url } = conversion;
@@ -959,13 +1015,23 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const request = state.participantRequests.find((entry) => entry.id === id);
     if (!request) return decide(id, 'declined');
     state.participantRequests = state.participantRequests.filter((entry) => entry !== request);
+    // FR-MSG-008 AC-10 (FND-812): an accept of this card whose key call is out ends here.
+    const attempt = acceptAttempts.get(request.fromNode.toLowerCase());
+    if (attempt) attempt.cancelled = true;
     save();
     notify('request-declined');
-    // FR-MSG-008 AC-10 (D-008): the sender stops waiting; no key was issued. Best effort: the request is gone here either way,
-    // so the answer is not awaited (FND-205); a silent sender would hold the decline for the whole peer-call timeout.
-    void deps.peers.call({ peer: request.fromNode, tool: MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, arguments: { state: 'declined' }, scopes: [] })
-      .catch(() => undefined);
+    sendDecline(request.fromNode);
     return { ok: true };
+  };
+
+  /**
+   * FR-MSG-008 AC-10 (D-008): tells the sender its request was declined, so it stops waiting (and takes back a key it issued
+   * that is still unused, FND-811). Best effort: the request is gone here either way, so the answer is not awaited (FND-205);
+   * a silent sender would hold the caller for the whole peer-call timeout.
+   */
+  const sendDecline = (node: string) => {
+    void deps.peers.call({ peer: node, tool: MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, arguments: { state: 'declined' }, scopes: [] })
+      .catch(() => undefined);
   };
 
   // @req FR-MSG-008 AC-10
@@ -1013,10 +1079,30 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   // @req FR-MSG-008 AC-10
   const receiveContactRequestAnswer: MessengerNet['receiveContactRequestAnswer'] = async (fromNode, args) => {
     // A fixed MCP key may claim any name, so only the receiver's own messenger-key connection counts.
-    if (!overItsMessengerConnection(fromNode) || !awaitsAcceptance(fromNode) || args.state !== 'declined') return { ok: false, code: 'INVALID_REQUEST' };
-    endAwaiting(fromNode);
+    if (!overItsMessengerConnection(fromNode) || args.state !== 'declined') return { ok: false, code: 'INVALID_REQUEST' };
+    if (awaitsAcceptance(fromNode)) {
+      endAwaiting(fromNode);
+      notify('request-declined');
+      return { ok: true };
+    }
+    return revokeUnusedRequestKey(fromNode) ? { ok: true } : { ok: false, code: 'INVALID_REQUEST' };
+  };
+
+  /**
+   * FR-MSG-008 AC-10 (FND-811, FND-812): the receiver cancelled its accept after I issued the key for my request. That key,
+   * still unused and still the node's contact key, is the one issued key a decline takes back. A used key, a key from a code
+   * or re-pairing, stays (FND-611).
+   */
+  const revokeUnusedRequestKey = (node: string): boolean => {
+    const key = unusedRequestKeys.get(node.toLowerCase());
+    if (key === undefined) return false;
+    unusedRequestKeys.delete(node.toLowerCase());
+    const bound = deps.keys.bound(key);
+    if (bound?.kind !== 'contact' || !sameName(bound.node, node)) return false;
+    deps.keys.revokeContact(bound.node);
+    issuedKeys.delete(node.toLowerCase());
     notify('request-declined');
-    return { ok: true };
+    return true;
   };
 
   /**
@@ -1035,6 +1121,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const bound = issued === undefined ? null : deps.keys.bound(issued);
     const key = issued !== undefined && bound?.kind === 'contact' && sameName(bound.node, fromNode) ? issued : deps.keys.issueContactKey(fromNode);
     issuedKeys.set(fromNode.toLowerCase(), key);
+    // FND-811: the key for my request (asked again while unused, the same one) until the node connects with it.
+    if (awaitsAcceptance(fromNode) || unusedRequestKeys.has(fromNode.toLowerCase())) unusedRequestKeys.set(fromNode.toLowerCase(), key);
     if (awaitsAcceptance(fromNode)) {
       endAwaiting(fromNode);
       notify('contact-added');
@@ -1055,12 +1143,22 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     if (hasConsent(fromNode) && !isMcpLink(fromNode)) {
       // FR-MSG-008 AC-10 (FND-501): converting restarts my link to the sender, the one this answer goes back over. The key is
       // asked for after this chain step ends and a turn later, so the answer leaves first; the key call itself runs off the
-      // chain (FND-802). A failure leaves a card, except when the sender no longer has the request (FND-801).
+      // chain (FND-802). A failure leaves a card, except when the sender no longer has the request (FND-801) or the accept
+      // was cancelled (FND-811). The accept is recorded now, so a removal before it starts cancels it too.
+      const attempt = startAccept(request);
+      // R-811: an accept of that node is already out; it fetches the key.
+      if (!attempt) return { ok: true, state: 'accepted' };
+      const holdUnlessCancelled = () => serially(async () => { if (!attempt.cancelled) holdParticipantRequest(request); });
       const background = linkChain
         .then(() => new Promise<void>((resolve) => setImmediate(resolve)))
-        .then(() => acceptParticipantRequest(request))
+        .then(() => runAccept(attempt))
         .then(async (accepted) => {
-          if (!accepted.ok && accepted.code !== 'REQUEST_GONE') await serially(async () => holdParticipantRequest(request));
+          if (!accepted.ok && accepted.code !== 'REQUEST_GONE') await holdUnlessCancelled();
+        })
+        // FND-813: a throwing save (settings store) keeps the request as a card instead of escaping as an unhandled rejection.
+        .catch(async (error: unknown) => {
+          console.warn('[Messenger] automatic contact accept failed; the request waits as a card:', error instanceof Error ? error.message : String(error));
+          await holdUnlessCancelled();
         })
         .finally(() => { backgroundAccepts.delete(background); });
       backgroundAccepts.add(background);
