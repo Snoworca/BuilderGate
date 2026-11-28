@@ -593,7 +593,14 @@ export class RoomService {
     }
     if (sameNode(memberId, self)) return this.leave(roomId);
     if (!sameNode(record.room.createdBy, self)) return fail('NOT_CREATOR');
-    return this.memberOp(record, { op: 'kick', node: memberId });
+    const result = await this.memberOp(record, { op: 'kick', node: memberId });
+    // @req FR-MSG-017 AC-15
+    // A creator on another server than the storage PC keeps a copy of the removed person's card: it goes too.
+    if (result.ok !== false && this.approvals.some((approval) => approval.roomId === roomId && sameNode(approval.invitee, memberId))) {
+      this.approvals = this.approvals.filter((approval) => !(approval.roomId === roomId && sameNode(approval.invitee, memberId)));
+      this.changed(roomId, 'approval');
+    }
+    return result;
   }
 
   async leave(roomId: string): Promise<Rec> {
@@ -694,7 +701,8 @@ export class RoomService {
         ? { ...candidate, request: 'pending' as const, requestedAt: this.nowIso() } : candidate));
       return { ok: true, pending: true };
     }
-    if (code === 'ROOM_NOT_PUBLIC' || code === 'ROOM_NOT_FOUND' || code === 'NOT_HOST') {
+    // NOT_INVITED: removed from the room (AC-9) or no longer a contact; the storage PC will not list it here again either.
+    if (code === 'ROOM_NOT_PUBLIC' || code === 'ROOM_NOT_FOUND' || code === 'NOT_HOST' || code === 'NOT_INVITED') {
       this.updateDirectory((entries) => entries.filter((candidate) => directoryKey(candidate) !== key));
       return fail('ROOM_NOT_PUBLIC');
     }
@@ -1346,12 +1354,19 @@ export class RoomService {
             people: record.room.people.filter((person) => !sameNode(person.node, node)),
             sessions: record.room.sessions.filter((session) => !sameNode(session.node, node)),
           };
-          // @req FR-MSG-017 AC-9
-          if (op === 'kick') record.meta.refused = [...(record.meta.refused ?? []).filter((refused) => !sameNode(refused, node)), node];
+          // @req FR-MSG-017 AC-9 AC-15
+          if (op === 'kick') {
+            record.meta.refused = [...(record.meta.refused ?? []).filter((refused) => !sameNode(refused, node)), node];
+            // A person removed before joining (invited, or asking from the directory): their card for this room goes too.
+            this.approvals = this.approvals.filter((approval) => !(approval.roomId === roomId && sameNode(approval.invitee, node)));
+          }
           this.deps.keys?.revokeRoomKey({ roomId, node });
           const event = op === 'leave' ? 'left' : 'removed';
           await this.hostAppend(record, [this.systemMessage(roomId, event, from, node)]);
           if (!sameNode(node, this.self())) this.pushDeliver(record, [], [node]);
+          // The joined count need not change (a person not joined yet), so announceIfChanged may send nothing: the removed
+          // node gets its directory removal here, which also clears its pending request mark.
+          if (op === 'kick' && !sameNode(node, this.self())) this.track(this.sendDirectoryEntry(record, node));
           return { ok: true, room: record.room };
         }
         case 'settings': {
