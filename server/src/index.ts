@@ -1832,8 +1832,9 @@ async function startServer(): Promise<void> {
         const result = await authenticatePeerHello(key, request, node);
         // FR-MSG-008 AC-10/AC-17: whether the node proved itself with a messenger key, and through which listener.
         if (result.ok) {
-          const messengerKey = messengerKeys.boundNode(key)?.toLowerCase() === node.toLowerCase();
-          const contactKey = messengerKey && messengerKeys.boundKind(key) === 'contact';
+          const bound = messengerKeys.bound(key);
+          const messengerKey = bound?.node.toLowerCase() === node.toLowerCase();
+          const contactKey = messengerKey && bound?.kind === 'contact';
           authenticatedHellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey, contactKey });
         } else {
           authenticatedHellos.delete(node);

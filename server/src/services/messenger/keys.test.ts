@@ -224,33 +224,33 @@ test('FR-MSG-008 AC-17: a re-pairing token is bound to one node, replaces that n
   assert.equal(keys.authenticate(late.token, 'corp'), null);
 });
 
-test('FR-MSG-008 AC-10/AC-17: boundNode names the node a contact or room key is bound to, without using up a token', async () => {
+test('FR-MSG-008 AC-10/AC-17: bound names the node a contact or room key is bound to, without using up a token', async () => {
   const { keys } = await makeKeys();
   const contact = keys.issueContactKey('corp');
   const ticket = keys.issueRoomTicket({ roomId: 'r1', invitee: 'home' });
   const pairing = keys.issuePairingToken();
-  assert.equal(keys.boundNode(contact), 'corp');
-  assert.equal(keys.boundNode(ticket.token), null, 'an unused ticket is bound to no node yet');
-  assert.equal(keys.boundNode(pairing.token), null);
-  assert.equal(keys.boundNode('fixed-mcp-key'), null);
+  assert.equal(keys.bound(contact)?.node ?? null, 'corp');
+  assert.equal(keys.bound(ticket.token)?.node ?? null, null, 'an unused ticket is bound to no node yet');
+  assert.equal(keys.bound(pairing.token)?.node ?? null, null);
+  assert.equal(keys.bound('fixed-mcp-key')?.node ?? null, null);
   keys.authenticate(ticket.token, 'home');
-  assert.equal(keys.boundNode(ticket.token), 'home');
-  assert.deepEqual(keys.authenticate(pairing.token, 'lab'), { kind: 'contact', scopes: CONTACT_SCOPES }, 'boundNode did not use the pairing token');
+  assert.equal(keys.bound(ticket.token)?.node ?? null, 'home');
+  assert.deepEqual(keys.authenticate(pairing.token, 'lab'), { kind: 'contact', scopes: CONTACT_SCOPES }, 'bound did not use the pairing token');
 });
 
-test('FR-MSG-008 AC-10 (FND-004): boundKind tells a contact key from a room key, without using up a token', async () => {
+test('FR-MSG-008 AC-10 (FND-004): bound tells a contact key from a room key, without using up a token', async () => {
   const { keys } = await makeKeys();
   const contact = keys.issueContactKey('corp');
   const ticket = keys.issueRoomTicket({ roomId: 'r1', invitee: 'home' });
   const pairing = keys.issuePairingToken();
-  assert.equal(keys.boundKind(contact), 'contact');
-  assert.equal(keys.boundKind(ticket.token), null, 'an unused ticket is no key yet');
-  assert.equal(keys.boundKind(pairing.token), null);
-  assert.equal(keys.boundKind('fixed-mcp-key'), null);
-  assert.equal(keys.boundKind(''), null);
+  assert.equal(keys.bound(contact)?.kind ?? null, 'contact');
+  assert.equal(keys.bound(ticket.token)?.kind ?? null, null, 'an unused ticket is no key yet');
+  assert.equal(keys.bound(pairing.token)?.kind ?? null, null);
+  assert.equal(keys.bound('fixed-mcp-key')?.kind ?? null, null);
+  assert.equal(keys.bound('')?.kind ?? null, null);
   keys.authenticate(ticket.token, 'home');
-  assert.equal(keys.boundKind(ticket.token), 'room');
-  assert.deepEqual(keys.authenticate(pairing.token, 'lab'), { kind: 'contact', scopes: CONTACT_SCOPES }, 'boundKind did not use the pairing token');
+  assert.equal(keys.bound(ticket.token)?.kind ?? null, 'room');
+  assert.deepEqual(keys.authenticate(pairing.token, 'lab'), { kind: 'contact', scopes: CONTACT_SCOPES }, 'bound did not use the pairing token');
 });
 
 // ---- FR-MSG-008 AC-10 (review FND-202, decision D-008): a contact key offered and not yet accepted ----

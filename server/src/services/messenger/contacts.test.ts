@@ -1305,7 +1305,7 @@ test('FR-MSG-008 AC-4, AC-10 (FND-301, FND-311): with my offer waiting at bob, b
   assert.deepEqual(bob.net.requestsView(), [], 'no offer card is left');
   assert.equal(alice.keys.authenticate(link!.accessKey, 'bob')?.kind, 'contact', 'my server accepts the link');
   // The hello alice's server notes for that connection (index.ts derives contactKey from the key bound to bob).
-  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: alice.keys.boundKind(link!.accessKey) === 'contact' });
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: alice.keys.bound(link!.accessKey)?.kind === 'contact' });
   assert.deepEqual(rowOf(alice, 'bob'), { name: 'bob', state: 'connected' }, 'bob no longer awaits acceptance');
 });
 

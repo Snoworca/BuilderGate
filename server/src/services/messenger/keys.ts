@@ -31,10 +31,8 @@ export interface MessengerKeys {
   /** null when the key is not a messenger key. First use of a pairing token -> contact key for node; first use of a ticket -> room key for node. */
   authenticate(key: string, node: string): MessengerKeyAuth | null;
   allowedRooms(node: string): string[] | 'all' | 'none';
-  /** The node a contact or room key is bound to; null for any other key. Uses nothing up (FR-MSG-008 AC-10). */
-  boundNode(key: string): string | null;
-  /** Whether a key is a contact key or a room key; null for any other key. Uses nothing up (FR-MSG-008 AC-10). */
-  boundKind(key: string): 'contact' | 'room' | null;
+  /** The node a contact or room key is bound to and which of the two it is; null for any other key. Uses nothing up (FR-MSG-008 AC-10). */
+  bound(key: string): { node: string; kind: 'contact' | 'room' } | null;
 }
 
 export interface MessengerKeyStore extends MessengerKeys {
@@ -212,9 +210,7 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
       return roomKey ? [...roomKey.rooms] : 'none';
     },
     // @req FR-MSG-008 AC-10 AC-17
-    boundNode: (key) => boundKey(key)?.node ?? null,
-    // @req FR-MSG-008 AC-10
-    boundKind: (key) => boundKey(key)?.kind ?? null,
+    bound: boundKey,
     whenSaved: () => saving,
     contactNodes: () => state.contactKeys.map((entry) => entry.node),
   };
