@@ -46,6 +46,12 @@ function body(req: Request): Rec {
   return req.body !== null && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body as Rec : {};
 }
 
+/** FR-MSG-017 AC-5: the storage PC a directory join or cancel names, when the body has one. */
+function hostNodeOf(req: Request): string | undefined {
+  const hostNode = body(req).hostNode;
+  return typeof hostNode === 'string' && hostNode !== '' ? hostNode : undefined;
+}
+
 function numberQuery(value: unknown): number | undefined {
   const parsed = typeof value === 'string' && value !== '' ? Number(value) : NaN;
   return Number.isFinite(parsed) ? parsed : undefined;
@@ -83,8 +89,9 @@ export function createMessengerRoutes(deps: MessengerRoutesDeps): Router {
   router.post('/rooms/:id/continue', handle((req) => rooms.continueRoom(req.params.id)));
   // FR-MSG-017: the public-room directory.
   router.post('/directory/seen', handle(() => rooms.markDirectorySeen()));
-  router.post('/directory/:roomId/join', handle((req) => rooms.joinPublic(req.params.roomId)));
-  router.post('/directory/:roomId/cancel', handle((req) => rooms.cancelJoinRequest(req.params.roomId)));
+  // AC-5: two storage PCs may list the same room id; the body's hostNode names the row chosen.
+  router.post('/directory/:roomId/join', handle((req) => rooms.joinPublic(req.params.roomId, hostNodeOf(req))));
+  router.post('/directory/:roomId/cancel', handle((req) => rooms.cancelJoinRequest(req.params.roomId, hostNodeOf(req))));
   router.post('/rooms/:id/join-notice/dismiss', handle((req) => rooms.dismissJoinNotice(req.params.id)));
   router.post('/invites/:id/accept', handle((req) => rooms.acceptInvite(req.params.id, body(req))));
   router.post('/invites/:id/decline', handle((req) => rooms.declineInvite(req.params.id)));

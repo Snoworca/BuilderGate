@@ -174,6 +174,12 @@ export function publicRoomRows(directory: readonly DirectoryEntry[] | undefined,
     .sort((a, b) => Number(b.hostOnline) - Number(a.hostOnline) || b.announcedAt.localeCompare(a.announcedAt));
 }
 
+// @req FR-MSG-017 AC-5 AC-7
+/** A row's identity: two storage PCs may list the same room id, so the storage PC (in any case) is part of it. */
+export function publicRowKey(entry: Pick<DirectoryEntry, 'roomId' | 'hostNode'>): string {
+  return `${entry.hostNode.toLowerCase()}/${entry.roomId}`;
+}
+
 // @req FR-MSG-017 AC-21
 /** The rows the group shows, and how many more Show all would add. */
 export function visiblePublicRows(rows: readonly DirectoryEntry[], showAll: boolean): { rows: DirectoryEntry[]; more: number } {

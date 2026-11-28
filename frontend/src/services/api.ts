@@ -1223,9 +1223,11 @@ export const messengerApi = {
   declineInvite: (id: string) => messengerCall<{ ok: true }>('POST', `/invites/${encodeURIComponent(id)}/decline`),
   approve: (id: string, approve: boolean) => messengerCall<{ ok: true }>('POST', `/approvals/${encodeURIComponent(id)}`, { approve }),
   // FR-MSG-017: the public-room directory. A join answers pending while the room's creator has to approve.
-  joinPublic: (roomId: string) =>
-    messengerCall<{ ok: true; room?: RoomSummary; pending?: true }>('POST', `/directory/${encodeURIComponent(roomId)}/join`),
-  cancelJoinRequest: (roomId: string) => messengerCall<{ ok: true }>('POST', `/directory/${encodeURIComponent(roomId)}/cancel`),
+  // `hostNode` names the storage PC of the row chosen: two storage PCs may list the same room id.
+  joinPublic: (roomId: string, hostNode?: string) =>
+    messengerCall<{ ok: true; room?: RoomSummary; pending?: true }>('POST', `/directory/${encodeURIComponent(roomId)}/join`, hostNode === undefined ? undefined : { hostNode }),
+  cancelJoinRequest: (roomId: string, hostNode?: string) =>
+    messengerCall<{ ok: true }>('POST', `/directory/${encodeURIComponent(roomId)}/cancel`, hostNode === undefined ? undefined : { hostNode }),
   markDirectorySeen: () => messengerCall<{ ok: true }>('POST', '/directory/seen'),
   dismissJoinNotice: (roomId: string) => messengerCall<{ ok: true }>('POST', `${roomPath(roomId)}/join-notice/dismiss`),
   connectionCode: () => messengerCall<{ ok: true; code: string; expiresAt: string }>('GET', '/code'),

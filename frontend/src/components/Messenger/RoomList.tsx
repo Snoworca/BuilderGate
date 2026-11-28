@@ -7,7 +7,7 @@ import { t } from '../../i18n/i18n.ts';
 import { messengerApi, MessengerError } from '../../services/api.ts';
 import { contactStatus, roomBadge, sortRooms } from './messengerModel.ts';
 import {
-  joinFailure, newPublicRoomDot, publicRoomRows, publicRowAction, publicRowNote, readPublicGroupCollapsed, roomListEmptyState,
+  joinFailure, newPublicRoomDot, publicRoomRows, publicRowAction, publicRowKey, publicRowNote, readPublicGroupCollapsed, roomListEmptyState,
   visiblePublicRows, writePublicGroupCollapsed, type JoinFailure,
 } from './messengerWindowModel.ts';
 import { errorText, formatAgo, formatListTime } from './messengerFormat.ts';
@@ -137,7 +137,7 @@ export function RoomList({ state, openRoomId, newPublicIds, onOpenRoom, onJoined
               <>
                 <div className="msgr-sec"><span>{t('messenger.section.public')}</span><span>{foundPublic.length}</span></div>
                 {foundPublic.map((entry) => (
-                  <PublicRoomRow key={entry.roomId} entry={entry} isNew={entry.isNew || newPublicIds.has(entry.roomId)} onJoined={onJoinedRoom} onChanged={onChanged} />
+                  <PublicRoomRow key={publicRowKey(entry)} entry={entry} isNew={entry.isNew || newPublicIds.has(entry.roomId)} onJoined={onJoinedRoom} onChanged={onChanged} />
                 ))}
               </>
             )}
@@ -207,7 +207,7 @@ function PublicRoomGroup({ rows, newPublicIds, onJoined, onChanged }: {
   const [collapsed, setCollapsed] = useState(() => readPublicGroupCollapsed(browserStorage()));
   const [showAll, setShowAll] = useState(false);
   const [gone, setGone] = useState<DirectoryEntry[]>([]);
-  const listed = [...rows, ...gone.filter((entry) => !rows.some((row) => row.roomId === entry.roomId))];
+  const listed = [...rows, ...gone.filter((entry) => !rows.some((row) => publicRowKey(row) === publicRowKey(entry)))];
   if (listed.length === 0) return null;
   const isNew = (entry: DirectoryEntry) => entry.isNew || newPublicIds.has(entry.roomId);
   const { rows: shown, more } = visiblePublicRows(listed, showAll);
@@ -217,7 +217,7 @@ function PublicRoomGroup({ rows, newPublicIds, onJoined, onChanged }: {
   };
   const keepGone = (entry: DirectoryEntry) => {
     setGone((current) => [...current, entry]);
-    window.setTimeout(() => setGone((current) => current.filter((candidate) => candidate.roomId !== entry.roomId)), GONE_NOTICE_MS);
+    window.setTimeout(() => setGone((current) => current.filter((candidate) => publicRowKey(candidate) !== publicRowKey(entry))), GONE_NOTICE_MS);
   };
   return (
     <>
@@ -235,7 +235,7 @@ function PublicRoomGroup({ rows, newPublicIds, onJoined, onChanged }: {
         </span>
       </button>
       {!collapsed && shown.map((entry) => (
-        <PublicRoomRow key={entry.roomId} entry={entry} isNew={isNew(entry)} gone={gone.some((candidate) => candidate.roomId === entry.roomId)} onGone={keepGone} onJoined={onJoined} onChanged={onChanged} />
+        <PublicRoomRow key={publicRowKey(entry)} entry={entry} isNew={isNew(entry)} gone={gone.some((candidate) => publicRowKey(candidate) === publicRowKey(entry))} onGone={keepGone} onJoined={onJoined} onChanged={onChanged} />
       ))}
       {!collapsed && more > 0 && (
         <button type="button" className="msgr-more" onClick={() => setShowAll(true)}>{t('messenger.public.more', { count: listed.length })}</button>
@@ -267,7 +267,7 @@ function PublicRoomRow({ entry, isNew, gone = false, onGone, onJoined, onChanged
     setFailure(null);
     setError(null);
     try {
-      const result = await messengerApi.joinPublic(entry.roomId);
+      const result = await messengerApi.joinPublic(entry.roomId, entry.hostNode);
       onChanged();
       if (result.pending !== true) onJoined(entry.roomId);
     } catch (reason) {
@@ -285,7 +285,7 @@ function PublicRoomRow({ entry, isNew, gone = false, onGone, onJoined, onChanged
     setCancelOpen(false);
     setError(null);
     try {
-      await messengerApi.cancelJoinRequest(entry.roomId);
+      await messengerApi.cancelJoinRequest(entry.roomId, entry.hostNode);
       onChanged();
     } catch (reason) {
       setError(errorText(reason));

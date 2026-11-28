@@ -52,7 +52,8 @@ export interface RoomNetPort {
   isContact(node: string): boolean;
   /**
    * FR-MSG-017 AC-5: the contact scope of the public-room directory — nodes holding a contact key this server issued, and
-   * the remote ends of this server's contact-kind links. Room-key links and MCP remote links (no messenger kind) are not in it.
+   * the remote ends of this server's contact-kind links. Room-key links and MCP remote links (no messenger kind) are not in it,
+   * nor a name whose current connection here came with the fixed MCP key. Read at each call.
    */
   contactScope(): string[];
 }
@@ -671,10 +672,15 @@ export class RoomService {
   }
 
   // @req FR-MSG-017 AC-7 AC-8 AC-10 AC-18
-  /** Joins a not-joined public room from the directory: at once, or by a request its creator approves. */
-  async joinPublic(roomId: string): Promise<Rec> {
-    const entry = this.directory.find((candidate) => candidate.roomId === roomId && this.inContactScope(candidate.hostNode));
+  /**
+   * Joins a not-joined public room from the directory: at once, or by a request its creator approves. `hostNode` names the
+   * storage PC of the row chosen; without it, the first listed storage PC of that room id.
+   */
+  async joinPublic(roomId: string, hostNode?: string): Promise<Rec> {
+    const entry = this.directoryEntry(roomId, hostNode, (candidate) => this.inContactScope(candidate.hostNode));
     if (!entry) return fail('ROOM_NOT_FOUND');
+    // The entry may be announced again (a new object) or taken off while the call is out: match it by key afterwards.
+    const key = directoryKey(entry);
     if (this.visible(roomId)) return fail('ALREADY_MEMBER');
     if (!this.deps.transport.isConnected(entry.hostNode)) return fail('HOST_OFFLINE', { host: entry.hostNode });
     const result = await this.deps.transport.call(entry.hostNode, ROOM_PEER.join, { roomId, personOnly: true, sessions: [], directory: true });
@@ -682,27 +688,29 @@ export class RoomService {
     const code = asString(result.code) ?? 'JOIN_FAILED';
     if (OFFLINE_CODES.has(code)) return fail('HOST_OFFLINE', { host: entry.hostNode });
     if (code === 'APPROVAL_PENDING') {
-      this.updateDirectory((entries) => entries.map((candidate) => candidate === entry
+      this.updateDirectory((entries) => entries.map((candidate) => directoryKey(candidate) === key
         ? { ...candidate, request: 'pending' as const, requestedAt: this.nowIso() } : candidate));
       return { ok: true, pending: true };
     }
     if (code === 'ROOM_NOT_PUBLIC' || code === 'ROOM_NOT_FOUND' || code === 'NOT_HOST') {
-      this.updateDirectory((entries) => entries.filter((candidate) => candidate !== entry));
+      this.updateDirectory((entries) => entries.filter((candidate) => directoryKey(candidate) !== key));
       return fail('ROOM_NOT_PUBLIC');
     }
     return fail(code);
   }
 
   // @req FR-MSG-017 AC-15
-  async cancelJoinRequest(roomId: string): Promise<Rec> {
-    const entry = this.directory.find((candidate) => candidate.roomId === roomId && candidate.request === 'pending');
+  /** Cancels this server's waiting request; `hostNode` names the storage PC of the row chosen, like joinPublic. */
+  async cancelJoinRequest(roomId: string, hostNode?: string): Promise<Rec> {
+    const entry = this.directoryEntry(roomId, hostNode, (candidate) => candidate.request === 'pending');
     if (!entry) return fail('REQUEST_NOT_FOUND');
+    const key = directoryKey(entry);
     const result = await this.deps.transport.call(entry.hostNode, ROOM_PEER.decline, { roomId });
     if (result.ok !== true) {
       const code = asString(result.code) ?? 'CANCEL_FAILED';
       return OFFLINE_CODES.has(code) ? fail('HOST_OFFLINE', { host: entry.hostNode }) : fail(code);
     }
-    this.updateDirectory((entries) => entries.map((candidate) => candidate === entry ? withoutRequest(candidate) : candidate));
+    this.updateDirectory((entries) => entries.map((candidate) => directoryKey(candidate) === key ? withoutRequest(candidate) : candidate));
     return { ok: true };
   }
 
@@ -1092,12 +1100,13 @@ export class RoomService {
     this.updateDirectory((entries) => {
       const fromSender = (entry: DirectoryEntry) => sameNode(entry.hostNode, from);
       const kept = entries.filter((entry) => !(fromSender(entry) && (removed.has(entry.roomId) || (args.full === true && !listed.has(entry.roomId)))));
-      const byId = new Map(kept.map((entry) => [entry.roomId, entry]));
+      // AC-5: keyed by storage PC and room, so one storage PC never replaces another's entry for the same room id.
+      const byKey = new Map(kept.map((entry) => [directoryKey(entry), entry]));
       for (const incoming of announced) {
-        const known = byId.get(incoming.roomId);
+        const known = byKey.get(directoryKey(incoming));
         const same = known !== undefined && known.name === incoming.name && sameNode(known.hostNode, incoming.hostNode)
           && known.people === incoming.people && known.joinMode === incoming.joinMode;
-        byId.set(incoming.roomId, {
+        byKey.set(directoryKey(incoming), {
           roomId: incoming.roomId, name: incoming.name, hostNode: incoming.hostNode, people: incoming.people, joinMode: incoming.joinMode,
           announcedAt: same ? known.announcedAt : now,
           seen: known?.seen ?? false,
@@ -1107,9 +1116,9 @@ export class RoomService {
         });
       }
       // A storage PC never fills this server's directory past the cap, however many updates it sends.
-      const fromHost = [...byId.values()].filter(fromSender);
-      const overflow = new Set(fromHost.slice(DIRECTORY_PER_HOST_MAX).map((entry) => entry.roomId));
-      return [...byId.values()].filter((entry) => !(fromSender(entry) && overflow.has(entry.roomId)));
+      const fromHost = [...byKey.values()].filter(fromSender);
+      const overflow = new Set(fromHost.slice(DIRECTORY_PER_HOST_MAX).map(directoryKey));
+      return [...byKey.values()].filter((entry) => !overflow.has(directoryKey(entry)));
     });
     return { ok: true };
   }
@@ -1661,14 +1670,19 @@ export class RoomService {
 
   /** A pending directory request of this server for `roomId`, which `host` holds. */
   private pendingRequest(roomId: string, host: string): DirectoryEntry | undefined {
-    return this.directory.find((entry) => entry.roomId === roomId && sameNode(entry.hostNode, host) && entry.request === 'pending');
+    return this.directoryEntry(roomId, host, (entry) => entry.request === 'pending');
+  }
+
+  /** The first directory entry for `roomId` that `host` (when given) holds and `matches` accepts. */
+  private directoryEntry(roomId: string, host: string | undefined, matches: (entry: DirectoryEntry) => boolean): DirectoryEntry | undefined {
+    return this.directory.find((entry) => entry.roomId === roomId && (host === undefined || sameNode(entry.hostNode, host)) && matches(entry));
   }
 
   /** AC-8: the creator approved this server's request; join with no second acceptance. */
   private async joinApproved(invite: Invite, asked: DirectoryEntry): Promise<void> {
     const joined = await this.join(invite, { sessions: [], personOnly: true }, { joinNotice: true, readAfter: asked.requestedAt });
     if (joined.ok === true && joined.pending !== true) {
-      this.updateDirectory((entries) => entries.map((entry) => entry.roomId === asked.roomId ? withoutRequest(entry) : entry));
+      this.updateDirectory((entries) => entries.map((entry) => directoryKey(entry) === directoryKey(asked) ? withoutRequest(entry) : entry));
     }
   }
 
@@ -2724,6 +2738,11 @@ function parseAnnouncement(value: unknown): (DirectoryAnnouncement & { request?:
   if (joinMode !== 'open' && joinMode !== 'approve') return null;
   const request = entry.request === 'pending' || entry.request === 'refused' ? entry.request : undefined;
   return { roomId, name, hostNode, people, joinMode, ...(request ? { request } : {}) };
+}
+
+/** FR-MSG-017 AC-5: what tells directory entries apart — the storage PC (in any case) and the room id. */
+function directoryKey(entry: Pick<DirectoryEntry, 'roomId' | 'hostNode'>): string {
+  return `${entry.hostNode.toLowerCase()}/${entry.roomId}`;
 }
 
 function withoutRequest(entry: DirectoryEntry): DirectoryEntry {
