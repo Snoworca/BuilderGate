@@ -856,7 +856,7 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
  * (lanListener.ts); requests from the MCP listener carry no tag.
  */
 // @req FR-MCP-016 AC-9
-export function acceptedThroughLanListener(request: unknown): boolean {
+export function acceptedThroughLanListener(request: unknown): request is Record<string, unknown> & { via: 'lan' } {
   return isRecord(request) && request.via === 'lan';
 }
 

@@ -33,7 +33,7 @@ export function createPeerHelloAuthenticator(deps: {
   };
   return async (key, request, node) => {
     if (acceptedThroughLanListener(request)) {
-      const { remoteAddress } = request as { remoteAddress?: unknown };
+      const { remoteAddress } = request;
       const address = typeof remoteAddress === 'string' ? remoteAddress : '';
       if (!deps.lanAddressAllowed?.(address)) return REFUSED;
       return messengerKey(key, node) ?? REFUSED;
