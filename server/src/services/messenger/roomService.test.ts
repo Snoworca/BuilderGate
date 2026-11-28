@@ -4,6 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeNetwork, type FakeServer } from './testHarness.js';
 import { callRoomPeerTool } from './roomPeerTools.js';
+import { createFileRoomStore } from './roomStore.js';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 type Rec = Record<string, unknown>;
 
@@ -1423,4 +1427,19 @@ test('FR-MSG-017 AC-9, AC-15: a creator whose room is held by another storage PC
   await net.idle();
   assert.deepEqual(alice.svc.state().approvals, []);
   assert.deepEqual(directoryOf(carol).map((entry) => entry.roomId), []);
+});
+
+test('FR-MSG-017 AC-19: a damaged directory.json entry without a storage PC or room id does not break later directory updates', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-dir-'));
+  try {
+    writeFileSync(path.join(dir, 'directory.json'), JSON.stringify({ entries: [{ name: 'broken' }, { roomId: 'rm_x', name: 'no host' }] }));
+    const net = new FakeNetwork();
+    const alice = await net.add('alice', []);
+    const bob = await net.add('bob', [], createFileRoomStore(dir));
+    net.befriend('alice', 'bob');
+    const roomId = await publicRoom(net, alice);
+    assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), [roomId]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
