@@ -174,6 +174,20 @@ test('FR-MSG-019 AC-1: participants offer mention, the session submenu, name cop
   assert.deepEqual(labels(self), ['Copy name']);
 });
 
+test('FR-MSG-019 AC-1 AC-2: the creator whose room is stored on another PC can move it here from their own row', () => {
+  const { calls, record } = recorder();
+  const room = roomOf('hong', { hostNode: 'kim' });
+  const actions = { mention: record('mention'), copy: record('copy'), addContact: record('addContact'), transfer: record('transfer'), remove: record('remove') };
+  const own = buildPersonMenu({ person: room.people[0], room, me: 'hong', isContact: true, online: true, hostOnline: true, actions });
+  assert.deepEqual(labels(own), ['Copy name', '---', 'Move the storage PC to this PC']);
+  find(own, 'Move the storage PC to this PC')?.onClick?.();
+  assert.deepEqual(calls, ['transfer:hong']);
+  const roomMove = find(buildRoomMenu({ summary, detail: detailOf(room), me: 'hong', connected: new Set(['kim']), actions: roomActions(record) }), 'Move the storage PC');
+  assert.ok((roomMove?.children ?? []).some((item) => (item as Action).label === "hong's PC"), 'the room menu offers the same move');
+  const off = buildPersonMenu({ person: room.people[0], room, me: 'hong', isContact: true, online: true, hostOnline: false, actions });
+  assert.equal(find(off, 'Move the storage PC to this PC')?.disabled, true, 'shown disabled while the storage PC is off');
+});
+
 test('FR-MSG-019 AC-1: empty list space offers new room, add contact and paste code; a contact row its name and removal', () => {
   const { calls, record } = recorder();
   const empty = buildEmptySpaceMenu({ newRoom: record('newRoom'), addContact: record('addContact'), pasteCode: record('pasteCode') });
