@@ -273,3 +273,16 @@ test('FR-MSG-008 AC-17 (FND-401): a re-pairing token only replaces the contact k
   assert.equal(keys.authenticate(token, 'corp'), null);
   assert.deepEqual(keys.contactNodes(), [], 'no contact key is made from it');
 });
+
+// @req FR-MSG-018 AC-5
+test('FR-MSG-018 AC-5: a relayed pairing token issued with the 20-second lifetime is single-use and expires after 20 seconds', async () => {
+  const { keys, clock } = await makeKeys();
+  const { token, expiresAt } = keys.issuePairingToken({ ttlMs: 20_000 });
+  assert.equal(expiresAt, new Date(20_000).toISOString());
+  assert.deepEqual(keys.authenticate(token, 'park'), { kind: 'contact', scopes: CONTACT_SCOPES });
+  assert.equal(keys.authenticate(token, 'kim'), null, 'a second use under another name finds nothing');
+
+  const late = keys.issuePairingToken({ ttlMs: 20_000 });
+  clock.t += 20_001;
+  assert.equal(keys.authenticate(late.token, 'choi'), null, 'past 20 seconds the token is gone');
+});

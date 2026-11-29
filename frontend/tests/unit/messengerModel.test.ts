@@ -470,3 +470,65 @@ test('FR-MSG-008 AC-10 AC-16 (FND-803): the other PC\'s receiving off (PEER_RECE
 test('FR-MSG-008 AC-16: a contact whose link the other PC allow list refused says so, not "PC off"', () => {
   assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'LAN_ADDRESS_DENIED', lastSeen: '2026-11-07T09:00:00Z' }, new Date('2026-11-07T12:00:00Z')), { key: 'messenger.error.LAN_ADDRESS_DENIED' });
 });
+
+// FR-MSG-018: the join contacts dialog's rules.
+const joinPerson = (node: string, state: 'waiting' | 'offline' | 'connecting' | 'done' | 'failed' | 'declined', reason?: string) => ({
+  node, state, since: '2026-11-28T10:00:00Z', ...(reason ? { reason } : {}),
+});
+
+test('FR-MSG-018 AC-8: the progress counts finished people, and is settled once nobody is waiting or connecting', async () => {
+  const { joinContactsTally } = await import('../../src/components/Messenger/messengerModel.ts');
+  assert.deepEqual(joinContactsTally([joinPerson('hong', 'done'), joinPerson('kim', 'connecting'), joinPerson('choi', 'connecting'), joinPerson('jung', 'waiting')]),
+    { done: 1, total: 4, settled: false });
+  assert.deepEqual(joinContactsTally([joinPerson('hong', 'done'), joinPerson('kim', 'failed', 'LAN_ADDRESS_DENIED'), joinPerson('jung', 'offline')]),
+    { done: 1, total: 3, settled: true }, 'PC off is not something to wait for in the dialog');
+});
+
+test('FR-MSG-018 AC-6, AC-7: each failure is worded with its reason, PC off as continuing, a refusal as declined, and only a failure can be retried', async () => {
+  const { joinContactReason, joinContactRetryable } = await import('../../src/components/Messenger/messengerModel.ts');
+  assert.deepEqual(joinContactReason(joinPerson('kim', 'failed', 'LAN_ADDRESS_DENIED')), { key: 'messenger.connect.error.notAllowed', params: { name: 'kim' } });
+  assert.deepEqual(joinContactReason(joinPerson('kim', 'failed', 'TLS_FINGERPRINT_CHANGED')), { key: 'messenger.connect.error.fingerprint', params: { name: 'kim' } });
+  assert.deepEqual(joinContactReason(joinPerson('kim', 'failed', 'PEER_RECEIVING_OFF')), { key: 'messenger.connect.error.receivingOff', params: { name: 'kim' } });
+  assert.deepEqual(joinContactReason(joinPerson('kim', 'failed', 'UNREACHABLE')), { key: 'messenger.connect.error.unreachable', params: { name: 'kim' } });
+  assert.deepEqual(joinContactReason(joinPerson('kim', 'failed', 'SOMETHING_NEW')), { key: 'messenger.connect.error.unreachable', params: { name: 'kim' } });
+  assert.deepEqual(joinContactReason(joinPerson('kim', 'declined')), { key: 'messenger.joinContacts.declined', params: { name: 'kim' } });
+  assert.deepEqual(joinContactReason(joinPerson('jung', 'offline')), { key: 'messenger.joinContacts.offlineNote', params: {} });
+  assert.equal(joinContactReason(joinPerson('hong', 'done')), null);
+  assert.equal(joinContactReason(joinPerson('hong', 'waiting')), null);
+  assert.deepEqual(['waiting', 'offline', 'connecting', 'done', 'failed', 'declined'].filter((state) => joinContactRetryable(joinPerson('x', state as 'failed'))), ['failed']);
+});
+
+test('FR-MSG-018 AC-8: the room notice counts people who are still not contacts, and reaches zero as they become contacts', async () => {
+  const { joinContactsNoticeCount } = await import('../../src/components/Messenger/messengerModel.ts');
+  const people = [joinPerson('hong', 'done'), joinPerson('kim', 'failed', 'UNREACHABLE'), joinPerson('jung', 'offline')];
+  assert.equal(joinContactsNoticeCount(people, []), 2);
+  assert.equal(joinContactsNoticeCount(people, [{ name: 'KIM', state: 'connected' }]), 1, 'a contact made another way counts as done');
+  assert.equal(joinContactsNoticeCount(people, [{ name: 'kim', state: 'connected' }, { name: 'jung', state: 'disconnected' }]), 0);
+});
+
+test('FR-MSG-018 AC-9: the dialog opens as a bottom sheet at 640px wide or narrower', async () => {
+  const { joinContactsSheet } = await import('../../src/components/Messenger/messengerModel.ts');
+  assert.equal(joinContactsSheet(640), true);
+  assert.equal(joinContactsSheet(390), true);
+  assert.equal(joinContactsSheet(641), false);
+});
+
+test('FR-MSG-018 AC-15: acceptance cards count toward the messenger button badge like contact requests', async () => {
+  const { messengerPendingCount } = await import('../../src/components/Messenger/messengerModel.ts');
+  assert.equal(messengerPendingCount({ invites: [{} as never], approvals: [], requests: [{} as never], joinCards: [{ newcomer: 'park', roomId: 'a', roomName: 'A', at: '' }] }), 3);
+  assert.equal(messengerPendingCount({ invites: [], approvals: [], requests: [] }), 0, 'an older server sends no cards');
+});
+
+test('FR-MSG-018 AC-17: every join contacts text is in both catalogs under the same key', async () => {
+  const { readFileSync } = await import('node:fs');
+  const catalog = (lang: string) => JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
+  const en = Object.keys(catalog('en')).filter((key) => key.startsWith('messenger.joinContacts.'));
+  const ko = new Set(Object.keys(catalog('ko')).filter((key) => key.startsWith('messenger.joinContacts.')).map((key) => key.replace(/\.(one|other)$/u, '')));
+  assert.ok(en.length >= 20, `the dialog's texts are catalogued (${en.length})`);
+  for (const key of en) assert.ok(ko.has(key.replace(/\.(one|other)$/u, '')), `ko has ${key}`);
+  for (const lang of ['en', 'ko']) {
+    for (const [key, value] of Object.entries(catalog(lang))) {
+      if (key.startsWith('messenger.joinContacts.')) assert.doesNotMatch(value, /MCP/u, `${lang} ${key}: the contact scope is not MCP tools`);
+    }
+  }
+});

@@ -181,3 +181,29 @@ test('FR-MSG-017 AC-5: a directory join or cancel without a storage PC name is r
     assert.equal((await req('GET', '/api/messenger/state')).json.rooms.some((room: any) => room.id === open), false, 'nothing was joined');
   });
 });
+
+// @req FR-MSG-018 AC-1 AC-7 AC-8 AC-3
+test('FR-MSG-018 AC-1, AC-3, AC-7, AC-8: the join contacts answer, retry, notice and acceptance card routes', async () => {
+  await withRoutes(async (req, net) => {
+    const created = await req('POST', '/api/messenger/rooms', { name: '결제팀', sessions: ['a1'], people: [] });
+    const id = created.json.room.id as string;
+    await net.idle();
+    assert.deepEqual((await req('POST', `/api/messenger/rooms/${id}/join-contacts`, { action: 'skip' })).json, { ok: true });
+    assert.deepEqual((await req('GET', `/api/messenger/rooms/${id}`)).json.joinContacts.candidates, []);
+    const bad = await req('POST', `/api/messenger/rooms/${id}/join-contacts`, { action: 'later' });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.json.code, 'VALIDATION_ERROR');
+    assert.deepEqual((await req('POST', `/api/messenger/rooms/${id}/join-contacts/notice/dismiss`)).json, { ok: true });
+    assert.equal((await req('GET', `/api/messenger/rooms/${id}`)).json.joinContacts.noticeClosed, true, 'the route reached the room');
+    assert.equal((await req('POST', '/api/messenger/rooms/rm_missing/join-contacts', { action: 'add' })).status, 404);
+    const retry = await req('POST', `/api/messenger/rooms/${id}/join-contacts/bob/retry`);
+    assert.equal(retry.status, 400);
+    assert.equal(retry.json.code, 'JOIN_CONTACT_NOT_RETRYABLE');
+    const card = await req('POST', '/api/messenger/join-cards/bob/accept');
+    assert.equal(card.status, 404);
+    assert.equal(card.json.code, 'JOIN_CARD_NOT_FOUND');
+    assert.equal((await req('POST', '/api/messenger/join-cards/bob/decline')).status, 404);
+    const state = await req('GET', '/api/messenger/state');
+    assert.deepEqual(state.json.joinCards, []);
+  });
+});

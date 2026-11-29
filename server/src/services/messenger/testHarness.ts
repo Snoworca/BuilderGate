@@ -40,6 +40,22 @@ export interface FakeServer {
   beforePaste: ((sessionKey: string, text: string) => void | Promise<void>) | null;
   /** How far this server's wall clock runs ahead of the shared clock (negative: behind); 0 by default. */
   clockSkewMs: number;
+  /** FR-MSG-018: nodes this server consented to have as contacts (lower-cased), as contacts.ts keeps them. */
+  consents: Set<string>;
+  /** FR-MSG-018 AC-14: contacts the user removed. */
+  removed: string[];
+  /** FR-MSG-018: every addParticipantContact call, in order. */
+  participantAdds: string[];
+  /** FR-MSG-018: relay codes this server made, in order. */
+  codes: string[];
+  /** FR-MSG-018: codes this server redeemed, in order. */
+  redeemed: string[];
+  /** FR-MSG-018: 'connect' makes a redeemed code a connected contact at once; 'pending' never connects. */
+  redeemOutcome: 'connect' | 'pending';
+  /** FR-MSG-018 AC-7: why the link to a node fails, as contacts.ts linkFailure reports it. */
+  linkErrors: Map<string, string>;
+  /** FR-MSG-018 AC-7: relayed contact links withdrawn after a failure. */
+  withdrawn: string[];
 }
 
 export class FakeNetwork {
@@ -74,6 +90,7 @@ export class FakeNetwork {
     const server: FakeServer = {
       name, store, pastes: [], webhooks: [], notes: [], roomLinks: [], dropped: [], revoked: [], tickets: [],
       roomKeys: new Map(), failPaste: new Set(), refusePaste: new Map(), bracketed: new Set(), pasteMs: 0, sleeps: [], roomLinkResult: { ok: true }, lanOn: true, logs: [], beforePaste: null, clockSkewMs: 0,
+      consents: new Set(), removed: [], participantAdds: [], codes: [], redeemed: [], redeemOutcome: 'connect', linkErrors: new Map(), withdrawn: [],
       sessions: sessions.map((s) => ({ agent: { kind: 'claude', status: 'ready' }, ...s })),
       svc: undefined as unknown as RoomService,
     };
@@ -125,6 +142,38 @@ export class FakeNetwork {
         contactScope: () => {
           const nodes = [...this.contacts].map((pair) => pair.split('|')).filter((pair) => pair.includes(name)).map((pair) => pair.find((node) => node !== name) ?? name);
           return [...new Map(nodes.map((node) => [node.toLowerCase(), node])).values()];
+        },
+        // FR-MSG-018: like contacts.ts, an add is my consent; over a connection that already exists (FR-MSG-008 AC-10) both
+        // consents make the contact at once.
+        addParticipantContact: async (node) => {
+          server.participantAdds.push(node);
+          server.consents.add(node.toLowerCase());
+          server.removed = server.removed.filter((removed) => removed.toLowerCase() !== node.toLowerCase());
+          if (this.contact(name, node) || !this.connected(name, node)) return { ok: true, via: 'none' };
+          if (!this.servers.get(node)?.consents.has(name.toLowerCase())) return { ok: true, via: 'peer', state: 'pending' };
+          this.befriend(name, node);
+          return { ok: true, via: 'peer' };
+        },
+        consentsTo: (node) => server.consents.has(node.toLowerCase()),
+        removedContacts: () => [...server.removed],
+        relayCode: () => {
+          if (!server.lanOn) return { ok: false as const, code: 'LAN_OFF' as const };
+          const code = `bgc1.${name}.${server.codes.length + 1}`;
+          server.codes.push(code);
+          return { ok: true as const, code, expiresAt: new Date(this.clock + 20_000).toISOString() };
+        },
+        redeemCode: async (code, expectName) => {
+          server.redeemed.push(code);
+          const issuer = /^bgc1\.([^.]+)\./u.exec(code)?.[1];
+          if (issuer === undefined || !this.servers.has(issuer)) return { ok: false, code: 'CODE_INVALID' };
+          if (expectName !== undefined && issuer.toLowerCase() !== expectName.toLowerCase()) return { ok: false, code: 'CODE_INVALID' };
+          if (server.redeemOutcome === 'connect') this.befriend(name, issuer);
+          return { ok: true, kind: 'contact' };
+        },
+        linkFailure: (node) => server.linkErrors.get(node),
+        withdrawContactLink: async (node) => {
+          server.withdrawn.push(node);
+          return { ok: true };
         },
       },
       keys: {

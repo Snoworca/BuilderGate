@@ -1753,3 +1753,77 @@ test('FR-MSG-017 AC-5: the directory contact scope names each node once without 
   assert.equal(scope.length, 1, JSON.stringify(scope));
   assert.equal(scope[0]!.toLowerCase(), 'bob');
 });
+
+// FR-MSG-018: the join contacts flow's pieces on the contacts side.
+
+// @req FR-MSG-018 AC-4 AC-5
+test('FR-MSG-018 AC-4, AC-5: a relay code is made on demand with a single-use pairing token that lasts 20 seconds, and LAN_OFF without receiving', async () => {
+  const clock = { t: 0 };
+  const alice = await makeSide('alice', { clock });
+  const bob = await makeSide('bob');
+  const relay = alice.net.relayCode();
+  assert.equal(relay.ok, true);
+  if (!relay.ok) return;
+  assert.equal(relay.expiresAt, new Date(20_000).toISOString(), 'the code lives as long as the 20-second connect timeout');
+  const payload = decodeMessengerCode(relay.code)!.payload;
+  assert.equal(payload.name, 'alice');
+  assert.equal((await bob.net.redeemCode(relay.code)).ok, true);
+  const token = String(payload.token);
+  assert.deepEqual(alice.keys.authenticate(token, 'bob'), { kind: 'contact', scopes: CONTACT_SCOPES });
+  assert.equal(alice.keys.authenticate(token, 'carol'), null, 'single use');
+
+  const late = alice.net.relayCode();
+  clock.t += 20_001;
+  assert.equal(late.ok && alice.keys.authenticate(String(decodeMessengerCode(late.code)!.payload.token), 'dave'), null, 'expired after 20 seconds');
+
+  alice.lanState.receiving = false;
+  assert.deepEqual(alice.net.relayCode(), { ok: false, code: 'LAN_OFF' });
+});
+
+// @req FR-MSG-018 AC-14
+test('FR-MSG-018 AC-14: a contact I removed is remembered as removed until I consent to it again', async () => {
+  const alice = await makeSide('alice');
+  const bob = await makeSide('bob');
+  await bob.net.redeemCode(alice.net.connectionCode().code as string);
+  assert.deepEqual(bob.net.removedContacts(), []);
+  assert.deepEqual(await bob.net.removeContact('alice'), { ok: true });
+  assert.deepEqual(bob.net.removedContacts(), ['alice']);
+  await bob.net.addParticipantContact('alice');
+  assert.deepEqual(bob.net.removedContacts(), [], 'adding the person again clears the mark');
+  assert.equal(bob.net.consentsTo('ALICE'), true, 'the add is my consent to that person, compared without case');
+  assert.equal(bob.net.consentsTo('carol'), false);
+});
+
+// @req FR-MSG-018 AC-7
+test('FR-MSG-018 AC-7: a relayed contact link reports why it fails and can be withdrawn while it is not connected', async () => {
+  const alice = await makeSide('alice');
+  const bob = await makeSide('bob');
+  await bob.net.redeemCode(alice.net.connectionCode().code as string);
+  assert.equal(bob.net.linkFailure('alice'), undefined);
+  bob.peers.push({ name: 'alice', direction: 'outbound', state: 'disconnected', queued: 0, lastError: 'LAN_ADDRESS_DENIED' });
+  assert.equal(bob.net.linkFailure('alice'), 'LAN_ADDRESS_DENIED');
+  bob.peers[0] = { ...bob.peers[0]!, lastError: 'PEER_TLS_FINGERPRINT_MISMATCH' };
+  assert.equal(bob.net.linkFailure('alice'), 'TLS_FINGERPRINT_CHANGED');
+
+  assert.deepEqual(await bob.net.withdrawContactLink('alice'), { ok: true });
+  assert.equal(bob.settings().links.some((link) => link.name === 'alice'), false, 'the link that never connected is gone');
+  assert.equal(bob.net.isContact('alice'), false);
+  assert.deepEqual(bob.net.removedContacts(), [], 'a withdrawn link is not a contact the user removed');
+
+  await bob.net.redeemCode(alice.net.connectionCode().code as string);
+  bob.peers[0] = { name: 'alice', direction: 'outbound', state: 'connected', queued: 0 };
+  assert.deepEqual(await bob.net.withdrawContactLink('alice'), { ok: false, code: 'CONTACT_CONNECTED' });
+  assert.equal(bob.net.isContact('alice'), true, 'a link that connected stays');
+});
+
+// @req FR-MSG-018 AC-4
+test('FR-MSG-018 AC-4: a relayed code is redeemed only when it is the code of the participant who sent it', async () => {
+  const alice = await makeSide('alice');
+  const bob = await makeSide('bob');
+  const relay = alice.net.relayCode();
+  assert.equal(relay.ok, true);
+  if (!relay.ok) return;
+  assert.deepEqual(await bob.net.redeemCode(relay.code, 'carol'), { ok: false, code: 'CODE_INVALID' }, 'a code naming someone else is refused');
+  assert.equal(bob.settings().links.length, 0, 'and makes no link');
+  assert.equal((await bob.net.redeemCode(relay.code, 'ALICE')).ok, true, 'its own sender, compared without case');
+});
