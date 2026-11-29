@@ -12,6 +12,9 @@ installCatalog('en', en);
 export const React = await import('react');
 export const { act } = React;
 const { createRoot } = await import('react-dom/client');
+const { MessengerLayer } = await import('../../src/components/Messenger/MessengerWindow.tsx');
+const { useMessengerMenu } = await import('../../src/components/Messenger/messengerContextMenu.ts');
+const { ContextMenu } = await import('../../src/components/ContextMenu/ContextMenu.tsx');
 import type { MessengerState, Room, RoomDetail, RoomMessage, RoomSession, RoomSummary } from '../../src/components/Messenger/messengerTypes.ts';
 
 type View = Window & typeof globalThis;
@@ -141,20 +144,53 @@ export function touch(target: Element, type: 'touchstart' | 'touchend', x = 30, 
   return fire(target, event);
 }
 
+const itemLabel = (element: Element) => ((element.querySelector('.context-menu-label-main') ?? element.querySelector('.context-menu-label'))?.textContent ?? '').trim();
+
+export function menuLabels(menu: Element | null): string[] {
+  return Array.from(menu?.querySelectorAll(':scope > [role="menuitem"]') ?? []).map(itemLabel);
+}
+
 /** The open context menu's item labels; null when no menu is open. */
 export function openMenuLabels(): string[] | null {
   const menu = document.querySelector('.context-menu:not(.context-submenu)');
   if (menu === null) return null;
-  return Array.from(menu.querySelectorAll(':scope > [role="menuitem"]'))
-    .map((element) => (element.querySelector('.context-menu-label-main') ?? element.querySelector('.context-menu-label'))?.textContent?.trim() ?? '');
+  return menuLabels(menu);
 }
 
 export function menuItem(label: string): HTMLElement {
-  const item = Array.from(document.querySelectorAll<HTMLElement>('.context-menu [role="menuitem"]'))
-    .find((element) => ((element.querySelector('.context-menu-label-main') ?? element.querySelector('.context-menu-label'))?.textContent ?? '').trim() === label);
+  const item = Array.from(document.querySelectorAll<HTMLElement>('.context-menu [role="menuitem"]')).find((element) => itemLabel(element) === label);
   if (!item) throw new Error(`no menu item "${label}" in ${JSON.stringify(openMenuLabels())}`);
   return item;
 }
+
+export async function pick(target: Element, label: string) {
+  await contextMenu(target);
+  await settle(10);
+  await act(async () => { menuItem(label).click(); });
+  await settle(20);
+}
+
+type MenuItems = Array<{ label: string; onClick: () => void }>;
+
+export function MenuRow({ build, children }: { build: () => MenuItems | Promise<MenuItems>; children?: React.ReactNode }) {
+  const menu = useMessengerMenu();
+  return React.createElement('div', null,
+    React.createElement('div', { className: 'row', tabIndex: 0, ...menu.trigger(build) }, ...React.Children.toArray(children)),
+    menu.menuProps === null ? null : React.createElement(ContextMenu, menu.menuProps));
+}
+
+export const messengerLayer = (state: MessengerState, refresh: () => Promise<void> = async () => undefined) => React.createElement(MessengerLayer, {
+  open: true, onOpen: () => undefined, onClose: () => undefined, messenger: { state, error: null, change: { seq: 0 }, refresh },
+  workspaces: [], isMobile: false,
+});
+
+export async function renderMessenger(state: MessengerState, refresh?: () => Promise<void>) {
+  const r = await render(messengerLayer(state, refresh));
+  await settle(10);
+  return r;
+}
+
+export const roomRow = (name: string) => Array.from(document.querySelectorAll<HTMLElement>('.msgr-rooms .msgr-room')).find((row) => row.querySelector('.msgr-room-n')?.textContent === name)!;
 
 export async function focus(element: HTMLElement) {
   await act(async () => { element.focus(); });

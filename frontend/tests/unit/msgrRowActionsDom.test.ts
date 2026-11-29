@@ -5,12 +5,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  React, act, cleanupAll, contextMenu, fakeServer, fire, focus, keyDown, menuItem, message, openMenuLabels, render, roomOf, settle, stateOf,
-  summaryOf, touch, useFakeServer, view,
+  act, cleanupAll, contextMenu, fakeServer, fire, focus, keyDown, menuItem, message, messengerLayer, openMenuLabels, pick, renderMessenger, roomOf,
+  roomRow, settle, stateOf, summaryOf, touch, useFakeServer, view,
 } from './msgrDomHarness.ts';
-import type { MessengerState, RoomMessage } from '../../src/components/Messenger/messengerTypes.ts';
-
-const { MessengerLayer } = await import('../../src/components/Messenger/MessengerWindow.tsx');
+import type { RoomMessage } from '../../src/components/Messenger/messengerTypes.ts';
 
 const invited: RoomMessage = { ...message('a', 3, 'park', ''), from: { node: 'park', kind: 'system' }, system: { event: 'invited', actor: 'park', subject: 'kim' } };
 const roomA = roomOf('a', 'Login API');
@@ -37,18 +35,8 @@ test.beforeEach(() => {
 });
 test.afterEach(async () => { await cleanupAll(); restoreFetch(); });
 
-const layer = (state: MessengerState) => React.createElement(MessengerLayer, {
-  open: true, onOpen: () => undefined, onClose: () => undefined, messenger: { state, error: null, change: { seq: 0 }, refresh: async () => undefined },
-  workspaces: [], isMobile: false,
-});
+const openMessenger = () => renderMessenger(baseState);
 
-async function openMessenger() {
-  const r = await render(layer(baseState));
-  await settle(10);
-  return r;
-}
-
-const roomRow = (name: string) => Array.from(document.querySelectorAll<HTMLElement>('.msgr-rooms .msgr-room')).find((row) => row.querySelector('.msgr-room-n')?.textContent === name)!;
 const contactRow = (name: string) => Array.from(document.querySelectorAll<HTMLElement>('.msgr-rooms .msgr-contact')).find((row) => row.querySelector('.msgr-contact-name')?.textContent === name)!;
 const panel = () => document.querySelector<HTMLElement>('.msgr-members-panel')!;
 const memberRow = (name: string) => Array.from(panel().querySelectorAll<HTMLElement>('.msgr-member > .msgr-contact')).find((row) => row.querySelector('b')?.textContent === name)!;
@@ -70,13 +58,6 @@ function accessibleName(row: HTMLElement): string {
   };
   row.childNodes.forEach(walk);
   return parts.join(' ').replace(/\s+/g, ' ').trim();
-}
-
-async function pick(target: Element, label: string) {
-  await contextMenu(target);
-  await settle(10);
-  await act(async () => { menuItem(label).click(); });
-  await settle(20);
 }
 
 async function press(target: HTMLElement) {
@@ -224,7 +205,7 @@ test('FR-MSG-019 AC-3: leaving the open room from its menu is my own leave, not 
   await pick(roomRow('Login API'), 'Leave the room');
   assert.equal(sent('POST /api/messenger/rooms/a/leave'), 1);
   // The refresh that follows no longer lists the room.
-  await r.rerender(layer({ ...baseState, rooms: baseState.rooms.filter((room) => room.id !== 'a') }));
+  await r.rerender(messengerLayer({ ...baseState, rooms: baseState.rooms.filter((room) => room.id !== 'a') }));
   await settle(20);
   assert.doesNotMatch(document.body.textContent ?? '', /no longer in/, 'no 「you were removed」 notice for a room I left');
 });

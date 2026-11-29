@@ -2,13 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  React, act, cleanupAll, clipboard, contextMenu, fakeServer, menuItem, message, openMenuLabels, render, roomOf, settle, stateOf, summaryOf,
-  useFakeServer,
+  MenuRow, React, cleanupAll, clipboard, contextMenu, fakeServer, message, openMenuLabels, pick, render, renderMessenger, roomOf, roomRow, settle,
+  stateOf, summaryOf, useFakeServer,
 } from './msgrDomHarness.ts';
 
-const { MessengerLayer } = await import('../../src/components/Messenger/MessengerWindow.tsx');
-const { useMessengerMenu } = await import('../../src/components/Messenger/messengerContextMenu.ts');
-const { ContextMenu } = await import('../../src/components/ContextMenu/ContextMenu.tsx');
 const { getDialogStackEntries, subscribeDialogStack } = await import('../../src/components/dialog/dialogStack.ts');
 
 const roomA = roomOf('a', 'Login API');
@@ -28,23 +25,11 @@ test.afterEach(async () => { await cleanupAll(); restoreFetch(); });
 
 async function openMessenger() {
   let refreshes = 0;
-  const messenger = { state, error: null, change: { seq: 0 }, refresh: async () => { refreshes += 1; } };
-  const r = await render(React.createElement(MessengerLayer, {
-    open: true, onOpen: () => undefined, onClose: () => undefined, messenger, workspaces: [], isMobile: false,
-  }));
-  await settle(10);
+  const r = await renderMessenger(state, async () => { refreshes += 1; });
   return { ...r, refreshes: () => refreshes };
 }
 
-const roomRow = (name: string) => Array.from(document.querySelectorAll<HTMLElement>('.msgr-rooms .msgr-room')).find((row) => row.querySelector('.msgr-room-n')?.textContent === name)!;
 const memberRow = (name: string) => Array.from(document.querySelectorAll<HTMLElement>('.msgr-members-panel .msgr-contact')).find((row) => row.textContent?.startsWith(name))!;
-
-async function pick(target: Element, label: string) {
-  await contextMenu(target);
-  await settle(10);
-  await act(async () => { menuItem(label).click(); });
-  await settle(20);
-}
 
 async function openMembersOfB() {
   await pick(roomRow('Deploy'), 'Members and room settings');
@@ -116,18 +101,10 @@ test('FR-MSG-019 AC-3: copying a contact\'s name copies it and refreshes nothing
   assert.equal(r.refreshes(), before, 'the messenger state is not refetched for a copy');
 });
 
-/** A row on the shared trigger whose menu may turn out empty. */
-function Row({ build }: { build: () => Array<{ label: string; onClick: () => void }> | Promise<Array<{ label: string; onClick: () => void }>> }) {
-  const menu = useMessengerMenu();
-  return React.createElement('div', null,
-    React.createElement('div', { className: 'row', tabIndex: 0, ...menu.trigger(build) }, 'row'),
-    menu.menuProps === null ? null : React.createElement(ContextMenu, menu.menuProps));
-}
-
 // R1-FND-011
 // @req FR-MSG-019 AC-5
 test('FR-MSG-019 AC-5: a row with nothing to offer leaves the browser menu alone', async () => {
-  await render(React.createElement(Row, { build: () => [] }));
+  await render(React.createElement(MenuRow, { build: () => [] }, 'row'));
   assert.equal(await contextMenu(document.querySelector('.row')!), false, 'the browser shows its own menu');
   assert.equal(openMenuLabels(), null);
 });

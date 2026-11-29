@@ -3,13 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  React, act, cleanupAll, closeMenu, contextMenu, fakeServer, focus, keyDown, menuItem, message, openMenuLabels, render, roomOf, settle,
-  stateOf, summaryOf, touch, type, useFakeServer, view,
+  MenuRow, React, act, cleanupAll, closeMenu, contextMenu, fakeServer, focus, keyDown, menuItem, message, openMenuLabels, render, renderMessenger,
+  roomOf, roomRow, settle, stateOf, summaryOf, touch, type, useFakeServer, view,
 } from './msgrDomHarness.ts';
-
-const { MessengerLayer } = await import('../../src/components/Messenger/MessengerWindow.tsx');
-const { useMessengerMenu } = await import('../../src/components/Messenger/messengerContextMenu.ts');
-const { ContextMenu } = await import('../../src/components/ContextMenu/ContextMenu.tsx');
 
 const roomA = roomOf('a', 'Login API');
 const roomB = roomOf('b', 'Deploy', { createdBy: 'kim', hostNode: 'kim' });
@@ -31,16 +27,8 @@ let server = fakeServer(details);
 test.beforeEach(() => { server = fakeServer(details); restoreFetch = useFakeServer(server); });
 test.afterEach(async () => { await cleanupAll(); restoreFetch(); });
 
-async function openMessenger() {
-  const messenger = { state, error: null, change: { seq: 0 }, refresh: async () => undefined };
-  const r = await render(React.createElement(MessengerLayer, {
-    open: true, onOpen: () => undefined, onClose: () => undefined, messenger, workspaces: [], isMobile: false,
-  }));
-  await settle(10);
-  return r;
-}
+const openMessenger = () => renderMessenger(state);
 
-const roomRow = (name: string) => Array.from(document.querySelectorAll<HTMLElement>('.msgr-rooms .msgr-room')).find((row) => row.querySelector('.msgr-room-n')?.textContent === name)!;
 const messageRows = () => Array.from(document.querySelectorAll<HTMLElement>('.msgr-log [data-msgr-nav]'));
 const roomFetches = (id: string) => server.requests.filter((request) => request.startsWith(`GET /api/messenger/rooms/${id}?`)).length;
 
@@ -130,13 +118,10 @@ test('FR-MSG-019 AC-5: the search box, the composer, day dividers and the empty 
 
 /** A row with a text field inside, built on the same trigger every messenger list uses. */
 function RowWithField({ items }: { items: Array<{ label: string; onClick: () => void }> }) {
-  const menu = useMessengerMenu();
-  return React.createElement('div', null,
-    React.createElement('div', { className: 'row', tabIndex: 0, ...menu.trigger(() => items) },
-      React.createElement('span', { className: 'label' }, 'row'),
-      React.createElement('input', { className: 'field', defaultValue: 'text' }),
-      React.createElement('div', { className: 'editable', contentEditable: true, suppressContentEditableWarning: true }, 'edit')),
-    menu.menuProps === null ? null : React.createElement(ContextMenu, menu.menuProps));
+  return React.createElement(MenuRow, { build: () => items },
+    React.createElement('span', { className: 'label' }, 'row'),
+    React.createElement('input', { className: 'field', defaultValue: 'text' }),
+    React.createElement('div', { className: 'editable', contentEditable: true, suppressContentEditableWarning: true }, 'edit'));
 }
 
 // @req FR-MSG-019 AC-5
