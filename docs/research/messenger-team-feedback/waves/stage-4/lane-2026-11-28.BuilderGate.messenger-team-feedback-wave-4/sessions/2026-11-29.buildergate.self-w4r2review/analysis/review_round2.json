@@ -1,0 +1,250 @@
+{
+  "resolved_findings": [
+    "A-FND-001",
+    "A-FND-002",
+    "A-FND-003",
+    "A-FND-004",
+    "A-FND-005",
+    "A-FND-006",
+    "B-FND-001",
+    "B-FND-002",
+    "B-FND-003",
+    "B-FND-004",
+    "C-FND-001",
+    "C-FND-002",
+    "C-FND-003"
+  ],
+  "resolution_evidence": {
+    "suites": "strip-types 192/192 pass; jsdom (5 files) 29/29 pass; tsc -p tsconfig.test.json 2 errors (only the known messengerModel.test.ts:471 and MosaicContainer.tsx:961); server messenger 378/378 pass",
+    "mutations": [
+      "M1 MembersPanel removeSession -> messengerApi.removeMember without confirm: msgrRowActionsDom fail 2 (AC-4 panel test, long-press test) [A-FND-003, B-FND-001]",
+      "M2 drop request !== requestRef.current in useMessengerMenu.show: fail 1 (stale room menu test) [B-FND-002]",
+      "M3a/b/c ContextMenu: disabled click allowed / disabled Enter allowed / no disabled class: sharedContextMenuDom fail 1 each [B-FND-003]",
+      "M4 drop row.focus in close: fail 1 (AC-7 focus test) [B-FND-004]",
+      "M5 Composer appliedInsertRef starts undefined: fail 1 (cross-room composer test) [A-FND-004]",
+      "M6 RoomList leave without onLeftRoom: fail 1 (leave-from-menu test) [A-FND-005]",
+      "M7a ContactsDialog drop firewall note: msgrLanNoticeDom fail 2; M7b port line always shown with empty fallback: fail 1 [C-FND-002]",
+      "M8 lanStateView drops receivingByDefault: server lanListener.test fail 1 [C-FND-001]",
+      "M9 contact row aria-label back to contact.name: fail 2 [A-FND-001]",
+      "M10/M10b put Remove / Take out button back inside the menu row: fail 2 each (no-nested-control test and long-press test) [A-FND-002, A-FND-006]",
+      "C-FND-003: ko/en mcp.peers.portPurpose no longer ends in a bracket; messengerWindowModel test asserts it (strip-types suite green)"
+    ]
+  },
+  "findings": [
+    {
+      "id": "R2-FND-001",
+      "axis": "P6",
+      "verdict": "keep",
+      "title": "The two new jsdom test files (and the AC coverage moved into them) are run by no npm script and crash in the plain strip-types unit run",
+      "location": {
+        "file": "frontend/tests/unit/msgrRowActionsDom.test.ts",
+        "line_range": "1-13"
+      },
+      "description": "This round deletes source-text checks from messengerContextMenu.test.ts and messengerWindowModel.test.ts (files the plain strip-types run executes) and moves the AC-3/AC-4/AC-8/AC-9 coverage into msgrRowActionsDom.test.ts and msgrLanNoticeDom.test.ts. Those files need tsx and the asset stub loader. No frontend or root package.json script lists them (the header comment points at test:unit:git-viewer, which does not include them), and the full strip-types run `node --experimental-strip-types --test tests/unit/*.test.ts` fails on them with ERR_UNKNOWN_FILE_EXTENSION. They are also not in test:unit:terminal-view-behavior, the list CLAUDE.md names as the set allowed to fail in the full run. So the coverage now sits in files that only an ad-hoc command runs, and the full run shows them as unexplained red. CLAUDE.md (테스트 규칙, 프론트 단위 전수) requires a new render test to be added to a script, not only to tsconfig.test.json. The same gap holds for the earlier msgrMenuDom/msgrResidualDom/sharedContextMenuDom files, but this round adds two more and moves coverage into them.",
+      "evidence": {
+        "command": "cd frontend && node -e 'const p=require(\"./package.json\");const all=Object.values(p.scripts).join(\" \");for(const f of [\"msgrRowActionsDom.test.ts\",\"msgrLanNoticeDom.test.ts\",\"sharedContextMenuDom.test.ts\",\"msgrMenuDom.test.ts\"]) console.log(f, all.includes(f))' ; (root package.json scripts: test:release-pipeline test:daemon test:daemon:wave5 test:docs test:integration:native-daemon) ; node --experimental-strip-types --test tests/unit/msgrRowActionsDom.test.ts tests/unit/msgrLanNoticeDom.test.ts tests/unit/sharedContextMenuDom.test.ts",
+        "output": "msgrRowActionsDom.test.ts false / msgrLanNoticeDom.test.ts false / sharedContextMenuDom.test.ts false / msgrMenuDom.test.ts false ; TypeError [ERR_UNKNOWN_FILE_EXTENSION]: Unknown file extension \".tsx\" for .../src/components/Messenger/ContactsDialog.tsx (also MessengerWindow.tsx, ContextMenu/ContextMenu.tsx)",
+        "intent_output": "At least one npm script (for example a test:unit:messenger script using tsx and assetStubLoader-register.mjs, like test:unit:git-viewer) lists msgrRowActionsDom.test.ts and msgrLanNoticeDom.test.ts, so the moved AC coverage runs from a named command."
+      },
+      "drop_reason": null,
+      "suggested_fix": "Add a script such as \"test:unit:messenger-dom\": \"tsx --tsconfig tsconfig.test.json --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/msgrMenuDom.test.ts tests/unit/msgrResidualDom.test.ts tests/unit/sharedContextMenuDom.test.ts tests/unit/msgrRowActionsDom.test.ts tests/unit/msgrLanNoticeDom.test.ts\" to frontend/package.json, and fix the header comments that point at test:unit:git-viewer.",
+      "is_behavioral": false,
+      "tags": [
+        "test-reachability",
+        "CLAUDE.md"
+      ]
+    },
+    {
+      "id": "R2-FND-002",
+      "axis": "P6",
+      "verdict": "keep",
+      "title": "The extra state words in the person-row and session-row names (Not a contact, No agent) are not pinned; dropping them breaks no test",
+      "location": {
+        "file": "frontend/tests/unit/msgrRowActionsDom.test.ts",
+        "line_range": "94-104"
+      },
+      "description": "The A-FND-001 fix adds the state a row shows to its aria-label. The tests check only rows whose state is Connected / Waiting / Me · keeps this room / Contact, and a session that has an agent. The fixture has no non-contact person and no session without an agent, so reverting the session label to session.name, or removing the \"Not a contact\" part of the person label, leaves every test green. Those are exactly the states that are visible only as a pill or a faint note.",
+      "evidence": {
+        "command": "mutate MembersPanel.tsx: (a) aria-label={menuRowName(session.name, noAgent && t('messenger.members.noAgent'))} -> aria-label={session.name}; (b) menuRowName(person.node, !isContact && t('messenger.members.notContact'), note) -> menuRowName(person.node, note); each time: cd frontend && npx tsx --tsconfig tsconfig.test.json --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/msgrRowActionsDom.test.ts tests/unit/msgrResidualDom.test.ts ; git checkout -- the file",
+        "output": "[M9b-session] pass 15 fail 0 ; [M9c-notcontact] pass 15 fail 0  (control: reverting the contact-row label to contact.name gives pass 13 fail 2)",
+        "intent_output": "Each mutation fails at least one test, as the contact-row mutation does."
+      },
+      "drop_reason": null,
+      "suggested_fix": "Add a non-contact member and a session with sessionAgentNote !== null (no agent) to the fixture of room a, and assert their accessible names contain \"Not a contact\" and the no-agent text.",
+      "is_behavioral": false,
+      "tags": [
+        "mutation-survivor",
+        "a11y"
+      ]
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "R2-CC-001",
+      "principle": "DRY (one source per concept)",
+      "location": {
+        "file": "frontend/src/components/Messenger/MembersPanel.tsx",
+        "line_range": "118-123, 138-145"
+      },
+      "description": "The aria-label rebuilds the visible text of the row from the same t() calls a second time (notContact pill and note on the person row, noAgent on the session row; contactStateText(contact) twice in RoomList.tsx:249-252). The row content already names the row when no aria-label is given (or aria-labelledby could point at it), so the label and the visible text can drift apart silently."
+    },
+    {
+      "id": "R2-CC-002",
+      "principle": "Dead code",
+      "location": {
+        "file": "frontend/src/components/Messenger/Messenger.css",
+        "line_range": "363"
+      },
+      "description": ".msgr-session-row > .msgr-contact { min-width: 0; } repeats what .msgr-contact already sets at Messenger.css:96 (min-width: 0); the new rule has no effect."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "frontend/public/locales/messages.en.json",
+      "hunks_total": 1,
+      "anchors": [
+        "-  \"mcp.peers.portPurpose\": \"The MCP port is used by this PC's agents and MCP remote links. The messenger does not use the MCP port; it uses the company-network port (the messenger's contacts dialog).\","
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/public/locales/messages.ko.json",
+      "hunks_total": 1,
+      "anchors": [
+        "-  \"mcp.peers.portPurpose\": \"MCP 포트는 이 PC 의 에이전트와 MCP 원격 연결이 씁니다. 메신저는 MCP 포트가 아니라 사내망 포트를 씁니다(메신저의 연락처 창).\","
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/Messenger/MembersPanel.tsx",
+      "hunks_total": 4,
+      "anchors": [
+        "-import { buildPersonMenu, buildSessionMenu, isConnected, useMessengerMenu } from './messengerContextMenu.ts';",
+        "-                aria-label={person.node}",
+        "+                const noAgent = sessionAgentNote(session) !== null;",
+        "-                  <div key={session.id} className={`msgr-member-session${sessionAgentNote(session) ? ' is-no-agent' : ''}`}>"
+      ],
+      "findings": [
+        "R2-FND-002"
+      ]
+    },
+    {
+      "file": "frontend/src/components/Messenger/MessageItem.tsx",
+      "hunks_total": 3,
+      "anchors": [
+        "+  if (onKick && subject) {",
+        "-    <div {...rowProps} className={`msgr-sys${onKick && subject ? ' msgr-sys-action' : ''}`}>",
+        "-      {onKick && subject && ("
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/Messenger/Messenger.css",
+      "hunks_total": 2,
+      "anchors": [
+        "+.msgr-session-row { display: flex; align-items: center; padding-right: 12px; }",
+        "+.msgr-sys-text:focus-visible,"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/Messenger/RoomList.tsx",
+      "hunks_total": 2,
+      "anchors": [
+        "-import { buildContactMenu, buildEmptySpaceMenu, buildPublicRoomMenu, buildRoomMenu, isEmptySpacePress, useMessengerMenu } from './messengerContextMenu.ts';",
+        "-          <div key={contact.name} className=\"msgr-contact\" tabIndex={0} role=\"button\" aria-label={contact.name} aria-haspopup=\"menu\" {...menu.trigger(() => buildContactMenu({ contact, actions: contactActions }))}>"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/Messenger/messengerContextMenu.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "+// @req FR-MSG-019 AC-1"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/tests/unit/messengerContextMenu.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "-  const panel = source('MembersPanel.tsx');"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/tests/unit/messengerWindowModel.test.ts",
+      "hunks_total": 4,
+      "anchors": [
+        "-  assert.match(sourceOf('../../src/components/Messenger/ContactsDialog.tsx'), /lanFirewallNoteKey\\(lan\\)/, 'the contacts dialog shows that note');",
+        "-  assert.match(sourceOf('../../src/components/Messenger/ContactsDialog.tsx'), /t\\('messenger\\.lan\\.portPurpose'/, 'the contacts dialog shows its line');",
+        "-  const dialog = sourceOf('../../src/components/Messenger/ContactsDialog.tsx');",
+        "+    // C-FND-003: where the company-network port is shown is said with a verb, not hung on the port in brackets."
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/tests/unit/msgrLanNoticeDom.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "+// FR-MSG-014: the contacts dialog's receiving notices, rendered under jsdom. Run with tsx and the asset stub loader, as test:unit:git-viewer does."
+      ],
+      "findings": [
+        "R2-FND-001"
+      ]
+    },
+    {
+      "file": "frontend/tests/unit/msgrResidualDom.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "-  assert.equal(document.querySelector('.msgr-rooms .msgr-contact')?.getAttribute('aria-label'), 'kim');"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/tests/unit/msgrRowActionsDom.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "+// FR-MSG-019: the menu rows' accessible names and contents, the actions the panel buttons and the menus share,"
+      ],
+      "findings": [
+        "R2-FND-001",
+        "R2-FND-002"
+      ]
+    },
+    {
+      "file": "frontend/tests/unit/sharedContextMenuDom.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "+// @req FR-ARCH-001 AC-5"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/tsconfig.test.json",
+      "hunks_total": 1,
+      "anchors": [
+        "-    \"./tests/unit/sharedContextMenuDom.test.ts\""
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/messenger/lanListener.test.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "-  assert.deepEqual(lanStateView({ receiving: true, port: 3334, protocol: 'http', allowList: INTERNAL, receivingByDefault: true }), { receiving: true, port: 3334 });",
+        "+test('FR-MSG-014 AC-9: the messenger state says receiving is on by default, so the contacts dialog shows the firewall notice without a second request', () => {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/messenger/lanListener.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "- * AC-8: the port-purpose line names it), and why receiving that is on is not open (AC-6).",
+        "-export function lanStateView(status: LanStatus): Pick<LanStatus, 'receiving' | 'port' | 'error'> {"
+      ],
+      "findings": []
+    }
+  ]
+}

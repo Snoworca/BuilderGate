@@ -1,0 +1,156 @@
+{
+ "fixes": [
+  {
+   "finding_id": "A-FND-001",
+   "req": "FR-MSG-019",
+   "tests": [
+    "frontend/tests/unit/msgrRowActionsDom.test.ts ('a menu row is announced with its name and the state it shows')",
+    "frontend/tests/unit/msgrResidualDom.test.ts (R1-FND-007 pin updated to 'kim, Connected' / 'kim, Contact')",
+    "frontend/tsconfig.test.json"
+   ],
+   "impl": [
+    "frontend/src/components/Messenger/messengerContextMenu.ts (new export menuRowName)",
+    "frontend/src/components/Messenger/RoomList.tsx",
+    "frontend/src/components/Messenger/MembersPanel.tsx"
+   ],
+   "red": "AssertionError: The input did not match /^kim\\b.*Connected/. Input: 'kim'",
+   "mutation_check": "behavioural red-then-green; n/a"
+  },
+  {
+   "finding_id": "A-FND-002",
+   "req": "FR-MSG-019",
+   "tests": [
+    "frontend/tests/unit/msgrRowActionsDom.test.ts ('a row that opens a menu holds no button of its own')"
+   ],
+   "impl": [
+    "frontend/src/components/Messenger/MembersPanel.tsx (session row: trigger div + sibling Take out button in .msgr-session-row)",
+    "frontend/src/components/Messenger/MessageItem.tsx (kickable SystemLine: rowProps on inner .msgr-sys-text, Remove button beside it)",
+    "frontend/src/components/Messenger/Messenger.css"
+   ],
+   "red": "AssertionError: msgr-sys msgr-sys-action \"park invited kim\" holds a control; actual '<button ... class=\"ui-button ui-button-danger-text ui-button-sm\">Remove</button>'",
+   "mutation_check": "behavioural red-then-green; n/a"
+  },
+  {
+   "finding_id": "A-FND-003",
+   "req": "FR-MSG-019",
+   "tests": [
+    "frontend/tests/unit/msgrRowActionsDom.test.ts ('taking a session out asks first, from the panel button and from the menu alike')",
+    "frontend/tests/unit/messengerContextMenu.test.ts (AC-4 panel-source regex removed)"
+   ],
+   "impl": [],
+   "red": "test-quality: passes on current code",
+   "mutation_check": "MembersPanel onClick={() => removeSession(session)} -> onClick={() => void run(async () => undefined)}: AC-4 test fails 'the panel asks'; restored, git diff clean"
+  },
+  {
+   "finding_id": "B-FND-001",
+   "req": "FR-MSG-019",
+   "tests": [
+    "frontend/tests/unit/msgrRowActionsDom.test.ts (AC-4 test above + 'removing a person, moving the room and leaving run the same confirmed call from a button and from a menu')"
+   ],
+   "impl": [],
+   "red": "test-quality: passes on current code",
+   "mutation_check": "aliased messengerApi.removeMember without confirm in Take out -> AC-4 fails 'the panel asks'; kick->messengerApi.removeMember, transfer->messengerApi.transfer, panel leave->messengerApi.leave, RoomView log kick->messengerApi.removeMember each fail the AC-3 test; all restored, git diff clean"
+  },
+  {
+   "finding_id": "A-FND-004",
+   "req": "FR-MSG-019",
+   "tests": [
+    "frontend/tests/unit/msgrRowActionsDom.test.ts ('Reply to sender in one room does not reach the composer of the room opened next')"
+   ],
+   "impl": [],
+   "red": "test-quality: passes on current code",
+   "mutation_check": "Composer appliedInsertRef = useRef<number | undefined>(undefined) -> fails 'the other room starts empty'; restored clean"
+  },
+  {
+   "finding_id": "A-FND-005",
+   "req": "FR-MSG-019",
+   "tests": [
+    "frontend/tests/unit/msgrRowActionsDom.test.ts ('leaving the open room from its menu is my own leave, not a removal notice')"
+   ],
+   "impl": [],
+   "red": "test-quality: passes on current code",
+   "mutation_check": "RoomList leave: 'await messengerActions.leaveRoom(room);' (onLeftRoom dropped) -> fails 'no you were removed notice'; restored clean"
+  },
+  {
+   "finding_id": "B-FND-002",
+   "req": "FR-MSG-019",
+   "tests": [
+    "frontend/tests/unit/msgrRowActionsDom.test.ts ('a room menu still being read never replaces the menu asked for after it', uses fakeServer.hold/release)"
+   ],
+   "impl": [],
+   "red": "test-quality: passes on current code",
+   "mutation_check": "messengerContextMenu.ts show(): drop 'request !== requestRef.current ||' -> fails 'the late room menu was dropped'; restored clean"
+  },
+  {
+   "finding_id": "B-FND-004",
+   "req": "FR-MSG-019",
+   "tests": [
+    "frontend/tests/unit/msgrRowActionsDom.test.ts ('closing a message menu by a press outside or by an item gives the focus back to the message')"
+   ],
+   "impl": [],
+   "red": "test-quality: passes on current code",
+   "mutation_check": "messengerContextMenu.ts close(): remove row.focus({ preventScroll: true }) (W6) -> fails 'a press outside: the message has the focus again'; restored clean. Path is reachable, so the restore in close() is kept"
+  },
+  {
+   "finding_id": "B-FND-003",
+   "req": "FR-ARCH-001",
+   "tests": [
+    "frontend/tests/unit/sharedContextMenuDom.test.ts ('FR-ARCH-001 AC-5: a disabled leaf without an action is shown dimmed with its reason and cannot be activated')"
+   ],
+   "impl": [],
+   "red": "test-quality: passes on current code",
+   "mutation_check": "W9 (drop 'if (item.disabled) return;' in ContextMenu handleClick) and W16 (drop it before the Enter/Space branch) each fail 'click, Enter and Space run nothing and close nothing'; ContextMenu.tsx restored, git diff clean (not modified)"
+  },
+  {
+   "finding_id": "C-FND-001",
+   "req": "FR-MSG-014",
+   "tests": [
+    "server/src/services/messenger/lanListener.test.ts (new 'AC-9: the messenger state says receiving is on by default...'; line-81 AC-8 port case now uses a saved status)"
+   ],
+   "impl": [
+    "server/src/services/messenger/lanListener.ts (lanStateView carries receivingByDefault via conditional spread)"
+   ],
+   "red": "actual { receiving: true, port: 3334 } expected { receiving: true, port: 3334, receivingByDefault: true }",
+   "mutation_check": "behavioural red-then-green; n/a"
+  },
+  {
+   "finding_id": "C-FND-002",
+   "req": "FR-MSG-014",
+   "tests": [
+    "frontend/tests/unit/msgrLanNoticeDom.test.ts (3 tests: default-on notice from state alone with GET /lan failing, saved-choice short hint, port line shown/hidden)",
+    "frontend/tests/unit/messengerWindowModel.test.ts (3 ContactsDialog source regexes removed)",
+    "frontend/tsconfig.test.json"
+   ],
+   "impl": [],
+   "red": "test-quality: passes on current code",
+   "mutation_check": "ContactsDialog {firewallNote && t(firewallNote)} -> {null}: both AC-9 tests fail; port line -> {false && ...}: AC-8 fails 'the line names the port'; empty-port fallback String(lan.port ?? '') rendered always: AC-8 fails 'no line while the port is unknown'; restored clean"
+  },
+  {
+   "finding_id": "C-FND-003",
+   "req": "FR-MSG-014",
+   "tests": [
+    "frontend/tests/unit/messengerWindowModel.test.ts (MCP security tab test: no bracketed place name at line end; says the port is shown in the contacts dialog)"
+   ],
+   "impl": [
+    "frontend/public/locales/messages.ko.json",
+    "frontend/public/locales/messages.en.json"
+   ],
+   "red": "✖ FR-MSG-014 AC-8: the MCP security tab states the MCP port purpose in one line under the port input (new bracket assertion)",
+   "mutation_check": "wording red-then-green; n/a"
+  }
+ ],
+ "a_fnd_006": {
+  "reproduced": true,
+  "evidence": "jsdom test frontend/tests/unit/msgrRowActionsDom.test.ts 'a long press on a button beside a row opens no row menu; the click that follows only asks once': on the pre-fix code touchstart on the session 'Take out' button bubbled to the row trigger and after 560 ms the row menu ['Mention in message','Copy name','Take out of room'] was open (red). The follow-up click is dispatched by the test as a phone would; jsdom does not synthesize it. Fixed by the A-FND-002 restructure (buttons are siblings of the trigger); now green for both the session 'Take out' and the invited-line 'Remove' (no menu, confirm asked exactly once). No justLongPressed guard needed. Real-device touch check still advisable at release."
+ },
+ "replaced_tests": [
+  "messengerContextMenu.test.ts AC-4: panel-source regex (messengerActions.removeSession( / no removeMember(room.id, session.id)) -> rendered panel+menu clicks with confirm declined/agreed (strengthened)",
+  "messengerContextMenu.test.ts AC-3 regex test over 5 component files: KEPT unchanged as a coarse static guard, because the rendered pairs cover MembersPanel/RoomView/RoomList (kick, session removal, transfer, leave) but not ContactsDialog removeContact, continueRoom, inviteCode or addParticipant; its asserted scope is therefore not reduced",
+  "messengerWindowModel.test.ts AC-9 regex lanFirewallNoteKey(lan) in ContactsDialog -> msgrLanNoticeDom rendered default-on notice + saved-choice hint (strengthened)",
+  "messengerWindowModel.test.ts AC-8 regex t('messenger.lan.portPurpose' in ContactsDialog -> rendered port line with port 3334 (strengthened)",
+  "messengerWindowModel.test.ts AC-8 regexes knownLanPort(lan) / no empty-port fallback -> rendered: no line and no 'port ()' while port unknown (strengthened); knownLanPort unit assertions kept",
+  "msgrResidualDom.test.ts R1-FND-007: aria-label pins 'kim' -> 'kim, Connected' and 'kim, Contact' (required by A-FND-001)"
+ ],
+ "out_of_lease": [],
+ "verification": "frontend strip-types messenger*/i18nGuards/contextMenu*/tsconfigTestMembership: pass 192 fail 0; jsdom msgrMenuDom+msgrResidualDom+sharedContextMenuDom+msgrRowActionsDom+msgrLanNoticeDom: pass 29 fail 0; tsc -p tsconfig.test.json: only known MosaicContainer.tsx:961 and messengerModel.test.ts:471; tsc -b: only known MosaicContainer.tsx:961; server peer+messenger+routes/messenger*: pass 455 fail 0; server tsc --noEmit: 0 errors. ContextMenu.tsx, Composer.tsx, RoomView.tsx untouched (mutations restored, git diff clean)."
+}

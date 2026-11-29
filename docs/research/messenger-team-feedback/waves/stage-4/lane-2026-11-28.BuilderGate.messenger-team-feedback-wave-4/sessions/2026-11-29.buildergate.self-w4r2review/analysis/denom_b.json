@@ -1,0 +1,62 @@
+[
+ {
+  "file": "frontend/src/components/ContextMenu/contextMenuModel.ts",
+  "hunks_total": 2,
+  "raw": 2,
+  "blank": 0
+ },
+ {
+  "file": "frontend/src/utils/contextMenuBuilder.ts",
+  "hunks_total": 1,
+  "raw": 1,
+  "blank": 0
+ },
+ {
+  "file": "frontend/tests/unit/contextMenuDisabledItems.test.ts",
+  "hunks_total": 3,
+  "raw": 3,
+  "blank": 0
+ },
+ {
+  "file": "frontend/tests/unit/contextMenuModel.test.ts",
+  "hunks_total": 2,
+  "raw": 2,
+  "blank": 0
+ },
+ {
+  "file": "frontend/tests/unit/messengerContextMenu.test.ts",
+  "hunks_total": 1,
+  "raw": 1,
+  "blank": 0
+ },
+ {
+  "file": "frontend/tests/unit/msgrDomHarness.ts",
+  "hunks_total": 1,
+  "raw": 1,
+  "blank": 0
+ },
+ {
+  "file": "frontend/tests/unit/msgrMenuDom.test.ts",
+  "hunks_total": 1,
+  "raw": 1,
+  "blank": 0
+ },
+ {
+  "file": "frontend/tests/unit/msgrResidualDom.test.ts",
+  "hunks_total": 1,
+  "raw": 1,
+  "blank": 0
+ },
+ {
+  "file": "frontend/tests/unit/sharedContextMenuDom.test.ts",
+  "hunks_total": 1,
+  "raw": 1,
+  "blank": 0
+ },
+ {
+  "file": "frontend/tsconfig.test.json",
+  "hunks_total": 2,
+  "raw": 2,
+  "blank": 0
+ }
+]

@@ -1,0 +1,92 @@
+✖ FR-MSG-014 AC-7: without a saved setting it is on by default on the MCP port + 1, http, internal network; not receiving until opened (12.126682ms)
+✖ FR-MSG-014 AC-7: an install without lan.json (new or upgraded) opens receiving at boot with http and the internal-network allow list (3.715877ms)
+✔ FR-MSG-014 AC-7: a saved setting is kept -- a saved off stays off at boot (3.305092ms)
+✔ FR-MSG-014 AC-9: once the user applies a choice it is saved and no longer reported as on by default (4.054836ms)
+✔ FR-MSG-014 AC-2: turning it on opens the listener, saves the choice, and a restart opens it again (2.564814ms)
+✔ FR-MSG-014: a busy port answers LAN_PORT_IN_USE with the port and stays off (16.145288ms)
+✔ FR-MSG-014: turning it off closes the listener; a new port while on moves the listener (4.715775ms)
+✔ FR-MSG-014 AC-3: the protocol is http by default, https on request; a change while on reopens the listener and is saved (3.351804ms)
+✔ FR-MSG-014 AC-4: the allow list is the internal network by default, editable without a reopen, and loopback always comes in (8.34803ms)
+✔ FR-MSG-014: only loopback and the private IPv4 ranges may come in (1.878132ms)
+[SSL] Loaded certificate from /tmp/messenger-lan-djmn8x/cert.pem
+[SSL] Loaded certificate from /tmp/messenger-lan-djmn8x/cert.pem
+✔ FR-MSG-014: the dedicated listener serves TLS, takes /mcp/peer and /mcp/contact-request only, and answers 404 to the rest (170.978068ms)
+✔ FR-MSG-014: a request that came through a proxy is refused (forwarding headers) (0.351227ms)
+[SSL] Loaded certificate from /tmp/messenger-lan-MkxHdV/cert.pem
+✔ FR-MSG-014: the LAN listener answers 403 to HTTP and refuses the upgrade when a forwarding header is present (115.569402ms)
+[Messenger] LAN listener failed: Certificate file not found: /nonexistent/cert.pem
+✔ FR-MSG-014 AC-3: an http listener opens without a certificate and serves /mcp/contact-request and ws:// /mcp/peer (5.698063ms)
+✔ FR-MSG-014 AC-3: an https listener without a readable certificate does not open (LAN_TLS_UNAVAILABLE) (0.753373ms)
+✔ FR-MSG-014 AC-3: a settings file saved before the protocol choice keeps https, so contacts saved as wss:// still connect (2.178808ms)
+✔ FR-MSG-014 AC-4: the default allow list is exactly the three private ranges; loopback is allowed outside the list (0.423996ms)
+✔ FR-MSG-014 AC-6: a listener that cannot open at boot is not receiving, names the cause, and keeps the saved choice (2.437714ms)
+✔ FR-MSG-014 AC-6: a listener that failed at boot tries again, waiting longer each time, and is receiving once it opens (2.21011ms)
+✔ FR-MSG-014 AC-6: while it cannot open, a settings change keeps the choice on and keeps trying; turning it off stops trying (9.816143ms)
+✔ FR-MSG-014 AC-6 (M2): opening on a retry, and a change that falls back to retrying, are reported once each so an open dialog refreshes (3.007031ms)
+✔ FR-MSG-014 AC-6 (L1): a retry that was already due when the listener stopped does not open it again (1.53138ms)
+✔ FR-MSG-014 AC-6 (L2): an allow-list change while retrying saves the list without trying to open, and a new apply starts the wait over (3.816179ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 21
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 796.076423
+
+✖ failing tests:
+
+test at src/services/messenger/lanListener.test.ts:1:1293
+✖ FR-MSG-014 AC-7: without a saved setting it is on by default on the MCP port + 1, http, internal network; not receiving until opened (12.126682ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  ... Skipped lines
+  
+    {
+      allowList: [
+        '10.0.0.0/8',
+        '172.16.0.0/12',
+        '192.168.0.0/16'
+  ...
+      receiving: false,
+  -   receivingByDefault: true
+    }
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/server/src/services/messenger/lanListener.test.ts:50:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { receiving: false, port: 3334, protocol: 'http', allowList: [ '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16' ] },
+    expected: { receiving: false, port: 3334, protocol: 'http', allowList: [ '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16' ], receivingByDefault: true },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/lanListener.test.ts:1:1721
+✖ FR-MSG-014 AC-7: an install without lan.json (new or upgraded) opens receiving at boot with http and the internal-network allow list (3.715877ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  ... Skipped lines
+  
+    {
+      allowList: [
+        '10.0.0.0/8',
+        '172.16.0.0/12',
+        '192.168.0.0/16'
+  ...
+      protocol: 'http',
+  +   receiving: false
+  -   receiving: true
+    }
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/server/src/services/messenger/lanListener.test.ts:58:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { ok: true, receiving: false, port: 3334, protocol: 'http', allowList: [ '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16' ] },
+    expected: { ok: true, receiving: true, port: 3334, protocol: 'http', allowList: [ '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16' ] },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

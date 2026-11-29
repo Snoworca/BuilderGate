@@ -1,0 +1,76 @@
+{
+  "items": [
+    {
+      "id": "A-CC-001",
+      "status": "unresolved",
+      "commit": null,
+      "files": ["frontend/src/components/Messenger/MembersPanel.tsx"],
+      "reason": "Replacing the inline `void run(() => onAddContact(person.node))` with `addContact(person.node)` fails the source-text test tests/unit/messengerModel.test.ts:420 (FR-MSG-008 AC-10 FND-211), which finds the button line by `onAddContact(person.node)` and asserts /run\\(\\(\\) => onAddContact\\(person\\.node\\)\\)/ ('AssertionError: the row button exists'). Changing that test would weaken a pinned assertion, so the edit was reverted."
+    },
+    {
+      "id": "A-CC-002",
+      "status": "fixed",
+      "commit": "557d7ced0fa721f19189a78969cb8635d467b679",
+      "files": [
+        "frontend/src/components/Messenger/messengerActions.ts",
+        "frontend/src/components/Messenger/RoomList.tsx",
+        "frontend/src/components/Messenger/MembersPanel.tsx",
+        "frontend/src/components/Messenger/RoomView.tsx"
+      ],
+      "reason": "Added exported `copyReportingFailure(report)` next to messengerActions (additive; no existing signature changed). The three components now build `copy` from it with their own error setter."
+    },
+    {
+      "id": "A-CC-003",
+      "status": "unresolved",
+      "commit": null,
+      "files": ["frontend/src/components/Messenger/RoomView.tsx"],
+      "reason": "Removing role='button' changes the accessibility contract pinned by tests/unit/msgrResidualDom.test.ts ('every row that opens a menu is announced as a button with its own name' asserts role === 'button' for every [aria-haspopup=menu] row). Out of scope for a behaviour-preserving refactor."
+    },
+    {
+      "id": "B-CC-001",
+      "status": "already-resolved",
+      "commit": null,
+      "files": ["frontend/tests/unit/msgrDomHarness.ts"],
+      "reason": "hold()/release() are now used by tests/unit/msgrRowActionsDom.test.ts (server.hold('b') / server.release('b')), so the machinery is no longer dead."
+    },
+    {
+      "id": "B-CC-002",
+      "status": "fixed",
+      "commit": "7c2a647158270c2f8028e4bdcd17e868e1f6ca3d",
+      "files": [
+        "frontend/tests/unit/msgrDomHarness.ts",
+        "frontend/tests/unit/msgrMenuDom.test.ts",
+        "frontend/tests/unit/msgrResidualDom.test.ts",
+        "frontend/tests/unit/msgrRowActionsDom.test.ts"
+      ],
+      "reason": "Moved the duplicated messenger mount (messengerLayer/renderMessenger), roomRow, pick and the menu trigger row (MenuRow) into msgrDomHarness.ts. msgrResidualDom keeps its refresh counter as a thin wrapper; RowWithField is now MenuRow with its field children. All assertions unchanged; jsdom 29/29."
+    },
+    {
+      "id": "B-CC-003",
+      "status": "fixed",
+      "commit": "0f03e09b3f6ac25ddec39842c3c998ec3ee7cce6",
+      "files": ["frontend/tests/unit/msgrDomHarness.ts", "frontend/tests/unit/sharedContextMenuDom.test.ts"],
+      "reason": "Harness gained `menuLabels(menu)` (shared item-label reader; openMenuLabels and menuItem use it). sharedContextMenuDom imports menuLabels/menuItem as labelsOf/row instead of its own readers; rootMenu/childMenu selectors stay local. Assertions unchanged. The harness part landed in 7c2a6471."
+    },
+    {
+      "id": "C-CC-001",
+      "status": "fixed",
+      "commit": "a3aabd88f253a6aa9c314c2e5922fba3e952dbe8",
+      "files": ["frontend/src/components/Messenger/ContactsDialog.tsx"],
+      "reason": "One local runner `runAction` binds dialogUi to runDialogAction; `guard` (begin at once) and removeContact (begin after confirmation) both go through it. Not done: moving runDialogAction out of messengerWindowModel.ts would change the import path of an exported symbol that messengerWindowModel.test.ts imports, so that part stays as is."
+    },
+    {
+      "id": "R2-CC-002",
+      "status": "fixed",
+      "commit": "96a9a57abacf1a69b881901b297cc4356c7fcadf",
+      "files": ["frontend/src/components/Messenger/Messenger.css"],
+      "reason": "Removed `.msgr-session-row > .msgr-contact { min-width: 0; }`; `.msgr-contact` already sets min-width: 0 and no other rule overrides it. No test reads Messenger.css."
+    }
+  ],
+  "regression": {
+    "strip": "192 pass, 0 fail (baseline 192/0)",
+    "jsdom": "29 pass, 0 fail (baseline 29/0)",
+    "tsc_test": "only the baseline errors: MosaicContainer.tsx(961,11) TS2769 and messengerModel.test.ts(471,70) TS2322",
+    "server": "378 pass, 0 fail; tsc --noEmit 0 errors"
+  }
+}

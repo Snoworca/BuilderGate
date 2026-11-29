@@ -1,0 +1,501 @@
+{
+ "branch": "kiwi/orch/2026-11-28.BuilderGate.messenger-team-feedback/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4-r2",
+ "base_sha": "a8617bc154294369a4654843184dd784ef51fc42",
+ "head_sha": "63c0472301ad8f69bd4f3a611176ff2502fde9c5",
+ "commits": [
+  {
+   "sha": "345e193098f5ca6546fe8890328e283136909bbe",
+   "subject": "test(context-menu): cover disabled leaf items kept by normalization",
+   "req": "FR-ARCH-001",
+   "kind": "test"
+  },
+  {
+   "sha": "c03d7d6e04ff563c5df4979a6fbd15dd35394130",
+   "subject": "fix(context-menu): keep disabled leaf items without an action",
+   "req": "FR-ARCH-001",
+   "kind": "impl"
+  },
+  {
+   "sha": "ef33d00b00565145a6c28c5dddcf286b9cb201c7",
+   "subject": "test(messenger): cover company-network receiving on by default",
+   "req": "FR-MSG-014",
+   "kind": "test"
+  },
+  {
+   "sha": "8e22f027250cbbb6f3919d1ea6d5cccdbdf875ba",
+   "subject": "feat(messenger): turn company-network receiving on by default",
+   "req": "FR-MSG-014",
+   "kind": "impl"
+  },
+  {
+   "sha": "cdb2f54c702d68c16192cb9af78745c85ef3685b",
+   "subject": "test(messenger): cover messenger context menus",
+   "req": "FR-MSG-019",
+   "kind": "test"
+  },
+  {
+   "sha": "d0860fb3e87f2aa604d26d77929292b377013030",
+   "subject": "feat(messenger): add context menus to rooms, messages, people and contacts",
+   "req": "FR-MSG-019",
+   "kind": "impl"
+  },
+  {
+   "sha": "a4b00e3df409f448084cb6e47696dacf539adad2",
+   "subject": "test(context-menu): require callers to pass no no-op handler for disabled items",
+   "req": "FR-ARCH-001",
+   "kind": "test"
+  },
+  {
+   "sha": "499e7f97e73f24d838e9403b5d0d1b291bb2d070",
+   "subject": "fix(context-menu): drop the no-op handler from the empty screen-files item",
+   "req": "FR-ARCH-001",
+   "kind": "impl"
+  },
+  {
+   "sha": "bc1e991273de336c72f744dfe244e2df404a3dcb",
+   "subject": "test(messenger): expect move-here on the creator's own participant row",
+   "req": "FR-MSG-019",
+   "kind": "test"
+  },
+  {
+   "sha": "425cbd38a4e2a4b26fc9027a536348bcd2424078",
+   "subject": "fix(messenger): offer move-here on the creator's own participant row",
+   "req": "FR-MSG-019",
+   "kind": "impl"
+  },
+  {
+   "sha": "e4279c91bab935f33f2ae5e8db5abeb0eb2dd14d",
+   "subject": "test(messenger): make the firewall note test typecheck",
+   "req": "FR-MSG-014",
+   "kind": "test"
+  },
+  {
+   "sha": "74a167e4914e193dfd26b39b2ef99daace2352b1",
+   "subject": "test(messenger): pass the full lan status to the firewall note helper",
+   "req": "FR-MSG-014",
+   "kind": "test"
+  },
+  {
+   "sha": "708aa65a82a34e482c2710ea3e2e9d206905e6dc",
+   "subject": "refactor(messenger): read lan.json once and share the lan status type",
+   "req": "FR-MSG-014",
+   "kind": "impl"
+  },
+  {
+   "sha": "982f05a142cb67ee4a2ccf081fe9373bec529d20",
+   "subject": "refactor(messenger): share menu props, confirm step and move rules",
+   "req": "FR-MSG-019",
+   "kind": "impl"
+  },
+  {
+   "sha": "6937627e288ed98bba306c244a402d191043e1c4",
+   "subject": "test(context-menu): cite depth stripping and separator rules",
+   "req": "FR-ARCH-001",
+   "kind": "test"
+  },
+  {
+   "sha": "17deffa9bfaf0f844281d73c9f55c91dce4df502",
+   "subject": "test(messenger): cite the contacts window receiving state and turn-on button",
+   "req": "FR-MSG-014",
+   "kind": "test"
+  },
+  {
+   "sha": "ca9b7d2159294d628420de70c45fe3c84cbd1af2",
+   "subject": "refactor(messenger): pass the default lan port explicitly",
+   "req": "FR-MSG-014",
+   "kind": "impl"
+  },
+  {
+   "sha": "e22c9134ccff04e0d8412f696b573e6abef225de",
+   "subject": "refactor(messenger): name the confirm helper and share the connected check",
+   "req": "FR-MSG-019",
+   "kind": "impl"
+  },
+  {
+   "sha": "f5679c6d9cef395e3374140d2e08347968da43dd",
+   "subject": "test(messenger): cover unreadable lan.json, known port and declined contact confirms",
+   "req": "FR-MSG-014",
+   "kind": "test"
+  },
+  {
+   "sha": "c43364d64c5b8f5b2e0a293aa6653e28e1de919c",
+   "subject": "fix(messenger): treat unreadable lan.json as unset and show the port when known",
+   "req": "FR-MSG-014",
+   "kind": "impl"
+  },
+  {
+   "sha": "21aafcfb463963195e6f7c7d7af531cd23ed9a5e",
+   "subject": "test(context-menu): render the shared menu to cover child menu opening",
+   "req": "FR-ARCH-001",
+   "kind": "test"
+  },
+  {
+   "sha": "ab547d3c23788dccfd75724a1744e9226704362f",
+   "subject": "test(messenger): replace source checks with rendered menu, keyboard and composer tests",
+   "req": "FR-MSG-019",
+   "kind": "test"
+  },
+  {
+   "sha": "184b6ac74af3533eb1fc98a81607c908451da962",
+   "subject": "fix(messenger): settle context menu edge cases from review",
+   "req": "FR-MSG-019",
+   "kind": "impl"
+  },
+  {
+   "sha": "0718f8fc841c47c2d6c5f460bad241752a1bd8bc",
+   "subject": "test(messenger): render the contacts dialog notices and expect the default flag in state",
+   "req": "FR-MSG-014",
+   "kind": "test"
+  },
+  {
+   "sha": "c478a9f1df6fa0eb57856ebc9526f3bcde8035a2",
+   "subject": "fix(messenger): send the receiving-by-default flag with the messenger state",
+   "req": "FR-MSG-014",
+   "kind": "impl"
+  },
+  {
+   "sha": "1e117eb1c785d593132cbd4ffbf5edca0a1132bb",
+   "subject": "test(context-menu): check disabled items render dimmed and cannot be activated",
+   "req": "FR-ARCH-001",
+   "kind": "test"
+  },
+  {
+   "sha": "508132ef9a74bd5122c11721d8b69308299a8204",
+   "subject": "test(messenger): render row actions, names and focus restore of messenger menus",
+   "req": "FR-MSG-019",
+   "kind": "test"
+  },
+  {
+   "sha": "0792e23ffc29516497acce24e5452858fdfd4a57",
+   "subject": "fix(messenger): keep row buttons outside menu rows and name rows with their state",
+   "req": "FR-MSG-019",
+   "kind": "impl"
+  },
+  {
+   "sha": "557d7ced0fa721f19189a78969cb8635d467b679",
+   "subject": "refactor(messenger): share one copy-and-report helper across the room list, members panel and room view",
+   "req": "FR-MSG-019",
+   "kind": "impl"
+  },
+  {
+   "sha": "96a9a57abacf1a69b881901b297cc4356c7fcadf",
+   "subject": "style(messenger): drop the session-row contact min-width rule that repeats the contact row's own",
+   "req": "FR-MSG-019",
+   "kind": "impl"
+  },
+  {
+   "sha": "a3aabd88f253a6aa9c314c2e5922fba3e952dbe8",
+   "subject": "refactor(messenger): run every contacts dialog action through one runner bound to the dialog state",
+   "req": "FR-MSG-014",
+   "kind": "impl"
+  },
+  {
+   "sha": "7c2a647158270c2f8028e4bdcd17e868e1f6ca3d",
+   "subject": "test(messenger): share the messenger mount, room row, pick and menu row helpers through the jsdom harness",
+   "req": "FR-MSG-019",
+   "kind": "test"
+  },
+  {
+   "sha": "0f03e09b3f6ac25ddec39842c3c998ec3ee7cce6",
+   "subject": "test(context-menu): read menu labels and items through the shared harness readers",
+   "req": "FR-ARCH-001",
+   "kind": "test"
+  },
+  {
+   "sha": "3d7abed636cfd5c8eada1f8a6ec7e2d51f88fef2",
+   "subject": "test(context-menu): find the disabled item through the harness reader and use the harness reader names",
+   "req": "FR-ARCH-001",
+   "kind": "test"
+  },
+  {
+   "sha": "1b51f7519ee4af86f7e0e5d50fbb35627bfe2b14",
+   "subject": "test(messenger): type the field row's items with the harness MenuItems type",
+   "req": "FR-MSG-019",
+   "kind": "test"
+  },
+  {
+   "sha": "63c0472301ad8f69bd4f3a611176ff2502fde9c5",
+   "subject": "test(messenger): type the harness menu row with the product menu builder and item types",
+   "req": "FR-MSG-019",
+   "kind": "test"
+  }
+ ],
+ "requirements": {
+  "landed": [
+   "FR-ARCH-001",
+   "FR-MSG-014",
+   "FR-MSG-019"
+  ],
+  "failed": [],
+  "held": []
+ },
+ "red_evidence": [
+  {
+   "req": "FR-ARCH-001",
+   "test": "FR-ARCH-001 AC-5 AC-6 AC-7 repro #275: a disabled item without an action stays in the normalized menu with its reason",
+   "failure": "actual [] expected ['Show uncommitted changes','Compare']"
+  },
+  {
+   "req": "FR-ARCH-001",
+   "test": "FR-ARCH-001 AC-5 keeps a disabled leaf without an action, with its description",
+   "failure": "actual ['A'] expected ['A','No changes']"
+  },
+  {
+   "req": "FR-ARCH-001",
+   "test": "FR-ARCH-001 AC-6 caller passes no no-op click handler (review fix)",
+   "failure": "actual [Function], expected undefined"
+  },
+  {
+   "req": "FR-MSG-014",
+   "test": "FR-MSG-014 AC-7: without a saved setting it is on by default ...",
+   "failure": "deepStrictEqual: receivingByDefault missing"
+  },
+  {
+   "req": "FR-MSG-014",
+   "test": "FR-MSG-014 AC-7: an install without lan.json opens receiving at boot ...",
+   "failure": "startFromSaved returned receiving:false"
+  },
+  {
+   "req": "FR-MSG-014",
+   "test": "FR-MSG-014 AC-9: receiving on by default tells the user Windows may ask ...",
+   "failure": "no export lanFirewallNoteKey / catalog key missing"
+  },
+  {
+   "req": "FR-MSG-014",
+   "test": "FR-MSG-014 AC-8: contacts dialog and MCP settings tab state port and purpose",
+   "failure": "messenger.lan.portPurpose missing"
+  },
+  {
+   "req": "FR-MSG-019",
+   "test": "FR-MSG-019 AC-1..AC-8 (14 tests, see FR-MSG-019 coder report)",
+   "failure": "e.g. no export isContextMenuKey; deepStrictEqual on menu items; MembersPanel still calls messengerApi directly"
+  },
+  {
+   "req": "FR-MSG-019",
+   "test": "FR-MSG-019 AC-1 AC-2 creator's own row offers move-here (review fix)",
+   "failure": "actual ['Copy name'] expected ['Copy name','---','Move the storage PC to this PC']"
+  },
+  {
+   "req": "FR-MSG-014",
+   "commit": "f5679c6d",
+   "test": "lanListener.test.ts (unreadable lan.json = unset, known port in state)",
+   "failure": "SyntaxError: The requested module './lanListener.js' does not provide an export named 'lanStateView'"
+  },
+  {
+   "req": "FR-MSG-014",
+   "commit": "f5679c6d",
+   "test": "messengerWindowModel.test.ts (port line hidden while unknown)",
+   "failure": "SyntaxError: ... messengerWindowModel.ts does not provide an export named 'knownLanPort'"
+  },
+  {
+   "req": "FR-MSG-014",
+   "commit": "f5679c6d",
+   "test": "FR-MSG-019 AC-3 / FR-MSG-014 AC-1: removing a contact tells the caller it was confirmed before the call, and not when declined",
+   "failure": "1 fail of 22 in messengerContextMenu.test.ts"
+  },
+  {
+   "req": "FR-MSG-019",
+   "commit": "ab547d3c",
+   "test": "msgrResidualDom.test.ts (6 tests: row role/name, other-room panel, invite-code notice timer, window raise on mention, contact copy without refresh, empty row keeps browser menu)",
+   "failure": "fail 6, pass 8 before 184b6ac7"
+  },
+  {
+   "req": "FR-ARCH-001",
+   "commit": "21aafcfb",
+   "test": "sharedContextMenuDom.test.ts AC-1 child menu opening",
+   "failure": "none: test-quality addition, passes on existing ContextMenu (no impl change)"
+  },
+  {
+   "req": "FR-MSG-014",
+   "commit": "0718f8fc",
+   "test": "AC-9: the messenger state says receiving is on by default (lanListener.test.ts)",
+   "failure": "actual { receiving: true, port: 3334 } expected { receiving: true, port: 3334, receivingByDefault: true }"
+  },
+  {
+   "req": "FR-MSG-019",
+   "commit": "508132ef",
+   "test": "msgrRowActionsDom: a menu row is announced with its name and the state it shows",
+   "failure": "AssertionError: The input did not match /^kim\\b.*Connected/. Input: 'kim'"
+  },
+  {
+   "req": "FR-MSG-019",
+   "commit": "508132ef",
+   "test": "msgrRowActionsDom: a row that opens a menu holds no button of its own",
+   "failure": "msgr-sys msgr-sys-action \"park invited kim\" holds a control (<button ...>Remove</button>)"
+  },
+  {
+   "req": "FR-MSG-014",
+   "commit": "0718f8fc",
+   "test": "MCP security tab port purpose line has no dangling bracketed place name",
+   "failure": "✖ FR-MSG-014 AC-8: the MCP security tab states the MCP port purpose in one line under the port input"
+  },
+  {
+   "req": "FR-ARCH-001",
+   "commit": "1e117eb1",
+   "test": "sharedContextMenuDom AC-5 disabled leaf dimmed and not activatable",
+   "failure": "none at commit (test-quality); mutation proof: removing the disabled guard in ContextMenu click or Enter handling fails it"
+  }
+ ],
+ "review_outcome": {
+  "status": "TASK_DONE",
+  "skill": "kiwi-review-fix-loop",
+  "run_id": "2026-11-29.buildergate.self-w4r2review",
+  "session": ".kiwi/sessions/2026-11-29.buildergate.self-w4r2review/",
+  "range": "a8617bc1..HEAD (resumed after machine restart at round 2)",
+  "rounds": [
+   {
+    "round": 1,
+    "scope": "full",
+    "coverage_passed": true,
+    "blocks": 12,
+    "records": 0
+   },
+   {
+    "round": 2,
+    "scope": "since-prev",
+    "coverage_passed": true,
+    "blocks": 0,
+    "records": 2
+   },
+   {
+    "round": 3,
+    "scope": "since-prev",
+    "coverage_passed": true,
+    "blocks": 0,
+    "records": 0
+   },
+   {
+    "round": 4,
+    "scope": "since-prev",
+    "coverage_passed": true,
+    "blocks": 0,
+    "records": 0
+   }
+  ],
+  "check_review_round": "PASS (rounds 2, 3, 4; block 0, residual 0)",
+  "fixed_block": [
+   "A-FND-001",
+   "A-FND-002",
+   "A-FND-003",
+   "A-FND-004",
+   "A-FND-005",
+   "A-FND-006",
+   "B-FND-001",
+   "B-FND-002",
+   "B-FND-003",
+   "B-FND-004",
+   "C-FND-001",
+   "C-FND-002",
+   "C-FND-003"
+  ],
+  "declared_limits": [
+   {
+    "id": "R2-FND-001",
+    "reason": "outside_guarantee_scope",
+    "rationale": "Confirmed: no frontend or root package.json script lists msgrRowActionsDom / msgrLanNoticeDom / msgrMenuDom / msgrResidualDom / sharedContextMenuDom, and the plain strip-types run crashes on them with ERR_UNKNOWN_FILE_EXTENSION (.tsx). This breaks the CLAUDE.md rule that a new render test must also be listed in a dedicated script. It does not meet a block condition. No AC behaviour is wrong: the DOM tests pass under tsx and pin AC-4 / AC-8 / AC-9 more strongly than before. The source-regex checks that round 1 removed from the verification_cmd files were the vacuous checks that A-FND-003 / B-FND-001 / C-FND-002 proved pass when the behaviour is broken, so verification_cmd lost no real coverage. The only fix is a new script in frontend/package.json. That file is not in the lane write_set, and the host owns verification_cmd. Renaming the files to messenger*.test.ts would not help, because strip-types cannot load the .tsx imports. Relay to the host: add a tsx + assetStubLoader script (as test:unit:git-viewer does) listing the five msgr*/sharedContextMenu DOM files at integration, and extend verification_cmd with it."
+   },
+   {
+    "id": "R2-FND-002",
+    "reason": "outside_guarantee_scope",
+    "rationale": "Confirmed from the fixture. msgrDomHarness gives every session agent { kind: 'claude' }, and room a has no non-contact member. So the 'Not a contact' and 'No agent' parts of menuRowName (MembersPanel.tsx person and session rows) are never asserted, and the reviewer's mutations M9b / M9c survive. The product code is correct today: the labels do include both states. No current defect reproduces on a call path. The state words in a row's accessible name are an a11y hardening from round-1 A-FND-001. FR-MSG-019 AC-1 says only that these rows open the shared menu by right-click, long press, Shift+F10 and the menu key; it says nothing about the row name. So this is a test-strength gap for behaviour outside the AC text, and it is recorded, not fixed. If a later round touches msgrRowActionsDom.test.ts anyway, the cheap fix is a non-contact member and a session with agent: null in room a, with assertions on both names."
+   }
+  ],
+  "open_findings": [],
+  "clean_code": {
+   "rounds": 3,
+   "fixed": [
+    "A-CC-002",
+    "B-CC-002",
+    "B-CC-003",
+    "C-CC-001",
+    "R2-CC-002",
+    "R3-CC-003",
+    "R3-CC-004",
+    "R3-CC-005",
+    "R4-CC-001"
+   ],
+   "already_resolved": [
+    "B-CC-001"
+   ],
+   "dismissed": [
+    "R2-CC-001",
+    "R3-CC-001",
+    "R3-CC-002"
+   ],
+   "unresolved": [
+    {
+     "id": "A-CC-001",
+     "reason": "fix breaks messengerModel.test.ts:420 source-text assertion; weakening forbidden"
+    },
+    {
+     "id": "A-CC-003",
+     "reason": "role=button on menu rows is pinned by msgrResidualDom.test.ts accessibility assertions"
+    },
+    {
+     "id": "C-CC-001 (second half)",
+     "reason": "moving runDialogAction out of messengerWindowModel.ts changes a public import path"
+    }
+   ]
+  },
+  "previous_review": "NEEDS_USER (r1 lane review; its 15 residuals were answered by host decisions implemented in e22c9134..0792e23f)"
+ },
+ "srs_deltas": [
+  {
+   "req": "FR-MSG-019",
+   "ac": "AC-9",
+   "kind": "mark_acceptance_criterion_non_test",
+   "note": "host decision: srs_delta only, no test; consumer-manifest reseal is done by the host. Not queued; no update_status queued."
+  }
+ ],
+ "test_sufficiency": {
+  "verdict": "pass except declared non-test FR-MSG-019 AC-9",
+  "tool": "check_test_sufficiency ids=[FR-ARCH-001,FR-MSG-014,FR-MSG-019] workspaceRoot=lane worktree"
+ },
+ "out_of_lease_paths": [
+  "frontend/src/components/McpControlManager/McpControlDialog.tsx",
+  "frontend/src/components/Messenger/Composer.tsx",
+  "frontend/src/components/Messenger/RoomFormDialog.tsx",
+  "frontend/src/services/api.ts",
+  "frontend/src/utils/contextMenuBuilder.ts",
+  "frontend/tests/unit/msgrDomHarness.ts",
+  "frontend/tests/unit/msgrLanNoticeDom.test.ts",
+  "frontend/tests/unit/msgrMenuDom.test.ts",
+  "frontend/tests/unit/msgrResidualDom.test.ts",
+  "frontend/tests/unit/msgrRowActionsDom.test.ts",
+  "frontend/tests/unit/sharedContextMenuDom.test.ts",
+  "server/src/index.ts"
+ ],
+ "deferred_queue": {
+  "path": ".kiwi/deferred-srs-mutations.jsonl",
+  "lines": 95,
+  "note": "trace and evidence line references refreshed to HEAD; evidence added for tests added in this lane (jsdom suites, AC-1 FR-ARCH-001, AC-8/AC-9 FR-MSG-014); trace links added for lanStateView and the MCP security tab note; no update_status entries; pre-refresh copy at .kiwi/deferred-srs-mutations.before-r2.jsonl.bak (pre-r2) "
+ },
+ "verification": {
+  "card_verification_cmd": {
+   "server_tests": "455/455 pass",
+   "server_tsc": "0 errors",
+   "frontend_strip_types": "190/190 pass (messenger*, i18nGuards, contextMenu*)",
+   "frontend_tsc_b": "exit 2: only the known worktree env error src/components/Grid/MosaicContainer.tsx(961,11) TS2769"
+  },
+  "tsconfig_membership": "2/2 pass",
+  "jsdom_suites": "29/29 pass (msgrMenuDom, msgrResidualDom, sharedContextMenuDom, msgrRowActionsDom, msgrLanNoticeDom) via npx tsx --tsconfig tsconfig.test.json --import ./tests/unit/assetStubLoader-register.mjs",
+  "known_failures": [
+   "frontend tsc -b MosaicContainer.tsx:961 (react-mosaic patch not applied in lane node_modules)",
+   "tsc -p tsconfig.test.json messengerModel.test.ts:471 (pre-existing)"
+  ],
+  "host_followups": [
+   "R2-FND-001: the five jsdom test files are run by no npm script and fail under the plain strip-types runner; add a tsx+asset-stub script (frontend/package.json is outside this lease) and include it in the wave verification",
+   "R2-FND-002: person \"Not a contact\" and session \"No agent\" row names are not pinned by a fixture"
+  ]
+ },
+ "reports": [
+  ".kiwi/sessions/2026-11-29.buildergate.self-w4r2review/state.json",
+  ".kiwi/sessions/2026-11-29.buildergate.self-w4r2review/analysis/report.json",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-4-fr-arch-001/lanes/w4s4l1/pm-state.json",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-4-fr-msg-014/lanes/w4s4l1/pm-state.json",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-4-fr-msg-019/lanes/w4s4l1/pm-state.json",
+  ".kiwi/sessions/2026-11-29.buildergate.self-w4review/state.json",
+  ".kiwi/sessions/2026-11-29.buildergate.self-w4review/analysis/residuals.json",
+  ".kiwi/sessions/2026-11-29.buildergate.self-w4review/analysis/classified_findings_round1.json"
+ ]
+}

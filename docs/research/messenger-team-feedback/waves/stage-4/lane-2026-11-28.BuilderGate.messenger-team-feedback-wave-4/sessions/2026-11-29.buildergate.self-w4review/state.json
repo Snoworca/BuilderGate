@@ -1,0 +1,224 @@
+{
+ "run_id": "2026-11-29.buildergate.self-w4review",
+ "skill": "kiwi-review-fix-loop",
+ "schema_version": "1.0.0",
+ "started_at": "2026-11-29",
+ "mode": "self",
+ "mode_flags": [
+  "--auto",
+  "--no-pipeline-emit"
+ ],
+ "phase": "8",
+ "self_scope": {
+  "source": "base-head",
+  "commit_range": "a8617bc154294369a4654843184dd784ef51fc42..HEAD",
+  "excluded_prose": [],
+  "refused_artifacts": [],
+  "unclassified_files": []
+ },
+ "finding_queue": [],
+ "fix_iter": 1,
+ "recheck_iter": 5,
+ "clean_code_round": 2,
+ "clean_code_dismissed": [
+  "R1-CC-003",
+  "R1-CC-005",
+  "R1-CC-006",
+  "R2-CC-004",
+  "RR3-CC-004"
+ ],
+ "clean_code_skip": false,
+ "guarantee_scope": "Lane wave-4 changes for FR-ARCH-001 AC-5..7, FR-MSG-014 AC-7..9, FR-MSG-019 AC-1..9: frontend shared context-menu normalization, messenger context menus/actions/keyboard nav, company-network listener defaults; in-app usage via messenger UI and server lanListener. Not covered: other context-menu callers' behaviour beyond normalization, Playwright/browser rendering.",
+ "declared_limits": [
+  {
+   "id": "R1-FND-003",
+   "reason": "Behavioural coverage of trigger/keyboard/composer wiring (FR-MSG-019 AC-5/AC-7, long-press dedupe) is weak; recorded for a follow-up that extracts a pure open-decision function or adds jsdom rendering tests.",
+   "evidence": "Scratch-copy mutations (1)-(4) in useMessengerMenu / RoomView / Composer -> 'pass 20, fail 0'. Five AC tests are source-regex greps."
+  }
+ ],
+ "limits": {
+  "round_cap": 5,
+  "token_budget": null
+ },
+ "rounds": [
+  {
+   "round": 1,
+   "tree_sha": "546805c8451757186190e7348cac64299905518d",
+   "scope": "full",
+   "scope_widen_reason": null,
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/ContextMenu/contextMenuModel.ts",
+    "frontend/src/components/McpControlManager/PeerLinksPanel.tsx",
+    "frontend/src/components/Messenger/Composer.tsx",
+    "frontend/src/components/Messenger/ContactsDialog.tsx",
+    "frontend/src/components/Messenger/MembersPanel.tsx",
+    "frontend/src/components/Messenger/MessageItem.tsx",
+    "frontend/src/components/Messenger/Messenger.css",
+    "frontend/src/components/Messenger/MessengerWindow.tsx",
+    "frontend/src/components/Messenger/RoomFormDialog.tsx",
+    "frontend/src/components/Messenger/RoomList.tsx",
+    "frontend/src/components/Messenger/RoomView.tsx",
+    "frontend/src/components/Messenger/messengerActions.ts",
+    "frontend/src/components/Messenger/messengerContextMenu.ts",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/src/components/Messenger/messengerWindowModel.ts",
+    "frontend/tests/unit/contextMenuDisabledItems.test.ts",
+    "frontend/tests/unit/contextMenuModel.test.ts",
+    "frontend/tests/unit/messengerContextMenu.test.ts",
+    "frontend/tests/unit/messengerWindowModel.test.ts",
+    "frontend/tsconfig.test.json",
+    "server/src/services/messenger/lanListener.test.ts",
+    "server/src/services/messenger/lanListener.ts"
+   ],
+   "tokens_used": 338501,
+   "residual_count": 14,
+   "coverage_passed": true,
+   "findings": [
+    {
+     "id": "R1-FND-001",
+     "tier": "block",
+     "family": "context-menu-normalization",
+     "introduced_by_round": null
+    },
+    {
+     "id": "R1-FND-002",
+     "tier": "block",
+     "family": "messenger-menu-move-room",
+     "introduced_by_round": null
+    },
+    {
+     "id": "R1-FND-003",
+     "tier": "record",
+     "family": "test-coverage",
+     "introduced_by_round": null
+    },
+    {
+     "id": "R2-FND-001",
+     "tier": "block",
+     "family": "typecheck",
+     "introduced_by_round": null
+    }
+   ]
+  },
+  {
+   "round": 2,
+   "tree_sha": "9307e3995263cf73931526f0fc0e5b6cbdc88846",
+   "scope": "since-prev",
+   "scope_widen_reason": null,
+   "files": [
+    "frontend/src/components/Messenger/messengerContextMenu.ts",
+    "frontend/src/utils/contextMenuBuilder.ts",
+    "frontend/tests/unit/contextMenuDisabledItems.test.ts",
+    "frontend/tests/unit/messengerContextMenu.test.ts",
+    "frontend/tests/unit/messengerWindowModel.test.ts"
+   ],
+   "tokens_used": 91284,
+   "residual_count": 14,
+   "coverage_passed": true,
+   "findings": [
+    {
+     "id": "R1-FND-003",
+     "tier": "record",
+     "family": "test-coverage",
+     "introduced_by_round": null
+    }
+   ]
+  },
+  {
+   "round": 3,
+   "tree_sha": "cfbd82c75e7998f7ee954eb4646644562b89cb4a",
+   "scope": "since-prev",
+   "scope_widen_reason": null,
+   "files": [
+    "frontend/src/components/Messenger/Composer.tsx",
+    "frontend/src/components/Messenger/MembersPanel.tsx",
+    "frontend/src/components/Messenger/RoomList.tsx",
+    "frontend/src/components/Messenger/RoomView.tsx",
+    "frontend/src/components/Messenger/messengerActions.ts",
+    "frontend/src/components/Messenger/messengerContextMenu.ts",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/src/components/Messenger/messengerWindowModel.ts",
+    "frontend/tests/unit/messengerWindowModel.test.ts",
+    "server/src/services/messenger/lanListener.ts"
+   ],
+   "tokens_used": 98303,
+   "residual_count": 15,
+   "coverage_passed": false,
+   "findings": [
+    {
+     "id": "R1-FND-003",
+     "tier": "record",
+     "family": "test-coverage",
+     "introduced_by_round": null
+    }
+   ]
+  },
+  {
+   "round": 4,
+   "tree_sha": "cfbd82c75e7998f7ee954eb4646644562b89cb4a",
+   "scope": "since-prev",
+   "scope_widen_reason": null,
+   "files": [
+    "frontend/src/components/Messenger/Composer.tsx",
+    "frontend/src/components/Messenger/MembersPanel.tsx",
+    "frontend/src/components/Messenger/RoomList.tsx",
+    "frontend/src/components/Messenger/RoomView.tsx",
+    "frontend/src/components/Messenger/messengerActions.ts",
+    "frontend/src/components/Messenger/messengerContextMenu.ts",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/src/components/Messenger/messengerWindowModel.ts",
+    "frontend/tests/unit/messengerWindowModel.test.ts",
+    "server/src/services/messenger/lanListener.ts"
+   ],
+   "tokens_used": 5000,
+   "residual_count": 15,
+   "coverage_passed": true,
+   "findings": [
+    {
+     "id": "R1-FND-003",
+     "tier": "record",
+     "family": "test-coverage",
+     "introduced_by_round": null
+    }
+   ]
+  },
+  {
+   "round": 5,
+   "tree_sha": "d5d208c3ddb3aad548c6e4fa4832afcded58ddc8",
+   "scope": "since-prev",
+   "scope_widen_reason": null,
+   "files": [
+    "frontend/src/components/Messenger/MembersPanel.tsx",
+    "frontend/src/components/Messenger/messengerActions.ts",
+    "frontend/src/components/Messenger/messengerContextMenu.ts",
+    "frontend/tests/unit/contextMenuModel.test.ts",
+    "frontend/tests/unit/messengerWindowModel.test.ts",
+    "server/src/services/messenger/lanListener.ts"
+   ],
+   "tokens_used": 97084,
+   "residual_count": 15,
+   "coverage_passed": true,
+   "findings": [
+    {
+     "id": "R1-FND-003",
+     "tier": "record",
+     "family": "test-coverage",
+     "introduced_by_round": null
+    }
+   ]
+  }
+ ],
+ "regression_baseline": "dispatch regression_baseline: base a8617bc; known failures = consumer-manifest disabledSha256 (not in verification_cmd), frontend tsc -b MosaicContainer.tsx:961 (worktree env), tsconfigTestMembership messengerKeyboardViewport.test.ts (pre-existing, outside verification_cmd)",
+ "regression_pass": false,
+ "pr_responded": false,
+ "failed": false,
+ "clean_code_unresolved": [
+  "RR5-CC-001",
+  "RR5-CC-002",
+  "RR5-CC-003",
+  "RR5-CC-004",
+  "RR5-CC-005"
+ ]
+}

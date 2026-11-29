@@ -1,0 +1,249 @@
+{
+ "findings": [
+  {
+   "id": "C-FND-001",
+   "axis": "P1",
+   "verdict": "keep",
+   "evidence": {
+    "command": "cd server && npx tsx <scratchpad>/review-c/probe1.ts  (imports lanStateView from server lanListener.ts and lanFirewallNoteKey from frontend messengerWindowModel.ts; feeds a default-on status {receiving:true,port:3334,protocol:'http',allowList:[...],receivingByDefault:true})",
+    "output": "GET /lan  -> messenger.lan.defaultOnFirewall\nstate.lan -> {\"receiving\":true,\"port\":3334} messenger.lan.firewallHint",
+    "intent_output": "Both paths should yield messenger.lan.defaultOnFirewall: the contacts dialog seeds `lan` from state.lan (ContactsDialog.tsx:48) and only corrects it if GET /lan succeeds (ContactsDialog.tsx:119-122 swallows failures with .catch(() => undefined))."
+   },
+   "drop_reason": null,
+   "title": "Messenger state projection drops receivingByDefault, so the AC-9 firewall notice depends on a second request that may silently fail",
+   "location": {
+    "file": "server/src/services/messenger/lanListener.ts",
+    "line_range": "80-82"
+   },
+   "description": "lanStateView (used by server/src/index.ts:1027 for state.lan) picks only receiving/port/error. ContactsDialog initialises `lan` from state.lan, so a default-on install first renders the short messenger.lan.firewallHint, and keeps it permanently if GET /lan fails (error swallowed). AC-9 (\"기본값으로 켜졌을 때 연락처 창은 Windows 가 방화벽 허용을 물을 수 있다고 알린다\") is then not met. lanListener.test.ts:81 asserts the omission, so the test enshrines the gap.",
+   "suggested_fix": "Include receivingByDefault in lanStateView (Pick<..., 'receiving'|'port'|'error'|'receivingByDefault'> with conditional spread) and update lanListener.test.ts:81 expectation to { receiving: true, port: 3334, receivingByDefault: true }.",
+   "is_behavioral": true,
+   "tags": [
+    "FR-MSG-014",
+    "AC-9",
+    "state-projection"
+   ]
+  },
+  {
+   "id": "C-FND-002",
+   "axis": "P6",
+   "verdict": "keep",
+   "evidence": {
+    "command": "cd frontend && (temporarily replace `{firewallNote && t(firewallNote)}` with `{null}` and the `{lanPort !== null && <div className=\"msgr-hint\">...portPurpose...</div>}` line with `{false && lanPort && t('messenger.lan.portPurpose', { port: lanPort })}` in src/components/Messenger/ContactsDialog.tsx) && node --experimental-strip-types --test --test-name-pattern=\"FR-MSG-014 AC-(8|9)\" tests/unit/messengerWindowModel.test.ts; then restore the file (git status clean)",
+    "output": "✔ FR-MSG-014 AC-9: receiving that is on by default tells the user Windows may ask to allow the firewall\n✔ FR-MSG-014 AC-8: the contacts dialog and the MCP settings tab each state their port and purpose in one line\n✔ FR-MSG-014 AC-8: the contacts dialog hides the port-purpose line while the port is unknown, never 「사내망 포트()」\n✔ FR-MSG-014 AC-8: the MCP security tab states the MCP port purpose in one line under the port input\nℹ pass 4\nℹ fail 0",
+    "intent_output": "At least one AC-8 test and the AC-9 test should fail when the dialog stops rendering the firewall note and the port-purpose line."
+   },
+   "drop_reason": null,
+   "title": "AC-8/AC-9 dialog wiring is verified by source-text regexes that pass when the lines are no longer rendered",
+   "location": {
+    "file": "frontend/tests/unit/messengerWindowModel.test.ts",
+    "line_range": "331-389"
+   },
+   "description": "The tests assert that ContactsDialog.tsx *contains* `lanFirewallNoteKey(lan)`, `knownLanPort(lan)` and `t('messenger.lan.portPurpose'`, not that the dialog shows them. The mutation above removes both rendered lines and all four AC-8/AC-9 tests stay green. The jsdom harness (msgrResidualDom/msgrMenuDom) exists and could render ContactsDialog behaviourally.",
+   "suggested_fix": "Add a jsdom test that renders ContactsDialog with a default-on lan status (receiving:true, receivingByDefault:true, port:3334) and asserts the rendered text contains the defaultOnFirewall and portPurpose(3334) strings, and that with port undefined the port line is absent.",
+   "is_behavioral": true,
+   "tags": [
+    "FR-MSG-014",
+    "AC-8",
+    "AC-9",
+    "test-quality"
+   ]
+  },
+  {
+   "id": "C-FND-003",
+   "axis": "P7",
+   "verdict": "keep",
+   "evidence": {
+    "command": "grep -n '\"mcp.peers.portPurpose\"' frontend/public/locales/messages.ko.json frontend/public/locales/messages.en.json",
+    "output": "messages.ko.json:541:  \"mcp.peers.portPurpose\": \"MCP 포트는 이 PC 의 에이전트와 MCP 원격 연결이 씁니다. 메신저는 MCP 포트가 아니라 사내망 포트를 씁니다(메신저의 연락처 창).\",\nmessages.en.json:551:  \"mcp.peers.portPurpose\": \"The MCP port is used by this PC's agents and MCP remote links. The messenger does not use the MCP port; it uses the company-network port (the messenger's contacts dialog).\",",
+    "intent_output": "A line that reads naturally and says where the company-network port is shown, e.g. ko \"MCP 포트는 이 PC의 에이전트와 MCP 원격 연결이 씁니다. 메신저는 사내망 포트를 쓰며, 메신저의 연락처 창에서 확인할 수 있습니다.\" / en \"... The messenger uses the company-network port instead, shown in the messenger's contacts dialog.\""
+   },
+   "drop_reason": null,
+   "title": "MCP port-purpose line ends with a dangling parenthetical that reads as if the port were the contacts dialog",
+   "location": {
+    "file": "frontend/public/locales/messages.ko.json",
+    "line_range": "541"
+   },
+   "description": "「사내망 포트를 씁니다(메신저의 연락처 창).」 attaches a place name to a port with no verb; Korean readers cannot tell whether it means 'set in' or 'shown in' the contacts dialog. The English mirror has the same problem. This line is shown twice in the MCP dialog (security tab help, peer-links intro), so the awkwardness is prominent. FR-MSG-019 AC-8 i18n / FR-MSG-014 AC-8 wording.",
+   "suggested_fix": "Rewrite both locales with an explicit verb (see intent_output); keep 사내망 포트 / MCP 포트 / 에이전트 / 원격 연결 so the existing AC-8 catalog test still holds.",
+   "is_behavioral": false,
+   "tags": [
+    "i18n",
+    "ko-wording",
+    "FR-MSG-014",
+    "AC-8"
+   ]
+  },
+  {
+   "id": "C-FND-004",
+   "axis": "P7",
+   "verdict": "drop",
+   "evidence": {
+    "command": "grep -n 'PC 의\\|PC 가\\|PC 를' frontend/public/locales/messages.ko.json; grep -c 'PC의\\|PC가\\|PC를' frontend/public/locales/messages.ko.json",
+    "output": "541 (mcp.peers.portPurpose), 1410 (git.err.hint.windows), 2015 (messenger.lan.portPurpose), 2041 (LAN_ADDRESS_DENIED) use a spaced particle; 26 lines use the attached form",
+    "intent_output": "Particles attached to Latin words (PC의, Windows가), matching the majority of the catalog and the new messenger.menu.* strings (보관 PC가)."
+   },
+   "drop_reason": "Orthographic/style consistency only; the catalog already mixes both forms before this range. Optional fold-in when C-FND-003 rewrites the line (also messenger.lan.defaultOnFirewall 「Windows 가」, messenger.lan.portPurpose 「이 PC 의」).",
+   "title": "New ko strings put a space before particles after Latin words (「이 PC 의」, 「Windows 가」)",
+   "location": {
+    "file": "frontend/public/locales/messages.ko.json",
+    "line_range": "541, 2014-2015"
+   },
+   "description": "Mixed spacing against 26 attached-form lines in the same catalog.",
+   "suggested_fix": "Use 「이 PC의」, 「Windows가」 in the three new strings.",
+   "is_behavioral": false,
+   "tags": [
+    "i18n",
+    "ko-wording"
+   ]
+  }
+ ],
+ "clean_code": [
+  {
+   "id": "C-CC-001",
+   "principle": "One concept, one entry point (§10.1); mixed responsibility",
+   "location": {
+    "file": "frontend/src/components/Messenger/ContactsDialog.tsx",
+    "line_range": "88-91, 198-201"
+   },
+   "description": "ContactsDialog now has two ways to run a dialog action: `guard` (wraps runDialogAction and calls begin immediately) and a direct runDialogAction call for removeContact. A future confirm-guarded action must know to bypass guard. Make guard accept the begin-aware form (or always pass through runDialogAction) so there is one runner. Also runDialogAction is a UI control-flow helper living in messengerWindowModel.ts:144-176, a file otherwise of pure view-model mappers."
+  }
+ ],
+ "coverage_rows": [
+  {
+   "file": "frontend/public/locales/messages.en.json",
+   "hunks_total": 3,
+   "anchors": [
+    "+  \"mcp.peers.portPurpose\": \"The MCP port is used by this PC's agents and MCP remote links. The messenger does not use the MCP port; it uses the company-network port (the messenger's contacts dialog).\",",
+    "+  \"messenger.members.removeSessionConfirm\": \"Take {name} out of the room?\",",
+    "+  \"messenger.lan.defaultOnFirewall\": \"Accepting company-network connections is on by default. Windows may ask whether to allow it through the firewall; if it does, allow it.\","
+   ],
+   "findings": [
+    "C-FND-003"
+   ]
+  },
+  {
+   "file": "frontend/public/locales/messages.ko.json",
+   "hunks_total": 3,
+   "anchors": [
+    "+  \"mcp.peers.portPurpose\": \"MCP 포트는 이 PC 의 에이전트와 MCP 원격 연결이 씁니다. 메신저는 MCP 포트가 아니라 사내망 포트를 씁니다(메신저의 연락처 창).\",",
+    "+  \"messenger.members.removeSessionConfirm\": \"{name} 세션을 방에서 뺄까요?\",",
+    "+  \"messenger.lan.defaultOnFirewall\": \"사내망 연결 받기가 기본으로 켜져 있습니다. Windows 가 방화벽 허용을 물을 수 있으니, 물으면 허용하세요.\","
+   ],
+   "findings": [
+    "C-FND-003",
+    "C-FND-004"
+   ]
+  },
+  {
+   "file": "frontend/src/components/McpControlManager/McpControlDialog.tsx",
+   "hunks_total": 1,
+   "anchors": [
+    "-        <Field label={t('mcp.security.port')} htmlFor=\"mcp-security-port\" className=\"mcp-control-field\">"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/McpControlManager/PeerLinksPanel.tsx",
+   "hunks_total": 1,
+   "anchors": [
+    "+      <p className=\"mcp-peers-intro\">{t('mcp.peers.portPurpose')}</p>"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/ContactsDialog.tsx",
+   "hunks_total": 14,
+   "anchors": [
+    "-// @req FR-MSG-008 FR-MSG-014",
+    "+import { messengerActions } from './messengerActions.ts';",
+    "-import { lanAllowListText, lanMode, lanPatchBody, lanSettingsChanges, lanWarnings, parseLanPort, visibleConnectionCode, type LanProtocol } from './messengerWindowModel.ts';",
+    "+  /** FR-MSG-019: opened from 「연락처 추가…」 or 「코드 붙여넣기…」; the address-or-code box takes the keyboard. */",
+    "-export function ContactsDialog({ state, initialName, onInvite, onClose, onChanged }: ContactsDialogProps) {",
+    "-  const guard = async (action: () => Promise<void>) => {",
+    "-    } finally {",
+    "+  const guard = (action: () => Promise<void>) => runDialogAction(async (begin) => {",
+    "+  const firewallNote = lanFirewallNoteKey(lan);",
+    "+  const lanPort = knownLanPort(lan);",
+    "+  // R2-FND-004: a declined confirmation leaves the messages and the window state as they were.",
+    "-    if (!window.confirm(t('messenger.contacts.removeConfirm', { name: contactName }))) return;",
+    "-              {mode === 'receiving' && <><b>{t('messenger.lan.onTitle', { port: String(lan.port ?? '') })}</b><br />{t('messenger.lan.firewallHint')}</>}",
+    "+          {lanPort !== null && <div className=\"msgr-hint\">{t('messenger.lan.portPurpose', { port: lanPort })}</div>}"
+   ],
+   "findings": [
+    "C-FND-001",
+    "C-FND-002"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerTypes.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "+  /** FR-MSG-014 AC-9: on because nothing is saved yet; absent once the user applies a choice. Matches the server's `true`. */"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerWindowModel.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "-import type { DirectoryEntry, RoomVisibility } from './messengerTypes.ts';",
+    "+/**"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/messengerWindowModel.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "+// FR-MSG-014 AC-8/AC-9 (#272): what the company-network banner says about the firewall and the ports."
+   ],
+   "findings": [
+    "C-FND-002"
+   ]
+  },
+  {
+   "file": "server/src/index.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "-import { createLanReceiver, lanAddressAllowed, openLanPeerListener, type LanReceiver } from './services/messenger/lanListener.js';",
+    "-        lan: async () => {"
+   ],
+   "findings": [
+    "C-FND-001"
+   ]
+  },
+  {
+   "file": "server/src/services/messenger/lanListener.test.ts",
+   "hunks_total": 6,
+   "anchors": [
+    "-import { carriesForwardingHeader, createLanReceiver, LAN_WHITELIST, lanAddressAllowed, openLanPeerListener, type LanListenerHandle, type LanProtocol } from './lanListener.js';",
+    "-test('FR-MSG-014: off by default on the MCP port + 1', async () => {",
+    "+  assert.deepEqual(receiver.status(), { receiving: false, port: 3334, protocol: 'http', allowList: INTERNAL, receivingByDefault: true });",
+    "+test('FR-MSG-014 AC-9: once the user applies a choice it is saved and no longer reported as on by default', async () => {",
+    "-  const dir = await tempDir();",
+    "-  const receiver = createLanReceiver({ path: path.join(dir, 'lan.json'), defaultPort: 3334, open: opener.open });"
+   ],
+   "findings": [
+    "C-FND-001"
+   ]
+  },
+  {
+   "file": "server/src/services/messenger/lanListener.ts",
+   "hunks_total": 8,
+   "anchors": [
+    "-//   createLanReceiver(deps)  the toggle: { receiving, port } in data/messenger/lan.json, opened at boot",
+    "+  /** FR-MSG-014 AC-7/AC-9: on because nothing readable is saved yet, not because the user chose it. */",
+    "+/**",
+    "-  /** The saved choice; whether the listener is open is `handle`. */",
+    "-  const save = () => publishStoreAtomically(filePath, JSON.stringify({ version: 1, ...state }, null, 2), { writeBackup: false, ensureDirectory: true });",
+    "-  const view = (): LanStatus => ({ ...state, receiving: handle !== undefined, allowList: [...state.allowList], ...(openError ? { error: openError } : {}) });",
+    "-function loadLanStatus(filePath: string, defaultPort: number): LanStatus {",
+    "-    allowList: isValidAddressAllowList(parsed.allowList) ? [...parsed.allowList] : fallback.allowList,"
+   ],
+   "findings": [
+    "C-FND-001"
+   ]
+  }
+ ]
+}

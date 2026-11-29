@@ -1,0 +1,7 @@
+[
+{"file":"frontend/src/components/Messenger/MembersPanel.tsx","hunks_total":2,"raw":2,"blank":0},
+{"file":"frontend/src/components/Messenger/messengerActions.ts","hunks_total":6,"raw":6,"blank":0},
+{"file":"frontend/src/components/Messenger/messengerContextMenu.ts","hunks_total":2,"raw":2,"blank":0},
+{"file":"frontend/tests/unit/contextMenuModel.test.ts","hunks_total":1,"raw":1,"blank":0},
+{"file":"frontend/tests/unit/messengerWindowModel.test.ts","hunks_total":1,"raw":1,"blank":0},
+{"file":"server/src/services/messenger/lanListener.ts","hunks_total":7,"raw":7,"blank":0}]

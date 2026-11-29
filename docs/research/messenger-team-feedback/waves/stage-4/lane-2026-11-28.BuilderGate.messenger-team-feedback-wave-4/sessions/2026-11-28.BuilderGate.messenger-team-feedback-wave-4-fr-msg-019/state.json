@@ -1,0 +1,6 @@
+{"schema_version":"1.0.0","run_id":"2026-11-28.BuilderGate.messenger-team-feedback-wave-4-fr-msg-019","sds_path":null,"target":"messenger","req_ids":["FR-MSG-019"],"spawn_context":"pm-child","phase":"done","failed":false,
+"red_evidence":{"command":"node --experimental-strip-types --test tests/unit/messengerContextMenu.test.ts tests/unit/contextMenuModel.test.ts","exit_code":1,"captured_failure":"16 FR-MSG-019 tests failed against stubs (see red_run.txt)","timestamp":"2026-11-28T00:00:00Z"},
+"green_evidence":{"command":"node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/i18nGuards.test.ts tests/unit/contextMenu*.test.ts","exit_code":0,"timestamp":"2026-11-29T00:00:00Z"},
+"regression_baseline":{"head_sha":"a8617bc154294369a4654843184dd784ef51fc42","note":"frontend 159/159 before change; server 452/452"},
+"regression_summary":{"scope":"impacted-only","frontend":"180/180","server":"452/452","preexisting":["tsconfigTestMembership: messengerKeyboardViewport.test.ts not in allowlist","tsc test typecheck errors at messengerModel.test.ts:471 and messengerWindowModel.test.ts:323","tsc -b MosaicContainer.tsx:961"]},
+"mcp_call_log":"deferred to .kiwi/deferred-srs-mutations.jsonl (14 entries)"}

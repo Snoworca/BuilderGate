@@ -1,0 +1,51 @@
+{
+  "resolved_findings": ["R1-FND-001", "R1-FND-002", "R2-FND-001"],
+  "resolved_evidence": {
+    "R1-FND-001": "contextMenuBuilder.ts no longer sets onClick; children only when screen.length>0. New test contextMenuDisabledItems.test.ts asserts built.onClick===undefined and normalized item kept with disabled=true (would fail on base: base set onClick:()=>undefined). Probe over 4 states (files/no files x pending/not): n=1 -> disabled=false children=1; n=1 pending -> disabled=true children=1 desc 'Checking…'; n=0 pending -> disabled leaf desc 'Checking…'; n=0 -> disabled leaf. Same rendered result as base for n>0.",
+    "R1-FND-002": "buildPersonMenu now returns [Copy name, ---, Move the storage PC to this PC] on the creator's own row when the creator is joined and not the host; disabled with hostOffForMove when host is off; transfer called with own node. Test 'FR-MSG-019 AC-1 AC-2: the creator whose room is stored on another PC can move it here from their own row' passes; existing self row test (labels(self) == ['Copy name']) still passes; other-person row order (… addContact, move, ---, remove) unchanged.",
+    "R2-FND-001": "cd frontend && npx tsc -p tsconfig.test.json --noEmit -> only MosaicContainer.tsx(961,11) TS2769 and messengerModel.test.ts(471,70) TS2322 remain (pre-existing); messengerWindowModel.test.ts:323 error gone. Assertion kept identical (null for the failing LanStatus)."
+  },
+  "unresolved_findings": [],
+  "findings": [],
+  "checks": [
+    {"command": "cd frontend && node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/contextMenu*.test.ts tests/unit/terminalContextMenu*.test.ts tests/unit/i18nGuards.test.ts", "output": "tests 199, pass 199, fail 0, EXIT 0"},
+    {"command": "cd frontend && npx tsc -p tsconfig.test.json --noEmit", "output": "2 errors: MosaicContainer.tsx(961,11) TS2769; messengerModel.test.ts(471,70) TS2322 (both pre-existing)"}
+  ],
+  "clean_code": [
+    {
+      "id": "RR2-CC-001",
+      "principle": "Same responsibility in two places",
+      "location": {"file": "frontend/src/components/Messenger/messengerContextMenu.ts", "line_range": "63-78, 217, 243-248"},
+      "description": "The move-storage-PC enablement rule (host off -> disabled hostOffForMove; target off -> disabled; own PC counts as online via node===me) is now written in both moveRoomItem and movePersonHereItem (and the self-online rule also in MembersPanel.tsx isMe). The two menus can drift; a shared helper for the per-target item state would keep them aligned."
+    },
+    {
+      "id": "RR2-CC-002",
+      "principle": "Fix the type, not the test",
+      "location": {"file": "frontend/tests/unit/messengerWindowModel.test.ts", "line_range": "323-324"},
+      "description": "The excess-property error is avoided by routing the literal through a LanStatus-typed variable. It works, but lanFirewallNoteKey's narrow parameter type still does not state that callers pass a full LanStatus; widening the parameter to Pick<LanStatus, ...> would make the call site honest without the indirection."
+    }
+  ],
+  "coverage_rows": [
+    {"file": "frontend/src/components/Messenger/messengerContextMenu.ts", "hunks_total": 4, "anchors": [
+      "-  if (person.node === me) return [copyName];",
+      "+  // My own row: no mention, contact or removal; the creator may still move the room to this PC.",
+      "+  if (move !== null) items.push(move);",
+      "movePersonHereItem"
+    ], "findings": []},
+    {"file": "frontend/src/utils/contextMenuBuilder.ts", "hunks_total": 1, "anchors": [
+      "-            onClick: openPath.screen.length === 0 ? () => undefined : undefined,"
+    ], "findings": []},
+    {"file": "frontend/tests/unit/contextMenuDisabledItems.test.ts", "hunks_total": 2, "anchors": [
+      "+import { buildTerminalContextMenuItems } from '../../src/utils/contextMenuBuilder.ts';",
+      "+  assert.equal(built.onClick, undefined, 'AC-6: the caller passes no no-op click handler');"
+    ], "findings": []},
+    {"file": "frontend/tests/unit/messengerContextMenu.test.ts", "hunks_total": 1, "anchors": [
+      "+  assert.deepEqual(labels(own), ['Copy name', '---', 'Move the storage PC to this PC']);"
+    ], "findings": []},
+    {"file": "frontend/tests/unit/messengerWindowModel.test.ts", "hunks_total": 2, "anchors": [
+      "+import type { DirectoryEntry, LanStatus } from '../../src/components/Messenger/messengerTypes.ts';",
+      "+  const failing: LanStatus = { receiving: false, error: 'LAN_PORT_IN_USE', receivingByDefault: true };"
+    ], "findings": []}
+  ],
+  "summary": {"total": 0, "by_verdict": {"keep": 0, "residual": 0, "drop": 0}}
+}

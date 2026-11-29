@@ -1,0 +1,247 @@
+{
+  "immediate_fix": [
+    {
+      "id": "R1-FND-001",
+      "rationale": "Violates FR-ARCH-001 AC-6 (callers pass no no-op click handlers; keeping disabled items is decided only by shared normalization). Reproduced on the real terminal context-menu call path: without the no-op, the disabled 'Files on screen' item (children: []) is dropped.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": [
+        "FR-ARCH-001",
+        "AC-5",
+        "AC-6",
+        "context-menu-normalization"
+      ],
+      "fix_hypothesis": "In contextMenuModel.ts normalizeLevel, treat a disabled item with an empty children array as a disabled leaf (keep it), then remove `onClick: () => undefined` from contextMenuBuilder.ts:~197. Red test first: buildTerminalContextMenuItems with openPath.screen=[] yields a kept disabled 'Files on screen' item whose onClick is undefined after normalization; plus a model test normalizeContextMenuItems([{label,disabled:true,children:[]}]) keeps one item."
+    },
+    {
+      "id": "R1-FND-002",
+      "rationale": "Violates FR-MSG-019 AC-1/AC-2 per the design mockup condition (creator only; person joined and not the storage PC). Reproduces on a real call path: the creator's own participant row omits 'move storage PC here' while the room menu offers the same move, so the two menus disagree.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": [
+        "FR-MSG-019",
+        "AC-1",
+        "AC-2",
+        "messenger-context-menu"
+      ],
+      "fix_hypothesis": "In messengerContextMenu.ts buildPersonMenu, restrict the `person.node === me` early return to the mention/contact items and evaluate the creator 'move here' block for me too (treat me as online). Share one predicate with moveRoomItem (see R1-CC-002). Red test first: createdBy=hong, hostNode=kim, person=hong -> own row includes the move item."
+    },
+    {
+      "id": "R2-FND-001",
+      "rationale": "The added FR-MSG-014 AC-9 test introduces a new TS2353 error in `npm run typecheck:tests` (tsconfig.test.json includes the file), breaking the project's test typecheck path. It is in guarantee scope and trivial to fix.",
+      "estimated_complexity": "trivial",
+      "is_behavioral": false,
+      "tags": [
+        "FR-MSG-014",
+        "AC-9",
+        "typecheck"
+      ],
+      "fix_hypothesis": "Type lanFirewallNoteKey's parameter as Pick<LanStatus, 'receiving' | 'receivingByDefault' | 'error'> (or the existing lanMode input shape) so the test literal typechecks; confirm red with typecheck:tests before the change and green after, and keep the runtime test passing."
+    }
+  ],
+  "declared_limit": [
+    {
+      "id": "R1-FND-003",
+      "rationale": "Test-quality gap proven by mutation: removing the keepsBrowserMenu guard, long-press echo guard, log onKeyDown wiring and composer mention insertion leaves all 20 tests green. No functional defect on a real call path is shown, so it does not meet a block condition.",
+      "evidence": "Scratch-copy mutations (1)-(4) in useMessengerMenu / RoomView / Composer -> 'pass 20, fail 0'. Five AC tests are source-regex greps.",
+      "limit_reason": "Behavioural coverage of trigger/keyboard/composer wiring (FR-MSG-019 AC-5/AC-7, long-press dedupe) is weak; recorded for a follow-up that extracts a pure open-decision function or adds jsdom rendering tests."
+    }
+  ],
+  "kept_tiers": [
+    {
+      "id": "R1-FND-001",
+      "tier": "block",
+      "family": "context-menu-normalization",
+      "introduced_by_round": null,
+      "family_action": null
+    },
+    {
+      "id": "R1-FND-002",
+      "tier": "block",
+      "family": "messenger-menu-move-room",
+      "introduced_by_round": null,
+      "family_action": null
+    },
+    {
+      "id": "R1-FND-003",
+      "tier": "record",
+      "family": "test-coverage",
+      "introduced_by_round": null,
+      "family_action": null
+    },
+    {
+      "id": "R2-FND-001",
+      "tier": "block",
+      "family": "typecheck",
+      "introduced_by_round": null,
+      "family_action": null
+    }
+  ],
+  "discussion_needed": [
+    {
+      "id": "R1-FND-004",
+      "rationale": "The invited system line's kick (undo) button now goes through messengerActions.removePerson, which shows window.confirm. No AC asks for this; FR-MSG-009 AC-4 undo was one click.",
+      "questions_for_user": [
+        "Should the 'A invited B' undo button stay one click (no confirm), or is a confirm dialog acceptable there as well?"
+      ],
+      "recommended": "Keep it one click (undo right after an invite is low risk); give SystemLine a non-confirming path."
+    },
+    {
+      "id": "R1-FND-005",
+      "rationale": "Room row menu awaits a full room detail fetch on every open just to learn createdBy and host.online; a slow/offline storage PC delays the menu. Not measured.",
+      "questions_for_user": [
+        "Is a menu-open delay acceptable, or should the menu open immediately from the summary and fill creator-only items later?",
+        "Can the server add createdBy to RoomSummary?"
+      ],
+      "recommended": "Open immediately from the summary; add createdBy to RoomSummary if the server already holds it."
+    },
+    {
+      "id": "R1-FND-006",
+      "rationale": "'Mark as read' fetches the whole room to learn lastSeq, while the mockup says the server already accepts a seq-less POST /rooms/:id/read.",
+      "questions_for_user": [
+        "Should messengerApi.markRead allow an omitted seq, as the mockup states?"
+      ],
+      "recommended": "Yes; call markRead without seq and drop the extra fetch."
+    },
+    {
+      "id": "R1-FND-007",
+      "rationale": "Focusable rows set aria-haspopup='menu' on role-less divs with no accessible name; ARIA 1.2 may ignore it. Not verified with a screen reader.",
+      "questions_for_user": [
+        "Is screen-reader conformance in scope for this wave, or a follow-up accessibility pass?"
+      ],
+      "recommended": "Follow-up: add role (listitem/button) and aria-label to the rows."
+    },
+    {
+      "id": "R1-FND-008",
+      "rationale": "Opening members/settings from another room's menu may render MembersPanel with the previous room's detail for one render. Not reproduced.",
+      "questions_for_user": [
+        "Fix defensively now (key MembersPanel by room id) or wait for a reproduction?"
+      ],
+      "recommended": "Fix now with key={openRoomId}; it is a one-line, low-risk guard."
+    },
+    {
+      "id": "R1-FND-009",
+      "rationale": "Invite-code notice timer is never cleared; an earlier timer hides a newer notice early and fires after unmount.",
+      "questions_for_user": [
+        "Fix the timer handling in this lane?"
+      ],
+      "recommended": "Yes; keep the timer in a ref and clear it on reset and unmount."
+    },
+    {
+      "id": "R1-FND-010",
+      "rationale": "Copying a contact name runs through act(), which calls onChanged() and reloads messenger state.",
+      "questions_for_user": [
+        "Should copy actions avoid triggering a state refresh?"
+      ],
+      "recommended": "Yes; call messengerActions.copyText directly as RoomView and MembersPanel do."
+    },
+    {
+      "id": "R1-FND-011",
+      "rationale": "A gone public row calls preventDefault and then opens nothing, so right-click does nothing at all.",
+      "questions_for_user": [
+        "For a gone row, should the browser menu appear, or should a menu with a disabled reason item appear?"
+      ],
+      "recommended": "Do not suppress the browser menu when the item list is empty (decide items before preventDefault)."
+    },
+    {
+      "id": "R1-FND-012",
+      "rationale": "The mockup says 'mention' from the members panel brings the messenger window to the front; insertMention only updates composer state. Not verified in a browser.",
+      "questions_for_user": [
+        "Is raising the messenger window above the modeless members dialog required by this wave?"
+      ],
+      "recommended": "Yes, per the mockup; raise the messenger window in the dialog stack on insert."
+    },
+    {
+      "id": "R2-FND-002",
+      "rationale": "A corrupt or empty lan.json boots with receiving off and hides receivingByDefault (saved = existsSync true). Whether this violates FR-MSG-014 AC-7 depends on reading 'saved setting' as 'file exists' or 'readable setting'.",
+      "questions_for_user": [
+        "Does 'no saved setting' in AC-7 mean 'no lan.json file' or 'no readable setting'?"
+      ],
+      "recommended": "'No readable setting' -> default on; derive state and saved from one load result (see R2-CC-001)."
+    },
+    {
+      "id": "R2-FND-003",
+      "rationale": "The port-purpose line renders '사내망 포트()' with an empty port until GET /lan answers, and stays empty if that refresh fails, because /api/messenger/state strips the port.",
+      "questions_for_user": [
+        "Should the line be hidden until the port is known, or should the state route include lan.port?"
+      ],
+      "recommended": "Include port in the state route's lan projection; hide the line while it is unknown."
+    },
+    {
+      "id": "R2-FND-004",
+      "rationale": "Declining the remove-contact confirm now clears the dialog's error/done messages and triggers onChanged (state refresh), because guard runs before the confirm.",
+      "questions_for_user": [
+        "Should a declined confirm leave the dialog state untouched, as before?"
+      ],
+      "recommended": "Yes; check the confirm result before entering guard, or let guard skip onChanged on a declined action."
+    },
+    {
+      "id": "R2-FND-005",
+      "rationale": "Every instance without lan.json now binds 0.0.0.0 on MCP port + 1 at boot (intended by AC-7). Dev/test instances sharing the MCP port get a permanent LAN_PORT_IN_USE banner and retry every 60 s; contact requests become reachable from the private network on upgrade without user action. No defect proven.",
+      "questions_for_user": [
+        "Accept default-on exposure on upgrade as designed (D-025)?",
+        "Should non-primary/test instances skip the default?"
+      ],
+      "recommended": "Accept as designed and document it in the release note; skipping by env is optional."
+    },
+    {
+      "id": "R2-FND-006",
+      "rationale": "FR-MSG-014 AC-8 strings name the MCP port but not its number, and the MCP settings tab line gives no port numbers.",
+      "questions_for_user": [
+        "Does AC-8 require the port numbers in both lines, or is naming the ports enough?"
+      ],
+      "recommended": "Naming is enough per D-027; add numbers only if the PO wants them."
+    }
+  ],
+  "rejected": [
+    {
+      "id": "R1-FND-013",
+      "rationale": "Reviewer dropped: constant naming/style only.",
+      "rejection_category": "dropped"
+    },
+    {
+      "id": "R2-FND-007",
+      "rationale": "Reviewer dropped: type-only mismatch with no runtime effect.",
+      "rejection_category": "dropped"
+    },
+    {
+      "id": "R2-FND-008",
+      "rationale": "Reviewer dropped: wording/particle spacing style only.",
+      "rejection_category": "dropped"
+    },
+    {
+      "id": "R2-FND-009",
+      "rationale": "Reviewer dropped: import ordering style only; ES imports are hoisted.",
+      "rejection_category": "dropped"
+    }
+  ],
+  "clean_code": {
+    "to_fix": [
+      "R1-CC-001",
+      "R1-CC-002",
+      "R1-CC-004",
+      "R2-CC-001",
+      "R2-CC-002",
+      "R2-CC-003",
+      "R1-CC-007"
+    ],
+    "dismissed": [
+      {
+        "id": "R1-CC-003",
+        "reason": "Splitting a 419-line module is a structural refactor beyond the lane's surgical scope (§3/§10.4); the module already keeps builders pure. Record only."
+      },
+      {
+        "id": "R1-CC-005",
+        "reason": "Two of the three cited copies (MembersPanel.tsx:46, RoomView pickerSource) are pre-existing code outside this change; consolidation is out-of-scope refactoring (§10.4)."
+      },
+      {
+        "id": "R1-CC-006",
+        "reason": "Overlaps R1-FND-005, which is pending a user decision; moving the read into messengerActions depends on that answer."
+      },
+      {
+        "id": "R2-CC-004",
+        "reason": "Import ordering style only; matches dropped R2-FND-009 and ES imports are hoisted."
+      }
+    ]
+  }
+}

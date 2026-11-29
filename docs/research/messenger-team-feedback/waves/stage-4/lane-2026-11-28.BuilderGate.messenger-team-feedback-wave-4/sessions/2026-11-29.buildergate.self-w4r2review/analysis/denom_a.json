@@ -1,0 +1,68 @@
+[
+ {
+  "file": "frontend/src/components/Messenger/Composer.tsx",
+  "hunks_total": 5,
+  "raw": 5,
+  "blank": 0
+ },
+ {
+  "file": "frontend/src/components/Messenger/MembersPanel.tsx",
+  "hunks_total": 16,
+  "raw": 16,
+  "blank": 0
+ },
+ {
+  "file": "frontend/src/components/Messenger/MessageItem.tsx",
+  "hunks_total": 8,
+  "raw": 8,
+  "blank": 0
+ },
+ {
+  "file": "frontend/src/components/Messenger/Messenger.css",
+  "hunks_total": 1,
+  "raw": 1,
+  "blank": 0
+ },
+ {
+  "file": "frontend/src/components/Messenger/MessengerWindow.tsx",
+  "hunks_total": 15,
+  "raw": 15,
+  "blank": 0
+ },
+ {
+  "file": "frontend/src/components/Messenger/RoomFormDialog.tsx",
+  "hunks_total": 2,
+  "raw": 2,
+  "blank": 0
+ },
+ {
+  "file": "frontend/src/components/Messenger/RoomList.tsx",
+  "hunks_total": 15,
+  "raw": 16,
+  "blank": 0
+ },
+ {
+  "file": "frontend/src/components/Messenger/RoomView.tsx",
+  "hunks_total": 13,
+  "raw": 13,
+  "blank": 0
+ },
+ {
+  "file": "frontend/src/components/Messenger/messengerActions.ts",
+  "hunks_total": 1,
+  "raw": 1,
+  "blank": 0
+ },
+ {
+  "file": "frontend/src/components/Messenger/messengerContextMenu.ts",
+  "hunks_total": 1,
+  "raw": 1,
+  "blank": 0
+ },
+ {
+  "file": "frontend/src/services/api.ts",
+  "hunks_total": 1,
+  "raw": 1,
+  "blank": 0
+ }
+]

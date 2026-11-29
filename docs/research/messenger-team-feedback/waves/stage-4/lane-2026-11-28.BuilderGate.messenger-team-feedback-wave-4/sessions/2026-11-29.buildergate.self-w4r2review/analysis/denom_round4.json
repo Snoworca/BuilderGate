@@ -1,0 +1,4 @@
+[
+{"file":"frontend/tests/unit/msgrDomHarness.ts","hunks_total":1,"raw":1,"blank":0},
+{"file":"frontend/tests/unit/msgrMenuDom.test.ts","hunks_total":2,"raw":2,"blank":0},
+{"file":"frontend/tests/unit/sharedContextMenuDom.test.ts","hunks_total":13,"raw":14,"blank":0}]

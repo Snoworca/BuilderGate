@@ -1,0 +1,262 @@
+{
+ "findings": [
+  {
+   "id": "R3-FND-001",
+   "axis": "test-sufficiency",
+   "verdict": "drop",
+   "evidence": {
+    "command": "HEAD: sed mutate messengerActions.ts copyReportingFailure to `.catch(() => undefined)`, run strip-types suite + jsdom suite, then git checkout. Baseline: git archive 4b94b963 frontend into scratchpad, same mutation on the three inline copy lambdas (RoomList.tsx:89, RoomView.tsx:175, MembersPanel.tsx:71), run the same suites. cd frontend && npx tsx --tsconfig tsconfig.test.json --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/msgrMenuDom.test.ts tests/unit/msgrResidualDom.test.ts tests/unit/sharedContextMenuDom.test.ts tests/unit/msgrRowActionsDom.test.ts tests/unit/msgrLanNoticeDom.test.ts ; cd frontend && node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/contextMenu*.test.ts tests/unit/i18nGuards.test.ts tests/unit/tsconfigTestMembership.test.ts",
+    "output": "HEAD mutant: strip-types pass 192 fail 0; jsdom pass 29 fail 0. Baseline mutant: jsdom pass 29 fail 0; strip-types (messenger*/contextMenu*) pass 183 fail 0.",
+    "intent_output": "A test should fail when a copy failure is no longer reported in the panel error line."
+   },
+   "drop_reason": "Not introduced by the round: the identical mutation also survives at 4b94b963, so the copy-failure report path was unpinned before the refactor. The refactor preserves behaviour; the gap is pre-existing.",
+   "title": "Copy-failure reporting path of copyReportingFailure is pinned by no test",
+   "location": {
+    "file": "frontend/src/components/Messenger/messengerActions.ts",
+    "line_range": "88-91"
+   },
+   "description": "Removing the report call from copyReportingFailure leaves every messenger suite green. The helper carries `@req FR-MSG-019 AC-3`, but no test covers its failure branch. The same gap existed at the three inline call sites before the refactor.",
+   "suggested_fix": "Optional: one test that injects a rejecting clipboard and asserts the error text appears in the room list / room view / members panel.",
+   "is_behavioral": false,
+   "tags": [
+    "pre-existing",
+    "mutation-survivor",
+    "test-gap"
+   ]
+  },
+  {
+   "id": "R3-FND-002",
+   "axis": "test-weakening",
+   "verdict": "drop",
+   "evidence": {
+    "command": "Temporarily change ContextMenu.tsx:440 to `<span className=\"context-menu-label\">{label}{\" \"}</span>` in HEAD and in the 4b94b963 scratch copy, run `npx tsx --tsconfig tsconfig.test.json --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/sharedContextMenuDom.test.ts` in each, then git checkout.",
+    "output": "HEAD: pass 3 fail 0. Baseline 4b94b963: pass 1 fail 2.",
+    "intent_output": "Shows that the shared readers trim the label text (and prefer .context-menu-label-main over the whole stacked label), which the old local labelsOf/row did not."
+   },
+   "drop_reason": "The readers now trim label text and ignore a description line. Trailing whitespace inside a label is not a user-visible defect. No sharedContextMenuDom assertion depended on description text: the AC-5 test reads .context-menu-description directly. The msgr suites already used the same trimmed reading.",
+   "title": "sharedContextMenuDom label/row readers became more tolerant (trim, label-main preference)",
+   "location": {
+    "file": "frontend/tests/unit/sharedContextMenuDom.test.ts",
+    "line_range": "4"
+   },
+   "description": "The local labelsOf compared raw .context-menu-label textContent, which included a description. The shared menuLabels trims and reads only .context-menu-label-main. A label that gained stray whitespace or an unexpected description line would pass now and failed before.",
+   "suggested_fix": "None required.",
+   "is_behavioral": false,
+   "tags": [
+    "test-tolerance",
+    "harmless"
+   ]
+  },
+  {
+   "id": "R3-FND-003",
+   "axis": "behaviour-preservation",
+   "verdict": "drop",
+   "evidence": {
+    "command": "grep -n 'min-width' frontend/src/components/Messenger/Messenger.css; grep -rn 'msgr-indent\\|msgr-grow' frontend/src --include=*.css",
+    "output": "96:.msgr-contact { ... min-width: 0; }  -- no later rule sets min-width on .msgr-contact, .msgr-indent (padding-left only) or .msgr-grow (flex: 1).",
+    "intent_output": "Check that removing `.msgr-session-row > .msgr-contact { min-width: 0; }` changes no computed style."
+   },
+   "drop_reason": "Checked and not a defect. The base .msgr-contact rule already sets min-width: 0, and no other rule on the session-row contact overrides it. The removed rule was a pure repeat.",
+   "title": "Removed session-row min-width rule is redundant (verified)",
+   "location": {
+    "file": "frontend/src/components/Messenger/Messenger.css",
+    "line_range": "362"
+   },
+   "description": "Verification record. No behaviour change.",
+   "suggested_fix": "None.",
+   "is_behavioral": false,
+   "tags": [
+    "verified-no-change"
+   ]
+  }
+ ],
+ "clean_code": [
+  {
+   "id": "R3-CC-001",
+   "principle": "Dependency injection / testability boundary (Clean Architecture: keep the action layer free of presentation helpers)",
+   "location": {
+    "file": "frontend/src/components/Messenger/messengerActions.ts",
+    "line_range": "9, 88-91"
+   },
+   "description": "copyReportingFailure sits outside createMessengerActions and is hard-bound to the module singleton `messengerActions` (window.confirm + real clipboard). Unlike every other action, it cannot be built with injected deps. To get errorText it adds an import of messengerFormat.ts into the action module, and that module drags in React hooks, mcpControlApi and viewport utilities. A factory-level `copyText(text, report)`, or taking the actions instance as a parameter, would keep the injectable seam. R3-FND-001 shows that the failure branch is currently untested."
+  },
+  {
+   "id": "R3-CC-002",
+   "principle": "Single responsibility / module cohesion",
+   "location": {
+    "file": "frontend/tests/unit/msgrDomHarness.ts",
+    "line_range": "15-17, 147-161"
+   },
+   "description": "The harness now eagerly imports MessengerLayer, messengerContextMenu and ContextMenu at module load. The generic ContextMenu readers (itemLabel/menuLabels/menuItem) live in this messenger-named module. As a result sharedContextMenuDom.test.ts (FR-ARCH-001, shared ContextMenu) loads the whole messenger window tree just to read menu labels. msgrLanNoticeDom.test.ts loads it too. A small contextMenuDomReaders module, or lazy imports inside MenuRow/messengerLayer, would keep the shared test independent of the messenger."
+  },
+  {
+   "id": "R3-CC-003",
+   "principle": "DRY — incomplete consolidation (one reader per concept)",
+   "location": {
+    "file": "frontend/tests/unit/sharedContextMenuDom.test.ts",
+    "line_range": "78-79"
+   },
+   "description": "The commit routes menu reads through the shared harness readers, yet the AC-5 test still hand-rolls `Array.from(querySelectorAll('[role=\"menuitem\"]')).find(label-main === 'No changes')`. The imported `row` (menuItem) already does this, and it fails loudly when nothing matches."
+  },
+  {
+   "id": "R3-CC-004",
+   "principle": "Naming — one name per concept",
+   "location": {
+    "file": "frontend/tests/unit/sharedContextMenuDom.test.ts",
+    "line_range": "4"
+   },
+   "description": "`menuItem as row, menuLabels as labelsOf` renames the shared helpers to the old local names. The same reader now has two names across the test suite. Using menuItem/menuLabels directly would match the other msgr*Dom files."
+  },
+  {
+   "id": "R3-CC-005",
+   "principle": "DRY — type duplication",
+   "location": {
+    "file": "frontend/tests/unit/msgrMenuDom.test.ts",
+    "line_range": "120"
+   },
+   "description": "RowWithField still spells out `Array<{ label: string; onClick: () => void }>`, the shape that msgrDomHarness.ts:173 now names as MenuItems. The harness keeps MenuItems private, so the test cannot reuse it. Export it, or type the prop as MenuRow's build result."
+  }
+ ],
+ "coverage_rows": [
+  {
+   "file": "frontend/src/components/Messenger/ContactsDialog.tsx",
+   "hunks_total": 3,
+   "anchors": [
+    "+  const runAction = (action: (begin: () => void) => Promise<boolean | void>) => runDialogAction(action, dialogUi);",
+    "-  }, dialogUi);",
+    "+    void runAction((begin) => messengerActions.removeContact({ name: contactName }, begin));"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/MembersPanel.tsx",
+   "hunks_total": 2,
+   "anchors": [
+    "+import { copyReportingFailure, messengerActions } from './messengerActions.ts';",
+    "+  const copy = copyReportingFailure(setError);"
+   ],
+   "findings": [
+    "R3-FND-001"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/Messenger.css",
+   "hunks_total": 1,
+   "anchors": [
+    "-.msgr-session-row > .msgr-contact { min-width: 0; }"
+   ],
+   "findings": [
+    "R3-FND-003"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/RoomList.tsx",
+   "hunks_total": 2,
+   "anchors": [
+    "+import { copyReportingFailure, messengerActions } from './messengerActions.ts';",
+    "+  const copy = copyReportingFailure(setError);"
+   ],
+   "findings": [
+    "R3-FND-001"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/RoomView.tsx",
+   "hunks_total": 2,
+   "anchors": [
+    "+import { copyReportingFailure, messengerActions } from './messengerActions.ts';",
+    "+  const copy = copyReportingFailure(setActionError);"
+   ],
+   "findings": [
+    "R3-FND-001"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerActions.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "+import { errorText } from './messengerFormat.ts';",
+    "copyReportingFailure"
+   ],
+   "findings": [
+    "R3-FND-001",
+    "R3-CC-001"
+   ]
+  },
+  {
+   "file": "frontend/tests/unit/msgrDomHarness.ts",
+   "hunks_total": 5,
+   "anchors": [
+    "+const { MessengerLayer } = await import('../../src/components/Messenger/MessengerWindow.tsx');",
+    "+export function menuLabels(menu: Element | null): string[] {",
+    "+  return menuLabels(menu);",
+    "+  const item = Array.from(document.querySelectorAll<HTMLElement>('.context-menu [role=\"menuitem\"]')).find((element) => itemLabel(element) === label);",
+    "+export async function pick(target: Element, label: string) {"
+   ],
+   "findings": [
+    "R3-CC-002",
+    "R3-CC-005"
+   ]
+  },
+  {
+   "file": "frontend/tests/unit/msgrMenuDom.test.ts",
+   "hunks_total": 5,
+   "anchors": [
+    "+  roomOf, roomRow, settle, stateOf, summaryOf, touch, type, useFakeServer, view,",
+    "-const { useMessengerMenu } = await import('../../src/components/Messenger/messengerContextMenu.ts');",
+    "+const openMessenger = () => renderMessenger(state);",
+    "-const roomRow = (name: string) => Array.from(document.querySelectorAll<HTMLElement>('.msgr-rooms .msgr-room')).find((row) => row.querySelector('.msgr-room-n')?.textContent === name)!;",
+    "+  return React.createElement(MenuRow, { build: () => items },"
+   ],
+   "findings": [
+    "R3-CC-005"
+   ]
+  },
+  {
+   "file": "frontend/tests/unit/msgrResidualDom.test.ts",
+   "hunks_total": 7,
+   "anchors": [
+    "+  stateOf, summaryOf, useFakeServer,",
+    "-const { ContextMenu } = await import('../../src/components/ContextMenu/ContextMenu.tsx');",
+    "+  const r = await renderMessenger(state, async () => { refreshes += 1; });",
+    "-const roomRow = (name: string) => Array.from(document.querySelectorAll<HTMLElement>('.msgr-rooms .msgr-room')).find((row) => row.querySelector('.msgr-room-n')?.textContent === name)!;",
+    "-async function pick(target: Element, label: string) {",
+    "-/** A row on the shared trigger whose menu may turn out empty. */",
+    "+  await render(React.createElement(MenuRow, { build: () => [] }, 'row'));"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/msgrRowActionsDom.test.ts",
+   "hunks_total": 6,
+   "anchors": [
+    "+  roomRow, settle, stateOf, summaryOf, touch, useFakeServer, view,",
+    "+import type { RoomMessage } from '../../src/components/Messenger/messengerTypes.ts';",
+    "+const openMessenger = () => renderMessenger(baseState);",
+    "-const roomRow = (name: string) => Array.from(document.querySelectorAll<HTMLElement>('.msgr-rooms .msgr-room')).find((row) => row.querySelector('.msgr-room-n')?.textContent === name)!;",
+    "-async function pick(target: Element, label: string) {",
+    "+  await r.rerender(messengerLayer({ ...baseState, rooms: baseState.rooms.filter((room) => room.id !== 'a') }));"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/sharedContextMenuDom.test.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "+import { React, act, cleanupAll, fire, keyDown, menuItem as row, menuLabels as labelsOf, render, settle, view } from './msgrDomHarness.ts';",
+    "-const labelsOf = (menu: Element | null) => Array.from(menu?.querySelectorAll(':scope > [role=\"menuitem\"] > .context-menu-label') ?? []).map((label) => label.textContent);"
+   ],
+   "findings": [
+    "R3-FND-002",
+    "R3-CC-003",
+    "R3-CC-004"
+   ]
+  }
+ ],
+ "regression_runs": {
+  "strip_types": "pass 192 fail 0",
+  "jsdom": "pass 29 fail 0",
+  "tsc_test": "only known errors: MosaicContainer.tsx:961, messengerModel.test.ts:471",
+  "server": "pass 378 fail 0"
+ }
+}

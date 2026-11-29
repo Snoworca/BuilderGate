@@ -1,0 +1,367 @@
+{
+ "findings": [
+  {
+   "id": "R2-FND-001",
+   "axis": "P6",
+   "verdict": "keep",
+   "evidence": {
+    "command": "cd frontend && npx tsc -p tsconfig.test.json --noEmit; echo EXIT $?   (npm run typecheck:tests)",
+    "output": "tests/unit/messengerWindowModel.test.ts(323,55): error TS2353: Object literal may only specify known properties, and 'error' does not exist in type '{ receiving: boolean; receivingByDefault?: boolean | undefined; }'.  EXIT 2 (base file had 313 lines; line 323 is added in this range)",
+    "intent_output": "no new TS error from files changed in this range; only the pre-existing MosaicContainer.tsx and messengerModel.test.ts(471) errors remain"
+   },
+   "drop_reason": "",
+   "title": "New AC-9 test does not typecheck: excess property 'error' passed to lanFirewallNoteKey",
+   "location": {
+    "file": "frontend/tests/unit/messengerWindowModel.test.ts",
+    "line_range": "323"
+   },
+   "description": "The added test calls lanFirewallNoteKey({ receiving: false, error: 'LAN_PORT_IN_USE', receivingByDefault: true }). The parameter type is { receiving; receivingByDefault? }, so the object literal fails excess-property checking. node --experimental-strip-types does not typecheck, so the test passes at runtime but typecheck:tests (tsconfig.test.json includes this file) gets a new error.",
+   "suggested_fix": "Widen the parameter to Pick<LanStatus,'receiving'|'receivingByDefault'|'error'> (or lanMode's shape) or pass a variable typed as LanStatus in the test instead of an object literal with 'error'.",
+   "is_behavioral": true,
+   "tags": [
+    "FR-MSG-014",
+    "AC-9",
+    "typecheck"
+   ]
+  },
+  {
+   "id": "R2-FND-002",
+   "axis": "P2",
+   "verdict": "residual",
+   "evidence": {
+    "command": "cd server && npx tsx <scratchpad>/probe.mts  (createLanReceiver on a file containing '{not json' and on an empty file, then startFromSaved)",
+    "output": "corrupt {\"ok\":true,\"receiving\":false,...} status {\"receiving\":false,\"port\":3334,\"protocol\":\"http\",...} opened [] ; empty {\"receiving\":false,...} opened []",
+    "intent_output": "AC-7 does not define the case; either on by default (nothing usable saved) or off (keep safe) is defensible"
+   },
+   "drop_reason": "",
+   "title": "Corrupt or empty lan.json boots receiving off, not on by default, and without receivingByDefault",
+   "location": {
+    "file": "server/src/services/messenger/lanListener.ts",
+    "line_range": "88, 260-265"
+   },
+   "description": "Behavior is proven, but whether it violates AC-7 depends on reading 'saved setting' as 'file exists' vs 'readable setting'. An unreadable file (power loss mid-write is unlikely given atomic publish, but manual edit possible) silently turns receiving off and also hides the default-on firewall note because saved=existsSync is true.",
+   "suggested_fix": "Decide in the SRS/design; if 'no usable setting' should mean default-on, derive both state and saved from one load result.",
+   "is_behavioral": true,
+   "tags": [
+    "FR-MSG-014",
+    "AC-7"
+   ]
+  },
+  {
+   "id": "R2-FND-003",
+   "axis": "P1",
+   "verdict": "residual",
+   "evidence": {
+    "command": "read server/src/index.ts:1026-1029 (state route lan = { receiving, error } only) and ContactsDialog.tsx:48,264 (useState(state.lan); t('messenger.lan.portPurpose', { port: String(lan.port ?? '') }))",
+    "output": "not executed in a browser; catalog text with port '' renders '메신저는 사내망 포트()를 씁니다. ...'",
+    "intent_output": "the line names the company-network port number from the first paint, or omits the parenthesis when the port is unknown"
+   },
+   "drop_reason": "",
+   "title": "Port-purpose line shows an empty port 「사내망 포트()」 until GET /lan answers",
+   "location": {
+    "file": "frontend/src/components/Messenger/ContactsDialog.tsx",
+    "line_range": "264"
+   },
+   "description": "/api/messenger/state strips port from lan, so the dialog's first render has lan.port undefined. The new line renders outside the receiving banner, so it is visible even when off, and it stays empty if the GET /lan refresh fails (catch -> undefined).",
+   "suggested_fix": "Render the line only when lan.port is known, or include port in the state route's lan projection.",
+   "is_behavioral": true,
+   "tags": [
+    "FR-MSG-014",
+    "AC-8"
+   ]
+  },
+  {
+   "id": "R2-FND-004",
+   "axis": "P2",
+   "verdict": "residual",
+   "evidence": {
+    "command": "read ContactsDialog.tsx:70-89 (guard) and :193-195 (removeContact)",
+    "output": "not executed (needs a React DOM harness)",
+    "intent_output": "declining does nothing, as before (early return before guard)"
+   },
+   "drop_reason": "",
+   "title": "Declining the remove-contact confirm now clears the dialog's error/done messages and triggers onChanged",
+   "location": {
+    "file": "frontend/src/components/Messenger/ContactsDialog.tsx",
+    "line_range": "193-195"
+   },
+   "description": "Before, window.confirm was checked before guard, so cancel left state untouched. Now guard runs first (setError(null), setDone(null), busy toggle) and messengerActions.removeContact returns false on decline, after which guard still calls onChanged() (a state refresh).",
+   "suggested_fix": "void guard(async () => { if (!await messengerActions.removeContact(...)) return; }) still calls onChanged; check the boolean before entering guard, or let guard skip onChanged on a declined action.",
+   "is_behavioral": true,
+   "tags": [
+    "FR-MSG-019"
+   ]
+  },
+  {
+   "id": "R2-FND-005",
+   "axis": "P3",
+   "verdict": "residual",
+   "evidence": {
+    "command": "cd server && npx tsx <scratchpad>/probe.mts (default case)",
+    "output": "default {\"receiving\":true,\"port\":3334,\"protocol\":\"http\",...,\"receivingByDefault\":true} isAllowed ::ffff:192.168.0.9 true, ::ffff:127.0.0.1 true, 100.64.0.1 false, 169.254.1.1 false",
+    "intent_output": "allow list internal-only (confirmed); side effect for multiple instances on one PC is not covered by AC"
+   },
+   "drop_reason": "",
+   "title": "Every instance without lan.json now binds 0.0.0.0 on MCP port + 1 at boot",
+   "location": {
+    "file": "server/src/services/messenger/lanListener.ts",
+    "line_range": "263"
+   },
+   "description": "Allow list is internal-only and loopback/IPv4-mapped handling is correct (no defect proven). Residual risk: dev/test instances with fresh data dirs and the same MCP port all try 3334 over plain http; the second one shows a permanent LAN_PORT_IN_USE failing banner and retries every 60 s. Contact requests are now reachable from the whole private network on upgrade without user action (intended by AC-7).",
+   "suggested_fix": "Accept as design (D-025) or document; optionally skip the default when BUILDERGATE_MCP_PORT/test env indicates a non-primary instance.",
+   "is_behavioral": true,
+   "tags": [
+    "FR-MSG-014",
+    "AC-7",
+    "security"
+   ]
+  },
+  {
+   "id": "R2-FND-006",
+   "axis": "P1",
+   "verdict": "residual",
+   "evidence": {
+    "command": "node -e \"const c=require('./frontend/public/locales/messages.ko.json');console.log(c['mcp.peers.portPurpose']);console.log(c['messenger.lan.portPurpose'])\"",
+    "output": "MCP 포트는 이 PC 의 에이전트와 MCP 원격 연결(이 탭)이 씁니다. 메신저는 MCP 포트가 아니라 사내망 포트를 씁니다(메신저의 연락처 창). / 메신저는 사내망 포트({port})를 씁니다. MCP 포트는 ...",
+    "intent_output": "depends on whether '포트와 용도를 밝힌다' requires the number"
+   },
+   "drop_reason": "",
+   "title": "AC-8 lines name the MCP port but not its number",
+   "location": {
+    "file": "frontend/public/locales/messages.ko.json",
+    "line_range": "541, 2015"
+   },
+   "description": "The MCP settings tab line states no port number at all, and neither line gives the MCP port number. D-027 wording is satisfied if naming the port is enough.",
+   "suggested_fix": "Clarify AC-8; if numbers are required, pass the MCP port and the company-network port into both strings.",
+   "is_behavioral": true,
+   "tags": [
+    "FR-MSG-014",
+    "AC-8"
+   ]
+  },
+  {
+   "id": "R2-FND-007",
+   "axis": "P8",
+   "verdict": "drop",
+   "evidence": {
+    "command": "",
+    "output": "",
+    "intent_output": ""
+   },
+   "drop_reason": "type-only mismatch, no runtime effect",
+   "title": "Frontend LanStatus.receivingByDefault is boolean, server is literal true",
+   "location": {
+    "file": "frontend/src/components/Messenger/messengerTypes.ts",
+    "line_range": "185-186"
+   },
+   "description": "Server type is `true`, client `boolean`.",
+   "suggested_fix": "",
+   "is_behavioral": false,
+   "tags": []
+  },
+  {
+   "id": "R2-FND-008",
+   "axis": "P7",
+   "verdict": "drop",
+   "evidence": {
+    "command": "",
+    "output": "",
+    "intent_output": ""
+   },
+   "drop_reason": "wording/spacing style only",
+   "title": "Korean particle spacing inconsistent within the same change",
+   "location": {
+    "file": "frontend/public/locales/messages.ko.json",
+    "line_range": "541, 2014-2015"
+   },
+   "description": "New strings use 「PC 의」「Windows 가」 while the menu strings added in the same range use 「보관 PC가」; the catalog has PC가 x20 vs PC 가 x0. Parentheticals 「(이 탭)」「(메신저의 연락처 창)」 read stiff.",
+   "suggested_fix": "",
+   "is_behavioral": false,
+   "tags": []
+  },
+  {
+   "id": "R2-FND-009",
+   "axis": "P8",
+   "verdict": "drop",
+   "evidence": {
+    "command": "",
+    "output": "",
+    "intent_output": ""
+   },
+   "drop_reason": "ordering/style only; ES imports are hoisted",
+   "title": "Import placed in the middle of messengerWindowModel.test.ts",
+   "location": {
+    "file": "frontend/tests/unit/messengerWindowModel.test.ts",
+    "line_range": "316"
+   },
+   "description": "import { lanFirewallNoteKey } after existing tests.",
+   "suggested_fix": "",
+   "is_behavioral": false,
+   "tags": []
+  }
+ ],
+ "clean_code": [
+  {
+   "id": "R2-CC-001",
+   "principle": "Single source of truth / same responsibility in two places",
+   "location": {
+    "file": "server/src/services/messenger/lanListener.ts",
+    "line_range": "88, 263"
+   },
+   "description": "fs.existsSync(filePath) is evaluated twice: once in loadLanStatus to choose default-on and once in createLanReceiver to set `saved`. The two facts can disagree (TOCTOU, or a corrupt file: state=off fallback yet saved=true). Return { status, saved } from one load."
+  },
+  {
+   "id": "R2-CC-002",
+   "principle": "Misleading comment / mixed responsibility",
+   "location": {
+    "file": "server/src/services/messenger/lanListener.ts",
+    "line_range": "86-87"
+   },
+   "description": "`state` is documented as 'The saved choice' but now holds an unsaved default (receiving:true) when no lan.json exists."
+  },
+  {
+   "id": "R2-CC-003",
+   "principle": "Duplicated type definition drifting",
+   "location": {
+    "file": "frontend/src/components/Messenger/messengerTypes.ts",
+    "line_range": "185-186"
+   },
+   "description": "receivingByDefault declared as boolean on the client and `true` on the server (lanListener.ts:47); the lanFirewallNoteKey parameter type is a third ad-hoc shape that omits `error`, which caused R2-FND-001."
+  },
+  {
+   "id": "R2-CC-004",
+   "principle": "Import organization",
+   "location": {
+    "file": "frontend/tests/unit/messengerWindowModel.test.ts",
+    "line_range": "316-318"
+   },
+   "description": "New import and helper sourceOf added mid-file instead of the import block."
+  }
+ ],
+ "coverage_rows": [
+  {
+   "file": "frontend/public/locales/messages.en.json",
+   "hunks_total": 3,
+   "anchors": [
+    "mcp.peers.portPurpose",
+    "messenger.menu.open",
+    "messenger.lan.defaultOnFirewall"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/public/locales/messages.ko.json",
+   "hunks_total": 3,
+   "anchors": [
+    "mcp.peers.portPurpose",
+    "messenger.members.removeSessionConfirm",
+    "messenger.lan.portPurpose"
+   ],
+   "findings": [
+    "R2-FND-006",
+    "R2-FND-008"
+   ]
+  },
+  {
+   "file": "frontend/src/components/McpControlManager/PeerLinksPanel.tsx",
+   "hunks_total": 1,
+   "anchors": [
+    "+      <p className=\"mcp-peers-intro\">{t('mcp.peers.portPurpose')}</p>"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/ContactsDialog.tsx",
+   "hunks_total": 9,
+   "anchors": [
+    "+// @req FR-MSG-008 FR-MSG-014 FR-MSG-019",
+    "+import { messengerActions } from './messengerActions.ts';",
+    "+import { lanAllowListText, lanFirewallNoteKey, lanMode, lanPatchBody, lanSettingsChanges, lanWarnings, parseLanPort, visibleConnectionCode, type LanProtocol } from './messengerWindowModel.ts';",
+    "+  focusAddress?: boolean;",
+    "+export function ContactsDialog({ state, initialName, focusAddress = false, onInvite, onClose, onChanged }: ContactsDialogProps) {",
+    "+  const firewallNote = lanFirewallNoteKey(lan);",
+    "-    if (!window.confirm(t('messenger.contacts.removeConfirm', { name: contactName }))) return;",
+    "+              {mode === 'receiving' && <><b>{t('messenger.lan.onTitle', { port: String(lan.port ?? '') })}</b><br />{firewallNote && t(firewallNote)}</>}",
+    "+          <div className=\"msgr-hint\">{t('messenger.lan.portPurpose', { port: String(lan.port ?? '') })}</div>"
+   ],
+   "findings": [
+    "R2-FND-003",
+    "R2-FND-004"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerTypes.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "receivingByDefault"
+   ],
+   "findings": [
+    "R2-FND-007"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerWindowModel.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "lanFirewallNoteKey"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/messengerWindowModel.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "sourceOf"
+   ],
+   "findings": [
+    "R2-FND-001",
+    "R2-FND-009"
+   ]
+  },
+  {
+   "file": "frontend/tsconfig.test.json",
+   "hunks_total": 2,
+   "anchors": [
+    "+    \"tests/unit/contextMenuDisabledItems.test.ts\",",
+    "+    \"./tests/unit/messengerContextMenu.test.ts\""
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/messenger/lanListener.test.ts",
+   "hunks_total": 5,
+   "anchors": [
+    "+async function savedOff(dir: string) {",
+    "+  assert.deepEqual(receiver.status(), { receiving: false, port: 3334, protocol: 'http', allowList: INTERNAL, receivingByDefault: true });",
+    "+test('FR-MSG-014 AC-9: once the user applies a choice it is saved and no longer reported as on by default', async () => {",
+    "+  // FR-MSG-014 AC-7: without a saved setting it would be on by default; this case starts from a saved off.",
+    "+  const receiver = createLanReceiver({ path: lanPath, defaultPort: 3334, open: opener.open });"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/messenger/lanListener.ts",
+   "hunks_total": 6,
+   "anchors": [
+    "+//   createLanReceiver(deps)  the toggle: { receiving, port } in data/messenger/lan.json, opened at boot;",
+    "+  receivingByDefault?: true;",
+    "+  let saved = fs.existsSync(filePath);",
+    "+  const save = async () => {",
+    "+  const view = (): LanStatus => ({",
+    "+  // FR-MSG-014 AC-7: nothing saved means the user never turned it off (new install or upgrade): on."
+   ],
+   "findings": [
+    "R2-FND-002",
+    "R2-FND-005"
+   ]
+  }
+ ],
+ "summary": {
+  "total": 9,
+  "by_verdict": {
+   "keep": 1,
+   "residual": 5,
+   "drop": 3
+  }
+ }
+}

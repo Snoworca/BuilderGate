@@ -1,0 +1,138 @@
+{
+  "immediate_fix": [
+    {
+      "id": "A-FND-001",
+      "rationale": "Reproduced on the real render path (MessengerLayer probe): contact, person and session rows that this lane made role=button carry aria-label={name}, so the visible state text (Connected, Waiting for them to accept, Me · keeps this room, Contact) is no longer in the accessible name. Regression introduced by the FR-MSG-019 change, in guarantee scope.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["FR-MSG-019", "a11y", "regression"],
+      "fix_hypothesis": "Red first: jsdom test asserting the accessible name of the kim contact row includes 'Connected' and the hong member row includes 'Me · keeps this room' (update the R1-FND-007 test that pins aria-label === 'kim'). Then drop aria-label so the name comes from content, or compose it from name + visible state, at RoomList.tsx:249 and MembersPanel.tsx:118/135. Do together with A-FND-002 since both touch the row role."
+    },
+    {
+      "id": "A-FND-002",
+      "rationale": "Reproduced on the real render path: role=button rows contain real buttons (session row 'Take out' in MembersPanel.tsx:131-147, invited system line 'Remove' via rowProps in RoomView.tsx:189 / MessageItem.tsx:66-70). Nested interactive content inside role=button is invalid ARIA and was introduced by this lane's focusable rows. Also root of residual A-FND-006 and clean-code A-CC-003.",
+      "estimated_complexity": "medium",
+      "is_behavioral": true,
+      "tags": ["FR-MSG-019", "a11y"],
+      "fix_hypothesis": "Red first: jsdom test asserting every [aria-haspopup=menu] focusable row contains no nested <button> (session row, invited system line). Then move the inner buttons out of the focusable trigger element (sibling, as already done for person-row add/remove buttons) or give the row a non-button role (e.g. listitem/group) that does not promise activation; keep Shift+F10 / menu key and arrow navigation tests green."
+    },
+    {
+      "id": "A-FND-003",
+      "rationale": "FR-MSG-019 AC-4 (panel path asks before removing a session) is verified only by source-text regex; mutating the 'Take out' handler to a no-op survives both suites. Host promoted in-scope FR-MSG-019 test gaps to blocking. Same defect as B-FND-001.",
+      "estimated_complexity": "low",
+      "is_behavioral": false,
+      "tags": ["FR-MSG-019", "AC-4", "test-quality", "mutation-survivor"],
+      "fix_hypothesis": "Fix together with B-FND-001: jsdom test opens 「Members and room settings」 (msgrResidualDom openMembersOfB), clicks the panel 'Take out' on a session with window.confirm stubbed false -> no remove request at the fake server and confirm text 'Take api-server out of the room?'; stubbed true -> exactly one remove request. Confirm red with the no-op mutation, then delete the regex assertions."
+    },
+    {
+      "id": "A-FND-004",
+      "rationale": "The composer's cross-room insert guard (Composer.tsx:67-78) is untested: starting appliedInsertRef at undefined makes a 'Reply to sender' from room A land in room B's composer and no test fails. Host promoted FR-MSG-019 composer test gaps to blocking.",
+      "estimated_complexity": "low",
+      "is_behavioral": false,
+      "tags": ["FR-MSG-019", "AC-1", "composer", "test-quality", "mutation-survivor"],
+      "fix_hypothesis": "jsdom test: open room A, use the message menu 「지정해서 답하기」 (Reply to sender), open room B, assert room B's composer textarea is empty while room A's had the mention. Verify red with the ref-starts-undefined mutation."
+    },
+    {
+      "id": "A-FND-005",
+      "rationale": "The room-menu 'Leave room' path drops onLeftRoom without any test failing; MessengerWindow then reports the user's own leave as a removed room (FR-MSG-001 AC-4 notice). This is an FR-MSG-019 AC-1/AC-3 menu action in scope whose behaviour is unverified.",
+      "estimated_complexity": "low",
+      "is_behavioral": false,
+      "tags": ["FR-MSG-019", "AC-3", "test-quality", "mutation-survivor"],
+      "fix_hypothesis": "jsdom test: open a room, right-click its room-list row -> 「방 나가기」 -> confirm true; assert a POST leave reached the fake server and no 'room was removed' notice is rendered. Verify red with the mutation that discards leaveRoom's result."
+    },
+    {
+      "id": "B-FND-001",
+      "rationale": "FR-MSG-019 AC-3/AC-4 panel-and-menu sharing is checked by source regex; an aliased messengerApi.removeMember call with no confirm passes every unit and jsdom test. In-scope AC verification defect (host promotion). Duplicate family with A-FND-003, extends to one AC-3 panel action.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["FR-MSG-019", "AC-3", "AC-4", "test-quality", "tautological"],
+      "fix_hypothesis": "Same test as A-FND-003 plus one AC-3 pair: trigger the same action from a panel button and from its menu item (e.g. transfer or kick) and assert both send the same request after the same confirm. Remove the regex assertions in messengerContextMenu.test.ts:287-294, 342-359 once the rendered tests are red-then-green."
+    },
+    {
+      "id": "B-FND-002",
+      "rationale": "useMessengerMenu.show's stale-request guard (a slow room fetch must not replace a newer menu) can be removed with all tests green; the harness's hold/release built for this race is never used. Menu opening (FR-MSG-019 AC-1) test gap promoted to blocking by the host.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["FR-MSG-019", "AC-1", "race", "test-quality"],
+      "fix_hypothesis": "jsdom test: server.hold('b'); right-click room 「Deploy」; right-click a contact (menu shows Copy name / Remove contact); server.release('b'); settle; assert the open menu is still the contact menu. Verify red by removing 'request !== requestRef.current'. This also resolves B-CC-001."
+    },
+    {
+      "id": "B-FND-003",
+      "rationale": "FR-ARCH-001 AC-5 requires a disabled actionless leaf to be rendered dimmed and non-activatable; no rendered test covers it, and removing the disabled checks from ContextMenu click (W9) and keyboard (W16) survives all suites. Current behaviour is correct (probe), but the in-scope AC is unverified.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["FR-ARCH-001", "AC-5", "test-quality"],
+      "fix_hypothesis": "In sharedContextMenuDom.test.ts render [{label:'No changes', disabled:true, description:'...'}, {label:'Run', onClick}] and assert the disabled item is listed with aria-disabled='true', the disabled class and its description, and that click, Enter and Space on it neither call onClose nor run anything. Verify red against W9 and W16 mutations."
+    },
+    {
+      "id": "B-FND-004",
+      "rationale": "The messenger's own focus restore on menu close (outside press / item activation) is not pinned: deleting row.focus in close() leaves all jsdom tests green because ContextMenu covers only Esc. Keyboard flow of FR-MSG-019 AC-7 (continue Up/Down after the menu) is a host-promoted keyboard test gap.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["FR-MSG-019", "AC-7", "keyboard", "test-quality"],
+      "fix_hypothesis": "jsdom test: focus a message row, Shift+F10, close the menu with a press outside (and one case activating an item such as Copy), assert document.activeElement is the row. Verify red with the W6 mutation. If that path proves unreachable, remove the duplicate restore instead and record why."
+    },
+    {
+      "id": "C-FND-001",
+      "rationale": "Proven on the real projection: lanStateView (server index.ts:1027 state.lan) drops receivingByDefault, so the contacts dialog first renders the short firewallHint and keeps it if GET /lan fails (error swallowed). FR-MSG-014 AC-9 (default-on notice) is then not shown; lanListener.test.ts:81 enshrines the omission.",
+      "estimated_complexity": "trivial",
+      "is_behavioral": true,
+      "tags": ["FR-MSG-014", "AC-9", "state-projection"],
+      "fix_hypothesis": "Red first: change lanListener.test.ts:81 to expect { receiving: true, port: 3334, receivingByDefault: true } for a default-on status (and absence once saved). Then add receivingByDefault (conditional spread) to lanStateView's Pick. Confirm lanFirewallNoteKey(state.lan) yields messenger.lan.defaultOnFirewall."
+    },
+    {
+      "id": "C-FND-002",
+      "rationale": "FR-MSG-014 AC-8/AC-9 dialog lines are verified by source regex; removing both rendered lines from ContactsDialog keeps all four AC-8/AC-9 tests green. In-scope AC behaviour is unverified, which counts as a block per the host rule.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["FR-MSG-014", "AC-8", "AC-9", "test-quality"],
+      "fix_hypothesis": "jsdom test renders the contacts dialog with lan { receiving:true, receivingByDefault:true, port:3334 } and asserts the defaultOnFirewall text and portPurpose(3334) are on screen; with port undefined the port line is absent. Pair with C-FND-001 by seeding only state.lan and failing GET /lan. Verify red with the reviewer's removal mutation, then drop the regex assertions."
+    },
+    {
+      "id": "C-FND-003",
+      "rationale": "The FR-MSG-014 AC-8 MCP line ends 「사내망 포트를 씁니다(메신저의 연락처 창).」 (en mirror likewise): a place name hangs on a port with no verb, so the line does not clearly state where the company-network port is. User-visible text added by this lane, shown twice in the MCP dialog; trivial fix within guarantee scope.",
+      "estimated_complexity": "trivial",
+      "is_behavioral": false,
+      "tags": ["FR-MSG-014", "AC-8", "i18n", "ko-wording"],
+      "fix_hypothesis": "Rewrite mcp.peers.portPurpose in both catalogs with an explicit verb, e.g. ko 「MCP 포트는 이 PC의 에이전트와 MCP 원격 연결이 씁니다. 메신저는 사내망 포트를 쓰며, 메신저의 연락처 창에서 확인할 수 있습니다.」 / en '... The messenger uses the company-network port instead, shown in the messenger's contacts dialog.' Keep 사내망 포트 / MCP 포트 / 에이전트 / 원격 연결 so the AC-8 catalog test holds; optionally fold in the particle spacing noted in C-FND-004."
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    {"id": "A-FND-001", "tier": "block", "family": "a11y-row-semantics", "introduced_by_round": null, "family_action": null},
+    {"id": "A-FND-002", "tier": "block", "family": "a11y-row-semantics", "introduced_by_round": null, "family_action": null},
+    {"id": "A-FND-003", "tier": "block", "family": "panel-remove-session-test", "introduced_by_round": null, "family_action": null},
+    {"id": "B-FND-001", "tier": "block", "family": "panel-remove-session-test", "introduced_by_round": null, "family_action": null},
+    {"id": "A-FND-004", "tier": "block", "family": "msg-menu-test-coverage", "introduced_by_round": null, "family_action": null},
+    {"id": "A-FND-005", "tier": "block", "family": "msg-menu-test-coverage", "introduced_by_round": null, "family_action": null},
+    {"id": "B-FND-002", "tier": "block", "family": "msg-menu-test-coverage", "introduced_by_round": null, "family_action": null},
+    {"id": "B-FND-004", "tier": "block", "family": "msg-menu-test-coverage", "introduced_by_round": null, "family_action": null},
+    {"id": "B-FND-003", "tier": "block", "family": "context-menu-disabled-render-test", "introduced_by_round": null, "family_action": null},
+    {"id": "C-FND-001", "tier": "block", "family": "lan-default-on-projection", "introduced_by_round": null, "family_action": null},
+    {"id": "C-FND-002", "tier": "block", "family": "lan-banner-test-coverage", "introduced_by_round": null, "family_action": null},
+    {"id": "C-FND-003", "tier": "block", "family": "i18n-wording", "introduced_by_round": null, "family_action": null}
+  ],
+  "discussion_needed": [
+    {
+      "id": "A-FND-006",
+      "rationale": "On a phone, a long press on a nested button inside a menu row (session 'Take out', invited-line 'Remove') opens the row menu and may also fire the button's click, starting the destructive confirm. RoomList guards with menu.justLongPressed(), these buttons do not. jsdom cannot synthesize the post-touchend click, so proof needs a real touch browser; the confirm dialog limits the damage.",
+      "questions_for_user": [
+        "Is it enough to resolve this by moving the inner buttons out of the long-press trigger element (A-FND-002), or should their onClick also be guarded with justLongPressed()?",
+        "Should a real-device touch check be part of this lane's verification, or recorded for the release check?"
+      ],
+      "recommended": "Resolve it through the A-FND-002 fix (inner buttons become siblings of the trigger, so a long press on them never opens the row menu), and add a justLongPressed() guard only if a button must stay inside the trigger. Real-device check at release."
+    }
+  ],
+  "rejected": [
+    {"id": "A-FND-007", "rationale": "Reviewer dropped: the panel 'Move' confirmation follows the mockup and D-033 (one function for panel and menu); intended.", "rejection_category": "dropped"},
+    {"id": "A-FND-008", "rationale": "Reviewer dropped: suspected messageCopyText offset drift disproved by 200000-case fuzzing (0 mismatches).", "rejection_category": "dropped"},
+    {"id": "B-FND-005", "rationale": "Reviewer dropped: real-timer waits in jsdom tests are a speed preference, not a defect.", "rejection_category": "dropped"},
+    {"id": "B-FND-006", "rationale": "Reviewer dropped: mixed path spelling in tsconfig.test.json include list is style only; membership test passes.", "rejection_category": "dropped"},
+    {"id": "B-FND-007", "rationale": "Reviewer dropped: AC-1/AC-7 name only Shift+F10 and the menu key; also accepting Ctrl/Alt+Shift+F10 has no user-visible harm.", "rejection_category": "dropped"},
+    {"id": "C-FND-004", "rationale": "Reviewer dropped: particle spacing after Latin words is orthographic consistency only and pre-exists in the catalog; may be folded into the C-FND-003 rewrite.", "rejection_category": "dropped"}
+  ],
+  "clean_code": {
+    "to_fix": ["A-CC-001", "A-CC-002", "A-CC-003", "B-CC-001", "B-CC-002", "B-CC-003", "C-CC-001"],
+    "dismissed": []
+  }
+}
