@@ -311,3 +311,109 @@ test('FR-MSG-017 AC-20: a public row is new when its entry says so or when its k
   assert.equal(isNewPublicRow(entry('a', { hostNode: 'Alice' }), new Set([publicRowKey(entry('a'))])), true, 'the key ignores the case of the node name');
   assert.equal(isNewPublicRow(entry('a'), new Set([publicRowKey(entry('b'))])), false);
 });
+
+// FR-MSG-014 AC-8/AC-9 (#272): what the company-network banner says about the firewall and the ports.
+import { lanFirewallNoteKey } from '../../src/components/Messenger/messengerWindowModel.ts';
+
+const sourceOf = (relative: string) => readFileSync(new URL(relative, import.meta.url), 'utf8');
+
+test('FR-MSG-014 AC-9: receiving that is on by default tells the user Windows may ask to allow the firewall', () => {
+  assert.equal(lanFirewallNoteKey({ receiving: true, receivingByDefault: true }), 'messenger.lan.defaultOnFirewall');
+  assert.equal(lanFirewallNoteKey({ receiving: true }), 'messenger.lan.firewallHint', 'a saved choice keeps the short hint');
+  assert.equal(lanFirewallNoteKey({ receiving: false, error: 'LAN_PORT_IN_USE', receivingByDefault: true }), null, 'not open, nothing for the firewall to ask');
+  assert.equal(lanFirewallNoteKey({ receiving: false }), null);
+  for (const [lang, catalog] of Object.entries(catalogs)) {
+    const text = catalog['messenger.lan.defaultOnFirewall'] ?? '';
+    assert.match(text, /Windows/, `${lang}: names Windows`);
+    assert.match(text, lang === 'ko' ? /방화벽/ : /firewall/i, `${lang}: names the firewall`);
+    assert.match(text, lang === 'ko' ? /기본/ : /default/i, `${lang}: says it is on by default`);
+  }
+  // The dialog showing that note is rendered in msgrLanNoticeDom.test.ts.
+});
+
+test('FR-MSG-014 AC-8: the contacts dialog and the MCP settings tab each state their port and purpose in one line', () => {
+  for (const [lang, catalog] of Object.entries(catalogs)) {
+    const messenger = catalog['messenger.lan.portPurpose'] ?? '';
+    const mcp = catalog['mcp.peers.portPurpose'] ?? '';
+    for (const [key, text] of [['messenger.lan.portPurpose', messenger], ['mcp.peers.portPurpose', mcp]] as const) {
+      assert.ok(text.length > 0, `${lang}: ${key} exists`);
+      assert.doesNotMatch(text, /\n/, `${lang}: ${key} is one line`);
+      assert.match(text, lang === 'ko' ? /사내망 포트/ : /company-network port/i, `${lang}: ${key} names the company-network port`);
+      assert.match(text, lang === 'ko' ? /MCP 포트/ : /MCP port/, `${lang}: ${key} names the MCP port`);
+      assert.match(text, lang === 'ko' ? /에이전트/ : /agents/, `${lang}: ${key} says the MCP port serves this PC's agents`);
+      assert.match(text, lang === 'ko' ? /원격 연결/ : /remote links/, `${lang}: ${key} says the MCP port serves MCP remote links`);
+    }
+    assert.match(messenger, /\{port\}/, `${lang}: the contacts dialog line carries the company-network port number`);
+  }
+  // The contacts dialog showing its line is rendered in msgrLanNoticeDom.test.ts.
+  assert.match(sourceOf('../../src/components/McpControlManager/PeerLinksPanel.tsx'), /t\('mcp\.peers\.portPurpose'\)/, 'the MCP settings tab shows its line');
+});
+
+test('FR-MSG-014 AC-1: the contacts window shows the current state with a turn-on button; off says another PC needs it turned on', () => {
+  assert.equal(lanMode({ receiving: false }), 'off');
+  assert.match(catalogs.ko['messenger.lan.offTitle'] ?? '', /다른 PC가 이 PC에 연결하려면.*사내망 연결 받기.*켜야 합니다/);
+  assert.match(catalogs.en['messenger.lan.offTitle'] ?? '', /another PC to connect.*turn on/i);
+  for (const [lang, catalog] of Object.entries(catalogs)) {
+    for (const key of ['messenger.lan.turnOn', 'messenger.lan.turnOff', 'messenger.lan.onTitle', 'messenger.lan.offTitle']) {
+      assert.ok((catalog[key] ?? '') !== '', `${lang}: ${key} exists`);
+    }
+  }
+  const dialog = sourceOf('../../src/components/Messenger/ContactsDialog.tsx');
+  assert.match(dialog, /mode === 'off' && <><b>\{t\('messenger\.lan\.offTitle'\)\}/, 'off shows the turn-on notice');
+  assert.match(dialog, /mode === 'receiving' && <><b>\{t\('messenger\.lan\.onTitle'/, 'on shows the current state');
+  assert.match(dialog, /lanOn \? t\('messenger\.lan\.turnOff'\) : t\('messenger\.lan\.turnOn'\)/, 'one button turns it on when off');
+});
+
+// FR-MSG-014 AC-8 (R2-FND-003): the port-purpose line names a port only once it is known.
+import { knownLanPort, runDialogAction } from '../../src/components/Messenger/messengerWindowModel.ts';
+
+test('FR-MSG-014 AC-8: the contacts dialog hides the port-purpose line while the port is unknown, never 「사내망 포트()」', () => {
+  assert.equal(knownLanPort({ receiving: false }), null);
+  assert.equal(knownLanPort({ receiving: true, port: 3334 }), '3334');
+  // The dialog hiding the line while the port is unknown is rendered in msgrLanNoticeDom.test.ts.
+});
+
+test('FR-MSG-014 AC-8: the MCP security tab states the MCP port purpose in one line under the port input', () => {
+  const dialog = sourceOf('../../src/components/McpControlManager/McpControlDialog.tsx');
+  assert.match(dialog, /<Field label=\{t\('mcp\.security\.port'\)\}[^>]*help=\{t\('mcp\.peers\.portPurpose'\)\}/, 'the port input carries the purpose line');
+  for (const [lang, catalog] of Object.entries(catalogs)) {
+    assert.doesNotMatch(catalog['mcp.peers.portPurpose'] ?? '', lang === 'ko' ? /이 탭/ : /this tab/, `${lang}: the line reads right on both MCP tabs`);
+    // C-FND-003: where the company-network port is shown is said with a verb, not hung on the port in brackets.
+    assert.doesNotMatch(catalog['mcp.peers.portPurpose'] ?? '', /\([^)]*\)\.?$/, `${lang}: no bracketed place name at the end of the line`);
+    assert.match(catalog['mcp.peers.portPurpose'] ?? '', lang === 'ko' ? /연락처 창에서 확인/ : /shown in the messenger's contacts dialog/, `${lang}: says the port is shown in the contacts dialog`);
+  }
+});
+
+// FR-MSG-014 AC-1 / FR-MSG-019 AC-3 (R2-FND-004): a declined confirmation leaves the contacts dialog as it was.
+function dialogUi() {
+  const log: string[] = [];
+  return {
+    log,
+    ui: {
+      begin: () => log.push('begin'),
+      changed: () => log.push('changed'),
+      failed: (reason: unknown) => log.push(`failed:${String(reason)}`),
+      end: () => log.push('end'),
+    },
+  };
+}
+
+test('FR-MSG-014 AC-1: declining a confirmation in the contacts dialog clears no message and reports no change', async () => {
+  const { log, ui } = dialogUi();
+  await runDialogAction(async () => false, ui);
+  assert.deepEqual(log, []);
+});
+
+test('FR-MSG-014 AC-1: a contacts-dialog action begins once it goes ahead, then reports the change or the failure', async () => {
+  const confirmed = dialogUi();
+  await runDialogAction(async (begin) => { begin(); confirmed.log.push('call'); return true; }, confirmed.ui);
+  assert.deepEqual(confirmed.log, ['begin', 'call', 'changed', 'end']);
+
+  const plain = dialogUi();
+  await runDialogAction(async () => { plain.log.push('call'); }, plain.ui);
+  assert.deepEqual(plain.log, ['call', 'begin', 'changed', 'end'], 'an action without a confirmation still reports its change');
+
+  const refused = dialogUi();
+  await runDialogAction(async (begin) => { begin(); throw 'NOPE'; }, refused.ui);
+  assert.deepEqual(refused.log, ['begin', 'failed:NOPE', 'end']);
+});

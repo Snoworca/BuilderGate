@@ -1,13 +1,14 @@
 // The message box (mockups ①, ②): Enter sends, Shift+Enter breaks the line,
 // `@` opens the picker, and the 받는 대상 row shows who will get it.
-// @req FR-MSG-002 FR-MSG-003
-import { useMemo, useRef, useState } from 'react';
+// @req FR-MSG-002 FR-MSG-003 FR-MSG-019
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Icon } from '../common';
 import { Button } from '../ui';
 import { t, tn } from '../../i18n/i18n.ts';
 import { removeMentionAt, type MentionRoom } from './mentions.ts';
 import { isImeEnter } from './messengerWindowModel.ts';
+import { prependMention } from './messengerContextMenu.ts';
 import {
   activeMentionQuery,
   applyPickerItem,
@@ -24,9 +25,11 @@ interface ComposerProps {
   /** Resolves to an error text when the server refused, or null when it went out. */
   onSend: (text: string) => Promise<string | null>;
   notice?: string | null;
+  /** FR-MSG-019: a mention a menu asked for; each new id puts it in front of the text once. */
+  insert?: { text: string; id: number } | null;
 }
 
-export function Composer({ room, picker, onSend, notice }: ComposerProps) {
+export function Composer({ room, picker, onSend, notice, insert = null }: ComposerProps) {
   const [value, setValue] = useState('');
   const [caret, setCaret] = useState(0);
   const [selection, setSelection] = useState(0);
@@ -60,6 +63,19 @@ export function Composer({ room, picker, onSend, notice }: ComposerProps) {
       area.selectionEnd = nextCaret;
     });
   };
+
+  // A request made before this composer existed (another room) is not applied to it.
+  const appliedInsertRef = useRef(insert?.id);
+  // Reads the latest text without making each keystroke re-run the effect.
+  const applyInsert = useEffectEvent((mention: string) => {
+    const next = prependMention(value, mention);
+    setText(next.value, next.caret);
+  });
+  useEffect(() => {
+    if (insert === null || insert.id === appliedInsertRef.current) return;
+    appliedInsertRef.current = insert.id;
+    applyInsert(insert.text);
+  }, [insert]);
 
   /** `personOnly`: the 「사람만 지정」 choice of a person row, `@name ` without `::`. */
   const choose = (item: PickerItem | undefined, personOnly = false) => {

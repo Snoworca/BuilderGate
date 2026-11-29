@@ -10,7 +10,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import selfsigned from 'selfsigned';
 import WebSocket from 'ws';
-import { carriesForwardingHeader, createLanReceiver, LAN_WHITELIST, lanAddressAllowed, openLanPeerListener, type LanListenerHandle, type LanProtocol } from './lanListener.js';
+import { carriesForwardingHeader, createLanReceiver, LAN_WHITELIST, lanAddressAllowed, lanStateView, openLanPeerListener, type LanListenerHandle, type LanProtocol } from './lanListener.js';
 
 const INTERNAL = [...LAN_WHITELIST];
 
@@ -37,11 +37,76 @@ function fakeOpener() {
   };
 }
 
-test('FR-MSG-014: off by default on the MCP port + 1', async () => {
+async function savedOff(dir: string) {
+  const lanPath = path.join(dir, 'lan.json');
+  await fs.writeFile(lanPath, JSON.stringify({ version: 1, receiving: false, port: 3334, protocol: 'http', allowList: INTERNAL }));
+  return lanPath;
+}
+
+test('FR-MSG-014 AC-7: without a saved setting it is on by default on the MCP port + 1, http, internal network; not receiving until opened', async () => {
   const dir = await tempDir();
   const opener = fakeOpener();
   const receiver = createLanReceiver({ path: path.join(dir, 'lan.json'), defaultPort: 3334, open: opener.open });
+  assert.deepEqual(receiver.status(), { receiving: false, port: 3334, protocol: 'http', allowList: INTERNAL, receivingByDefault: true });
+});
+
+test('FR-MSG-014 AC-7: an install without lan.json (new or upgraded) opens receiving at boot with http and the internal-network allow list', async () => {
+  const dir = await tempDir();
+  const lanPath = path.join(dir, 'lan.json');
+  const opener = fakeOpener();
+  const receiver = createLanReceiver({ path: lanPath, defaultPort: 3334, open: opener.open });
+  assert.deepEqual(await receiver.startFromSaved(), { ok: true, receiving: true, port: 3334, protocol: 'http', allowList: INTERNAL });
+  assert.deepEqual(opener.opened, [3334]);
+  assert.deepEqual(opener.protocols, ['http']);
+  assert.deepEqual(receiver.status(), { receiving: true, port: 3334, protocol: 'http', allowList: INTERNAL, receivingByDefault: true });
+  assert.equal(receiver.isAllowed('192.168.0.9'), true);
+  assert.equal(receiver.isAllowed('8.8.8.8'), false);
+  await assert.rejects(fs.access(lanPath), 'the default is not written down as if the user had chosen it');
+});
+
+test('FR-MSG-014 AC-7: a corrupt or empty lan.json is no readable setting -- on by default at boot like a missing one', async () => {
+  for (const text of ['{not json', '', '[]']) {
+    const dir = await tempDir();
+    const lanPath = path.join(dir, 'lan.json');
+    await fs.writeFile(lanPath, text);
+    const opener = fakeOpener();
+    const receiver = createLanReceiver({ path: lanPath, defaultPort: 3334, open: opener.open });
+    await receiver.startFromSaved();
+    assert.deepEqual(opener.opened, [3334], `opened for ${JSON.stringify(text)}`);
+    assert.deepEqual(receiver.status(), { receiving: true, port: 3334, protocol: 'http', allowList: INTERNAL, receivingByDefault: true });
+  }
+});
+
+test('FR-MSG-014 AC-8: the messenger state carries the company-network port, so the port line never shows an empty port', () => {
+  assert.deepEqual(lanStateView({ receiving: true, port: 3334, protocol: 'http', allowList: INTERNAL }), { receiving: true, port: 3334 });
+  assert.deepEqual(lanStateView({ receiving: false, port: 4000, protocol: 'https', allowList: INTERNAL, error: 'LAN_PORT_IN_USE' }), { receiving: false, port: 4000, error: 'LAN_PORT_IN_USE' });
+});
+
+// C-FND-001
+test('FR-MSG-014 AC-9: the messenger state says receiving is on by default, so the contacts dialog shows the firewall notice without a second request', () => {
+  assert.deepEqual(lanStateView({ receiving: true, port: 3334, protocol: 'http', allowList: INTERNAL, receivingByDefault: true }), { receiving: true, port: 3334, receivingByDefault: true });
+  assert.equal('receivingByDefault' in lanStateView({ receiving: true, port: 3334, protocol: 'http', allowList: INTERNAL }), false, 'a saved choice is not reported as the default');
+});
+
+test('FR-MSG-014 AC-7: a saved setting is kept -- a saved off stays off at boot', async () => {
+  const lanPath = await savedOff(await tempDir());
+  const opener = fakeOpener();
+  const receiver = createLanReceiver({ path: lanPath, defaultPort: 3334, open: opener.open });
+  await receiver.startFromSaved();
+  assert.deepEqual(opener.opened, []);
   assert.deepEqual(receiver.status(), { receiving: false, port: 3334, protocol: 'http', allowList: INTERNAL });
+});
+
+test('FR-MSG-014 AC-9: once the user applies a choice it is saved and no longer reported as on by default', async () => {
+  const dir = await tempDir();
+  const lanPath = path.join(dir, 'lan.json');
+  const opener = fakeOpener();
+  const receiver = createLanReceiver({ path: lanPath, defaultPort: 3334, open: opener.open });
+  await receiver.startFromSaved();
+  assert.deepEqual(await receiver.set({ receiving: true, allowList: ['10.0.0.0/8'] }), { ok: true, receiving: true, port: 3334, protocol: 'http', allowList: ['10.0.0.0/8'] });
+  assert.deepEqual(receiver.status(), { receiving: true, port: 3334, protocol: 'http', allowList: ['10.0.0.0/8'] });
+  const restarted = createLanReceiver({ path: lanPath, defaultPort: 3334, open: fakeOpener().open });
+  assert.equal(restarted.status().receivingByDefault, undefined);
 });
 
 test('FR-MSG-014 AC-2: turning it on opens the listener, saves the choice, and a restart opens it again', async () => {
@@ -62,10 +127,11 @@ test('FR-MSG-014 AC-2: turning it on opens the listener, saves the choice, and a
 });
 
 test('FR-MSG-014: a busy port answers LAN_PORT_IN_USE with the port and stays off', async () => {
-  const dir = await tempDir();
+  // FR-MSG-014 AC-7: without a saved setting it would be on by default; this case starts from a saved off.
+  const lanPath = await savedOff(await tempDir());
   const opener = fakeOpener();
   opener.busy.add(3334);
-  const receiver = createLanReceiver({ path: path.join(dir, 'lan.json'), defaultPort: 3334, open: opener.open });
+  const receiver = createLanReceiver({ path: lanPath, defaultPort: 3334, open: opener.open });
   assert.deepEqual(await receiver.set({ receiving: true }), { ok: false, code: 'LAN_PORT_IN_USE', port: 3334 });
   assert.deepEqual(receiver.status(), { receiving: false, port: 3334, protocol: 'http', allowList: INTERNAL });
   assert.deepEqual(await receiver.set({ receiving: true, port: 4000 }), { ok: true, receiving: true, port: 4000, protocol: 'http', allowList: INTERNAL });

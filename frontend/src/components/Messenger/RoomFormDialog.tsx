@@ -9,7 +9,7 @@ import { Button, Switch, TextInput } from '../ui';
 import { t } from '../../i18n/i18n.ts';
 import { messengerApi, MessengerError } from '../../services/api.ts';
 import { inviteOutcome, sessionDisplayName, sessionSelections, validateRoomName } from './messengerModel.ts';
-import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';
+import { messengerActions } from './messengerActions.ts';
 import type { McpSessionRecord } from '../../types';
 import { SessionPicker, type PickerWorkspace } from './SessionPicker.tsx';
 import { errorText } from './messengerFormat.ts';
@@ -94,8 +94,8 @@ export function RoomFormDialog({ room, me, contacts, sessions, workspaces, onClo
     if (!room) return;
     setError(null);
     try {
-      const result = await messengerApi.inviteCode(room.id, message.trim() || undefined);
-      await copyTextToClipboard(result.code);
+      // FR-MSG-019 AC-3: the room menu's 「초대 코드 복사」 runs this same action.
+      await messengerActions.copyInviteCode(room.id, message.trim() || undefined);
       setCopied(true);
     } catch (reason) {
       setError(errorText(reason));

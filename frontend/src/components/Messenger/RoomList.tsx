@@ -1,8 +1,9 @@
 // The left pane (mockups ①, ⑧; public-room mockup ①, ②, ④, ⑤): search, cards waiting for me,
 // joined rooms by last message with their badges, the public rooms I can join, and contacts.
-// @req FR-MSG-001 FR-MSG-005 FR-MSG-009 FR-MSG-010 FR-MSG-013 FR-MSG-017
+// @req FR-MSG-001 FR-MSG-005 FR-MSG-009 FR-MSG-010 FR-MSG-013 FR-MSG-017 FR-MSG-019
 import { useEffect, useState } from 'react';
 import { Button } from '../ui';
+import { ContextMenu } from '../ContextMenu';
 import { t } from '../../i18n/i18n.ts';
 import { messengerApi, MessengerError } from '../../services/api.ts';
 import { contactStatus, roomBadge, sortRooms } from './messengerModel.ts';
@@ -11,10 +12,14 @@ import {
   visiblePublicRows, writePublicGroupCollapsed, type JoinFailure,
 } from './messengerWindowModel.ts';
 import { errorText, formatAgo, formatListTime } from './messengerFormat.ts';
-import type { Contact, DirectoryEntry, Invite, MessengerState, SearchResult } from './messengerTypes.ts';
+import { copyReportingFailure, messengerActions } from './messengerActions.ts';
+import { buildContactMenu, buildEmptySpaceMenu, buildPublicRoomMenu, buildRoomMenu, isEmptySpacePress, menuRowName, useMessengerMenu } from './messengerContextMenu.ts';
+import type { Contact, DirectoryEntry, Invite, MessengerState, RoomSummary, SearchResult } from './messengerTypes.ts';
 
 /** How long a room that is no longer public stays listed with its notice (public-room mockup ②). */
 const GONE_NOTICE_MS = 3_000;
+/** How long 「복사했습니다」 stays after the room menu copies an invite code. */
+const COPIED_NOTICE_MS = 3_000;
 
 interface RoomListProps {
   state: MessengerState;
@@ -27,6 +32,14 @@ interface RoomListProps {
   onNewRoom: () => void;
   onJoin: (invite: Invite) => void;
   onOpenContacts: () => void;
+  /** FR-MSG-019: the contacts dialog with its address-or-code box focused. */
+  onOpenContactsAddress: () => void;
+  /** FR-MSG-019: the invite dialog of this room, open or not. */
+  onInvite: (roomId: string) => void;
+  /** FR-MSG-019: open this room with its members panel. */
+  onOpenMembers: (roomId: string) => void;
+  /** FR-MSG-019: I left this room from its menu. */
+  onLeftRoom: (roomId: string) => void;
   onChanged: () => void;
 }
 
@@ -34,7 +47,9 @@ function browserStorage(): Storage | null {
   return typeof window === 'undefined' ? null : window.localStorage;
 }
 
-export function RoomList({ state, openRoomId, newPublicKeys, onOpenRoom, onJoinedRoom, onNewRoom, onJoin, onOpenContacts, onChanged }: RoomListProps) {
+export function RoomList({
+  state, openRoomId, newPublicKeys, onOpenRoom, onJoinedRoom, onNewRoom, onJoin, onOpenContacts, onOpenContactsAddress, onInvite, onOpenMembers, onLeftRoom, onChanged,
+}: RoomListProps) {
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<SearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +76,43 @@ export function RoomList({ state, openRoomId, newPublicKeys, onOpenRoom, onJoine
     }
   };
 
+  // FR-MSG-019: the room, contact and empty-space menus run the same actions as the panels.
+  // Each notice is a new object, so a newer one restarts the timer: an older timer is cleared, never left to hide it early.
+  const [notice, setNotice] = useState<{ text: string } | null>(null);
+  useEffect(() => {
+    if (notice === null) return undefined;
+    const timer = window.setTimeout(() => setNotice(null), COPIED_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  const menu = useMessengerMenu();
+  const connected = new Set(state.contacts.filter((contact) => contact.state === 'connected').map((contact) => contact.name.toLowerCase()));
+  const copy = copyReportingFailure(setError);
+  const roomMenu = (room: RoomSummary) => async () => {
+    // The creator-only items need the room itself; without it they stay hidden.
+    const detail = await messengerApi.room(room.id).catch(() => null);
+    return buildRoomMenu({
+      summary: room,
+      detail,
+      me: state.me.name,
+      connected,
+      actions: {
+        open: () => onOpenRoom(room.id),
+        markRead: () => void act(() => messengerActions.markRoomRead(room.id)),
+        invite: () => onInvite(room.id),
+        copyInviteCode: () => void act(async () => {
+          await messengerActions.copyInviteCode(room.id);
+          setNotice({ text: t('messenger.menu.inviteCodeCopied') });
+        }),
+        openMembers: () => onOpenMembers(room.id),
+        transfer: (node) => void act(() => messengerActions.transferRoom(room.id, node)),
+        continueRoom: () => void act(async () => onJoinedRoom((await messengerActions.continueRoom(room.id)).id)),
+        leave: () => void act(async () => { if (await messengerActions.leaveRoom(room)) onLeftRoom(room.id); }),
+      },
+    });
+  };
+  const contactActions = { copy, remove: (contact: Contact) => void act(() => messengerActions.removeContact(contact)) };
+  const emptySpace = menu.trigger(() => buildEmptySpaceMenu({ newRoom: onNewRoom, addContact: onOpenContactsAddress, pasteCode: onOpenContactsAddress }));
+
   const rooms = sortRooms(state.rooms);
   const joinedIds = rooms.map((room) => room.id);
   const publicRows = publicRoomRows(state.directory, joinedIds, '');
@@ -79,8 +131,15 @@ export function RoomList({ state, openRoomId, newPublicKeys, onOpenRoom, onJoine
         />
         <Button variant="primary" size="sm" icon="plus" aria-label={t('messenger.newRoom')} title={t('messenger.newRoom')} onClick={onNewRoom} />
       </div>
-      <div className="msgr-rooms-scroll">
+      <div
+        className="msgr-rooms-scroll"
+        onContextMenu={(event) => { if (isEmptySpacePress(event.target, event.currentTarget)) emptySpace.onContextMenu(event); }}
+        onTouchStart={(event) => { if (isEmptySpacePress(event.target, event.currentTarget)) emptySpace.onTouchStart(event); }}
+        onTouchMove={emptySpace.onTouchMove}
+        onTouchEnd={emptySpace.onTouchEnd}
+      >
         {error !== null && <div className="msgr-err msgr-err-pad" role="alert">{error}</div>}
+        {notice !== null && <div className="msgr-ok msgr-err-pad" role="status">{notice.text}</div>}
 
         {state.invites.map((invite) => (
           <div key={invite.id} className="msgr-card">
@@ -167,7 +226,9 @@ export function RoomList({ state, openRoomId, newPublicKeys, onOpenRoom, onJoine
                   type="button"
                   className={`msgr-room${room.id === openRoomId ? ' is-active' : ''}`}
                   aria-current={room.id === openRoomId ? 'true' : undefined}
-                  onClick={() => onOpenRoom(room.id)}
+                  aria-haspopup="menu"
+                  onClick={() => { if (!menu.justLongPressed()) onOpenRoom(room.id); }}
+                  {...menu.trigger(roomMenu(room))}
                 >
                   <span className="msgr-room-n">
                     {room.visibility === 'hidden' && <HiddenRoomIcon />}
@@ -185,13 +246,14 @@ export function RoomList({ state, openRoomId, newPublicKeys, onOpenRoom, onJoine
 
         <div className="msgr-sec"><span>{t('messenger.section.contacts')}</span><span>{state.contacts.length}</span></div>
         {state.contacts.map((contact) => (
-          <div key={contact.name} className="msgr-contact">
+          <div key={contact.name} className="msgr-contact" tabIndex={0} role="button" aria-label={menuRowName(contact.name, contactStateText(contact))} aria-haspopup="menu" {...menu.trigger(() => buildContactMenu({ contact, actions: contactActions }))}>
             <span className={`msgr-dot ${contactDot(contact)}`} aria-hidden="true" />
             <span className="msgr-contact-name">{contact.name}</span>
             <span className="msgr-faint msgr-contact-state">{contactStateText(contact)}</span>
           </div>
         ))}
       </div>
+      {menu.menuProps !== null && <ContextMenu {...menu.menuProps} />}
     </div>
   );
 }
@@ -291,7 +353,14 @@ function PublicRoomRow({ entry, isNew, gone = false, onGone, onJoined, onChanged
     }
   };
 
+  // FR-MSG-019 AC-6: the row's menu holds the one thing its button would do now.
+  const menu = useMessengerMenu();
+  const rowMenu = menu.trigger(() => (gone ? [] : buildPublicRoomMenu({
+    action, joinMode: entry.joinMode, hostNode: entry.hostNode, onJoin: () => void join(), onCancel: () => void cancel(),
+  })));
+
   const press = () => {
+    if (menu.justLongPressed()) return;
     if (gone) return;
     if (action === 'hostOff') { setClickedOff(true); return; }
     if (action === 'waiting') { setCancelOpen((open) => !open); return; }
@@ -314,7 +383,7 @@ function PublicRoomRow({ entry, isNew, gone = false, onGone, onJoined, onChanged
     : t(entry.hostOnline ? 'messenger.public.meta' : 'messenger.public.metaOff', { host: entry.hostNode, people: entry.people });
   return (
     <div className={`msgr-public${entry.hostOnline ? '' : ' is-off'}`}>
-      <button type="button" className="msgr-room msgr-public-row" aria-disabled={action === 'joining' || gone} onClick={press}>
+      <button type="button" className="msgr-room msgr-public-row" aria-disabled={action === 'joining' || gone} aria-haspopup="menu" onClick={press} {...rowMenu}>
         <span className="msgr-room-n msgr-public-n">
           {entry.name}
           {isNew && <span className="msgr-pill msgr-pill-new">{t('messenger.public.new')}</span>}
@@ -329,6 +398,7 @@ function PublicRoomRow({ entry, isNew, gone = false, onGone, onJoined, onChanged
       )}
       {noteText !== null && <div className="msgr-public-note" role="status">{noteText}</div>}
       {error !== null && <div className="msgr-err msgr-err-pad" role="alert">{error}</div>}
+      {menu.menuProps !== null && <ContextMenu {...menu.menuProps} />}
     </div>
   );
 }

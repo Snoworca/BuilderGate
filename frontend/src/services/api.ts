@@ -1204,7 +1204,7 @@ export const messengerApi = {
   room: (id: string, before?: number) =>
     messengerCall<RoomDetail & { ok: true }>('GET', `${roomPath(id)}?limit=50${before === undefined ? '' : `&before=${before}`}`),
   send: (id: string, text: string) => messengerCall<SendResult>('POST', `${roomPath(id)}/messages`, { text }),
-  markRead: (id: string, seq: number) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/read`, { seq }),
+  markRead: (id: string, seq?: number) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/read`, { seq }),
   invite: (id: string, input: { sessions?: Array<{ sessionKey: string; enter: boolean }>; people?: string[]; message?: string }) =>
     messengerCall<{ ok: true; status?: 'waiting-host' }>('POST', `${roomPath(id)}/invite`, input),
   inviteCode: (id: string, message?: string) => messengerCall<{ ok: true; code: string }>('POST', `${roomPath(id)}/invite-code`, { message }),

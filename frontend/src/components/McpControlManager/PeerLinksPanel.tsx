@@ -138,6 +138,7 @@ export function PeerLinksPanel({ active }: { active: boolean }) {
   return (
     <div className="mcp-control-section">
       <p className="mcp-peers-intro">{t('mcp.peers.intro')}</p>
+      <p className="mcp-peers-intro">{t('mcp.peers.portPurpose')}</p>
 
       <h3 className="mcp-peers-heading">{t('mcp.peers.statusTitle')}</h3>
       {data.peers.length === 0 ? (

@@ -182,6 +182,8 @@ export interface LanStatus {
   allowList?: string[];
   /** FR-MSG-014 AC-6: why receiving that is on is not open; the server keeps trying. */
   error?: string;
+  /** FR-MSG-014 AC-9: on because nothing is saved yet; absent once the user applies a choice. Matches the server's `true`. */
+  receivingByDefault?: true;
 }
 
 export interface MessengerState {

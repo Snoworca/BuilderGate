@@ -1,5 +1,6 @@
 // One line of the room log: a message, a system line or a fold (mockups ①, ⑥, ⑨).
-// @req FR-MSG-002 FR-MSG-003 FR-MSG-009 FR-MSG-013
+// @req FR-MSG-002 FR-MSG-003 FR-MSG-009 FR-MSG-013 FR-MSG-019
+import type { HTMLAttributes } from 'react';
 import { Button } from '../ui';
 import { t, tn } from '../../i18n/i18n.ts';
 import type { MessageKey } from '../../i18n/i18n.ts';
@@ -47,19 +48,32 @@ interface SystemLineProps {
   sessions: RoomSession[];
   /** Set for an 'invited' line the room creator may undo (FR-MSG-009 AC-4). */
   onKick?: (node: string) => void;
+  /** FR-MSG-019: the log's focus and menu handlers for this line. */
+  rowProps?: HTMLAttributes<HTMLDivElement>;
 }
 
-export function SystemLine({ message, me, sessions, onKick }: SystemLineProps) {
+/** What a system line says, as the log shows it. */
+export function systemLineText(message: RoomMessage, me: string, sessions: RoomSession[]): string {
   const system = message.system;
   const label = (id: string | undefined) => (id === undefined ? '' : memberLabel(id, me, sessions));
-  const text = system ? t(SYSTEM_KEYS[system.event], { actor: label(system.actor), subject: label(system.subject) }) : message.text;
-  const subject = system?.subject;
-  return (
-    <div className={`msgr-sys${onKick && subject ? ' msgr-sys-action' : ''}`}>
-      <span>{text}</span>
-      {onKick && subject && (
+  return system ? t(SYSTEM_KEYS[system.event], { actor: label(system.actor), subject: label(system.subject) }) : message.text;
+}
+
+export function SystemLine({ message, me, sessions, onKick, rowProps }: SystemLineProps) {
+  const text = systemLineText(message, me, sessions);
+  const subject = message.system?.subject;
+  if (onKick && subject) {
+    // The button sits beside the menu row, not in it: a row announced as a button holds no other control.
+    return (
+      <div className="msgr-sys msgr-sys-action">
+        <div {...rowProps} className="msgr-sys-text">{text}</div>
         <Button size="sm" variant="danger-text" onClick={() => onKick(subject)}>{t('messenger.members.remove')}</Button>
-      )}
+      </div>
+    );
+  }
+  return (
+    <div {...rowProps} className="msgr-sys">
+      <span>{text}</span>
     </div>
   );
 }
@@ -70,16 +84,18 @@ interface MessageItemProps {
   me: string;
   sessions: RoomSession[];
   delivery: DeliveryContext;
+  /** FR-MSG-019: the log's focus and menu handlers for this message. */
+  rowProps?: HTMLAttributes<HTMLDivElement>;
 }
 
-export function MessageItem({ message, room, me, sessions, delivery }: MessageItemProps) {
+export function MessageItem({ message, room, me, sessions, delivery, rowProps }: MessageItemProps) {
   const sender = senderView(message.from, me, sessions);
   const label = deliveryLabel(message, delivery);
   const pastedHere = localReceiptLabel(message);
   const run = agentRunLabel(message);
   const sessionTargets = message.to.filter((id) => id.includes('::')).length;
   return (
-    <div className={`msgr-msg${message.seq === null ? ' is-sending' : ''}`}>
+    <div {...rowProps} className={`msgr-msg${message.seq === null ? ' is-sending' : ''}`}>
       <span className={`msgr-av msgr-av-${sender.tone}`} aria-hidden="true">{sender.initial}</span>
       <div className="msgr-msg-body">
         <div className="msgr-meta">

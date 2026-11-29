@@ -359,6 +359,7 @@
 .msgr-term-ic.is-local { color: var(--who-local); }
 .msgr-term-ic.is-remote { color: var(--who-remote); }
 .msgr-member-session .ui-button { margin-left: auto; }
+.msgr-session-row { display: flex; align-items: center; padding-right: 12px; }
 .msgr-toggles { display: flex; flex-direction: column; gap: 4px; padding-bottom: 6px; padding-right: 12px; }
 .msgr-settings { display: flex; flex-direction: column; gap: 6px; padding: 4px 12px 12px; }
 .msgr-settings > .ui-button { align-self: flex-start; }
@@ -436,3 +437,12 @@
 @media (max-width: 640px) {
   .msgr-hidden-tag { display: none; }
 }
+
+/* FR-MSG-019: rows that open a context menu take the keyboard focus, and the row whose menu is
+   open is outlined so the menu shows what it belongs to (mockup ①, ②). */
+.msgr-msg:focus-visible,
+.msgr-sys:focus-visible,
+.msgr-sys-text:focus-visible,
+.msgr-contact[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+.msgr [data-menu-open],
+.msgr-members-panel [data-menu-open] { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-sm); }

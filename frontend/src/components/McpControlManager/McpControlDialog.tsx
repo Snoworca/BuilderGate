@@ -980,7 +980,7 @@ function renderSecurityPanel({
           />
         </Field>
 
-        <Field label={t('mcp.security.port')} htmlFor="mcp-security-port" className="mcp-control-field">
+        <Field label={t('mcp.security.port')} htmlFor="mcp-security-port" className="mcp-control-field" help={t('mcp.peers.portPurpose')}>
           <TextInput
             id="mcp-security-port"
             mono
