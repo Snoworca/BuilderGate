@@ -170,7 +170,7 @@ export async function pick(target: Element, label: string) {
   await settle(20);
 }
 
-type MenuItems = Array<{ label: string; onClick: () => void }>;
+export type MenuItems = Array<{ label: string; onClick: () => void }>;
 
 export function MenuRow({ build, children }: { build: () => MenuItems | Promise<MenuItems>; children?: React.ReactNode }) {
   const menu = useMessengerMenu();

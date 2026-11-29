@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MenuRow, React, act, cleanupAll, closeMenu, contextMenu, fakeServer, focus, keyDown, menuItem, message, openMenuLabels, render, renderMessenger,
+  type MenuItems, MenuRow, React, act, cleanupAll, closeMenu, contextMenu, fakeServer, focus, keyDown, menuItem, message, openMenuLabels, render, renderMessenger,
   roomOf, roomRow, settle, stateOf, summaryOf, touch, type, useFakeServer, view,
 } from './msgrDomHarness.ts';
 
@@ -117,7 +117,7 @@ test('FR-MSG-019 AC-5: the search box, the composer, day dividers and the empty 
 });
 
 /** A row with a text field inside, built on the same trigger every messenger list uses. */
-function RowWithField({ items }: { items: Array<{ label: string; onClick: () => void }> }) {
+function RowWithField({ items }: { items: MenuItems }) {
   return React.createElement(MenuRow, { build: () => items },
     React.createElement('span', { className: 'label' }, 'row'),
     React.createElement('input', { className: 'field', defaultValue: 'text' }),
