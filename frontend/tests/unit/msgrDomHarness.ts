@@ -16,6 +16,7 @@ const { MessengerLayer } = await import('../../src/components/Messenger/Messenge
 const { useMessengerMenu } = await import('../../src/components/Messenger/messengerContextMenu.ts');
 const { ContextMenu } = await import('../../src/components/ContextMenu/ContextMenu.tsx');
 import type { MessengerState, Room, RoomDetail, RoomMessage, RoomSession, RoomSummary } from '../../src/components/Messenger/messengerTypes.ts';
+import type { MenuBuilder } from '../../src/components/Messenger/messengerContextMenu.ts';
 
 type View = Window & typeof globalThis;
 export const view = () => document.defaultView as View;
@@ -170,9 +171,7 @@ export async function pick(target: Element, label: string) {
   await settle(20);
 }
 
-export type MenuItems = Array<{ label: string; onClick: () => void }>;
-
-export function MenuRow({ build, children }: { build: () => MenuItems | Promise<MenuItems>; children?: React.ReactNode }) {
+export function MenuRow({ build, children }: { build: MenuBuilder; children?: React.ReactNode }) {
   const menu = useMessengerMenu();
   return React.createElement('div', null,
     React.createElement('div', { className: 'row', tabIndex: 0, ...menu.trigger(build) }, ...React.Children.toArray(children)),
