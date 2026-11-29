@@ -150,6 +150,34 @@ export interface Invite {
   at: string;
   /** The join is in progress. */
   accepting?: true;
+  /** FR-MSG-018 AC-1: the joined participants who are not my contacts, asked about before the join; absent from an older server. */
+  contactCandidates?: string[];
+}
+
+/** FR-MSG-018 AC-8: one participant's progress in the join contacts dialog. */
+export type JoinContactState = 'waiting' | 'offline' | 'connecting' | 'done' | 'failed' | 'declined';
+
+export interface JoinContactPerson {
+  node: string;
+  state: JoinContactState;
+  /** Why it failed: LAN_ADDRESS_DENIED, TLS_FINGERPRINT_CHANGED, PEER_RECEIVING_OFF, UNREACHABLE, ... */
+  reason?: string;
+  since: string;
+}
+
+/** FR-MSG-018: the room's join contacts — whom the dialog lists until it is answered, and the progress after Add. */
+export interface JoinContactsView {
+  candidates: string[];
+  people: JoinContactPerson[];
+  noticeClosed?: true;
+}
+
+/** FR-MSG-018 AC-3: a newcomer asking me to accept it as a contact, shown in the room it asked from. */
+export interface JoinCard {
+  newcomer: string;
+  roomId: string;
+  roomName: string;
+  at: string;
 }
 
 export interface ContactRequest {
@@ -197,6 +225,8 @@ export interface MessengerState {
   approvals: Approval[];
   /** FR-MSG-017: absent from an older server. */
   directory?: DirectoryEntry[];
+  /** FR-MSG-018 AC-3: acceptance cards waiting for me, one per person; absent from an older server. */
+  joinCards?: JoinCard[];
   sessionRooms: Record<string, string[]>;
   unread: { total: number; mention: number | boolean };
 }
@@ -206,6 +236,8 @@ export interface RoomDetail {
   messages: RoomMessage[];
   host: { node: string; online: boolean; offlineSince?: string };
   outbox: RoomMessage[];
+  /** FR-MSG-018: absent from an older server. */
+  joinContacts?: JoinContactsView;
 }
 
 export interface SendResult {

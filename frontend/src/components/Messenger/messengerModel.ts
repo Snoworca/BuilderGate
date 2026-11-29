@@ -1,10 +1,10 @@
 // Pure rules behind the messenger window: folding, delivery labels, badges,
 // layout, sender colours, name rules. Kept free of React and of t() so that a
 // test can read every decision as a value.
-// @req FR-MSG-001 FR-MSG-002 FR-MSG-005 FR-MSG-008 FR-MSG-013
+// @req FR-MSG-001 FR-MSG-002 FR-MSG-005 FR-MSG-008 FR-MSG-013 FR-MSG-018
 
 import type { MessageKey } from '../../i18n/i18n.ts';
-import type { Contact, ContactRequest, MessageFrom, Receipts, RoomMessage, RoomSession, RoomSummary } from './messengerTypes.ts';
+import type { Contact, ContactRequest, JoinContactPerson, MessageFrom, MessengerState, Receipts, RoomMessage, RoomSession, RoomSummary } from './messengerTypes.ts';
 
 // ---------------------------------------------------------------- folding
 
@@ -454,4 +454,52 @@ export function sessionSelections(chosen: ReadonlySet<string>, enterOff: Readonl
 export function moveSuggestion(room: { hostNode: string; moveSuggested?: boolean; offlineHours7d?: number }, me: string): { hours: number } | null {
   if (!room.moveSuggested || room.hostNode.toLowerCase() !== me.toLowerCase()) return null;
   return { hours: room.offlineHours7d ?? 0 };
+}
+
+// ---------------------------------------------------------------- join contacts (FR-MSG-018)
+
+// @req FR-MSG-018 AC-8
+/** People who became contacts out of everyone listed; settled once nobody is waiting for a card or connecting. */
+export function joinContactsTally(people: readonly JoinContactPerson[]): { done: number; total: number; settled: boolean } {
+  return {
+    done: people.filter((person) => person.state === 'done').length,
+    total: people.length,
+    settled: people.every((person) => person.state !== 'waiting' && person.state !== 'connecting'),
+  };
+}
+
+type JoinReasonKey = ConnectFailureKey | 'messenger.joinContacts.declined' | 'messenger.joinContacts.offlineNote';
+
+// @req FR-MSG-018 AC-6 AC-7
+/** The line under a person who is not a contact: the failure's reason, PC off as continuing, a refusal as declined. */
+export function joinContactReason(person: JoinContactPerson): { key: JoinReasonKey; params: Record<string, string> } | null {
+  if (person.state === 'offline') return { key: 'messenger.joinContacts.offlineNote', params: {} };
+  if (person.state === 'declined') return { key: 'messenger.joinContacts.declined', params: { name: person.node } };
+  if (person.state !== 'failed') return null;
+  return { key: connectFailureKey(person.reason) ?? 'messenger.connect.error.unreachable', params: { name: person.node } };
+}
+
+// @req FR-MSG-018 AC-6 AC-7
+/** Only a failed connection is retried by the user; PC off continues by itself and a refusal goes through the contacts dialog. */
+export function joinContactRetryable(person: JoinContactPerson): boolean {
+  return person.state === 'failed';
+}
+
+// @req FR-MSG-018 AC-8
+/** The room notice's count: people the dialog listed who are still not contacts, however they may have become one. */
+export function joinContactsNoticeCount(people: readonly JoinContactPerson[], contacts: readonly Contact[]): number {
+  const known = new Set(contacts.map((contact) => contact.name.toLowerCase()));
+  return people.filter((person) => person.state !== 'done' && !known.has(person.node.toLowerCase())).length;
+}
+
+// @req FR-MSG-018 AC-9
+/** At 640px wide or narrower the join contacts dialog is a bottom sheet. */
+export function joinContactsSheet(viewportWidth: number): boolean {
+  return viewportWidth <= NARROW_WIDTH;
+}
+
+// @req FR-MSG-018 AC-15
+/** What waits for my answer on the messenger button: invitations, approvals, contact requests and acceptance cards. */
+export function messengerPendingCount(state: Pick<MessengerState, 'invites' | 'approvals' | 'requests' | 'joinCards'>): number {
+  return state.invites.length + state.approvals.length + state.requests.length + (state.joinCards?.length ?? 0);
 }

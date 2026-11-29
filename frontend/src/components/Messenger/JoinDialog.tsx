@@ -1,6 +1,7 @@
 // Mockup ⑤: the invitation toast and the join dialog — with sessions, or as a
-// person only, and whether received messages are entered at once.
-// @req FR-MSG-010 FR-MSG-004
+// person only, and whether received messages are entered at once. When the room has
+// participants who are not my contacts, the join contacts dialog asks before the join request.
+// @req FR-MSG-010 FR-MSG-004 FR-MSG-018
 import { useState } from 'react';
 import { WindowDialog } from '../dialog';
 import { Icon } from '../common';
@@ -8,6 +9,7 @@ import { Button } from '../ui';
 import { t, tn } from '../../i18n/i18n.ts';
 import { messengerApi } from '../../services/api.ts';
 import type { McpSessionRecord } from '../../types';
+import { JoinContactsDialog } from './JoinContactsDialog.tsx';
 import { SessionPicker, type PickerWorkspace } from './SessionPicker.tsx';
 import { errorText } from './messengerFormat.ts';
 import type { Invite } from './messengerTypes.ts';
@@ -44,7 +46,8 @@ interface JoinDialogProps {
   sessions: McpSessionRecord[];
   workspaces: PickerWorkspace[];
   onClose: () => void;
-  onJoined: (roomId: string) => void;
+  /** `addingContacts`: the join contacts dialog was answered with Add to contacts; its progress follows. */
+  onJoined: (roomId: string, addingContacts: boolean) => void;
 }
 
 export function JoinDialog({ invite, sessions, workspaces, onClose, onJoined }: JoinDialogProps) {
@@ -53,20 +56,61 @@ export function JoinDialog({ invite, sessions, workspaces, onClose, onJoined }: 
   const [enter, setEnter] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [askingContacts, setAskingContacts] = useState(false);
   const canJoin = !busy && (personOnly || chosen.size > 0);
+  const candidates = invite.contactCandidates ?? [];
 
-  const join = async () => {
-    if (!canJoin) return;
+  const accept = async (contacts?: 'add' | 'skip') => {
     setBusy(true);
     setError(null);
     try {
-      const result = await messengerApi.acceptInvite(invite.id, { sessions: personOnly ? [] : [...chosen], personOnly, enter });
-      onJoined(result.room?.id ?? invite.room.id);
+      const result = await messengerApi.acceptInvite(invite.id, { sessions: personOnly ? [] : [...chosen], personOnly, enter, ...(contacts ? { contacts } : {}) });
+      onJoined(result.room?.id ?? invite.room.id, contacts === 'add');
     } catch (reason) {
       setError(errorText(reason));
       setBusy(false);
     }
   };
+
+  // @req FR-MSG-018 AC-1
+  // An invitation lists the participants, so the question comes before the join request.
+  const join = () => {
+    if (!canJoin) return;
+    if (candidates.length > 0) setAskingContacts(true);
+    else void accept();
+  };
+
+  // @req FR-MSG-018 AC-10
+  // Leave room before the join declines the invitation at once.
+  const decline = async () => {
+    setBusy(true);
+    try {
+      await messengerApi.declineInvite(invite.id);
+      onClose();
+    } catch (reason) {
+      setError(errorText(reason));
+      setBusy(false);
+    }
+  };
+
+  if (askingContacts) {
+    return (
+      <JoinContactsDialog
+        roomName={invite.room.name}
+        hostNode={invite.room.hostNode}
+        hostOnline
+        people={candidates}
+        progress={null}
+        busy={busy}
+        error={error}
+        onAdd={() => void accept('add')}
+        onSkip={() => void accept('skip')}
+        onLeave={() => void decline()}
+        onRetry={() => undefined}
+        onClose={() => undefined}
+      />
+    );
+  }
 
   return (
     <WindowDialog
@@ -115,7 +159,7 @@ export function JoinDialog({ invite, sessions, workspaces, onClose, onJoined }: 
         </div>
         <div className="msgr-dlg-f">
           <Button variant="secondary" size="md" onClick={onClose}>{t('messenger.join.later')}</Button>
-          <Button variant="primary" size="md" disabled={!canJoin} onClick={() => void join()}>
+          <Button variant="primary" size="md" disabled={!canJoin} onClick={join}>
             {personOnly ? t('messenger.invite.join') : tn('messenger.join.submitSessions', chosen.size)}
           </Button>
         </div>

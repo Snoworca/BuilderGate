@@ -446,3 +446,25 @@
 .msgr-contact[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
 .msgr [data-menu-open],
 .msgr-members-panel [data-menu-open] { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-sm); }
+
+/* FR-MSG-018: the join contacts dialog (mockup ①–③, ⑥), the room notice and the acceptance card (mockup ③, ⑤). */
+.msgr-jc-q { margin: 0; color: var(--fg-strong); }
+.msgr-jc-list { display: flex; flex-direction: column; gap: 6px; max-height: 216px; overflow-y: auto; }
+.msgr-jc-person { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 30px; }
+.msgr-jc-person > b { font-weight: 600; }
+.msgr-jc-state { margin-left: auto; color: var(--fg-muted); font-size: var(--fs-xs); }
+.msgr-jc-state.is-done { color: var(--ok-text); }
+.msgr-jc-state.is-failed { color: var(--danger-text); }
+.msgr-jc-state.is-offline,
+.msgr-jc-state.is-declined { color: var(--fg-faint); }
+.msgr-jc-reason { flex-basis: 100%; padding-left: 30px; color: var(--fg-muted); font-size: var(--fs-xs); }
+.msgr-members-panel .msgr-jc-reason { padding-left: 0; margin-top: 2px; }
+.msgr-jc-scope { margin: 0; }
+.msgr-jc-actions:not(.is-stacked) { flex-direction: row-reverse; justify-content: flex-start; align-items: center; }
+.msgr-jc-actions:not(.is-stacked) .msgr-link,
+.msgr-jc-actions:not(.is-stacked) .msgr-jc-count { margin-right: auto; }
+.msgr-jc-actions.is-stacked { flex-direction: column; align-items: stretch; }
+.msgr-jc-actions.is-stacked .msgr-link { align-self: center; padding: 6px 0; }
+.msgr-jc-count { font-size: var(--fs-xs); }
+.msgr-jc-sheet { border-radius: var(--r-lg) var(--r-lg) 0 0; }
+.msgr-jc-card { display: flex; align-items: flex-start; gap: 10px; margin: 6px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); }

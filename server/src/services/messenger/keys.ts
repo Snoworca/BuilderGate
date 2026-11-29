@@ -16,8 +16,9 @@ export interface MessengerKeys {
   /**
    * One-time, 24 h. With `node`, a re-pairing token only that node may use; its first use replaces
    * the node's contact key (FR-MSG-008 AC-17). Without, it is for a node that holds no contact key here yet.
+   * `ttlMs` shortens the lifetime: a code relayed by a storage PC lasts as long as the 20-second connect timeout (FR-MSG-018 AC-5).
    */
-  issuePairingToken(input?: { node: string }): { token: string; expiresAt: string };
+  issuePairingToken(input?: { node?: string; ttlMs?: number }): { token: string; expiresAt: string };
   issueRoomTicket(input: { roomId: string; invitee: string }): { token: string; expiresAt: string };
   /** Kick: removes that room from the node's room key. */
   revokeRoomKey(input: { roomId: string; node: string }): void;
@@ -158,10 +159,11 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
   };
 
   return {
+    // @req FR-MSG-018 AC-5
     issuePairingToken: (input) => {
       const token = random();
-      const expiresAt = isoAfter(PAIRING_TOKEN_TTL_MS);
-      state.pairingTokens.push({ hash: hashKey(token), expiresAt, ...(input ? { node: input.node } : {}) });
+      const expiresAt = isoAfter(input?.ttlMs ?? PAIRING_TOKEN_TTL_MS);
+      state.pairingTokens.push({ hash: hashKey(token), expiresAt, ...(input?.node !== undefined ? { node: input.node } : {}) });
       save();
       return { token, expiresAt };
     },
