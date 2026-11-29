@@ -85,10 +85,11 @@ export function ContactsDialog({ state, initialName, focusAddress = false, onInv
     },
     end: () => setBusy(false),
   };
-  const guard = (action: () => Promise<void>) => runDialogAction(async (begin) => {
+  const runAction = (action: (begin: () => void) => Promise<boolean | void>) => runDialogAction(action, dialogUi);
+  const guard = (action: () => Promise<void>) => runAction(async (begin) => {
     begin();
     await action();
-  }, dialogUi);
+  });
 
   const connect = () => guard(async () => {
     if (isCode) {
@@ -196,7 +197,7 @@ export function ContactsDialog({ state, initialName, focusAddress = false, onInv
 
   // R2-FND-004: a declined confirmation leaves the messages and the window state as they were.
   const removeContact = (contactName: string) => {
-    void runDialogAction((begin) => messengerActions.removeContact({ name: contactName }, begin), dialogUi);
+    void runAction((begin) => messengerActions.removeContact({ name: contactName }, begin));
   };
 
   return (
