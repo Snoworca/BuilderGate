@@ -1,7 +1,7 @@
 // FR-ARCH-001: the shared ContextMenu's child menus on a desktop viewport, rendered under jsdom. Run with tsx and the asset stub loader, as test:unit:git-viewer does.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { React, act, cleanupAll, fire, keyDown, render, settle, view } from './msgrDomHarness.ts';
+import { React, act, cleanupAll, fire, keyDown, menuItem as row, menuLabels as labelsOf, render, settle, view } from './msgrDomHarness.ts';
 
 const { ContextMenu } = await import('../../src/components/ContextMenu/ContextMenu.tsx');
 
@@ -9,8 +9,6 @@ test.afterEach(cleanupAll);
 
 const rootMenu = () => document.querySelector('.context-menu:not(.context-submenu)');
 const childMenu = () => document.querySelector('.context-submenu');
-const labelsOf = (menu: Element | null) => Array.from(menu?.querySelectorAll(':scope > [role="menuitem"] > .context-menu-label') ?? []).map((label) => label.textContent);
-const row = (label: string) => Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((item) => item.querySelector('.context-menu-label')?.textContent === label)!;
 
 async function openMenu() {
   const picked: string[] = [];
