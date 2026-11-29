@@ -168,6 +168,8 @@ export class RoomService {
   private readonly pasteQueues = new Map<string, Array<{ text: string; submit: boolean; resolve: (reason: string | null) => void }>>();
   private readonly draining = new Set<string>();
   private readonly background = new Set<Promise<unknown>>();
+  /** FR-MSG-001 AC-7: refused session removals already logged (`roomId|sessionId`). */
+  private readonly removalFailLogged = new Set<string>();
   private saving: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -1464,7 +1466,20 @@ export class RoomService {
     for (const session of record.room.sessions.filter((candidate) => sameNode(candidate.node, self))) {
       const now = live.get(session.sessionKey);
       if (!now) {
-        await this.memberOp(record, { op: 'remove-session', sessionId: session.id });
+        const result = await this.memberOp(record, { op: 'remove-session', sessionId: session.id });
+        // FR-MSG-001 AC-7: a session that leaves on its own says so, with how many sessions this
+        // server listed then (0 means every terminal was gone at once, e.g. during a stop). A
+        // refused removal is retried every tick; it is logged once until it goes through.
+        const failKey = `${record.room.id}|${session.id}`;
+        const failed = result.ok === false;
+        if (failed && this.removalFailLogged.has(failKey)) continue;
+        if (failed) this.removalFailLogged.add(failKey);
+        else this.removalFailLogged.delete(failKey);
+        this.log({
+          event: 'messenger.session.removed', at: this.nowIso(), roomId: record.room.id, sessionId: session.id,
+          name: session.name, reason: 'session-not-listed', listedSessions: live.size,
+          ...(result.ok === false ? { code: result.code } : {}),
+        });
       } else if (this.isHost(record.room) && ((now.name !== session.name && !hasInvalidNameChars(now.name)) || !sameAgent(now.agent, session.agent))) {
         await this.serial(record.room.id, async () => {
           record.room = {

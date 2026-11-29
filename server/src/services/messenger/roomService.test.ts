@@ -225,6 +225,48 @@ test('FR-MSG-001 AC-5: a closed session leaves the room with a system message; r
   assert.ok(log.some((m) => (m.system as Rec | undefined)?.event === 'session-removed' && (m.system as Rec).subject === 'bob::b2'));
 });
 
+test('FR-MSG-001 AC-7: removing a session that is no longer listed leaves a server log line with time, room, session, reason and the list size', async () => {
+  const { net, alice, bob } = await trio();
+  const roomId = await roomWithBob(net, alice, bob);
+  bob.sessions = bob.sessions.filter((s) => s.sessionKey !== 'b2');
+  await bob.svc.tick();
+  await net.idle();
+  const removed = bob.logs.filter((entry) => entry.event === 'messenger.session.removed');
+  assert.equal(removed.length, 1, JSON.stringify(bob.logs));
+  assert.deepEqual(
+    { ...removed[0], at: undefined },
+    { event: 'messenger.session.removed', at: undefined, roomId, sessionId: 'bob::b2', name: 'helper', reason: 'session-not-listed', listedSessions: 1 },
+  );
+  assert.equal(removed[0]!.at, new Date(net.clock).toISOString());
+  // Boundary: a session that is still listed leaves no such line.
+  await bob.svc.tick();
+  await net.idle();
+  assert.equal(bob.logs.filter((entry) => entry.event === 'messenger.session.removed').length, 1);
+});
+
+test('FR-MSG-001 AC-7: a removal the host refuses is logged with its code', async () => {
+  const { net, alice, bob } = await trio();
+  await roomWithBob(net, alice, bob);
+  bob.sessions = bob.sessions.filter((s) => s.sessionKey !== 'b2');
+  net.dropTools.add('buildergate.room.peer.member');
+  await bob.svc.tick();
+  await net.idle();
+  // The removal is retried every tick while the host is unreachable; the line is written once.
+  await bob.svc.tick();
+  await net.idle();
+  const removed = bob.logs.filter((entry) => entry.event === 'messenger.session.removed');
+  assert.equal(removed.length, 1, JSON.stringify(bob.logs));
+  assert.equal(removed[0]!.sessionId, 'bob::b2');
+  assert.equal(removed[0]!.code, 'HOST_OFFLINE');
+  // When the host is back the removal goes through and that is logged too, without a code.
+  net.dropTools.delete('buildergate.room.peer.member');
+  await bob.svc.tick();
+  await net.idle();
+  const after = bob.logs.filter((entry) => entry.event === 'messenger.session.removed');
+  assert.equal(after.length, 2, JSON.stringify(bob.logs));
+  assert.equal(after[1]!.code, undefined);
+});
+
 test('FR-MSG-002 AC-3: rooms and logs survive a restart; FR-MSG-001 AC-2/AC-6 unread, mention and search', async () => {
   const { net, alice, bob } = await trio();
   const roomId = await roomWithBob(net, alice, bob);

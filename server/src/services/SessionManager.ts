@@ -2324,10 +2324,21 @@ export class SessionManager {
     if (entering || data.agentStartedAt === undefined) data.agentStartedAt = data.foregroundStartedAt;
   }
 
+  /**
+   * FR-MSG-004 AC-6: one log line when the AI agent this session was detected running (what
+   * getAgentRuntimeInfo reports) stops being detected. Sessions without one log nothing.
+   */
+  private logAgentDetectionCleared(id: string, data: SessionData, reason: string): void {
+    const derived = this.ensureDerivedState(data);
+    if (derived.ownership !== 'foreground_app' || !isInteractiveAiAppId(derived.foregroundAppId)) return;
+    this.agentDetectionLog(`[AgentDetect] ${new Date().toISOString()} session=${id} agent=${derived.foregroundAppId} cleared reason=${reason}`);
+  }
+
   private markAiTuiLaunchFailure(id: string, reason: string): void {
     const data = this.sessions.get(id);
     if (!data) return;
 
+    this.logAgentDetectionCleared(id, data, reason);
     this.cancelPendingRunningTransition(data);
     delete data.pendingForegroundAppHint;
     delete data.aiTuiLaunchAttempt;
@@ -2354,6 +2365,7 @@ export class SessionManager {
     const data = this.sessions.get(id);
     if (!data) return;
 
+    this.logAgentDetectionCleared(id, data, reason);
     this.markSessionStartupReady(id, data, reason);
     const preserveActiveCwdRefreshDraft = reason === 'cwd_prompt_refresh'
       && data.echoTracker.lastUnsubmittedPrintableInput !== undefined;
@@ -4408,6 +4420,13 @@ export class SessionManager {
 
   setAgentAliasResolver(resolver: AgentAliasResolver | undefined): void {
     this.agentAliasResolver = resolver;
+  }
+
+  // FR-MSG-004 AC-6: where the [AgentDetect] lines go (the server log unless a test captures them).
+  private agentDetectionLog: (line: string) => void = (line) => console.log(line);
+
+  setAgentDetectionLog(log: (line: string) => void): void {
+    this.agentDetectionLog = log;
   }
 
   markRecoveryCommandForeground(sessionId: string, command: string): void {
