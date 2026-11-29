@@ -360,7 +360,6 @@
 .msgr-term-ic.is-remote { color: var(--who-remote); }
 .msgr-member-session .ui-button { margin-left: auto; }
 .msgr-session-row { display: flex; align-items: center; padding-right: 12px; }
-.msgr-session-row > .msgr-contact { min-width: 0; }
 .msgr-toggles { display: flex; flex-direction: column; gap: 4px; padding-bottom: 6px; padding-right: 12px; }
 .msgr-settings { display: flex; flex-direction: column; gap: 6px; padding: 4px 12px 12px; }
 .msgr-settings > .ui-button { align-self: flex-start; }
