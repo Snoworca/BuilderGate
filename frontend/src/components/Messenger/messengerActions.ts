@@ -6,6 +6,7 @@
 import { t } from '../../i18n/i18n.ts';
 import { messengerApi } from '../../services/api.ts';
 import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';
+import { errorText } from './messengerFormat.ts';
 import type { Contact, Room, RoomSession } from './messengerTypes.ts';
 
 type MessengerApi = typeof messengerApi;
@@ -83,3 +84,8 @@ export const messengerActions = createMessengerActions({
   confirm: (message) => window.confirm(message),
   copy: copyTextToClipboard,
 });
+
+// @req FR-MSG-019 AC-3
+export function copyReportingFailure(report: (message: string) => void): (text: string) => void {
+  return (text) => void messengerActions.copyText(text).catch((reason) => report(errorText(reason)));
+}

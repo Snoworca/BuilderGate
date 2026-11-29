@@ -12,7 +12,7 @@ import { messengerApi } from '../../services/api.ts';
 import type { McpSessionRecord } from '../../types';
 import { Composer } from './Composer.tsx';
 import { MessageItem, SystemLine, systemLineText } from './MessageItem.tsx';
-import { messengerActions } from './messengerActions.ts';
+import { copyReportingFailure, messengerActions } from './messengerActions.ts';
 import { buildMessageMenu, buildSystemLineMenu, nextMessageIndex, useMessengerMenu, type MenuBuilder } from './messengerContextMenu.ts';
 import type { MentionRoom } from './mentions.ts';
 import type { PickerSource } from './mentionPicker.ts';
@@ -172,7 +172,7 @@ export function RoomView({
     }),
   ];
 
-  const copy = (text: string) => void messengerActions.copyText(text).catch((reason) => setActionError(errorText(reason)));
+  const copy = copyReportingFailure(setActionError);
   const messageMenu = (message: RoomMessage): MenuBuilder => (element) => buildMessageMenu({
     message, me, room: mentionRoom, sessions, selection: selectionInside(element), actions: { copy, mention: onMention },
   });

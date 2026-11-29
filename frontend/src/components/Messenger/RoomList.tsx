@@ -12,7 +12,7 @@ import {
   visiblePublicRows, writePublicGroupCollapsed, type JoinFailure,
 } from './messengerWindowModel.ts';
 import { errorText, formatAgo, formatListTime } from './messengerFormat.ts';
-import { messengerActions } from './messengerActions.ts';
+import { copyReportingFailure, messengerActions } from './messengerActions.ts';
 import { buildContactMenu, buildEmptySpaceMenu, buildPublicRoomMenu, buildRoomMenu, isEmptySpacePress, menuRowName, useMessengerMenu } from './messengerContextMenu.ts';
 import type { Contact, DirectoryEntry, Invite, MessengerState, RoomSummary, SearchResult } from './messengerTypes.ts';
 
@@ -86,7 +86,7 @@ export function RoomList({
   }, [notice]);
   const menu = useMessengerMenu();
   const connected = new Set(state.contacts.filter((contact) => contact.state === 'connected').map((contact) => contact.name.toLowerCase()));
-  const copy = (text: string) => void messengerActions.copyText(text).catch((reason) => setError(errorText(reason)));
+  const copy = copyReportingFailure(setError);
   const roomMenu = (room: RoomSummary) => async () => {
     // The creator-only items need the room itself; without it they stay hidden.
     const detail = await messengerApi.room(room.id).catch(() => null);

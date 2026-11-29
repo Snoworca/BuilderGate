@@ -11,7 +11,7 @@ import { messengerApi } from '../../services/api.ts';
 import { errorText, useViewportRect } from './messengerFormat.ts';
 import { sessionAgentNote } from './messengerModel.ts';
 import { roomVisibility, transferHintKey } from './messengerWindowModel.ts';
-import { messengerActions } from './messengerActions.ts';
+import { copyReportingFailure, messengerActions } from './messengerActions.ts';
 import { buildPersonMenu, buildSessionMenu, isConnected, menuRowName, useMessengerMenu } from './messengerContextMenu.ts';
 import type { Contact, InvitePolicy, Room, RoomDetail, RoomSession, RoomVisibility } from './messengerTypes.ts';
 
@@ -68,7 +68,7 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
   const removeSession = (session: RoomSession) => void run(() => messengerActions.removeSession(room.id, session));
   const transfer = (node: string) => void run(() => messengerActions.transferRoom(room.id, node));
   const addContact = (node: string) => void run(() => onAddContact(node));
-  const copy = (text: string) => void messengerActions.copyText(text).catch((reason) => setError(errorText(reason)));
+  const copy = copyReportingFailure(setError);
 
   const leave = () => {
     // Not through run(): its onChanged would reload the room just left.
