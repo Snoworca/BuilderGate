@@ -234,3 +234,11 @@
 .git-chip-checking { animation: git-checking 1.2s ease-in-out infinite; }
 @keyframes git-checking { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .git-chip-checking { animation: none; } }
+
+/* @req FR-UIDS-022 AC-6: refresh, back and close draw shared icons now; centre them. */
+.git-icon-btn,
+.git-mobile-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

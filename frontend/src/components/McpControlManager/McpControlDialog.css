@@ -168,8 +168,27 @@
   align-items: end;
 }
 
-.mcp-control-textarea-grid {
+/* @req FR-UIDS-021 AC-5: labels in a row start at the same height whatever the help text below
+   them, and the enable switch takes a row of its own instead of an empty-looking cell. */
+.mcp-control-form-grid {
   align-items: start;
+  row-gap: var(--sp-4);
+}
+
+/* @req FR-UIDS-021 AC-7: multi-line inputs (lists, prompts) stack in one column so each gets
+   the full width of the window instead of a third of it. */
+.mcp-control-textarea-grid {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.mcp-control-checkbox-row {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-5);
+  min-height: var(--ctl-md);
 }
 
 .mcp-control-session-search {
@@ -181,6 +200,7 @@
 }
 
 .mcp-control-checkbox-field {
+  grid-column: 1 / -1;
   display: flex;
   min-height: var(--ctl-md);
   align-items: center;

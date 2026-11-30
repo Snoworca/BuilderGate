@@ -59,9 +59,10 @@ import {
   type WorkspaceDeleteState,
 } from './components/Workspace/workspaceDeleteFlow';
 import {
-  WORKSPACE_SIDEBAR_COLLAPSED_WIDTH,
   WORKSPACE_SIDEBAR_WIDTH,
   useWorkspaceSidebarCollapsed,
+  useWorkspaceSidebarFoldedStyle,
+  workspaceSidebarFoldedWidth,
   workspaceSidebarStore,
 } from './components/Workspace/workspaceSidebarStore.ts';
 import { MosaicContainer } from './components/Grid';
@@ -235,6 +236,7 @@ function AppContent() {
   // FR-UIDS-016: the desktop column folds to its circles, as this browser last left it.
   // @req FR-UIDS-016 AC-2 AC-5 AC-7
   const sidebarCollapsed = useWorkspaceSidebarCollapsed();
+  const sidebarFoldedStyle = useWorkspaceSidebarFoldedStyle();
   const [availableShells, setAvailableShells] = useState<ShellInfo[]>([]);
   const [showCommandPresetDialog, setShowCommandPresetDialog] = useState(false);
   const [showTerminalShortcutDialog, setShowTerminalShortcutDialog] = useState(false);
@@ -1202,6 +1204,7 @@ function AppContent() {
       onReorder={(ids) => wm.reorderWorkspaces(ids)}
       collapsible={!isMobile}
       collapsed={sidebarCollapsed}
+      foldedStyle={sidebarFoldedStyle}
       onCollapsedChange={workspaceSidebarStore.setCollapsed}
     />
   );
@@ -1248,7 +1251,7 @@ function AppContent() {
       <div className="main">
         {/* Desktop sidebar */}
         {!isMobile && (
-          <aside className="sidebar" style={{ width: sidebarCollapsed ? WORKSPACE_SIDEBAR_COLLAPSED_WIDTH : WORKSPACE_SIDEBAR_WIDTH, flexShrink: 0 }}>
+          <aside className="sidebar" style={{ width: sidebarCollapsed ? workspaceSidebarFoldedWidth(sidebarFoldedStyle) : WORKSPACE_SIDEBAR_WIDTH, flexShrink: 0 }}>
             {sidebarContent}
           </aside>
         )}

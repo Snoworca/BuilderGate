@@ -17,6 +17,13 @@ import { authFetchWithRetry } from './authRetry.ts';
 import { parseApiErrorPayload } from './apiError.ts';
 import { t } from '../i18n/i18n.ts';
 import type { EditorWaitInfo } from '../types/ws-protocol.ts';
+import type {
+  AuthenticationResponseJSON,
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+  RegistrationResponseJSON,
+} from '@simplewebauthn/browser';
+import type { PasskeyStatus, PasskeySummary } from './passkeyLogin.ts';
 export { parseApiErrorPayload } from './apiError.ts';
 import { createFileJobClient } from '../components/fileExplorer/fileJobClient.ts';
 import { createFileTransferClient, type XhrLike } from '../components/fileExplorer/fileTransferClient.ts';
@@ -210,6 +217,71 @@ export const authApi = {
     if (!res.ok) throw await parseError(res);
     return res.json();
   }
+};
+
+// ============================================================================
+// Passkey API (FR-PASSKEY-001)
+// ============================================================================
+
+export const passkeyApi = {
+  async getStatus(): Promise<PasskeyStatus> {
+    const res = await fetch(`${API_BASE}/auth/passkey/status`);
+    if (!res.ok) return { supported: false, available: false };
+    return res.json();
+  },
+
+  async getLoginOptions(): Promise<{ challengeId: string; options: PublicKeyCredentialRequestOptionsJSON }> {
+    const res = await fetch(`${API_BASE}/auth/passkey/login/options`, { method: 'POST' });
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+
+  async verifyLogin(challengeId: string, response: AuthenticationResponseJSON): Promise<LoginResponse> {
+    const res = await fetch(`${API_BASE}/auth/passkey/login/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ challengeId, response }),
+    });
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+
+  async getRegistrationOptions(): Promise<{ challengeId: string; options: PublicKeyCredentialCreationOptionsJSON }> {
+    const res = await authFetch(`${API_BASE}/auth/passkey/register/options`, { method: 'POST', headers: getAuthHeaders() });
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+
+  async verifyRegistration(challengeId: string, response: RegistrationResponseJSON): Promise<{ passkey: PasskeySummary }> {
+    const res = await authFetch(`${API_BASE}/auth/passkey/register/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify({ challengeId, response }),
+    });
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+
+  async list(): Promise<{ name: string; passkeys: PasskeySummary[] }> {
+    const res = await authFetch(`${API_BASE}/auth/passkey/credentials`, { headers: getAuthHeaders() });
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+
+  async remove(id: string): Promise<void> {
+    const res = await authFetch(`${API_BASE}/auth/passkey/credentials/${encodeURIComponent(id)}`, { method: 'DELETE', headers: getAuthHeaders() });
+    if (!res.ok) throw await parseError(res);
+  },
+
+  async setName(name: string): Promise<{ name: string }> {
+    const res = await authFetch(`${API_BASE}/auth/passkey/name`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify({ name }),
+    });
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
 };
 
 // ============================================================================

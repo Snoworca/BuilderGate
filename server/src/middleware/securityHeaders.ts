@@ -152,7 +152,10 @@ export function createPermissionsPolicyMiddleware(): RequestHandler {
     'navigation-override=()',
     'payment=()',
     'picture-in-picture=()',
-    'publickey-credentials-get=()',
+    // @req FR-PASSKEY-001 AC-2: passkey sign-in and registration run in the app's own document.
+    // The sandboxed HTML viewer has an opaque origin, so `self` does not reach it.
+    'publickey-credentials-create=(self)',
+    'publickey-credentials-get=(self)',
     'screen-wake-lock=()',
     'sync-xhr=()',
     'usb=()',

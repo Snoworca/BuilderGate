@@ -13,6 +13,8 @@ import { authApi, sessionSnapshotApi, settingsApi } from '../../services/api';
 import { dayLabelOf, timeLabelOf } from '../SessionSave/sessionRestoreModel.ts';
 import type { SnapshotStatus } from '../SessionSave/sessionSnapshotModel.ts';
 import { ConfirmModal } from '../Modal';
+import { PasskeyCard } from './PasskeyCard';
+import { settingsCardOrder } from './settingsCardLayout';
 import { Icon } from '../common/Icon';
 import type { IconName } from '../common/iconGlyphs';
 import { Button, Checkbox, Chip, Field, NumberInput, Select, Spinner, TextInput } from '../ui';
@@ -51,6 +53,7 @@ import {
 import { availableLanguages, readLanguagePreference, t, writeLanguagePreference } from '../../i18n/i18n.ts';
 import type { MessageKey } from '../../i18n/i18n.ts';
 import { currentThemePreference, isThemePreference, setThemePreference, type ThemePreference } from '../../theme/appTheme';
+import { useWorkspaceSidebarFoldedStyle, workspaceSidebarFoldedStyleStore } from '../Workspace/workspaceSidebarStore.ts';
 import { APP_VERSION } from '../../utils/appVersion.ts';
 import './SettingsPage.css';
 import { UsageLimitsForm } from '../UsageLimits/UsageLimitsForm';
@@ -151,6 +154,8 @@ export function SettingsPage({ visible, onBack }: Props) {
   // @req FR-UIDS-020 AC-1
   // @req FR-UIDS-020 AC-3
   const [themeChoice, setThemeChoice] = useState<ThemePreference>(currentThemePreference);
+  // FR-UIDS-016 AC-9: per-browser, applied to the sidebar at once through its store.
+  const foldedStyle = useWorkspaceSidebarFoldedStyle();
   const chooseTheme = (value: string) => {
     if (!isThemePreference(value)) return;
     setThemeChoice(value);
@@ -490,7 +495,7 @@ export function SettingsPage({ visible, onBack }: Props) {
 
           <div className="settings-grid">
             {/* FR-I18N-006: per-browser language choice, applied by reloading so the catalog loads before render. */}
-            <Card title={t('settings.language.title')} icon="settings" description={t('settings.language.description')}>
+            <Card order={settingsCardOrder('language')} title={t('settings.language.title')} icon="settings" description={t('settings.language.description')}>
               <SettingField htmlFor="settings-language" label={t('settings.language.label')} local help={t('settings.language.help')}>
                 <Select
                   id="settings-language"
@@ -507,7 +512,7 @@ export function SettingsPage({ visible, onBack }: Props) {
               </SettingField>
             </Card>
             {/* @req FR-UIDS-020 AC-1 AC-5 */}
-            <Card title={t('settings.theme.title')} icon="settings" description={t('settings.theme.description')}>
+            <Card order={settingsCardOrder('theme')} title={t('settings.theme.title')} icon="settings" description={t('settings.theme.description')}>
               <SettingField htmlFor="settings-theme" label={t('settings.theme.label')} local help={t('settings.theme.help')}>
                 <Select
                   id="settings-theme"
@@ -520,8 +525,20 @@ export function SettingsPage({ visible, onBack }: Props) {
                   <option value="system">{t('settings.theme.system')}</option>
                 </Select>
               </SettingField>
+              {/* @req FR-UIDS-016 AC-9 */}
+              <SettingField htmlFor="settings-folded-sidebar" label={t('settings.workspaceSidebar.label')} local help={t('settings.workspaceSidebar.help')}>
+                <Select
+                  id="settings-folded-sidebar"
+                  data-testid="settings-folded-sidebar-select"
+                  value={foldedStyle}
+                  onChange={(e) => workspaceSidebarFoldedStyleStore.setFoldedStyle(e.target.value === 'names' ? 'names' : 'initial')}
+                >
+                  <option value="initial">{t('settings.workspaceSidebar.initial')}</option>
+                  <option value="names">{t('settings.workspaceSidebar.names')}</option>
+                </Select>
+              </SettingField>
             </Card>
-            <Card title={t('settings.auth.title')} icon="lock">
+            <Card order={settingsCardOrder('auth')} title={t('settings.auth.title')} icon="lock">
               <SettingField htmlFor="settings-auth-duration" label={t('settings.auth.duration')} scope={scope(snapshot, 'auth.durationMs')} help={t('settings.auth.durationHelp')}>
                 <NumberInput id="settings-auth-duration" unit="ms" value={draft.auth.durationMs} onChange={(e) => updateDraft((next) => { next.auth.durationMs = Number(e.target.value || draft.auth.durationMs); })} />
               </SettingField>
@@ -553,7 +570,7 @@ export function SettingsPage({ visible, onBack }: Props) {
               />
             </Card>
 
-            <Card title={t('settings.twoFactor.title')} icon="check-circle" description={t('settings.twoFactor.description')}>
+            <Card order={settingsCardOrder('twoFactor')} title={t('settings.twoFactor.title')} icon="check-circle" description={t('settings.twoFactor.description')}>
               <CheckField
                 testId="twofactor-enabled"
                 label={t('settings.twoFactor.enabled')}
@@ -610,7 +627,9 @@ export function SettingsPage({ visible, onBack }: Props) {
               </SettingField>
             </Card>
 
-            <Card title="CORS" icon="plug" description={t('settings.cors.description')}>
+            <PasskeyCard order={settingsCardOrder('passkey')} />
+
+            <Card order={settingsCardOrder('cors')} title="CORS" icon="plug" description={t('settings.cors.description')}>
               <SettingField htmlFor="settings-cors-origins" label={t('settings.cors.allowedOrigins')} scope={scope(snapshot, 'security.cors.allowedOrigins')} help={t('settings.cors.allowedOriginsHelp')} error={fieldErrors.allowedOrigins}>
                 <textarea id="settings-cors-origins" className="ui-input ui-input-mono settings-textarea" aria-invalid={fieldErrors.allowedOrigins ? true : undefined} value={draft.security.cors.allowedOrigins.join('\n')} onChange={(e) => updateDraft((next) => { next.security.cors.allowedOrigins = parseList(e.target.value); })} />
               </SettingField>
@@ -626,7 +645,7 @@ export function SettingsPage({ visible, onBack }: Props) {
               </SettingField>
             </Card>
 
-            <Card title={t('settings.pty.title')} icon="terminal" description={t('settings.pty.description')}>
+            <Card order={settingsCardOrder('pty')} title={t('settings.pty.title')} icon="terminal" description={t('settings.pty.description')}>
               <SettingField htmlFor="settings-pty-term-name" label={t('settings.pty.termName')} scope={scope(snapshot, 'pty.termName')} help={t('settings.pty.termNameHelp')}>
                 <TextInput id="settings-pty-term-name" mono value={draft.pty.termName} onChange={(e) => updateDraft((next) => { next.pty.termName = e.target.value; })} />
               </SettingField>
@@ -666,7 +685,7 @@ export function SettingsPage({ visible, onBack }: Props) {
               )}
             </Card>
 
-            <Card title={t('settings.sessionFiles.title')} icon="folder">
+            <Card order={settingsCardOrder('sessionFiles')} title={t('settings.sessionFiles.title')} icon="folder">
               <SettingField htmlFor="settings-session-idle-delay" label={t('settings.sessionFiles.idleDelay')} scope={scope(snapshot, 'session.idleDelayMs')} help={t('settings.sessionFiles.idleDelayHelp')}>
                 <NumberInput id="settings-session-idle-delay" unit="ms" value={draft.session.idleDelayMs} onChange={(e) => updateDraft((next) => { next.session.idleDelayMs = Number(e.target.value || draft.session.idleDelayMs); })} />
               </SettingField>
@@ -694,7 +713,7 @@ export function SettingsPage({ visible, onBack }: Props) {
               </SettingField>
             </Card>
 
-            <Card title={t('settings.sessionSave.title')} icon="save">
+            <Card order={settingsCardOrder('sessionSave')} title={t('settings.sessionSave.title')} icon="save">
               <CheckField
                 label={t('settings.sessionSave.enabled')}
                 scope={scope(snapshot, 'session.autoSave.enabled')}
@@ -736,7 +755,7 @@ export function SettingsPage({ visible, onBack }: Props) {
               if (visibleFields.length === 0) return null;
 
               return (
-                <Card key={group.titleKey} title={t(group.titleKey)} icon="tools">
+                <Card key={group.titleKey} order={settingsCardOrder(group.titleKey)} title={t(group.titleKey)} icon="tools">
                   {visibleFields.map((field) => {
                     const capability = snapshot.capabilities[field.key];
                     const value = getResourceLimitValue(draft, field.key);
@@ -787,7 +806,7 @@ export function SettingsPage({ visible, onBack }: Props) {
               );
             })}
 
-            <Card title={t('settings.grid.title')} icon="grid" description={t('settings.grid.description')}>
+            <Card order={settingsCardOrder('grid')} title={t('settings.grid.title')} icon="grid" description={t('settings.grid.description')}>
               <SettingField htmlFor="settings-grid-auto-focus-ratio" label={t('settings.grid.autoFocusRatio')} local help={t('settings.grid.autoFocusRatioHelp')}>
                 <NumberInput
                   id="settings-grid-auto-focus-ratio"
@@ -812,11 +831,11 @@ export function SettingsPage({ visible, onBack }: Props) {
             </Card>
 
             {/* FR-USAGE-007 AC-3: the same form the settings button in the workspace list opens. */}
-            <Card title={t('usage.dialog.title')} icon="info" description={t('usage.settings.description')}>
+            <Card order={settingsCardOrder('usage')} title={t('usage.dialog.title')} icon="info" description={t('usage.settings.description')}>
               <UsageLimitsForm />
             </Card>
 
-            <Card title={t('settings.redraw.title')} icon="refresh" description={t('settings.redraw.description')}>
+            <Card order={settingsCardOrder('redraw')} title={t('settings.redraw.title')} icon="refresh" description={t('settings.redraw.description')}>
               <CheckField
                 label={t('settings.redraw.onWorkspaceSwitch')}
                 local
@@ -849,7 +868,7 @@ export function SettingsPage({ visible, onBack }: Props) {
               </SettingField>
             </Card>
 
-            <Card title={t('settings.mobileScroll.title')} icon="settings" description={t('settings.mobileScroll.description')}>
+            <Card order={settingsCardOrder('mobileScroll')} title={t('settings.mobileScroll.title')} icon="settings" description={t('settings.mobileScroll.description')}>
               <SettingField htmlFor="settings-mobile-scroll-speed" label={t('settings.mobileScroll.speed')} local help={t('settings.mobileScroll.speedHelp')}>
                 <Select
                   id="settings-mobile-scroll-speed"
@@ -906,15 +925,18 @@ function Card({
   title,
   icon,
   description,
+  order,
   children,
 }: {
   title: string;
   icon: IconName;
   description?: string;
+  /** FR-UIDS-021 AC-8: the grid slot from settingsCardLayout. */
+  order?: number;
   children: ReactNode;
 }) {
   return (
-    <section className="settings-card">
+    <section className="settings-card" style={order === undefined ? undefined : { order }}>
       <div className="settings-card-header">
         <span className="settings-card-icon"><Icon name={icon} size={18} /></span>
         <div className="settings-card-heading">

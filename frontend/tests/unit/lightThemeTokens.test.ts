@@ -123,6 +123,7 @@ const LIGHT_TEXT_PAIRS: ReadonlyArray<readonly [string, string, string?]> = [
   ['--accent-fg', '--ok'],
   ['--on-signal', '--warn'],
   ['--on-signal', '--attention'],
+  ['--running-badge-fg', '--running-badge-bg'],
   ['--lock-text', '--lock-tint', '--bg-raised'],
   ['--accent-text', '--accent-tint', '--bg-surface'],
   ['--accent-text', '--mention-bg', '--bg-surface'],
@@ -189,6 +190,25 @@ test('FR-UIDS-018 AC-3 AC-4: the other light text tokens reach 4.5:1 on the surf
   }
   console.log(`FR-UIDS-018 light text tokens on their surfaces:\n${lines.join('\n')}`);
   assert.deepEqual(low, [], 'pairs under 4.5:1');
+});
+
+// The running count and the waiting (?n) count sit side by side on a workspace row.
+// In light both were a dark fill with white text (#8f5f00 and #bc4c00, 1.10:1 apart),
+// so they read as one colour. --warn stays dark because it is drawn as text too, so the
+// running count has its own pair: a light amber fill with dark text in light, and in
+// dark exactly what it was (--warn with --on-signal).
+test('FR-UIDS-018 AC-8: the running and waiting badges differ in lightness under the light theme', () => {
+  const css = stripComments(read('components/Workspace/Workspace.css'));
+  assert.match(ruleOf(css, '.workspace-item .workspace-item-running').get('background') ?? '', /^var\(--running-badge-bg\)$/);
+  assert.match(ruleOf(css, '.workspace-item .workspace-item-running').get('color') ?? '', /^var\(--running-badge-fg\)$/);
+  assert.match(ruleOf(css, '.workspace-item .workspace-item-awaiting').get('background') ?? '', /^var\(--attention\)$/);
+  assert.equal(normalize(dark('--running-badge-bg')), normalize(dark('--warn')), 'dark fill unchanged');
+  assert.equal(normalize(dark('--running-badge-fg')), normalize(dark('--on-signal')), 'dark text unchanged');
+  const apart = ratio(light('--running-badge-bg'), light('--attention'));
+  console.log(`FR-UIDS-018 AC-8 light fills: running ${light('--running-badge-bg')} vs waiting ${light('--attention')}: ${apart.toFixed(2)}:1`);
+  assert.ok(apart >= 2, `the two light fills are ${apart.toFixed(2)}:1 apart`);
+  assert.ok(ratio(light('--running-badge-fg'), light('--running-badge-bg')) >= 4.5, 'running text on its fill');
+  assert.ok(ratio(light('--on-signal'), light('--attention')) >= 4.5, 'waiting text on its fill');
 });
 
 /** Colours that stay the same in both themes, each with the reason it may. */

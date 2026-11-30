@@ -74,12 +74,24 @@ Release assets (GitHub Releases) each contain one top-level folder. Keep the fol
 | Linux amd64 | `BuilderGate-linux-amd64-<version>.tar.gz` | `buildergate` |
 | Linux ARM64 | `BuilderGate-linux-arm64-<version>.tar.gz` | `buildergate` |
 | macOS ARM64 | `BuilderGate-macos-arm64-<version>.zip` | `buildergate`, `BuilderGate.app` |
+| macOS ARM64 (Homebrew) | `brew install snoworca/tap/buildergate` | `buildergate` |
 
 The folder contains the launcher, `config.json5` (runtime configuration), `web/` (frontend), `shell-integration/`, `runtime/` (daemon state, logs, TOTP secret, created on first run) and a copy of this README.
 
 **Windows installer (MSI).** `BuilderGate-win-amd64-<version>.msi` and `BuilderGate-win-arm64-<version>.msi` install to `C:\Program Files\BuilderGate` (administrator approval required) and add *BuilderGate* and *Stop BuilderGate* to the Start Menu. An installed BuilderGate keeps `config.json5`, `data/`, `certs/` and `runtime/` in `%LOCALAPPDATA%\BuilderGate`, so installing a newer MSI over an older one keeps your settings, workspaces and saved sessions. Before it installs, the MSI stops a running BuilderGate on ports 2002 and 2001; it does not stop other programs. Uninstalling leaves the AppData folder in place; delete it yourself to remove your data. The zip (portable) build never writes to AppData: it keeps everything in its own folder as described above.
 
-**macOS: Homebrew.** On an Apple Silicon Mac the command-line runtime installs with `brew install snoworca/tap/buildergate`. It installs the same runtime as the macOS ZIP, without `BuilderGate.app`. Settings, data and certificates stay in `$(brew --prefix)/var/buildergate`, so `brew upgrade` keeps them. `brew services start buildergate` starts it at login. The formula follows each release.
+**macOS: Homebrew.** On an Apple Silicon Mac the command-line runtime installs from the BuilderGate tap:
+
+```bash
+brew tap snoworca/tap
+brew trust --formula snoworca/tap/buildergate   # newer Homebrew asks you to trust a third-party tap first
+brew install snoworca/tap/buildergate
+buildergate --open                              # start in the background and open the page
+brew services start buildergate                 # or: start at login
+brew upgrade buildergate                        # update to a new release
+```
+
+It installs the same runtime as the macOS ZIP, without `BuilderGate.app`. Settings, data and certificates stay in `$(brew --prefix)/var/buildergate`, so `brew upgrade` keeps them. The formula follows each release.
 
 **Git.** The Git viewer runs the `git` command on the server PC. Install Git there if you want the branch chip and the Git window.
 
@@ -409,7 +421,7 @@ npm run build:linux-amd64
 npm run build:macos-arm64
 ```
 
-Output goes to `dist/bin/<target>-<version>/`, e.g. `dist/bin/win-amd64-0.11.16/BuilderGate.exe`. Pushing a `v*.*.*` tag runs the GitHub Actions release workflow, which builds every target and publishes the release.
+Output goes to `dist/bin/<target>-<version>/`, e.g. `dist/bin/win-amd64-0.11.18/BuilderGate.exe`. Pushing a `v*.*.*` tag runs the GitHub Actions release workflow, which builds every target and publishes the release.
 
 The Windows MSI is built from that folder with `node tools/build-msi.js --profile win-amd64` (or `win-arm64`) and lands in `dist/msi/`. It needs the WiX Toolset v5 CLI: `dotnet tool install --global wix --version 5.0.2`.
 
@@ -519,12 +531,24 @@ GitHub Release 의 각 파일에는 최상위 폴더 하나가 들어 있습니�
 | Linux amd64 | `BuilderGate-linux-amd64-<version>.tar.gz` | `buildergate` |
 | Linux ARM64 | `BuilderGate-linux-arm64-<version>.tar.gz` | `buildergate` |
 | macOS ARM64 | `BuilderGate-macos-arm64-<version>.zip` | `buildergate`, `BuilderGate.app` |
+| macOS ARM64 (Homebrew) | `brew install snoworca/tap/buildergate` | `buildergate` |
 
 폴더에는 런처, `config.json5`(실행 설정), `web/`(프런트엔드), `shell-integration/`, `runtime/`(데몬 상태·로그·TOTP secret, 첫 실행 때 생성), 이 README 복사본이 들어 있습니다.
 
 **Windows 설치 프로그램(MSI).** `BuilderGate-win-amd64-<version>.msi`, `BuilderGate-win-arm64-<version>.msi` 는 `C:\Program Files\BuilderGate` 에 설치되고(관리자 승인 필요) 시작 메뉴에 *BuilderGate*·*Stop BuilderGate* 를 추가합니다. 설치형은 `config.json5`, `data/`, `certs/`, `runtime/` 을 `%LOCALAPPDATA%\BuilderGate` 에 두므로, 새 버전 MSI 를 설치해도 설정·Workspace·저장한 세션이 그대로 남습니다. 설치 전에 2002·2001 포트에서 실행 중인 BuilderGate 를 멈추며, 다른 프로그램은 멈추지 않습니다. 제거해도 AppData 폴더는 지우지 않으니 데이터까지 지우려면 직접 삭제하세요. zip(포터블) 판은 AppData 에 쓰지 않고 위처럼 자기 폴더에 모두 둡니다.
 
-**macOS: Homebrew.** Apple Silicon Mac 에서는 `brew install snoworca/tap/buildergate` 로 명령줄 실행 파일을 설치합니다. macOS ZIP 과 같은 런타임이며 `BuilderGate.app` 은 들어 있지 않습니다. 설정·데이터·인증서는 `$(brew --prefix)/var/buildergate` 에 있어서 `brew upgrade` 해도 남습니다. `brew services start buildergate` 로 로그인할 때 시작합니다. formula 는 릴리즈마다 따라갑니다.
+**macOS: Homebrew.** Apple Silicon Mac 에서는 BuilderGate 탭에서 명령줄 실행 파일을 설치합니다.
+
+```bash
+brew tap snoworca/tap
+brew trust --formula snoworca/tap/buildergate   # 최근 Homebrew 는 외부 탭을 먼저 신뢰하라고 요구합니다
+brew install snoworca/tap/buildergate
+buildergate --open                              # 백그라운드로 시작하고 페이지 열기
+brew services start buildergate                 # 또는 로그인할 때 시작
+brew upgrade buildergate                        # 새 릴리즈로 업데이트
+```
+
+macOS ZIP 과 같은 런타임이며 `BuilderGate.app` 은 들어 있지 않습니다. 설정·데이터·인증서는 `$(brew --prefix)/var/buildergate` 에 있어서 `brew upgrade` 해도 남습니다. formula 는 릴리즈마다 따라갑니다.
 
 **Git.** Git 보기는 서버 PC 의 `git` 명령을 실행합니다. 브랜치 칩과 Git 창을 쓰려면 서버 PC 에 Git 을 설치하세요.
 
@@ -852,7 +876,7 @@ npm run build:linux-amd64
 npm run build:macos-arm64
 ```
 
-결과는 `dist/bin/<target>-<version>/` 에 생깁니다(예: `dist/bin/win-amd64-0.11.16/BuilderGate.exe`). `v*.*.*` 태그를 푸시하면 GitHub Actions 릴리즈 워크플로가 모든 대상을 빌드해 릴리즈에 올립니다.
+결과는 `dist/bin/<target>-<version>/` 에 생깁니다(예: `dist/bin/win-amd64-0.11.18/BuilderGate.exe`). `v*.*.*` 태그를 푸시하면 GitHub Actions 릴리즈 워크플로가 모든 대상을 빌드해 릴리즈에 올립니다.
 
 Windows MSI 는 그 폴더로 `node tools/build-msi.js --profile win-amd64`(또는 `win-arm64`)를 실행해 만들며 `dist/msi/` 에 생깁니다. WiX Toolset v5 CLI 가 필요합니다: `dotnet tool install --global wix --version 5.0.2`.
 

@@ -8,9 +8,11 @@ import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Icon, IconButton } from '../common';
 import { ContextMenu } from '../ContextMenu';
+import { ConfirmModal } from '../Modal';
 import type { ContextMenuItem } from '../ContextMenu/ContextMenu';
 import { truncatePathLeft } from '../../utils/pathUtils';
 import { SessionSaveButton, type SaveButtonState } from '../SessionSave';
+import { buildSessionMenuItems } from '../SessionSave/sessionMenuModel';
 import './Header.css';
 import { t, tn } from '../../i18n/i18n.ts';
 
@@ -105,6 +107,8 @@ export function Header({
   todoButton,
 }: HeaderProps) {
   const [toolsMenuPosition, setToolsMenuPosition] = useState<{ x: number; y: number } | null>(null);
+  const [sessionMenuPosition, setSessionMenuPosition] = useState<{ x: number; y: number } | null>(null);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [editorTrayPosition, setEditorTrayPosition] = useState<{ x: number; y: number } | null>(null);
   const displayWorkspaceName = activeWorkspaceName
     ? truncateText(activeWorkspaceName, isMobile ? 22 : 38)
@@ -228,24 +232,21 @@ export function Header({
               onClick={onToggleViewMode}
             />
           )}
-          {sessionSaveState && onSessionSave && (
+          {sessionSaveState && (onSessionSave || onSessionRestore) && (
             // Between the view toggle and the tools: it acts on every AI tab,
             // not on the tab in front (FR-AITUI-009 AC-1).
-            <SessionSaveButton state={sessionSaveState} onClick={onSessionSave} />
-          )}
-          {sessionSaveState && onSessionRestore && (
-            // FR-AITUI-018 AC-8: its own button, not a tab behind the save button.
-            <IconButton
-              icon="resume"
-              label={t('sessionSave.restoreButton.label')}
-              iconSize={18}
-              className="icon-button-md header-action-button header-session-restore-button"
-              onClick={onSessionRestore}
+            // @req FR-UIDS-022 AC-1 AC-2: one button for save and restore.
+            <SessionSaveButton
+              state={sessionSaveState}
+              onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                setSessionMenuPosition({ x: rect.left, y: rect.bottom + 4 });
+              }}
             />
           )}
           {(onOpenCommandPresetManager || onOpenTerminalShortcutManager || onOpenAgentCommandManager || onOpenMcpControlManager) && !isMobile && (
             <IconButton
-              icon="tools"
+              icon="toolbox"
               label={t('header.tools')}
               iconSize={18}
               className="icon-button-md header-action-button header-tools-button"
@@ -272,8 +273,33 @@ export function Header({
             label={t('header.logout')}
             iconSize={18}
             className="icon-button-md header-action-button logout-button"
-            onClick={onLogout}
+            onClick={() => setLogoutConfirmOpen(true)}
           />
+          {logoutConfirmOpen && (
+            // @req FR-UIDS-022 AC-7: a stray press on the power button no longer signs you out.
+            <ConfirmModal
+              title={t('header.logoutConfirm.title')}
+              message={t('header.logoutConfirm.message')}
+              confirmLabel={t('header.logout')}
+              initialFocus="cancel"
+              onConfirm={() => {
+                setLogoutConfirmOpen(false);
+                onLogout?.();
+              }}
+              onCancel={() => setLogoutConfirmOpen(false)}
+            />
+          )}
+          {sessionMenuPosition && sessionSaveState && (
+            <ContextMenu
+              position={sessionMenuPosition}
+              items={buildSessionMenuItems({
+                saveDisabled: !onSessionSave || (sessionSaveState.kind === 'save' && sessionSaveState.disabled),
+                onSave: () => onSessionSave?.(),
+                onRestore: () => onSessionRestore?.(),
+              })}
+              onClose={() => setSessionMenuPosition(null)}
+            />
+          )}
           {toolsMenuPosition && (
             <ContextMenu
               position={toolsMenuPosition}

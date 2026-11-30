@@ -106,7 +106,7 @@ export function RoomFormDialog({ room, me, contacts, sessions, workspaces, onClo
   };
 
   return (
-    <WindowDialog
+    <WindowDialog fitContent
       dialogId={room ? 'messenger-invite' : 'messenger-new-room'}
       title={room ? t('messenger.invite.title', { room: names.room(room.id, room.name) }) : t('messenger.newRoom')}
       mode="modal"

@@ -27,6 +27,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 // one fails those tests rather than the whole file.
 const storeModule = () => import('../../src/components/Workspace/workspaceSidebarStore.ts');
 const initialModule = () => import('../../src/components/Workspace/workspaceInitial.ts');
+const namesModule = () => import('../../src/components/Workspace/workspaceFoldedName.ts');
 
 type ElementProps = { [key: string]: unknown; children?: React.ReactNode };
 type AnyElement = React.ReactElement<ElementProps>;
@@ -235,7 +236,7 @@ test('FR-UIDS-016 AC-2 AC-5: the desktop column follows the stored flag, about 5
   assert.match(app, /const sidebarCollapsed = useWorkspaceSidebarCollapsed\(\);/u);
   assert.match(
     app,
-    /<aside className="sidebar" style=\{\{ width: sidebarCollapsed \? WORKSPACE_SIDEBAR_COLLAPSED_WIDTH : WORKSPACE_SIDEBAR_WIDTH,/u,
+    /<aside className="sidebar" style=\{\{ width: sidebarCollapsed \? workspaceSidebarFoldedWidth\(sidebarFoldedStyle\) : WORKSPACE_SIDEBAR_WIDTH,/u,
   );
   const element = /<WorkspaceSidebar\b[\s\S]*?\/>/u.exec(app)?.[0] ?? '';
   assert.match(element, /collapsed=\{sidebarCollapsed\}/u);
@@ -371,7 +372,7 @@ test('FR-UIDS-016 AC-2 AC-3: folded styles use tokens only: a pill circle, an ac
   assert.match(running, /(?<![\w-])right:/u, 'the running count sits right of the circle');
   for (const body of [awaiting, running]) assert.doesNotMatch(body, /background/u, 'the folded badges keep their tones');
   assert.match(cssRules(css, '.workspace-item .workspace-item-awaiting'), /background:\s*var\(--attention\)/u);
-  assert.match(cssRules(css, '.workspace-item .workspace-item-running'), /background:\s*var\(--warn\)/u);
+  assert.match(cssRules(css, '.workspace-item .workspace-item-running'), /background:\s*var\(--running-badge-bg\)/u);
   assert.doesNotMatch([circle, row, awaiting, running].join('\n'), /#[0-9a-f]{3,8}\b|rgba?\(/iu, 'no raw colour (CON-UIDS-001)');
 });
 
@@ -434,5 +435,114 @@ test('FR-UIDS-016 AC-6: starting a rename on a folded row unfolds the sidebar fi
   const drawer = renderSidebar({ collapsible: false, collapsed: true });
   for (const entry of elements(drawer.tree, ofType('workspace-item'))) {
     assert.equal(entry.props.onRequestExpand, undefined, 'a rename in the drawer leaves the desktop flag alone');
+  }
+});
+
+// FR-UIDS-016 AC-9: the folded column shows circles by default; the settings page
+// switches it to the names themselves, about 72px wide, up to three lines.
+
+test('FR-UIDS-016 AC-9: the folded style defaults to circles and is stored per browser; only a stored names switches it', async () => {
+  const { createWorkspaceSidebarFoldedStyleStore, WORKSPACE_SIDEBAR_FOLDED_STYLE_KEY } = await storeModule();
+  assert.equal(WORKSPACE_SIDEBAR_FOLDED_STYLE_KEY, 'buildergate.workspaceSidebar.foldedStyle');
+  assert.equal(createWorkspaceSidebarFoldedStyleStore(memoryStorage()).getState(), 'initial', 'circles when nothing is stored');
+  for (const value of ['', 'NAMES', 'circle', 'true']) {
+    assert.equal(createWorkspaceSidebarFoldedStyleStore(memoryStorage({ [WORKSPACE_SIDEBAR_FOLDED_STYLE_KEY]: value })).getState(), 'initial', JSON.stringify(value));
+  }
+  const throwing = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
+  const blocked = createWorkspaceSidebarFoldedStyleStore(throwing);
+  assert.equal(blocked.getState(), 'initial');
+  blocked.setFoldedStyle('names');
+  assert.equal(blocked.getState(), 'names', 'kept in memory when storage throws');
+  assert.equal(createWorkspaceSidebarFoldedStyleStore(null).getState(), 'initial');
+
+  const storage = memoryStorage();
+  const store = createWorkspaceSidebarFoldedStyleStore(storage);
+  let heard = 0;
+  store.subscribe(() => { heard += 1; });
+  store.setFoldedStyle('names');
+  assert.equal(store.getState(), 'names');
+  assert.equal(storage.data.get(WORKSPACE_SIDEBAR_FOLDED_STYLE_KEY), 'names');
+  assert.equal(heard, 1);
+  assert.equal(createWorkspaceSidebarFoldedStyleStore(storage).getState(), 'names', 'comes back after a reload');
+  store.setFoldedStyle('initial');
+  assert.equal(storage.data.get(WORKSPACE_SIDEBAR_FOLDED_STYLE_KEY), 'initial');
+});
+
+test('FR-UIDS-016 AC-9: the folded column is about 56px with circles and about 72px with names; App and the sidebar follow the style', async () => {
+  const { workspaceSidebarFoldedWidth, WORKSPACE_SIDEBAR_COLLAPSED_WIDTH } = await storeModule();
+  assert.equal(workspaceSidebarFoldedWidth('initial'), WORKSPACE_SIDEBAR_COLLAPSED_WIDTH);
+  assert.equal(WORKSPACE_SIDEBAR_COLLAPSED_WIDTH, 56, 'the circle column keeps its width');
+  assert.equal(workspaceSidebarFoldedWidth('names'), 72);
+  const app = read('../../src/App.tsx');
+  assert.match(app, /const sidebarFoldedStyle = useWorkspaceSidebarFoldedStyle\(\);/u);
+  const element = /<WorkspaceSidebar\b[\s\S]*?\/>/u.exec(app)?.[0] ?? '';
+  assert.match(element, /foldedStyle=\{sidebarFoldedStyle\}/u);
+
+  const folded = renderSidebar({ collapsible: true, collapsed: true, foldedStyle: 'names' });
+  const rows = elements(folded.tree, ofType('workspace-item'));
+  assert.equal(rows.length, 2);
+  for (const row of rows) assert.equal(row.props.foldedStyle, 'names');
+  for (const row of elements(renderSidebar({ collapsible: true, collapsed: true }).tree, ofType('workspace-item'))) {
+    assert.equal(row.props.foldedStyle, 'initial', 'circles unless told otherwise');
+  }
+});
+
+test('FR-UIDS-016 AC-9: with names a folded row shows the trimmed name with the full name on hover, and keeps both counts', async () => {
+  const { workspaceFoldedName } = await namesModule();
+  const row = item({ workspaceFoldedName });
+  const tree = row(itemProps({ collapsed: true, foldedStyle: 'names', workspace: workspace('w1', '  프론트 총괄 ', 0) }));
+  const rowElement = only(tree, withClass('workspace-item'), 'row');
+  assert.ok(hasClass(rowElement, 'is-collapsed'));
+  assert.ok(hasClass(rowElement, 'is-names'));
+  const name = only(tree, withClass('workspace-item-names'), 'name');
+  assert.equal(name.props.children, '프론트 총괄');
+  assert.equal(name.props.title, '  프론트 총괄 ');
+  assert.equal(elements(tree, withClass('workspace-item-initial')).length, 0, 'no circle');
+  assert.equal(elements(tree, withClass('workspace-item-name')).length, 0, 'not the expanded name either');
+  assert.equal(only(tree, ofType('workspace-awaiting-input-badge'), 'waiting badge').props.count, 2);
+  assert.equal(only(tree, withClass('workspace-item-running'), 'running badge').props.children, 3);
+  assert.equal(workspaceFoldedName('   '), '·', 'a blank name still shows something');
+
+  const circles = row(itemProps({ collapsed: true }));
+  assert.equal(elements(circles, withClass('workspace-item-names')).length, 0);
+  assert.equal(elements(circles, withClass('workspace-item-initial')).length, 1, 'the default is still the circle');
+  assert.ok(!hasClass(only(circles, withClass('workspace-item'), 'row'), 'is-names'));
+  const expanded = row(itemProps({ foldedStyle: 'names' }));
+  assert.equal(elements(expanded, withClass('workspace-item-names')).length, 0, 'the style only matters folded');
+  assert.equal(only(expanded, withClass('workspace-item-name'), 'name').props.children, 'alpha');
+});
+
+test('FR-UIDS-016 AC-9: names have no box, take up to three lines of small text, break Korean at spaces, and clear the counts', () => {
+  const css = read('../../src/components/Workspace/Workspace.css').replace(/\/\*[\s\S]*?\*\//gu, '');
+  const names = cssRules(css, '.workspace-item-names');
+  assert.doesNotMatch(names, /(?<![\w-])(border|background)(-[a-z]+)?:/u, 'no box');
+  assert.doesNotMatch(names, /padding/u, 'the clamped box has no padding a fourth line could show in');
+  assert.match(names, /font-size:\s*var\(--fs-2xs\)/u);
+  assert.match(names, /-webkit-line-clamp:\s*3/u);
+  assert.match(names, /overflow:\s*hidden/u);
+  assert.match(names, /word-break:\s*keep-all/u);
+  assert.match(names, /overflow-wrap:\s*anywhere/u);
+  assert.match(cssRules(css, '.workspace-item.active .workspace-item-names'), /color:\s*var\(--fg-strong\)/u);
+  const withCounts = cssRules(css, '.workspace-item.is-names:has(.workspace-item-awaiting)');
+  assert.match(withCounts, /padding-top:\s*var\(--sp-[0-9]+\)/u, 'the name moves below the waiting count');
+  assert.equal(cssRules(css, '.workspace-item.is-names:has(.workspace-item-running)'), withCounts, 'and below the running count');
+  assert.doesNotMatch([names, withCounts].join('\n'), /#[0-9a-f]{3,8}\b|rgba?\(/iu, 'no raw colour (CON-UIDS-001)');
+});
+
+test('FR-UIDS-016 AC-9: the settings page picks the folded style from the en and ko catalogs and applies it at once', () => {
+  const page = read('../../src/components/Settings/SettingsPage.tsx');
+  const select = /<Select\b[^>]*data-testid="settings-folded-sidebar-select"[\s\S]*?<\/Select>/u.exec(page)?.[0] ?? '';
+  assert.ok(select, 'a select in the settings page');
+  assert.match(select, /value=\{foldedStyle\}/u);
+  assert.match(select, /onChange=\{\(e\) => workspaceSidebarFoldedStyleStore\.setFoldedStyle\(e\.target\.value === 'names' \? 'names' : 'initial'\)\}/u);
+  assert.match(select, /<option value="initial">\{t\('settings\.workspaceSidebar\.initial'\)\}<\/option>/u);
+  assert.match(select, /<option value="names">\{t\('settings\.workspaceSidebar\.names'\)\}<\/option>/u);
+  assert.match(page, /const foldedStyle = useWorkspaceSidebarFoldedStyle\(\);/u);
+  const themeCard = /<Card\b[^>]*settingsCardOrder\('theme'\)[\s\S]*?<\/Card>/u.exec(page)?.[0] ?? '';
+  assert.match(themeCard, /data-testid="settings-folded-sidebar-select"/u, 'a second field of the theme card, so the paired card layout keeps its count');
+  for (const key of ['label', 'help', 'initial', 'names'] as const) {
+    const full = `settings.workspaceSidebar.${key}`;
+    assert.ok(full in koCatalog, `${full} in ko`);
+    assert.notEqual(t(full as never), full, `${full} in en`);
   }
 });

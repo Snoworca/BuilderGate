@@ -1014,3 +1014,10 @@
   background: var(--bg-raised); color: var(--fg-strong); font-family: var(--font-sans); font-size: var(--fs-xs);
   white-space: nowrap; box-shadow: var(--shadow-popover);
 }
+
+/* @req FR-UIDS-022 AC-6: the copy button draws the shared copy icon; centre it. */
+.fx-info-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

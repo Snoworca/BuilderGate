@@ -59,6 +59,55 @@ function windowOf(value) {
   return { used_percentage: value.used_percentage, resets_at: value.resets_at ?? null };
 }
 
+// FR-USAGE-002 AC-6: every Claude session renders its own statusline with the limits of its own
+// last API call, so an idle session would roll the record back. Usage only grows within one window
+// (one reset time); a later reset time is a new window.
+function resetMs(window) {
+  const raw = window && window.resets_at;
+  if (typeof raw === 'number') return raw < 1e12 ? raw * 1000 : raw;
+  const parsed = Date.parse(String(raw));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function mergeWindow(previous, next, now) {
+  if (!next) {
+    const reset = resetMs(previous);
+    return previous && (reset === null || reset > now) ? previous : null;
+  }
+  if (!previous) return next;
+  const before = resetMs(previous);
+  const after = resetMs(next);
+  if (before === null || after === null) return next;
+  if (Math.abs(after - before) <= 5 * 60 * 1000) {
+    return next.used_percentage >= previous.used_percentage ? next : previous;
+  }
+  return after > before ? next : previous;
+}
+
+const SESSION_KEEP_MS = 8 * 24 * 60 * 60 * 1000;
+const SESSION_MAX = 200;
+
+const SESSIONS_FILE = path.join(dir, 'buildergate-usage-sessions.json');
+
+function readSessions() {
+  const stored = readJson(SESSIONS_FILE);
+  return stored && stored.version === 1 && stored.sessions ? stored.sessions : {};
+}
+
+/** Stores what this session reported. Called only once the report is settled (recorded or skipped). */
+function rememberSession(sessions, sessionId, signature, now) {
+  sessions[sessionId] = { signature, at: now };
+  const kept = Object.entries(sessions)
+    .filter(([, entry]) => entry && now - entry.at < SESSION_KEEP_MS)
+    .sort((a, b) => b[1].at - a[1].at)
+    .slice(0, SESSION_MAX);
+  try {
+    const tmp = SESSIONS_FILE + '.' + process.pid + '.tmp';
+    writeFileSync(tmp, JSON.stringify({ version: 1, sessions: Object.fromEntries(kept) }), { mode: 0o600 });
+    renameSync(tmp, SESSIONS_FILE);
+  } catch {}
+}
+
 function record(input) {
   const limits = input && input.rate_limits;
   const fiveHour = windowOf(limits && limits.five_hour);
@@ -69,12 +118,29 @@ function record(input) {
   const file = path.join(dir, '${CLAUDE_USAGE_FILE}');
   const current = readJson(file);
   const data = current && current.version === 1 && current.accounts ? current : { version: 1, accounts: {} };
+  const previous = data.accounts[key] || {};
+  const now = Date.now();
+  // FR-USAGE-002 AC-7: a re-render with the numbers this session already reported is not news, and
+  // after an account switch those numbers may belong to the previous account. Only a change means
+  // the session has just made a call, which runs as the account logged in now.
+  const sessionId = input && typeof input.session_id === 'string' ? input.session_id : null;
+  const sessions = sessionId ? readSessions() : null;
+  const signature = JSON.stringify([fiveHour, sevenDay]);
+  if (sessionId) {
+    const seen = sessions[sessionId];
+    // A first sighting cannot tell fresh numbers from old ones; it only fills an empty account.
+    const isNew = seen ? seen.signature !== signature : !data.accounts[key];
+    if (!isNew) {
+      rememberSession(sessions, sessionId, signature, now);
+      return;
+    }
+  }
   data.accounts[key] = {
     email: who ? who.email : null,
     plan: who ? who.plan : null,
-    observedAt: new Date().toISOString(),
-    five_hour: fiveHour,
-    seven_day: sevenDay,
+    observedAt: new Date(now).toISOString(),
+    five_hour: mergeWindow(previous.five_hour, fiveHour, now),
+    seven_day: mergeWindow(previous.seven_day, sevenDay, now),
   };
   const tmp = file + '.' + process.pid + '.tmp';
   writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
@@ -83,6 +149,8 @@ function record(input) {
   for (let attempt = 0; ; attempt += 1) {
     try {
       renameSync(tmp, file);
+      // Only now is the report recorded; a failed write leaves the session free to report it again.
+      if (sessionId) rememberSession(sessions, sessionId, signature, now);
       return;
     } catch (error) {
       if (attempt >= 4) {

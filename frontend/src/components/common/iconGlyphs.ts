@@ -57,6 +57,10 @@ export type IconName =
   | 'archive'
   | 'cut'
   | 'chat'
+  | 'chevron-left'
+  | 'history'
+  | 'checklist'
+  | 'toolbox'
   | 'add-sibling'
   | 'add-child'
   | 'text-larger'
@@ -303,7 +307,7 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
   edit: {
     paths: [
       'M4 20h4L19 9l-4-4L4 16z',
-      'M13.5 6.5l4 4',
+      'M13 7l4 4',
     ],
   },
   // Two sheets: copy.
@@ -335,9 +339,9 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
   // Three dots: more actions.
   more: {
     paths: [
-      'M5 12h.01',
-      'M12 12h.01',
-      'M19 12h.01',
+      'M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0',
+      'M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0',
+      'M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0',
     ],
   },
   // A wrench: the tools menu.
@@ -366,7 +370,7 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
     paths: [
       'M12 3L2 20h20L12 3z',
       'M12 10v4',
-      'M12 17h.01',
+      'M11.5 17a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0',
     ],
   },
   // An i in a circle.
@@ -374,7 +378,7 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
     paths: [
       'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0',
       'M12 11v5',
-      'M12 8h.01',
+      'M11.5 8a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0',
     ],
   },
   // A tick in a circle: done.
@@ -395,10 +399,10 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
   keyboard: {
     paths: [
       'M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z',
-      'M7 10h.01',
-      'M11 10h.01',
-      'M15 10h.01',
-      'M7 14h10',
+      'M7 10h1',
+      'M11 10h2',
+      'M16 10h1',
+      'M8 14h8',
     ],
   },
   // A plug: MCP connections.
@@ -455,15 +459,15 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
     paths: [
       'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
       'M12 16v-6',
-      'M9.5 12.5L12 10l2.5 2.5',
+      'M9 13l3 -3l3 3',
     ],
   },
   // A page with a zipper down its middle: several items as one archive (FR-FEX-025).
   archive: {
     paths: [
-      'M6 3h8l4 4v14H6z',
-      'M11 5v1.5M11 9v1.5M11 13v1.5',
-      'M10 17h2v3h-2z',
+      'M3 4h18v4H3z',
+      'M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1 -1V8',
+      'M10 12h4',
     ],
   },
   // Scissors: cut.
@@ -476,8 +480,38 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
     ],
   },
   // A speech balloon with its tail at the lower left: the messenger (FR-MSG-013).
+  // @req FR-UIDS-022 AC-6: back, the mirror of chevron-right.
+  'chevron-left': {
+    paths: ['M15 6l-6 6l6 6'],
+  },
   chat: {
     paths: ['M4 5h16v11H9l-5 4z'],
+  },
+  // @req FR-UIDS-022 AC-3: a clock with a turn-back arrow -- saved sessions and their restore.
+  history: {
+    paths: [
+      'M3 12a9 9 0 1 0 3-6.7',
+      'M3 4v5h5',
+      'M12 8v4l3 2',
+    ],
+  },
+  // @req FR-UIDS-022 AC-3: three ticked rows -- the to-do list.
+  checklist: {
+    paths: [
+      'M3 6l2 2l3 -3',
+      'M3 16l2 2l3 -3',
+      'M12 7h9',
+      'M12 12h9',
+      'M12 17h9',
+    ],
+  },
+  // @req FR-UIDS-022 AC-3: a toolbox -- the tools menu.
+  toolbox: {
+    paths: [
+      'M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z',
+      'M9 8V6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2',
+      'M3 13h18',
+    ],
   },
   // A clipboard with its clip: paste.
   clipboard: {

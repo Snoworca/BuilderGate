@@ -8,6 +8,8 @@ import { workspaceActivity } from './workspaceActivity.ts';
 import { WorkspaceAwaitingInputBadge } from './AwaitingInputBadge.tsx';
 import { useTabDropHoverId } from './tabDragStore.ts';
 import { workspaceInitial } from './workspaceInitial.ts';
+import { workspaceFoldedName } from './workspaceFoldedName.ts';
+import type { WorkspaceSidebarFoldedStyle } from './workspaceSidebarStore.ts';
 import './Workspace.css';
 import { t } from '../../i18n/i18n.ts';
 
@@ -30,12 +32,14 @@ interface Props {
   collapsed?: boolean;
   /** FR-UIDS-016 AC-6: unfolds the sidebar, since a rename needs the full row. */
   onRequestExpand?: () => void;
+  /** FR-UIDS-016 AC-9: folded, circles (the default) or the names themselves. */
+  foldedStyle?: WorkspaceSidebarFoldedStyle;
 }
 
 export function WorkspaceItem({
   workspace, isActive, runningCount, awaitingCount, isLast,
   onClick, onRename, onDelete, onAddTab, tabCount, maxTabs,
-  dragHandlers, isDragTarget, collapsed = false, onRequestExpand,
+  dragHandlers, isDragTarget, collapsed = false, onRequestExpand, foldedStyle = 'initial',
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState(workspace.name);
@@ -44,6 +48,7 @@ export function WorkspaceItem({
   const activity = workspaceActivity(runningCount);
   // FR-ARCH-019 AC-1: lit while a tab dragged from the tab bar would drop here.
   const isTabDropTarget = useTabDropHoverId() === workspace.id;
+  const showsNames = collapsed && foldedStyle === 'names';
 
   useEffect(() => {
     if (editing) inputRef.current?.focus();
@@ -79,7 +84,7 @@ export function WorkspaceItem({
       <div
         role="option"
         aria-selected={isActive}
-        className={`workspace-item ${isActive ? 'active' : ''} ${isDragTarget ? 'drag-target' : ''} ${isTabDropTarget ? 'tab-drop-target' : ''} ${collapsed ? 'is-collapsed' : ''}`}
+        className={`workspace-item ${isActive ? 'active' : ''} ${isDragTarget ? 'drag-target' : ''} ${isTabDropTarget ? 'tab-drop-target' : ''} ${collapsed ? 'is-collapsed' : ''} ${showsNames ? 'is-names' : ''}`}
         data-workspace-drop-id={workspace.id}
         onClick={onClick}
         onContextMenu={(e) => { e.preventDefault(); ctx.open(e.clientX, e.clientY, workspace.id); }}
@@ -97,8 +102,13 @@ export function WorkspaceItem({
             title={activity.label}
           />
         )}
+        {/* FR-UIDS-016 AC-9: folded with names, the name on up to three lines, the full name as its title. */}
         {/* FR-UIDS-016 AC-2: folded, a circle with the first letter, the full name as its title and label. */}
-        {collapsed ? (
+        {showsNames ? (
+          <span className="workspace-item-names" title={workspace.name}>
+            {workspaceFoldedName(workspace.name)}
+          </span>
+        ) : collapsed ? (
           <span className="workspace-item-initial" role="img" aria-label={workspace.name} title={workspace.name}>
             {workspaceInitial(workspace.name)}
           </span>

@@ -113,7 +113,7 @@ export function JoinDialog({ invite, sessions, workspaces, onClose, onJoined }: 
   }
 
   return (
-    <WindowDialog
+    <WindowDialog fitContent
       dialogId="messenger-join"
       title={t('messenger.join.title', { room: invite.room.name })}
       mode="modal"

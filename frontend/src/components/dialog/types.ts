@@ -35,6 +35,8 @@ export interface WindowDialogProps {
   persistGeometry?: boolean;
   surfaceClassName?: string;
   keyboardCapture?: WindowDialogKeyboardCapture;
+  /** FR-UIDS-021: size the height to the content, capped to the screen, until the user resizes. */
+  fitContent?: boolean;
 }
 
 export type MessageBoxOkVariant = 'primary' | 'danger';

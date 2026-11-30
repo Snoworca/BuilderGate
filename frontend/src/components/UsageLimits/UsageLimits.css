@@ -82,3 +82,36 @@
   .usage-account-row { grid-template-columns: minmax(0, 1fr) auto; }
   .usage-account-row .ui-input { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* @req FR-USAGE-007 AC-1 AC-2: the sidebar row -- per agent a mark, a thin bar and the percent. */
+.usage-panel-compact { padding: 8px 6px; gap: 0; }
+.usage-compact {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.usage-compact:hover { background: var(--bg-hover); }
+.usage-compact:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.usage-cell { display: flex; flex: 1 1 0; align-items: center; gap: 6px; min-width: 0; }
+.usage-cell-bar { position: relative; flex: 1 1 auto; min-width: 20px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--line); }
+.usage-cell-bar .usage-bar-fill { position: absolute; inset: 0 auto 0 0; }
+.usage-cell-bar .usage-plenty { background: var(--fg-muted); }
+.usage-cell-pct { flex-shrink: 0; min-width: 3ch; color: var(--fg); font-variant-numeric: tabular-nums; text-align: right; }
+.usage-cell.usage-stale { opacity: 0.55; }
+.usage-cell-unknown .usage-cell-pct { color: var(--fg-faint); }
+.usage-mark { flex-shrink: 0; }
+.usage-mark-claude { color: #d97757; }
+.usage-mark-codex { color: var(--fg); }
+.usage-agent-head .usage-mark { align-self: center; }
+.usage-detail { border-top: 0; padding: 12px 16px 16px; }

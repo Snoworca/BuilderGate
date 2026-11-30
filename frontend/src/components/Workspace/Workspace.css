@@ -179,9 +179,9 @@
 .workspace-item .workspace-item-running {
   flex-shrink: 0;
   margin-left: var(--sp-2);
-  background: var(--warn);
-  /* @req FR-UIDS-018 AC-4 */
-  color: var(--on-signal);
+  /* @req FR-UIDS-018 AC-4 AC-8 */
+  background: var(--running-badge-bg);
+  color: var(--running-badge-fg);
 }
 
 /* ---------- FR-UIDS-016: the folded sidebar ---------- */
@@ -244,6 +244,42 @@
 
 .workspace-item.is-collapsed .workspace-item-running {
   right: 0;
+}
+
+/* AC-9: the names style. The name itself, without a box, on up to three
+ * lines of small text cut with an ellipsis. Korean breaks at spaces; a long
+ * single word (a branch or folder name) still breaks inside the column. */
+.workspace-item.is-collapsed.is-names {
+  padding: var(--sp-2) var(--sp-1);
+}
+
+.workspace-item-names {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  width: 100%;
+  min-width: 0;
+  color: var(--fg-muted);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  line-height: 1.25;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* AC-9: the active name reads strongest; the row keeps its background and bar. */
+.workspace-item.active .workspace-item-names {
+  color: var(--fg-strong);
+}
+
+/* AC-3/AC-9: the counts sit on the row's upper corners, so a row that has one
+ * moves its name down below them. */
+.workspace-item.is-names:has(.workspace-item-awaiting),
+.workspace-item.is-names:has(.workspace-item-running) {
+  padding-top: var(--sp-5);
 }
 
 /* The copy of a dragged row keeps to the folded width. */
