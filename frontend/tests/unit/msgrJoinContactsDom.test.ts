@@ -186,6 +186,19 @@ test('FR-MSG-018 AC-7: a person\'s Retry is disabled while it runs, and a refuse
   assert.equal(retryOf('kim')?.disabled, false, 'Retry can be pressed again');
 });
 
+// @req FR-MSG-018 AC-7
+test('FR-MSG-018 AC-7: a refused Retry leaves once that person is no longer failed', async () => {
+  const { props } = dialogProps({ progress: [person('kim', 'failed', 'UNREACHABLE')], onRetry: async () => { throw new Error('This person cannot be retried now.'); } });
+  const { rerender } = await render(React.createElement(JoinContactsDialog, props));
+  await settle(30);
+  await click(jcRow('kim')?.querySelector<HTMLButtonElement>('button') ?? undefined);
+  assert.equal(jcRow('kim')?.querySelector('[role="alert"]')?.textContent ?? null, 'This person cannot be retried now.', 'the refusal shows while kim is failed');
+  await rerender(React.createElement(JoinContactsDialog, { ...props, progress: [person('kim', 'connecting')] }));
+  assertAbsent(jcRow('kim')?.querySelector('[role="alert"]'), 'no refusal next to kim while connecting');
+  await rerender(React.createElement(JoinContactsDialog, { ...props, progress: [person('kim', 'done')] }));
+  assertAbsent(jcRow('kim')?.querySelector('[role="alert"]'), 'no refusal next to kim once done');
+});
+
 // ---------------------------------------------------------------- in the messenger window
 
 const roomA = roomOf('a', 'Login API', {

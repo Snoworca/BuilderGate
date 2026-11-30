@@ -542,3 +542,37 @@ test('FR-MSG-018 AC-7: a participant my own contact add refuses fails with that 
   await syncAll(net);
   assert.deepEqual(joinCards(kim).map((card) => card.newcomer), ['park'], 'the retry asks kim once the link is gone');
 });
+
+// @req FR-MSG-018 AC-4
+test('FR-MSG-018 AC-4: an acceptance whose contact request fails for a passing reason still answers with a relayed code', async () => {
+  const { net, kim, park, roomId } = await parkJoins('add');
+  await syncAll(net);
+  kim.participantAddRefusals.set('park', 'PEER_UNREACHABLE');
+  assert.deepEqual(await kim.svc.decideJoinCard('park', true), { ok: true }, 'only a refusal the person must act on blocks the acceptance');
+  assert.equal(kim.codes.length, 1, 'a relayed code is made as before');
+  assert.deepEqual(joinCards(kim), [], 'the card is answered');
+  await syncAll(net);
+  await syncAll(net);
+  assert.deepEqual(park.redeemed, kim.codes);
+  assert.equal(personOf((await joinContactsOf(park, roomId)).people, 'kim')?.state, 'done');
+});
+
+// @req FR-MSG-018 AC-7
+test('FR-MSG-018 AC-7: my own contact add failing for a passing reason does not fail the person; it is asked, also on Retry', async () => {
+  const { net, kim, park, roomId } = await parkJoins(undefined);
+  park.participantAddRefusals.set('kim', 'PEER_UNREACHABLE');
+  assert.deepEqual(await park.svc.answerJoinContacts(roomId, 'add'), { ok: true });
+  await syncAll(net);
+  const asked = personOf((await joinContactsOf(park, roomId)).people, 'kim');
+  assert.deepEqual({ state: asked?.state, reason: asked?.reason }, { state: 'waiting', reason: undefined }, 'kim is asked as usual');
+  assert.deepEqual(joinCards(kim).map((card) => card.newcomer), ['park']);
+
+  const world = await parkJoins(undefined);
+  world.park.participantAddRefusals.set('kim', 'PEER_HAS_MCP_LINK');
+  assert.deepEqual(await world.park.svc.answerJoinContacts(world.roomId, 'add'), { ok: true });
+  await syncAll(world.net);
+  world.park.participantAddRefusals.set('kim', 'PEER_UNREACHABLE');
+  assert.deepEqual(await world.park.svc.retryJoinContact(world.roomId, 'kim'), { ok: true }, 'Retry asks despite a passing failure');
+  await syncAll(world.net);
+  assert.deepEqual(joinCards(world.kim).map((card) => card.newcomer), ['park']);
+});
