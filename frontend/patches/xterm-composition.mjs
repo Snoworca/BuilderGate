@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 
 export const PATCHED_XTERM_VERSION = '6.0.0';
 // Bump when the replacement below changes, so an install patched by an older revision is noticed.
-export const PATCH_REVISION = 6;
+export const PATCH_REVISION = 8;
 export const PATCH_MARKER = `_bgPatchRevision(){return ${PATCH_REVISION}}`;
 
 const XTERM_DIR = fileURLToPath(new URL('../node_modules/@xterm/xterm/', import.meta.url));
@@ -68,7 +68,7 @@ export function patchBundle(source, name) {
     'compositionend(){this._finalizeComposition(!0)}',
     // xterm empties the textarea right after handling Enter or Ctrl+C, and on blur; the next
     // key is the first chance to see that, before the IME inserts anything new.
-    'keydown(e){if(this._clampSent(),this._isComposing||this._pendingSends>0){',
+    'keydown(e){if(this._bgEndKey=229===e.keyCode&&this._isComposing,this._clampSent(),this._isComposing||this._pendingSends>0){',
     'if(20===e.keyCode||229===e.keyCode)return!1;',
     'if(16===e.keyCode||17===e.keyCode||18===e.keyCode)return!1;',
     'this._finalizeComposition(!1)}',
@@ -99,6 +99,21 @@ export function patchBundle(source, name) {
     // Paste and blur empty the textarea (#261): send what is pending first, as a key that ends
     // the composition at once would.
     '_bgFlush(){(this._isComposing||this._pendingSends>0)&&this._finalizeComposition(!1)}',
+    // xterm sends a typed character itself from keypress (not yet in the textarea, e = 0) or from
+    // an insertText input (already at its end, e = its length). A Windows Korean IME ends a
+    // composition on Space and passes the Space on that way, while the commit timer is pending:
+    // send the syllable first and count the character as sent, or the timer sends it again.
+    // Returns true when keypress must not insert the character into the textarea.
+    '_bgTyped(e){if(this._clampSent(),!this._isComposing&&0===this._pendingSends)return!1;',
+    'this._compositionView.classList.remove("active"),this._isComposing=!1,this._flushEpoch++,',
+    'this._sendUpTo(this._textarea.value.length-e),this._sentUpTo=this._textarea.value.length;return!0}',
+    // An insertText xterm leaves to this helper (its keydown was seen). When the key that ended
+    // the composition inserts its character after the commit timer already ran, nothing is
+    // pending to send it, and it was lost: send it here. Only for a 229 key that ended a
+    // composition, so the iOS and Safari paths, which send their own edits, are untouched.
+    '_bgInserted(e){if(!e.data||"insertText"!==e.inputType)return;const t=this._bgEndKey;this._bgEndKey=!1,',
+    't&&!this._isComposing&&0===this._pendingSends&&(this._clampSent(),this._sentUpTo=this._textarea.value.length,',
+    'this._coreService.triggerDataEvent(e.data,!0))}',
     `_bgPatchRevision(){return ${PATCH_REVISION}}`,
   ].join('');
 
@@ -114,6 +129,24 @@ export function patchBundle(source, name) {
   const blurOld = '_handleTextAreaBlur(){this.textarea.value=""';
   if (s.split(blurOld).length !== 2) fail(`${name}: _handleTextAreaBlur not found exactly once`);
   s = s.replace(blurOld, '_handleTextAreaBlur(){this._compositionHelper?._bgFlush(),this.textarea.value=""');
+
+  // keypress: send a pending composition first, and then keep the character out of the textarea.
+  const keyPressSite = /(_keyPress\((\w)\)\{let \w;[^}]*?if\(this\.cancel\(\2)\)/g;
+  const keyPressMatches = [...s.matchAll(keyPressSite)];
+  if (keyPressMatches.length !== 1) fail(`${name}: _keyPress not found exactly once (${keyPressMatches.length})`);
+  s = s.replace(keyPressSite, '$1,this._compositionHelper?._bgTyped(0))');
+
+  // insertText input: the character is already in the textarea when xterm sends it.
+  const inputSite = /(_inputEvent\((\w)\)\{if\(\2\.data&&[^}]*?(?:let|const) (\w)=\2\.data;return )(this\.coreService\.triggerDataEvent\(\3,!0\))/g;
+  const inputMatches = [...s.matchAll(inputSite)];
+  if (inputMatches.length !== 1) fail(`${name}: _inputEvent not found exactly once (${inputMatches.length})`);
+  s = s.replace(inputSite, '$1this._compositionHelper?._bgTyped($3.length),$4');
+
+  // The insertText xterm does not send itself: a keypress already sent it, or the helper must.
+  const inputTail = /(_inputEvent\((\w)\)\{[^]{0,400}?,this\.cancel\(\2\),!0\})return!1\}/g;
+  const tailMatches = [...s.matchAll(inputTail)];
+  if (tailMatches.length !== 1) fail(`${name}: the end of _inputEvent not found exactly once (${tailMatches.length})`);
+  s = s.replace(inputTail, '$1return this._keyPressHandled||this.optionsService.rawOptions.screenReaderMode||this._compositionHelper?._bgInserted($2),!1}');
   return s;
 }
 
