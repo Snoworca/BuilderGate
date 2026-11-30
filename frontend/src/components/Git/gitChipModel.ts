@@ -29,8 +29,13 @@ const GAPS = 16;
 /** ⎇ ●n: the narrowest chip. */
 const CHIP_MIN = 74;
 
-export function availableChipWidth(rowWidth: number, nameWidth: number): number {
-  return rowWidth - BAR - Math.min(NAME_MAX, nameWidth) - GAPS;
+/**
+ * `leadingWidth` is what sits before the name (the role icon and its gap, FR-MEM-013 AC-7); pass
+ * the same value to nameMaxWidth so the two calculations agree.
+ * @req FR-MEM-013 AC-7
+ */
+export function availableChipWidth(rowWidth: number, nameWidth: number, leadingWidth: number): number {
+  return rowWidth - BAR - leadingWidth - Math.min(NAME_MAX, nameWidth) - GAPS;
 }
 
 export function stageFor(available: number, previous?: number): number {
@@ -44,9 +49,10 @@ export function stageFor(available: number, previous?: number): number {
 }
 
 /** The session name keeps 150px until the last stage, then gives way down to 40px. */
-export function nameMaxWidth(stage: number, rowWidth: number): number {
+/** @req FR-MEM-013 AC-7 */
+export function nameMaxWidth(stage: number, rowWidth: number, leadingWidth: number): number {
   if (stage < LAST) return NAME_MAX;
-  return Math.max(40, Math.min(NAME_MAX, rowWidth - BAR - GAPS - CHIP_MIN));
+  return Math.max(40, Math.min(NAME_MAX, rowWidth - BAR - leadingWidth - GAPS - CHIP_MIN));
 }
 
 /** prefix/…end when the first "/" is within 8 characters, otherwise …end. */

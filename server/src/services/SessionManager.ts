@@ -4746,6 +4746,11 @@ export class SessionManager {
     if (!baseEnv['COLORTERM']) {
       baseEnv['COLORTERM'] = 'truecolor';
     }
+    // @req FR-BGSTAB-042 AC-1 AC-2 AC-3: a server started by launchd has no locale, and a shell in
+    // the C locale prints non-ASCII file names as `???`.
+    if (this.platform !== 'win32' && !baseEnv['LC_ALL'] && !baseEnv['LC_CTYPE'] && !baseEnv['LANG']) {
+      baseEnv['LANG'] = this.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8';
+    }
     if (this.platform === 'win32') {
       const wslEnv = (baseEnv['WSLENV'] ?? '').split(':').filter(Boolean);
       if (!wslEnv.some((entry) => entry.split('/')[0] === 'COLORTERM')) {

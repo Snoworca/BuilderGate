@@ -5,6 +5,8 @@ node_modules/
 dist/
 dist-ssr/
 server/dist-pkg/
+# CON-MEM-004 AC-2: the Kiwi model is downloaded and hash-checked, never committed
+server/vendor/kiwi-model/
 *.local
 
 # Logs
@@ -63,6 +65,9 @@ server/data/recovery-options.json
 server/data/recovery-options.json.bak
 server/data/terminal-shortcuts.json
 server/data/terminal-shortcuts.json.bak
+server/data/memory.db
+server/data/memory.db-wal
+server/data/memory.db-shm
 server/data/snapshots/
 server/data/buffer-dump/
 server/data/*.log

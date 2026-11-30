@@ -12,6 +12,7 @@ export const SETTINGS_CARD_PAIRS = [
   ['mobileScroll', 'settings.resourceGroup.hiddenOutput'],
   ['settings.resourceGroup.serverOutput', 'settings.resourceGroup.browserQueue'],
   ['sessionSave', 'settings.resourceGroup.runtimeLimits'],
+  ['sessionRoles', 'memory'],
   ['sessionFiles', 'usage'],
 ] as const;
 

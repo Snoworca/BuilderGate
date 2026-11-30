@@ -2,6 +2,7 @@
 // create and delete terminals (workspace tabs) and run commands in them. The tools talk to an
 // injected McpWorkspaceControl; index.ts backs it with WorkspaceService, the MCP input gateway
 // and the WebSocket broadcasts the REST routes already send. Scopes: SEC-MCP-004.
+import { leadProtected } from './roles/RoleRegistry.js';
 
 type Rec = Record<string, unknown>;
 
@@ -69,6 +70,8 @@ export interface McpEditorOpenRequest {
 
 export interface McpManagementDeps {
   workspaceControl?: McpWorkspaceControl;
+  /** SEC-MEM-003: the lead's sessionKey; its tab and the workspace holding it cannot be closed over MCP. */
+  leadSessionKey?: () => string | null;
   sleep?: (ms: number) => Promise<void>;
   /** ISO time; names the file open_markdown saves text to (FR-MCP-012 AC-2). */
   now?: () => string;
@@ -261,6 +264,11 @@ const REQUIRED_SCOPE: Record<McpManagementToolName, string> = {
   'buildergate.editor.open_html': 'mcp:editor.open',
 };
 
+function holdsLead(deps: McpManagementDeps, terminals: McpTerminalView[]): boolean {
+  const lead = deps.leadSessionKey?.();
+  return Boolean(lead) && terminals.some(terminal => terminal.sessionKey === lead);
+}
+
 export function isMcpManagementTool(name: string): name is McpManagementToolName {
   return (MCP_MANAGEMENT_TOOL_NAMES as readonly string[]).includes(name);
 }
@@ -310,6 +318,8 @@ async function dispatch(
       const target = resolveWorkspace(workspaces, args, terminals);
       if (!target.ok) return target.error;
       if (args.confirm !== true) return validation({ confirm: 'must be true' });
+      // @req SEC-MEM-003 AC-2
+      if (holdsLead(deps, terminals.filter(t => t.workspaceId === target.workspace.id))) return leadProtected();
       await control.deleteWorkspace(target.workspace.id);
       return { ok: true, deleted: { workspaceId: target.workspace.id, name: target.workspace.name } };
     }
@@ -339,6 +349,8 @@ async function dispatch(
       const target = resolveTerminal(workspaces, terminals, args);
       if (!target.ok) return target.error;
       if (args.confirm !== true) return validation({ confirm: 'must be true' });
+      // @req SEC-MEM-003 AC-1
+      if (holdsLead(deps, [target.terminal])) return leadProtected();
       await control.deleteTerminal(target.terminal.workspaceId, target.terminal.id);
       return { ok: true, deleted: terminalView(target.terminal, workspaces) };
     }

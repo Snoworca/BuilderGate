@@ -87,4 +87,5 @@ export const NON_GATE_CONFIG_ENUMS: ReadonlyMap<string, string> = new Map([
   ['windowsPowerShellBackend', 'PTY backend selection, not a terminal-path axis'],
   ['shell', 'shell selection, not a terminal-path axis'],
   ['overflowPolicy', 'headless overflow handling, not a path selector'],
+  ['replacedLead', 'sessionRoles.replacedLead — what a replaced lead session becomes (FR-MEM-011), not a terminal-path axis'],
 ]);

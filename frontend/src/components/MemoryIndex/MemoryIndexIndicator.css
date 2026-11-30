@@ -1,0 +1,65 @@
+/* FR-MEM-022: the memory index indicator (docs/design/memory-search-indexing.html, A). Every value
+ * comes from tokens.css. The wrapper takes no place in the header row, so the icons beside it never
+ * move while it is hidden. The header leaves it out in the mobile layout (FR-UIDS-011). */
+.memory-index { display: contents; }
+
+/* Fades in over 0.16 s and out over 0.2 s; the tooltip inside fades with it. */
+.memory-index-body {
+  display: inline-flex;
+  animation: memory-index-in 0.16s ease-out;
+  transition: opacity 0.2s ease;
+}
+
+.memory-index-body.is-fading { opacity: 0; }
+
+@keyframes memory-index-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.memory-index-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 11px 0 9px;
+  margin-right: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  color: var(--fg-muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+
+.memory-index-spinner { width: 14px; height: 14px; }
+
+.memory-index-ring { width: 14px; height: 14px; flex: none; transform: rotate(-90deg); }
+.memory-index-ring circle { fill: none; stroke-width: 2; }
+.memory-index-ring-track { stroke: var(--line); }
+.memory-index-ring-arc { stroke: var(--accent-text); stroke-linecap: round; }
+
+.memory-index-percent { color: var(--fg); font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
+
+.memory-index-tip-progress { display: block; margin-top: 6px; font-variant-numeric: tabular-nums; }
+
+/* Narrower than 1200px: the ring alone, the size of a header icon button; the words stay in the
+ * tooltip and the accessible name. */
+@media (width < 1200px) {
+  .memory-index-label, .memory-index-percent { display: none; }
+
+  .memory-index-pill {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    margin-right: 0;
+    justify-content: center;
+    border-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .memory-index-body { animation: none; transition: none; }
+}

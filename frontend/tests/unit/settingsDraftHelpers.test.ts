@@ -14,6 +14,7 @@ import {
   setResourceLimitValue,
   useConptyFromTerminalBackend,
   validateSessionSaveDraft,
+  validateSessionRolesDraft,
   validateWave6ResourceLimitDraft,
 } from '../../src/components/Settings/settingsDraftHelpers.ts';
 
@@ -210,6 +211,8 @@ function createEditableValues(): EditableSettingsValues {
       autoSave: { enabled: true, intervalMinutes: 5 },
       snapshotRetention: 10,
     },
+    sessionRoles: { approvalTimeoutSeconds: 60, replacedLead: 'regular' },
+    memory: { enabled: true },
     fileManager: {
       maxFileSize: 10_485_760,
       maxDirectoryEntries: 1_000,
@@ -398,4 +401,53 @@ test('REL-BGSTAB-045 AC-4: a changed refresh grace goes into the auth patch alon
   const draft = structuredClone(initial);
   draft.auth.refreshGraceSeconds = 300;
   assert.deepEqual(buildSettingsPatch(initial, draft, noSecrets(), createCapabilities()).auth, { refreshGraceSeconds: 300 });
+});
+
+// @req FR-MEM-023 AC-8
+test('FR-MEM-023 AC-8: memory.enabled goes into the patch only when it changed, and a server without memory gets none', () => {
+  const initial = createEditableValues();
+  const draft = structuredClone(initial);
+  assert.equal(buildSettingsPatch(initial, draft, noSecrets(), createCapabilities()).memory, undefined);
+  draft.memory!.enabled = false;
+  assert.deepEqual(buildSettingsPatch(initial, draft, noSecrets(), createCapabilities()).memory, { enabled: false });
+  const older = createEditableValues();
+  delete older.memory;
+  assert.equal(buildSettingsPatch(older, structuredClone(older), noSecrets(), createCapabilities()).memory, undefined);
+});
+
+const sessionRolesCapabilities = () => ({
+  ...createCapabilities(),
+  'sessionRoles.approvalTimeoutSeconds': { ...availableImmediate, constraints: { min: 15, max: 600, step: 1 } },
+  'sessionRoles.replacedLead': { ...availableImmediate, options: ['regular', 'coordinator'] },
+}) as Record<EditableSettingsKey, FieldCapability>;
+
+// @req FR-MEM-011 AC-1
+test('FR-MEM-011 AC-1: a changed approval wait or replaced-lead role goes into the sessionRoles patch, and only what changed', () => {
+  const initial = createEditableValues();
+  const draft = structuredClone(initial);
+  assert.equal(buildSettingsPatch(initial, draft, noSecrets(), sessionRolesCapabilities()).sessionRoles, undefined);
+  draft.sessionRoles.approvalTimeoutSeconds = 120;
+  assert.deepEqual(buildSettingsPatch(initial, draft, noSecrets(), sessionRolesCapabilities()).sessionRoles, { approvalTimeoutSeconds: 120 });
+  draft.sessionRoles.replacedLead = 'coordinator';
+  assert.deepEqual(buildSettingsPatch(initial, draft, noSecrets(), sessionRolesCapabilities()).sessionRoles, {
+    approvalTimeoutSeconds: 120,
+    replacedLead: 'coordinator',
+  });
+});
+
+// @req FR-MEM-011 AC-3
+test('FR-MEM-011 AC-3: the page names a wait outside 15..600 whole seconds before saving', () => {
+  const draft = createEditableValues();
+  for (const ok of [15, 60, 600]) {
+    draft.sessionRoles.approvalTimeoutSeconds = ok;
+    assert.deepEqual(validateSessionRolesDraft(draft, sessionRolesCapabilities()), {}, String(ok));
+  }
+  draft.sessionRoles.approvalTimeoutSeconds = 14;
+  assert.match(validateSessionRolesDraft(draft, sessionRolesCapabilities()).approvalTimeout ?? '', /15/);
+  draft.sessionRoles.approvalTimeoutSeconds = 601;
+  assert.match(validateSessionRolesDraft(draft, sessionRolesCapabilities()).approvalTimeout ?? '', /600/);
+  draft.sessionRoles.approvalTimeoutSeconds = 30.5;
+  assert.match(validateSessionRolesDraft(draft, sessionRolesCapabilities()).approvalTimeout ?? '', /30\.5/, 'whole seconds only');
+  draft.sessionRoles.approvalTimeoutSeconds = Number.NaN;
+  assert.ok(validateSessionRolesDraft(draft, sessionRolesCapabilities()).approvalTimeout, 'an empty field is refused');
 });

@@ -4,6 +4,9 @@
  */
 import type { LoopInput, LoopRun, LoopSessionOption, LoopView } from '../components/Loop/loopTypes.ts';
 import type { TodoItem } from '../components/Todo/todoModel.ts';
+import type { RoleSnapshot } from '../components/SessionRoles/roleTypes.ts';
+import { readDecisionAnswer, type DecisionResult } from '../components/SessionRoles/roleModel.ts';
+import { readSearchStatus, type MemorySearchStatus } from '../components/MemoryIndex/memorySearchModel.ts';
 import type { Contact, Invite, InvitePolicy, LanStatus, MessengerState, Room, RoomDetail, RoomSummary, RoomVisibility, SearchResult, SendResult } from '../components/Messenger/messengerTypes.ts';
 import { messengerErrorKey, messengerErrorParams } from '../components/Messenger/messengerErrors.ts';
 import type { PeerLinksRejection, PeerLinksResponse } from '../components/McpControlManager/peerLinksModel.ts';
@@ -1149,6 +1152,39 @@ export const todoApi = {
     const res = await authFetch(`${API_BASE}/todos/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
     if (!res.ok) throw await parseError(res);
     return (await res.json()).removed;
+  },
+};
+
+// #287 FR-MEM-010 / FR-MEM-014: the role registry and the decision on a lead replacement request.
+export const roleApi = {
+  /** null on a server that could not open its registry (503 MEMORY_STORE_UNAVAILABLE): nothing to draw. */
+  snapshot: async (): Promise<RoleSnapshot | null> => {
+    const res = await authFetch(`${API_BASE}/roles`, { headers: getAuthHeaders() });
+    if (res.status === 503) return null;
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+  /** A 409 (another window decided first, or the request ran out) is an answer, not a failure. */
+  decide: async (approvalId: string, decision: 'approve' | 'reject'): Promise<DecisionResult> => {
+    const res = await authFetch(`${API_BASE}/roles/approvals/${encodeURIComponent(approvalId)}/decision`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify({ decision }),
+    });
+    const data: unknown = await res.json().catch(() => null);
+    const answer = readDecisionAnswer(res.status, data);
+    return answer.kind === 'failed' ? { kind: 'failed', message: parseApiErrorPayload(res.status, res.statusText, data) } : answer;
+  },
+};
+
+// FR-MEM-021 / FR-MEM-022: the memory search state for the header indicator and the settings card.
+export const memoryApi = {
+  /** null when the answer is not a search status, as on an older server without the route (404). */
+  searchStatus: async (): Promise<MemorySearchStatus | null> => {
+    const res = await authFetch(`${API_BASE}/memory/search-status`, { headers: getAuthHeaders() });
+    if (res.status === 404) return null;
+    if (!res.ok) throw await parseError(res);
+    return readSearchStatus(await res.json());
   },
 };
 

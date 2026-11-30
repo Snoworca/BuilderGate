@@ -3,6 +3,7 @@
 // message.send (and terminal.input) take as is; every other tool takes a server argument that picks where it runs.
 // A request that arrived over a link is answered by this server alone (no relay, FR-MCP-019 AC-6).
 import { isMcpPeerTool, isMcpQueuedTool, isPeerRelay, PEER_RELAY_REFUSED, type McpPeerLinks } from './McpPeerTools.js';
+import { MCP_MEMORY_TOOL_NAMES } from './McpMemoryTools.js';
 
 type Rec = Record<string, unknown>;
 
@@ -35,6 +36,8 @@ const LOCAL_ONLY_TOOLS = new Set([
   'buildergate.room.members',
   'buildergate.room.send',
   'buildergate.room.history',
+  // SEC-MEM-002 AC-8: memories and roles stay on this server.
+  ...MCP_MEMORY_TOOL_NAMES,
 ]);
 
 export function takesServerArgument(name: string): boolean {

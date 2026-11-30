@@ -111,6 +111,8 @@ import { requestNewTab, subscribeNewTabRequests } from './utils/newTabRequests.t
 import { resolveNewTabRequest } from './hooks/newTabRequest.ts';
 import { LoopDialog } from './components/Loop/LoopDialog';
 import { MessengerButton, MessengerLayer, SessionRoomsContext, useMessenger } from './components/Messenger';
+import { LeadTakeoverDialog, SessionRolesContext, useSessionRoles } from './components/SessionRoles';
+import { MemoryIndexIndicator, useMemorySearchFeed } from './components/MemoryIndex';
 import { McpControlDialog } from './components/McpControlManager';
 import {
   RestoreReportBanner,
@@ -250,11 +252,20 @@ function AppContent() {
   // FR-MSG-013: the messenger window and the state behind its header badge.
   const messenger = useMessenger();
   const [messengerOpen, setMessengerOpen] = useState(false);
+  // #287 FR-MEM-013 / FR-MEM-015: the lead and coordinator icons, and the lead replacement dialog.
+  const sessionRoles = useSessionRoles();
+  // FR-MEM-022 / FR-MEM-023 AC-8: the memory search state, for the header indicator and the settings card.
+  const memorySearch = useMemorySearchFeed();
   // FR-AITUI-009 / FR-AITUI-015: the session save button, the restore report and their dialogs.
   const sessionSnapshot = useSessionSnapshot(true);
   const [sessionDialog, setSessionDialog] = useState<'save' | 'restore' | 'report' | null>(null);
   const [dismissedReportId, setDismissedReportId] = useState<string | null>(null);
   const wm = useWorkspaceManager();
+  // FR-MEM-015 AC-2: a session card's colour bar is its tab's colour.
+  const tabColorOfSessionKey = useCallback((sessionKey: string): string | null => {
+    const tab = wm.tabs.find((candidate) => candidate.sessionKey === sessionKey);
+    return tab ? TAB_COLORS[tab.colorIndex] || TAB_COLORS[0] : null;
+  }, [wm.tabs]);
   const sessionSaveState = useMemo(
     () => saveButtonState({ candidateCount: sessionSnapshot.candidates.length, tabCount: wm.tabs.length, status: sessionSnapshot.status }),
     [sessionSnapshot.candidates.length, wm.tabs.length, sessionSnapshot.status],
@@ -1238,6 +1249,7 @@ function AppContent() {
         onSessionSave={handleSessionSaveClick}
         onSessionRestore={() => setSessionDialog('restore')}
         todoButton={<TodoButton />}
+        memoryIndexIndicator={<MemoryIndexIndicator store={memorySearch} />}
         messengerButton={<MessengerButton state={messenger.state} active={messengerOpen} onClick={() => setMessengerOpen(true)} />}
       />
       {showRestoreBanner && (
@@ -1285,6 +1297,7 @@ function AppContent() {
                 />}
 
                 <SessionRoomsContext.Provider value={messenger.state?.sessionRooms}>
+                <SessionRolesContext.Provider value={sessionRoles.snapshot}>
                 <SessionComposerHostContext.Provider value={composerHost}>
                 <TerminalRuntimeProvider>
                   <TerminalWorkspaceStage
@@ -1485,6 +1498,7 @@ function AppContent() {
                   />
                 </TerminalRuntimeProvider>
                 </SessionComposerHostContext.Provider>
+                </SessionRolesContext.Provider>
                 </SessionRoomsContext.Provider>
               </>
             ) : (
@@ -1517,6 +1531,7 @@ function AppContent() {
           <SettingsPage
             visible={screen === 'settings'}
             onBack={() => setScreen('workspace')}
+            memorySearch={memorySearch}
           />
         </main>
         <TodoPanel isMobile={isMobile} />
@@ -1545,6 +1560,17 @@ function AppContent() {
           okLabel={t('common.confirm')}
           onOk={() => setTerminalPathNotice(null)}
           onCancel={() => setTerminalPathNotice(null)}
+        />
+      )}
+
+      {sessionRoles.takeover && (
+        <LeadTakeoverDialog
+          key={sessionRoles.takeover.approval.approvalId}
+          takeover={sessionRoles.takeover}
+          colorOf={tabColorOfSessionKey}
+          onApprove={sessionRoles.approve}
+          onReject={sessionRoles.reject}
+          onAcknowledge={sessionRoles.acknowledge}
         />
       )}
 

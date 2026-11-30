@@ -1,0 +1,45 @@
+{
+  "$comment": "CON-MEM-004 AC-2: the Kiwi v0.25.0 base model files the memory search loads, from the official release archive. Read by server/tools/memory-search-assets.mjs (download and check) and by searchAssets.ts (load).",
+  "version": "0.25.0",
+  "url": "https://github.com/bab2min/Kiwi/releases/download/v0.25.0/kiwi_model_v0.25.0_base.tgz",
+  "archiveBytes": 87967198,
+  "archiveSha256": "2b32096ce9f48da6aaaf486db01ff46834e7e3dcb92f507879d35e3d2180a2dc",
+  "archiveDir": "models/cong/base",
+  "files": [
+    {
+      "name": "combiningRule.txt",
+      "bytes": 3480,
+      "sha256": "b86b2ac68b570345caa7c583a928a03d449a6c985d2f23c5dde611de978dd424"
+    },
+    {
+      "name": "contraction.dict",
+      "bytes": 521,
+      "sha256": "12e0e65c682d78e3aeb319b2fa1984a4c4ae9c0b2dadfd427a247ba6f2c99d14"
+    },
+    {
+      "name": "dialect.dict",
+      "bytes": 644,
+      "sha256": "bb6f0ab37dbfcc0fd33dc679121218d24725ae438f31bb362f9b24703e93cda2"
+    },
+    {
+      "name": "extract.mdl",
+      "bytes": 17370,
+      "sha256": "a0c92ffc051e43ae497845cdb8d4c8b9e2f359893cb55c67279c76d1d531ee17"
+    },
+    {
+      "name": "sj.morph",
+      "bytes": 8462892,
+      "sha256": "d0af27b3863799cc2058f66c8058cb2bc0d16e8ae0daaf42c7739b4e375523d7"
+    },
+    {
+      "name": "cong.mdl",
+      "bytes": 75854705,
+      "sha256": "5f64105e45f04e5313f41c0ff1db5fe629780c8076c4a6fd3b1b2cf78c2cc934"
+    },
+    {
+      "name": "nounchr.mdl",
+      "bytes": 9734234,
+      "sha256": "4b687e36836dd60dcb7addcfcf369ac082b339bab76549574ac1ce2b7ccd6836"
+    }
+  ]
+}

@@ -356,7 +356,7 @@ test('OPS-BGSTAB-011 the schema walk refuses shapes it would silently mis-count'
 });
 
 // @req OPS-BGSTAB-011 AC-1
-test('OPS-BGSTAB-011 the configuration schema still has exactly 96 leaves', () => {
+test('OPS-BGSTAB-011 the configuration schema still has exactly 99 leaves', () => {
   // The pin the inventory is sized against. It is asserted separately from the
   // coverage test so that a change in the schema's shape is distinguishable
   // from a change in the inventory.
@@ -397,5 +397,12 @@ test('OPS-BGSTAB-011 the configuration schema still has exactly 96 leaves', () =
   // 94 -> 96 on 2026-11-01 (PERF-GIT-001 AC-11): fileManager.gitQuickTimeoutMs and
   // fileManager.gitTimeoutMs, the git command time limits, editable in Settings and classified
   // user-visible.
-  assert.equal(listConfigSchemaLeafPaths(configSchema).length, 96);
+  //
+  // 96 -> 98 on 2026-11-30 (FR-MEM-011): sessionRoles.approvalTimeoutSeconds and
+  // sessionRoles.replacedLead, the lead replacement approval settings, editable in Settings and
+  // classified user-visible.
+  //
+  // 98 -> 99 on 2026-11-30 (FR-MEM-023): memory.enabled, the memory feature switch, editable in
+  // Settings and classified user-visible.
+  assert.equal(listConfigSchemaLeafPaths(configSchema).length, 99);
 });

@@ -89,3 +89,21 @@ test('FR-UIDS-001: settings is a gear -- a toothed rim around a hub, not loose s
   assert.ok(outer >= 12 && inner >= 12, `teeth: ${outer} outer and ${inner} inner corners`);
   assert.ok(points.every((r) => r <= 10.5), 'the gear stays inside the 24x24 grid with room for the stroke');
 });
+
+// FR-MEM-013 — the lead crown and the coordinator hierarchy (docs/design/lead-session-crown.html ①, ③).
+
+test('FR-MEM-013 AC-1: the crown glyph is three peaks over a base line', () => {
+  assert.equal(isIconName('crown'), true);
+  assert.deepEqual(ICON_GLYPHS['crown' as IconName].paths, ['M3 7l5 4 4-6 4 6 5-4-2 10H5z', 'M5 21h14']);
+});
+
+test('FR-MEM-013 AC-3: the hierarchy glyph is one node branching into two', () => {
+  assert.equal(isIconName('hierarchy'), true);
+  assert.deepEqual(ICON_GLYPHS['hierarchy' as IconName].paths, [
+    'M10 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+    'M12 7v4M6 11h12M6 11v4M18 11v4',
+    'M4 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+    'M16 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+  ]);
+  assert.notDeepEqual(ICON_GLYPHS['hierarchy' as IconName].paths, ICON_GLYPHS['crown' as IconName].paths);
+});

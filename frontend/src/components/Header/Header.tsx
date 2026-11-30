@@ -72,6 +72,8 @@ interface HeaderProps {
   messengerButton?: ReactNode;
   /** The to-do panel button, beside the messenger. @req FR-TODO-002 */
   todoButton?: ReactNode;
+  /** The memory index indicator, first in the right-hand group; left out in the mobile layout. @req FR-MEM-022 AC-7 */
+  memoryIndexIndicator?: ReactNode;
 }
 
 function truncateText(value: string, maxLen: number): string {
@@ -105,6 +107,7 @@ export function Header({
   onSessionRestore,
   messengerButton,
   todoButton,
+  memoryIndexIndicator,
 }: HeaderProps) {
   const [toolsMenuPosition, setToolsMenuPosition] = useState<{ x: number; y: number } | null>(null);
   const [sessionMenuPosition, setSessionMenuPosition] = useState<{ x: number; y: number } | null>(null);
@@ -177,6 +180,8 @@ export function Header({
         // `icon-button-md` gives the face, and `header-action-button` stays
         // because selectors outside this file find the header's buttons by it.
         <div className="header-right">
+          {/* FR-UIDS-011: a phone header has no room for it. */}
+          {!isMobile && memoryIndexIndicator}
           {onOpenFileExplorer && (
             // Open or raise only. A toggle would make a second press close a
             // window the user may have just lost behind another one.

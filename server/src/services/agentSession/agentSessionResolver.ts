@@ -8,6 +8,7 @@
 
 import { open as openAsync, readdir as readdirAsync, readFile as readFileAsync, stat as statAsync } from 'node:fs/promises';
 import path from 'node:path';
+import { loadSqlite } from '../../utils/nodeSqlite.js';
 
 export type AgentKind = 'claude' | 'codex' | 'hermes' | 'opencode';
 export const AGENT_KINDS: readonly AgentKind[] = ['claude', 'codex', 'hermes', 'opencode'];
@@ -441,24 +442,6 @@ async function resolveOpenCode(ctx: TabAgentContext, env: ResolveEnv, agentProce
 // Hermes: no per-process record. The session id shows on screen (banner,
 // resume line, exit hint) and v0.21's state.db records each session's cwd.
 // ---------------------------------------------------------------------------
-
-// node:sqlite ships with Node 22.5+; the installed @types/node predates it, so
-// the module is loaded by name with just the surface used here.
-interface SqliteModule {
-  DatabaseSync: new (file: string, options?: { readOnly?: boolean }) => {
-    prepare(sql: string): { get(...params: unknown[]): unknown };
-    close(): void;
-  };
-}
-
-async function loadSqlite(): Promise<SqliteModule | null> {
-  try {
-    const name = 'node:sqlite';
-    return (await import(name)) as SqliteModule;
-  } catch {
-    return null;
-  }
-}
 
 async function resolveHermes(ctx: TabAgentContext, env: ResolveEnv): Promise<ResolvedAgentSession | null> {
   const hint = ctx.outputHint;

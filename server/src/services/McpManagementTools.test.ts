@@ -300,7 +300,12 @@ test('SEC-MCP-004 AC-2: session actors get read-only management scopes', () => {
     // FR-LOOP-007 AC-7: the user chose (2026-10-30) to let session agents register loops.
     'mcp:loops.read',
     'mcp:loops.write',
+    // SEC-MEM-002 AC-1 (#287): long-term memory and the role registry, session agents only.
+    'mcp:memory.read',
+    'mcp:memory.write',
     'mcp:message.paste',
+    'mcp:roles.read',
+    'mcp:roles.write',
     'mcp:self.read',
     'mcp:sessions.list',
     'mcp:sessions.search',

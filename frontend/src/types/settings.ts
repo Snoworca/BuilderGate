@@ -66,7 +66,10 @@ export type EditableSettingsKey =
   | 'resourceLimits.telemetry.recentEventLimit'
   | 'stabilityModes.headlessQueueMode'
   | 'stabilityModes.wsSendMode'
-  | 'stabilityModes.frontendRuntimeResidency';
+  | 'stabilityModes.frontendRuntimeResidency'
+  | 'sessionRoles.approvalTimeoutSeconds'
+  | 'sessionRoles.replacedLead'
+  | 'memory.enabled';
 
 export interface FieldCapabilityConstraints {
   min?: number;
@@ -142,6 +145,17 @@ export interface StabilityModesSettings {
   frontendRuntimeResidency: 'legacy' | 'bounded' | 'off';
 }
 
+/** FR-MEM-011: how a forced lead replacement is decided. */
+export interface SessionRolesSettings {
+  approvalTimeoutSeconds: number;
+  replacedLead: 'regular' | 'coordinator';
+}
+
+/** FR-MEM-023: the agent memory switch. */
+export interface MemorySettings {
+  enabled: boolean;
+}
+
 export interface EditableSettingsValues {
   auth: {
     durationMs: number;
@@ -186,6 +200,9 @@ export interface EditableSettingsValues {
   };
   resourceLimits: ResourceLimitsSettings;
   stabilityModes: StabilityModesSettings;
+  sessionRoles: SessionRolesSettings;
+  /** Absent on a server without the memory setting. */
+  memory?: MemorySettings;
 }
 
 export type ResourceLimitsPatch = {
@@ -248,6 +265,8 @@ export interface SettingsPatchRequest {
   };
   resourceLimits?: ResourceLimitsPatch;
   stabilityModes?: Partial<StabilityModesSettings>;
+  sessionRoles?: Partial<SessionRolesSettings>;
+  memory?: Partial<MemorySettings>;
 }
 
 export interface SettingsApplySummary {

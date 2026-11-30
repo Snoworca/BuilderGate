@@ -67,7 +67,9 @@ export type IconName =
   | 'text-larger'
   | 'text-smaller'
   | 'arrow-up'
-  | 'arrow-down';
+  | 'arrow-down'
+  | 'crown'
+  | 'hierarchy';
 
 export interface IconGlyph {
   /** SVG path data on the 24x24 viewBox, drawn in order. */
@@ -497,6 +499,22 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
   },
   chat: {
     paths: ['M4 5h16v11H9l-5 4z'],
+  },
+  // FR-MEM-013: three peaks over a base line: the lead session.
+  crown: {
+    paths: [
+      'M3 7l5 4 4-6 4 6 5-4-2 10H5z',
+      'M5 21h14',
+    ],
+  },
+  // FR-MEM-013: one node branching into two: a coordinator session.
+  hierarchy: {
+    paths: [
+      'M10 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+      'M12 7v4M6 11h12M6 11v4M18 11v4',
+      'M4 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+      'M16 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+    ],
   },
   // @req FR-UIDS-022 AC-3: a clock with a turn-back arrow -- saved sessions and their restore.
   history: {

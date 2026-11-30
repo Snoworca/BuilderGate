@@ -104,6 +104,11 @@ const DEFAULT_MCP_SCOPES = [
   // FR-TODO-005 AC-4: session agents read and write the to-do list.
   'mcp:todos.read',
   'mcp:todos.write',
+  // SEC-MEM-002 AC-1/AC-2: session agents only, never the fixed key (it names no author).
+  'mcp:memory.read',
+  'mcp:memory.write',
+  'mcp:roles.read',
+  'mcp:roles.write',
   // FR-MCP-023 AC-2 (user decision 2026-11-09): a session agent may type commands and Enter with
   // buildergate.terminal.input. message.send submit still needs mcp:message.submit.
   MCP_TERMINAL_INPUT_SCOPE,

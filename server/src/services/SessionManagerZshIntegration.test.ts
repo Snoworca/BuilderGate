@@ -75,7 +75,8 @@ test('FR-BGSTAB-041 AC-4: Windows hosts keep the existing hook path', async () =
   const id = manager.createSession('zsh-integration-win', 'zsh').id;
   try {
     assert.equal(calls[0].env.ZDOTDIR, process.env.ZDOTDIR);
-    assert.equal(calls[0].env.BUILDERGATE_CWD_FILE, undefined);
+    // Not set by this session; a test run inside a BuilderGate terminal inherits its own value.
+    assert.equal(calls[0].env.BUILDERGATE_CWD_FILE, process.env.BUILDERGATE_CWD_FILE);
   } finally {
     teardown(manager, [id]);
   }

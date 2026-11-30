@@ -1,16 +1,16 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-11-30T14:53:31.102Z",
+  "generatedAt": "2026-11-30T14:59:49.414Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "974c09073a7b3992ebd32feac6fda94f7dbeef6fffd0205e7bf866579926f9c1",
+    "value": "dca58a09bd08d1f241e76f30b4d4fa430927559e5e7e745f0a8e19356082a990",
     "files": [
       {
         "path": "docs/spec/00.index.md",
-        "sha256": "31193a4bc3233186fef2fe72d956ecdefd350a79e13697dd2a9fc875c648cf7f",
-        "size": 19556,
-        "mtimeMs": 1796042296915.1304
+        "sha256": "7ca3058b023a2e748c7846e57093b0c950c5e017682dba78bf5e15cfade455d2",
+        "size": 20015,
+        "mtimeMs": 1796050782969.9192
       },
       {
         "path": "docs/spec/10.product-architecture.srs.md",
@@ -26,9 +26,9 @@
       },
       {
         "path": "docs/spec/30.buildergate-stability.srs.md",
-        "sha256": "a8f61da6c621e1ad6f4d97717bd9f1c6a38c6717bea365b9d4a0de86846d2ead",
-        "size": 1633897,
-        "mtimeMs": 1796042296831.9155
+        "sha256": "e95b67014112b8dd57568591fddca65b8036188c159e58f91fbd5e6b1ee88699",
+        "size": 1635849,
+        "mtimeMs": 1796050760818.42
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
@@ -115,6 +115,12 @@
         "mtimeMs": 1796039659795.9558
       },
       {
+        "path": "docs/spec/54.agent-memory.srs.md",
+        "sha256": "da40a10fe6024da391ff9d25e7b81430e4854429ce1c6182006e85e7b8bbe382",
+        "size": 207411,
+        "mtimeMs": 1796050760819.9473
+      },
+      {
         "path": "docs/spec/90.appendix.md",
         "sha256": "feaa2ea621cc7f9585b3f6e2a258d70a49bae19271a81384f88af71d7f041693",
         "size": 126,
@@ -126,7 +132,7 @@
     "functional": {
       "ARCH": 19,
       "AITUI": 25,
-      "BGSTAB": 41,
+      "BGSTAB": 42,
       "MCP": 30,
       "MDE": 34,
       "FEX": 33,
@@ -139,7 +145,8 @@
       "MSG": 22,
       "CMP": 3,
       "TODO": 8,
-      "PASSKEY": 1
+      "PASSKEY": 1,
+      "MEM": 23
     },
     "constraint": {
       "ARCH": 1,
@@ -147,7 +154,8 @@
       "MDE": 3,
       "FEX": 1,
       "UIDS": 1,
-      "MKB": 1
+      "MKB": 1,
+      "MEM": 4
     },
     "security": {
       "AITUI": 2,
@@ -155,7 +163,8 @@
       "MCP": 4,
       "MDE": 2,
       "FOP": 2,
-      "GIT": 1
+      "GIT": 1,
+      "MEM": 3
     },
     "reliability": {
       "AITUI": 1,
@@ -169,11 +178,13 @@
     },
     "observability": {
       "BGSTAB": 11,
-      "MCP": 1
+      "MCP": 1,
+      "MEM": 1
     },
     "performance": {
       "BGSTAB": 32,
-      "GIT": 1
+      "GIT": 1,
+      "MEM": 2
     },
     "migration": {
       "BGSTAB": 6
@@ -187,6 +198,9 @@
       "MDE": 3,
       "FOP": 2,
       "MKB": 1
+    },
+    "data": {
+      "MEM": 2
     }
   },
   "lock": {

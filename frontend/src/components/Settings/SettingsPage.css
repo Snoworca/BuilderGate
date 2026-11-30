@@ -297,6 +297,14 @@
   }
 }
 
+/* FR-MEM-023 AC-8: why agent memory, or its search index, cannot be used - one line. */
+.settings-memory-status {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  color: var(--warn-text);
+}
+
 /* FR-PASSKEY-001: passkey card */
 .settings-passkey-name-row {
   display: flex;

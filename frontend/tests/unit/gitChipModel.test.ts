@@ -23,8 +23,8 @@ test('FR-GIT-002: seven stages by the width left after the session name', () => 
   assert.deepEqual(CHIP_STAGES.map((s) => s.min), [460, 390, 300, 260, 200, 150, 0]);
   const cases: Array<[number, number]> = [[460, 0], [459, 1], [390, 1], [389, 2], [300, 2], [299, 3], [260, 3], [259, 4], [200, 4], [199, 5], [150, 5], [149, 6], [-20, 6]];
   for (const [w, s] of cases) assert.equal(stageFor(w), s, String(w));
-  assert.equal(availableChipWidth(700, 90), 700 - 4 - 90 - 16);
-  assert.equal(availableChipWidth(700, 400), 700 - 4 - 150 - 16, 'the name never takes more than 150px');
+  assert.equal(availableChipWidth(700, 90, 0), 700 - 4 - 90 - 16);
+  assert.equal(availableChipWidth(700, 400, 0), 700 - 4 - 150 - 16, 'the name never takes more than 150px');
 });
 
 // @req FR-GIT-002
@@ -38,10 +38,10 @@ test('FR-GIT-002: ±8px hysteresis keeps the stage at an edge', () => {
 
 // @req FR-GIT-002
 test('FR-GIT-002: the session name shrinks only at the last stage, to 40px at least', () => {
-  assert.equal(nameMaxWidth(5, 300), 150);
-  assert.equal(nameMaxWidth(6, 300), 150);
-  assert.equal(nameMaxWidth(6, 180), 180 - 4 - 16 - 74);
-  assert.equal(nameMaxWidth(6, 100), 40);
+  assert.equal(nameMaxWidth(5, 300, 0), 150);
+  assert.equal(nameMaxWidth(6, 300, 0), 150);
+  assert.equal(nameMaxWidth(6, 180, 0), 180 - 4 - 16 - 74);
+  assert.equal(nameMaxWidth(6, 100, 0), 40);
 });
 
 // @req FR-GIT-002
@@ -101,4 +101,25 @@ test('NFR-GIT-002: relative times come from Intl in the active language', () => 
   assert.equal(rt(86_400_000, 'ko'), '어제');
   assert.equal(rt(8 * 86_400_000), new Intl.DateTimeFormat('en', { month: 'numeric', day: 'numeric' }).format(now - 8 * 86_400_000));
   assert.equal(rt(400 * 86_400_000), new Intl.DateTimeFormat('en', { year: 'numeric', month: 'numeric', day: 'numeric' }).format(now - 400 * 86_400_000));
+});
+
+// @req FR-MEM-013 AC-7
+test('FR-MEM-013 AC-7: a role icon before the name takes its 20px out of both width calculations', () => {
+  assert.equal(availableChipWidth(700, 90, 20), 700 - 4 - 90 - 16 - 20);
+  assert.equal(availableChipWidth(700, 400, 20), 700 - 4 - 150 - 16 - 20, 'the name cap is unchanged');
+  assert.equal(nameMaxWidth(6, 180, 20), 180 - 4 - 16 - 74 - 20);
+  assert.equal(nameMaxWidth(6, 180, 0) - nameMaxWidth(6, 180, 20), 20, 'the name gives up exactly the icon width');
+  assert.equal(nameMaxWidth(6, 120, 20), 40, 'the name keeps its 40px floor');
+  assert.equal(nameMaxWidth(5, 300, 20), 150, 'before the last stage the name keeps 150px');
+});
+
+// @req FR-MEM-013 AC-7
+test('FR-MEM-013 AC-7: with the icon the path and time fold 20px sooner, never the icon', () => {
+  // 500px row, 90px name: 390px left without the icon (stage 1, path shown), 370px with it (stage 2, path folded).
+  const plain = stageFor(availableChipWidth(500, 90, 0));
+  const withIcon = stageFor(availableChipWidth(500, 90, 20));
+  assert.equal(plain, 1);
+  assert.equal(withIcon, 2);
+  assert.equal(chipView(base, plain, true).showCwd, true);
+  assert.equal(chipView(base, withIcon, true).showCwd, false);
 });

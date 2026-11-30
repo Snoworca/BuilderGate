@@ -5,6 +5,7 @@ import type {
   EditableSettingsValues,
   FieldApplyScope,
   FieldCapability,
+  SessionRolesSettings,
   SettingsApplySummary,
   SettingsSnapshot,
   TOTPQRInfo,
@@ -46,6 +47,7 @@ import {
   setResourceLimitValue,
   terminalBackendFromUseConpty,
   useConptyFromTerminalBackend,
+  validateSessionRolesDraft,
   validateSessionSaveDraft,
   validateWave6ResourceLimitDraft,
   validateWave6ResourceLimitField,
@@ -57,6 +59,7 @@ import { useWorkspaceSidebarFoldedStyle, workspaceSidebarFoldedStyleStore } from
 import { APP_VERSION } from '../../utils/appVersion.ts';
 import './SettingsPage.css';
 import { UsageLimitsForm } from '../UsageLimits/UsageLimitsForm';
+import { createMemorySearchStore, useMemorySearchView, type MemorySearchStore } from '../MemoryIndex/memorySearchStore.ts';
 
 interface SecretDraft {
   currentPassword: string;
@@ -67,6 +70,8 @@ interface SecretDraft {
 interface Props {
   visible: boolean;
   onBack: () => void;
+  /** FR-MEM-023 AC-8: the memory search state App reads, for the memory card's reason line. */
+  memorySearch?: MemorySearchStore;
 }
 
 const EMPTY_SECRETS: SecretDraft = {
@@ -92,7 +97,16 @@ const POWERSHELL_BACKEND_LABELS: Record<string, MessageKey | string> = {
   conpty: 'ConPTY',
 };
 
-export function SettingsPage({ visible, onBack }: Props) {
+/** FR-MEM-011 AC-1: the role an old lead takes after an approved forced change; regular by default. */
+const REPLACED_LEAD_LABELS = {
+  regular: 'settings.sessionRoles.previousLead.regular',
+  coordinator: 'settings.sessionRoles.previousLead.coordinator',
+} as const satisfies Record<SessionRolesSettings['replacedLead'], MessageKey>;
+const REPLACED_LEAD_DEFAULT: SessionRolesSettings['replacedLead'] = 'regular';
+/** FR-MEM-023 AC-8: an empty store for a page drawn without one. */
+const NO_MEMORY_SEARCH = createMemorySearchStore();
+
+export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH }: Props) {
   const isInteractiveRef = useRef(false);
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [draft, setDraft] = useState<EditableSettingsValues | null>(null);
@@ -306,6 +320,15 @@ export function SettingsPage({ visible, onBack }: Props) {
     }
 
     errors.push(...validateWave6ResourceLimitDraft(draft, snapshot.capabilities));
+
+    // FR-MEM-011 AC-3
+    if (snapshot.capabilities['sessionRoles.approvalTimeoutSeconds']?.available) {
+      const sessionRoles = validateSessionRolesDraft(draft, snapshot.capabilities);
+      if (sessionRoles.approvalTimeout) {
+        errors.push(sessionRoles.approvalTimeout);
+        fieldErrors.approvalTimeout = sessionRoles.approvalTimeout;
+      }
+    }
 
     // FR-AITUI-019 AC-2
     const sessionSave = validateSessionSaveDraft(draft);
@@ -750,6 +773,64 @@ export function SettingsPage({ visible, onBack }: Props) {
               </div>
             </Card>
 
+            {/* FR-MEM-011 AC-1: a forced lead change - the approval wait and the old lead's role. */}
+            {snapshot.capabilities['sessionRoles.approvalTimeoutSeconds']?.available && (
+              <Card order={settingsCardOrder('sessionRoles')} title={t('settings.sessionRoles.title')} icon="crown" description={t('settings.sessionRoles.description')}>
+                <SettingField
+                  htmlFor="settings-session-roles-approval-timeout"
+                  label={t('settings.sessionRoles.approvalTimeout')}
+                  scope={scope(snapshot, 'sessionRoles.approvalTimeoutSeconds')}
+                  help={approvalTimeoutHelp(snapshot.capabilities['sessionRoles.approvalTimeoutSeconds'])}
+                  error={fieldErrors.approvalTimeout}
+                >
+                  <NumberInput
+                    id="settings-session-roles-approval-timeout"
+                    unit={t('settings.unit.seconds')}
+                    min={snapshot.capabilities['sessionRoles.approvalTimeoutSeconds'].constraints?.min}
+                    max={snapshot.capabilities['sessionRoles.approvalTimeoutSeconds'].constraints?.max}
+                    aria-invalid={fieldErrors.approvalTimeout ? true : undefined}
+                    value={draft.sessionRoles.approvalTimeoutSeconds}
+                    onChange={(e) => updateDraft((next) => { next.sessionRoles.approvalTimeoutSeconds = e.target.value === '' ? 0 : Number(e.target.value); })}
+                  />
+                </SettingField>
+                <SettingField
+                  htmlFor="settings-session-roles-replaced-lead"
+                  label={t('settings.sessionRoles.previousLead')}
+                  scope={scope(snapshot, 'sessionRoles.replacedLead')}
+                  help={t('settings.sessionRoles.previousLeadHelp')}
+                >
+                  <Select
+                    id="settings-session-roles-replaced-lead"
+                    value={draft.sessionRoles.replacedLead}
+                    onChange={(e) => updateDraft((next) => { next.sessionRoles.replacedLead = e.target.value as SessionRolesSettings['replacedLead']; })}
+                  >
+                    {(Object.keys(REPLACED_LEAD_LABELS) as Array<SessionRolesSettings['replacedLead']>).map((option) => (
+                      <option key={option} value={option}>
+                        {option === REPLACED_LEAD_DEFAULT
+                          ? t('settings.sessionRoles.optionDefault', { option: t(REPLACED_LEAD_LABELS[option]) })
+                          : t(REPLACED_LEAD_LABELS[option])}
+                      </option>
+                    ))}
+                  </Select>
+                </SettingField>
+              </Card>
+            )}
+
+            {/* FR-MEM-023 AC-8: the agent memory switch, and why memory or its search cannot be used. */}
+            {snapshot.capabilities['memory.enabled']?.available && draft.memory && (
+              <Card order={settingsCardOrder('memory')} title={t('settings.memory.title')} icon="bookmark" description={t('settings.memory.description')}>
+                <CheckField
+                  label={t('settings.memory.enabled')}
+                  scope={scope(snapshot, 'memory.enabled')}
+                  help={t('settings.memory.enabledHelp')}
+                  checked={draft.memory.enabled}
+                  testId="settings-memory-enabled"
+                  onChange={(checked) => updateDraft((next) => { if (next.memory) next.memory.enabled = checked; })}
+                />
+                <MemoryProblemLine store={memorySearch} />
+              </Card>
+            )}
+
             {WAVE6_RESOURCE_LIMIT_GROUPS.map((group) => {
               const visibleFields = group.fields.filter((field) => snapshot.capabilities[field.key]?.available);
               if (visibleFields.length === 0) return null;
@@ -1055,6 +1136,14 @@ function formatConstraintHint(
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }
 
+/** FR-MEM-011 AC-3: what the wait means, and the range the server accepts beside it. */
+function approvalTimeoutHelp(capability: FieldCapability): string {
+  const { min, max } = capability.constraints ?? {};
+  const help = t('settings.sessionRoles.approvalTimeoutHelp');
+  if (min === undefined || max === undefined) return help;
+  return `${help} ${t('settings.field.allowedRange', { min, max, unit: t('settings.unit.seconds') })}`;
+}
+
 function parseList(value: string): string[] {
   return value.split(/\r?\n|,/).map((entry) => entry.trim()).filter(Boolean);
 }
@@ -1066,6 +1155,19 @@ function isValidOrigin(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** FR-MEM-023 AC-8: one line when memory, or only its search index, cannot be used; nothing otherwise. */
+function MemoryProblemLine({ store }: { store: MemorySearchStore }) {
+  // Its own subscriber, so a state change draws this line and not the page.
+  const status = useMemorySearchView(store).received?.status ?? null;
+  if (status === null || (status.state !== 'unavailable' && status.state !== 'failed')) return null;
+  const reason = status.reason ?? t(UNKNOWN_CAUSE);
+  return (
+    <p className="settings-memory-status" role="status" data-testid="settings-memory-status">
+      {status.state === 'unavailable' ? t('settings.memory.unavailable', { reason }) : t('settings.memory.searchFailed', { reason })}
+    </p>
+  );
 }
 
 /** FR-AITUI-019 AC-4: when the last auto save ran and how it went. */

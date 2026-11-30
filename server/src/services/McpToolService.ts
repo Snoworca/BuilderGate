@@ -67,6 +67,17 @@ import {
   isMcpRoomTool,
   type McpRoomControl,
 } from './McpRoomTools.js';
+import {
+  MCP_MEMORY_TOOL_DESCRIPTIONS,
+  MCP_MEMORY_TOOL_NAMES,
+  MCP_MEMORY_TOOL_SCHEMAS,
+  callMcpMemoryTool,
+  isMcpMemoryTool,
+  isSwitchableMemoryTool,
+  memoryAuditTarget,
+  type McpMemoryControl,
+} from './McpMemoryTools.js';
+import { leadProtected } from './roles/RoleRegistry.js';
 import { callFederated, withServerProperty } from './McpFederation.js';
 
 type StringRecord = Record<string, unknown>;
@@ -103,6 +114,12 @@ type McpToolServiceDeps = {
   todoControl?: McpTodoControl;
   /** FR-MSG-007: messenger rooms (buildergate.room.*). */
   roomControl?: McpRoomControl;
+  /** #287: long-term memory and the lead/coordinator registry; absent when memory.db could not be opened. */
+  memoryControl?: McpMemoryControl;
+  /** FR-MEM-023: the memory.enabled setting, read on every request; true when absent. */
+  memoryEnabled?: () => boolean;
+  /** SEC-MEM-003: the lead's sessionKey, whose tab MCP may not close. */
+  leadSessionKey?: () => string | null;
   // FR-MCP-019: the MCP peer link (#233).
   peerLinks?: McpPeerLinks;
   // FR-MCP-021: one-use upload URLs (#234), and the MCP listener's own address for a call that has
@@ -249,6 +266,7 @@ export const BUILDERGATE_MCP_TOOL_NAMES = [
   ...MCP_LOOP_TOOL_NAMES,
   ...MCP_TODO_TOOL_NAMES,
   ...MCP_ROOM_TOOL_NAMES,
+  ...MCP_MEMORY_TOOL_NAMES,
   ...MCP_PEER_TOOL_NAMES,
   MCP_FILE_UPLOAD_TOOL,
   MCP_SYSTEM_STATS_TOOL,
@@ -412,6 +430,7 @@ const TOOL_SCHEMAS: Record<string, StringRecord> = {
   ...MCP_LOOP_TOOL_SCHEMAS,
   ...MCP_TODO_TOOL_SCHEMAS,
   ...MCP_ROOM_TOOL_SCHEMAS,
+  ...MCP_MEMORY_TOOL_SCHEMAS,
   ...MCP_PEER_TOOL_SCHEMAS,
   [MCP_FILE_UPLOAD_TOOL]: MCP_FILE_UPLOAD_TOOL_SCHEMA,
 };
@@ -850,7 +869,8 @@ export function evaluateMcpTransportRequest(input: unknown): StringRecord {
 function listTools(deps: McpToolServiceDeps = {}): StringRecord {
   const aliases = describeAgentAliases(deps);
   return {
-    tools: [...BUILDERGATE_MCP_TOOL_NAMES].sort().map((name) => ({
+    // @req FR-MEM-023 AC-2
+    tools: [...BUILDERGATE_MCP_TOOL_NAMES].filter((name) => deps.memoryEnabled?.() !== false || !isSwitchableMemoryTool(name)).sort().map((name) => ({
       name,
       description: name === 'buildergate.terminal.exec' && aliases
         ? `${toolDescription(name)} Agent launch commands registered on this host: ${aliases}; run them as given.`
@@ -941,6 +961,11 @@ async function callLocalTool(
       }
       if (isMcpRoomTool(name)) {
         return withAudit(deps, state, name, actor, context, {}, await callMcpRoomTool(deps.roomControl, name, actor, args));
+      }
+      // OBS-MEM-001: ids only in the audit, never the memory text, query or reason.
+      if (isMcpMemoryTool(name)) {
+        const result = await callMcpMemoryTool(deps.memoryControl, name, actor, args, deps.memoryEnabled?.() !== false);
+        return withAudit(deps, state, name, actor, context, { targetBinding: memoryAuditTarget(name, args, result) }, result);
       }
       if (name === MCP_FILE_UPLOAD_TOOL) {
         return withAudit(deps, state, name, actor, context, {}, await callMcpFileUploadTool(deps.fileUploads, actor, args, origin));
@@ -1935,6 +1960,8 @@ async function handleCloseSession(deps: McpToolServiceDeps, actor: StringRecord,
   ) {
     return { ok: false, code: 'CLOSE_CONFIRMATION_REQUIRED' };
   }
+  // @req SEC-MEM-003 AC-1
+  if (deps.leadSessionKey?.() === sessionKey) return leadProtected();
   if (!deps.agentLifecycle?.closeSession) {
     return {
       ok: false,
@@ -1949,6 +1976,9 @@ async function handleCloseSession(deps: McpToolServiceDeps, actor: StringRecord,
 }
 
 async function handleCloseSelf(deps: McpToolServiceDeps, actor: StringRecord, args: StringRecord): Promise<StringRecord> {
+  // @req SEC-MEM-003 AC-3: the lead steps down with roles.unregister first.
+  const self = asString(actor.sessionKey);
+  if (self && deps.leadSessionKey?.() === self) return leadProtected();
   if (!deps.agentLifecycle?.closeSelf) {
     return {
       ok: false,
@@ -3055,6 +3085,7 @@ function toolDescription(name: string): string {
     ...MCP_LOOP_TOOL_DESCRIPTIONS,
     ...MCP_TODO_TOOL_DESCRIPTIONS,
     ...MCP_ROOM_TOOL_DESCRIPTIONS,
+    ...MCP_MEMORY_TOOL_DESCRIPTIONS,
     ...MCP_PEER_TOOL_DESCRIPTIONS,
     [MCP_FILE_UPLOAD_TOOL]: MCP_FILE_UPLOAD_TOOL_DESCRIPTION,
   };
