@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useInsertionEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Rnd } from 'react-rnd';
 import { IconButton } from '../common/IconButton';
+import { Banner, Button } from '../ui';
 import {
   clampDialogRect,
   readDialogGeometry,
@@ -13,13 +14,26 @@ import { createWindowDialogBehaviorModel, fitDialogPlacement, fitWindowRectToVie
 import { isDialogRectMoved } from './dialogDragCommit';
 import type { DialogRect, DialogSize, WindowDialogProps } from './types';
 import './WindowDialog.css';
-import { t } from '../../i18n/i18n.ts';
+import { t, type MessageKey } from '../../i18n/i18n.ts';
 import { readSafeViewportSize } from '../../utils/standaloneViewport';
+import { useResponsive } from '../../hooks/useResponsive';
+import { isHTMLElementNode, mainOwnerDocument, MovableWindowContext, OwnerDocumentContext, useOwnerDocument, type OwnerDocument } from '../popout/ownerDocument.ts';
+import { moveKeepingScroll } from '../popout/popoutDocument.ts';
+import { mustDockBack, popoutControls } from '../popout/popoutModel.ts';
+import { discardPopout, dockWindow, popOutWindow, usePoppedWindow } from '../popout/popoutStore.ts';
 
-function getViewportSize(): DialogSize {
+function getViewportSize(owner: OwnerDocument): DialogSize {
+  // @req FR-UIDS-028 AC-8: a window opened inside a separate browser window measures that window.
+  if (owner.window !== mainOwnerDocument().window) {
+    return { width: owner.window.innerWidth, height: owner.window.innerHeight };
+  }
   // FR-ARCH-016 AC-7: the safe area in the home-screen app, the window elsewhere.
   return readSafeViewportSize();
 }
+
+/** A window that is out fills its separate window, which draws the frame. @req FR-UIDS-028 AC-2 */
+const POPPED_SIZE = { width: '100%', height: '100%' };
+const POPPED_POSITION = { x: 0, y: 0 };
 
 /**
  * What a window host adds on top of the shared dialog contract. All five are
@@ -50,6 +64,12 @@ export interface WindowDialogHostProps extends WindowDialogProps {
   titlebarActions?: ReactNode;
   /** Marks the surface as holding unsaved content. */
   dirty?: boolean;
+  /**
+   * Lets the user take the window out into a separate browser window and bring it back
+   * (FR-UIDS-028). `id` names the window among the windows that are out; `titleKey` is the
+   * separate window's title. Read once, when the window mounts.
+   */
+  popout?: { id: string; titleKey: MessageKey };
 }
 
 export function WindowDialog({
@@ -74,9 +94,14 @@ export function WindowDialog({
   titlebarActions,
   dirty,
   fitContent,
+  popout,
 }: WindowDialogHostProps) {
+  // The page this window sits in while it is not out. Its rect is measured against that page's
+  // viewport, also while the window is out. A window opened inside a separate window is given
+  // that window by the context.
+  const hostOwner = useOwnerDocument();
   const [uncontrolledRect, setUncontrolledRect] = useState<DialogRect>(() =>
-    readDialogGeometry(dialogId, defaultRect, getViewportSize(), minSize),
+    readDialogGeometry(dialogId, defaultRect, getViewportSize(hostOwner), minSize),
   );
   // readDialogGeometry above runs on every mount whatever persistGeometry
   // says, so a stored rect would reach the screen unless the host supplies a
@@ -84,7 +109,25 @@ export function WindowDialog({
   // wins here rather than being merged in later.
   const isControlled = controlledRect !== undefined;
   const rect = controlledRect ?? uncontrolledRect;
-  const stackState = useDialogStack(dialogId, mode);
+  // @req FR-UIDS-028 AC-2: everything this window draws goes into one container, created once and
+  // moved whole between the page and the separate window, so nothing under it remounts. The
+  // settings are read once, when the window mounts: a later id would orphan the separate window.
+  // @req FR-MSG-022 AC-11: so does a window opened in or beside one that can go out: its
+  // container follows the document it is drawn in, and what was typed into it is kept.
+  const [popoutSettings] = useState(popout);
+  const followsOwner = useContext(MovableWindowContext);
+  const [windowHost] = useState(() => (popoutSettings === undefined && !followsOwner ? null : hostOwner.document.createElement('div')));
+  const popoutHost = popoutSettings === undefined ? null : windowHost;
+  const popoutId = popoutSettings?.id;
+  const popoutTitleKey = popoutSettings?.titleKey;
+  const popped = usePoppedWindow(popoutId);
+  const isPopped = popped !== null;
+  // The document this window's DOM is in right now.
+  const owner = popped?.owner ?? hostOwner;
+  const { isTouchInput } = useResponsive();
+  const popoutButtons = popoutControls({ enabled: popoutHost !== null, popped: isPopped, isTouchInput });
+  const [popoutBlocked, setPopoutBlocked] = useState(false);
+  const stackState = useDialogStack(dialogId, mode, owner.document);
   const raiseSelf = stackState.raise;
   const behavior = createWindowDialogBehaviorModel({
     role,
@@ -95,11 +138,17 @@ export function WindowDialog({
     mode,
   });
   const layerRef = useRef<HTMLDivElement>(null);
+  const rndRef = useRef<Rnd>(null);
+  // @req FR-MSG-022 AC-13: react-rnd measures its `window` bounds on the main tab's window. In a
+  // separate window the drag is left free and the result is fitted to that window on release.
+  const freeDrag = owner.window !== mainOwnerDocument().window;
   const surfaceRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   // @req FR-UIDS-021 AC-1 AC-3: a fitted dialog takes its height from its content until the user
   // resizes it by hand. A controlled host owns its own rect, so it never fits.
   const [fitted, setFitted] = useState(Boolean(fitContent) && controlledRect === undefined);
+  // A window that is out fills its separate window instead (FR-UIDS-028 AC-2).
+  const fitActive = fitted && !isPopped;
   const [fitMaxHeight, setFitMaxHeight] = useState<number | null>(null);
   const fitPlacedRef = useRef(false);
   const rectRef = useRef(rect);
@@ -129,14 +178,14 @@ export function WindowDialog({
   const applyRect = useCallback((nextRect: DialogRect) => {
     const bounded = isControlled
       ? nextRect
-      : clampDialogRect(nextRect, getViewportSize(), minSize);
+      : clampDialogRect(nextRect, getViewportSize(hostOwner), minSize);
 
     if (!isDialogRectMoved(rectRef.current, bounded)) {
       return;
     }
 
     commitRect(bounded);
-  }, [commitRect, isControlled, minSize]);
+  }, [commitRect, hostOwner, isControlled, minSize]);
 
   useEffect(() => {
     rectRef.current = rect;
@@ -165,6 +214,9 @@ export function WindowDialog({
   // one, so this decides only whether a listener exists at all -- it is not
   // where the rule lives, and deleting it would cost a listener rather than the
   // modal's focus trap.
+  //
+  // A window opened inside a window that goes out to a separate browser window follows it into
+  // that document (FR-UIDS-028 AC-8).
   // @req FR-MDE-003
   useEffect(() => {
     if (mode !== 'modeless') return undefined;
@@ -175,7 +227,7 @@ export function WindowDialog({
     const handlePointerDown = () => raiseSelf();
     layer.addEventListener('pointerdown', handlePointerDown, true);
     return () => layer.removeEventListener('pointerdown', handlePointerDown, true);
-  }, [mode, raiseSelf]);
+  }, [mode, owner, raiseSelf]);
 
   useEffect(() => {
     if (mode !== 'modal') return;
@@ -183,23 +235,45 @@ export function WindowDialog({
     const layer = layerRef.current;
     if (!layer) return;
 
-    const previouslyFocused = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
-    const siblings = Array.from(document.body.children)
-      .filter((child): child is HTMLElement => child instanceof HTMLElement && child !== layer);
-    const siblingState = siblings.map((element) => ({
-      element,
-      inert: element.inert,
-      ariaHidden: element.getAttribute('aria-hidden'),
-    }));
-
-    siblings.forEach((element) => {
+    // @req FR-UIDS-028 AC-8: the document this dialog is drawn in, so a dialog in a separate
+    // window blocks that window and leaves the main tab alone, and the other way round. Nodes are
+    // told apart by type: another window's nodes fail `instanceof HTMLElement`. A window that can
+    // pop out sits one level down, in its own container, hence `contains`.
+    const ownerDocument = owner.document;
+    const activeElement = ownerDocument.activeElement;
+    const previouslyFocused = isHTMLElementNode(activeElement) ? activeElement : null;
+    const siblingState: Array<{ element: HTMLElement; inert: boolean; ariaHidden: string | null }> = [];
+    const block = (element: HTMLElement) => {
+      siblingState.push({ element, inert: element.inert, ariaHidden: element.getAttribute('aria-hidden') });
       element.inert = true;
       element.setAttribute('aria-hidden', 'true');
+    };
+
+    Array.from(ownerDocument.body.children)
+      .filter((child): child is HTMLElement => isHTMLElementNode(child) && !child.contains(layer))
+      .forEach(block);
+
+    // @req FR-UIDS-028 AC-4 AC-8: a window that joins the page while this dialog is open -- one
+    // coming back from a separate window -- is blocked as well. Only windows: a menu or a dialog
+    // opened from this dialog joins the page too, and has to stay usable.
+    const observer = new owner.window.MutationObserver((records) => {
+      for (const record of records) {
+        record.addedNodes.forEach((node) => {
+          if (
+            isHTMLElementNode(node)
+            && node.parentNode === ownerDocument.body
+            && holdsModelessWindow(node)
+            && !siblingState.some((entry) => entry.element === node)
+          ) {
+            block(node);
+          }
+        });
+      }
     });
+    observer.observe(ownerDocument.body, { childList: true });
 
     return () => {
+      observer.disconnect();
       siblingState.forEach(({ element, inert, ariaHidden }) => {
         element.inert = inert;
         if (ariaHidden === null) {
@@ -208,18 +282,21 @@ export function WindowDialog({
           element.setAttribute('aria-hidden', ariaHidden);
         }
       });
-      if (previouslyFocused && document.contains(previouslyFocused)) {
+      if (previouslyFocused && ownerDocument.contains(previouslyFocused)) {
         previouslyFocused.focus();
       }
     };
-  }, [mode]);
+  }, [mode, owner]);
 
   useEffect(() => {
     if (mode !== 'modal' || !stackState.isTopmost) return;
 
+    // @req FR-UIDS-028 AC-8: keys, focus and frames of the window this dialog is drawn in.
+    const ownerDocument = owner.document;
+    const ownerWindow = owner.window;
     const focusFirstDialogElement = () => {
       const surface = surfaceRef.current;
-      if (!surface || surface.contains(document.activeElement)) {
+      if (!surface || surface.contains(ownerDocument.activeElement)) {
         return;
       }
 
@@ -230,7 +307,7 @@ export function WindowDialog({
       (firstFocusable ?? closeButton ?? surface).focus();
     };
 
-    const animationFrame = requestAnimationFrame(focusFirstDialogElement);
+    const animationFrame = ownerWindow.requestAnimationFrame(focusFirstDialogElement);
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (keyboardCapture?.active && keyboardCapture.onKeyDown(event)) {
@@ -256,7 +333,7 @@ export function WindowDialog({
 
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
+      const active = ownerDocument.activeElement;
       if (event.shiftKey && active === first) {
         event.preventDefault();
         last.focus();
@@ -272,15 +349,15 @@ export function WindowDialog({
       }
     };
 
-    document.addEventListener('keydown', handleKeyDown, true);
-    document.addEventListener('focusin', handleFocusIn, true);
+    ownerDocument.addEventListener('keydown', handleKeyDown, true);
+    ownerDocument.addEventListener('focusin', handleFocusIn, true);
 
     return () => {
-      cancelAnimationFrame(animationFrame);
-      document.removeEventListener('keydown', handleKeyDown, true);
-      document.removeEventListener('focusin', handleFocusIn, true);
+      ownerWindow.cancelAnimationFrame(animationFrame);
+      ownerDocument.removeEventListener('keydown', handleKeyDown, true);
+      ownerDocument.removeEventListener('focusin', handleFocusIn, true);
     };
-  }, [keyboardCapture, mode, stackState.isTopmost]);
+  }, [keyboardCapture, mode, owner, stackState.isTopmost]);
 
   // @req FR-UIDS-026 AC-3: a viewport that shrank (window resize, rotation, the visual viewport)
   // pulls the window back inside it, so its title bar and close button stay reachable.
@@ -293,21 +370,23 @@ export function WindowDialog({
         return;
       }
       const current = rectRef.current;
-      const next = fitWindowRectToViewport(current, getViewportSize());
+      const next = fitWindowRectToViewport(current, getViewportSize(hostOwner));
       // A content-sized dialog places its own top and height (FR-UIDS-021); only its x and width are fitted here.
       applyRect(fittedRef.current ? { ...next, y: current.y, height: current.height } : next);
     };
 
-    const visualViewport = window.visualViewport ?? null;
-    window.addEventListener('resize', handleResize);
-    window.addEventListener('orientationchange', handleResize);
+    // The page's own viewport, which the in-page rect is measured against even while it is out.
+    const hostWindow = hostOwner.window;
+    const visualViewport = hostWindow.visualViewport ?? null;
+    hostWindow.addEventListener('resize', handleResize);
+    hostWindow.addEventListener('orientationchange', handleResize);
     visualViewport?.addEventListener('resize', handleResize);
     return () => {
-      window.removeEventListener('resize', handleResize);
-      window.removeEventListener('orientationchange', handleResize);
+      hostWindow.removeEventListener('resize', handleResize);
+      hostWindow.removeEventListener('orientationchange', handleResize);
       visualViewport?.removeEventListener('resize', handleResize);
     };
-  }, [applyRect, isControlled]);
+  }, [applyRect, hostOwner, isControlled]);
 
   const handleDragStop = useCallback((_event: unknown, data: { x: number; y: number }) => {
     applyRect({
@@ -315,7 +394,10 @@ export function WindowDialog({
       x: data.x,
       y: data.y,
     });
-  }, [applyRect]);
+    // A drop outside the separate window that fits back to where the drag began changes no rect,
+    // so the box is put there by hand.
+    if (freeDrag) rndRef.current?.updatePosition({ x: rectRef.current.x, y: rectRef.current.y });
+  }, [applyRect, freeDrag]);
 
   const handleResizeStop = useCallback((
     _event: unknown,
@@ -333,23 +415,30 @@ export function WindowDialog({
       width: ref.offsetWidth,
       height: ref.offsetHeight,
     });
-  }, [applyRect]);
+    if (freeDrag) {
+      rndRef.current?.updatePosition({ x: rectRef.current.x, y: rectRef.current.y });
+      rndRef.current?.updateSize({ width: rectRef.current.width, height: rectRef.current.height });
+    }
+  }, [applyRect, freeDrag]);
 
   // @req FR-UIDS-021 AC-1 AC-2: measure the natural height (title bar plus the body's full
   // scroll height) whenever the content or the viewport changes, and place the window from it.
   useEffect(() => {
-    if (!fitted) return;
+    if (!fitActive) return;
     const surface = surfaceRef.current;
     const body = bodyRef.current;
     if (!surface || !body) return;
+    // @req FR-UIDS-028 AC-8: frames and observers of the window this dialog is drawn in; another
+    // window's observers do not report it.
+    const ownerWindow = owner.window;
     let frame = 0;
     const measure = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
+      ownerWindow.cancelAnimationFrame(frame);
+      frame = ownerWindow.requestAnimationFrame(() => {
         const chrome = surface.offsetHeight - body.clientHeight;
         const contentHeight = chrome + body.scrollHeight;
         const placement = fitDialogPlacement({
-          viewportHeight: getViewportSize().height,
+          viewportHeight: getViewportSize(hostOwner).height,
           contentHeight,
           y: rectRef.current.y,
           placed: fitPlacedRef.current,
@@ -360,10 +449,10 @@ export function WindowDialog({
         }
       });
     };
-    const observer = new ResizeObserver(measure);
+    const observer = new ownerWindow.ResizeObserver(measure);
     observer.observe(body);
     for (const child of Array.from(body.children)) observer.observe(child);
-    const mutations = new MutationObserver(() => {
+    const mutations = new ownerWindow.MutationObserver(() => {
       for (const child of Array.from(body.children)) observer.observe(child);
       measure();
     });
@@ -373,17 +462,17 @@ export function WindowDialog({
     const markPlaced = () => { fitPlacedRef.current = true; };
     surface.addEventListener('pointerdown', markPlaced, true);
     surface.addEventListener('keydown', markPlaced, true);
-    window.addEventListener('resize', measure);
+    ownerWindow.addEventListener('resize', measure);
     measure();
     return () => {
-      cancelAnimationFrame(frame);
+      ownerWindow.cancelAnimationFrame(frame);
       observer.disconnect();
       mutations.disconnect();
       surface.removeEventListener('pointerdown', markPlaced, true);
       surface.removeEventListener('keydown', markPlaced, true);
-      window.removeEventListener('resize', measure);
+      ownerWindow.removeEventListener('resize', measure);
     };
-  }, [fitted, commitRect]);
+  }, [fitActive, commitRect, hostOwner, owner]);
 
   const handleClose = useCallback(() => {
     if (behavior.persistGeometry) {
@@ -392,10 +481,67 @@ export function WindowDialog({
         liveRect: rectRef.current,
         floatingRect: uncontrolledRect,
       });
-      writeDialogGeometry(dialogId, clampDialogRect(persisted, getViewportSize(), minSize));
+      writeDialogGeometry(dialogId, clampDialogRect(persisted, getViewportSize(hostOwner), minSize));
     }
     onClose();
-  }, [behavior.persistGeometry, dialogId, isControlled, minSize, onClose, uncontrolledRect]);
+  }, [behavior.persistGeometry, dialogId, hostOwner, isControlled, minSize, onClose, uncontrolledRect]);
+
+  // @req FR-UIDS-028 AC-2: the container joins the page before anything under it measures itself
+  // or takes focus, which layout effects do.
+  useInsertionEffect(() => {
+    if (windowHost === null) return undefined;
+    return () => windowHost.remove();
+  }, [windowHost]);
+  // A window that can go out is moved by the pop-out store. One drawn in or beside it follows the
+  // document it is given (FR-MSG-022 AC-6).
+  useInsertionEffect(() => {
+    if (windowHost === null) return;
+    const follows = popoutSettings === undefined && windowHost.ownerDocument !== hostOwner.document;
+    if (!windowHost.isConnected || follows) moveKeepingScroll(windowHost, hostOwner.document.body);
+  }, [hostOwner, popoutSettings, windowHost]);
+
+  // @req FR-MSG-022 AC-11: a window that changed document is fitted to its new viewport.
+  const fittedOwnerRef = useRef(hostOwner);
+  useEffect(() => {
+    if (fittedOwnerRef.current === hostOwner) return;
+    fittedOwnerRef.current = hostOwner;
+    if (!isControlled) applyRect(rectRef.current);
+  }, [applyRect, hostOwner, isControlled]);
+
+  // @req FR-UIDS-028 AC-4: a window closed while it is out takes its separate window with it.
+  useEffect(() => {
+    if (popoutId === undefined) return undefined;
+    return () => discardPopout(popoutId);
+  }, [popoutId]);
+
+  // @req FR-UIDS-028 AC-10: the main tab turning into a phone or a touch device brings the window back.
+  useEffect(() => {
+    if (popoutId !== undefined && mustDockBack({ popped: isPopped, isTouchInput })) dockWindow(popoutId);
+  }, [isPopped, isTouchInput, popoutId]);
+
+  // @req FR-UIDS-028 AC-2 AC-4: the focus goes with the window, into the separate window and back
+  // into the page, unless a dialog open there holds it.
+  const wasPoppedRef = useRef(isPopped);
+  useEffect(() => {
+    if (wasPoppedRef.current === isPopped) return;
+    wasPoppedRef.current = isPopped;
+    const surface = surfaceRef.current;
+    if (surface === null || owner.document.querySelector('.window-dialog-layer-modal') !== null) return;
+    surface.focus({ preventScroll: true });
+  }, [isPopped, owner]);
+
+  // @req FR-UIDS-028 AC-2 AC-3: the separate window is opened while the click is handled, which is
+  // what a pop-up blocker lets through. A refused window leaves this one in the page, with a notice.
+  const handlePopOut = useCallback(() => {
+    if (popoutId === undefined || popoutTitleKey === undefined || popoutHost === null) return;
+    const result = popOutWindow({ id: popoutId, element: popoutHost, rect: rectRef.current, title: t(popoutTitleKey) });
+    setPopoutBlocked(result === 'blocked');
+  }, [popoutHost, popoutId, popoutTitleKey]);
+
+  // @req FR-UIDS-028 AC-4
+  const handleDock = useCallback(() => {
+    if (popoutId !== undefined) dockWindow(popoutId);
+  }, [popoutId]);
 
   // What Rnd is allowed to render the box at, which is not always `minSize`.
   //
@@ -410,7 +556,7 @@ export function WindowDialog({
   // Where the rect is at or above the minimum -- every modal, and every window
   // whose target has room -- this is `minSize` unchanged.
   // @req FR-MDE-004
-  const viewportSize = getViewportSize();
+  const viewportSize = getViewportSize(hostOwner);
   // @req FR-UIDS-026 AC-3: a controlled rect is drawn fitted to the viewport. A host bounded by its
   // own element (a docked editor) already keeps its windows inside that element, so it is left alone.
   const drawnRect = isControlled && boundsElement === undefined
@@ -422,77 +568,114 @@ export function WindowDialog({
   };
 
   return createPortal(
-    <div
-      ref={layerRef}
-      className={`window-dialog-layer window-dialog-layer-${mode}`}
-      role="presentation"
-      style={{ zIndex: behavior.layerZ }}
-    >
-      {mode === 'modal' && (
-        <div
-          className="window-dialog-backdrop"
-          aria-hidden="true"
-          style={{ zIndex: behavior.backdropZ }}
-        />
-      )}
-      <Rnd
-        className="window-dialog"
-        style={{ zIndex: behavior.dialogZ }}
-        bounds={boundsElement ?? 'window'}
-        disableDragging={!movable}
-        dragHandleClassName="window-dialog-titlebar"
-        cancel={WINDOW_DIALOG_DRAG_CANCEL}
-        size={{ width: drawnRect.width, height: fitted ? 'auto' : drawnRect.height }}
-        position={{ x: drawnRect.x, y: drawnRect.y }}
-        minWidth={renderedMinSize.width}
-        minHeight={fitted ? undefined : renderedMinSize.height}
-        enableResizing={behavior.resizable
-          ? {
-            top: true,
-            right: true,
-            bottom: true,
-            left: true,
-            topRight: true,
-            bottomRight: true,
-            bottomLeft: true,
-            topLeft: true,
-          }
-          : false}
-        onDragStop={handleDragStop}
-        onResizeStop={handleResizeStop}
+    // @req FR-UIDS-028 AC-8: what the content opens is drawn in the document this window is in, so
+    // a dialog or a menu opened in the separate window appears there.
+    <OwnerDocumentContext.Provider value={owner}>
+      <MovableWindowContext.Provider value={windowHost !== null}>
+      <div
+        ref={layerRef}
+        className={`window-dialog-layer window-dialog-layer-${mode}`}
+        role="presentation"
+        // @req FR-MSG-022 AC-12: a window that is out fills its separate window, so it stays under
+        // every window opened there; raised above one, it would hide it completely.
+        style={{ zIndex: isPopped ? 0 : behavior.layerZ }}
       >
-        <section
-          ref={surfaceRef}
-          className={['window-dialog-surface', fitted ? 'window-dialog-surface-fit' : undefined, surfaceClassName].filter(Boolean).join(' ')}
-          style={fitted && fitMaxHeight !== null ? { maxHeight: fitMaxHeight } : undefined}
-          role={behavior.role}
-          aria-modal={mode === 'modal'}
-          aria-labelledby={`${dialogId}-title`}
-          aria-describedby={ariaDescribedBy}
-          data-dirty={dirty ? 'true' : undefined}
-          tabIndex={-1}
+        {mode === 'modal' && (
+          <div
+            className="window-dialog-backdrop"
+            aria-hidden="true"
+            style={{ zIndex: behavior.backdropZ }}
+          />
+        )}
+        <Rnd
+          ref={rndRef}
+          className="window-dialog"
+          style={{ zIndex: behavior.dialogZ }}
+          bounds={boundsElement ?? (freeDrag ? undefined : 'window')}
+          disableDragging={!movable || isPopped}
+          dragHandleClassName="window-dialog-titlebar"
+          cancel={WINDOW_DIALOG_DRAG_CANCEL}
+          size={isPopped ? POPPED_SIZE : { width: drawnRect.width, height: fitActive ? 'auto' : drawnRect.height }}
+          position={isPopped ? POPPED_POSITION : { x: drawnRect.x, y: drawnRect.y }}
+          minWidth={isPopped ? undefined : renderedMinSize.width}
+          minHeight={fitActive || isPopped ? undefined : renderedMinSize.height}
+          enableResizing={behavior.resizable && !isPopped
+            ? {
+              top: true,
+              right: true,
+              bottom: true,
+              left: true,
+              topRight: true,
+              bottomRight: true,
+              bottomLeft: true,
+              topLeft: true,
+            }
+            : false}
+          onDragStop={handleDragStop}
+          onResizeStop={handleResizeStop}
         >
-          <div className="window-dialog-titlebar">
-            <h2 id={`${dialogId}-title`} className="window-dialog-title">
-              {windowDialogTitleText(title, dirty)}
-            </h2>
-            {titlebarActions}
-            {behavior.showCloseButton && (
-              <IconButton
-                icon="close"
-                label={t('common.close')}
-                className="window-dialog-close"
-                onClick={handleClose}
+          <section
+            ref={surfaceRef}
+            className={['window-dialog-surface', fitActive ? 'window-dialog-surface-fit' : undefined, isPopped ? 'window-dialog-surface-popped' : undefined, surfaceClassName].filter(Boolean).join(' ')}
+            style={fitActive && fitMaxHeight !== null ? { maxHeight: fitMaxHeight } : undefined}
+            role={behavior.role}
+            aria-modal={mode === 'modal'}
+            aria-labelledby={`${dialogId}-title`}
+            aria-describedby={ariaDescribedBy}
+            data-dirty={dirty ? 'true' : undefined}
+            tabIndex={-1}
+          >
+            <div className="window-dialog-titlebar">
+              <h2 id={`${dialogId}-title`} className="window-dialog-title">
+                {windowDialogTitleText(title, dirty)}
+              </h2>
+              {titlebarActions}
+              {popoutButtons.popOut && (
+                <IconButton
+                  icon="external"
+                  label={t('dialog.popout.open')}
+                  className="window-dialog-popout"
+                  onClick={handlePopOut}
+                />
+              )}
+              {popoutButtons.dock && (
+                <IconButton
+                  icon="dock"
+                  label={t('dialog.popout.dock')}
+                  className="window-dialog-popout"
+                  onClick={handleDock}
+                />
+              )}
+              {behavior.showCloseButton && (
+                <IconButton
+                  icon="close"
+                  label={t('common.close')}
+                  className="window-dialog-close"
+                  onClick={handleClose}
+                />
+              )}
+            </div>
+            {popoutBlocked && (
+              <Banner
+                tone="warn"
+                icon="alert"
+                title={t('dialog.popout.blocked')}
+                actions={(
+                  <Button size="sm" variant="secondary" onClick={() => setPopoutBlocked(false)}>
+                    {t('common.close')}
+                  </Button>
+                )}
               />
             )}
-          </div>
-          <div ref={bodyRef} className="window-dialog-body">
-            {children}
-          </div>
-        </section>
-      </Rnd>
-    </div>,
-    document.body,
+            <div ref={bodyRef} className="window-dialog-body">
+              {children}
+            </div>
+          </section>
+        </Rnd>
+      </div>
+      </MovableWindowContext.Provider>
+    </OwnerDocumentContext.Provider>,
+    windowHost ?? owner.document.body,
   );
 }
 
@@ -516,6 +699,11 @@ function lowerFloorTo(minimum: number, rendered: number, viewport: number): numb
   const floor = rendered > 0 ? Math.min(minimum, rendered) : minimum;
 
   return Math.min(floor, viewport);
+}
+
+/** Whether `element` is, or holds, a window of the page. */
+function holdsModelessWindow(element: HTMLElement): boolean {
+  return element.matches('.window-dialog-layer-modeless') || element.querySelector('.window-dialog-layer-modeless') !== null;
 }
 
 function getFocusableElements(container: HTMLElement | null): HTMLElement[] {

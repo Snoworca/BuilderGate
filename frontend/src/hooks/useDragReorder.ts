@@ -70,7 +70,7 @@ export interface UseDragReorderReturn {
     onPointerDown: (e: React.PointerEvent) => void;
   };
   tabRefs: React.MutableRefObject<(HTMLElement | null)[]>;
-  /** FR-UIDS-028 AC-2: drops a pending or active drag without reordering or moving anything. */
+  /** FR-UIDS-029 AC-2: drops a pending or active drag without reordering or moving anything. */
   cancel: () => void;
 }
 
@@ -286,7 +286,7 @@ export function useDragReorder({
     };
   }, []);
 
-  // @req FR-UIDS-028 AC-2: a touch held still opens the item's menu instead of dragging it.
+  // @req FR-UIDS-029 AC-2: a touch held still opens the item's menu instead of dragging it.
   // finishDrag reads only refs and state setters, and removes the press's listeners through
   // detachRef, so the first render's copy serves every later render.
   // eslint-disable-next-line react-hooks/exhaustive-deps

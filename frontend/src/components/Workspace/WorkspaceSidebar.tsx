@@ -37,7 +37,7 @@ interface Props {
   foldedStyle?: WorkspaceSidebarFoldedStyle;
   /** Phone drawer only: the app menu under the workspace list. @req FR-UIDS-023 AC-1 */
   drawerMenu?: ReactNode;
-  /** FR-UIDS-028 AC-3: the phone drawer gives each row a "more" button for its menu. */
+  /** FR-UIDS-029 AC-3: the phone drawer gives each row a "more" button for its menu. */
   rowMenuButtons?: boolean;
 }
 

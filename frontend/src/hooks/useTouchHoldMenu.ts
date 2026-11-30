@@ -2,14 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { createTouchHoldTracker, type TouchHoldTracker } from './touchHoldMenu.ts';
 
 /**
- * FR-UIDS-028: opens a menu when a touch is held still (~500 ms), for elements whose menu
+ * FR-UIDS-029: opens a menu when a touch is held still (~500 ms), for elements whose menu
  * otherwise opens only on the browser's contextmenu, which iOS Safari never raises. The
  * release after a hold is cancelled, so it raises no click (no select). Touch events only:
  * a mouse keeps its right click (AC-6). Touches that start in a text field are ignored.
  * Movement is read from touch pointer events, not touchmove: once the browser takes the
  * finger for a scroll it sends pointercancel, and no touchmove listener sits on a strip that
  * must stay scrollable (FR-ARCH-011 AC-5).
- * @req FR-UIDS-028 AC-1 AC-2
+ * @req FR-UIDS-029 AC-1 AC-2
  */
 export function useTouchHoldMenu(
   callback: (point: { clientX: number; clientY: number }, target: EventTarget | null) => void,
@@ -44,7 +44,7 @@ export function useTouchHoldMenu(
     }
     targetRef.current = target;
     tracker().start({ x: touch.clientX, y: touch.clientY }, e.touches.length);
-    // @req FR-UIDS-028 AC-2: pointermove does not always reach the item (drag-reorder takes the
+    // @req FR-UIDS-029 AC-2: pointermove does not always reach the item (drag-reorder takes the
     // touch pointer), so the finger is also read from a passive document touchmove for this press
     // only. Passive, so the tab strip still scrolls (FR-ARCH-011 AC-5).
     stopWatchingRef.current?.();

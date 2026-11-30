@@ -25,7 +25,7 @@ interface Props {
   activeTabId: string | null;
   onSelect: (tabId: string) => void;
   onClose: () => void;
-  /** FR-UIDS-028 AC-4: opens a row's tab menu (rename, move, close) from its "more" button. */
+  /** FR-UIDS-029 AC-4: opens a row's tab menu (rename, move, close) from its "more" button. */
   onOpenMenu?: (tabId: string, anchor: { x: number; y: number }) => void;
 }
 
@@ -89,7 +89,7 @@ export function TerminalListSheet({ tabs, activeTabId, onSelect, onClose, onOpen
                   </span>
                   <span className={`terminal-list-sheet-status is-${status}`}>{t(STATUS_KEYS[status])}</span>
                 </button>
-                {/* @req FR-UIDS-028 AC-4 */}
+                {/* @req FR-UIDS-029 AC-4 */}
                 {onOpenMenu && (
                   <IconButton
                     icon="more"

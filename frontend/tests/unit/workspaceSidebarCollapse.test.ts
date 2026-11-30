@@ -108,7 +108,7 @@ function item(dependencies: Record<string, unknown> = {}): Render {
     workspaceActivity,
     WorkspaceAwaitingInputBadge: 'workspace-awaiting-input-badge',
     useDoubleTap: () => ({ onTouchStart: noop, onTouchEnd: noop }),
-    // FR-UIDS-028: the touch hold that opens the menu; touchHoldMenu*.test.ts covers it.
+    // FR-UIDS-029: the touch hold that opens the menu; touchHoldMenu*.test.ts covers it.
     useTouchHoldMenu: () => ({ onTouchStart: noop, onPointerMove: noop, onPointerCancel: noop, onTouchEnd: () => false, onTouchCancel: noop }),
     IconButton: 'icon-button',
     useTabDropHoverId: () => null,

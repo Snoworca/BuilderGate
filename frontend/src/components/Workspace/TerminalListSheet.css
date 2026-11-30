@@ -83,7 +83,7 @@
   text-align: center;
 }
 
-/* FR-UIDS-028 AC-4: the row's button and its "more" button side by side. */
+/* FR-UIDS-029 AC-4: the row's button and its "more" button side by side. */
 .terminal-list-sheet-row {
   display: flex;
   align-items: stretch;

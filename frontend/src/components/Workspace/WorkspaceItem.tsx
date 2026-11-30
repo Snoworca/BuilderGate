@@ -29,9 +29,9 @@ interface Props {
   tabCount: number;
   maxTabs: number;
   dragHandlers?: { onPointerDown: (e: React.PointerEvent) => void };
-  /** FR-UIDS-028 AC-2: puts back a drag the reorder hook picked up, when a hold opens the menu. */
+  /** FR-UIDS-029 AC-2: puts back a drag the reorder hook picked up, when a hold opens the menu. */
   onCancelDrag?: () => void;
-  /** FR-UIDS-028 AC-3: the phone drawer's row carries a "more" button that opens the menu. */
+  /** FR-UIDS-029 AC-3: the phone drawer's row carries a "more" button that opens the menu. */
   moreButton?: boolean;
   isDragTarget?: boolean;
   /** FR-UIDS-016 AC-2: the folded sidebar draws the row as a circle with the name's first letter. */
@@ -85,7 +85,7 @@ export function WorkspaceItem({
 
   // FR-UIDS-013: a double tap opens the menu instead of starting a rename.
   const itemDoubleTap = useDoubleTap(({ clientX, clientY }) => ctx.open(clientX, clientY, workspace.id));
-  // @req FR-UIDS-028 AC-1 AC-2: held still, the same menu (iOS raises no contextmenu); the drag
+  // @req FR-UIDS-029 AC-1 AC-2: held still, the same menu (iOS raises no contextmenu); the drag
   // the reorder hook armed at 300 ms is put back.
   const itemHold = useTouchHoldMenu(({ clientX, clientY }) => {
     onCancelDrag?.();
@@ -105,7 +105,7 @@ export function WorkspaceItem({
         onPointerMove={itemHold.onPointerMove}
         onPointerCancel={itemHold.onPointerCancel}
         onTouchCancel={itemHold.onTouchCancel}
-        // @req FR-UIDS-028 AC-1: the release after a hold is the menu's, not a tap.
+        // @req FR-UIDS-029 AC-1: the release after a hold is the menu's, not a tap.
         onTouchEnd={(event) => { if (!itemHold.onTouchEnd(event)) itemDoubleTap.onTouchEnd(event); }}
         onDoubleClick={startRename}
         {...dragHandlers}
@@ -155,7 +155,7 @@ export function WorkspaceItem({
             {runningCount}
           </span>
         )}
-        {/* @req FR-UIDS-028 AC-3: the menu at the button, without selecting or dragging the row. */}
+        {/* @req FR-UIDS-029 AC-3: the menu at the button, without selecting or dragging the row. */}
         {moreButton && !editing && (
           <IconButton
             icon="more"
@@ -177,7 +177,7 @@ export function WorkspaceItem({
           position={ctx.position}
           onClose={ctx.close}
           items={menuItems}
-          // @req FR-UIDS-028 AC-7: the phone sheet says whose menu it is.
+          // @req FR-UIDS-029 AC-7: the phone sheet says whose menu it is.
           title={workspace.name}
         />
       )}

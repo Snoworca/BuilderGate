@@ -4,6 +4,7 @@
 // @req FR-MSG-001 FR-MSG-004 FR-MSG-006 FR-MSG-009 FR-MSG-012 FR-MSG-020 FR-MSG-018 FR-MSG-019
 import { useState, useEffect } from 'react';
 import { WindowDialog } from '../dialog';
+import { useOwnerDocument } from '../popout/ownerDocument.ts';
 import { ContextMenu } from '../ContextMenu';
 import { Icon } from '../common';
 import { Button, Select, Switch } from '../ui';
@@ -45,9 +46,11 @@ interface MembersPanelProps {
 export function MembersPanel({
   detail, me, contacts, isMobile, focusMove = false, onClose, onChanged, onLeft, onContinued, onAddContact, joinPeople = [], onRetryContact, onMention,
 }: MembersPanelProps) {
+  // @req FR-MSG-022 AC-6: in whichever window the panel is drawn.
+  const owner = useOwnerDocument();
   useEffect(() => {
-    if (focusMove) document.getElementById(MOVE_TARGET_ID)?.focus();
-  }, [focusMove]);
+    if (focusMove) owner.document.getElementById(MOVE_TARGET_ID)?.focus();
+  }, [focusMove, owner]);
   const room = detail.room;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

@@ -170,7 +170,7 @@ export function WorkspaceTabBar({
     const tabId = target instanceof Element ? target.closest<HTMLElement>('[data-tab-id]')?.dataset.tabId : undefined;
     if (tabId !== undefined) ctx.open(clientX, clientY, tabId);
   });
-  // @req FR-UIDS-028 AC-1 AC-2: a tab held still opens its menu (iOS raises no contextmenu); the
+  // @req FR-UIDS-029 AC-1 AC-2: a tab held still opens its menu (iOS raises no contextmenu); the
   // drag the reorder hook armed at 300 ms is put back. A finger that moves first drags as before.
   const tabHold = useTouchHoldMenu(({ clientX, clientY }, target) => {
     const tabId = target instanceof Element ? target.closest<HTMLElement>('[data-tab-id]')?.dataset.tabId : undefined;
@@ -178,7 +178,7 @@ export function WorkspaceTabBar({
     drag.cancel();
     ctx.open(clientX, clientY, tabId);
   });
-  // @req FR-UIDS-028 AC-4: the list steps aside for the row's menu, so only one sheet is up.
+  // @req FR-UIDS-029 AC-4: the list steps aside for the row's menu, so only one sheet is up.
   const menuTab = ctx.targetId ? sorted.find((tab) => tab.id === ctx.targetId) : undefined;
   const openMenuFromList = (tabId: string, anchor: { x: number; y: number }) => {
     setListOpen(false);
@@ -224,7 +224,7 @@ export function WorkspaceTabBar({
             onPointerMove={tabHold.onPointerMove}
             onPointerCancel={tabHold.onPointerCancel}
             onTouchCancel={tabHold.onTouchCancel}
-            // @req FR-UIDS-028 AC-1: the release after a hold is the menu's, not a tap.
+            // @req FR-UIDS-029 AC-1: the release after a hold is the menu's, not a tap.
             onTouchEnd={(event) => { if (!tabHold.onTouchEnd(event)) tabDoubleTap.onTouchEnd(event); }}
             {...drag.getTabHandlers(index)}
             className={workspaceTabClassName({
@@ -348,7 +348,7 @@ export function WorkspaceTabBar({
         <ContextMenu
           position={ctx.position}
           onClose={ctx.close}
-          // @req FR-UIDS-028 AC-7: the phone sheet says whose menu it is.
+          // @req FR-UIDS-029 AC-7: the phone sheet says whose menu it is.
           title={menuTab && (compact ? tabShortName(menuTab) : menuTab.name)}
           items={[
             { label: t('common.rename'), onClick: () => {

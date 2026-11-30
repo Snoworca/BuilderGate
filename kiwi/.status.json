@@ -1,16 +1,16 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-11-30T23:30:37.109Z",
+  "generatedAt": "2026-11-30T23:48:18.175Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "7bf746de11345238019c5bca4e04d6b33ec567f2019f3bc07181aec179827b52",
+    "value": "d3366991db5a28e0156f8ddd60f0d5b9f93ddd03abf5f2b16bfefc2148631582",
     "files": [
       {
         "path": "docs/spec/00.index.md",
-        "sha256": "3839975a6c7f4661b5495f97c11d27aacc9e2fd23ef282469017c7793a134522",
-        "size": 20166,
-        "mtimeMs": 1796081291371.1086
+        "sha256": "055991aa4b616b1ffc6f71621a347ffa29d6646d93d594b70ac7b58571a93b29",
+        "size": 20237,
+        "mtimeMs": 1796082436497.6892
       },
       {
         "path": "docs/spec/10.product-architecture.srs.md",
@@ -56,9 +56,9 @@
       },
       {
         "path": "docs/spec/44.ui-design-system.srs.md",
-        "sha256": "3a267602de2bfc710d2c389adafc3814465cdcf51551d0ef4c9ed0c9424d1943",
-        "size": 97129,
-        "mtimeMs": 1796081436834.7358
+        "sha256": "3e5b41a75894ef8801ef3075a3ac59c9e09e70247738401578d4a830fbe5ab28",
+        "size": 103894,
+        "mtimeMs": 1796082477485.0217
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
@@ -92,9 +92,9 @@
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
-        "sha256": "84e8fc857c098bdeca9241131eb5aa7b778b2300c303c6cf9e1c027e1db89d5f",
-        "size": 141492,
-        "mtimeMs": 1796078425331.9863
+        "sha256": "0b4ea0676fc67cb93ff3e082ca77bd4d49c48db8f07059798f8e60bd9ca60ed5",
+        "size": 147642,
+        "mtimeMs": 1796082436498.811
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",
@@ -137,12 +137,12 @@
       "MDE": 34,
       "FEX": 33,
       "FOP": 8,
-      "UIDS": 28,
+      "UIDS": 29,
       "MKB": 15,
       "GIT": 13,
       "LOOP": 8,
       "USAGE": 8,
-      "MSG": 21,
+      "MSG": 22,
       "CMP": 3,
       "TODO": 8,
       "PASSKEY": 1,

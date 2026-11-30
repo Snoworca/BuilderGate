@@ -1,8 +1,8 @@
-// FR-UIDS-028 (#313): the workspace row, the tab and the phone's terminal list rendered under
+// FR-UIDS-029 (#313): the workspace row, the tab and the phone's terminal list rendered under
 // jsdom. iOS Safari raises no contextmenu on a long press, so a touch held still must open the
 // menu itself, and the phone rows carry a "more" button. Runs through
 // test:unit:terminal-view-behavior (tsx + asset stubs).
-// @req FR-UIDS-028
+// @req FR-UIDS-029
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -106,7 +106,7 @@ const tab = (id: string, name: string, sortOrder: number): WorkspaceTabRuntime =
   shellType: 'bash', createdAt: '', status: 'idle', cwd: `/home/${name}`,
 });
 
-test('FR-UIDS-028 AC-1: a workspace row held still opens its menu, disarms the drag and swallows the release', async () => {
+test('FR-UIDS-029 AC-1: a workspace row held still opens its menu, disarms the drag and swallows the release', async () => {
   const { element, calls } = workspaceItem();
   const container = await mount(element);
   const row = container.querySelector('.workspace-item')!;
@@ -118,7 +118,7 @@ test('FR-UIDS-028 AC-1: a workspace row held still opens its menu, disarms the d
   assert.ok(!calls.includes('select'));
 });
 
-test('FR-UIDS-028 AC-1: a short tap opens nothing and lets the click through', async () => {
+test('FR-UIDS-029 AC-1: a short tap opens nothing and lets the click through', async () => {
   const { element } = workspaceItem();
   const container = await mount(element);
   const row = container.querySelector('.workspace-item')!;
@@ -131,7 +131,7 @@ test('FR-UIDS-028 AC-1: a short tap opens nothing and lets the click through', a
   assert.equal(document.querySelector('.context-menu'), null);
 });
 
-test('FR-UIDS-028 AC-2: a finger that moves before the hold drags or scrolls instead', async () => {
+test('FR-UIDS-029 AC-2: a finger that moves before the hold drags or scrolls instead', async () => {
   const { element, calls } = workspaceItem();
   const container = await mount(element);
   const row = container.querySelector('.workspace-item')!;
@@ -143,7 +143,7 @@ test('FR-UIDS-028 AC-2: a finger that moves before the hold drags or scrolls ins
   assert.ok(!calls.includes('drag-cancel'), 'the drag the reorder hook armed is left alone');
 });
 
-test('FR-UIDS-028 AC-2: a scroll the browser takes over (pointercancel) opens no menu', async () => {
+test('FR-UIDS-029 AC-2: a scroll the browser takes over (pointercancel) opens no menu', async () => {
   const { element } = workspaceItem();
   const container = await mount(element);
   const row = container.querySelector('.workspace-item')!;
@@ -153,7 +153,7 @@ test('FR-UIDS-028 AC-2: a scroll the browser takes over (pointercancel) opens no
   assert.equal(document.querySelector('.context-menu'), null);
 });
 
-test('FR-UIDS-028 AC-6: a mouse moving over a held row does not cancel the touch hold', async () => {
+test('FR-UIDS-029 AC-6: a mouse moving over a held row does not cancel the touch hold', async () => {
   const { element } = workspaceItem();
   const container = await mount(element);
   const row = container.querySelector('.workspace-item')!;
@@ -167,7 +167,7 @@ test('FR-UIDS-028 AC-6: a mouse moving over a held row does not cancel the touch
   assert.ok(document.querySelector('.context-menu'));
 });
 
-test('FR-UIDS-028 AC-3: the phone row has a more button that opens the same menu at the button', async () => {
+test('FR-UIDS-029 AC-3: the phone row has a more button that opens the same menu at the button', async () => {
   const { element, calls } = workspaceItem({ moreButton: true });
   const container = await mount(element);
   const more = container.querySelector<HTMLButtonElement>('button.workspace-item-more');
@@ -179,7 +179,7 @@ test('FR-UIDS-028 AC-3: the phone row has a more button that opens the same menu
   assert.deepEqual(calls, [], 'neither selects the workspace nor arms its drag');
 });
 
-test('FR-UIDS-028 AC-3: the desktop row has no more button', async () => {
+test('FR-UIDS-029 AC-3: the desktop row has no more button', async () => {
   const { element } = workspaceItem();
   const container = await mount(element);
   assert.equal(container.querySelector('.workspace-item-more'), null);
@@ -199,7 +199,7 @@ function tabBar(calls: string[]) {
   });
 }
 
-test('FR-UIDS-028 AC-1: a tab held still opens that tab\'s menu', async () => {
+test('FR-UIDS-029 AC-1: a tab held still opens that tab\'s menu', async () => {
   const calls: string[] = [];
   const container = await mount(tabBar(calls));
   const second = container.querySelector('[data-tab-id="t2"]')!;
@@ -212,7 +212,7 @@ test('FR-UIDS-028 AC-1: a tab held still opens that tab\'s menu', async () => {
   assert.deepEqual(calls, ['close:t2'], 'the menu acts on the held tab, not the active one');
 });
 
-test('FR-UIDS-028 AC-2: a tab the reorder hook picked up at 300 ms is put back when the hold opens the menu', async () => {
+test('FR-UIDS-029 AC-2: a tab the reorder hook picked up at 300 ms is put back when the hold opens the menu', async () => {
   const calls: string[] = [];
   const container = await mount(tabBar(calls));
   const second = container.querySelector('[data-tab-id="t2"]')!;
@@ -231,7 +231,7 @@ test('FR-UIDS-028 AC-2: a tab the reorder hook picked up at 300 ms is put back w
   assert.deepEqual(calls, [], 'releasing neither reorders nor selects');
 });
 
-test('FR-UIDS-028 AC-4: a terminal list row has a more button that closes the sheet and opens that tab\'s menu', async () => {
+test('FR-UIDS-029 AC-4: a terminal list row has a more button that closes the sheet and opens that tab\'s menu', async () => {
   const calls: string[] = [];
   const container = await mount(tabBar(calls));
   await fire(() => { container.querySelector<HTMLButtonElement>('.workspace-tabbar-list')!.click(); });
@@ -248,7 +248,7 @@ test('FR-UIDS-028 AC-4: a terminal list row has a more button that closes the sh
   assert.deepEqual(calls, ['close:t2'], 'the row\'s own tab, not selected on the way');
 });
 
-test('FR-UIDS-028 AC-4: without a menu handler the sheet draws no more button', async () => {
+test('FR-UIDS-029 AC-4: without a menu handler the sheet draws no more button', async () => {
   await mount(React.createElement(TerminalListSheet, {
     tabs: [tab('t1', 'one', 0)], activeTabId: 't1', onSelect: () => {}, onClose: () => {},
   }));

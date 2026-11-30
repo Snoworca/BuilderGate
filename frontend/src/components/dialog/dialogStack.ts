@@ -1,10 +1,17 @@
-import { useCallback, useId, useLayoutEffect, useState } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { DialogMode } from './types';
 
 export interface DialogStackEntry {
   token: string;
   dialogId: string;
   active: boolean;
+  /**
+   * The document the dialog is drawn in. Order is decided among the dialogs of one document, so a
+   * dialog in a separate browser window neither takes the topmost place (and the focus trap) from
+   * one in the page nor the other way round. Absent is one shared scope, as before.
+   * @req FR-UIDS-028 AC-8
+   */
+  scope?: object;
 }
 
 export interface DialogStackState {
@@ -33,6 +40,7 @@ export interface DialogStackRegistration {
   token: string;
   dialogId: string;
   mode: DialogMode;
+  scope?: object;
 }
 
 // One stack per mode. A modal's isTopmost is decided among modals only, so a
@@ -48,7 +56,9 @@ export function createDialogStackState(
   stackEntries: DialogStackEntry[],
   token: string,
 ): DialogStackState {
-  const activeEntries = stackEntries.filter(entry => entry.active);
+  const scope = stackEntries.find(entry => entry.token === token)?.scope;
+  // @req FR-UIDS-028 AC-8
+  const activeEntries = stackEntries.filter(entry => entry.active && entry.scope === scope);
   const layerIndex = activeEntries.findIndex(entry => entry.token === token);
 
   return {
@@ -68,9 +78,10 @@ export function registerDialogStackEntry({
   token,
   dialogId,
   mode,
+  scope,
 }: DialogStackRegistration): () => void {
   const stack = stacks[mode];
-  const entry: DialogStackEntry = { token, dialogId, active: true };
+  const entry: DialogStackEntry = { token, dialogId, active: true, scope };
 
   stack.push(entry);
   notifySubscribers();
@@ -100,6 +111,28 @@ export function raise(token: string): void {
 
   const [entry] = found.stack.splice(found.index, 1);
   found.stack.push(entry);
+  notifySubscribers();
+}
+
+/**
+ * Moves a dialog to another document where it stands: its place among the dialogs is kept, so
+ * the order the user left them in holds in the new document whichever of them moves first.
+ * Tells the subscribers only when the document changed.
+ * @req FR-UIDS-028 AC-8
+ */
+export function setDialogStackScope(token: string, scope: object | undefined): void {
+  const found = findStackEntry(token);
+  if (!found) {
+    return;
+  }
+
+  // The entry itself changes, not a copy: its disposer removes it by identity.
+  const entry = found.stack[found.index];
+  if (entry.scope === scope) {
+    return;
+  }
+
+  entry.scope = scope;
   notifySubscribers();
 }
 
@@ -146,19 +179,20 @@ export function subscribeDialogStack(subscriber: () => void): () => void {
   };
 }
 
-export function useDialogStack(dialogId: string, mode: DialogMode): DialogStackHandle {
+export function useDialogStack(dialogId: string, mode: DialogMode, scope?: object): DialogStackHandle {
   const token = useId();
   const [state, setState] = useState<DialogStackState>(() => ({
     layerIndex: 0,
     isTopmost: false,
   }));
+  const scopeRef = useRef(scope);
 
   useLayoutEffect(() => {
     const update = () => {
       setState(createDialogStackState(getDialogStackEntries(mode), token));
     };
 
-    const unregister = registerDialogStackEntry({ token, dialogId, mode });
+    const unregister = registerDialogStackEntry({ token, dialogId, mode, scope: scopeRef.current });
     const unsubscribe = subscribeDialogStack(update);
     update();
 
@@ -167,6 +201,14 @@ export function useDialogStack(dialogId: string, mode: DialogMode): DialogStackH
       unregister();
     };
   }, [dialogId, mode, token]);
+
+  // @req FR-UIDS-028 AC-8: a window moving to another document takes its place there with it.
+  // Registering again would put it last, and layout effects run child first, so a window taken
+  // out would land in front of the windows opened from it.
+  useLayoutEffect(() => {
+    scopeRef.current = scope;
+    setDialogStackScope(token, scope);
+  }, [scope, token]);
 
   // Stable across renders, so a listener that depends on it is installed once
   // rather than torn down and rebuilt every time the stack reorders.

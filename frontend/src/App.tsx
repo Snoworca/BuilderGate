@@ -112,7 +112,7 @@ import { appShortcutForWindowKey } from './utils/terminalShortcutBindings.ts';
 import { requestNewTab, subscribeNewTabRequests } from './utils/newTabRequests.ts';
 import { resolveNewTabRequest } from './hooks/newTabRequest.ts';
 import { LoopDialog } from './components/Loop/LoopDialog';
-import { MessengerButton, MessengerLayer, SessionRoomsContext, useMessenger } from './components/Messenger';
+import { focusMessengerPopout, MessengerButton, MessengerLayer, SessionRoomsContext, useMessenger } from './components/Messenger';
 import { SessionRoleNotice, SessionRolesContext, useSessionRoles } from './components/SessionRoles';
 import { MemoryIndexIndicator, useMemorySearchFeed } from './components/MemoryIndex';
 import { McpControlDialog } from './components/McpControlManager';
@@ -1217,7 +1217,7 @@ function AppContent() {
       collapsed={sidebarCollapsed}
       foldedStyle={sidebarFoldedStyle}
       onCollapsedChange={workspaceSidebarStore.setCollapsed}
-      // @req FR-UIDS-028 AC-3: a "more" button per drawer row; the desktop sidebar has none.
+      // @req FR-UIDS-029 AC-3: a "more" button per drawer row; the desktop sidebar has none.
       rowMenuButtons={isMobile}
       // @req FR-UIDS-023 AC-1: the phone drawer is the app menu; the desktop sidebar never gets it.
       drawerMenu={isMobile ? (
@@ -1278,7 +1278,7 @@ function AppContent() {
         onSessionRestore={() => setSessionDialog('restore')}
         todoButton={<TodoButton />}
         memoryIndexIndicator={<MemoryIndexIndicator store={memorySearch} />}
-        messengerButton={<MessengerButton state={messenger.state} active={messengerOpen} onClick={() => setMessengerOpen(true)} />}
+        messengerButton={<MessengerButton state={messenger.state} active={messengerOpen} onClick={() => { if (!focusMessengerPopout()) setMessengerOpen(true); }} />}
         workspaceSwitcherItems={workspaceSwitcherItems}
       />
       {showRestoreBanner && (

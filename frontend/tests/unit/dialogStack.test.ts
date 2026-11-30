@@ -52,6 +52,7 @@ import {
   raise,
   raiseDialogById,
   registerDialogStackEntry,
+  setDialogStackScope,
   subscribeDialogStack,
 } from '../../src/components/dialog/dialogStack.ts';
 
@@ -258,4 +259,71 @@ test('FR-MDE-003 raiseDialogById brings forward the front-most of two dialogs sh
   }
 
   assert.deepEqual(getDialogStackEntries('modeless'), []);
+});
+
+// FR-UIDS-028 AC-8: a window taken out into a separate browser window draws its dialogs there,
+// so the order -- which modal is topmost and owns the focus trap -- is decided per document.
+test('FR-UIDS-028 AC-8: the modal order is decided per document, so a dialog in a separate window does not unseat the page one', () => {
+  const page = {};
+  const separate = {};
+  const entries: DialogStackEntry[] = [
+    { token: 'page-modal', dialogId: 'page-dialog', active: true, scope: page },
+    { token: 'separate-modal', dialogId: 'separate-dialog', active: true, scope: separate },
+  ];
+
+  assert.deepEqual(createDialogStackState(entries, 'page-modal'), { layerIndex: 0, isTopmost: true });
+  assert.deepEqual(createDialogStackState(entries, 'separate-modal'), { layerIndex: 0, isTopmost: true });
+
+  // Within one document the order still holds.
+  const withSecond: DialogStackEntry[] = [...entries, { token: 'page-second', dialogId: 'page-second-dialog', active: true, scope: page }];
+  assert.deepEqual(createDialogStackState(withSecond, 'page-modal'), { layerIndex: 0, isTopmost: false });
+  assert.deepEqual(createDialogStackState(withSecond, 'page-second'), { layerIndex: 1, isTopmost: true });
+
+  // The registration carries the document it was made for.
+  const dispose = registerDialogStackEntry({ token: 'scoped', dialogId: 'scoped-dialog', mode: 'modal', scope: separate });
+  try {
+    assert.equal(getDialogStackEntries('modal').find(entry => entry.token === 'scoped')?.scope, separate);
+  } finally {
+    dispose();
+  }
+});
+
+// FR-UIDS-028 AC-8: a window taken out with a window of its own open moves both into the separate
+// window. Each takes the new document in place, so the order the user left them in holds there
+// whichever moves first. Layout effects run child first: a remove-and-register would put the
+// window in front of the one opened from it.
+test('FR-UIDS-028 AC-8: dialogs moving to another document keep their order there', () => {
+  const page = {};
+  const separate = {};
+  const disposeParent = registerDialogStackEntry({ token: 'moving-parent', dialogId: 'moving-parent-dialog', mode: 'modeless', scope: page });
+  const disposeChild = registerDialogStackEntry({ token: 'moving-child', dialogId: 'moving-child-dialog', mode: 'modeless', scope: page });
+  let notifications = 0;
+  const unsubscribe = subscribeDialogStack(() => { notifications += 1; });
+  try {
+    setDialogStackScope('moving-child', separate);
+    setDialogStackScope('moving-parent', separate);
+    assert.equal(notifications, 2);
+    let entries = getDialogStackEntries('modeless');
+    assert.deepEqual(entries.map(entry => entry.token), ['moving-parent', 'moving-child']);
+    assert.deepEqual(createDialogStackState(entries, 'moving-child'), { layerIndex: 1, isTopmost: true });
+    assert.deepEqual(createDialogStackState(entries, 'moving-parent'), { layerIndex: 0, isTopmost: false });
+
+    // Moving to the document it is already in changes nothing and tells no one.
+    setDialogStackScope('moving-parent', separate);
+    assert.equal(notifications, 2);
+
+    // The order the user made by pressing a window is the order that comes back.
+    raise('moving-parent');
+    setDialogStackScope('moving-child', page);
+    setDialogStackScope('moving-parent', page);
+    entries = getDialogStackEntries('modeless');
+    assert.deepEqual(createDialogStackState(entries, 'moving-parent'), { layerIndex: 1, isTopmost: true });
+    assert.deepEqual(createDialogStackState(entries, 'moving-child'), { layerIndex: 0, isTopmost: false });
+  } finally {
+    unsubscribe();
+    disposeChild();
+    disposeParent();
+  }
+
+  assert.deepEqual(getDialogStackEntries('modeless'), [], 'an entry that moved is still removed by its own disposer');
 });

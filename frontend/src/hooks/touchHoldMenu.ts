@@ -1,7 +1,7 @@
-// FR-UIDS-028: a touch held still opens the item's menu. iOS Safari raises no contextmenu on a
+// FR-UIDS-029: a touch held still opens the item's menu. iOS Safari raises no contextmenu on a
 // long press, so the workspace rows and tabs keep their own clock. A finger that moves past the
 // slop first is a drag or a scroll and is left alone.
-// @req FR-UIDS-028 AC-1 AC-2
+// @req FR-UIDS-029 AC-1 AC-2
 
 export const TOUCH_HOLD_MENU_MS = 500;
 export const TOUCH_HOLD_SLOP_PX = 8;

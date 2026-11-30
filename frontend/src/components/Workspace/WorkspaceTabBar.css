@@ -314,7 +314,7 @@
     height: var(--ctl-touch);
   }
 
-  /* FR-UIDS-028 AC-5: a held tab opens its menu, so iOS must not also select its name, show the
+  /* FR-UIDS-029 AC-5: a held tab opens its menu, so iOS must not also select its name, show the
    * magnifier or raise its own long-press callout. */
   .workspace-tabbar .workspace-tab {
     -webkit-touch-callout: none;
