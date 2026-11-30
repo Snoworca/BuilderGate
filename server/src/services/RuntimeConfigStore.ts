@@ -20,7 +20,6 @@ import {
   fileManagerSchema,
   ptySchema,
   resourceLimitsSchema,
-  sessionRolesSchema,
   memorySchema,
   sessionSchema,
   stabilityModesSchema,
@@ -143,9 +142,6 @@ const FIELD_SCOPES: Record<EditableSettingsKey, Omit<FieldCapability, 'available
   'stabilityModes.headlessQueueMode': { applyScope: 'new_sessions', writeOnly: false },
   'stabilityModes.wsSendMode': { applyScope: 'immediate', writeOnly: false },
   'stabilityModes.frontendRuntimeResidency': { applyScope: 'immediate', writeOnly: false },
-  // FR-MEM-011 AC-5: read when a replacement request is made.
-  'sessionRoles.approvalTimeoutSeconds': { applyScope: 'immediate', writeOnly: false, constraints: { min: 15, max: 600, step: 1 } },
-  'sessionRoles.replacedLead': { applyScope: 'immediate', writeOnly: false },
   // FR-MEM-023 AC-1: the memory tools and the search worker follow it at once.
   'memory.enabled': { applyScope: 'immediate', writeOnly: false },
 };
@@ -1396,10 +1392,6 @@ export class RuntimeConfigStore {
       });
     }
 
-    if (patch.sessionRoles !== undefined) {
-      next.sessionRoles = sessionRolesSchema.parse({ ...next.sessionRoles, ...patch.sessionRoles });
-    }
-
     if (patch.memory !== undefined) {
       next.memory = memorySchema.parse({ ...next.memory, ...patch.memory });
     }
@@ -1490,7 +1482,6 @@ function buildEditableValues(source: Config, platform: NodeJS.Platform): Editabl
     },
     resourceLimits,
     stabilityModes,
-    sessionRoles: sessionRolesSchema.parse(source.sessionRoles),
     memory: memorySchema.parse(source.memory),
   };
 }
@@ -1538,11 +1529,6 @@ function buildFieldCapabilities(platform: NodeJS.Platform): Record<EditableSetti
   capabilities['resourceLimits.terminal.hiddenOutputPolicy'] = {
     ...capabilities['resourceLimits.terminal.hiddenOutputPolicy'],
     options: ['write-hidden', 'snapshot-restore', 'debug-tail'],
-  };
-
-  capabilities['sessionRoles.replacedLead'] = {
-    ...capabilities['sessionRoles.replacedLead'],
-    options: ['regular', 'coordinator'],
   };
 
   capabilities['stabilityModes.headlessQueueMode'] = {

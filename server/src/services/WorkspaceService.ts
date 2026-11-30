@@ -96,6 +96,17 @@ type WorkspaceTabLifecycleSnapshot = Pick<
   | 'lifecycleUpdatedAt'
 >;
 
+/** A listener that throws does not stop the others or the change that was made. */
+function notifyEach<T>(listeners: ReadonlyArray<(value: T) => void>, value: T, name: string): void {
+  for (const listener of listeners) {
+    try {
+      listener(value);
+    } catch (error) {
+      console.warn(`[WorkspaceService] A ${name} listener failed:`, error);
+    }
+  }
+}
+
 export class WorkspaceService {
   private state: WorkspaceState = { workspaces: [], tabs: [], gridLayouts: [] };
   private config: WorkspaceConfig;
@@ -106,6 +117,7 @@ export class WorkspaceService {
   private pendingTerminalTitles = new Map<string, { title: string; timer: NodeJS.Timeout }>();
   private tabUpdatedCallback: ((event: TabUpdatedEvent) => void) | null = null;
   private readonly tabsRemovedListeners: Array<(sessionKeys: readonly string[]) => void> = [];
+  private readonly tabMovedListeners: Array<(sessionKey: string) => void> = [];
   private initialized = false;
 
   constructor(sessionManager: SessionManager, options: WorkspaceServiceOptions = {}) {
@@ -166,16 +178,15 @@ export class WorkspaceService {
     this.tabsRemovedListeners.push(listener);
   }
 
+  /** FR-MEM-027 AC-1: called with a tab's sessionKey after a move to another workspace was saved. */
+  onTabMoved(listener: (sessionKey: string) => void): void {
+    this.tabMovedListeners.push(listener);
+  }
+
   private notifyTabsRemoved(tabs: readonly WorkspaceTab[]): void {
     const keys = tabs.map(tab => tab.sessionKey).filter((key): key is string => typeof key === 'string' && key.length > 0);
     if (keys.length === 0) return;
-    for (const listener of this.tabsRemovedListeners) {
-      try {
-        listener(keys);
-      } catch (error) {
-        console.warn('[WorkspaceService] A tabs-removed listener failed:', error);
-      }
-    }
+    notifyEach(this.tabsRemovedListeners, keys, 'tabs-removed');
   }
 
   async initialize(): Promise<void> {
@@ -782,6 +793,8 @@ export class WorkspaceService {
       targetWorkspace.updatedAt = updatedAt;
 
       await this.save();
+      // @req FR-MEM-027 AC-1
+      if (tab.sessionKey) notifyEach(this.tabMovedListeners, tab.sessionKey, 'tab-moved');
 
       return {
         tab,

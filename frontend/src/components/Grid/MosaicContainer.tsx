@@ -51,6 +51,7 @@ import type { TerminalPathsAtPoint } from '../../utils/terminalPathLinks';
 import type { TerminalPathTarget } from '../../utils/terminalPathDetection';
 import { useVerifiedScreenPaths } from '../../hooks/useVerifiedScreenPaths';
 import { isTabMovable } from '../Workspace/workspaceMoveTargets.ts';
+import type { RoleMenuOptions } from '../../utils/contextMenuBuilder';
 
 interface MosaicContainerProps {
   tabs: WorkspaceTabRuntime[];
@@ -104,6 +105,8 @@ interface MosaicContainerProps {
   onRedrawTerminal?: (tabId: string) => void;
   /** The terminal menu's "select text" on a touch screen. @req FR-ARCH-017 */
   onSelectTerminalText?: (tabId: string) => void;
+  /** The lead and coordinator items for a tile's menu. @req FR-MEM-025 */
+  roleMenuFor?: (tab: WorkspaceTabRuntime) => RoleMenuOptions;
 }
 
 function buildMissingTerminalClipboardResult(): TerminalClipboardActionResult {
@@ -131,6 +134,7 @@ export function MosaicContainer({
   onOpenTerminalPath,
   onRedrawTerminal,
   onSelectTerminalText,
+  roleMenuFor,
   isTerminalMouseTracking,
   copyTerminalSelection,
   pasteTerminalClipboard,
@@ -781,6 +785,8 @@ export function MosaicContainer({
         composer: composerHost ? composerMenuOption(composerHost, tabId) : undefined,
         // FR-TODO-002 AC-2: on every screen.
         todoPanel: todoPanelMenuOption(),
+        // FR-MEM-025 AC-1: the right-clicked tile's own role items.
+        roleMenu: tab && roleMenuFor ? roleMenuFor(tab) : undefined,
         registeredPresetMenu: {
           presets: registeredPresetSnapshot,
           onSelectPreset: (preset) => handleRegisteredPresetPaste(tabId, preset),
@@ -807,6 +813,7 @@ export function MosaicContainer({
       registeredPresetSnapshot,
       handleRegisteredPresetPaste,
       composerHost,
+      roleMenuFor,
     ],
   );
 

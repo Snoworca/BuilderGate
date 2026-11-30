@@ -125,6 +125,37 @@
   color: var(--fg);
 }
 
+/* FR-MEM-028 AC-8: the lead crown or the coordinator hierarchy before the name, the same colour on an
+ * active tab and a background one (docs/design/session-roles-menu.html ③). The tab's gap (4px)
+ * is the space before the name; the box never shrinks, so a long name gives way first. */
+.workspace-tab-role {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  animation: workspace-tab-role-in 160ms ease-out both;
+}
+
+@keyframes workspace-tab-role-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-tab-role {
+    animation: none;
+  }
+}
+
 .workspace-tab-name {
   font-size: var(--fs-xs);
   white-space: nowrap;

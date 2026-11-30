@@ -738,6 +738,7 @@ function MobileContextMenuDialog({
                   item.disabled ? 'disabled' : '',
                   item.destructive ? 'destructive' : '',
                   hasChildren ? 'has-children' : '',
+                  item.className ?? '',
                 ].filter(Boolean).join(' ')}
                 onClick={() => handleAction(item)}
                 disabled={item.disabled}

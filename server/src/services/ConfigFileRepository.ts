@@ -10,7 +10,7 @@ import type { EditableSettingsKey, EditableSettingsValues } from '../types/setti
 import {
   configSchema,
   resourceLimitsSchema,
-  sessionSchema, sessionRolesSchema, memorySchema,
+  sessionSchema, memorySchema,
   stabilityModesSchema,
   GIT_QUICK_TIMEOUT_MS_DEFAULT,
   GIT_TIMEOUT_MS_DEFAULT,
@@ -252,9 +252,6 @@ function applyEditableValues(
   if (shouldApply('stabilityModes.headlessQueueMode')) setPath(rawConfig, ['stabilityModes', 'headlessQueueMode'], stabilityModes.headlessQueueMode);
   if (shouldApply('stabilityModes.wsSendMode')) setPath(rawConfig, ['stabilityModes', 'wsSendMode'], stabilityModes.wsSendMode);
   if (shouldApply('stabilityModes.frontendRuntimeResidency')) setPath(rawConfig, ['stabilityModes', 'frontendRuntimeResidency'], stabilityModes.frontendRuntimeResidency);
-  // FR-MEM-011 AC-4
-  if (shouldApply('sessionRoles.approvalTimeoutSeconds')) setPath(rawConfig, ['sessionRoles', 'approvalTimeoutSeconds'], values.sessionRoles.approvalTimeoutSeconds);
-  if (shouldApply('sessionRoles.replacedLead')) setPath(rawConfig, ['sessionRoles', 'replacedLead'], values.sessionRoles.replacedLead);
   // FR-MEM-023 AC-1
   if (shouldApply('memory.enabled')) setPath(rawConfig, ['memory', 'enabled'], values.memory.enabled);
 
@@ -354,9 +351,6 @@ function renderPatchedConfig(
   if (shouldRender('stabilityModes.headlessQueueMode')) replacements.set('stabilityModes.headlessQueueMode', renderJson5Value(stabilityModes.headlessQueueMode));
   if (shouldRender('stabilityModes.wsSendMode')) replacements.set('stabilityModes.wsSendMode', renderJson5Value(stabilityModes.wsSendMode));
   if (shouldRender('stabilityModes.frontendRuntimeResidency')) replacements.set('stabilityModes.frontendRuntimeResidency', renderJson5Value(stabilityModes.frontendRuntimeResidency));
-  const sessionRoles = sessionRolesSchema.parse(config.sessionRoles);
-  if (shouldRender('sessionRoles.approvalTimeoutSeconds')) replacements.set('sessionRoles.approvalTimeoutSeconds', renderJson5Value(sessionRoles.approvalTimeoutSeconds));
-  if (shouldRender('sessionRoles.replacedLead')) replacements.set('sessionRoles.replacedLead', renderJson5Value(sessionRoles.replacedLead));
   const memory = memorySchema.parse(config.memory);
   if (shouldRender('memory.enabled')) replacements.set('memory.enabled', renderJson5Value(memory.enabled));
 
@@ -444,21 +438,6 @@ function renderPatchedConfig(
           parentPath: 'fileManager',
           key: 'gitTimeoutMs',
           value: renderJson5Value(config.fileManager?.gitTimeoutMs ?? GIT_TIMEOUT_MS_DEFAULT),
-        }] as const]
-      : []),
-    // FR-MEM-011: a sessionRoles block without one of its keys gets it before the block closes.
-    ...(replacements.has('sessionRoles.approvalTimeoutSeconds')
-      ? [['sessionRoles.approvalTimeoutSeconds', {
-          parentPath: 'sessionRoles',
-          key: 'approvalTimeoutSeconds',
-          value: renderJson5Value(sessionRoles.approvalTimeoutSeconds),
-        }] as const]
-      : []),
-    ...(replacements.has('sessionRoles.replacedLead')
-      ? [['sessionRoles.replacedLead', {
-          parentPath: 'sessionRoles',
-          key: 'replacedLead',
-          value: renderJson5Value(sessionRoles.replacedLead),
         }] as const]
       : []),
     ...(replacements.has('memory.enabled')
@@ -601,15 +580,6 @@ function renderPatchedConfig(
     for (const path of missingStabilityModeReplacements) {
       replaced.add(path);
     }
-  }
-
-  // FR-MEM-011: an older file has no sessionRoles block; it is added with both keys.
-  const missingSessionRoles = missingReplacements.filter((path) => path.startsWith('sessionRoles.') && !replaced.has(path));
-  if (missingSessionRoles.length > 0 && insertRootSection(renderedLines, 'sessionRoles', [
-    `approvalTimeoutSeconds: ${renderJson5Value(sessionRoles.approvalTimeoutSeconds)},`,
-    `replacedLead: ${renderJson5Value(sessionRoles.replacedLead)},`,
-  ])) {
-    for (const path of missingSessionRoles) replaced.add(path);
   }
 
   // FR-MEM-023: an older file has no memory block; it is added.

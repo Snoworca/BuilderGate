@@ -92,7 +92,7 @@ import {
 import { RuntimeConfigStore } from './services/RuntimeConfigStore.js';
 import { terminalResourcePolicyRuntimeAuthority } from './services/TerminalResourcePolicyRuntime.js';
 import { ConfigFileRepository } from './services/ConfigFileRepository.js';
-import { SettingsService, leadReplacementSettingsOf, memorySettingsOf, sessionSaveSettingsOf, type SessionSaveSettings } from './services/SettingsService.js';
+import { SettingsService, memorySettingsOf, sessionSaveSettingsOf, type SessionSaveSettings } from './services/SettingsService.js';
 import { CommandPresetService } from './services/CommandPresetService.js';
 import { TerminalShortcutService } from './services/TerminalShortcutService.js';
 import { RecoveryOptionService } from './services/RecoveryOptionService.js';
@@ -1029,7 +1029,7 @@ function setupRoutes(): void {
   app.use('/api/command-presets', authMiddleware, commandPresetRoutes);
   app.use('/api/loops', authMiddleware, createLoopRoutes(loopService));
   app.use('/api/todos', authMiddleware, createTodoRoutes(todoService));
-  // FR-MEM-009 AC-8, FR-MEM-014 AC-3: the registry and the replacement decision, signed-in browsers only.
+  // FR-MEM-014 AC-3, FR-MEM-025 AC-11: the registry and the context menu's set and clear, signed-in browsers only.
   app.use('/api/roles', authMiddleware, createRoleRoutes(memoryFeature?.ok ? memoryFeature.roles : undefined));
   // FR-MEM-021 AC-1 AC-3, FR-MEM-023 AC-7: the memory search state, also when memory.db could not be opened.
   app.use('/api/memory', authMiddleware, createMemoryRoutes(() => (memoryFeature?.ok
@@ -1687,7 +1687,6 @@ async function startServer(): Promise<void> {
     memoryFeature = await startMemoryFeature({
       file: path.resolve('./data/memory.db'),
       workspaces: workspaceService,
-      settings: () => leadReplacementSettingsOf(runtimeConfigStore.getEditableValues()),
       broadcast: (type, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(type, data),
       // FR-MEM-023 AC-4: one source, the runtime settings; a saved change calls syncMemoryEnabled.
       memoryEnabled: memoryEnabledSetting,
@@ -2079,7 +2078,7 @@ async function startServer(): Promise<void> {
         const delayMs = Math.min(1000, Math.max(250, Number(job.delayMs ?? 500)));
         setTimeout(() => {
           const closeSession = mcpAgentLifecycleService.closeSession as ((payload: unknown) => Promise<unknown>) | undefined;
-          // SEC-MEM-003 AC-3: the session may have become the lead since close_self answered.
+          // SEC-MEM-003 AC-8: the session may have become the lead since close_self answered.
           closeUnlessLead(String(job.sessionKey), () => (memoryFeature?.ok ? memoryFeature.leadSessionKey() : null), () => void closeSession?.({
             actor: { type: 'system', scopes: ['mcp:session.close'] },
             sessionKey: job.sessionKey,
@@ -2139,6 +2138,8 @@ async function startServer(): Promise<void> {
       // FR-MEM-023 AC-2 AC-3: read on every request, so a saved switch applies at once.
       memoryEnabled: memoryEnabledSetting,
       leadSessionKey: () => (memoryFeature?.ok ? memoryFeature.leadSessionKey() : null),
+      // FR-MCP-031: message.send with to: "lead" | "coordinator".
+      findRoleRecipient: memoryFeature?.ok ? memoryFeature.findRoleRecipient : undefined,
       workspaceControl: createWorkspaceServiceMcpControl({
         workspaceService,
         sessionManager,

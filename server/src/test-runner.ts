@@ -2056,7 +2056,6 @@ async function testSettingsServiceTwoFactorRuntimeNotCalledOnPersistFailure(): P
       },
       resourceLimits: resourceLimitsSchema.parse(fixture.resourceLimits),
       stabilityModes: stabilityModesSchema.parse(fixture.stabilityModes),
-      sessionRoles: { approvalTimeoutSeconds: 60, replacedLead: 'regular' },
       memory: { enabled: true },
     }, {}, { dryRun: true });
     assert.equal(dryRun.nextConfig.twoFactor?.issuer, 'PersistFail');
@@ -13982,7 +13981,6 @@ async function testConfigFileRepositoryInsertsMissingUseConpty(): Promise<void> 
       },
       resourceLimits: resourceLimitsSchema.parse(fixture.resourceLimits),
       stabilityModes: stabilityModesSchema.parse(fixture.stabilityModes),
-      sessionRoles: { approvalTimeoutSeconds: 60, replacedLead: 'regular' },
       memory: { enabled: true },
     }, {}, { dryRun: true, changedKeys: ['pty.useConpty'] });
 
@@ -14031,7 +14029,6 @@ async function testConfigFileRepositoryInsertsMissingPtySection(): Promise<void>
       },
       resourceLimits: resourceLimitsSchema.parse(fixture.resourceLimits),
       stabilityModes: stabilityModesSchema.parse(fixture.stabilityModes),
-      sessionRoles: { approvalTimeoutSeconds: 60, replacedLead: 'regular' },
       memory: { enabled: true },
     }, {}, { dryRun: true, changedKeys: ['pty.shell'] });
 

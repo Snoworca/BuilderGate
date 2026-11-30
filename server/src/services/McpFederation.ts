@@ -115,6 +115,10 @@ function sendArguments(links: McpPeerLinks, self: string, server: string | undef
   const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
   const target = text(args.target);
   if (server !== undefined && server !== self) {
+    // @req FR-MCP-031 AC-7: a role is looked up only on this server.
+    if (args.to !== undefined) {
+      return { refused: { ok: false, code: 'VALIDATION_ERROR', fieldErrors: { to: 'this server only; leave out server', server: 'not with to' } } };
+    }
     if (!links.hasPeer(server)) return { refused: { ok: false, code: 'SERVER_NOT_FOUND', server } };
     const session = target ?? text(args.sessionKey) ?? text(args.alias) ?? text(args.sessionId);
     if (!session) return { refused: { ok: false, code: 'VALIDATION_ERROR', fieldErrors: { target: 'required with server' } } };

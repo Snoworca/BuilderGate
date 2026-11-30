@@ -1,9 +1,9 @@
-// DR-MEM-002, FR-MEM-006~010, FR-MEM-012: the lead/coordinator registry and lead replacement requests.
+// DR-MEM-002, FR-MEM-007, FR-MEM-008, FR-MEM-012, FR-MEM-024, FR-MEM-025, FR-MEM-027: the lead/coordinator registry.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openMemoryDatabase } from '../memory/memoryDatabase.js';
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
-import { APPROVAL_COOLDOWN_SECONDS, RoleRegistry, type RoleEvent, type RoleTab } from './RoleRegistry.js';
+import { RoleRegistry, type RoleSnapshot, type RoleTab } from './RoleRegistry.js';
 
 type Rec = Record<string, any>;
 
@@ -11,53 +11,28 @@ interface Harness {
   roles: RoleRegistry;
   db: SqliteDatabase;
   tabs: Map<string, RoleTab>;
-  events: RoleEvent[];
-  settings: { approvalTimeoutSeconds: number; replacedLead: 'regular' | 'coordinator' };
+  published: RoleSnapshot[];
   advance: (ms: number) => void;
-  /** Moves the clock without running due timers (a timer that has not fired yet). */
-  skew: (ms: number) => void;
   restart: () => RoleRegistry;
 }
 
 const tab = (alias: string, workspaceId = 'ws-1', currentSessionId: string | null = `sid-${alias}`): RoleTab =>
   ({ alias, workspaceId, workspaceName: `Workspace ${workspaceId}`, currentSessionId });
 
+// A, B, D in ws-1; C in ws-2; E in ws-3.
 async function withRoles(body: (h: Harness) => Promise<void> | void, wrapDb: (db: SqliteDatabase) => SqliteDatabase = (db) => db): Promise<void> {
   const opened = await openMemoryDatabase(':memory:');
   assert.equal(opened.ok, true);
   const realDb = (opened as { db: SqliteDatabase }).db;
   const db = wrapDb(realDb);
   let now = Date.parse('2026-11-30T00:00:00.000Z');
-  const timers: Array<{ at: number; fn: () => void; cancelled: boolean }> = [];
-  const tabs = new Map<string, RoleTab>([['A', tab('Alpha')], ['B', tab('Beta')], ['C', tab('Gamma', 'ws-2')], ['D', tab('Delta')]]);
-  const events: RoleEvent[] = [];
-  const settings = { approvalTimeoutSeconds: 60, replacedLead: 'regular' as 'regular' | 'coordinator' };
-  let ids = 0;
-  const make = () => new RoleRegistry({
-    db,
-    now: () => new Date(now),
-    tabOf: (key) => tabs.get(key),
-    settings: () => ({ ...settings }),
-    setTimer: (fn, ms) => {
-      const timer = { at: now + ms, fn, cancelled: false };
-      timers.push(timer);
-      return () => { timer.cancelled = true; };
-    },
-    newApprovalId: () => `ap-${++ids}`,
-    publish: (event) => events.push(event),
-  });
+  const tabs = new Map<string, RoleTab>([['A', tab('Alpha')], ['B', tab('Beta')], ['C', tab('Gamma', 'ws-2')], ['D', tab('Delta')], ['E', tab('Epsilon', 'ws-3')]]);
+  const published: RoleSnapshot[] = [];
+  const make = () => new RoleRegistry({ db, now: () => new Date(now), tabOf: (key) => tabs.get(key), publish: (snapshot) => published.push(snapshot) });
   let roles = make();
-  const advance = (ms: number) => {
-    now += ms;
-    for (const timer of timers.filter((entry) => !entry.cancelled && entry.at <= now)) {
-      timer.cancelled = true;
-      timer.fn();
-    }
-  };
   try {
-    await body({ get roles() { return roles; }, db: realDb, tabs, events, settings, advance, skew: (ms: number) => { now += ms; }, restart: () => (roles = make()) } as Harness);
+    await body({ get roles() { return roles; }, db: realDb, tabs, published, advance: (ms: number) => { now += ms; }, restart: () => (roles = make()) } as Harness);
   } finally {
-    roles.close();
     realDb.close();
   }
 }
@@ -68,84 +43,159 @@ const ok = (result: Rec): Rec => {
 };
 const history = (db: SqliteDatabase) => db.prepare('SELECT session_key, role, event, actor_kind, actor_session_key, approval_id FROM role_registry_history ORDER BY id').all().map((row) => ({ ...(row as Rec) }));
 const roleOf = (roles: RoleRegistry, key: string) => {
-  const listed = ok(roles.list({}));
+  const listed = ok(roles.list());
   if (listed.lead?.sessionKey === key) return 'lead';
   return (listed.coordinators as Rec[]).some((item) => item.sessionKey === key) ? 'coordinator' : null;
 };
-const requestReplacement = (h: Harness, caller = 'B', candidate = 'B', reason?: string) => {
-  ok(h.roles.register('A', { sessionKey: 'A', role: 'lead' }));
-  const asked = h.roles.register(caller, { sessionKey: candidate, role: 'lead', force: true, ...(reason ? { reason } : {}) }) as Rec;
-  assert.equal(asked.code, 'USER_APPROVAL_REQUIRED', JSON.stringify(asked));
-  return asked;
-};
+const coordinatorKeys = (roles: RoleRegistry) => (ok(roles.list()).coordinators as Rec[]).map((item) => item.sessionKey);
 
-test('FR-MEM-006 AC-1/AC-2/AC-3, DR-MEM-002 AC-1/AC-5: any session registers an open tab; the caller is the registrant', async () => {
+// ---------------------------------------------------------------------------------------------
+// FR-MEM-024: MCP registers coordinators only
+
+test('FR-MEM-024 AC-1: inputs are checked and the target must be an open tab', async () => {
   await withRoles(({ roles, db }) => {
-    assert.equal((roles.register('B', { sessionKey: 'nope', role: 'lead' }) as Rec).code, 'TARGET_NOT_FOUND');
+    assert.equal((roles.register('B', { sessionKey: 'nope' }) as Rec).code, 'TARGET_NOT_FOUND');
+    assert.equal((roles.register('B', { sessionKey: '' }) as Rec).code, 'VALIDATION_ERROR');
     assert.equal((roles.register('B', { sessionKey: 'A', role: 'boss' } as never) as Rec).code, 'VALIDATION_ERROR');
-    assert.equal((roles.register('B', { sessionKey: 'A', role: 'lead', reason: 'r'.repeat(501) }) as Rec).code, 'VALIDATION_ERROR');
-    const registered = ok(roles.register('B', { sessionKey: 'A', role: 'lead', registeredBy: 'X' } as never));
-    assert.equal(registered.role.sessionKey, 'A');
-    assert.equal(registered.role.role, 'lead');
-    assert.equal(registered.role.registeredBy.sessionKey, 'B');
-    assert.equal(registered.role.registeredAt, '2026-11-30T00:00:00.000Z');
-    assert.deepEqual(history(db), [{ session_key: 'A', role: 'lead', event: 'registered', actor_kind: 'session', actor_session_key: 'B', approval_id: null }]);
-    ok(roles.register('C', { sessionKey: 'C', role: 'coordinator' }));
+    assert.equal((roles.register('B', { sessionKey: 'A', replace: 'yes' } as never) as Rec).code, 'VALIDATION_ERROR');
+    assert.equal((roles.register('B', { sessionKey: 'A', reason: 'r'.repeat(501) }) as Rec).code, 'VALIDATION_ERROR');
+    ok(roles.register('B', { sessionKey: 'A', reason: 'r'.repeat(500) }));
+    assert.equal(history(db).length, 1);
   });
 });
 
-test('FR-MEM-006 AC-4/AC-8: a second lead is ROLE_TAKEN unless forced; force with no lead is a plain registration', async () => {
-  await withRoles(({ roles }) => {
-    ok(roles.register('A', { sessionKey: 'A', role: 'lead', force: true }));
-    const taken = roles.register('B', { sessionKey: 'B', role: 'lead' }) as Rec;
+test('FR-MEM-024 AC-2: role lead or a force argument is VALIDATION_ERROR pointing at the browser menu', async () => {
+  await withRoles(({ roles, db }) => {
+    const lead = roles.register('B', { sessionKey: 'A', role: 'lead' } as never) as Rec;
+    assert.equal(lead.code, 'VALIDATION_ERROR');
+    assert.match(lead.message, /context menu/);
+    const forced = roles.register('B', { sessionKey: 'A', role: 'coordinator', force: true } as never) as Rec;
+    assert.equal(forced.code, 'VALIDATION_ERROR');
+    assert.match(forced.message, /context menu/);
+    assert.equal(roles.leadSessionKey(), null);
+    assert.deepEqual(coordinatorKeys(roles), []);
+    assert.deepEqual(history(db), []);
+  });
+});
+
+test('FR-MEM-024 AC-3/AC-4, DR-MEM-002 AC-7: the caller is the registrant, whatever the arguments say', async () => {
+  await withRoles(({ roles, db }) => {
+    const registered = ok(roles.register('B', { sessionKey: 'A', role: 'coordinator', registeredBy: 'X' } as never));
+    assert.deepEqual(registered.role, {
+      sessionKey: 'A', role: 'coordinator', workspaceId: 'ws-1',
+      registeredBy: { kind: 'session', sessionKey: 'B', alias: 'Beta' }, registeredAt: '2026-11-30T00:00:00.000Z',
+    });
+    assert.deepEqual(history(db), [{ session_key: 'A', role: 'coordinator', event: 'registered', actor_kind: 'session', actor_session_key: 'B', approval_id: null }]);
+    const row = db.prepare('SELECT registered_by_kind, registered_by_session_key FROM role_registry').get() as Rec;
+    assert.deepEqual({ ...row }, { registered_by_kind: 'session', registered_by_session_key: 'B' });
+    // A session may register itself.
+    ok(roles.register('C', { sessionKey: 'C' }));
+  });
+});
+
+test('FR-MEM-024 AC-5, DR-MEM-002 AC-9: a second coordinator in one workspace is ROLE_TAKEN and nothing changes', async () => {
+  await withRoles(({ roles, db }) => {
+    ok(roles.register('A', { sessionKey: 'B' }));
+    const taken = roles.register('A', { sessionKey: 'D', role: 'coordinator' }) as Rec;
     assert.equal(taken.code, 'ROLE_TAKEN');
-    assert.deepEqual(taken.currentLead, { sessionKey: 'A', alias: 'Alpha' });
-    assert.equal(roleOf(roles, 'B'), null);
+    assert.deepEqual(taken.current, { sessionKey: 'B', alias: 'Beta', workspaceId: 'ws-1', workspaceName: 'Workspace ws-1' });
+    assert.deepEqual(coordinatorKeys(roles), ['B']);
+    assert.equal(history(db).length, 1);
   });
 });
 
-test('FR-MEM-006 AC-5: the same role again, or the lead as coordinator, is ROLE_ALREADY_ASSIGNED', async () => {
+test('FR-MEM-024 AC-6: replace true swaps the coordinator at once in one transaction, with no approval', async () => {
+  await withRoles(({ roles, db, published }) => {
+    ok(roles.register('A', { sessionKey: 'B' }));
+    const swapped = ok(roles.register('C', { sessionKey: 'D', replace: true }));
+    assert.deepEqual(swapped.replaced, { sessionKey: 'B', alias: 'Beta' });
+    assert.equal(swapped.role.sessionKey, 'D');
+    assert.deepEqual(coordinatorKeys(roles), ['D']);
+    assert.deepEqual(history(db).slice(-2), [
+      { session_key: 'B', role: 'coordinator', event: 'replaced', actor_kind: 'session', actor_session_key: 'C', approval_id: null },
+      { session_key: 'D', role: 'coordinator', event: 'registered', actor_kind: 'session', actor_session_key: 'C', approval_id: null },
+    ]);
+    assert.deepEqual(published.at(-1)!.coordinators.map((item) => item.sessionKey), ['D']);
+    assert.equal('pendingApprovals' in published.at(-1)!, false);
+  });
+});
+
+test('FR-MEM-024 AC-7: the coordinator again, or the lead, is ROLE_ALREADY_ASSIGNED; the lead stays', async () => {
   await withRoles(({ roles }) => {
-    ok(roles.register('A', { sessionKey: 'A', role: 'lead' }));
-    ok(roles.register('A', { sessionKey: 'B', role: 'coordinator' }));
-    assert.equal((roles.register('C', { sessionKey: 'A', role: 'lead' }) as Rec).code, 'ROLE_ALREADY_ASSIGNED');
-    assert.equal((roles.register('C', { sessionKey: 'A', role: 'coordinator' }) as Rec).code, 'ROLE_ALREADY_ASSIGNED');
-    const again = roles.register('C', { sessionKey: 'B', role: 'coordinator' }) as Rec;
+    ok(roles.setByUser('A', 'lead'));
+    ok(roles.register('A', { sessionKey: 'B' }));
+    const again = roles.register('C', { sessionKey: 'B' }) as Rec;
     assert.equal(again.code, 'ROLE_ALREADY_ASSIGNED');
     assert.equal(again.role.role, 'coordinator');
+    for (const replace of [false, true]) {
+      assert.equal((roles.register('C', { sessionKey: 'A', replace }) as Rec).code, 'ROLE_ALREADY_ASSIGNED');
+    }
     assert.equal(roleOf(roles, 'A'), 'lead');
   });
 });
 
-test('FR-MEM-006 AC-6/AC-7: a coordinator becomes the lead when the seat is empty (converted); coordinators are unlimited', async () => {
-  await withRoles(({ roles, db }) => {
-    for (const key of ['B', 'C', 'D']) ok(roles.register('A', { sessionKey: key, role: 'coordinator' }));
-    ok(roles.register('B', { sessionKey: 'B', role: 'lead' }));
-    assert.equal(roleOf(roles, 'B'), 'lead');
-    assert.equal((ok(roles.list({})).coordinators as Rec[]).length, 2);
-    assert.equal(history(db).at(-1)!.event, 'converted');
+test('FR-MEM-024 AC-8: one coordinator in each of two workspaces; the lead\'s workspace may have one too', async () => {
+  await withRoles(({ roles }) => {
+    ok(roles.setByUser('A', 'lead'));
+    ok(roles.register('A', { sessionKey: 'B' }));
+    ok(roles.register('A', { sessionKey: 'C' }));
+    assert.deepEqual(coordinatorKeys(roles).sort(), ['B', 'C']);
   });
 });
 
-test('FR-MEM-007 AC-1/AC-2: list shows lead, coordinators, current session ids and tab state with a note', async () => {
+test('FR-MEM-024 AC-9: replace with an empty seat is a plain registration', async () => {
+  await withRoles(({ roles, db }) => {
+    const answer = ok(roles.register('A', { sessionKey: 'B', replace: true }));
+    assert.equal('replaced' in answer, false);
+    assert.deepEqual(history(db).map((row) => row.event), ['registered']);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// FR-MEM-008: MCP releases coordinators only
+
+test('FR-MEM-008 AC-1/AC-2: anyone removes a coordinator with confirm', async () => {
+  await withRoles(({ roles, db }) => {
+    ok(roles.register('A', { sessionKey: 'C' }));
+    assert.equal((roles.unregister('B', { sessionKey: 'C', confirm: false }) as Rec).code, 'VALIDATION_ERROR');
+    assert.equal((roles.unregister('B', { sessionKey: 'D', confirm: true }) as Rec).code, 'TARGET_NOT_FOUND');
+    assert.deepEqual(ok(roles.unregister('B', { sessionKey: 'C', confirm: true })).removed, { sessionKey: 'C', role: 'coordinator' });
+    assert.deepEqual(history(db).at(-1), { session_key: 'C', role: 'coordinator', event: 'unregistered', actor_kind: 'session', actor_session_key: 'B', approval_id: null });
+  });
+});
+
+test('FR-MEM-008 AC-6/AC-7: nobody removes the lead over MCP, not even the lead; registering as lead is refused', async () => {
+  await withRoles(({ roles }) => {
+    ok(roles.setByUser('A', 'lead'));
+    for (const caller of ['B', 'A']) {
+      const refused = roles.unregister(caller, { sessionKey: 'A', confirm: true }) as Rec;
+      assert.equal(refused.code, 'LEAD_PROTECTED');
+      assert.match(refused.message, /context menu/);
+    }
+    assert.equal((roles.register('B', { sessionKey: 'B', role: 'lead' } as never) as Rec).code, 'VALIDATION_ERROR');
+    assert.equal(roleOf(roles, 'A'), 'lead');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// FR-MEM-007: list
+
+test('FR-MEM-007 AC-2/AC-5: list answers lead and coordinators with the registrant kind, and no pending requests', async () => {
   await withRoles(({ roles, tabs }) => {
-    ok(roles.register('B', { sessionKey: 'A', role: 'lead' }));
-    ok(roles.register('B', { sessionKey: 'C', role: 'coordinator' }));
-    let listed = ok(roles.list({}));
+    ok(roles.setByUser('A', 'lead'));
+    ok(roles.register('B', { sessionKey: 'C' }));
+    let listed = ok(roles.list());
     assert.deepEqual(listed.lead, {
       sessionKey: 'A', role: 'lead', alias: 'Alpha', currentSessionId: 'sid-Alpha', workspaceId: 'ws-1', workspaceName: 'Workspace ws-1',
-      tabOpen: true, registeredBy: { sessionKey: 'B', alias: 'Beta' }, registeredAt: '2026-11-30T00:00:00.000Z',
+      tabOpen: true, registeredBy: { kind: 'user', sessionKey: null, alias: null }, registeredAt: '2026-11-30T00:00:00.000Z',
     });
-    assert.equal(listed.coordinators[0].workspaceId, 'ws-2');
-    assert.deepEqual(listed.pendingApprovals, []);
+    assert.deepEqual(listed.coordinators[0].registeredBy, { kind: 'session', sessionKey: 'B', alias: 'Beta' });
+    assert.equal('pendingApprovals' in listed, false);
     assert.match(listed.note, /sessionKey/);
-    // AC-2: a tab restart changes the session id; the role follows the sessionKey.
     tabs.set('A', tab('Alpha', 'ws-1', 'sid-new'));
-    assert.equal(ok(roles.list({})).lead.currentSessionId, 'sid-new');
-    // AC-1: a tab that is gone but not swept yet keeps the registration alias.
-    tabs.set('A', tab('Renamed'));
+    assert.equal(ok(roles.list()).lead.currentSessionId, 'sid-new');
     tabs.delete('A');
-    listed = ok(roles.list({}));
+    listed = ok(roles.list());
     assert.equal(listed.lead.tabOpen, false);
     assert.equal(listed.lead.alias, 'Alpha');
     assert.equal(listed.lead.workspaceId, null);
@@ -154,200 +204,198 @@ test('FR-MEM-007 AC-1/AC-2: list shows lead, coordinators, current session ids a
   });
 });
 
-test('FR-MEM-008 AC-1~AC-4: coordinators by anyone, the lead only by itself', async () => {
-  await withRoles(({ roles, db }) => {
-    ok(roles.register('A', { sessionKey: 'A', role: 'lead' }));
-    ok(roles.register('A', { sessionKey: 'C', role: 'coordinator' }));
-    assert.equal((roles.unregister('B', { sessionKey: 'C', confirm: false }) as Rec).code, 'VALIDATION_ERROR');
-    assert.equal((roles.unregister('B', { sessionKey: 'D', confirm: true }) as Rec).code, 'TARGET_NOT_FOUND');
-    assert.deepEqual(ok(roles.unregister('B', { sessionKey: 'C', confirm: true })).removed, { sessionKey: 'C', role: 'coordinator' });
-    assert.deepEqual(history(db).at(-1), { session_key: 'C', role: 'coordinator', event: 'unregistered', actor_kind: 'session', actor_session_key: 'B', approval_id: null });
-    const protectedLead = roles.unregister('B', { sessionKey: 'A', confirm: true }) as Rec;
-    assert.equal(protectedLead.code, 'LEAD_PROTECTED');
-    assert.match(protectedLead.message, /force/);
-    assert.equal(roleOf(roles, 'A'), 'lead');
-    ok(roles.unregister('A', { sessionKey: 'A', confirm: true }));
-    assert.equal(roleOf(roles, 'A'), null);
-  });
-});
-
-test('FR-MEM-008 AC-5: unregister-then-register cannot replace the lead without approval', async () => {
+test('FR-MEM-007 AC-6: coordinators have different workspaces', async () => {
   await withRoles(({ roles }) => {
-    ok(roles.register('A', { sessionKey: 'A', role: 'lead' }));
-    assert.equal((roles.unregister('B', { sessionKey: 'A', confirm: true }) as Rec).code, 'LEAD_PROTECTED');
-    assert.equal((roles.register('B', { sessionKey: 'B', role: 'lead' }) as Rec).code, 'ROLE_TAKEN');
+    ok(roles.register('A', { sessionKey: 'B' }));
+    ok(roles.register('A', { sessionKey: 'C' }));
+    const ids = (ok(roles.list()).coordinators as Rec[]).map((item) => item.workspaceId);
+    assert.deepEqual(ids.sort(), ['ws-1', 'ws-2']);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// FR-MEM-025: the browser's context menu
+
+test('FR-MEM-025 AC-1/AC-2/AC-3, DR-MEM-002 AC-7: the browser user sets and clears the lead', async () => {
+  await withRoles(({ roles, db, published }) => {
+    const set = ok(roles.setByUser('A', 'lead'));
+    assert.equal(set.snapshot.lead.sessionKey, 'A');
+    assert.deepEqual(history(db).at(-1), { session_key: 'A', role: 'lead', event: 'registered', actor_kind: 'user', actor_session_key: null, approval_id: null });
+    const row = db.prepare('SELECT registered_by_kind, registered_by_session_key FROM role_registry').get() as Rec;
+    assert.deepEqual({ ...row }, { registered_by_kind: 'user', registered_by_session_key: null });
+    assert.equal(published.at(-1)!.lead!.sessionKey, 'A');
+    const taken = roles.setByUser('B', 'lead') as Rec;
+    assert.equal(taken.code, 'ROLE_TAKEN');
+    assert.deepEqual(taken.current, { sessionKey: 'A', alias: 'Alpha', workspaceId: 'ws-1', workspaceName: 'Workspace ws-1' });
+    const cleared = ok(roles.clearByUser('A', 'lead'));
+    assert.equal(cleared.snapshot.lead, null);
+    assert.deepEqual(history(db).at(-1), { session_key: 'A', role: 'lead', event: 'unregistered', actor_kind: 'user', actor_session_key: null, approval_id: null });
+    ok(roles.setByUser('B', 'lead'));
+  });
+});
+
+test('FR-MEM-025 AC-4/AC-5/AC-6: the browser user sets and clears the coordinator of a workspace', async () => {
+  await withRoles(({ roles, db }) => {
+    ok(roles.setByUser('B', 'coordinator'));
+    assert.deepEqual(history(db).at(-1), { session_key: 'B', role: 'coordinator', event: 'registered', actor_kind: 'user', actor_session_key: null, approval_id: null });
+    const taken = roles.setByUser('D', 'coordinator') as Rec;
+    assert.equal(taken.code, 'ROLE_TAKEN');
+    assert.equal(taken.current.sessionKey, 'B');
+    ok(roles.setByUser('C', 'coordinator'));
+    ok(roles.clearByUser('B', 'coordinator'));
+    assert.deepEqual(history(db).at(-1), { session_key: 'B', role: 'coordinator', event: 'unregistered', actor_kind: 'user', actor_session_key: null, approval_id: null });
+    ok(roles.setByUser('D', 'coordinator'));
+    assert.deepEqual(coordinatorKeys(roles).sort(), ['C', 'D']);
+  });
+});
+
+test('FR-MEM-025 AC-7, FR-MEM-025 AC-14: the lead cannot also be a coordinator; a role already held is ROLE_ALREADY_ASSIGNED', async () => {
+  await withRoles(({ roles }) => {
+    ok(roles.setByUser('A', 'lead'));
+    assert.equal((roles.setByUser('A', 'coordinator') as Rec).code, 'ROLE_ALREADY_ASSIGNED');
+    assert.equal((roles.setByUser('A', 'lead') as Rec).code, 'ROLE_ALREADY_ASSIGNED');
+    ok(roles.setByUser('B', 'coordinator'));
+    assert.equal((roles.setByUser('B', 'coordinator') as Rec).code, 'ROLE_ALREADY_ASSIGNED');
+    assert.equal((roles.setByUser('nope', 'lead') as Rec).code, 'TARGET_NOT_FOUND');
+    assert.equal((roles.setByUser('B', 'boss' as never) as Rec).code, 'VALIDATION_ERROR');
+  });
+});
+
+test('FR-MEM-025 AC-8: a coordinator set as lead becomes the lead and its workspace seat empties (converted)', async () => {
+  await withRoles(({ roles, db }) => {
+    ok(roles.setByUser('B', 'coordinator'));
+    ok(roles.setByUser('B', 'lead'));
+    assert.equal(roleOf(roles, 'B'), 'lead');
+    assert.deepEqual(coordinatorKeys(roles), []);
+    assert.deepEqual(history(db).at(-1), { session_key: 'B', role: 'lead', event: 'converted', actor_kind: 'user', actor_session_key: null, approval_id: null });
+    ok(roles.setByUser('D', 'coordinator'));
+  });
+});
+
+test('FR-MEM-025 AC-13: clearing a role the session does not hold changes nothing and is not an error', async () => {
+  await withRoles(({ roles, db, published }) => {
+    ok(roles.setByUser('B', 'coordinator'));
+    const rows = history(db).length;
+    const events = published.length;
+    for (const [key, role] of [['A', 'lead'], ['B', 'lead'], ['D', 'coordinator'], ['gone', 'coordinator']] as const) {
+      const answer = ok(roles.clearByUser(key, role));
+      assert.deepEqual(answer.snapshot.coordinators.map((item: Rec) => item.sessionKey), ['B']);
+    }
+    assert.equal(history(db).length, rows);
+    assert.equal(published.length, events);
+    assert.equal((roles.clearByUser('B', 'boss' as never) as Rec).code, 'VALIDATION_ERROR');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// FR-MEM-027: one coordinator per workspace when tabs move and at start
+
+test('FR-MEM-027 AC-1: a coordinator tab moved into a workspace with a coordinator loses its role (demoted)', async () => {
+  await withRoles(({ roles, db, tabs, published }) => {
+    ok(roles.register('A', { sessionKey: 'B' }));
+    ok(roles.register('A', { sessionKey: 'C' }));
+    tabs.set('C', tab('Gamma', 'ws-1'));
+    roles.tabMoved('C');
+    assert.deepEqual(coordinatorKeys(roles), ['B']);
+    assert.deepEqual(history(db).at(-1), { session_key: 'C', role: 'coordinator', event: 'demoted', actor_kind: 'system', actor_session_key: null, approval_id: null });
+    assert.deepEqual(published.at(-1)!.coordinators.map((item) => item.sessionKey), ['B']);
+  });
+});
+
+test('FR-MEM-027 AC-2/AC-3: into an empty seat the coordinator stays; the lead moves untouched', async () => {
+  await withRoles(({ roles, db, tabs }) => {
+    ok(roles.setByUser('A', 'lead'));
+    ok(roles.register('A', { sessionKey: 'B' }));
+    ok(roles.register('A', { sessionKey: 'C' }));
+    const rows = history(db).length;
+    tabs.set('B', tab('Beta', 'ws-3'));
+    roles.tabMoved('B');
+    tabs.set('A', tab('Alpha', 'ws-2'));
+    roles.tabMoved('A');
     assert.equal(roleOf(roles, 'A'), 'lead');
+    assert.deepEqual(coordinatorKeys(roles).sort(), ['B', 'C']);
+    assert.equal((ok(roles.list()).coordinators as Rec[]).find((item) => item.sessionKey === 'B')!.workspaceId, 'ws-3');
+    assert.equal(history(db).length, rows);
   });
 });
 
-test('FR-MEM-009 AC-1/AC-6, FR-MEM-007 AC-3: force makes a request, leaves the lead, and lists it as pending', async (t) => {
-  await withRoles((h) => {
-    const asked = requestReplacement(h, 'C', 'B', 'A is stuck');
-    assert.equal(asked.approvalId, 'ap-1');
-    assert.equal(asked.expiresAt, '2026-11-30T00:01:00.000Z');
-    assert.equal(roleOf(h.roles, 'A'), 'lead');
-    assert.deepEqual(history(h.db).at(-1), { session_key: 'B', role: 'lead', event: 'replace-requested', actor_kind: 'session', actor_session_key: 'C', approval_id: 'ap-1' });
-    const [pending] = ok(h.roles.list({})).pendingApprovals as Rec[];
-    assert.equal(pending.approvalId, 'ap-1');
-    assert.equal(pending.requestedBy.sessionKey, 'C');
-    assert.equal(pending.requestedBy.alias, 'Gamma');
-    assert.equal(pending.candidate.sessionKey, 'B');
-    assert.equal(pending.currentLead.sessionKey, 'A');
-    assert.equal(pending.expiresAt, '2026-11-30T00:01:00.000Z');
-    assert.equal(pending.reason, 'A is stuck');
-    assert.equal(pending.replacedLead, 'regular');
-    // FR-MEM-010 AC-1: open windows hear about it.
-    assert.ok(h.events.some((event) => event.type === 'roles:changed' && (event.data.pendingApprovals as Rec[]).length === 1));
+test('FR-MEM-027 AC-4/AC-5: start-up keeps the earliest coordinator of each workspace and touches nothing else', async () => {
+  await withRoles(({ roles, db, tabs, published }) => {
+    db.exec(`INSERT INTO memory_items (scope, workspace_id, content, content_units, content_hash, author_session_key, author_alias,
+      created_at, updated_at, updated_by_session_key) VALUES ('global','', 'm1', 2, 'h1', 'A', 'A', 't', 't', 'A')`);
+    tabs.set('F', tab('Phi'));
+    tabs.set('G', tab('Gimel', 'ws-2'));
+    ok(roles.setByUser('A', 'lead'));
+    ok(roles.register('A', { sessionKey: 'E' }));
+    // Rows an older server could have left: ws-1 holds D (t3), B (t1), F (t2); ws-2 holds G and C at the same time.
+    const insert = db.prepare(`INSERT INTO role_registry (session_key, role, registered_by_kind, registered_by_session_key, registered_at)
+      VALUES (?, 'coordinator', 'session', 'A', ?)`);
+    insert.run('D', '2026-11-29T00:00:03.000Z');
+    insert.run('B', '2026-11-29T00:00:01.000Z');
+    insert.run('F', '2026-11-29T00:00:02.000Z');
+    insert.run('G', '2026-11-29T00:00:01.000Z');
+    insert.run('C', '2026-11-29T00:00:01.000Z');
+    const rows = history(db).length;
+    roles.dedupeCoordinators();
+    assert.equal(roleOf(roles, 'A'), 'lead');
+    assert.deepEqual(coordinatorKeys(roles).sort(), ['B', 'C', 'E']);
+    const added = history(db).slice(rows);
+    assert.deepEqual(added.map((row) => [row.session_key, row.event, row.actor_kind, row.actor_session_key]).sort(),
+      [['D', 'deduplicated', 'system', null], ['F', 'deduplicated', 'system', null], ['G', 'deduplicated', 'system', null]]);
+    assert.equal(Number((db.prepare('SELECT count(*) AS n FROM memory_items').get() as Rec).n), 1);
+    assert.deepEqual(published.at(-1)!.coordinators.map((item) => item.sessionKey).sort(), ['B', 'C', 'E']);
+    // Nothing left to remove: a second run writes nothing.
+    const after = history(db).length;
+    const events = published.length;
+    roles.dedupeCoordinators();
+    assert.equal(history(db).length, after);
+    assert.equal(published.length, events);
   });
 });
 
-test('FR-MEM-009 AC-2: approval replaces the lead in one step; the old lead becomes a regular session', async () => {
-  await withRoles((h) => {
-    requestReplacement(h, 'C', 'B');
-    const decided = h.roles.decide('ap-1', 'approve');
-    assert.deepEqual(decided, { ok: true, state: 'approved' });
-    assert.equal(roleOf(h.roles, 'B'), 'lead');
-    assert.equal(roleOf(h.roles, 'A'), null);
-    assert.equal(ok(h.roles.list({})).lead.registeredBy.sessionKey, 'C');
-    const tail = history(h.db).slice(-3);
-    assert.deepEqual(tail.map((row) => row.event), ['replaced', 'registered', 'replace-approved']);
-    assert.ok(tail.every((row) => row.approval_id === 'ap-1'));
-    // DR-MEM-002 AC-5: the browser decision has no session.
-    assert.equal(tail[2].actor_kind, 'user');
-    assert.equal(tail[2].actor_session_key, null);
-    assert.deepEqual(ok(h.roles.list({ approvalId: 'ap-1' })).approval, { approvalId: 'ap-1', state: 'approved', decidedAt: '2026-11-30T00:00:00.000Z' });
-    assert.ok(h.events.some((event) => event.type === 'roles:approval-closed' && event.data.approvalId === 'ap-1' && event.data.state === 'approved'));
+test('FR-MEM-027 AC-4 (spec example): t1, t2, t3 in one workspace leave t1 and two deduplicated rows', async () => {
+  await withRoles(({ roles, db, tabs }) => {
+    tabs.set('F', tab('Phi'));
+    const insert = db.prepare(`INSERT INTO role_registry (session_key, role, registered_by_kind, registered_by_session_key, registered_at)
+      VALUES (?, 'coordinator', 'user', NULL, ?)`);
+    insert.run('F', '2026-11-29T00:00:02.000Z');
+    insert.run('D', '2026-11-29T00:00:03.000Z');
+    insert.run('B', '2026-11-29T00:00:01.000Z');
+    roles.dedupeCoordinators();
+    assert.deepEqual(coordinatorKeys(roles), ['B']);
+    assert.equal(history(db).filter((row) => row.event === 'deduplicated').length, 2);
   });
 });
 
-test('FR-MEM-009 AC-2/AC-6, FR-MEM-011 AC-5: the old lead treatment is the one fixed when the request was made', async () => {
-  await withRoles((h) => {
-    ok(h.roles.register('B', { sessionKey: 'B', role: 'coordinator' }));
-    h.settings.replacedLead = 'coordinator';
-    h.settings.approvalTimeoutSeconds = 120;
-    requestReplacement(h, 'B', 'B');
-    h.settings.replacedLead = 'regular';
-    h.settings.approvalTimeoutSeconds = 15;
-    h.advance(60_000);
-    assert.equal(ok(h.roles.list({ approvalId: 'ap-1' })).approval.state, 'pending');
-    ok(h.roles.decide('ap-1', 'approve'));
-    assert.equal(roleOf(h.roles, 'B'), 'lead');
-    assert.equal(roleOf(h.roles, 'A'), 'coordinator');
-    assert.ok(history(h.db).some((row) => row.session_key === 'B' && row.event === 'converted'));
+test('FR-MEM-024 AC-6 (one transaction): a failure while registering the new coordinator leaves the old one', async () => {
+  let failRegistered = false;
+  const wrap = (db: SqliteDatabase): SqliteDatabase => ({
+    exec: (sql: string) => db.exec(sql),
+    close: () => db.close(),
+    prepare: (sql: string) => {
+      const statement = db.prepare(sql);
+      return {
+        get: (...params: unknown[]) => statement.get(...params),
+        all: (...params: unknown[]) => statement.all(...params),
+        run: (...params: unknown[]) => {
+          if (failRegistered && params.includes('registered')) throw new Error('disk full');
+          return statement.run(...params);
+        },
+      };
+    },
   });
+  await withRoles(({ roles, db }) => {
+    ok(roles.register('A', { sessionKey: 'B' }));
+    failRegistered = true;
+    assert.throws(() => roles.register('A', { sessionKey: 'D', replace: true }), /disk full/);
+    failRegistered = false;
+    assert.deepEqual(coordinatorKeys(roles), ['B']);
+    assert.deepEqual(history(db).map((row) => row.event), ['registered']);
+  }, wrap);
 });
 
-test('FR-MEM-009 AC-3/AC-4, FR-MEM-010 AC-5: rejection and timeout end the request; nothing changes', async () => {
-  await withRoles((h) => {
-    requestReplacement(h, 'B', 'B');
-    assert.deepEqual(h.roles.decide('ap-1', 'reject'), { ok: true, state: 'rejected' });
-    assert.equal(roleOf(h.roles, 'A'), 'lead');
-    assert.equal(history(h.db).at(-1)!.event, 'replace-rejected');
-  });
-  await withRoles((h) => {
-    requestReplacement(h, 'B', 'B');
-    h.advance(59_999);
-    assert.equal(ok(h.roles.list({ approvalId: 'ap-1' })).approval.state, 'pending');
-    h.advance(1);
-    assert.equal(ok(h.roles.list({ approvalId: 'ap-1' })).approval.state, 'expired');
-    assert.equal(roleOf(h.roles, 'A'), 'lead');
-    assert.deepEqual(history(h.db).at(-1), { session_key: 'B', role: 'lead', event: 'replace-expired', actor_kind: 'system', actor_session_key: null, approval_id: 'ap-1' });
-    assert.ok(h.events.some((event) => event.type === 'roles:approval-closed' && event.data.state === 'expired'));
-  });
-});
-
-test('FR-MEM-010 AC-2: only the first decision counts; a late one is 409 with the final state', async () => {
-  await withRoles((h) => {
-    requestReplacement(h, 'B', 'B');
-    ok(h.roles.decide('ap-1', 'approve'));
-    const late = h.roles.decide('ap-1', 'reject') as Rec;
-    assert.equal(late.code, 'APPROVAL_CLOSED');
-    assert.equal(late.state, 'approved');
-    // Review L-8: HTTP status codes belong to the route, not the registry.
-    assert.equal('status' in late, false);
-    assert.equal(roleOf(h.roles, 'B'), 'lead');
-    const missing = h.roles.decide('ap-404', 'approve') as Rec;
-    assert.equal(missing.code, 'TARGET_NOT_FOUND');
-    assert.equal('status' in missing, false);
-  });
-});
-
-test('FR-MEM-009 AC-5, FR-MEM-012 AC-7: a closed candidate tab or a changed lead makes the request stale at once', async () => {
-  await withRoles((h) => {
-    requestReplacement(h, 'B', 'B');
-    h.tabs.delete('B');
-    h.roles.tabsRemoved(['B']);
-    assert.equal(ok(h.roles.list({ approvalId: 'ap-1' })).approval.state, 'stale');
-    assert.ok(h.events.some((event) => event.type === 'roles:approval-closed' && event.data.state === 'stale' && event.data.staleReason === 'candidate-closed'));
-  });
-  await withRoles((h) => {
-    requestReplacement(h, 'B', 'B');
-    ok(h.roles.unregister('A', { sessionKey: 'A', confirm: true }));
-    assert.equal(ok(h.roles.list({ approvalId: 'ap-1' })).approval.state, 'stale');
-    assert.ok(h.events.some((event) => event.type === 'roles:approval-closed' && event.data.staleReason === 'lead-changed'));
-    assert.equal(roleOf(h.roles, 'B'), null);
-  });
-  await withRoles((h) => {
-    requestReplacement(h, 'B', 'B');
-    // The candidate vanished without an event: the approval itself checks before applying.
-    h.tabs.delete('B');
-    const late = h.roles.decide('ap-1', 'approve') as Rec;
-    assert.equal(late.code, 'APPROVAL_CLOSED');
-    assert.equal(late.state, 'stale');
-    assert.equal(roleOf(h.roles, 'A'), 'lead');
-    assert.equal(history(h.db).at(-1)!.event, 'replace-stale');
-  });
-});
-
-test('FR-MEM-009 AC-7: one open request per session; other sessions queue in order', async () => {
-  await withRoles((h) => {
-    requestReplacement(h, 'B', 'B');
-    const again = h.roles.register('B', { sessionKey: 'D', role: 'lead', force: true }) as Rec;
-    assert.equal(again.code, 'APPROVAL_PENDING');
-    assert.equal(again.approvalId, 'ap-1');
-    h.advance(1000);
-    assert.equal((h.roles.register('C', { sessionKey: 'C', role: 'lead', force: true }) as Rec).code, 'USER_APPROVAL_REQUIRED');
-    assert.deepEqual((ok(h.roles.list({})).pendingApprovals as Rec[]).map((item) => item.approvalId), ['ap-1', 'ap-2']);
-    // AC-6: each request's time runs from its own creation, queued or not.
-    h.advance(59_000);
-    assert.deepEqual((ok(h.roles.list({})).pendingApprovals as Rec[]).map((item) => item.approvalId), ['ap-2']);
-  });
-});
-
-test('FR-MEM-009 AC-10: after a rejected, expired or stale request the session waits 60 s; not after an approval', async () => {
-  assert.equal(APPROVAL_COOLDOWN_SECONDS, 60);
-  await withRoles((h) => {
-    requestReplacement(h, 'B', 'B');
-    h.roles.decide('ap-1', 'reject');
-    h.advance(20_000);
-    const cooling = h.roles.register('B', { sessionKey: 'B', role: 'lead', force: true }) as Rec;
-    assert.equal(cooling.code, 'APPROVAL_COOLDOWN');
-    assert.equal(cooling.retryAfterSeconds, 40);
-    // Another session is not held back.
-    assert.equal((h.roles.register('C', { sessionKey: 'C', role: 'lead', force: true }) as Rec).code, 'USER_APPROVAL_REQUIRED');
-    h.advance(40_000);
-    assert.equal((h.roles.register('B', { sessionKey: 'B', role: 'lead', force: true }) as Rec).code, 'USER_APPROVAL_REQUIRED');
-  });
-  await withRoles((h) => {
-    requestReplacement(h, 'B', 'B');
-    ok(h.roles.decide('ap-1', 'approve'));
-    ok(h.roles.register('B', { sessionKey: 'D', role: 'coordinator' }));
-    ok(h.roles.register('A', { sessionKey: 'A', role: 'coordinator' }));
-    assert.equal((h.roles.register('B', { sessionKey: 'D', role: 'lead', force: true }) as Rec).code, 'USER_APPROVAL_REQUIRED');
-  });
-});
-
-test('FR-MEM-009 AC-9: a restart drops pending requests; asking for one answers expired', async () => {
-  await withRoles((h) => {
-    requestReplacement(h, 'B', 'B');
-    h.roles.close();
-    const restarted = h.restart();
-    assert.deepEqual(ok(restarted.list({})).pendingApprovals, []);
-    assert.equal(ok(restarted.list({ approvalId: 'ap-1' })).approval.state, 'expired');
-    assert.equal(roleOf(restarted, 'A'), 'lead');
-    assert.equal((restarted.list({ approvalId: 'nope' }) as Rec).code, 'TARGET_NOT_FOUND');
-  });
-});
+// ---------------------------------------------------------------------------------------------
+// FR-MEM-012: closed tabs
 
 test('FR-MEM-012 AC-1/AC-5/AC-6: closed tabs lose their roles at once; memories are never touched', async () => {
   await withRoles((h) => {
@@ -356,13 +404,13 @@ test('FR-MEM-012 AC-1/AC-5/AC-6: closed tabs lose their roles at once; memories 
       ('global','', 'm1', 2, 'h1', 'A', 'A', 't', 't', 'A'), ('global','', 'm2', 2, 'h2', 'B', 'B', 't', 't', 'B'),
       ('global','', 'm3', 2, 'h3', 'C', 'C', 't', 't', 'C'), ('workspace','ws-1', 'm4', 2, 'h4', 'A', 'A', 't', 't', 'A'),
       ('workspace','ws-1', 'm5', 2, 'h5', 'B', 'B', 't', 't', 'B'), ('workspace','ws-2', 'm6', 2, 'h6', 'C', 'C', 't', 't', 'C')`);
-    ok(h.roles.register('A', { sessionKey: 'A', role: 'lead' }));
-    ok(h.roles.register('A', { sessionKey: 'B', role: 'coordinator' }));
-    ok(h.roles.register('A', { sessionKey: 'C', role: 'coordinator' }));
+    ok(h.roles.setByUser('A', 'lead'));
+    ok(h.roles.register('A', { sessionKey: 'B' }));
+    ok(h.roles.register('A', { sessionKey: 'C' }));
     h.tabs.delete('A');
     h.tabs.delete('B');
     h.roles.tabsRemoved(['A', 'B']);
-    const listed = ok(h.roles.list({}));
+    const listed = ok(h.roles.list());
     assert.equal(listed.lead, null);
     assert.deepEqual((listed.coordinators as Rec[]).map((item) => item.sessionKey), ['C']);
     assert.equal(Number((h.db.prepare('SELECT count(*) AS n FROM memory_items').get() as Rec).n), 6);
@@ -375,8 +423,8 @@ test('FR-MEM-012 AC-1/AC-5/AC-6: closed tabs lose their roles at once; memories 
 
 test('FR-MEM-012 AC-2: the periodic check removes an entry only when it is missing twice in a row', async () => {
   await withRoles((h) => {
-    ok(h.roles.register('A', { sessionKey: 'B', role: 'coordinator' }));
-    ok(h.roles.register('A', { sessionKey: 'C', role: 'coordinator' }));
+    ok(h.roles.register('A', { sessionKey: 'B' }));
+    ok(h.roles.register('A', { sessionKey: 'C' }));
     h.roles.sweep(new Set(['A', 'C']));
     assert.equal(roleOf(h.roles, 'B'), 'coordinator');
     h.roles.sweep(new Set(['A', 'B', 'C']));
@@ -390,80 +438,93 @@ test('FR-MEM-012 AC-2: the periodic check removes an entry only when it is missi
 
 test('FR-MEM-012 AC-3/AC-4/AC-8: before the workspaces load nothing is swept; session ids and stopped sessions do not matter', async () => {
   await withRoles((h) => {
-    ok(h.roles.register('A', { sessionKey: 'A', role: 'lead' }));
+    ok(h.roles.setByUser('A', 'lead'));
     h.roles.sweep(undefined);
     h.roles.sweep(undefined);
     assert.equal(roleOf(h.roles, 'A'), 'lead');
-    // A stopped or restarted tab is still in the workspace: same sessionKey, other or no session id.
     h.tabs.set('A', tab('Alpha', 'ws-1', null));
     h.roles.sweep(new Set(['A']));
     h.roles.sweep(new Set(['A']));
     assert.equal(roleOf(h.roles, 'A'), 'lead');
-    h.roles.close();
     assert.equal(roleOf(h.restart(), 'A'), 'lead');
   });
 });
 
-test('SEC-MEM-003: the registry names the lead for the tab-close guard', async () => {
+test('SEC-MEM-003, FR-MCP-031: the registry names the lead and the coordinator of a workspace', async () => {
   await withRoles((h) => {
     assert.equal(h.roles.leadSessionKey(), null);
-    ok(h.roles.register('A', { sessionKey: 'A', role: 'lead' }));
+    assert.equal(h.roles.coordinatorOf('ws-1'), null);
+    ok(h.roles.setByUser('A', 'lead'));
+    ok(h.roles.register('A', { sessionKey: 'B' }));
     assert.equal(h.roles.leadSessionKey(), 'A');
+    assert.equal(h.roles.coordinatorOf('ws-1'), 'B');
+    assert.equal(h.roles.coordinatorOf('ws-2'), null);
   });
 });
 
-test('FR-MEM-014 AC-1/AC-2: every change publishes the whole registry', async () => {
+test('FR-MEM-014 AC-5/AC-6: every change publishes the whole registry; reading publishes nothing', async () => {
   await withRoles((h) => {
-    ok(h.roles.register('A', { sessionKey: 'A', role: 'lead' }));
-    let last = h.events.filter((event) => event.type === 'roles:changed').at(-1)!;
-    assert.equal((last.data.lead as Rec).sessionKey, 'A');
-    ok(h.roles.unregister('A', { sessionKey: 'A', confirm: true }));
-    last = h.events.filter((event) => event.type === 'roles:changed').at(-1)!;
-    assert.equal(last.data.lead, null);
-    const count = h.events.length;
-    h.roles.list({});
-    assert.equal(h.events.length, count, 'reading publishes nothing');
+    ok(h.roles.setByUser('A', 'lead'));
+    assert.equal(h.published.at(-1)!.lead!.sessionKey, 'A');
+    ok(h.roles.register('A', { sessionKey: 'B' }));
+    assert.deepEqual(h.published.at(-1)!.coordinators.map((item) => item.sessionKey), ['B']);
+    ok(h.roles.unregister('A', { sessionKey: 'B', confirm: true }));
+    assert.deepEqual(h.published.at(-1)!.coordinators, []);
+    ok(h.roles.clearByUser('A', 'lead'));
+    assert.equal(h.published.at(-1)!.lead, null);
+    const count = h.published.length;
+    h.roles.list();
+    h.roles.snapshot();
+    assert.equal(h.published.length, count);
   });
 });
 
-test('FR-MEM-009 AC-2 (review M-2): the approval record is written in the same transaction as the replacement', async () => {
-  let failApproved = false;
-  const wrap = (db: SqliteDatabase): SqliteDatabase => ({
-    exec: (sql: string) => db.exec(sql),
-    close: () => db.close(),
-    prepare: (sql: string) => {
-      const statement = db.prepare(sql);
-      return {
-        get: (...params: unknown[]) => statement.get(...params),
-        all: (...params: unknown[]) => statement.all(...params),
-        run: (...params: unknown[]) => {
-          if (failApproved && params.includes('replace-approved')) throw new Error('disk full while recording the approval');
-          return statement.run(...params);
-        },
-      };
-    },
+test('FR-MEM-027 AC-2, FR-MEM-014 AC-6 (review HIGH): a moved role tab is broadcast with its new workspace; a tab with no role says nothing', async () => {
+  await withRoles(({ roles, tabs, published }) => {
+    ok(roles.setByUser('A', 'lead'));
+    ok(roles.register('A', { sessionKey: 'B' }));
+    let count = published.length;
+    tabs.set('B', tab('Beta', 'ws-3'));
+    roles.tabMoved('B');
+    assert.equal(published.length, count + 1, 'a coordinator moved into an empty seat is broadcast');
+    assert.deepEqual(published.at(-1)!.coordinators.map((item) => [item.sessionKey, item.workspaceId]), [['B', 'ws-3']]);
+    count = published.length;
+    tabs.set('A', tab('Alpha', 'ws-2'));
+    roles.tabMoved('A');
+    assert.equal(published.length, count + 1, 'the lead moved is broadcast');
+    assert.equal(published.at(-1)!.lead!.workspaceId, 'ws-2');
+    assert.equal(published.at(-1)!.lead!.workspaceName, 'Workspace ws-2');
+    count = published.length;
+    tabs.set('D', tab('Delta', 'ws-2'));
+    roles.tabMoved('D');
+    assert.equal(published.length, count, 'a tab with no role is not broadcast');
   });
-  await withRoles((h) => {
-    requestReplacement(h, 'C', 'B');
-    failApproved = true;
-    assert.throws(() => h.roles.decide('ap-1', 'approve'), /disk full/);
-    failApproved = false;
-    // Nothing of the replacement stayed behind without its approval record.
-    assert.equal(roleOf(h.roles, 'A'), 'lead');
-    assert.equal(roleOf(h.roles, 'B'), null);
-    assert.deepEqual(history(h.db).filter((row) => row.approval_id === 'ap-1').map((row) => row.event), ['replace-requested']);
-  }, wrap);
 });
 
-test('FR-MEM-009 AC-4 (review L-2): a decision that arrives after expiresAt is too late even before the timer fires', async () => {
-  await withRoles((h) => {
-    requestReplacement(h, 'B', 'B');
-    h.skew(60_000);
-    const late = h.roles.decide('ap-1', 'approve') as Rec;
-    assert.equal(late.code, 'APPROVAL_CLOSED');
-    assert.equal(late.state, 'expired');
-    assert.equal(roleOf(h.roles, 'A'), 'lead');
-    assert.equal(history(h.db).at(-1)!.event, 'replace-expired');
-    assert.equal(ok(h.roles.list({ approvalId: 'ap-1' })).approval.state, 'expired');
+const insertCoordinator = (db: SqliteDatabase, key: string, at: string) => db.prepare(`INSERT INTO role_registry (session_key, role, registered_by_kind, registered_by_session_key, registered_at)
+  VALUES (?, 'coordinator', 'user', NULL, ?)`).run(key, at);
+
+test('FR-MEM-024 AC-6, DR-MEM-002 AC-9 (review M-1): replace removes every coordinator the workspace holds', async () => {
+  await withRoles(({ roles, db }) => {
+    // Two coordinators in ws-1, as a move racing a registration could leave them.
+    insertCoordinator(db, 'B', '2026-11-29T00:00:01.000Z');
+    insertCoordinator(db, 'D', '2026-11-29T00:00:02.000Z');
+    const answer = ok(roles.register('C', { sessionKey: 'A', replace: true }));
+    assert.deepEqual(coordinatorKeys(roles), ['A']);
+    assert.deepEqual(history(db).filter((row) => row.event === 'replaced').map((row) => row.session_key).sort(), ['B', 'D']);
+    assert.equal(answer.replaced.sessionKey, 'B');
+  });
+});
+
+test('FR-MEM-027 AC-1, DR-MEM-002 AC-9 (review M-1): a move re-establishes one coordinator in the target workspace, the resident first', async () => {
+  await withRoles(({ roles, db, tabs }) => {
+    insertCoordinator(db, 'B', '2026-11-29T00:00:02.000Z');
+    insertCoordinator(db, 'D', '2026-11-29T00:00:03.000Z');
+    insertCoordinator(db, 'C', '2026-11-29T00:00:01.000Z');
+    tabs.set('C', tab('Gamma', 'ws-1'));
+    roles.tabMoved('C');
+    assert.deepEqual(coordinatorKeys(roles), ['B'], 'the earliest resident stays, even though the moved tab registered first');
+    const events = history(db).map((row) => [row.session_key, row.event, row.actor_kind]);
+    assert.deepEqual(events.sort(), [['C', 'demoted', 'system'], ['D', 'deduplicated', 'system']]);
   });
 });
