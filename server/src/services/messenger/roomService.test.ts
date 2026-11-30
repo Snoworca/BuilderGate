@@ -819,7 +819,7 @@ test('FR-MSG-004 AC-3: a message after the previous paste finished is not held b
 });
 
 // ---------------------------------------------------------------------------------------------
-// FR-MSG-017: public and hidden rooms, the public-room directory between contacts.
+// FR-MSG-020: public and hidden rooms, the public-room directory between contacts.
 
 const DIRECTORY_TOOL = 'buildergate.room.peer.directory';
 
@@ -855,7 +855,7 @@ function summaryOf(server: FakeServer, roomId: string): Rec {
   return (server.svc.state().rooms as unknown as Rec[]).find((room) => room.id === roomId)!;
 }
 
-test('FR-MSG-017 AC-1: a room is public by default, hidden when chosen, and a room from before the change reads as hidden', async () => {
+test('FR-MSG-020 AC-1: a room is public by default, hidden when chosen, and a room from before the change reads as hidden', async () => {
   const { net, alice, bob } = await directoryNet();
   const open = await publicRoom(net, alice);
   const hidden = await publicRoom(net, alice, { name: '인사', visibility: 'hidden' });
@@ -879,7 +879,7 @@ test('FR-MSG-017 AC-1: a room is public by default, hidden when chosen, and a ro
   assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), [], 'the entry announced before the restart goes');
 });
 
-test('FR-MSG-017 AC-2: Continue in a new room keeps the original visibility; an original without one gives a hidden room', async () => {
+test('FR-MSG-020 AC-2: Continue in a new room keeps the original visibility; an original without one gives a hidden room', async () => {
   const { net, alice } = await directoryNet();
   const open = await publicRoom(net, alice);
   const continued = await alice.svc.continueRoom(open) as Rec;
@@ -896,7 +896,7 @@ test('FR-MSG-017 AC-2: Continue in a new room keeps the original visibility; an 
   assert.equal(summaryOf(restarted, (legacy.room as Rec).id as string).visibility, 'hidden');
 });
 
-test('FR-MSG-017 AC-3: only the creator changes the visibility; making a public room hidden takes it off the contacts\' lists', async () => {
+test('FR-MSG-020 AC-3: only the creator changes the visibility; making a public room hidden takes it off the contacts\' lists', async () => {
   const { net, alice, bob, carol } = await directoryNet();
   net.befriend('alice', 'carol');
   const roomId = await publicRoom(net, alice);
@@ -915,7 +915,7 @@ test('FR-MSG-017 AC-3: only the creator changes the visibility; making a public 
   assert.deepEqual(directoryOf(carol).filter((entry) => entry.roomId === roomId), [], 'a contact that did not join loses the entry');
 });
 
-test('FR-MSG-017 AC-4, AC-23: the storage PC announces a public room when made or made public, and a connecting contact link exchanges both sides\' public rooms', async () => {
+test('FR-MSG-020 AC-4, AC-23: the storage PC announces a public room when made or made public, and a connecting contact link exchanges both sides\' public rooms', async () => {
   const { net, alice, bob } = await directoryNet();
   const hidden = await publicRoom(net, alice, { name: '인사', visibility: 'hidden' });
   assert.deepEqual(directoryOf(bob), []);
@@ -940,7 +940,7 @@ test('FR-MSG-017 AC-4, AC-23: the storage PC announces a public room when made o
   assert.deepEqual(exchanges.map((call) => `${call.from}>${call.to}`).sort(), ['alice>bob', 'bob>alice']);
 });
 
-test('FR-MSG-017 AC-5 (port contract, on the fake contact scope): a contact scope that names each node once in any case announces a room once to each contact', async () => {
+test('FR-MSG-020 AC-5 (port contract, on the fake contact scope): a contact scope that names each node once in any case announces a room once to each contact', async () => {
   const { net, alice } = await directoryNet();
   // The same PC befriended again under another spelling, and reachable under it: node names are compared without case.
   net.befriend('alice', 'Bob');
@@ -951,7 +951,7 @@ test('FR-MSG-017 AC-5 (port contract, on the fake contact scope): a contact scop
   assert.equal(toBob.length, 1, JSON.stringify(toBob.map((call) => call.to)));
 });
 
-test('FR-MSG-017 AC-5: directory entries go only to and from contact-scope peers, only for rooms the sender holds; a directory join admits only them', async () => {
+test('FR-MSG-020 AC-5: directory entries go only to and from contact-scope peers, only for rooms the sender holds; a directory join admits only them', async () => {
   const { net, alice, bob, carol } = await directoryNet();
   net.link('alice', 'carol'); // a room-key or MCP remote link: connected, not a contact
   const roomId = await publicRoom(net, alice);
@@ -978,7 +978,7 @@ test('FR-MSG-017 AC-5: directory entries go only to and from contact-scope peers
   assert.equal((await callRoomPeerTool(alice.svc, 'buildergate.room.peer.join', joinArgs, { type: 'mcp-peer', peer: 'bob', scopes: ['mcp:room'] })).ok, true);
 });
 
-test('FR-MSG-017 AC-5: kicking a room-key (non-contact) member of a public room sends no directory message over the room-key link', async () => {
+test('FR-MSG-020 AC-5: kicking a room-key (non-contact) member of a public room sends no directory message over the room-key link', async () => {
   const { net, alice, bob, carol } = await directoryNet();
   net.befriend('bob', 'carol');
   const created = await alice.svc.createRoom({ name: '결제팀', sessions: ['a1'], people: ['bob'] }) as Rec;
@@ -999,7 +999,7 @@ test('FR-MSG-017 AC-5: kicking a room-key (non-contact) member of a public room 
   assert.deepEqual(toCarol, [], 'a directory message went to a non-contact over a room-key link');
 });
 
-test('FR-MSG-017 AC-5: refusing a directory request of a node that has left the contact scope sends it no directory entry', async () => {
+test('FR-MSG-020 AC-5: refusing a directory request of a node that has left the contact scope sends it no directory entry', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice, { name: '보안', invitePolicy: 'approve' });
   assert.equal((await bob.svc.joinPublic(roomId, 'alice') as Rec).pending, true);
@@ -1015,7 +1015,7 @@ test('FR-MSG-017 AC-5: refusing a directory request of a node that has left the 
   assert.deepEqual(entries, [], 'a directory message went to a node outside the contact scope');
 });
 
-test('FR-MSG-017 AC-6: an entry carries the name, storage PC, participant count and join mode, and no names or activity time', async () => {
+test('FR-MSG-020 AC-6: an entry carries the name, storage PC, participant count and join mode, and no names or activity time', async () => {
   const { net, alice } = await directoryNet();
   net.calls.length = 0;
   const roomId = await publicRoom(net, alice);
@@ -1031,7 +1031,7 @@ test('FR-MSG-017 AC-6: an entry carries the name, storage PC, participant count 
   for (const payload of payloads) assert.deepEqual(Object.keys(payload).sort(), ['hostNode', 'joinMode', 'name', 'people', 'roomId']);
 });
 
-test('FR-MSG-017 AC-7, AC-8: a not-joined public room joins at once, or by a request the creator approves with no second acceptance and with its unread count', async () => {
+test('FR-MSG-020 AC-7, AC-8: a not-joined public room joins at once, or by a request the creator approves with no second acceptance and with its unread count', async () => {
   const { net, alice, bob } = await directoryNet();
   const open = await publicRoom(net, alice);
   const joined = await bob.svc.joinPublic(open, 'alice') as Rec;
@@ -1080,15 +1080,15 @@ async function approvedUnread(skewMs: number): Promise<number> {
   return room.unread as number;
 }
 
-test('FR-MSG-017 AC-8: a requester whose clock runs ahead still sees what was said after its request as unread', async () => {
+test('FR-MSG-020 AC-8: a requester whose clock runs ahead still sees what was said after its request as unread', async () => {
   assert.equal(await approvedUnread(5 * 60_000), 1);
 });
 
-test('FR-MSG-017 AC-8: a requester whose clock runs behind does not see what was said before its request as unread', async () => {
+test('FR-MSG-020 AC-8: a requester whose clock runs behind does not see what was said before its request as unread', async () => {
   assert.equal(await approvedUnread(-5 * 60_000), 1);
 });
 
-test('FR-MSG-017 AC-9: a contact removed from a public room stays refused until invited again and is not announced the room meanwhile', async () => {
+test('FR-MSG-020 AC-9: a contact removed from a public room stays refused until invited again and is not announced the room meanwhile', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice);
   await bob.svc.joinPublic(roomId, 'alice');
@@ -1112,7 +1112,7 @@ test('FR-MSG-017 AC-9: a contact removed from a public room stays refused until 
   assert.equal((await bob.svc.acceptInvite(invite.id, { personOnly: true }) as Rec).ok, true);
 });
 
-test('FR-MSG-017 AC-10, AC-19: a not-joined public room of an offline storage PC is kept, shown off and cannot be joined, across a restart too', async () => {
+test('FR-MSG-020 AC-10, AC-19: a not-joined public room of an offline storage PC is kept, shown off and cannot be joined, across a restart too', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice);
   assert.equal(directoryOf(bob)[0]!.hostOnline, true);
@@ -1123,7 +1123,7 @@ test('FR-MSG-017 AC-10, AC-19: a not-joined public room of an offline storage PC
   assert.deepEqual(directoryOf(restarted).map((entry) => [entry.roomId, entry.hostOnline]), [[roomId, false]]);
 });
 
-test('FR-MSG-017 AC-11, AC-20: a newly announced room does not raise the unread badge and is new until the window is opened', async () => {
+test('FR-MSG-020 AC-11, AC-20: a newly announced room does not raise the unread badge and is new until the window is opened', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice);
   assert.deepEqual(bob.svc.state().unread, { total: 0, mention: 0 });
@@ -1135,7 +1135,7 @@ test('FR-MSG-017 AC-11, AC-20: a newly announced room does not raise the unread 
   assert.equal(directoryOf(bob)[0]!.isNew, false, 'an update of a known room is not new');
 });
 
-test('FR-MSG-017 AC-12, AC-13, AC-17: a count or join-mode change re-announces with a newer time; a move to another storage PC removes it from the old one\'s contacts', async () => {
+test('FR-MSG-020 AC-12, AC-13, AC-17: a count or join-mode change re-announces with a newer time; a move to another storage PC removes it from the old one\'s contacts', async () => {
   const { net, alice, bob, carol } = await directoryNet();
   net.befriend('bob', 'carol');
   const roomId = await publicRoom(net, alice);
@@ -1167,7 +1167,7 @@ test('FR-MSG-017 AC-12, AC-13, AC-17: a count or join-mode change re-announces w
   assert.equal(directoryOf(carol).find((entry) => entry.roomId === roomId)?.hostNode, 'bob');
 });
 
-test('FR-MSG-017 AC-14: a room joined from the directory shows the person-only notice until it is closed', async () => {
+test('FR-MSG-020 AC-14: a room joined from the directory shows the person-only notice until it is closed', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice);
   await bob.svc.joinPublic(roomId, 'alice');
@@ -1189,7 +1189,7 @@ test('FR-MSG-017 AC-14: a room joined from the directory shows the person-only n
   assert.equal(summaryOf(restarted, (invited.room as Rec).id as string).joinNotice, undefined);
 });
 
-test('FR-MSG-017 AC-15, AC-16: the requester can cancel a waiting request, and sees a refused one', async () => {
+test('FR-MSG-020 AC-15, AC-16: the requester can cancel a waiting request, and sees a refused one', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
   await bob.svc.joinPublic(roomId, 'alice');
@@ -1213,7 +1213,7 @@ test('FR-MSG-017 AC-15, AC-16: the requester can cancel a waiting request, and s
   assert.equal(directoryOf(bob)[0]!.request, 'pending');
 });
 
-test('FR-MSG-017 AC-22: leaving a room keeps the contacts made there; the room is listed again', async () => {
+test('FR-MSG-020 AC-22: leaving a room keeps the contacts made there; the room is listed again', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice);
   await bob.svc.joinPublic(roomId, 'alice');
@@ -1226,7 +1226,7 @@ test('FR-MSG-017 AC-22: leaving a room keeps the contacts made there; the room i
   assert.deepEqual(directoryOf(bob).map((entry) => [entry.roomId, entry.people]), [[roomId, 1]]);
 });
 
-test('FR-MSG-017 AC-7, AC-8: a storage PC cannot make a contact join a room it never asked to join', async () => {
+test('FR-MSG-020 AC-7, AC-8: a storage PC cannot make a contact join a room it never asked to join', async () => {
   const { net, alice, bob } = await directoryNet();
   const hidden = await publicRoom(net, alice, { name: '인사', visibility: 'hidden' });
   const room = (await alice.svc.getRoom(hidden, {}) as Rec).room as Rec;
@@ -1238,7 +1238,7 @@ test('FR-MSG-017 AC-7, AC-8: a storage PC cannot make a contact join a room it n
   assert.deepEqual(bob.svc.state().rooms.map((summary) => summary.id), []);
 });
 
-test('FR-MSG-017 AC-8: a request approved while the requester was off joins it on reconnect with no second acceptance', async () => {
+test('FR-MSG-020 AC-8: a request approved while the requester was off joins it on reconnect with no second acceptance', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
   await bob.svc.joinPublic(roomId, 'alice');
@@ -1254,7 +1254,7 @@ test('FR-MSG-017 AC-8: a request approved while the requester was off joins it o
   assert.equal(bob.svc.state().invites.length, 0);
 });
 
-test('FR-MSG-017 AC-5, AC-19: rooms of a node that is no longer a contact are not listed and cannot be joined', async () => {
+test('FR-MSG-020 AC-5, AC-19: rooms of a node that is no longer a contact are not listed and cannot be joined', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice);
   net.contacts.clear();
@@ -1262,7 +1262,7 @@ test('FR-MSG-017 AC-5, AC-19: rooms of a node that is no longer a contact are no
   assert.equal((await bob.svc.joinPublic(roomId, 'alice') as Rec).code, 'ROOM_NOT_FOUND');
 });
 
-test('FR-MSG-017 AC-9: the removed contacts stay with the storage PC (moved along with the room), not in the room members see', async () => {
+test('FR-MSG-020 AC-9: the removed contacts stay with the storage PC (moved along with the room), not in the room members see', async () => {
   const { net, alice, bob, carol } = await directoryNet();
   net.befriend('alice', 'carol');
   net.befriend('bob', 'carol');
@@ -1283,7 +1283,7 @@ test('FR-MSG-017 AC-9: the removed contacts stay with the storage PC (moved alon
   assert.equal(again.code, 'NOT_INVITED', 'the new storage PC keeps the refusal');
 });
 
-test('FR-MSG-017 AC-6: an announcement with a bad room name or too many rooms is not kept', async () => {
+test('FR-MSG-020 AC-6: an announcement with a bad room name or too many rooms is not kept', async () => {
   const { bob } = await directoryNet();
   const entry = (roomId: string, name: string) => ({ roomId, name, hostNode: 'alice', people: 1, joinMode: 'open' });
   await callRoomPeerTool(bob.svc, DIRECTORY_TOOL, { rooms: [entry('rm_long', 'x'.repeat(61)), entry('rm_bad', 'a|b'), entry('rm_ok', 'ok')] }, { type: 'mcp-peer', peer: 'alice', scopes: ['mcp:room'] });
@@ -1293,7 +1293,7 @@ test('FR-MSG-017 AC-6: an announcement with a bad room name or too many rooms is
   assert.ok(directoryOf(bob).length <= 200, `kept ${directoryOf(bob).length}`);
 });
 
-test('FR-MSG-017 AC-16: a refused request stays shown after the room moves to another storage PC', async () => {
+test('FR-MSG-020 AC-16: a refused request stays shown after the room moves to another storage PC', async () => {
   const { net, alice, bob, carol } = await directoryNet();
   net.befriend('alice', 'carol');
   net.befriend('bob', 'carol');
@@ -1314,7 +1314,7 @@ test('FR-MSG-017 AC-16: a refused request stays shown after the room moves to an
   assert.equal(directoryOf(bob).find((entry) => entry.roomId === roomId)?.request, 'refused');
 });
 
-test('FR-MSG-017 AC-5, AC-12: a contact announcing another storage PC\'s room id neither replaces nor removes that PC\'s entry', async () => {
+test('FR-MSG-020 AC-5, AC-12: a contact announcing another storage PC\'s room id neither replaces nor removes that PC\'s entry', async () => {
   const { net, alice, bob } = await directoryNet();
   await net.add('mallory', []);
   net.befriend('bob', 'mallory');
@@ -1345,7 +1345,7 @@ function reannounceDuringJoin(host: FakeServer, requester: FakeServer, roomId: s
   };
 }
 
-test('FR-MSG-017 AC-15: a request whose room is announced again while it is being sent can still be cancelled', async () => {
+test('FR-MSG-020 AC-15: a request whose room is announced again while it is being sent can still be cancelled', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
   reannounceDuringJoin(alice, bob, roomId);
@@ -1356,7 +1356,7 @@ test('FR-MSG-017 AC-15: a request whose room is announced again while it is bein
   assert.equal(cancelled.ok, true, JSON.stringify(cancelled));
 });
 
-test('FR-MSG-017 AC-8: a request whose room is announced again while it is being sent joins on approval with no second acceptance', async () => {
+test('FR-MSG-020 AC-8: a request whose room is announced again while it is being sent joins on approval with no second acceptance', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
   reannounceDuringJoin(alice, bob, roomId);
@@ -1368,7 +1368,7 @@ test('FR-MSG-017 AC-8: a request whose room is announced again while it is being
   assert.deepEqual(bob.svc.state().rooms.map((summary) => summary.id), [roomId]);
 });
 
-test('FR-MSG-017 AC-8, AC-14: an approved request whose join meets an offline storage PC keeps its unread count and notice on the retry', async () => {
+test('FR-MSG-020 AC-8, AC-14: an approved request whose join meets an offline storage PC keeps its unread count and notice on the retry', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
   await bob.svc.joinPublic(roomId, 'alice');
@@ -1389,7 +1389,7 @@ test('FR-MSG-017 AC-8, AC-14: an approved request whose join meets an offline st
   assert.equal(room.joinNotice, true, 'the person-only notice shows');
 });
 
-test('FR-MSG-017 AC-7, AC-8: an approved request still waiting to be sent when the room moves to another storage PC arrives as an ordinary invitation, with no automatic join', async () => {
+test('FR-MSG-020 AC-7, AC-8: an approved request still waiting to be sent when the room moves to another storage PC arrives as an ordinary invitation, with no automatic join', async () => {
   const { net, alice, bob, carol } = await directoryNet();
   net.befriend('alice', 'carol');
   net.befriend('bob', 'carol');
@@ -1420,7 +1420,7 @@ test('FR-MSG-017 AC-7, AC-8: an approved request still waiting to be sent when t
   assert.equal(bob.svc.state().invites.length, 1, 'an ordinary invitation is left for bob to decide');
 });
 
-test('FR-MSG-017 AC-7, AC-8: a storage PC holding a waiting request cannot steer an automatic join into another storage PC\'s room', async () => {
+test('FR-MSG-020 AC-7, AC-8: a storage PC holding a waiting request cannot steer an automatic join into another storage PC\'s room', async () => {
   const { net, alice, bob, carol } = await directoryNet();
   net.befriend('bob', 'carol');
   // carol invites bob into carol's hidden room; bob has not accepted.
@@ -1440,7 +1440,7 @@ test('FR-MSG-017 AC-7, AC-8: a storage PC holding a waiting request cannot steer
   assert.equal(bob.svc.state().invites.length, 1, 'an ordinary invitation is left for bob to decide');
 });
 
-test('FR-MSG-017 AC-4, AC-23: a connecting contact link still gets the public-room snapshot when syncing another room over it fails', async () => {
+test('FR-MSG-020 AC-4, AC-23: a connecting contact link still gets the public-room snapshot when syncing another room over it fails', async () => {
   const { net, alice, bob } = await directoryNet();
   // bob is a member of a room alice holds, so a link to alice also syncs that room.
   const created = await alice.svc.createRoom({ name: '결제팀', sessions: [], people: ['bob'] } as never) as Rec;
@@ -1461,7 +1461,7 @@ test('FR-MSG-017 AC-4, AC-23: a connecting contact link still gets the public-ro
   assert.ok(directoryOf(alice).some((entry) => entry.roomId === roomId), 'the snapshot still reached alice');
 });
 
-test('FR-MSG-017 AC-9, AC-15: removing a person whose directory request waits takes the room off their list and drops the approval card', async () => {
+test('FR-MSG-020 AC-9, AC-15: removing a person whose directory request waits takes the room off their list and drops the approval card', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice, { invitePolicy: 'approve' });
   assert.equal((await bob.svc.joinPublic(roomId, 'alice') as Rec).pending, true);
@@ -1476,7 +1476,7 @@ test('FR-MSG-017 AC-9, AC-15: removing a person whose directory request waits ta
   assert.equal(again.code, 'NOT_INVITED');
 });
 
-test('FR-MSG-017 AC-9: removing an invited contact before they join takes the public room off their list', async () => {
+test('FR-MSG-020 AC-9: removing an invited contact before they join takes the public room off their list', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice, { people: ['bob'] });
   assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), [roomId]);
@@ -1485,7 +1485,7 @@ test('FR-MSG-017 AC-9: removing an invited contact before they join takes the pu
   assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), []);
 });
 
-test('FR-MSG-017 AC-9: a directory join the storage PC refuses as NOT_INVITED takes the dead row off the list', async () => {
+test('FR-MSG-020 AC-9: a directory join the storage PC refuses as NOT_INVITED takes the dead row off the list', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice);
   await bob.svc.joinPublic(roomId, 'alice');
@@ -1500,7 +1500,7 @@ test('FR-MSG-017 AC-9: a directory join the storage PC refuses as NOT_INVITED ta
   assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), []);
 });
 
-test('FR-MSG-017 AC-9, AC-15: a creator whose room is held by another storage PC loses the card of a waiting requester it removes', async () => {
+test('FR-MSG-020 AC-9, AC-15: a creator whose room is held by another storage PC loses the card of a waiting requester it removes', async () => {
   const { net, alice, bob, carol } = await directoryNet();
   net.befriend('bob', 'carol');
   const roomId = await publicRoom(net, alice);
@@ -1536,14 +1536,14 @@ async function requestOnMovedRoom(): Promise<{ net: FakeNetwork; alice: FakeServ
   return { net, alice, bob, carol, roomId };
 }
 
-test('FR-MSG-017 AC-15: a request cancelled on a room held by another storage PC takes the creator\'s copy of the card too', async () => {
+test('FR-MSG-020 AC-15: a request cancelled on a room held by another storage PC takes the creator\'s copy of the card too', async () => {
   const { net, alice, carol, roomId } = await requestOnMovedRoom();
   assert.equal((await carol.svc.cancelJoinRequest(roomId, 'bob') as Rec).ok, true);
   await net.idle();
   assert.equal(alice.svc.state().approvals.length, 0, 'the creator keeps a card for a request the requester cancelled');
 });
 
-test('FR-MSG-017 AC-15: a creator\'s copy left over from a cancel it never heard of goes when the storage PC no longer has the card', async () => {
+test('FR-MSG-020 AC-15: a creator\'s copy left over from a cancel it never heard of goes when the storage PC no longer has the card', async () => {
   const { net, alice, carol, roomId } = await requestOnMovedRoom();
   net.dropTools.add('buildergate.room.peer.approval');
   assert.equal((await carol.svc.cancelJoinRequest(roomId, 'bob') as Rec).ok, true);
@@ -1555,7 +1555,7 @@ test('FR-MSG-017 AC-15: a creator\'s copy left over from a cancel it never heard
   assert.equal(alice.svc.state().approvals.length, 0, 'the stale card stays after the storage PC said it is gone');
 });
 
-test('FR-MSG-017 AC-19: a damaged directory.json entry without a storage PC or room id does not break later directory updates', async () => {
+test('FR-MSG-020 AC-19: a damaged directory.json entry without a storage PC or room id does not break later directory updates', async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-dir-'));
   try {
     writeFileSync(path.join(dir, 'directory.json'), JSON.stringify({ entries: [{ name: 'broken' }, { roomId: 'rm_x', name: 'no host' }] }));
@@ -1570,7 +1570,7 @@ test('FR-MSG-017 AC-19: a damaged directory.json entry without a storage PC or r
   }
 });
 
-test('FR-MSG-017 AC-7: two joins of the same open public room at once (two windows) join once, with one joined line', async () => {
+test('FR-MSG-020 AC-7: two joins of the same open public room at once (two windows) join once, with one joined line', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice);
   const results = await Promise.all([bob.svc.joinPublic(roomId, 'alice'), bob.svc.joinPublic(roomId, 'alice')]) as Rec[];
@@ -1583,7 +1583,7 @@ test('FR-MSG-017 AC-7: two joins of the same open public room at once (two windo
   assert.deepEqual(bob.svc.state().rooms.map((room) => room.id), [roomId]);
 });
 
-test('FR-MSG-017 AC-7: an invitation accepted with sessions after the person already joined from the directory logs each added session', async () => {
+test('FR-MSG-020 AC-7: an invitation accepted with sessions after the person already joined from the directory logs each added session', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice);
   // The invitation arrives first; the person then joins from the directory, which leaves that invitation in the list.

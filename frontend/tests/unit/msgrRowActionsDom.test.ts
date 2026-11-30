@@ -157,7 +157,7 @@ test('FR-MSG-019 AC-3: removing a person, moving the room and leaving run the sa
       () => press(button(memberRow('kim').closest('.msgr-member')!, 'Remove')), () => pick(memberRow('kim'), 'Remove from room')],
     ['remove the invited person from the log', kick, 'Remove kim from the room? Their sessions leave too.',
       () => press(button(invitedLine(), 'Remove')), () => pick(memberRow('kim'), 'Remove from room')],
-    // FR-MSG-017 AC-13: the room is public, so moving it also says who will see it listed afterwards.
+    // FR-MSG-020 AC-13: the room is public, so moving it also says who will see it listed afterwards.
     ['move the room', move, "Move this room to kim's PC? The history and the last sequence number go with it. This room is public. Once moved, it is listed to the contacts of kim's PC.",
       async () => {
         const select = panel().querySelector<HTMLSelectElement>('#msgr-move-target')!;
@@ -198,8 +198,8 @@ test('FR-MSG-019 AC-3: removing a person, moving the room and leaving run the sa
   assert.equal(sent(leave), 2, 'agreed from the panel: the same leave');
 });
 
-// @req FR-MSG-017 AC-13
-test('FR-MSG-017 AC-13: moving a public room from the room menu tells the mover it is listed to the new storage PC contacts; a hidden room does not', async () => {
+// @req FR-MSG-020 AC-13
+test('FR-MSG-020 AC-13: moving a public room from the room menu tells the mover it is listed to the new storage PC contacts; a hidden room does not', async () => {
   const hidden = roomOf('c', 'Hidden Room', { settings: { invitePolicy: 'auto', holdLimit: 5, visibility: 'hidden' } });
   restoreFetch();
   server = fakeServer({ ...details, c: { room: hidden, messages: [], host: { node: 'hong', online: true }, outbox: [] } });

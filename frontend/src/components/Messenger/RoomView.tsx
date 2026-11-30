@@ -3,7 +3,7 @@
 // A hidden room says so in its header; a room joined from the public-room list
 // offers to add my sessions (public-room mockup ②, ④). After adding the participants as contacts, a notice tells how
 // many are still not contacts; a newcomer's acceptance card shows here, to me only (join contacts mockup ③, ⑤).
-// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013 FR-MSG-017 FR-MSG-018 FR-MSG-019
+// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013 FR-MSG-020 FR-MSG-018 FR-MSG-019
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../ui';
 import { ContextMenu } from '../ContextMenu';
@@ -35,7 +35,7 @@ interface RoomViewProps {
   /** FR-MSG-012 AC-1: open the members panel with focus on the move control. */
   onOpenMove: () => void;
   onInvite: () => void;
-  /** FR-MSG-017 AC-14: the person-only notice was closed; the room list refetches. */
+  /** FR-MSG-020 AC-14: the person-only notice was closed; the room list refetches. */
   onJoinNoticeClosed: () => void;
   /** FR-MSG-018 AC-3: an acceptance card was answered; the messenger state refetches. */
   onJoinCardAnswered: () => void;

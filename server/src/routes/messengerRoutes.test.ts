@@ -109,7 +109,7 @@ test('FR-MSG-010 AC-2, FR-MSG-005 AC-3, FR-MSG-012: invite, session settings, re
   });
 });
 
-test('FR-MSG-017 AC-7, AC-14, AC-15, AC-20: the directory in /state, join, cancel, seen and closing the person-only notice', async () => {
+test('FR-MSG-020 AC-7, AC-14, AC-15, AC-20: the directory in /state, join, cancel, seen and closing the person-only notice', async () => {
   await withRoutes(async (req, net) => {
     const bob = net.servers.get('bob')!;
     const open = (await bob.svc.createRoom({ name: '릴리즈', sessions: [], people: [] }) as { room: { id: string } }).room.id;
@@ -140,7 +140,7 @@ test('FR-MSG-017 AC-7, AC-14, AC-15, AC-20: the directory in /state, join, cance
   });
 });
 
-test('FR-MSG-017 AC-1, AC-3: a room made over REST is public unless hidden is chosen, and its visibility changes in the settings', async () => {
+test('FR-MSG-020 AC-1, AC-3: a room made over REST is public unless hidden is chosen, and its visibility changes in the settings', async () => {
   await withRoutes(async (req) => {
     const open = await req('POST', '/api/messenger/rooms', { name: '공개', sessions: [], people: [] });
     assert.equal(open.json.room.visibility, 'public');
@@ -151,7 +151,7 @@ test('FR-MSG-017 AC-1, AC-3: a room made over REST is public unless hidden is ch
   });
 });
 
-test('FR-MSG-017 AC-5, AC-7: a directory join or cancel names the storage PC of the row chosen', async () => {
+test('FR-MSG-020 AC-5, AC-7: a directory join or cancel names the storage PC of the row chosen', async () => {
   await withRoutes(async (req, net) => {
     const bob = net.servers.get('bob')!;
     const gated = (await bob.svc.createRoom({ name: '보안', sessions: [], people: [] }) as { room: { id: string } }).room.id;
@@ -165,7 +165,7 @@ test('FR-MSG-017 AC-5, AC-7: a directory join or cancel names the storage PC of 
   });
 });
 
-test('FR-MSG-017 AC-5: a directory join or cancel without a storage PC name is refused as a validation error', async () => {
+test('FR-MSG-020 AC-5: a directory join or cancel without a storage PC name is refused as a validation error', async () => {
   await withRoutes(async (req, net) => {
     const bob = net.servers.get('bob')!;
     const open = (await bob.svc.createRoom({ name: '릴리즈', sessions: [], people: [] }) as { room: { id: string } }).room.id;

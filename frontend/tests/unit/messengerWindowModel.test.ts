@@ -138,7 +138,7 @@ test('FR-MSG-014 AC-6: a listener that is on but could not open is told apart fr
   assert.equal(lanMode({ receiving: false, error: 'LAN_PORT_IN_USE' }), 'failing');
 });
 
-// FR-MSG-017: the public-room group of the room list, as values.
+// FR-MSG-020: the public-room group of the room list, as values.
 import { readFileSync } from 'node:fs';
 import {
   joinFailure,
@@ -164,13 +164,13 @@ const entry = (roomId: string, extra: Partial<DirectoryEntry> = {}): DirectoryEn
   announcedAt: '2026-11-28T01:00:00.000Z', isNew: false, ...extra,
 });
 
-test('FR-MSG-017 AC-7: the public group lists only rooms not joined', () => {
+test('FR-MSG-020 AC-7: the public group lists only rooms not joined', () => {
   const rows = publicRoomRows([entry('a'), entry('b')], ['a'], '');
   assert.deepEqual(rows.map((row) => row.roomId), ['b']);
   assert.deepEqual(publicRoomRows(undefined, [], ''), []);
 });
 
-test('FR-MSG-017 AC-17: newest announced or updated first, rooms of an offline storage PC last', () => {
+test('FR-MSG-020 AC-17: newest announced or updated first, rooms of an offline storage PC last', () => {
   const rows = publicRoomRows([
     entry('old', { announcedAt: '2026-11-28T01:00:00.000Z' }),
     entry('off', { announcedAt: '2026-11-28T09:00:00.000Z', hostOnline: false }),
@@ -179,7 +179,7 @@ test('FR-MSG-017 AC-17: newest announced or updated first, rooms of an offline s
   assert.deepEqual(rows.map((row) => row.roomId), ['new', 'old', 'off']);
 });
 
-test('FR-MSG-017 AC-21: search finds public rooms by name; past five rooms the rest wait behind Show all', () => {
+test('FR-MSG-020 AC-21: search finds public rooms by name; past five rooms the rest wait behind Show all', () => {
   assert.deepEqual(publicRoomRows([entry('a', { name: 'Release 0.11' }), entry('b', { name: 'Design' })], [], ' release ').map((row) => row.roomId), ['a']);
   const many = Array.from({ length: PUBLIC_GROUP_LIMIT + 2 }, (_, index) => entry(`r${index}`));
   assert.equal(PUBLIC_GROUP_LIMIT, 5);
@@ -188,7 +188,7 @@ test('FR-MSG-017 AC-21: search finds public rooms by name; past five rooms the r
   assert.deepEqual(visiblePublicRows(many.slice(0, 5), false), { rows: many.slice(0, 5), more: 0 });
 });
 
-test('FR-MSG-017 AC-21: the collapsed public group is remembered; a storage that refuses reads as open', () => {
+test('FR-MSG-020 AC-21: the collapsed public group is remembered; a storage that refuses reads as open', () => {
   const kept = new Map<string, string>();
   const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => { kept.set(key, value); } };
   assert.equal(readPublicGroupCollapsed(storage), false);
@@ -202,7 +202,7 @@ test('FR-MSG-017 AC-21: the collapsed public group is remembered; a storage that
   assert.equal(readPublicGroupCollapsed(null), false);
 });
 
-test('FR-MSG-017 AC-7, AC-10, AC-15: the row button joins, requests, waits (cancellable) or is off with the storage PC', () => {
+test('FR-MSG-020 AC-7, AC-10, AC-15: the row button joins, requests, waits (cancellable) or is off with the storage PC', () => {
   assert.equal(publicRowAction(entry('a'), false), 'join');
   assert.equal(publicRowAction(entry('a', { joinMode: 'approve' }), false), 'request');
   assert.equal(publicRowAction(entry('a'), true), 'joining');
@@ -211,7 +211,7 @@ test('FR-MSG-017 AC-7, AC-10, AC-15: the row button joins, requests, waits (canc
   assert.equal(publicRowAction(entry('a', { joinMode: 'approve', request: 'refused' }), false), 'request');
 });
 
-test('FR-MSG-017 AC-16, AC-18: one line under the row — why it is off, a retry note, a refusal, or no longer public', () => {
+test('FR-MSG-020 AC-16, AC-18: one line under the row — why it is off, a retry note, a refusal, or no longer public', () => {
   assert.equal(publicRowNote(entry('a', { hostOnline: false }), { clickedOff: true, failure: null }), 'hostOff');
   assert.equal(publicRowNote(entry('a', { hostOnline: false }), { clickedOff: false, failure: null }), null);
   assert.equal(publicRowNote(entry('a'), { clickedOff: false, failure: 'hostOffline' }), 'joinFailed');
@@ -226,32 +226,32 @@ test('FR-MSG-017 AC-16, AC-18: one line under the row — why it is off, a retry
   assert.equal(joinFailure(undefined), null);
 });
 
-test('FR-MSG-017 AC-20, AC-21: a collapsed group shows a dot when a room in it is new', () => {
+test('FR-MSG-020 AC-20, AC-21: a collapsed group shows a dot when a room in it is new', () => {
   assert.equal(newPublicRoomDot([entry('a'), entry('b', { isNew: true })]), true);
   assert.equal(newPublicRoomDot([entry('a')]), false);
 });
 
-test('FR-MSG-017 AC-21: the empty states — no joined room with public ones, nothing and no contacts, nothing at all', () => {
+test('FR-MSG-020 AC-21: the empty states — no joined room with public ones, nothing and no contacts, nothing at all', () => {
   assert.equal(roomListEmptyState(2, 3, 1), null);
   assert.equal(roomListEmptyState(0, 3, 1), 'joinedEmpty');
   assert.equal(roomListEmptyState(0, 0, 0), 'noContacts');
   assert.equal(roomListEmptyState(0, 0, 2), 'noRooms');
 });
 
-test('FR-MSG-017 AC-1, AC-21: a room without a visibility reads as hidden', () => {
+test('FR-MSG-020 AC-1, AC-21: a room without a visibility reads as hidden', () => {
   assert.equal(roomVisibility({ visibility: 'public' }), 'public');
   assert.equal(roomVisibility({ visibility: 'hidden' }), 'hidden');
   assert.equal(roomVisibility({}), 'hidden');
   assert.equal(roomVisibility(undefined), 'hidden');
 });
 
-test('FR-MSG-017 AC-14: the person-only notice shows for a room joined from the directory until closed', () => {
+test('FR-MSG-020 AC-14: the person-only notice shows for a room joined from the directory until closed', () => {
   assert.equal(joinNoticeVisible({ joinNotice: true }), true);
   assert.equal(joinNoticeVisible({}), false);
   assert.equal(joinNoticeVisible(undefined), false);
 });
 
-test('FR-MSG-017 AC-13: moving a public room tells the mover the new storage PC\'s contacts will see it; a hidden room says nothing', () => {
+test('FR-MSG-020 AC-13: moving a public room tells the mover the new storage PC\'s contacts will see it; a hidden room says nothing', () => {
   assert.equal(transferHintKey('public'), 'messenger.settings.transferPublicHint');
   assert.equal(transferHintKey('hidden'), null);
 });
@@ -274,38 +274,38 @@ const DIRECTORY_KEYS = [
   'messenger.settings.hideHint', 'messenger.settings.transferPublicHint',
 ];
 
-test('FR-MSG-017 AC-24: every new directory text is in the en and ko catalogs under the same key', () => {
+test('FR-MSG-020 AC-24: every new directory text is in the en and ko catalogs under the same key', () => {
   for (const key of DIRECTORY_KEYS) {
     assert.ok(typeof catalogs.en[key] === 'string' && catalogs.en[key] !== '', `en ${key}`);
     assert.ok(typeof catalogs.ko[key] === 'string' && catalogs.ko[key] !== '', `ko ${key}`);
   }
 });
 
-test('FR-MSG-017 AC-13: the public hints say the room is listed to the storage PC\'s contacts', () => {
+test('FR-MSG-020 AC-13: the public hints say the room is listed to the storage PC\'s contacts', () => {
   assert.match(catalogs.ko['messenger.form.publicHint'] ?? '', /보관 PC/);
   assert.match(catalogs.en['messenger.form.publicHint'] ?? '', /storage PC/);
   assert.match(catalogs.ko['messenger.settings.publicHint'] ?? '', /\{host\} 님 PC의 연락처/);
   assert.match(catalogs.ko['messenger.settings.transferPublicHint'] ?? '', /\{host\} 님 PC의 연락처/);
 });
 
-test('FR-MSG-017 AC-21: the approval setting is named for newcomers, invited or joining from the list', () => {
+test('FR-MSG-020 AC-21: the approval setting is named for newcomers, invited or joining from the list', () => {
   assert.equal(catalogs.en['messenger.settings.invitedByOthers'], undefined);
   assert.match(catalogs.ko['messenger.settings.newcomersHint'] ?? '', /공개 방 목록/);
 });
 
-test('FR-MSG-017 AC-22: the leave confirmation says the contacts made in the room stay', () => {
+test('FR-MSG-020 AC-22: the leave confirmation says the contacts made in the room stay', () => {
   assert.match(catalogs.ko['messenger.settings.leaveConfirm'] ?? '', /연락처/);
   assert.match(catalogs.en['messenger.settings.leaveConfirm'] ?? '', /contacts/);
 });
 
-test('FR-MSG-017 AC-5, AC-7: two storage PCs listing the same room id give two rows with different keys', () => {
+test('FR-MSG-020 AC-5, AC-7: two storage PCs listing the same room id give two rows with different keys', () => {
   const rows = publicRoomRows([entry('rm_a'), entry('rm_a', { hostNode: 'mallory', name: 'fake' })], [], '');
   assert.equal(rows.length, 2);
   assert.equal(new Set(rows.map(publicRowKey)).size, 2);
   assert.equal(publicRowKey(entry('rm_a', { hostNode: 'Alice' })), publicRowKey(entry('rm_a')), 'node names are compared without case');
 });
 
-test('FR-MSG-017 AC-20: a public row is new when its entry says so or when its key was seen arriving in this window', () => {
+test('FR-MSG-020 AC-20: a public row is new when its entry says so or when its key was seen arriving in this window', () => {
   assert.equal(isNewPublicRow(entry('a', { isNew: true }), new Set()), true);
   assert.equal(isNewPublicRow(entry('a'), new Set([publicRowKey(entry('a'))])), true);
   assert.equal(isNewPublicRow(entry('a', { hostNode: 'Alice' }), new Set([publicRowKey(entry('a'))])), true, 'the key ignores the case of the node name');

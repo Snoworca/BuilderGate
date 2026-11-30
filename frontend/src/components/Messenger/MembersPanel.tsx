@@ -1,7 +1,7 @@
 // Mockup ⑨: people with their sessions indented, per-session toggles, removal,
 // room settings (visibility included), moving the storage PC, continuing elsewhere and leaving.
 // A person the join contacts flow could not add shows why, with Retry (join contacts mockup ③).
-// @req FR-MSG-001 FR-MSG-004 FR-MSG-006 FR-MSG-009 FR-MSG-012 FR-MSG-017 FR-MSG-018 FR-MSG-019
+// @req FR-MSG-001 FR-MSG-004 FR-MSG-006 FR-MSG-009 FR-MSG-012 FR-MSG-020 FR-MSG-018 FR-MSG-019
 import { useState, useEffect } from 'react';
 import { WindowDialog } from '../dialog';
 import { ContextMenu } from '../ContextMenu';

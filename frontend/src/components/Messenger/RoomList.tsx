@@ -1,6 +1,6 @@
 // The left pane (mockups ①, ⑧; public-room mockup ①, ②, ④, ⑤): search, cards waiting for me,
 // joined rooms by last message with their badges, the public rooms I can join, and contacts.
-// @req FR-MSG-001 FR-MSG-005 FR-MSG-009 FR-MSG-010 FR-MSG-013 FR-MSG-017 FR-MSG-019
+// @req FR-MSG-001 FR-MSG-005 FR-MSG-009 FR-MSG-010 FR-MSG-013 FR-MSG-020 FR-MSG-019
 import { useEffect, useState } from 'react';
 import { Button } from '../ui';
 import { ContextMenu } from '../ContextMenu';
@@ -24,10 +24,10 @@ const COPIED_NOTICE_MS = 3_000;
 interface RoomListProps {
   state: MessengerState;
   openRoomId: string | null;
-  /** FR-MSG-017 AC-20: public rooms announced since the window was last opened. */
+  /** FR-MSG-020 AC-20: public rooms announced since the window was last opened. */
   newPublicKeys: ReadonlySet<string>;
   onOpenRoom: (roomId: string) => void;
-  /** FR-MSG-017 AC-7: a public room was joined; open it once the list holds it. */
+  /** FR-MSG-020 AC-7: a public room was joined; open it once the list holds it. */
   onJoinedRoom: (roomId: string) => void;
   onNewRoom: () => void;
   onJoin: (invite: Invite) => void;
@@ -104,7 +104,7 @@ export function RoomList({
           setNotice({ text: t('messenger.menu.inviteCodeCopied') });
         }),
         openMembers: () => onOpenMembers(room.id),
-        // @req FR-MSG-017 AC-13
+        // @req FR-MSG-020 AC-13
         transfer: (node) => void act(() => messengerActions.transferRoom(room.id, node, roomVisibility(detail?.room.settings ?? room))),
         continueRoom: () => void act(async () => onJoinedRoom((await messengerActions.continueRoom(room.id)).id)),
         leave: () => void act(async () => { if (await messengerActions.leaveRoom(room)) onLeftRoom(room.id); }),
@@ -259,7 +259,7 @@ export function RoomList({
   );
 }
 
-// @req FR-MSG-017 AC-7 AC-17 AC-20 AC-21
+// @req FR-MSG-020 AC-7 AC-17 AC-20 AC-21
 /** The public rooms I can join: folded as the user left it, five rows until Show all; hidden when empty. */
 function PublicRoomGroup({ rows, newPublicKeys, onJoined, onChanged }: {
   rows: DirectoryEntry[];
@@ -306,7 +306,7 @@ function PublicRoomGroup({ rows, newPublicKeys, onJoined, onChanged }: {
   );
 }
 
-// @req FR-MSG-017 AC-7 AC-8 AC-10 AC-15 AC-16 AC-18 AC-21
+// @req FR-MSG-020 AC-7 AC-8 AC-10 AC-15 AC-16 AC-18 AC-21
 /** One public room: the whole row is the button; failures are told in one line under it, never in a dialog. */
 function PublicRoomRow({ entry, isNew, gone = false, onGone, onJoined, onChanged }: {
   entry: DirectoryEntry;
@@ -404,7 +404,7 @@ function PublicRoomRow({ entry, isNew, gone = false, onGone, onJoined, onChanged
   );
 }
 
-/** FR-MSG-017 AC-21: a closed eye beside a hidden room's name; public rooms carry no mark. */
+/** FR-MSG-020 AC-21: a closed eye beside a hidden room's name; public rooms carry no mark. */
 function HiddenRoomIcon() {
   return (
     <span className="msgr-hidden-ic" title={t('messenger.room.hiddenTitle')} aria-label={t('messenger.room.hidden')} role="img">

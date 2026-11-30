@@ -48,7 +48,7 @@ function body(req: Request): Rec {
 }
 
 /**
- * FR-MSG-017 AC-5: the storage PC a directory join or cancel names. Two storage PCs may list the same room id, so a body
+ * FR-MSG-020 AC-5: the storage PC a directory join or cancel names. Two storage PCs may list the same room id, so a body
  * without a non-empty string hostNode is refused rather than guessed; the failure is returned, not thrown.
  */
 function hostNodeOf(req: Request): string | Rec {
@@ -98,7 +98,7 @@ export function createMessengerRoutes(deps: MessengerRoutesDeps): Router {
   router.post('/rooms/:id/resume', handle((req) => rooms.resume(req.params.id)));
   router.post('/rooms/:id/transfer', handle((req) => rooms.transfer(req.params.id, String(body(req).node ?? ''))));
   router.post('/rooms/:id/continue', handle((req) => rooms.continueRoom(req.params.id)));
-  // FR-MSG-017: the public-room directory.
+  // FR-MSG-020: the public-room directory.
   router.post('/directory/seen', handle(() => rooms.markDirectorySeen()));
   // AC-5: two storage PCs may list the same room id; the body's hostNode names the row chosen.
   router.post('/directory/:roomId/join', handle((req) => withHostNode(req, (hostNode) => rooms.joinPublic(req.params.roomId, hostNode))));

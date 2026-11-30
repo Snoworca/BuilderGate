@@ -2,9 +2,9 @@
 // @req FR-MSG-013
 
 export type InvitePolicy = 'auto' | 'approve';
-/** FR-MSG-017 AC-1: a room without one (made before this setting) is hidden. */
+/** FR-MSG-020 AC-1: a room without one (made before this setting) is hidden. */
 export type RoomVisibility = 'public' | 'hidden';
-/** FR-MSG-017 AC-15, AC-16: my directory join request, as its storage PC last told: waiting, or refused. */
+/** FR-MSG-020 AC-15, AC-16: my directory join request, as its storage PC last told: waiting, or refused. */
 export type DirectoryRequest = 'pending' | 'refused';
 
 export interface RoomPerson {
@@ -102,13 +102,13 @@ export interface RoomSummary {
   invitedPending: string[];
   /** People whose invitation waits for the storage PC to come on (mockup ⑨). */
   invitesWaitingHost?: string[];
-  /** FR-MSG-017 AC-1: absent from an older server. */
+  /** FR-MSG-020 AC-1: absent from an older server. */
   visibility?: RoomVisibility;
-  /** FR-MSG-017 AC-14: joined from the public-room list; the person-only notice is not closed yet. */
+  /** FR-MSG-020 AC-14: joined from the public-room list; the person-only notice is not closed yet. */
   joinNotice?: true;
 }
 
-/** FR-MSG-017: a public room a contact's storage PC announced, not joined here. */
+/** FR-MSG-020: a public room a contact's storage PC announced, not joined here. */
 export interface DirectoryEntry {
   roomId: string;
   name: string;
@@ -223,7 +223,7 @@ export interface MessengerState {
   invites: Invite[];
   requests: ContactRequest[];
   approvals: Approval[];
-  /** FR-MSG-017: absent from an older server. */
+  /** FR-MSG-020: absent from an older server. */
   directory?: DirectoryEntry[];
   /** FR-MSG-018 AC-3: acceptance cards waiting for me, one per person; absent from an older server. */
   joinCards?: JoinCard[];

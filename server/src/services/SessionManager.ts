@@ -2325,7 +2325,7 @@ export class SessionManager {
   }
 
   /**
-   * FR-MSG-004 AC-6: one log line when the AI agent this session was detected running (what
+   * FR-MSG-004 AC-13: one log line when the AI agent this session was detected running (what
    * getAgentRuntimeInfo reports) stops being detected. Sessions without one log nothing.
    */
   private logAgentDetectionCleared(id: string, data: SessionData, reason: string): void {
@@ -4422,7 +4422,7 @@ export class SessionManager {
     this.agentAliasResolver = resolver;
   }
 
-  // FR-MSG-004 AC-6: where the [AgentDetect] lines go (the server log unless a test captures them).
+  // FR-MSG-004 AC-13: where the [AgentDetect] lines go (the server log unless a test captures them).
   private agentDetectionLog: (line: string) => void = (line) => console.log(line);
 
   setAgentDetectionLog(log: (line: string) => void): void {

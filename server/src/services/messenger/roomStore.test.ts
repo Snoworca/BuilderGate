@@ -117,7 +117,7 @@ for (const [label, make] of [
   ['file', (dir: string) => createFileRoomStore(dir)],
   ['memory', () => createMemoryRoomStore()],
 ] as const) {
-  test(`FR-MSG-017 AC-19 (${label}): the received public-room directory is written and read back`, async () => {
+  test(`FR-MSG-020 AC-19 (${label}): the received public-room directory is written and read back`, async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-rooms-'));
     try {
       const store = make(dir);

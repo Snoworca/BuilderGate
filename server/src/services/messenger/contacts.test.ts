@@ -1711,7 +1711,7 @@ test('FR-MSG-008 AC-16: a contact link refused by the other PC allow list names 
   assert.equal(row?.error, 'LAN_ADDRESS_DENIED');
 });
 
-test('FR-MSG-017 AC-5: the directory contact scope is contact-key holders and my contact-kind links, never room-key or MCP remote links', async () => {
+test('FR-MSG-020 AC-5: the directory contact scope is contact-key holders and my contact-kind links, never room-key or MCP remote links', async () => {
   const alice = await makeSide('alice', {
     links: [
       { name: 'carol', url: 'wss://10.0.0.3:3334/mcp/peer', accessKey: 'carol-key', enabled: true, kind: 'contact' },
@@ -1725,7 +1725,7 @@ test('FR-MSG-017 AC-5: the directory contact scope is contact-key holders and my
   assert.deepEqual(alice.net.contactScope().map((node) => node.toLowerCase()).sort(), ['bob', 'carol']);
 });
 
-test('FR-MSG-017 AC-5: a connection that came with the fixed MCP key under a contact\'s name is not in the directory contact scope while it lasts', async () => {
+test('FR-MSG-020 AC-5: a connection that came with the fixed MCP key under a contact\'s name is not in the directory contact scope while it lasts', async () => {
   const alice = await makeSide('alice');
   alice.keys.issueContactKey('bob');
   // The fixed MCP key may claim any node name, even the name of an offline contact.
@@ -1743,7 +1743,7 @@ test('FR-MSG-017 AC-5: a connection that came with the fixed MCP key under a con
   assert.deepEqual(alice.net.contactScope(), ['bob']);
 });
 
-test('FR-MSG-017 AC-5: the directory contact scope names each node once without case, so a contact key and a contact link of the same PC are one entry', async () => {
+test('FR-MSG-020 AC-5: the directory contact scope names each node once without case, so a contact key and a contact link of the same PC are one entry', async () => {
   // The same PC holds my contact key as 'bob' and has a contact-kind link spelled 'Bob': node names are compared without case.
   const alice = await makeSide('alice', {
     links: [{ name: 'Bob', url: 'wss://10.0.0.2:3334/mcp/peer', accessKey: 'bob-key', enabled: true, kind: 'contact' }],

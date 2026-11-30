@@ -1223,9 +1223,9 @@ export const messengerApi = {
     messengerCall<{ ok: true; room: Room }>('POST', `/invites/${encodeURIComponent(id)}/accept`, input),
   declineInvite: (id: string) => messengerCall<{ ok: true }>('POST', `/invites/${encodeURIComponent(id)}/decline`),
   approve: (id: string, approve: boolean) => messengerCall<{ ok: true }>('POST', `/approvals/${encodeURIComponent(id)}`, { approve }),
-  // FR-MSG-017: the public-room directory. A join answers pending while the room's creator has to approve.
+  // FR-MSG-020: the public-room directory. A join answers pending while the room's creator has to approve.
   // `hostNode` names the storage PC of the row chosen: two storage PCs may list the same room id.
-  // FR-MSG-017 AC-5: hostNode names the storage PC of the row chosen; two storage PCs may list the same room id.
+  // FR-MSG-020 AC-5: hostNode names the storage PC of the row chosen; two storage PCs may list the same room id.
   joinPublic: (roomId: string, hostNode: string) =>
     messengerCall<{ ok: true; room?: RoomSummary; pending?: true }>('POST', `/directory/${encodeURIComponent(roomId)}/join`, { hostNode }),
   cancelJoinRequest: (roomId: string, hostNode: string) =>

@@ -1,11 +1,11 @@
 // FR-MSG-001..015: the shapes of docs/design/messenger.contract.md §2. Plain data, no behaviour.
 
 export type InvitePolicy = 'auto' | 'approve';
-/** FR-MSG-017 AC-1: public rooms are announced to the storage PC's contacts; hidden ones only to invited people. */
+/** FR-MSG-020 AC-1: public rooms are announced to the storage PC's contacts; hidden ones only to invited people. */
 export type RoomVisibility = 'public' | 'hidden';
-/** FR-MSG-017 AC-6: how a directory entry says one joins: at once, or after the creator approves. */
+/** FR-MSG-020 AC-6: how a directory entry says one joins: at once, or after the creator approves. */
 export type JoinMode = 'open' | 'approve';
-/** FR-MSG-017 AC-15, AC-16: this server's directory join request, as the storage PC last told: waiting, or refused. */
+/** FR-MSG-020 AC-15, AC-16: this server's directory join request, as the storage PC last told: waiting, or refused. */
 export type DirectoryRequest = 'pending' | 'refused';
 export type PersonState = 'joined' | 'invited' | 'approval';
 export type SenderKind = 'human' | 'agent' | 'system';
@@ -40,7 +40,7 @@ export interface SessionAgent {
 export interface RoomSettings {
   invitePolicy: InvitePolicy;
   holdLimit: number;
-  /** FR-MSG-017 AC-1: absent on a room made before this setting, which reads as hidden (roomVisibility). */
+  /** FR-MSG-020 AC-1: absent on a room made before this setting, which reads as hidden (roomVisibility). */
   visibility?: RoomVisibility;
 }
 
@@ -83,7 +83,7 @@ export function sessionMemberId(node: string, sessionKey: string): string {
   return `${node}::${sessionKey}`;
 }
 
-// @req FR-MSG-017 AC-1 AC-2
+// @req FR-MSG-020 AC-1 AC-2
 export function roomVisibility(room: Pick<Room, 'settings'>): RoomVisibility {
   return room.settings.visibility ?? 'hidden';
 }

@@ -26,9 +26,9 @@ export interface PendingInvite {
   via?: string;
   /** M-2: asked while the host was away; the ticket is requested when the host link is up. */
   needsTicket?: boolean;
-  /** FR-MSG-017 AC-8: an approved directory join request; the requester joins on receipt, with no second acceptance. */
+  /** FR-MSG-020 AC-8: an approved directory join request; the requester joins on receipt, with no second acceptance. */
   autoJoin?: boolean;
-  /** FR-MSG-017 AC-8: the host's last sequence number when the request came; later messages read as unread. */
+  /** FR-MSG-020 AC-8: the host's last sequence number when the request came; later messages read as unread. */
   readSeq?: number;
 }
 
@@ -52,16 +52,16 @@ export interface RoomMeta {
   offlineReports?: Array<{ from: string; to: string }>;
   /** Set on the old host after a transfer, for members that still sync here. */
   movedTo?: { host: string; tickets: Record<string, Ticket> };
-  /** FR-MSG-017 AC-12 (host): the directory entry last announced for this room; absent when none is out. */
+  /** FR-MSG-020 AC-12 (host): the directory entry last announced for this room; absent when none is out. */
   announced?: string;
   /**
-   * FR-MSG-017 AC-9 (host): people removed from the room, refused a directory join and not announced it until invited
+   * FR-MSG-020 AC-9 (host): people removed from the room, refused a directory join and not announced it until invited
    * again. Kept here, not in the room members see; a move hands it to the new storage PC.
    */
   refused?: string[];
-  /** FR-MSG-017 AC-16 (host): requesters whose directory join request was refused, until they ask again. */
+  /** FR-MSG-020 AC-16 (host): requesters whose directory join request was refused, until they ask again. */
   refusedRequests?: string[];
-  /** FR-MSG-017 AC-14: joined from the directory, the person-only notice not closed yet. */
+  /** FR-MSG-020 AC-14: joined from the directory, the person-only notice not closed yet. */
   joinNotice?: boolean;
   /** FR-MSG-018 (newcomer): the join contacts dialog's answer and each participant's progress; absent for a room joined before it. */
   joinContacts?: JoinContacts;
@@ -89,7 +89,7 @@ export interface RoomRecord {
   meta: RoomMeta;
 }
 
-/** FR-MSG-017 AC-8, AC-14: how a room joined from the directory starts here. */
+/** FR-MSG-020 AC-8, AC-14: how a room joined from the directory starts here. */
 export interface JoinedRoomOptions {
   /** Messages after this time read as unread; by default the whole log reads as read. */
   readAfter?: string;
@@ -111,7 +111,7 @@ export interface Invite {
   /** M-3: declined while the host was away; sent when a link to the host exists, then removed. */
   declined?: boolean;
   /**
-   * Accepted, waiting for the link to the host to join. FR-MSG-017 AC-8, AC-14: an approved directory request also keeps
+   * Accepted, waiting for the link to the host to join. FR-MSG-020 AC-8, AC-14: an approved directory request also keeps
    * where its unread messages start (`readSeq`, else `readAfter`) and its person-only notice, so the retry keeps them.
    */
   accepting?: { sessions: string[]; personOnly: boolean; enter?: boolean } & JoinedRoomOptions;
@@ -129,7 +129,7 @@ export interface Approval {
   /** On the host: whether the creator's server has the card (false while it is off). */
   notified?: boolean;
   /**
-   * FR-MSG-017 AC-8 (host): the room's last sequence number when the approval was asked. The host's own count, so the
+   * FR-MSG-020 AC-8 (host): the room's last sequence number when the approval was asked. The host's own count, so the
    * requester's unread count does not depend on its wall clock. Absent in older files.
    */
   seq?: number;
@@ -149,7 +149,7 @@ export interface ReceiptEntry {
   skippedBy?: Record<string, string>;
 }
 
-/** FR-MSG-017 AC-6, AC-19: a public room a contact's storage PC announced, as kept here. */
+/** FR-MSG-020 AC-6, AC-19: a public room a contact's storage PC announced, as kept here. */
 export interface DirectoryEntry {
   roomId: string;
   name: string;
@@ -166,7 +166,7 @@ export interface DirectoryEntry {
   requestedAt?: string;
 }
 
-/** FR-MSG-017 AC-19: a directory.json entry with the fields this server reads; anything else is a damaged entry. */
+/** FR-MSG-020 AC-19: a directory.json entry with the fields this server reads; anything else is a damaged entry. */
 function isStoredDirectoryEntry(value: unknown): value is DirectoryEntry {
   if (typeof value !== 'object' || value === null) return false;
   const entry = value as Record<string, unknown>;
@@ -195,7 +195,7 @@ export interface RoomStore {
   writeOutbox(roomId: string, messages: RoomMessage[]): Promise<void>;
   readReceipts(roomId: string): Promise<Record<string, ReceiptEntry>>;
   writeReceipts(roomId: string, receipts: Record<string, ReceiptEntry>): Promise<void>;
-  /** FR-MSG-017 AC-19: the received public-room directory (directory.json). */
+  /** FR-MSG-020 AC-19: the received public-room directory (directory.json). */
   readDirectory(): Promise<DirectoryEntry[]>;
   writeDirectory(entries: DirectoryEntry[]): Promise<void>;
   /** FR-MSG-017 AC-4: ids of the rooms that have a log, whether or not rooms.json lists them. */

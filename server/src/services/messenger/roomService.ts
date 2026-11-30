@@ -45,7 +45,7 @@ export interface RoomNetPort {
   dropRoomLink(hostNode: string): void;
   isContact(node: string): boolean;
   /**
-   * FR-MSG-017 AC-5: the contact scope of the public-room directory — nodes holding a contact key this server issued, and
+   * FR-MSG-020 AC-5: the contact scope of the public-room directory — nodes holding a contact key this server issued, and
    * the remote ends of this server's contact-kind links. Room-key links and MCP remote links (no messenger kind) are not in it,
    * nor a name whose current connection here came with the fixed MCP key. Read at each call.
    * Each name appears once, compared without case.
@@ -121,7 +121,7 @@ const HOLD_LIMIT_MAX = 1_000;
 const TEXT_MAX = 20_000;
 const JOIN_WAIT_MS = 10_000;
 const JOIN_WAIT_STEP_MS = 250;
-/** FR-MSG-017: the most public rooms one storage PC can have listed here. */
+/** FR-MSG-020: the most public rooms one storage PC can have listed here. */
 const DIRECTORY_PER_HOST_MAX = 200;
 const OFFLINE_CODES = new Set(['PEER_DISCONNECTED', 'PEER_NOT_FOUND', 'PEER_CALL_TIMEOUT']);
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567';
@@ -143,13 +143,13 @@ export interface RoomSummary {
   invitedPending: string[];
   /** M-2: people this server invited while the host was away (보내는 중). */
   invitesWaitingHost: string[];
-  /** FR-MSG-017 AC-1. */
+  /** FR-MSG-020 AC-1. */
   visibility: RoomVisibility;
-  /** FR-MSG-017 AC-14: joined from the directory, the person-only notice not closed yet. */
+  /** FR-MSG-020 AC-14: joined from the directory, the person-only notice not closed yet. */
   joinNotice?: true;
 }
 
-/** FR-MSG-017 AC-6: what a storage PC announces for a public room it holds — no names, no activity time. */
+/** FR-MSG-020 AC-6: what a storage PC announces for a public room it holds — no names, no activity time. */
 interface DirectoryAnnouncement {
   roomId: string;
   name: string;
@@ -158,10 +158,10 @@ interface DirectoryAnnouncement {
   joinMode: JoinMode;
 }
 
-/** FR-MSG-017 AC-15, AC-16: an announcement as received here, with this server's request state the storage PC added. */
+/** FR-MSG-020 AC-15, AC-16: an announcement as received here, with this server's request state the storage PC added. */
 type ReceivedAnnouncement = DirectoryAnnouncement & { request?: DirectoryRequest };
 
-/** FR-MSG-017: a not-joined public room as the window lists it. */
+/** FR-MSG-020: a not-joined public room as the window lists it. */
 export interface DirectoryView {
   roomId: string;
   name: string;
@@ -220,7 +220,7 @@ export class RoomService {
   private readonly localPastes = new Map<string, Promise<PasteOutcome>>();
   private invites: Invite[] = [];
   private approvals: Approval[] = [];
-  /** FR-MSG-017 AC-19: public rooms contacts' storage PCs announced here, joined or not. */
+  /** FR-MSG-020 AC-19: public rooms contacts' storage PCs announced here, joined or not. */
   private directory: DirectoryEntry[] = [];
   private settings: MessengerSettings = {};
   private readonly chains = new Map<string, Promise<unknown>>();
@@ -334,7 +334,7 @@ export class RoomService {
   /** Contract §3: a link came up — sync the rooms it hosts, deliver what waited for it. */
   onLinkConnected(node: string): void {
     this.track((async () => {
-      // FR-MSG-017 AC-4, AC-23: a contact link that comes up gets every public room held here, whatever made the link.
+      // FR-MSG-020 AC-4, AC-23: a contact link that comes up gets every public room held here, whatever made the link.
       await this.sendDirectorySnapshot(node);
       for (const record of [...this.records.values()]) {
         if (record.meta.left) continue;
@@ -446,7 +446,7 @@ export class RoomService {
     const name = typeof input.name === 'string' ? input.name.trim() : '';
     if (name.length < 1 || name.length > ROOM_NAME_MAX) return fail('VALIDATION_ERROR', { fieldErrors: { name: `1 to ${ROOM_NAME_MAX} characters` } });
     if (hasInvalidNameChars(name)) return fail('NAME_INVALID_CHAR', { fieldErrors: { name: 'no control characters, ] or |' } });
-    // @req FR-MSG-017 AC-1
+    // @req FR-MSG-020 AC-1
     const visibility = input.visibility === undefined ? 'public' : parseVisibility(input.visibility);
     if (visibility === null) return fail('VALIDATION_ERROR', { fieldErrors: { visibility: 'public or hidden' } });
     const self = this.self();
@@ -635,7 +635,7 @@ export class RoomService {
     if (this.isHost(record.room)) return this.hostDecide(record, approvalId, approve);
     // FR-MSG-009 AC-3: a copy on the creator's server; the host decides.
     const result = await this.memberOp(record, { op: 'approve', approvalId, approve });
-    // @req FR-MSG-017 AC-15
+    // @req FR-MSG-020 AC-15
     // The storage PC no longer has the card (the request was cancelled while this server was away): the copy goes too.
     if (result.ok === false && result.code !== 'APPROVAL_NOT_FOUND') return result;
     this.approvals = this.approvals.filter((candidate) => candidate.id !== approvalId);
@@ -656,7 +656,7 @@ export class RoomService {
     if (sameNode(memberId, self)) return this.leave(roomId);
     if (!sameNode(record.room.createdBy, self)) return fail('NOT_CREATOR');
     const result = await this.memberOp(record, { op: 'kick', node: memberId });
-    // @req FR-MSG-017 AC-15
+    // @req FR-MSG-020 AC-15
     // A creator on another server than the storage PC keeps a copy of the removed person's card: it goes too.
     if (result.ok !== false && this.dropApprovalsFor(roomId, memberId)) this.changed(roomId, 'approval');
     return result;
@@ -739,7 +739,7 @@ export class RoomService {
     return { ok: true, room: this.summary(record) };
   }
 
-  // @req FR-MSG-017 AC-7 AC-8 AC-10 AC-18
+  // @req FR-MSG-020 AC-7 AC-8 AC-10 AC-18
   /**
    * Joins a not-joined public room from the directory: at once, or by a request its creator approves. `hostNode` names the
    * storage PC of the row chosen: two storage PCs may list the same room id.
@@ -768,7 +768,7 @@ export class RoomService {
     return fail(code);
   }
 
-  // @req FR-MSG-017 AC-15
+  // @req FR-MSG-020 AC-15
   /** Cancels this server's waiting request; `hostNode` names the storage PC of the row chosen, like joinPublic. */
   async cancelJoinRequest(roomId: string, hostNode: string): Promise<Rec> {
     const entry = this.directoryEntry(roomId, hostNode, (candidate) => candidate.request === 'pending');
@@ -783,7 +783,7 @@ export class RoomService {
     return { ok: true };
   }
 
-  // @req FR-MSG-017 AC-20
+  // @req FR-MSG-020 AC-20
   /** The user opened the messenger window: no public room is new any more. */
   async markDirectorySeen(): Promise<Rec> {
     if (this.directory.some((entry) => !entry.seen)) this.updateDirectory((entries) => entries.map((entry) => ({ ...entry, seen: true })));
@@ -852,7 +852,7 @@ export class RoomService {
     return { ok: true };
   }
 
-  // @req FR-MSG-017 AC-14
+  // @req FR-MSG-020 AC-14
   async dismissJoinNotice(roomId: string): Promise<Rec> {
     const record = this.visible(roomId);
     if (!record) return fail('ROOM_NOT_FOUND');
@@ -963,7 +963,7 @@ export class RoomService {
       } : {}),
     };
     this.invites = [...this.invites.filter((candidate) => candidate.room.id !== roomId), invite];
-    // @req FR-MSG-017 AC-8
+    // @req FR-MSG-020 AC-8
     // Only the storage PC this server asked, and only into its own room: `room.hostNode` is the sender's word, so a sender
     // naming another storage PC gets an ordinary invitation (after a move, the approval falls back to one too).
     const asked = args.autoJoin === true && sameNode(invite.room.hostNode, from) ? this.pendingRequest(roomId, from) : undefined;
@@ -983,7 +983,7 @@ export class RoomService {
     return this.serial(record.room.id, async () => {
       let person = record.room.people.find((candidate) => sameNode(candidate.node, from));
       if (!person && args.directory === true) {
-        // @req FR-MSG-017 AC-5 AC-7 AC-9
+        // @req FR-MSG-020 AC-5 AC-7 AC-9
         const refusal = this.directoryJoinRefusal(record, from);
         if (refusal) return fail(refusal);
         const added = this.hostAddInvitee(record, from, from);
@@ -999,7 +999,7 @@ export class RoomService {
       }
       if (person.state === 'approval') return fail('APPROVAL_PENDING');
       if (parseSessionArgs(args.sessions).some((session) => hasInvalidNameChars(session.name))) return fail('NAME_INVALID_CHAR');
-      // @req FR-MSG-017 AC-7
+      // @req FR-MSG-020 AC-7
       // Joined already (a second window joining at the same time, or a retried join): no second joined line or join time.
       const already = person.state === 'joined';
       const joined = already ? person : { ...person, state: 'joined' as const, joinedAt: this.nowIso() };
@@ -1024,7 +1024,7 @@ export class RoomService {
       if (!person) return { ok: true };
       record.room = { ...record.room, people: record.room.people.filter((candidate) => candidate !== person) };
       if (person.state === 'approval') {
-        // @req FR-MSG-017 AC-15
+        // @req FR-MSG-020 AC-15
         // A request still waiting for approval, cancelled: its card goes, and the log keeps no line of it.
         this.withdrawCreatorCopies(record, from);
         this.dropApprovalsFor(record.room.id, from);
@@ -1215,7 +1215,7 @@ export class RoomService {
       record.meta.mySeq = room.lastSeq;
       record.meta.hostOfflineSince = undefined;
       record.meta.movedTo = undefined;
-      // FR-MSG-017 AC-9, AC-16: removed contacts and refused requests stay so under the new storage PC.
+      // FR-MSG-020 AC-9, AC-16: removed contacts and refused requests stay so under the new storage PC.
       const refused = strings(args.refused);
       if (refused.length > 0) record.meta.refused = refused;
       const refusedRequests = strings(args.refusedRequests);
@@ -1264,7 +1264,7 @@ export class RoomService {
     const id = asString(approval.id);
     const invitee = asString(approval.invitee);
     const invitedBy = asString(approval.invitedBy);
-    // @req FR-MSG-017 AC-15
+    // @req FR-MSG-020 AC-15
     const withdrawn = asString(args.withdrawn);
     if (withdrawn) {
       const before = this.approvals.length;
@@ -1306,7 +1306,7 @@ export class RoomService {
     return this.hostContact(record, from, asRecord(args.letter));
   }
 
-  // @req FR-MSG-017 AC-3 AC-4 AC-5 AC-12 AC-16 AC-17 AC-20
+  // @req FR-MSG-020 AC-3 AC-4 AC-5 AC-12 AC-16 AC-17 AC-20
   /**
    * A contact's storage PC announces public rooms it holds (`rooms`), takes some off the list (`removed`), or sends all it
    * holds (`full`: the ones it no longer lists go). Entries for rooms another PC holds are ignored.
@@ -1483,7 +1483,7 @@ export class RoomService {
     const existing = record.room.people.find((person) => sameNode(person.node, invitee));
     if (existing?.state === 'joined') return fail('ALREADY_MEMBER');
     if (existing) return { ok: true, approval: existing.state === 'approval', messages: [] };
-    // @req FR-MSG-017 AC-9 AC-16
+    // @req FR-MSG-020 AC-9 AC-16
     // Invited again (or asking again from the directory): a removal or a refused request no longer holds.
     record.meta.refused = (record.meta.refused ?? []).filter((node) => !sameNode(node, invitee));
     record.meta.refusedRequests = (record.meta.refusedRequests ?? []).filter((node) => !sameNode(node, invitee));
@@ -1493,7 +1493,7 @@ export class RoomService {
       const creatorIsHere = sameNode(record.room.createdBy, this.self());
       this.approvals.push({
         id: `apr_${this.randomId()}`, roomId: record.room.id, invitee, invitedBy, ...(message ? { message } : {}), at: now,
-        // FR-MSG-017 AC-8: what the log held when asked, by the host's count (not by anyone's clock).
+        // FR-MSG-020 AC-8: what the log held when asked, by the host's count (not by anyone's clock).
         seq: record.room.lastSeq,
         ...(creatorIsHere ? {} : { notified: false }),
       });
@@ -1572,7 +1572,7 @@ export class RoomService {
             people: record.room.people.filter((person) => !sameNode(person.node, node)),
             sessions: record.room.sessions.filter((session) => !sameNode(session.node, node)),
           };
-          // @req FR-MSG-017 AC-9 AC-15
+          // @req FR-MSG-020 AC-9 AC-15
           if (op === 'kick') {
             record.meta.refused = [...(record.meta.refused ?? []).filter((refused) => !sameNode(refused, node)), node];
             // A person removed before joining (invited, or asking from the directory): their card for this room goes too.
@@ -1641,7 +1641,7 @@ export class RoomService {
     if (!approval) return fail('APPROVAL_NOT_FOUND');
     this.approvals = this.approvals.filter((candidate) => candidate !== approval);
     const self = this.self();
-    // FR-MSG-017 AC-8, AC-16: a request someone sent from the directory, not an invitation by another member.
+    // FR-MSG-020 AC-8, AC-16: a request someone sent from the directory, not an invitation by another member.
     const selfJoin = sameNode(approval.invitedBy, approval.invitee);
     await this.serial(record.room.id, async () => {
       const person = record.room.people.find((candidate) => sameNode(candidate.node, approval.invitee) && candidate.state === 'approval');
@@ -1666,7 +1666,7 @@ export class RoomService {
       });
       await this.hostAppend(record, [invited]);
     });
-    // @req FR-MSG-017 AC-16
+    // @req FR-MSG-020 AC-16
     if (!approve && selfJoin) this.track(this.sendDirectoryEntry(record, approval.invitee));
     this.track(this.flushInvites(record.room.id));
     return { ok: true };
@@ -1687,7 +1687,7 @@ export class RoomService {
     }
   }
 
-  // @req FR-MSG-017 AC-15
+  // @req FR-MSG-020 AC-15
   /** Tells a creator on another server to drop the copies it was sent of `node`'s cards in this room. */
   private withdrawCreatorCopies(record: RoomRecord, node: string): void {
     const creator = record.room.createdBy;
@@ -1849,7 +1849,7 @@ export class RoomService {
     });
     if (result.ok !== true) {
       if (OFFLINE_CODES.has(asString(result.code) ?? '')) {
-        // FR-MSG-017 AC-8, AC-14: the retry enters the room the way this join would have.
+        // FR-MSG-020 AC-8, AC-14: the retry enters the room the way this join would have.
         invite.accepting = { ...choice, ...entering };
         this.persist();
         this.changed(undefined, 'invite');
@@ -1873,7 +1873,7 @@ export class RoomService {
     const { messages, receipts } = await this.fetchHistory(hostNode, room.id, recent);
     const lastSeq = Math.max(room.lastSeq, ...messages.map((message) => message.seq ?? 0));
     const history = messages.map((message) => message.clientMsgId);
-    // FR-MSG-017 AC-8: an approved request reads as unread what was said after it was sent.
+    // FR-MSG-020 AC-8: an approved request reads as unread what was said after it was sent.
     // The host's sequence number is preferred: `readAfter` compares the host's times with this server's clock.
     const readSeq = options.readSeq !== undefined ? Math.min(options.readSeq, lastSeq)
       : options.readAfter === undefined ? lastSeq
@@ -2245,7 +2245,7 @@ export class RoomService {
   }
 
   // ---------------------------------------------------------------------------------------------
-  // FR-MSG-017: the public-room directory
+  // FR-MSG-020: the public-room directory
 
   /** The nodes this server exchanges directory entries with (AC-5), as they are named here. */
   private inContactScope(node: string): boolean {
@@ -2264,7 +2264,7 @@ export class RoomService {
     };
   }
 
-  /** FR-MSG-017 AC-15: removes the approval cards for `node` in that room; true when there was one. */
+  /** FR-MSG-020 AC-15: removes the approval cards for `node` in that room; true when there was one. */
   private dropApprovalsFor(roomId: string, node: string): boolean {
     const kept = this.approvals.filter((approval) => !(approval.roomId === roomId && sameNode(approval.invitee, node)));
     const dropped = kept.length !== this.approvals.length;
@@ -3418,7 +3418,7 @@ function roomCopy(room: Room): Rec {
 function checkSettings(patch: Rec): { invitePolicy?: 'auto' | 'approve'; holdLimit?: number; visibility?: RoomVisibility } | Fail {
   const out: { invitePolicy?: 'auto' | 'approve'; holdLimit?: number; visibility?: RoomVisibility } = {};
   if (patch.visibility !== undefined) {
-    // @req FR-MSG-017 AC-3
+    // @req FR-MSG-020 AC-3
     const visibility = parseVisibility(patch.visibility);
     if (visibility === null) return fail('VALIDATION_ERROR', { fieldErrors: { visibility: 'public or hidden' } });
     out.visibility = visibility;
@@ -3441,7 +3441,7 @@ function parseVisibility(value: unknown): RoomVisibility | null {
   return value === 'public' || value === 'hidden' ? value : null;
 }
 
-/** FR-MSG-017 AC-6: an announced directory entry, or null when it is not one. */
+/** FR-MSG-020 AC-6: an announced directory entry, or null when it is not one. */
 function parseAnnouncement(value: unknown): ReceivedAnnouncement | null {
   const entry = asRecord(value);
   const roomId = asString(entry.roomId);
@@ -3456,7 +3456,7 @@ function parseAnnouncement(value: unknown): ReceivedAnnouncement | null {
   return { roomId, name, hostNode, people, joinMode, ...(request ? { request } : {}) };
 }
 
-/** FR-MSG-017 AC-5: what tells directory entries apart — the storage PC (in any case) and the room id. */
+/** FR-MSG-020 AC-5: what tells directory entries apart — the storage PC (in any case) and the room id. */
 function directoryKey(entry: Pick<DirectoryEntry, 'roomId' | 'hostNode'>): string {
   return `${entry.hostNode.toLowerCase()}/${entry.roomId}`;
 }

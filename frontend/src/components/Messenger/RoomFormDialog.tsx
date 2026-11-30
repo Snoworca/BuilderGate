@@ -1,7 +1,7 @@
 // Mockup ③: a new room, or ＋ 초대 into an existing one. My sessions join at
 // once; people get an invitation and choose their own sessions (⑤). A new room
 // is public or hidden (public-room mockup ③).
-// @req FR-MSG-001 FR-MSG-009 FR-MSG-017
+// @req FR-MSG-001 FR-MSG-009 FR-MSG-020
 import { useState } from 'react';
 import { WindowDialog } from '../dialog';
 import { Icon } from '../common';
@@ -34,7 +34,7 @@ const toggle = (set: ReadonlySet<string>, value: string) => {
 
 export function RoomFormDialog({ room, me, contacts, sessions, workspaces, onClose, onDone }: RoomFormDialogProps) {
   const [name, setName] = useState('');
-  // FR-MSG-017 AC-1: public unless the creator picks hidden.
+  // FR-MSG-020 AC-1: public unless the creator picks hidden.
   const [visibility, setVisibility] = useState<RoomVisibility>('public');
   const [query, setQuery] = useState('');
   const [chosenSessions, setChosenSessions] = useState<Set<string>>(() => new Set());

@@ -1,6 +1,6 @@
 // The messenger window's small decisions as values: when the open room is gone, which room opens
 // on its own, how a burst of broadcasts merges, which Enter is an IME one, the tab dot, the LAN port.
-// @req FR-MSG-013 FR-MSG-014 FR-MSG-017
+// @req FR-MSG-013 FR-MSG-014 FR-MSG-020
 import { messengerLayout, sortRooms } from './messengerModel.ts';
 import type { DirectoryEntry, LanStatus, RoomVisibility } from './messengerTypes.ts';
 import { formatMcpControlListInput, MCP_ANY_ADDRESS, parseMcpControlListInput } from '../McpControlManager/mcpControlDialogModel.ts';
@@ -201,13 +201,13 @@ export function nextPlacedRect(
 }
 
 // ---------------------------------------------------------------------------------------------
-// FR-MSG-017: the public-room group of the room list.
+// FR-MSG-020: the public-room group of the room list.
 
 /** Past this many public rooms the rest wait behind Show all (AC-21). */
 export const PUBLIC_GROUP_LIMIT = 5;
 export const PUBLIC_GROUP_COLLAPSED_KEY = 'messenger.publicGroup.collapsed';
 
-// @req FR-MSG-017 AC-7 AC-17 AC-21
+// @req FR-MSG-020 AC-7 AC-17 AC-21
 /**
  * The not-joined public rooms to list, found by name when `query` is not empty: newest announced or updated first,
  * rooms whose storage PC is off last.
@@ -220,19 +220,19 @@ export function publicRoomRows(directory: readonly DirectoryEntry[] | undefined,
     .sort((a, b) => Number(b.hostOnline) - Number(a.hostOnline) || b.announcedAt.localeCompare(a.announcedAt));
 }
 
-// @req FR-MSG-017 AC-5 AC-7
+// @req FR-MSG-020 AC-5 AC-7
 /** A row's identity: two storage PCs may list the same room id, so the storage PC (in any case) is part of it. */
 export function publicRowKey(entry: Pick<DirectoryEntry, 'roomId' | 'hostNode'>): string {
   return `${entry.hostNode.toLowerCase()}/${entry.roomId}`;
 }
 
-// @req FR-MSG-017 AC-20
+// @req FR-MSG-020 AC-20
 /** A row is new when its entry says so, or when its key (see publicRowKey) arrived while this window was open. */
 export function isNewPublicRow(entry: DirectoryEntry, newPublicKeys: ReadonlySet<string>): boolean {
   return entry.isNew || newPublicKeys.has(publicRowKey(entry));
 }
 
-// @req FR-MSG-017 AC-21
+// @req FR-MSG-020 AC-21
 /** The rows the group shows, and how many more Show all would add. */
 export function visiblePublicRows(rows: readonly DirectoryEntry[], showAll: boolean): { rows: DirectoryEntry[]; more: number } {
   if (showAll || rows.length <= PUBLIC_GROUP_LIMIT) return { rows: [...rows], more: 0 };
@@ -241,7 +241,7 @@ export function visiblePublicRows(rows: readonly DirectoryEntry[], showAll: bool
 
 type CollapsedStorage = { getItem(key: string): string | null; setItem(key: string, value: string): void };
 
-// @req FR-MSG-017 AC-21
+// @req FR-MSG-020 AC-21
 /** Whether the user folded the public group last time; a storage that is missing or refuses reads as open. */
 export function readPublicGroupCollapsed(storage: Pick<CollapsedStorage, 'getItem'> | null): boolean {
   if (storage === null) return false;
@@ -252,7 +252,7 @@ export function readPublicGroupCollapsed(storage: Pick<CollapsedStorage, 'getIte
   }
 }
 
-// @req FR-MSG-017 AC-21
+// @req FR-MSG-020 AC-21
 export function writePublicGroupCollapsed(storage: Pick<CollapsedStorage, 'setItem'> | null, collapsed: boolean): void {
   if (storage === null) return;
   try {
@@ -264,7 +264,7 @@ export function writePublicGroupCollapsed(storage: Pick<CollapsedStorage, 'setIt
 
 export type PublicRowAction = 'join' | 'request' | 'joining' | 'waiting' | 'hostOff';
 
-// @req FR-MSG-017 AC-7 AC-10 AC-15
+// @req FR-MSG-020 AC-7 AC-10 AC-15
 /** What the row button says: a waiting request (which the user can cancel) wins, then an offline storage PC. */
 export function publicRowAction(entry: DirectoryEntry, joining: boolean): PublicRowAction {
   if (entry.request === 'pending') return 'waiting';
@@ -276,7 +276,7 @@ export function publicRowAction(entry: DirectoryEntry, joining: boolean): Public
 export type JoinFailure = 'hostOffline' | 'gone';
 export type PublicRowNote = 'hostOff' | 'joinFailed' | 'rejected' | 'gone' | null;
 
-// @req FR-MSG-017 AC-18 AC-21
+// @req FR-MSG-020 AC-18 AC-21
 /** A failed join the row explains in one line instead of a dialog, or null for an error shown as one. */
 export function joinFailure(code: string | undefined): JoinFailure | null {
   if (code === 'HOST_OFFLINE' || code === 'PEER_DISCONNECTED' || code === 'PEER_NOT_FOUND' || code === 'PEER_CALL_TIMEOUT') return 'hostOffline';
@@ -284,7 +284,7 @@ export function joinFailure(code: string | undefined): JoinFailure | null {
   return null;
 }
 
-// @req FR-MSG-017 AC-16 AC-18
+// @req FR-MSG-020 AC-16 AC-18
 /** The one line under a row: no longer public, a retry note, why it is off (once clicked), or a refused request. */
 export function publicRowNote(entry: DirectoryEntry, ui: { clickedOff: boolean; failure: JoinFailure | null }): PublicRowNote {
   if (ui.failure === 'gone') return 'gone';
@@ -293,7 +293,7 @@ export function publicRowNote(entry: DirectoryEntry, ui: { clickedOff: boolean; 
   return entry.request === 'refused' ? 'rejected' : null;
 }
 
-// @req FR-MSG-017 AC-20 AC-21
+// @req FR-MSG-020 AC-20 AC-21
 /** A folded public group marks that a room in it is new. */
 export function newPublicRoomDot(rows: readonly DirectoryEntry[]): boolean {
   return rows.some((entry) => entry.isNew);
@@ -301,7 +301,7 @@ export function newPublicRoomDot(rows: readonly DirectoryEntry[]): boolean {
 
 export type RoomListEmpty = 'joinedEmpty' | 'noContacts' | 'noRooms' | null;
 
-// @req FR-MSG-017 AC-21
+// @req FR-MSG-020 AC-21
 /** The empty-state sentence of the room list, shown only when no room is joined. */
 export function roomListEmptyState(joinedCount: number, publicCount: number, contactCount: number): RoomListEmpty {
   if (joinedCount > 0) return null;
@@ -309,17 +309,17 @@ export function roomListEmptyState(joinedCount: number, publicCount: number, con
   return contactCount === 0 ? 'noContacts' : 'noRooms';
 }
 
-// @req FR-MSG-017 AC-1 AC-21
+// @req FR-MSG-020 AC-1 AC-21
 export function roomVisibility(settings: { visibility?: RoomVisibility } | undefined): RoomVisibility {
   return settings?.visibility ?? 'hidden';
 }
 
-// @req FR-MSG-017 AC-14
+// @req FR-MSG-020 AC-14
 export function joinNoticeVisible(summary: { joinNotice?: boolean } | undefined): boolean {
   return summary?.joinNotice === true;
 }
 
-// @req FR-MSG-017 AC-13
+// @req FR-MSG-020 AC-13
 /** What moving the storage PC tells the mover about who will see the room in the list. */
 export function transferHintKey(visibility: RoomVisibility): 'messenger.settings.transferPublicHint' | null {
   return visibility === 'public' ? 'messenger.settings.transferPublicHint' : null;

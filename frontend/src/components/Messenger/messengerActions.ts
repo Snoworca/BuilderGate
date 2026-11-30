@@ -47,7 +47,7 @@ export function createMessengerActions({ api, confirm, copy }: MessengerActionDe
       return runAfterConfirm(t('messenger.members.removeSessionConfirm', { name: session.name }), () => api.removeMember(roomId, session.id));
     },
 
-    // @req FR-MSG-017 AC-13
+    // @req FR-MSG-020 AC-13
     /** A public room's confirmation also says who will see it listed once moved. */
     transferRoom(roomId: string, node: string, visibility: RoomVisibility = 'hidden'): Promise<boolean> {
       const hint = transferHintKey(visibility);

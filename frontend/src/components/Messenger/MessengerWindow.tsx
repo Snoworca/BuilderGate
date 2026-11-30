@@ -2,7 +2,7 @@
 // room on the right; narrower than 640px (or on a phone) one pane at a time.
 // The layer also hosts what must show while the window is closed: the
 // invitation toast and the dialogs.
-// @req FR-MSG-013 FR-MSG-010 FR-MSG-017 FR-MSG-018 FR-MSG-019
+// @req FR-MSG-013 FR-MSG-010 FR-MSG-020 FR-MSG-018 FR-MSG-019
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { WindowDialog } from '../dialog';
 import { Button } from '../ui';
@@ -59,7 +59,7 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
   // FR-MSG-013: the window refetches whenever it opens.
   useEffect(() => { if (open) void refresh(); }, [open, refresh]);
 
-  // FR-MSG-017 AC-20: public rooms announced before this opening stay marked new while the window is open; the server
+  // FR-MSG-020 AC-20: public rooms announced before this opening stay marked new while the window is open; the server
   // then counts them as seen, so the next opening marks only rooms announced after this one. Keyed by publicRowKey: two
   // storage PCs may list the same room id.
   const [newPublicKeys, setNewPublicKeys] = useState<ReadonlySet<string>>(() => new Set());

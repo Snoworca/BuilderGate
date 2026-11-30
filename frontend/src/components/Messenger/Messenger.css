@@ -408,7 +408,7 @@
 }
 .msgr-removed-notice > span { flex: 1; min-width: 0; }
 
-/* FR-MSG-017: public rooms I can join (public-room mockup ①, ②, ④, ⑤). */
+/* FR-MSG-020: public rooms I can join (public-room mockup ①, ②, ④, ⑤). */
 .msgr-sec-toggle { width: 100%; border: 0; background: transparent; cursor: pointer; font-family: inherit; text-align: left; }
 .msgr-sec-toggle:hover { color: var(--fg-muted); }
 .msgr-sec-toggle > span:last-child { display: inline-flex; align-items: center; gap: 6px; }

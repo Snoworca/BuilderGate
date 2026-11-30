@@ -141,7 +141,7 @@ export class FakeNetwork {
         },
         dropRoomLink: (hostNode) => { server.dropped.push(hostNode); },
         isContact: (node) => this.contact(name, node),
-        // FR-MSG-017 AC-5: befriended servers are each other's contact scope; a plain link() (a room-key or MCP remote link) is not.
+        // FR-MSG-020 AC-5: befriended servers are each other's contact scope; a plain link() (a room-key or MCP remote link) is not.
         // Like the port says, each name appears once without case; as in contacts.ts, a Map by lowercase name keeps the last spelling.
         contactScope: () => {
           const nodes = [...this.contacts].map((pair) => pair.split('|')).filter((pair) => pair.includes(name)).map((pair) => pair.find((node) => node !== name) ?? name);
