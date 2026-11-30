@@ -56,6 +56,8 @@ mock.module('../../src/services/api.ts', {
     authApi: { getTotpQr: async () => null },
     usageLimitsApi: { get: () => new Promise(() => {}) },
     passkeyApi: { getStatus: () => new Promise(() => {}), list: () => new Promise(() => {}) },
+    // The remote access card (FR-WG-001) stays on its loading line too.
+    remoteAccessApi: { getStatus: () => new Promise(() => {}) },
   },
 });
 mock.module('../../src/utils/inputReliabilityMode.ts', { namedExports: { reloadRuntimeConfig: async () => {} } });

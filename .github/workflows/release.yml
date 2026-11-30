@@ -140,6 +140,14 @@ jobs:
             frontend/package-lock.json
             server/package-lock.json
 
+      # OPS-WG-001: the build compiles the bg-wg WireGuard sidecar (Go, CGO_ENABLED=0)
+      # and puts it next to the runtime executable.
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: server/wg-sidecar/go.mod
+          cache-dependency-path: server/wg-sidecar/go.sum
+
       - name: Install root dependencies
         run: npm ci
 
@@ -195,11 +203,13 @@ jobs:
             ['shell-integration/bash-osc133.sh', 'shell integration'],
             ['THIRD_PARTY_NOTICES.md', 'third-party notices'],
             [isWindows ? 'BuilderGate.exe' : 'buildergate', 'single-file runtime'],
+            [isWindows ? 'bg-wg.exe' : 'bg-wg', 'WireGuard sidecar'],
           ];
           const platformRequired = isMac
             ? [
                 ['BuilderGate.app/Contents/MacOS/BuilderGate', 'macOS app launcher'],
                 ['BuilderGate.app/Contents/Resources/runtime/buildergate', 'macOS app runtime'],
+                ['BuilderGate.app/Contents/Resources/runtime/bg-wg', 'macOS app WireGuard sidecar'],
               ]
             : [];
 
@@ -439,6 +449,11 @@ jobs:
           git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/Snoworca/homebrew-tap.git" tap
           cd tap
           sed -i -E "s#^  url \".*\"#  url \"${url}\"#; s#^  sha256 \".*\"#  sha256 \"${sha}\"#" Formula/buildergate.rb
+          # OPS-WG-001: the runtime finds the WireGuard sidecar beside itself, so it goes to libexec too.
+          if ! grep -q '"bg-wg"' Formula/buildergate.rb; then
+            sed -i -E 's#^(    libexec\.install "buildergate",)#\1 "bg-wg",#' Formula/buildergate.rb
+          fi
+          grep -q '"bg-wg"' Formula/buildergate.rb
           grep -q "${asset}" Formula/buildergate.rb
           grep -q "${sha}" Formula/buildergate.rb
           if git diff --quiet; then

@@ -89,8 +89,9 @@ function createBuildOutputFixture(options = {}) {
   const platform = options.platform ?? 'win32';
   const includeWindowsIcon = options.includeWindowsIcon ?? platform === 'win32';
   const includeMacIcon = options.includeMacIcon ?? platform === 'darwin';
-  const { appExeName } = getExecutableNames(platform);
+  const { appExeName, wgSidecarName } = getExecutableNames(platform);
   touch(path.join(outputDir, appExeName));
+  touch(path.join(outputDir, wgSidecarName), 'bg-wg');
   touch(path.join(outputDir, 'web', 'index.html'), '<!doctype html><html></html>\n');
   touch(path.join(outputDir, 'shell-integration', 'bash-osc133.sh'), '# bash integration\n');
   touch(path.join(outputDir, 'config.json5'));

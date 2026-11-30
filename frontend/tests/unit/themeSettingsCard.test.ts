@@ -55,6 +55,8 @@ mock.module('../../src/services/api.ts', {
     usageLimitsApi: { get: () => new Promise(() => {}) },
     // The passkey card (FR-PASSKEY-001) also stays on its loading line.
     passkeyApi: { getStatus: () => new Promise(() => {}), list: () => new Promise(() => {}) },
+    // The remote access card (FR-WG-001) stays on its loading line too.
+    remoteAccessApi: { getStatus: () => new Promise(() => {}) },
   },
 });
 

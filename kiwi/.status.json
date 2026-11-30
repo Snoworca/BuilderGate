@@ -1,16 +1,16 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-11-30T16:29:20.396Z",
+  "generatedAt": "2026-11-30T22:51:12.813Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "74b785f2cfff6aa6a52bb073a1d3a3349154d9359c339e53878173feff827e9f",
+    "value": "6fd871f56457431617fb594e565af9afa14d158e947d93a19ee75d114cf8f020",
     "files": [
       {
         "path": "docs/spec/00.index.md",
-        "sha256": "7945ca06660cc3c322c33c4e8eef47d817289a8fce68d05f3f4dcf7d1bc5a257",
-        "size": 20003,
-        "mtimeMs": 1796055839920.0232
+        "sha256": "85466d064287cb72f3a24955d37d0bd9bbe71149b37d5d8f777e8f7d5ea8d634",
+        "size": 20276,
+        "mtimeMs": 1796077791717.1006
       },
       {
         "path": "docs/spec/10.product-architecture.srs.md",
@@ -110,15 +110,21 @@
       },
       {
         "path": "docs/spec/53.passkey-login.srs.md",
-        "sha256": "93f9441127d51f3ee8567eecf6eff9b4be80fcaaaa90cfc5b67de54793b9e16e",
-        "size": 6635,
-        "mtimeMs": 1796037851448.292
+        "sha256": "f4621b57af3e5b325fc939a6b60c4d51e7853213b236b4abdb5e06f73db7d68d",
+        "size": 8461,
+        "mtimeMs": 1796079065581.7524
       },
       {
         "path": "docs/spec/54.agent-memory.srs.md",
         "sha256": "2e7a1a3ab2286e240f006932c138fc376a347d7fa5f89d456216d1ff2ebf16a8",
         "size": 205057,
         "mtimeMs": 1796053303841.1387
+      },
+      {
+        "path": "docs/spec/55.remote-access.srs.md",
+        "sha256": "38653dea2d2c6b8ec8501bd9631608f0e3993bf3b2ee9a28fed8a3de90632a65",
+        "size": 9270,
+        "mtimeMs": 1796079061645.9534
       },
       {
         "path": "docs/spec/90.appendix.md",
@@ -145,8 +151,9 @@
       "MSG": 21,
       "CMP": 3,
       "TODO": 8,
-      "PASSKEY": 1,
-      "MEM": 23
+      "PASSKEY": 2,
+      "MEM": 23,
+      "WG": 3
     },
     "constraint": {
       "ARCH": 1,
@@ -190,7 +197,8 @@
       "BGSTAB": 6
     },
     "operational": {
-      "BGSTAB": 24
+      "BGSTAB": 24,
+      "WG": 1
     },
     "interface": {
       "BGSTAB": 2,

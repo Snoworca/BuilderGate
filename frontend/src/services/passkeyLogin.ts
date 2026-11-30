@@ -1,4 +1,5 @@
 // @req FR-PASSKEY-001 AC-1 AC-2 AC-3 AC-6
+// @req FR-PASSKEY-002 AC-1 AC-2 AC-3 AC-4
 // The WebAuthn ceremonies, kept free of fetch and of the browser library so they can be tested
 // with plain functions. A prompt the user dismisses is not an error worth showing.
 import type {
@@ -12,6 +13,8 @@ import type { LoginResponse } from '../types';
 export interface PasskeyStatus {
   supported: boolean;
   available: boolean;
+  /** FR-PASSKEY-002. Absent from older servers, which means off. */
+  passkeyOnly?: boolean;
 }
 
 export interface PasskeySummary {
@@ -35,6 +38,31 @@ export type PasskeyRegistrationResult =
 
 export function shouldOfferPasskeyLogin(status: PasskeyStatus | null, browserSupportsWebAuthn: boolean): boolean {
   return browserSupportsWebAuthn && !!status?.supported && !!status.available;
+}
+
+export interface PasskeyLoginMethods {
+  password: boolean;
+  passkey: boolean;
+  /** Passkey-only is on but this host or browser cannot run a passkey, so nothing can sign in. */
+  passkeyUnreachable: boolean;
+}
+
+// @req FR-PASSKEY-002 AC-1 AC-4
+export function passkeyLoginMethods(status: PasskeyStatus | null, browserSupportsWebAuthn: boolean): PasskeyLoginMethods {
+  const passkey = shouldOfferPasskeyLogin(status, browserSupportsWebAuthn);
+  const passkeyOnly = status?.passkeyOnly === true;
+  return { password: !passkeyOnly, passkey, passkeyUnreachable: passkeyOnly && !passkey };
+}
+
+// @req FR-PASSKEY-002 AC-2: turning it on needs a passkey; turning it off is always allowed.
+export function passkeyOnlySwitchState(passkeyCount: number, passkeyOnly: boolean): { disabled: boolean; needsPasskey: boolean } {
+  const needsPasskey = !passkeyOnly && passkeyCount === 0;
+  return { disabled: needsPasskey, needsPasskey };
+}
+
+// @req FR-PASSKEY-002 AC-3
+export function canRemovePasskey(passkeyCount: number, passkeyOnly: boolean): boolean {
+  return !passkeyOnly || passkeyCount > 1;
 }
 
 function errorName(error: unknown): string | undefined {

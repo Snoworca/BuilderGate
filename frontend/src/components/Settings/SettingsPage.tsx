@@ -15,6 +15,7 @@ import { dayLabelOf, timeLabelOf } from '../SessionSave/sessionRestoreModel.ts';
 import type { SnapshotStatus } from '../SessionSave/sessionSnapshotModel.ts';
 import { ConfirmModal } from '../Modal';
 import { PasskeyCard } from './PasskeyCard';
+import { RemoteAccessCard } from './RemoteAccessCard';
 import { settingsCardOrder } from './settingsCardLayout';
 import { filterSettingsCards, settingsSearchEntry, type SettingsSearchCardId, type SettingsSearchEntry } from './settingsSearch';
 import { Icon } from '../common/Icon';
@@ -464,7 +465,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
   const searchEntries: SettingsSearchEntry[] = [];
   if (snapshot && draft) {
     const staticIds: SettingsSearchCardId[] = [
-      'language', 'theme', 'auth', 'twoFactor', 'passkey', 'cors', 'pty', 'sessionFiles', 'sessionSave',
+      'language', 'theme', 'auth', 'twoFactor', 'passkey', 'remoteAccess', 'cors', 'pty', 'sessionFiles', 'sessionSave',
       'grid', 'usage', 'redraw', 'mobileScroll',
     ];
     if (snapshot.capabilities['sessionRoles.approvalTimeoutSeconds']?.available) staticIds.push('sessionRoles');
@@ -714,6 +715,9 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
             </Card>
 
             <PasskeyCard order={settingsCardOrder('passkey')} hidden={!shownCardIds.has('passkey')} />
+
+            {/* @req FR-WG-001 AC-1 */}
+            <RemoteAccessCard order={settingsCardOrder('remoteAccess')} hidden={!shownCardIds.has('remoteAccess')} />
 
             <Card cardId="cors" order={settingsCardOrder('cors')} title="CORS" icon="plug" description={t('settings.cors.description')}>
               <SettingField htmlFor="settings-cors-origins" label={t('settings.cors.allowedOrigins')} scope={scope(snapshot, 'security.cors.allowedOrigins')} help={t('settings.cors.allowedOriginsHelp')} error={fieldErrors.allowedOrigins}>

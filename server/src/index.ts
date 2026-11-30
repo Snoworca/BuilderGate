@@ -19,6 +19,8 @@ import path from 'path';
 import { fileURLToPath } from 'node:url';
 import { createSessionRoutes } from './routes/sessionRoutes.js';
 import { createAuthRoutes } from './routes/authRoutes.js';
+import { createRemoteAccessRoutes } from './routes/remoteAccessRoutes.js';
+import { getDefaultRemoteAccessService, httpsListenHost, readTunnelOnlySetting } from './services/RemoteAccessService.js';
 import { createFileRoutes } from './routes/fileRoutes.js';
 import { createGitRoutes } from './routes/gitRoutes.js';
 import { GitService } from './services/git/GitService.js';
@@ -1020,6 +1022,8 @@ function setupRoutes(): void {
     getRequestIp: (req) => req.socket.remoteAddress ?? req.ip ?? '',
   });
   app.use('/api/auth', authRoutes);
+  // FR-WG-001, FR-WG-002: embedded WireGuard remote access (auth is enforced inside the router)
+  app.use('/api/remote-access', createRemoteAccessRoutes({ getAuthService: () => authService, getRemoteAccessService }));
 
   // Protected session routes (auth required)
   const authMiddleware = createAuthMiddleware(() => authService);
@@ -2544,7 +2548,11 @@ async function startServer(): Promise<void> {
     });
 
     // Start HTTPS server
-    httpsServer.listen(PORT, () => {
+    // FR-WG-003 AC-1 AC-2: loopback only when 'tunnel only' was stored; all interfaces otherwise.
+    const listenHost = httpsListenHost(readTunnelOnlySetting());
+    httpsServer.listen({ port: Number(PORT), host: listenHost }, () => {
+      // FR-WG-001 AC-1: bring the sidecar back up when remote access was left on.
+      getRemoteAccessService().start().catch((error) => console.warn('[RemoteAccess] start failed:', error));
       // CON-BGSTAB-002 AC-5. Windows backend selection is only a thing on
       // Windows. These two lines used to print everywhere, so a Linux start
       // announced "Global Windows backend default: winpty" on a host that has no
@@ -2587,7 +2595,7 @@ async function startServer(): Promise<void> {
     });
 
     const httpServer = http.createServer(httpApp);
-    httpServer.listen(HTTP_PORT, () => {
+    httpServer.listen({ port: HTTP_PORT, host: listenHost }, () => {
       console.log(`[HTTP] Redirect server running on http://localhost:${HTTP_PORT}`);
       console.log(`[HTTP] All requests redirected to HTTPS`);
     });
@@ -2615,6 +2623,11 @@ async function startServer(): Promise<void> {
     console.error('[Fatal] Failed to start server:', error);
     process.exit(1);
   }
+}
+
+// FR-WG-001: process-wide remote access service; its sidecar dies with this process (stdin EOF + exit hook).
+function getRemoteAccessService() {
+  return getDefaultRemoteAccessService({ cipher: cryptoService, proxyPort: () => Number(PORT) });
 }
 
 // Graceful shutdown — stop CWD watchers, snapshot CWDs, flush state

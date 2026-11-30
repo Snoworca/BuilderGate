@@ -7,7 +7,7 @@ import {
   normalizeSettingsQuery,
   type SettingsSearchEntry,
 } from '../../src/components/Settings/settingsSearch.ts';
-import { SETTINGS_CARD_PAIRS } from '../../src/components/Settings/settingsCardLayout.ts';
+import { SETTINGS_CARD_PAIRS, SETTINGS_CARD_SINGLES } from '../../src/components/Settings/settingsCardLayout.ts';
 
 // FR-UIDS-027: the settings search matches a card by its title or by one of its field labels.
 
@@ -35,14 +35,16 @@ test('FR-UIDS-027 AC-2: a query nothing contains keeps no card', () => {
 });
 
 test('FR-UIDS-027 AC-1: the index covers every card and every field label the page renders', () => {
-  const resourceGroups = SETTINGS_CARD_PAIRS.flat().filter((id) => id.startsWith('settings.resourceGroup.'));
-  for (const id of SETTINGS_CARD_PAIRS.flat()) {
+  const cardIds: string[] = [...SETTINGS_CARD_PAIRS.flat(), ...SETTINGS_CARD_SINGLES];
+  const resourceGroups = cardIds.filter((id) => id.startsWith('settings.resourceGroup.'));
+  for (const id of cardIds) {
     if (resourceGroups.includes(id)) continue; // built from WAVE6_RESOURCE_LIMIT_GROUPS at render time
     assert.ok(id in SETTINGS_CARD_SEARCH_KEYS, `no search keys for ${id}`);
   }
   const indexed = new Set(Object.values(SETTINGS_CARD_SEARCH_KEYS).flatMap((card) => card.labels as readonly string[]));
   const source = readFileSync(new URL('../../src/components/Settings/SettingsPage.tsx', import.meta.url), 'utf8')
-    + readFileSync(new URL('../../src/components/Settings/PasskeyCard.tsx', import.meta.url), 'utf8');
+    + readFileSync(new URL('../../src/components/Settings/PasskeyCard.tsx', import.meta.url), 'utf8')
+    + readFileSync(new URL('../../src/components/Settings/RemoteAccessCard.tsx', import.meta.url), 'utf8');
   const rendered = [...source.matchAll(/(?<![-\w])label=\{t\('([^']+)'\)\}/g)].map((match) => match[1]);
   assert.ok(rendered.length >= 30, 'the page labels were found');
   for (const key of rendered) assert.ok(indexed.has(key), `label ${key} is not searchable`);

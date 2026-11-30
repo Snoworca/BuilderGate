@@ -22,6 +22,15 @@ export enum ErrorCode {
   PASSKEY_UNSUPPORTED_HOST = 'PASSKEY_UNSUPPORTED_HOST',
   PASSKEY_VERIFICATION_FAILED = 'PASSKEY_VERIFICATION_FAILED',
   PASSKEY_NOT_FOUND = 'PASSKEY_NOT_FOUND',
+  // FR-PASSKEY-002: passkey-only mode
+  PASSWORD_LOGIN_DISABLED = 'PASSWORD_LOGIN_DISABLED',
+  PASSKEY_REQUIRED = 'PASSKEY_REQUIRED',
+  PASSKEY_LAST_REQUIRED = 'PASSKEY_LAST_REQUIRED',
+  // FR-WG-001, FR-WG-002: remote access (embedded WireGuard)
+  REMOTE_ACCESS_ENDPOINT_REQUIRED = 'REMOTE_ACCESS_ENDPOINT_REQUIRED',
+  REMOTE_ACCESS_SUBNET_FULL = 'REMOTE_ACCESS_SUBNET_FULL',
+  REMOTE_ACCESS_DEVICE_NOT_FOUND = 'REMOTE_ACCESS_DEVICE_NOT_FOUND',
+  REMOTE_ACCESS_SIDECAR_UNAVAILABLE = 'REMOTE_ACCESS_SIDECAR_UNAVAILABLE',
 
   // 2FA Errors (Phase 3)
   TWO_FA_REQUIRED = 'TWO_FA_REQUIRED',
@@ -122,6 +131,13 @@ export const ErrorMessages: Record<ErrorCode, string> = {
   [ErrorCode.PASSKEY_UNSUPPORTED_HOST]: 'Passkeys need a domain name; they cannot be used when connecting by IP address',
   [ErrorCode.PASSKEY_VERIFICATION_FAILED]: 'The passkey could not be verified',
   [ErrorCode.PASSKEY_NOT_FOUND]: 'Passkey not found',
+  [ErrorCode.PASSWORD_LOGIN_DISABLED]: 'Password login is turned off; sign in with a passkey',
+  [ErrorCode.PASSKEY_REQUIRED]: 'Register a passkey before allowing passkey login only',
+  [ErrorCode.PASSKEY_LAST_REQUIRED]: 'The last passkey cannot be removed while only passkey login is allowed',
+  [ErrorCode.REMOTE_ACCESS_ENDPOINT_REQUIRED]: 'Set the external address (public IP or domain) before adding a device',
+  [ErrorCode.REMOTE_ACCESS_SUBNET_FULL]: 'No free tunnel address is left; remove a device first',
+  [ErrorCode.REMOTE_ACCESS_DEVICE_NOT_FOUND]: 'Device not found',
+  [ErrorCode.REMOTE_ACCESS_SIDECAR_UNAVAILABLE]: 'The WireGuard sidecar (bg-wg) is not installed',
 
   [ErrorCode.TWO_FA_REQUIRED]: 'Two-factor authentication is required',
   [ErrorCode.INVALID_TEMP_TOKEN]: 'Invalid or expired temporary token',
@@ -209,6 +225,13 @@ export const ErrorStatusCodes: Record<ErrorCode, number> = {
   [ErrorCode.PASSKEY_UNSUPPORTED_HOST]: 400,
   [ErrorCode.PASSKEY_VERIFICATION_FAILED]: 401,
   [ErrorCode.PASSKEY_NOT_FOUND]: 404,
+  [ErrorCode.PASSWORD_LOGIN_DISABLED]: 403,
+  [ErrorCode.PASSKEY_REQUIRED]: 409,
+  [ErrorCode.PASSKEY_LAST_REQUIRED]: 409,
+  [ErrorCode.REMOTE_ACCESS_ENDPOINT_REQUIRED]: 400,
+  [ErrorCode.REMOTE_ACCESS_SUBNET_FULL]: 409,
+  [ErrorCode.REMOTE_ACCESS_DEVICE_NOT_FOUND]: 404,
+  [ErrorCode.REMOTE_ACCESS_SIDECAR_UNAVAILABLE]: 503,
 
   [ErrorCode.TWO_FA_REQUIRED]: 202,
   [ErrorCode.INVALID_TEMP_TOKEN]: 401,

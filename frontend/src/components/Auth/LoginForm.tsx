@@ -11,19 +11,21 @@ import { t } from '../../i18n/i18n.ts';
 import { Icon } from '../common/Icon';
 import { Button, Field, Spinner, TextInput } from '../ui';
 import { passkeyApi } from '../../services/api';
-import { shouldOfferPasskeyLogin } from '../../services/passkeyLogin';
+import { passkeyLoginMethods, type PasskeyLoginMethods } from '../../services/passkeyLogin';
 import './Auth.css';
 
 export function LoginForm() {
   const [password, setPassword] = useState('');
   const { login, loginWithPasskey, isLoading, error, bootstrapError } = useAuth();
   // FR-PASSKEY-001 AC-2 AC-6: offer a passkey only when one exists for this host.
-  const [passkeyOffered, setPasskeyOffered] = useState(false);
+  // @req FR-PASSKEY-002 AC-1 AC-4: passkey-only hides the password form; off keeps it as it was.
+  const [methods, setMethods] = useState<PasskeyLoginMethods>(() => passkeyLoginMethods(null, false));
+  const passkeyOffered = methods.passkey;
 
   useEffect(() => {
     let active = true;
     passkeyApi.getStatus()
-      .then((status) => { if (active) setPasskeyOffered(shouldOfferPasskeyLogin(status, browserSupportsWebAuthn())); })
+      .then((status) => { if (active) setMethods(passkeyLoginMethods(status, browserSupportsWebAuthn())); })
       .catch(() => undefined);
     return () => { active = false; };
   }, []);
@@ -49,40 +51,55 @@ export function LoginForm() {
         </div>
 
         <form onSubmit={handleSubmit} className="auth-form">
-          <Field label={t('auth.field.password')} htmlFor="password">
-            <TextInput
-              id="password"
-              type="password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={t('auth.login.passwordPlaceholder')}
-              disabled={isLoading}
-              autoFocus
-              autoComplete="current-password"
-            />
-          </Field>
+          {methods.password && (
+            <>
+              <Field label={t('auth.field.password')} htmlFor="password">
+                <TextInput
+                  id="password"
+                  type="password"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  placeholder={t('auth.login.passwordPlaceholder')}
+                  disabled={isLoading}
+                  autoFocus
+                  autoComplete="current-password"
+                />
+              </Field>
 
-          <Button
-            type="submit"
-            variant="primary"
-            className="auth-button"
-            disabled={isLoading || !password.trim()}
-          >
-            {isLoading ? (
-              <>
-                <Spinner />
-                {t('auth.login.submitting')}
-              </>
-            ) : (
-              t('auth.login.submit')
-            )}
-          </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                className="auth-button"
+                disabled={isLoading || !password.trim()}
+              >
+                {isLoading ? (
+                  <>
+                    <Spinner />
+                    {t('auth.login.submitting')}
+                  </>
+                ) : (
+                  t('auth.login.submit')
+                )}
+              </Button>
+            </>
+          )}
+
+          {!methods.password && methods.passkey && (
+            <p className="auth-notice" data-testid="passkey-only-notice">{t('auth.passkey.onlyNotice')}</p>
+          )}
+
+          {methods.passkeyUnreachable && (
+            <div className="auth-warning" role="alert" data-testid="passkey-only-unreachable">
+              <Icon name="alert" />
+              <span>{t('auth.passkey.unreachable')}</span>
+            </div>
+          )}
 
           {passkeyOffered && (
             <Button
               type="button"
-              variant="secondary"
+              variant={methods.password ? 'secondary' : 'primary'}
               icon="lock"
               className="auth-button"
               data-testid="passkey-login-button"
