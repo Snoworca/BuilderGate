@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "2026-11-28.BuilderGate.messenger-team-feedback-wave-5-fr-msg-018",
+  "sds_path": null,
+  "target": "messenger",
+  "req_ids": [
+    "FR-MSG-018"
+  ],
+  "mode": "normal",
+  "flags": [
+    "--auto",
+    "--defer-srs-mutation"
+  ],
+  "spawn_context": "pm-child",
+  "started_at": "2026-11-30T00:00:00Z",
+  "updated_at": "2026-11-30T00:00:00Z",
+  "phase": "done",
+  "next_resume_hint": null,
+  "failed": false,
+  "regression_baseline": {
+    "head_sha": "5bcfc429ceaa38c246150de29c14805b8719cc14",
+    "source": "--regression-baseline"
+  },
+  "mcp_call_log": [],
+  "pending_mutations": [],
+  "red_evidence": {
+    "command": "server: npx tsx --test src/services/messenger/roomServiceJoinContacts.test.ts ...; frontend: node --test tests/unit/messengerModel.test.ts; tsx --test tests/unit/msgrJoinContactsDom.test.ts",
+    "exit_code": 1,
+    "captured_failure": "TypeError: kim.svc.decideJoinCard is not a function; alice.net.relayCode is not a function; Cannot find module JoinContactsDialog.tsx",
+    "timestamp": "2026-11-30T00:00:00Z"
+  },
+  "green_evidence": {
+    "command": "verification command of the lane",
+    "exit_code": 0,
+    "timestamp": "2026-11-30T00:00:00Z"
+  },
+  "loop_counters": {
+    "phase1": {
+      "kept": 9,
+      "dropped": 5,
+      "rounds": 1
+    },
+    "phase2": {
+      "kept": 4,
+      "dropped": 8,
+      "rounds": 1
+    }
+  },
+  "deferred_queue": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-5/.kiwi/deferred-srs-mutations.jsonl",
+  "deferred_mutations": 58
+}

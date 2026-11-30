@@ -1,0 +1,181 @@
+{
+  "round": 1,
+  "diff": "5bcfc429..cbe9d6a4",
+  "requirement": "FR-MSG-018",
+  "totals": {
+    "findings_server": 14,
+    "findings_frontend": 8,
+    "findings_total": 22,
+    "immediate_fix": 10,
+    "declared_limit": 1,
+    "discussion_needed": 5,
+    "rejected": 6,
+    "classified_total": 22,
+    "clean_code_total": 13,
+    "clean_code_accept": 9,
+    "clean_code_dismissed": 4
+  },
+  "immediate_fix": [
+    {
+      "id": "S-FND-001",
+      "rationale": "AC-4 says the code is made right before connecting and AC-5 says it expires after 20 s. An acceptance kept in contactOutbox (storage PC off) or waiting in the storage PC's contactMail (newcomer offline) carries the code made at accept time. The probe shows a 60-s-old code is the one redeemed, and keys.test proves real tokens die at 20 s, so on the real path the person ends failed instead of done. Reproducible on a real call path; AC violation. The harness redeemCode ignores expiry, which is why the existing AC-3/AC-12 test passes; the fix should add expiry to the harness.",
+      "estimated_complexity": "medium",
+      "is_behavioral": true,
+      "tags": ["AC-4", "AC-5", "stale-code", "harness-ignores-expiry"]
+    },
+    {
+      "id": "S-FND-002",
+      "rationale": "A permanent refusal (NOT_IN_ROOM after the newcomer left) is kept like a transient one, and flushContactOutbox stops at the first failure, so every later kept answer in the room (dave) never leaves and dave stays 'waiting' with no Retry. Proven by probe on an ordinary path (newcomer leaves, stale card stays, participant accepts). Silent loss of a declared answer; breaks AC-3/AC-8 progress until done/failed.",
+      "estimated_complexity": "medium",
+      "is_behavioral": true,
+      "tags": ["AC-3", "AC-8", "head-of-line-blocking", "stale-card"]
+    },
+    {
+      "id": "S-FND-003",
+      "rationale": "takeMail deletes letters before the sync reply is known to arrive. A peer link dropping mid-call loses the acceptance and its code; the card is already gone and 'waiting' is not retryable, so the newcomer is stuck forever. Data loss on a real (if infrequent) network path; the probe shows the end state. Blocking by the data-loss rule.",
+      "estimated_complexity": "high",
+      "is_behavioral": true,
+      "tags": ["AC-8", "at-most-once", "data-loss"]
+    },
+    {
+      "id": "S-FND-004",
+      "rationale": "The real addParticipantContact returns {ok:false, code:'PEER_HAS_MCP_LINK'} (contacts.ts:1134). answerNewcomer reads only via, so a refusal falls through to relayCode and the newcomer becomes a contact through the code path while decideJoinCard answers ok:true. This bypasses the FR-MSG-008 AC-10 / D-008 rule that nothing is sent until the MCP remote link is removed and the user is told. Auth/consent rule bypass on a real path; blocking.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["FR-MSG-008 AC-10", "D-008", "swallowed-error", "consent"]
+    },
+    {
+      "id": "S-FND-005",
+      "rationale": "redeemContactCode intentionally replaces a same-named kind:'room' link (contacts.ts:625), but when that contact link fails within 20 s settleJoinContacts calls withdrawContactLink, which deletes it and restores nothing. A newcomer whose room link points at that participant (a participant that stores another room the newcomer is in) loses the room link. Proven by probe in contacts.test; contradicts AC-7 'the user stays in the room with the room key'. Data loss on a real path.",
+      "estimated_complexity": "medium",
+      "is_behavioral": true,
+      "tags": ["AC-7", "room-link-loss", "data-loss"]
+    },
+    {
+      "id": "S-FND-006",
+      "rationale": "P7 mutation survives: the route test only hits 404 for both accept and decline, so wiring accept to decideJoinCard(node,false) stays green. Accept vs decline is AC-3/AC-6 behaviour, so the uncaught behaviour is an AC behaviour.",
+      "estimated_complexity": "low",
+      "is_behavioral": false,
+      "tags": ["AC-3", "AC-6", "mutation-survives", "route-wiring"]
+    },
+    {
+      "id": "F-FND-001",
+      "rationale": "A refused Retry writes joinError, but the progress branch of JoinContactsDialog and MembersPanel never render it. Probe: Retry answered 404 ROOM_NOT_FOUND leaves zero visible errors. AC-7 promises the reason and a Retry for that person; a failed retry silently looks like it did nothing. Reproducible on a real path.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["AC-7", "error-handling"]
+    },
+    {
+      "id": "F-FND-002",
+      "rationale": "joinError/joinBusy are window-level and not keyed by room. Probe: an error from room A appears as role=alert in room B's asking dialog the first time it opens ('The room no longer exists.' about the wrong room). Reproducible on a real path; AC-1 dialog for room B shows content from room A.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["AC-1", "stale-state"]
+    },
+    {
+      "id": "F-FND-003",
+      "rationale": "joinContactsNoticeCount counts listed people who already left the room and the server never prunes joinContacts.people, so the notice never reaches 0. Probe: every remaining participant is a contact yet the notice says 1. Direct AC-8 violation ('disappears when that reaches 0') on a real path.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["AC-8", "notice"]
+    },
+    {
+      "id": "F-FND-005",
+      "rationale": "P7 mutation survives: deleting the focused-button guard keeps all 43 messenger-dom tests green, and without it Enter on a focused 'Leave room' adds contacts instead of leaving. AC-8 ('Enter adds') together with AC-10 ('Leave room acts at once') is AC behaviour, so the missing test is blocking.",
+      "estimated_complexity": "low",
+      "is_behavioral": false,
+      "tags": ["AC-8", "AC-10", "mutation-survives", "test-adequacy"]
+    }
+  ],
+  "declared_limit": [
+    {
+      "id": "F-FND-004",
+      "rationale": "The mapping is proven: a person failed with reason CODE_INVALID shows 'The code has expired or was already used. Ask for a new code.', which is not an action the newcomer has in this flow and is not in the mockup's failure table.",
+      "evidence": "Probe in the frontend review: joinContactReason({state:'failed', reason:'CODE_INVALID'}) -> key messenger.connect.error.codeExpired. Code check: in the join flow redeemCode answers CODE_INVALID only when the relayed string does not decode, has an empty/invalid payload, or names a node other than the sender (contacts.ts:618, 639, 643). An expired token does not produce CODE_INVALID; it fails later at connect and falls back to the unreachable wording.",
+      "limit_reason": "No real call path: CODE_INVALID needs the trusted storage PC to corrupt or swap the participant's code (AC-5 trust model). Not a blocking condition. Cheap to fold into the F-CC-005 explicit-code mapping clean-up."
+    }
+  ],
+  "kept_tiers": [
+    { "id": "S-FND-001", "tier": "blocking", "family": "relay-code-freshness", "introduced_by_round": null, "family_action": null },
+    { "id": "S-FND-002", "tier": "blocking", "family": "letter-delivery", "introduced_by_round": null, "family_action": null },
+    { "id": "S-FND-003", "tier": "blocking", "family": "letter-delivery", "introduced_by_round": null, "family_action": null },
+    { "id": "S-FND-004", "tier": "blocking", "family": "refusal-propagation", "introduced_by_round": null, "family_action": null },
+    { "id": "S-FND-005", "tier": "blocking", "family": "room-link-preservation", "introduced_by_round": null, "family_action": null },
+    { "id": "S-FND-006", "tier": "blocking", "family": "test-adequacy", "introduced_by_round": null, "family_action": null },
+    { "id": "F-FND-001", "tier": "blocking", "family": "join-error-state", "introduced_by_round": null, "family_action": null },
+    { "id": "F-FND-002", "tier": "blocking", "family": "join-error-state", "introduced_by_round": null, "family_action": null },
+    { "id": "F-FND-003", "tier": "blocking", "family": "notice-count", "introduced_by_round": null, "family_action": null },
+    { "id": "F-FND-005", "tier": "blocking", "family": "test-adequacy", "introduced_by_round": null, "family_action": null },
+    { "id": "F-FND-004", "tier": "recorded", "family": "failure-wording", "introduced_by_round": null, "family_action": null }
+  ],
+  "discussion_needed": [
+    {
+      "id": "S-FND-007",
+      "rationale": "Claimed AC-15 defect (two prompts for one person: an FR-MSG-008 request card plus a join card) is not executed; the harness does not model the FR-MSG-008 card.",
+      "questions_for_user": [
+        "When addParticipantContact already reached the participant over an existing connection (via 'peer'), should the newcomer still send a join ask through the storage PC?"
+      ],
+      "proposed_default": "Testable hypothesis serving AC-15: when addParticipantContact answers via 'peer' or 'offer' for a node, startJoinContacts does not also send an ask letter for that node. Add a harness test that models via 'peer' and asserts zero join cards for that node on the participant."
+    },
+    {
+      "id": "S-FND-008",
+      "rationale": "Growth of persisted contactMail (letters to members who left, expired codes) is plausible but not measured; no AC names a retention bound.",
+      "questions_for_user": [
+        "Should the storage PC drop letters to people who are no longer joined, and code-bearing letters older than the 20-s code life?"
+      ],
+      "proposed_default": "Prune on sync: drop letters whose recipient is not joined. Fold the age rule into the S-FND-001 fix (code made at flush time) instead of a separate pass."
+    },
+    {
+      "id": "S-FND-009",
+      "rationale": "Claimed AC-11/AC-16 gap (contactLanOff consumed when a possibly stale code arrives, so auto-retry no longer fires) is from reading only, not executed.",
+      "questions_for_user": [
+        "Should a newcomer stay in contactLanOff until the contact is actually connected, rather than until a code arrives?"
+      ],
+      "proposed_default": "Testable hypothesis serving AC-11: after a lan-off answer, a later code that fails to connect leaves the person retried automatically on the next receiving-on. Likely resolved together with S-FND-001 (fresh code at send time); re-check after that fix."
+    },
+    {
+      "id": "F-FND-006",
+      "rationale": "Retry has no in-flight guard; a double-click sends two POSTs. The only harm shown is a redundant request whose refusal is lost, which is F-FND-001's defect.",
+      "questions_for_user": [
+        "Should a person's Retry be disabled while its request is in flight?"
+      ],
+      "proposed_default": "Yes: disable that person's Retry while pending. Implement together with F-FND-001 (same handler); no separate defect claimed."
+    },
+    {
+      "id": "F-FND-007",
+      "rationale": "Usability risk: an acceptance card is only visible inside its room and the room list gives no marker, while the badge (AC-15) is raised. AC-3/AC-15 do not require a room-list marker; this is a design decision.",
+      "questions_for_user": [
+        "Should the room row that holds a pending acceptance card be marked (as for invites), or should the badge open that room when only cards are pending?"
+      ],
+      "proposed_default": "Mark the room row that holds a pending card with the same marker invites use; requires a mockup/design confirmation before implementation."
+    }
+  ],
+  "rejected": [
+    { "id": "S-FND-010", "rationale": "AC-5 explicitly trusts the storage PC as the relay and AC-4 only requires it not to open the code, which hostContact honours.", "rejection_category": "already-intended" },
+    { "id": "S-FND-011", "rationale": "Only the trusted storage PC and the addressed newcomer see the code; single use and 20 s are enforced. No exploit inside the stated trust model was shown.", "rejection_category": "unproven" },
+    { "id": "S-FND-012", "rationale": "Duplicate asks are deduplicated into one card and one webhook; no user-visible effect shown.", "rejection_category": "unproven" },
+    { "id": "S-FND-013", "rationale": "Reachable only by a hand-made API call from the consenting newcomer; AC-6 constrains the UI (no Retry) and AC-13 stops the dialog reappearing.", "rejection_category": "out-of-scope" },
+    { "id": "S-FND-014", "rationale": "Korean webhook text matches the existing server webhook convention; the i18n catalog rule applies to frontend UI.", "rejection_category": "style" },
+    { "id": "F-FND-008", "rationale": "Cosmetic and transient: the dialog closes on success and the error is replaced on failure. No functional effect.", "rejection_category": "style" }
+  ],
+  "clean_code": [
+    { "id": "S-CC-001", "decision": "accept", "reason": "Valid command-query separation issue: getRoom (a read) mutates and persists joinContacts. Move the 'nothing to ask counts as answered' decision to join/sync." },
+    { "id": "S-CC-002", "decision": "dismissed", "reason": "Conflicts with the existing convention that room peer features live in RoomService (FR-MSG-017 and earlier follow it), and extracting ~320 lines into a new module is a refactor beyond a clean-code round under the repository's speed-first policy. Report as a follow-up." },
+    { "id": "S-CC-003", "decision": "accept", "reason": "Valid: peerContact was inserted between peerDirectory's FR-MSG-017 doc/tag and peerDirectory. Move it." },
+    { "id": "S-CC-004", "decision": "accept", "reason": "Valid type-safety point. Partly subsumed by the S-FND-001/S-FND-002 fixes, which reshape the outbox letter; type the outbox with that change." },
+    { "id": "S-CC-005", "decision": "accept", "reason": "Valid: two sources for 'receiving is on'. Rely on relayCode's result. Touches the same code as residual S-FND-009." },
+    { "id": "S-CC-006", "decision": "accept", "reason": "Valid simplification of the nested conditional spread in makeContactCode." },
+    { "id": "F-CC-001", "decision": "accept", "reason": "Valid and the root cause of F-FND-002. Subsumed by the F-FND-002 fix (scope join-contacts state per room, e.g. a hook/component keyed by room id)." },
+    { "id": "F-CC-002", "decision": "accept", "reason": "Valid DRY: the avatar markup duplicates JoinContactsDialog's private Avatar." },
+    { "id": "F-CC-003", "decision": "accept", "reason": "Valid DRY: reason line + Retry rendered in two places. Pairs with F-FND-001 (error display beside Retry); do it after that fix." },
+    { "id": "F-CC-004", "decision": "accept", "reason": "Valid §10.1 point: a discriminated union removes the dummy callbacks the asking-only caller passes." },
+    { "id": "F-CC-005", "decision": "accept", "reason": "Valid: map the server's actual codes (UNREACHABLE, NAME_TAKEN, CODE_INVALID) explicitly. Subsumes the declared limit F-FND-004." },
+    { "id": "F-CC-006", "decision": "dismissed", "reason": "Declaration order only; correct at runtime and no principle violation beyond ordering." },
+    { "id": "F-CC-007", "decision": "dismissed", "reason": "The reviewer notes it follows the module's 'actions in one place' convention; removing it conflicts with that convention." }
+  ],
+  "clean_code_subsumed_by_immediate_fix": {
+    "F-CC-001": "F-FND-002",
+    "S-CC-004": "S-FND-001, S-FND-002 (partial)",
+    "F-CC-003": "F-FND-001 (partial)"
+  }
+}
