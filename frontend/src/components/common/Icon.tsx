@@ -23,7 +23,9 @@ export function Icon({ name, size = 16, className }: IconProps) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      // @req FR-UIDS-022 AC-5: 1.75 rather than 2 -- at the 18px header size a 2-unit stroke renders
+      // 1.5px and small details run together.
+      strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
       // The button around it carries the label, so the drawing itself is

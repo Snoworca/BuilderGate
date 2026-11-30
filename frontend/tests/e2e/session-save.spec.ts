@@ -116,6 +116,8 @@ test.describe('세션 저장', () => {
       const saveButton = page.getByRole('button', { name: /^세션 저장 · 재시작 준비/ });
       await expect(saveButton).toBeVisible({ timeout: 20000 });
       await saveButton.click();
+      // FR-UIDS-022 AC-2: the one session button opens a menu.
+      await page.getByRole('menuitem', { name: '지금 저장' }).click();
 
       // Found by its body, not by its copy: the lead sentence changes once the save is done.
       const dialog = page.locator('.window-dialog').filter({ has: page.locator('.session-save-dialog') });

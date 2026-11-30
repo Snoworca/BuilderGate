@@ -53,6 +53,8 @@ mock.module('../../src/services/api.ts', {
     authApi: { getTotpQr: async () => null },
     // The usage form below the theme card stays on its loading line.
     usageLimitsApi: { get: () => new Promise(() => {}) },
+    // The passkey card (FR-PASSKEY-001) also stays on its loading line.
+    passkeyApi: { getStatus: () => new Promise(() => {}), list: () => new Promise(() => {}) },
   },
 });
 

@@ -538,7 +538,9 @@ test('FR-UIDS-016 AC-9: the settings page picks the folded style from the en and
   assert.match(select, /<option value="initial">\{t\('settings\.workspaceSidebar\.initial'\)\}<\/option>/u);
   assert.match(select, /<option value="names">\{t\('settings\.workspaceSidebar\.names'\)\}<\/option>/u);
   assert.match(page, /const foldedStyle = useWorkspaceSidebarFoldedStyle\(\);/u);
-  for (const key of ['title', 'description', 'label', 'help', 'initial', 'names'] as const) {
+  const themeCard = /<Card\b[^>]*settingsCardOrder\('theme'\)[\s\S]*?<\/Card>/u.exec(page)?.[0] ?? '';
+  assert.match(themeCard, /data-testid="settings-folded-sidebar-select"/u, 'a second field of the theme card, so the paired card layout keeps its count');
+  for (const key of ['label', 'help', 'initial', 'names'] as const) {
     const full = `settings.workspaceSidebar.${key}`;
     assert.ok(full in koCatalog, `${full} in ko`);
     assert.notEqual(t(full as never), full, `${full} in en`);

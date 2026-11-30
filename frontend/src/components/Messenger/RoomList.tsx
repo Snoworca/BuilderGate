@@ -408,7 +408,7 @@ function PublicRoomRow({ entry, isNew, gone = false, onGone, onJoined, onChanged
 function HiddenRoomIcon() {
   return (
     <span className="msgr-hidden-ic" title={t('messenger.room.hiddenTitle')} aria-label={t('messenger.room.hidden')} role="img">
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M3 3l18 18" />
         <path d="M10.6 5.1A10 10 0 0 1 12 5c5 0 9 4.5 10 7a13 13 0 0 1-3 4.2M6.6 6.6A13 13 0 0 0 2 12c1 2.5 5 7 10 7a10 10 0 0 0 4.4-1" />
       </svg>

@@ -89,3 +89,13 @@
   min-height: 0;
   overflow: auto;
 }
+
+/* @req FR-UIDS-021 AC-1: a fitted dialog grows with its content; the inline max-height keeps it on
+   screen and the body scrolls past that. */
+.window-dialog-surface-fit {
+  height: auto;
+}
+
+.window-dialog-surface-fit > .window-dialog-body {
+  flex: 1 1 auto;
+}

@@ -9,7 +9,7 @@ import {
   writeDialogGeometry,
 } from './dialogGeometry';
 import { useDialogStack } from './dialogStack';
-import { createWindowDialogBehaviorModel, selectGeometryToPersist, WINDOW_DIALOG_DRAG_CANCEL, windowDialogTitleText } from './windowDialogModel';
+import { createWindowDialogBehaviorModel, fitDialogPlacement, selectGeometryToPersist, WINDOW_DIALOG_DRAG_CANCEL, windowDialogTitleText } from './windowDialogModel';
 import { isDialogRectMoved } from './dialogDragCommit';
 import type { DialogRect, DialogSize, WindowDialogProps } from './types';
 import './WindowDialog.css';
@@ -73,6 +73,7 @@ export function WindowDialog({
   boundsElement,
   titlebarActions,
   dirty,
+  fitContent,
 }: WindowDialogHostProps) {
   const [uncontrolledRect, setUncontrolledRect] = useState<DialogRect>(() =>
     readDialogGeometry(dialogId, defaultRect, getViewportSize(), minSize),
@@ -95,6 +96,12 @@ export function WindowDialog({
   });
   const layerRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  // @req FR-UIDS-021 AC-1 AC-3: a fitted dialog takes its height from its content until the user
+  // resizes it by hand. A controlled host owns its own rect, so it never fits.
+  const [fitted, setFitted] = useState(Boolean(fitContent) && controlledRect === undefined);
+  const [fitMaxHeight, setFitMaxHeight] = useState<number | null>(null);
+  const fitPlacedRef = useRef(false);
   const rectRef = useRef(rect);
 
   const commitRect = useCallback((nextRect: DialogRect) => {
@@ -299,6 +306,9 @@ export function WindowDialog({
     _delta: unknown,
     position: { x: number; y: number },
   ) => {
+    // @req FR-UIDS-021 AC-3: a hand-made size wins over fitting for as long as the window is open.
+    setFitted(false);
+    setFitMaxHeight(null);
     applyRect({
       x: position.x,
       y: position.y,
@@ -306,6 +316,56 @@ export function WindowDialog({
       height: ref.offsetHeight,
     });
   }, [applyRect]);
+
+  // @req FR-UIDS-021 AC-1 AC-2: measure the natural height (title bar plus the body's full
+  // scroll height) whenever the content or the viewport changes, and place the window from it.
+  useEffect(() => {
+    if (!fitted) return;
+    const surface = surfaceRef.current;
+    const body = bodyRef.current;
+    if (!surface || !body) return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const chrome = surface.offsetHeight - body.clientHeight;
+        const contentHeight = chrome + body.scrollHeight;
+        const placement = fitDialogPlacement({
+          viewportHeight: getViewportSize().height,
+          contentHeight,
+          y: rectRef.current.y,
+          placed: fitPlacedRef.current,
+        });
+        setFitMaxHeight(placement.maxHeight);
+        if (placement.y !== rectRef.current.y) {
+          commitRect({ ...rectRef.current, y: placement.y });
+        }
+      });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(body);
+    for (const child of Array.from(body.children)) observer.observe(child);
+    const mutations = new MutationObserver(() => {
+      for (const child of Array.from(body.children)) observer.observe(child);
+      measure();
+    });
+    mutations.observe(body, { childList: true, subtree: true });
+    // Until the user touches the window it re-centres as content arrives (a dialog that loads its
+    // data opens small first); after that the top stays put so a tab switch only moves the bottom.
+    const markPlaced = () => { fitPlacedRef.current = true; };
+    surface.addEventListener('pointerdown', markPlaced, true);
+    surface.addEventListener('keydown', markPlaced, true);
+    window.addEventListener('resize', measure);
+    measure();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      mutations.disconnect();
+      surface.removeEventListener('pointerdown', markPlaced, true);
+      surface.removeEventListener('keydown', markPlaced, true);
+      window.removeEventListener('resize', measure);
+    };
+  }, [fitted, commitRect]);
 
   const handleClose = useCallback(() => {
     if (behavior.persistGeometry) {
@@ -359,10 +419,10 @@ export function WindowDialog({
         disableDragging={!movable}
         dragHandleClassName="window-dialog-titlebar"
         cancel={WINDOW_DIALOG_DRAG_CANCEL}
-        size={{ width: rect.width, height: rect.height }}
+        size={{ width: rect.width, height: fitted ? 'auto' : rect.height }}
         position={{ x: rect.x, y: rect.y }}
         minWidth={renderedMinSize.width}
-        minHeight={renderedMinSize.height}
+        minHeight={fitted ? undefined : renderedMinSize.height}
         enableResizing={behavior.resizable
           ? {
             top: true,
@@ -380,7 +440,8 @@ export function WindowDialog({
       >
         <section
           ref={surfaceRef}
-          className={['window-dialog-surface', surfaceClassName].filter(Boolean).join(' ')}
+          className={['window-dialog-surface', fitted ? 'window-dialog-surface-fit' : undefined, surfaceClassName].filter(Boolean).join(' ')}
+          style={fitted && fitMaxHeight !== null ? { maxHeight: fitMaxHeight } : undefined}
           role={behavior.role}
           aria-modal={mode === 'modal'}
           aria-labelledby={`${dialogId}-title`}
@@ -402,7 +463,7 @@ export function WindowDialog({
               />
             )}
           </div>
-          <div className="window-dialog-body">
+          <div ref={bodyRef} className="window-dialog-body">
             {children}
           </div>
         </section>

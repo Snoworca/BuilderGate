@@ -319,7 +319,7 @@ export function CommandPresetDialog({
 
   return (
     <>
-      <WindowDialog
+      <WindowDialog fitContent
         dialogId="command-preset-manager"
         title={t('preset.dialog.title')}
         mode="modal"
