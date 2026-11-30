@@ -1778,3 +1778,58 @@ test('FR-MSG-017 AC-4: the save after a rebuild keeps the invitations that were 
   assert.ok(saved.length > 0, 'the rebuild saved');
   assert.deepEqual(saved, saved.map(() => 1), `every save kept the invitation: ${JSON.stringify(saved)}`);
 });
+
+// ---------------------------------------------------------------------------------------------
+// FR-MSG-017 AC-4 with FR-MSG-020: a public room rebuilt from its log after a power failure.
+
+/** alice holds a public room carol joined; bob is alice's contact, not in the room. */
+async function publicRoomWithCarol() {
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }]);
+  const bob = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }]);
+  const carol = await net.add('carol', [{ sessionKey: 'c1', name: 'tester' }]);
+  net.befriend('alice', 'bob');
+  net.befriend('alice', 'carol');
+  const roomId = await publicRoom(net, alice, { people: ['carol'] });
+  const invite = carol.svc.state().invites.find((candidate) => candidate.room.id === roomId)!;
+  assert.equal((await carol.svc.acceptInvite(invite.id, { sessions: ['c1'], personOnly: false }) as Rec).ok, true);
+  await net.idle();
+  await carol.svc.tick();
+  await net.idle();
+  return { net, alice, bob, carol, roomId };
+}
+
+/** alice loses rooms.json and starts again; carol's next sync hands the room's name and settings back. */
+async function rebuildAliceFromLog(net: FakeNetwork, alice: FakeServer, carol: FakeServer, roomId: string): Promise<FakeServer> {
+  await alice.store.saveState({ rooms: [], invites: [], approvals: [] });
+  await alice.store.writeReceipts(roomId, {});
+  const alice2 = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }], alice.store);
+  await carol.svc.tick();
+  await net.idle();
+  return alice2;
+}
+
+const directoryCallsTo = (net: FakeNetwork, node: string, roomId: string) => net.calls.filter((call) => call.tool === DIRECTORY_TOOL && call.to === node
+  && ((call.args.rooms as Rec[] | undefined) ?? []).some((entry) => entry.roomId === roomId));
+
+test('FR-MSG-017 AC-4, FR-MSG-020 AC-1 AC-4: a rebuilt public room is public again after the first member sync and is announced to the contacts again', async () => {
+  const { net, alice, bob, carol, roomId } = await publicRoomWithCarol();
+  assert.deepEqual(directoryOf(bob).map((entry) => entry.roomId), [roomId]);
+  net.calls.length = 0;
+  const alice2 = await rebuildAliceFromLog(net, alice, carol, roomId);
+  assert.equal(summaryOf(alice2, roomId).visibility, 'public');
+  assert.equal(directoryCallsTo(net, 'bob', roomId).length, 1, 'the rebuilt storage PC announces the room once it is public again');
+});
+
+test('FR-MSG-017 AC-4, FR-MSG-020 AC-9: a contact removed from a public room before the power failure stays refused after the rebuild', async () => {
+  const { net, alice, bob, carol, roomId } = await publicRoomWithCarol();
+  assert.equal((await bob.svc.joinPublic(roomId, 'alice') as Rec).ok, true);
+  await net.idle();
+  await alice.svc.removeMember(roomId, 'bob');
+  await net.idle();
+  net.calls.length = 0;
+  await rebuildAliceFromLog(net, alice, carol, roomId);
+  assert.deepEqual(directoryCallsTo(net, 'bob', roomId), [], 'the removed contact is not announced the rebuilt room');
+  const again = await callRoomPeerTool(alice.svc, 'buildergate.room.peer.join', { roomId, sessions: [], personOnly: true, directory: true }, { type: 'mcp-peer', peer: 'bob', scopes: ['mcp:room'] });
+  assert.equal(again.code, 'NOT_INVITED');
+});
