@@ -1199,6 +1199,9 @@ const roomPath = (id: string) => `/rooms/${encodeURIComponent(id)}`;
 export const messengerApi = {
   state: () => messengerCall<MessengerState>('GET', '/state'),
   rename: (name: string) => messengerCall<{ ok: true; name: string }>('PATCH', '/me', { name }),
+  // FR-MSG-021: names shown on this server only; null clears.
+  setRoomLabel: (id: string, name: string | null) => messengerCall<{ ok: true }>('PUT', `/labels/rooms/${encodeURIComponent(id)}`, { name }),
+  setPersonLabel: (node: string, name: string | null) => messengerCall<{ ok: true }>('PUT', `/labels/people/${encodeURIComponent(node)}`, { name }),
   createRoom: (input: { name: string; sessions: Array<{ sessionKey: string; enter: boolean }>; people: string[]; message?: string; visibility?: RoomVisibility }) =>
     messengerCall<{ ok: true; room: Room }>('POST', '/rooms', input),
   room: (id: string, before?: number) =>

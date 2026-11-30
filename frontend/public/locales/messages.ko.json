@@ -2185,5 +2185,15 @@
   "todo.error.load": "할 일 목록을 불러오지 못했습니다.",
   "todo.fold": "접기",
   "todo.unfold": "펼치기",
-  "todo.hiddenCount.other": "숨은 항목 {count}개"
+  "todo.hiddenCount.other": "숨은 항목 {count}개",
+  "messenger.menu.renameRoom": "이름 바꾸기…",
+  "messenger.menu.setDisplayName": "표시 이름 바꾸기…",
+  "messenger.label.error.tooLong": "60자 이하로 적어 주세요.",
+  "messenger.label.error.invalidChar": "이름에 제어 문자를 쓸 수 없습니다.",
+  "messenger.label.roomTitle": "방 이름 바꾸기",
+  "messenger.label.personTitle": "표시 이름 바꾸기",
+  "messenger.label.original": "원래 이름: {name}",
+  "messenger.label.roomNote": "이 PC 화면에서만 바뀝니다. 다른 참여자와 공개 방 목록에는 원래 이름이 보입니다.",
+  "messenger.label.personNote": "이 PC 화면에서만 바뀝니다. @ 지정과 이름 복사에는 원래 이름이 쓰입니다.",
+  "messenger.label.reset": "원래 이름으로"
 }

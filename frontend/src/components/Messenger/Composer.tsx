@@ -136,7 +136,7 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
               ? 'messenger.picker.people'
               : item.section === 'mine' && (index === 0 || items[index - 1].section !== 'mine') ? 'messenger.picker.mine' : null;
             return (
-              <div key={`${item.section}:${item.label}`}>
+              <div key={`${item.section}:${item.insert}`}>
                 {heading !== null && <div className="msgr-pk-sec">{t(heading)}</div>}
                 <div
                   role="option"
@@ -149,6 +149,7 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
                     : <span className={`msgr-pk-ic msgr-pk-term${item.section === 'remote' ? ' is-remote' : ''}`}><Icon name="terminal" size={12} /></span>}
                   <span className={item.section === 'people' ? 'msgr-pk-name is-person' : 'msgr-pk-name'}>
                     <Highlight text={item.label} filter={model.filter} />
+                    {item.hint !== undefined && <span className="msgr-faint msgr-name-hint">{item.hint}</span>}
                   </span>
                   <span className="msgr-pk-sub">
                     {item.section === 'people'
