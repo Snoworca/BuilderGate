@@ -64,6 +64,46 @@
   color: var(--fg-strong);
 }
 
+/* @req FR-UIDS-023 AC-3: the phone's workspace name is a button that opens the switcher. */
+.header-workspace-switcher {
+  position: relative;
+  overflow: visible;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 24px;
+  padding: 0 var(--sp-1);
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* @req FR-UIDS-023 AC-3: the mobile switcher is a 44px-tall target; the header keeps its height. */
+.header-workspace-switcher::after {
+  content: '';
+  position: absolute;
+  inset: -10px 0;
+}
+
+.header-workspace-switcher:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.header-workspace-switcher-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header-workspace-switcher-chevron {
+  flex-shrink: 0;
+  color: var(--fg-muted);
+}
+
 .header-center-subtitle {
   font-family: var(--font-mono);
   font-size: var(--fs-2xs);
@@ -137,5 +177,15 @@
   .header .icon-button-md {
     width: 32px;
     height: 32px;
+  }
+}
+
+/* @req FR-UIDS-025 AC-3 AC-4: a touch screen gets the whole 44px fingertip, which outranks the
+ * 36px/32px faces above (min-* beats width/height); the glyphs keep their size. A mouse keeps
+ * those faces. */
+@media (pointer: coarse) {
+  .header .icon-button-md {
+    min-width: 44px;
+    min-height: 44px;
   }
 }

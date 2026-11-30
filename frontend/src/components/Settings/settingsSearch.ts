@@ -1,0 +1,101 @@
+import type { MessageKey } from '../../i18n/i18n.ts';
+
+// @req FR-UIDS-027 AC-1
+// The settings search reads the same label keys the cards render, not the page text, so a help
+// line or a value never matches and a renamed label is still found. The resource-limit cards are
+// built from WAVE6_RESOURCE_LIMIT_GROUPS where the page draws them.
+
+export interface SettingsSearchEntry {
+  id: string;
+  title: string;
+  labels: readonly string[];
+}
+
+interface CardSearchKeys {
+  /** A message key, or the literal title for a card whose title is not translated. */
+  title: MessageKey | { text: string };
+  labels: readonly MessageKey[];
+}
+
+export const SETTINGS_CARD_SEARCH_KEYS = {
+  language: { title: 'settings.language.title', labels: ['settings.language.label'] },
+  theme: { title: 'settings.theme.title', labels: ['settings.theme.label', 'settings.workspaceSidebar.label'] },
+  auth: {
+    title: 'settings.auth.title',
+    labels: [
+      'settings.auth.duration', 'settings.auth.refreshGrace', 'settings.auth.currentPassword',
+      'settings.auth.newPassword', 'settings.auth.confirmPassword', 'settings.localhostNoAuth.label',
+    ],
+  },
+  twoFactor: {
+    title: 'settings.twoFactor.title',
+    labels: [
+      'settings.twoFactor.enabled', 'settings.twoFactor.externalOnly', 'settings.twoFactor.issuer',
+      'settings.twoFactor.accountName', 'settings.twoFactor.qr',
+    ],
+  },
+  passkey: { title: 'settings.passkey.title', labels: ['settings.passkey.name'] },
+  cors: {
+    title: { text: 'CORS' },
+    labels: ['settings.cors.allowedOrigins', 'settings.cors.credentials', 'settings.cors.maxAge'],
+  },
+  pty: {
+    title: 'settings.pty.title',
+    labels: [
+      'settings.pty.termName', 'settings.pty.defaultCols', 'settings.pty.defaultRows', 'settings.pty.shell',
+      'settings.pty.terminalBackend', 'settings.pty.powerShellBackend',
+    ],
+  },
+  sessionFiles: {
+    title: 'settings.sessionFiles.title',
+    labels: [
+      'settings.sessionFiles.idleDelay', 'settings.sessionFiles.maxFileSize', 'settings.sessionFiles.maxEntries',
+      'settings.sessionFiles.blockedExtensions', 'settings.sessionFiles.blockedPaths', 'settings.sessionFiles.cwdCacheTtl',
+      'settings.sessionFiles.gitQuickTimeout', 'settings.sessionFiles.gitTimeout',
+    ],
+  },
+  sessionSave: {
+    title: 'settings.sessionSave.title',
+    labels: ['settings.sessionSave.enabled', 'settings.sessionSave.interval', 'settings.sessionSave.retention', 'settings.sessionSave.last'],
+  },
+  memory: { title: 'settings.memory.title', labels: ['settings.memory.enabled'] },
+  grid: { title: 'settings.grid.title', labels: ['settings.grid.autoFocusRatio', 'settings.grid.focusRatio'] },
+  usage: {
+    title: 'usage.dialog.title',
+    labels: [
+      'usage.form.showInSidebar', 'usage.form.refreshSeconds', 'usage.form.claudeCollection', 'usage.form.threshold',
+      'usage.channel.googleChat', 'usage.channel.telegram', 'usage.channel.webhookUrl', 'usage.channel.botToken',
+      'usage.channel.chatId',
+    ],
+  },
+  redraw: {
+    title: 'settings.redraw.title',
+    labels: ['settings.redraw.onWorkspaceSwitch', 'settings.redraw.onTabSwitch', 'settings.redraw.delay'],
+  },
+  mobileScroll: { title: 'settings.mobileScroll.title', labels: ['settings.mobileScroll.speed'] },
+} as const satisfies Record<string, CardSearchKeys>;
+
+export type SettingsSearchCardId = keyof typeof SETTINGS_CARD_SEARCH_KEYS;
+
+/** Resolves a static card's keys through the caller's translate function (never at module load). */
+export function settingsSearchEntry(
+  id: SettingsSearchCardId,
+  translate: (key: MessageKey) => string,
+): SettingsSearchEntry {
+  const keys: CardSearchKeys = SETTINGS_CARD_SEARCH_KEYS[id];
+  const title = typeof keys.title === 'string' ? translate(keys.title) : keys.title.text;
+  return { id, title, labels: keys.labels.map(translate) };
+}
+
+export function normalizeSettingsQuery(query: string): string {
+  return query.trim().toLocaleLowerCase();
+}
+
+/** The ids of the entries the query matches, in entry order; a blank query matches all. */
+export function filterSettingsCards(entries: readonly SettingsSearchEntry[], query: string): string[] {
+  const needle = normalizeSettingsQuery(query);
+  if (!needle) return entries.map((entry) => entry.id);
+  return entries
+    .filter((entry) => [entry.title, ...entry.labels].some((text) => text.toLocaleLowerCase().includes(needle)))
+    .map((entry) => entry.id);
+}

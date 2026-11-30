@@ -57,6 +57,8 @@ interface Props {
   onClose: () => void;
   items: ContextMenuItem[];
   restoreFocusElement?: Element | null;
+  /** The phone sheet's title; the generic "Menu" when absent. @req FR-UIDS-023 AC-5 */
+  title?: string;
 }
 
 function MenuItemIcon({ icon }: { icon: string }) {
@@ -446,7 +448,7 @@ function MenuItemLabel({ label, description }: { label: string; description?: st
   );
 }
 
-export function ContextMenu({ position, onClose, items, restoreFocusElement }: Props) {
+export function ContextMenu({ position, onClose, items, restoreFocusElement, title }: Props) {
   const menuRef = useRef<HTMLDivElement>(null);
   const { isMobile } = useResponsive();
   const normalizedItems = useMemo(() => {
@@ -513,7 +515,7 @@ export function ContextMenu({ position, onClose, items, restoreFocusElement }: P
   }
 
   if (isMobile) {
-    return <MobileContextMenuDialog items={normalizedItems} onClose={onClose} restoreFocusElement={restoreFocusElement} />;
+    return <MobileContextMenuDialog items={normalizedItems} onClose={onClose} restoreFocusElement={restoreFocusElement} title={title} />;
   }
 
   return createPortal(
@@ -538,10 +540,12 @@ function MobileContextMenuDialog({
   items,
   onClose,
   restoreFocusElement,
+  title,
 }: {
   items: ContextMenuItem[];
   onClose: () => void;
   restoreFocusElement?: Element | null;
+  title?: string;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousActiveElementRef = useRef<Element | null>(restoreFocusElement ?? getPreviousActiveElement());
@@ -552,7 +556,8 @@ function MobileContextMenuDialog({
   // FR-ARCH-013 AC-11: only the open submenus' labels are state. The pages are rebuilt from the
   // latest items, so a menu whose items change while it is open (the path check) shows the change.
   const [childLabels, setChildLabels] = useState<string[]>([]);
-  const pageStack = useMemo(() => resolveContextMenuPages(items, childLabels), [items, childLabels]);
+  // @req FR-UIDS-023 AC-5
+  const pageStack = useMemo(() => resolveContextMenuPages(items, childLabels, title), [items, childLabels, title]);
 
   const restorePreviousFocus = useCallback(() => {
     if (skipNextFocusRestoreRef.current) {

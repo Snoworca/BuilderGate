@@ -97,7 +97,8 @@
   padding: 0;
   border: none;
   border-radius: 4px;
-  background-color: var(--tab-color, #4a9eff);
+  /* @req FR-UIDS-025 AC-1: ready reads as the accent, not the tab colour, which may be grey. */
+  background-color: var(--accent);
   color: var(--accent-fg);
   cursor: pointer;
 }
@@ -136,6 +137,15 @@
   position: relative;
 }
 
+/* FR-UIDS-024 AC-5: on the phone the toggle takes a whole fingertip. */
+/* @req FR-UIDS-024 AC-5 */
+.metadata-row-compact .metadata-composer-toggle {
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  height: 44px;
+}
+
 .metadata-composer-toggle:hover {
   background-color: var(--meta-toggle-hover);
   color: var(--meta-strong);
@@ -144,6 +154,21 @@
 .metadata-composer-toggle[aria-pressed="true"] {
   color: var(--meta-strong);
   border-color: var(--line-strong);
+}
+
+/* @req FR-UIDS-025 AC-3 AC-4: a fingertip-sized target on a touch screen only; the glyphs
+   keep their size, the box grows around them. */
+@media (pointer: coarse) {
+  .session-composer__send {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .metadata-composer-toggle {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
 }
 
 .metadata-composer-toggle__dot {

@@ -1,22 +1,22 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-11-30T22:53:47.033Z",
+  "generatedAt": "2026-11-30T23:12:56.156Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "499f3c264fae72851ad4738dfadae18f11938462c21b822d8510891abc4861de",
+    "value": "a5db8f20087a8e1e71a691589da3fbc2f6cff906353b661a3dc3553fa6943726",
     "files": [
       {
         "path": "docs/spec/00.index.md",
-        "sha256": "956da7462781e6ca109c3a9cbcd96326b41a4bdce755df8766b5abd90cfdba04",
-        "size": 20114,
-        "mtimeMs": 1796052403552.8755
+        "sha256": "3839975a6c7f4661b5495f97c11d27aacc9e2fd23ef282469017c7793a134522",
+        "size": 20166,
+        "mtimeMs": 1796080357639.4749
       },
       {
         "path": "docs/spec/10.product-architecture.srs.md",
-        "sha256": "52bc038afac10acd9c22b11dbf9c572424015204ef1a431f792f52aa6eb6ed1e",
-        "size": 107138,
-        "mtimeMs": 1796010856089.6519
+        "sha256": "f9b8bbfbb4aa98701fdd078855ecd0979392d3e751a595acf74d3da905965bcb",
+        "size": 107805,
+        "mtimeMs": 1796080357639.4749
       },
       {
         "path": "docs/spec/20.ai-tui-recovery.srs.md",
@@ -56,9 +56,9 @@
       },
       {
         "path": "docs/spec/44.ui-design-system.srs.md",
-        "sha256": "07e3f651ba18530d7f509e8989c803e37cf21194ae0b9f25d6ff1e26111e0ce7",
-        "size": 83457,
-        "mtimeMs": 1796079216757.6213
+        "sha256": "eb55bd4b7e4cd86387b62deb3b06ce68c3b3659d0f1c9ba5b261c9d1784f3077",
+        "size": 93925,
+        "mtimeMs": 1796080357643.0747
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
@@ -137,7 +137,7 @@
       "MDE": 34,
       "FEX": 33,
       "FOP": 8,
-      "UIDS": 22,
+      "UIDS": 27,
       "MKB": 15,
       "GIT": 13,
       "LOOP": 8,

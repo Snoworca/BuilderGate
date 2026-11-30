@@ -1,0 +1,158 @@
+/* FR-UIDS-024 AC-3 AC-4: the phone's terminal list. A bottom sheet no taller than 72% of the
+ * screen; the title and search stay, only the list scrolls. Values come from tokens.css. */
+
+.terminal-list-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--scrim-dialog);
+}
+
+.terminal-list-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 72vh;
+  max-height: 72dvh;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--bg-chrome);
+  border: 1px solid var(--line-strong);
+  border-bottom: none;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  box-shadow: var(--shadow-dialog);
+  overflow: hidden;
+  outline: none;
+}
+
+.terminal-list-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: var(--sp-1) var(--sp-2) 0 var(--sp-4);
+}
+
+.terminal-list-sheet-title {
+  margin: 0;
+  color: var(--fg-strong);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+
+.terminal-list-sheet .terminal-list-sheet-close {
+  width: var(--ctl-touch);
+  height: var(--ctl-touch);
+}
+
+/* 16px keeps iOS Safari from zooming in when the field takes focus. */
+.terminal-list-sheet-search {
+  flex: none;
+  margin: var(--sp-2) var(--sp-3);
+  min-height: var(--ctl-touch);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  color: var(--fg-strong);
+  font-family: inherit;
+  font-size: var(--fs-lg);
+}
+
+.terminal-list-sheet-search:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.terminal-list-sheet-items {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0 var(--sp-2);
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.terminal-list-sheet-empty {
+  padding: var(--sp-4);
+  color: var(--fg-muted);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.terminal-list-sheet-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-3);
+  border: none;
+  border-left: 3px solid var(--tab-color, var(--accent));
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.terminal-list-sheet-item:hover,
+.terminal-list-sheet-item:focus-visible {
+  outline: none;
+  background: var(--bg-hover);
+}
+
+.terminal-list-sheet-item.is-active {
+  background: var(--accent-tint);
+}
+
+.terminal-list-sheet-item-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.terminal-list-sheet-item-name,
+.terminal-list-sheet-item-folder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.terminal-list-sheet-item-name {
+  color: var(--fg-strong);
+  font-size: var(--fs-md);
+}
+
+.terminal-list-sheet-item-folder {
+  color: var(--fg-muted);
+  font-size: var(--fs-xs);
+}
+
+.terminal-list-sheet-status {
+  flex: none;
+  padding: 2px var(--sp-2);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+  background: var(--bg-hover);
+}
+
+.terminal-list-sheet-status.is-running {
+  color: var(--ok-text);
+  background: var(--ok-tint);
+}
+
+.terminal-list-sheet-status.is-awaiting {
+  color: var(--on-signal);
+  background: var(--attention);
+}
+
+.terminal-list-sheet-status.is-disconnected {
+  color: var(--danger-text);
+  background: var(--danger-tint);
+}
