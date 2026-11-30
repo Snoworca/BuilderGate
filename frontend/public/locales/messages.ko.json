@@ -2185,5 +2185,11 @@
   "todo.error.load": "할 일 목록을 불러오지 못했습니다.",
   "todo.fold": "접기",
   "todo.unfold": "펼치기",
-  "todo.hiddenCount.other": "숨은 항목 {count}개"
+  "todo.hiddenCount.other": "숨은 항목 {count}개",
+  "settings.workspaceSidebar.title": "Workspace 사이드바",
+  "settings.workspaceSidebar.description": "사이드바를 접었을 때 각 Workspace 를 어떻게 보일지 고릅니다.",
+  "settings.workspaceSidebar.label": "접힌 사이드바",
+  "settings.workspaceSidebar.help": "바꾸면 바로 적용됩니다. 이름으로 고르면 접힌 사이드바가 조금 넓어지고 이름을 최대 세 줄까지 보입니다.",
+  "settings.workspaceSidebar.initial": "첫 글자 원 아이콘",
+  "settings.workspaceSidebar.names": "이름"
 }
