@@ -416,3 +416,129 @@ test('FR-MSG-018 AC-6: a refusal given while the storage PC is off reaches the n
   await syncAll(net);
   assert.equal(personOf((await joinContactsOf(park, roomId)).people, 'kim')?.state, 'declined');
 });
+
+// @req FR-MSG-018 AC-4 AC-5
+test('FR-MSG-018 AC-4, AC-5: an acceptance kept while the storage PC is off goes out with a code made when it is sent, not the expired one', async () => {
+  const { net, kim, park, roomId } = await parkJoins('add');
+  await syncAll(net);
+  net.online.delete('hong');
+  assert.deepEqual(await kim.svc.decideJoinCard('park', true), { ok: true });
+  net.clock += 60_000;
+  net.online.add('hong');
+  await syncAll(net);
+  await syncAll(net);
+  assert.equal(kim.codes.length, 2, 'a fresh code when the kept answer finally goes out');
+  assert.deepEqual(park.redeemed, [kim.codes[1]], 'park never gets the code that expired while the answer waited');
+  assert.equal(personOf((await joinContactsOf(park, roomId)).people, 'kim')?.state, 'done');
+});
+
+// @req FR-MSG-018 AC-5 AC-12
+test('FR-MSG-018 AC-5: an acceptance whose code outlived its 20 seconds in the storage PC\'s mail is asked for again, not redeemed', async () => {
+  const { net, kim, park, roomId } = await parkJoins('add');
+  await syncAll(net);
+  net.online.delete('park');
+  assert.deepEqual(await kim.svc.decideJoinCard('park', true), { ok: true });
+  net.clock += 60_000;
+  net.online.add('park');
+  for (let round = 0; round < 3; round += 1) await syncAll(net);
+  assert.equal(park.redeemed.includes(kim.codes[0]!), false, 'the expired code is not used');
+  assert.equal(kim.codes.length, 2, 'kim, who already accepted, answers the new ask with a fresh code');
+  assert.deepEqual(joinCards(kim), [], 'and is not asked again');
+  assert.equal(personOf((await joinContactsOf(park, roomId)).people, 'kim')?.state, 'done');
+});
+
+// @req FR-MSG-018 AC-3 AC-8
+test('FR-MSG-018 AC-3, AC-8: an answer the storage PC refuses for good is dropped and does not hold back the kept answers after it', async () => {
+  const world = await team();
+  const { net, hong, lee, kim, park, roomId } = world;
+  const dave = await net.add('dave', []);
+  net.befriend('lee', 'dave');
+  for (const newcomer of [park, dave]) {
+    assert.equal((await lee.svc.invite(roomId, { people: [newcomer.name] }) as Rec).ok, true);
+    await net.idle();
+    const invite = newcomer.svc.state().invites.find((candidate) => candidate.room.id === roomId)!;
+    await newcomer.svc.acceptInvite(invite.id, { personOnly: true, contacts: 'add' } as never);
+    await net.idle();
+  }
+  await syncAll(net);
+  assert.deepEqual(joinCards(kim).map((card) => card.newcomer).sort(), ['dave', 'park']);
+  net.online.delete('hong');
+  await kim.svc.decideJoinCard('park', true);
+  await kim.svc.decideJoinCard('dave', true);
+  net.online.add('hong');
+  assert.equal((await park.svc.leave(roomId) as Rec).ok, true, 'park leaves before kim\'s kept answers go out');
+  await net.idle();
+  for (let round = 0; round < 3; round += 1) await syncAll(net);
+  assert.equal(personOf((await joinContactsOf(dave, roomId)).people, 'kim')?.state, 'done', 'dave gets kim\'s acceptance');
+  const outbox = (kim.svc as unknown as { records: Map<string, { meta: { contactOutbox?: Rec[] } }> }).records.get(roomId)!.meta.contactOutbox ?? [];
+  assert.deepEqual(outbox, [], 'the answer to park, who left, is dropped, not retried for ever');
+  void hong;
+});
+
+// @req FR-MSG-018 AC-3
+test('FR-MSG-018 AC-3: the acceptance card of a newcomer who left the room is gone', async () => {
+  const { net, kim, park, roomId } = await parkJoins('add');
+  await syncAll(net);
+  assert.deepEqual(joinCards(kim).map((card) => card.newcomer), ['park']);
+  assert.equal((await park.svc.leave(roomId) as Rec).ok, true);
+  await net.idle();
+  await syncAll(net);
+  assert.deepEqual(joinCards(kim), [], 'nobody is left to accept');
+  assert.equal((await kim.svc.decideJoinCard('park', true) as Rec).code, 'JOIN_CARD_NOT_FOUND');
+  assert.deepEqual(kim.codes, [], 'no code for someone who left');
+});
+
+// @req FR-MSG-018 AC-8
+test('FR-MSG-018 AC-8: a letter whose sync reply was lost is handed out again until the newcomer has it', async () => {
+  const { net, hong, kim, park, roomId } = await parkJoins('add');
+  await syncAll(net);
+  await kim.svc.decideJoinCard('park', true);
+  const { callRoomPeerTool } = await import('./roomPeerTools.js');
+  // park's sync reaches hong and hong hands out the mail, but the reply never reaches park.
+  const lost = await callRoomPeerTool(hong.svc, 'buildergate.room.peer.sync', { roomId, afterSeq: 1e9 }, { type: 'mcp-peer', peer: 'park', scopes: ['mcp:room'] }) as Rec;
+  assert.equal((lost.contactMail as Rec[] | undefined)?.length, 1, 'the lost reply carried kim\'s answer');
+  await syncAll(net);
+  await syncAll(net);
+  assert.deepEqual(park.redeemed, kim.codes, 'the answer came again with the next sync');
+  assert.equal(personOf((await joinContactsOf(park, roomId)).people, 'kim')?.state, 'done');
+  await syncAll(net);
+  assert.equal(park.redeemed.length, 1, 'a letter the newcomer has is not handed out again');
+});
+
+// @req FR-MSG-018 AC-4
+test('FR-MSG-018 AC-4: an acceptance whose contact add is refused issues no code, keeps the card and tells the participant why', async () => {
+  const { net, kim, park, roomId } = await parkJoins('add');
+  await syncAll(net);
+  kim.participantAddRefusals.set('park', 'PEER_HAS_MCP_LINK');
+  assert.deepEqual(await kim.svc.decideJoinCard('park', true), { ok: false, code: 'PEER_HAS_MCP_LINK' }, 'the MCP remote link must go first');
+  assert.deepEqual(kim.codes, [], 'no code is made');
+  assert.deepEqual(joinCards(kim).map((card) => card.newcomer), ['park'], 'the card stays to accept once the link is gone');
+  await syncAll(net);
+  assert.equal(personOf((await joinContactsOf(park, roomId)).people, 'kim')?.state, 'waiting', 'nothing reached park');
+  assert.deepEqual(park.redeemed, []);
+
+  kim.participantAddRefusals.clear();
+  assert.deepEqual(await kim.svc.decideJoinCard('park', true), { ok: true });
+  await syncAll(net);
+  await syncAll(net);
+  assert.equal(personOf((await joinContactsOf(park, roomId)).people, 'kim')?.state, 'done');
+});
+
+// @req FR-MSG-018 AC-7
+test('FR-MSG-018 AC-7: a participant my own contact add refuses fails with that reason, is not asked, and Retry checks again', async () => {
+  const { net, kim, park, roomId } = await parkJoins(undefined);
+  park.participantAddRefusals.set('kim', 'PEER_HAS_MCP_LINK');
+  assert.deepEqual(await park.svc.answerJoinContacts(roomId, 'add'), { ok: true });
+  await syncAll(net);
+  const people = (await joinContactsOf(park, roomId)).people;
+  const failed = personOf(people, 'kim');
+  assert.deepEqual({ state: failed?.state, reason: failed?.reason }, { state: 'failed', reason: 'PEER_HAS_MCP_LINK' });
+  assert.equal(personOf(people, 'hong')?.state, 'waiting', 'hong is asked as usual');
+  assert.deepEqual(joinCards(kim), [], 'kim gets no card it could only answer in vain');
+  assert.deepEqual(await park.svc.retryJoinContact(roomId, 'kim'), { ok: false, code: 'PEER_HAS_MCP_LINK' }, 'still refused');
+
+  park.participantAddRefusals.clear();
+  assert.deepEqual(await park.svc.retryJoinContact(roomId, 'kim'), { ok: true });
+  await syncAll(net);
+  assert.deepEqual(joinCards(kim).map((card) => card.newcomer), ['park'], 'the retry asks kim once the link is gone');
+});

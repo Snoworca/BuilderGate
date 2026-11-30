@@ -32,6 +32,14 @@ const click = async (element: HTMLElement | undefined) => {
   await settle(20);
 };
 const text = () => document.body.textContent ?? '';
+/**
+ * Asserts that `element` is absent. Never hand a rendered element to assert.equal: a failing assert.equal inspects its
+ * actual value to a depth of 1000 with getters, and a React-rendered jsdom node reaches the whole fiber tree and window
+ * through its __reactFiber$ key. That inspection grew one failing run past 4.5 GB. This reports the element's text instead.
+ */
+const assertAbsent = (element: Element | null | undefined, message: string) => {
+  assert.ok(element === null || element === undefined, `${message} (found: ${JSON.stringify(element?.textContent ?? '')})`);
+};
 
 function dialogProps(overrides: Record<string, unknown> = {}) {
   const calls: string[] = [];
@@ -61,7 +69,7 @@ test('FR-MSG-018 AC-1, AC-2, AC-5: the dialog lists the people, with Add to cont
   assert.ok(text().includes(RELAY), 'the storage PC is named as the relay that does not open the codes');
   assert.equal(/MCP/u.test(text()), false, 'never "MCP tools"');
   assert.equal(document.activeElement?.textContent, 'Add to contacts', 'the default button has the focus');
-  assert.equal(document.querySelector('.window-dialog-close'), null, 'no way past the question but its three answers');
+  assertAbsent(document.querySelector('.window-dialog-close'), 'no way past the question but its three answers');
 });
 
 // @req FR-MSG-018 AC-8
@@ -95,7 +103,7 @@ test('FR-MSG-018 AC-9: on a narrow screen the dialog is a bottom sheet with the 
   const { props } = dialogProps();
   await render(React.createElement(JoinContactsDialog, props));
   await settle(30);
-  assert.equal(document.querySelector('.msgr-jc-sheet'), null, 'a window on a wide screen');
+  assertAbsent(document.querySelector('.msgr-jc-sheet'), 'a window on a wide screen');
   assert.equal(document.querySelector('.msgr-jc-actions')?.classList.contains('is-stacked'), false);
 });
 
@@ -113,10 +121,10 @@ test('FR-MSG-018 AC-6, AC-7, AC-8: progress shows each person\'s state in the sa
   assert.ok(row('seo').textContent?.includes('Connecting'));
   assert.ok(row('yoon').textContent?.includes('Waiting for acceptance'));
   assert.ok(row('jung').textContent?.includes('It continues when the PC is on. Nothing to do.'));
-  assert.equal(row('jung').querySelector('button'), null, 'PC off: no Retry');
+  assertAbsent(row('jung').querySelector('button'), 'PC off: no Retry');
   assert.ok(row('kim').textContent?.includes("This PC's address is not in the allow list of kim's PC."));
   assert.ok(row('choi').textContent?.includes('choi declined to be added as a contact.'));
-  assert.equal(row('choi').querySelector('button'), null, 'declined: no Retry');
+  assertAbsent(row('choi').querySelector('button'), 'declined: no Retry');
   await click(row('kim').querySelector<HTMLButtonElement>('button') ?? undefined);
   assert.deepEqual(calls, ['retry:kim'], 'Retry asks that person only');
   assert.ok(document.querySelector('.window-dialog-close'), 'the progress can be closed; connecting goes on');
@@ -235,14 +243,23 @@ test('FR-MSG-018 AC-8: the room notice tells how many are still not contacts, cl
   assert.ok(notice?.classList.contains('msgr-banner-info'), 'information, not a warning');
   await click(notice!.querySelector<HTMLButtonElement>('.msgr-banner-x') ?? undefined);
   assert.ok(posts(server).includes('POST /api/messenger/rooms/a/join-contacts/notice/dismiss'));
-  assert.equal(document.querySelector('.msgr-jc-notice'), null);
+  assertAbsent(document.querySelector('.msgr-jc-notice'), 'the notice closes for good');
 
   await cleanupAll();
   restoreFetch();
   serve(detailOf({ candidates: [], people: [person('hong', 'done'), person('kim', 'done')] }));
   await renderMessenger(parkState({ contacts: [{ name: 'hong', state: 'connected' }, { name: 'kim', state: 'connected' }] }));
   await settle(30);
-  assert.equal(document.querySelector('.msgr-jc-notice'), null, 'nobody left: no notice');
+  assertAbsent(document.querySelector('.msgr-jc-notice'), 'nobody left: no notice');
+});
+
+// @req FR-MSG-018 AC-8
+test('FR-MSG-018 AC-8: the room notice leaves out listed people who have left the room', async () => {
+  const twoLeft = { ...roomA, people: roomA.people.filter((member) => member.node === 'hong' || member.node === 'park') };
+  serve({ ...detailOf({ candidates: [], people: [person('hong', 'done'), person('kim', 'failed', 'UNREACHABLE')] }), room: twoLeft });
+  await renderMessenger(parkState({ contacts: [{ name: 'hong', state: 'connected' }] }));
+  await settle(30);
+  assertAbsent(document.querySelector('.msgr-jc-notice'), 'every participant still in the room is a contact');
 });
 
 // @req FR-MSG-018 AC-7 AC-8
@@ -274,7 +291,7 @@ test('FR-MSG-018 AC-2, AC-3: an existing participant sees a non-blocking accepta
   const card = document.querySelector('.msgr-jc-card');
   assert.ok(card?.textContent?.includes('park wants to be your contact'));
   assert.ok(card?.textContent?.includes(SCOPE));
-  assert.equal(document.querySelector('.window-dialog-layer-modal'), null, 'not a blocking window');
+  assertAbsent(document.querySelector('.window-dialog-layer-modal'), 'not a blocking window');
   assert.ok(document.querySelector('.msgr-chat textarea'), 'the conversation goes on');
   await click(Array.from(card!.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === 'Accept'));
   assert.ok(posts(server).includes('POST /api/messenger/join-cards/park/accept'));

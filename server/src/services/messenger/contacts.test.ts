@@ -1827,3 +1827,21 @@ test('FR-MSG-018 AC-4: a relayed code is redeemed only when it is the code of th
   assert.equal(bob.settings().links.length, 0, 'and makes no link');
   assert.equal((await bob.net.redeemCode(relay.code, 'ALICE')).ok, true, 'its own sender, compared without case');
 });
+
+// @req FR-MSG-018 AC-7
+test('FR-MSG-018 AC-7: withdrawing a relayed contact link that never connected gives back the room link it replaced', async () => {
+  const alice = await makeSide('alice');
+  const bob = await makeSide('bob');
+  await bob.net.ensureRoomLink({ hostNode: 'alice', urls: ['wss://10.0.0.7:3333/mcp/peer'], fp: FP_A, token: 'room-ticket' });
+  const roomLink = bob.settings().links.find((link) => link.name === 'alice');
+  assert.equal(roomLink?.kind, 'room');
+  const relay = alice.net.relayCode();
+  assert.equal(relay.ok, true);
+  if (!relay.ok) return;
+  assert.equal((await bob.net.redeemCode(relay.code, 'alice')).ok, true);
+  assert.equal(bob.settings().links.find((link) => link.name === 'alice')?.kind, 'contact', 'the relayed code replaced the room link');
+  bob.peers.push({ name: 'alice', direction: 'outbound', state: 'disconnected', queued: 0, lastError: 'LAN_ADDRESS_DENIED' });
+  assert.deepEqual(await bob.net.withdrawContactLink('alice'), { ok: true });
+  assert.deepEqual(bob.settings().links, [roomLink], 'bob stays in the room with its room key');
+  assert.equal(bob.net.isContact('alice'), false);
+});

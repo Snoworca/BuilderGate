@@ -506,6 +506,13 @@ test('FR-MSG-018 AC-8: the room notice counts people who are still not contacts,
   assert.equal(joinContactsNoticeCount(people, [{ name: 'kim', state: 'connected' }, { name: 'jung', state: 'disconnected' }]), 0);
 });
 
+test('FR-MSG-018 AC-8: the room notice does not count listed people who have left the room', async () => {
+  const { joinContactsNoticeCount } = await import('../../src/components/Messenger/messengerModel.ts');
+  const people = [joinPerson('hong', 'done'), joinPerson('kim', 'failed', 'UNREACHABLE'), joinPerson('jung', 'offline')];
+  assert.equal(joinContactsNoticeCount(people, [{ name: 'hong', state: 'connected' }], ['hong', 'park']), 0, 'kim and jung left: nobody in the room is still not a contact');
+  assert.equal(joinContactsNoticeCount(people, [], ['hong', 'park', 'JUNG']), 1, 'jung is still here, compared without case');
+});
+
 test('FR-MSG-018 AC-9: the dialog opens as a bottom sheet at 640px wide or narrower', async () => {
   const { joinContactsSheet } = await import('../../src/components/Messenger/messengerModel.ts');
   assert.equal(joinContactsSheet(640), true);

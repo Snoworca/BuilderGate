@@ -207,3 +207,36 @@ test('FR-MSG-018 AC-1, AC-3, AC-7, AC-8: the join contacts answer, retry, notice
     assert.deepEqual(state.json.joinCards, []);
   });
 });
+
+// @req FR-MSG-018 AC-3 AC-6
+test('FR-MSG-018 AC-3, AC-6: the acceptance card routes accept and decline the newcomer they name', async () => {
+  await withRoutes(async (req, net) => {
+    const alice = net.servers.get('alice')!;
+    const bob = net.servers.get('bob')!;
+    const created = await req('POST', '/api/messenger/rooms', { name: '결제팀', sessions: [], people: ['bob'] });
+    const id = created.json.room.id as string;
+    await net.idle();
+    const bobInvite = bob.svc.state().invites.find((invite) => invite.room.id === id)!;
+    assert.equal((await bob.svc.acceptInvite(bobInvite.id, { personOnly: true, contacts: 'skip' } as never) as { ok: boolean }).ok, true);
+    await net.idle();
+    for (const name of ['carol', 'dave']) {
+      const newcomer = await net.add(name, []);
+      net.befriend('bob', name);
+      await bob.svc.invite(id, { people: [name] });
+      await net.idle();
+      const invite = newcomer.svc.state().invites.find((candidate) => candidate.room.id === id)!;
+      assert.equal((await newcomer.svc.acceptInvite(invite.id, { personOnly: true, contacts: 'add' } as never) as { ok: boolean }).ok, true);
+      await net.idle();
+    }
+    const cards = (await req('GET', '/api/messenger/state')).json.joinCards as Array<{ newcomer: string }>;
+    assert.deepEqual(cards.map((card) => card.newcomer).sort(), ['carol', 'dave'], 'alice has a card for each newcomer');
+
+    assert.deepEqual((await req('POST', '/api/messenger/join-cards/carol/accept')).json, { ok: true });
+    assert.deepEqual((await req('POST', '/api/messenger/join-cards/dave/decline')).json, { ok: true });
+    await net.idle();
+    assert.equal(net.contact('alice', 'carol'), true, 'accept made carol a contact');
+    assert.equal(net.contact('alice', 'dave'), false, 'decline did not make dave one');
+    assert.deepEqual(alice.participantAdds, ['carol'], 'only the accepted newcomer got my consent');
+    assert.deepEqual((await req('GET', '/api/messenger/state')).json.joinCards, []);
+  });
+});

@@ -56,6 +56,8 @@ export interface FakeServer {
   linkErrors: Map<string, string>;
   /** FR-MSG-018 AC-7: relayed contact links withdrawn after a failure. */
   withdrawn: string[];
+  /** FR-MSG-018: nodes whose addParticipantContact is refused with this code (e.g. PEER_HAS_MCP_LINK), as contacts.ts does. */
+  participantAddRefusals: Map<string, string>;
 }
 
 export class FakeNetwork {
@@ -66,6 +68,8 @@ export class FakeNetwork {
   calls: Array<{ from: string; to: string; tool: string; args: Rec }> = [];
   /** Calls of these tools fail as if the link were down. */
   readonly dropTools = new Set<string>();
+  /** FR-MSG-018 AC-5: when each relay code stops working (shared clock), as the 20-second pairing token in keys.ts does. */
+  readonly codeExpiry = new Map<string, number>();
 
   link(a: string, b: string): void {
     this.links.add([a, b].sort().join('|'));
@@ -90,7 +94,7 @@ export class FakeNetwork {
     const server: FakeServer = {
       name, store, pastes: [], webhooks: [], notes: [], roomLinks: [], dropped: [], revoked: [], tickets: [],
       roomKeys: new Map(), failPaste: new Set(), refusePaste: new Map(), bracketed: new Set(), pasteMs: 0, sleeps: [], roomLinkResult: { ok: true }, lanOn: true, logs: [], beforePaste: null, clockSkewMs: 0,
-      consents: new Set(), removed: [], participantAdds: [], codes: [], redeemed: [], redeemOutcome: 'connect', linkErrors: new Map(), withdrawn: [],
+      consents: new Set(), removed: [], participantAdds: [], codes: [], redeemed: [], redeemOutcome: 'connect', linkErrors: new Map(), withdrawn: [], participantAddRefusals: new Map(),
       sessions: sessions.map((s) => ({ agent: { kind: 'claude', status: 'ready' }, ...s })),
       svc: undefined as unknown as RoomService,
     };
@@ -148,6 +152,8 @@ export class FakeNetwork {
         addParticipantContact: async (node) => {
           server.participantAdds.push(node);
           server.consents.add(node.toLowerCase());
+          const refusal = server.participantAddRefusals.get(node.toLowerCase());
+          if (refusal !== undefined) return { ok: false, code: refusal };
           server.removed = server.removed.filter((removed) => removed.toLowerCase() !== node.toLowerCase());
           if (this.contact(name, node) || !this.connected(name, node)) return { ok: true, via: 'none' };
           if (!this.servers.get(node)?.consents.has(name.toLowerCase())) return { ok: true, via: 'peer', state: 'pending' };
@@ -160,6 +166,7 @@ export class FakeNetwork {
           if (!server.lanOn) return { ok: false as const, code: 'LAN_OFF' as const };
           const code = `bgc1.${name}.${server.codes.length + 1}`;
           server.codes.push(code);
+          this.codeExpiry.set(code, this.clock + 20_000);
           return { ok: true as const, code, expiresAt: new Date(this.clock + 20_000).toISOString() };
         },
         redeemCode: async (code, expectName) => {
@@ -167,7 +174,9 @@ export class FakeNetwork {
           const issuer = /^bgc1\.([^.]+)\./u.exec(code)?.[1];
           if (issuer === undefined || !this.servers.has(issuer)) return { ok: false, code: 'CODE_INVALID' };
           if (expectName !== undefined && issuer.toLowerCase() !== expectName.toLowerCase()) return { ok: false, code: 'CODE_INVALID' };
-          if (server.redeemOutcome === 'connect') this.befriend(name, issuer);
+          // Like contacts.ts, an expired code still saves the link; its token is refused when it dials, so it never connects.
+          const expired = this.clock > (this.codeExpiry.get(code) ?? Number.POSITIVE_INFINITY);
+          if (server.redeemOutcome === 'connect' && !expired) this.befriend(name, issuer);
           return { ok: true, kind: 'contact' };
         },
         linkFailure: (node) => server.linkErrors.get(node),
