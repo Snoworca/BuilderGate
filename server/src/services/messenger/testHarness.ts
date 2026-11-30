@@ -34,6 +34,8 @@ export interface FakeServer {
   roomLinkResult: Record<string, unknown>;
   /** LAN receiving: off means connectInfo() has no addresses. */
   lanOn: boolean;
+  /** What the service wrote through deps.log. */
+  logs: Rec[];
 }
 
 export class FakeNetwork {
@@ -67,7 +69,7 @@ export class FakeNetwork {
   async add(name: string, sessions: Array<{ sessionKey: string; name: string; agent?: { kind: string; status: string } | null }>, store = createMemoryRoomStore()): Promise<FakeServer> {
     const server: FakeServer = {
       name, store, pastes: [], webhooks: [], notes: [], roomLinks: [], dropped: [], revoked: [], tickets: [],
-      roomKeys: new Map(), failPaste: new Set(), refusePaste: new Map(), bracketed: new Set(), pasteMs: 0, sleeps: [], roomLinkResult: { ok: true }, lanOn: true,
+      roomKeys: new Map(), failPaste: new Set(), refusePaste: new Map(), bracketed: new Set(), pasteMs: 0, sleeps: [], roomLinkResult: { ok: true }, lanOn: true, logs: [],
       sessions: sessions.map((s) => ({ agent: { kind: 'claude', status: 'ready' }, ...s })),
       svc: undefined as unknown as RoomService,
     };
@@ -126,6 +128,7 @@ export class FakeNetwork {
       now: () => new Date(this.clock),
       randomId: () => `${name}${String(++ids).padStart(4, '0')}`,
       sleep: async (ms) => { server.sleeps.push(ms); },
+      log: (entry) => { server.logs.push(entry); },
     });
     await server.svc.start();
     await server.svc.setWebhook('https://chat.example/hook');
