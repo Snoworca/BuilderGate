@@ -39,6 +39,7 @@ export function LabelDialog({ target, labels, onClose, onSaved }: {
 
   return (
     <WindowDialog
+      fitContent
       dialogId="messenger-label"
       title={t(target.kind === 'room' ? 'messenger.label.roomTitle' : 'messenger.label.personTitle')}
       mode="modal"

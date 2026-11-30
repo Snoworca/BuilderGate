@@ -39,6 +39,7 @@ test('FR-UIDS-021 AC-4: management dialogs open with fitContent, workspace windo
     'components/Messenger/JoinContactsDialog.tsx',
     'components/Messenger/JoinDialog.tsx',
     'components/Messenger/RoomFormDialog.tsx',
+    'components/Messenger/LabelDialog.tsx',
     'components/Workspace/WorkspaceMoveDialog.tsx',
     'components/dialog/MessageBox.tsx',
   ]) {
