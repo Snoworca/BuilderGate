@@ -3,7 +3,7 @@
 // registrant are the caller's sessionKey. Local only — never routed to or from a linked server.
 import type { MemoryService } from './memory/MemoryService.js';
 import { MEMORY_STORE_UNAVAILABLE } from './memory/memoryDatabase.js';
-import type { RoleRegistry } from './roles/RoleRegistry.js';
+import type { RegisterInput, RoleRegistry } from './roles/RoleRegistry.js';
 import { isPeerRelay } from './McpPeerTools.js';
 
 type Rec = Record<string, unknown>;
@@ -68,20 +68,22 @@ export const MCP_MEMORY_TOOL_SCHEMAS: Record<McpMemoryToolName, Rec> = {
     required: ['id', 'confirm'],
     additionalProperties: false,
   },
+  // @req FR-MEM-024 AC-1 AC-2
   'buildergate.roles.register': {
     type: 'object',
     properties: {
       sessionKey,
-      role: { type: 'string', enum: ['lead', 'coordinator'] },
-      force: { type: 'boolean', description: 'Ask the user to replace the current lead (role lead only).' },
-      reason: { type: 'string', maxLength: 500, description: 'Shown to the user with a replacement request.' },
+      role: { type: 'string', enum: ['coordinator'], description: 'coordinator (the default). The lead is set only from the browser.' },
+      replace: { type: 'boolean', description: 'Replace the coordinator the workspace already has, at once (default false).' },
+      reason: { type: 'string', maxLength: 500, description: 'Why; not recorded in the audit log.' },
     },
-    required: ['sessionKey', 'role'],
+    required: ['sessionKey'],
     additionalProperties: false,
   },
+  // @req FR-MEM-007 AC-7
   'buildergate.roles.list': {
     type: 'object',
-    properties: { approvalId: { type: 'string', description: 'Also answer the state of this replacement request.' } },
+    properties: {},
     additionalProperties: false,
   },
   'buildergate.roles.unregister': {
@@ -104,12 +106,11 @@ export const MCP_MEMORY_TOOL_DESCRIPTIONS: Record<McpMemoryToolName, string> = {
   'buildergate.memory.patch': 'Change part of one memory: old_text must occur exactly once (give id to pick the memory). '
     + 'The rest of the memory stays, so another session\'s text is not overwritten.',
   'buildergate.memory.forget': 'Delete one memory by id. Requires confirm: true. Answers the deleted text.',
-  'buildergate.roles.register': 'Register a session (yourself or another open tab) as the lead (one per server) or a coordinator. '
-    + 'When another session is the lead you get ROLE_TAKEN; with force: true the user is asked in the browser and you get '
-    + 'USER_APPROVAL_REQUIRED with an approvalId -- check it later with buildergate.roles.list.',
-  'buildergate.roles.list': 'Show the lead and coordinators (by sessionKey, with the current terminal session id for reference) '
-    + 'and pending lead replacement requests. Give approvalId to read the state of one request.',
-  'buildergate.roles.unregister': 'Remove a role. Anyone may remove a coordinator; only the lead itself may step down. Requires confirm: true.',
+  'buildergate.roles.register': 'Register a session (yourself or another open tab) as the coordinator of the workspace that holds it '
+    + '(one per workspace). When the workspace already has one you get ROLE_TAKEN with the current coordinator; replace: true '
+    + 'replaces it at once. The lead is set and released only by the user, from the session context menu in the browser.',
+  'buildergate.roles.list': 'Show the lead and the coordinators, one per workspace (by sessionKey, with the current terminal session id for reference).',
+  'buildergate.roles.unregister': 'Remove a coordinator. Requires confirm: true. The lead cannot be removed over MCP.',
 };
 
 const REQUIRED_SCOPE: Record<McpMemoryToolName, string> = {
@@ -135,7 +136,7 @@ export const MEMORY_DISABLED = 'MEMORY_DISABLED';
 
 // @req SEC-MEM-002 AC-1 AC-2 AC-4 AC-5 AC-6
 // @req DR-MEM-001 AC-5
-// @req FR-MEM-006 AC-2
+// @req FR-MEM-024 AC-3
 // @req FR-MEM-023 AC-3
 export async function callMcpMemoryTool(
   control: McpMemoryControl | undefined,
@@ -187,26 +188,25 @@ function dispatch(control: McpMemoryControl, name: McpMemoryToolName, caller: st
     case 'buildergate.memory.forget':
       return memory.forget(caller, { id: args.id as number, confirm: args.confirm as boolean });
     case 'buildergate.roles.register':
-      return roles.register(caller, { sessionKey: args.sessionKey as string, role: args.role as never, force: args.force as boolean | undefined, reason: args.reason as string | undefined });
+      // FR-MEM-024 AC-2: a force argument is passed on so that it is refused, not dropped.
+      return roles.register(caller, args as unknown as RegisterInput);
     case 'buildergate.roles.list':
-      return roles.list({ approvalId: args.approvalId as string | undefined });
+      return roles.list();
     case 'buildergate.roles.unregister':
       return roles.unregister(caller, { sessionKey: args.sessionKey as string, confirm: args.confirm as boolean });
   }
 }
 
 /**
- * OBS-MEM-001 AC-2: what the audit record may name for these tools — memory ids, sessionKeys and
- * approval ids, never content, old_text, new_text, query or reason.
+ * OBS-MEM-001 AC-3: what the audit record may name for these tools — memory ids and sessionKeys,
+ * never content, old_text, new_text, query or reason.
  */
 export function memoryAuditTarget(name: McpMemoryToolName, args: Rec, result: Rec): Rec {
   const record = (value: unknown) => (value !== null && typeof value === 'object' ? value as Rec : {});
   const memoryId = record(result.memory).id ?? record(result.removed).id ?? (Number.isInteger(args.id) ? args.id : undefined);
-  const approvalId = typeof result.approvalId === 'string' ? result.approvalId : typeof args.approvalId === 'string' ? args.approvalId : undefined;
   const target = name.startsWith('buildergate.roles.') && typeof args.sessionKey === 'string' ? args.sessionKey : undefined;
   return {
     ...(memoryId !== undefined ? { memoryId } : {}),
-    ...(approvalId ? { approvalId } : {}),
     ...(target ? { sessionKey: target } : {}),
   };
 }

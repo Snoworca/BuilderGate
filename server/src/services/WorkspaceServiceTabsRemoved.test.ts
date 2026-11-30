@@ -113,3 +113,11 @@ test('FR-MEM-012 AC-3 (review L-9): the service says when its workspace state is
   await service.initialize();
   assert.equal(service.isInitialized(), true);
 });
+
+test('FR-MEM-027 AC-1: moving a tab reports its sessionKey after the tab is in the target workspace', async () => {
+  const service = await makeService();
+  const seen: Array<{ key: string; workspaceId: string | undefined }> = [];
+  service.onTabMoved((key) => seen.push({ key, workspaceId: service.getState().tabs.find((tab) => tab.sessionKey === key)?.workspaceId }));
+  await service.moveTab('w1', 't1', 'w2');
+  assert.deepEqual(seen, [{ key: 'key-1', workspaceId: 'w2' }]);
+});

@@ -78,6 +78,8 @@ import {
   type McpMemoryControl,
 } from './McpMemoryTools.js';
 import { leadProtected } from './roles/RoleRegistry.js';
+import type { FindRoleRecipient } from './roles/roleRecipient.js';
+import { MEMORY_STORE_UNAVAILABLE } from './memory/memoryDatabase.js';
 import { callFederated, withServerProperty } from './McpFederation.js';
 
 type StringRecord = Record<string, unknown>;
@@ -120,6 +122,8 @@ type McpToolServiceDeps = {
   memoryEnabled?: () => boolean;
   /** SEC-MEM-003: the lead's sessionKey, whose tab MCP may not close. */
   leadSessionKey?: () => string | null;
+  /** FR-MCP-031: message.send's to; absent when memory.db could not be opened. */
+  findRoleRecipient?: FindRoleRecipient;
   // FR-MCP-019: the MCP peer link (#233).
   peerLinks?: McpPeerLinks;
   // FR-MCP-021: one-use upload URLs (#234), and the MCP listener's own address for a call that has
@@ -194,7 +198,10 @@ const MCP_SERVER_INSTRUCTIONS = 'BuilderGate exposes its terminal sessions and w
   + 'fromSessionKey or fromSessionId, or the message is refused. '
   // FR-MCP-023 AC-6
   + 'Shell commands and keys (arrows, esc, tab, enter, ctrl+c) go through buildergate.terminal.input, which adds nothing; '
-  + 'text for another agent goes through buildergate.message.send.';
+  + 'text for another agent goes through buildergate.message.send. '
+  // FR-MCP-031 AC-9
+  + 'To write to the lead session or to a coordinator, call buildergate.message.send with to: "lead" or to: "coordinator" '
+  + '(your workspace\'s coordinator, or give workspace) instead of looking up its sessionKey.';
 // FR-MCP-010: the user's agent launch aliases, e.g. "claudep (Claude Code), codexp (Codex)".
 function describeAgentAliases(deps: McpToolServiceDeps): string | undefined {
   let aliases: ReturnType<NonNullable<McpToolServiceDeps['getAgentAliases']>>;
@@ -334,6 +341,11 @@ const TOOL_SCHEMAS: Record<string, StringRecord> = {
         + 'without it the message is refused with SENDER_REQUIRED. The server checks that it is a live session and writes its real ids in the tag. '
         + 'A session-bound connection is always tagged as its own session.' },
       fromSessionId: { type: 'string', description: 'Like fromSessionKey, by session id.' },
+      // FR-MCP-031 AC-9
+      to: { type: 'string', enum: ['lead', 'coordinator'], description: 'Send by role instead of naming a session: lead (the lead session of '
+        + 'this server) or coordinator (the coordinator of your workspace, or of workspace). Do not combine with sessionKey, sessionId, alias or target. '
+        + 'No session in that role: ROLE_NOT_ASSIGNED, nothing is sent.' },
+      workspace: { type: 'string', description: 'With to: "coordinator" only: a workspace id or exact name whose coordinator receives the message.' },
     },
     required: ['prompt'],
     additionalProperties: false,
@@ -1272,6 +1284,50 @@ function mapAliasProviderError(error: unknown): StringRecord {
   };
 }
 
+/** FR-MCP-031 AC-6/AC-7: to names a role instead of a session; it travels with no selector and no server. */
+function roleSelection(actor: StringRecord, args: StringRecord): { ok: true; to: 'lead' | 'coordinator'; workspace?: string } | { ok: false; error: StringRecord } | undefined {
+  if (args.to === undefined && args.workspace === undefined) return undefined;
+  const refuse = (fieldErrors: StringRecord) => ({ ok: false as const, error: validationError(fieldErrors) });
+  // A message relayed from a linked server names a session; it never reaches this server's roles.
+  if (isPeerRelay(actor)) return refuse({ to: 'not over a peer link' });
+  if (args.to !== 'lead' && args.to !== 'coordinator') return refuse({ to: 'lead or coordinator' });
+  const clash = ['sessionKey', 'sessionId', 'alias', 'target', 'server'].filter((field) => args[field] !== undefined);
+  if (clash.length > 0) return refuse(Object.fromEntries(clash.map((field) => [field, 'not with to'])));
+  if (args.workspace !== undefined && (args.to !== 'coordinator' || typeof args.workspace !== 'string' || !args.workspace)) {
+    return refuse({ workspace: 'a workspace id or name, with to "coordinator" only' });
+  }
+  return { ok: true, to: args.to, ...(args.workspace !== undefined ? { workspace: String(args.workspace) } : {}) };
+}
+
+// @req FR-MCP-031 AC-1 AC-2 AC-3 AC-4 AC-5 AC-8
+async function sendToRole(
+  deps: McpToolServiceDeps,
+  state: McpToolServiceState,
+  actor: StringRecord,
+  context: StringRecord,
+  input: { to: 'lead' | 'coordinator'; workspace?: string; prompt: string; deliveryMode: 'paste' | 'submit'; sender: StringRecord },
+): Promise<StringRecord> {
+  if (!deps.findRoleRecipient) {
+    return { ok: false, code: MEMORY_STORE_UNAVAILABLE, message: 'The role registry could not be opened on this server.' };
+  }
+  const found = deps.findRoleRecipient({ to: input.to, workspace: input.workspace, senderSessionKey: asString(input.sender.sessionKey) ?? '' });
+  if (!found.ok) return found as StringRecord;
+  const targetResult = await resolveMessageTarget(deps, actor, { sessionKey: found.sessionKey });
+  if (targetResult.ok === false) return targetResult;
+  const target = asRecord(targetResult.target);
+  const delivered = await deliverMcpMessage(deps, state, {
+    actor,
+    context,
+    action: MCP_MESSAGE_SEND_TOOL,
+    deliverySource: 'mcp-message-send',
+    deliveryMode: input.deliveryMode,
+    prompt: senderTagged(input.prompt, senderTag(input.sender)),
+    targetSessionKey: found.sessionKey,
+    target,
+  });
+  return { ...delivered, to: input.to, recipient: { sessionKey: found.sessionKey, alias: asString(target.alias) ?? asString(target.name) ?? found.sessionKey } };
+}
+
 /** FR-MCP-011 AC-3: message.send carries text for an agent; commands and keys go to terminal.input. */
 const USE_TERMINAL_INPUT: StringRecord = Object.freeze({
   ok: false,
@@ -1301,12 +1357,15 @@ async function handleMessageSend(
   if (scopeError) {
     return scopeError;
   }
+  const byRole = roleSelection(actor, args);
+  if (byRole && !byRole.ok) return byRole.error;
   const remote = splitPeerTarget(deps.peerLinks, asString(args.target));
   if (remote && isPeerRelay(actor)) return { ...PEER_RELAY_REFUSED };
   // FR-MCP-011 AC-2/AC-6/AC-8: every message names its sender, or nothing is sent.
   const resolved = await resolveSender(deps, actor, args);
   if ('error' in resolved) return resolved.error;
   const { sender } = resolved;
+  if (byRole) return sendToRole(deps, state, actor, context, { ...byRole, prompt, deliveryMode, sender });
   if (remote) {
     // FR-MCP-019 AC-1: the receiving server writes the tag from the sender named here.
     return sendToPeer(deps, state, actor, context, MCP_MESSAGE_SEND_TOOL, remote, {
@@ -1960,7 +2019,7 @@ async function handleCloseSession(deps: McpToolServiceDeps, actor: StringRecord,
   ) {
     return { ok: false, code: 'CLOSE_CONFIRMATION_REQUIRED' };
   }
-  // @req SEC-MEM-003 AC-1
+  // @req SEC-MEM-003 AC-7
   if (deps.leadSessionKey?.() === sessionKey) return leadProtected();
   if (!deps.agentLifecycle?.closeSession) {
     return {
@@ -1976,7 +2035,7 @@ async function handleCloseSession(deps: McpToolServiceDeps, actor: StringRecord,
 }
 
 async function handleCloseSelf(deps: McpToolServiceDeps, actor: StringRecord, args: StringRecord): Promise<StringRecord> {
-  // @req SEC-MEM-003 AC-3: the lead steps down with roles.unregister first.
+  // @req SEC-MEM-003 AC-8: the user releases the lead from the browser menu first.
   const self = asString(actor.sessionKey);
   if (self && deps.leadSessionKey?.() === self) return leadProtected();
   if (!deps.agentLifecycle?.closeSelf) {
@@ -3069,6 +3128,7 @@ function toolDescription(name: string): string {
     'buildergate.message.send': 'Send a message to another agent\'s session, pasted or submitted. The server always puts your session '
       + '([from: <alias> · sessionKey <key> · sessionId <id>]) in front so the receiver knows where to reply; if your connection is not '
       + 'tied to a session (a fixed access key), pass fromSessionKey or fromSessionId or the message is refused. '
+      + 'to: "lead" or to: "coordinator" sends to the session in that role. '
       + 'For a shell command or keys (arrows, esc, tab, ctrl+c, ...) use buildergate.terminal.input.',
     // FR-MCP-023 AC-6
     [MCP_TERMINAL_INPUT_TOOL]: 'Control a session: type one shell command line and press Enter (command), or press keys only '

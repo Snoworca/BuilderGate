@@ -58,7 +58,6 @@ export const SETTINGS_CARD_SEARCH_KEYS = {
     title: 'settings.sessionSave.title',
     labels: ['settings.sessionSave.enabled', 'settings.sessionSave.interval', 'settings.sessionSave.retention', 'settings.sessionSave.last'],
   },
-  sessionRoles: { title: 'settings.sessionRoles.title', labels: ['settings.sessionRoles.approvalTimeout', 'settings.sessionRoles.previousLead'] },
   memory: { title: 'settings.memory.title', labels: ['settings.memory.enabled'] },
   grid: { title: 'settings.grid.title', labels: ['settings.grid.autoFocusRatio', 'settings.grid.focusRatio'] },
   usage: {

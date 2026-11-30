@@ -22,7 +22,6 @@ import {
 } from '../utils/ptyPlatformPolicy.js';
 import { validatePasswordPolicy } from '../utils/passwordPolicy.js';
 import type { WsRouter } from '../ws/WsRouter.js';
-import type { LeadReplacementSettings } from './roles/RoleRegistry.js';
 import { GIT_TIMEOUT_MS_MAX, GIT_TIMEOUT_MS_MIN, sessionSchema } from '../schemas/config.schema.js';
 
 const originSchema = z.string().refine((value) => {
@@ -146,11 +145,6 @@ const patchSchema: z.ZodType<SettingsPatchRequest> = z.object({
   }).strict().optional(),
   resourceLimits: resourceLimitsPatchSchema.optional(),
   stabilityModes: stabilityModesPatchSchema.optional(),
-  // FR-MEM-011 AC-2: the same bounds as the config schema.
-  sessionRoles: z.object({
-    approvalTimeoutSeconds: z.number().int().min(15).max(600).optional(),
-    replacedLead: z.enum(['regular', 'coordinator']).optional(),
-  }).strict().optional(),
   // FR-MEM-023 AC-1
   memory: z.object({
     enabled: z.boolean().optional(),
@@ -184,14 +178,6 @@ export function memorySettingsOf(values: Pick<EditableSettingsValues, 'memory'>)
 export interface SessionSaveSettings {
   autoSave: { enabled: boolean; intervalMinutes: number };
   snapshotRetention: number;
-}
-
-/** FR-MEM-011 AC-4/AC-5: the lead replacement settings in force, read when a replacement request is made. */
-export function leadReplacementSettingsOf(values: Pick<EditableSettingsValues, 'sessionRoles'>): LeadReplacementSettings {
-  return {
-    approvalTimeoutSeconds: values.sessionRoles.approvalTimeoutSeconds,
-    replacedLead: values.sessionRoles.replacedLead,
-  };
 }
 
 /** FR-AITUI-019 AC-1: the values in force, with the schema's defaults for keys the file lacks. */
@@ -464,7 +450,6 @@ function extractPatchKeys(patch: SettingsPatchRequest): EditableSettingsKey[] {
   addChangedNestedKeys(changed, 'resourceLimits.workspaceRuntime', patch.resourceLimits?.workspaceRuntime);
   addChangedNestedKeys(changed, 'resourceLimits.telemetry', patch.resourceLimits?.telemetry);
   addChangedNestedKeys(changed, 'stabilityModes', patch.stabilityModes);
-  addChangedNestedKeys(changed, 'sessionRoles', patch.sessionRoles);
   addChangedNestedKeys(changed, 'memory', patch.memory);
 
   return [...changed];

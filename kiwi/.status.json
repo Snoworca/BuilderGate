@@ -1,16 +1,16 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-11-30T23:01:14.626Z",
+  "generatedAt": "2026-11-30T23:28:16.354Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "37954bfc03f943696da625e9a7ce4d14bd64acb37c180c80d00d145929f2211c",
+    "value": "ad8fbc41525411d65128045406287792a70977f4cd45788de7e2053292e5ddbd",
     "files": [
       {
         "path": "docs/spec/00.index.md",
-        "sha256": "7945ca06660cc3c322c33c4e8eef47d817289a8fce68d05f3f4dcf7d1bc5a257",
-        "size": 20003,
-        "mtimeMs": 1796078425320.116
+        "sha256": "3839975a6c7f4661b5495f97c11d27aacc9e2fd23ef282469017c7793a134522",
+        "size": 20166,
+        "mtimeMs": 1796081291371.1086
       },
       {
         "path": "docs/spec/10.product-architecture.srs.md",
@@ -32,9 +32,9 @@
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
-        "sha256": "89cbb4940b838e3d9df1183859581bdc231ab0b378ad3e647a68b96f7565a040",
-        "size": 239362,
-        "mtimeMs": 1796078425328.004
+        "sha256": "1eab90dc5537d3b1881717b8d0d19499443538f448a2ae55a0aa932b0648ffd8",
+        "size": 245243,
+        "mtimeMs": 1796081291372.7336
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
@@ -56,9 +56,9 @@
       },
       {
         "path": "docs/spec/44.ui-design-system.srs.md",
-        "sha256": "cdcda4271f100506605e9a4c4e23dbe5df5f63d1cf66c8d3892d683741f62f08",
-        "size": 95447,
-        "mtimeMs": 1796079674308.517
+        "sha256": "244ec35a2e36177c5045d2fe9b00ba9de48542fdaeb572834ef750dae953cc26",
+        "size": 96708,
+        "mtimeMs": 1796081291374.4644
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
@@ -116,9 +116,9 @@
       },
       {
         "path": "docs/spec/54.agent-memory.srs.md",
-        "sha256": "2e7a1a3ab2286e240f006932c138fc376a347d7fa5f89d456216d1ff2ebf16a8",
-        "size": 205057,
-        "mtimeMs": 1796078425332.6907
+        "sha256": "a19a70306697393547e258a58ca88dd95a2f5a8f85e7d4c4cec94d629b79cc63",
+        "size": 267303,
+        "mtimeMs": 1796081291376.8284
       },
       {
         "path": "docs/spec/90.appendix.md",
@@ -133,7 +133,7 @@
       "ARCH": 19,
       "AITUI": 25,
       "BGSTAB": 42,
-      "MCP": 30,
+      "MCP": 31,
       "MDE": 34,
       "FEX": 33,
       "FOP": 8,
@@ -146,7 +146,7 @@
       "CMP": 3,
       "TODO": 8,
       "PASSKEY": 1,
-      "MEM": 23
+      "MEM": 28
     },
     "constraint": {
       "ARCH": 1,

@@ -17,6 +17,8 @@ import { roomDotLabelInput } from '../Messenger/messengerWindowModel.ts';
 import { TabAwaitingInputBadge } from './AwaitingInputBadge.tsx';
 import { findWorkspaceDropId, resolveTabBarDropPoint } from './workspaceMoveTargets.ts';
 import { tabDragStore } from './tabDragStore.ts';
+import { useSessionRole } from '../SessionRoles/sessionRolesContext.ts';
+import { SessionRoleIcon } from '../SessionRoles/SessionRoleIcon.tsx';
 import { revealScrollLeft, tabShortName } from './terminalListModel.ts';
 import { TerminalListSheet } from './TerminalListSheet.tsx';
 
@@ -57,6 +59,12 @@ function getSafeRecoveryIconLabel(recoveryIcon: WorkspaceTabRuntime['recoveryIco
   }
   // Unsupported persisted icons are omitted.
   return null;
+}
+
+/** FR-MEM-028 AC-1 AC-8: the role icon before a tab's name; keyed by role so a change plays the entry again. */
+function TabRoleIcon({ sessionKey }: { sessionKey: string | undefined }) {
+  const role = useSessionRole(sessionKey);
+  return role === null ? null : <SessionRoleIcon key={role} role={role} size={12} className="workspace-tab-role" />;
 }
 
 export function WorkspaceTabBar({
@@ -248,6 +256,7 @@ export function WorkspaceTabBar({
               />
             )}
             {tab.awaitingInput && <TabAwaitingInputBadge />}
+            <TabRoleIcon sessionKey={tab.sessionKey} />
             {isEditing ? (
               <input
                 ref={inputRef}

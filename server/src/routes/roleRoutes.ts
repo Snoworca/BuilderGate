@@ -1,45 +1,52 @@
-// #287: the browser's side of the role registry. Reading the registry (on load and on WebSocket
-// reconnect, FR-MEM-014 AC-3) and deciding a lead replacement request (FR-MEM-009 AC-8: only a
-// signed-in browser user; mounted behind authMiddleware, and no MCP tool reaches it).
+// #287, #304: the browser's side of the role registry. Reading it (on load and on WebSocket reconnect,
+// FR-MEM-014 AC-3) and the session context menu's set and clear (FR-MEM-025). Mounted behind
+// authMiddleware, so only a signed-in browser user reaches it (FR-MEM-025 AC-11).
 import { Router, Request, Response } from 'express';
-import { presentRoleSnapshot, type RoleRegistry } from '../services/roles/RoleRegistry.js';
+import { presentRoleSnapshot, type RoleRegistry, type RoleAnswer, type RoleSnapshot, type SessionRole } from '../services/roles/RoleRegistry.js';
 
 interface RoleRouteOptions {
   now?: () => Date;
 }
 
-// FR-MEM-010 AC-2: a decision that came too late is a conflict; an unknown request is not found.
-const STATUS_OF_CODE: Record<string, number> = { APPROVAL_CLOSED: 409, TARGET_NOT_FOUND: 404 };
+// @req FR-MEM-025 AC-14
+const STATUS_OF_CODE: Record<string, number> = { ROLE_TAKEN: 409, ROLE_ALREADY_ASSIGNED: 409, TARGET_NOT_FOUND: 404, VALIDATION_ERROR: 400 };
 
 function unavailable(res: Response): void {
   res.status(503).json({ error: { code: 'MEMORY_STORE_UNAVAILABLE', message: 'The role registry could not be opened on this server.' } });
 }
 
-export function createRoleRoutes(roles: Pick<RoleRegistry, 'snapshot' | 'decide'> | undefined, options: RoleRouteOptions = {}): Router {
+export function createRoleRoutes(roles: Pick<RoleRegistry, 'snapshot' | 'setByUser' | 'clearByUser'> | undefined, options: RoleRouteOptions = {}): Router {
   const router = Router();
   const now = options.now ?? (() => new Date());
+
+  const answer = (res: Response, result: RoleAnswer): void => {
+    const { ok, code, snapshot, ...rest } = result as Record<string, unknown>;
+    if (ok) {
+      res.json(presentRoleSnapshot(snapshot as RoleSnapshot, now()));
+      return;
+    }
+    res.status(STATUS_OF_CODE[String(code)] ?? 400).json({ error: { code, ...rest } });
+  };
 
   router.get('/', (_req: Request, res: Response) => {
     if (!roles) return unavailable(res);
     res.json(presentRoleSnapshot(roles.snapshot(), now()));
   });
 
-  // @req FR-MEM-009 AC-2 AC-3 AC-8
-  // @req FR-MEM-010 AC-2
-  router.post('/approvals/:approvalId/decision', (req: Request, res: Response) => {
+  // @req FR-MEM-025 AC-1 AC-4 AC-8 AC-13 AC-14
+  router.post('/', (req: Request, res: Response) => {
     if (!roles) return unavailable(res);
-    const decision = (req.body ?? {}).decision;
-    if (decision !== 'approve' && decision !== 'reject') {
-      res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'decision must be approve or reject' } });
-      return;
+    const { sessionKey, role } = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof sessionKey !== 'string' || !sessionKey) {
+      return answer(res, { ok: false, code: 'VALIDATION_ERROR', fieldErrors: { sessionKey: 'required' } });
     }
-    const result = roles.decide(String(req.params.approvalId), decision);
-    if (result.ok) {
-      res.json(result);
-      return;
-    }
-    const { ok: _ok, code, ...rest } = result as Record<string, unknown>;
-    res.status(STATUS_OF_CODE[String(code)] ?? 400).json({ error: { code, ...rest } });
+    answer(res, roles.setByUser(sessionKey, role as SessionRole));
+  });
+
+  // @req FR-MEM-025 AC-3 AC-5 AC-13 AC-14
+  router.delete('/:sessionKey', (req: Request, res: Response) => {
+    if (!roles) return unavailable(res);
+    answer(res, roles.clearByUser(String(req.params.sessionKey), req.query.role as SessionRole));
   });
 
   return router;

@@ -341,13 +341,6 @@ export const workspaceSchema = z.object({
 // Full Configuration Schema
 // ============================================================================
 
-// FR-MEM-011: the lead replacement approval (#287). The timeout is 15..600 s; a replaced lead becomes a
-// regular session or a coordinator.
-export const sessionRolesSchema = defaultObject(z.object({
-  approvalTimeoutSeconds: z.number().int().min(15).max(600).default(60),
-  replacedLead: z.enum(['regular', 'coordinator']).default('regular'),
-}));
-
 // FR-MEM-023 AC-1: the memory feature switch (#300); on unless the file says otherwise.
 export const memorySchema = defaultObject(z.object({
   enabled: z.boolean().default(true),
@@ -361,7 +354,6 @@ export const configSchema = z.object({
   resourceLimits: resourceLimitsSchema,
   stabilityModes: stabilityModesSchema,
   terminalAuthority: terminalAuthoritySchema,
-  sessionRoles: sessionRolesSchema,
   memory: memorySchema,
   ssl: sslSchema.optional(),
   security: securitySchema.optional(),

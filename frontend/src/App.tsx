@@ -113,7 +113,7 @@ import { requestNewTab, subscribeNewTabRequests } from './utils/newTabRequests.t
 import { resolveNewTabRequest } from './hooks/newTabRequest.ts';
 import { LoopDialog } from './components/Loop/LoopDialog';
 import { MessengerButton, MessengerLayer, SessionRoomsContext, useMessenger } from './components/Messenger';
-import { LeadTakeoverDialog, SessionRolesContext, useSessionRoles } from './components/SessionRoles';
+import { SessionRoleNotice, SessionRolesContext, useSessionRoles } from './components/SessionRoles';
 import { MemoryIndexIndicator, useMemorySearchFeed } from './components/MemoryIndex';
 import { McpControlDialog } from './components/McpControlManager';
 import {
@@ -254,7 +254,7 @@ function AppContent() {
   // FR-MSG-013: the messenger window and the state behind its header badge.
   const messenger = useMessenger();
   const [messengerOpen, setMessengerOpen] = useState(false);
-  // #287 FR-MEM-013 / FR-MEM-015: the lead and coordinator icons, and the lead replacement dialog.
+  // FR-MEM-013 / FR-MEM-025 / FR-MEM-028: the lead and coordinator icons, the menu's role items and their notice.
   const sessionRoles = useSessionRoles();
   // FR-MEM-022 / FR-MEM-023 AC-8: the memory search state, for the header indicator and the settings card.
   const memorySearch = useMemorySearchFeed();
@@ -263,11 +263,6 @@ function AppContent() {
   const [sessionDialog, setSessionDialog] = useState<'save' | 'restore' | 'report' | null>(null);
   const [dismissedReportId, setDismissedReportId] = useState<string | null>(null);
   const wm = useWorkspaceManager();
-  // FR-MEM-015 AC-2: a session card's colour bar is its tab's colour.
-  const tabColorOfSessionKey = useCallback((sessionKey: string): string | null => {
-    const tab = wm.tabs.find((candidate) => candidate.sessionKey === sessionKey);
-    return tab ? TAB_COLORS[tab.colorIndex] || TAB_COLORS[0] : null;
-  }, [wm.tabs]);
   const sessionSaveState = useMemo(
     () => saveButtonState({ candidateCount: sessionSnapshot.candidates.length, tabCount: wm.tabs.length, status: sessionSnapshot.status }),
     [sessionSnapshot.candidates.length, wm.tabs.length, sessionSnapshot.status],
@@ -1003,6 +998,8 @@ function AppContent() {
       composer: composerMenuOption(composerHost, targetTab.id),
       // FR-TODO-002 AC-2: on every screen.
       todoPanel: todoPanelMenuOption(),
+      // FR-MEM-025 AC-1: the lead and coordinator items at the top.
+      roleMenu: sessionRoles.menuFor(targetTab),
       // FR-ARCH-017 AC-1: a mouse can select on the terminal itself.
       onSelectText: isTouchMenuScreen() ? () => openTerminalText(targetTab.id) : undefined,
       registeredPresetMenu: {
@@ -1028,6 +1025,7 @@ function AppContent() {
     handleRegisteredPresetPaste,
     copyTerminalSelection,
     pasteTerminalClipboard,
+    sessionRoles.menuFor,
   ]);
 
   const renderTerminal = useCallback((
@@ -1309,7 +1307,7 @@ function AppContent() {
         <main className="content">
           <div className="workspace-screen" style={{ display: screen === 'workspace' ? 'flex' : 'none', flexDirection: 'column', flex: 1 }}>
             {wm.activeWorkspace ? (
-              <>
+              <SessionRolesContext.Provider value={sessionRoles.snapshot}>
                 {/* Tab Mode only — hide TabBar in Grid Mode */}
                 {wm.activeWorkspaceTabs.length > 0 && (viewMode === 'tab' || isMobile) && <WorkspaceTabBar
                   tabs={wm.activeWorkspaceTabs}
@@ -1329,7 +1327,6 @@ function AppContent() {
                 />}
 
                 <SessionRoomsContext.Provider value={messenger.state?.sessionRooms}>
-                <SessionRolesContext.Provider value={sessionRoles.snapshot}>
                 <SessionComposerHostContext.Provider value={composerHost}>
                 <TerminalRuntimeProvider>
                   <TerminalWorkspaceStage
@@ -1376,6 +1373,7 @@ function AppContent() {
                       onOpenFileExplorer={openTabFileExplorer}
                       getTerminalPathsAt={getTerminalPathsAt}
                       onOpenTerminalPath={openTerminalPathFromMenu}
+                      roleMenuFor={sessionRoles.menuFor}
                     />
                   ) : null}
 
@@ -1531,12 +1529,13 @@ function AppContent() {
                   />
                 </TerminalRuntimeProvider>
                 </SessionComposerHostContext.Provider>
-                </SessionRolesContext.Provider>
                 </SessionRoomsContext.Provider>
-              </>
+              </SessionRolesContext.Provider>
             ) : (
               <EmptyState onAddTab={(shell) => handleAddTab(undefined, shell)} availableShells={availableShells} />
             )}
+            {/* FR-MEM-025 AC-18: over the bottom bar, above the phone's key bar. */}
+            <SessionRoleNotice notice={sessionRoles.notice} announcement={sessionRoles.announcement} />
             {showMobileKeyBar && (
               <MobileKeyBar
                 onSendKey={specialKeyboard.sendKey}
@@ -1594,17 +1593,6 @@ function AppContent() {
           okLabel={t('common.confirm')}
           onOk={() => setTerminalPathNotice(null)}
           onCancel={() => setTerminalPathNotice(null)}
-        />
-      )}
-
-      {sessionRoles.takeover && (
-        <LeadTakeoverDialog
-          key={sessionRoles.takeover.approval.approvalId}
-          takeover={sessionRoles.takeover}
-          colorOf={tabColorOfSessionKey}
-          onApprove={sessionRoles.approve}
-          onReject={sessionRoles.reject}
-          onAcknowledge={sessionRoles.acknowledge}
         />
       )}
 
