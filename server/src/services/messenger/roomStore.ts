@@ -46,6 +46,12 @@ export interface RoomMeta {
   offlineReports?: Array<{ from: string; to: string }>;
   /** Set on the old host after a transfer, for members that still sync here. */
   movedTo?: { host: string; tickets: Record<string, Ticket> };
+  /**
+   * FR-MSG-017 AC-4, after a rebuild from the log. On the host: members whose own sessions are taken
+   * from their first sync. On a member: [host] until the first room from the host, whose sessions of
+   * this PC are then marked greeted (they were greeted before the rebuild).
+   */
+  rebuiltFrom?: string[];
 }
 
 export interface RoomRecord {
@@ -114,6 +120,8 @@ export interface RoomStore {
   writeOutbox(roomId: string, messages: RoomMessage[]): Promise<void>;
   readReceipts(roomId: string): Promise<Record<string, ReceiptEntry>>;
   writeReceipts(roomId: string, receipts: Record<string, ReceiptEntry>): Promise<void>;
+  /** FR-MSG-017 AC-4: ids of the rooms that have a log, whether or not rooms.json lists them. */
+  listLogRooms(): Promise<string[]>;
 }
 
 const ROOM_ID = /^rm_[A-Za-z0-9]{1,64}$/;
@@ -125,6 +133,7 @@ function checkRoomId(roomId: string): void {
 export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomStore {
   const root = path.resolve(dir);
   const chains = new Map<string, Promise<unknown>>();
+  const unreadable = new Set<string>();
   const serial = <T>(file: string, work: () => Promise<T>): Promise<T> => {
     const next = (chains.get(file) ?? Promise.resolve()).then(work, work);
     chains.set(file, next.catch(() => undefined));
@@ -144,8 +153,33 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomSt
       return fallback;
     }
   };
+  /** FR-MSG-017 AC-3: an unreadable state file is kept as <name>.corrupt-<time> and the .bak is read instead. */
+  const readState = async <T>(file: string, fallback: T): Promise<T> => {
+    const text = await fs.readFile(file, 'utf8').catch(() => null);
+    if (text !== null) {
+      try {
+        return JSON.parse(text) as T;
+      } catch {
+        unreadable.add(file);
+        const kept = `${file}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+        await serial(file, () => fs.rename(file, kept)).catch(() => undefined);
+        console.warn(`[Messenger] ${path.basename(file)} was unreadable; kept it as ${path.basename(kept)} and reading ${path.basename(file)}.bak`);
+      }
+    }
+    const backup = await fs.readFile(`${file}.bak`, 'utf8').catch(() => null);
+    if (backup === null) return fallback;
+    try {
+      const value = JSON.parse(backup) as T;
+      if (text !== null) console.warn(`[Messenger] Restored ${path.basename(file)} from ${path.basename(file)}.bak`);
+      return value;
+    } catch {
+      console.warn(`[Messenger] ${path.basename(file)}.bak is unreadable too; starting ${path.basename(file)} empty`);
+      return fallback;
+    }
+  };
   const readLines = async (file: string): Promise<RoomMessage[]> => {
-    const text = await fs.readFile(file, 'utf8').catch(() => '');
+    // FR-MSG-017 AC-5: a power failure can leave NUL bytes where an append was going.
+    const text = (await fs.readFile(file, 'utf8').catch(() => '')).replace(/\0+/g, '');
     const messages: RoomMessage[] = [];
     for (const line of text.split('\n')) {
       if (!line.trim()) continue;
@@ -159,12 +193,22 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomSt
   };
   const toLines = (messages: RoomMessage[]) => messages.map((message) => `${JSON.stringify(message)}\n`).join('');
   const publish = (file: string, contents: string) => serial(file, () => publishStoreAtomically(file, contents, { writeBackup: false, ensureDirectory: true }));
+  /**
+   * FR-MSG-017 AC-2: the three state files keep the previous save as .bak — except right after a
+   * load found the file unreadable: if moving it aside failed (Windows refuses a rename of an open
+   * file), backing it up would replace the good .bak with the broken bytes.
+   */
+  const publishState = (file: string, contents: string) => serial(file, async () => {
+    const writeBackup = !unreadable.has(file);
+    await publishStoreAtomically(file, contents, { writeBackup, ensureDirectory: true });
+    unreadable.delete(file);
+  });
 
   return {
     async load() {
-      const state = await readJson<Partial<MessengerState>>(path.join(root, 'rooms.json'), {});
-      const invites = await readJson<Partial<MessengerState>>(path.join(root, 'invites.json'), {});
-      const settings = await readJson<MessengerSettings>(path.join(root, 'settings.json'), {});
+      const state = await readState<Partial<MessengerState>>(path.join(root, 'rooms.json'), {});
+      const invites = await readState<Partial<MessengerState>>(path.join(root, 'invites.json'), {});
+      const settings = await readState<MessengerSettings>(path.join(root, 'settings.json'), {});
       return {
         rooms: Array.isArray(state.rooms) ? state.rooms : [],
         invites: Array.isArray(invites.invites) ? invites.invites : [],
@@ -174,11 +218,11 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomSt
     },
     async saveState(state) {
       await Promise.all([
-        publish(path.join(root, 'rooms.json'), JSON.stringify({ rooms: state.rooms }, null, 2)),
-        publish(path.join(root, 'invites.json'), JSON.stringify({ invites: state.invites, approvals: state.approvals }, null, 2)),
+        publishState(path.join(root, 'rooms.json'), JSON.stringify({ rooms: state.rooms }, null, 2)),
+        publishState(path.join(root, 'invites.json'), JSON.stringify({ invites: state.invites, approvals: state.approvals }, null, 2)),
       ]);
     },
-    saveSettings: (settings) => publish(path.join(root, 'settings.json'), JSON.stringify(settings, null, 2)),
+    saveSettings: (settings) => publishState(path.join(root, 'settings.json'), JSON.stringify(settings, null, 2)),
     readLog: async (roomId) => readLines(roomFile(roomId, '.jsonl')),
     appendLog: async (roomId, messages) => {
       const file = roomFile(roomId, '.jsonl');
@@ -196,6 +240,13 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomSt
     },
     readReceipts: async (roomId) => readJson<Record<string, ReceiptEntry>>(roomFile(roomId, '.receipts.json'), {}),
     writeReceipts: async (roomId, receipts) => publish(roomFile(roomId, '.receipts.json'), JSON.stringify(receipts)),
+    listLogRooms: async () => {
+      const names = await fs.readdir(path.join(root, 'rooms')).catch(() => [] as string[]);
+      return names.filter((name) => name.endsWith('.jsonl') && !name.endsWith('.outbox.jsonl'))
+        .map((name) => name.slice(0, -'.jsonl'.length))
+        .filter((roomId) => ROOM_ID.test(roomId))
+        .sort();
+    },
   };
 }
 
@@ -221,5 +272,6 @@ export function createMemoryRoomStore(): RoomStore {
     writeOutbox: async (roomId, messages) => { outboxes.set(roomId, copy(messages)); },
     readReceipts: async (roomId) => copy(receipts.get(roomId) ?? {}),
     writeReceipts: async (roomId, value) => { receipts.set(roomId, copy(value)); },
+    listLogRooms: async () => [...logs.keys()].sort(),
   };
 }

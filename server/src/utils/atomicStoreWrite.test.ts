@@ -173,7 +173,7 @@ test('REL-BGSTAB-022 AC-5: a failed publish leaves no temp file behind', async (
 // ---------------------------------------------------------------------------
 
 async function withPatchedFsFns<T>(
-  patches: Partial<Record<'writeFile' | 'rename', unknown>>,
+  patches: Partial<Record<'open' | 'rename', unknown>>,
   body: () => Promise<T>,
 ): Promise<T> {
   const target = fs as unknown as Record<string, unknown>;
@@ -195,16 +195,18 @@ test('REL-BGSTAB-022 AC-7: a backup whose write fails does not abort the primary
   const { dir, dest } = await makeDir('backup-write-fails');
   await fs.writeFile(dest, JSON.stringify({ version: 1, generation: 'previous' }), 'utf-8');
 
-  const realWriteFile = fs.writeFile.bind(fs);
+  // FR-MSG-017 AC-1 moved the temp writes onto fs.open (write + sync), so the
+  // failure is injected there; the assertions below are unchanged.
+  const realOpen = fs.open.bind(fs);
   let backupAttempted = false;
 
   await withPatchedFsFns({
-    writeFile: async (file: unknown, data: unknown, options: unknown) => {
+    open: async (file: unknown, flags: unknown, mode: unknown) => {
       if (String(file).includes('.bak')) {
         backupAttempted = true;
         throw Object.assign(new Error('injected backup write failure'), { code: 'EPERM' });
       }
-      return realWriteFile(file as string, data as string, options as never);
+      return realOpen(file as string, flags as string, mode as number);
     },
   }, async () => {
     await publishStoreAtomically(dest, JSON.stringify({ version: 1, generation: 'next' }));
@@ -286,4 +288,40 @@ test('REL-BGSTAB-022 AC-7: a successful backup is still what a later primary fai
     [],
     'the failing publish left a temp file on disk',
   );
+});
+
+test('FR-MSG-017 AC-1: every temp file is flushed to disk before it is renamed into place', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bg-atomic-sync-'));
+  const destination = path.join(dir, 'store.json');
+  await fs.writeFile(destination, '{"v":1}');
+  const events: string[] = [];
+  const target = fs as unknown as Record<string, unknown>;
+  const originalOpen = target.open as typeof fs.open;
+  const originalRename = target.rename as typeof fs.rename;
+  target.open = async (...args: Parameters<typeof fs.open>) => {
+    const handle = await originalOpen(...args);
+    const sync = handle.sync.bind(handle);
+    handle.sync = async () => {
+      events.push(`sync ${path.basename(String(args[0]))}`);
+      await sync();
+    };
+    return handle;
+  };
+  target.rename = async (from: string, to: string) => {
+    events.push(`rename ${path.basename(from)}`);
+    await originalRename(from, to);
+  };
+  try {
+    await publishStoreAtomically(destination, '{"v":2}', { writeBackup: true });
+  } finally {
+    target.open = originalOpen;
+    target.rename = originalRename;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+  const renamed = events.filter((event) => event.startsWith('rename ')).map((event) => event.slice('rename '.length));
+  assert.equal(renamed.length, 2, `expected a backup and a primary rename, got ${JSON.stringify(events)}`);
+  for (const temp of renamed) {
+    const synced = events.indexOf(`sync ${temp}`);
+    assert.ok(synced !== -1 && synced < events.indexOf(`rename ${temp}`), `${temp} was renamed without a prior sync: ${JSON.stringify(events)}`);
+  }
 });
