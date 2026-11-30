@@ -144,7 +144,7 @@ export function RoomView({
   const isCreator = roomData.createdBy === me;
   const move = moveSuggestion(roomData, me);
   const joinContacts = detail.joinContacts;
-  const notContacts = joinContacts && !joinContacts.noticeClosed && !contactsNoticeClosed ? joinContactsNoticeCount(joinContacts.people, state.contacts) : 0;
+  const notContacts = joinContacts && !joinContacts.noticeClosed && !contactsNoticeClosed ? joinContactsNoticeCount(joinContacts.people, state.contacts, joinedPeople.map((person) => person.node)) : 0;
   const joinCards = (state.joinCards ?? []).filter((card) => card.roomId === roomData.id);
   // One answer at a time: the server drops the card with the first, so a second press would only report it gone.
   const answerCard = (newcomer: string, accept: boolean) => {

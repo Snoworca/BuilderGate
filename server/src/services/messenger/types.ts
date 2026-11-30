@@ -135,6 +135,10 @@ export interface ContactLetter {
   at: string;
   answer?: 'accepted' | 'declined' | 'lan-off';
   code?: string;
+  /** Set by the storage PC: the recipient acknowledges it with its next sync, and only then is it removed (AC-8). */
+  id?: string;
+  /** Set by the storage PC: an acceptance whose code outlived its 20 seconds in the mail, handed out without the code (AC-5). */
+  expired?: true;
 }
 
 /** FR-MSG-018 AC-3 (participant): a newcomer waiting for my acceptance in a room. */

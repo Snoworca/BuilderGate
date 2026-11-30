@@ -486,10 +486,14 @@ export function joinContactRetryable(person: JoinContactPerson): boolean {
 }
 
 // @req FR-MSG-018 AC-8
-/** The room notice's count: people the dialog listed who are still not contacts, however they may have become one. */
-export function joinContactsNoticeCount(people: readonly JoinContactPerson[], contacts: readonly Contact[]): number {
+/**
+ * The room notice's count: people the dialog listed who are still in the room (`members`) and still not contacts, however
+ * they may have become one. Someone who left is not counted, so the notice can reach zero.
+ */
+export function joinContactsNoticeCount(people: readonly JoinContactPerson[], contacts: readonly Contact[], members: readonly string[]): number {
   const known = new Set(contacts.map((contact) => contact.name.toLowerCase()));
-  return people.filter((person) => person.state !== 'done' && !known.has(person.node.toLowerCase())).length;
+  const present = new Set(members.map((member) => member.toLowerCase()));
+  return people.filter((person) => person.state !== 'done' && present.has(person.node.toLowerCase()) && !known.has(person.node.toLowerCase())).length;
 }
 
 // @req FR-MSG-018 AC-9

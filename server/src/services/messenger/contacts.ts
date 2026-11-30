@@ -323,6 +323,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   const state = loadContactsFile(dataPath);
   /** When each link last started trying its current address (in memory). */
   const tryingSince = new Map<string, number>();
+  /** FR-MSG-018 AC-7: lower-cased name -> the room link a relayed contact code replaced, given back if that link is withdrawn (in memory). */
+  const replacedRoomLinks = new Map<string, PeerLinkEntry>();
   /** Lower-cased link name -> the kind of the link that last refused it PEER_NAME_IN_USE (FR-MSG-008 AC-14). */
   const refusals = new Map<string, PeerRefusal['refusingKind']>();
   /** Node (exact name, as the peer link names its connection) -> how its admitted inbound connection authenticated (FR-MSG-008 AC-10, AC-11, AC-17). */
@@ -610,7 +612,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     return inboundCameWithMcpKey(inbound) ?? deps.keys.allowedRooms(name) === 'none';
   };
 
-  const redeemContactCode = (payload: Record<string, unknown>) => serially(async (): Promise<NetResult> => {
+  const redeemContactCode = (payload: Record<string, unknown>, relayed = false) => serially(async (): Promise<NetResult> => {
     const name = payload.name;
     const urls = Array.isArray(payload.urls) ? payload.urls.filter((url): url is string => typeof url === 'string' && isAllowedPeerUrl(url)) : [];
     const token = payload.token;
@@ -625,8 +627,12 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     if (roomLinkElsewhere(name, { addresses: codeAddresses, fp: fingerprint })) return { ok: false, code: 'NAME_TAKEN' };
     // FR-MSG-008 AC-8: an explicit kind, so a room link of the same name it replaces does not pass on 'room'.
     const link: PeerLinkEntry = { name, url: urls[0]!, accessKey: token, enabled: true, kind: 'contact', ...(fingerprint ? { tlsFingerprintSha256: fingerprint } : {}) };
+    const replaced = findLink(name);
     const saved = await saveLinks([...links().filter((entry) => !sameName(entry.name, name)), link]);
     if (!saved.ok) return saved;
+    // FR-MSG-018 AC-7: a relayed code that does not connect is withdrawn; the room link it replaced then comes back.
+    if (relayed && replaced?.kind === 'room') replacedRoomLinks.set(name.toLowerCase(), replaced);
+    else replacedRoomLinks.delete(name.toLowerCase());
     state.outgoing = state.outgoing.filter((request) => !sameName(request.name, name));
     unmarkRemoved(name);
     setCandidates(name, urls);
@@ -642,7 +648,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     if (expectName !== undefined && (decoded.kind !== 'contact' || typeof decoded.payload.name !== 'string' || !sameName(decoded.payload.name, expectName))) {
       return { ok: false, code: 'CODE_INVALID' };
     }
-    if (decoded.kind === 'contact') return redeemContactCode(decoded.payload);
+    if (decoded.kind === 'contact') return redeemContactCode(decoded.payload, expectName !== undefined);
     if (!redeemInvite) return { ok: false, code: 'INVITE_UNSUPPORTED' };
     return { ok: true, ...(await redeemInvite(decoded.payload)) } as NetResult;
   };
@@ -983,8 +989,10 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const link = links().find((entry) => entry.kind === 'contact' && sameName(entry.name, node));
     if (!link) return { ok: true };
     if (statusOf(link.name, 'outbound')?.state === 'connected') return { ok: false, code: 'CONTACT_CONNECTED' };
-    const saved = await saveLinks(links().filter((entry) => entry !== link));
+    const roomLink = replacedRoomLinks.get(link.name.toLowerCase());
+    const saved = await saveLinks([...links().filter((entry) => entry !== link), ...(roomLink ? [roomLink] : [])]);
     if (!saved.ok) return saved;
+    replacedRoomLinks.delete(link.name.toLowerCase());
     setCandidates(link.name, []);
     notify('contact-removed');
     return { ok: true };

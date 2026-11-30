@@ -11,7 +11,7 @@ import type { INPUT_GATEWAY_DENIAL_CODES } from '../SessionInputGateway.js';
 import type { Approval, DirectoryEntry, Invite, JoinedRoomOptions, MessengerSettings, PendingInvite, ReceiptEntry, RoomMeta, RoomRecord, RoomStore, Ticket } from './roomStore.js';
 import {
   DEFAULT_HOLD_LIMIT, JOIN_CONTACT_TIMEOUT_MS, ROOM_NAME_MAX, roomVisibility, sameNode, sessionMemberId,
-  type ContactLetter, type JoinContactPerson,
+  type ContactLetter, type JoinCard, type JoinContactPerson,
   type DirectoryRequest, type JoinMode, type Room, type RoomMessage, type RoomSession, type RoomVisibility, type SenderKind, type SessionAgent, type SystemEvent,
 } from './types.js';
 
@@ -233,6 +233,8 @@ export class RoomService {
   /** FR-MSG-004 AC-6: rooms loaded at start; their next delivery plans again what never settled (the retry queue is not stored). */
   private readonly replanAfterStart = new Set<string>();
   private readonly background = new Set<Promise<unknown>>();
+  /** FR-MSG-018 AC-8: ids of join contacts letters received from each room's storage PC, acknowledged with the next sync. */
+  private readonly mailAcks = new Map<string, string[]>();
   private saving: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -283,6 +285,7 @@ export class RoomService {
       await this.reconcileSessions(record);
       if (!this.isHost(record.room)) await this.syncRoom(record.room.id);
       if (record.meta.pendingInvites.length > 0) await this.flushInvites(record.room.id);
+      this.pruneJoinCards(record);
       await this.flushContactOutbox(record);
       await this.settleJoinContacts(record);
       await this.answerWhenReceiving(record);
@@ -773,6 +776,12 @@ export class RoomService {
     if (!record) return fail('ROOM_NOT_FOUND');
     const person = this.joinPerson(record, node);
     if (person?.state !== 'failed') return fail('JOIN_CONTACT_NOT_RETRYABLE');
+    // My own add may have been refused (FR-MSG-008 AC-10: an MCP remote link must go first): checked again before asking.
+    const refused = addRefusal(await this.deps.net?.addParticipantContact(person.node));
+    if (refused) {
+      this.setPerson(record, person.node, { reason: refused });
+      return fail(refused);
+    }
     this.setPerson(record, person.node, { state: 'waiting', sent: false });
     await this.sendAsks(record);
     return { ok: true };
@@ -792,11 +801,16 @@ export class RoomService {
   async decideJoinCard(newcomer: string, accept: boolean): Promise<Rec> {
     const rooms = this.cardRecords(newcomer);
     if (rooms.length === 0) return fail('JOIN_CARD_NOT_FOUND');
+    const taken = rooms.map((record) => ({ record, cards: (record.meta.joinCards ?? []).filter((card) => sameNode(card.newcomer, newcomer)) }));
     for (const record of rooms) record.meta.joinCards = (record.meta.joinCards ?? []).filter((card) => !sameNode(card.newcomer, newcomer));
     this.changed(undefined, 'join-card');
     if (accept) {
-      await this.answerNewcomer(newcomer, rooms);
-      return { ok: true };
+      const refused = await this.answerNewcomer(newcomer, rooms);
+      if (!refused) return { ok: true };
+      // Nothing was sent: the card stays, to accept once the cause is gone.
+      for (const { record, cards } of taken) record.meta.joinCards = [...(record.meta.joinCards ?? []), ...cards];
+      this.changed(undefined, 'join-card');
+      return fail(refused);
     }
     for (const record of rooms) await this.sendOrKeep(record, { kind: 'answer', to: newcomer, answer: 'declined' });
     return { ok: true };
@@ -1010,7 +1024,7 @@ export class RoomService {
       }
       await this.hostAppend(record, outbox);
       const messages = this.logOf(record.room.id).filter((message) => (message.seq ?? 0) > afterSeq).slice(0, SYNC_PAGE);
-      const contactMail = this.takeMail(record, from);
+      const contactMail = this.takeMail(record, from, strings(args.mailAck));
       return {
         ok: true, room: record.room, messages: this.withReceipts(record.room.id, messages), receipts: this.receiptViews(record.room.id),
         ...(contactMail.length > 0 ? { contactMail } : {}),
@@ -1664,8 +1678,9 @@ export class RoomService {
       const local = new Map(this.deps.sessions.list().map((session) => [session.sessionKey, session]));
       const sessions = record.room.sessions.filter((session) => sameNode(session.node, self) && local.has(session.sessionKey))
         .map((session) => ({ sessionKey: session.sessionKey, name: local.get(session.sessionKey)!.name, agent: local.get(session.sessionKey)!.agent }));
+      const mailAck = this.mailAcks.get(roomId) ?? [];
       const result = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.sync, {
-        roomId, afterSeq: record.meta.mySeq, outbox: this.outboxOf(roomId), sessions,
+        roomId, afterSeq: record.meta.mySeq, outbox: this.outboxOf(roomId), sessions, ...(mailAck.length > 0 ? { mailAck } : {}),
       });
       if (result.ok !== true) {
         if (result.code === 'NOT_HOST' && typeof result.newHost === 'string') {
@@ -1678,7 +1693,10 @@ export class RoomService {
       }
       this.hostReached(record);
       await this.flushReceipts(record);
-      for (const letter of lettersTo(result.contactMail, self)) await this.receiveLetter(record, letter);
+      const letters = lettersTo(result.contactMail, self);
+      for (const letter of letters) await this.receiveLetter(record, letter);
+      // FR-MSG-018 AC-8: the storage PC keeps each letter until the next sync says it arrived.
+      this.mailAcks.set(roomId, letters.flatMap((letter) => (typeof letter.id === 'string' ? [letter.id] : [])));
       const messages = Array.isArray(result.messages) ? result.messages.filter(isMessage) : [];
       await this.serial(roomId, async () => {
         await this.applyFromHost(record, asRecord(result.room) as unknown as Room, messages);
@@ -1776,13 +1794,21 @@ export class RoomService {
   /** AC-3: the Add click is my consent to each listed person; then each one's ask goes to the storage PC. */
   private async startJoinContacts(record: RoomRecord): Promise<void> {
     const nodes = this.contactCandidates(joinedNodes(record.room));
-    for (const node of nodes) await this.deps.net?.addParticipantContact(node);
+    // FR-MSG-008 AC-10: a person my add refuses (its MCP remote link must go first) fails with that reason and is not asked.
+    const refusals = new Map<string, string>();
+    for (const node of nodes) {
+      const refused = addRefusal(await this.deps.net?.addParticipantContact(node));
+      if (refused) refusals.set(node, refused);
+    }
     const since = this.nowIso();
     const kept = (record.meta.joinContacts?.people ?? []).filter((person) => !nodes.some((node) => sameNode(node, person.node)));
     record.meta.joinContacts = {
       ...record.meta.joinContacts,
       asked: true,
-      people: [...kept, ...nodes.map((node): JoinContactPerson => ({ node, state: 'waiting', since }))],
+      people: [...kept, ...nodes.map((node): JoinContactPerson => {
+        const reason = refusals.get(node);
+        return reason ? { node, state: 'failed', reason, since } : { node, state: 'waiting', since };
+      })],
     };
     this.changed(record.room.id, 'room');
     await this.sendAsks(record);
@@ -1827,20 +1853,27 @@ export class RoomService {
     return (await this.letterToHost(record, letter)).ok === true;
   }
 
-  // @req FR-MSG-018 AC-3 AC-6
-  /** An answer the storage PC could not take now is kept and sent again when it is reachable, like an ask. */
+  // @req FR-MSG-018 AC-3 AC-5 AC-6
+  /**
+   * An answer the storage PC could not take now is kept and sent again when it is reachable, like an ask. One it refused for
+   * good (the newcomer left) is dropped. A kept acceptance does not keep its code, which lives 20 seconds: it gets a new one
+   * when it goes out.
+   */
   private async sendOrKeep(record: RoomRecord, letter: Rec): Promise<void> {
-    if (await this.sendLetter(record, letter)) return;
-    record.meta.contactOutbox = [...(record.meta.contactOutbox ?? []), letter];
+    if (letterSettled(await this.letterToHost(record, letter))) return;
+    const { code, ...kept } = letter;
+    record.meta.contactOutbox = [...(record.meta.contactOutbox ?? []), code === undefined ? kept : { ...kept, freshCode: true }];
     this.persist();
   }
 
   private async flushContactOutbox(record: RoomRecord): Promise<void> {
     const waiting = record.meta.contactOutbox ?? [];
+    const net = this.deps.net;
     if (waiting.length === 0 || !this.hostOnline(record.room)) return;
     record.meta.contactOutbox = [];
-    for (const [index, letter] of waiting.entries()) {
-      if (await this.sendLetter(record, letter)) continue;
+    for (const [index, kept] of waiting.entries()) {
+      const letter = kept.freshCode === true && net ? this.codeAnswer(record, net, String(kept.to)) : kept;
+      if (letterSettled(await this.letterToHost(record, letter))) continue;
       record.meta.contactOutbox = [...waiting.slice(index), ...(record.meta.contactOutbox ?? [])];
       break;
     }
@@ -1917,6 +1950,11 @@ export class RoomService {
       return;
     }
     if (letter.answer !== 'accepted') return;
+    // AC-5: the code outlived its 20 seconds before it reached me; asked again, the participant answers with a new one.
+    if (letter.expired === true) {
+      if (!net.isContact(person.node)) this.setPerson(record, person.node, { state: 'waiting', sent: false });
+      return;
+    }
     // A code from another room's answer already made the link (AC-15): no second redeem.
     if (letter.code && !net.isContact(person.node)) {
       const redeemed = asRecord(await net.redeemCode(letter.code, person.node));
@@ -1933,10 +1971,8 @@ export class RoomService {
   /** An ask from a newcomer: one card per person whatever the rooms, or at once when I already agreed to that person. */
   private async receiveAsk(record: RoomRecord, newcomer: string): Promise<void> {
     if (sameNode(newcomer, this.self())) return;
-    if (this.deps.net?.consentsTo(newcomer) || this.deps.net?.isContact(newcomer)) {
-      await this.answerNewcomer(newcomer, [record]);
-      return;
-    }
+    // Answered at once when I already agreed, unless my add is refused now: then the card shows, and accepting it says why.
+    if ((this.deps.net?.consentsTo(newcomer) || this.deps.net?.isContact(newcomer)) && !await this.answerNewcomer(newcomer, [record])) return;
     const shown = this.cardRecords(newcomer).length > 0;
     record.meta.joinCards = [...(record.meta.joinCards ?? []).filter((card) => !sameNode(card.newcomer, newcomer)), { newcomer, at: this.nowIso() }];
     this.changed(record.room.id, 'join-card');
@@ -1944,12 +1980,21 @@ export class RoomService {
   }
 
   private cardRecords(newcomer: string): RoomRecord[] {
-    return this.visibleRecords().filter((record) => (record.meta.joinCards ?? []).some((card) => sameNode(card.newcomer, newcomer)));
+    return this.visibleRecords().filter((record) => liveCards(record).some((card) => sameNode(card.newcomer, newcomer)));
+  }
+
+  /** AC-3: a newcomer who left the room has nobody to be accepted by; its card goes. */
+  private pruneJoinCards(record: RoomRecord): void {
+    const cards = record.meta.joinCards ?? [];
+    const live = liveCards(record);
+    if (live.length === cards.length) return;
+    record.meta.joinCards = live;
+    this.changed(record.room.id, 'join-card');
   }
 
   /** AC-15: one card per person — the earliest room it showed in. */
   private joinCardsView(): Array<{ newcomer: string; roomId: string; roomName: string; at: string }> {
-    const cards = this.visibleRecords().flatMap((record) => (record.meta.joinCards ?? [])
+    const cards = this.visibleRecords().flatMap((record) => liveCards(record)
       .map((card) => ({ newcomer: card.newcomer, roomId: record.room.id, roomName: record.room.name, at: card.at })));
     cards.sort((a, b) => a.at.localeCompare(b.at));
     return cards.filter((card, index) => cards.findIndex((other) => sameNode(other.newcomer, card.newcomer)) === index);
@@ -1960,25 +2005,27 @@ export class RoomService {
    * My acceptance of `newcomer`, answered through each room: over a connection that already exists (the storage PC's own,
    * FR-MSG-008 AC-10) no code is needed; otherwise a code made now, or lan-off while my receiving is off.
    */
-  private async answerNewcomer(newcomer: string, rooms: RoomRecord[]): Promise<void> {
+  /** Returns why my add was refused (FR-MSG-008 AC-10: an MCP remote link must go first); then nothing is sent. */
+  private async answerNewcomer(newcomer: string, rooms: RoomRecord[]): Promise<string | undefined> {
     const net = this.deps.net;
-    if (!net) return;
+    if (!net) return undefined;
     const added = asRecord(await net.addParticipantContact(newcomer));
+    const refused = addRefusal(added);
+    if (refused) return refused;
     const overConnection = added.via === 'peer' || added.via === 'offer';
     for (const record of rooms) {
-      if (overConnection) {
-        await this.sendOrKeep(record, { kind: 'answer', to: newcomer, answer: 'accepted' });
-        continue;
-      }
-      const code = net.relayCode();
-      if (!code.ok) {
-        record.meta.contactLanOff = [...(record.meta.contactLanOff ?? []).filter((node) => !sameNode(node, newcomer)), newcomer];
-        this.persist();
-        await this.sendOrKeep(record, { kind: 'answer', to: newcomer, answer: 'lan-off' });
-        continue;
-      }
-      await this.sendOrKeep(record, { kind: 'answer', to: newcomer, answer: 'accepted', code: code.code });
+      await this.sendOrKeep(record, overConnection ? { kind: 'answer', to: newcomer, answer: 'accepted' } : this.codeAnswer(record, net, newcomer));
     }
+    return undefined;
+  }
+
+  /** AC-4, AC-11: my acceptance with a code made now, or lan-off while my receiving is off (a code follows once it is on). */
+  private codeAnswer(record: RoomRecord, net: RoomNetPort, newcomer: string): Rec {
+    const code = net.relayCode();
+    if (code.ok) return { kind: 'answer', to: newcomer, answer: 'accepted', code: code.code };
+    record.meta.contactLanOff = [...(record.meta.contactLanOff ?? []).filter((node) => !sameNode(node, newcomer)), newcomer];
+    this.persist();
+    return { kind: 'answer', to: newcomer, answer: 'lan-off' };
   }
 
   // @req FR-MSG-018 AC-11
@@ -2028,21 +2075,42 @@ export class RoomService {
       await this.receiveLetter(record, letter);
       return;
     }
-    record.meta.contactMail = [...(record.meta.contactMail ?? []), letter];
+    record.meta.contactMail = [...(record.meta.contactMail ?? []), { ...letter, id: `cl_${this.randomId()}` }];
     this.persist();
   }
 
-  /** Storage PC: the mail `node` collects with its sync. A delivered ask tells its newcomer the card arrived (AC-12). */
-  private takeMail(record: RoomRecord, node: string): ContactLetter[] {
-    const mail = record.meta.contactMail ?? [];
-    const delivered = mail.filter((letter) => sameNode(letter.to, node));
-    if (delivered.length === 0) return [];
-    record.meta.contactMail = mail.filter((letter) => !delivered.includes(letter));
-    for (const letter of delivered.filter((candidate) => candidate.kind === 'ask')) {
-      record.meta.contactMail.push({ kind: 'status', from: node, to: letter.from, at: this.nowIso() });
+  /**
+   * Storage PC: the mail `node` collects with its sync. A letter stays until a later sync acknowledges it (`acked`, AC-8), so a
+   * lost reply hands it out again; an acknowledged ask tells its newcomer the card arrived (AC-12). An acceptance whose code
+   * outlived its 20 seconds here goes out without it (AC-5), and the newcomer asks again.
+   */
+  private takeMail(record: RoomRecord, node: string, acked: readonly string[]): ContactLetter[] {
+    const now = this.now().getTime();
+    let changed = false;
+    const mail: ContactLetter[] = [];
+    for (const letter of record.meta.contactMail ?? []) {
+      const mine = sameNode(letter.to, node);
+      if (mine && letter.id !== undefined && acked.includes(letter.id)) {
+        if (letter.kind === 'ask') mail.push({ kind: 'status', from: node, to: letter.from, at: this.nowIso(), id: `cl_${this.randomId()}` });
+        changed = true;
+        continue;
+      }
+      if (mine && letter.id === undefined) {
+        mail.push({ ...letter, id: `cl_${this.randomId()}` });
+        changed = true;
+        continue;
+      }
+      if (mine && letter.code !== undefined && letter.kind === 'answer' && now - Date.parse(letter.at) > JOIN_CONTACT_TIMEOUT_MS) {
+        const { code: _code, ...rest } = letter;
+        mail.push({ ...rest, expired: true });
+        changed = true;
+        continue;
+      }
+      mail.push(letter);
     }
-    this.persist();
-    return delivered;
+    record.meta.contactMail = mail;
+    if (changed) this.persist();
+    return mail.filter((letter) => sameNode(letter.to, node));
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -3028,6 +3096,26 @@ export function joinContactCandidates(nodes: readonly string[], self: string, co
 
 function joinedNodes(room: Room): string[] {
   return room.people.filter((person) => person.state === 'joined').map((person) => person.node);
+}
+
+/** FR-MSG-018 AC-3: the room's acceptance cards whose newcomer is still in it. */
+function liveCards(record: RoomRecord): JoinCard[] {
+  const joined = joinedNodes(record.room);
+  return (record.meta.joinCards ?? []).filter((card) => joined.some((node) => sameNode(node, card.newcomer)));
+}
+
+/** FR-MSG-018: the storage PC refused a letter for good — its sender or recipient is not in the room (any more), or it is malformed. */
+const LETTER_REFUSALS: ReadonlySet<string> = new Set(['NOT_IN_ROOM', 'ROOM_NOT_FOUND', 'VALIDATION_ERROR']);
+
+/** FR-MSG-018 AC-3: a letter needs no keeping when the storage PC took it or refused it for good; anything else is sent again. */
+function letterSettled(result: Rec): boolean {
+  return result.ok === true || LETTER_REFUSALS.has(String(result.code));
+}
+
+/** FR-MSG-008 AC-10: why addParticipantContact refused (e.g. PEER_HAS_MCP_LINK), or undefined when it did not. */
+function addRefusal(result: unknown): string | undefined {
+  const added = asRecord(result);
+  return added.ok === false ? asString(added.code) ?? 'UNREACHABLE' : undefined;
 }
 
 const LETTER_KINDS: ReadonlySet<string> = new Set(['ask', 'status', 'answer', 'code']);
