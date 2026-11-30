@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-11-30T11:29:47.924Z",
+  "generatedAt": "2026-11-30T11:31:34.229Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "46fb553ae4ba859efb9c45a3333b44beb911479b356a6fa6a67ccc1ad8e39ea8",
+    "value": "09774945b28b83b4b3668e2da413183cbb77a087906c25f1e34eb841af767b1e",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -56,9 +56,9 @@
       },
       {
         "path": "docs/spec/44.ui-design-system.srs.md",
-        "sha256": "8232e077825deb11bb1d1fd47473d0ce5e760a5eefbb7fbd8cffeb7462525886",
-        "size": 81418,
-        "mtimeMs": 1796038185876.1147
+        "sha256": "54904559c3571d63aa3527ae110ba241a27b8515997bd5a6b43a9b83d1bc37c6",
+        "size": 82196,
+        "mtimeMs": 1796038283019.3716
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
