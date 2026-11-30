@@ -31,6 +31,8 @@ export function rebuildRoomFromLog(
   let hostNode = createdBy;
   let people: RoomPerson[] = [{ node: createdBy, joinedAt: first.at, state: 'joined' }];
   let sessions: RoomSession[] = [];
+  // FR-MSG-020 AC-9: people removed from the room stay refused by the storage PC until invited again.
+  let refused: string[] = [];
   const person = (node: string) => people.find((candidate) => sameNode(candidate.node, node));
   const drop = (node: string) => {
     people = people.filter((candidate) => !sameNode(candidate.node, node));
@@ -57,6 +59,7 @@ export function rebuildRoomFromLog(
     const { event, actor, subject } = system;
     switch (event) {
       case 'invited':
+        if (subject) refused = refused.filter((node) => !sameNode(node, subject));
         if (subject && !person(subject)) people.push({ node: subject, ...(actor ? { invitedBy: actor } : {}), joinedAt: message.at, state: 'invited' });
         break;
       case 'joined': {
@@ -70,6 +73,7 @@ export function rebuildRoomFromLog(
       case 'removed': {
         const who = subject ?? actor;
         if (who) drop(who);
+        if (event === 'removed' && who && !refused.some((node) => sameNode(node, who))) refused.push(who);
         break;
       }
       case 'declined':
@@ -97,6 +101,7 @@ export function rebuildRoomFromLog(
             .map((candidate) => ({ node: candidate.node, invitedBy: actor, joinedAt: message.at, state: 'invited' as const })),
         ];
         sessions = sessions.filter((session) => sameNode(session.node, actor));
+        refused = [];
         break;
       default:
         break;
@@ -130,6 +135,7 @@ export function rebuildRoomFromLog(
     pendingInvites: [],
     ...(member ? {} : { left: true }),
     ...(member && waitFor.length > 0 ? { rebuiltFrom: waitFor } : {}),
+    ...(isHost && refused.length > 0 ? { refused } : {}),
   };
   return { room, meta };
 }
