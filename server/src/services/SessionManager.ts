@@ -1288,7 +1288,8 @@ function resolveRemainingDescendantBreakdown(
  * right way round: a terminal that lost a setting shows it immediately, and
  * `envPatch` puts it back by name, while a terminal that kept the host's
  * identity shows nothing at all until someone goes looking for a transcript
- * that was never written.
+ * that was never written. The one exception is `HOST_AGENT_ENV_KEPT_NAMES`
+ * below: a restored tab has no `envPatch` to put that setting back.
  * @req SEC-MCP-003
  */
 const HOST_AGENT_ENV_PREFIX = 'CLAUDE';
@@ -1302,6 +1303,18 @@ const HOST_AGENT_ENV_PREFIX = 'CLAUDE';
  * @req SEC-MCP-003
  */
 const HOST_AGENT_ENV_NAMES: readonly string[] = ['AI_AGENT'];
+
+/**
+ * Names under the host-agent prefix that are the user's settings rather than a
+ * host session's identity, and so reach the terminal.
+ *
+ * `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` chooses how Claude Code runs. Without it
+ * `claude --resume` refuses every session that was started in Code Mode, which
+ * is what a restored tab runs (#288). Exact names only: anything else in the
+ * namespace stays under the prefix rule.
+ * @req SEC-MCP-003 AC-9
+ */
+const HOST_AGENT_ENV_KEPT_NAMES: readonly string[] = ['CLAUDE_CODE_EXPERIMENTAL_CODE_MODE'];
 
 /**
  * Copies an environment, leaving behind the host process's coding-agent
@@ -1326,7 +1339,7 @@ export function stripHostAgentIdentity(source: NodeJS.ProcessEnv): Record<string
 
   for (const [key, value] of Object.entries(source)) {
     if (value === undefined) continue;
-    if (key.startsWith(HOST_AGENT_ENV_PREFIX)) continue;
+    if (key.startsWith(HOST_AGENT_ENV_PREFIX) && !HOST_AGENT_ENV_KEPT_NAMES.includes(key)) continue;
     if (HOST_AGENT_ENV_NAMES.includes(key)) continue;
     result[key] = value;
   }
