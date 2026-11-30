@@ -157,7 +157,8 @@ test('FR-MSG-019 AC-3: removing a person, moving the room and leaving run the sa
       () => press(button(memberRow('kim').closest('.msgr-member')!, 'Remove')), () => pick(memberRow('kim'), 'Remove from room')],
     ['remove the invited person from the log', kick, 'Remove kim from the room? Their sessions leave too.',
       () => press(button(invitedLine(), 'Remove')), () => pick(memberRow('kim'), 'Remove from room')],
-    ['move the room', move, "Move this room to kim's PC? The history and the last sequence number go with it.",
+    // FR-MSG-017 AC-13: the room is public, so moving it also says who will see it listed afterwards.
+    ['move the room', move, "Move this room to kim's PC? The history and the last sequence number go with it. This room is public. Once moved, it is listed to the contacts of kim's PC.",
       async () => {
         const select = panel().querySelector<HTMLSelectElement>('#msgr-move-target')!;
         await act(async () => {
@@ -195,6 +196,26 @@ test('FR-MSG-019 AC-3: removing a person, moving the room and leaving run the sa
   assert.equal(sent(leave), 1, 'agreed from the menu: one leave');
   await press(button(panel(), 'Leave the room'));
   assert.equal(sent(leave), 2, 'agreed from the panel: the same leave');
+});
+
+// @req FR-MSG-017 AC-13
+test('FR-MSG-017 AC-13: moving a public room from the room menu tells the mover it is listed to the new storage PC contacts; a hidden room does not', async () => {
+  const hidden = roomOf('c', 'Hidden Room', { settings: { invitePolicy: 'auto', holdLimit: 5, visibility: 'hidden' } });
+  restoreFetch();
+  server = fakeServer({ ...details, c: { room: hidden, messages: [], host: { node: 'hong', online: true }, outbox: [] } });
+  restoreFetch = useFakeServer(server);
+  await renderMessenger(stateOf([summaryOf(roomA), summaryOf(hidden, { visibility: 'hidden' })]));
+  const moveFromRoomMenu = async (roomName: string) => {
+    await pick(roomRow(roomName), 'Move the storage PC');
+    await act(async () => { menuItem("kim's PC").click(); });
+    await settle(20);
+  };
+  const hint = "This room is public. Once moved, it is listed to the contacts of kim's PC.";
+  await moveFromRoomMenu('Login API');
+  await moveFromRoomMenu('Hidden Room');
+  assert.equal(asked.length, 2, `one confirmation per move, got ${JSON.stringify(asked)}`);
+  assert.ok((asked[0] ?? '').endsWith(` ${hint}`), `public room: the confirmation tells who will see it listed; it said ${JSON.stringify(asked[0])}`);
+  assert.equal(asked[1], "Move this room to kim's PC? The history and the last sequence number go with it.", 'hidden room: no listing hint');
 });
 
 // A-FND-005

@@ -1477,6 +1477,42 @@ test('FR-MSG-017 AC-9, AC-15: a creator whose room is held by another storage PC
   assert.deepEqual(directoryOf(carol).map((entry) => entry.roomId), []);
 });
 
+/** A public room created by alice and moved to bob, with carol's directory request waiting for alice's approval. */
+async function requestOnMovedRoom(): Promise<{ net: FakeNetwork; alice: FakeServer; bob: FakeServer; carol: FakeServer; roomId: string }> {
+  const { net, alice, bob, carol } = await directoryNet();
+  net.befriend('bob', 'carol');
+  const roomId = await publicRoom(net, alice);
+  await bob.svc.joinPublic(roomId, 'alice');
+  await net.idle();
+  assert.equal((await alice.svc.transfer(roomId, 'bob') as Rec).ok, true);
+  await net.idle();
+  await alice.svc.updateSettings(roomId, { invitePolicy: 'approve' });
+  await net.idle();
+  assert.equal((await carol.svc.joinPublic(roomId, 'bob') as Rec).pending, true);
+  await net.idle();
+  assert.equal(alice.svc.state().approvals.length, 1, 'the creator holds a copy of the card');
+  return { net, alice, bob, carol, roomId };
+}
+
+test('FR-MSG-017 AC-15: a request cancelled on a room held by another storage PC takes the creator\'s copy of the card too', async () => {
+  const { net, alice, carol, roomId } = await requestOnMovedRoom();
+  assert.equal((await carol.svc.cancelJoinRequest(roomId, 'bob') as Rec).ok, true);
+  await net.idle();
+  assert.equal(alice.svc.state().approvals.length, 0, 'the creator keeps a card for a request the requester cancelled');
+});
+
+test('FR-MSG-017 AC-15: a creator\'s copy left over from a cancel it never heard of goes when the storage PC no longer has the card', async () => {
+  const { net, alice, carol, roomId } = await requestOnMovedRoom();
+  net.dropTools.add('buildergate.room.peer.approval');
+  assert.equal((await carol.svc.cancelJoinRequest(roomId, 'bob') as Rec).ok, true);
+  await net.idle();
+  net.dropTools.delete('buildergate.room.peer.approval');
+  assert.equal(alice.svc.state().approvals.length, 1, 'precondition: the creator missed the cancel');
+  const decided = await alice.svc.decideApproval(alice.svc.state().approvals[0]!.id, true) as Rec;
+  assert.equal(decided.code, 'APPROVAL_NOT_FOUND');
+  assert.equal(alice.svc.state().approvals.length, 0, 'the stale card stays after the storage PC said it is gone');
+});
+
 test('FR-MSG-017 AC-19: a damaged directory.json entry without a storage PC or room id does not break later directory updates', async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-dir-'));
   try {
