@@ -235,7 +235,8 @@ test('FR-MSG-018 AC-1, AC-8, AC-10: after a join by code the open room asks; Add
 
 // @req FR-MSG-018 AC-8
 test('FR-MSG-018 AC-8: the room notice tells how many are still not contacts, closes for good, and is gone at zero', async () => {
-  const { server } = serve(detailOf({ candidates: [], people: [person('hong', 'done'), person('kim', 'failed', 'UNREACHABLE'), person('jung', 'offline')] }));
+  const withJung = { ...roomA, people: [...roomA.people, { node: 'jung', joinedAt: '2026-11-28T00:00:00Z', state: 'joined' as const }] };
+  const { server } = serve({ ...detailOf({ candidates: [], people: [person('hong', 'done'), person('kim', 'failed', 'UNREACHABLE'), person('jung', 'offline')] }), room: withJung });
   await renderMessenger(parkState({ contacts: [{ name: 'lee', state: 'connected' }, { name: 'hong', state: 'connected' }] }));
   await settle(30);
   const notice = document.querySelector('.msgr-jc-notice');

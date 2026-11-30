@@ -501,9 +501,10 @@ test('FR-MSG-018 AC-6, AC-7: each failure is worded with its reason, PC off as c
 test('FR-MSG-018 AC-8: the room notice counts people who are still not contacts, and reaches zero as they become contacts', async () => {
   const { joinContactsNoticeCount } = await import('../../src/components/Messenger/messengerModel.ts');
   const people = [joinPerson('hong', 'done'), joinPerson('kim', 'failed', 'UNREACHABLE'), joinPerson('jung', 'offline')];
-  assert.equal(joinContactsNoticeCount(people, []), 2);
-  assert.equal(joinContactsNoticeCount(people, [{ name: 'KIM', state: 'connected' }]), 1, 'a contact made another way counts as done');
-  assert.equal(joinContactsNoticeCount(people, [{ name: 'kim', state: 'connected' }, { name: 'jung', state: 'disconnected' }]), 0);
+  const everyone = ['hong', 'kim', 'jung', 'park'];
+  assert.equal(joinContactsNoticeCount(people, [], everyone), 2);
+  assert.equal(joinContactsNoticeCount(people, [{ name: 'KIM', state: 'connected' }], everyone), 1, 'a contact made another way counts as done');
+  assert.equal(joinContactsNoticeCount(people, [{ name: 'kim', state: 'connected' }, { name: 'jung', state: 'disconnected' }], everyone), 0);
 });
 
 test('FR-MSG-018 AC-8: the room notice does not count listed people who have left the room', async () => {
