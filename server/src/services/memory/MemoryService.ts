@@ -7,6 +7,16 @@
 import crypto from 'node:crypto';
 import { findMemoryThreats } from './threatScan.js';
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
+import type { SearchInfo, SearchOutcome, SearchStatus } from './search/MemorySearch.js';
+
+/** #300: the BM25 index on the search worker (MemorySearch). Without one, recall ranks by substring. */
+export interface MemorySearchPort {
+  touch(): void;
+  changed(id: number): void;
+  removed(id: number): void;
+  search(query: string, scopeKeys: string[], limit: number): Promise<SearchOutcome>;
+  status(): SearchStatus;
+}
 
 export type MemoryScope = 'global' | 'workspace';
 export type MemorySearchScope = 'all' | MemoryScope;
@@ -18,6 +28,7 @@ export interface MemoryPorts {
   /** The tab that holds a sessionKey now (stopped tabs too), or undefined when it is closed. */
   tabOf: (sessionKey: string) => { workspaceId: string; alias: string } | undefined;
   workspaceExists: (workspaceId: string) => boolean;
+  search?: MemorySearchPort;
 }
 
 export interface RememberInput {
@@ -80,7 +91,8 @@ interface ItemRow {
   total?: number;
 }
 
-type Where = { sql: string; params: unknown[] };
+/** The SQL of a set of scopes, and the same scopes as index keys ('' for global, else the workspace id). */
+type Where = { sql: string; params: unknown[]; scopeKeys: string[] };
 type Resolved<T> = { ok: true; value: T } | { ok: false; answer: MemoryAnswer };
 
 const fail = (code: string, extra: Record<string, unknown> = {}): MemoryAnswer => ({ ok: false, code, ...extra });
@@ -98,6 +110,7 @@ export class MemoryService {
   // @req FR-MEM-001 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6
   // @req DR-MEM-001 AC-5 AC-6
   remember(caller: string, input: RememberInput): MemoryAnswer {
+    this.ports.search?.touch();
     if (!isText(input.scope) || !SCOPES.includes(input.scope)) {
       return fail('VALIDATION_ERROR', { fieldErrors: { scope: 'global or workspace' } });
     }
@@ -114,11 +127,16 @@ export class MemoryService {
          created_at, updated_at, updated_by_session_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(target.value.scope, target.value.workspaceId, content.value, content.value.length, hashOf(content.value), caller, alias, at, at, caller)
       .lastInsertRowid);
+    // @req FR-MEM-019 AC-2: search_terms stays NULL; the worker analyzes the item afterwards.
+    this.ports.search?.changed(id);
     return { ok: true, memory: { id, scope: target.value.scope, workspaceId: workspaceOut({ scope: target.value.scope, workspace_id: target.value.workspaceId }), createdAt: at } };
   }
 
-  // @req FR-MEM-003 AC-1 AC-2 AC-3 AC-4 AC-6 AC-7 AC-8 AC-9
-  recall(caller: string, input: RecallInput): MemoryAnswer {
+  // @req FR-MEM-003 AC-1 AC-2 AC-4 AC-6 AC-7 AC-8 AC-9
+  // @req FR-MEM-018 AC-1 AC-2
+  // @req FR-MEM-020 AC-4 AC-6
+  async recall(caller: string, input: RecallInput): Promise<MemoryAnswer> {
+    this.ports.search?.touch();
     const limit = input.limit ?? RECALL_LIMIT_DEFAULT;
     if (!Number.isInteger(limit) || limit < 1 || limit > RECALL_LIMIT_MAX) {
       return fail('VALIDATION_ERROR', { fieldErrors: { limit: `an integer from 1 to ${RECALL_LIMIT_MAX}` } });
@@ -128,8 +146,9 @@ export class MemoryService {
     }
     const where = this.searchScope(caller, input.scope, input.workspaceId);
     if (!where.ok) return where.answer;
-    const rows = this.ranked(where.value, words(input.query ?? ''), limit);
-    const total = rows.length > 0 ? Number(rows[0].total) : 0;
+    const query = (input.query ?? '').trim();
+    const found = query ? await this.found(where.value, query, limit) : this.recent(where.value, limit);
+    const { rows, total, search } = found;
     return {
       ok: true,
       note: RECALL_NOTE,
@@ -144,12 +163,46 @@ export class MemoryService {
       })),
       total,
       truncated: total > rows.length,
+      search,
     };
+  }
+
+  /** BM25 through the search worker when its index is ready, else the substring ranking. */
+  private async found(where: Where, query: string, limit: number): Promise<{ rows: ItemRow[]; total: number; search: SearchInfo & { mode: string } }> {
+    const outcome = this.ports.search ? await this.ports.search.search(query, where.scopeKeys, limit) : undefined;
+    if (outcome?.mode === 'bm25') {
+      const ids = outcome.hits.map((hit) => hit.id);
+      const byId = new Map(ids.length === 0 ? [] : (this.ports.db.prepare(
+        `SELECT * FROM memory_items WHERE id IN (${ids.map(() => '?').join(', ')}) AND (${where.sql})`,
+      ).all(...ids, ...where.params) as ItemRow[]).map((row) => [Number(row.id), row]));
+      // @req FR-MEM-019 AC-5: an item forgotten after the worker scored it is left out.
+      const rows = ids.flatMap((id) => byId.get(id) ?? []);
+      return { rows, total: outcome.total - (ids.length - rows.length), search: { mode: 'bm25', analyzer: outcome.analyzer, indexState: outcome.indexState } };
+    }
+    const rows = this.ranked(where, words(query), limit);
+    return { rows, total: rows.length > 0 ? Number(rows[0].total) : 0, search: this.searchInfo('substring', outcome) };
+  }
+
+  // @req FR-MEM-003 AC-6
+  // #300 review L-6: no query is no ranking but recency, and the search field says 'recent'.
+  private recent(where: Where, limit: number): { rows: ItemRow[]; total: number; search: SearchInfo & { mode: string } } {
+    const rows = this.ranked(where, [], limit);
+    const status = this.ports.search?.status();
+    return {
+      rows,
+      total: rows.length > 0 ? Number(rows[0].total) : 0,
+      search: { mode: 'recent', analyzer: status?.analyzer ?? null, indexState: status?.state ?? 'idle' },
+    };
+  }
+
+  private searchInfo(mode: string, outcome: SearchInfo | undefined): SearchInfo & { mode: string } {
+    return { mode, analyzer: outcome?.analyzer ?? null, indexState: outcome?.indexState ?? 'idle' };
   }
 
   // @req FR-MEM-004 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6 AC-7
   // @req DR-MEM-001 AC-7
   patch(caller: string, input: PatchInput): MemoryAnswer {
+    this.ports.search?.touch();
     if (!isText(input.oldText) || input.oldText.length < 1 || input.oldText.length > MEMORY_CONTENT_MAX) {
       return fail('VALIDATION_ERROR', { fieldErrors: { old_text: `1 to ${MEMORY_CONTENT_MAX} characters` } });
     }
@@ -159,7 +212,7 @@ export class MemoryService {
     const oldText = input.oldText.normalize('NFC');
     const newText = input.newText.normalize('NFC');
     const where = input.id !== undefined
-      ? { ok: true as const, value: { sql: 'id = ?', params: [input.id] } }
+      ? { ok: true as const, value: { sql: 'id = ?', params: [input.id], scopeKeys: [] } }
       : this.searchScope(caller, input.scope, input.workspaceId);
     if (!where.ok) return where.answer;
     const matched = (this.ports.db.prepare(
@@ -193,22 +246,29 @@ export class MemoryService {
     });
     if (checked) return checked;
     const updatedAt = this.ports.now().toISOString();
+    // @req FR-MEM-019 AC-2: the old terms are dropped with the old content; the worker analyzes the new one.
     this.ports.db.prepare(
-      'UPDATE memory_items SET content = ?, content_units = ?, content_hash = ?, updated_at = ?, updated_by_session_key = ? WHERE id = ?',
+      `UPDATE memory_items SET content = ?, content_units = ?, content_hash = ?, updated_at = ?, updated_by_session_key = ?,
+         search_terms = NULL, search_analyzer = NULL WHERE id = ?`,
     ).run(content, content.length, hashOf(content), updatedAt, caller, row.id);
+    this.ports.search?.changed(row.id);
     return { ok: true, memory: { id: row.id, updatedAt }, previousContent: row.content, content };
   }
 
   // @req FR-MEM-005 AC-1 AC-2 AC-3 AC-4
   forget(_caller: string, input: ForgetInput): MemoryAnswer {
+    this.ports.search?.touch();
     if (input.confirm !== true) return fail('VALIDATION_ERROR', { fieldErrors: { confirm: 'must be true' } });
     if (!Number.isInteger(input.id)) return fail('VALIDATION_ERROR', { fieldErrors: { id: 'an integer' } });
-    return inTransaction(this.ports.db, () => {
+    const answer = inTransaction(this.ports.db, (): MemoryAnswer => {
       const row = this.ports.db.prepare('SELECT * FROM memory_items WHERE id = ?').get(input.id) as ItemRow | undefined;
       if (!row) return fail('TARGET_NOT_FOUND', { message: `No memory with id ${input.id}.` });
       this.ports.db.prepare('DELETE FROM memory_items WHERE id = ?').run(row.id);
       return { ok: true, removed: { id: row.id, scope: row.scope, workspaceId: workspaceOut(row), content: row.content } };
     });
+    // @req FR-MEM-019 AC-5
+    if (answer.ok) this.ports.search?.removed(input.id);
+    return answer;
   }
 
   private validContent(raw: unknown): Resolved<string> {
@@ -244,20 +304,20 @@ export class MemoryService {
     if (!isText(chosen) || !SEARCH_SCOPES.includes(chosen)) {
       return { ok: false, answer: fail('VALIDATION_ERROR', { fieldErrors: { scope: 'all, global or workspace' } }) };
     }
-    if (chosen === 'global') return { ok: true, value: { sql: "scope = 'global'", params: [] } };
+    if (chosen === 'global') return { ok: true, value: { sql: "scope = 'global'", params: [], scopeKeys: [''] } };
     const workspace = isText(workspaceId) && workspaceId ? workspaceId : this.ports.tabOf(caller)?.workspaceId;
     if (chosen === 'workspace') {
       return workspace
-        ? { ok: true, value: { sql: "scope = 'workspace' AND workspace_id = ?", params: [workspace] } }
+        ? { ok: true, value: { sql: "scope = 'workspace' AND workspace_id = ?", params: [workspace], scopeKeys: [workspace] } }
         : { ok: false, answer: fail('WORKSPACE_REQUIRED') };
     }
     return workspace
-      ? { ok: true, value: { sql: "scope = 'global' OR (scope = 'workspace' AND workspace_id = ?)", params: [workspace] } }
-      : { ok: true, value: { sql: "scope = 'global'", params: [] } };
+      ? { ok: true, value: { sql: "scope = 'global' OR (scope = 'workspace' AND workspace_id = ?)", params: [workspace], scopeKeys: ['', workspace] } }
+      : { ok: true, value: { sql: "scope = 'global'", params: [], scopeKeys: [''] } };
   }
 
   /**
-   * FR-MEM-003 AC-3/AC-4: items holding at least one word, most words first, then most recent. LIKE
+   * FR-MEM-020 AC-4 (was FR-MEM-003 AC-3) and FR-MEM-003 AC-4: items holding at least one word, most words first, then most recent. LIKE
    * ignores ASCII case; %, _ and \\ are escaped. With no words, every item in the scope by recency.
    * PERF-MEM-001: the ranking runs over (id, updated_at, score) only; content is read for the top rows.
    */

@@ -2217,5 +2217,14 @@
   "settings.sessionRoles.previousLeadHelp": "강제 교체가 승인된 뒤 이전 총괄 세션이 맡을 역할입니다.",
   "settings.sessionRoles.previousLead.regular": "일반 세션",
   "settings.sessionRoles.previousLead.coordinator": "코디네이터",
-  "settings.sessionRoles.optionDefault": "{option} (기본값)"
+  "settings.sessionRoles.optionDefault": "{option} (기본값)",
+  "memory.indexStatus.preparing": "기억 색인을 준비하는 중",
+  "memory.indexStatus.explain": "준비되는 동안 에이전트의 기억 검색은 단순한 글자 맞춤 검색으로 답할 수 있습니다. 준비가 끝나면 저절로 원래 검색으로 돌아가며, 따로 할 일은 없습니다.",
+  "memory.indexStatus.progress.other": "분석한 항목 {done} / {count}",
+  "settings.memory.title": "에이전트 기억",
+  "settings.memory.description": "에이전트가 MCP 로 저장하고 찾는 장기 기억입니다.",
+  "settings.memory.enabled": "에이전트 기억 사용",
+  "settings.memory.enabledHelp": "끄면 에이전트가 기억 도구 네 개를 보거나 부를 수 없고 검색 색인도 멈춥니다. 저장된 기억은 지우지 않으며, 총괄·코디네이터 역할은 그대로 동작합니다.",
+  "settings.memory.unavailable": "이 서버에서는 에이전트 기억을 쓸 수 없습니다. 원인: {reason}",
+  "settings.memory.searchFailed": "기억 검색 색인을 쓸 수 없어 기억 검색은 단순한 글자 맞춤 검색으로 답합니다. 원인: {reason}"
 }

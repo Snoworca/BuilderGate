@@ -4,8 +4,9 @@
 // @req FR-MEM-010 AC-1 AC-3 AC-4
 // @req FR-MEM-014 AC-1 AC-2 AC-3
 // @req FR-MEM-016 AC-1 AC-3 AC-4 AC-5
-import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
-import { useWebSocketActions, useWebSocketState } from '../../contexts/WebSocketContext';
+import { useCallback, useEffect, useMemo, useReducer } from 'react';
+import { useWebSocketActions } from '../../contexts/WebSocketContext';
+import { useServerFeed } from '../../hooks/useServerFeed.ts';
 import { roleApi } from '../../services/api.ts';
 import { initialRoleState, readApprovalClosed, readRoleSnapshot, roleReducer, takeoverView } from './roleModel.ts';
 import type { TakeoverView } from './roleModel.ts';
@@ -30,36 +31,19 @@ export interface SessionRoles {
 
 export function useSessionRoles(): SessionRoles {
   const { registerAppEventHandler } = useWebSocketActions();
-  const { status } = useWebSocketState();
   const [state, dispatch] = useReducer(roleReducer, initialRoleState);
-  const requestRef = useRef(0);
 
-  useEffect(() => {
-    if (status !== 'connected') return;
-    const request = ++requestRef.current;
-    roleApi.snapshot().then((snapshot) => {
-      if (snapshot !== null && request === requestRef.current) dispatch({ type: 'snapshot', snapshot, at: clock() });
-    }, () => {
-      // Kept as it was; the next broadcast or reconnect reads it again.
-    });
-  }, [status]);
+  useServerFeed({
+    read: () => roleApi.snapshot(),
+    event: ROLES_CHANGED_EVENT,
+    parse: readRoleSnapshot,
+    onValue: (snapshot) => dispatch({ type: 'snapshot', snapshot, at: clock() }),
+  });
 
-  useEffect(() => {
-    const offChanged = registerAppEventHandler(ROLES_CHANGED_EVENT, (data) => {
-      const snapshot = readRoleSnapshot(data);
-      if (snapshot === null) return;
-      requestRef.current += 1; // a read still on its way is older than this broadcast
-      dispatch({ type: 'snapshot', snapshot, at: clock() });
-    });
-    const offClosed = registerAppEventHandler(APPROVAL_CLOSED_EVENT, (data) => {
-      const closed = readApprovalClosed(data);
-      if (closed !== null) dispatch({ type: 'closed', closed });
-    });
-    return () => {
-      offChanged();
-      offClosed();
-    };
-  }, [registerAppEventHandler]);
+  useEffect(() => registerAppEventHandler(APPROVAL_CLOSED_EVENT, (data) => {
+    const closed = readApprovalClosed(data);
+    if (closed !== null) dispatch({ type: 'closed', closed });
+  }), [registerAppEventHandler]);
 
   const takeover = useMemo(() => takeoverView(state), [state]);
 

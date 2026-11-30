@@ -42,6 +42,8 @@ import { createTodoRoutes } from './routes/todoRoutes.js';
 import { TodoService } from './services/todo/TodoService.js';
 import { startMemoryFeature, type MemoryFeature } from './services/memory/memoryFeature.js';
 import { createRoleRoutes } from './routes/roleRoutes.js';
+import { createMemoryRoutes } from './routes/memoryRoutes.js';
+import { unavailableSearchStatus } from './services/memory/search/MemorySearch.js';
 import { closeUnlessLead } from './services/roles/leadCloseGuard.js';
 import { LoopService, type LoopRuntimePort, type LoopTabInfo } from './services/loop/LoopService.js';
 import { loopDirectoryExists } from './services/loop/loopDirectory.js';
@@ -90,7 +92,7 @@ import {
 import { RuntimeConfigStore } from './services/RuntimeConfigStore.js';
 import { terminalResourcePolicyRuntimeAuthority } from './services/TerminalResourcePolicyRuntime.js';
 import { ConfigFileRepository } from './services/ConfigFileRepository.js';
-import { SettingsService, leadReplacementSettingsOf, sessionSaveSettingsOf, type SessionSaveSettings } from './services/SettingsService.js';
+import { SettingsService, leadReplacementSettingsOf, memorySettingsOf, sessionSaveSettingsOf, type SessionSaveSettings } from './services/SettingsService.js';
 import { CommandPresetService } from './services/CommandPresetService.js';
 import { TerminalShortcutService } from './services/TerminalShortcutService.js';
 import { RecoveryOptionService } from './services/RecoveryOptionService.js';
@@ -255,6 +257,9 @@ let loopService: LoopService;
 let todoService: TodoService;
 /** FR-USAGE-001..007: usage limits under the workspace list. */
 let usageLimitsService: UsageLimitsService;
+/** FR-MEM-023 (#300 review L-4): the one place the memory switch is read, the runtime settings. */
+const memoryEnabledSetting = (): boolean => memorySettingsOf(runtimeConfigStore.getEditableValues()).enabled;
+
 /** #287: long-term memory and the lead/coordinator registry (data/memory.db); off when the file cannot be opened. */
 let memoryFeature: MemoryFeature | undefined;
 /** FR-AITUI-019: the auto save switch, interval and manual save retention in force. */
@@ -1024,6 +1029,10 @@ function setupRoutes(): void {
   app.use('/api/todos', authMiddleware, createTodoRoutes(todoService));
   // FR-MEM-009 AC-8, FR-MEM-014 AC-3: the registry and the replacement decision, signed-in browsers only.
   app.use('/api/roles', authMiddleware, createRoleRoutes(memoryFeature?.ok ? memoryFeature.roles : undefined));
+  // FR-MEM-021 AC-1 AC-3, FR-MEM-023 AC-7: the memory search state, also when memory.db could not be opened.
+  app.use('/api/memory', authMiddleware, createMemoryRoutes(() => (memoryFeature?.ok
+    ? memoryFeature.searchStatus()
+    : unavailableSearchStatus(memoryFeature?.reason ?? 'memory.db has not been opened', new Date()))));
   app.use('/api/usage-limits', authMiddleware, createUsageLimitsRoutes(usageLimitsService));
   if (messengerNetRef) app.use('/api/messenger', authMiddleware, createMessengerNetRoutes(messengerNetRef));
   if (messengerRoomsRef) {
@@ -1640,6 +1649,10 @@ async function startServer(): Promise<void> {
         sessionSaveSettings = settings;
         sessionSnapshotService?.configureAutoSave(settings.autoSave);
       },
+      // FR-MEM-023 AC-1 AC-4: the memory switch applies without a restart.
+      onMemorySettings: () => {
+        if (memoryFeature?.ok) memoryFeature.syncMemoryEnabled();
+      },
     });
     commandPresetService = new CommandPresetService();
     await commandPresetService.initialize();
@@ -1673,6 +1686,8 @@ async function startServer(): Promise<void> {
       workspaces: workspaceService,
       settings: () => leadReplacementSettingsOf(runtimeConfigStore.getEditableValues()),
       broadcast: (type, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(type, data),
+      // FR-MEM-023 AC-4: one source, the runtime settings; a saved change calls syncMemoryEnabled.
+      memoryEnabled: memoryEnabledSetting,
     });
     if (memoryFeature.ok) console.log('[Memory] memory.db opened');
     else console.warn(`[Memory] memory and role tools are off: ${memoryFeature.reason}`);
@@ -2112,6 +2127,8 @@ async function startServer(): Promise<void> {
       roomControl: messengerRooms,
       // #287: buildergate.memory.* and buildergate.roles.*; SEC-MEM-003 guards the lead's tab.
       memoryControl: memoryFeature?.ok ? memoryFeature.memoryControl : undefined,
+      // FR-MEM-023 AC-2 AC-3: read on every request, so a saved switch applies at once.
+      memoryEnabled: memoryEnabledSetting,
       leadSessionKey: () => (memoryFeature?.ok ? memoryFeature.leadSessionKey() : null),
       workspaceControl: createWorkspaceServiceMcpControl({
         workspaceService,

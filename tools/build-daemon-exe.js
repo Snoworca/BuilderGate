@@ -169,13 +169,16 @@ function resolvePkgConfigPath(target, root = ROOT) {
  * quietly drop the daemon entrypoints and the node-pty JS from the snapshot.
  */
 const PKG_EVIDENCE_ASSET_GLOB = 'server/dist/benchmarks/fair-scheduler-evidence/**/*';
+// CON-MEM-004 AC-5: the memory search worker bundle, the Kiwi WASM and the Kiwi model files,
+// read from __dirname inside the executable like the evidence bundle.
+const PKG_MEMORY_SEARCH_ASSET_GLOB = 'server/dist/memory-search/**/*';
 
 function resolvePkgBuildConfig(profile) {
   return {
     scripts: ROOT_PACKAGE.pkg.scripts,
     // MIG-BGSTAB-006: the wire-format default is read from the evidence bundle;
     // without it in the snapshot the packaged server silently falls back to json.
-    assets: [...resolveNodePtyAssetGlobs(profile.platform, profile.arch), PKG_EVIDENCE_ASSET_GLOB],
+    assets: [...resolveNodePtyAssetGlobs(profile.platform, profile.arch), PKG_EVIDENCE_ASSET_GLOB, PKG_MEMORY_SEARCH_ASSET_GLOB],
   };
 }
 
@@ -915,6 +918,21 @@ function ensureBuildArtifacts() {
 
   fs.rmSync(SERVER_PUBLIC_DIR, { recursive: true, force: true });
   fs.cpSync(FRONTEND_DIST_DIR, SERVER_PUBLIC_DIR, { recursive: true, force: true });
+  verifyMemorySearchReleaseAssets();
+}
+
+/**
+ * CON-MEM-004 AC-4: a release executable needs the Kiwi WASM and the seven model files with their
+ * pinned hashes. The server build only warns when the model cannot be downloaded (AC-3); a release
+ * stops here instead.
+ */
+function verifyMemorySearchReleaseAssets(options = {}) {
+  const runCommand = options.runCommand ?? run;
+  runCommand(process.execPath, [path.join('tools', 'memory-search-assets.mjs'), '--verify'], {
+    cwd: SERVER_DIR,
+    label: 'memory search assets',
+    shell: false,
+  });
 }
 
 async function bundlePackagedServer(options = {}) {
@@ -1499,6 +1517,7 @@ module.exports = {
   resolveNodePtyAssetGlobs,
   resolvePkgBuildConfig,
   resolvePkgConfigPath,
+  verifyMemorySearchReleaseAssets,
   PKG_ENTRY_SCRIPT,
   prepareWindowsPkgBaseIcon,
   profileNameFor,

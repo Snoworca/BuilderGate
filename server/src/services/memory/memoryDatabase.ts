@@ -4,7 +4,8 @@ import path from 'node:path';
 import { inTransaction, loadSqlite, type SqliteDatabase } from '../../utils/nodeSqlite.js';
 
 // @req CON-MEM-001 AC-6
-export const MEMORY_SCHEMA_VERSION = 1;
+// @req FR-MEM-019 AC-1
+export const MEMORY_SCHEMA_VERSION = 2;
 
 export const MEMORY_STORE_UNAVAILABLE = 'MEMORY_STORE_UNAVAILABLE';
 
@@ -56,6 +57,12 @@ CREATE TABLE role_registry_history (
 CREATE INDEX role_registry_history_approval ON role_registry_history (approval_id);
 `;
 
+// @req FR-MEM-019 AC-1: the search terms of FR-MEM-017 (space separated, in order) and the analyzer that made them.
+const SCHEMA_V2 = `
+ALTER TABLE memory_items ADD COLUMN search_terms TEXT;
+ALTER TABLE memory_items ADD COLUMN search_analyzer TEXT;
+`;
+
 const SCHEMA_TABLES = ['memory_items', 'role_registry', 'role_registry_history'];
 
 const unavailable = (reason: string): MemoryDatabaseOpenResult => ({ ok: false, code: MEMORY_STORE_UNAVAILABLE, reason });
@@ -99,7 +106,8 @@ function prepareSchema(db: SqliteDatabase): string | undefined {
   db.exec('PRAGMA journal_mode = WAL');
   if (version < MEMORY_SCHEMA_VERSION) {
     inTransaction(db, () => {
-      db.exec(SCHEMA_V1);
+      if (version < 1) db.exec(SCHEMA_V1);
+      db.exec(SCHEMA_V2);
       db.exec(`PRAGMA user_version = ${MEMORY_SCHEMA_VERSION}`);
     });
   }

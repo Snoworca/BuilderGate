@@ -10,7 +10,7 @@ import type { EditableSettingsKey, EditableSettingsValues } from '../types/setti
 import {
   configSchema,
   resourceLimitsSchema,
-  sessionSchema, sessionRolesSchema,
+  sessionSchema, sessionRolesSchema, memorySchema,
   stabilityModesSchema,
   GIT_QUICK_TIMEOUT_MS_DEFAULT,
   GIT_TIMEOUT_MS_DEFAULT,
@@ -255,6 +255,8 @@ function applyEditableValues(
   // FR-MEM-011 AC-4
   if (shouldApply('sessionRoles.approvalTimeoutSeconds')) setPath(rawConfig, ['sessionRoles', 'approvalTimeoutSeconds'], values.sessionRoles.approvalTimeoutSeconds);
   if (shouldApply('sessionRoles.replacedLead')) setPath(rawConfig, ['sessionRoles', 'replacedLead'], values.sessionRoles.replacedLead);
+  // FR-MEM-023 AC-1
+  if (shouldApply('memory.enabled')) setPath(rawConfig, ['memory', 'enabled'], values.memory.enabled);
 
   if (secrets.authPassword !== undefined && shouldApply('auth.password')) {
     setPath(rawConfig, ['auth', 'password'], secrets.authPassword);
@@ -355,6 +357,8 @@ function renderPatchedConfig(
   const sessionRoles = sessionRolesSchema.parse(config.sessionRoles);
   if (shouldRender('sessionRoles.approvalTimeoutSeconds')) replacements.set('sessionRoles.approvalTimeoutSeconds', renderJson5Value(sessionRoles.approvalTimeoutSeconds));
   if (shouldRender('sessionRoles.replacedLead')) replacements.set('sessionRoles.replacedLead', renderJson5Value(sessionRoles.replacedLead));
+  const memory = memorySchema.parse(config.memory);
+  if (shouldRender('memory.enabled')) replacements.set('memory.enabled', renderJson5Value(memory.enabled));
 
   if (secrets.authPassword !== undefined) {
     replacements.set('auth.password', renderJson5Value(secrets.authPassword));
@@ -455,6 +459,13 @@ function renderPatchedConfig(
           parentPath: 'sessionRoles',
           key: 'replacedLead',
           value: renderJson5Value(sessionRoles.replacedLead),
+        }] as const]
+      : []),
+    ...(replacements.has('memory.enabled')
+      ? [['memory.enabled', {
+          parentPath: 'memory',
+          key: 'enabled',
+          value: renderJson5Value(memory.enabled),
         }] as const]
       : []),
     ...(replacements.has('auth.jwtSecret')
@@ -599,6 +610,12 @@ function renderPatchedConfig(
     `replacedLead: ${renderJson5Value(sessionRoles.replacedLead)},`,
   ])) {
     for (const path of missingSessionRoles) replaced.add(path);
+  }
+
+  // FR-MEM-023: an older file has no memory block; it is added.
+  if (replacements.has('memory.enabled') && !replaced.has('memory.enabled') && missingReplacements.includes('memory.enabled')
+    && insertRootSection(renderedLines, 'memory', [`enabled: ${renderJson5Value(memory.enabled)},`])) {
+    replaced.add('memory.enabled');
   }
 
   // FR-AITUI-019: an older file has no session.autoSave block; it is added with both keys.

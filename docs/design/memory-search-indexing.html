@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BuilderGate 기억 색인 준비 표시 시안 (#300)</title>
+<style>
+/* 값은 frontend/src/styles/tokens.css 에서 옮겼다. 기본은 어두운 테마이며, 위쪽 단추로 밝은 테마 값을 볼 수 있다.
+   이 시안은 새 색 토큰을 제안하지 않는다. */
+
+:root{
+  color-scheme:dark;
+  --page:#171717;--bg-app:#202020;--bg-chrome:#2b2b2b;--bg-surface:#272727;--bg-raised:#2f2f2f;--bg-sunken:#1e1e1e;
+  --bg-hover:rgba(255,255,255,.055);--bg-active:rgba(0,120,212,.2);
+  --fg:#dcdcdc;--fg-strong:#f5f5f5;--fg-muted:#a0a0a0;--fg-faint:#767676;
+  --line:#3a3a3a;--line-strong:#4a4a4a;--accent:#0078d4;--accent-text:#6cb6ff;--accent-tint:rgba(0,120,212,.18);
+  --ok:#4cc38a;--warn:#d8a534;--warn-text:#e2b451;--warn-tint:rgba(216,165,52,.14);--danger-text:#ec8f8f;--danger-tint:rgba(224,92,92,.14);
+  --terminal-bg:#1e1e1e;--term-fg:#bdbdbd;--toolbar-float-bg:rgba(47,47,47,.9);
+  --shadow-popover:0 10px 28px rgba(0,0,0,.5);
+  --r-sm:6px;--r-md:8px;--r-lg:10px;--r-pill:999px;
+  --fs-2xs:11px;--fs-xs:12px;--fs-sm:13px;--fs-md:14px;
+  --font-sans:'Segoe UI',system-ui,-apple-system,BlinkMacSystemFont,'Helvetica Neue','Malgun Gothic',sans-serif;
+  --font-mono:'Cascadia Code','Fira Code',Consolas,'Courier New',monospace;
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --page:#e4e4e4;--bg-app:#f3f3f3;--bg-chrome:#ebebeb;--bg-surface:#fbfbfb;--bg-raised:#f1f1f1;--bg-sunken:#fff;
+  --bg-hover:rgba(0,0,0,.05);--bg-active:rgba(0,120,212,.14);
+  --fg:#1f1f1f;--fg-strong:#000;--fg-muted:#5c5c5c;--fg-faint:#737373;
+  --line:#d6d6d6;--line-strong:#bfbfbf;--accent-text:#0a5ea8;--accent-tint:rgba(0,120,212,.12);
+  --warn:#8f5f00;--warn-text:#8a5d00;--warn-tint:rgba(212,167,44,.16);--danger-text:#b3261e;--danger-tint:rgba(201,54,54,.1);
+  --terminal-bg:#fff;--term-fg:#333;--toolbar-float-bg:rgba(241,241,241,.92);
+  --shadow-popover:0 8px 24px rgba(0,0,0,.16);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--fg);font-family:var(--font-sans);font-size:var(--fs-sm)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent-text);outline-offset:1px}
+code{font-family:var(--font-mono)}
+svg.i{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+.page-head{position:sticky;top:0;z-index:30;background:var(--page);border-bottom:1px solid var(--line);padding:12px 16px 0}
+.page-head .row{display:flex;align-items:flex-start;gap:12px}
+.page-head h1{margin:0;font-size:17px;font-weight:600;color:var(--fg-strong)}
+.page-head p{margin:3px 0 8px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.theme{margin-left:auto;display:flex;gap:2px;border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:2px}
+.theme button{border:0;background:transparent;height:26px;padding:0 10px;border-radius:4px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.theme button[aria-pressed="true"]{background:var(--bg-active);color:var(--fg-strong)}
+.nav{display:flex;gap:2px;overflow-x:auto}
+.nav button{border:0;background:transparent;color:var(--fg-muted);height:34px;padding:0 12px;border-bottom:2px solid transparent;white-space:nowrap;font-size:var(--fs-xs)}
+.nav button[aria-selected="true"]{color:var(--fg-strong);border-bottom-color:var(--accent)}
+main{max-width:1180px;margin:0 auto;padding:22px 16px 80px}
+.screen[hidden]{display:none}
+h2{font-size:16px;margin:0 0 6px;color:var(--fg-strong)}
+h3{font-size:13px;margin:26px 0 8px;color:var(--fg-strong)}
+.note{color:var(--fg-muted);font-size:var(--fs-xs);line-height:1.75;max-width:920px;margin:0 0 6px}
+.note b,.cell b,td b{color:var(--fg)}
+.note code,.cell code,td code,.spec code,li code{font-size:11.5px;background:var(--bg-raised);padding:1px 5px;border-radius:4px;color:var(--fg)}
+.pill{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.03em;padding:1px 7px;border-radius:var(--r-pill);vertical-align:2px;margin-left:6px}
+.pill.rec{background:var(--accent);color:#fff}
+.pill.no{background:var(--danger-tint);color:var(--danger-text)}
+.pill.opt{border:1px solid var(--line-strong);color:var(--fg-muted)}
+.pill.srs{background:var(--accent-tint);color:var(--accent-text)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:14px;margin-top:10px}
+.cell{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--bg-surface);padding:12px;min-width:0}
+.cell>.cap{display:flex;align-items:center;gap:6px;font-size:var(--fs-xs);font-weight:600;color:var(--fg-strong);margin-bottom:8px}
+.cell>.cap .tag{font-weight:400;color:var(--fg-faint)}
+.cell p,.cell ul{margin:8px 0 0;font-size:var(--fs-xs);line-height:1.7;color:var(--fg-muted)}
+.cell ul{padding-left:16px}
+.cell.rec{border-color:var(--accent)}
+.specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:12px}
+.spec{border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;background:var(--bg-surface)}
+.spec h4{margin:0 0 6px;font-size:var(--fs-xs);color:var(--fg-strong)}
+.spec ul,.spec ol{margin:0;padding-left:16px;color:var(--fg-muted);font-size:var(--fs-xs);line-height:1.75}
+table.tbl{width:100%;border-collapse:collapse;font-size:var(--fs-xs);margin-top:8px}
+.tbl th,.tbl td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top;line-height:1.6}
+.tbl th{color:var(--fg-muted);font-weight:600;background:var(--bg-surface)}
+.tbl td.k{font-family:var(--font-mono);font-size:11.5px;color:var(--accent-text);white-space:nowrap}
+.tbl .good{color:var(--ok)}.tbl .bad{color:var(--danger-text)}.tbl .mid{color:var(--warn-text)}
+.scroll-x{overflow-x:auto}
+
+/* 앱 조각 */
+.frame{position:relative;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;background:var(--bg-app)}
+.frame.open{overflow:visible}
+.app-header{display:flex;align-items:center;gap:6px;height:48px;padding:0 10px;background:var(--bg-chrome);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--fg-strong);flex:none}
+.logo{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,#0078d4,#3aa0ff)}
+.hcenter{flex:1;display:flex;flex-direction:column;align-items:center;line-height:1.25;min-width:0;overflow:hidden}
+.hcenter b{font-size:var(--fs-sm);color:var(--fg-strong)}.hcenter span{font-size:var(--fs-2xs);color:var(--fg-faint);white-space:nowrap}
+.hright{display:flex;align-items:center;gap:4px;flex:none}
+.ib{width:32px;height:32px;border-radius:var(--r-sm);color:var(--fg-muted);display:grid;place-items:center;flex:none}
+.ib.m{width:30px}
+.app-header.mobile{gap:2px;padding:0 6px}
+.app-header.mobile .hright{gap:0}
+.tiles{display:grid;gap:2px;background:rgba(255,255,255,.03)}
+:root[data-theme="light"] .tiles{background:rgba(0,0,0,.06)}
+.tile{position:relative;background:var(--terminal-bg);min-width:0;overflow:hidden}
+.tile.focus{outline:1px solid var(--fg-faint);outline-offset:-1px}
+.term{padding:8px 12px;font-family:var(--font-mono);font-size:11.5px;color:var(--term-fg);line-height:1.6;white-space:pre;overflow:hidden;height:100%}
+.term .p{color:#4cc38a}.term .g{color:var(--fg-faint)}
+.fx-bar{display:flex;align-items:center;gap:10px;height:26px;padding:0 10px;background:var(--bg-chrome);border-top:1px solid var(--line);font-size:var(--fs-xs);color:var(--fg-muted)}
+.toast{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:8px;padding:7px 12px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--bg-raised);box-shadow:var(--shadow-popover);font-size:var(--fs-xs);color:var(--fg-muted)}
+.hcenter .sub-ind{display:inline-flex;align-items:center;gap:6px;color:var(--fg-muted)}
+.hcenter .sub-ind .mi-spin{width:10px;height:10px;border-width:1.5px}
+
+/* NEW: 기억 색인 표시 */
+.mi{position:relative;display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 11px 0 9px;margin-right:6px;border:1px solid var(--line);border-radius:var(--r-pill);color:var(--fg-muted);font-size:var(--fs-xs);white-space:nowrap;cursor:default;user-select:none;animation:mi-in .16s ease-out}
+.mi.compact{width:32px;height:32px;padding:0;margin-right:0;justify-content:center;border-color:transparent}
+.mi.fading{opacity:.35}
+.mi-pct{color:var(--fg);font-variant-numeric:tabular-nums;min-width:3ch;text-align:right}
+.mi-spin{display:inline-block;width:14px;height:14px;flex:none;border:2px solid var(--line);border-top-color:var(--accent-text);border-radius:var(--r-pill);animation:mi-spin .8s linear infinite}
+.mi-ring{width:14px;height:14px;flex:none;transform:rotate(-90deg)}
+.mi-ring circle{fill:none;stroke-width:2}
+.mi-ring .trk{stroke:var(--line)}
+.mi-ring .arc{stroke:var(--accent-text);stroke-linecap:round}
+.mi-tip{position:absolute;top:calc(100% + 8px);right:0;z-index:20;width:300px;white-space:normal;padding:12px 14px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--bg-raised);box-shadow:var(--shadow-popover);color:var(--fg-muted);font-size:var(--fs-xs);line-height:1.55}
+.mi-tip b{display:block;margin-bottom:4px;font-size:var(--fs-sm);color:var(--fg-strong)}
+.mi-tip-sub{display:block;margin-top:6px;color:var(--fg);font-variant-numeric:tabular-nums}
+@keyframes mi-spin{to{transform:rotate(360deg)}}
+@keyframes mi-in{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.mi-spin{animation-duration:2.4s}.mi{animation:none}}
+
+.callout{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:var(--r-md);background:var(--bg-surface);padding:10px 12px;margin:12px 0;font-size:var(--fs-xs);line-height:1.7;color:var(--fg-muted);max-width:920px}
+.callout svg{color:var(--accent-text);margin-top:2px}
+.callout.warn{border-left-color:var(--warn)}.callout.warn svg{color:var(--warn-text)}
+.q{counter-reset:q;list-style:none;padding:0;margin:8px 0 0;max-width:920px}
+.q li{counter-increment:q;position:relative;padding:10px 12px 10px 40px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-surface);margin-bottom:8px;font-size:var(--fs-xs);line-height:1.7;color:var(--fg-muted)}
+.q li::before{content:counter(q);position:absolute;left:12px;top:10px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center}
+.q li b{color:var(--fg-strong)}
+.tl{width:100%;height:auto;display:block;margin-top:8px}
+.tl text{font-family:var(--font-sans);font-size:11px;fill:var(--fg-muted)}
+.tl .t-strong{fill:var(--fg-strong);font-weight:600}
+.tl .axisl{stroke:var(--line-strong);stroke-width:1}
+.tl .busy{fill:var(--bg-raised);stroke:var(--line-strong)}
+.tl .shown{fill:var(--accent-tint);stroke:var(--accent-text)}
+.tl .fail{fill:var(--danger-tint);stroke:var(--danger-text)}
+.tl .mark{stroke:var(--fg-faint);stroke-dasharray:3 3}
+
+</style>
+</head>
+<body>
+<header class="page-head">
+  <div class="row">
+    <div>
+      <h1>기억 색인 준비 표시 시안</h1>
+      <p>GitHub #300 · FR-MEM-021, FR-MEM-022 (docs/spec/53.agent-memory.srs.md) · 2026-11-30</p>
+    </div>
+    <div class="theme" role="group" aria-label="테마">
+      <button type="button" data-theme-btn="dark" aria-pressed="true">어두운 테마</button>
+      <button type="button" data-theme-btn="light" aria-pressed="false">밝은 테마</button>
+    </div>
+  </div>
+  <nav class="nav" role="tablist" aria-label="시안 구역">
+    <button type="button" role="tab" data-s="rec" aria-selected="true">추천안</button>
+    <button type="button" role="tab" data-s="places" aria-selected="false">후보 위치 비교</button>
+    <button type="button" role="tab" data-s="states" aria-selected="false">상태별 목업</button>
+    <button type="button" role="tab" data-s="rules" aria-selected="false">동작 규칙</button>
+    <button type="button" role="tab" data-s="impl" aria-selected="false">구현 위치</button>
+    <button type="button" role="tab" data-s="copy" aria-selected="false">문구(i18n)</button>
+    <button type="button" role="tab" data-s="a11y" aria-selected="false">접근성</button>
+  </nav>
+</header>
+<main>
+
+<section class="screen" id="rec">
+  <h2>추천안: 헤더 오른쪽 아이콘 묶음의 맨 왼쪽에 작은 알약 모양 표시 <span class="pill rec">추천</span></h2>
+  <p class="note">색인 준비가 3초를 넘을 때만 헤더 오른쪽 아이콘들 왼쪽에 알약 하나가 나타납니다. 회전하는 고리와 "기억 색인을 준비하는 중" 이 보이고, 항목을 다시 분석하는 동안(indexing)에는 고리가 진행률만큼 차오르며 퍼센트가 붙습니다. 준비가 끝나면 0.2초 동안 흐려지며 사라집니다. 누를 수 없고, 포커스를 받지 않으며, 마우스를 올리면 왜 이 표시가 있는지 짧게 알려 줍니다.</p>
+  <div class="frame open">
+<div class="app-header">
+  
+  <span class="brand"><span class="logo"></span>BuilderGate</span>
+  <span class="hcenter"><b>api-server</b><span>~/work/api-server</span></span>
+  <span class="hright"><span class="mi"><svg class="mi-ring" viewBox="0 0 16 16" aria-hidden="true"><circle class="trk" cx="8" cy="8" r="6"/><circle class="arc" cx="8" cy="8" r="6" stroke-dasharray="37.70" stroke-dashoffset="26.01"/></svg><span class="mi-label">기억 색인을 준비하는 중</span><span class="mi-pct">31%</span><span class="mi-tip" role="tooltip"><b>기억 색인을 준비하는 중</b>준비되는 동안 에이전트의 기억 검색은 단순한 글자 맞춤 검색으로 답할 수 있습니다. 준비가 끝나면 저절로 원래 검색으로 돌아가며, 따로 할 일은 없습니다.<span class="mi-tip-sub">분석한 항목 6,200 / 20,000</span></span></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6"/><path d="M9 17h4"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V7a2 2 0 0 0 -2 -2h-2"/><path d="M10 3h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.6-3.6a3.5 3.5 0 0 1-4.6 4.6L7.5 19.5a2.1 2.1 0 0 1-3-3l9.2-9.2a3.5 3.5 0 0 1 4.6-4.6z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg></span></span>
+</div><div class="tiles" style="height:170px;grid-template-columns:repeat(2,1fr)">
+  <div class="tile focus"><div class="term"><span class="p">›</span> claude
+<span class="g">● 기억 검색: recall("배포 절차")</span>
+<span class="g">  └ search: substring · indexState: indexing</span>
+
+배포 절차를 찾았습니다. 2건…</div></div>
+  <div class="tile"><div class="term"><span class="p">$</span> npm run dev
+<span class="g">[vite] ready in 412 ms</span>
+  → Local: https://localhost:5173/</div></div>
+</div></div>
+  <div style="height:120px"></div>
+  <div class="specs">
+    <div class="spec"><h4>왜 헤더인가</h4><ul>
+      <li>색인은 세션이나 워크스페이스가 아니라 <b>서버 하나에 하나</b>입니다. 세션별 하단바(MetadataRow)가 아니라 앱 전체 머리에 두는 것이 뜻과 맞습니다.</li>
+      <li>헤더 높이는 고정이라 표시가 나타나고 사라져도 <b>터미널 크기가 바뀌지 않습니다.</b> 하단 막대에 두면 터미널 행 수가 바뀌어 PTY 크기 조정과 에이전트 화면 다시 그리기가 일어납니다.</li>
+      <li>오른쪽 정렬 묶음의 <b>왼쪽 끝</b>에 끼우므로 기존 아이콘들은 한 픽셀도 움직이지 않습니다. 손에 익은 단추 위치가 흔들리지 않습니다.</li>
+    </ul></div>
+    <div class="spec"><h4>왜 작고 조용한가</h4><ul>
+      <li>기억 도구는 MCP 로만 쓰므로 사용자가 직접 할 일이 없습니다. 테두리만 있는 무채색 알약에 강조색은 고리 하나뿐입니다.</li>
+      <li>경고색·위험색을 쓰지 않습니다. 기능이 멈춘 것이 아니라 잠시 단순 검색으로 답할 뿐이기 때문입니다.</li>
+      <li>평소 기동(약 1.6초)에서는 나타나지 않습니다. 2만 항목 재분석(23~25초)이나 느린 기계에서만 보입니다(FR-MEM-022 근거).</li>
+    </ul></div>
+    <div class="spec"><h4>실패와 사용 불가</h4><ul>
+      <li>SRS 가 이미 정했습니다. failed·unavailable 이 되면 표시는 <b>1초 안에 사라지고 아무것도 남기지 않습니다</b>(FR-MEM-022 AC-4).</li>
+      <li>근거: failed 이어도 recall 은 부분 문자열로 계속 답합니다(FR-MEM-020 AC-4·AC-7). 로딩 표시를 남기면 끝나지 않는 일처럼 보입니다.</li>
+      <li>unavailable 을 따로 알릴지는 아래 질문 4로 남깁니다.</li>
+    </ul></div>
+  </div>
+
+  <h3>사용자에게 정해 달라고 할 것</h3>
+  <ol class="q">
+    <li><b>위치.</b> 헤더 오른쪽(추천 A)으로 정해도 되는지. 다른 후보는 "후보 위치 비교" 탭에 있습니다.</li>
+    <li><b>문구를 늘 보일지.</b> 추천: 창 너비 1200px 이상에서는 고리와 문구를 함께, 그보다 좁으면 고리 아이콘만 보입니다(문구는 툴팁과 스크린 리더로). 아니면 언제나 아이콘만 보이게 해 더 조용하게 할 수도 있습니다.</li>
+    <li><b>진행률 표기.</b> FR-MEM-022 AC-3 은 "진행률(done / total)을 보인다" 입니다. 추천은 알약에는 퍼센트(31%)만, 툴팁에 "분석한 항목 6,200 / 20,000" 을 보이는 것입니다. 알약에 "6,200 / 20,000" 을 그대로 쓰면 알약이 약 80px 길어집니다. 퍼센트로 줄여도 AC-3 을 지킨 것으로 볼지 정해 주세요.</li>
+    <li><b>사용 불가(unavailable) 안내.</b> SRS 대로면 memory.db 를 열지 못해 기억 도구가 아예 동작하지 않아도 화면에는 아무것도 나오지 않습니다. 이것을 그대로 둘지, 별도 요구로 MCP 설정 창에 상태 한 줄(예: "기억 저장소를 열 수 없습니다: 원인")을 둘지 정해 주세요. 이번 시안은 SRS 대로 표시하지 않습니다.</li>
+    <li><b>모바일.</b> 모바일 헤더는 아이콘 7개로 이미 꽉 찹니다. 추천은 아이콘만 보이는 표시를 그대로 넣는 것이고, 화면 폭 340px 이하에서는 숨기는 안도 있습니다.</li>
+  </ol>
+</section>
+
+<section class="screen" id="places" hidden>
+  <h2>후보 위치 비교</h2>
+  <p class="note">실제 렌더 트리(<code>main.tsx</code> → <code>App.tsx</code>)에서 고른 네 곳입니다. <code>components/StatusBar/</code>·<code>Sidebar/</code>·<code>FileManager/</code> 는 렌더되지 않는 코드라 후보에서 뺐습니다. 세션별 하단바 <code>MetadataRow</code> 는 셀마다 하나씩 있어서, 서버에 하나뿐인 색인 상태를 N번 되풀이해 보이게 되므로 뺐습니다.</p>
+  <div class="grid2">
+    <div class="cell rec"><div class="cap">A · 헤더 오른쪽 아이콘 묶음의 맨 왼쪽 <span class="pill rec">추천</span><span class="tag">Header.tsx:175</span></div>
+      <div class="frame ">
+<div class="app-header">
+  
+  <span class="brand"><span class="logo"></span>BuilderGate</span>
+  <span class="hcenter"><b>api-server</b><span>~/work/api-server</span></span>
+  <span class="hright"><span class="mi"><svg class="mi-ring" viewBox="0 0 16 16" aria-hidden="true"><circle class="trk" cx="8" cy="8" r="6"/><circle class="arc" cx="8" cy="8" r="6" stroke-dasharray="37.70" stroke-dashoffset="26.01"/></svg><span class="mi-label">기억 색인을 준비하는 중</span><span class="mi-pct">31%</span></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6"/><path d="M9 17h4"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V7a2 2 0 0 0 -2 -2h-2"/><path d="M10 3h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.6-3.6a3.5 3.5 0 0 1-4.6 4.6L7.5 19.5a2.1 2.1 0 0 1-3-3l9.2-9.2a3.5 3.5 0 0 1 4.6-4.6z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg></span></span>
+</div><div class="tiles" style="height:120px;grid-template-columns:repeat(2,1fr)">
+  <div class="tile focus"><div class="term"><span class="p">›</span> claude
+<span class="g">● 기억 검색: recall("배포 절차")</span>
+<span class="g">  └ search: substring · indexState: indexing</span>
+
+배포 절차를 찾았습니다. 2건…</div></div>
+  <div class="tile"><div class="term"><span class="p">$</span> npm run dev
+<span class="g">[vite] ready in 412 ms</span>
+  → Local: https://localhost:5173/</div></div>
+</div></div>
+      <ul><li>레이아웃 변화 없음: 헤더 높이 고정, 터미널 크기 그대로.</li><li>앱 전체에 하나: 서버 하나에 색인 하나인 상태와 맞습니다.</li><li>기존 아이콘 위치가 바뀌지 않습니다(왼쪽으로만 늘어남).</li><li>단점: 좁은 화면에서는 가운데 워크스페이스 이름이 더 일찍 잘립니다 → 1200px 아래에서는 아이콘만 보입니다.</li></ul></div>
+    <div class="cell"><div class="cap">B · 하단 작업 막대 <span class="tag">App.tsx:1535 FileJobStatusBar 와 같은 줄</span></div>
+      <div class="frame ">
+<div class="app-header">
+  
+  <span class="brand"><span class="logo"></span>BuilderGate</span>
+  <span class="hcenter"><b>api-server</b><span>~/work/api-server</span></span>
+  <span class="hright"><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6"/><path d="M9 17h4"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V7a2 2 0 0 0 -2 -2h-2"/><path d="M10 3h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.6-3.6a3.5 3.5 0 0 1-4.6 4.6L7.5 19.5a2.1 2.1 0 0 1-3-3l9.2-9.2a3.5 3.5 0 0 1 4.6-4.6z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg></span></span>
+</div><div class="tiles" style="height:94px;grid-template-columns:repeat(2,1fr)">
+  <div class="tile focus"><div class="term"><span class="p">›</span> claude
+<span class="g">● 기억 검색: recall("배포 절차")</span>
+<span class="g">  └ search: substring · indexState: indexing</span>
+
+배포 절차를 찾았습니다. 2건…</div></div>
+  <div class="tile"><div class="term"><span class="p">$</span> npm run dev
+<span class="g">[vite] ready in 412 ms</span>
+  → Local: https://localhost:5173/</div></div>
+</div><div class="fx-bar"><span class="mi-spin" aria-hidden="true"></span><span>기억 색인을 준비하는 중</span><span style="margin-left:auto;color:var(--fg);font-variant-numeric:tabular-nums">31%</span></div></div>
+      <ul><li>"작업 중에만 나타나는 막대" 라는 기존 관례와 같아 뜻은 잘 통합니다.</li><li><b>단점: 막대가 생기고 없어질 때마다 터미널 그리드가 26px 줄었다 늘어납니다.</b> 모든 터미널의 행 수가 바뀌어 PTY 크기 조정과 TUI 에이전트의 다시 그리기가 일어납니다. 파일 작업은 사용자가 시작한 일이라 감수하지만, 색인 준비는 사용자가 시작하지 않은 일입니다.</li><li>이 막대는 누르면 파일 작업 팝오버를 엽니다. 두 종류를 한 막대에 섞으면 누르기 동작이 애매해집니다.</li><li>모바일 키 막대가 떠 있으면 숨겨집니다(FR-MKB-007).</li></ul></div>
+    <div class="cell"><div class="cap">C · 오른쪽 아래에 떠 있는 알림 <span class="tag">App 루트 position: fixed</span></div>
+      <div class="frame "><div style="position:relative">
+<div class="app-header">
+  
+  <span class="brand"><span class="logo"></span>BuilderGate</span>
+  <span class="hcenter"><b>api-server</b><span>~/work/api-server</span></span>
+  <span class="hright"><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6"/><path d="M9 17h4"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V7a2 2 0 0 0 -2 -2h-2"/><path d="M10 3h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.6-3.6a3.5 3.5 0 0 1-4.6 4.6L7.5 19.5a2.1 2.1 0 0 1-3-3l9.2-9.2a3.5 3.5 0 0 1 4.6-4.6z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg></span></span>
+</div><div class="tiles" style="height:120px;grid-template-columns:repeat(2,1fr)">
+  <div class="tile focus"><div class="term"><span class="p">›</span> claude
+<span class="g">● 기억 검색: recall("배포 절차")</span>
+<span class="g">  └ search: substring · indexState: indexing</span>
+
+배포 절차를 찾았습니다. 2건…</div></div>
+  <div class="tile"><div class="term"><span class="p">$</span> npm run dev
+<span class="g">[vite] ready in 412 ms</span>
+  → Local: https://localhost:5173/</div></div>
+</div><div class="toast"><svg class="mi-ring" viewBox="0 0 16 16" aria-hidden="true"><circle class="trk" cx="8" cy="8" r="6"/><circle class="arc" cx="8" cy="8" r="6" stroke-dasharray="37.70" stroke-dashoffset="26.01"/></svg><span>기억 색인을 준비하는 중</span><b style="color:var(--fg);font-weight:400">31%</b></div></div></div>
+      <ul><li>레이아웃은 바뀌지 않습니다.</li><li><b>단점: 터미널 오른쪽 아래, 곧 에이전트의 입력 줄과 최근 출력을 가립니다.</b> 가리지 않게 pointer-events 를 끄면 툴팁을 띄울 수 없습니다.</li><li>그리드 모드에서 어느 셀 위에 떠 있는지에 따라 그 셀만 손해를 봅니다.</li><li>20초 넘게 떠 있으면 알림이 아니라 장애처럼 읽힙니다.</li></ul></div>
+    <div class="cell"><div class="cap">D · 헤더 가운데 경로 줄 <span class="tag">Header.tsx:156 header-center</span></div>
+      <div class="frame ">
+<div class="app-header">
+  
+  <span class="brand"><span class="logo"></span>BuilderGate</span>
+  <span class="hcenter"><b>api-server</b><span class="sub-ind"><span class="mi-spin" aria-hidden="true"></span>기억 색인을 준비하는 중 31%</span></span>
+  <span class="hright"><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6"/><path d="M9 17h4"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V7a2 2 0 0 0 -2 -2h-2"/><path d="M10 3h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.6-3.6a3.5 3.5 0 0 1-4.6 4.6L7.5 19.5a2.1 2.1 0 0 1-3-3l9.2-9.2a3.5 3.5 0 0 1 4.6-4.6z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg></span></span>
+</div><div class="tiles" style="height:120px;grid-template-columns:repeat(2,1fr)">
+  <div class="tile focus"><div class="term"><span class="p">›</span> claude
+<span class="g">● 기억 검색: recall("배포 절차")</span>
+<span class="g">  └ search: substring · indexState: indexing</span>
+
+배포 절차를 찾았습니다. 2건…</div></div>
+  <div class="tile"><div class="term"><span class="p">$</span> npm run dev
+<span class="g">[vite] ready in 412 ms</span>
+  → Local: https://localhost:5173/</div></div>
+</div></div>
+      <ul><li>레이아웃은 바뀌지 않습니다.</li><li><b>단점: 이 두 줄은 "지금 보고 있는 워크스페이스와 경로" 를 말하는 곳입니다.</b> 서버 상태가 끼어들면 그동안 경로가 보이지 않습니다.</li><li>워크스페이스가 없으면 가운데 줄 자체가 그려지지 않아(Header.tsx:156) 표시할 곳이 없어집니다.</li></ul></div>
+  </div>
+
+  <h3>비교 요약</h3>
+  <div class="scroll-x"><table class="tbl">
+    <tr><th>관점</th><th>A 헤더 오른쪽</th><th>B 하단 막대</th><th>C 떠 있는 알림</th><th>D 헤더 가운데</th></tr>
+    <tr><td>터미널 크기 변화</td><td class="good">없음</td><td class="bad">있음(행 수 변경, PTY 크기 조정)</td><td class="good">없음</td><td class="good">없음</td></tr>
+    <tr><td>가리는 내용</td><td class="good">없음</td><td class="good">없음</td><td class="bad">터미널 오른쪽 아래</td><td class="mid">현재 경로</td></tr>
+    <tr><td>눈에 띄는 정도</td><td class="good">낮음, 그래도 보임</td><td class="mid">보통</td><td class="bad">높음</td><td class="mid">보통</td></tr>
+    <tr><td>앱 전체 상태와의 뜻 일치</td><td class="good">맞음</td><td class="mid">파일 작업과 섞임</td><td class="good">맞음</td><td class="bad">워크스페이스 정보와 섞임</td></tr>
+    <tr><td>툴팁 설명</td><td class="good">가능</td><td class="mid">누르기와 겹침</td><td class="bad">가리지 않으려면 불가</td><td class="good">가능</td></tr>
+    <tr><td>모바일</td><td class="mid">아이콘만</td><td class="bad">키 막대가 뜨면 숨겨짐</td><td class="mid">키보드에 가려짐</td><td class="bad">가운데가 좁음</td></tr>
+  </table></div>
+</section>
+
+<section class="screen" id="states" hidden>
+  <h2>상태별 목업 (추천 A)</h2>
+  <p class="note">위쪽 단추로 밝은 테마도 확인할 수 있습니다. 상태 이름은 FR-MEM-021 AC-1 의 <code>state</code> 값입니다.</p>
+  <div class="grid2">
+    <div class="cell"><div class="cap">① 표시 안 함 <span class="tag">idle · ready · 바쁜 상태가 3초 미만</span></div>
+      <div class="frame ">
+<div class="app-header">
+  
+  <span class="brand"><span class="logo"></span>BuilderGate</span>
+  <span class="hcenter"><b>api-server</b><span>~/work/api-server</span></span>
+  <span class="hright"><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6"/><path d="M9 17h4"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V7a2 2 0 0 0 -2 -2h-2"/><path d="M10 3h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.6-3.6a3.5 3.5 0 0 1-4.6 4.6L7.5 19.5a2.1 2.1 0 0 1-3-3l9.2-9.2a3.5 3.5 0 0 1 4.6-4.6z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg></span></span>
+</div><div class="tiles" style="height:100px;grid-template-columns:repeat(2,1fr)">
+  <div class="tile focus"><div class="term"><span class="p">›</span> claude
+<span class="g">● 기억 검색: recall("배포 절차")</span>
+<span class="g">  └ search: substring · indexState: indexing</span>
+
+배포 절차를 찾았습니다. 2건…</div></div>
+  <div class="tile"><div class="term"><span class="p">$</span> npm run dev
+<span class="g">[vite] ready in 412 ms</span>
+  → Local: https://localhost:5173/</div></div>
+</div></div>
+      <p>평소 상태입니다. 서버를 기동하고 준비까지 약 1.6초 걸리므로 보통은 이 화면만 보입니다.</p></div>
+    <div class="cell"><div class="cap">② 준비 중, 진행률 모름 <span class="tag">starting · loading 이 3초 이상</span></div>
+      <div class="frame ">
+<div class="app-header">
+  
+  <span class="brand"><span class="logo"></span>BuilderGate</span>
+  <span class="hcenter"><b>api-server</b><span>~/work/api-server</span></span>
+  <span class="hright"><span class="mi"><span class="mi-spin" aria-hidden="true"></span><span class="mi-label">기억 색인을 준비하는 중</span></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6"/><path d="M9 17h4"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V7a2 2 0 0 0 -2 -2h-2"/><path d="M10 3h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.6-3.6a3.5 3.5 0 0 1-4.6 4.6L7.5 19.5a2.1 2.1 0 0 1-3-3l9.2-9.2a3.5 3.5 0 0 1 4.6-4.6z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg></span></span>
+</div><div class="tiles" style="height:100px;grid-template-columns:repeat(2,1fr)">
+  <div class="tile focus"><div class="term"><span class="p">›</span> claude
+<span class="g">● 기억 검색: recall("배포 절차")</span>
+<span class="g">  └ search: substring · indexState: indexing</span>
+
+배포 절차를 찾았습니다. 2건…</div></div>
+  <div class="tile"><div class="term"><span class="p">$</span> npm run dev
+<span class="g">[vite] ready in 412 ms</span>
+  → Local: https://localhost:5173/</div></div>
+</div></div>
+      <p>분석기를 불러오거나 저장된 낱말로 색인을 만드는 중입니다. 진행률이 없으므로(progress: null) 고리가 돕니다.</p></div>
+    <div class="cell"><div class="cap">③ 다시 분석하는 중, 진행률 있음 <span class="tag">indexing, progress {done, total}</span></div>
+      <div class="frame ">
+<div class="app-header">
+  
+  <span class="brand"><span class="logo"></span>BuilderGate</span>
+  <span class="hcenter"><b>api-server</b><span>~/work/api-server</span></span>
+  <span class="hright"><span class="mi"><svg class="mi-ring" viewBox="0 0 16 16" aria-hidden="true"><circle class="trk" cx="8" cy="8" r="6"/><circle class="arc" cx="8" cy="8" r="6" stroke-dasharray="37.70" stroke-dashoffset="14.33"/></svg><span class="mi-label">기억 색인을 준비하는 중</span><span class="mi-pct">62%</span></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6"/><path d="M9 17h4"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V7a2 2 0 0 0 -2 -2h-2"/><path d="M10 3h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.6-3.6a3.5 3.5 0 0 1-4.6 4.6L7.5 19.5a2.1 2.1 0 0 1-3-3l9.2-9.2a3.5 3.5 0 0 1 4.6-4.6z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg></span></span>
+</div><div class="tiles" style="height:100px;grid-template-columns:repeat(2,1fr)">
+  <div class="tile focus"><div class="term"><span class="p">›</span> claude
+<span class="g">● 기억 검색: recall("배포 절차")</span>
+<span class="g">  └ search: substring · indexState: indexing</span>
+
+배포 절차를 찾았습니다. 2건…</div></div>
+  <div class="tile"><div class="term"><span class="p">$</span> npm run dev
+<span class="g">[vite] ready in 412 ms</span>
+  → Local: https://localhost:5173/</div></div>
+</div></div>
+      <p>고리가 <code>done / total</code> 만큼 차오르고 퍼센트가 붙습니다. 이벤트가 올 때마다 갱신합니다(서버는 1초에 한 번 이하로 보냄, FR-MEM-021 AC-4). 퍼센트는 내림 처리해 준비가 끝나기 전에는 100% 가 보이지 않습니다.</p></div>
+    <div class="cell"><div class="cap">④ 마우스를 올렸을 때 <span class="tag">툴팁</span></div>
+      <div class="frame open">
+<div class="app-header">
+  
+  <span class="brand"><span class="logo"></span>BuilderGate</span>
+  <span class="hcenter"><b>api-server</b><span>~/work/api-server</span></span>
+  <span class="hright"><span class="mi"><svg class="mi-ring" viewBox="0 0 16 16" aria-hidden="true"><circle class="trk" cx="8" cy="8" r="6"/><circle class="arc" cx="8" cy="8" r="6" stroke-dasharray="37.70" stroke-dashoffset="14.33"/></svg><span class="mi-label">기억 색인을 준비하는 중</span><span class="mi-pct">62%</span><span class="mi-tip" role="tooltip"><b>기억 색인을 준비하는 중</b>준비되는 동안 에이전트의 기억 검색은 단순한 글자 맞춤 검색으로 답할 수 있습니다. 준비가 끝나면 저절로 원래 검색으로 돌아가며, 따로 할 일은 없습니다.<span class="mi-tip-sub">분석한 항목 12,400 / 20,000</span></span></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6"/><path d="M9 17h4"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V7a2 2 0 0 0 -2 -2h-2"/><path d="M10 3h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.6-3.6a3.5 3.5 0 0 1-4.6 4.6L7.5 19.5a2.1 2.1 0 0 1-3-3l9.2-9.2a3.5 3.5 0 0 1 4.6-4.6z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg></span></span>
+</div><div class="tiles" style="height:100px;grid-template-columns:repeat(2,1fr)">
+  <div class="tile focus"><div class="term"><span class="p">›</span> claude
+<span class="g">● 기억 검색: recall("배포 절차")</span>
+<span class="g">  └ search: substring · indexState: indexing</span>
+
+배포 절차를 찾았습니다. 2건…</div></div>
+  <div class="tile"><div class="term"><span class="p">$</span> npm run dev
+<span class="g">[vite] ready in 412 ms</span>
+  → Local: https://localhost:5173/</div></div>
+</div></div>
+      <div style="height:118px"></div>
+      <p>왜 이 표시가 있는지, 사용자가 할 일이 없다는 것을 두 문장으로 알립니다. 진행 중일 때만 셋째 줄에 항목 수를 보입니다.</p></div>
+    <div class="cell"><div class="cap">⑤ 좁은 창 (1200px 미만) <span class="tag">아이콘만</span></div>
+      <div class="frame ">
+<div class="app-header">
+  
+  <span class="brand"><span class="logo"></span>BuilderGate</span>
+  <span class="hcenter"><b>api-server</b><span>~/work/api-server</span></span>
+  <span class="hright"><span class="mi compact" title="기억 색인을 준비하는 중"><svg class="mi-ring" viewBox="0 0 16 16" aria-hidden="true"><circle class="trk" cx="8" cy="8" r="6"/><circle class="arc" cx="8" cy="8" r="6" stroke-dasharray="37.70" stroke-dashoffset="14.33"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6"/><path d="M9 17h4"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V7a2 2 0 0 0 -2 -2h-2"/><path d="M10 3h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.6-3.6a3.5 3.5 0 0 1-4.6 4.6L7.5 19.5a2.1 2.1 0 0 1-3-3l9.2-9.2a3.5 3.5 0 0 1 4.6-4.6z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg></span></span>
+</div><div class="tiles" style="height:100px;grid-template-columns:repeat(1,1fr)">
+  <div class="tile focus"><div class="term"><span class="p">›</span> claude
+<span class="g">● 기억 검색: recall("배포 절차")</span>
+<span class="g">  └ search: substring · indexState: indexing</span>
+
+배포 절차를 찾았습니다. 2건…</div></div>
+  
+</div></div>
+      <p>문구를 숨기고 32px 아이콘 칸 하나만 차지합니다. 다른 헤더 아이콘과 크기가 같아 줄이 흐트러지지 않습니다. 문구는 툴팁과 스크린 리더로 전합니다.</p></div>
+    <div class="cell"><div class="cap">⑥ 모바일 <span class="tag">767px 이하</span></div>
+      <div style="max-width:390px"><div class="frame ">
+<div class="app-header mobile">
+  <span class="ib m"><svg class="i" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg></span>
+  <span class="brand"><span class="logo"></span></span>
+  <span class="hcenter"><b>api-server</b><span>~/w/api-server</span></span>
+  <span class="hright"><span class="mi compact" title="기억 색인을 준비하는 중"><span class="mi-spin" aria-hidden="true"></span></span><span class="ib m"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="ib m"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V7a2 2 0 0 0 -2 -2h-2"/><path d="M10 3h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1z"/></svg></span><span class="ib m"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ib m"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span><span class="ib m"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span class="ib m"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg></span><span class="ib m"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg></span></span>
+</div><div class="tiles" style="height:110px;grid-template-columns:repeat(1,1fr)">
+  <div class="tile focus"><div class="term"><span class="p">›</span> claude
+<span class="g">● 기억 검색: recall("배포 절차")</span>
+<span class="g">  └ search: substring · indexState: indexing</span>
+
+배포 절차를 찾았습니다. 2건…</div></div>
+  
+</div></div></div>
+      <p>⑤와 같은 아이콘만 보이는 모양입니다. 모바일 헤더 아이콘은 36px 칸이므로 같은 크기로 맞춥니다(Header.css:111~131).</p></div>
+    <div class="cell"><div class="cap">⑦ 준비 완료 직후 <span class="tag">ready, 사라지는 중</span></div>
+      <div class="frame ">
+<div class="app-header">
+  
+  <span class="brand"><span class="logo"></span>BuilderGate</span>
+  <span class="hcenter"><b>api-server</b><span>~/work/api-server</span></span>
+  <span class="hright"><span class="mi fading"><svg class="mi-ring" viewBox="0 0 16 16" aria-hidden="true"><circle class="trk" cx="8" cy="8" r="6"/><circle class="arc" cx="8" cy="8" r="6" stroke-dasharray="37.70" stroke-dashoffset="0.00"/></svg><span class="mi-label">기억 색인을 준비하는 중</span><span class="mi-pct">100%</span></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6"/><path d="M9 17h4"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V7a2 2 0 0 0 -2 -2h-2"/><path d="M10 3h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.6-3.6a3.5 3.5 0 0 1-4.6 4.6L7.5 19.5a2.1 2.1 0 0 1-3-3l9.2-9.2a3.5 3.5 0 0 1 4.6-4.6z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg></span></span>
+</div><div class="tiles" style="height:100px;grid-template-columns:repeat(2,1fr)">
+  <div class="tile focus"><div class="term"><span class="p">›</span> claude
+<span class="g">● 기억 검색: recall("배포 절차")</span>
+<span class="g">  └ search: substring · indexState: indexing</span>
+
+배포 절차를 찾았습니다. 2건…</div></div>
+  <div class="tile"><div class="term"><span class="p">$</span> npm run dev
+<span class="g">[vite] ready in 412 ms</span>
+  → Local: https://localhost:5173/</div></div>
+</div></div>
+      <p>ready·idle 이 오면 0.2초 동안 흐려지며 사라집니다. AC-4 의 1초 안에 넉넉히 들어옵니다. 완료를 알리는 체크 표시는 두지 않습니다. 사용자가 기다리던 일이 아니므로 조용히 사라지는 편이 낫습니다.</p></div>
+    <div class="cell"><div class="cap">⑧ 실패 <span class="tag">failed</span><span class="pill srs">SRS 결정</span></div>
+      <div class="frame ">
+<div class="app-header">
+  
+  <span class="brand"><span class="logo"></span>BuilderGate</span>
+  <span class="hcenter"><b>api-server</b><span>~/work/api-server</span></span>
+  <span class="hright"><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6"/><path d="M9 17h4"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V7a2 2 0 0 0 -2 -2h-2"/><path d="M10 3h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.6-3.6a3.5 3.5 0 0 1-4.6 4.6L7.5 19.5a2.1 2.1 0 0 1-3-3l9.2-9.2a3.5 3.5 0 0 1 4.6-4.6z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg></span></span>
+</div><div class="tiles" style="height:100px;grid-template-columns:repeat(2,1fr)">
+  <div class="tile focus"><div class="term"><span class="p">›</span> claude
+<span class="g">● 기억 검색: recall("배포 절차")</span>
+<span class="g">  └ search: substring · indexState: indexing</span>
+
+배포 절차를 찾았습니다. 2건…</div></div>
+  <div class="tile"><div class="term"><span class="p">$</span> npm run dev
+<span class="g">[vite] ready in 412 ms</span>
+  → Local: https://localhost:5173/</div></div>
+</div></div>
+      <p><b>아무것도 보이지 않습니다.</b> FR-MEM-022 AC-4 에 따라 1초 안에 사라집니다. recall 은 부분 문자열로 계속 답하고, 다음 기억 도구 호출 때 작업자가 한 번 다시 시작합니다(FR-MEM-020 AC-7). 에이전트는 recall 응답의 <code>search.mode</code> 로 상황을 압니다.</p></div>
+    <div class="cell"><div class="cap">⑨ 사용 불가 <span class="tag">unavailable (memory.db 를 열 수 없음)</span><span class="pill srs">SRS 결정</span></div>
+      <div class="frame ">
+<div class="app-header">
+  
+  <span class="brand"><span class="logo"></span>BuilderGate</span>
+  <span class="hcenter"><b>api-server</b><span>~/work/api-server</span></span>
+  <span class="hright"><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6"/><path d="M9 17h4"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V7a2 2 0 0 0 -2 -2h-2"/><path d="M10 3h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/><path d="M14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.6-3.6a3.5 3.5 0 0 1-4.6 4.6L7.5 19.5a2.1 2.1 0 0 1-3-3l9.2-9.2a3.5 3.5 0 0 1 4.6-4.6z"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg></span><span class="ib"><svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg></span></span>
+</div><div class="tiles" style="height:100px;grid-template-columns:repeat(2,1fr)">
+  <div class="tile focus"><div class="term"><span class="p">›</span> claude
+<span class="g">● 기억 검색: recall("배포 절차")</span>
+<span class="g">  └ search: substring · indexState: indexing</span>
+
+배포 절차를 찾았습니다. 2건…</div></div>
+  <div class="tile"><div class="term"><span class="p">$</span> npm run dev
+<span class="g">[vite] ready in 412 ms</span>
+  → Local: https://localhost:5173/</div></div>
+</div></div>
+      <p><b>아무것도 보이지 않습니다.</b> 서버는 이 경우에도 200 을 돌려주므로(FR-MEM-021 AC-3) 화면에 오류도 나지 않습니다. 이 상태를 사용자에게 알릴지는 "추천안" 탭의 질문 4입니다.</p></div>
+  </div>
+  <div class="callout"><svg class="i" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg><div>시안의 고리와 알약은 기존 <code>.ui-spinner</code>(ui.css:169) 와 <code>.fx-job-spinner</code>(FileJobStatus.css) 의 모양을 그대로 따릅니다: 2px 회색 고리, 강조색 호, 0.8초 한 바퀴. 진행률이 있을 때는 같은 고리를 SVG 로 그려 호의 길이만 바꿉니다. 새 아이콘 글리프는 필요 없습니다.</div></div>
+</section>
+
+<section class="screen" id="rules" hidden>
+  <h2>동작 규칙</h2>
+  <p class="note">FR-MEM-021·022 의 AC 를 화면 동작으로 옮긴 것입니다. 새로 정한 것은 "시안 결정" 으로 따로 표시합니다.</p>
+  <h3>상태별 표시</h3>
+  <table class="tbl">
+    <tr><th style="width:150px">state</th><th>표시</th><th style="width:220px">근거</th></tr>
+    <tr><td><code>idle</code></td><td>없음</td><td>FR-MEM-022 AC-4</td></tr>
+    <tr><td><code>starting</code> · <code>loading</code></td><td>바쁜 구간이 3초를 넘으면 회전하는 고리 + 문구</td><td>AC-2</td></tr>
+    <tr><td><code>indexing</code></td><td>3초를 넘으면 진행 고리 + 문구 + 퍼센트. 툴팁에 항목 수. <code>total</code> 이 0 이면 회전 고리</td><td>AC-2·AC-3, 0 처리는 시안 결정</td></tr>
+    <tr><td><code>ready</code></td><td>0.2초 흐려지며 사라짐</td><td>AC-4(1초 안), 0.2초는 시안 결정</td></tr>
+    <tr><td><code>failed</code> · <code>unavailable</code></td><td>사라짐, 이후 표시 없음</td><td>AC-4</td></tr>
+    <tr><td>WebSocket 끊김</td><td>마지막 상태를 그대로 둡니다. 다시 연결되면 REST 로 다시 읽어 바로잡습니다</td><td>AC-1, 유지 동작은 시안 결정</td></tr>
+  </table>
+
+  <h3>시점 예시</h3>
+  <svg class="tl" viewBox="0 0 920 240" role="img" aria-label="상태 변화에 따른 표시 시점 예시 네 가지">
+  <line class="axisl" x1="120" y1="214" x2="900" y2="214"/><line class="axisl" x1="120" y1="214" x2="120" y2="219"/><text x="116" y="232">0s</text><line class="axisl" x1="198" y1="214" x2="198" y2="219"/><text x="194" y="232">3s</text><line class="axisl" x1="250" y1="214" x2="250" y2="219"/><text x="246" y="232">5s</text><line class="axisl" x1="380" y1="214" x2="380" y2="219"/><text x="376" y="232">10s</text><line class="axisl" x1="510" y1="214" x2="510" y2="219"/><text x="506" y="232">15s</text><line class="axisl" x1="640" y1="214" x2="640" y2="219"/><text x="636" y="232">20s</text><line class="axisl" x1="770" y1="214" x2="770" y2="219"/><text x="766" y="232">25s</text><line class="axisl" x1="900" y1="214" x2="900" y2="219"/><text x="896" y="232">30s</text>
+  <line class="mark" x1="198" y1="6" x2="198" y2="210"/>
+  <text x="8" y="24" class="t-strong">1. 평소 기동</text><rect class="busy" x="120" y="10" width="41.599999999999994" height="20" rx="4"/><text x="169.6" y="24">1.6초에 ready → 한 번도 보이지 않음</text>
+  <text x="8" y="72" class="t-strong">2. 2만 항목 재분석</text><rect class="busy" x="120" y="58" width="78" height="20" rx="4"/><rect class="shown" x="198" y="58" width="546" height="20" rx="4"/><text x="204" y="72">3초에 나타남 · 진행률 갱신</text><text x="752" y="72">ready → 0.2초 흐려짐</text>
+  <text x="8" y="120" class="t-strong">3. 도중에 연 화면</text><rect class="busy" x="120" y="106" width="260" height="20" rx="4"/><text x="126" y="120">서버는 이미 10초째</text><rect class="shown" x="380" y="106" width="364" height="20" rx="4"/><text x="386" y="120">busyElapsedMs ≥ 3000 → 곧바로 보임</text>
+  <text x="8" y="168" class="t-strong">4. 작업자 실패</text><rect class="busy" x="120" y="154" width="78" height="20" rx="4"/><rect class="shown" x="198" y="154" width="78" height="20" rx="4"/><text x="204" y="168">표시</text><rect class="fail" x="276" y="154" width="624" height="20" rx="4"/><text x="282" y="168">failed → 1초 안에 사라짐, 이후 표시 없음</text>
+  <text x="202" y="206">3초 기준</text>
+</svg>
+
+  <h3>3초 계산 (시계 차이에 영향받지 않게)</h3>
+  <div class="specs">
+    <div class="spec"><h4>받을 때</h4><ol>
+      <li>REST 응답이나 <code>memory:search-status</code> 이벤트를 받으면 <code>receivedAt = performance.now()</code> 를 함께 저장합니다. 서버 시각(<code>since</code>, <code>busySince</code>)은 계산에 쓰지 않습니다.</li>
+      <li>경과 = <code>busyElapsedMs + (performance.now() − receivedAt)</code>.</li>
+      <li>경과가 3000 이상이면 바로 보입니다. 아니면 남은 시간 뒤에 한 번 다시 판단하도록 타이머 하나를 겁니다.</li>
+    </ol></div>
+    <div class="spec"><h4>바뀔 때</h4><ol>
+      <li>starting → loading → indexing 으로 바뀌어도 서버의 <code>busySince</code> 가 이어지므로 3초를 다시 세지 않습니다.</li>
+      <li>바쁜 상태가 아닌 값이 오면 타이머를 지우고 흐려짐을 시작합니다.</li>
+      <li>이미 보이는 중에 progress 만 바뀌면 고리와 퍼센트만 갱신합니다. 다시 나타나는 애니메이션은 없습니다.</li>
+    </ol></div>
+    <div class="spec"><h4>방해하지 않기 (AC-5)</h4><ul>
+      <li>모달이 아닙니다. 덮개(scrim)가 없습니다.</li>
+      <li><code>tabindex</code> 를 주지 않아 Tab 순서에 들어가지 않고 포커스를 빼앗지 않습니다.</li>
+      <li>클릭해도 아무 일도 일어나지 않으며 <code>cursor: default</code> 입니다. 마우스를 올렸을 때 툴팁만 뜹니다.</li>
+      <li>헤더 높이 안에서만 그려져 다른 요소를 밀어내지 않습니다.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section class="screen" id="impl" hidden>
+  <h2>구현 위치</h2>
+  <p class="note">제품 코드는 고치지 않았습니다. 아래는 구현할 때 손댈 곳입니다. 줄 번호는 2026-11-30, 브랜치 <code>feat/memory-bm25-search</code> 기준이며 곧 낡으므로 심볼 이름을 함께 적습니다.</p>
+  <table class="tbl">
+    <tr><th style="width:330px">파일:줄</th><th>할 일</th></tr>
+    <tr><td><code>frontend/src/components/Header/Header.tsx:69-72</code></td><td><code>messengerButton</code>·<code>todoButton</code> 과 같은 방식으로 <code>memoryIndexIndicator?: ReactNode</code> 속성을 더합니다. 헤더는 상태를 모르고 받은 노드만 그립니다.</td></tr>
+    <tr><td><code>frontend/src/components/Header/Header.tsx:175-176</code></td><td><code>&lt;div className="header-right"&gt;</code> 바로 다음, 파일 탐색기 단추(<code>onOpenFileExplorer</code>) 앞에 <code>{memoryIndexIndicator}</code> 를 둡니다.</td></tr>
+    <tr><td><code>frontend/src/components/Header/Header.css:74</code>, <code>:111-131</code></td><td><code>.header-right</code> 간격은 그대로 둡니다. 모바일 미디어 쿼리에서 아이콘만 보이는 모양의 크기를 <code>.icon-button-md</code> 와 같게 맞춥니다.</td></tr>
+    <tr><td><code>frontend/src/App.tsx:1245-1246</code></td><td><code>todoButton</code>·<code>messengerButton</code> 옆에 <code>memoryIndexIndicator={&lt;MemoryIndexIndicator /&gt;}</code> 를 넘깁니다.</td></tr>
+    <tr><td><code>frontend/src/components/Todo/TodoPanel.tsx:673</code> (<code>TodoButton</code>)</td><td>참고: 헤더에 꽂히는 독립 컴포넌트가 자기 상태를 스스로 구독하는 기존 예입니다. 새 컴포넌트도 이 모양을 따릅니다.</td></tr>
+    <tr><td><code>frontend/src/components/SessionRoles/useSessionRoles.ts:36-64</code></td><td>참고: 연결될 때마다 REST 로 읽고, 앱 이벤트로 갱신하고, 늦게 도착한 REST 응답을 버리는 기존 방식입니다. <code>useMemorySearchStatus</code> 가 같은 방식을 씁니다(FR-MEM-021 이 FR-MEM-014 관례를 따름).</td></tr>
+    <tr><td><code>frontend/src/contexts/WebSocketContext.tsx:1562</code> (<code>registerAppEventHandler</code>)</td><td><code>memory:search-status</code> 이벤트를 받는 곳입니다.</td></tr>
+    <tr><td><code>frontend/src/services/api.ts:1086</code> (<code>roleApi</code>)</td><td>그 옆에 <code>GET /api/memory/search-status</code> 를 읽는 함수를 둡니다.</td></tr>
+    <tr><td><code>frontend/src/components/ui/Tooltip.tsx:12</code>, <code>ui.css:201-224</code></td><td>툴팁은 기존 <code>Tooltip</code>(제목 + 본문, 오른쪽 정렬, 아래로 8px)을 그대로 씁니다.</td></tr>
+    <tr><td><code>frontend/src/components/ui/ui.css:169</code>, <code>:226-229</code></td><td>회전 고리는 <code>.ui-spinner</code> 를 14px 로 씁니다. 동작 줄이기 설정의 처리(2.4초로 느리게)도 그대로 따릅니다.</td></tr>
+    <tr><td>새 파일 <code>frontend/src/components/MemoryIndex/</code></td><td><code>MemoryIndexIndicator.tsx</code>(그리기), <code>useMemorySearchStatus.ts</code>(구독), 그리고 3초·퍼센트 판정을 담은 순수 함수 모듈. 판정 함수는 시계를 인자로 받아 단위 테스트에서 시간을 주입합니다.</td></tr>
+    <tr><td><code>frontend/public/locales/messages.{en,ko}.json</code></td><td>"문구" 탭의 키 네 개를 두 파일에 같이 넣습니다.</td></tr>
+  </table>
+  <div class="callout"><svg class="i" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg><div>새 아이콘 글리프(<code>iconGlyphs.ts</code>)와 새 색 토큰(<code>tokens.css</code>)은 필요 없습니다. 쓰는 토큰은 <code>--line</code>, <code>--accent-text</code>, <code>--fg-muted</code>, <code>--fg</code>, <code>--r-pill</code>, <code>--fs-xs</code> 이며 모두 밝은 테마 값이 이미 있습니다.</div></div>
+</section>
+
+<section class="screen" id="copy" hidden>
+  <h2>문구(i18n)</h2>
+  <p class="note">키 이름은 <code>{영역}.{대상}.{용도}</code> camelCase 규칙을 따릅니다. ko 의 첫 문구는 FR-MEM-022 AC-6 이 정한 그대로입니다. 치환 값(<code>{done}</code>, <code>{count}</code>) 바로 뒤에 음운에 따라 바뀌는 조사를 두지 않았습니다.</p>
+  <div class="scroll-x"><table class="tbl">
+    <tr><th>키</th><th>en</th><th>ko</th><th>쓰는 곳</th></tr>
+    <tr><td class="k">memory.indexStatus.preparing</td><td>Preparing the memory index</td><td>기억 색인을 준비하는 중</td><td>알약 문구, 툴팁 제목, 아이콘만 보일 때의 <code>aria-label</code>, 라이브 영역 안내</td></tr>
+    <tr><td class="k">memory.indexStatus.explain</td><td>While it gets ready, agents' memory search may answer with a simple text match. It switches back on its own when ready, so there is nothing to do.</td><td>준비되는 동안 에이전트의 기억 검색은 단순한 글자 맞춤 검색으로 답할 수 있습니다. 준비가 끝나면 저절로 원래 검색으로 돌아가며, 따로 할 일은 없습니다.</td><td>툴팁 본문</td></tr>
+    <tr><td class="k">memory.indexStatus.progress.one</td><td>{done} of {count} item analyzed</td><td>(ko 는 other 만 둠)</td><td>툴팁 셋째 줄, indexing 일 때만. <code>tn(…, total, {done})</code></td></tr>
+    <tr><td class="k">memory.indexStatus.progress.other</td><td>{done} of {count} items analyzed</td><td>분석한 항목 {done} / {count}</td><td>같은 곳</td></tr>
+  </table></div>
+  <ul class="note" style="padding-left:16px">
+    <li>퍼센트(31%)와 항목 수의 천 단위 구분은 키를 두지 않고 활성 UI 언어(<code>activeLanguage()</code>, i18n.ts:24)로 <code>Intl.NumberFormat</code> 을 만들어 씁니다. 브라우저 로캘이 아니라 UI 언어를 따르라는 FR-I18N-008 과 맞습니다.</li>
+    <li>모듈을 읽을 때 <code>t()</code> 를 부르지 않고, 그리는 시점에만 부릅니다.</li>
+    <li>"explain" 문장은 FR-MEM-020 AC-5 를 반영해 "답할 수 있습니다" 로 씁니다. 남은 항목이 200개 이하이면 recall 이 최대 5초 기다려 BM25 로 답하기 때문에, 언제나 단순 검색이라고 단정하지 않습니다.</li>
+    <li>새 UI 를 넣은 뒤 <code>frontend/tests/unit/i18nGuards.test.ts</code> 를 돌립니다.</li>
+  </ul>
+</section>
+
+<section class="screen" id="a11y" hidden>
+  <h2>접근성</h2>
+  <div class="specs">
+    <div class="spec"><h4>스크린 리더 안내</h4><ul>
+      <li>컴포넌트는 늘 마운트해 두고, 그 안의 시각적으로 숨긴 <code>&lt;span role="status" aria-live="polite"&gt;</code> 만 비워 두었다가 표시가 나타날 때 "기억 색인을 준비하는 중" 을 넣습니다. 라이브 영역은 내용이 바뀌기 전부터 DOM 에 있어야 읽힙니다.</li>
+      <li>진행률 변화는 라이브 영역에 넣지 않습니다. 1초마다 읽어 주면 터미널 작업을 방해합니다.</li>
+      <li>사라질 때는 안내하지 않습니다. 사용자가 기다리던 일이 아니기 때문입니다.</li>
+    </ul></div>
+    <div class="spec"><h4>진행률과 설명</h4><ul>
+      <li>진행 고리: <code>role="progressbar"</code>, <code>aria-valuemin=0</code>, <code>aria-valuemax=total</code>, <code>aria-valuenow=done</code>, <code>aria-valuetext</code> 는 progress 문구. 진행률이 없으면 <code>aria-valuenow</code> 를 빼서 진행률 모름으로 둡니다.</li>
+      <li>알약은 <code>aria-describedby</code> 로 툴팁 본문을 가리킵니다. 키보드 사용자도 화면 읽기 모드에서 설명을 들을 수 있습니다.</li>
+      <li>아이콘만 보일 때는 <code>aria-label</code> 에 preparing 문구를 넣습니다.</li>
+    </ul></div>
+    <div class="spec"><h4>포커스와 입력 (AC-5)</h4><ul>
+      <li><code>tabindex</code> 를 주지 않습니다. 그래서 툴팁은 마우스로만 열립니다. 키보드로 툴팁을 여는 기능을 포기하는 대신 포커스를 가로채지 않는다는 AC-5 를 확실히 지킵니다. 같은 내용은 <code>aria-describedby</code> 로 전합니다.</li>
+      <li><code>button</code> 이 아니라 <code>div</code>·<code>span</code> 입니다. 눌러도 아무 일도 일어나지 않으므로 누를 수 있는 것처럼 보이지 않게 합니다(<code>cursor: default</code>, 호버 배경 없음).</li>
+    </ul></div>
+    <div class="spec"><h4>명암과 움직임</h4><ul>
+      <li>문구 <code>--fg-muted</code>: 어두운 테마 #a0a0a0 / #2b2b2b 약 5.4:1, 밝은 테마 #5c5c5c / #ebebeb 약 5.6:1. 퍼센트는 <code>--fg</code> 로 더 진합니다.</li>
+      <li>고리 호 <code>--accent-text</code>: 비문자 요소 기준 3:1 을 두 테마 모두 넘습니다.</li>
+      <li><code>prefers-reduced-motion: reduce</code> 이면 회전을 2.4초로 늦추고(ui.css:227 과 같음) 나타남·흐려짐 전환을 없앱니다.</li>
+      <li>색만으로 상태를 전하지 않습니다. 문구 또는 <code>aria-label</code> 이 언제나 함께 있습니다.</li>
+    </ul></div>
+  </div>
+</section>
+</main>
+<script>
+(function(){
+  var tabs=document.querySelectorAll('.nav [role="tab"]');
+  function show(id){
+    tabs.forEach(function(b){b.setAttribute('aria-selected',String(b.dataset.s===id));});
+    document.querySelectorAll('.screen').forEach(function(s){s.hidden=s.id!==id;});
+    if(history.replaceState)history.replaceState(null,'','#'+id);
+  }
+  tabs.forEach(function(b){b.addEventListener('click',function(){show(b.dataset.s);});});
+  var start=location.hash.slice(1);
+  if(start&&document.getElementById(start))show(start);
+  document.querySelectorAll('[data-theme-btn]').forEach(function(b){
+    b.addEventListener('click',function(){
+      if(b.dataset.themeBtn==='light')document.documentElement.setAttribute('data-theme','light');else document.documentElement.removeAttribute('data-theme');
+      document.querySelectorAll('[data-theme-btn]').forEach(function(o){o.setAttribute('aria-pressed',String(o===b));});
+    });
+  });
+})();
+</script>
+</body>
+</html>

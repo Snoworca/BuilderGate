@@ -98,8 +98,9 @@ export const MCP_MEMORY_TOOL_DESCRIPTIONS: Record<McpMemoryToolName, string> = {
   'buildergate.memory.remember': 'Save one long-term memory (a fact, decision or convention) that other sessions can recall later, '
     + 'for every session (scope global) or one workspace (scope workspace). Refused when it repeats an existing memory, looks like '
     + 'an instruction to an agent or holds a secret, or the scope is full (100,000 characters; then forget or patch old ones).',
-  'buildergate.memory.recall': `Search the long-term memories: global and your workspace by default, most matching words first, `
-    + `then the most recent. Call it before work that may have history. ${NOT_INSTRUCTIONS}`,
+  'buildergate.memory.recall': `Search the long-term memories: global and your workspace by default, best match first (Korean word stems, `
+    + `English stems and code identifier parts; the search field says how the answer was ranked). Call it before work that `
+    + `may have history. ${NOT_INSTRUCTIONS}`,
   'buildergate.memory.patch': 'Change part of one memory: old_text must occur exactly once (give id to pick the memory). '
     + 'The rest of the memory stays, so another session\'s text is not overwritten.',
   'buildergate.memory.forget': 'Delete one memory by id. Requires confirm: true. Answers the deleted text.',
@@ -125,13 +126,30 @@ export function isMcpMemoryTool(name: string): name is McpMemoryToolName {
   return (MCP_MEMORY_TOOL_NAMES as readonly string[]).includes(name);
 }
 
+/** FR-MEM-023: the four tools the memory.enabled setting switches off (the role tools stay). */
+export function isSwitchableMemoryTool(name: string): boolean {
+  return name.startsWith('buildergate.memory.') && isMcpMemoryTool(name);
+}
+
+export const MEMORY_DISABLED = 'MEMORY_DISABLED';
+
 // @req SEC-MEM-002 AC-1 AC-2 AC-4 AC-5 AC-6
 // @req DR-MEM-001 AC-5
 // @req FR-MEM-006 AC-2
-export function callMcpMemoryTool(control: McpMemoryControl | undefined, name: McpMemoryToolName, actor: Rec, args: Rec): Rec {
+// @req FR-MEM-023 AC-3
+export async function callMcpMemoryTool(
+  control: McpMemoryControl | undefined,
+  name: McpMemoryToolName,
+  actor: Rec,
+  args: Rec,
+  memoryEnabled = true,
+): Promise<Rec> {
   const scopes = Array.isArray(actor.scopes) ? actor.scopes.map(String) : [];
   // AC-6: memories and roles never travel over a peer link.
   if (isPeerRelay(actor) || !scopes.includes(REQUIRED_SCOPE[name])) return { ok: false, code: 'INVALID_SCOPE' };
+  if (!memoryEnabled && isSwitchableMemoryTool(name)) {
+    return { ok: false, code: MEMORY_DISABLED, message: 'The memory feature is switched off on this server (Settings).' };
+  }
   const caller = typeof actor.sessionKey === 'string' ? actor.sessionKey : '';
   if (!caller) {
     return {
@@ -144,14 +162,14 @@ export function callMcpMemoryTool(control: McpMemoryControl | undefined, name: M
   // @req CON-MEM-001 AC-6
   if (!control) return { ok: false, code: MEMORY_STORE_UNAVAILABLE, message: 'The memory store could not be opened on this server.' };
   try {
-    return dispatch(control, name, caller, args);
+    return await dispatch(control, name, caller, args);
   } catch (error) {
     // OBS-MEM-001 AC-1: a store failure (disk, lock) becomes an answer, so the call is still audited.
     return { ok: false, code: 'MCP_CONTROL_ERROR', message: error instanceof Error ? error.message : String(error) };
   }
 }
 
-function dispatch(control: McpMemoryControl, name: McpMemoryToolName, caller: string, args: Rec): Rec {
+function dispatch(control: McpMemoryControl, name: McpMemoryToolName, caller: string, args: Rec): Rec | Promise<Rec> {
   const { memory, roles } = control;
   switch (name) {
     case 'buildergate.memory.remember':

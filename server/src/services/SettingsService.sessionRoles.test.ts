@@ -5,26 +5,29 @@ import path from 'path';
 import os from 'os';
 import JSON5 from 'json5';
 import type { Config } from '../types/config.types.js';
-import { configSchema, sessionRolesSchema } from '../schemas/config.schema.js';
+import { configSchema, memorySchema, sessionRolesSchema } from '../schemas/config.schema.js';
 import { ConfigFileRepository } from './ConfigFileRepository.js';
 import { RuntimeConfigStore } from './RuntimeConfigStore.js';
-import { SettingsService, leadReplacementSettingsOf } from './SettingsService.js';
+import { SettingsService, leadReplacementSettingsOf, memorySettingsOf, type MemorySettings } from './SettingsService.js';
 import { CryptoService } from './CryptoService.js';
 import { AuthService } from './AuthService.js';
 import { SessionManager } from './SessionManager.js';
 import { AppError } from '../utils/errors.js';
 
 // FR-MEM-011 — the lead replacement approval timeout and what happens to a replaced lead.
+// FR-MEM-023 — the memory.enabled switch.
 
 interface Harness {
   service: SettingsService;
   configPath: string;
   store: RuntimeConfigStore;
+  memorySettings: MemorySettings[];
   dispose: () => Promise<void>;
 }
 
 async function harness(): Promise<Harness> {
   const fixture = createConfigFixture();
+  const memorySettings: MemorySettings[] = [];
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'buildergate-roles-settings-'));
   const configPath = path.join(tempDir, 'config.json5');
   await fs.writeFile(configPath, createConfigContent(), 'utf-8');
@@ -37,8 +40,9 @@ async function harness(): Promise<Harness> {
     authService: new AuthService(fixture.auth!, cryptoService),
     getFileService: () => ({ updateConfig: () => undefined } as any),
     sessionManager: new SessionManager({ pty: fixture.pty, session: fixture.session }, { platform: 'linux' }),
+    onMemorySettings: (settings) => memorySettings.push(settings),
   }, 'linux');
-  return { service, configPath, store, dispose: () => fs.rm(tempDir, { recursive: true, force: true }) };
+  return { service, configPath, store, memorySettings, dispose: () => fs.rm(tempDir, { recursive: true, force: true }) };
 }
 
 test('FR-MEM-011 AC-4: without the keys the values are 60 seconds and a regular session', async () => {
@@ -101,6 +105,64 @@ test('FR-MEM-011 AC-4/AC-5: a saved value is live at once and written to the con
     h.service.savePatch({ sessionRoles: { approvalTimeoutSeconds: 45 } } as never);
     const again = JSON5.parse(await fs.readFile(h.configPath, 'utf-8')) as Config;
     assert.deepEqual(again.sessionRoles, { approvalTimeoutSeconds: 45, replacedLead: 'coordinator' });
+  } finally {
+    await h.dispose();
+  }
+});
+
+test('FR-MEM-023 AC-1: memory.enabled is a boolean that defaults to true', async () => {
+  assert.deepEqual(memorySchema.parse({}), { enabled: true });
+  assert.deepEqual(memorySchema.parse(undefined), { enabled: true });
+  for (const bad of [{ enabled: 'false' }, { enabled: 0 }, { enabled: null }]) {
+    assert.equal(memorySchema.safeParse(bad).success, false, JSON.stringify(bad));
+  }
+  const h = await harness();
+  try {
+    const snapshot = h.service.getSettingsSnapshot();
+    assert.deepEqual(snapshot.values.memory, { enabled: true });
+    assert.equal(snapshot.capabilities['memory.enabled'].applyScope, 'immediate');
+    assert.deepEqual(memorySettingsOf(h.store.getEditableValues()), { enabled: true });
+  } finally {
+    await h.dispose();
+  }
+});
+
+test('FR-MEM-023 AC-1: a value that is not a boolean is 400 VALIDATION_ERROR and nothing changes', async () => {
+  const h = await harness();
+  try {
+    const before = await fs.readFile(h.configPath, 'utf-8');
+    for (const bad of [{ enabled: 'no' }, { enabled: 1 }, { enabled: null }]) {
+      assert.throws(
+        () => h.service.savePatch({ memory: bad } as never),
+        (error: unknown) => error instanceof AppError && error.statusCode === 400 && error.code === 'VALIDATION_ERROR',
+        JSON.stringify(bad),
+      );
+    }
+    assert.equal(await fs.readFile(h.configPath, 'utf-8'), before);
+    assert.deepEqual(h.memorySettings, []);
+  } finally {
+    await h.dispose();
+  }
+});
+
+test('FR-MEM-023 AC-1: switching memory off applies at once, is written to config.json5 and survives a restart', async () => {
+  const h = await harness();
+  try {
+    const response = h.service.savePatch({ memory: { enabled: false } } as never);
+    assert.deepEqual(response.values.memory, { enabled: false });
+    assert.ok(response.applySummary.immediate.includes('memory.enabled'));
+    assert.deepEqual(h.memorySettings, [{ enabled: false }], 'the running server is told once');
+    const saved = JSON5.parse(await fs.readFile(h.configPath, 'utf-8')) as Config;
+    assert.deepEqual(saved.memory, { enabled: false });
+    assert.equal(saved.session.idleDelayMs, 200, 'the other keys stay');
+    const restarted = new RuntimeConfigStore(configSchema.parse(saved) as Config, 'linux');
+    assert.deepEqual(restarted.getEditableValues().memory, { enabled: false });
+
+    h.service.savePatch({ memory: { enabled: true } } as never);
+    assert.deepEqual((JSON5.parse(await fs.readFile(h.configPath, 'utf-8')) as Config).memory, { enabled: true });
+    assert.deepEqual(h.memorySettings, [{ enabled: false }, { enabled: true }]);
+    h.service.savePatch({ sessionRoles: { approvalTimeoutSeconds: 90 } } as never);
+    assert.equal(h.memorySettings.length, 2, 'a save that does not touch memory does not call the listener');
   } finally {
     await h.dispose();
   }

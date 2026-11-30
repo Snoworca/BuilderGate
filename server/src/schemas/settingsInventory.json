@@ -1394,6 +1394,24 @@
       ]
     },
     {
+      "path": "memory.enabled",
+      "classification": "user-visible",
+      "reason": "FR-MEM-023 AC-1: the memory feature switch, offered as an editable Settings field by RuntimeConfigStore FIELD_SCOPES; a save hides or shows the four memory tools and stops or allows the search worker at once.",
+      "editableInSettings": true,
+      "consumers": [
+        {
+          "module": "frontend/src/components/Settings/SettingsPage.tsx",
+          "symbol": "SettingsPage",
+          "match": "dotted-path"
+        },
+        {
+          "module": "server/src/services/SettingsService.ts",
+          "symbol": "memorySettingsOf",
+          "match": "dotted-path"
+        }
+      ]
+    },
+    {
       "path": "ssl.caPath",
       "classification": "reserved",
       "reason": "TLS material location, withheld from Settings by EXCLUDED_SECTIONS.",

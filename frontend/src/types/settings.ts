@@ -68,7 +68,8 @@ export type EditableSettingsKey =
   | 'stabilityModes.wsSendMode'
   | 'stabilityModes.frontendRuntimeResidency'
   | 'sessionRoles.approvalTimeoutSeconds'
-  | 'sessionRoles.replacedLead';
+  | 'sessionRoles.replacedLead'
+  | 'memory.enabled';
 
 export interface FieldCapabilityConstraints {
   min?: number;
@@ -150,6 +151,11 @@ export interface SessionRolesSettings {
   replacedLead: 'regular' | 'coordinator';
 }
 
+/** FR-MEM-023: the agent memory switch. */
+export interface MemorySettings {
+  enabled: boolean;
+}
+
 export interface EditableSettingsValues {
   auth: {
     durationMs: number;
@@ -195,6 +201,8 @@ export interface EditableSettingsValues {
   resourceLimits: ResourceLimitsSettings;
   stabilityModes: StabilityModesSettings;
   sessionRoles: SessionRolesSettings;
+  /** Absent on a server without the memory setting. */
+  memory?: MemorySettings;
 }
 
 export type ResourceLimitsPatch = {
@@ -258,6 +266,7 @@ export interface SettingsPatchRequest {
   resourceLimits?: ResourceLimitsPatch;
   stabilityModes?: Partial<StabilityModesSettings>;
   sessionRoles?: Partial<SessionRolesSettings>;
+  memory?: Partial<MemorySettings>;
 }
 
 export interface SettingsApplySummary {

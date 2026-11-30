@@ -56,6 +56,7 @@ import { currentThemePreference, isThemePreference, setThemePreference, type The
 import { APP_VERSION } from '../../utils/appVersion.ts';
 import './SettingsPage.css';
 import { UsageLimitsForm } from '../UsageLimits/UsageLimitsForm';
+import { createMemorySearchStore, useMemorySearchView, type MemorySearchStore } from '../MemoryIndex/memorySearchStore.ts';
 
 interface SecretDraft {
   currentPassword: string;
@@ -66,6 +67,8 @@ interface SecretDraft {
 interface Props {
   visible: boolean;
   onBack: () => void;
+  /** FR-MEM-023 AC-8: the memory search state App reads, for the memory card's reason line. */
+  memorySearch?: MemorySearchStore;
 }
 
 const EMPTY_SECRETS: SecretDraft = {
@@ -97,8 +100,10 @@ const REPLACED_LEAD_LABELS = {
   coordinator: 'settings.sessionRoles.previousLead.coordinator',
 } as const satisfies Record<SessionRolesSettings['replacedLead'], MessageKey>;
 const REPLACED_LEAD_DEFAULT: SessionRolesSettings['replacedLead'] = 'regular';
+/** FR-MEM-023 AC-8: an empty store for a page drawn without one. */
+const NO_MEMORY_SEARCH = createMemorySearchStore();
 
-export function SettingsPage({ visible, onBack }: Props) {
+export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH }: Props) {
   const isInteractiveRef = useRef(false);
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [draft, setDraft] = useState<EditableSettingsValues | null>(null);
@@ -792,6 +797,21 @@ export function SettingsPage({ visible, onBack }: Props) {
               </Card>
             )}
 
+            {/* FR-MEM-023 AC-8: the agent memory switch, and why memory or its search cannot be used. */}
+            {snapshot.capabilities['memory.enabled']?.available && draft.memory && (
+              <Card title={t('settings.memory.title')} icon="bookmark" description={t('settings.memory.description')}>
+                <CheckField
+                  label={t('settings.memory.enabled')}
+                  scope={scope(snapshot, 'memory.enabled')}
+                  help={t('settings.memory.enabledHelp')}
+                  checked={draft.memory.enabled}
+                  testId="settings-memory-enabled"
+                  onChange={(checked) => updateDraft((next) => { if (next.memory) next.memory.enabled = checked; })}
+                />
+                <MemoryProblemLine store={memorySearch} />
+              </Card>
+            )}
+
             {WAVE6_RESOURCE_LIMIT_GROUPS.map((group) => {
               const visibleFields = group.fields.filter((field) => snapshot.capabilities[field.key]?.available);
               if (visibleFields.length === 0) return null;
@@ -1113,6 +1133,19 @@ function isValidOrigin(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** FR-MEM-023 AC-8: one line when memory, or only its search index, cannot be used; nothing otherwise. */
+function MemoryProblemLine({ store }: { store: MemorySearchStore }) {
+  // Its own subscriber, so a state change draws this line and not the page.
+  const status = useMemorySearchView(store).received?.status ?? null;
+  if (status === null || (status.state !== 'unavailable' && status.state !== 'failed')) return null;
+  const reason = status.reason ?? t(UNKNOWN_CAUSE);
+  return (
+    <p className="settings-memory-status" role="status" data-testid="settings-memory-status">
+      {status.state === 'unavailable' ? t('settings.memory.unavailable', { reason }) : t('settings.memory.searchFailed', { reason })}
+    </p>
+  );
 }
 
 /** FR-AITUI-019 AC-4: when the last auto save ran and how it went. */

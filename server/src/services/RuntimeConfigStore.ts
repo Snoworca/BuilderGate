@@ -21,6 +21,7 @@ import {
   ptySchema,
   resourceLimitsSchema,
   sessionRolesSchema,
+  memorySchema,
   sessionSchema,
   stabilityModesSchema,
   twoFactorSchema,
@@ -145,6 +146,8 @@ const FIELD_SCOPES: Record<EditableSettingsKey, Omit<FieldCapability, 'available
   // FR-MEM-011 AC-5: read when a replacement request is made.
   'sessionRoles.approvalTimeoutSeconds': { applyScope: 'immediate', writeOnly: false, constraints: { min: 15, max: 600, step: 1 } },
   'sessionRoles.replacedLead': { applyScope: 'immediate', writeOnly: false },
+  // FR-MEM-023 AC-1: the memory tools and the search worker follow it at once.
+  'memory.enabled': { applyScope: 'immediate', writeOnly: false },
 };
 
 const RESERVED_WAVE6_SETTING_REASON = 'Reserved outside the selected Wave6 Settings field set';
@@ -1397,6 +1400,10 @@ export class RuntimeConfigStore {
       next.sessionRoles = sessionRolesSchema.parse({ ...next.sessionRoles, ...patch.sessionRoles });
     }
 
+    if (patch.memory !== undefined) {
+      next.memory = memorySchema.parse({ ...next.memory, ...patch.memory });
+    }
+
     return next;
   }
 
@@ -1484,6 +1491,7 @@ function buildEditableValues(source: Config, platform: NodeJS.Platform): Editabl
     resourceLimits,
     stabilityModes,
     sessionRoles: sessionRolesSchema.parse(source.sessionRoles),
+    memory: memorySchema.parse(source.memory),
   };
 }
 

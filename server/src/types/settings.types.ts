@@ -1,6 +1,7 @@
 import type {
   CORSConfig,
   SessionRolesConfig,
+  MemoryConfig,
   PTYConfig,
   ResourceLimitsConfig,
   SessionConfig,
@@ -77,7 +78,8 @@ export type EditableSettingsKey =
   | 'stabilityModes.wsSendMode'
   | 'stabilityModes.frontendRuntimeResidency'
   | 'sessionRoles.approvalTimeoutSeconds'
-  | 'sessionRoles.replacedLead';
+  | 'sessionRoles.replacedLead'
+  | 'memory.enabled';
 
 export interface FieldCapabilityConstraints {
   min?: number;
@@ -156,6 +158,8 @@ export interface EditableSettingsValues {
   stabilityModes: StabilityModesConfig;
   /** FR-MEM-011 */
   sessionRoles: SessionRolesConfig;
+  /** FR-MEM-023 */
+  memory: MemoryConfig;
 }
 
 export type ResourceLimitsPatch = {
@@ -179,6 +183,7 @@ export interface SettingsPatchRequest {
   resourceLimits?: ResourceLimitsPatch;
   stabilityModes?: Partial<StabilityModesConfig>;
   sessionRoles?: Partial<SessionRolesConfig>;
+  memory?: Partial<MemoryConfig>;
 }
 
 export interface SecretFieldState {

@@ -6,6 +6,7 @@ import type { LoopInput, LoopRun, LoopSessionOption, LoopView } from '../compone
 import type { TodoItem } from '../components/Todo/todoModel.ts';
 import type { RoleSnapshot } from '../components/SessionRoles/roleTypes.ts';
 import { readDecisionAnswer, type DecisionResult } from '../components/SessionRoles/roleModel.ts';
+import { readSearchStatus, type MemorySearchStatus } from '../components/MemoryIndex/memorySearchModel.ts';
 import type { Contact, Invite, InvitePolicy, LanStatus, MessengerState, Room, RoomDetail, RoomSummary, RoomVisibility, SearchResult, SendResult } from '../components/Messenger/messengerTypes.ts';
 import { messengerErrorKey, messengerErrorParams } from '../components/Messenger/messengerErrors.ts';
 import type { PeerLinksRejection, PeerLinksResponse } from '../components/McpControlManager/peerLinksModel.ts';
@@ -1101,6 +1102,17 @@ export const roleApi = {
     const data: unknown = await res.json().catch(() => null);
     const answer = readDecisionAnswer(res.status, data);
     return answer.kind === 'failed' ? { kind: 'failed', message: parseApiErrorPayload(res.status, res.statusText, data) } : answer;
+  },
+};
+
+// FR-MEM-021 / FR-MEM-022: the memory search state for the header indicator and the settings card.
+export const memoryApi = {
+  /** null when the answer is not a search status, as on an older server without the route (404). */
+  searchStatus: async (): Promise<MemorySearchStatus | null> => {
+    const res = await authFetch(`${API_BASE}/memory/search-status`, { headers: getAuthHeaders() });
+    if (res.status === 404) return null;
+    if (!res.ok) throw await parseError(res);
+    return readSearchStatus(await res.json());
   },
 };
 

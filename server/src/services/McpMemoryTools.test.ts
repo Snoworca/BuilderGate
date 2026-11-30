@@ -37,7 +37,7 @@ const workspaces: McpWorkspaceView[] = [
   { id: 'ws-2', name: 'Two', sortOrder: 1, activeTabId: 't-c' },
 ];
 
-async function withTools(body: (h: Harness) => Promise<void>, options: { store?: boolean } = {}): Promise<void> {
+async function withTools(body: (h: Harness) => Promise<void>, options: { store?: boolean; enabled?: { value: boolean } } = {}): Promise<void> {
   const opened = await openMemoryDatabase(':memory:');
   const db = (opened as { db: SqliteDatabase }).db;
   const tabOf = (key: string): RoleTab | undefined => {
@@ -62,6 +62,7 @@ async function withTools(body: (h: Harness) => Promise<void>, options: { store?:
   } as unknown as McpWorkspaceControl;
   const tools = createMcpToolService({
     ...(options.store === false ? {} : { memoryControl: { memory, roles } }),
+    ...(options.enabled ? { memoryEnabled: () => options.enabled!.value } : {}),
     leadSessionKey: () => roles.leadSessionKey(),
     workspaceControl,
     audit: (event) => audits.push(event),
@@ -276,4 +277,44 @@ test('OBS-MEM-001 AC-1 (review L-6): a tool that throws is still audited and ans
   assert.doesNotMatch(JSON.stringify(audits), /SECRET-123/);
   assert.equal((await tools.callTool({ name: 'buildergate.roles.list', arguments: {}, actor })).code, 'MCP_CONTROL_ERROR');
   assert.equal(audits.length, 2);
+});
+
+const FOUR = ['buildergate.memory.remember', 'buildergate.memory.recall', 'buildergate.memory.patch', 'buildergate.memory.forget'];
+const ROLE_TOOLS = ['buildergate.roles.register', 'buildergate.roles.list', 'buildergate.roles.unregister'];
+
+test('FR-MEM-023 AC-2: switched off, the four memory tools leave tools/list and the role tools stay; switched on they return', async () => {
+  const enabled = { value: false };
+  await withTools(async ({ listTools }) => {
+    const names = () => listTools().map((tool) => tool.name as string);
+    for (const name of FOUR) assert.ok(!names().includes(name), name);
+    for (const name of ROLE_TOOLS) assert.ok(names().includes(name), name);
+    enabled.value = true;
+    for (const name of [...FOUR, ...ROLE_TOOLS]) assert.ok(names().includes(name), name);
+  }, { enabled });
+});
+
+test('FR-MEM-023 AC-3 AC-5 AC-6: switched off, memory calls are MEMORY_DISABLED and touch nothing; roles still work; on again, the memories are back', async () => {
+  const enabled = { value: true };
+  await withTools(async ({ call }) => {
+    assert.equal((await call('buildergate.memory.remember', { content: 'kept while off', scope: 'global' })).ok, true);
+    enabled.value = false;
+    assert.equal((await call('buildergate.memory.remember', { content: 'not written', scope: 'global' })).code, 'MEMORY_DISABLED');
+    assert.equal((await call('buildergate.memory.recall', {})).code, 'MEMORY_DISABLED');
+    assert.equal((await call('buildergate.memory.patch', { old_text: 'kept', new_text: 'changed' })).code, 'MEMORY_DISABLED');
+    assert.equal((await call('buildergate.memory.forget', { id: 1, confirm: true })).code, 'MEMORY_DISABLED');
+    assert.equal((await call('buildergate.roles.register', { sessionKey: 'B', role: 'coordinator' })).ok, true);
+    assert.equal((await call('buildergate.roles.list', {})).ok, true);
+    assert.equal((await call('buildergate.roles.unregister', { sessionKey: 'B', confirm: true })).ok, true);
+    enabled.value = true;
+    const recalled = await call('buildergate.memory.recall', {});
+    assert.deepEqual((recalled.memories as Rec[]).map((item) => item.content), ['kept while off']);
+  }, { enabled });
+});
+
+test('FR-MEM-023 AC-3: MEMORY_DISABLED comes before MEMORY_STORE_UNAVAILABLE; a missing scope is still INVALID_SCOPE', async () => {
+  await withTools(async ({ call }) => {
+    assert.equal((await call('buildergate.memory.recall', {})).code, 'MEMORY_DISABLED');
+    const readOnly = { type: 'mcp', sessionKey: 'A', scopes: ['mcp:memory.read'] };
+    assert.equal((await call('buildergate.memory.remember', { content: 'x', scope: 'global' }, readOnly)).code, 'INVALID_SCOPE');
+  }, { store: false, enabled: { value: false } });
 });

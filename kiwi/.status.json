@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-11-30T11:01:49.204Z",
+  "generatedAt": "2026-11-30T13:37:54.996Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "b3833d8945895993c2398c6d19a94ad7e38da1e476c6c490ecdf9f6e466a9de3",
+    "value": "a81b4244bb1a737188ce16ed068ea56e87534c7997e1d48a8a3b837a2ff3adfb",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -110,9 +110,9 @@
       },
       {
         "path": "docs/spec/53.agent-memory.srs.md",
-        "sha256": "c932980d9226fde3c97dd061a99334985a80261778d726d7b57c4a996c11bb39",
-        "size": 123973,
-        "mtimeMs": 1796036494534.9326
+        "sha256": "0b4ffdc71a763774e037de5bc7f8bdf27a84be4bc024eddfee78a5626cda8e00",
+        "size": 189034,
+        "mtimeMs": 1796045874896.1177
       },
       {
         "path": "docs/spec/90.appendix.md",
@@ -139,7 +139,7 @@
       "MSG": 20,
       "CMP": 3,
       "TODO": 8,
-      "MEM": 16
+      "MEM": 23
     },
     "constraint": {
       "ARCH": 1,
@@ -148,7 +148,7 @@
       "FEX": 1,
       "UIDS": 1,
       "MKB": 1,
-      "MEM": 3
+      "MEM": 4
     },
     "security": {
       "AITUI": 2,
@@ -177,7 +177,7 @@
     "performance": {
       "BGSTAB": 32,
       "GIT": 1,
-      "MEM": 1
+      "MEM": 2
     },
     "migration": {
       "BGSTAB": 6

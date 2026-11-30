@@ -73,6 +73,7 @@ import {
   MCP_MEMORY_TOOL_SCHEMAS,
   callMcpMemoryTool,
   isMcpMemoryTool,
+  isSwitchableMemoryTool,
   memoryAuditTarget,
   type McpMemoryControl,
 } from './McpMemoryTools.js';
@@ -115,6 +116,8 @@ type McpToolServiceDeps = {
   roomControl?: McpRoomControl;
   /** #287: long-term memory and the lead/coordinator registry; absent when memory.db could not be opened. */
   memoryControl?: McpMemoryControl;
+  /** FR-MEM-023: the memory.enabled setting, read on every request; true when absent. */
+  memoryEnabled?: () => boolean;
   /** SEC-MEM-003: the lead's sessionKey, whose tab MCP may not close. */
   leadSessionKey?: () => string | null;
   // FR-MCP-019: the MCP peer link (#233).
@@ -866,7 +869,8 @@ export function evaluateMcpTransportRequest(input: unknown): StringRecord {
 function listTools(deps: McpToolServiceDeps = {}): StringRecord {
   const aliases = describeAgentAliases(deps);
   return {
-    tools: [...BUILDERGATE_MCP_TOOL_NAMES].sort().map((name) => ({
+    // @req FR-MEM-023 AC-2
+    tools: [...BUILDERGATE_MCP_TOOL_NAMES].filter((name) => deps.memoryEnabled?.() !== false || !isSwitchableMemoryTool(name)).sort().map((name) => ({
       name,
       description: name === 'buildergate.terminal.exec' && aliases
         ? `${toolDescription(name)} Agent launch commands registered on this host: ${aliases}; run them as given.`
@@ -960,7 +964,7 @@ async function callLocalTool(
       }
       // OBS-MEM-001: ids only in the audit, never the memory text, query or reason.
       if (isMcpMemoryTool(name)) {
-        const result = callMcpMemoryTool(deps.memoryControl, name, actor, args);
+        const result = await callMcpMemoryTool(deps.memoryControl, name, actor, args, deps.memoryEnabled?.() !== false);
         return withAudit(deps, state, name, actor, context, { targetBinding: memoryAuditTarget(name, args, result) }, result);
       }
       if (name === MCP_FILE_UPLOAD_TOOL) {

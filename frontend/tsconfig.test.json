@@ -23,6 +23,10 @@
   "include": ["src"],
   "files": [
     "./tests/unit/sessionComposerModel.test.ts",
+    "./tests/unit/memorySettingsCard.test.ts",
+    "./tests/unit/memoryIndexIndicatorDom.test.ts",
+    "./tests/unit/useMemorySearchStatusDom.test.ts",
+    "./tests/unit/memorySearchModel.test.ts",
     "./tests/unit/sessionComposerStore.test.ts",
     "./tests/unit/sessionComposerShortcut.test.ts",
     "./tests/unit/todoPanelModel.test.ts",

@@ -33,4 +33,31 @@ test.describe('mobile header fit', () => {
       expect(measured.maxRight, `buttons end inside ${width} px`).toBeLessThanOrEqual(measured.vw);
     }
   });
+
+  // FR-MEM-022 AC-7: the memory index indicator would push the last buttons off a phone header
+  // (14 px over at 360 px), so the mobile layout leaves it out. The server is made to answer a long
+  // reindex so the indicator would show if it were drawn.
+  test('FR-MEM-022 AC-7: a busy memory index draws nothing on a phone header, and the buttons still fit', async ({ page }, testInfo) => {
+    test.skip(!isPhoneProject(testInfo.project), 'Phone projects only');
+    await page.route('**/api/memory/search-status', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        state: 'indexing', analyzer: 'kiwi', progress: { done: 6200, total: 20000 },
+        since: new Date().toISOString(), busySince: new Date().toISOString(), busyElapsedMs: 60000, reason: null,
+      }),
+    }));
+    await login(page);
+    await page.waitForSelector('.header-right button', { timeout: 20000 });
+    for (const width of [412, 375, 360, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForTimeout(300);
+      await expect(page.locator('.memory-index-pill'), `no indicator at ${width} px`).toHaveCount(0);
+      const measured = await page.evaluate(() => {
+        const edges = [...document.querySelectorAll('.header-right button')].map((b) => Math.round(b.getBoundingClientRect().right));
+        return { vw: window.innerWidth, maxRight: Math.max(...edges) };
+      });
+      expect(measured.maxRight, `buttons end inside ${width} px`).toBeLessThanOrEqual(measured.vw);
+    }
+  });
 });

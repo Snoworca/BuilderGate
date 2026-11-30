@@ -348,6 +348,11 @@ export const sessionRolesSchema = defaultObject(z.object({
   replacedLead: z.enum(['regular', 'coordinator']).default('regular'),
 }));
 
+// FR-MEM-023 AC-1: the memory feature switch (#300); on unless the file says otherwise.
+export const memorySchema = defaultObject(z.object({
+  enabled: z.boolean().default(true),
+}));
+
 export const configSchema = z.object({
   server: serverSchema,
   pty: ptySchema,
@@ -357,6 +362,7 @@ export const configSchema = z.object({
   stabilityModes: stabilityModesSchema,
   terminalAuthority: terminalAuthoritySchema,
   sessionRoles: sessionRolesSchema,
+  memory: memorySchema,
   ssl: sslSchema.optional(),
   security: securitySchema.optional(),
   twoFactor: twoFactorSchema.optional(),

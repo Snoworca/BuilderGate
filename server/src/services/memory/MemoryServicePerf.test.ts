@@ -41,7 +41,7 @@ test('PERF-MEM-001 AC-1: p95 of 100 four-word recalls over 20,000 items is at mo
     const times: number[] = [];
     for (let run = 0; run < 100; run += 1) {
       const started = performance.now();
-      const answer = memory.recall('key-a', { query: '기억 데몬 deploy 없는말' });
+      const answer = await memory.recall('key-a', { query: '기억 데몬 deploy 없는말' });
       times.push(performance.now() - started);
       assert.equal(answer.ok, true);
     }

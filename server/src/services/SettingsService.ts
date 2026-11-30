@@ -151,6 +151,10 @@ const patchSchema: z.ZodType<SettingsPatchRequest> = z.object({
     approvalTimeoutSeconds: z.number().int().min(15).max(600).optional(),
     replacedLead: z.enum(['regular', 'coordinator']).optional(),
   }).strict().optional(),
+  // FR-MEM-023 AC-1
+  memory: z.object({
+    enabled: z.boolean().optional(),
+  }).strict().optional(),
 }).strict();
 
 interface SettingsServiceDeps {
@@ -164,6 +168,17 @@ interface SettingsServiceDeps {
   updateTwoFactorRuntime?: (config: Config, changedKeys: EditableSettingsKey[]) => string[];
   /** FR-AITUI-019 AC-3: the session auto save and the manual save retention, applied without a restart. */
   onSessionSaveSettings?: (settings: SessionSaveSettings) => void;
+  /** FR-MEM-023 AC-1: the memory switch, called after a save that changed it. */
+  onMemorySettings?: (settings: MemorySettings) => void;
+}
+
+export interface MemorySettings {
+  enabled: boolean;
+}
+
+/** FR-MEM-023: the memory switch in force. */
+export function memorySettingsOf(values: Pick<EditableSettingsValues, 'memory'>): MemorySettings {
+  return { enabled: values.memory.enabled };
 }
 
 export interface SessionSaveSettings {
@@ -297,6 +312,8 @@ export class SettingsService {
     }
 
     const runtimeWarnings = this.applyTwoFactorRuntime(persistResult.nextConfig, changedKeys);
+    // @req FR-MEM-023 AC-1
+    if (changedKeys.includes('memory.enabled')) this.deps.onMemorySettings?.(memorySettingsOf(this.deps.runtimeConfigStore.getEditableValues()));
 
     return {
       ...this.getSettingsSnapshot(),
@@ -448,6 +465,7 @@ function extractPatchKeys(patch: SettingsPatchRequest): EditableSettingsKey[] {
   addChangedNestedKeys(changed, 'resourceLimits.telemetry', patch.resourceLimits?.telemetry);
   addChangedNestedKeys(changed, 'stabilityModes', patch.stabilityModes);
   addChangedNestedKeys(changed, 'sessionRoles', patch.sessionRoles);
+  addChangedNestedKeys(changed, 'memory', patch.memory);
 
   return [...changed];
 }

@@ -258,6 +258,11 @@ export interface SessionRolesConfig {
   replacedLead: 'regular' | 'coordinator';
 }
 
+/** FR-MEM-023 */
+export interface MemoryConfig {
+  enabled: boolean;
+}
+
 export interface Config {
   server: ServerConfig;
   pty: PTYConfig;
@@ -268,6 +273,8 @@ export interface Config {
   terminalAuthority?: TerminalAuthorityConfig;
   /** FR-MEM-011 */
   sessionRoles?: SessionRolesConfig;
+  /** FR-MEM-023 */
+  memory?: MemoryConfig;
   ssl?: SSLConfig;
   security?: SecurityConfig;
   twoFactor?: TwoFactorConfig;

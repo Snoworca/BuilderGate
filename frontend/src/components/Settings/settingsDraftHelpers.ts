@@ -220,6 +220,9 @@ export function buildSettingsPatch(
   if (initial.sessionRoles.replacedLead !== draft.sessionRoles.replacedLead) sessionRolesPatch.replacedLead = draft.sessionRoles.replacedLead;
   if (Object.keys(sessionRolesPatch).length > 0) patch.sessionRoles = sessionRolesPatch;
 
+  // @req FR-MEM-023 AC-8
+  if (draft.memory && initial.memory?.enabled !== draft.memory.enabled) patch.memory = { enabled: draft.memory.enabled };
+
   return Object.fromEntries(Object.entries(patch).filter(([, value]) => value && Object.keys(value).length > 0)) as SettingsPatchRequest;
 }
 

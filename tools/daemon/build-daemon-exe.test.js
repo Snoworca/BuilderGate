@@ -41,6 +41,7 @@ const {
   platformFromPkgTarget,
   resolveNodePtyAssetGlobs,
   resolvePkgBuildConfig,
+  verifyMemorySearchReleaseAssets,
   resolvePkgConfigPath,
   PKG_ENTRY_SCRIPT,
   prepareWindowsPkgBaseIcon,
@@ -319,6 +320,8 @@ test('OPS-BGSTAB-017 AC-6 the per-target pkg config keeps the script list and sw
   assert.deepEqual(config.assets, [
     ...resolveNodePtyAssetGlobs('win32', 'x64'),
     'server/dist/benchmarks/fair-scheduler-evidence/**/*',
+    // CON-MEM-004 AC-5: the memory search worker, the Kiwi WASM and the model files.
+    'server/dist/memory-search/**/*',
   ]);
 });
 
@@ -943,7 +946,7 @@ test('OPS-BGSTAB-017 the packaged build names the entry and a per-target config'
   assert.deepEqual(args.slice(args.indexOf('--config'), args.indexOf('--config') + 2), ['--config', configPath]);
 
   const written = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-  assert.deepEqual(written.assets, [...resolveNodePtyAssetGlobs('linux', 'x64'), 'server/dist/benchmarks/fair-scheduler-evidence/**/*']);
+  assert.deepEqual(written.assets, [...resolveNodePtyAssetGlobs('linux', 'x64'), 'server/dist/benchmarks/fair-scheduler-evidence/**/*', 'server/dist/memory-search/**/*']);
   assert.equal(written.assets.some((glob) => glob.includes('win32')), false);
 });
 
@@ -985,7 +988,20 @@ test('OPS-BGSTAB-017 the per-target config exists while pkg runs and is gone aft
 
   // pkg reads the file while it runs, so it has to be there then...
   assert.equal(presentDuringBuild, true);
-  assert.deepEqual(contentsDuringBuild.assets, [...resolveNodePtyAssetGlobs('linux', 'x64'), 'server/dist/benchmarks/fair-scheduler-evidence/**/*']);
+  assert.deepEqual(contentsDuringBuild.assets, [...resolveNodePtyAssetGlobs('linux', 'x64'), 'server/dist/benchmarks/fair-scheduler-evidence/**/*', 'server/dist/memory-search/**/*']);
   // ...and it is a build artifact at the project root, so it must not survive.
   assert.equal(fs.existsSync(configPath), false);
+});
+
+test('CON-MEM-004 AC-4: the release build runs the memory search asset check and stops when it fails', () => {
+  const calls = [];
+  verifyMemorySearchReleaseAssets({ runCommand: (command, args, options) => { calls.push({ command, args, options }); return { status: 0 }; } });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].command, process.execPath);
+  assert.deepEqual(calls[0].args, [path.join('tools', 'memory-search-assets.mjs'), '--verify']);
+  assert.match(calls[0].options.cwd, /server$/);
+  assert.throws(
+    () => verifyMemorySearchReleaseAssets({ runCommand: () => { throw new Error('memory search assets failed with exit code 1'); } }),
+    /memory search assets/,
+  );
 });

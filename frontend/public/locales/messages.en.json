@@ -2289,5 +2289,15 @@
   "settings.sessionRoles.previousLeadHelp": "The role the old lead session takes after an approved forced change.",
   "settings.sessionRoles.previousLead.regular": "Regular session",
   "settings.sessionRoles.previousLead.coordinator": "Coordinator",
-  "settings.sessionRoles.optionDefault": "{option} (default)"
+  "settings.sessionRoles.optionDefault": "{option} (default)",
+  "memory.indexStatus.preparing": "Preparing the memory index",
+  "memory.indexStatus.explain": "While it gets ready, agents' memory search may answer with a simple text match. It switches back on its own when ready, so there is nothing to do.",
+  "memory.indexStatus.progress.one": "{done} of {count} item analyzed",
+  "memory.indexStatus.progress.other": "{done} of {count} items analyzed",
+  "settings.memory.title": "Agent memory",
+  "settings.memory.description": "Long-term memory that agents save and search through MCP.",
+  "settings.memory.enabled": "Use agent memory",
+  "settings.memory.enabledHelp": "When off, agents cannot see or call the four memory tools and the search index stops. Saved memories are kept, and lead and coordinator roles keep working.",
+  "settings.memory.unavailable": "Agent memory cannot be used on this server. Cause: {reason}",
+  "settings.memory.searchFailed": "The memory search index cannot be used, so memory search answers with a simple text match. Cause: {reason}"
 }

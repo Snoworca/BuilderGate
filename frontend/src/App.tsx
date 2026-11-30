@@ -111,6 +111,7 @@ import { resolveNewTabRequest } from './hooks/newTabRequest.ts';
 import { LoopDialog } from './components/Loop/LoopDialog';
 import { MessengerButton, MessengerLayer, SessionRoomsContext, useMessenger } from './components/Messenger';
 import { LeadTakeoverDialog, SessionRolesContext, useSessionRoles } from './components/SessionRoles';
+import { MemoryIndexIndicator, useMemorySearchFeed } from './components/MemoryIndex';
 import { McpControlDialog } from './components/McpControlManager';
 import {
   RestoreReportBanner,
@@ -251,6 +252,8 @@ function AppContent() {
   const [messengerOpen, setMessengerOpen] = useState(false);
   // #287 FR-MEM-013 / FR-MEM-015: the lead and coordinator icons, and the lead replacement dialog.
   const sessionRoles = useSessionRoles();
+  // FR-MEM-022 / FR-MEM-023 AC-8: the memory search state, for the header indicator and the settings card.
+  const memorySearch = useMemorySearchFeed();
   // FR-AITUI-009 / FR-AITUI-015: the session save button, the restore report and their dialogs.
   const sessionSnapshot = useSessionSnapshot(true);
   const [sessionDialog, setSessionDialog] = useState<'save' | 'restore' | 'report' | null>(null);
@@ -1243,6 +1246,7 @@ function AppContent() {
         onSessionSave={handleSessionSaveClick}
         onSessionRestore={() => setSessionDialog('restore')}
         todoButton={<TodoButton />}
+        memoryIndexIndicator={<MemoryIndexIndicator store={memorySearch} />}
         messengerButton={<MessengerButton state={messenger.state} active={messengerOpen} onClick={() => setMessengerOpen(true)} />}
       />
       {showRestoreBanner && (
@@ -1524,6 +1528,7 @@ function AppContent() {
           <SettingsPage
             visible={screen === 'settings'}
             onBack={() => setScreen('workspace')}
+            memorySearch={memorySearch}
           />
         </main>
         <TodoPanel isMobile={isMobile} />

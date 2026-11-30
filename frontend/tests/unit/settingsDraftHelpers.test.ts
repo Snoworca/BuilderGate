@@ -212,6 +212,7 @@ function createEditableValues(): EditableSettingsValues {
       snapshotRetention: 10,
     },
     sessionRoles: { approvalTimeoutSeconds: 60, replacedLead: 'regular' },
+    memory: { enabled: true },
     fileManager: {
       maxFileSize: 10_485_760,
       maxDirectoryEntries: 1_000,
@@ -400,6 +401,18 @@ test('REL-BGSTAB-045 AC-4: a changed refresh grace goes into the auth patch alon
   const draft = structuredClone(initial);
   draft.auth.refreshGraceSeconds = 300;
   assert.deepEqual(buildSettingsPatch(initial, draft, noSecrets(), createCapabilities()).auth, { refreshGraceSeconds: 300 });
+});
+
+// @req FR-MEM-023 AC-8
+test('FR-MEM-023 AC-8: memory.enabled goes into the patch only when it changed, and a server without memory gets none', () => {
+  const initial = createEditableValues();
+  const draft = structuredClone(initial);
+  assert.equal(buildSettingsPatch(initial, draft, noSecrets(), createCapabilities()).memory, undefined);
+  draft.memory!.enabled = false;
+  assert.deepEqual(buildSettingsPatch(initial, draft, noSecrets(), createCapabilities()).memory, { enabled: false });
+  const older = createEditableValues();
+  delete older.memory;
+  assert.equal(buildSettingsPatch(older, structuredClone(older), noSecrets(), createCapabilities()).memory, undefined);
 });
 
 const sessionRolesCapabilities = () => ({
