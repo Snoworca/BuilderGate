@@ -133,8 +133,8 @@ export interface Contact {
   address?: string;
   /** When the link was last up (ISO); shown only while disconnected. */
   lastSeen?: string;
-  /** Why the link is not usable, when the server knows. PEER_HAS_MCP_LINK: the other side's MCP remote link to this PC is in the way. */
-  error?: 'TLS_FINGERPRINT_CHANGED' | 'LINK_SAVE_FAILED' | 'PEER_HAS_MCP_LINK';
+  /** Why the link is not usable, when the server knows. PEER_HAS_MCP_LINK: the other side's MCP remote link to this PC is in the way. LAN_ADDRESS_DENIED: the other PC's allow list refused the link. */
+  error?: 'TLS_FINGERPRINT_CHANGED' | 'LINK_SAVE_FAILED' | 'PEER_HAS_MCP_LINK' | 'LAN_ADDRESS_DENIED';
   /** Its messenger key comes in on the MCP port (FR-MSG-008 AC-17). */
   viaMcpPort?: true;
   /** I offered it a contact key and it has not accepted yet (FR-MSG-008 AC-10). */
