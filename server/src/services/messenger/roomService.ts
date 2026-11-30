@@ -8,7 +8,7 @@ import { BACKLOG_AGE_MS, entranceNotice, displayMember, hasInvalidNameChars, isF
 import { resolveMentions, resolveTargets, type MentionRoster } from './mentions.js';
 import { resumeRoom, sequenceMessage } from './sequencing.js';
 import type { INPUT_GATEWAY_DENIAL_CODES } from '../SessionInputGateway.js';
-import type { Approval, DirectoryEntry, Invite, JoinedRoomOptions, MessengerSettings, PendingInvite, ReceiptEntry, RoomMeta, RoomRecord, RoomStore, Ticket } from './roomStore.js';
+import type { AnswerLetter, Approval, DirectoryEntry, Invite, JoinedRoomOptions, MessengerSettings, PendingInvite, ReceiptEntry, RoomMeta, RoomRecord, RoomStore, Ticket } from './roomStore.js';
 import {
   DEFAULT_HOLD_LIMIT, JOIN_CONTACT_TIMEOUT_MS, ROOM_NAME_MAX, roomVisibility, sameNode, sessionMemberId,
   type ContactLetter, type JoinCard, type JoinContactPerson,
@@ -1189,11 +1189,6 @@ export class RoomService {
     return { ok: true };
   }
 
-  // @req FR-MSG-017 AC-3 AC-4 AC-5 AC-12 AC-16 AC-17 AC-20
-  /**
-   * A contact's storage PC announces public rooms it holds (`rooms`), takes some off the list (`removed`), or sends all it
-   * holds (`full`: the ones it no longer lists go). Entries for rooms another PC holds are ignored.
-   */
   // @req FR-MSG-018 AC-3 AC-4 AC-12
   /** A join contacts letter for this storage PC to pass on, from a joined member of the room. */
   async peerContact(from: string, args: Rec): Promise<Rec> {
@@ -1202,6 +1197,11 @@ export class RoomService {
     return this.hostContact(record, from, asRecord(args.letter));
   }
 
+  // @req FR-MSG-017 AC-3 AC-4 AC-5 AC-12 AC-16 AC-17 AC-20
+  /**
+   * A contact's storage PC announces public rooms it holds (`rooms`), takes some off the list (`removed`), or sends all it
+   * holds (`full`: the ones it no longer lists go). Entries for rooms another PC holds are ignored.
+   */
   async peerDirectory(from: string, args: Rec): Promise<Rec> {
     if (!this.inContactScope(from)) return fail('NOT_CONTACT');
     const announced = (Array.isArray(args.rooms) ? args.rooms.slice(0, DIRECTORY_PER_HOST_MAX) : []).map(parseAnnouncement)
@@ -1859,7 +1859,7 @@ export class RoomService {
    * good (the newcomer left) is dropped. A kept acceptance does not keep its code, which lives 20 seconds: it gets a new one
    * when it goes out.
    */
-  private async sendOrKeep(record: RoomRecord, letter: Rec): Promise<void> {
+  private async sendOrKeep(record: RoomRecord, letter: AnswerLetter): Promise<void> {
     if (letterSettled(await this.letterToHost(record, letter))) return;
     const { code, ...kept } = letter;
     record.meta.contactOutbox = [...(record.meta.contactOutbox ?? []), code === undefined ? kept : { ...kept, freshCode: true }];
@@ -1872,7 +1872,7 @@ export class RoomService {
     if (waiting.length === 0 || !this.hostOnline(record.room)) return;
     record.meta.contactOutbox = [];
     for (const [index, kept] of waiting.entries()) {
-      const letter = kept.freshCode === true && net ? this.codeAnswer(record, net, String(kept.to)) : kept;
+      const letter = kept.freshCode === true && net ? this.codeAnswer(record, net, kept.to) : kept;
       if (letterSettled(await this.letterToHost(record, letter))) continue;
       record.meta.contactOutbox = [...waiting.slice(index), ...(record.meta.contactOutbox ?? [])];
       break;
@@ -2020,7 +2020,7 @@ export class RoomService {
   }
 
   /** AC-4, AC-11: my acceptance with a code made now, or lan-off while my receiving is off (a code follows once it is on). */
-  private codeAnswer(record: RoomRecord, net: RoomNetPort, newcomer: string): Rec {
+  private codeAnswer(record: RoomRecord, net: RoomNetPort, newcomer: string): AnswerLetter {
     const code = net.relayCode();
     if (code.ok) return { kind: 'answer', to: newcomer, answer: 'accepted', code: code.code };
     record.meta.contactLanOff = [...(record.meta.contactLanOff ?? []).filter((node) => !sameNode(node, newcomer)), newcomer];

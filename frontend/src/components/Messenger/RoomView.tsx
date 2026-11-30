@@ -12,6 +12,7 @@ import { t, tn } from '../../i18n/i18n.ts';
 import { messengerApi } from '../../services/api.ts';
 import type { McpSessionRecord } from '../../types';
 import { Composer } from './Composer.tsx';
+import { PersonAvatar } from './JoinContactsDialog.tsx';
 import { MessageItem, SystemLine, systemLineText } from './MessageItem.tsx';
 import { copyReportingFailure, messengerActions } from './messengerActions.ts';
 import { buildMessageMenu, buildSystemLineMenu, nextMessageIndex, useMessengerMenu, type MenuBuilder } from './messengerContextMenu.ts';
@@ -146,14 +147,6 @@ export function RoomView({
   const joinContacts = detail.joinContacts;
   const notContacts = joinContacts && !joinContacts.noticeClosed && !contactsNoticeClosed ? joinContactsNoticeCount(joinContacts.people, state.contacts, joinedPeople.map((person) => person.node)) : 0;
   const joinCards = (state.joinCards ?? []).filter((card) => card.roomId === roomData.id);
-  // One answer at a time: the server drops the card with the first, so a second press would only report it gone.
-  const answerCard = (newcomer: string, accept: boolean) => {
-    setCardBusy(true);
-    void run(async () => {
-      await messengerApi.answerJoinCard(newcomer, accept);
-      onJoinCardAnswered();
-    }).finally(() => setCardBusy(false));
-  };
   const heldCount = room.messages.filter((message) => message.held).length;
 
   const run = async (action: () => Promise<unknown>) => {
@@ -164,6 +157,14 @@ export function RoomView({
     } catch (reason) {
       setActionError(errorText(reason));
     }
+  };
+  // One answer at a time: the server drops the card with the first, so a second press would only report it gone.
+  const answerCard = (newcomer: string, accept: boolean) => {
+    setCardBusy(true);
+    void run(async () => {
+      await messengerApi.answerJoinCard(newcomer, accept);
+      onJoinCardAnswered();
+    }).finally(() => setCardBusy(false));
   };
 
   const send = async (text: string): Promise<string | null> => {
@@ -283,7 +284,7 @@ export function RoomView({
       )}
       {joinCards.map((card) => (
         <div key={card.newcomer} className="msgr-jc-card" role="group" aria-label={t('messenger.joinContacts.card.title', { name: card.newcomer })}>
-          <span className="msgr-av msgr-av-sm msgr-av-human" aria-hidden="true">{Array.from(card.newcomer)[0] ?? '?'}</span>
+          <PersonAvatar node={card.newcomer} />
           <div className="msgr-grow">
             <b>{t('messenger.joinContacts.card.title', { name: card.newcomer })}</b>
             <div className="msgr-hint">{t('messenger.joinContacts.scope')}</div>

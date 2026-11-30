@@ -562,8 +562,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   const makeContactCode = (node?: string, ttlMs?: number): { ok: true; code: string; expiresAt: string } | { ok: false; code: 'LAN_OFF' } => {
     const { urls, fp } = connectInfo();
     if (urls.length === 0) return { ok: false, code: 'LAN_OFF' };
-    const tokenInput = node === undefined && ttlMs === undefined ? undefined : { ...(node !== undefined ? { node } : {}), ...(ttlMs !== undefined ? { ttlMs } : {}) };
-    const { token, expiresAt } = deps.keys.issuePairingToken(tokenInput);
+    const { token, expiresAt } = deps.keys.issuePairingToken({ node, ttlMs });
     return { ok: true as const, code: encodeMessengerCode('contact', { name: myName(), urls, fp, token }), expiresAt };
   };
 

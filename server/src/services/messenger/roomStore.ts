@@ -72,8 +72,11 @@ export interface RoomMeta {
   /** FR-MSG-018 AC-11 (participant): newcomers I accepted while my receiving was off; answered with a code once it is on. */
   contactLanOff?: string[];
   /** FR-MSG-018 AC-3, AC-6: answers the storage PC could not take yet (it was off); sent again when it is reachable. */
-  contactOutbox?: Array<Record<string, unknown>>;
+  contactOutbox?: AnswerLetter[];
 }
+
+/** FR-MSG-018: a participant's answer to a newcomer, for the storage PC to pass on; a kept acceptance gets a new code (`freshCode`). */
+export type AnswerLetter = { kind: 'answer'; to: string; answer: 'accepted' | 'declined' | 'lan-off'; code?: string; freshCode?: true };
 
 export interface RoomRecord {
   room: Room;

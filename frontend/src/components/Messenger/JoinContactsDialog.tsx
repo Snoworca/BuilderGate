@@ -43,7 +43,8 @@ interface JoinContactsDialogProps {
   error?: string | null;
 }
 
-function Avatar({ node }: { node: string }) {
+/** A person's initial, as the join contacts dialog and the acceptance card show it. */
+export function PersonAvatar({ node }: { node: string }) {
   return <span className="msgr-av msgr-av-sm msgr-av-human" aria-hidden="true">{Array.from(node)[0] ?? '?'}</span>;
 }
 
@@ -95,7 +96,7 @@ export function JoinContactsDialog({ roomName, hostNode, hostOnline, people, pro
               <p className="msgr-jc-q">{tn('messenger.joinContacts.question', people.length)}</p>
               <div className="msgr-jc-list">
                 {people.map((node) => (
-                  <div key={node} className="msgr-jc-person"><Avatar node={node} /><b>{node}</b></div>
+                  <div key={node} className="msgr-jc-person"><PersonAvatar node={node} /><b>{node}</b></div>
                 ))}
               </div>
               <p className="msgr-hint msgr-jc-scope">
@@ -118,7 +119,7 @@ export function JoinContactsDialog({ roomName, hostNode, hostOnline, people, pro
               <div className="msgr-jc-list">
                 {progress.map((person) => (
                   <div key={person.node} className={`msgr-jc-person is-${person.state}`}>
-                    <Avatar node={person.node} />
+                    <PersonAvatar node={person.node} />
                     <b>{person.node}</b>
                     <span className={`msgr-jc-state is-${person.state}`}>
                       {STATE_MARKS[person.state] !== '' && <span aria-hidden="true">{`${STATE_MARKS[person.state]} `}</span>}
