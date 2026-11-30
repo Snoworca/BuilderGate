@@ -681,7 +681,7 @@ export function TodoButton() {
       aria-label={t('todo.button')}
       title={t('todo.button')}
     >
-      <Icon name="clipboard" size={18} />
+      <Icon name="checklist" size={18} />
     </button>
   );
 }

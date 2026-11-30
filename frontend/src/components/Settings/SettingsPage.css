@@ -296,3 +296,48 @@
     height: var(--ctl-touch);
   }
 }
+
+/* FR-PASSKEY-001: passkey card */
+.settings-passkey-name-row {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.settings-passkey-name-row > .ui-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-passkey-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.settings-passkey-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+
+.settings-passkey-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+
+.settings-passkey-meta > span {
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}

@@ -52,7 +52,7 @@ export function WorkspaceMoveDialog({
   });
 
   return (
-    <WindowDialog
+    <WindowDialog fitContent
       dialogId="workspace-move-dialog"
       title={t('workspace.move.title')}
       mode="modal"

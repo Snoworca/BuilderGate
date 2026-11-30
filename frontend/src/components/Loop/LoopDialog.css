@@ -282,3 +282,11 @@
   .loop-step-no { display: none; }
   .loop-step-body { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* @req FR-UIDS-022 AC-6: the chip and step buttons draw shared icons now; centre them. */
+.loop-chip button,
+.loop-step-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

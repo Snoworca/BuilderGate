@@ -92,3 +92,33 @@ export const WINDOW_DIALOG_DRAG_CANCEL = [
   '.window-dialog-titlebar select',
   '.window-dialog-titlebar a',
 ].join(', ');
+
+/** @req FR-UIDS-021 AC-1: the gap a fitted dialog keeps from the top and bottom of the screen. */
+export const FIT_DIALOG_MARGIN = 16;
+
+/**
+ * @req FR-UIDS-021 AC-1 AC-2
+ * Where a content-sized dialog sits and how tall it may grow. The first placement centres the
+ * measured height; after that the top stays where it is so a tab switch only moves the bottom
+ * edge, unless the new height would run off the screen, in which case the window moves up just
+ * enough.
+ */
+export function fitDialogPlacement(input: {
+  viewportHeight: number;
+  contentHeight: number;
+  y: number;
+  placed: boolean;
+}): { y: number; maxHeight: number } {
+  const m = FIT_DIALOG_MARGIN;
+  const usable = Math.max(0, input.viewportHeight - 2 * m);
+  const height = Math.min(input.contentHeight, usable);
+  let y: number;
+  if (!input.placed) {
+    y = Math.max(m, Math.round((input.viewportHeight - height) / 2));
+  } else if (input.y + height > input.viewportHeight - m) {
+    y = Math.max(m, input.viewportHeight - m - height);
+  } else {
+    y = Math.max(m, input.y);
+  }
+  return { y, maxHeight: Math.max(0, input.viewportHeight - y - m) };
+}

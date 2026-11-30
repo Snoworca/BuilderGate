@@ -21,6 +21,8 @@ import type {
 import { createAuthMiddleware } from '../middleware/authMiddleware.js';
 import { AppError, ErrorCode, createErrorResponse } from '../utils/errors.js';
 import { evaluateLocalLogin } from '../utils/localLoginPolicy.js';
+import { createPasskeyRoutes } from './passkeyRoutes.js';
+import { getDefaultPasskeyService, type PasskeyService } from '../services/PasskeyService.js';
 import {
   authAttemptThrottleKey, clearAuthFailures, createAuthAttemptThrottle, recordAuthFailure,
 } from '../middleware/authAttemptThrottle.js';
@@ -76,6 +78,8 @@ interface AuthRouteAccessors {
   getLocalhostNoAuth?: () => boolean;
   getBootstrapSetupService: () => BootstrapSetupAccessor;
   getRequestIp: (req: Request) => string;
+  /** FR-PASSKEY-001. Absent means the process-wide store at ./data/passkeys.json. */
+  getPasskeyService?: () => PasskeyService;
 }
 
 /**
@@ -86,6 +90,12 @@ interface AuthRouteAccessors {
 export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
   const router = Router();
   const authMiddleware = createAuthMiddleware(() => accessors.getAuthService());
+
+  // FR-PASSKEY-001: passkey login and management under /api/auth/passkey
+  router.use('/passkey', createPasskeyRoutes({
+    getAuthService: () => accessors.getAuthService(),
+    getPasskeyService: accessors.getPasskeyService ?? getDefaultPasskeyService,
+  }));
 
   router.get('/bootstrap-status', (req: Request, res: Response): void => {
     try {

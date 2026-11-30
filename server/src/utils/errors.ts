@@ -19,6 +19,9 @@ export enum ErrorCode {
   BOOTSTRAP_NOT_REQUIRED = 'BOOTSTRAP_NOT_REQUIRED',
   LOCAL_LOGIN_DISABLED = 'LOCAL_LOGIN_DISABLED',
   LOCAL_LOGIN_REFUSED = 'LOCAL_LOGIN_REFUSED',
+  PASSKEY_UNSUPPORTED_HOST = 'PASSKEY_UNSUPPORTED_HOST',
+  PASSKEY_VERIFICATION_FAILED = 'PASSKEY_VERIFICATION_FAILED',
+  PASSKEY_NOT_FOUND = 'PASSKEY_NOT_FOUND',
 
   // 2FA Errors (Phase 3)
   TWO_FA_REQUIRED = 'TWO_FA_REQUIRED',
@@ -116,6 +119,9 @@ export const ErrorMessages: Record<ErrorCode, string> = {
   [ErrorCode.BOOTSTRAP_NOT_REQUIRED]: 'Initial password bootstrap is no longer required',
   [ErrorCode.LOCAL_LOGIN_DISABLED]: 'Login without a password from this computer is turned off',
   [ErrorCode.LOCAL_LOGIN_REFUSED]: 'This request does not come from this computer',
+  [ErrorCode.PASSKEY_UNSUPPORTED_HOST]: 'Passkeys need a domain name; they cannot be used when connecting by IP address',
+  [ErrorCode.PASSKEY_VERIFICATION_FAILED]: 'The passkey could not be verified',
+  [ErrorCode.PASSKEY_NOT_FOUND]: 'Passkey not found',
 
   [ErrorCode.TWO_FA_REQUIRED]: 'Two-factor authentication is required',
   [ErrorCode.INVALID_TEMP_TOKEN]: 'Invalid or expired temporary token',
@@ -200,6 +206,9 @@ export const ErrorStatusCodes: Record<ErrorCode, number> = {
   [ErrorCode.BOOTSTRAP_NOT_REQUIRED]: 409,
   [ErrorCode.LOCAL_LOGIN_DISABLED]: 403,
   [ErrorCode.LOCAL_LOGIN_REFUSED]: 403,
+  [ErrorCode.PASSKEY_UNSUPPORTED_HOST]: 400,
+  [ErrorCode.PASSKEY_VERIFICATION_FAILED]: 401,
+  [ErrorCode.PASSKEY_NOT_FOUND]: 404,
 
   [ErrorCode.TWO_FA_REQUIRED]: 202,
   [ErrorCode.INVALID_TEMP_TOKEN]: 401,

@@ -1,6 +1,7 @@
 // FR-FEX-018: the information modal. Drawn inside the explorer body like the window's
 // question modal (never portalled, no aria-modal), so it blocks only this explorer.
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../common/Icon';
 import type { KeyboardEvent } from 'react';
 import { t } from '../../i18n/i18n.ts';
 import { fileApi } from '../../services/api.ts';
@@ -65,7 +66,7 @@ export function FileInfoModal({ sessionId, path, onClose }: FileInfoModalProps) 
                   <th scope="row">{t(row.labelKey)}</th>
                   <td>{row.value}</td>
                   <td className="fx-info-copy-cell">
-                    <button type="button" className="fx-info-copy" title={t('fileExplorer.info.copy')} aria-label={`${t('fileExplorer.info.copy')}: ${t(row.labelKey)}`} onClick={() => copy(row.value)}>⧉</button>
+                    <button type="button" className="fx-info-copy" title={t('fileExplorer.info.copy')} aria-label={`${t('fileExplorer.info.copy')}: ${t(row.labelKey)}`} onClick={() => copy(row.value)}><Icon name="copy" size={14} /></button>
                   </td>
                 </tr>
               ))}
