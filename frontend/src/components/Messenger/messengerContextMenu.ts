@@ -427,7 +427,9 @@ export function useMessengerMenu() {
     const row = targetRef.current;
     markTarget(null);
     setMenu(null);
-    if (row?.isConnected && shouldRestoreRowFocus(document.activeElement, document.body)) {
+    // @req FR-MSG-022 AC-6: the row's own document, which is the separate window's while the messenger is out.
+    const rowDocument = row?.ownerDocument ?? document;
+    if (row?.isConnected && shouldRestoreRowFocus(rowDocument.activeElement, rowDocument.body)) {
       row.focus({ preventScroll: true });
     }
   }, [markTarget]);

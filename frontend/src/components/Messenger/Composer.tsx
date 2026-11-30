@@ -55,7 +55,8 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
     setCaret(nextCaret);
     setSelection(0);
     setError(null);
-    window.requestAnimationFrame(() => {
+    // @req FR-MSG-022 AC-7: the frame of the window the composer is in; a main tab that is covered gets none.
+    (areaRef.current?.ownerDocument.defaultView ?? window).requestAnimationFrame(() => {
       const area = areaRef.current;
       if (!area) return;
       area.focus();
