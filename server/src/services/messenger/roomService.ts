@@ -3112,10 +3112,14 @@ function letterSettled(result: Rec): boolean {
   return result.ok === true || LETTER_REFUSALS.has(String(result.code));
 }
 
+/** FR-MSG-008 AC-10: addParticipantContact refusals the person must act on; any other failure passes and the code path goes on. */
+const ADD_REFUSALS: ReadonlySet<string> = new Set(['PEER_HAS_MCP_LINK', 'INVALID_INPUT']);
+
 /** FR-MSG-008 AC-10: why addParticipantContact refused (e.g. PEER_HAS_MCP_LINK), or undefined when it did not. */
 function addRefusal(result: unknown): string | undefined {
   const added = asRecord(result);
-  return added.ok === false ? asString(added.code) ?? 'UNREACHABLE' : undefined;
+  const code = asString(added.code);
+  return added.ok === false && code !== undefined && ADD_REFUSALS.has(code) ? code : undefined;
 }
 
 const LETTER_KINDS: ReadonlySet<string> = new Set(['ask', 'status', 'answer', 'code']);

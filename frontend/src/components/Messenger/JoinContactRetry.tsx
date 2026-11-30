@@ -14,7 +14,7 @@ export interface JoinContactRetry {
 }
 
 // @req FR-MSG-018 AC-7
-/** A person's Retry is off while its request runs, and a refused Retry stays next to that person until the next try. */
+/** A person's Retry is off while its request runs, and a refused Retry stays next to that person while it can be retried. */
 export function useJoinContactRetry(onRetry: (node: string) => Promise<void>): JoinContactRetry {
   const [running, setRunning] = useState<ReadonlySet<string>>(() => new Set());
   const [refusals, setRefusals] = useState<ReadonlyMap<string, string>>(() => new Map());
@@ -47,7 +47,7 @@ export function JoinContactRetryButton({ person, retry, disabled = false }: { pe
 
 export function JoinContactReasonLine({ person, retry, className }: { person: JoinContactPerson; retry: JoinContactRetry; className: string }) {
   const reason = joinContactReason(person);
-  const refusal = retry.refusal(person.node);
+  const refusal = joinContactRetryable(person) ? retry.refusal(person.node) : null;
   return (
     <>
       {reason !== null && <div className={className}>{t(reason.key, reason.params)}</div>}
