@@ -5,7 +5,8 @@ import { useEffect, useRef } from 'react';
 import { WindowDialog } from '../dialog';
 import { Button } from '../ui';
 import { t, tn, type MessageKey } from '../../i18n/i18n.ts';
-import { joinContactReason, joinContactRetryable, joinContactsSheet, joinContactsTally } from './messengerModel.ts';
+import { joinContactsSheet, joinContactsTally } from './messengerModel.ts';
+import { JoinContactReasonLine, JoinContactRetryButton, useJoinContactRetry } from './JoinContactRetry.tsx';
 import { useViewportRect } from './messengerFormat.ts';
 import type { JoinContactPerson, JoinContactState } from './messengerTypes.ts';
 
@@ -34,7 +35,8 @@ interface JoinContactsDialogProps {
   /** Declines the invitation before the join, leaves the room after it (AC-10). */
   onLeave: () => void;
   onSkip: () => void;
-  onRetry: (node: string) => void;
+  /** Settles when the server took the retry; a refusal shows next to that person (AC-7). */
+  onRetry: (node: string) => Promise<void>;
   /** Closes the progress; connecting goes on (AC-8). */
   onClose: () => void;
   busy?: boolean;
@@ -52,6 +54,7 @@ export function JoinContactsDialog({ roomName, hostNode, hostOnline, people, pro
   const viewport = useViewportRect();
   const sheet = joinContactsSheet(viewport.width);
   const asking = progress === null;
+  const retry = useJoinContactRetry(onRetry);
   // AC-8: the default button has the focus, so Enter adds (the window's own first-focus finds the focus already inside).
   useEffect(() => {
     if (asking) (actionsRef.current?.firstElementChild as HTMLElement | null)?.focus();
@@ -113,23 +116,18 @@ export function JoinContactsDialog({ roomName, hostNode, hostOnline, people, pro
             <div className="msgr-dlg-b">
               {!hostOnline && <div className="msgr-banner msgr-banner-warn" role="status">{t('messenger.joinContacts.hostOff', { host: hostNode })}</div>}
               <div className="msgr-jc-list">
-                {progress.map((person) => {
-                  const reason = joinContactReason(person);
-                  return (
-                    <div key={person.node} className={`msgr-jc-person is-${person.state}`}>
-                      <Avatar node={person.node} />
-                      <b>{person.node}</b>
-                      <span className={`msgr-jc-state is-${person.state}`}>
-                        {STATE_MARKS[person.state] !== '' && <span aria-hidden="true">{`${STATE_MARKS[person.state]} `}</span>}
-                        {t(STATE_KEYS[person.state])}
-                      </span>
-                      {joinContactRetryable(person) && (
-                        <Button size="sm" variant="secondary" onClick={() => onRetry(person.node)}>{t('messenger.joinContacts.retry')}</Button>
-                      )}
-                      {reason !== null && <div className="msgr-jc-reason">{t(reason.key, reason.params)}</div>}
-                    </div>
-                  );
-                })}
+                {progress.map((person) => (
+                  <div key={person.node} className={`msgr-jc-person is-${person.state}`}>
+                    <Avatar node={person.node} />
+                    <b>{person.node}</b>
+                    <span className={`msgr-jc-state is-${person.state}`}>
+                      {STATE_MARKS[person.state] !== '' && <span aria-hidden="true">{`${STATE_MARKS[person.state]} `}</span>}
+                      {t(STATE_KEYS[person.state])}
+                    </span>
+                    <JoinContactRetryButton person={person} retry={retry} />
+                    <JoinContactReasonLine person={person} retry={retry} className="msgr-jc-reason" />
+                  </div>
+                ))}
               </div>
               <p className="msgr-hint">{t(tally?.settled ? 'messenger.joinContacts.stillTalk' : 'messenger.joinContacts.keepTalking')}</p>
             </div>

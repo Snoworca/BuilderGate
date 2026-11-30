@@ -160,7 +160,7 @@ export type JoinContactState = 'waiting' | 'offline' | 'connecting' | 'done' | '
 export interface JoinContactPerson {
   node: string;
   state: JoinContactState;
-  /** Why it failed: LAN_ADDRESS_DENIED, TLS_FINGERPRINT_CHANGED, PEER_RECEIVING_OFF, UNREACHABLE, ... */
+  /** Why it failed: UNREACHABLE, CODE_INVALID, NAME_TAKEN, LAN_ADDRESS_DENIED, TLS_FINGERPRINT_CHANGED, PEER_RECEIVING_OFF, ... */
   reason?: string;
   since: string;
 }

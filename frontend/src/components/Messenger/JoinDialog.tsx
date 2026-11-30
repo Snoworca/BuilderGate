@@ -106,7 +106,7 @@ export function JoinDialog({ invite, sessions, workspaces, onClose, onJoined }: 
         onAdd={() => void accept('add')}
         onSkip={() => void accept('skip')}
         onLeave={() => void decline()}
-        onRetry={() => undefined}
+        onRetry={async () => undefined}
         onClose={() => undefined}
       />
     );

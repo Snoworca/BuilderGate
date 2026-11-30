@@ -10,7 +10,8 @@ import { Button, Select, Switch } from '../ui';
 import { t } from '../../i18n/i18n.ts';
 import { messengerApi } from '../../services/api.ts';
 import { errorText, useViewportRect } from './messengerFormat.ts';
-import { joinContactReason, joinContactRetryable, sessionAgentNote } from './messengerModel.ts';
+import { sessionAgentNote } from './messengerModel.ts';
+import { JoinContactReasonLine, JoinContactRetryButton, useJoinContactRetry } from './JoinContactRetry.tsx';
 import { roomVisibility, transferHintKey } from './messengerWindowModel.ts';
 import { copyReportingFailure, messengerActions } from './messengerActions.ts';
 import { buildPersonMenu, buildSessionMenu, isConnected, menuRowName, useMessengerMenu } from './messengerContextMenu.ts';
@@ -32,8 +33,8 @@ interface MembersPanelProps {
   onAddContact: (node: string) => Promise<void>;
   /** FR-MSG-018 AC-8: each participant's join contacts progress in this room. */
   joinPeople?: JoinContactPerson[];
-  /** FR-MSG-018 AC-7: Retry for one person whose connection failed. */
-  onRetryContact?: (node: string) => void;
+  /** FR-MSG-018 AC-7: Retry for one person whose connection failed; a refusal shows under that person. */
+  onRetryContact?: (node: string) => Promise<void>;
   /** FR-MSG-019: 「지정해서 쓰기」 puts this mention in front of the room's composer text. */
   onMention: (text: string) => void;
 }
@@ -48,6 +49,7 @@ export function MembersPanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [moveTo, setMoveTo] = useState('');
+  const retry = useJoinContactRetry(onRetryContact ?? (async () => undefined));
   const isCreator = room.createdBy === me;
   const contactNames = new Set(contacts.map((contact) => contact.name.toLowerCase()));
   const connected = new Set(contacts.filter((contact) => contact.state === 'connected').map((contact) => contact.name.toLowerCase()));
@@ -112,7 +114,6 @@ export function MembersPanel({
           const sessions = room.sessions.filter((session) => session.node === person.node);
           // FR-MSG-018 AC-7, AC-8: once tried, Add turns into the reason (and Retry for a failure); a refusal can be asked again.
           const progress = isContact ? undefined : joinPeople.find((entry) => entry.node.toLowerCase() === person.node.toLowerCase());
-          const reason = progress === undefined ? null : joinContactReason(progress);
           const offerAdd = progress === undefined || progress.state === 'declined';
           const note = isMe
             ? [t('messenger.members.me'), person.node === room.hostNode ? t('messenger.members.keeps') : ''].filter(Boolean).join(' · ')
@@ -135,7 +136,7 @@ export function MembersPanel({
                 {!isContact && <span className="msgr-pill msgr-pill-neutral">{t('messenger.members.notContact')}</span>}
                 <span className="msgr-faint msgr-contact-state">{note}</span>
               </div>
-              {reason !== null && <div className="msgr-indent msgr-jc-reason">{t(reason.key, reason.params)}</div>}
+              {progress !== undefined && <JoinContactReasonLine person={progress} retry={retry} className="msgr-indent msgr-jc-reason" />}
               {sessions.map((session) => {
                 const canRemove = isCreator || session.node === me;
                 const noAgent = sessionAgentNote(session) !== null;
@@ -185,9 +186,7 @@ export function MembersPanel({
               {!isMe && (!isContact || isCreator) && (
                 <div className="msgr-row msgr-indent-row">
                   {!isContact && offerAdd && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => onAddContact(person.node))}>{t('messenger.members.addContact', { name: person.node })}</Button>}
-                  {progress !== undefined && joinContactRetryable(progress) && onRetryContact && (
-                    <Button size="sm" variant="secondary" disabled={busy} onClick={() => onRetryContact(person.node)}>{t('messenger.joinContacts.retry')}</Button>
-                  )}
+                  {progress !== undefined && onRetryContact && <JoinContactRetryButton person={progress} retry={retry} disabled={busy} />}
                   {isCreator && <Button size="sm" variant="danger-text" disabled={busy} onClick={() => kick(person.node)}>{t('messenger.members.remove')}</Button>}
                 </div>
               )}

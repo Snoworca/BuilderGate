@@ -280,41 +280,42 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, progr
   const openDetail = room.detail !== null && room.detail.room.id === openRoomId ? room.detail : null;
   const joinContacts = openDetail?.joinContacts;
   const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
-  const [joinBusy, setJoinBusy] = useState(false);
-  const [joinError, setJoinError] = useState<string | null>(null);
+  // Held with its room: an answer in flight or refused in one room never shows in another room's dialog.
+  const [joinStatus, setJoinStatus] = useState<{ roomId: string; busy: boolean; error: string | null } | null>(null);
+  const joinHere = joinStatus !== null && openDetail !== null && joinStatus.roomId === openDetail.room.id ? joinStatus : null;
   const asking = openDetail !== null && (joinContacts?.candidates.length ?? 0) > 0 && !answered.has(openDetail.room.id);
   const showProgress = openDetail !== null && progressRoomId === openDetail.room.id && (joinContacts?.people.length ?? 0) > 0;
   const answerJoin = async (roomId: string, action: 'add' | 'skip') => {
-    setJoinBusy(true);
-    setJoinError(null);
+    setJoinStatus({ roomId, busy: true, error: null });
     try {
       await messengerApi.answerJoinContacts(roomId, action);
       setAnswered((current) => new Set(current).add(roomId));
       if (action === 'add') onProgress(roomId);
       await room.reload();
+      setJoinStatus(null);
     } catch (reason) {
-      setJoinError(errorText(reason));
-    } finally {
-      setJoinBusy(false);
+      setJoinStatus({ roomId, busy: false, error: errorText(reason) });
     }
   };
   // @req FR-MSG-018 AC-10
   // Leave room in this dialog leaves at once: nothing was written yet, so nothing is lost.
   const leaveFromJoin = async (roomId: string) => {
-    setJoinBusy(true);
+    setJoinStatus({ roomId, busy: true, error: null });
     try {
       leftByMeRef.current = true;
       await messengerActions.leaveRoomAtOnce(roomId);
       await refresh();
+      setJoinStatus(null);
     } catch (reason) {
       leftByMeRef.current = false;
-      setJoinError(errorText(reason));
-    } finally {
-      setJoinBusy(false);
+      setJoinStatus({ roomId, busy: false, error: errorText(reason) });
     }
   };
-  const retryJoinContact = (roomId: string, node: string) => {
-    void messengerApi.retryJoinContact(roomId, node).then(() => room.reload()).catch((reason) => setJoinError(errorText(reason)));
+  // @req FR-MSG-018 AC-7
+  // A refusal is the caller's to show, next to the person whose Retry was pressed.
+  const retryJoinContact = async (roomId: string, node: string) => {
+    await messengerApi.retryJoinContact(roomId, node);
+    await room.reload();
   };
 
   return (
@@ -420,8 +421,8 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, progr
           hostOnline={openDetail.host.online}
           people={joinContacts?.candidates ?? []}
           progress={asking ? null : joinContacts?.people ?? []}
-          busy={joinBusy}
-          error={joinError}
+          busy={joinHere?.busy ?? false}
+          error={joinHere?.error ?? null}
           onAdd={() => void answerJoin(openDetail.room.id, 'add')}
           onSkip={() => void answerJoin(openDetail.room.id, 'skip')}
           onLeave={() => void leaveFromJoin(openDetail.room.id)}
