@@ -412,9 +412,9 @@
 .msgr-sec-toggle { width: 100%; border: 0; background: transparent; cursor: pointer; font-family: inherit; text-align: left; }
 .msgr-sec-toggle:hover { color: var(--fg-muted); }
 .msgr-sec-toggle > span:last-child { display: inline-flex; align-items: center; gap: 6px; }
-.msgr-new-dot { width: 6px; height: 6px; border-radius: 50%; background: #a78bfa; }
+.msgr-new-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--msgr-new); }
 .msgr-public-n { font-weight: normal; display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.msgr-pill-new { color: #c4b5fd; border-color: rgba(167, 139, 250, 0.5); }
+.msgr-pill-new { color: var(--msgr-new-text); border-color: var(--msgr-new-line); }
 .msgr-public-act {
   align-self: center;
   padding: 1px 8px;
