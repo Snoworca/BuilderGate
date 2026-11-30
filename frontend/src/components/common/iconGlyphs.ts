@@ -425,14 +425,14 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
       'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
     ],
   },
-  // The same box with the arrow coming in: bring a window back into the page. The mirror of
-  // `external`, so the pair reads as one axis.
+  // An arrow landing inside a frame: bring a window back into the page. The frame is whole, so it
+  // reads as the page the window returns to, where `external` leaves its box open.
   // @req FR-UIDS-028 AC-4
   dock: {
     paths: [
-      'M20 4l-9 9',
-      'M11 7v6h6',
-      'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+      'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z',
+      'M16 8l-8 8',
+      'M8 10v6h6',
     ],
   },
   // An arrow into a tray: download a file. Not for saving sessions -- that reads as a download.
