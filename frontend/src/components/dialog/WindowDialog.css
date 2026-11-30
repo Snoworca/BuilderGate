@@ -84,7 +84,7 @@
   color: var(--fg-strong);
 }
 
-/* @req FR-UIDS-023 AC-1 AC-4: 「별도 창으로 꺼내기」 and 「페이지로 돌아오기」, scoped like the close
+/* @req FR-UIDS-028 AC-1 AC-4: 「별도 창으로 꺼내기」 and 「페이지로 돌아오기」, scoped like the close
    button above. */
 .window-dialog-titlebar .window-dialog-popout {
   width: var(--ctl-sm);
@@ -94,7 +94,7 @@
   cursor: pointer;
 }
 
-/* @req FR-UIDS-023 AC-2: a window that is out fills its separate browser window, which draws the
+/* @req FR-UIDS-028 AC-2: a window that is out fills its separate browser window, which draws the
    frame, so the in-page border, corners and shadow go, and the title bar no longer drags. */
 .window-dialog-surface-popped {
   border: 0;

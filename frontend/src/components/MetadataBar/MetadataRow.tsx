@@ -33,6 +33,8 @@ interface Props {
   onOpenGitWindow?: (sessionId: string, target?: 'auto' | 'worktree' | 'compare') => void;
   /** Tests pass their own store; passing it also turns the chip on. */
   gitStore?: GitSummaryStore;
+  /** FR-UIDS-024 AC-5: the phone row — no tab name (the tab strip shows it), a fingertip toggle. */
+  compact?: boolean;
 }
 
 function formatElapsed(createdAt: string): string {
@@ -78,7 +80,7 @@ function getSafeRecoveryIconLabel(recoveryIcon: WorkspaceTabRuntime['recoveryIco
 /** Git errors that mean "no chip": git missing on the server, or not a repository. */
 const SILENT_GIT_ERRORS = new Set(['GIT_UNAVAILABLE', 'NOT_A_REPO', 'SESSION_NOT_FOUND']);
 
-export function MetadataRow({ tab, onRename, onPathContextMenu, onOpenGitWindow, gitStore }: Props) {
+export function MetadataRow({ tab, onRename, onPathContextMenu, onOpenGitWindow, gitStore, compact = false }: Props) {
   // FR-GIT-001/002: the branch chip. The row measures itself: its width picks the chip's
   // stage, and a width of 0 (display:none) means nobody sees it, so it stops polling.
   const gitEnabled = onOpenGitWindow !== undefined || gitStore !== undefined;
@@ -262,10 +264,11 @@ export function MetadataRow({ tab, onRename, onPathContextMenu, onOpenGitWindow,
   // The row's colours are tokens from tokens.css, which the light theme re-binds.
   // @req FR-UIDS-018 AC-4
   return (
-    <div ref={rowRef} data-git-row={gitEnabled ? "" : undefined} style={{
+    <div ref={rowRef} data-git-row={gitEnabled ? "" : undefined} className={compact ? 'metadata-row-compact' : undefined} style={{
       display: 'flex',
       alignItems: 'center',
-      height: '28px',
+      // @req FR-UIDS-024 AC-5
+      height: compact ? '44px' : '28px',
       backgroundColor: 'var(--meta-bg)',
       fontSize: '13px',
       padding: '0 8px 0 0',
@@ -296,7 +299,8 @@ export function MetadataRow({ tab, onRename, onPathContextMenu, onOpenGitWindow,
           {recoveryIconLabel}
         </span>
       )}
-      {rename.isEditing ? (
+      {/* @req FR-UIDS-024 AC-5: on the phone the tab strip already names the session. */}
+      {!compact && (rename.isEditing ? (
         <input
           ref={rename.inputRef}
           value={rename.editName}
@@ -333,7 +337,7 @@ export function MetadataRow({ tab, onRename, onPathContextMenu, onOpenGitWindow,
         >
           {tab.name}
         </span>
-      )}
+      ))}
 
       {gitUnknown && checkingShown && <GitCheckingChip />}
       {(isRepo || (gitEnabled && showErrorChip)) && (

@@ -1,6 +1,5 @@
 import type {
   CORSConfig,
-  SessionRolesConfig,
   MemoryConfig,
   PTYConfig,
   ResourceLimitsConfig,
@@ -77,8 +76,6 @@ export type EditableSettingsKey =
   | 'stabilityModes.headlessQueueMode'
   | 'stabilityModes.wsSendMode'
   | 'stabilityModes.frontendRuntimeResidency'
-  | 'sessionRoles.approvalTimeoutSeconds'
-  | 'sessionRoles.replacedLead'
   | 'memory.enabled';
 
 export interface FieldCapabilityConstraints {
@@ -156,8 +153,6 @@ export interface EditableSettingsValues {
   fileManager: EditableFileManagerSettings;
   resourceLimits: ResourceLimitsConfig;
   stabilityModes: StabilityModesConfig;
-  /** FR-MEM-011 */
-  sessionRoles: SessionRolesConfig;
   /** FR-MEM-023 */
   memory: MemoryConfig;
 }
@@ -182,7 +177,6 @@ export interface SettingsPatchRequest {
   fileManager?: Partial<EditableFileManagerSettings>;
   resourceLimits?: ResourceLimitsPatch;
   stabilityModes?: Partial<StabilityModesConfig>;
-  sessionRoles?: Partial<SessionRolesConfig>;
   memory?: Partial<MemoryConfig>;
 }
 

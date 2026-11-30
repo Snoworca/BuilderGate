@@ -2,7 +2,8 @@
 // The settings grid puts two cards on a row and stretches both to the taller one, so a short card
 // beside a long one leaves a large empty block. Cards are paired here by similar height and nearby
 // topic; the grid places them with CSS `order`, so the JSX keeps its own grouping. Resource limit
-// groups are named by their title key.
+// groups are named by their title key. With an odd number of cards the shortest one, memory, ends the
+// grid alone: a lone card leaves the empty half beside it, and the shortest card leaves the least.
 export const SETTINGS_CARD_PAIRS = [
   ['language', 'theme'],
   ['auth', 'twoFactor'],
@@ -12,12 +13,12 @@ export const SETTINGS_CARD_PAIRS = [
   ['mobileScroll', 'settings.resourceGroup.hiddenOutput'],
   ['settings.resourceGroup.serverOutput', 'settings.resourceGroup.browserQueue'],
   ['sessionSave', 'settings.resourceGroup.runtimeLimits'],
-  ['sessionRoles', 'memory'],
   ['sessionFiles', 'usage'],
+  ['memory'],
 ] as const;
 
 const ORDER = new Map<string, number>(
-  SETTINGS_CARD_PAIRS.flatMap(([left, right], row) => [[left, row * 2 + 1], [right, row * 2 + 2]] as Array<[string, number]>),
+  SETTINGS_CARD_PAIRS.flatMap((cards, row) => cards.map((id, column): [string, number] => [id, row * 2 + column + 1])),
 );
 
 /** A card not in the table goes last rather than breaking the layout. */

@@ -1,4 +1,4 @@
-// FR-UIDS-023: a window taken out into a separate browser window and brought back.
+// FR-UIDS-028: a window taken out into a separate browser window and brought back.
 // The rules (which button shows, when the window comes back, the size the separate window opens
 // at) are values. The store and the style mirroring run against two jsdom documents standing in
 // for the main tab and the separate window; each jsdom window is its own realm, as a real
@@ -109,20 +109,20 @@ function childOf(element: Element, parent: Node): boolean {
   return element.parentNode === parent;
 }
 
-test('FR-UIDS-023 AC-1: the pop-out button shows on a desktop, for a window that supports it, while it is in the page', () => {
+test('FR-UIDS-028 AC-1: the pop-out button shows on a desktop, for a window that supports it, while it is in the page', () => {
   assert.deepEqual(popoutControls({ enabled: true, popped: false, isTouchInput: false }), { popOut: true, dock: false });
   assert.deepEqual(popoutControls({ enabled: true, popped: false, isTouchInput: true }), { popOut: false, dock: false }, 'phones and tablets get no button');
   assert.deepEqual(popoutControls({ enabled: false, popped: false, isTouchInput: false }), { popOut: false, dock: false }, 'a window without support gets no button');
   assert.deepEqual(popoutControls({ enabled: true, popped: true, isTouchInput: false }), { popOut: false, dock: true }, 'a window that is out offers the way back instead');
 });
 
-test('FR-UIDS-023 AC-10: a window that is out comes back once the main tab turns to touch input or the phone layout', () => {
+test('FR-UIDS-028 AC-10: a window that is out comes back once the main tab turns to touch input or the phone layout', () => {
   assert.equal(mustDockBack({ popped: true, isTouchInput: true }), true);
   assert.equal(mustDockBack({ popped: true, isTouchInput: false }), false);
   assert.equal(mustDockBack({ popped: false, isTouchInput: true }), false);
 });
 
-test('FR-UIDS-023 AC-2: the separate window opens at the in-page size, over the place the window had on the screen', () => {
+test('FR-UIDS-028 AC-2: the separate window opens at the in-page size, over the place the window had on the screen', () => {
   // Chrome on Windows: an 8px frame on each side and a 92px tab strip and toolbar above the page.
   const host = { screenX: 100, screenY: 50, outerWidth: 1216, outerHeight: 900, innerWidth: 1200, innerHeight: 800 };
   assert.equal(popupFeatures(RECT, host), 'popup,width=720,height=540,left=268,top=212');
@@ -130,7 +130,7 @@ test('FR-UIDS-023 AC-2: the separate window opens at the in-page size, over the 
   assert.equal(popupFeatures({ x: 10.4, y: 20.6, width: 300.5, height: 200.4 }, frameless), 'popup,width=301,height=200,left=10,top=21');
 });
 
-test('FR-UIDS-023 AC-2: each separate window gets its own name, never one of the reserved _blank/_self kind', () => {
+test('FR-UIDS-028 AC-2: each separate window gets its own name, never one of the reserved _blank/_self kind', () => {
   const first = popoutWindowName('messenger', 'k3x9', 1);
   const second = popoutWindowName('messenger', 'k3x9', 2);
   assert.notEqual(first, second);
@@ -139,7 +139,7 @@ test('FR-UIDS-023 AC-2: each separate window gets its own name, never one of the
   assert.match(popoutWindowName('editor:/a b', 'k3x9', 3), /^[A-Za-z][A-Za-z0-9_-]*$/);
 });
 
-test('FR-UIDS-023 AC-2 AC-9: popping out opens the pop-out page during the call and moves the window container into it once that page is there', async () => {
+test('FR-UIDS-028 AC-2 AC-9: popping out opens the pop-out page during the call and moves the window container into it once that page is there', async () => {
   const popup = fakePopup();
   const tab = mainTab(() => popup.win);
   try {
@@ -166,7 +166,7 @@ test('FR-UIDS-023 AC-2 AC-9: popping out opens the pop-out page during the call 
   }
 });
 
-test('FR-UIDS-023 AC-2 AC-7: the window never lands in the doctype-less page a new window starts with; it waits for the pop-out page', async (t) => {
+test('FR-UIDS-028 AC-2 AC-7: the window never lands in the doctype-less page a new window starts with; it waits for the pop-out page', async (t) => {
   const popup = await navigatingPopup();
   t.mock.timers.enable({ apis: ['setInterval'] });
   const tab = mainTab(() => popup.win);
@@ -190,7 +190,7 @@ test('FR-UIDS-023 AC-2 AC-7: the window never lands in the doctype-less page a n
   }
 });
 
-test('FR-UIDS-023 AC-7 AC-9: the pop-out page is a static page of the app: a doctype, the pop-out mark and no script', () => {
+test('FR-UIDS-028 AC-7 AC-9: the pop-out page is a static page of the app: a doctype, the pop-out mark and no script', () => {
   const html = readFileSync(new URL('../../public/popout.html', import.meta.url), 'utf8');
   const popoutPage = new JSDOM(html).window.document;
   assert.equal(popoutPage.compatMode, 'CSS1Compat', 'without a doctype the window would be drawn in quirks mode');
@@ -200,7 +200,7 @@ test('FR-UIDS-023 AC-7 AC-9: the pop-out page is a static page of the app: a doc
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'an inline handler is a script too');
 });
 
-test('FR-UIDS-023 AC-3 AC-4: a separate window closed before its page arrived leaves the window in the page, and the next try opens a new one', (t) => {
+test('FR-UIDS-028 AC-3 AC-4: a separate window closed before its page arrived leaves the window in the page, and the next try opens a new one', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const popups = [fakePopup(), fakePopup()];
   let next = 0;
@@ -218,7 +218,7 @@ test('FR-UIDS-023 AC-3 AC-4: a separate window closed before its page arrived le
   }
 });
 
-test('FR-UIDS-023 AC-3: a blocked pop-up leaves the window in the page', () => {
+test('FR-UIDS-028 AC-3: a blocked pop-up leaves the window in the page', () => {
   for (const answer of [() => null, () => { throw new Error('blocked by policy'); }, () => { const closed = fakePopup(); closed.setClosed(true); return closed.win; }]) {
     const tab = mainTab(answer);
     assert.equal(popOutWindow({ id: 'w-blocked', element: tab.element, rect: RECT, title: 'Messenger' }), 'blocked');
@@ -227,7 +227,7 @@ test('FR-UIDS-023 AC-3: a blocked pop-up leaves the window in the page', () => {
   }
 });
 
-test('FR-UIDS-023 AC-4: Return to page puts the same container back in the page and closes the separate window', async () => {
+test('FR-UIDS-028 AC-4: Return to page puts the same container back in the page and closes the separate window', async () => {
   const popup = fakePopup();
   const tab = mainTab(() => popup.win);
   popOutWindow({ id: 'w-dock', element: tab.element, rect: RECT, title: 'Messenger' });
@@ -247,7 +247,7 @@ test('FR-UIDS-023 AC-4: Return to page puts the same container back in the page 
   }
 });
 
-test('FR-UIDS-023 AC-4: closing, reloading or navigating the separate window brings the window back and closes the separate window', async () => {
+test('FR-UIDS-028 AC-4: closing, reloading or navigating the separate window brings the window back and closes the separate window', async () => {
   const popup = fakePopup();
   const tab = mainTab(() => popup.win);
   popOutWindow({ id: 'w-close', element: tab.element, rect: RECT, title: 'Messenger' });
@@ -261,7 +261,7 @@ test('FR-UIDS-023 AC-4: closing, reloading or navigating the separate window bri
   assert.equal(popup.closes, 1, 'the separate window stayed open after its page went');
 });
 
-test('FR-UIDS-023 AC-4: a separate window that closes without a pagehide is noticed through its closed flag', async (t) => {
+test('FR-UIDS-028 AC-4: a separate window that closes without a pagehide is noticed through its closed flag', async (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const popup = fakePopup();
   const tab = mainTab(() => popup.win);
@@ -274,7 +274,7 @@ test('FR-UIDS-023 AC-4: a separate window that closes without a pagehide is noti
   assert.equal(getPoppedWindow('w-poll'), null);
 });
 
-test('FR-UIDS-023 AC-5: closing or reloading the main tab closes every separate window and keeps the windows in the page', async () => {
+test('FR-UIDS-028 AC-5: closing or reloading the main tab closes every separate window and keeps the windows in the page', async () => {
   const popups = [fakePopup(), fakePopup()];
   let next = 0;
   const tab = mainTab(() => popups[next++]!.win);
@@ -293,7 +293,7 @@ test('FR-UIDS-023 AC-5: closing or reloading the main tab closes every separate 
   assert.equal(getPoppedWindow('w-all-2'), null);
 });
 
-test('FR-UIDS-023 AC-6: popping out stores nothing, so a reopened tab shows every window in the page', async () => {
+test('FR-UIDS-028 AC-6: popping out stores nothing, so a reopened tab shows every window in the page', async () => {
   const popup = fakePopup();
   const tab = mainTab(() => popup.win);
   popOutWindow({ id: 'w-store', element: tab.element, rect: RECT, title: 'Messenger' });
@@ -306,7 +306,7 @@ test('FR-UIDS-023 AC-6: popping out stores nothing, so a reopened tab shows ever
   assert.equal(tab.win.sessionStorage.length, 0);
 });
 
-test('FR-UIDS-023 AC-4: a window closed while it is out takes its separate window with it', async () => {
+test('FR-UIDS-028 AC-4: a window closed while it is out takes its separate window with it', async () => {
   const popup = fakePopup();
   const tab = mainTab(() => popup.win);
   popOutWindow({ id: 'w-discard', element: tab.element, rect: RECT, title: 'Messenger' });
@@ -322,7 +322,7 @@ test('FR-UIDS-023 AC-4: a window closed while it is out takes its separate windo
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const styleNodes = (doc: Document) => Array.from(doc.head.querySelectorAll('style, link')).map((node) => node.outerHTML);
 
-test('FR-UIDS-023 AC-7: the separate window takes the page stylesheets, theme and language, keeps them in step, and is titled', async () => {
+test('FR-UIDS-028 AC-7: the separate window takes the page stylesheets, theme and language, keeps them in step, and is titled', async () => {
   const home = page().document;
   const popup = fakePopup().win.document;
   home.head.innerHTML = '<style data-vite-dev-id="a.css">.a{color:red}</style><link rel="stylesheet" href="/assets/index.css"><link rel="icon" href="/favicon.ico">';
@@ -359,7 +359,7 @@ test('FR-UIDS-023 AC-7: the separate window takes the page stylesheets, theme an
   assert.equal(popup.documentElement.getAttribute('data-theme'), 'dark', 'nothing is mirrored once stopped');
 });
 
-test('FR-UIDS-023 AC-7: the separate window carries the pop-out mark the page-only layout rules key on', () => {
+test('FR-UIDS-028 AC-7: the separate window carries the pop-out mark the page-only layout rules key on', () => {
   const home = page().document;
   const unmarked = page().document;
   const stop = preparePopupDocument(unmarked, home, 'Messenger');
@@ -374,7 +374,7 @@ test('FR-UIDS-023 AC-7: the separate window carries the pop-out mark the page-on
 // The phone touch-target rule keys on the viewport width, so it would make every button in a
 // popped-out window 44px tall; it stays with the page. :where() adds nothing to the specificity,
 // so every rule that overrides it today still does.
-test('FR-UIDS-023 AC-7: the phone touch-target rule stays with the page and does not reach a separate window', () => {
+test('FR-UIDS-028 AC-7: the phone touch-target rule stays with the page and does not reach a separate window', () => {
   const css = readFileSync(new URL('../../src/styles/globals.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const phone = '@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) and (max-width: 950px) {';
   const start = css.indexOf(phone);
@@ -384,7 +384,7 @@ test('FR-UIDS-023 AC-7: the phone touch-target rule stays with the page and does
   assert.doesNotMatch(block, /^\s*button, a \{/m);
 });
 
-test('FR-UIDS-023 AC-8: nodes of the separate window are told apart by nodeType, not by instanceof', () => {
+test('FR-UIDS-028 AC-8: nodes of the separate window are told apart by nodeType, not by instanceof', () => {
   const main = page();
   const other = page();
   const foreign = other.document.createElement('div');
@@ -400,7 +400,7 @@ test('FR-UIDS-023 AC-8: nodes of the separate window are told apart by nodeType,
   assert.equal(isElementNode({}), false);
 });
 
-test('FR-UIDS-023 AC-8: with no separate window in play, the owner document is the page itself', () => {
+test('FR-UIDS-028 AC-8: with no separate window in play, the owner document is the page itself', () => {
   installJsdomEnvironment();
   const owner = mainOwnerDocument();
   assert.equal(owner.document, document);

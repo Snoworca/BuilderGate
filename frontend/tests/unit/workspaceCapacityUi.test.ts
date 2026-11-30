@@ -134,6 +134,8 @@ const tabBar = component('../../src/components/Workspace/WorkspaceTabBar.tsx', '
   roomDotLabelInput,
   // FR-AITUI-024 AC-5: the waiting badge before a tab's name.
   TabAwaitingInputBadge: 'tab-awaiting-input-badge',
+  // FR-MEM-028 AC-1: the role icon before a tab's name.
+  TabRoleIcon: 'tab-role-icon',
 }, 'getSafeRecoveryIconLabel');
 const workspaceItem = component('../../src/components/Workspace/WorkspaceItem.tsx', 'WorkspaceItem', {
   useState: (initial: unknown) => [initial, noop], useRef: (initial: unknown) => ({ current: initial }), useEffect: noop,

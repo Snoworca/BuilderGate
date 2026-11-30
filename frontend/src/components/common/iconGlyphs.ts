@@ -427,7 +427,7 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
   },
   // The same box with the arrow coming in: bring a window back into the page. The mirror of
   // `external`, so the pair reads as one axis.
-  // @req FR-UIDS-023 AC-4
+  // @req FR-UIDS-028 AC-4
   dock: {
     paths: [
       'M20 4l-9 9',

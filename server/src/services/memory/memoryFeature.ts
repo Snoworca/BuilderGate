@@ -1,15 +1,18 @@
 // #287 assembly: opens data/memory.db and connects the memory and the role registry to the workspaces
 // (tab lookup, closed tabs, the 60 s check) and to the browsers (WebSocket broadcasts).
-import crypto from 'node:crypto';
 import type { WorkspaceState } from '../../types/workspace.types.js';
 import { openMemoryDatabase } from './memoryDatabase.js';
 import { MemoryService } from './MemoryService.js';
-import { presentRoleSnapshot, RoleRegistry, type LeadReplacementSettings } from '../roles/RoleRegistry.js';
+import { presentRoleSnapshot, RoleRegistry } from '../roles/RoleRegistry.js';
 import { createWorkspaceTabLookup } from '../roles/workspaceTabLookup.js';
+import { createRoleRecipientFinder, type FindRoleRecipient } from '../roles/roleRecipient.js';
 import type { McpMemoryControl } from '../McpMemoryTools.js';
 import { MemorySearch, type MemorySearchDeps, type SearchStatus } from './search/MemorySearch.js';
 import { kiwiFilesPresent, readKiwiBytes, resolveMemorySearchAssets } from './search/searchAssets.js';
 import { startSearchWorker } from './search/searchWorkerHost.js';
+
+/** FR-MEM-014: the WebSocket event that carries the whole role registry after each change. */
+export const ROLES_CHANGED_EVENT = 'roles:changed';
 
 /** FR-MEM-021 AC-4: the WebSocket event that carries each search status change. */
 export const MEMORY_SEARCH_STATUS_EVENT = 'memory:search-status';
@@ -25,9 +28,9 @@ export interface MemoryFeatureDeps {
     isInitialized(): boolean;
     getState(): Pick<WorkspaceState, 'workspaces' | 'tabs'>;
     onTabsRemoved(listener: (sessionKeys: readonly string[]) => void): void;
+    /** FR-MEM-027 AC-1: a tab moved to another workspace. */
+    onTabMoved(listener: (sessionKey: string) => void): void;
   };
-  /** FR-MEM-011: read when a replacement request is made. */
-  settings: () => LeadReplacementSettings;
   /** To every signed-in browser (WsRouter.broadcastAll: only authenticated sockets). */
   broadcast: (type: string, data: object) => void;
   now?: () => Date;
@@ -50,6 +53,8 @@ export type MemoryFeature =
     memoryControl: McpMemoryControl;
     roles: RoleRegistry;
     leadSessionKey: () => string | null;
+    /** FR-MCP-031: message.send's to: "lead" | "coordinator". */
+    findRoleRecipient: FindRoleRecipient;
     /** FR-MEM-021 AC-1 */
     searchStatus: () => SearchStatus;
     /** FR-MEM-023: memory.enabled changed; the search worker follows the value memoryEnabled now reads. */
@@ -108,18 +113,36 @@ export async function startMemoryFeature(deps: MemoryFeatureDeps): Promise<Memor
     db,
     now,
     tabOf: lookup.tabOf,
-    settings: deps.settings,
-    setTimer,
-    newApprovalId: () => crypto.randomUUID(),
-    // @req FR-MEM-014 AC-1 AC-2 AC-4
-    // @req FR-MEM-010 AC-1 AC-3 AC-6
-    publish: (event) => deps.broadcast(event.type, event.type === 'roles:changed' ? presentRoleSnapshot(event.data, now()) : event.data),
+    // @req FR-MEM-014 AC-4 AC-5 AC-6
+    publish: (snapshot) => deps.broadcast(ROLES_CHANGED_EVENT, presentRoleSnapshot(snapshot, now())),
   });
   // @req FR-MEM-012 AC-1 AC-5
   deps.workspaces.onTabsRemoved((keys) => roles.tabsRemoved(keys));
+  // @req FR-MEM-027 AC-1
+  deps.workspaces.onTabMoved((key) => roles.tabMoved(key));
+  // @req FR-MEM-027 AC-4 AC-5: once, as soon as the workspaces are loaded (now, or at a later check).
+  // Marked done only after it ran, so a failure is tried again at the next check.
+  let deduplicated = false;
+  const dedupeOnceLoaded = () => {
+    if (deduplicated || !deps.workspaces.isInitialized()) return;
+    roles.dedupeCoordinators();
+    deduplicated = true;
+  };
+  // A failure in the timer would be an uncaught exception: it is logged and the next check runs again.
+  const guarded = (task: string, fn: () => void) => {
+    try {
+      fn();
+    } catch (error) {
+      console.warn(`[Memory] The ${task} failed; it runs again at the next check:`, error);
+    }
+  };
+  guarded('start-up coordinator clean-up', dedupeOnceLoaded);
   // @req FR-MEM-012 AC-2 AC-3
   const stopSweep = (deps.every ?? realEvery)(
-    () => roles.sweep(deps.workspaces.isInitialized() ? lookup.openSessionKeys() : undefined),
+    () => {
+      guarded('start-up coordinator clean-up', dedupeOnceLoaded);
+      guarded('role check', () => roles.sweep(deps.workspaces.isInitialized() ? lookup.openSessionKeys() : undefined));
+    },
     ROLE_SWEEP_INTERVAL_MS,
   );
   return {
@@ -127,12 +150,12 @@ export async function startMemoryFeature(deps: MemoryFeatureDeps): Promise<Memor
     memoryControl: { memory, roles },
     roles,
     leadSessionKey: () => roles.leadSessionKey(),
+    findRoleRecipient: createRoleRecipientFinder({ roles, tabOf: lookup.tabOf, workspaces: () => deps.workspaces.getState().workspaces }),
     searchStatus: () => search.status(),
     syncMemoryEnabled: () => search.setEnabled(memoryEnabled()),
     close: () => {
       stopSweep();
       void search.close();
-      roles.close();
       db.close();
     },
   };

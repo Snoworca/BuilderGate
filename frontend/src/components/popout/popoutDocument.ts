@@ -1,4 +1,4 @@
-// Makes a separate browser window look like the page it came from (FR-UIDS-023 AC-7).
+// Makes a separate browser window look like the page it came from (FR-UIDS-028 AC-7).
 //
 // The window holds the app's static pop-out page (public/popout.html), which loads nothing of the
 // app: the stylesheets are copied over and kept in step -- the dev server rewrites and adds style
@@ -10,14 +10,14 @@ const MIRRORED_ROOT_ATTRIBUTES = ['data-theme', 'lang'] as const;
 /**
  * The mark on the root of the pop-out page. Its presence tells that the page has replaced the
  * empty one a new window starts with, and the page-only phone rules key on its absence.
- * @req FR-UIDS-023 AC-7
+ * @req FR-UIDS-028 AC-7
  */
 export const POPOUT_ROOT_ATTRIBUTE = 'data-popout';
 
 /**
  * Whether `doc` is the pop-out page, parsed. A new window first holds an empty page with no
  * doctype -- anything drawn there is in quirks mode -- until the pop-out page replaces it.
- * @req FR-UIDS-023 AC-2 AC-7
+ * @req FR-UIDS-028 AC-2 AC-7
  */
 export function isPopoutPageReady(doc: Document): boolean {
   return doc.readyState !== 'loading' && doc.documentElement !== null && doc.documentElement.hasAttribute(POPOUT_ROOT_ATTRIBUTE);
@@ -26,7 +26,7 @@ export function isPopoutPageReady(doc: Document): boolean {
 /**
  * Prepares the pop-out page of a separate window: mark, base address, title, stylesheets and root
  * attributes. Answers the function that stops the mirroring.
- * @req FR-UIDS-023 AC-7
+ * @req FR-UIDS-028 AC-7
  */
 export function preparePopupDocument(popup: Document, home: Document, title: string): () => void {
   popup.documentElement.setAttribute(POPOUT_ROOT_ATTRIBUTE, '');
@@ -96,7 +96,7 @@ const AT_END_SLACK_PX = 24;
  * positions inside it. A node that leaves its document loses them; a list that was at its end --
  * a conversation -- stays at its end at the new size. The positions are set again on the next
  * frame and when a stylesheet of the new document arrives, since an unstyled list cannot scroll.
- * @req FR-UIDS-023 AC-2
+ * @req FR-UIDS-028 AC-2
  * @req FR-MSG-022 AC-2
  */
 export function moveKeepingScroll(element: HTMLElement, parent: HTMLElement): void {
@@ -128,7 +128,7 @@ export function moveKeepingScroll(element: HTMLElement, parent: HTMLElement): vo
 /**
  * Copies the page's `<style>` and stylesheet `<link>` elements into `to`, in order, and keeps
  * the copies in step with the page's head until the answered function is called.
- * @req FR-UIDS-023 AC-7
+ * @req FR-UIDS-028 AC-7
  */
 export function mirrorHeadStyles(from: Document, to: Document): () => void {
   const copies = new Map<Element, Element>();
@@ -166,7 +166,7 @@ export function mirrorHeadStyles(from: Document, to: Document): () => void {
 /**
  * Copies the root attributes the styles key on and follows later changes, such as a theme switched
  * after the separate window opened.
- * @req FR-UIDS-023 AC-7
+ * @req FR-UIDS-028 AC-7
  */
 export function mirrorRootAttributes(from: Document, to: Document): () => void {
   const sync = () => {

@@ -74,6 +74,8 @@ interface HeaderProps {
   todoButton?: ReactNode;
   /** The memory index indicator, first in the right-hand group; left out in the mobile layout. @req FR-MEM-022 AC-7 */
   memoryIndexIndicator?: ReactNode;
+  /** Phone only: the workspace name opens this list as a sheet. @req FR-UIDS-023 AC-3 */
+  workspaceSwitcherItems?: ContextMenuItem[];
 }
 
 function truncateText(value: string, maxLen: number): string {
@@ -108,11 +110,14 @@ export function Header({
   messengerButton,
   todoButton,
   memoryIndexIndicator,
+  workspaceSwitcherItems,
 }: HeaderProps) {
   const [toolsMenuPosition, setToolsMenuPosition] = useState<{ x: number; y: number } | null>(null);
   const [sessionMenuPosition, setSessionMenuPosition] = useState<{ x: number; y: number } | null>(null);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [editorTrayPosition, setEditorTrayPosition] = useState<{ x: number; y: number } | null>(null);
+  const [workspaceSwitcherPosition, setWorkspaceSwitcherPosition] = useState<{ x: number; y: number } | null>(null);
+  const canSwitchWorkspace = isMobile && (workspaceSwitcherItems?.length ?? 0) > 0;
   const displayWorkspaceName = activeWorkspaceName
     ? truncateText(activeWorkspaceName, isMobile ? 22 : 38)
     : null;
@@ -162,7 +167,24 @@ export function Header({
 
       {(displayWorkspaceName || displayCwd) && (
         <div className="header-center">
-          {displayWorkspaceName && (
+          {displayWorkspaceName && canSwitchWorkspace && (
+            // @req FR-UIDS-023 AC-3: on a phone the name is the workspace switcher.
+            <button
+              type="button"
+              className="header-center-title header-workspace-switcher"
+              aria-haspopup="menu"
+              aria-expanded={workspaceSwitcherPosition !== null}
+              aria-label={`${t('header.workspaceSwitcher.open')}: ${activeWorkspaceName ?? ''}`}
+              onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                setWorkspaceSwitcherPosition({ x: rect.left, y: rect.bottom + 4 });
+              }}
+            >
+              <span className="header-workspace-switcher-name">{displayWorkspaceName}</span>
+              <Icon name="chevron-down" size={14} className="header-workspace-switcher-chevron" />
+            </button>
+          )}
+          {displayWorkspaceName && !canSwitchWorkspace && (
             <span className="header-center-title" title={activeWorkspaceName ?? undefined}>
               {displayWorkspaceName}
             </span>
@@ -237,7 +259,8 @@ export function Header({
               onClick={onToggleViewMode}
             />
           )}
-          {sessionSaveState && (onSessionSave || onSessionRestore) && (
+          {/* @req FR-UIDS-023 AC-2: on a phone, save/restore, settings and logout live in the drawer. */}
+          {!isMobile && sessionSaveState && (onSessionSave || onSessionRestore) && (
             // Between the view toggle and the tools: it acts on every AI tab,
             // not on the tab in front (FR-AITUI-009 AC-1).
             // @req FR-UIDS-022 AC-1 AC-2: one button for save and restore.
@@ -263,7 +286,7 @@ export function Header({
               aria-expanded={toolsMenuPosition !== null}
             />
           )}
-          {onOpenSettings && (
+          {!isMobile && onOpenSettings && (
             <IconButton
               icon="settings"
               label={t('header.settings')}
@@ -273,13 +296,15 @@ export function Header({
               aria-pressed={isSettingsActive}
             />
           )}
-          <IconButton
-            icon="power"
-            label={t('header.logout')}
-            iconSize={18}
-            className="icon-button-md header-action-button logout-button"
-            onClick={() => setLogoutConfirmOpen(true)}
-          />
+          {!isMobile && (
+            <IconButton
+              icon="power"
+              label={t('header.logout')}
+              iconSize={18}
+              className="icon-button-md header-action-button logout-button"
+              onClick={() => setLogoutConfirmOpen(true)}
+            />
+          )}
           {logoutConfirmOpen && (
             // @req FR-UIDS-022 AC-7: a stray press on the power button no longer signs you out.
             <ConfirmModal
@@ -297,6 +322,8 @@ export function Header({
           {sessionMenuPosition && sessionSaveState && (
             <ContextMenu
               position={sessionMenuPosition}
+              // @req FR-UIDS-023 AC-5
+              title={t('sessionSave.menu.title')}
               items={buildSessionMenuItems({
                 saveDisabled: !onSessionSave || (sessionSaveState.kind === 'save' && sessionSaveState.disabled),
                 onSave: () => onSessionSave?.(),
@@ -310,6 +337,14 @@ export function Header({
               position={toolsMenuPosition}
               items={toolsMenuItems}
               onClose={() => setToolsMenuPosition(null)}
+            />
+          )}
+          {workspaceSwitcherPosition && canSwitchWorkspace && (
+            <ContextMenu
+              position={workspaceSwitcherPosition}
+              title={t('header.workspaceSwitcher.title')}
+              items={workspaceSwitcherItems ?? []}
+              onClose={() => setWorkspaceSwitcherPosition(null)}
             />
           )}
           {editorTrayPosition && (editorTrayItems?.length ?? 0) > 0 && (

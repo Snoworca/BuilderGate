@@ -318,7 +318,8 @@ function OpenSessionComposer({ tab }: { tab: WorkspaceTabRuntime }) {
           onPointerDown={(event) => event.preventDefault()}
           onClick={send}
         >
-          <Icon name="upload" size={16} />
+          {/* @req FR-UIDS-025 AC-1 */}
+          <Icon name="arrow-up" size={16} />
         </button>
       </div>
       {dragPreview !== null && rootRect && createPortal(

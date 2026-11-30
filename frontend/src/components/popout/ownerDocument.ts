@@ -1,4 +1,4 @@
-// The document and window a piece of the interface is drawn in (FR-UIDS-023 AC-8).
+// The document and window a piece of the interface is drawn in (FR-UIDS-028 AC-8).
 //
 // A window taken out into a separate browser window keeps running in the main tab's React tree,
 // but its DOM now belongs to another document. Whatever that content opens -- a dialog, a context
@@ -23,7 +23,7 @@ export function mainOwnerDocument(): OwnerDocument {
   return main;
 }
 
-/** @req FR-UIDS-023 AC-8 */
+/** @req FR-UIDS-028 AC-8 */
 export function useOwnerDocument(): OwnerDocument {
   return useContext(OwnerDocumentContext) ?? mainOwnerDocument();
 }
@@ -45,13 +45,13 @@ const XHTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
  * Every window has its own `Element` and `HTMLElement`, so `instanceof` answers no for a node the
  * separate window created -- a menu React drew there, say. The node type does not depend on the
  * window.
- * @req FR-UIDS-023 AC-8
+ * @req FR-UIDS-028 AC-8
  */
 export function isElementNode(value: unknown): value is Element {
   return typeof value === 'object' && value !== null && (value as { nodeType?: unknown }).nodeType === ELEMENT_NODE;
 }
 
-/** Whether `value` is an HTML element, from any window. @req FR-UIDS-023 AC-8 */
+/** Whether `value` is an HTML element, from any window. @req FR-UIDS-028 AC-8 */
 export function isHTMLElementNode(value: unknown): value is HTMLElement {
   return isElementNode(value) && value.namespaceURI === XHTML_NAMESPACE;
 }

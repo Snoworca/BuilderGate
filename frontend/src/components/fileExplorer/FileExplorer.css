@@ -1021,3 +1021,36 @@
   align-items: center;
   justify-content: center;
 }
+
+/* @req FR-UIDS-025 AC-2: on a phone a row is the name over a smaller, muted size · time
+   line, at least 52px tall, and the date and size headings go with their columns. */
+.fx-mobile {
+  --fx-row-h-mobile: 52px;
+}
+.fx-mobile .fx-row {
+  height: auto;
+  min-height: var(--fx-row-h-mobile);
+}
+.fx-mobile .fx-col-modified,
+.fx-mobile .fx-col-size {
+  display: none;
+}
+.fx-name-stack {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+.fx-name-stack > .fx-name {
+  white-space: nowrap;
+}
+.fx-meta-line {
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

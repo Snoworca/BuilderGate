@@ -10,7 +10,7 @@ import {
   writeDialogGeometry,
 } from './dialogGeometry';
 import { useDialogStack } from './dialogStack';
-import { createWindowDialogBehaviorModel, fitDialogPlacement, selectGeometryToPersist, WINDOW_DIALOG_DRAG_CANCEL, windowDialogTitleText } from './windowDialogModel';
+import { createWindowDialogBehaviorModel, fitDialogPlacement, fitWindowRectToViewport, selectGeometryToPersist, WINDOW_DIALOG_DRAG_CANCEL, windowDialogTitleText } from './windowDialogModel';
 import { isDialogRectMoved } from './dialogDragCommit';
 import type { DialogRect, DialogSize, WindowDialogProps } from './types';
 import './WindowDialog.css';
@@ -23,7 +23,7 @@ import { mustDockBack, popoutControls } from '../popout/popoutModel.ts';
 import { discardPopout, dockWindow, popOutWindow, usePoppedWindow } from '../popout/popoutStore.ts';
 
 function getViewportSize(owner: OwnerDocument): DialogSize {
-  // @req FR-UIDS-023 AC-8: a window opened inside a separate browser window measures that window.
+  // @req FR-UIDS-028 AC-8: a window opened inside a separate browser window measures that window.
   if (owner.window !== mainOwnerDocument().window) {
     return { width: owner.window.innerWidth, height: owner.window.innerHeight };
   }
@@ -31,7 +31,7 @@ function getViewportSize(owner: OwnerDocument): DialogSize {
   return readSafeViewportSize();
 }
 
-/** A window that is out fills its separate window, which draws the frame. @req FR-UIDS-023 AC-2 */
+/** A window that is out fills its separate window, which draws the frame. @req FR-UIDS-028 AC-2 */
 const POPPED_SIZE = { width: '100%', height: '100%' };
 const POPPED_POSITION = { x: 0, y: 0 };
 
@@ -66,7 +66,7 @@ export interface WindowDialogHostProps extends WindowDialogProps {
   dirty?: boolean;
   /**
    * Lets the user take the window out into a separate browser window and bring it back
-   * (FR-UIDS-023). `id` names the window among the windows that are out; `titleKey` is the
+   * (FR-UIDS-028). `id` names the window among the windows that are out; `titleKey` is the
    * separate window's title. Read once, when the window mounts.
    */
   popout?: { id: string; titleKey: MessageKey };
@@ -109,7 +109,7 @@ export function WindowDialog({
   // wins here rather than being merged in later.
   const isControlled = controlledRect !== undefined;
   const rect = controlledRect ?? uncontrolledRect;
-  // @req FR-UIDS-023 AC-2: everything this window draws goes into one container, created once and
+  // @req FR-UIDS-028 AC-2: everything this window draws goes into one container, created once and
   // moved whole between the page and the separate window, so nothing under it remounts. The
   // settings are read once, when the window mounts: a later id would orphan the separate window.
   // @req FR-MSG-022 AC-11: so does a window opened in or beside one that can go out: its
@@ -147,11 +147,15 @@ export function WindowDialog({
   // @req FR-UIDS-021 AC-1 AC-3: a fitted dialog takes its height from its content until the user
   // resizes it by hand. A controlled host owns its own rect, so it never fits.
   const [fitted, setFitted] = useState(Boolean(fitContent) && controlledRect === undefined);
-  // A window that is out fills its separate window instead (FR-UIDS-023 AC-2).
+  // A window that is out fills its separate window instead (FR-UIDS-028 AC-2).
   const fitActive = fitted && !isPopped;
   const [fitMaxHeight, setFitMaxHeight] = useState<number | null>(null);
   const fitPlacedRef = useRef(false);
   const rectRef = useRef(rect);
+  const fittedRef = useRef(fitted);
+  fittedRef.current = fitted;
+  // Bumped on a viewport change so a controlled rect is re-fitted when drawn (FR-UIDS-026 AC-3).
+  const [, setViewportTick] = useState(0);
 
   const commitRect = useCallback((nextRect: DialogRect) => {
     rectRef.current = nextRect;
@@ -212,7 +216,7 @@ export function WindowDialog({
   // modal's focus trap.
   //
   // A window opened inside a window that goes out to a separate browser window follows it into
-  // that document (FR-UIDS-023 AC-8).
+  // that document (FR-UIDS-028 AC-8).
   // @req FR-MDE-003
   useEffect(() => {
     if (mode !== 'modeless') return undefined;
@@ -231,7 +235,7 @@ export function WindowDialog({
     const layer = layerRef.current;
     if (!layer) return;
 
-    // @req FR-UIDS-023 AC-8: the document this dialog is drawn in, so a dialog in a separate
+    // @req FR-UIDS-028 AC-8: the document this dialog is drawn in, so a dialog in a separate
     // window blocks that window and leaves the main tab alone, and the other way round. Nodes are
     // told apart by type: another window's nodes fail `instanceof HTMLElement`. A window that can
     // pop out sits one level down, in its own container, hence `contains`.
@@ -249,7 +253,7 @@ export function WindowDialog({
       .filter((child): child is HTMLElement => isHTMLElementNode(child) && !child.contains(layer))
       .forEach(block);
 
-    // @req FR-UIDS-023 AC-4 AC-8: a window that joins the page while this dialog is open -- one
+    // @req FR-UIDS-028 AC-4 AC-8: a window that joins the page while this dialog is open -- one
     // coming back from a separate window -- is blocked as well. Only windows: a menu or a dialog
     // opened from this dialog joins the page too, and has to stay usable.
     const observer = new owner.window.MutationObserver((records) => {
@@ -287,7 +291,7 @@ export function WindowDialog({
   useEffect(() => {
     if (mode !== 'modal' || !stackState.isTopmost) return;
 
-    // @req FR-UIDS-023 AC-8: keys, focus and frames of the window this dialog is drawn in.
+    // @req FR-UIDS-028 AC-8: keys, focus and frames of the window this dialog is drawn in.
     const ownerDocument = owner.document;
     const ownerWindow = owner.window;
     const focusFirstDialogElement = () => {
@@ -355,19 +359,33 @@ export function WindowDialog({
     };
   }, [keyboardCapture, mode, owner, stackState.isTopmost]);
 
+  // @req FR-UIDS-026 AC-3: a viewport that shrank (window resize, rotation, the visual viewport)
+  // pulls the window back inside it, so its title bar and close button stay reachable.
   useEffect(() => {
-    // A controlled host recomputes its own rect on resize, so re-emitting the
-    // current one here would only fight it.
-    if (isControlled) return;
-
     const handleResize = () => {
-      applyRect(rectRef.current);
+      // A controlled host recomputes its own rect on resize, so re-emitting the
+      // current one here would only fight it; it is only re-fitted where it is drawn.
+      if (isControlled) {
+        setViewportTick((tick) => tick + 1);
+        return;
+      }
+      const current = rectRef.current;
+      const next = fitWindowRectToViewport(current, getViewportSize(hostOwner));
+      // A content-sized dialog places its own top and height (FR-UIDS-021); only its x and width are fitted here.
+      applyRect(fittedRef.current ? { ...next, y: current.y, height: current.height } : next);
     };
 
     // The page's own viewport, which the in-page rect is measured against even while it is out.
     const hostWindow = hostOwner.window;
+    const visualViewport = hostWindow.visualViewport ?? null;
     hostWindow.addEventListener('resize', handleResize);
-    return () => hostWindow.removeEventListener('resize', handleResize);
+    hostWindow.addEventListener('orientationchange', handleResize);
+    visualViewport?.addEventListener('resize', handleResize);
+    return () => {
+      hostWindow.removeEventListener('resize', handleResize);
+      hostWindow.removeEventListener('orientationchange', handleResize);
+      visualViewport?.removeEventListener('resize', handleResize);
+    };
   }, [applyRect, hostOwner, isControlled]);
 
   const handleDragStop = useCallback((_event: unknown, data: { x: number; y: number }) => {
@@ -410,7 +428,7 @@ export function WindowDialog({
     const surface = surfaceRef.current;
     const body = bodyRef.current;
     if (!surface || !body) return;
-    // @req FR-UIDS-023 AC-8: frames and observers of the window this dialog is drawn in; another
+    // @req FR-UIDS-028 AC-8: frames and observers of the window this dialog is drawn in; another
     // window's observers do not report it.
     const ownerWindow = owner.window;
     let frame = 0;
@@ -468,7 +486,7 @@ export function WindowDialog({
     onClose();
   }, [behavior.persistGeometry, dialogId, hostOwner, isControlled, minSize, onClose, uncontrolledRect]);
 
-  // @req FR-UIDS-023 AC-2: the container joins the page before anything under it measures itself
+  // @req FR-UIDS-028 AC-2: the container joins the page before anything under it measures itself
   // or takes focus, which layout effects do.
   useInsertionEffect(() => {
     if (windowHost === null) return undefined;
@@ -490,18 +508,18 @@ export function WindowDialog({
     if (!isControlled) applyRect(rectRef.current);
   }, [applyRect, hostOwner, isControlled]);
 
-  // @req FR-UIDS-023 AC-4: a window closed while it is out takes its separate window with it.
+  // @req FR-UIDS-028 AC-4: a window closed while it is out takes its separate window with it.
   useEffect(() => {
     if (popoutId === undefined) return undefined;
     return () => discardPopout(popoutId);
   }, [popoutId]);
 
-  // @req FR-UIDS-023 AC-10: the main tab turning into a phone or a touch device brings the window back.
+  // @req FR-UIDS-028 AC-10: the main tab turning into a phone or a touch device brings the window back.
   useEffect(() => {
     if (popoutId !== undefined && mustDockBack({ popped: isPopped, isTouchInput })) dockWindow(popoutId);
   }, [isPopped, isTouchInput, popoutId]);
 
-  // @req FR-UIDS-023 AC-2 AC-4: the focus goes with the window, into the separate window and back
+  // @req FR-UIDS-028 AC-2 AC-4: the focus goes with the window, into the separate window and back
   // into the page, unless a dialog open there holds it.
   const wasPoppedRef = useRef(isPopped);
   useEffect(() => {
@@ -512,7 +530,7 @@ export function WindowDialog({
     surface.focus({ preventScroll: true });
   }, [isPopped, owner]);
 
-  // @req FR-UIDS-023 AC-2 AC-3: the separate window is opened while the click is handled, which is
+  // @req FR-UIDS-028 AC-2 AC-3: the separate window is opened while the click is handled, which is
   // what a pop-up blocker lets through. A refused window leaves this one in the page, with a notice.
   const handlePopOut = useCallback(() => {
     if (popoutId === undefined || popoutTitleKey === undefined || popoutHost === null) return;
@@ -520,7 +538,7 @@ export function WindowDialog({
     setPopoutBlocked(result === 'blocked');
   }, [popoutHost, popoutId, popoutTitleKey]);
 
-  // @req FR-UIDS-023 AC-4
+  // @req FR-UIDS-028 AC-4
   const handleDock = useCallback(() => {
     if (popoutId !== undefined) dockWindow(popoutId);
   }, [popoutId]);
@@ -539,13 +557,18 @@ export function WindowDialog({
   // whose target has room -- this is `minSize` unchanged.
   // @req FR-MDE-004
   const viewportSize = getViewportSize(hostOwner);
+  // @req FR-UIDS-026 AC-3: a controlled rect is drawn fitted to the viewport. A host bounded by its
+  // own element (a docked editor) already keeps its windows inside that element, so it is left alone.
+  const drawnRect = isControlled && boundsElement === undefined
+    ? fitWindowRectToViewport(rect, viewportSize)
+    : rect;
   const renderedMinSize: DialogSize = {
-    width: lowerFloorTo(minSize.width, rect.width, viewportSize.width),
-    height: lowerFloorTo(minSize.height, rect.height, viewportSize.height),
+    width: lowerFloorTo(minSize.width, drawnRect.width, viewportSize.width),
+    height: lowerFloorTo(minSize.height, drawnRect.height, viewportSize.height),
   };
 
   return createPortal(
-    // @req FR-UIDS-023 AC-8: what the content opens is drawn in the document this window is in, so
+    // @req FR-UIDS-028 AC-8: what the content opens is drawn in the document this window is in, so
     // a dialog or a menu opened in the separate window appears there.
     <OwnerDocumentContext.Provider value={owner}>
       <MovableWindowContext.Provider value={windowHost !== null}>
@@ -572,8 +595,8 @@ export function WindowDialog({
           disableDragging={!movable || isPopped}
           dragHandleClassName="window-dialog-titlebar"
           cancel={WINDOW_DIALOG_DRAG_CANCEL}
-          size={isPopped ? POPPED_SIZE : { width: rect.width, height: fitActive ? 'auto' : rect.height }}
-          position={isPopped ? POPPED_POSITION : { x: rect.x, y: rect.y }}
+          size={isPopped ? POPPED_SIZE : { width: drawnRect.width, height: fitActive ? 'auto' : drawnRect.height }}
+          position={isPopped ? POPPED_POSITION : { x: drawnRect.x, y: drawnRect.y }}
           minWidth={isPopped ? undefined : renderedMinSize.width}
           minHeight={fitActive || isPopped ? undefined : renderedMinSize.height}
           enableResizing={behavior.resizable && !isPopped

@@ -38,22 +38,29 @@ type Rec = Record<string, any>;
 
 function fakeWorkspaces() {
   const state = {
-    workspaces: [{ id: 'w1', name: 'One' }],
+    workspaces: [{ id: 'w1', name: 'One' }, { id: 'w2', name: 'Two' }],
     tabs: [
       { sessionKey: 'A', workspaceId: 'w1', name: 'Alpha', sessionId: 's-a' },
       { sessionKey: 'B', workspaceId: 'w1', name: 'Beta', sessionId: 's-b' },
+      { sessionKey: 'C', workspaceId: 'w2', name: 'Gamma', sessionId: 's-c' },
     ],
   };
   const listeners: Array<(keys: readonly string[]) => void> = [];
+  const moveListeners: Array<(key: string) => void> = [];
   return {
     state,
     initialized: true,
     isInitialized() { return this.initialized; },
     getState: () => state as never,
     onTabsRemoved: (listener: (keys: readonly string[]) => void) => { listeners.push(listener); },
+    onTabMoved: (listener: (key: string) => void) => { moveListeners.push(listener); },
     close(key: string) {
       state.tabs = state.tabs.filter((tab) => tab.sessionKey !== key);
       for (const listener of listeners) listener([key]);
+    },
+    move(key: string, workspaceId: string) {
+      state.tabs = state.tabs.map((tab) => (tab.sessionKey === key ? { ...tab, workspaceId } : tab));
+      for (const listener of moveListeners) listener(key);
     },
   };
 }
@@ -64,7 +71,6 @@ async function start(overrides: Rec = {}, workspaces = fakeWorkspaces(), workers
   const feature = await startMemoryFeature({
     file: ':memory:',
     workspaces,
-    settings: () => ({ approvalTimeoutSeconds: 60, replacedLead: 'regular' }),
     broadcast: (type, data) => broadcasts.push({ type, data: data as Rec }),
     every: (fn) => { ticks.push(fn); return () => undefined; },
     now: () => new Date(Date.parse('2026-11-30T00:00:00.000Z')),
@@ -74,22 +80,93 @@ async function start(overrides: Rec = {}, workspaces = fakeWorkspaces(), workers
   return { feature, workspaces, broadcasts, workers, tick: () => ticks.forEach((fn) => fn()) };
 }
 
-test('FR-MEM-014 AC-1/AC-3, FR-MEM-010 AC-1: a role change is broadcast with the time left and the server time', async () => {
+test('FR-MEM-014 AC-5, FR-MEM-025 AC-14: a role change is broadcast as roles:changed with the snapshot alone', async () => {
   const { feature, broadcasts } = await start();
   assert.equal(feature.ok, true);
   if (!feature.ok) return;
   try {
-    feature.roles.register('A', { sessionKey: 'A', role: 'lead' });
+    feature.roles.setByUser('A', 'lead');
     const last = broadcasts.at(-1)!;
     assert.equal(last.type, 'roles:changed');
     assert.equal(last.data.lead.sessionKey, 'A');
-    assert.ok(typeof last.data.serverTime === 'string');
-    feature.roles.register('B', { sessionKey: 'B', role: 'lead', force: true });
-    const pending = broadcasts.at(-1)!.data.pendingApprovals[0];
-    assert.equal(pending.remainingMs, 60_000);
+    assert.deepEqual(Object.keys(last.data).sort(), ['coordinators', 'lead', 'serverTime']);
+    assert.equal(last.data.serverTime, '2026-11-30T00:00:00.000Z');
     assert.equal(feature.leadSessionKey(), 'A');
+    assert.equal(broadcasts.some((entry) => entry.type.startsWith('roles:') && entry.type !== 'roles:changed'), false);
   } finally {
     feature.close();
+  }
+});
+
+test('FR-MEM-027 AC-1: moving a coordinator tab into a workspace with a coordinator demotes it', async () => {
+  const { feature, workspaces, broadcasts } = await start();
+  if (!feature.ok) throw new Error('not started');
+  try {
+    feature.roles.register('A', { sessionKey: 'B' });
+    feature.roles.register('A', { sessionKey: 'C' });
+    workspaces.move('C', 'w1');
+    assert.deepEqual(((feature.roles.list() as Rec).coordinators as Rec[]).map((item) => item.sessionKey), ['B']);
+    assert.deepEqual(broadcasts.at(-1)!.data.coordinators.map((item: Rec) => item.sessionKey), ['B']);
+  } finally {
+    feature.close();
+  }
+});
+
+test('FR-MEM-027 AC-4/AC-5: start-up removes extra coordinators of a workspace, but only once the workspaces are loaded', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-memory-dedup-'));
+  try {
+    const file = path.join(dir, 'memory.db');
+    const first = await start({ file });
+    if (!first.feature.ok) throw new Error('not started');
+    first.feature.roles.setByUser('A', 'lead');
+    first.feature.roles.register('A', { sessionKey: 'B' });
+    first.feature.roles.register('A', { sessionKey: 'C' });
+    first.feature.close();
+
+    // C's tab is in w1 by the time the server starts again: w1 now holds two coordinators.
+    const booting = fakeWorkspaces();
+    const loaded = booting.state.tabs.map((tab) => (tab.sessionKey === 'C' ? { ...tab, workspaceId: 'w1' } : tab));
+    booting.state.tabs = [];
+    booting.initialized = false;
+    const second = await start({ file }, booting);
+    if (!second.feature.ok) throw new Error('not started');
+    const coordinators = () => ((second.feature.ok ? second.feature.roles.list() : {}) as Rec).coordinators.map((item: Rec) => item.sessionKey).sort();
+    try {
+      second.tick();
+      assert.deepEqual(coordinators(), ['B', 'C'], 'nothing is removed before the workspaces are loaded');
+      booting.state.tabs = loaded;
+      booting.initialized = true;
+      second.tick();
+      assert.deepEqual(coordinators(), ['B']);
+      assert.equal(second.feature.leadSessionKey(), 'A');
+    } finally {
+      second.feature.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('FR-MEM-027 AC-4: when the workspaces are already loaded the start-up clean-up runs before the first check', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-memory-dedup-now-'));
+  try {
+    const file = path.join(dir, 'memory.db');
+    const first = await start({ file });
+    if (!first.feature.ok) throw new Error('not started');
+    first.feature.roles.register('A', { sessionKey: 'B' });
+    first.feature.roles.register('A', { sessionKey: 'C' });
+    first.feature.close();
+    const moved = fakeWorkspaces();
+    moved.state.tabs = moved.state.tabs.map((tab) => (tab.sessionKey === 'C' ? { ...tab, workspaceId: 'w1' } : tab));
+    const second = await start({ file }, moved);
+    if (!second.feature.ok) throw new Error('not started');
+    try {
+      assert.deepEqual(((second.feature.roles.list() as Rec).coordinators as Rec[]).map((item) => item.sessionKey), ['B']);
+    } finally {
+      second.feature.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -99,7 +176,7 @@ test('FR-MEM-012 AC-1: a closed tab drops its role at once', async () => {
   try {
     feature.roles.register('A', { sessionKey: 'B', role: 'coordinator' });
     workspaces.close('B');
-    assert.deepEqual((feature.roles.list({}) as Rec).coordinators, []);
+    assert.deepEqual((feature.roles.list() as Rec).coordinators, []);
   } finally {
     feature.close();
   }
@@ -112,9 +189,9 @@ test('FR-MEM-012 AC-2: the periodic check runs on the interval and drops an entr
     feature.roles.register('A', { sessionKey: 'B', role: 'coordinator' });
     workspaces.state.tabs = workspaces.state.tabs.filter((tab) => tab.sessionKey !== 'B'); // gone without an event
     tick();
-    assert.equal(((feature.roles.list({}) as Rec).coordinators as Rec[]).length, 1);
+    assert.equal(((feature.roles.list() as Rec).coordinators as Rec[]).length, 1);
     tick();
-    assert.equal(((feature.roles.list({}) as Rec).coordinators as Rec[]).length, 0);
+    assert.equal(((feature.roles.list() as Rec).coordinators as Rec[]).length, 0);
   } finally {
     feature.close();
   }
@@ -152,7 +229,7 @@ test('FR-MEM-012 AC-3 (review L-9): after a restart, checks before the workspace
     const file = path.join(dir, 'memory.db');
     const first = await start({ file });
     if (!first.feature.ok) throw new Error('not started');
-    first.feature.roles.register('A', { sessionKey: 'A', role: 'lead' });
+    first.feature.roles.setByUser('A', 'lead');
     first.feature.close();
 
     // The next boot: the workspace file is not read yet, so the tab list is empty.
@@ -261,6 +338,49 @@ test('FR-MEM-023 AC-4 / FR-MEM-019 AC-9: a server started with memory off starts
       assert.equal((on.workers.started[0].posted[0] as Extract<ToSearchWorker, { type: 'init' }>).dbPath, file);
     } finally {
       on.feature.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('FR-MEM-027 AC-4 (review L-5): a start-up clean-up that throws in the periodic check is logged and tried again', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-memory-dedup-throw-'));
+  try {
+    const file = path.join(dir, 'memory.db');
+    const first = await start({ file });
+    if (!first.feature.ok) throw new Error('not started');
+    first.feature.roles.register('A', { sessionKey: 'B' });
+    first.feature.roles.register('A', { sessionKey: 'C' });
+    first.feature.close();
+
+    const booting = fakeWorkspaces();
+    const loaded = booting.state.tabs.map((tab) => (tab.sessionKey === 'C' ? { ...tab, workspaceId: 'w1' } : tab));
+    booting.state.tabs = [];
+    booting.initialized = false;
+    const second = await start({ file }, booting);
+    if (!second.feature.ok) throw new Error('not started');
+    const coordinators = () => ((second.feature.ok ? second.feature.roles.list() : {}) as Rec).coordinators.map((item: Rec) => item.sessionKey).sort();
+    const warn = console.warn;
+    const warned: unknown[][] = [];
+    console.warn = (...args: unknown[]) => { warned.push(args); };
+    try {
+      booting.state.tabs = loaded;
+      booting.initialized = true;
+      let failures = 1;
+      const getState = booting.getState;
+      booting.getState = () => {
+        if (failures > 0) { failures -= 1; throw new Error('workspace state is being rewritten'); }
+        return getState();
+      };
+      assert.doesNotThrow(() => second.tick());
+      assert.ok(warned.some((args) => String(args.join(' ')).includes('workspace state is being rewritten')), 'the failure is logged');
+      assert.deepEqual(coordinators(), ['B', 'C'], 'nothing removed by the failed attempt');
+      second.tick();
+      assert.deepEqual(coordinators(), ['B'], 'the next check tries again');
+    } finally {
+      console.warn = warn;
+      second.feature.close();
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

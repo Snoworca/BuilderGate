@@ -5,7 +5,7 @@
 import type { LoopInput, LoopRun, LoopSessionOption, LoopView } from '../components/Loop/loopTypes.ts';
 import type { TodoItem } from '../components/Todo/todoModel.ts';
 import type { RoleSnapshot } from '../components/SessionRoles/roleTypes.ts';
-import { readDecisionAnswer, type DecisionResult } from '../components/SessionRoles/roleModel.ts';
+import { readRoleChangeAnswer, roleChangeRequest, type RoleChangeAnswer, type RoleMenuAction } from '../components/SessionRoles/roleModel.ts';
 import { readSearchStatus, type MemorySearchStatus } from '../components/MemoryIndex/memorySearchModel.ts';
 import type { Contact, Invite, InvitePolicy, LanStatus, MessengerState, Room, RoomDetail, RoomSummary, RoomVisibility, SearchResult, SendResult } from '../components/Messenger/messengerTypes.ts';
 import { messengerErrorKey, messengerErrorParams } from '../components/Messenger/messengerErrors.ts';
@@ -1155,7 +1155,7 @@ export const todoApi = {
   },
 };
 
-// #287 FR-MEM-010 / FR-MEM-014: the role registry and the decision on a lead replacement request.
+// FR-MEM-014 / FR-MEM-025: the role registry and the menu's register and release calls.
 export const roleApi = {
   /** null on a server that could not open its registry (503 MEMORY_STORE_UNAVAILABLE): nothing to draw. */
   snapshot: async (): Promise<RoleSnapshot | null> => {
@@ -1164,16 +1164,18 @@ export const roleApi = {
     if (!res.ok) throw await parseError(res);
     return res.json();
   },
-  /** A 409 (another window decided first, or the request ran out) is an answer, not a failure. */
-  decide: async (approvalId: string, decision: 'approve' | 'reject'): Promise<DecisionResult> => {
-    const res = await authFetch(`${API_BASE}/roles/approvals/${encodeURIComponent(approvalId)}/decision`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-      body: JSON.stringify({ decision }),
-    });
+  /** A refusal (ROLE_TAKEN and the like) is an answer, not a failure; only a lost request throws. */
+  change: async (action: RoleMenuAction, sessionKey: string): Promise<RoleChangeAnswer> => {
+    const { method, role } = roleChangeRequest(action);
+    const res = method === 'POST'
+      ? await authFetch(`${API_BASE}/roles`, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ sessionKey, role }),
+      })
+      : await authFetch(`${API_BASE}/roles/${encodeURIComponent(sessionKey)}?role=${role}`, { method, headers: getAuthHeaders() });
     const data: unknown = await res.json().catch(() => null);
-    const answer = readDecisionAnswer(res.status, data);
-    return answer.kind === 'failed' ? { kind: 'failed', message: parseApiErrorPayload(res.status, res.statusText, data) } : answer;
+    return readRoleChangeAnswer(action, res.status, data);
   },
 };
 

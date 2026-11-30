@@ -404,5 +404,8 @@ test('OPS-BGSTAB-011 the configuration schema still has exactly 99 leaves', () =
   //
   // 98 -> 99 on 2026-11-30 (FR-MEM-023): memory.enabled, the memory feature switch, editable in
   // Settings and classified user-visible.
-  assert.equal(listConfigSchemaLeafPaths(configSchema).length, 99);
+  //
+  // 99 -> 97 on 2026-12-01 (FR-MEM-026 AC-4): sessionRoles.approvalTimeoutSeconds and
+  // sessionRoles.replacedLead removed with the lead replacement approval (#304).
+  assert.equal(listConfigSchemaLeafPaths(configSchema).length, 97);
 });

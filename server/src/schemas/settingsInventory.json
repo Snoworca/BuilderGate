@@ -1358,42 +1358,6 @@
       ]
     },
     {
-      "path": "sessionRoles.approvalTimeoutSeconds",
-      "classification": "user-visible",
-      "reason": "FR-MEM-011 AC-2: lead replacement approval timeout offered as an editable Settings field by RuntimeConfigStore FIELD_SCOPES; read when a replacement request is made, so a save applies to the next request.",
-      "editableInSettings": true,
-      "consumers": [
-        {
-          "module": "frontend/src/components/Settings/SettingsPage.tsx",
-          "symbol": "SettingsPage",
-          "match": "dotted-path"
-        },
-        {
-          "module": "server/src/services/SettingsService.ts",
-          "symbol": "leadReplacementSettingsOf",
-          "match": "dotted-path"
-        }
-      ]
-    },
-    {
-      "path": "sessionRoles.replacedLead",
-      "classification": "user-visible",
-      "reason": "FR-MEM-011 AC-2: what a replaced lead becomes, offered as an editable Settings field by RuntimeConfigStore FIELD_SCOPES; read when a replacement request is made, so a save applies to the next request.",
-      "editableInSettings": true,
-      "consumers": [
-        {
-          "module": "frontend/src/components/Settings/SettingsPage.tsx",
-          "symbol": "SettingsPage",
-          "match": "dotted-path"
-        },
-        {
-          "module": "server/src/services/SettingsService.ts",
-          "symbol": "leadReplacementSettingsOf",
-          "match": "dotted-path"
-        }
-      ]
-    },
-    {
       "path": "memory.enabled",
       "classification": "user-visible",
       "reason": "FR-MEM-023 AC-1: the memory feature switch, offered as an editable Settings field by RuntimeConfigStore FIELD_SCOPES; a save hides or shows the four memory tools and stops or allows the search worker at once.",

@@ -1,4 +1,4 @@
-// The windows that are out in a separate browser window right now (FR-UIDS-023).
+// The windows that are out in a separate browser window right now (FR-UIDS-028).
 //
 // A window that supports pop-out draws everything into one container of its own, created once.
 // Popping out opens the app's static pop-out page (public/popout.html) in a separate window and,
@@ -78,7 +78,7 @@ function publish(): void {
  *
  * Call it while a click is being handled: that is what a pop-up blocker lets through. Answers
  * `blocked` when the browser refused the window, and then nothing has moved.
- * @req FR-UIDS-023 AC-2 AC-3 AC-9
+ * @req FR-UIDS-028 AC-2 AC-3 AC-9
  */
 export function popOutWindow({ id, element, rect, title }: PopOutRequest): PopOutResult {
   const current = entries.get(id);
@@ -104,12 +104,12 @@ export function popOutWindow({ id, element, rect, title }: PopOutRequest): PopOu
   const entry: Entry = { id, window: popup, element, home, title, popped: null, cleanups: [] };
   entries.set(id, entry);
 
-  // @req FR-UIDS-023 AC-2 AC-7: the new window holds an empty page with no doctype first. The
+  // @req FR-UIDS-028 AC-2 AC-7: the new window holds an empty page with no doctype first. The
   // container moves once the pop-out page has replaced it: on its load, which the window object
   // -- the same one before and after that first navigation -- delivers, and the poll backs up.
   const onLoad = () => moveOut(entry);
   popup.addEventListener('load', onLoad);
-  // @req FR-UIDS-023 AC-4: a separate window closed by the OS, before or after its page arrived,
+  // @req FR-UIDS-028 AC-4: a separate window closed by the OS, before or after its page arrived,
   // brings the window back.
   const poll = setInterval(() => {
     if (popup.closed) dockWindow(id);
@@ -136,7 +136,7 @@ function moveOut(entry: Entry): void {
   acceptForeignNodes(popup);
   if (entry.home.defaultView !== null) acceptForeignNodes(entry.home.defaultView);
   moveKeepingScroll(entry.element, popupDocument.body);
-  // @req FR-UIDS-023 AC-4: closing, reloading or navigating the separate window brings the window
+  // @req FR-UIDS-028 AC-4: closing, reloading or navigating the separate window brings the window
   // back and closes the separate window, so nothing is ever drawn in a page that reloaded.
   const onPageHide = () => dockWindow(entry.id);
   popup.addEventListener('pagehide', onPageHide);
@@ -159,7 +159,7 @@ function release(id: string, returnHome: boolean): void {
 /**
  * Moves the window back into the page and closes its separate window. The window keeps its
  * in-page rect while it is out, so it comes back where it was, at the size it had.
- * @req FR-UIDS-023 AC-4 AC-10
+ * @req FR-UIDS-028 AC-4 AC-10
  */
 export function dockWindow(id: string): void {
   release(id, true);
@@ -168,7 +168,7 @@ export function dockWindow(id: string): void {
 /**
  * Closes the separate window of a window that is going away. Its container is not put back into
  * the page; the window removes it.
- * @req FR-UIDS-023 AC-4
+ * @req FR-UIDS-028 AC-4
  */
 export function discardPopout(id: string): void {
   release(id, false);
@@ -185,7 +185,7 @@ export function focusPoppedWindow(id: string): boolean {
   return true;
 }
 
-/** @req FR-UIDS-023 AC-5 */
+/** @req FR-UIDS-028 AC-5 */
 export function closeAllPopouts(): void {
   for (const id of [...entries.keys()]) dockWindow(id);
 }

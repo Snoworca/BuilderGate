@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type {
   EditableSettingsKey,
   EditableSettingsValues,
   FieldApplyScope,
   FieldCapability,
-  SessionRolesSettings,
   SettingsApplySummary,
   SettingsSnapshot,
   TOTPQRInfo,
@@ -16,6 +15,7 @@ import type { SnapshotStatus } from '../SessionSave/sessionSnapshotModel.ts';
 import { ConfirmModal } from '../Modal';
 import { PasskeyCard } from './PasskeyCard';
 import { settingsCardOrder } from './settingsCardLayout';
+import { filterSettingsCards, settingsSearchEntry, type SettingsSearchCardId, type SettingsSearchEntry } from './settingsSearch';
 import { Icon } from '../common/Icon';
 import type { IconName } from '../common/iconGlyphs';
 import { Button, Checkbox, Chip, Field, NumberInput, Select, Spinner, TextInput } from '../ui';
@@ -47,7 +47,6 @@ import {
   setResourceLimitValue,
   terminalBackendFromUseConpty,
   useConptyFromTerminalBackend,
-  validateSessionRolesDraft,
   validateSessionSaveDraft,
   validateWave6ResourceLimitDraft,
   validateWave6ResourceLimitField,
@@ -72,6 +71,7 @@ interface Props {
   onBack: () => void;
   /** FR-MEM-023 AC-8: the memory search state App reads, for the memory card's reason line. */
   memorySearch?: MemorySearchStore;
+  isMobile?: boolean;
 }
 
 const EMPTY_SECRETS: SecretDraft = {
@@ -97,16 +97,12 @@ const POWERSHELL_BACKEND_LABELS: Record<string, MessageKey | string> = {
   conpty: 'ConPTY',
 };
 
-/** FR-MEM-011 AC-1: the role an old lead takes after an approved forced change; regular by default. */
-const REPLACED_LEAD_LABELS = {
-  regular: 'settings.sessionRoles.previousLead.regular',
-  coordinator: 'settings.sessionRoles.previousLead.coordinator',
-} as const satisfies Record<SessionRolesSettings['replacedLead'], MessageKey>;
-const REPLACED_LEAD_DEFAULT: SessionRolesSettings['replacedLead'] = 'regular';
 /** FR-MEM-023 AC-8: an empty store for a page drawn without one. */
 const NO_MEMORY_SEARCH = createMemorySearchStore();
+/** FR-UIDS-027 AC-1: the card ids the search keeps; null shows every card. */
+const SettingsCardFilter = createContext<ReadonlySet<string> | null>(null);
 
-export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH }: Props) {
+export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH, isMobile = false }: Props) {
   const isInteractiveRef = useRef(false);
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [draft, setDraft] = useState<EditableSettingsValues | null>(null);
@@ -181,6 +177,9 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
   const [saveError, setSaveError] = useState<string | null>(null);
   const [summary, setSummary] = useState<SettingsApplySummary | null>(null);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  // @req FR-UIDS-027 AC-1
+  const [searchQuery, setSearchQuery] = useState('');
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   const loadTotpQr = useCallback(async (isActive: () => boolean = () => true): Promise<void> => {
     setTotpQRLoading(true);
@@ -321,15 +320,6 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
 
     errors.push(...validateWave6ResourceLimitDraft(draft, snapshot.capabilities));
 
-    // FR-MEM-011 AC-3
-    if (snapshot.capabilities['sessionRoles.approvalTimeoutSeconds']?.available) {
-      const sessionRoles = validateSessionRolesDraft(draft, snapshot.capabilities);
-      if (sessionRoles.approvalTimeout) {
-        errors.push(sessionRoles.approvalTimeout);
-        fieldErrors.approvalTimeout = sessionRoles.approvalTimeout;
-      }
-    }
-
     // FR-AITUI-019 AC-2
     const sessionSave = validateSessionSaveDraft(draft);
     if (sessionSave.interval) {
@@ -453,14 +443,41 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
     }
   };
 
+  // @req FR-UIDS-027 AC-1 AC-3: the cards this page draws, in grid order, with the labels they show.
+  const searchEntries: SettingsSearchEntry[] = [];
+  if (snapshot && draft) {
+    const staticIds: SettingsSearchCardId[] = [
+      'language', 'theme', 'auth', 'twoFactor', 'passkey', 'cors', 'pty', 'sessionFiles', 'sessionSave',
+      'grid', 'usage', 'redraw', 'mobileScroll',
+    ];
+    if (snapshot.capabilities['memory.enabled']?.available && draft.memory) staticIds.push('memory');
+    searchEntries.push(...staticIds.map((id) => settingsSearchEntry(id, t)));
+    for (const group of WAVE6_RESOURCE_LIMIT_GROUPS) {
+      const labels = group.fields.filter((field) => snapshot.capabilities[field.key]?.available).map((field) => t(field.labelKey));
+      if (labels.length > 0) searchEntries.push({ id: group.titleKey, title: t(group.titleKey), labels });
+    }
+    searchEntries.sort((a, b) => settingsCardOrder(a.id) - settingsCardOrder(b.id));
+  }
+  const shownCardIds = new Set(filterSettingsCards(searchEntries, searchQuery));
+  const shownEntries = searchEntries.filter((entry) => shownCardIds.has(entry.id));
+  // @req FR-UIDS-027 AC-3
+  const jumpToCard = (id: string) => {
+    scrollRef.current?.querySelector(`[data-settings-card="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const heading = (
+    <div className="settings-toolbar-heading">
+      <h2>{t('settings.page.title')}</h2>
+      <p>{t('settings.page.description')}</p>
+      <p className="settings-version">{t('settings.page.version', { version: APP_VERSION })}</p>
+    </div>
+  );
+
   return (
-    <section className="settings-page">
+    <section className={isMobile ? 'settings-page settings-page-mobile' : 'settings-page'}>
+      {/* @req FR-ARCH-007 AC-3: on a phone the fixed bar holds only the buttons. */}
       <div className="settings-toolbar">
-        <div className="settings-toolbar-heading">
-          <h2>{t('settings.page.title')}</h2>
-          <p>{t('settings.page.description')}</p>
-          <p className="settings-version">{t('settings.page.version', { version: APP_VERSION })}</p>
-        </div>
+        {!isMobile && heading}
         <div className="settings-toolbar-actions">
           <Button variant="secondary" onClick={requestBack}>{t('common.close')}</Button>
           <Button variant="primary" icon="save" data-testid="settings-save-button" onClick={save} disabled={!isDirty || saving || loading || validationErrors.length > 0}>
@@ -483,7 +500,34 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
       )}
 
       {!loading && !loadError && snapshot && draft && (
-        <div className="settings-scroll">
+        <div className="settings-scroll" ref={scrollRef}>
+          {isMobile && heading}
+          {/* @req FR-UIDS-027 AC-1 AC-3: the search, and on a phone a chip per shown card under it. */}
+          <div className="settings-search-bar">
+            <TextInput
+              type="search"
+              id="settings-search"
+              data-testid="settings-search"
+              className="settings-search-input"
+              aria-label={t('settings.search.label')}
+              placeholder={t('settings.search.placeholder')}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            {isMobile && shownEntries.length > 0 && (
+              <nav className="settings-jump-row" aria-label={t('settings.search.jumpTo')}>
+                {shownEntries.map((entry) => (
+                  <button key={entry.id} type="button" className="settings-jump-chip" onClick={() => jumpToCard(entry.id)}>
+                    {entry.title}
+                  </button>
+                ))}
+              </nav>
+            )}
+          </div>
+          {/* @req FR-UIDS-027 AC-2 */}
+          {shownEntries.length === 0 && searchQuery.trim() !== '' && (
+            <p className="settings-search-empty" role="status" data-testid="settings-search-empty">{t('settings.search.empty')}</p>
+          )}
           {saveError && (
             <div className="settings-banner settings-banner-error" role="alert">
               <Icon name="alert" />
@@ -516,9 +560,10 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
             </div>
           ) : null}
 
+          <SettingsCardFilter.Provider value={shownCardIds}>
           <div className="settings-grid">
             {/* FR-I18N-006: per-browser language choice, applied by reloading so the catalog loads before render. */}
-            <Card order={settingsCardOrder('language')} title={t('settings.language.title')} icon="settings" description={t('settings.language.description')}>
+            <Card cardId="language" order={settingsCardOrder('language')} title={t('settings.language.title')} icon="settings" description={t('settings.language.description')}>
               <SettingField htmlFor="settings-language" label={t('settings.language.label')} local help={t('settings.language.help')}>
                 <Select
                   id="settings-language"
@@ -535,7 +580,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
               </SettingField>
             </Card>
             {/* @req FR-UIDS-020 AC-1 AC-5 */}
-            <Card order={settingsCardOrder('theme')} title={t('settings.theme.title')} icon="settings" description={t('settings.theme.description')}>
+            <Card cardId="theme" order={settingsCardOrder('theme')} title={t('settings.theme.title')} icon="settings" description={t('settings.theme.description')}>
               <SettingField htmlFor="settings-theme" label={t('settings.theme.label')} local help={t('settings.theme.help')}>
                 <Select
                   id="settings-theme"
@@ -561,7 +606,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
                 </Select>
               </SettingField>
             </Card>
-            <Card order={settingsCardOrder('auth')} title={t('settings.auth.title')} icon="lock">
+            <Card cardId="auth" order={settingsCardOrder('auth')} title={t('settings.auth.title')} icon="lock">
               <SettingField htmlFor="settings-auth-duration" label={t('settings.auth.duration')} scope={scope(snapshot, 'auth.durationMs')} help={t('settings.auth.durationHelp')}>
                 <NumberInput id="settings-auth-duration" unit="ms" value={draft.auth.durationMs} onChange={(e) => updateDraft((next) => { next.auth.durationMs = Number(e.target.value || draft.auth.durationMs); })} />
               </SettingField>
@@ -593,7 +638,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
               />
             </Card>
 
-            <Card order={settingsCardOrder('twoFactor')} title={t('settings.twoFactor.title')} icon="check-circle" description={t('settings.twoFactor.description')}>
+            <Card cardId="twoFactor" order={settingsCardOrder('twoFactor')} title={t('settings.twoFactor.title')} icon="check-circle" description={t('settings.twoFactor.description')}>
               <CheckField
                 testId="twofactor-enabled"
                 label={t('settings.twoFactor.enabled')}
@@ -650,9 +695,9 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
               </SettingField>
             </Card>
 
-            <PasskeyCard order={settingsCardOrder('passkey')} />
+            <PasskeyCard order={settingsCardOrder('passkey')} hidden={!shownCardIds.has('passkey')} />
 
-            <Card order={settingsCardOrder('cors')} title="CORS" icon="plug" description={t('settings.cors.description')}>
+            <Card cardId="cors" order={settingsCardOrder('cors')} title="CORS" icon="plug" description={t('settings.cors.description')}>
               <SettingField htmlFor="settings-cors-origins" label={t('settings.cors.allowedOrigins')} scope={scope(snapshot, 'security.cors.allowedOrigins')} help={t('settings.cors.allowedOriginsHelp')} error={fieldErrors.allowedOrigins}>
                 <textarea id="settings-cors-origins" className="ui-input ui-input-mono settings-textarea" aria-invalid={fieldErrors.allowedOrigins ? true : undefined} value={draft.security.cors.allowedOrigins.join('\n')} onChange={(e) => updateDraft((next) => { next.security.cors.allowedOrigins = parseList(e.target.value); })} />
               </SettingField>
@@ -668,7 +713,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
               </SettingField>
             </Card>
 
-            <Card order={settingsCardOrder('pty')} title={t('settings.pty.title')} icon="terminal" description={t('settings.pty.description')}>
+            <Card cardId="pty" order={settingsCardOrder('pty')} title={t('settings.pty.title')} icon="terminal" description={t('settings.pty.description')}>
               <SettingField htmlFor="settings-pty-term-name" label={t('settings.pty.termName')} scope={scope(snapshot, 'pty.termName')} help={t('settings.pty.termNameHelp')}>
                 <TextInput id="settings-pty-term-name" mono value={draft.pty.termName} onChange={(e) => updateDraft((next) => { next.pty.termName = e.target.value; })} />
               </SettingField>
@@ -708,7 +753,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
               )}
             </Card>
 
-            <Card order={settingsCardOrder('sessionFiles')} title={t('settings.sessionFiles.title')} icon="folder">
+            <Card cardId="sessionFiles" order={settingsCardOrder('sessionFiles')} title={t('settings.sessionFiles.title')} icon="folder">
               <SettingField htmlFor="settings-session-idle-delay" label={t('settings.sessionFiles.idleDelay')} scope={scope(snapshot, 'session.idleDelayMs')} help={t('settings.sessionFiles.idleDelayHelp')}>
                 <NumberInput id="settings-session-idle-delay" unit="ms" value={draft.session.idleDelayMs} onChange={(e) => updateDraft((next) => { next.session.idleDelayMs = Number(e.target.value || draft.session.idleDelayMs); })} />
               </SettingField>
@@ -736,7 +781,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
               </SettingField>
             </Card>
 
-            <Card order={settingsCardOrder('sessionSave')} title={t('settings.sessionSave.title')} icon="save">
+            <Card cardId="sessionSave" order={settingsCardOrder('sessionSave')} title={t('settings.sessionSave.title')} icon="save">
               <CheckField
                 label={t('settings.sessionSave.enabled')}
                 scope={scope(snapshot, 'session.autoSave.enabled')}
@@ -773,52 +818,9 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
               </div>
             </Card>
 
-            {/* FR-MEM-011 AC-1: a forced lead change - the approval wait and the old lead's role. */}
-            {snapshot.capabilities['sessionRoles.approvalTimeoutSeconds']?.available && (
-              <Card order={settingsCardOrder('sessionRoles')} title={t('settings.sessionRoles.title')} icon="crown" description={t('settings.sessionRoles.description')}>
-                <SettingField
-                  htmlFor="settings-session-roles-approval-timeout"
-                  label={t('settings.sessionRoles.approvalTimeout')}
-                  scope={scope(snapshot, 'sessionRoles.approvalTimeoutSeconds')}
-                  help={approvalTimeoutHelp(snapshot.capabilities['sessionRoles.approvalTimeoutSeconds'])}
-                  error={fieldErrors.approvalTimeout}
-                >
-                  <NumberInput
-                    id="settings-session-roles-approval-timeout"
-                    unit={t('settings.unit.seconds')}
-                    min={snapshot.capabilities['sessionRoles.approvalTimeoutSeconds'].constraints?.min}
-                    max={snapshot.capabilities['sessionRoles.approvalTimeoutSeconds'].constraints?.max}
-                    aria-invalid={fieldErrors.approvalTimeout ? true : undefined}
-                    value={draft.sessionRoles.approvalTimeoutSeconds}
-                    onChange={(e) => updateDraft((next) => { next.sessionRoles.approvalTimeoutSeconds = e.target.value === '' ? 0 : Number(e.target.value); })}
-                  />
-                </SettingField>
-                <SettingField
-                  htmlFor="settings-session-roles-replaced-lead"
-                  label={t('settings.sessionRoles.previousLead')}
-                  scope={scope(snapshot, 'sessionRoles.replacedLead')}
-                  help={t('settings.sessionRoles.previousLeadHelp')}
-                >
-                  <Select
-                    id="settings-session-roles-replaced-lead"
-                    value={draft.sessionRoles.replacedLead}
-                    onChange={(e) => updateDraft((next) => { next.sessionRoles.replacedLead = e.target.value as SessionRolesSettings['replacedLead']; })}
-                  >
-                    {(Object.keys(REPLACED_LEAD_LABELS) as Array<SessionRolesSettings['replacedLead']>).map((option) => (
-                      <option key={option} value={option}>
-                        {option === REPLACED_LEAD_DEFAULT
-                          ? t('settings.sessionRoles.optionDefault', { option: t(REPLACED_LEAD_LABELS[option]) })
-                          : t(REPLACED_LEAD_LABELS[option])}
-                      </option>
-                    ))}
-                  </Select>
-                </SettingField>
-              </Card>
-            )}
-
             {/* FR-MEM-023 AC-8: the agent memory switch, and why memory or its search cannot be used. */}
             {snapshot.capabilities['memory.enabled']?.available && draft.memory && (
-              <Card order={settingsCardOrder('memory')} title={t('settings.memory.title')} icon="bookmark" description={t('settings.memory.description')}>
+              <Card cardId="memory" order={settingsCardOrder('memory')} title={t('settings.memory.title')} icon="bookmark" description={t('settings.memory.description')}>
                 <CheckField
                   label={t('settings.memory.enabled')}
                   scope={scope(snapshot, 'memory.enabled')}
@@ -836,7 +838,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
               if (visibleFields.length === 0) return null;
 
               return (
-                <Card key={group.titleKey} order={settingsCardOrder(group.titleKey)} title={t(group.titleKey)} icon="tools">
+                <Card key={group.titleKey} cardId={group.titleKey} order={settingsCardOrder(group.titleKey)} title={t(group.titleKey)} icon="tools">
                   {visibleFields.map((field) => {
                     const capability = snapshot.capabilities[field.key];
                     const value = getResourceLimitValue(draft, field.key);
@@ -887,7 +889,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
               );
             })}
 
-            <Card order={settingsCardOrder('grid')} title={t('settings.grid.title')} icon="grid" description={t('settings.grid.description')}>
+            <Card cardId="grid" order={settingsCardOrder('grid')} title={t('settings.grid.title')} icon="grid" description={t('settings.grid.description')}>
               <SettingField htmlFor="settings-grid-auto-focus-ratio" label={t('settings.grid.autoFocusRatio')} local help={t('settings.grid.autoFocusRatioHelp')}>
                 <NumberInput
                   id="settings-grid-auto-focus-ratio"
@@ -912,11 +914,11 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
             </Card>
 
             {/* FR-USAGE-007 AC-3: the same form the settings button in the workspace list opens. */}
-            <Card order={settingsCardOrder('usage')} title={t('usage.dialog.title')} icon="info" description={t('usage.settings.description')}>
+            <Card cardId="usage" order={settingsCardOrder('usage')} title={t('usage.dialog.title')} icon="info" description={t('usage.settings.description')}>
               <UsageLimitsForm />
             </Card>
 
-            <Card order={settingsCardOrder('redraw')} title={t('settings.redraw.title')} icon="refresh" description={t('settings.redraw.description')}>
+            <Card cardId="redraw" order={settingsCardOrder('redraw')} title={t('settings.redraw.title')} icon="refresh" description={t('settings.redraw.description')}>
               <CheckField
                 label={t('settings.redraw.onWorkspaceSwitch')}
                 local
@@ -949,7 +951,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
               </SettingField>
             </Card>
 
-            <Card order={settingsCardOrder('mobileScroll')} title={t('settings.mobileScroll.title')} icon="settings" description={t('settings.mobileScroll.description')}>
+            <Card cardId="mobileScroll" order={settingsCardOrder('mobileScroll')} title={t('settings.mobileScroll.title')} icon="settings" description={t('settings.mobileScroll.description')}>
               <SettingField htmlFor="settings-mobile-scroll-speed" label={t('settings.mobileScroll.speed')} local help={t('settings.mobileScroll.speedHelp')}>
                 <Select
                   id="settings-mobile-scroll-speed"
@@ -968,6 +970,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
               </SettingField>
             </Card>
           </div>
+          </SettingsCardFilter.Provider>
 
           <section className="settings-info-card">
             <div className="settings-card-header">
@@ -1003,12 +1006,15 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
 }
 
 function Card({
+  cardId,
   title,
   icon,
   description,
   order,
   children,
 }: {
+  /** FR-UIDS-027: the search index id; a card the search leaves out is hidden, not unmounted. */
+  cardId: string;
   title: string;
   icon: IconName;
   description?: string;
@@ -1016,8 +1022,9 @@ function Card({
   order?: number;
   children: ReactNode;
 }) {
+  const shown = useContext(SettingsCardFilter);
   return (
-    <section className="settings-card" style={order === undefined ? undefined : { order }}>
+    <section className="settings-card" data-settings-card={cardId} hidden={shown ? !shown.has(cardId) : undefined} style={order === undefined ? undefined : { order }}>
       <div className="settings-card-header">
         <span className="settings-card-icon"><Icon name={icon} size={18} /></span>
         <div className="settings-card-heading">
@@ -1134,14 +1141,6 @@ function formatConstraintHint(
     : undefined;
   const parts = [range, reason].filter((part): part is string => Boolean(part));
   return parts.length > 0 ? parts.join(' · ') : undefined;
-}
-
-/** FR-MEM-011 AC-3: what the wait means, and the range the server accepts beside it. */
-function approvalTimeoutHelp(capability: FieldCapability): string {
-  const { min, max } = capability.constraints ?? {};
-  const help = t('settings.sessionRoles.approvalTimeoutHelp');
-  if (min === undefined || max === undefined) return help;
-  return `${help} ${t('settings.field.allowedRange', { min, max, unit: t('settings.unit.seconds') })}`;
 }
 
 function parseList(value: string): string[] {

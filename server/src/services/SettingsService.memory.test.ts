@@ -5,17 +5,17 @@ import path from 'path';
 import os from 'os';
 import JSON5 from 'json5';
 import type { Config } from '../types/config.types.js';
-import { configSchema, memorySchema, sessionRolesSchema } from '../schemas/config.schema.js';
+import { configSchema, memorySchema } from '../schemas/config.schema.js';
 import { ConfigFileRepository } from './ConfigFileRepository.js';
 import { RuntimeConfigStore } from './RuntimeConfigStore.js';
-import { SettingsService, leadReplacementSettingsOf, memorySettingsOf, type MemorySettings } from './SettingsService.js';
+import { SettingsService, memorySettingsOf, type MemorySettings } from './SettingsService.js';
 import { CryptoService } from './CryptoService.js';
 import { AuthService } from './AuthService.js';
 import { SessionManager } from './SessionManager.js';
 import { AppError } from '../utils/errors.js';
 
-// FR-MEM-011 — the lead replacement approval timeout and what happens to a replaced lead.
 // FR-MEM-023 — the memory.enabled switch.
+// FR-MEM-026 AC-4/AC-5 — the lead replacement settings (sessionRoles) are gone; an old file that still has them starts.
 
 interface Harness {
   service: SettingsService;
@@ -45,69 +45,46 @@ async function harness(): Promise<Harness> {
   return { service, configPath, store, memorySettings, dispose: () => fs.rm(tempDir, { recursive: true, force: true }) };
 }
 
-test('FR-MEM-011 AC-4: without the keys the values are 60 seconds and a regular session', async () => {
-  assert.deepEqual(sessionRolesSchema.parse({}), { approvalTimeoutSeconds: 60, replacedLead: 'regular' });
-  assert.deepEqual(sessionRolesSchema.parse(undefined), { approvalTimeoutSeconds: 60, replacedLead: 'regular' });
-  for (const bad of [{ approvalTimeoutSeconds: 14 }, { approvalTimeoutSeconds: 601 }, { replacedLead: 'lead' }]) {
-    assert.equal(sessionRolesSchema.safeParse(bad).success, false, JSON.stringify(bad));
-  }
+test('FR-MEM-026 AC-4: the settings API and the config schema have no sessionRoles', async () => {
   const h = await harness();
   try {
-    assert.deepEqual(h.service.getSettingsSnapshot().values.sessionRoles, { approvalTimeoutSeconds: 60, replacedLead: 'regular' });
-  } finally {
-    await h.dispose();
-  }
-});
-
-test('FR-MEM-011 AC-2: the server refuses out-of-range values with 400 VALIDATION_ERROR and keeps the old ones', async () => {
-  const h = await harness();
-  try {
+    const snapshot = h.service.getSettingsSnapshot();
+    assert.equal('sessionRoles' in snapshot.values, false);
+    assert.deepEqual(Object.keys(snapshot.capabilities).filter((key) => key.startsWith('sessionRoles.')), []);
     const before = await fs.readFile(h.configPath, 'utf-8');
-    for (const bad of [
-      { approvalTimeoutSeconds: 14 }, { approvalTimeoutSeconds: 601 }, { approvalTimeoutSeconds: 30.5 },
-      { approvalTimeoutSeconds: 'abc' }, { replacedLead: 'lead' },
-    ]) {
-      assert.throws(
-        () => h.service.savePatch({ sessionRoles: bad } as never),
-        (error: unknown) => error instanceof AppError && error.statusCode === 400 && error.code === 'VALIDATION_ERROR',
-        JSON.stringify(bad),
-      );
-    }
+    assert.throws(
+      () => h.service.savePatch({ sessionRoles: { approvalTimeoutSeconds: 120 } } as never),
+      (error: unknown) => error instanceof AppError && error.statusCode === 400 && error.code === 'UNSUPPORTED_SETTING',
+    );
     assert.equal(await fs.readFile(h.configPath, 'utf-8'), before);
-    assert.deepEqual(h.store.getEditableValues().sessionRoles, { approvalTimeoutSeconds: 60, replacedLead: 'regular' });
-    for (const seconds of [15, 600]) {
-      h.service.savePatch({ sessionRoles: { approvalTimeoutSeconds: seconds } } as never);
-      assert.equal(h.store.getEditableValues().sessionRoles.approvalTimeoutSeconds, seconds);
-    }
   } finally {
     await h.dispose();
   }
 });
 
-test('FR-MEM-011 AC-4/AC-5: a saved value is live at once and written to the config file, so a restart keeps it', async () => {
+test('FR-MEM-026 AC-5: a config file from an older version with sessionRoles loads, and the value is not used or written back', async () => {
+  const old = { ...createConfigFixture(), sessionRoles: { approvalTimeoutSeconds: 120, replacedLead: 'coordinator' } };
+  const parsed = configSchema.parse(old) as Config & Record<string, unknown>;
+  assert.equal('sessionRoles' in parsed, false);
+  const store = new RuntimeConfigStore(parsed as Config, 'linux');
+  assert.equal('sessionRoles' in store.getEditableValues(), false);
   const h = await harness();
   try {
-    const response = h.service.savePatch({ sessionRoles: { approvalTimeoutSeconds: 120, replacedLead: 'coordinator' } } as never);
-    assert.deepEqual(response.values.sessionRoles, { approvalTimeoutSeconds: 120, replacedLead: 'coordinator' });
-    assert.ok(response.applySummary.immediate.includes('sessionRoles.approvalTimeoutSeconds'));
-    assert.ok(response.applySummary.immediate.includes('sessionRoles.replacedLead'));
-    assert.deepEqual(h.store.getEditableValues().sessionRoles, { approvalTimeoutSeconds: 120, replacedLead: 'coordinator' });
-    // FR-MEM-011 AC-5: what the role registry reads for the next request.
-    assert.deepEqual(leadReplacementSettingsOf(h.store.getEditableValues()), { approvalTimeoutSeconds: 120, replacedLead: 'coordinator' });
-
-    const saved = JSON5.parse(await fs.readFile(h.configPath, 'utf-8')) as Config;
-    assert.deepEqual(saved.sessionRoles, { approvalTimeoutSeconds: 120, replacedLead: 'coordinator' });
-    assert.equal(saved.session.idleDelayMs, 200, 'the other keys stay');
-    const restarted = new RuntimeConfigStore(configSchema.parse(saved) as Config, 'linux');
-    assert.deepEqual(restarted.getEditableValues().sessionRoles, { approvalTimeoutSeconds: 120, replacedLead: 'coordinator' });
-
-    // One key again: the other stays and the existing block is rewritten in place.
-    h.service.savePatch({ sessionRoles: { approvalTimeoutSeconds: 45 } } as never);
-    const again = JSON5.parse(await fs.readFile(h.configPath, 'utf-8')) as Config;
-    assert.deepEqual(again.sessionRoles, { approvalTimeoutSeconds: 45, replacedLead: 'coordinator' });
+    const content = (await fs.readFile(h.configPath, 'utf-8')).replace(/\n}$/, '\n  sessionRoles: {\n    approvalTimeoutSeconds: 120,\n    replacedLead: "coordinator",\n  },\n}');
+    await fs.writeFile(h.configPath, content, 'utf-8');
+    h.service.savePatch({ memory: { enabled: false } } as never);
+    const saved = await fs.readFile(h.configPath, 'utf-8');
+    assert.equal((JSON5.parse(saved) as Config).memory?.enabled, false);
+    assert.equal(saved.match(/sessionRoles/g)?.length, 1, 'the old block is left as it was; nothing is added');
   } finally {
     await h.dispose();
   }
+});
+
+test('FR-MEM-026 AC-5: the shipped config example has no sessionRoles', async () => {
+  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../..');
+  const example = await fs.readFile(path.join(root, 'server', 'config.json5.example'), 'utf-8');
+  assert.doesNotMatch(example, /sessionRoles|approvalTimeoutSeconds|replacedLead/);
 });
 
 test('FR-MEM-023 AC-1: memory.enabled is a boolean that defaults to true', async () => {
@@ -161,7 +138,7 @@ test('FR-MEM-023 AC-1: switching memory off applies at once, is written to confi
     h.service.savePatch({ memory: { enabled: true } } as never);
     assert.deepEqual((JSON5.parse(await fs.readFile(h.configPath, 'utf-8')) as Config).memory, { enabled: true });
     assert.deepEqual(h.memorySettings, [{ enabled: false }, { enabled: true }]);
-    h.service.savePatch({ sessionRoles: { approvalTimeoutSeconds: 90 } } as never);
+    h.service.savePatch({ session: { idleDelayMs: 300 } } as never);
     assert.equal(h.memorySettings.length, 2, 'a save that does not touch memory does not call the listener');
   } finally {
     await h.dispose();

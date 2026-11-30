@@ -326,6 +326,95 @@
   transform: translateX(0);
 }
 
+/* @req FR-UIDS-023 AC-1: the drawer's tools and session/app groups, under the workspace list.
+ * With the menu the whole drawer scrolls as one column, so a short phone (or landscape) never
+ * squeezes the workspace list to nothing. */
+.workspace-sidebar.has-drawer-menu {
+  height: auto;
+  min-height: 100%;
+}
+
+.workspace-sidebar.has-drawer-menu .workspace-sidebar-list {
+  flex: 0 0 auto;
+  overflow-y: visible;
+}
+
+.mobile-drawer-menu {
+  flex-shrink: 0;
+  border-top: 1px solid var(--line);
+  padding-bottom: var(--sp-1);
+}
+
+.mobile-drawer-menu-group + .mobile-drawer-menu-group {
+  border-top: 1px solid var(--line);
+}
+
+.mobile-drawer-menu-group-label {
+  padding: var(--sp-2) var(--sp-3) var(--sp-1);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  color: var(--fg-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.mobile-drawer-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: var(--ctl-touch);
+  padding: 0 var(--sp-3);
+  border: none;
+  background: transparent;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-drawer-menu-item:active:not(:disabled),
+.mobile-drawer-menu-item:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+}
+
+.mobile-drawer-menu-item:focus-visible {
+  outline: none;
+  box-shadow: inset var(--focus-ring);
+}
+
+.mobile-drawer-menu-item:disabled {
+  color: var(--fg-muted);
+  cursor: default;
+}
+
+.mobile-drawer-menu-item.is-destructive {
+  color: var(--danger-text);
+}
+
+.mobile-drawer-menu-icon {
+  flex-shrink: 0;
+  color: var(--fg-muted);
+}
+
+.mobile-drawer-menu-item.is-destructive .mobile-drawer-menu-icon {
+  color: inherit;
+}
+
+.mobile-drawer-menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mobile-drawer-menu-badge {
+  flex-shrink: 0;
+}
+
 /* Phone widths: rows and the add button take a whole fingertip. */
 @media (max-width: 767px), (pointer: coarse) and (max-height: 500px) and (max-width: 950px) {
   .workspace-item {

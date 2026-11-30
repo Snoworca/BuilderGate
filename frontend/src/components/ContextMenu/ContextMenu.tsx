@@ -58,6 +58,8 @@ interface Props {
   onClose: () => void;
   items: ContextMenuItem[];
   restoreFocusElement?: Element | null;
+  /** The phone sheet's title; the generic "Menu" when absent. @req FR-UIDS-023 AC-5 */
+  title?: string;
 }
 
 function MenuItemIcon({ icon }: { icon: string }) {
@@ -78,7 +80,7 @@ function SubmenuArrow() {
 
 function getEnabledMenuItems(menu: HTMLElement): HTMLElement[] {
   return Array.from(menu.children).filter((child): child is HTMLElement => {
-    // @req FR-UIDS-023 AC-8: by node type, since a menu drawn in a separate window is made of that
+    // @req FR-UIDS-028 AC-8: by node type, since a menu drawn in a separate window is made of that
     // window's nodes, which fail `instanceof HTMLElement`.
     return isHTMLElementNode(child)
       && child.classList.contains('context-menu-item')
@@ -181,7 +183,7 @@ interface SubmenuProps {
 
 function Submenu({ items, parentRect, onClose, onNavigateBack, autoFocusFirst }: SubmenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
-  // @req FR-UIDS-023 AC-8: the window the menu is drawn in.
+  // @req FR-UIDS-028 AC-8: the window the menu is drawn in.
   const owner = useOwnerDocument();
 
   useLayoutEffect(() => {
@@ -452,9 +454,9 @@ function MenuItemLabel({ label, description }: { label: string; description?: st
   );
 }
 
-export function ContextMenu({ position, onClose, items, restoreFocusElement }: Props) {
+export function ContextMenu({ position, onClose, items, restoreFocusElement, title }: Props) {
   const menuRef = useRef<HTMLDivElement>(null);
-  // @req FR-UIDS-023 AC-8: a menu opened in a separate browser window is drawn there, measures
+  // @req FR-UIDS-028 AC-8: a menu opened in a separate browser window is drawn there, measures
   // that window and listens there for outside presses and Escape.
   const owner = useOwnerDocument();
   const { isMobile } = useResponsive();
@@ -524,7 +526,7 @@ export function ContextMenu({ position, onClose, items, restoreFocusElement }: P
   }
 
   if (isMobile) {
-    return <MobileContextMenuDialog items={normalizedItems} onClose={onClose} restoreFocusElement={restoreFocusElement} />;
+    return <MobileContextMenuDialog items={normalizedItems} onClose={onClose} restoreFocusElement={restoreFocusElement} title={title} />;
   }
 
   return createPortal(
@@ -549,10 +551,12 @@ function MobileContextMenuDialog({
   items,
   onClose,
   restoreFocusElement,
+  title,
 }: {
   items: ContextMenuItem[];
   onClose: () => void;
   restoreFocusElement?: Element | null;
+  title?: string;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousActiveElementRef = useRef<Element | null>(restoreFocusElement ?? getPreviousActiveElement());
@@ -563,7 +567,8 @@ function MobileContextMenuDialog({
   // FR-ARCH-013 AC-11: only the open submenus' labels are state. The pages are rebuilt from the
   // latest items, so a menu whose items change while it is open (the path check) shows the change.
   const [childLabels, setChildLabels] = useState<string[]>([]);
-  const pageStack = useMemo(() => resolveContextMenuPages(items, childLabels), [items, childLabels]);
+  // @req FR-UIDS-023 AC-5
+  const pageStack = useMemo(() => resolveContextMenuPages(items, childLabels, title), [items, childLabels, title]);
 
   const restorePreviousFocus = useCallback(() => {
     if (skipNextFocusRestoreRef.current) {
@@ -749,6 +754,7 @@ function MobileContextMenuDialog({
                   item.disabled ? 'disabled' : '',
                   item.destructive ? 'destructive' : '',
                   hasChildren ? 'has-children' : '',
+                  item.className ?? '',
                 ].filter(Boolean).join(' ')}
                 onClick={() => handleAction(item)}
                 disabled={item.disabled}

@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import type { ReactNode } from 'react';
 import { WorkspaceItem } from './WorkspaceItem';
 import { countAwaitingInputTabs } from './awaitingInputTabs.ts';
 import { useDragReorder } from '../../hooks/useDragReorder';
@@ -34,6 +35,8 @@ interface Props {
   onCollapsedChange?: (collapsed: boolean) => void;
   /** FR-UIDS-016 AC-9: how the folded rows look; circles unless names. */
   foldedStyle?: WorkspaceSidebarFoldedStyle;
+  /** Phone drawer only: the app menu under the workspace list. @req FR-UIDS-023 AC-1 */
+  drawerMenu?: ReactNode;
 }
 
 export function WorkspaceSidebar({
@@ -41,6 +44,7 @@ export function WorkspaceSidebar({
   availableShells,
   onSelect, onCreate, onRename, onDelete, onAddTab, onReorder,
   collapsible = false, collapsed: collapsedProp = false, onCollapsedChange, foldedStyle = 'initial',
+  drawerMenu,
 }: Props) {
   const sorted = [...workspaces].sort((a, b) => a.sortOrder - b.sortOrder);
   // @req FR-UIDS-016 AC-1 AC-4 AC-7
@@ -93,7 +97,7 @@ export function WorkspaceSidebar({
   }));
 
   return (
-    <div className={`workspace-sidebar${collapsed ? ' is-collapsed' : ''}`}>
+    <div className={`workspace-sidebar${collapsed ? ' is-collapsed' : ''}${drawerMenu ? ' has-drawer-menu' : ''}`}>
       <div className="workspace-sidebar-header">
         {/* FR-UIDS-016 AC-4: folded, the header holds the hamburger alone. */}
         {!collapsed && <span className="workspace-sidebar-title">Workspaces</span>}
@@ -147,6 +151,9 @@ export function WorkspaceSidebar({
           </div>
         ))}
       </div>
+
+      {/* @req FR-UIDS-023 AC-1 */}
+      {drawerMenu}
 
       {/* FR-USAGE-007: Claude and Codex usage limits, above the version line.
           FR-UIDS-016 AC-4: neither the limits nor the version line is drawn while folded. */}

@@ -197,7 +197,7 @@ html.standalone-app .msgr-toast-host {
 /* Mobile touch target sizing. A window out in a separate browser window is narrow because the
    window is, not because the device is a phone, so the rule stays with the page. :where() adds
    nothing to the specificity, so whatever overrides the rule still does. */
-/* @req FR-UIDS-023 AC-7 */
+/* @req FR-UIDS-028 AC-7 */
 @media (max-width: 767px), (pointer: coarse) and (max-height: 500px) and (max-width: 950px) {
   :where(html:not([data-popout])) :is(button, a) {
     min-height: 44px;

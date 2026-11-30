@@ -122,3 +122,32 @@ export function fitDialogPlacement(input: {
   }
   return { y, maxHeight: Math.max(0, input.viewportHeight - y - m) };
 }
+
+/** @req FR-UIDS-026 AC-3: the gap a window pulled back into a shrunken viewport keeps from its edges. */
+export const VIEWPORT_FIT_MARGIN = 8;
+
+/**
+ * @req FR-UIDS-026 AC-3
+ * A window rect pulled back inside the viewport after the viewport changed size, so its title bar and
+ * close button can be reached. A rect that already fits is returned as is (the same object), which
+ * leaves full-screen and stage-sized windows alone; otherwise a side longer than the viewport is
+ * shrunk to the viewport minus the margin on both ends and the window is moved just far enough. A zero
+ * rect (not measured yet) or a zero viewport is left alone.
+ */
+export function fitWindowRectToViewport<R extends { x: number; y: number; width: number; height: number }>(
+  rect: R,
+  viewport: { width: number; height: number },
+): R {
+  const vw = viewport.width;
+  const vh = viewport.height;
+  if (!(vw > 0) || !(vh > 0) || !(rect.width > 0) || !(rect.height > 0)) return rect;
+  if (rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= vw && rect.y + rect.height <= vh) return rect;
+  const m = VIEWPORT_FIT_MARGIN;
+  const width = rect.width > vw ? Math.max(0, vw - 2 * m) : rect.width;
+  const height = rect.height > vh ? Math.max(0, vh - 2 * m) : rect.height;
+  const place = (start: number, size: number, extent: number) => {
+    if (start >= 0 && start + size <= extent) return start;
+    return Math.max(Math.min(m, extent - size), Math.min(Math.max(start, m), extent - m - size));
+  };
+  return { ...rect, x: place(rect.x, width, vw), y: place(rect.y, height, vh), width, height };
+}

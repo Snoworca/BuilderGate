@@ -2,7 +2,7 @@
 // are out, and what the rest of the messenger asks about where it is.
 import { focusPoppedWindow, getPoppedWindow } from '../popout/popoutStore.ts';
 
-/** @req FR-UIDS-023: the first window that can be taken out into a separate browser window. */
+/** @req FR-UIDS-028: the first window that can be taken out into a separate browser window. */
 export const MESSENGER_POPOUT = { id: 'messenger', titleKey: 'messenger.title' } as const;
 
 /**

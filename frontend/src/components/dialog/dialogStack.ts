@@ -9,7 +9,7 @@ export interface DialogStackEntry {
    * The document the dialog is drawn in. Order is decided among the dialogs of one document, so a
    * dialog in a separate browser window neither takes the topmost place (and the focus trap) from
    * one in the page nor the other way round. Absent is one shared scope, as before.
-   * @req FR-UIDS-023 AC-8
+   * @req FR-UIDS-028 AC-8
    */
   scope?: object;
 }
@@ -57,7 +57,7 @@ export function createDialogStackState(
   token: string,
 ): DialogStackState {
   const scope = stackEntries.find(entry => entry.token === token)?.scope;
-  // @req FR-UIDS-023 AC-8
+  // @req FR-UIDS-028 AC-8
   const activeEntries = stackEntries.filter(entry => entry.active && entry.scope === scope);
   const layerIndex = activeEntries.findIndex(entry => entry.token === token);
 
@@ -118,7 +118,7 @@ export function raise(token: string): void {
  * Moves a dialog to another document where it stands: its place among the dialogs is kept, so
  * the order the user left them in holds in the new document whichever of them moves first.
  * Tells the subscribers only when the document changed.
- * @req FR-UIDS-023 AC-8
+ * @req FR-UIDS-028 AC-8
  */
 export function setDialogStackScope(token: string, scope: object | undefined): void {
   const found = findStackEntry(token);
@@ -202,7 +202,7 @@ export function useDialogStack(dialogId: string, mode: DialogMode, scope?: objec
     };
   }, [dialogId, mode, token]);
 
-  // @req FR-UIDS-023 AC-8: a window moving to another document takes its place there with it.
+  // @req FR-UIDS-028 AC-8: a window moving to another document takes its place there with it.
   // Registering again would put it last, and layout effects run child first, so a window taken
   // out would land in front of the windows opened from it.
   useLayoutEffect(() => {

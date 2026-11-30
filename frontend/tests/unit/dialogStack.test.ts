@@ -261,9 +261,9 @@ test('FR-MDE-003 raiseDialogById brings forward the front-most of two dialogs sh
   assert.deepEqual(getDialogStackEntries('modeless'), []);
 });
 
-// FR-UIDS-023 AC-8: a window taken out into a separate browser window draws its dialogs there,
+// FR-UIDS-028 AC-8: a window taken out into a separate browser window draws its dialogs there,
 // so the order -- which modal is topmost and owns the focus trap -- is decided per document.
-test('FR-UIDS-023 AC-8: the modal order is decided per document, so a dialog in a separate window does not unseat the page one', () => {
+test('FR-UIDS-028 AC-8: the modal order is decided per document, so a dialog in a separate window does not unseat the page one', () => {
   const page = {};
   const separate = {};
   const entries: DialogStackEntry[] = [
@@ -288,11 +288,11 @@ test('FR-UIDS-023 AC-8: the modal order is decided per document, so a dialog in 
   }
 });
 
-// FR-UIDS-023 AC-8: a window taken out with a window of its own open moves both into the separate
+// FR-UIDS-028 AC-8: a window taken out with a window of its own open moves both into the separate
 // window. Each takes the new document in place, so the order the user left them in holds there
 // whichever moves first. Layout effects run child first: a remove-and-register would put the
 // window in front of the one opened from it.
-test('FR-UIDS-023 AC-8: dialogs moving to another document keep their order there', () => {
+test('FR-UIDS-028 AC-8: dialogs moving to another document keep their order there', () => {
   const page = {};
   const separate = {};
   const disposeParent = registerDialogStackEntry({ token: 'moving-parent', dialogId: 'moving-parent-dialog', mode: 'modeless', scope: page });

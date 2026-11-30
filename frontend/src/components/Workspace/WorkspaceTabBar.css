@@ -125,6 +125,37 @@
   color: var(--fg);
 }
 
+/* FR-MEM-028 AC-8: the lead crown or the coordinator hierarchy before the name, the same colour on an
+ * active tab and a background one (docs/design/session-roles-menu.html ③). The tab's gap (4px)
+ * is the space before the name; the box never shrinks, so a long name gives way first. */
+.workspace-tab-role {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  animation: workspace-tab-role-in 160ms ease-out both;
+}
+
+@keyframes workspace-tab-role-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-tab-role {
+    animation: none;
+  }
+}
+
 .workspace-tab-name {
   font-size: var(--fs-xs);
   white-space: nowrap;
@@ -227,4 +258,76 @@
   flex: none;
   border-radius: 50%;
   background: var(--who-remote);
+}
+
+/* FR-UIDS-024: the phone strip. A fingertip tall, short names that cannot grow without end,
+ * and the terminal list button pinned at the right end while the tabs scroll under it. */
+/* @req FR-UIDS-024 AC-1 AC-3 */
+.workspace-tabbar.is-compact {
+  height: var(--ctl-touch);
+}
+
+.workspace-tabbar.is-compact .workspace-tab {
+  align-self: stretch;
+}
+
+.workspace-tabbar.is-compact .workspace-tab-name {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workspace-tabbar .workspace-tabbar-list {
+  position: sticky;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  flex-shrink: 0;
+  min-width: var(--ctl-touch);
+  height: var(--ctl-touch);
+  margin-left: auto;
+  padding: 0 var(--sp-2);
+  border: none;
+  border-left: 1px solid var(--line);
+  background: var(--bg-surface);
+  color: var(--fg-muted);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.workspace-tabbar-list:hover {
+  color: var(--fg-strong);
+}
+
+.workspace-tabbar-list:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* @req FR-UIDS-025 AC-3 AC-4: on a touch screen the close and + buttons are 44px squares
+ * (the glyphs keep their size); the strip is a fingertip tall to hold them. A mouse keeps
+ * the 36px strip above. */
+@media (pointer: coarse) {
+  .workspace-tabbar {
+    height: var(--ctl-touch);
+  }
+
+  .workspace-tabbar .workspace-tab {
+    align-self: stretch;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .workspace-tabbar .workspace-tab-close {
+    width: 44px;
+    height: 44px;
+    margin: -2px -4px -1px -4px;
+  }
+
+  .workspace-tabbar .workspace-tabbar-add {
+    width: 44px;
+    height: 44px;
+  }
 }

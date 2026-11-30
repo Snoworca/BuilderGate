@@ -30,6 +30,7 @@ import {
   COLUMN_LABELS,
   LIST_COLUMNS,
   entryIcon,
+  formatEntryMetaLine,
   formatEntryModified,
   formatEntrySize,
   nextSort,
@@ -82,12 +83,14 @@ export interface FileTreeViewProps {
   filterText?: string;
   /** FR-FEX-030: rows can be dragged onto a folder (off on a touch screen). */
   rowsDraggable?: boolean;
+  /** FR-UIDS-025 AC-2: a phone draws each row as the name over a size · time line, no columns. */
+  mobile?: boolean;
 }
 
 // @req FR-FEX-002
 // @req FR-FEX-011
 export function FileTreeView({
-  tree, clipboard = null, onOpenFile, onOpenMenu, renaming = null, sort = null, onSortChange, openFileKeys, filterText = '', multiSelect = false, rowsDraggable = false,
+  tree, clipboard = null, onOpenFile, onOpenMenu, renaming = null, sort = null, onSortChange, openFileKeys, filterText = '', multiSelect = false, rowsDraggable = false, mobile = false,
 }: FileTreeViewProps) {
   // Each directory's listing is sorted once per sort, not on every selection
   // click: a listing is replaced on reload, never mutated, so it keys the cache.
@@ -189,7 +192,7 @@ export function FileTreeView({
   };
 
   return (
-    <div className="fx-rows fx-tree" role="tree" onDoubleClick={handleDoubleClick} onContextMenu={handleContextMenu}>
+    <div className={`fx-rows fx-tree${mobile ? ' fx-mobile' : ''}`} role="tree" onDoubleClick={handleDoubleClick} onContextMenu={handleContextMenu}>
       {/* Column headings as in Finder's list view. Not a row: no data-path, so
           right-clicking it is blank space. */}
       <div className="fx-tree-head" role="presentation">
@@ -255,13 +258,19 @@ export function FileTreeView({
                 onBlur={renaming.handleBlur}
                 onClick={(event) => event.stopPropagation()}
               />
+            ) : mobile ? (
+              // @req FR-UIDS-025 AC-2
+              <span className="fx-name-stack">
+                <span className="fx-name"><HighlightedName name={row.name} text={filterText} /></span>
+                <span className="fx-meta-line">{formatEntryMetaLine(entriesByPath.get(row.path) ?? { type: row.type, size: 0, modified: '' })}</span>
+              </span>
             ) : (
               <span className="fx-name"><HighlightedName name={row.name} text={filterText} /></span>
             )}
             {child?.status === 'loading' && <span className="fx-meta">…</span>}
             {child?.status === 'error' && <span className="fx-meta fx-error-text">{child.error}</span>}
-            <span className="fx-meta fx-col-modified">{formatEntryModified(entriesByPath.get(row.path)?.modified ?? '')}</span>
-            <span className="fx-meta fx-col-size">{formatEntrySize(entriesByPath.get(row.path) ?? { type: row.type, size: 0 })}</span>
+            {!mobile && <span className="fx-meta fx-col-modified">{formatEntryModified(entriesByPath.get(row.path)?.modified ?? '')}</span>}
+            {!mobile && <span className="fx-meta fx-col-size">{formatEntrySize(entriesByPath.get(row.path) ?? { type: row.type, size: 0 })}</span>}
           </div>
         );
       })}

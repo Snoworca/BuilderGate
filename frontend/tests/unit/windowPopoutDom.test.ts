@@ -1,4 +1,4 @@
-// FR-UIDS-023: the shared window taking itself out into a separate browser window and back,
+// FR-UIDS-028: the shared window taking itself out into a separate browser window and back,
 // rendered under jsdom (test:unit:window-popout-dom). A second jsdom window stands in for the
 // separate one; it is its own realm, as a real separate window is, so a check that only holds
 // for nodes of the main window fails here the way it would in a browser.
@@ -227,7 +227,7 @@ function layerZ(doc: Document, selector: string): number {
 
 // ---- AC-1 ----
 
-test('FR-UIDS-023 AC-1: a window that supports pop-out has the button in its title bar on a desktop, and none with touch input', async () => {
+test('FR-UIDS-028 AC-1: a window that supports pop-out has the button in its title bar on a desktop, and none with touch input', async () => {
   await render(h(Poppable));
   const button = document.querySelector(OPEN);
   assert.ok(button, 'the pop-out button is missing');
@@ -243,7 +243,7 @@ test('FR-UIDS-023 AC-1: a window that supports pop-out has the button in its tit
   assert.ok(document.querySelector(OPEN), 'the button did not come back on a desktop');
 });
 
-test('FR-UIDS-023 AC-1: a window that does not ask for pop-out shows no button', async () => {
+test('FR-UIDS-028 AC-1: a window that does not ask for pop-out shows no button', async () => {
   await render(h(WindowDialog, {
     dialogId: 'plain', title: 'Plain', mode: 'modeless', defaultRect: RECT, minSize: { width: 300, height: 200 },
     onClose: () => undefined, persistGeometry: false, children: h('p', null, 'plain'),
@@ -254,7 +254,7 @@ test('FR-UIDS-023 AC-1: a window that does not ask for pop-out shows no button',
 
 // ---- AC-2, AC-9 ----
 
-test('FR-UIDS-023 AC-2 AC-9: the click opens the pop-out page at the in-page size and moves the window there, state and events intact', async () => {
+test('FR-UIDS-028 AC-2 AC-9: the click opens the pop-out page at the in-page size and moves the window there, state and events intact', async () => {
   let parentClicks = 0;
   await render(h(Poppable, { onParentClick: () => { parentClicks += 1; } }));
   await type(document.querySelector('[data-testid="draft"]') as HTMLInputElement, 'half-written');
@@ -295,7 +295,7 @@ test('FR-UIDS-023 AC-2 AC-9: the click opens the pop-out page at the in-page siz
 
 // ---- AC-3 ----
 
-test('FR-UIDS-023 AC-3: a blocked pop-up keeps the window in the page and asks to allow pop-ups for this site', async () => {
+test('FR-UIDS-028 AC-3: a blocked pop-up keeps the window in the page and asks to allow pop-ups for this site', async () => {
   await render(h(Poppable));
   nextPopup = null;
   await click(document.querySelector(OPEN));
@@ -311,7 +311,7 @@ test('FR-UIDS-023 AC-3: a blocked pop-up keeps the window in the page and asks t
 
 // ---- AC-4 ----
 
-test('FR-UIDS-023 AC-4: Return to page brings the window back at its in-page place and size, state intact', async () => {
+test('FR-UIDS-028 AC-4: Return to page brings the window back at its in-page place and size, state intact', async () => {
   await render(h(Poppable));
   const box = () => document.querySelector('.window-dialog') as HTMLElement;
   const placed = (element: HTMLElement) => ({ transform: element.style.transform, width: element.style.width, height: element.style.height });
@@ -330,7 +330,7 @@ test('FR-UIDS-023 AC-4: Return to page brings the window back at its in-page pla
   assertAbsent(document.querySelector(DOCK), 'Return to page is shown in the page');
 });
 
-test('FR-UIDS-023 AC-2 AC-4: the focus goes with the window, into the separate window and back into the page', async () => {
+test('FR-UIDS-028 AC-2 AC-4: the focus goes with the window, into the separate window and back into the page', async () => {
   await render(h(Poppable));
   const popup = await popOut();
   const separate = popup.win.document;
@@ -341,7 +341,7 @@ test('FR-UIDS-023 AC-2 AC-4: the focus goes with the window, into the separate w
   assert.ok(focusedHere?.classList.contains('window-dialog-surface') && focusedHere.contains(document.querySelector(PROBE)), `the page has the focus on ${focusedHere?.tagName ?? 'nothing'}`);
 });
 
-test('FR-UIDS-023 AC-4: the pop-out settings are read once, so an id that changes later neither closes the separate window nor strands the window', async () => {
+test('FR-UIDS-028 AC-4: the pop-out settings are read once, so an id that changes later neither closes the separate window nor strands the window', async () => {
   function Renaming() {
     const [popoutId, setPopoutId] = React.useState('probe');
     return h(React.Fragment, null,
@@ -359,7 +359,7 @@ test('FR-UIDS-023 AC-4: the pop-out settings are read once, so an id that change
   assert.equal(popup.closes, 1);
 });
 
-test('FR-UIDS-023 AC-4: closing the separate window brings the window back into the page', async () => {
+test('FR-UIDS-028 AC-4: closing the separate window brings the window back into the page', async () => {
   await render(h(Poppable));
   const popup = await popOut();
   await type(popup.win.document.querySelector('[data-testid="draft"]') as HTMLInputElement, 'kept');
@@ -369,7 +369,7 @@ test('FR-UIDS-023 AC-4: closing the separate window brings the window back into 
   assert.equal((document.querySelector('[data-testid="draft"]') as HTMLInputElement).value, 'kept');
 });
 
-test('FR-UIDS-023 AC-4: closing the window from the separate window closes the separate window too', async () => {
+test('FR-UIDS-028 AC-4: closing the window from the separate window closes the separate window too', async () => {
   function Host() {
     const [open, setOpen] = React.useState(true);
     return open ? h(Poppable, { onClose: () => setOpen(false) }) : null;
@@ -386,7 +386,7 @@ test('FR-UIDS-023 AC-4: closing the window from the separate window closes the s
 
 // ---- AC-5 ----
 
-test('FR-UIDS-023 AC-5: hiding the main tab closes the separate window and leaves the window in the page', async () => {
+test('FR-UIDS-028 AC-5: hiding the main tab closes the separate window and leaves the window in the page', async () => {
   await render(h(Poppable));
   const popup = await popOut();
   await act(async () => { view().dispatchEvent(new (view().Event)('pagehide')); });
@@ -398,7 +398,7 @@ test('FR-UIDS-023 AC-5: hiding the main tab closes the separate window and leave
 
 // ---- AC-7 ----
 
-test('FR-UIDS-023 AC-7: the separate window carries the page styles and theme, follows a later theme change, and is titled with the window name', async () => {
+test('FR-UIDS-028 AC-7: the separate window carries the page styles and theme, follows a later theme change, and is titled with the window name', async () => {
   const style = document.createElement('style');
   style.textContent = '.probe-style { color: red; }';
   document.head.append(style);
@@ -421,7 +421,7 @@ test('FR-UIDS-023 AC-7: the separate window carries the page styles and theme, f
 
 // ---- AC-8 ----
 
-test('FR-UIDS-023 AC-8: a context menu opened in the separate window appears there and works with the keyboard', async () => {
+test('FR-UIDS-028 AC-8: a context menu opened in the separate window appears there and works with the keyboard', async () => {
   await render(h(Poppable));
   const popup = await popOut();
   const separate = popup.win.document;
@@ -438,7 +438,7 @@ test('FR-UIDS-023 AC-8: a context menu opened in the separate window appears the
   assertAbsent(separate.querySelector('.context-menu'), 'Escape in the separate window did not close the menu');
 });
 
-test('FR-UIDS-023 AC-8: a dialog opened in the separate window appears there and blocks only that window', async () => {
+test('FR-UIDS-028 AC-8: a dialog opened in the separate window appears there and blocks only that window', async () => {
   await render(h(Poppable));
   const popup = await popOut();
   const separate = popup.win.document;
@@ -456,7 +456,7 @@ test('FR-UIDS-023 AC-8: a dialog opened in the separate window appears there and
   assert.equal(host.getAttribute('aria-hidden'), null);
 });
 
-test('FR-UIDS-023 AC-8: a dialog in the main tab does not block the separate window', async () => {
+test('FR-UIDS-028 AC-8: a dialog in the main tab does not block the separate window', async () => {
   await render(h(Poppable));
   const popup = await popOut();
   const separate = popup.win.document;
@@ -475,7 +475,7 @@ test('FR-UIDS-023 AC-8: a dialog in the main tab does not block the separate win
   assert.equal(separate.querySelector('[data-testid="count"]')?.textContent, 'count 1');
 });
 
-test('FR-UIDS-023 AC-8: a dialog in the page and one in the separate window each keep their own keys', async () => {
+test('FR-UIDS-028 AC-8: a dialog in the page and one in the separate window each keep their own keys', async () => {
   await render(h(Poppable));
   const popup = await popOut();
   const separate = popup.win.document;
@@ -492,7 +492,7 @@ test('FR-UIDS-023 AC-8: a dialog in the page and one in the separate window each
   assert.equal(escapePrevented(separate), true, 'the dialog in the separate window does not hold its keys');
 });
 
-test('FR-UIDS-023 AC-8: a window opened from the window goes out with it and stays in front of it, also after a press on the window that fills the separate window', async () => {
+test('FR-UIDS-028 AC-8: a window opened from the window goes out with it and stays in front of it, also after a press on the window that fills the separate window', async () => {
   await render(h(Poppable));
   await click(document.querySelector('[data-testid="open-tool"]'));
   assert.ok(layerZ(document, TOOL) > layerZ(document, PROBE), 'the window opened from the window is behind it in the page');
@@ -514,7 +514,7 @@ test('FR-UIDS-023 AC-8: a window opened from the window goes out with it and sta
   assert.ok(layerZ(document, PROBE) > layerZ(document, TOOL), 'back in the page a press on the window did not bring it forward');
 });
 
-test('FR-UIDS-023 AC-4 AC-8: a window that comes back while a dialog is open in the page is blocked by that dialog until it closes', async () => {
+test('FR-UIDS-028 AC-4 AC-8: a window that comes back while a dialog is open in the page is blocked by that dialog until it closes', async () => {
   await render(h(Poppable));
   const popup = await popOut();
   const pageModal = await render(h(WindowDialog, {
@@ -537,7 +537,7 @@ test('FR-UIDS-023 AC-4 AC-8: a window that comes back while a dialog is open in 
 
 // ---- AC-10 ----
 
-test('FR-UIDS-023 AC-10: a window that is out comes back when the main tab turns to touch input or the phone layout', async () => {
+test('FR-UIDS-028 AC-10: a window that is out comes back when the main tab turns to touch input or the phone layout', async () => {
   await render(h(Poppable));
   for (const query of [TOUCH_INPUT_QUERY, MOBILE_LAYOUT_QUERY]) {
     const popup = await popOut();
