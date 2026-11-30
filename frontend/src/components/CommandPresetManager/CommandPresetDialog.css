@@ -52,12 +52,15 @@
   align-items: end;
 }
 
+/* @req FR-UIDS-021 AC-6: a prompt is several lines, so its form stacks: label, a prompt box
+   the full width of the window, then the register button at the bottom right. */
 .command-preset-form-prompt {
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
 }
 
 .command-preset-form-prompt .command-preset-form-actions {
-  align-self: end;
+  justify-self: end;
 }
 
 .command-preset-field {

@@ -72,7 +72,9 @@ test.describe('세션 복구 탭', () => {
       const listBody = await list.json() as { manual: Array<{ id: string }> };
       expect(listBody.manual[0]?.id, 'the newest manual save comes first').toBe(saveId);
 
+      // FR-UIDS-022 AC-2: the one session button opens a menu.
       await page.getByRole('button', { name: /^세션 저장 · 재시작 준비/ }).click();
+      await page.getByRole('menuitem', { name: '지금 저장' }).click();
       const dialog = page.locator('.window-dialog').filter({ has: page.locator('.session-save-dialog') });
       await expect(dialog).toBeVisible();
       // FR-AITUI-018 AC-4: the save | restore tabs.
@@ -107,7 +109,9 @@ test.describe('세션 복구 탭', () => {
           .__buildergateTerminalDebug;
         return hook?.captureTerminalText?.(id) ?? '';
       }, tabSessionId), { timeout: 15000 }).toContain(marker);
+      // FR-UIDS-022 AC-2: the one session button opens a menu.
       await page.getByRole('button', { name: /^세션 저장 · 재시작 준비/ }).click();
+      await page.getByRole('menuitem', { name: '지금 저장' }).click();
       await dialog.getByRole('tab', { name: '복구' }).click();
 
       // FR-AITUI-017 AC-5: a manual save is deleted from the list, after a confirmation.
@@ -128,15 +132,16 @@ test.describe('세션 복구 탭', () => {
     }
   });
 
-  // FR-AITUI-018 AC-8. Reported 2026-10-12: after a reboot no agent runs, the save button is
-  // disabled, and the restore tab behind it could not be reached at all.
-  test('헤더의 세션 복구 버튼은 늘 켜져 있고 세션 저장 창을 복구 탭으로 연다', async ({ page }, testInfo) => {
+  // FR-UIDS-022 AC-2 (succeeds FR-AITUI-018 AC-8). Reported 2026-10-12: after a reboot no agent
+  // runs and restore must still be reachable, so the session button never goes disabled.
+  test('헤더의 세션 버튼은 늘 켜져 있고 메뉴의 복구가 세션 저장 창을 복구 탭으로 연다', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'Desktop Chrome', 'Desktop project only');
     await login(page);
-    const restoreButton = page.getByRole('button', { name: '세션 복구', exact: true });
-    await expect(restoreButton).toBeVisible();
-    await expect(restoreButton).toBeEnabled();
-    await restoreButton.click();
+    const sessionButton = page.locator('.header-right [aria-haspopup="menu"]').filter({ has: page.locator('svg') }).first();
+    await expect(sessionButton).toBeVisible();
+    await expect(sessionButton).toBeEnabled();
+    await sessionButton.click();
+    await page.getByRole('menuitem', { name: '저장본에서 복구…' }).click();
     const dialog = page.locator('.window-dialog').filter({ has: page.locator('.session-save-dialog') });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('tab', { name: '복구' })).toHaveAttribute('aria-selected', 'true');

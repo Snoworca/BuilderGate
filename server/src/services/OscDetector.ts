@@ -90,13 +90,17 @@ export class OscDetector {
     // 잔여 텍스트
     const remaining = input.slice(lastIndex);
 
-    // 끝에 불완전한 ESC 시퀀스가 있을 수 있음 (\x1b]133 까지만 온 경우)
-    // \x1b로 시작하는 미완성 시퀀스를 residual로 보관
-    const escIdx = remaining.lastIndexOf('\x1b');
-    if (escIdx >= 0 && escIdx > remaining.length - 15) {
-      // 미완성 가능성: 마지막 \x1b부터 끝까지를 residual로
-      stripped += remaining.slice(0, escIdx);
-      this.residual = remaining.slice(escIdx);
+    // @req FR-BGSTAB-041 AC-6: hold back only a tail that may still become an OSC 133 marker.
+    // Holding any tail that merely contained ESC also held complete sequences (ESC[24m,
+    // ESC[?2004h) and the one-byte input echo after them, which then never reached the browser.
+    // The tail may start at the marker's own ESC, or at the last ESC (the start of the intro, or the
+    // ESC of an ESC \\ terminator), so both are tried and the earliest unfinished one wins.
+    const holdFrom = [remaining.lastIndexOf(OSC_133_INTRO), remaining.lastIndexOf('\x1b')]
+      .filter((index) => index >= 0 && isPossibleOsc133Prefix(remaining.slice(index)))
+      .sort((left, right) => left - right)[0];
+    if (holdFrom !== undefined) {
+      stripped += remaining.slice(0, holdFrom);
+      this.residual = remaining.slice(holdFrom);
     } else {
       stripped += remaining;
     }
@@ -143,4 +147,18 @@ export class OscDetector {
     this.onStatus = null;
     this.residual = '';
   }
+}
+
+const OSC_133_INTRO = '\x1b]133;';
+
+/**
+ * @req FR-BGSTAB-041 AC-6
+ * True when `tail` (starting at an ESC) is an unfinished OSC 133 marker: a prefix of "ESC]133;",
+ * or "ESC]133;" followed by a marker letter, optional ";digits", and at most the ESC of an ESC \
+ * terminator. Anything else is complete or not a marker and is passed through at once.
+ */
+export function isPossibleOsc133Prefix(tail: string): boolean {
+  if (tail.length <= OSC_133_INTRO.length) return OSC_133_INTRO.startsWith(tail);
+  if (!tail.startsWith(OSC_133_INTRO)) return false;
+  return /^[A-D]?(?:;\d*)?\x1b?$/.test(tail.slice(OSC_133_INTRO.length)) && tail.length < 32;
 }

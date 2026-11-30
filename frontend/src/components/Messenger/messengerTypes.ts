@@ -1,5 +1,6 @@
 // The shapes the messenger REST API returns (docs/design/messenger.contract.md §2, §9).
 // @req FR-MSG-013
+import type { MessengerLabels } from './messengerNames.ts';
 
 export type InvitePolicy = 'auto' | 'approve';
 /** FR-MSG-020 AC-1: a room without one (made before this setting) is hidden. */
@@ -229,6 +230,8 @@ export interface MessengerState {
   joinCards?: JoinCard[];
   sessionRooms: Record<string, string[]>;
   unread: { total: number; mention: number | boolean };
+  /** FR-MSG-021: names this server shows for rooms and people; absent from an older server. */
+  labels?: MessengerLabels;
 }
 
 export interface RoomDetail {

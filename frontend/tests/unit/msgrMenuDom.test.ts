@@ -52,7 +52,7 @@ test('FR-MSG-019 AC-1: a right click opens the shared menu on a room, a message,
 
   const contact = document.querySelector<HTMLElement>('.msgr-rooms .msgr-contact')!;
   assert.equal(await contextMenu(contact), true);
-  assert.deepEqual(openMenuLabels(), ['Copy name', 'Remove contact']);
+  assert.deepEqual(openMenuLabels(), ['Copy name', 'Set display name…', 'Remove contact']);
   await closeMenu();
 
   assert.equal(await contextMenu(document.querySelector('.msgr-rooms-scroll')!), true);

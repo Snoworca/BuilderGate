@@ -55,6 +55,7 @@ mock.module('../../src/services/api.ts', {
     sessionSnapshotApi: { getStatus: async () => ({ autoSave: null }) },
     authApi: { getTotpQr: async () => null },
     usageLimitsApi: { get: () => new Promise(() => {}) },
+    passkeyApi: { getStatus: () => new Promise(() => {}), list: () => new Promise(() => {}) },
   },
 });
 mock.module('../../src/utils/inputReliabilityMode.ts', { namedExports: { reloadRuntimeConfig: async () => {} } });

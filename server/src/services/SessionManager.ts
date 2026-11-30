@@ -1288,7 +1288,8 @@ function resolveRemainingDescendantBreakdown(
  * right way round: a terminal that lost a setting shows it immediately, and
  * `envPatch` puts it back by name, while a terminal that kept the host's
  * identity shows nothing at all until someone goes looking for a transcript
- * that was never written.
+ * that was never written. The one exception is `HOST_AGENT_ENV_KEPT_NAMES`
+ * below: a restored tab has no `envPatch` to put that setting back.
  * @req SEC-MCP-003
  */
 const HOST_AGENT_ENV_PREFIX = 'CLAUDE';
@@ -1302,6 +1303,18 @@ const HOST_AGENT_ENV_PREFIX = 'CLAUDE';
  * @req SEC-MCP-003
  */
 const HOST_AGENT_ENV_NAMES: readonly string[] = ['AI_AGENT'];
+
+/**
+ * Names under the host-agent prefix that are the user's settings rather than a
+ * host session's identity, and so reach the terminal.
+ *
+ * `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` chooses how Claude Code runs. Without it
+ * `claude --resume` refuses every session that was started in Code Mode, which
+ * is what a restored tab runs (#288). Exact names only: anything else in the
+ * namespace stays under the prefix rule.
+ * @req SEC-MCP-003 AC-9
+ */
+const HOST_AGENT_ENV_KEPT_NAMES: readonly string[] = ['CLAUDE_CODE_EXPERIMENTAL_CODE_MODE'];
 
 /**
  * Copies an environment, leaving behind the host process's coding-agent
@@ -1326,7 +1339,7 @@ export function stripHostAgentIdentity(source: NodeJS.ProcessEnv): Record<string
 
   for (const [key, value] of Object.entries(source)) {
     if (value === undefined) continue;
-    if (key.startsWith(HOST_AGENT_ENV_PREFIX)) continue;
+    if (key.startsWith(HOST_AGENT_ENV_PREFIX) && !HOST_AGENT_ENV_KEPT_NAMES.includes(key)) continue;
     if (HOST_AGENT_ENV_NAMES.includes(key)) continue;
     result[key] = value;
   }
@@ -1560,7 +1573,7 @@ export class SessionManager {
 
     // Step 9: OSC 133 셸 통합 환경변수 구성
     const env = {
-      ...this.buildShellEnv(shellType),
+      ...this.buildShellEnv(shellType, cwdFilePath),
       ...this.normalizeEnvPatch(options.envPatch),
     };
     const cols = this.runtimePtyConfig.defaultCols;
@@ -4723,7 +4736,7 @@ export class SessionManager {
    * - zsh: ZDOTDIR 교체로 커스텀 .zshrc 로드 (Phase 2에서는 미지원)
    * - powershell: OSC 133 미지원, 기본 env 반환
    */
-  private buildShellEnv(shellType: 'powershell' | 'bash' | 'zsh' | 'sh' | 'cmd'): Record<string, string> {
+  private buildShellEnv(shellType: 'powershell' | 'bash' | 'zsh' | 'sh' | 'cmd', cwdFilePath?: string): Record<string, string> {
     // SEC-MCP-003 and FR-MCP-030: neither the host agent's identity nor the
     // server's own runtime mode and port belong to a terminal.
     const baseEnv = stripServerRuntimeEnv(stripHostAgentIdentity(process.env));
@@ -4732,6 +4745,11 @@ export class SessionManager {
     // dim/bold approximation. On Windows the value is also forwarded into WSL sessions.
     if (!baseEnv['COLORTERM']) {
       baseEnv['COLORTERM'] = 'truecolor';
+    }
+    // @req FR-BGSTAB-042 AC-1 AC-2 AC-3: a server started by launchd has no locale, and a shell in
+    // the C locale prints non-ASCII file names as `???`.
+    if (this.platform !== 'win32' && !baseEnv['LC_ALL'] && !baseEnv['LC_CTYPE'] && !baseEnv['LANG']) {
+      baseEnv['LANG'] = this.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8';
     }
     if (this.platform === 'win32') {
       const wslEnv = (baseEnv['WSLENV'] ?? '').split(':').filter(Boolean);
@@ -4753,7 +4771,14 @@ export class SessionManager {
         }
       }
     }
-    // zsh: ZDOTDIR 교체 방식은 미구현, baseEnv만 반환
+    // @req FR-BGSTAB-041 AC-1 AC-4: zsh loads the cwd and OSC 133 hooks through ZDOTDIR instead of
+    // having them typed into the terminal. Windows (WSL) keeps the typed hook.
+    const zshIntegrationDir = shellType === 'zsh' ? this.getZshIntegrationDir() : null;
+    if (zshIntegrationDir) {
+      baseEnv['BUILDERGATE_USER_ZDOTDIR'] = baseEnv['ZDOTDIR'] || baseEnv['HOME'] || os.homedir();
+      baseEnv['ZDOTDIR'] = zshIntegrationDir;
+      if (cwdFilePath) baseEnv['BUILDERGATE_CWD_FILE'] = cwdFilePath;
+    }
     // sh: 기본 env만 반환
     // cmd: 기본 env만 반환
     // powershell: OSC 133 미지원, 기본 env 반환
@@ -4846,6 +4871,13 @@ export class SessionManager {
    * dev 환경(tsx): src/shell-integration/ 기준
    * 빌드 환경: dist/shell-integration/ 기준
    */
+  /** FR-BGSTAB-041: the ZDOTDIR for zsh sessions, or null where the typed hook is still used. */
+  private getZshIntegrationDir(): string | null {
+    if (this.platform === 'win32') return null;
+    const dir = this.getShellIntegrationPath('zsh');
+    return dir && existsSync(path.join(dir, '.zshrc')) ? dir : null;
+  }
+
   private getShellIntegrationPath(filename: string): string | null {
     try {
       const configuredRoot = process.env[SHELL_INTEGRATION_ROOT_ENV_KEY]?.trim();
@@ -5680,8 +5712,11 @@ export class SessionManager {
         ? '/mnt/' + cwdFile[0].toLowerCase() + cwdFile.slice(2).replace(/\\/g, '/')
         : cwdFile;
 
-      let hookScript: string;
-      if (shellType === 'zsh') {
+      let hookScript: string | null;
+      if (shellType === 'zsh' && this.getZshIntegrationDir()) {
+        // @req FR-BGSTAB-041 AC-2: the ZDOTDIR integration writes the cwd file itself.
+        hookScript = null;
+      } else if (shellType === 'zsh') {
         // zsh uses precmd hook (PROMPT_COMMAND is bash-only)
         hookScript = ` precmd() { printf "%s" "$PWD" > "${wslPath}"; }\r`;
       } else if (shellType === 'sh') {
@@ -5691,9 +5726,12 @@ export class SessionManager {
         // bash / wsl (bash): use PROMPT_COMMAND
         hookScript = ` PROMPT_COMMAND='printf "%s" "$PWD" > "${wslPath}"'\r`;
       }
-      setTimeout(() => {
-        ptyProcess.write(hookScript);
-      }, 500);
+      if (hookScript !== null) {
+        const script = hookScript;
+        setTimeout(() => {
+          ptyProcess.write(script);
+        }, 500);
+      }
     }
 
     // Watch CWD file for changes and push via WS

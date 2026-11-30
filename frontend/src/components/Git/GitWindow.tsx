@@ -17,7 +17,7 @@ import type { GitCompare, GitLogCommit } from './gitApi.ts';
 import type { GitOpenTarget } from './gitWindowModel.ts';
 import { gitApi } from '../../services/api.ts';
 import { WindowDialog } from '../dialog/WindowDialog';
-import { IconButton } from '../common';
+import { Icon, IconButton } from '../common';
 import type { GitSummaryStore } from './gitSummaryStore.ts';
 import { useGitSummary } from './useGitSummary.ts';
 import { gitSummaryStore } from './gitStores.ts';
@@ -276,7 +276,7 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
     <div className="git-window-tools">
       <label className="git-check"><input type="checkbox" data-opt="auto" checked={auto} onChange={(e) => { setAuto(e.target.checked); if (e.target.checked && live) setShown(live); }} />{t('git.window.autoRefresh')}</label>
       <label className="git-check"><input type="checkbox" data-opt="wrap-subjects" checked={wrapSubjects} onChange={(e) => subjectWrapStore.set(e.target.checked)} />{t('git.window.wrapSubjects')}</label>
-      <button type="button" className="git-icon-btn" data-refresh="" aria-label={t('git.window.refresh')} title={t('git.window.refresh')} onClick={refresh}>↻</button>
+      <button type="button" className="git-icon-btn" data-refresh="" aria-label={t('git.window.refresh')} title={t('git.window.refresh')} onClick={refresh}><Icon name="refresh" size={14} /></button>
       <span className="git-muted" data-checked="">{t('git.window.checked', { time: formatRelativeTime((frozen || !auto ? undefined : git.checkedAt) ?? checkedAt, Date.now(), activeLanguage(), t('git.time.justNow')) })}</span>
       <span className="git-spacer" />
       <span role="status" className="git-window-status">
@@ -337,9 +337,9 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
     return (
       <div className="git-mobile" role="dialog" aria-modal="true" aria-label={title} data-step={step} onKeyDown={onWindowKey}>
         <div className="git-mobile-head">
-          <button type="button" className="git-mobile-btn" data-back="" aria-label={t('git.window.back')} onClick={() => window.history.back()}>‹</button>
+          <button type="button" className="git-mobile-btn" data-back="" aria-label={t('git.window.back')} onClick={() => window.history.back()}><Icon name="chevron-left" size={20} /></button>
           <span className="git-mobile-title"><b>{title}</b><span className="git-window-sub">{subtitle}</span></span>
-          <button type="button" className="git-mobile-btn" data-close="" aria-label={t('common.close')} onClick={closeMobile}>×</button>
+          <button type="button" className="git-mobile-btn" data-close="" aria-label={t('common.close')} onClick={closeMobile}><Icon name="close" size={20} /></button>
         </div>
         {bannerEl}
         {toolsEl}

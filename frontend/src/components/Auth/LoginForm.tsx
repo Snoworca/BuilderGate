@@ -3,17 +3,30 @@
  * Phase 7: Frontend Security
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { t } from '../../i18n/i18n.ts';
 import { Icon } from '../common/Icon';
 import { Button, Field, Spinner, TextInput } from '../ui';
+import { passkeyApi } from '../../services/api';
+import { shouldOfferPasskeyLogin } from '../../services/passkeyLogin';
 import './Auth.css';
 
 export function LoginForm() {
   const [password, setPassword] = useState('');
-  const { login, isLoading, error, bootstrapError } = useAuth();
+  const { login, loginWithPasskey, isLoading, error, bootstrapError } = useAuth();
+  // FR-PASSKEY-001 AC-2 AC-6: offer a passkey only when one exists for this host.
+  const [passkeyOffered, setPasskeyOffered] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    passkeyApi.getStatus()
+      .then((status) => { if (active) setPasskeyOffered(shouldOfferPasskeyLogin(status, browserSupportsWebAuthn())); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, []);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -65,6 +78,20 @@ export function LoginForm() {
               t('auth.login.submit')
             )}
           </Button>
+
+          {passkeyOffered && (
+            <Button
+              type="button"
+              variant="secondary"
+              icon="lock"
+              className="auth-button"
+              data-testid="passkey-login-button"
+              disabled={isLoading}
+              onClick={() => { void loginWithPasskey(); }}
+            >
+              {t('auth.passkey.login')}
+            </Button>
+          )}
 
           {(error || bootstrapError) && (
             <div className="auth-error" role="alert">

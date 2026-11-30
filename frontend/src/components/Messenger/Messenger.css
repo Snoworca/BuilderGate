@@ -10,6 +10,7 @@
   font-size: var(--fs-sm);
 }
 .msgr-faint { color: var(--fg-faint); }
+.msgr-name-hint { margin-left: 6px; font-size: 0.85em; font-weight: normal; }
 .msgr-mono { font-family: var(--font-mono); font-size: var(--fs-2xs); }
 .msgr-grow { flex: 1; }
 .msgr-right { text-align: right; }

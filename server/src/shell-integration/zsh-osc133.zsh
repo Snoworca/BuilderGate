@@ -32,5 +32,6 @@ autoload -Uz add-zsh-hook
 add-zsh-hook precmd __bg_precmd
 add-zsh-hook preexec __bg_preexec
 
-# PS1에 B 마커 추가
-PS1="${PS1}"$'\e]133;B\a'
+# PS1에 B 마커 추가. 화면에 보이지 않는 시퀀스는 %{ %} 로 감싸 zsh 가 프롬프트 폭으로 세지 않게
+# 한다(zsh 의 프롬프트 규칙, FR-BGSTAB-041 AC-5).
+PS1="${PS1}%{"$'\e]133;B\a'"%}"

@@ -75,6 +75,11 @@
   /* FR-AITUI-024: an agent waits on a choice. Orange, apart from --warn (the amber
    * running count) and --lock (the mobile modifier lock). Dark text on it. */
   --attention: #ff7a1a;
+  /* FR-UIDS-018 AC-8: the running count badge. --warn and --on-signal here; the
+   * light theme gives it a light amber with dark text, because --warn has to stay
+   * dark there (it is drawn as text) and was then too close to --attention. */
+  --running-badge-bg: var(--warn);
+  --running-badge-fg: var(--on-signal);
 
   /* Shape. */
   --r-sm: 6px;
@@ -424,6 +429,9 @@
   --ok: #18742f;
   --attention: #bc4c00;
   --on-signal: #ffffff;
+  /* @req FR-UIDS-018 AC-8 */
+  --running-badge-bg: #e8a317;
+  --running-badge-fg: #1f1f1f;
   --tab-activity-mix: #000000;
 
   --accent-text: #0a5ea8;

@@ -14,6 +14,8 @@ import type { McpSessionRecord } from '../../types';
 import { SessionPicker, type PickerWorkspace } from './SessionPicker.tsx';
 import { errorText } from './messengerFormat.ts';
 import type { Contact, Room, RoomVisibility } from './messengerTypes.ts';
+import { useMessengerNames } from './messengerNamesContext.ts';
+import { PersonName } from './PersonName.tsx';
 
 interface RoomFormDialogProps {
   /** Absent for a new room. */
@@ -33,6 +35,7 @@ const toggle = (set: ReadonlySet<string>, value: string) => {
 };
 
 export function RoomFormDialog({ room, me, contacts, sessions, workspaces, onClose, onDone }: RoomFormDialogProps) {
+  const names = useMessengerNames();
   const [name, setName] = useState('');
   // FR-MSG-020 AC-1: public unless the creator picks hidden.
   const [visibility, setVisibility] = useState<RoomVisibility>('public');
@@ -103,9 +106,9 @@ export function RoomFormDialog({ room, me, contacts, sessions, workspaces, onClo
   };
 
   return (
-    <WindowDialog
+    <WindowDialog fitContent
       dialogId={room ? 'messenger-invite' : 'messenger-new-room'}
-      title={room ? t('messenger.invite.title', { room: room.name }) : t('messenger.newRoom')}
+      title={room ? t('messenger.invite.title', { room: names.room(room.id, room.name) }) : t('messenger.newRoom')}
       mode="modal"
       defaultRect={{ x: 200, y: 80, width: 540, height: 600 }}
       minSize={{ width: 320, height: 420 }}
@@ -168,7 +171,7 @@ export function RoomFormDialog({ room, me, contacts, sessions, workspaces, onClo
               <div className="msgr-chips">
                 {[...people].map((node) => (
                   <span key={node} className="msgr-chip">
-                    {node}
+                    <PersonName node={node} />
                     <button type="button" aria-label={t('messenger.composer.removeTarget')} onClick={() => setPeople((current) => toggle(current, node))}><Icon name="close" size={12} /></button>
                   </span>
                 ))}
@@ -189,7 +192,7 @@ export function RoomFormDialog({ room, me, contacts, sessions, workspaces, onClo
                       onClick={() => { setPeople((current) => toggle(current, contact.name)); setContactMenu(false); }}
                     >
                       <span className={`msgr-dot ${contact.state === 'connected' ? 'is-on' : 'is-off'}`} aria-hidden="true" />
-                      {contact.name}
+                      <PersonName node={contact.name} />
                     </button>
                   ))}
                 </div>

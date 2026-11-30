@@ -33,6 +33,8 @@ export interface RoomMenuInput {
     transfer: (node: string) => void;
     continueRoom: () => void;
     leave: () => void;
+    /** FR-MSG-021 AC-1: the name this server shows for the room. */
+    rename?: () => void;
   };
 }
 
@@ -43,6 +45,7 @@ export function buildRoomMenu({ summary, detail, me, connected, actions }: RoomM
     summary.unread > 0
       ? { label: t('messenger.menu.markRead'), onClick: actions.markRead }
       : { label: t('messenger.menu.markRead'), disabled: true, description: t('messenger.menu.noUnread') },
+    ...(actions.rename ? [{ label: t('messenger.menu.renameRoom'), onClick: actions.rename }] : []),
     SEPARATOR,
     { label: t('messenger.menu.invite'), onClick: actions.invite },
     summary.hostOnline
@@ -227,6 +230,8 @@ export interface PersonMenuInput {
     addContact: (node: string) => void;
     transfer: (node: string) => void;
     remove: (node: string) => void;
+    /** FR-MSG-021 AC-2: the name this server shows for the person. */
+    rename?: (node: string) => void;
   };
 }
 
@@ -253,7 +258,10 @@ export function buildPersonMenu({ person, room, me, isContact, online, hostOnlin
       });
     }
   }
-  items.push(copyName, SEPARATOR);
+  items.push(copyName);
+  const rename = actions.rename;
+  if (rename) items.push({ label: t('messenger.menu.setDisplayName'), onClick: () => rename(person.node) });
+  items.push(SEPARATOR);
   if (!isContact) items.push({ label: t('messenger.menu.addToContacts'), onClick: () => actions.addContact(person.node) });
   if (move !== null) items.push(move);
   if (isCreator) items.push(SEPARATOR, { label: t('messenger.menu.removeFromRoom'), destructive: true, onClick: () => actions.remove(person.node) });
@@ -300,10 +308,15 @@ export function buildEmptySpaceMenu(actions: { newRoom: () => void; addContact: 
   ];
 }
 
-// @req FR-MSG-019 AC-1
-export function buildContactMenu({ contact, actions }: { contact: Contact; actions: { copy: (text: string) => void; remove: (contact: Contact) => void } }): ContextMenuItem[] {
+// @req FR-MSG-019 AC-1, FR-MSG-021 AC-2
+export function buildContactMenu({ contact, actions }: {
+  contact: Contact;
+  actions: { copy: (text: string) => void; remove: (contact: Contact) => void; rename?: (name: string) => void };
+}): ContextMenuItem[] {
+  const rename = actions.rename;
   return [
     { label: t('messenger.menu.copyName'), onClick: () => actions.copy(contact.name) },
+    ...(rename ? [{ label: t('messenger.menu.setDisplayName'), onClick: () => rename(contact.name) }] : []),
     SEPARATOR,
     {
       label: contact.state === 'requested' ? t('messenger.menu.cancelRequest') : t('messenger.menu.removeContact'),

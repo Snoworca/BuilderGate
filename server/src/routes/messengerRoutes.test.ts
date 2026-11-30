@@ -240,3 +240,43 @@ test('FR-MSG-018 AC-3, AC-6: the acceptance card routes accept and decline the n
     assert.deepEqual((await req('GET', '/api/messenger/state')).json.joinCards, []);
   });
 });
+
+test('FR-MSG-021 AC-1 AC-2 AC-5: /state carries the local names; PUT sets and clears them and notifies', async () => {
+  const { promises: fs } = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { createLabelStore } = await import('../services/messenger/labels.js');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bg-label-routes-'));
+  let notified = 0;
+  const labels = createLabelStore({ dir, notify: () => { notified += 1; } });
+  await labels.load();
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', []);
+  const app = express();
+  app.use(express.json());
+  app.use('/api/messenger', createMessengerRoutes({ rooms: alice.svc, labels }));
+  try {
+    await withLocalHttpServer(app, async (fixture) => {
+      const req = async (method: string, p: string, data?: unknown) => {
+        const response = await fixture.request({
+          method, path: p,
+          headers: data === undefined ? {} : { 'content-type': 'application/json' },
+          body: data === undefined ? undefined : JSON.stringify(data),
+        });
+        return { status: response.statusCode, json: JSON.parse(response.body || 'null') };
+      };
+      assert.deepEqual((await req('GET', '/api/messenger/state')).json.labels, { rooms: {}, people: {} });
+      assert.equal((await req('PUT', '/api/messenger/labels/rooms/rm_abc', { name: '결제 리뷰' })).status, 200);
+      assert.equal((await req('PUT', `/api/messenger/labels/people/${encodeURIComponent('Hong_PC')}`, { name: '김팀장' })).status, 200);
+      assert.deepEqual((await req('GET', '/api/messenger/state')).json.labels, { rooms: { rm_abc: '결제 리뷰' }, people: { hong_pc: '김팀장' } });
+      const refused = await req('PUT', '/api/messenger/labels/rooms/rm_abc', { name: 'x'.repeat(61) });
+      assert.equal(refused.status, 400);
+      assert.equal(refused.json.code, 'LABEL_TOO_LONG');
+      assert.equal((await req('PUT', '/api/messenger/labels/people/hong_pc', { name: '' })).status, 200);
+      assert.deepEqual((await req('GET', '/api/messenger/state')).json.labels.people, {});
+      assert.equal(notified, 3);
+    });
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

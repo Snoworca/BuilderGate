@@ -1,4 +1,7 @@
 // FR-AITUI-009 AC-1 — the header button: save (bookmark), saved, or resume.
+// @req FR-UIDS-022 AC-1 AC-2: it is the one session button and opens the save/restore menu, so it
+// never goes disabled; the menu disables only the save entry.
+import type React from 'react';
 import { Icon } from '../common/Icon.tsx';
 import { Badge, Tooltip } from '../ui/index.ts';
 import type { SaveButtonState } from './sessionSnapshotModel.ts';
@@ -7,7 +10,7 @@ import { t, tn } from '../../i18n/i18n.ts';
 
 export interface SessionSaveButtonProps {
   state: SaveButtonState;
-  onClick: () => void;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }
 
 export function SessionSaveButton({ state, onClick }: SessionSaveButtonProps) {
@@ -16,6 +19,7 @@ export function SessionSaveButton({ state, onClick }: SessionSaveButtonProps) {
       <button
         type="button"
         className="session-save-pill session-save-pill-pending"
+        aria-haspopup="menu"
         aria-label={tn('sessionSave.button.resumeAria', state.count)}
         title={t('sessionSave.button.resumeTitle')}
         onClick={onClick}
@@ -31,6 +35,7 @@ export function SessionSaveButton({ state, onClick }: SessionSaveButtonProps) {
       <button
         type="button"
         className="session-save-pill session-save-pill-saved"
+        aria-haspopup="menu"
         aria-label={t('sessionSave.button.savedAria', { label: state.label })}
         title={t('sessionSave.button.savedTitle')}
         onClick={onClick}
@@ -51,10 +56,10 @@ export function SessionSaveButton({ state, onClick }: SessionSaveButtonProps) {
         type="button"
         className="icon-button icon-button-md session-save-button"
         aria-label={tn('sessionSave.button.aria', state.badge)}
-        disabled={state.disabled}
+        aria-haspopup="menu"
         onClick={onClick}
       >
-        <Icon name="bookmark-plus" size={18} />
+        <Icon name="history" size={18} />
         {state.badge > 0 && <Badge count={state.badge} />}
       </button>
     </Tooltip>

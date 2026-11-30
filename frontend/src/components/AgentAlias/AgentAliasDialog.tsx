@@ -53,7 +53,7 @@ export function AgentAliasDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <WindowDialog
+    <WindowDialog fitContent
       dialogId="agent-command-manager"
       title={t('agentCommands.title')}
       mode="modal"

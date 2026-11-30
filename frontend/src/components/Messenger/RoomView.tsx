@@ -23,6 +23,8 @@ import { dayKey, errorText, formatDay, formatTime } from './messengerFormat.ts';
 import { joinNoticeVisible, roomVisibility } from './messengerWindowModel.ts';
 import type { MessengerState, RoomMessage, RoomSummary } from './messengerTypes.ts';
 import type { UseRoomDetailResult } from './useMessenger.ts';
+import { personDisplayText, personLabel } from './messengerNames.ts';
+import { useMessengerNames } from './messengerNamesContext.ts';
 
 interface RoomViewProps {
   summary: RoomSummary | undefined;
@@ -56,6 +58,7 @@ export function RoomView({
   summary, state, room, localSessions, showBack, onBack, onOpenMembers, onOpenMove, onInvite, onJoinNoticeClosed, onJoinCardAnswered, composerInsert, onMention,
 }: RoomViewProps) {
   const me = state.me.name;
+  const names = useMessengerNames();
   const detail = room.detail;
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [notice, setNotice] = useState<'waiting-host' | null>(null);
@@ -96,12 +99,14 @@ export function RoomView({
         .filter((person) => person.node !== me)
         .map((person) => ({
           node: person.node,
+          // @req FR-MSG-021 AC-2
+          label: personLabel(names.labels, person.node) ?? undefined,
           connected: connected.has(person.node.toLowerCase()) || person.node === hostNode,
           sessions: sessions.filter((session) => session.node === person.node).map((session) => ({ name: session.name })),
         })),
       mine: sessions.filter((session) => session.node === me).map((session) => ({ name: session.name, status: statusOf(session.sessionKey) })),
     };
-  }, [state.contacts, localSessions, joinedPeople, sessions, me, hostNode]);
+  }, [state.contacts, localSessions, joinedPeople, sessions, me, hostNode, names.labels]);
 
   const items = useMemo(() => foldAgentRuns(room.messages, expanded), [room.messages, expanded]);
   const lastSeq = room.messages.reduce((max, message) => Math.max(max, message.seq ?? 0), 0);
@@ -181,9 +186,12 @@ export function RoomView({
   };
 
   const avatars = [
-    ...joinedPeople.map((person) => ({ key: person.node, tone: 'human' as const, title: person.node, initial: Array.from(person.node)[0] ?? '?', dim: false })),
+    ...joinedPeople.map((person) => {
+      const shown = names.person(person.node);
+      return { key: person.node, tone: 'human' as const, title: personDisplayText(names.labels, person.node), initial: Array.from(shown)[0] ?? '?', dim: false };
+    }),
     ...sessions.map((session) => {
-      const view = senderView({ node: session.node, kind: 'agent', sessionKey: session.sessionKey }, me, sessions);
+      const view = senderView({ node: session.node, kind: 'agent', sessionKey: session.sessionKey }, me, sessions, names.labels);
       const note = sessionAgentNote(session);
       return { key: session.id, tone: view.tone, title: note === null ? view.name : `${view.name} · ${t(note)}`, initial: view.initial, dim: note !== null };
     }),
@@ -196,7 +204,7 @@ export function RoomView({
   const systemMenu = (message: RoomMessage): MenuBuilder => (): ContextMenuItem[] => buildSystemLineMenu(systemLineText(message, me, sessions), copy);
   const messageLabel = (message: RoomMessage) => (message.from.node === me
     ? t('messenger.room.lastFromMe', { text: message.text })
-    : t('messenger.room.lastFrom', { from: message.from.node, text: message.text }));
+    : t('messenger.room.lastFrom', { from: names.person(message.from.node), text: message.text }));
   const navIds = items.flatMap((item) => (item.kind === 'fold' ? [] : [item.message.clientMsgId]));
   const navCount = navIds.length;
   const focused = focusedId !== null && navIds.includes(focusedId) ? navIds.indexOf(focusedId) : navCount - 1;
@@ -228,7 +236,7 @@ export function RoomView({
       <div className="msgr-chat-h">
         {showBack && <BackButton onClick={onBack} />}
         <div className="msgr-ttl">
-          <b>{roomData.name}</b>
+          <b>{names.room(roomData.id, roomData.name)}</b>
           <span>
             {roomVisibility(roomData.settings) === 'hidden' && (
               <span className="msgr-hidden-tag" title={t('messenger.room.hiddenTitle')}>{t('messenger.room.hidden')}</span>

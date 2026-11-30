@@ -9,8 +9,10 @@ import { createContext, useContext, useState, useEffect, useCallback } from 'rea
 import type { ReactNode } from 'react';
 import { tokenStorage } from '../services/tokenStorage';
 import { trackRefresh } from '../services/refreshInFlight.ts';
-import { authApi } from '../services/api';
+import { authApi, passkeyApi } from '../services/api';
 import { tryLocalLogin } from '../services/localLogin';
+import { startAuthentication } from '@simplewebauthn/browser';
+import { runPasskeyLogin } from '../services/passkeyLogin';
 import type { AuthState, BootstrapStatusResponse } from '../types';
 import { t } from '../i18n/i18n.ts';
 
@@ -20,6 +22,8 @@ import { t } from '../i18n/i18n.ts';
 
 interface AuthContextType extends AuthState {
   login: (password: string) => Promise<boolean>;
+  /** FR-PASSKEY-001 AC-2 */
+  loginWithPasskey: () => Promise<boolean>;
   bootstrapPassword: (password: string, confirmPassword: string) => Promise<boolean>;
   verify2FA: (otpCode: string) => Promise<boolean>;
   logout: () => Promise<void>;
@@ -222,6 +226,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const loginWithPasskey = useCallback(async (): Promise<boolean> => {
+    setState(s => ({ ...s, isLoading: true, error: null }));
+    const result = await runPasskeyLogin({
+      getOptions: () => passkeyApi.getLoginOptions(),
+      authenticate: (optionsJSON) => startAuthentication({ optionsJSON }),
+      verify: (challengeId, response) => passkeyApi.verifyLogin(challengeId, response),
+      storage: tokenStorage,
+    });
+    if (result.status === 'ok') {
+      setState(s => ({
+        ...s,
+        isAuthenticated: true,
+        isLoading: false,
+        error: null,
+        requires2FA: false,
+        tempToken: null,
+        nextStage: null,
+        expiresAt: Date.now() + result.expiresIn,
+        bootstrapStatus: CONFIGURED_BOOTSTRAP_STATE,
+        bootstrapError: null,
+      }));
+      return true;
+    }
+    setState(s => ({
+      ...s,
+      isLoading: false,
+      error: result.status === 'error' ? (result.message || t('auth.passkey.failed')) : null,
+    }));
+    return false;
+  }, []);
+
   const bootstrapPassword = useCallback(async (password: string, confirmPassword: string): Promise<boolean> => {
     setState(s => ({ ...s, isLoading: true, error: null }));
 
@@ -336,7 +371,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ ...state, login, bootstrapPassword, verify2FA, logout, refreshToken }}>
+    <AuthContext.Provider value={{ ...state, login, loginWithPasskey, bootstrapPassword, verify2FA, logout, refreshToken }}>
       {children}
     </AuthContext.Provider>
   );
