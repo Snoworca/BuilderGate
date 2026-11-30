@@ -53,6 +53,7 @@ import {
 import { availableLanguages, readLanguagePreference, t, writeLanguagePreference } from '../../i18n/i18n.ts';
 import type { MessageKey } from '../../i18n/i18n.ts';
 import { currentThemePreference, isThemePreference, setThemePreference, type ThemePreference } from '../../theme/appTheme';
+import { useWorkspaceSidebarFoldedStyle, workspaceSidebarFoldedStyleStore } from '../Workspace/workspaceSidebarStore.ts';
 import { APP_VERSION } from '../../utils/appVersion.ts';
 import './SettingsPage.css';
 import { UsageLimitsForm } from '../UsageLimits/UsageLimitsForm';
@@ -153,6 +154,8 @@ export function SettingsPage({ visible, onBack }: Props) {
   // @req FR-UIDS-020 AC-1
   // @req FR-UIDS-020 AC-3
   const [themeChoice, setThemeChoice] = useState<ThemePreference>(currentThemePreference);
+  // FR-UIDS-016 AC-9: per-browser, applied to the sidebar at once through its store.
+  const foldedStyle = useWorkspaceSidebarFoldedStyle();
   const chooseTheme = (value: string) => {
     if (!isThemePreference(value)) return;
     setThemeChoice(value);
@@ -520,6 +523,18 @@ export function SettingsPage({ visible, onBack }: Props) {
                   <option value="dark">{t('settings.theme.dark')}</option>
                   <option value="light">{t('settings.theme.light')}</option>
                   <option value="system">{t('settings.theme.system')}</option>
+                </Select>
+              </SettingField>
+              {/* @req FR-UIDS-016 AC-9 */}
+              <SettingField htmlFor="settings-folded-sidebar" label={t('settings.workspaceSidebar.label')} local help={t('settings.workspaceSidebar.help')}>
+                <Select
+                  id="settings-folded-sidebar"
+                  data-testid="settings-folded-sidebar-select"
+                  value={foldedStyle}
+                  onChange={(e) => workspaceSidebarFoldedStyleStore.setFoldedStyle(e.target.value === 'names' ? 'names' : 'initial')}
+                >
+                  <option value="initial">{t('settings.workspaceSidebar.initial')}</option>
+                  <option value="names">{t('settings.workspaceSidebar.names')}</option>
                 </Select>
               </SettingField>
             </Card>

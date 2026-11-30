@@ -7,6 +7,7 @@ import type { ContextMenuItem } from '../ContextMenu/ContextMenu';
 import { Icon } from '../common';
 import type { Workspace, WorkspaceTabRuntime } from '../../types/workspace';
 import type { ShellInfo } from '../../types';
+import type { WorkspaceSidebarFoldedStyle } from './workspaceSidebarStore.ts';
 import './Workspace.css';
 import { t } from '../../i18n/i18n.ts';
 import { APP_COMMIT, APP_VERSION, formatBuildLabel } from '../../utils/appVersion.ts';
@@ -31,13 +32,15 @@ interface Props {
   /** FR-UIDS-016 AC-2: folded to one circle per workspace. Honoured only while collapsible. */
   collapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
+  /** FR-UIDS-016 AC-9: how the folded rows look; circles unless names. */
+  foldedStyle?: WorkspaceSidebarFoldedStyle;
 }
 
 export function WorkspaceSidebar({
   workspaces, tabs, activeWorkspaceId, maxTabsPerWorkspace,
   availableShells,
   onSelect, onCreate, onRename, onDelete, onAddTab, onReorder,
-  collapsible = false, collapsed: collapsedProp = false, onCollapsedChange,
+  collapsible = false, collapsed: collapsedProp = false, onCollapsedChange, foldedStyle = 'initial',
 }: Props) {
   const sorted = [...workspaces].sort((a, b) => a.sortOrder - b.sortOrder);
   // @req FR-UIDS-016 AC-1 AC-4 AC-7
@@ -138,6 +141,7 @@ export function WorkspaceSidebar({
               dragHandlers={drag.getTabHandlers(index)}
               isDragTarget={drag.dropTargetIndex === index}
               collapsed={collapsed}
+              foldedStyle={foldedStyle}
               onRequestExpand={collapsed ? () => onCollapsedChange?.(false) : undefined}
             />
           </div>
