@@ -4,6 +4,7 @@
 // @req FR-MSG-001 FR-MSG-002 FR-MSG-005 FR-MSG-008 FR-MSG-013 FR-MSG-018
 
 import type { MessageKey } from '../../i18n/i18n.ts';
+import { NO_LABELS, personLabel, type MessengerLabels } from './messengerNames.ts';
 import type { Contact, ContactRequest, JoinContactPerson, MessageFrom, MessengerState, Receipts, RoomMessage, RoomSession, RoomSummary } from './messengerTypes.ts';
 
 // ---------------------------------------------------------------- folding
@@ -151,19 +152,24 @@ export interface SenderView {
   tone: WhoTone;
   name: string;
   initial: string;
+  /** FR-MSG-021 AC-2: the node name, shown faint when the person has a saved name. */
+  hint?: string;
 }
 
 const initialOf = (name: string) => (Array.from(name.trim())[0] ?? '?').toUpperCase();
 
 /** Who wrote a message, named and coloured as FR-MSG-004 AC-5 and FR-MSG-013 AC-4 say. */
-export function senderView(from: MessageFrom, me: string, sessions: RoomSession[]): SenderView {
+export function senderView(from: MessageFrom, me: string, sessions: RoomSession[], labels: MessengerLabels = NO_LABELS): SenderView {
+  const label = from.node === me ? null : personLabel(labels, from.node);
+  const hint = label === null ? {} : { hint: from.node };
+  const person = label ?? from.node;
   if (from.kind !== 'agent' || from.sessionKey === undefined) {
-    return { tone: 'human', name: from.node, initial: initialOf(from.node) };
+    return { tone: 'human', name: person, initial: initialOf(person), ...hint };
   }
   const session = sessions.find((candidate) => candidate.node === from.node && candidate.sessionKey === from.sessionKey);
   const sessionName = session?.name ?? from.sessionKey;
   if (from.node === me) return { tone: 'local', name: sessionName, initial: initialOf(sessionName) };
-  return { tone: 'remote', name: `${from.node}::${sessionName}`, initial: initialOf(sessionName) };
+  return { tone: 'remote', name: `${person}::${sessionName}`, initial: initialOf(sessionName), ...hint };
 }
 
 /** 「에이전트 없음 · 붙여넣지 않음」 for a room session without an AI agent; null otherwise or when unknown. */

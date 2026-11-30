@@ -15,6 +15,9 @@ import { errorText, formatAgo, formatListTime } from './messengerFormat.ts';
 import { copyReportingFailure, messengerActions } from './messengerActions.ts';
 import { buildContactMenu, buildEmptySpaceMenu, buildPublicRoomMenu, buildRoomMenu, isEmptySpacePress, menuRowName, useMessengerMenu } from './messengerContextMenu.ts';
 import type { Contact, DirectoryEntry, Invite, MessengerState, RoomSummary, SearchResult } from './messengerTypes.ts';
+import { memberDisplayName, personDisplayText } from './messengerNames.ts';
+import { useMessengerNames } from './messengerNamesContext.ts';
+import { PersonName } from './PersonName.tsx';
 
 /** How long a room that is no longer public stays listed with its notice (public-room mockup ②). */
 const GONE_NOTICE_MS = 3_000;
@@ -52,6 +55,7 @@ export function RoomList({
 }: RoomListProps) {
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<SearchResult | null>(null);
+  const names = useMessengerNames();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -108,10 +112,17 @@ export function RoomList({
         transfer: (node) => void act(() => messengerActions.transferRoom(room.id, node, roomVisibility(detail?.room.settings ?? room))),
         continueRoom: () => void act(async () => onJoinedRoom((await messengerActions.continueRoom(room.id)).id)),
         leave: () => void act(async () => { if (await messengerActions.leaveRoom(room)) onLeftRoom(room.id); }),
+        // @req FR-MSG-021 AC-1
+        rename: () => names.rename({ kind: 'room', id: room.id, original: room.name }),
       },
     });
   };
-  const contactActions = { copy, remove: (contact: Contact) => void act(() => messengerActions.removeContact(contact)) };
+  const contactActions = {
+    copy,
+    remove: (contact: Contact) => void act(() => messengerActions.removeContact(contact)),
+    // @req FR-MSG-021 AC-2
+    rename: (node: string) => names.rename({ kind: 'person', node }),
+  };
   const emptySpace = menu.trigger(() => buildEmptySpaceMenu({ newRoom: onNewRoom, addContact: onOpenContactsAddress, pasteCode: onOpenContactsAddress }));
 
   const rooms = sortRooms(state.rooms);
@@ -145,7 +156,7 @@ export function RoomList({
         {state.invites.map((invite) => (
           <div key={invite.id} className="msgr-card">
             <div className="msgr-card-h"><b>{t('messenger.invite.card.title', { name: invite.invitedBy })}</b></div>
-            <div className="msgr-card-room">{invite.room.name}</div>
+            <div className="msgr-card-room">{names.room(invite.room.id, invite.room.name)}</div>
             {invite.message && <p className="msgr-card-quote">{invite.message}</p>}
             <div className="msgr-card-acts">
               <Button size="sm" variant="secondary" onClick={() => void act(() => messengerApi.declineInvite(invite.id))}>{t('messenger.invite.decline')}</Button>
@@ -183,13 +194,13 @@ export function RoomList({
             <div className="msgr-sec"><span>{t('messenger.section.rooms')}</span><span>{found.rooms.length}</span></div>
             {found.rooms.map((room) => (
               <button key={room.id} type="button" className="msgr-room" onClick={() => onOpenRoom(room.id)}>
-                <span className="msgr-room-n">{room.name}</span>
+                <span className="msgr-room-n">{names.room(room.id, room.name)}</span>
               </button>
             ))}
             <div className="msgr-sec"><span>{t('messenger.search.messages')}</span><span>{found.messages.length}</span></div>
             {found.messages.map((message) => (
               <button key={`${message.roomId}:${message.seq}`} type="button" className="msgr-room" onClick={() => onOpenRoom(message.roomId)}>
-                <span className="msgr-room-n">{message.roomName}</span>
+                <span className="msgr-room-n">{names.room(message.roomId, message.roomName)}</span>
                 <span className="msgr-room-l">{message.text}</span>
               </button>
             ))}
@@ -220,7 +231,7 @@ export function RoomList({
                 ? t('messenger.room.heldLine')
                 : room.lastText === '' ? '' : room.lastFrom === state.me.name
                   ? t('messenger.room.lastFromMe', { text: room.lastText })
-                  : t('messenger.room.lastFrom', { from: room.lastFrom, text: room.lastText });
+                  : t('messenger.room.lastFrom', { from: memberDisplayName(names.labels, room.lastFrom), text: room.lastText });
               return (
                 <button
                   key={room.id}
@@ -233,7 +244,7 @@ export function RoomList({
                 >
                   <span className="msgr-room-n">
                     {room.visibility === 'hidden' && <HiddenRoomIcon />}
-                    {room.name}
+                    {names.room(room.id, room.name)}
                   </span>
                   <span className="msgr-room-t">{formatListTime(room.lastAt)}</span>
                   <span className="msgr-room-l">{last}</span>
@@ -247,9 +258,9 @@ export function RoomList({
 
         <div className="msgr-sec"><span>{t('messenger.section.contacts')}</span><span>{state.contacts.length}</span></div>
         {state.contacts.map((contact) => (
-          <div key={contact.name} className="msgr-contact" tabIndex={0} role="button" aria-label={menuRowName(contact.name, contactStateText(contact))} aria-haspopup="menu" {...menu.trigger(() => buildContactMenu({ contact, actions: contactActions }))}>
+          <div key={contact.name} className="msgr-contact" tabIndex={0} role="button" aria-label={menuRowName(personDisplayText(names.labels, contact.name), contactStateText(contact))} aria-haspopup="menu" {...menu.trigger(() => buildContactMenu({ contact, actions: contactActions }))}>
             <span className={`msgr-dot ${contactDot(contact)}`} aria-hidden="true" />
-            <span className="msgr-contact-name">{contact.name}</span>
+            <PersonName node={contact.name} className="msgr-contact-name" />
             <span className="msgr-faint msgr-contact-state">{contactStateText(contact)}</span>
           </div>
         ))}

@@ -16,6 +16,9 @@ import { roomVisibility, transferHintKey } from './messengerWindowModel.ts';
 import { copyReportingFailure, messengerActions } from './messengerActions.ts';
 import { buildPersonMenu, buildSessionMenu, isConnected, menuRowName, useMessengerMenu } from './messengerContextMenu.ts';
 import type { Contact, InvitePolicy, JoinContactPerson, Room, RoomDetail, RoomSession, RoomVisibility } from './messengerTypes.ts';
+import { personDisplayText } from './messengerNames.ts';
+import { useMessengerNames } from './messengerNamesContext.ts';
+import { PersonName } from './PersonName.tsx';
 
 const MOVE_TARGET_ID = 'msgr-move-target';
 
@@ -89,7 +92,9 @@ export function MembersPanel({
   };
 
   const menu = useMessengerMenu();
-  const personActions = { mention: onMention, copy, addContact, transfer, remove: kick };
+  const names = useMessengerNames();
+  // @req FR-MSG-021 AC-2
+  const personActions = { mention: onMention, copy, addContact, transfer, remove: kick, rename: (node: string) => names.rename({ kind: 'person', node }) };
   const sessionActions = { mention: onMention, copy, removeSession };
 
   const viewport = useViewportRect();
@@ -98,7 +103,7 @@ export function MembersPanel({
   return (
     <WindowDialog
       dialogId="messenger-members"
-      title={`${t('messenger.room.members')} · ${room.name}`}
+      title={`${t('messenger.room.members')} · ${names.room(room.id, room.name)}`}
       mode="modeless"
       defaultRect={rect}
       minSize={{ width: 280, height: 320 }}
@@ -127,12 +132,12 @@ export function MembersPanel({
                 className="msgr-contact"
                 tabIndex={0}
                 role="button"
-                aria-label={menuRowName(person.node, !isContact && t('messenger.members.notContact'), note)}
+                aria-label={menuRowName(personDisplayText(names.labels, person.node), !isContact && t('messenger.members.notContact'), note)}
                 aria-haspopup="menu"
                 {...menu.trigger(() => buildPersonMenu({ person, room, me, isContact, online, hostOnline: detail.host.online, actions: personActions }))}
               >
                 <span className={`msgr-dot ${online ? 'is-on' : 'is-off'}`} aria-hidden="true" />
-                <b>{person.node}</b>
+                <PersonName node={person.node} bold />
                 {!isContact && <span className="msgr-pill msgr-pill-neutral">{t('messenger.members.notContact')}</span>}
                 <span className="msgr-faint msgr-contact-state">{note}</span>
               </div>
@@ -243,7 +248,7 @@ export function MembersPanel({
               <div className="msgr-row">
                 <Select id={MOVE_TARGET_ID} value={moveTo} disabled={busy || !detail.host.online || moveTargets.length === 0} onChange={(event) => setMoveTo(event.target.value)} aria-label={t('messenger.settings.transferTo')}>
                   <option value="">{t('messenger.settings.transferTo')}</option>
-                  {moveTargets.map((person) => <option key={person.node} value={person.node}>{person.node}</option>)}
+                  {moveTargets.map((person) => <option key={person.node} value={person.node}>{personDisplayText(names.labels, person.node)}</option>)}
                 </Select>
                 <Button size="sm" variant="secondary" disabled={busy || moveTo === '' || !detail.host.online} onClick={() => transfer(moveTo)}>
                   {t('messenger.settings.transferConfirm')}

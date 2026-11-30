@@ -2,8 +2,8 @@
 // room on the right; narrower than 640px (or on a phone) one pane at a time.
 // The layer also hosts what must show while the window is closed: the
 // invitation toast and the dialogs.
-// @req FR-MSG-013 FR-MSG-010 FR-MSG-020 FR-MSG-018 FR-MSG-019
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+// @req FR-MSG-013 FR-MSG-010 FR-MSG-020 FR-MSG-018 FR-MSG-019 FR-MSG-021
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { WindowDialog } from '../dialog';
 import { Button } from '../ui';
 import { t } from '../../i18n/i18n.ts';
@@ -12,6 +12,9 @@ import { messengerActions } from './messengerActions.ts';
 import { ContactsDialog } from './ContactsDialog.tsx';
 import { InviteToast, JoinDialog } from './JoinDialog.tsx';
 import { JoinContactsDialog } from './JoinContactsDialog.tsx';
+import { LabelDialog } from './LabelDialog.tsx';
+import { NO_LABELS } from './messengerNames.ts';
+import { messengerNames, MessengerNamesProvider, useMessengerNames, type RenameTarget } from './messengerNamesContext.ts';
 import { MembersPanel } from './MembersPanel.tsx';
 import { RoomFormDialog } from './RoomFormDialog.tsx';
 import { RoomList } from './RoomList.tsx';
@@ -36,7 +39,9 @@ type MessengerDialog =
   | { kind: 'invite'; roomId?: string }
   // FR-MSG-019: 「연락처 추가…」 and 「코드 붙여넣기…」 open the dialog on its address-or-code box.
   | { kind: 'contacts'; name?: string; focusAddress?: boolean }
-  | { kind: 'join'; invite: Invite };
+  | { kind: 'join'; invite: Invite }
+  // FR-MSG-021: a room or person name shown on this server only.
+  | { kind: 'label'; target: RenameTarget };
 
 interface MessengerLayerProps {
   open: boolean;
@@ -55,6 +60,8 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
   // FR-MSG-018 AC-8: the room whose join contacts progress shows, until it is closed; connecting goes on after that.
   const [progressRoomId, setProgressRoomId] = useState<string | null>(null);
   const { state, refresh } = messenger;
+  const labels = state?.labels ?? NO_LABELS;
+  const names = useMemo(() => messengerNames(labels, (target) => setDialog({ kind: 'label', target })), [labels]);
 
   // FR-MSG-013: the window refetches whenever it opens.
   useEffect(() => { if (open) void refresh(); }, [open, refresh]);
@@ -83,7 +90,7 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
   };
 
   return (
-    <>
+    <MessengerNamesProvider value={names}>
       {open && (
         <MessengerWindow
           messenger={messenger}
@@ -143,7 +150,15 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
           }}
         />
       )}
-    </>
+      {dialog?.kind === 'label' && (
+        <LabelDialog
+          target={dialog.target}
+          labels={labels}
+          onClose={() => setDialog(null)}
+          onSaved={() => { setDialog(null); void refresh(); }}
+        />
+      )}
+    </MessengerNamesProvider>
   );
 }
 
@@ -192,6 +207,7 @@ interface MessengerWindowProps {
 
 function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, progressRoomId, onProgress, onOpenRoom, onClose, onDialog }: MessengerWindowProps) {
   const { state, error, change, refresh } = messenger;
+  const names = useMessengerNames();
   const rootRef = useRef<HTMLDivElement>(null);
   // Unknown until measured: a guess would pick the split layout and open a room on a narrow window.
   const [width, setWidth] = useState<number | null>(null);
@@ -416,7 +432,7 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, progr
       {openDetail !== null && (asking || showProgress) && (
         <JoinContactsDialog
           key={`${openDetail.room.id}:${asking ? 'ask' : 'progress'}`}
-          roomName={openDetail.room.name}
+          roomName={names.room(openDetail.room.id, openDetail.room.name)}
           hostNode={openDetail.room.hostNode}
           hostOnline={openDetail.host.online}
           people={joinContacts?.candidates ?? []}

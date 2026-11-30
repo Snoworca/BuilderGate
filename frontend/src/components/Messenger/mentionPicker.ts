@@ -13,6 +13,8 @@ export interface PickerSession {
 
 export interface PickerPerson {
   node: string;
+  /** FR-MSG-021 AC-2: the name this server gave the person; shown, never inserted. */
+  label?: string;
   connected: boolean;
   sessions: PickerSession[];
 }
@@ -25,6 +27,8 @@ export interface PickerSource {
 export interface PickerItem {
   section: 'people' | 'mine' | 'remote';
   label: string;
+  /** FR-MSG-021 AC-2: the node name, shown faint beside a saved name. */
+  hint?: string;
   /** What replaces the query when the row is chosen. */
   insert: string;
   /** False for a person: choosing it opens that person's sessions instead of ending the mention. */
@@ -80,7 +84,7 @@ export function buildPickerModel(query: string, source: PickerSource): PickerMod
   }
   const filter = query.replace(/^"/, '');
   const people = source.people
-    .filter((person) => contains(person.node, filter))
+    .filter((person) => contains(person.node, filter) || (person.label !== undefined && contains(person.label, filter)))
     .sort((a, b) => Number(b.connected) - Number(a.connected));
   const mine = source.mine.filter((session) => contains(session.name, filter));
   return {
@@ -89,7 +93,8 @@ export function buildPickerModel(query: string, source: PickerSource): PickerMod
     items: [
       ...people.map((person): PickerItem => ({
         section: 'people',
-        label: person.node,
+        label: person.label ?? person.node,
+        ...(person.label !== undefined ? { hint: person.node } : {}),
         insert: `@${person.node}::`,
         done: false,
         disabled: !person.connected,

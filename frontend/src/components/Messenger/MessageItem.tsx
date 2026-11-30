@@ -7,6 +7,7 @@ import type { MessageKey } from '../../i18n/i18n.ts';
 import { labelMentions, splitMessageText, stripControlChars, type MentionRoom } from './mentions.ts';
 import { agentRunLabel, deliveryLabel, localReceiptLabel, memberLabel, senderView, skipReasonHints, type DeliveryContext } from './messengerModel.ts';
 import { formatTime } from './messengerFormat.ts';
+import { useMessengerNames } from './messengerNamesContext.ts';
 import type { RoomMessage, RoomSession, SystemEvent } from './messengerTypes.ts';
 
 /** A body with code rendered and mentions shown by the current names of the members in `to`. */
@@ -89,7 +90,8 @@ interface MessageItemProps {
 }
 
 export function MessageItem({ message, room, me, sessions, delivery, rowProps }: MessageItemProps) {
-  const sender = senderView(message.from, me, sessions);
+  const { labels } = useMessengerNames();
+  const sender = senderView(message.from, me, sessions, labels);
   const label = deliveryLabel(message, delivery);
   const pastedHere = localReceiptLabel(message);
   const run = agentRunLabel(message);
@@ -100,6 +102,7 @@ export function MessageItem({ message, room, me, sessions, delivery, rowProps }:
       <div className="msgr-msg-body">
         <div className="msgr-meta">
           <span className={`msgr-who msgr-who-${sender.tone}`}>{sender.name}</span>
+          {sender.hint !== undefined && <span className="msgr-faint msgr-name-hint">{sender.hint}</span>}
           <span className="msgr-kind">{t(message.from.kind === 'agent' ? 'messenger.kind.agent' : 'messenger.kind.human')}</span>
           <span className="msgr-time">{formatTime(message.at)}</span>
         </div>

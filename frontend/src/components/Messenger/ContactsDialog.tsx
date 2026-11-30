@@ -14,6 +14,7 @@ import { errorText } from './messengerFormat.ts';
 import { messengerErrorKey } from './messengerErrors.ts';
 import { contactDot, contactStateText } from './RoomList.tsx';
 import type { Invite, LanStatus, MessengerState } from './messengerTypes.ts';
+import { PersonName } from './PersonName.tsx';
 
 interface ContactsDialogProps {
   state: MessengerState;
@@ -312,7 +313,7 @@ export function ContactsDialog({ state, initialName, focusAddress = false, onInv
                 const blockedByMcpLink = state.requests.some((request) => request.fromNode === contact.name && contactRequestNote(request) !== null);
                 return (
                 <tr key={contact.name}>
-                  <td><b>{contact.name}</b>{contact.address && <div className="msgr-faint msgr-mono">{contact.address}</div>}</td>
+                  <td><PersonName node={contact.name} bold />{contact.address && <div className="msgr-faint msgr-mono">{contact.address}</div>}</td>
                   <td>
                     <span className={`msgr-pill msgr-pill-${contact.state === 'connected' ? 'ok' : contact.state === 'disconnected' ? 'neutral' : 'wait'}`}>
                       <span className={`msgr-dot ${contactDot(contact)}`} aria-hidden="true" />

@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import { WindowDialog } from '../dialog';
 import { Button } from '../ui';
 import { t, tn, type MessageKey } from '../../i18n/i18n.ts';
+import { PersonName } from './PersonName.tsx';
 import { joinContactsSheet, joinContactsTally } from './messengerModel.ts';
 import { JoinContactReasonLine, JoinContactRetryButton, useJoinContactRetry } from './JoinContactRetry.tsx';
 import { useViewportRect } from './messengerFormat.ts';
@@ -120,7 +121,7 @@ export function JoinContactsDialog({ roomName, hostNode, hostOnline, people, pro
                 {progress.map((person) => (
                   <div key={person.node} className={`msgr-jc-person is-${person.state}`}>
                     <PersonAvatar node={person.node} />
-                    <b>{person.node}</b>
+                    <PersonName node={person.node} bold />
                     <span className={`msgr-jc-state is-${person.state}`}>
                       {STATE_MARKS[person.state] !== '' && <span aria-hidden="true">{`${STATE_MARKS[person.state]} `}</span>}
                       {t(STATE_KEYS[person.state])}

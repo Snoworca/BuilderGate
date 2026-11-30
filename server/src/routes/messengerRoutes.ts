@@ -3,6 +3,7 @@
 // (same prefix); /state merges their views. Every result is { ok, ... } or { ok: false, code }.
 import { Router, type Request, type Response } from 'express';
 import type { RoomService } from '../services/messenger/roomService.js';
+import type { LabelStore } from '../services/messenger/labels.js';
 
 type Rec = Record<string, unknown>;
 
@@ -10,6 +11,8 @@ export interface MessengerRoutesDeps {
   rooms: RoomService;
   net?: { contactsView(): unknown[]; requestsView(): unknown[] };
   lan?: () => { receiving: boolean; error?: string } | Promise<{ receiving: boolean; error?: string }>;
+  /** FR-MSG-021: the names this server shows for rooms and people. */
+  labels?: LabelStore;
 }
 
 const STATUS_BY_CODE: Record<string, number> = {
@@ -78,7 +81,15 @@ export function createMessengerRoutes(deps: MessengerRoutesDeps): Router {
     lan: deps.lan ? await deps.lan() : { receiving: false },
     contacts: deps.net?.contactsView() ?? [],
     requests: deps.net?.requestsView() ?? [],
+    labels: deps.labels?.view() ?? { rooms: {}, people: {} },
   })));
+
+  // @req FR-MSG-021 AC-1 AC-2 AC-4
+  if (deps.labels) {
+    const labels = deps.labels;
+    router.put('/labels/rooms/:id', handle((req) => labels.setRoom(String(req.params.id), body(req).name)));
+    router.put('/labels/people/:node', handle((req) => labels.setPerson(String(req.params.node), body(req).name)));
+  }
 
   router.post('/rooms', handle((req) => rooms.createRoom(body(req) as Parameters<RoomService['createRoom']>[0])));
   router.get('/rooms/:id', handle((req) => rooms.getRoom(req.params.id, { before: numberQuery(req.query.before), limit: numberQuery(req.query.limit) })));

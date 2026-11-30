@@ -150,6 +150,7 @@ import { createFileRoomStore } from './services/messenger/roomStore.js';
 import { callRoomPeerTool, isRoomPeerTool } from './services/messenger/roomPeerTools.js';
 import { createWebhookNotifier } from './services/messenger/webhookNotifier.js';
 import { createMessengerRoutes } from './routes/messengerRoutes.js';
+import { createLabelStore, type LabelStore } from './services/messenger/labels.js';
 import { buildRoomPaste, ROOM_PASTE_SOURCE } from './services/messenger/pasteFrame.js';
 import { detectSessionAgent } from './services/messenger/agentDetection.js';
 import { createPeerUpgradeHandler, dialPeerWebSocket, peerUpgradeAllowed } from './services/peer/peerWsTransport.js';
@@ -275,6 +276,7 @@ const CONTACT_PEER_TOOLS: ReadonlyMap<string, (net: MessengerNet, peer: string, 
 let messengerLanRef: LanReceiver | null = null;
 // FR-MSG-001..007, 009..013, 015: messenger rooms (services/messenger/roomService.ts).
 let messengerRoomsRef: RoomService | null = null;
+let messengerLabelsRef: LabelStore | null = null;
 /** SHA-256 hex of the server certificate (main HTTPS and the direct_tls MCP listener share it). */
 let serverCertificateFingerprint = '';
 let webhookInvocationService: StringRecord | null = null;
@@ -1021,6 +1023,7 @@ function setupRoutes(): void {
     const net = messengerNetRef;
     app.use('/api/messenger', authMiddleware, createMessengerRoutes({
       rooms: messengerRoomsRef,
+      ...(messengerLabelsRef ? { labels: messengerLabelsRef } : {}),
       ...(net ? {
         net,
         // FR-MSG-014 AC-6/AC-8: the window sees why receiving that is on is not open, and the port.
@@ -1950,6 +1953,12 @@ async function startServer(): Promise<void> {
     });
     await messengerRooms.start();
     messengerRoomsRef = messengerRooms;
+    // FR-MSG-021: room and person names shown on this server only.
+    const messengerLabels = createLabelStore({
+      notify: () => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll('messenger:changed', { reason: 'labels' }),
+    });
+    await messengerLabels.load();
+    messengerLabelsRef = messengerLabels;
     messengerNet.setInviteRedeemer((payload) => messengerRooms.redeemInvite(payload));
     app.set('messengerKeys', messengerKeys);
     app.set('messengerNet', messengerNet);

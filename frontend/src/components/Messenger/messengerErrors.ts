@@ -15,6 +15,8 @@ const MESSENGER_ERROR_KEYS = {
   NAME_TAKEN: 'messenger.name.error.duplicate',
   NAME_IS_SELF: 'messenger.name.error.mine',
   NAME_HAS_CONTACTS: 'messenger.name.error.hasContacts',
+  LABEL_TOO_LONG: 'messenger.label.error.tooLong',
+  LABEL_INVALID_CHAR: 'messenger.label.error.invalidChar',
   LAN_OFF: 'messenger.error.LAN_OFF',
   LAN_TLS_UNAVAILABLE: 'messenger.lan.tlsUnavailable',
   LAN_PORT_IN_USE: 'messenger.lan.portInUse',

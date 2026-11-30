@@ -255,10 +255,10 @@ test('FR-MSG-019 AC-1: a room menu still being read never replaces the menu aske
   await contextMenu(roomRow('Deploy'));
   assert.equal(openMenuLabels(), null, 'the room is still being read');
   await contextMenu(contactRow('kim'));
-  assert.deepEqual(openMenuLabels(), ['Copy name', 'Remove contact']);
+  assert.deepEqual(openMenuLabels(), ['Copy name', 'Set display name…', 'Remove contact']);
   server.release('b');
   await settle(20);
-  assert.deepEqual(openMenuLabels(), ['Copy name', 'Remove contact'], 'the late room menu was dropped');
+  assert.deepEqual(openMenuLabels(), ['Copy name', 'Set display name…', 'Remove contact'], 'the late room menu was dropped');
 });
 
 // B-FND-004
