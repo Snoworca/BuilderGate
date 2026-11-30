@@ -26,6 +26,13 @@ export function personDisplayName(labels: MessengerLabels, node: string): string
   return personLabel(labels, node) ?? node;
 }
 
+/** A member written `node` or `node::session`, with the node part shown by its saved name. */
+export function memberDisplayName(labels: MessengerLabels, member: string): string {
+  const split = member.indexOf('::');
+  if (split < 0) return personDisplayName(labels, member);
+  return `${personDisplayName(labels, member.slice(0, split))}${member.slice(split)}`;
+}
+
 /** 「김팀장 (hong_pc)」 for screen readers and plain-text spots; the node alone when it has no name. */
 export function personDisplayText(labels: MessengerLabels, node: string): string {
   const label = personLabel(labels, node);

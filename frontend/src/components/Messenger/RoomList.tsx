@@ -15,7 +15,7 @@ import { errorText, formatAgo, formatListTime } from './messengerFormat.ts';
 import { copyReportingFailure, messengerActions } from './messengerActions.ts';
 import { buildContactMenu, buildEmptySpaceMenu, buildPublicRoomMenu, buildRoomMenu, isEmptySpacePress, menuRowName, useMessengerMenu } from './messengerContextMenu.ts';
 import type { Contact, DirectoryEntry, Invite, MessengerState, RoomSummary, SearchResult } from './messengerTypes.ts';
-import { personDisplayText } from './messengerNames.ts';
+import { memberDisplayName, personDisplayText } from './messengerNames.ts';
 import { useMessengerNames } from './messengerNamesContext.ts';
 import { PersonName } from './PersonName.tsx';
 
@@ -231,7 +231,7 @@ export function RoomList({
                 ? t('messenger.room.heldLine')
                 : room.lastText === '' ? '' : room.lastFrom === state.me.name
                   ? t('messenger.room.lastFromMe', { text: room.lastText })
-                  : t('messenger.room.lastFrom', { from: names.person(room.lastFrom), text: room.lastText });
+                  : t('messenger.room.lastFrom', { from: memberDisplayName(names.labels, room.lastFrom), text: room.lastText });
               return (
                 <button
                   key={room.id}

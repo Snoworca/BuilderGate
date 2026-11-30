@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { installCatalog } from '../../src/i18n/i18n.ts';
 import type { ContextMenuItem } from '../../src/components/ContextMenu/ContextMenu.tsx';
 import { buildContactMenu, buildPersonMenu, buildRoomMenu } from '../../src/components/Messenger/messengerContextMenu.ts';
-import { checkLabel, personDisplayName, personDisplayText, personLabel, roomDisplayName, type MessengerLabels } from '../../src/components/Messenger/messengerNames.ts';
+import { checkLabel, memberDisplayName, personDisplayName, personDisplayText, personLabel, roomDisplayName, type MessengerLabels } from '../../src/components/Messenger/messengerNames.ts';
 import { buildPickerModel } from '../../src/components/Messenger/mentionPicker.ts';
 import { senderView } from '../../src/components/Messenger/messengerModel.ts';
 import type { Room } from '../../src/components/Messenger/messengerTypes.ts';
@@ -88,4 +88,10 @@ test('FR-MSG-021 AC-1 AC-2: room, contact and person menus offer the rename item
   find(buildPersonMenu({ person: room.people[1], room, me: 'hong', isContact: true, online: true, hostOnline: true, actions: personActions }), 'Set display name…')?.onClick?.();
   assert.equal(find(buildPersonMenu({ person: room.people[0], room, me: 'hong', isContact: true, online: true, hostOnline: true, actions: personActions }), 'Set display name…'), undefined);
   assert.deepEqual(calls, ['room', 'contact:park', 'person:kim']);
+});
+
+test('FR-MSG-021 AC-2: the last sender of a room row, written node::session shows the saved name for the node part', () => {
+  assert.equal(memberDisplayName(names, 'hong_pc::✳ 총괄'), '김팀장::✳ 총괄');
+  assert.equal(memberDisplayName(names, 'Hong_PC'), '김팀장');
+  assert.equal(memberDisplayName(names, 'kim::api'), 'kim::api');
 });
