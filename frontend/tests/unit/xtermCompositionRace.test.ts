@@ -222,6 +222,9 @@ describe('FR-BGSTAB-039 xterm composition commits under delayed timers', () => {
     // The key's insertText comes without a keypress, after the commit timer ran: nothing was pending to send it.
     { name: 'Space inserted after the commit timer ran', expected: '한 글', script: "kd(229,'Process');base=ta.value.length;cs();cu('한');kd(229,' ');ta.value=ta.value.slice(0,base)+'한';ce('한');flush();ins(' ');compose(['ㄱ','그','글']);" },
     { name: 'period inserted after the commit timer ran', expected: '한.', script: "kd(229,'Process');base=ta.value.length;cs();cu('한');kd(229,'.');ta.value=ta.value.slice(0,base)+'한';ce('한');flush();ins('.');" },
+    // A key xterm never saw does not inherit the earlier composition's end: the page sends its text.
+    { name: 'page-handled key after Space ended a composition', expected: '한 ', script: "spaceEnds(['ㅎ','하','한']);flush();ku(32,' ');kd(0,'ㅇ');ins('ㅇ');ku(0,'ㅇ');" },
+    { name: 'page-handled key after a 229 key ended a composition', expected: '日', script: "kd(229,'Process');base=ta.value.length;cs();cu('に');kd(229,'a');ta.value=ta.value.slice(0,base)+'日';ce('日');flush();ku(229,'a');kd(0,'ㅇ');ins('ㅇ');ku(0,'ㅇ');" },
     // The insertText of the Space reaches xterm after keyup, so xterm sends it from its input handler.
     { name: 'Space inserted after keyup', expected: '한 ', script: "kd(229,'Process');base=ta.value.length;cs();cu('한');kd(229,' ');ta.value=ta.value.slice(0,base)+'한';ce('한');ku(32,' ');ins(' ');" },
   ];
@@ -236,6 +239,7 @@ describe('FR-BGSTAB-039 xterm composition commits under delayed timers', () => {
         const data = await scenarioPage.evaluate((script) => {
           const w = window as unknown as Record<string, unknown> & { Terminal: new (o: object) => {
             open(e: Element): void; textarea: HTMLTextAreaElement; onData(cb: (d: string) => void): void; paste(d: string): void;
+            attachCustomKeyEventHandler(h: (e: KeyboardEvent) => boolean): void;
           } };
           const real = window.setTimeout.bind(window);
           let held: Array<() => void> = [];
@@ -246,6 +250,9 @@ describe('FR-BGSTAB-039 xterm composition commits under delayed timers', () => {
           }) as typeof setTimeout;
           const term = new w.Terminal({ cols: 80, rows: 10 });
           term.open(document.getElementById('t')!);
+          // The page keeps the ㅇ keydown from xterm and sends what that key inserts itself, as
+          // TerminalView does for an iOS Hangul jamo.
+          term.attachCustomKeyEventHandler((e) => !(e.type === 'keydown' && e.key === 'ㅇ'));
           const ta = term.textarea;
           const out: string[] = [];
           term.onData((d) => out.push(d));

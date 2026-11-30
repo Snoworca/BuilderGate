@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 
 export const PATCHED_XTERM_VERSION = '6.0.0';
 // Bump when the replacement below changes, so an install patched by an older revision is noticed.
-export const PATCH_REVISION = 8;
+export const PATCH_REVISION = 9;
 export const PATCH_MARKER = `_bgPatchRevision(){return ${PATCH_REVISION}}`;
 
 const XTERM_DIR = fileURLToPath(new URL('../node_modules/@xterm/xterm/', import.meta.url));
@@ -111,8 +111,10 @@ export function patchBundle(source, name) {
     // the composition inserts its character after the commit timer already ran, nothing is
     // pending to send it, and it was lost: send it here. Only for a 229 key that ended a
     // composition, so the iOS and Safari paths, which send their own edits, are untouched.
+    // A commit still pending goes first, and the character goes now rather than with the timer:
+    // a page listener that sends text xterm has not sent (iOS) would otherwise send it first.
     '_bgInserted(e){if(!e.data||"insertText"!==e.inputType)return;const t=this._bgEndKey;this._bgEndKey=!1,',
-    't&&!this._isComposing&&0===this._pendingSends&&(this._clampSent(),this._sentUpTo=this._textarea.value.length,',
+    't&&!this._isComposing&&(this._bgTyped(e.data.length)||(this._clampSent(),this._sentUpTo=this._textarea.value.length),',
     'this._coreService.triggerDataEvent(e.data,!0))}',
     `_bgPatchRevision(){return ${PATCH_REVISION}}`,
   ].join('');
@@ -141,6 +143,13 @@ export function patchBundle(source, name) {
   const inputMatches = [...s.matchAll(inputSite)];
   if (inputMatches.length !== 1) fail(`${name}: _inputEvent not found exactly once (${inputMatches.length})`);
   s = s.replace(inputSite, '$1this._compositionHelper?._bgTyped($3.length),$4');
+
+  // Every keydown starts without the end of a composition. The helper's keydown sets it again, but
+  // a key the page keeps from xterm (an iOS Hangul jamo) never reaches the helper.
+  const keyDownSite = /_keyDown\((\w)\)\{if\(this\._keyDownHandled=!1,this\._keyDownSeen=!0,/g;
+  const keyDownMatches = [...s.matchAll(keyDownSite)];
+  if (keyDownMatches.length !== 1) fail(`${name}: _keyDown not found exactly once (${keyDownMatches.length})`);
+  s = s.replace(keyDownSite, '_keyDown($1){if(this._keyDownHandled=!1,this._keyDownSeen=!0,this._compositionHelper&&(this._compositionHelper._bgEndKey=!1),');
 
   // The insertText xterm does not send itself: a keypress already sent it, or the helper must.
   const inputTail = /(_inputEvent\((\w)\)\{[^]{0,400}?,this\.cancel\(\2\),!0\})return!1\}/g;
