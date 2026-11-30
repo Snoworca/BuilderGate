@@ -276,6 +276,11 @@
   --meta-toggle-fg: #bdbdbd;
   --meta-toggle-hover: #383838;
   --meta-toggle-dot: #facc15;
+  /* FR-MEM-013 AC-2: the lead session's crown, kept far from the warning colours
+   * (docs/design/lead-session-crown.html ①). */
+  --lead: #fde413;
+  --lead-tint: rgba(253, 228, 19, 0.14);
+  --lead-line: rgba(253, 228, 19, 0.5);
   /* The composer under a session. */
   --composer-input-line: #3f3f3f;
   --composer-input-fg: #e6e6e6;
@@ -530,6 +535,9 @@
   --meta-toggle-fg: #555555;
   --meta-toggle-hover: #dedede;
   --meta-toggle-dot: #a87400;
+  --lead: #806f00;
+  --lead-tint: rgba(128, 111, 0, 0.12);
+  --lead-line: rgba(128, 111, 0, 0.45);
   --composer-input-line: #c8c8c8;
   --composer-input-fg: #1f1f1f;
   --composer-placeholder: #767676;

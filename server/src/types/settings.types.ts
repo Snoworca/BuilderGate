@@ -1,5 +1,6 @@
 import type {
   CORSConfig,
+  SessionRolesConfig,
   PTYConfig,
   ResourceLimitsConfig,
   SessionConfig,
@@ -74,7 +75,9 @@ export type EditableSettingsKey =
   | 'resourceLimits.telemetry.recentEventLimit'
   | 'stabilityModes.headlessQueueMode'
   | 'stabilityModes.wsSendMode'
-  | 'stabilityModes.frontendRuntimeResidency';
+  | 'stabilityModes.frontendRuntimeResidency'
+  | 'sessionRoles.approvalTimeoutSeconds'
+  | 'sessionRoles.replacedLead';
 
 export interface FieldCapabilityConstraints {
   min?: number;
@@ -151,6 +154,8 @@ export interface EditableSettingsValues {
   fileManager: EditableFileManagerSettings;
   resourceLimits: ResourceLimitsConfig;
   stabilityModes: StabilityModesConfig;
+  /** FR-MEM-011 */
+  sessionRoles: SessionRolesConfig;
 }
 
 export type ResourceLimitsPatch = {
@@ -173,6 +178,7 @@ export interface SettingsPatchRequest {
   fileManager?: Partial<EditableFileManagerSettings>;
   resourceLimits?: ResourceLimitsPatch;
   stabilityModes?: Partial<StabilityModesConfig>;
+  sessionRoles?: Partial<SessionRolesConfig>;
 }
 
 export interface SecretFieldState {

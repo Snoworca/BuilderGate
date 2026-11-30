@@ -40,6 +40,9 @@ import { createCommandPresetRoutes } from './routes/commandPresetRoutes.js';
 import { createLoopRoutes } from './routes/loopRoutes.js';
 import { createTodoRoutes } from './routes/todoRoutes.js';
 import { TodoService } from './services/todo/TodoService.js';
+import { startMemoryFeature, type MemoryFeature } from './services/memory/memoryFeature.js';
+import { createRoleRoutes } from './routes/roleRoutes.js';
+import { closeUnlessLead } from './services/roles/leadCloseGuard.js';
 import { LoopService, type LoopRuntimePort, type LoopTabInfo } from './services/loop/LoopService.js';
 import { loopDirectoryExists } from './services/loop/loopDirectory.js';
 import { createUsageLimitsRoutes } from './routes/usageLimitsRoutes.js';
@@ -87,7 +90,7 @@ import {
 import { RuntimeConfigStore } from './services/RuntimeConfigStore.js';
 import { terminalResourcePolicyRuntimeAuthority } from './services/TerminalResourcePolicyRuntime.js';
 import { ConfigFileRepository } from './services/ConfigFileRepository.js';
-import { SettingsService, sessionSaveSettingsOf, type SessionSaveSettings } from './services/SettingsService.js';
+import { SettingsService, leadReplacementSettingsOf, sessionSaveSettingsOf, type SessionSaveSettings } from './services/SettingsService.js';
 import { CommandPresetService } from './services/CommandPresetService.js';
 import { TerminalShortcutService } from './services/TerminalShortcutService.js';
 import { RecoveryOptionService } from './services/RecoveryOptionService.js';
@@ -252,6 +255,8 @@ let loopService: LoopService;
 let todoService: TodoService;
 /** FR-USAGE-001..007: usage limits under the workspace list. */
 let usageLimitsService: UsageLimitsService;
+/** #287: long-term memory and the lead/coordinator registry (data/memory.db); off when the file cannot be opened. */
+let memoryFeature: MemoryFeature | undefined;
 /** FR-AITUI-019: the auto save switch, interval and manual save retention in force. */
 let sessionSaveSettings: SessionSaveSettings = sessionSaveSettingsOf(config);
 let mcpListenerControllerInstance: StringRecord | null = null;
@@ -442,6 +447,8 @@ async function performServerGracefulShutdown(reason: string) {
   if (typeof stopMcpListener === 'function') {
     await stopMcpListener();
   }
+  // #287: no MCP call reaches the memory after the listener stops; closing checkpoints the WAL.
+  if (memoryFeature?.ok) memoryFeature.close();
   const result = await performGracefulShutdown(reason, {
     sessionManager,
     workspaceService,
@@ -1015,6 +1022,8 @@ function setupRoutes(): void {
   app.use('/api/command-presets', authMiddleware, commandPresetRoutes);
   app.use('/api/loops', authMiddleware, createLoopRoutes(loopService));
   app.use('/api/todos', authMiddleware, createTodoRoutes(todoService));
+  // FR-MEM-009 AC-8, FR-MEM-014 AC-3: the registry and the replacement decision, signed-in browsers only.
+  app.use('/api/roles', authMiddleware, createRoleRoutes(memoryFeature?.ok ? memoryFeature.roles : undefined));
   app.use('/api/usage-limits', authMiddleware, createUsageLimitsRoutes(usageLimitsService));
   if (messengerNetRef) app.use('/api/messenger', authMiddleware, createMessengerNetRoutes(messengerNetRef));
   if (messengerRoomsRef) {
@@ -1658,6 +1667,15 @@ async function startServer(): Promise<void> {
       onChange: () => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll('todos:changed', {}),
     });
     await todoService.initialize();
+    // #287 (CON-MEM-001): after the workspaces, so the role check never reads an empty tab list.
+    memoryFeature = await startMemoryFeature({
+      file: path.resolve('./data/memory.db'),
+      workspaces: workspaceService,
+      settings: () => leadReplacementSettingsOf(runtimeConfigStore.getEditableValues()),
+      broadcast: (type, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(type, data),
+    });
+    if (memoryFeature.ok) console.log('[Memory] memory.db opened');
+    else console.warn(`[Memory] memory and role tools are off: ${memoryFeature.reason}`);
     // FR-USAGE-005: polls local usage files; FR-USAGE-006 AC-4: alert secrets go through the config cipher.
     const usageSources = createUsageSources();
     usageLimitsService = new UsageLimitsService({
@@ -2037,13 +2055,14 @@ async function startServer(): Promise<void> {
         const delayMs = Math.min(1000, Math.max(250, Number(job.delayMs ?? 500)));
         setTimeout(() => {
           const closeSession = mcpAgentLifecycleService.closeSession as ((payload: unknown) => Promise<unknown>) | undefined;
-          void closeSession?.({
+          // SEC-MEM-003 AC-3: the session may have become the lead since close_self answered.
+          closeUnlessLead(String(job.sessionKey), () => (memoryFeature?.ok ? memoryFeature.leadSessionKey() : null), () => void closeSession?.({
             actor: { type: 'system', scopes: ['mcp:session.close'] },
             sessionKey: job.sessionKey,
             confirmClose: true,
             expectedSessionKey: job.sessionKey,
             confirmationNonce: 'deferred-close-self',
-          });
+          }));
         }, delayMs).unref?.();
         return { ok: true, delayMs };
       },
@@ -2091,6 +2110,9 @@ async function startServer(): Promise<void> {
       todoControl: todoService,
       // FR-MSG-007: buildergate.room.* for session agents.
       roomControl: messengerRooms,
+      // #287: buildergate.memory.* and buildergate.roles.*; SEC-MEM-003 guards the lead's tab.
+      memoryControl: memoryFeature?.ok ? memoryFeature.memoryControl : undefined,
+      leadSessionKey: () => (memoryFeature?.ok ? memoryFeature.leadSessionKey() : null),
       workspaceControl: createWorkspaceServiceMcpControl({
         workspaceService,
         sessionManager,

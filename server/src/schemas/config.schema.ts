@@ -341,6 +341,13 @@ export const workspaceSchema = z.object({
 // Full Configuration Schema
 // ============================================================================
 
+// FR-MEM-011: the lead replacement approval (#287). The timeout is 15..600 s; a replaced lead becomes a
+// regular session or a coordinator.
+export const sessionRolesSchema = defaultObject(z.object({
+  approvalTimeoutSeconds: z.number().int().min(15).max(600).default(60),
+  replacedLead: z.enum(['regular', 'coordinator']).default('regular'),
+}));
+
 export const configSchema = z.object({
   server: serverSchema,
   pty: ptySchema,
@@ -349,6 +356,7 @@ export const configSchema = z.object({
   resourceLimits: resourceLimitsSchema,
   stabilityModes: stabilityModesSchema,
   terminalAuthority: terminalAuthoritySchema,
+  sessionRoles: sessionRolesSchema,
   ssl: sslSchema.optional(),
   security: securitySchema.optional(),
   twoFactor: twoFactorSchema.optional(),

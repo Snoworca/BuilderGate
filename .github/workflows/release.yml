@@ -193,6 +193,7 @@ jobs:
           const commonRequired = [
             ['web/index.html', 'web index'],
             ['shell-integration/bash-osc133.sh', 'shell integration'],
+            ['THIRD_PARTY_NOTICES.md', 'third-party notices'],
             [isWindows ? 'BuilderGate.exe' : 'buildergate', 'single-file runtime'],
           ];
           const platformRequired = isMac

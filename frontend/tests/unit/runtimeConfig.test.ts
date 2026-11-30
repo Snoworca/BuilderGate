@@ -129,6 +129,8 @@ const settingsSnapshotCapabilities = {
   'stabilityModes.headlessQueueMode': defaultCapability,
   'stabilityModes.wsSendMode': defaultCapability,
   'stabilityModes.frontendRuntimeResidency': defaultCapability,
+  'sessionRoles.approvalTimeoutSeconds': defaultCapability,
+  'sessionRoles.replacedLead': defaultCapability,
 } satisfies Record<EditableSettingsKey, FieldCapability>;
 
 const settingsSnapshotWithWriteHiddenPolicy = {
@@ -227,6 +229,7 @@ const settingsSnapshotWithWriteHiddenPolicy = {
       wsSendMode: 'direct',
       frontendRuntimeResidency: 'legacy',
     },
+    sessionRoles: { approvalTimeoutSeconds: 60, replacedLead: 'regular' },
   },
   capabilities: settingsSnapshotCapabilities,
   secretState: {

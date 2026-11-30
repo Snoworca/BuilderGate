@@ -105,6 +105,8 @@ export class WorkspaceService {
   private restoreInputDelayMs: number;
   private pendingTerminalTitles = new Map<string, { title: string; timer: NodeJS.Timeout }>();
   private tabUpdatedCallback: ((event: TabUpdatedEvent) => void) | null = null;
+  private readonly tabsRemovedListeners: Array<(sessionKeys: readonly string[]) => void> = [];
+  private initialized = false;
 
   constructor(sessionManager: SessionManager, options: WorkspaceServiceOptions = {}) {
     this.sessionManager = sessionManager;
@@ -149,6 +151,31 @@ export class WorkspaceService {
     });
 
     // FR-AITUI-012 AC-3: a submitted command no longer attaches recovery metadata to its tab.
+  }
+
+  /**
+   * FR-MEM-012 AC-1/AC-5: called with the sessionKeys of tabs just removed from their workspace (a
+   * closed tab, or every tab of a deleted workspace). A tab restart removes nothing and calls nothing.
+   */
+  /** FR-MEM-012 AC-3: true once initialize() has loaded the workspace state; before that the tab list is not the real one. */
+  isInitialized(): boolean {
+    return this.initialized;
+  }
+
+  onTabsRemoved(listener: (sessionKeys: readonly string[]) => void): void {
+    this.tabsRemovedListeners.push(listener);
+  }
+
+  private notifyTabsRemoved(tabs: readonly WorkspaceTab[]): void {
+    const keys = tabs.map(tab => tab.sessionKey).filter((key): key is string => typeof key === 'string' && key.length > 0);
+    if (keys.length === 0) return;
+    for (const listener of this.tabsRemovedListeners) {
+      try {
+        listener(keys);
+      } catch (error) {
+        console.warn('[WorkspaceService] A tabs-removed listener failed:', error);
+      }
+    }
   }
 
   async initialize(): Promise<void> {
@@ -211,6 +238,7 @@ export class WorkspaceService {
     } else if (tabMetadataChanged) {
       await this.save(true);
     }
+    this.initialized = true;
   }
 
   // ============================================================================
@@ -519,8 +547,11 @@ export class WorkspaceService {
     }
     await this.sessionManager.terminateMultipleSessions(sessionIds, { reason: 'workspace-delete' });
 
-    // Remove tabs, grid layouts, and workspace
+    // Remove tabs, grid layouts, and workspace. The removed set is taken now: a tab moved to another
+    // workspace during the awaits above stays, and must not be reported (FR-MEM-012 AC-5).
+    const removedTabs = this.state.tabs.filter(t => t.workspaceId === id);
     this.state.tabs = this.state.tabs.filter(t => t.workspaceId !== id);
+    this.notifyTabsRemoved(removedTabs);
     this.state.gridLayouts = this.state.gridLayouts.filter(g => g.workspaceId !== id);
     this.state.workspaces = this.state.workspaces.filter(w => w.id !== id);
 
@@ -614,6 +645,8 @@ export class WorkspaceService {
       // taken before the await, which would erase a concurrent add (deleteTab
       // picks the same way).
       this.state.tabs = this.state.tabs.filter(t => t.id !== tab.id);
+      // FR-MEM-012 AC-1: the tab was visible during the save; anything given to it goes too.
+      this.notifyTabsRemoved([tab]);
       if (ws.activeTabId === tab.id) {
         const remaining = this.getWorkspaceTabs(workspaceId);
         ws.activeTabId = remaining.length > 0 ? remaining[0].id : null;
@@ -672,6 +705,7 @@ export class WorkspaceService {
 
     // Remove tab
     this.state.tabs = this.state.tabs.filter(t => t.id !== tabId);
+    this.notifyTabsRemoved([tab]);
 
     // Update active tab if needed
     const ws = this.getWorkspace(workspaceId);

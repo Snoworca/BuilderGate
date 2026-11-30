@@ -2056,6 +2056,7 @@ async function testSettingsServiceTwoFactorRuntimeNotCalledOnPersistFailure(): P
       },
       resourceLimits: resourceLimitsSchema.parse(fixture.resourceLimits),
       stabilityModes: stabilityModesSchema.parse(fixture.stabilityModes),
+      sessionRoles: { approvalTimeoutSeconds: 60, replacedLead: 'regular' },
     }, {}, { dryRun: true });
     assert.equal(dryRun.nextConfig.twoFactor?.issuer, 'PersistFail');
   } finally {
@@ -6349,6 +6350,11 @@ const expectedDefaultMcpScopes = [
   // FR-TODO-005 AC-4
   'mcp:todos.read',
   'mcp:todos.write',
+  // SEC-MEM-002 AC-1 (#287): memory and roles, session agents only (not the fixed key).
+  'mcp:memory.read',
+  'mcp:memory.write',
+  'mcp:roles.read',
+  'mcp:roles.write',
   // FR-MCP-023 AC-2 (user decision 2026-11-09): commands and Enter through terminal.input only.
   'mcp:terminal.input',
 ];
@@ -13975,6 +13981,7 @@ async function testConfigFileRepositoryInsertsMissingUseConpty(): Promise<void> 
       },
       resourceLimits: resourceLimitsSchema.parse(fixture.resourceLimits),
       stabilityModes: stabilityModesSchema.parse(fixture.stabilityModes),
+      sessionRoles: { approvalTimeoutSeconds: 60, replacedLead: 'regular' },
     }, {}, { dryRun: true, changedKeys: ['pty.useConpty'] });
 
     assert.equal(result.previousConfig.pty.useConpty, true);
@@ -14022,6 +14029,7 @@ async function testConfigFileRepositoryInsertsMissingPtySection(): Promise<void>
       },
       resourceLimits: resourceLimitsSchema.parse(fixture.resourceLimits),
       stabilityModes: stabilityModesSchema.parse(fixture.stabilityModes),
+      sessionRoles: { approvalTimeoutSeconds: 60, replacedLead: 'regular' },
     }, {}, { dryRun: true, changedKeys: ['pty.shell'] });
 
     assert.equal(result.previousConfig.pty.shell, 'auto');

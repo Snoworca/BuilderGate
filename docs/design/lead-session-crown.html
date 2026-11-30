@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BuilderGate 총괄·코디네이터 세션 표시 시안 (#287)</title>
+<style>
+/* 값은 frontend/src/styles/tokens.css 에서 옮겼다. 기본 테마는 어두운 테마이며, 위쪽 단추로 밝은 테마 값도 볼 수 있다.
+   NEW 표시가 붙은 값만 이 시안이 새로 제안하는 토큰이다. */
+:root{
+  color-scheme:dark;
+  --page:#171717;--bg-app:#202020;--bg-chrome:#2b2b2b;--bg-surface:#272727;--bg-raised:#2f2f2f;--bg-sunken:#1e1e1e;
+  --bg-hover:rgba(255,255,255,.055);--bg-active:rgba(0,120,212,.2);
+  --fg:#dcdcdc;--fg-strong:#f5f5f5;--fg-muted:#a0a0a0;--fg-faint:#767676;
+  --line:#3a3a3a;--line-strong:#4a4a4a;--accent:#0078d4;--accent-hover:#106ebe;--accent-fg:#fff;--accent-text:#6cb6ff;--accent-tint:rgba(0,120,212,.18);
+  --ok:#4cc38a;--warn:#d8a534;--warn-text:#e2b451;--warn-tint:rgba(216,165,52,.14);--danger:#e05c5c;--danger-text:#ec8f8f;--danger-tint:rgba(224,92,92,.14);
+  --who-remote:#c49cf0;--attention:#ff7a1a;--on-signal:#202020;
+  --meta-bg:#2a2a2a;--meta-fg:#e0e0e0;--meta-strong:#fff;--meta-line:#555;--meta-underline:#666;--meta-toggle-fg:#bdbdbd;
+  --terminal-bg:#1e1e1e;--term-fg:#bdbdbd;--toolbar-float-bg:rgba(47,47,47,.9);--scrim-dialog:rgba(0,0,0,.42);
+  --shadow-dialog:0 24px 64px rgba(0,0,0,.55);--shadow-popover:0 10px 28px rgba(0,0,0,.5);--focus-ring:0 0 0 2px var(--accent);
+  /* NEW: 총괄 왕관(금색)과 코디네이터 아이콘(회색) */
+  --lead:#fde413;--lead-tint:rgba(253,228,19,.14);--lead-line:rgba(253,228,19,.5);--coord:#bdbdbd;
+  --ok-text:#4cc38a;--ok-tint:rgba(76,195,138,.14);
+  --r-sm:6px;--r-md:8px;--r-lg:10px;--r-pill:999px;
+  --fs-2xs:11px;--fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:16px;
+  --font-sans:'Segoe UI',system-ui,-apple-system,BlinkMacSystemFont,'Helvetica Neue','Malgun Gothic',sans-serif;
+  --font-mono:'Cascadia Code','Fira Code',Consolas,'Courier New',monospace;
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --page:#e4e4e4;--bg-app:#f3f3f3;--bg-chrome:#ebebeb;--bg-surface:#fbfbfb;--bg-raised:#f1f1f1;--bg-sunken:#fff;
+  --bg-hover:rgba(0,0,0,.05);--bg-active:rgba(0,120,212,.14);
+  --fg:#1f1f1f;--fg-strong:#000;--fg-muted:#5c5c5c;--fg-faint:#737373;
+  --line:#d6d6d6;--line-strong:#bfbfbf;--accent-text:#0a5ea8;--accent-tint:rgba(0,120,212,.12);
+  --warn:#8f5f00;--warn-text:#8a5d00;--warn-tint:rgba(212,167,44,.16);--danger-text:#b3261e;--danger-tint:rgba(201,54,54,.1);
+  --who-remote:#7d3fc2;--attention:#bc4c00;--on-signal:#fff;
+  --meta-bg:#efefef;--meta-fg:#333;--meta-strong:#111;--meta-line:#b5b5b5;--meta-underline:#9a9a9a;--meta-toggle-fg:#555;
+  --terminal-bg:#fff;--term-fg:#333;--toolbar-float-bg:rgba(241,241,241,.92);--scrim-dialog:rgba(0,0,0,.28);
+  --shadow-dialog:0 16px 48px rgba(0,0,0,.2);--shadow-popover:0 8px 24px rgba(0,0,0,.16);
+  --lead:#806f00;--lead-tint:rgba(128,111,0,.12);--lead-line:rgba(128,111,0,.45);--coord:#555555;
+  --ok-text:#18734b;--ok-tint:rgba(26,127,55,.12);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--fg);font-family:var(--font-sans);font-size:var(--fs-sm)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent-text);outline-offset:1px}
+code,.mono{font-family:var(--font-mono)}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* 페이지 머리 */
+.page-head{position:sticky;top:0;z-index:20;background:var(--page);border-bottom:1px solid var(--line);padding:12px 16px 0}
+.page-head .row{display:flex;align-items:flex-start;gap:12px}
+.page-head h1{margin:0;font-size:17px;font-weight:600;color:var(--fg-strong)}
+.page-head p{margin:3px 0 8px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.theme{margin-left:auto;display:flex;gap:2px;border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:2px}
+.theme button{border:0;background:transparent;height:26px;padding:0 10px;border-radius:4px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.theme button[aria-pressed="true"]{background:var(--bg-active);color:var(--fg-strong)}
+.nav{display:flex;gap:2px;overflow-x:auto}
+.nav button{border:0;background:transparent;color:var(--fg-muted);height:34px;padding:0 12px;border-bottom:2px solid transparent;white-space:nowrap;font-size:var(--fs-xs)}
+.nav button[aria-selected="true"]{color:var(--fg-strong);border-bottom-color:var(--accent)}
+main{max-width:1180px;margin:0 auto;padding:22px 16px 80px}
+.screen[hidden]{display:none}
+h2{font-size:16px;margin:0 0 6px;color:var(--fg-strong)}
+h3{font-size:13px;margin:26px 0 8px;color:var(--fg-strong)}
+.note{color:var(--fg-muted);font-size:var(--fs-xs);line-height:1.75;max-width:900px;margin:0 0 6px}
+.note b,.cell b{color:var(--fg)}
+.note code,.cell code,td code,.spec code{font-size:11.5px;background:var(--bg-raised);padding:1px 5px;border-radius:4px;color:var(--fg)}
+.pill{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.03em;padding:1px 7px;border-radius:var(--r-pill);vertical-align:2px;margin-left:6px}
+.pill.rec{background:var(--accent);color:#fff}
+.pill.new{background:var(--lead-tint);color:var(--lead);border:1px solid var(--lead-line)}
+.pill.no{background:var(--danger-tint);color:var(--danger-text)}
+.pill.opt{border:1px solid var(--line-strong);color:var(--fg-muted)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin-top:10px}
+.cell{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--bg-surface);padding:12px;min-width:0}
+.cell>.cap{display:flex;align-items:center;gap:6px;font-size:var(--fs-xs);font-weight:600;color:var(--fg-strong);margin-bottom:8px}
+.cell>.cap .tag{font-weight:400;color:var(--fg-faint)}
+.cell p{margin:8px 0 0;font-size:var(--fs-xs);line-height:1.7;color:var(--fg-muted)}
+.cell.rec{border-color:var(--accent)}
+.cell.dim{opacity:.72}
+.specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin-top:12px}
+.spec{border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;background:var(--bg-surface)}
+.spec h4{margin:0 0 6px;font-size:var(--fs-xs);color:var(--fg-strong)}
+.spec ul{margin:0;padding-left:16px;color:var(--fg-muted);font-size:var(--fs-xs);line-height:1.75}
+table.tbl{width:100%;border-collapse:collapse;font-size:var(--fs-xs);margin-top:8px}
+.tbl th,.tbl td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top;line-height:1.6}
+.tbl th{color:var(--fg-muted);font-weight:600;background:var(--bg-surface)}
+.tbl td.k{font-family:var(--font-mono);font-size:11.5px;color:var(--accent-text);white-space:nowrap}
+.scroll-x{overflow-x:auto}
+
+/* 앱 조각 */
+.frame{border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;background:var(--bg-app)}
+.app-header{display:flex;align-items:center;gap:4px;height:44px;padding:0 10px;background:var(--bg-chrome);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--fg-strong)}
+.logo{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,#0078d4,#3aa0ff)}
+.hcenter{flex:1;display:flex;flex-direction:column;align-items:center;line-height:1.25;min-width:0}
+.hcenter b{font-size:var(--fs-sm);color:var(--fg-strong)}.hcenter span{font-size:var(--fs-2xs);color:var(--fg-faint)}
+.ib{position:relative;width:32px;height:32px;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:var(--fg-muted);display:grid;place-items:center}
+.ib svg.i{width:18px;height:18px}
+.ib.lead{color:var(--lead)}
+.ib.hl{box-shadow:0 0 0 2px var(--lead-line)}
+
+.tiles{display:grid;gap:2px;background:rgba(255,255,255,.03);height:236px}
+:root[data-theme="light"] .tiles{background:rgba(0,0,0,.06)}
+.tile{position:relative;display:flex;flex-direction:column;background:var(--terminal-bg);min-width:0;overflow:hidden}
+.tile.focus{outline:1px solid var(--fg-faint);outline-offset:-1px}
+.term{flex:1;padding:8px 12px;font-family:var(--font-mono);font-size:11.5px;color:var(--term-fg);line-height:1.6;white-space:pre;overflow:hidden}
+.term .p{color:#4cc38a}.term .g{color:var(--fg-faint)}
+.toolbar-float{position:absolute;top:4px;left:4px;display:flex;gap:4px}
+.toolbar-float span{width:28px;height:28px;display:grid;place-items:center;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--toolbar-float-bg);color:var(--fg-muted)}
+.room-dot{position:absolute;top:6px;left:6px;width:7px;height:7px;border-radius:50%;background:var(--who-remote)}
+/* NEW: 셀 오른쪽 위 왕관 */
+.corner{position:absolute;top:6px;right:10px;width:24px;height:24px;display:grid;place-items:center;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--toolbar-float-bg);color:var(--lead);z-index:2}
+.corner svg.i{width:14px;height:14px}
+.corner.coord{color:var(--fg-muted)}
+.corner.coord svg.i{width:12px;height:12px}
+
+/* MetadataRow */
+.meta{display:flex;align-items:center;height:28px;background:var(--meta-bg);font-size:13px;padding:0 8px 0 0;flex:none;white-space:nowrap}
+.meta .strip{width:4px;height:100%;flex:none}
+.meta .name{color:var(--meta-strong);margin-left:8px;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+.meta .git{display:inline-flex;align-items:center;gap:4px;height:20px;margin-left:8px;padding:0 7px;border:1px solid var(--line-strong);border-radius:var(--r-pill);font-size:11.5px;color:var(--meta-fg)}
+.meta .git svg.i{width:12px;height:12px}
+.meta .cwd{margin-left:auto;color:var(--meta-fg);font-family:var(--font-mono);font-size:12px;text-decoration:underline;text-decoration-color:var(--meta-underline);text-underline-offset:3px;letter-spacing:.5px;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.meta .sep{color:var(--meta-line);margin:0 3px;font-size:16px;line-height:1}
+.meta .time{color:var(--meta-fg);font-family:var(--font-mono);font-size:12px}
+.meta .cmp{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:0 6px;height:20px;border-radius:4px;color:var(--meta-toggle-fg);font-size:12px}
+.meta .cmp svg.i{width:14px;height:14px}
+.meta .auto{margin-left:auto}
+/* NEW: 하단바 끝 왕관 */
+.meta .role{display:inline-grid;place-items:center;width:20px;height:20px;margin-left:6px;flex:none;color:var(--lead);border-radius:4px}
+.meta .role svg.i{width:14px;height:14px}
+.meta .role.coord{color:var(--fg-muted)}
+.meta .role.coord svg.i{width:12px;height:12px}
+.hot{outline:2px dashed var(--lead-line);outline-offset:1px}
+
+/* 탭 막대 */
+.tabbar{display:flex;align-items:center;gap:2px;height:36px;padding:0 4px;background:var(--bg-surface);border-bottom:1px solid var(--line)}
+.wtab{position:relative;display:flex;align-items:center;gap:4px;padding:4px 4px 4px 8px;border-top:2px solid var(--line-strong);border-radius:var(--r-sm) var(--r-sm) 0 0;color:var(--fg-muted);font-size:var(--fs-xs);white-space:nowrap}
+.wtab.on{background:var(--bg-sunken);color:var(--fg-strong)}
+.wtab .x{width:20px;height:20px;display:grid;place-items:center;color:var(--fg-faint)}
+.wtab .x svg.i{width:12px;height:12px}
+.wtab .awaiting{width:14px;height:14px;border-radius:50%;background:var(--attention);color:var(--on-signal);font-size:11px;font-weight:600;line-height:14px;text-align:center}
+.wtab .rdot{width:7px;height:7px;border-radius:50%;background:var(--who-remote)}
+.wtab .crown{color:var(--lead);display:inline-grid}
+.wtab .crown svg.i{width:13px;height:13px}
+.wtab .flag{color:var(--fg-muted);display:inline-grid}
+.wtab .flag svg.i{width:11px;height:11px}
+.add{width:28px;height:28px;display:grid;place-items:center;color:var(--fg-muted)}
+
+/* 툴팁 */
+.tip{position:absolute;z-index:5;background:var(--bg-raised);border:1px solid var(--line-strong);box-shadow:var(--shadow-popover);color:var(--fg-strong);font-size:var(--fs-2xs);padding:4px 8px;border-radius:var(--r-sm);white-space:nowrap}
+.ba{display:grid;grid-template-columns:52px 1fr;gap:8px 10px;align-items:center}
+.ba .lbl{font-size:var(--fs-2xs);color:var(--fg-faint);text-align:right}
+.ba .lbl.after{color:var(--lead);font-weight:600}
+
+/* 승인 대화상자 */
+.stage{position:relative;border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-app);padding:28px 16px;display:flex;justify-content:center;overflow:hidden}
+.stage::before{content:"";position:absolute;inset:0;background:var(--scrim-dialog)}
+.dlg{position:relative;width:500px;max-width:100%;background:var(--bg-chrome);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-dialog);overflow:hidden}
+.dlg-t{display:flex;align-items:center;height:40px;padding:0 8px 0 16px;background:var(--bg-surface);border-bottom:1px solid var(--line);font-size:var(--fs-md);font-weight:600;color:var(--fg-strong)}
+.dlg-t .q{margin-left:auto;font-size:var(--fs-2xs);font-weight:400;color:var(--fg-muted);border:1px solid var(--line-strong);border-radius:var(--r-pill);padding:1px 8px}
+.dlg-b{padding:20px 20px 16px 24px;display:flex;flex-direction:column;gap:14px}
+.mainrow{display:flex;gap:14px;align-items:flex-start}
+.ico{width:36px;height:36px;border-radius:var(--r-md);display:grid;place-items:center;background:var(--lead-tint);color:var(--lead);flex:none}
+.ico svg.i{width:20px;height:20px}
+.msg{margin:0;padding-top:8px;font-size:var(--fs-sm);line-height:1.55;color:var(--fg)}
+.who{display:grid;grid-template-columns:88px 1fr;gap:8px 12px;align-items:start;font-size:var(--fs-xs)}
+.who dt{color:var(--fg-muted);padding-top:7px}
+.who dd{margin:0}
+.sess{display:flex;align-items:center;gap:8px;min-height:30px;padding:5px 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg-sunken)}
+.sess .c{width:4px;align-self:stretch;border-radius:2px;flex:none}
+.sess b{color:var(--fg-strong);font-weight:600}
+.sess .ws{color:var(--fg-muted)}
+.sess .key{margin-left:auto;font-family:var(--font-mono);font-size:11px;color:var(--fg-faint)}
+.sess .crown{color:var(--lead);display:inline-grid}.sess .crown svg.i{width:13px;height:13px}
+.sess.newlead{border-color:var(--lead-line)}
+.sess.closed{opacity:.6}
+.sess .gone{font-size:var(--fs-2xs);color:var(--danger-text);border:1px solid var(--danger-tint);background:var(--danger-tint);border-radius:var(--r-pill);padding:0 6px}
+.verified{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;color:var(--ok)}
+.verified svg.i{width:11px;height:11px}
+.arrow{display:flex;align-items:center;gap:6px;color:var(--fg-faint);font-size:var(--fs-2xs);padding-left:100px;margin:-4px 0}
+.arrow svg.i{width:13px;height:13px;transform:rotate(90deg)}
+.reason{margin:0;border-left:3px solid var(--line-strong);padding:6px 10px;background:var(--bg-surface);border-radius:0 var(--r-sm) var(--r-sm) 0;color:var(--fg);font-size:var(--fs-xs);line-height:1.6}
+.after{margin:0;font-size:var(--fs-xs);color:var(--fg-muted)}
+.reason small{display:block;color:var(--fg-faint);font-size:var(--fs-2xs);margin-bottom:2px}
+.banner{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:var(--r-sm);background:var(--warn-tint);color:var(--warn-text);font-size:var(--fs-xs);line-height:1.5}
+.banner svg.i{width:14px;height:14px;margin-top:2px}
+.foot{position:relative;display:flex;align-items:center;gap:10px;min-height:64px;padding:12px 20px 12px 24px;border-top:1px solid var(--line);background:var(--bg-surface)}
+.foot .track{position:absolute;left:0;right:0;top:-1px;height:2px;background:var(--line)}
+.foot .fill{height:100%;background:var(--accent)}
+.foot .fill.low{background:var(--warn)}
+.foot .left{flex:1;font-size:var(--fs-xs);color:var(--fg-muted);line-height:1.45}
+.foot .left.low{color:var(--warn-text)}
+.btn{height:32px;padding:0 14px;border-radius:var(--r-sm);border:1px solid transparent;font-size:var(--fs-sm);font-weight:600;min-width:76px}
+.btn.sec{background:transparent;border-color:var(--line-strong);color:var(--fg);font-weight:400}
+.btn.pri{background:var(--accent);color:var(--accent-fg)}
+.btn.focus{box-shadow:var(--focus-ring)}
+.btn:disabled{background:var(--line);color:var(--fg-muted);border-color:transparent;cursor:default}
+.glyph-big{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}
+.glyph-big figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:var(--fs-2xs);color:var(--fg-faint)}
+.glyph-big .box{display:grid;place-items:center;border:1px dashed var(--line-strong);border-radius:var(--r-sm);background:var(--bg-sunken)}
+.gridlines{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:8px 8px}
+/* 하단바 왼쪽 역할 아이콘 */
+.meta .lrole{display:inline-grid;place-items:center;width:14px;height:20px;margin-left:8px;flex:none;color:var(--lead)}
+.meta .lrole svg.i{width:14px;height:14px}
+.meta .lrole.coord{color:var(--coord)}
+.meta .lrole + .name,.meta .lrole + .rec{margin-left:6px}
+.meta .rec{margin-left:8px;color:var(--meta-fg);font-size:11px}
+.meta .rec + .name{margin-left:4px}
+.ruler{display:flex;align-items:center;height:16px;font-size:10px;color:var(--fg-faint);font-family:var(--font-mono)}
+.ruler span{display:block;border-left:1px solid var(--line-strong);border-right:1px solid var(--line-strong);height:8px;position:relative}
+.ruler em{font-style:normal;padding:0 3px;white-space:nowrap}
+.swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px}
+.sw{border:1px solid var(--line);border-radius:var(--r-md);padding:10px;background:var(--bg-surface);font-size:var(--fs-xs)}
+.sw .row{display:flex;align-items:center;gap:8px;margin-top:6px;padding:6px 8px;border-radius:var(--r-sm);background:var(--meta-bg)}
+.sw .chip{width:14px;height:14px;border-radius:3px;flex:none}
+.sw b{color:var(--fg-strong)}
+.cand{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:10px}
+.cand .glyphs{display:flex;gap:16px;align-items:flex-end;margin:6px 0 10px}
+.cand figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:var(--fg-faint)}
+/* 설정 페이지 */
+.set-page{background:var(--bg-app);border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
+.set-toolbar{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:20px 24px 16px;background:var(--bg-chrome);border-bottom:1px solid var(--line)}
+.set-toolbar h4{margin:0 0 6px;font-size:18px;font-weight:600;color:var(--fg-strong)}
+.set-toolbar p{margin:0;font-size:var(--fs-sm);color:var(--fg-muted)}
+.set-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:20px 24px 28px}
+.set-card{background:var(--bg-surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:20px}
+.set-card.dim{opacity:.55}
+.set-card.new{border-color:var(--accent)}
+.set-h{display:flex;gap:12px;align-items:flex-start;margin-bottom:16px}
+.set-ico{width:32px;height:32px;border-radius:var(--r-md);display:grid;place-items:center;background:var(--accent-tint);color:var(--accent-text);flex:none}
+.set-ico svg.i{width:18px;height:18px}
+.set-h h5{margin:0;font-size:16px;font-weight:600;line-height:32px;color:var(--fg-strong)}
+.set-h p{margin:0;font-size:var(--fs-xs);line-height:1.5;color:var(--fg-muted)}
+.set-body{display:flex;flex-direction:column;gap:16px}
+.fld{display:flex;flex-direction:column;gap:6px}
+.fld .lab{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:var(--fs-sm);font-weight:600;color:var(--fg-strong)}
+.uchip{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:var(--r-pill);font-size:11px;font-weight:600}
+.uchip.ok{background:var(--ok-tint);color:var(--ok-text)}
+.uchip.new{background:var(--lead-tint);color:var(--fg-strong);border:1px dashed var(--line-strong)}
+.inp{position:relative;height:32px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--bg-sunken);color:var(--fg-strong);font-size:var(--fs-sm);display:flex;align-items:center;padding:0 12px}
+.inp .unit{position:absolute;right:12px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.inp .caret{position:absolute;right:12px;color:var(--fg-muted)}
+.fld .help{font-size:var(--fs-xs);line-height:1.5;color:var(--fg-muted)}
+.fld .help b{color:var(--fg)}
+details.drop{margin-top:10px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-surface);padding:8px 12px}
+details.drop summary{cursor:pointer;font-size:var(--fs-xs);color:var(--fg-muted)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- NEW: 왕관. 24x24 격자, 선 굵기 2, 둥근 끝과 이음. iconGlyphs.ts 의 다른 글리프와 같은 규칙이다. -->
+    <symbol id="i-crown" viewBox="0 0 24 24"><path d="M3 7l5 4 4-6 4 6 5-4-2 10H5z"/><path d="M5 21h14"/></symbol>
+    <!-- NEW: 코디네이터 보조 표식(깃발). 2안에서만 쓴다. -->
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/></symbol>
+    <symbol id="i-tools" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><path d="M12 2v10"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+    <symbol id="i-move" viewBox="0 0 24 24"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <!-- NEW 후보 A: 조직도(추천). 위 노드 하나에서 아래 둘로 갈라진다. -->
+    <symbol id="i-hierarchy" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><path d="M12 7v4M6 11h12M6 11v4M18 11v4"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></symbol>
+    <!-- NEW 후보 B: 신호. 가운데 점에서 양쪽으로 퍼지는 호. -->
+    <symbol id="i-signal" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8.46 15.54a5 5 0 0 1 0-7.07M15.54 8.46a5 5 0 0 1 0 7.07M5.64 18.36a9 9 0 0 1 0-12.73M18.36 5.64a9 9 0 0 1 0 12.73"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></symbol>
+  </defs>
+</svg>
+
+<header class="page-head">
+  <div class="row">
+    <div>
+      <h1>총괄·코디네이터 세션 표시와 강제 교체 승인 · 시안</h1>
+      <p>GitHub 이슈 #287 의 화면 부분입니다. 2026-11-30 사용자 결정을 반영했습니다. 제품 코드는 바꾸지 않았습니다.</p>
+    </div>
+    <div class="theme" role="group" aria-label="미리보기 테마">
+      <button type="button" data-theme-btn="dark" aria-pressed="true">어두운 테마(기본)</button>
+      <button type="button" data-theme-btn="light" aria-pressed="false">밝은 테마</button>
+    </div>
+  </div>
+  <nav class="nav" role="tablist" aria-label="시안 화면">
+    <button role="tab" data-s="summary" aria-selected="true">◎ 요약과 결정</button>
+    <button role="tab" data-s="glyph" aria-selected="false">① 왕관과 금색</button>
+    <button role="tab" data-s="bottom" aria-selected="false">② 하단바 가장 왼쪽</button>
+    <button role="tab" data-s="coord" aria-selected="false">③ 코디네이터 아이콘</button>
+    <button role="tab" data-s="approve" aria-selected="false">④ 강제 교체 승인</button>
+    <button role="tab" data-s="settings" aria-selected="false">⑤ 설정 페이지</button>
+    <button role="tab" data-s="where" aria-selected="false">⑥ 구현 위치</button>
+    <button role="tab" data-s="i18n" aria-selected="false">⑦ 문구(i18n)</button>
+    <button role="tab" data-s="dropped" aria-selected="false">부록: 채택하지 않은 안</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ◎ 요약 -->
+<section class="screen" id="summary">
+  <h2>요약: 사용자가 정한 것</h2>
+  <p class="note">사용자가 2026-11-30 에 화면 방향을 정했습니다. 총괄과 코디네이터는 모두 <b>세션 하단바(<code>MetadataRow</code>)의 가장 왼쪽</b>에 아이콘으로 표시합니다. 총괄은 <b>금색 왕관</b>, 코디네이터는 <b>회색 조직도 아이콘</b>(이 시안의 추천)입니다. 오른쪽 위, 헤더, 탭 이름 앞에는 표시하지 않습니다.</p>
+  <div style="display:flex;flex-direction:column;gap:6px;max-width:760px;margin-top:12px">
+    <div class="frame"><div class="meta"><span class="strip" style="background:#e8a33d"></span><span class="lrole" role="img" aria-label="총괄 세션" title="총괄 세션"><svg class="i"><use href="#i-crown"/></svg></span><span class="name">orchestrator</span><span class="git"><svg class="i"><use href="#i-branch"/></svg>main</span><span class="cwd">.../work/project-a</span><span class="sep">│</span><span class="time">01:12:04</span><span class="cmp"><svg class="i"><use href="#i-edit"/></svg><span>작성</span></span></div></div>
+    <div class="frame"><div class="meta"><span class="strip" style="background:#3a9be0"></span><span class="lrole coord" role="img" aria-label="코디네이터 세션" title="코디네이터 세션"><svg class="i"><use href="#i-hierarchy"/></svg></span><span class="name">coord-api</span><span class="git"><svg class="i"><use href="#i-branch"/></svg>main</span><span class="cwd">.../work/project-a/api</span><span class="sep">│</span><span class="time">00:41:10</span><span class="cmp"><svg class="i"><use href="#i-edit"/></svg><span>작성</span></span></div></div>
+    <div class="frame"><div class="meta"><span class="strip" style="background:#b48ead"></span><span class="name">worker-3</span><span class="git"><svg class="i"><use href="#i-branch"/></svg>main</span><span class="cwd">.../work/project-a/web</span><span class="sep">│</span><span class="time">00:08:52</span><span class="cmp"><svg class="i"><use href="#i-edit"/></svg><span>작성</span></span></div></div>
+  </div>
+
+  <h3>결정된 내용</h3>
+  <table class="tbl">
+    <tr><th style="width:200px">항목</th><th>결정</th><th style="width:120px">시안의 곳</th></tr>
+    <tr><td>총괄 표시</td><td>하단바 가장 왼쪽, 금색 왕관. 값은 어두운 테마 <code>#fde413</code>, 밝은 테마 <code>#806f00</code> 를 제안합니다.</td><td>①, ②</td></tr>
+    <tr><td>코디네이터 표시</td><td>하단바 가장 왼쪽, 코디네이터 아이콘. 후보 셋 중 "조직도"를 추천합니다. 색은 하단바의 보조 아이콘 색 <code>--meta-toggle-fg</code>(회색)입니다.</td><td>③</td></tr>
+    <tr><td>오른쪽 위·헤더·탭 이름 앞</td><td>하지 않습니다.</td><td>부록</td></tr>
+    <tr><td>강제 교체 승인 대화상자</td><td>앞선 시안대로 갑니다. 결과는 새 토스트 없이 대화상자 안에서 처리합니다.</td><td>④</td></tr>
+    <tr><td>승인 대기 시간, 이전 총괄의 처리</td><td>설정 페이지에서 바꿀 수 있습니다. 기본값은 "권장값(SRS 에서 확정)"이며, 이 시안은 60초와 일반 세션을 제안합니다.</td><td>⑤</td></tr>
+  </table>
+
+  <h3>아직 물어야 할 것</h3>
+  <table class="tbl">
+    <tr><th style="width:28px">#</th><th>질문</th><th>시안의 제안</th></tr>
+    <tr><td>1</td><td>코디네이터 아이콘을 어느 후보로 정합니까?</td><td>A "조직도"</td></tr>
+    <tr><td>2</td><td>"가장 왼쪽"은 탭 색 막대(4px) 바로 뒤를 뜻합니까? 색 막대는 줄의 왼쪽 끝을 두르는 띠라서 그 앞에 두지 않았습니다.</td><td>색 막대 바로 뒤</td></tr>
+    <tr><td>3</td><td>승인 대기 시간이 에이전트 쪽 MCP 도구 호출의 제한 시간보다 길면, 에이전트가 답을 받기 전에 호출이 끊길 수 있습니다. 상한을 그 제한 시간에 맞춥니까?</td><td>SRS 에서 실제 제한 시간을 확인한 뒤 상한을 정합니다.</td></tr>
+    <tr><td>4</td><td>브라우저 창이 여러 개면 모든 창에 승인 요청을 띄웁니까?</td><td>모든 창에 띄우고, 먼저 응답한 창의 결정을 따릅니다.</td></tr>
+    <tr><td>5</td><td>MCP 강제 교체 요청이 "사유" 글을 받습니까?</td><td>받습니다(선택).</td></tr>
+    <tr><td>6</td><td>영어 이름을 "Lead"로 해도 됩니까? MCP 대화상자에는 이미 다른 뜻의 "Leader"(<code>mcp.session.leader</code>, 에이전트를 띄운 부모 세션)가 있습니다.</td><td>"Lead"</td></tr>
+  </table>
+</section>
+
+<!-- ① 왕관과 금색 -->
+<section class="screen" id="glyph" hidden>
+  <h2>① 왕관 아이콘과 금색 값</h2>
+  <p class="note">왕관은 앱의 다른 아이콘과 같은 선 아이콘입니다. 24×24 격자, 선 굵기 2, 둥근 끝과 이음, <code>currentColor</code> 선입니다(<code>Icon.tsx</code>). <b>왕관을 알아보게 하는 1차 수단은 모양</b>입니다. 봉우리 셋과 받침 선으로 된 실루엣은 하단바의 다른 어떤 아이콘과도 닮지 않았습니다. <b>색은 2차 수단</b>입니다. 색을 구별하기 어려운 사람에게도 모양만으로 뜻이 전해집니다.</p>
+  <div class="cell" style="margin-top:12px">
+    <div class="glyph-big">
+      <figure><div class="box gridlines" style="width:96px;height:96px;color:var(--lead)"><svg class="i" style="width:96px;height:96px"><use href="#i-crown"/></svg></div>24 격자 확대</figure>
+      <figure><div class="box" style="width:40px;height:40px;color:var(--lead);background:var(--meta-bg)"><svg class="i" style="width:20px;height:20px"><use href="#i-crown"/></svg></div>20px 대화상자</figure>
+      <figure><div class="box" style="width:40px;height:40px;color:var(--lead);background:var(--meta-bg)"><svg class="i" style="width:14px;height:14px"><use href="#i-crown"/></svg></div>14px 하단바</figure>
+    </div>
+  </div>
+  <div class="specs">
+    <div class="spec"><h4>글리프 <span class="pill new">NEW</span></h4><ul>
+      <li>이름: <code>crown</code></li>
+      <li>경로 1: <code>M3 7l5 4 4-6 4 6 5-4-2 10H5z</code></li>
+      <li>경로 2(받침): <code>M5 21h14</code></li>
+    </ul></div>
+    <div class="spec"><h4>접근성</h4><ul>
+      <li><code>&lt;span role="img"&gt;</code>, <code>aria-label</code>·<code>title</code> = "총괄 세션". SVG 는 <code>aria-hidden</code>.</li>
+      <li>누를 수 없는 상태 표시입니다. 움직이거나 깜빡이지 않습니다.</li>
+    </ul></div>
+  </div>
+
+  <h3>금색 값 고르기</h3>
+  <p class="note">앞선 분석의 요점: 처음 제안한 금색은 경고 색과 너무 가까웠습니다. 밝은 테마 <code>#8f6200</code> 은 <code>--warn #8f5f00</code> 과 ΔE00 1.4 로 사실상 같은 색이었고, 어두운 테마 <code>#f2c14e</code> 도 <code>--warn-text #e2b451</code> 과 ΔE00 3.9 였습니다. 메신저 창과 승인 대화상자의 경고 막대가 그리드와 함께 보이므로 이 겹침은 실제로 문제가 됩니다.</p>
+  <p class="note">사용자가 금색을 골랐으므로, 금색으로 보이는 범위(Lab 색상각 약 90~96°) 안에서 세 경고 색 <code>--warn</code>·<code>--warn-text</code>·<code>--who-human</code> 과의 색 차이(CIEDE2000, ΔE00)가 가장 크고, 하단바 바탕 대비 3:1 이상인 값을 계산으로 찾았습니다. 경고 색들은 주황 쪽(색상각 76~85°)에 몰려 있어서, <b>노란 쪽으로 옮기고 어두운 테마에서는 더 밝게</b> 하면 거리가 벌어집니다. ΔE00 은 2 안팎이면 나란히 놓아도 구별이 어렵고, 10 을 넘으면 따로 보아도 다른 색으로 읽힙니다.</p>
+  <div class="scroll-x"><table class="tbl" style="min-width:880px">
+    <tr><th>값</th><th>테마</th><th>하단바 대비</th><th>ΔE00 --warn</th><th>ΔE00 --warn-text</th><th>ΔE00 --who-human</th><th>ΔE00 초안 점 <code>--meta-toggle-dot</code></th><th>판단</th></tr>
+    <tr><td><span class="sw-dot" style="display:inline-block;width:12px;height:12px;border-radius:3px;background:#fde413;vertical-align:-2px"></span> <code>#fde413</code></td><td>어두운</td><td>11.1:1</td><td>17.9</td><td>15.2</td><td>15.4</td><td>7.2</td><td><b>추천</b>. 세 경고 색 모두와 15 이상 떨어집니다. 같은 하단바 오른쪽 끝의 노란 초안 점과도 7 이상 떨어집니다.</td></tr>
+    <tr><td><code>#ffd700</code> (CSS 이름 gold)</td><td>어두운</td><td>10.2:1</td><td>14.4</td><td>12.1</td><td>13.2</td><td>3.1</td><td>경고 색과는 멀지만 초안 점 <code>#facc15</code> 와 너무 가깝습니다.</td></tr>
+    <tr><td><code>#f2c14e</code> (처음 제안)</td><td>어두운</td><td>8.6:1</td><td>7.3</td><td>3.9</td><td>6.3</td><td>6.0</td><td>쓰지 않습니다.</td></tr>
+    <tr><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:#806f00;vertical-align:-2px"></span> <code>#806f00</code></td><td>밝은</td><td>4.4:1 (흰 바탕 5.0:1)</td><td>11.5</td><td>11.1</td><td>11.1</td><td>12.0</td><td><b>추천</b>. 세 경고 색과 11 이상 떨어지면서, 흰 바탕에서도 4.5:1 을 넘습니다.</td></tr>
+    <tr><td><code>#8c7a00</code></td><td>밝은</td><td>3.7:1</td><td>13.5</td><td>13.5</td><td>13.5</td><td>10.8</td><td>더 멀지만 대비가 낮아 작은 아이콘이 흐려 보입니다.</td></tr>
+    <tr><td><code>#8f6200</code> (처음 제안)</td><td>밝은</td><td>4.7:1</td><td>1.4</td><td>2.0</td><td>2.0</td><td>7.9</td><td>쓰지 않습니다.</td></tr>
+  </table></div>
+  <p class="note" style="margin-top:8px">밝은 테마의 금색은 어두운 금빛 올리브로 보일 수밖에 없습니다. 밝은 바탕에서 3:1 을 넘으려면 밝기를 낮춰야 하기 때문입니다. 그래서 밝은 테마에서는 모양이 1차 수단이라는 점이 더 중요합니다. 대화상자 아이콘 바탕은 <code>--lead-tint</code>(같은 색 14%, 밝은 테마 12%)입니다.</p>
+</section>
+
+<!-- ② 하단바 가장 왼쪽 -->
+<section class="screen" id="bottom" hidden>
+  <h2>② 하단바 가장 왼쪽에 놓기</h2>
+  <p class="note">하단바는 터미널 아래의 28px 세션 정보 줄 <code>MetadataRow</code> 입니다. 그리드 모드(<code>MosaicTile.tsx:142</code>)와 탭 모드(<code>App.tsx:1379</code>)가 같은 컴포넌트를 쓰므로, 한 곳을 고치면 두 모드에 다 나옵니다. 역할 아이콘은 탭 색 막대 바로 뒤, 세션 이름보다 앞에 둡니다. 눈은 줄을 왼쪽에서 읽기 시작하므로, 여기 두면 세션 이름보다 역할이 먼저 읽힙니다.</p>
+
+  <h3>지금과 바뀐 모습</h3>
+  <div class="ba">
+    <span class="lbl">지금</span><div class="frame"><div class="meta"><span class="strip" style="background:#e8a33d"></span><span class="name">orchestrator</span><span class="git"><svg class="i"><use href="#i-branch"/></svg>main</span><span class="cwd">.../work/project-a</span><span class="sep">│</span><span class="time">01:12:04</span><span class="cmp"><svg class="i"><use href="#i-edit"/></svg><span>작성</span></span></div></div>
+    <span class="lbl after">총괄</span><div class="frame"><div class="meta"><span class="strip" style="background:#e8a33d"></span><span class="lrole hot" role="img" aria-label="총괄 세션" title="총괄 세션"><svg class="i"><use href="#i-crown"/></svg></span><span class="name">orchestrator</span><span class="git"><svg class="i"><use href="#i-branch"/></svg>main</span><span class="cwd">.../work/project-a</span><span class="sep">│</span><span class="time">01:12:04</span><span class="cmp"><svg class="i"><use href="#i-edit"/></svg><span>작성</span></span></div></div>
+    <span class="lbl after">코디네이터</span><div class="frame"><div class="meta"><span class="strip" style="background:#3a9be0"></span><span class="lrole coord hot" role="img" aria-label="코디네이터 세션" title="코디네이터 세션"><svg class="i"><use href="#i-hierarchy"/></svg></span><span class="name">coord-api</span><span class="git"><svg class="i"><use href="#i-branch"/></svg>main</span><span class="cwd">.../work/project-a/api</span><span class="sep">│</span><span class="time">00:41:10</span><span class="cmp"><svg class="i"><use href="#i-edit"/></svg><span>작성</span></span></div></div>
+    <span class="lbl">복구 표식</span><div class="frame"><div class="meta"><span class="strip" style="background:#e8a33d"></span><span class="lrole" role="img" aria-label="총괄 세션" title="총괄 세션"><svg class="i"><use href="#i-crown"/></svg></span><span class="rec" title="복구">↻</span><span class="name">orchestrator</span><span class="git"><svg class="i"><use href="#i-branch"/></svg>main</span><span class="cwd">.../work/project-a</span><span class="sep">│</span><span class="time">01:12:04</span><span class="cmp"><svg class="i"><use href="#i-edit"/></svg><span>작성</span></span></div></div>
+  </div>
+
+  <h3>좁을 때 (경로와 시간이 접히는 단계, 폭 계산을 고친 뒤)</h3>
+  <div class="ba" style="max-width:420px">
+    <span class="lbl">지금</span><div class="frame"><div class="meta"><span class="strip" style="background:#e8a33d"></span><span class="name">orchestrator</span><span class="git"><svg class="i"><use href="#i-branch"/></svg>main</span><span class="auto"></span><span class="cmp"><svg class="i"><use href="#i-edit"/></svg></span></div></div>
+    <span class="lbl after">총괄</span><div class="frame"><div class="meta"><span class="strip" style="background:#e8a33d"></span><span class="lrole" role="img" aria-label="총괄 세션" title="총괄 세션"><svg class="i"><use href="#i-crown"/></svg></span><span class="name">orchestrator</span><span class="git"><svg class="i"><use href="#i-branch"/></svg>main</span><span class="auto"></span><span class="cmp"><svg class="i"><use href="#i-edit"/></svg></span></div></div>
+  </div>
+
+  <h3>순서와 간격</h3>
+  <table class="tbl">
+    <tr><th style="width:40px">순서</th><th style="width:200px">요소</th><th>간격과 규칙</th></tr>
+    <tr><td>1</td><td>탭 색 막대</td><td>4px, 바뀌지 않습니다(<code>MetadataRow.tsx:264-271</code>).</td></tr>
+    <tr><td>2</td><td><b>역할 아이콘</b> <span class="pill new">NEW</span></td><td>왼쪽 간격 8px(지금 이름이 쓰는 값을 그대로 넘겨받음), 아이콘 14×14, <code>flex-shrink: 0</code>. 총괄이면 왕관(<code>--lead</code>), 코디네이터면 코디네이터 아이콘(<code>--meta-toggle-fg</code>), 둘 다 아니면 아무것도 그리지 않고 빈 공간도 남기지 않습니다.</td></tr>
+    <tr><td>3</td><td>복구 표식(있을 때)</td><td>역할 아이콘 뒤 6px. 없으면 이 단계를 건너뜁니다.</td></tr>
+    <tr><td>4</td><td>세션 이름</td><td>바로 앞 요소가 역할 아이콘이면 6px, 복구 표식이면 지금처럼 4px, 아무것도 없으면 지금처럼 8px.</td></tr>
+    <tr><td>5~</td><td>Git 칩, 경로, 시간, 작성 토글</td><td>바뀌지 않습니다.</td></tr>
+  </table>
+  <p class="note" style="margin-top:8px">한 세션이 총괄이면서 코디네이터로도 등록되어 있으면 왕관 하나만 그립니다. 총괄이 더 높은 역할이기 때문입니다. 아이콘은 언제나 하나뿐이라 폭이 늘 일정합니다.</p>
+
+  <h3>폭 계산 정리</h3>
+  <div class="frame" style="padding:8px 10px;background:var(--bg-surface)">
+    <div class="ruler"><span style="width:4px"></span><em>막대 4</em><span style="width:8px"></span><em>8</em><span style="width:14px"></span><em>아이콘 14</em><span style="width:6px"></span><em>6</em><span style="width:150px"></span><em>이름 ≤150</em><em style="color:var(--lead)">→ 역할이 있으면 이름이 20px 오른쪽으로 밀림</em></div>
+  </div>
+  <div class="specs">
+    <div class="spec"><h4>지금 계산</h4><ul>
+      <li><code>availableChipWidth(rowWidth, nameWidth)</code> = <code>rowWidth − BAR(4) − min(NAME_MAX 150, nameWidth) − GAPS(16)</code> (<code>gitChipModel.ts:32-34</code>)</li>
+      <li><code>nameMaxWidth(stage, rowWidth)</code> = 마지막 단계에서 <code>rowWidth − BAR − GAPS − CHIP_MIN(74)</code>, 최소 40 (<code>gitChipModel.ts:48-51</code>)</li>
+      <li>둘 다 이름 앞에 무엇이 더 있다는 것을 모릅니다.</li>
+    </ul></div>
+    <div class="spec"><h4>바꿀 계산 <span class="pill no">구현 때 반드시</span></h4><ul>
+      <li>역할 아이콘이 더하는 폭은 <b>20px</b>(아이콘 14 + 이름 앞 간격 6)입니다. 8px 왼쪽 간격은 지금 이름이 이미 쓰고 있어 늘지 않습니다.</li>
+      <li>두 함수에 같은 값 <code>leadingWidth</code>(역할이 있으면 20, 없으면 0)를 인자로 넘겨 <code>rowWidth</code> 에서 뺍니다. 한 값을 두 함수가 함께 쓰므로 둘이 어긋나지 않습니다.</li>
+      <li>호출하는 곳: <code>MetadataRow.tsx:116</code>(단계), <code>:124</code>(이름 최대 폭).</li>
+      <li>이렇게 고치면 좁아질 때 경로·시간이 20px 먼저 접히고, 역할 아이콘은 끝까지 남습니다.</li>
+    </ul></div>
+    <div class="spec"><h4>참고</h4><ul>
+      <li>복구 표식의 폭도 지금 계산에 들어 있지 않습니다. 이번 일과 무관한 기존 동작이라 건드리지 않고 기록만 합니다.</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- ③ 코디네이터 아이콘 -->
+<section class="screen" id="coord" hidden>
+  <h2>③ 코디네이터 아이콘 후보</h2>
+  <p class="note">조건: 왕관과 한눈에 구별될 것, 같은 선 아이콘 규칙(24 격자, 선 굵기 2, 둥근 끝), 하단바에서 14px, 색은 왕관보다 덜 눈에 띄게. 색은 하단바의 보조 아이콘(작성 토글)과 같은 <code>--meta-toggle-fg</code>(어두운 <code>#bdbdbd</code>, 밝은 <code>#555555</code>)를 씁니다. 하단바 바탕 대비는 7.6:1 과 6.5:1 로 잘 보이지만, 채도가 없어 금색 왕관보다 한 단계 조용합니다.</p>
+  <div class="cand">
+    <div class="cell rec">
+      <div class="cap">A · 조직도 <span class="pill rec">추천</span><span class="tag">hierarchy</span></div>
+      <div class="glyphs glyph-big">
+        <figure><div class="box gridlines" style="width:72px;height:72px;color:var(--coord)"><svg class="i" style="width:72px;height:72px"><use href="#i-hierarchy"/></svg></div>확대</figure>
+        <figure><div class="box" style="width:32px;height:32px;background:var(--meta-bg);color:var(--coord)"><svg class="i" style="width:14px;height:14px"><use href="#i-hierarchy"/></svg></div>14px</figure>
+        <figure><div class="box" style="width:32px;height:32px;background:var(--meta-bg);color:var(--lead)"><svg class="i" style="width:14px;height:14px"><use href="#i-crown"/></svg></div>왕관</figure>
+      </div>
+      <div class="frame"><div class="meta"><span class="strip" style="background:#3a9be0"></span><span class="lrole coord" role="img" aria-label="코디네이터 세션" title="코디네이터 세션"><svg class="i"><use href="#i-hierarchy"/></svg></span><span class="name">coord-api</span><span class="git"><svg class="i"><use href="#i-branch"/></svg>main</span><span class="auto"></span><span class="cmp"><svg class="i"><use href="#i-edit"/></svg></span></div></div>
+      <p><b>뜻.</b> 노드 하나가 아래 둘로 갈라집니다. "작업을 받아 여러 세션에 나눠 주는 세션"이라는 코디네이터의 일을 그대로 그립니다. 총괄(왕관) 아래 한 단계라는 위계도 읽힙니다.</p>
+      <p><b>구별.</b> 둥근 점 셋과 직각 선으로 되어 있어, 뾰족한 봉우리가 있는 왕관과 실루엣이 전혀 다릅니다.</p>
+      <p><b>경로.</b> <code>circle(12,5,r2)</code>, <code>M12 7v4M6 11h12M6 11v4M18 11v4</code>, <code>circle(6,17,r2)</code>, <code>circle(18,17,r2)</code></p>
+    </div>
+    <div class="cell">
+      <div class="cap">B · 신호 <span class="tag">signal</span></div>
+      <div class="glyphs glyph-big">
+        <figure><div class="box gridlines" style="width:72px;height:72px;color:var(--coord)"><svg class="i" style="width:72px;height:72px"><use href="#i-signal"/></svg></div>확대</figure>
+        <figure><div class="box" style="width:32px;height:32px;background:var(--meta-bg);color:var(--coord)"><svg class="i" style="width:14px;height:14px"><use href="#i-signal"/></svg></div>14px</figure>
+      </div>
+      <div class="frame"><div class="meta"><span class="strip" style="background:#3a9be0"></span><span class="lrole coord" role="img" aria-label="코디네이터 세션" title="코디네이터 세션"><svg class="i"><use href="#i-signal"/></svg></span><span class="name">coord-api</span><span class="git"><svg class="i"><use href="#i-branch"/></svg>main</span><span class="auto"></span><span class="cmp"><svg class="i"><use href="#i-edit"/></svg></span></div></div>
+      <p><b>뜻.</b> 가운데에서 양쪽으로 퍼지는 신호. 세션 사이를 중계한다는 뜻입니다.</p>
+      <p><b>약점.</b> 무선 연결, 방송, 실시간 표시로도 흔히 읽혀 "연결 상태"로 오해할 수 있습니다. 14px 에서는 바깥 호가 뭉쳐 보입니다.</p>
+    </div>
+    <div class="cell">
+      <div class="cap">C · 깃발 <span class="tag">flag</span></div>
+      <div class="glyphs glyph-big">
+        <figure><div class="box gridlines" style="width:72px;height:72px;color:var(--coord)"><svg class="i" style="width:72px;height:72px"><use href="#i-flag"/></svg></div>확대</figure>
+        <figure><div class="box" style="width:32px;height:32px;background:var(--meta-bg);color:var(--coord)"><svg class="i" style="width:14px;height:14px"><use href="#i-flag"/></svg></div>14px</figure>
+      </div>
+      <div class="frame"><div class="meta"><span class="strip" style="background:#3a9be0"></span><span class="lrole coord" role="img" aria-label="코디네이터 세션" title="코디네이터 세션"><svg class="i"><use href="#i-flag"/></svg></span><span class="name">coord-api</span><span class="git"><svg class="i"><use href="#i-branch"/></svg>main</span><span class="auto"></span><span class="cmp"><svg class="i"><use href="#i-edit"/></svg></span></div></div>
+      <p><b>뜻.</b> 이끄는 쪽을 알리는 깃발. 가장 단순해 14px 에서도 또렷합니다.</p>
+      <p><b>약점.</b> "표시해 둠", "문제 있음(신고)"으로도 읽혀 역할보다는 상태처럼 보입니다.</p>
+    </div>
+  </div>
+  <h3>그리드에서 함께 보기 (A 안)</h3>
+  <div class="frame"><div class="tiles" style="grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;height:230px">
+  <div class="tile"><div class="term"><span class="p">❯</span> claude</div><div class="meta"><span class="strip" style="background:#e8a33d"></span><span class="lrole" role="img" aria-label="총괄 세션"><svg class="i"><use href="#i-crown"/></svg></span><span class="name">orchestrator</span><span class="auto"></span><span class="cmp"><svg class="i"><use href="#i-edit"/></svg></span></div></div>
+  <div class="tile"><div class="term"><span class="p">❯</span> claude</div><div class="meta"><span class="strip" style="background:#3a9be0"></span><span class="lrole coord" role="img" aria-label="코디네이터 세션"><svg class="i"><use href="#i-hierarchy"/></svg></span><span class="name">coord-api</span><span class="auto"></span><span class="cmp"><svg class="i"><use href="#i-edit"/></svg></span></div></div>
+  <div class="tile"><div class="term"><span class="p">❯</span> codex</div><div class="meta"><span class="strip" style="background:#4cc38a"></span><span class="lrole coord" role="img" aria-label="코디네이터 세션"><svg class="i"><use href="#i-hierarchy"/></svg></span><span class="name">coord-web</span><span class="auto"></span><span class="cmp"><svg class="i"><use href="#i-edit"/></svg></span></div></div>
+  <div class="tile"><div class="term"><span class="p">❯</span> npm test</div><div class="meta"><span class="strip" style="background:#b48ead"></span><span class="name">worker-3</span><span class="auto"></span><span class="cmp"><svg class="i"><use href="#i-edit"/></svg></span></div></div>
+</div></div>
+</section>
+
+<!-- ④ 승인 -->
+<section class="screen" id="approve" hidden>
+  <h2>④ 총괄 강제 교체 승인 대화상자</h2>
+  <p class="note">에이전트가 MCP 로 강제 교체를 요청하면 브라우저에 이 대화상자가 뜹니다. 기존 <code>MessageBox</code> 와 같은 모양입니다: 모달 <code>WindowDialog</code>, <code>role="alertdialog"</code>, 닫기 단추 없음, 크기 조절 없음, 아래쪽 <code>DialogFooter</code> 에 단추 둘. 사용자가 "누가, 무엇을, 무엇으로" 바꾸려는지 한눈에 보도록 세 세션을 같은 모양의 카드로 나란히 놓았습니다.</p>
+
+  <h3>기본 상태</h3>
+  <p class="note">남은 시간은 설정 페이지의 "총괄 강제 교체 승인 대기 시간"(⑤)에서 옵니다. 그림은 제안값 60초 기준입니다. 본문 한 줄("교체하면 … 됩니다")은 "교체된 이전 총괄의 역할" 설정에 따라 바뀝니다.</p>
+  <div class="stage">
+    <div class="dlg" role="alertdialog" aria-labelledby="dlg1t" aria-describedby="dlg1m">
+      <div class="dlg-t" id="dlg1t">총괄 세션을 바꿀까요?</div>
+      <div class="dlg-b">
+        <div class="mainrow"><span class="ico"><svg class="i"><use href="#i-crown"/></svg></span><p class="msg" id="dlg1m">에이전트가 총괄 세션을 강제로 바꾸려고 합니다. 승인해야만 바뀝니다.</p></div>
+        <dl class="who">
+          <dt>요청한 세션</dt><dd><div class="sess"><span class="c" style="background:#3a9be0"></span><b>coord-api</b><span class="ws">프로젝트 A</span><span class="verified" title="서버가 인증 정보로 확인했습니다"><svg class="i"><use href="#i-check"/></svg>확인됨</span><span class="key" title="sessionKey 전체 값">7f3a…c21e</span></div></dd>
+          <dt>현재 총괄</dt><dd><div class="sess"><span class="c" style="background:#e8a33d"></span><span class="crown"><svg class="i"><use href="#i-crown"/></svg></span><b>orchestrator</b><span class="ws">프로젝트 A</span><span class="key">a9d0…4b17</span></div></dd>
+          <dt>새 총괄</dt><dd><div class="sess newlead"><span class="c" style="background:#3a9be0"></span><b>coord-api</b><span class="ws">프로젝트 A</span><span class="key">7f3a…c21e</span></div></dd>
+        </dl>
+        <p class="after">교체하면 orchestrator 세션은 일반 세션이 됩니다. <span style="color:var(--fg-faint)">(설정이 "일반 세션"일 때)</span></p>
+        <p class="reason"><small>에이전트가 보낸 사유</small>orchestrator 가 40분째 응답하지 않습니다. 남은 작업을 제가 이어서 나누겠습니다.</p>
+      </div>
+      <div class="foot"><div class="track"><div class="fill" style="width:87%"></div></div><span class="left">52초 뒤 자동으로 거절합니다</span><button class="btn sec focus">거절</button><button class="btn pri">교체</button></div>
+    </div>
+  </div>
+
+  <h3>남은 시간이 10초 이하 · 대기 중인 요청이 있을 때</h3>
+  <div class="stage">
+    <div class="dlg">
+      <div class="dlg-t">총괄 세션을 바꿀까요?<span class="q">대기 중인 요청 1건</span></div>
+      <div class="dlg-b">
+        <div class="mainrow"><span class="ico"><svg class="i"><use href="#i-crown"/></svg></span><p class="msg">에이전트가 총괄 세션을 강제로 바꾸려고 합니다. 승인해야만 바뀝니다.</p></div>
+        <dl class="who">
+          <dt>요청한 세션</dt><dd><div class="sess"><span class="c" style="background:#4cc38a"></span><b>coord-web</b><span class="ws">프로젝트 B</span><span class="verified"><svg class="i"><use href="#i-check"/></svg>확인됨</span><span class="key">12be…90fa</span></div></dd>
+          <dt>현재 총괄</dt><dd><div class="sess"><span class="c" style="background:#e8a33d"></span><span class="crown"><svg class="i"><use href="#i-crown"/></svg></span><b>orchestrator</b><span class="ws">프로젝트 A</span><span class="key">a9d0…4b17</span></div></dd>
+          <dt>새 총괄</dt><dd><div class="sess newlead"><span class="c" style="background:#b48ead"></span><b>worker-3</b><span class="ws">프로젝트 B</span><span class="key">5c71…e803</span></div></dd>
+        </dl>
+        <p class="after">교체하면 orchestrator 세션은 코디네이터가 됩니다. <span style="color:var(--fg-faint)">(설정이 "코디네이터"일 때)</span></p>
+      </div>
+      <div class="foot"><div class="track"><div class="fill low" style="width:13%"></div></div><span class="left low">8초 뒤 자동으로 거절합니다</span><button class="btn sec focus">거절</button><button class="btn pri">교체</button></div>
+    </div>
+  </div>
+
+  <h3>결정하는 동안 요청이 무효가 되었을 때</h3>
+  <div class="stage">
+    <div class="dlg">
+      <div class="dlg-t">총괄 세션을 바꿀까요?</div>
+      <div class="dlg-b">
+        <div class="banner"><svg class="i"><use href="#i-alert"/></svg><span>새 총괄로 지정할 세션이 닫혀서 이 요청은 더 이상 유효하지 않습니다.</span></div>
+        <dl class="who">
+          <dt>요청한 세션</dt><dd><div class="sess"><span class="c" style="background:#3a9be0"></span><b>coord-api</b><span class="ws">프로젝트 A</span><span class="key">7f3a…c21e</span></div></dd>
+          <dt>현재 총괄</dt><dd><div class="sess"><span class="c" style="background:#e8a33d"></span><span class="crown"><svg class="i"><use href="#i-crown"/></svg></span><b>orchestrator</b><span class="ws">프로젝트 A</span><span class="key">a9d0…4b17</span></div></dd>
+          <dt>새 총괄</dt><dd><div class="sess closed"><span class="c" style="background:#b48ead"></span><b>worker-3</b><span class="gone">닫힌 세션</span><span class="key">5c71…e803</span></div></dd>
+        </dl>
+      </div>
+      <div class="foot"><span class="left">에이전트에게 "무효"로 알립니다.</span><button class="btn pri focus">확인</button></div>
+    </div>
+  </div>
+
+  <h3>시간이 지났을 때 (자동 거절 뒤의 결과 상태)</h3>
+  <div class="stage">
+    <div class="dlg">
+      <div class="dlg-t">총괄 세션을 바꿀까요?</div>
+      <div class="dlg-b">
+        <div class="banner"><svg class="i"><use href="#i-clock"/></svg><span>응답 시간이 지나 총괄 교체 요청을 거절했습니다.</span></div>
+        <dl class="who">
+          <dt>요청한 세션</dt><dd><div class="sess"><span class="c" style="background:#3a9be0"></span><b>coord-api</b><span class="ws">프로젝트 A</span><span class="key">7f3a…c21e</span></div></dd>
+          <dt>현재 총괄</dt><dd><div class="sess"><span class="c" style="background:#e8a33d"></span><span class="crown"><svg class="i"><use href="#i-crown"/></svg></span><b>orchestrator</b><span class="ws">프로젝트 A</span><span class="key">a9d0…4b17</span></div></dd>
+        </dl>
+      </div>
+      <div class="foot"><span class="left">총괄은 바뀌지 않았습니다.</span><button class="btn pri focus">확인</button></div>
+    </div>
+  </div>
+  <p class="note" style="margin-top:8px">앱에는 범용 알림(토스트) 컴포넌트가 아직 없으므로, 결과를 알리려고 새 컴포넌트를 만들지 않습니다. 결과는 네 가지로 나뉩니다.</p>
+  <table class="tbl">
+    <tr><th style="width:190px">결과</th><th>화면</th></tr>
+    <tr><td>승인(교체)</td><td>대화상자가 바로 닫힙니다. 왕관이 새 총괄 세션으로 옮겨 가는 것이 곧 결과 표시입니다. 이전 총괄이 일반 세션이나 코디네이터가 된다는 사실(설정값)은 승인하기 전에 본문 한 줄로 이미 알렸습니다. 이전 총괄의 하단바 왼쪽은 설정에 따라 빈 곳이 되거나 코디네이터 아이콘으로 바뀝니다.</td></tr>
+    <tr><td>거절, Esc</td><td>대화상자가 바로 닫힙니다. 사용자가 직접 고른 결과이므로 다시 알리지 않습니다.</td></tr>
+    <tr><td>시간 초과</td><td>에이전트에게는 그 순간 "시간 초과로 거절" 결과를 보냅니다. 대화상자는 닫지 않고 위 그림의 결과 상태로 바꿔, 사용자가 화면으로 돌아와 확인을 누를 때까지 남깁니다. 사용자가 없는 동안 일어난 일이라 알리지 않으면 모르고 지나갑니다.</td></tr>
+    <tr><td>다른 창에서 응답</td><td>이 창의 대화상자는 알림 없이 닫힙니다. 응답한 사람이 이미 결과를 압니다.</td></tr>
+  </table>
+
+  <h3>동작 규칙</h3>
+  <table class="tbl">
+    <tr><th style="width:190px">상황</th><th>동작</th></tr>
+    <tr><td>처음 뜰 때</td><td>초점은 <b>거절</b>에 둡니다(<code>MessageBox</code> 의 취소 단추와 같음). 실수로 Enter 를 눌러도 총괄이 바뀌지 않습니다.</td></tr>
+    <tr><td>Esc</td><td>거절과 같습니다. 대화상자를 닫기만 하고 결정을 미루는 길은 두지 않습니다.</td></tr>
+    <tr><td>남은 시간 표시</td><td>푸터 위쪽 2px 막대가 줄어들고, 글로 남은 초를 1초마다 갱신합니다. 10초 이하이면 막대와 글이 <code>--warn</code> 색이 됩니다. 화면 읽기 프로그램에는 30초, 10초가 남았을 때만 알립니다.</td></tr>
+    <tr><td>시간 초과</td><td>자동으로 거절하고, 대화상자는 결과 상태로 바꿔 남깁니다(위 그림). 에이전트는 그 순간 "시간 초과로 거절" 결과를 받습니다.</td></tr>
+    <tr><td>요청이 여러 개</td><td>한 번에 하나만 보여 주고 나머지는 순서대로 기다립니다. 제목줄 오른쪽에 "대기 중인 요청 n건"을 보입니다. 대기 중인 요청의 시간도 함께 흐릅니다.</td></tr>
+    <tr><td>요청한 세션 = 새 총괄</td><td>그대로 두 줄에 같은 세션을 보여 줍니다. 줄을 합치면 "자기 자신을 올린다"는 사실이 덜 드러납니다.</td></tr>
+    <tr><td>세션 카드 내용</td><td>탭 색 막대, 세션 이름, Workspace 이름, <code>sessionKey</code> 앞 4자와 뒤 4자. 전체 값은 마우스를 올리면 툴팁으로 보입니다. 요청한 세션에는 "확인됨"을 붙여, 서버가 인증 정보로 채운 값임을 알립니다.</td></tr>
+    <tr><td>사유 글</td><td>에이전트가 보낸 글은 신뢰할 수 없는 입력입니다. 일반 글자로만 그리고(HTML 해석 없음) 최대 4줄 뒤는 줄입니다.</td></tr>
+    <tr><td>휴대폰</td><td>폭은 화면 폭에서 16px 을 뺀 값입니다. 단추 높이는 <code>--ctl-touch</code>(44px)입니다. 세션 카드의 <code>sessionKey</code> 는 숨깁니다.</td></tr>
+  </table>
+</section>
+
+<!-- ⑤ 설정 페이지 -->
+<section class="screen" id="settings" hidden>
+  <h2>⑤ 설정 페이지: 총괄·코디네이터 세션 카드</h2>
+  <p class="note">설정 페이지(<code>SettingsPage.tsx</code>)는 두 열 카드 그리드입니다. 카드마다 32px 아이콘 머리, 16px 제목, 12px 설명이 있고, 항목은 <code>SettingField</code> 한 줄씩입니다(이름 옆에 적용 범위 칩, 아래에 입력과 도움말). 새 카드를 같은 방식으로 "세션 자동 저장" 카드 바로 뒤에 넣습니다. 두 값은 서버가 강제 교체 요청을 처리할 때 쓰므로, 브라우저 설정이 아니라 서버 설정(<code>config.json5</code>)입니다.</p>
+  <div class="set-page" style="margin-top:12px">
+    <div class="set-toolbar"><div><h4>설정</h4><p>서버 설정은 저장할 때 적용됩니다.</p></div><button class="btn pri">저장</button></div>
+    <div class="set-grid">
+      <div class="set-card dim">
+        <div class="set-h"><span class="set-ico"><svg class="i"><use href="#i-save"/></svg></span><div><h5>세션 자동 저장</h5><p>(기존 카드)</p></div></div>
+        <div class="set-body"><div class="fld"><div class="lab">자동 저장 <span class="uchip ok">바로 적용</span></div><div class="help">…</div></div></div>
+      </div>
+      <div class="set-card new">
+        <div class="set-h"><span class="set-ico"><svg class="i"><use href="#i-crown"/></svg></span><div><h5>총괄·코디네이터 세션</h5><p>에이전트가 총괄 세션을 강제로 바꾸려 할 때의 동작입니다.</p></div></div>
+        <div class="set-body">
+          <div class="fld">
+            <div class="lab">총괄 강제 교체 승인 대기 시간 <span class="uchip ok">바로 적용</span></div>
+            <div class="inp">60<span class="unit">초</span></div>
+            <div class="help">이 시간 안에 승인하지 않으면 요청을 자동으로 거절합니다. 허용 범위: 15~600초<br><b>권장값(SRS 에서 확정)</b> · 시안 제안 60초</div>
+          </div>
+          <div class="fld">
+            <div class="lab">교체된 이전 총괄의 역할 <span class="uchip ok">바로 적용</span></div>
+            <div class="inp">일반 세션 (기본값)<span class="caret">⌄</span></div>
+            <div class="help">강제 교체가 승인된 뒤 이전 총괄 세션이 맡을 역할입니다. 고를 수 있는 값: 일반 세션, 코디네이터<br><b>권장값(SRS 에서 확정)</b> · 시안 제안 일반 세션</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note" style="margin-top:8px">"바로 적용"은 다음 요청부터 쓴다는 뜻입니다. 이미 떠 있는 요청은 처음 받은 마감 시각을 그대로 지킵니다. 그래서 설정을 바꿔도 사용자가 보고 있는 남은 시간이 갑자기 늘거나 줄지 않습니다.</p>
+
+  <h3>시안이 제안하는 기본값과 근거</h3>
+  <table class="tbl">
+    <tr><th style="width:200px">설정</th><th style="width:130px">제안</th><th>근거</th></tr>
+    <tr><td>승인 대기 시간</td><td>60초 (범위 15~600초)</td><td>
+      ① 사용자가 화면 앞에 있다면 대화상자를 알아채고, 세션 카드 셋과 사유를 읽고 고르기에 충분합니다.<br>
+      ② 기다리는 동안 요청한 에이전트의 MCP 호출은 답을 받지 못한 채 멈춰 있습니다. 길게 잡을수록 그 에이전트가 오래 멈춥니다.<br>
+      ③ 시간이 지나면 거절, 곧 아무것도 바뀌지 않는 안전한 결과로 끝납니다. 에이전트는 필요하면 다시 요청할 수 있습니다.<br>
+      ④ 하한 15초는 카드를 읽는 데 드는 최소 시간, 상한 600초는 에이전트를 너무 오래 세워 두지 않기 위한 값입니다. 상한은 MCP 클라이언트의 도구 호출 제한 시간보다 짧아야 하며, 그 값은 SRS 에서 확인합니다.</td></tr>
+    <tr><td>이전 총괄의 역할</td><td>일반 세션</td><td>
+      ① 강제 교체는 대개 기존 총괄이 응답하지 않거나 잘못 동작할 때 일어납니다. 그 세션을 코디네이터로 남기면 다른 세션이 계속 그곳에 일을 맡길 수 있습니다.<br>
+      ② 일반 세션으로 돌린 뒤 코디네이터가 필요하면 한 번의 등록으로 되돌릴 수 있습니다. 반대로 잘못 남은 코디네이터는 아무도 모르게 다른 세션을 헷갈리게 합니다.<br>
+      ③ 기존 총괄이 멀쩡하고 역할만 넘기는 운영이 많다면 "코디네이터"가 더 편합니다. 그래서 설정으로 고를 수 있게 둡니다.</td></tr>
+  </table>
+</section>
+
+<!-- ⑥ 구현 위치 -->
+<section class="screen" id="where" hidden>
+  <h2>⑥ 각 요소가 들어갈 실제 컴포넌트</h2>
+  <p class="note">줄 번호는 2026-11-30 의 <code>main</code>(<code>4bde67d9</code>) 기준입니다. 줄 번호는 금방 바뀌므로 옆에 적은 이름(함수·요소)으로 찾으세요.</p>
+  <div class="scroll-x"><table class="tbl" style="min-width:880px">
+    <tr><th>요소</th><th>파일:줄</th><th>넣는 곳과 메모</th></tr>
+    <tr><td>글리프</td><td><code>frontend/src/components/common/iconGlyphs.ts:65</code>, <code>:72</code></td><td><code>IconName</code> 합집합 끝에 <code>'crown'</code> 과 코디네이터 아이콘(추천 A 면 <code>'hierarchy'</code>)을 더하고, <code>ICON_GLYPHS</code> 에 경로를 넣습니다.</td></tr>
+    <tr><td>색 토큰</td><td><code>frontend/src/styles/tokens.css:200</code>(어두운), <code>:479</code>(밝은)</td><td><code>--lead</code>(<code>#fde413</code> / <code>#806f00</code>), <code>--lead-tint</code> 를 둡니다. 밝은 테마 목록에도 넣어야 <code>lightThemeTokens.test.ts</code> 가 통과합니다. 코디네이터는 기존 <code>--meta-toggle-fg</code>(<code>:276</code>, <code>:530</code>)를 그대로 씁니다.</td></tr>
+    <tr><td>역할 아이콘(하단바 가장 왼쪽)</td><td><code>frontend/src/components/MetadataBar/MetadataRow.tsx:264-271</code> 뒤, <code>:273</code> 앞</td><td>"Color label" <code>div</code> 바로 뒤, 복구 표식(<code>recoveryIconLabel</code>) 앞에 넣습니다. 이름과 복구 표식의 <code>marginLeft</code>(<code>:297</code>, <code>:313</code>)는 앞에 역할 아이콘이 있으면 6px 이 되도록 고칩니다.</td></tr>
+    <tr><td>하단바 폭 계산</td><td><code>frontend/src/components/Git/gitChipModel.ts:32-34</code>, <code>:48-51</code>, 호출 <code>MetadataRow.tsx:116</code>, <code>:124</code></td><td><b>반드시 함께 고칩니다.</b> <code>availableChipWidth()</code> 와 <code>nameMaxWidth()</code> 에 <code>leadingWidth</code>(역할이 있으면 20, 없으면 0)를 같은 값으로 넘겨 빼야 합니다. 빠뜨리면 좁은 폭에서 역할 아이콘이 밀리거나 잘립니다.</td></tr>
+    <tr><td>하단바가 렌더되는 곳</td><td><code>frontend/src/components/Grid/MosaicTile.tsx:142</code>, <code>frontend/src/App.tsx:1379</code></td><td>고칠 것은 없습니다. 두 곳 모두 <code>MetadataRow</code> 를 쓰므로 한 번의 수정으로 두 모드에 나옵니다.</td></tr>
+    <tr><td>역할 정보 전달</td><td><code>frontend/src/App.tsx:1284</code></td><td>세션 식별은 <code>WorkspaceTab.sessionKey</code>(<code>types/workspace.ts:18</code>, <code>WorkspaceTabRuntime</code> 은 <code>:66</code> 에서 상속)로 합니다. 메신저의 <code>SessionRoomsContext</code>(<code>MosaicTile.tsx:102</code>)처럼 컨텍스트로 내려 주면 <code>MetadataRow</code> 가 중간 컴포넌트를 거치지 않고 값을 읽습니다. 구현 방식은 제안입니다.</td></tr>
+    <tr><td>승인 대화상자</td><td><code>frontend/src/components/dialog/MessageBox.tsx:31</code>, <code>App.tsx:1538</code></td><td><code>MessageBox</code> 와 같은 틀(<code>WindowDialog</code> 모달 + <code>DialogFooter</code> + <code>Button</code>)로 새 컴포넌트를 만들고 다른 <code>MessageBox</code> 옆에 둡니다. 무효·시간 초과 상태의 단추는 기존 <code>common.confirm</code> 을 씁니다.</td></tr>
+    <tr><td>설정 카드</td><td><code>frontend/src/components/Settings/SettingsPage.tsx:732</code> 뒤, <code>:733</code> 앞</td><td>"세션 자동 저장" <code>Card</code> 가 닫힌 뒤, 리소스 한도 카드 묶음(<code>WAVE6_RESOURCE_LIMIT_GROUPS</code>) 앞. <code>Card</code>(<code>:905</code>), <code>SettingField</code>(<code>:931</code>), <code>NumberInput</code>, <code>Select</code>, <code>scope()</code>(<code>:1020</code>)를 그대로 씁니다. 범위 안내는 기존 <code>settings.field.allowedRange</code> 를 씁니다.</td></tr>
+    <tr><td>설정 키(화면)</td><td><code>frontend/src/types/settings.ts:3</code></td><td><code>EditableSettingsKey</code> 에 두 키를 더합니다. 제안 이름: <code>sessionRoles.leadTakeover.approvalTimeoutSeconds</code>, <code>sessionRoles.leadTakeover.previousLeadRole</code>(<code>'regular' | 'coordinator'</code>).</td></tr>
+    <tr><td>설정 키(서버)</td><td><code>server/src/types/settings.types.ts:11</code>, <code>server/src/services/RuntimeConfigStore.ts:151</code>, <code>server/src/services/ConfigFileRepository.ts:208</code>, <code>:305</code></td><td>같은 두 키를 서버 타입, 편집 가능 키 목록(<code>EDITABLE_SETTINGS_KEYS</code>), <code>config.json5</code> 쓰기(<code>session.autoSave.intervalMinutes</code> 를 처리하는 줄과 같은 방식)에 더합니다.</td></tr>
+    <tr><td>문구</td><td><code>frontend/public/locales/messages.en.json</code>, <code>messages.ko.json</code></td><td>⑦의 키를 두 파일에 같은 이름으로 넣고 <code>frontend/tests/unit/i18nGuards.test.ts</code> 로 확인합니다.</td></tr>
+  </table></div>
+  <p class="note" style="margin-top:10px"><b>쓰지 않는 코드에 주의.</b> <code>components/StatusBar/</code>, <code>Sidebar/</code>, <code>FileManager/</code> 는 <code>App.tsx</code> 렌더 트리에 연결되어 있지 않습니다. <code>App.tsx:1525</code> 의 <code>FileJobStatusBar</code> 도 파일 작업이 없으면 <code>null</code> 을 돌려주므로(<code>FileJobStatusBar.tsx:46</code>) 늘 보이는 하단바가 아닙니다.</p>
+</section>
+
+<!-- ⑦ i18n -->
+<section class="screen" id="i18n" hidden>
+  <h2>⑦ 문구와 i18n 키</h2>
+  <p class="note">키 규칙은 <code>{영역}.{대상}.{용도}</code> camelCase 입니다. 역할 표시와 대화상자는 <code>sessionRole</code>, 설정 카드는 기존 관례대로 <code>settings.sessionRoles</code> 영역을 씁니다. 한국어 문구에서는 변수 바로 뒤에 을/를, 이/가 같은 조사를 두지 않았습니다("{previous} 세션은"처럼 변수 뒤에 명사를 둡니다).</p>
+  <p class="note"><b>지운 키:</b> <code>sessionRole.lead.goTo</code>, <code>sessionRole.lead.activeLabel</code>(헤더 안을 하지 않으므로). <b>새로 넣은 키:</b> 코디네이터 결과 문장 하나, 설정 카드 키 아홉.</p>
+  <div class="scroll-x"><table class="tbl" style="min-width:900px">
+    <tr><th>키</th><th>en</th><th>ko</th><th>쓰는 곳</th></tr>
+    <tr><th colspan="4">역할 표시</th></tr>
+    <tr><td class="k">sessionRole.lead.label</td><td>Lead session</td><td>총괄 세션</td><td>왕관의 <code>aria-label</code>·<code>title</code></td></tr>
+    <tr><td class="k">sessionRole.coordinator.label</td><td>Coordinator session</td><td>코디네이터 세션</td><td>코디네이터 아이콘의 <code>aria-label</code>·<code>title</code></td></tr>
+    <tr><th colspan="4">승인 대화상자</th></tr>
+    <tr><td class="k">sessionRole.takeover.title</td><td>Replace the lead session?</td><td>총괄 세션을 바꿀까요?</td><td>제목</td></tr>
+    <tr><td class="k">sessionRole.takeover.message</td><td>An agent is asking to force a change of the lead session. It changes only if you approve.</td><td>에이전트가 총괄 세션을 강제로 바꾸려고 합니다. 승인해야만 바뀝니다.</td><td>본문</td></tr>
+    <tr><td class="k">sessionRole.takeover.requester</td><td>Requested by</td><td>요청한 세션</td><td>행 이름</td></tr>
+    <tr><td class="k">sessionRole.takeover.current</td><td>Current lead</td><td>현재 총괄</td><td>행 이름</td></tr>
+    <tr><td class="k">sessionRole.takeover.candidate</td><td>New lead</td><td>새 총괄</td><td>행 이름</td></tr>
+    <tr><td class="k">sessionRole.takeover.verified</td><td>Verified</td><td>확인됨</td><td>요청한 세션 카드의 표식</td></tr>
+    <tr><td class="k">sessionRole.takeover.verifiedHint</td><td>The server confirmed this session from its credentials.</td><td>서버가 인증 정보로 확인한 세션입니다.</td><td>"확인됨" 툴팁</td></tr>
+    <tr><td class="k">sessionRole.takeover.reason</td><td>Reason from the agent</td><td>에이전트가 보낸 사유</td><td>사유 인용 머리</td></tr>
+    <tr><td class="k">sessionRole.takeover.previousBecomesRegular</td><td>If you replace it, {previous} becomes a regular session.</td><td>교체하면 {previous} 세션은 일반 세션이 됩니다.</td><td>본문 한 줄(설정: 일반 세션)</td></tr>
+    <tr><td class="k">sessionRole.takeover.previousBecomesCoordinator <span class="pill new">NEW</span></td><td>If you replace it, {previous} becomes a coordinator session.</td><td>교체하면 {previous} 세션은 코디네이터가 됩니다.</td><td>본문 한 줄(설정: 코디네이터)</td></tr>
+    <tr><td class="k">sessionRole.takeover.reject</td><td>Reject</td><td>거절</td><td>단추(초점 기본값)</td></tr>
+    <tr><td class="k">sessionRole.takeover.approve</td><td>Replace</td><td>교체</td><td>단추</td></tr>
+    <tr><td class="k">sessionRole.takeover.autoReject.one<br>sessionRole.takeover.autoReject.other</td><td>Rejects automatically in {count} second<br>Rejects automatically in {count} seconds</td><td>(ko 는 other 만)<br>{count}초 뒤 자동으로 거절합니다</td><td>푸터 남은 시간(<code>tn()</code>)</td></tr>
+    <tr><td class="k">sessionRole.takeover.queued.one<br>sessionRole.takeover.queued.other</td><td>{count} request waiting<br>{count} requests waiting</td><td>(ko 는 other 만)<br>대기 중인 요청 {count}건</td><td>제목줄 오른쪽</td></tr>
+    <tr><td class="k">sessionRole.takeover.closedSession</td><td>Closed</td><td>닫힌 세션</td><td>무효가 된 카드의 표식</td></tr>
+    <tr><td class="k">sessionRole.takeover.stale.candidateClosed</td><td>The session to become the lead was closed, so this request no longer applies.</td><td>새 총괄로 지정할 세션이 닫혀서 이 요청은 더 이상 유효하지 않습니다.</td><td>무효 안내 띠</td></tr>
+    <tr><td class="k">sessionRole.takeover.stale.leadChanged</td><td>The lead session changed while you were deciding, so this request no longer applies.</td><td>결정하는 동안 총괄 세션이 바뀌어서 이 요청은 더 이상 유효하지 않습니다.</td><td>무효 안내 띠</td></tr>
+    <tr><td class="k">sessionRole.takeover.staleNote</td><td>The agent will be told the request no longer applies.</td><td>에이전트에게 "무효"로 알립니다.</td><td>무효일 때 푸터</td></tr>
+    <tr><td class="k">sessionRole.takeover.timedOut</td><td>No answer in time, so the lead change request was rejected.</td><td>응답 시간이 지나 총괄 교체 요청을 거절했습니다.</td><td>시간 초과 결과 상태의 안내 띠</td></tr>
+    <tr><td class="k">sessionRole.takeover.unchanged</td><td>The lead session did not change.</td><td>총괄은 바뀌지 않았습니다.</td><td>시간 초과 결과 상태의 푸터</td></tr>
+    <tr><td class="k">common.confirm <span class="pill opt">기존 키</span></td><td>OK</td><td>확인</td><td>무효·시간 초과 상태의 단추</td></tr>
+    <tr><th colspan="4">설정 카드 <span class="pill new">NEW</span></th></tr>
+    <tr><td class="k">settings.sessionRoles.title</td><td>Lead and coordinator sessions</td><td>총괄·코디네이터 세션</td><td>카드 제목</td></tr>
+    <tr><td class="k">settings.sessionRoles.description</td><td>What happens when an agent asks to force a change of the lead session.</td><td>에이전트가 총괄 세션을 강제로 바꾸려 할 때의 동작입니다.</td><td>카드 설명</td></tr>
+    <tr><td class="k">settings.sessionRoles.approvalTimeout</td><td>Approval wait for a forced lead change</td><td>총괄 강제 교체 승인 대기 시간</td><td>항목 이름</td></tr>
+    <tr><td class="k">settings.sessionRoles.approvalTimeoutHelp</td><td>If you do not approve within this time, the request is rejected automatically.</td><td>이 시간 안에 승인하지 않으면 요청을 자동으로 거절합니다.</td><td>도움말. 범위는 기존 <code>settings.field.allowedRange</code>, 단위는 기존 <code>settings.unit.seconds</code></td></tr>
+    <tr><td class="k">settings.sessionRoles.previousLead</td><td>Role of the replaced lead</td><td>교체된 이전 총괄의 역할</td><td>항목 이름</td></tr>
+    <tr><td class="k">settings.sessionRoles.previousLeadHelp</td><td>The role the old lead session takes after an approved forced change.</td><td>강제 교체가 승인된 뒤 이전 총괄 세션이 맡을 역할입니다.</td><td>도움말</td></tr>
+    <tr><td class="k">settings.sessionRoles.previousLead.regular</td><td>Regular session</td><td>일반 세션</td><td>선택지</td></tr>
+    <tr><td class="k">settings.sessionRoles.previousLead.coordinator</td><td>Coordinator</td><td>코디네이터</td><td>선택지</td></tr>
+    <tr><td class="k">settings.sessionRoles.optionDefault</td><td>{option} (default)</td><td>{option} (기본값)</td><td>기본값 선택지 표시. <code>settings.mobileScroll.optionDefault</code> 와 같은 방식</td></tr>
+  </table></div>
+  <p class="note" style="margin-top:10px">en 카탈로그가 기준입니다(<code>MessageKey</code> 가 en 에서 만들어짐). 모듈을 읽을 때 <code>t()</code> 를 부르지 말고, 선택지 표에는 키를 담아 두었다가 그리는 곳에서 <code>t()</code> 를 부릅니다.</p>
+</section>
+
+<!-- 부록 -->
+<section class="screen" id="dropped" hidden>
+  <h2>부록: 채택하지 않은 안</h2>
+  <p class="note">사용자가 하단바 가장 왼쪽으로 정했으므로 아래 안은 하지 않습니다. 결정의 배경으로만 짧게 남깁니다.</p>
+  <details class="drop"><summary>펼쳐 보기 (6건)</summary>
+  <table class="tbl">
+    <tr><th style="width:240px">안</th><th>내용</th></tr>
+    <tr><td>A · 터미널 셀 오른쪽 위 모서리</td><td>셀마다 떠 있는 왕관 배지. 터미널 첫 줄의 오른쪽 끝 몇 칸을 가리는 대가가 있었습니다.</td></tr>
+    <tr><td>B1 · 헤더 "총괄로 이동" 단추</td><td>헤더 오른쪽 아이콘 묶음에서 총괄 세션으로 바로 가는 단추.</td></tr>
+    <tr><td>B2 · 활성 세션이 총괄일 때 헤더 왕관</td><td>이슈 원문의 "우측 상단 아이콘 영역"에 가장 가까운 해석이었습니다.</td></tr>
+    <tr><td>C · 탭 이름 앞 왕관</td><td>탭 모드에서 뒤에 있는 총괄 탭을 찾기 위한 원문 밖 추가였습니다.</td></tr>
+    <tr><td>D · 마우스를 올릴 때 나오는 셀 툴바</td><td>마우스를 올릴 때만 보여 상태 표시에 맞지 않았습니다.</td></tr>
+    <tr><td>무채색 왕관</td><td>경고 색과 겹치지 않게 흰색·검은색 왕관을 제안했으나, 사용자가 금색을 골랐습니다. 대신 ①에서 경고 색과 가장 멀리 떨어진 금색을 골랐습니다.</td></tr>
+  </table>
+  </details>
+</section>
+
+</main>
+
+<script>
+(function(){
+  var tabs=document.querySelectorAll('.nav [role="tab"]');
+  function show(id){
+    tabs.forEach(function(b){b.setAttribute('aria-selected',String(b.dataset.s===id));});
+    document.querySelectorAll('.screen').forEach(function(s){s.hidden=s.id!==id;});
+    if(history.replaceState)history.replaceState(null,'','#'+id);
+  }
+  tabs.forEach(function(b){b.addEventListener('click',function(){show(b.dataset.s);});});
+  var start=location.hash.slice(1);
+  if(start&&document.getElementById(start))show(start);
+  document.querySelectorAll('[data-theme-btn]').forEach(function(b){
+    b.addEventListener('click',function(){
+      var t=b.dataset.themeBtn;
+      if(t==='light')document.documentElement.setAttribute('data-theme','light');else document.documentElement.removeAttribute('data-theme');
+      document.querySelectorAll('[data-theme-btn]').forEach(function(o){o.setAttribute('aria-pressed',String(o===b));});
+    });
+  });
+})();
+</script>
+</body>
+</html>

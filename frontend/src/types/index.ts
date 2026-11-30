@@ -169,6 +169,7 @@ export type {
   EditableSettingsValues,
   ResourceLimitsPatch,
   ResourceLimitsSettings,
+  SessionRolesSettings,
   SettingsSnapshot,
   SettingsPatchRequest,
   SettingsApplySummary,

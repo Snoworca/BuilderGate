@@ -880,6 +880,8 @@ async function copyRuntimeFiles(outputDir, options = {}) {
     configPolicy: options.configPolicy ?? CONFIG_POLICY_BOOTSTRAP_TEMPLATE,
   });
   copyFileIfExists(path.join(ROOT, 'README.md'), path.join(outputDir, 'README.md'));
+  // CON-MEM-003 AC-3: the MIT notice of code adapted from other projects travels with the executable.
+  copyRequiredFile(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), path.join(outputDir, 'THIRD_PARTY_NOTICES.md'), 'THIRD_PARTY_NOTICES.md');
   copyIconAssets(outputDir, { sourceSvgPath: BROWSER_ICON_PATH });
 }
 
@@ -1181,6 +1183,7 @@ function createMacAppBundle(outputDir, options = {}) {
     'config.json5',
     'config.json5.example',
     'README.md',
+    'THIRD_PARTY_NOTICES.md',
     ICON_SVG_NAME,
     ICON_ICO_NAME,
     ICON_ICNS_NAME,

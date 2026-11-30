@@ -1358,6 +1358,42 @@
       ]
     },
     {
+      "path": "sessionRoles.approvalTimeoutSeconds",
+      "classification": "user-visible",
+      "reason": "FR-MEM-011 AC-2: lead replacement approval timeout offered as an editable Settings field by RuntimeConfigStore FIELD_SCOPES; read when a replacement request is made, so a save applies to the next request.",
+      "editableInSettings": true,
+      "consumers": [
+        {
+          "module": "frontend/src/components/Settings/SettingsPage.tsx",
+          "symbol": "SettingsPage",
+          "match": "dotted-path"
+        },
+        {
+          "module": "server/src/services/SettingsService.ts",
+          "symbol": "leadReplacementSettingsOf",
+          "match": "dotted-path"
+        }
+      ]
+    },
+    {
+      "path": "sessionRoles.replacedLead",
+      "classification": "user-visible",
+      "reason": "FR-MEM-011 AC-2: what a replaced lead becomes, offered as an editable Settings field by RuntimeConfigStore FIELD_SCOPES; read when a replacement request is made, so a save applies to the next request.",
+      "editableInSettings": true,
+      "consumers": [
+        {
+          "module": "frontend/src/components/Settings/SettingsPage.tsx",
+          "symbol": "SettingsPage",
+          "match": "dotted-path"
+        },
+        {
+          "module": "server/src/services/SettingsService.ts",
+          "symbol": "leadReplacementSettingsOf",
+          "match": "dotted-path"
+        }
+      ]
+    },
+    {
       "path": "ssl.caPath",
       "classification": "reserved",
       "reason": "TLS material location, withheld from Settings by EXCLUDED_SECTIONS.",

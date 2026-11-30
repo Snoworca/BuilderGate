@@ -20,6 +20,9 @@ import { availableChipWidth, chipView, nameMaxWidth, stageFor } from '../Git/git
 import { useGitSummary } from '../Git/useGitSummary.ts';
 import type { GitSummaryStore } from '../Git/gitSummaryStore.ts';
 import { SessionComposerToggle } from '../Terminal/SessionComposerToggle.tsx';
+import { SessionRoleIcon } from '../SessionRoles/SessionRoleIcon.tsx';
+import { useSessionRole } from '../SessionRoles/sessionRolesContext.ts';
+import { roleLeadingWidth } from '../SessionRoles/roleModel.ts';
 
 interface Props {
   tab: WorkspaceTabRuntime;
@@ -112,8 +115,12 @@ export function MetadataRow({ tab, onRename, onPathContextMenu, onOpenGitWindow,
     const timer = setTimeout(() => setCheckingShown(true), GIT_CHECKING_DELAY_MS);
     return () => clearTimeout(timer);
   }, [gitUnknown]);
+  // FR-MEM-013: the role icon before the name; both width calculations take its width out.
+  // @req FR-MEM-013 AC-4 AC-7
+  const role = useSessionRole(tab.sessionKey);
+  const leadingWidth = roleLeadingWidth(role);
   const stageRef = useRef<number | undefined>(undefined);
-  const stage = stageFor(availableChipWidth(rowWidth, nameRef.current?.scrollWidth ?? 0), stageRef.current);
+  const stage = stageFor(availableChipWidth(rowWidth, nameRef.current?.scrollWidth ?? 0, leadingWidth), stageRef.current);
   stageRef.current = stage;
   const isRepo = gitEnabled && repoSummary !== null;
   const view = chipView(repoSummary ? {
@@ -121,7 +128,7 @@ export function MetadataRow({ tab, onRename, onPathContextMenu, onOpenGitWindow,
     ahead: repoSummary.ahead, behind: repoSummary.behind, base: repoSummary.base, operation: repoSummary.operation,
     paths: repoSummary.counts.paths, untrackedScan: repoSummary.untrackedScan, stale: git.stale,
   } : null, stage, isRepo);
-  const nameMax = isRepo ? nameMaxWidth(stage, rowWidth) : 150;
+  const nameMax = isRepo ? nameMaxWidth(stage, rowWidth, leadingWidth) : 150;
 
 
   const [copyAttempt, setCopyAttempt] = useState<{ ok: boolean } | null>(null);
@@ -249,6 +256,8 @@ export function MetadataRow({ tab, onRename, onPathContextMenu, onOpenGitWindow,
 
   const color = TAB_COLORS[tab.colorIndex] || TAB_COLORS[0];
   const recoveryIconLabel = getSafeRecoveryIconLabel(tab.recoveryIcon);
+  // The name sits 4px after the recovery mark, 6px after the role icon, 8px after the colour bar.
+  const nameMarginLeft = recoveryIconLabel ? '4px' : role ? '6px' : '8px';
 
   // The row's colours are tokens from tokens.css, which the light theme re-binds.
   // @req FR-UIDS-018 AC-4
@@ -269,13 +278,16 @@ export function MetadataRow({ tab, onRename, onPathContextMenu, onOpenGitWindow,
         flexShrink: 0,
       }} />
 
+      {/* FR-MEM-013 AC-1: the role icon, right after the colour bar. */}
+      {role && <SessionRoleIcon role={role} />}
+
       {/* Session name — 더블클릭 시 인라인 편집 */}
       {recoveryIconLabel && (
         <span
           title={tab.recoveryCommand ? t('metadata.recoveryCommand', { command: tab.recoveryCommand }) : t('metadata.recovery')}
           style={{
             color: 'var(--meta-fg-dim)',
-            marginLeft: '8px',
+            marginLeft: role ? '6px' : '8px',
             fontSize: '11px',
             lineHeight: 1,
             flexShrink: 0,
@@ -294,7 +306,7 @@ export function MetadataRow({ tab, onRename, onPathContextMenu, onOpenGitWindow,
           onBlur={rename.handleBlur}
           style={{
             color: 'var(--meta-strong)',
-            marginLeft: recoveryIconLabel ? '4px' : '8px',
+            marginLeft: nameMarginLeft,
             background: 'transparent',
             border: '1px solid var(--meta-line)',
             borderRadius: '2px',
@@ -310,7 +322,7 @@ export function MetadataRow({ tab, onRename, onPathContextMenu, onOpenGitWindow,
           onDoubleClick={onRename ? () => rename.startEdit(tab.name) : undefined}
           style={{
             color: 'var(--meta-strong)',
-            marginLeft: recoveryIconLabel ? '4px' : '8px',
+            marginLeft: nameMarginLeft,
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',

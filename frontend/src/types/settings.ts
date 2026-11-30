@@ -66,7 +66,9 @@ export type EditableSettingsKey =
   | 'resourceLimits.telemetry.recentEventLimit'
   | 'stabilityModes.headlessQueueMode'
   | 'stabilityModes.wsSendMode'
-  | 'stabilityModes.frontendRuntimeResidency';
+  | 'stabilityModes.frontendRuntimeResidency'
+  | 'sessionRoles.approvalTimeoutSeconds'
+  | 'sessionRoles.replacedLead';
 
 export interface FieldCapabilityConstraints {
   min?: number;
@@ -142,6 +144,12 @@ export interface StabilityModesSettings {
   frontendRuntimeResidency: 'legacy' | 'bounded' | 'off';
 }
 
+/** FR-MEM-011: how a forced lead replacement is decided. */
+export interface SessionRolesSettings {
+  approvalTimeoutSeconds: number;
+  replacedLead: 'regular' | 'coordinator';
+}
+
 export interface EditableSettingsValues {
   auth: {
     durationMs: number;
@@ -186,6 +194,7 @@ export interface EditableSettingsValues {
   };
   resourceLimits: ResourceLimitsSettings;
   stabilityModes: StabilityModesSettings;
+  sessionRoles: SessionRolesSettings;
 }
 
 export type ResourceLimitsPatch = {
@@ -248,6 +257,7 @@ export interface SettingsPatchRequest {
   };
   resourceLimits?: ResourceLimitsPatch;
   stabilityModes?: Partial<StabilityModesSettings>;
+  sessionRoles?: Partial<SessionRolesSettings>;
 }
 
 export interface SettingsApplySummary {

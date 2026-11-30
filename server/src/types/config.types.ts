@@ -252,6 +252,12 @@ export interface FileManagerConfig {
 // Full Configuration Interface
 // ============================================================================
 
+/** FR-MEM-011: the lead replacement approval. */
+export interface SessionRolesConfig {
+  approvalTimeoutSeconds: number;
+  replacedLead: 'regular' | 'coordinator';
+}
+
 export interface Config {
   server: ServerConfig;
   pty: PTYConfig;
@@ -260,6 +266,8 @@ export interface Config {
   resourceLimits?: ResourceLimitsConfig;
   stabilityModes?: StabilityModesConfig;
   terminalAuthority?: TerminalAuthorityConfig;
+  /** FR-MEM-011 */
+  sessionRoles?: SessionRolesConfig;
   ssl?: SSLConfig;
   security?: SecurityConfig;
   twoFactor?: TwoFactorConfig;

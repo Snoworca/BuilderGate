@@ -1,22 +1,22 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-11-30T03:49:18.366Z",
+  "generatedAt": "2026-11-30T06:19:18.441Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "735912c3c7d15b3becfd765402ae3232d410d804e88e63331aec09751d7c4714",
+    "value": "561ffd93c830c49708c9f5f6693103d7203fc60c94a73401af6a479a73836a7a",
     "files": [
       {
         "path": "docs/spec/00.index.md",
-        "sha256": "126c509771017e4b36aa0b224a79acc6593c876e9298645da2732726c4fa699e",
-        "size": 18716,
-        "mtimeMs": 1796009877521.485
+        "sha256": "80181a189ab25b538a99a50bb697337c77208aa63ecb61cbf668490b2b537116",
+        "size": 19419,
+        "mtimeMs": 1796018183524.078
       },
       {
         "path": "docs/spec/10.product-architecture.srs.md",
         "sha256": "52bc038afac10acd9c22b11dbf9c572424015204ef1a431f792f52aa6eb6ed1e",
         "size": 107138,
-        "mtimeMs": 1795975550357.1199
+        "mtimeMs": 1796010856089.6519
       },
       {
         "path": "docs/spec/20.ai-tui-recovery.srs.md",
@@ -28,19 +28,19 @@
         "path": "docs/spec/30.buildergate-stability.srs.md",
         "sha256": "ed50641d30b58617d0814e284120bf9fcc97eebf415f3f8ca0e34c9513015d16",
         "size": 1617066,
-        "mtimeMs": 1796009877529.485
+        "mtimeMs": 1796010855305.6523
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
         "sha256": "eb017fa986858fcecc67c4fda8915ddff7fe9f4d50256f9b6c0bcb7685b4260b",
         "size": 237020,
-        "mtimeMs": 1795838112412.5874
+        "mtimeMs": 1796010856089.6519
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
         "sha256": "00fe149ed9d3fc4469f021afb62ac93519d2904213775a975633830316d1f0db",
         "size": 333572,
-        "mtimeMs": 1796009877533.485
+        "mtimeMs": 1796010855309.6523
       },
       {
         "path": "docs/spec/42.file-explorer.srs.md",
@@ -58,7 +58,7 @@
         "path": "docs/spec/44.ui-design-system.srs.md",
         "sha256": "bb5eb39876c3691c09eaeb77117498a04a0c0b2b4028669751961d43597f8d09",
         "size": 69709,
-        "mtimeMs": 1796009877533.485
+        "mtimeMs": 1796010855309.6523
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
@@ -94,7 +94,7 @@
         "path": "docs/spec/50.messenger.srs.md",
         "sha256": "96444a2a3fadf9213cb25a8b254afe570ee52edf5ee73ed1b84bb506e094dacd",
         "size": 137190,
-        "mtimeMs": 1796010557509.6343
+        "mtimeMs": 1796010856089.6519
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",
@@ -106,7 +106,13 @@
         "path": "docs/spec/52.todo-panel.srs.md",
         "sha256": "0c1e7d377017f428945a00172c601f12dc09aed91c9d295d06b9ca1d24a63d66",
         "size": 27956,
-        "mtimeMs": 1796009877533.485
+        "mtimeMs": 1796010855309.6523
+      },
+      {
+        "path": "docs/spec/53.agent-memory.srs.md",
+        "sha256": "6811d7e0f55a6a5fb53e1b281716122b0815422d4ca3c4202e8857bf85bf4e81",
+        "size": 104575,
+        "mtimeMs": 1796019558337.3071
       },
       {
         "path": "docs/spec/90.appendix.md",
@@ -132,7 +138,8 @@
       "USAGE": 8,
       "MSG": 20,
       "CMP": 3,
-      "TODO": 8
+      "TODO": 8,
+      "MEM": 16
     },
     "constraint": {
       "ARCH": 1,
@@ -140,7 +147,8 @@
       "MDE": 3,
       "FEX": 1,
       "UIDS": 1,
-      "MKB": 1
+      "MKB": 1,
+      "MEM": 3
     },
     "security": {
       "AITUI": 2,
@@ -148,7 +156,8 @@
       "MCP": 4,
       "MDE": 2,
       "FOP": 2,
-      "GIT": 1
+      "GIT": 1,
+      "MEM": 3
     },
     "reliability": {
       "AITUI": 1,
@@ -162,11 +171,13 @@
     },
     "observability": {
       "BGSTAB": 11,
-      "MCP": 1
+      "MCP": 1,
+      "MEM": 1
     },
     "performance": {
       "BGSTAB": 32,
-      "GIT": 1
+      "GIT": 1,
+      "MEM": 1
     },
     "migration": {
       "BGSTAB": 6
@@ -180,6 +191,9 @@
       "MDE": 3,
       "FOP": 2,
       "MKB": 1
+    },
+    "data": {
+      "MEM": 2
     }
   },
   "lock": {

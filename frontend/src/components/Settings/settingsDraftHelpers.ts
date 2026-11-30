@@ -212,6 +212,14 @@ export function buildSettingsPatch(
     patch.resourceLimits = resourceLimits;
   }
 
+  // @req FR-MEM-011 AC-1
+  const sessionRolesPatch: NonNullable<SettingsPatchRequest['sessionRoles']> = {};
+  if (initial.sessionRoles.approvalTimeoutSeconds !== draft.sessionRoles.approvalTimeoutSeconds) {
+    sessionRolesPatch.approvalTimeoutSeconds = draft.sessionRoles.approvalTimeoutSeconds;
+  }
+  if (initial.sessionRoles.replacedLead !== draft.sessionRoles.replacedLead) sessionRolesPatch.replacedLead = draft.sessionRoles.replacedLead;
+  if (Object.keys(sessionRolesPatch).length > 0) patch.sessionRoles = sessionRolesPatch;
+
   return Object.fromEntries(Object.entries(patch).filter(([, value]) => value && Object.keys(value).length > 0)) as SettingsPatchRequest;
 }
 
@@ -361,18 +369,38 @@ function parseResourceLimitKey(key: Wave6ResourceLimitKey): { section: ResourceL
 }
 
 /** FR-AITUI-019 AC-2: the session save fields, named before the page saves (the server refuses them too). */
+function checkWholeNumber(value: number, min: number, max: number, unit: string): string | undefined {
+  if (!Number.isInteger(value)) return t('settings.validation.integerInvalid', { value: String(value) });
+  const current = t('settings.validation.currentValue', { value, unit });
+  if (value < min) return t('settings.validation.min', { min, unit, current });
+  if (value > max) return t('settings.validation.max', { max, unit, current });
+  return undefined;
+}
+
 export function validateSessionSaveDraft(draft: EditableSettingsValues): { interval?: string; retention?: string } {
   const problems: { interval?: string; retention?: string } = {};
-  const check = (value: number, min: number, max: number, unit: string): string | undefined => {
-    if (!Number.isInteger(value)) return t('settings.validation.integerInvalid', { value: String(value) });
-    const current = t('settings.validation.currentValue', { value, unit });
-    if (value < min) return t('settings.validation.min', { min, unit, current });
-    if (value > max) return t('settings.validation.max', { max, unit, current });
-    return undefined;
-  };
-  const interval = check(draft.session.autoSave.intervalMinutes, 5, 1440, t('settings.unit.minutes'));
-  const retention = check(draft.session.snapshotRetention, 1, 100, t('settings.unit.count'));
+  const interval = checkWholeNumber(draft.session.autoSave.intervalMinutes, 5, 1440, t('settings.unit.minutes'));
+  const retention = checkWholeNumber(draft.session.snapshotRetention, 1, 100, t('settings.unit.count'));
   if (interval) problems.interval = interval;
   if (retention) problems.retention = retention;
   return problems;
+}
+
+/**
+ * FR-MEM-011 AC-3: the approval wait, named before the page saves. The range is the one the server
+ * publishes in the field's capability (the server refuses anything else too, AC-2).
+ * @req FR-MEM-011 AC-3
+ */
+export function validateSessionRolesDraft(
+  draft: EditableSettingsValues,
+  capabilities: Record<EditableSettingsKey, FieldCapability>,
+): { approvalTimeout?: string } {
+  const constraints = capabilities['sessionRoles.approvalTimeoutSeconds']?.constraints;
+  const problem = checkWholeNumber(
+    draft.sessionRoles.approvalTimeoutSeconds,
+    constraints?.min ?? Number.NEGATIVE_INFINITY,
+    constraints?.max ?? Number.POSITIVE_INFINITY,
+    t('settings.unit.seconds'),
+  );
+  return problem ? { approvalTimeout: problem } : {};
 }

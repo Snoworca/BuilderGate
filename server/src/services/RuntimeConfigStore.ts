@@ -20,6 +20,7 @@ import {
   fileManagerSchema,
   ptySchema,
   resourceLimitsSchema,
+  sessionRolesSchema,
   sessionSchema,
   stabilityModesSchema,
   twoFactorSchema,
@@ -141,6 +142,9 @@ const FIELD_SCOPES: Record<EditableSettingsKey, Omit<FieldCapability, 'available
   'stabilityModes.headlessQueueMode': { applyScope: 'new_sessions', writeOnly: false },
   'stabilityModes.wsSendMode': { applyScope: 'immediate', writeOnly: false },
   'stabilityModes.frontendRuntimeResidency': { applyScope: 'immediate', writeOnly: false },
+  // FR-MEM-011 AC-5: read when a replacement request is made.
+  'sessionRoles.approvalTimeoutSeconds': { applyScope: 'immediate', writeOnly: false, constraints: { min: 15, max: 600, step: 1 } },
+  'sessionRoles.replacedLead': { applyScope: 'immediate', writeOnly: false },
 };
 
 const RESERVED_WAVE6_SETTING_REASON = 'Reserved outside the selected Wave6 Settings field set';
@@ -1389,6 +1393,10 @@ export class RuntimeConfigStore {
       });
     }
 
+    if (patch.sessionRoles !== undefined) {
+      next.sessionRoles = sessionRolesSchema.parse({ ...next.sessionRoles, ...patch.sessionRoles });
+    }
+
     return next;
   }
 
@@ -1475,6 +1483,7 @@ function buildEditableValues(source: Config, platform: NodeJS.Platform): Editabl
     },
     resourceLimits,
     stabilityModes,
+    sessionRoles: sessionRolesSchema.parse(source.sessionRoles),
   };
 }
 
@@ -1521,6 +1530,11 @@ function buildFieldCapabilities(platform: NodeJS.Platform): Record<EditableSetti
   capabilities['resourceLimits.terminal.hiddenOutputPolicy'] = {
     ...capabilities['resourceLimits.terminal.hiddenOutputPolicy'],
     options: ['write-hidden', 'snapshot-restore', 'debug-tail'],
+  };
+
+  capabilities['sessionRoles.replacedLead'] = {
+    ...capabilities['sessionRoles.replacedLead'],
+    options: ['regular', 'coordinator'],
   };
 
   capabilities['stabilityModes.headlessQueueMode'] = {
