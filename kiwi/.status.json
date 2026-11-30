@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-11-30T13:37:54.996Z",
+  "generatedAt": "2026-11-30T14:14:03.537Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "a81b4244bb1a737188ce16ed068ea56e87534c7997e1d48a8a3b837a2ff3adfb",
+    "value": "7d7d86587c9165f54ddc21d984ae1f0e62e15c197a298df019636082432ce7d1",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -110,9 +110,9 @@
       },
       {
         "path": "docs/spec/53.agent-memory.srs.md",
-        "sha256": "0b4ffdc71a763774e037de5bc7f8bdf27a84be4bc024eddfee78a5626cda8e00",
-        "size": 189034,
-        "mtimeMs": 1796045874896.1177
+        "sha256": "2e7a1a3ab2286e240f006932c138fc376a347d7fa5f89d456216d1ff2ebf16a8",
+        "size": 205057,
+        "mtimeMs": 1796048037076.0107
       },
       {
         "path": "docs/spec/90.appendix.md",
