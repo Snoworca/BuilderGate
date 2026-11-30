@@ -683,7 +683,7 @@ export function McpControlDialog({ open, onClose }: McpControlDialogProps) {
 
   return (
     <>
-      <WindowDialog
+      <WindowDialog fitContent
       dialogId="mcp-control-manager"
       title={t('mcp.dialog.title')}
       mode="modal"
@@ -1243,15 +1243,14 @@ function renderAgentsPanel({
             <option value="manual">{t(MCP_CLIENT_CONFIG_MODE_LABELS.manual)}</option>
           </Select>
         </Field>
-        <div className="mcp-control-checkbox-field">
+        {/* @req FR-UIDS-021 AC-7: the two profile switches share one row. */}
+        <div className="mcp-control-checkbox-row">
           <Checkbox
             checked={draft.enabled}
             onChange={(event) => onDraftChange({ ...draft, enabled: event.target.checked })}
           >
             {t('mcp.agent.enabled')}
           </Checkbox>
-        </div>
-        <div className="mcp-control-checkbox-field">
           <Checkbox
             checked={draft.isDefault}
             onChange={(event) => onDraftChange({ ...draft, isDefault: event.target.checked })}

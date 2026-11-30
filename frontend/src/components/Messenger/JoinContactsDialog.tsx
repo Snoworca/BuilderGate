@@ -66,7 +66,7 @@ export function JoinContactsDialog({ roomName, hostNode, hostOnline, people, pro
   const sheetRect = { x: 0, y: Math.max(viewport.height - SHEET_HEIGHT, 0), width: viewport.width, height: Math.min(SHEET_HEIGHT, viewport.height) };
 
   return (
-    <WindowDialog
+    <WindowDialog fitContent
       dialogId="messenger-join-contacts"
       title={title}
       mode={asking ? 'modal' : 'modeless'}

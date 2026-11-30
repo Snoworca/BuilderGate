@@ -201,7 +201,7 @@ export function ContactsDialog({ state, initialName, focusAddress = false, onInv
   };
 
   return (
-    <WindowDialog
+    <WindowDialog fitContent
       dialogId="messenger-contacts"
       title={t('messenger.contacts.title')}
       mode="modal"

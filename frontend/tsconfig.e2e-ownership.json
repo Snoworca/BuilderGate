@@ -19,6 +19,7 @@
     "playwright.issue34-raise.config.ts",
     "playwright.issue7-clipboard.config.ts",
     "tests/e2e/busy-agent-workspace-bounce.spec.ts",
+    "tests/e2e/passkey-login.spec.ts",
     "tests/e2e/grid-equal-mode.spec.ts",
     "tests/e2e/mobile-landscape.spec.ts",
     "tests/e2e/editor-auto-refresh.spec.ts",

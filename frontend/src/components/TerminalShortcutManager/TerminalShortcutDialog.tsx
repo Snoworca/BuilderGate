@@ -340,7 +340,7 @@ export function TerminalShortcutDialog({
 
   return (
     <>
-      <WindowDialog
+      <WindowDialog fitContent
         dialogId="terminal-shortcut-manager"
         title={t('shortcut.dialog.title')}
         mode="modal"

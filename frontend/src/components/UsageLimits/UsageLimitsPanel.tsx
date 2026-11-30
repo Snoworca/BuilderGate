@@ -134,7 +134,7 @@ export function UsageLimitsPanel() {
       ))}
       {/* FR-USAGE-007 AC-6: read once when it opens; these records no longer change. */}
       {loggedOutOpen && (
-        <WindowDialog dialogId="usage-limits-logged-out" title={t('usage.loggedOut.title')} mode="modal"
+        <WindowDialog fitContent dialogId="usage-limits-logged-out" title={t('usage.loggedOut.title')} mode="modal"
           defaultRect={{ x: 180, y: 80, width: 420, height: 460 }} minSize={{ width: 300, height: 220 }} onClose={() => setLoggedOutOpen(false)}>
           <div className="usage-panel usage-logged-out-dialog">
             <div className="usage-off">{t('usage.loggedOut.note')}</div>
@@ -149,7 +149,7 @@ export function UsageLimitsPanel() {
         </WindowDialog>
       )}
       {settingsOpen && (
-        <WindowDialog dialogId="usage-limits-settings" title={t('usage.dialog.title')} mode="modal"
+        <WindowDialog fitContent dialogId="usage-limits-settings" title={t('usage.dialog.title')} mode="modal"
           defaultRect={{ x: 160, y: 60, width: 600, height: 680 }} minSize={{ width: 380, height: 420 }} onClose={() => setSettingsOpen(false)}>
           <UsageLimitsForm onCancel={() => setSettingsOpen(false)} onSaved={(next) => { setState(next); setSettingsOpen(false); }} />
         </WindowDialog>

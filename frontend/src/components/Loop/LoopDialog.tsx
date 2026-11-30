@@ -1,6 +1,7 @@
 // FR-LOOP-006, FR-LOOP-008: Tools › Loop — the loop list and the loop editor
 // (docs/design/loop-scheduler.html, docs/design/loop-existing-session.html).
 import { useCallback, useEffect, useState } from 'react';
+import { Icon } from '../common/Icon';
 import { WindowDialog } from '../dialog';
 import { Button, Checkbox, Chip, Field, NumberInput, Select, Switch, TextInput } from '../ui';
 import { activeLanguage, t, tn, type MessageKey } from '../../i18n/i18n.ts';
@@ -97,7 +98,7 @@ export function LoopDialog({ onClose, defaultCwd, onEnabledCountChange, onOpenTa
   };
 
   return (
-    <WindowDialog
+    <WindowDialog fitContent
       dialogId="loop-manager"
       title={editing ? t(editing.id === null ? 'loop.editor.newTitle' : 'loop.editor.editTitle') : t('loop.title')}
       mode="modal"
@@ -375,7 +376,7 @@ function LoopEditor({ id, initial, loops, sessions, lastRun, onCancel, onDone }:
               {schedule.times.map((time) => (
                 <span key={time} className="loop-chip">
                   {time}
-                  <button type="button" aria-label={t('loop.times.remove', { time })} onClick={() => setTimes(schedule.times.filter((x) => x !== time))}>✕</button>
+                  <button type="button" aria-label={t('loop.times.remove', { time })} onClick={() => setTimes(schedule.times.filter((x) => x !== time))}><Icon name="close" size={12} /></button>
                 </span>
               ))}
               <TextInput id="loop-time-new" type="time" value={newTime} onChange={(e) => setNewTime(e.target.value)} />
@@ -518,9 +519,9 @@ function StepRow({ step, index, steps, onChange, onMove, onRemove }: {
         {step.kind === 'end' && <span className="loop-end-text">{t('loop.step.endText')}</span>}
       </div>
       <span className="loop-step-actions">
-        <button type="button" aria-label={t('loop.step.up')} disabled={moveStep(steps, index, -1) === steps} onClick={() => onMove(-1)}>↑</button>
-        <button type="button" aria-label={t('loop.step.down')} disabled={moveStep(steps, index, 1) === steps} onClick={() => onMove(1)}>↓</button>
-        <button type="button" aria-label={t('loop.step.remove')} onClick={onRemove}>✕</button>
+        <button type="button" aria-label={t('loop.step.up')} disabled={moveStep(steps, index, -1) === steps} onClick={() => onMove(-1)}><Icon name="arrow-up" size={14} /></button>
+        <button type="button" aria-label={t('loop.step.down')} disabled={moveStep(steps, index, 1) === steps} onClick={() => onMove(1)}><Icon name="arrow-down" size={14} /></button>
+        <button type="button" aria-label={t('loop.step.remove')} onClick={onRemove}><Icon name="close" size={14} /></button>
       </span>
     </div>
   );
