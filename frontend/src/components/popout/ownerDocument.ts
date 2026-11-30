@@ -28,6 +28,14 @@ export function useOwnerDocument(): OwnerDocument {
   return useContext(OwnerDocumentContext) ?? mainOwnerDocument();
 }
 
+/**
+ * Whether the windows opened here can change document while they are open: those of a window that
+ * can be taken out, and those drawn beside it. Such a window draws into a container of its own,
+ * which is moved whole, so what the user typed into it is kept.
+ * @req FR-MSG-022 AC-6 AC-11
+ */
+export const MovableWindowContext = createContext(false);
+
 const ELEMENT_NODE = 1;
 const XHTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
 

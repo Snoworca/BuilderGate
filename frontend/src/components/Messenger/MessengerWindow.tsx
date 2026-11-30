@@ -3,7 +3,8 @@
 // The layer also hosts what must show while the window is closed: the
 // invitation toast and the dialogs.
 // @req FR-MSG-013 FR-MSG-010 FR-MSG-020 FR-MSG-018 FR-MSG-019 FR-MSG-021
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { WindowDialog } from '../dialog';
 import { Button } from '../ui';
 import { t } from '../../i18n/i18n.ts';
@@ -28,11 +29,24 @@ import type { DialogRect } from '../dialog/types';
 import { errorText, useLocalSessions, useViewportRect } from './messengerFormat.ts';
 import type { Invite } from './messengerTypes.ts';
 import { useRoomDetail, type UseMessengerResult } from './useMessenger.ts';
+import { MESSENGER_POPOUT } from './messengerPopout.ts';
+import { PopoutCompanions } from '../popout/PopoutCompanions.tsx';
+import { mainOwnerDocument, useOwnerDocument } from '../popout/ownerDocument.ts';
+import { usePoppedWindow } from '../popout/popoutStore.ts';
 import './Messenger.css';
 
 const MESSENGER_DEFAULT_RECT: DialogRect = { x: 160, y: 70, width: 720, height: 540 };
-// @req FR-UIDS-023: the first window that can be taken out into a separate browser window.
-const MESSENGER_POPOUT = { id: 'messenger', titleKey: 'messenger.title' } as const;
+
+/**
+ * The invitation toast's place: over the page, or over the separate window while the messenger is
+ * out, where the person is looking.
+ * @req FR-MSG-022 AC-6
+ */
+function ToastHost({ children }: { children: ReactNode }) {
+  const owner = useOwnerDocument();
+  const host = <div className="msgr-toast-host">{children}</div>;
+  return owner.document === mainOwnerDocument().document ? host : createPortal(host, owner.document.body);
+}
 const UNBOUNDED_VIEWPORT = { width: Number.MAX_SAFE_INTEGER, height: Number.MAX_SAFE_INTEGER };
 
 type MessengerDialog =
@@ -106,8 +120,10 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
           onDialog={setDialog}
         />
       )}
+      {/* @req FR-MSG-022 AC-6: the toast and the dialogs are drawn where the messenger window is. */}
+      <PopoutCompanions id={MESSENGER_POPOUT.id}>
       {toastInvite && dialog === null && (
-        <div className="msgr-toast-host">
+        <ToastHost>
           <InviteToast
             invite={toastInvite}
             onDismiss={() => dismiss(toastInvite.id)}
@@ -118,7 +134,7 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
             }}
           />
           {toastError !== null && <div className="msgr-err" role="alert">{toastError}</div>}
-        </div>
+        </ToastHost>
       )}
       {state && dialog?.kind === 'contacts' && (
         <ContactsDialog
@@ -160,6 +176,7 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
           onSaved={() => { setDialog(null); void refresh(); }}
         />
       )}
+      </PopoutCompanions>
     </MessengerNamesProvider>
   );
 }
@@ -255,15 +272,19 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, progr
     setMembersOpen(true);
   };
 
+  // @req FR-MSG-022 AC-10: measured again in the separate window, with that window's observer:
+  // the page's observer does not report an element that is in another window.
+  const poppedOut = usePoppedWindow(MESSENGER_POPOUT.id);
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
     setWidth(root.clientWidth);
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver((entries) => setWidth(entries[0]?.contentRect.width ?? root.clientWidth));
+    const Observer = (poppedOut?.window ?? globalThis).ResizeObserver;
+    if (Observer === undefined) return undefined;
+    const observer = new Observer((entries) => setWidth(entries[0]?.contentRect.width ?? root.clientWidth));
     observer.observe(root);
     return () => observer.disconnect();
-  }, []);
+  }, [poppedOut]);
 
   // In the split layout a room is always open: the newest one, until the user picks.
   const rooms = state?.rooms ?? [];
@@ -413,6 +434,8 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, progr
         )}
       </div>
     </WindowDialog>
+      {/* @req FR-MSG-022 AC-6: the panel and the join contacts dialog are drawn where the window is. */}
+      <PopoutCompanions id={MESSENGER_POPOUT.id}>
       {/* The open room's detail may still be the previous room's for a render; never show that one's panel. */}
       {membersOpen && state && room.detail && room.detail.room.id === openRoomId && (
         <MembersPanel
@@ -449,6 +472,7 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, progr
           onClose={() => onProgress(null)}
         />
       )}
+      </PopoutCompanions>
     </>
   );
 }

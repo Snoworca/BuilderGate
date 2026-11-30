@@ -110,7 +110,7 @@ import { appShortcutForWindowKey } from './utils/terminalShortcutBindings.ts';
 import { requestNewTab, subscribeNewTabRequests } from './utils/newTabRequests.ts';
 import { resolveNewTabRequest } from './hooks/newTabRequest.ts';
 import { LoopDialog } from './components/Loop/LoopDialog';
-import { MessengerButton, MessengerLayer, SessionRoomsContext, useMessenger } from './components/Messenger';
+import { focusMessengerPopout, MessengerButton, MessengerLayer, SessionRoomsContext, useMessenger } from './components/Messenger';
 import { LeadTakeoverDialog, SessionRolesContext, useSessionRoles } from './components/SessionRoles';
 import { MemoryIndexIndicator, useMemorySearchFeed } from './components/MemoryIndex';
 import { McpControlDialog } from './components/McpControlManager';
@@ -1250,7 +1250,7 @@ function AppContent() {
         onSessionRestore={() => setSessionDialog('restore')}
         todoButton={<TodoButton />}
         memoryIndexIndicator={<MemoryIndexIndicator store={memorySearch} />}
-        messengerButton={<MessengerButton state={messenger.state} active={messengerOpen} onClick={() => setMessengerOpen(true)} />}
+        messengerButton={<MessengerButton state={messenger.state} active={messengerOpen} onClick={() => { if (!focusMessengerPopout()) setMessengerOpen(true); }} />}
       />
       {showRestoreBanner && (
         <RestoreReportBanner

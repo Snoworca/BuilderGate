@@ -64,6 +64,68 @@ function syncCopy(source: HTMLStyleElement | HTMLLinkElement, copy: Element): vo
 }
 
 /**
+ * Lets `view`'s `instanceof Node` accept a node that another window made.
+ *
+ * A window moved between the page and a separate window keeps the nodes it was drawn with, and a
+ * node goes on belonging to the window that made it. The drag library asks whether the pressed
+ * node is a `Node` of the window it is in now, and would ignore every press on a window that came
+ * from the other side. Only `Node` itself is widened: `Element`, `HTMLElement` and the rest answer
+ * as before. The change lasts as long as the page.
+ * @req FR-MSG-022 AC-13
+ */
+export function acceptForeignNodes(view: Window & typeof globalThis): void {
+  const NodeConstructor = view.Node;
+  if (Object.prototype.hasOwnProperty.call(NodeConstructor, Symbol.hasInstance)) return;
+  const native = Function.prototype[Symbol.hasInstance];
+  Object.defineProperty(NodeConstructor, Symbol.hasInstance, {
+    configurable: true,
+    value(this: unknown, value: unknown): boolean {
+      if (native.call(this, value)) return true;
+      if (this !== NodeConstructor || typeof value !== 'object' || value === null) return false;
+      const node = value as { nodeType?: unknown; nodeName?: unknown };
+      return typeof node.nodeType === 'number' && typeof node.nodeName === 'string';
+    },
+  });
+}
+
+/** Closer to the end than this, a scrolled list counts as held at its end. */
+const AT_END_SLACK_PX = 24;
+
+/**
+ * Moves `element` under `parent`, which may be in another document, and puts back the scroll
+ * positions inside it. A node that leaves its document loses them; a list that was at its end --
+ * a conversation -- stays at its end at the new size. The positions are set again on the next
+ * frame and when a stylesheet of the new document arrives, since an unstyled list cannot scroll.
+ * @req FR-UIDS-023 AC-2
+ * @req FR-MSG-022 AC-2
+ */
+export function moveKeepingScroll(element: HTMLElement, parent: HTMLElement): void {
+  const scrolled: Array<{ node: Element; top: number; left: number; atEnd: boolean }> = [];
+  for (const node of [element, ...Array.from(element.querySelectorAll('*'))]) {
+    const top = node.scrollTop;
+    const left = node.scrollLeft;
+    if (top !== 0 || left !== 0) {
+      scrolled.push({ node, top, left, atEnd: node.scrollHeight - top - node.clientHeight < AT_END_SLACK_PX });
+    }
+  }
+  parent.append(element);
+  if (scrolled.length === 0) return;
+  const target = parent.ownerDocument;
+  const restore = () => {
+    for (const { node, top, left, atEnd } of scrolled) {
+      if (node.ownerDocument !== target) continue;
+      node.scrollTop = atEnd ? node.scrollHeight : top;
+      node.scrollLeft = left;
+    }
+  };
+  restore();
+  target.defaultView?.requestAnimationFrame(restore);
+  for (const link of Array.from(target.head?.querySelectorAll('link') ?? [])) {
+    if (link.sheet === null) link.addEventListener('load', restore, { once: true });
+  }
+}
+
+/**
  * Copies the page's `<style>` and stylesheet `<link>` elements into `to`, in order, and keeps
  * the copies in step with the page's head until the answered function is called.
  * @req FR-UIDS-023 AC-7

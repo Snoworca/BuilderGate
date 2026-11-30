@@ -7,7 +7,8 @@ import { Button, Select, TextInput } from '../ui';
 import { t } from '../../i18n/i18n.ts';
 import { messengerApi, MessengerError } from '../../services/api.ts';
 import { messengerActions } from './messengerActions.ts';
-import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';
+import { clipboardDepsOf, copyTextToClipboard } from '../../utils/clipboardCopy.ts';
+import { useOwnerDocument } from '../popout/ownerDocument.ts';
 import { classifyContactInput, connectFailureKey, contactPortNote, contactRequestNote, validatePersonName } from './messengerModel.ts';
 import { knownLanPort, lanAllowListText, lanFirewallNoteKey, lanMode, lanPatchBody, lanSettingsChanges, lanWarnings, parseLanPort, runDialogAction, visibleConnectionCode, type LanProtocol } from './messengerWindowModel.ts';
 import { errorText } from './messengerFormat.ts';
@@ -40,9 +41,11 @@ function refusalText(reason: unknown, failureName: string): string | null {
 
 export function ContactsDialog({ state, initialName, focusAddress = false, onInvite, onClose, onChanged }: ContactsDialogProps) {
   // The person pastes the code; the clipboard is never read behind their back (mockup ④).
+  // @req FR-MSG-022 AC-6: in whichever window the dialog is drawn.
+  const owner = useOwnerDocument();
   useEffect(() => {
-    if (focusAddress) document.getElementById('msgr-contact-address')?.focus();
-  }, [focusAddress]);
+    if (focusAddress) owner.document.getElementById('msgr-contact-address')?.focus();
+  }, [focusAddress, owner]);
   const [myName, setMyName] = useState(state.me.name);
   const [code, setCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -182,7 +185,7 @@ export function ContactsDialog({ state, initialName, focusAddress = false, onInv
   const copyCode = async () => {
     if (shownCode === null) return;
     try {
-      await copyTextToClipboard(shownCode);
+      await copyTextToClipboard(shownCode, clipboardDepsOf(owner.window));
       setCopied(true);
     } catch (reason) {
       setError(errorText(reason));
@@ -192,7 +195,7 @@ export function ContactsDialog({ state, initialName, focusAddress = false, onInv
   // FR-MSG-008 AC-17: a code for that contact only; the person hands it over, nothing redeems it by itself.
   const copyNewCode = (contactName: string) => guard(async () => {
     const result = await messengerApi.reconnectCode(contactName);
-    await copyTextToClipboard(result.code);
+    await copyTextToClipboard(result.code, clipboardDepsOf(owner.window));
     setDone(t('messenger.contact.newCodeCopied'));
   });
 

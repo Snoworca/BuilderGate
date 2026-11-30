@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useInsertionEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useInsertionEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Rnd } from 'react-rnd';
@@ -17,7 +17,8 @@ import './WindowDialog.css';
 import { t, type MessageKey } from '../../i18n/i18n.ts';
 import { readSafeViewportSize } from '../../utils/standaloneViewport';
 import { useResponsive } from '../../hooks/useResponsive';
-import { isHTMLElementNode, mainOwnerDocument, OwnerDocumentContext, useOwnerDocument, type OwnerDocument } from '../popout/ownerDocument.ts';
+import { isHTMLElementNode, mainOwnerDocument, MovableWindowContext, OwnerDocumentContext, useOwnerDocument, type OwnerDocument } from '../popout/ownerDocument.ts';
+import { moveKeepingScroll } from '../popout/popoutDocument.ts';
 import { mustDockBack, popoutControls } from '../popout/popoutModel.ts';
 import { discardPopout, dockWindow, popOutWindow, usePoppedWindow } from '../popout/popoutStore.ts';
 
@@ -111,8 +112,12 @@ export function WindowDialog({
   // @req FR-UIDS-023 AC-2: everything this window draws goes into one container, created once and
   // moved whole between the page and the separate window, so nothing under it remounts. The
   // settings are read once, when the window mounts: a later id would orphan the separate window.
+  // @req FR-MSG-022 AC-11: so does a window opened in or beside one that can go out: its
+  // container follows the document it is drawn in, and what was typed into it is kept.
   const [popoutSettings] = useState(popout);
-  const [popoutHost] = useState(() => (popoutSettings === undefined ? null : hostOwner.document.createElement('div')));
+  const followsOwner = useContext(MovableWindowContext);
+  const [windowHost] = useState(() => (popoutSettings === undefined && !followsOwner ? null : hostOwner.document.createElement('div')));
+  const popoutHost = popoutSettings === undefined ? null : windowHost;
   const popoutId = popoutSettings?.id;
   const popoutTitleKey = popoutSettings?.titleKey;
   const popped = usePoppedWindow(popoutId);
@@ -133,6 +138,10 @@ export function WindowDialog({
     mode,
   });
   const layerRef = useRef<HTMLDivElement>(null);
+  const rndRef = useRef<Rnd>(null);
+  // @req FR-MSG-022 AC-13: react-rnd measures its `window` bounds on the main tab's window. In a
+  // separate window the drag is left free and the result is fitted to that window on release.
+  const freeDrag = owner.window !== mainOwnerDocument().window;
   const surfaceRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   // @req FR-UIDS-021 AC-1 AC-3: a fitted dialog takes its height from its content until the user
@@ -202,8 +211,8 @@ export function WindowDialog({
   // where the rule lives, and deleting it would cost a listener rather than the
   // modal's focus trap.
   //
-  // A window opened inside a window that goes out to a separate browser window gets a new layer
-  // there, so the listener follows the document (FR-UIDS-023 AC-8).
+  // A window opened inside a window that goes out to a separate browser window follows it into
+  // that document (FR-UIDS-023 AC-8).
   // @req FR-MDE-003
   useEffect(() => {
     if (mode !== 'modeless') return undefined;
@@ -367,7 +376,10 @@ export function WindowDialog({
       x: data.x,
       y: data.y,
     });
-  }, [applyRect]);
+    // A drop outside the separate window that fits back to where the drag began changes no rect,
+    // so the box is put there by hand.
+    if (freeDrag) rndRef.current?.updatePosition({ x: rectRef.current.x, y: rectRef.current.y });
+  }, [applyRect, freeDrag]);
 
   const handleResizeStop = useCallback((
     _event: unknown,
@@ -385,7 +397,11 @@ export function WindowDialog({
       width: ref.offsetWidth,
       height: ref.offsetHeight,
     });
-  }, [applyRect]);
+    if (freeDrag) {
+      rndRef.current?.updatePosition({ x: rectRef.current.x, y: rectRef.current.y });
+      rndRef.current?.updateSize({ width: rectRef.current.width, height: rectRef.current.height });
+    }
+  }, [applyRect, freeDrag]);
 
   // @req FR-UIDS-021 AC-1 AC-2: measure the natural height (title bar plus the body's full
   // scroll height) whenever the content or the viewport changes, and place the window from it.
@@ -455,10 +471,24 @@ export function WindowDialog({
   // @req FR-UIDS-023 AC-2: the container joins the page before anything under it measures itself
   // or takes focus, which layout effects do.
   useInsertionEffect(() => {
-    if (popoutHost === null) return undefined;
-    hostOwner.document.body.append(popoutHost);
-    return () => popoutHost.remove();
-  }, [hostOwner, popoutHost]);
+    if (windowHost === null) return undefined;
+    return () => windowHost.remove();
+  }, [windowHost]);
+  // A window that can go out is moved by the pop-out store. One drawn in or beside it follows the
+  // document it is given (FR-MSG-022 AC-6).
+  useInsertionEffect(() => {
+    if (windowHost === null) return;
+    const follows = popoutSettings === undefined && windowHost.ownerDocument !== hostOwner.document;
+    if (!windowHost.isConnected || follows) moveKeepingScroll(windowHost, hostOwner.document.body);
+  }, [hostOwner, popoutSettings, windowHost]);
+
+  // @req FR-MSG-022 AC-11: a window that changed document is fitted to its new viewport.
+  const fittedOwnerRef = useRef(hostOwner);
+  useEffect(() => {
+    if (fittedOwnerRef.current === hostOwner) return;
+    fittedOwnerRef.current = hostOwner;
+    if (!isControlled) applyRect(rectRef.current);
+  }, [applyRect, hostOwner, isControlled]);
 
   // @req FR-UIDS-023 AC-4: a window closed while it is out takes its separate window with it.
   useEffect(() => {
@@ -518,11 +548,14 @@ export function WindowDialog({
     // @req FR-UIDS-023 AC-8: what the content opens is drawn in the document this window is in, so
     // a dialog or a menu opened in the separate window appears there.
     <OwnerDocumentContext.Provider value={owner}>
+      <MovableWindowContext.Provider value={windowHost !== null}>
       <div
         ref={layerRef}
         className={`window-dialog-layer window-dialog-layer-${mode}`}
         role="presentation"
-        style={{ zIndex: behavior.layerZ }}
+        // @req FR-MSG-022 AC-12: a window that is out fills its separate window, so it stays under
+        // every window opened there; raised above one, it would hide it completely.
+        style={{ zIndex: isPopped ? 0 : behavior.layerZ }}
       >
         {mode === 'modal' && (
           <div
@@ -532,9 +565,10 @@ export function WindowDialog({
           />
         )}
         <Rnd
+          ref={rndRef}
           className="window-dialog"
           style={{ zIndex: behavior.dialogZ }}
-          bounds={boundsElement ?? 'window'}
+          bounds={boundsElement ?? (freeDrag ? undefined : 'window')}
           disableDragging={!movable || isPopped}
           dragHandleClassName="window-dialog-titlebar"
           cancel={WINDOW_DIALOG_DRAG_CANCEL}
@@ -616,8 +650,9 @@ export function WindowDialog({
           </section>
         </Rnd>
       </div>
+      </MovableWindowContext.Provider>
     </OwnerDocumentContext.Provider>,
-    popoutHost ?? owner.document.body,
+    windowHost ?? owner.document.body,
   );
 }
 

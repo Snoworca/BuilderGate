@@ -492,7 +492,7 @@ test('FR-UIDS-023 AC-8: a dialog in the page and one in the separate window each
   assert.equal(escapePrevented(separate), true, 'the dialog in the separate window does not hold its keys');
 });
 
-test('FR-UIDS-023 AC-8: a window opened from the window goes out with it and stays in front of it, and a press brings either forward there', async () => {
+test('FR-UIDS-023 AC-8: a window opened from the window goes out with it and stays in front of it, also after a press on the window that fills the separate window', async () => {
   await render(h(Poppable));
   await click(document.querySelector('[data-testid="open-tool"]'));
   assert.ok(layerZ(document, TOOL) > layerZ(document, PROBE), 'the window opened from the window is behind it in the page');
@@ -501,10 +501,17 @@ test('FR-UIDS-023 AC-8: a window opened from the window goes out with it and sta
   assert.ok(separate.querySelector(TOOL), 'the window opened from the window did not go out with it');
   assert.ok(layerZ(separate, TOOL) > layerZ(separate, PROBE), 'out in the separate window, the window opened from the window went behind it');
 
+  // The window that is out fills its separate window: brought forward, it would cover the other
+  // one completely, with no way to reach it again (FR-MSG-022 AC-11).
   await pointerDown(separate.querySelector(PROBE));
-  assert.ok(layerZ(separate, PROBE) > layerZ(separate, TOOL), 'a press on the window did not bring it forward');
+  assert.ok(layerZ(separate, TOOL) > layerZ(separate, PROBE), 'a press on the window that is out put it over the window opened from it');
   await pointerDown(separate.querySelector(TOOL));
-  assert.ok(layerZ(separate, TOOL) > layerZ(separate, PROBE), 'a press on the window opened from it did not bring that one forward');
+  assert.ok(layerZ(separate, TOOL) > layerZ(separate, PROBE), 'a press on the window opened from it sent it behind');
+
+  // Back in the page the windows are side by side again, and a press brings either forward.
+  await click(separate.querySelector(DOCK));
+  await pointerDown(document.querySelector(PROBE));
+  assert.ok(layerZ(document, PROBE) > layerZ(document, TOOL), 'back in the page a press on the window did not bring it forward');
 });
 
 test('FR-UIDS-023 AC-4 AC-8: a window that comes back while a dialog is open in the page is blocked by that dialog until it closes', async () => {

@@ -12,7 +12,7 @@
 import { useSyncExternalStore } from 'react';
 import type { DialogRect } from '../dialog/types';
 import type { OwnerDocument } from './ownerDocument.ts';
-import { isPopoutPageReady, preparePopupDocument } from './popoutDocument.ts';
+import { acceptForeignNodes, isPopoutPageReady, moveKeepingScroll, preparePopupDocument } from './popoutDocument.ts';
 import { popoutWindowName, popupFeatures } from './popoutModel.ts';
 
 export interface PoppedWindow {
@@ -132,7 +132,10 @@ function moveOut(entry: Entry): void {
   if (!isPopoutPageReady(popupDocument)) return;
 
   entry.cleanups.push(preparePopupDocument(popupDocument, entry.home, entry.title));
-  popupDocument.body.append(entry.element);
+  // @req FR-MSG-022 AC-13: windows drawn on one side stay draggable on the other.
+  acceptForeignNodes(popup);
+  if (entry.home.defaultView !== null) acceptForeignNodes(entry.home.defaultView);
+  moveKeepingScroll(entry.element, popupDocument.body);
   // @req FR-UIDS-023 AC-4: closing, reloading or navigating the separate window brings the window
   // back and closes the separate window, so nothing is ever drawn in a page that reloaded.
   const onPageHide = () => dockWindow(entry.id);
@@ -148,7 +151,7 @@ function release(id: string, returnHome: boolean): void {
   entries.delete(id);
   for (const cleanup of entry.cleanups) cleanup();
   // A window whose separate window never got its page did not leave the page.
-  if (returnHome && entry.popped !== null) entry.home.body.append(entry.element);
+  if (returnHome && entry.popped !== null) moveKeepingScroll(entry.element, entry.home.body);
   if (!entry.window.closed) entry.window.close();
   publish();
 }
@@ -169,6 +172,17 @@ export function dockWindow(id: string): void {
  */
 export function discardPopout(id: string): void {
   release(id, false);
+}
+
+/**
+ * Brings the separate window of `id` forward. Answers false when that window is in the page.
+ * @req FR-MSG-022 AC-3
+ */
+export function focusPoppedWindow(id: string): boolean {
+  const entry = entries.get(id);
+  if (entry === undefined || entry.window.closed) return false;
+  entry.window.focus();
+  return true;
 }
 
 /** @req FR-UIDS-023 AC-5 */

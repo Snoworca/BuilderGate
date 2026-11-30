@@ -49,7 +49,8 @@ interface RoomViewProps {
 
 /** The text selected inside `element`, or '' when the selection is elsewhere or empty. */
 function selectionInside(element: HTMLElement): string {
-  const selection = window.getSelection();
+  // @req FR-MSG-022 AC-7: the selection of the window the log is in.
+  const selection = (element.ownerDocument.defaultView ?? window).getSelection();
   if (!selection || selection.isCollapsed || !element.contains(selection.anchorNode) || !element.contains(selection.focusNode)) return '';
   return selection.toString();
 }

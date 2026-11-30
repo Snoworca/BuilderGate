@@ -3,6 +3,7 @@
 // @req FR-MSG-018
 import { useEffect, useRef } from 'react';
 import { WindowDialog } from '../dialog';
+import { useOwnerDocument } from '../popout/ownerDocument.ts';
 import { Button } from '../ui';
 import { t, tn, type MessageKey } from '../../i18n/i18n.ts';
 import { PersonName } from './PersonName.tsx';
@@ -53,6 +54,8 @@ export function PersonAvatar({ node }: { node: string }) {
 export function JoinContactsDialog({ roomName, hostNode, hostOnline, people, progress, onAdd, onLeave, onSkip, onRetry, onClose, busy = false, error = null }: JoinContactsDialogProps) {
   // Add to contacts is the footer's first button (on top when stacked, AC-9).
   const actionsRef = useRef<HTMLDivElement>(null);
+  // @req FR-MSG-022 AC-6: the focus of whichever window the dialog is drawn in.
+  const owner = useOwnerDocument();
   const viewport = useViewportRect();
   const sheet = joinContactsSheet(viewport.width);
   const asking = progress === null;
@@ -82,7 +85,7 @@ export function JoinContactsDialog({ roomName, hostNode, hostOnline, people, pro
         // AC-8: Enter adds, unless the focus is on another button, which Enter presses as usual.
         onKeyDown: (event) => {
           if (event.key !== 'Enter') return false;
-          const focused = document.activeElement;
+          const focused = owner.document.activeElement;
           if (focused !== null && focused.tagName === 'BUTTON' && focused !== actionsRef.current?.firstElementChild) return false;
           onAdd();
           return true;
