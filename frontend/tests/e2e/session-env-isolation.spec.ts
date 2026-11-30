@@ -20,6 +20,12 @@ import { login } from './helpers';
  * a count that missed them would go green while the host's presence marker and
  * process id were still in the terminal.
  *
+ * `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` is left out of that count and judged on
+ * its own (SEC-MCP-003 AC-9): it is the user's setting, and a terminal without
+ * it cannot resume a Code Mode session (#288). The server is started from the
+ * same shell as this runner, so the terminal must hold the value the runner
+ * holds. A runner without it cannot judge AC-9 and records that instead.
+ *
  * The tab is created by this spec rather than assumed. A freshly started
  * instance has workspaces with no tabs at all, and a spec that waits for a
  * terminal it did not create waits forever there.
@@ -28,6 +34,7 @@ import { login } from './helpers';
 const START = 'SECMCP003-BEGIN';
 const END = 'SECMCP003-END';
 const TAB_NAME = `e2e-secmcp003-${Date.now()}`;
+const CODE_MODE = 'CLAUDE_CODE_EXPERIMENTAL_CODE_MODE';
 
 async function activeWorkspaceId(page: Page): Promise<string> {
   return page.evaluate(async () => {
@@ -102,7 +109,8 @@ test.describe('session environment isolation', () => {
         page,
         `echo ${START}; `
         + `echo "PATHLEN=$($env:PATH.Length)"; `
-        + `echo "AGENTVARS=$((Get-ChildItem Env: | Where-Object { $_.Name -like 'CLAUDE*' -or $_.Name -eq 'AI_AGENT' }).Count)"; `
+        + `echo "AGENTVARS=$((Get-ChildItem Env: | Where-Object { ($_.Name -like 'CLAUDE*' -and $_.Name -ne '${CODE_MODE}') -or $_.Name -eq 'AI_AGENT' }).Count)"; `
+        + `echo "CODEMODE=[$env:${CODE_MODE}]"; `
         + `echo ${END}`,
       );
 
@@ -111,7 +119,9 @@ test.describe('session environment isolation', () => {
           timeout: 40000,
           message: 'the terminal never finished answering',
         })
-        .toMatch(/AGENTVARS=\d+/);
+        // Both answers, and neither from the echoed command line, which holds
+        // `AGENTVARS=$((` and `CODEMODE=[$env:` rather than values.
+        .toMatch(/AGENTVARS=\d+[\s\S]*CODEMODE=\[[^\]$]*\]/);
 
       const screen = await visibleTerminalText(page);
       // The shell echoes the command before running it, so the sentinels appear
@@ -133,6 +143,20 @@ test.describe('session environment isolation', () => {
         `the terminal carries variables from the host agent session, so an agent run`
       + ` there keeps no transcript. What the shell reported: ${answer}`,
       ).toBe(0);
+
+      // SEC-MCP-003 AC-9: the Code Mode setting is the user's and reaches the terminal.
+      const codeMode = /CODEMODE=\[([^\]$]*)\]/.exec(answer);
+      expect(codeMode, `the terminal did not report CODEMODE. screen tail: ${answer}`).not.toBeNull();
+      const expected = process.env[CODE_MODE];
+      if (expected === undefined) {
+        // Absent on both sides would pass on the unfixed rule too, so it is not evidence.
+        test.info().annotations.push({ type: 'not judged', description: `SEC-MCP-003 AC-9: the runner has no ${CODE_MODE}` });
+      } else {
+        expect(
+          codeMode![1],
+          `the terminal lost ${CODE_MODE}, so claude --resume refuses a Code Mode session`,
+        ).toBe(expected);
+      }
     } finally {
       await removeTab(page, workspaceId, tabId);
     }

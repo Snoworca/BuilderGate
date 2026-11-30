@@ -69,8 +69,16 @@ const REAL_KEEPERS = ['PATH', 'HOME', 'USERPROFILE', 'SystemRoot', 'TEMP'];
  * changed deliberately when the contract changes.
  */
 function isHostAgentName(key: string): boolean {
+  if (key === CODE_MODE_SETTING) return false;
   return key.startsWith('CLAUDE') || key === 'AI_AGENT';
 }
+
+/**
+ * SEC-MCP-003 AC-9 — the one name in the namespace that is the user's setting
+ * rather than the host's identity. Removed, `claude --resume` refuses every
+ * session that was started in Code Mode (#288).
+ */
+const CODE_MODE_SETTING = 'CLAUDE_CODE_EXPERIMENTAL_CODE_MODE';
 
 /**
  * FR-MCP-030 — the server's own runtime mode and listen port, which every
@@ -227,7 +235,7 @@ test('SEC-MCP-003 every variable in the vendor namespace is dropped, by prefix a
         assert.equal(process.env[key], HOST_MARKERS[key as keyof typeof HOST_MARKERS]);
       }
       assert.deepEqual(
-        Object.keys(env).filter(key => key.startsWith('CLAUDE_CODE_')),
+        Object.keys(env).filter(key => key.startsWith('CLAUDE_CODE_') && key !== CODE_MODE_SETTING),
         [],
         'a variable in the filtered namespace survived',
       );
@@ -392,6 +400,37 @@ test('SEC-MCP-003 the rule takes the namespace and not everything that mentions 
     'MY_CLAUDE_SETTING',
     'NOT_AI_AGENT',
   ]);
+});
+
+test('SEC-MCP-003 AC-9 the Code Mode setting reaches a spawned terminal while the host identity does not', () => {
+  withEnv({ ...HOST_MARKERS, [CODE_MODE_SETTING]: '1' }, () => {
+    const { manager, calls } = setup();
+    const id = manager.createSession('env-isolation-code-mode', 'bash').id;
+
+    try {
+      const env = spawnedEnv(calls);
+      assert.equal(env[CODE_MODE_SETTING], '1', 'the Code Mode setting was taken, so claude --resume refuses a Code Mode session');
+      for (const key of Object.keys(HOST_MARKERS)) {
+        assert.equal(env[key], undefined, `${key} reached the spawned terminal`);
+      }
+    } finally {
+      teardown(manager, [id]);
+    }
+  });
+});
+
+test('SEC-MCP-003 AC-9 only the exact Code Mode name is exempt', () => {
+  const filtered = stripHostAgentIdentity({
+    [CODE_MODE_SETTING]: '1',
+    // The names Claude Code writes next to it while restarting into Code Mode,
+    // and a sibling setting: a prefix or namespace exemption would keep them.
+    [`${CODE_MODE_SETTING}_RESTART`]: '1',
+    [`${CODE_MODE_SETTING}_RESTARTED_FROM`]: 'x',
+    CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1',
+    CLAUDECODE: '1',
+  });
+
+  assert.deepEqual(filtered, { [CODE_MODE_SETTING]: '1' });
 });
 
 test('SEC-MCP-003 an undefined value is dropped rather than carried as the string undefined', () => {
