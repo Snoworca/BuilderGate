@@ -15,7 +15,7 @@ function formatWhen(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString(activeLanguage());
 }
 
-export function PasskeyCard({ order }: { order?: number } = {}) {
+export function PasskeyCard({ order, hidden }: { order?: number; /** FR-UIDS-027 AC-1: left out by the settings search. */ hidden?: boolean } = {}) {
   const [supported, setSupported] = useState<boolean | null>(null);
   const [passkeys, setPasskeys] = useState<PasskeySummary[]>([]);
   const [name, setName] = useState('');
@@ -99,7 +99,7 @@ export function PasskeyCard({ order }: { order?: number } = {}) {
   const nameChanged = trimmedName !== savedName && trimmedName.length > 0 && trimmedName.length <= 64;
 
   return (
-    <section className="settings-card" data-testid="passkey-card" style={order === undefined ? undefined : { order }}>
+    <section className="settings-card" data-testid="passkey-card" data-settings-card="passkey" hidden={hidden || undefined} style={order === undefined ? undefined : { order }}>
       <div className="settings-card-header">
         <span className="settings-card-icon"><Icon name="lock" size={18} /></span>
         <div className="settings-card-heading">

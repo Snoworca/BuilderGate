@@ -380,3 +380,88 @@
   font-size: var(--fs-xs, 12px);
   color: var(--fg-faint, var(--fg-muted));
 }
+
+/* FR-UIDS-027 AC-1 AC-3: the settings search, and on a phone the section chips under it. The bar
+   stays at the top of the scrolling content so a chip can be reached from anywhere. */
+.settings-search-bar {
+  position: sticky;
+  top: calc(-1 * var(--sp-5));
+  z-index: 2;
+  margin: calc(-1 * var(--sp-5)) 0 var(--sp-4);
+  padding: var(--sp-5) 0 var(--sp-2);
+  background: var(--bg-app);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.settings-scroll > .settings-toolbar-heading + .settings-search-bar {
+  top: calc(-1 * var(--sp-2));
+  margin-top: 0;
+  padding-top: var(--sp-2);
+}
+
+.settings-search-input {
+  width: 100%;
+  max-width: 480px;
+}
+
+.settings-page-mobile .settings-search-input {
+  max-width: none;
+  font-size: var(--fs-lg); /* below 16px iOS zooms the page on focus */
+}
+
+.settings-jump-row {
+  display: flex;
+  gap: var(--sp-2);
+  overflow-x: auto;
+  padding: 4px 0;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.settings-jump-row::-webkit-scrollbar {
+  display: none;
+}
+
+.settings-jump-chip {
+  position: relative;
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--bg-surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* 36px to see, 44px to hit */
+.settings-jump-chip::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.settings-jump-chip:active {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.settings-search-empty {
+  margin: 0 0 var(--sp-4);
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.settings-card[hidden] {
+  display: none;
+}
+
+/* a chip-scrolled card lands below the sticky search bar */
+.settings-page-mobile .settings-card {
+  scroll-margin-top: 120px;
+}

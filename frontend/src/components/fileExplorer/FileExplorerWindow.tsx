@@ -1172,9 +1172,10 @@ const FileExplorerTabPanel = memo(function FileExplorerTabPanel({ workspaceId, t
               filterText={filterText}
               multiSelect={multiSelect}
               rowsDraggable={rowsDraggable}
+              mobile={isMobile}
             />
           )
-          : <FileTreeView tree={tree} clipboard={clipboard} onOpenFile={handleOpenFile} onOpenMenu={setMenu} renaming={ops.rowRename} sort={tab.sort} onSortChange={handleSortChange} openFileKeys={openFileKeys} filterText={filterText} multiSelect={multiSelect} rowsDraggable={rowsDraggable} />}
+          : <FileTreeView tree={tree} clipboard={clipboard} onOpenFile={handleOpenFile} onOpenMenu={setMenu} renaming={ops.rowRename} sort={tab.sort} onSortChange={handleSortChange} openFileKeys={openFileKeys} filterText={filterText} multiSelect={multiSelect} rowsDraggable={rowsDraggable} mobile={isMobile} />}
         <FileExplorerPendingRows rows={pendingRows} />
       </div>
       <FileExplorerDropChip target={dropChip} />

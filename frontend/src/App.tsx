@@ -47,6 +47,8 @@ import {
   WorkspaceMoveDialog,
 } from './components/Workspace';
 import { isTabMovable, resolveWorkspaceDropTarget } from './components/Workspace/workspaceMoveTargets.ts';
+import { MobileDrawerMenu } from './components/Workspace/MobileDrawerMenu';
+import { buildWorkspaceSwitcherItems } from './components/Workspace/mobileDrawerMenuModel.ts';
 import {
   WORKSPACE_DELETE_MIN_BUSY_MS,
   WORKSPACE_DELETE_SLOW_AFTER_MS,
@@ -1217,8 +1219,34 @@ function AppContent() {
       collapsed={sidebarCollapsed}
       foldedStyle={sidebarFoldedStyle}
       onCollapsedChange={workspaceSidebarStore.setCollapsed}
+      // @req FR-UIDS-023 AC-1: the phone drawer is the app menu; the desktop sidebar never gets it.
+      drawerMenu={isMobile ? (
+        <MobileDrawerMenu
+          closeDrawer={closeSidebar}
+          onOpenCommandPresetManager={() => setShowCommandPresetDialog(true)}
+          onOpenTerminalShortcutManager={() => setShowTerminalShortcutDialog(true)}
+          onOpenAgentCommandManager={() => setShowAgentCommandDialog(true)}
+          onOpenMcpControlManager={() => setShowMcpControlDialog(true)}
+          onOpenLoopManager={() => setShowLoopDialog(true)}
+          loopEnabledCount={loopEnabledCount}
+          onSessionSave={sessionSnapshot.status ? handleSessionSaveClick : undefined}
+          sessionSaveDisabled={sessionSaveState.kind === 'save' && sessionSaveState.disabled}
+          onSessionRestore={sessionSnapshot.status ? () => setSessionDialog('restore') : undefined}
+          onOpenSettings={() => setScreen('settings')}
+          onLogout={() => logout()}
+        />
+      ) : undefined}
     />
   );
+  // @req FR-UIDS-023 AC-3
+  const workspaceSwitcherItems = isMobile
+    ? buildWorkspaceSwitcherItems({
+      workspaces: wm.workspaces,
+      activeWorkspaceId: wm.activeWorkspaceId,
+      onSelect: handleSelectWorkspace,
+      onCreate: () => wm.createWorkspace(),
+    })
+    : undefined;
 
   return (
     <div
@@ -1251,6 +1279,7 @@ function AppContent() {
         todoButton={<TodoButton />}
         memoryIndexIndicator={<MemoryIndexIndicator store={memorySearch} />}
         messengerButton={<MessengerButton state={messenger.state} active={messengerOpen} onClick={() => setMessengerOpen(true)} />}
+        workspaceSwitcherItems={workspaceSwitcherItems}
       />
       {showRestoreBanner && (
         <RestoreReportBanner
@@ -1294,6 +1323,7 @@ function AppContent() {
                   onRequestMoveTab={handleRequestWorkspaceMove}
                   onMoveTabToWorkspace={handleDropTabOnWorkspace}
                   canDropOnWorkspace={canDropTabOnWorkspace}
+                  compact={isMobile}
                 />}
 
                 <SessionRoomsContext.Provider value={messenger.state?.sessionRooms}>
@@ -1397,6 +1427,7 @@ function AppContent() {
                               onRename={(name) => handleRenameTab(tab.id, name)}
                               onPathContextMenu={(x, y) => editor.openPathMenu(x, y, tab.id)}
                               onOpenGitWindow={gitWindows.open}
+                              compact={isMobile}
                             />
                           )}
                         </div>

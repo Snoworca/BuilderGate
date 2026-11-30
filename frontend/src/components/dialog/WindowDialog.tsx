@@ -9,7 +9,7 @@ import {
   writeDialogGeometry,
 } from './dialogGeometry';
 import { useDialogStack } from './dialogStack';
-import { createWindowDialogBehaviorModel, fitDialogPlacement, selectGeometryToPersist, WINDOW_DIALOG_DRAG_CANCEL, windowDialogTitleText } from './windowDialogModel';
+import { createWindowDialogBehaviorModel, fitDialogPlacement, fitWindowRectToViewport, selectGeometryToPersist, WINDOW_DIALOG_DRAG_CANCEL, windowDialogTitleText } from './windowDialogModel';
 import { isDialogRectMoved } from './dialogDragCommit';
 import type { DialogRect, DialogSize, WindowDialogProps } from './types';
 import './WindowDialog.css';
@@ -103,6 +103,10 @@ export function WindowDialog({
   const [fitMaxHeight, setFitMaxHeight] = useState<number | null>(null);
   const fitPlacedRef = useRef(false);
   const rectRef = useRef(rect);
+  const fittedRef = useRef(fitted);
+  fittedRef.current = fitted;
+  // Bumped on a viewport change so a controlled rect is re-fitted when drawn (FR-UIDS-026 AC-3).
+  const [, setViewportTick] = useState(0);
 
   const commitRect = useCallback((nextRect: DialogRect) => {
     rectRef.current = nextRect;
@@ -278,17 +282,31 @@ export function WindowDialog({
     };
   }, [keyboardCapture, mode, stackState.isTopmost]);
 
+  // @req FR-UIDS-026 AC-3: a viewport that shrank (window resize, rotation, the visual viewport)
+  // pulls the window back inside it, so its title bar and close button stay reachable.
   useEffect(() => {
-    // A controlled host recomputes its own rect on resize, so re-emitting the
-    // current one here would only fight it.
-    if (isControlled) return;
-
     const handleResize = () => {
-      applyRect(rectRef.current);
+      // A controlled host recomputes its own rect on resize, so re-emitting the
+      // current one here would only fight it; it is only re-fitted where it is drawn.
+      if (isControlled) {
+        setViewportTick((tick) => tick + 1);
+        return;
+      }
+      const current = rectRef.current;
+      const next = fitWindowRectToViewport(current, getViewportSize());
+      // A content-sized dialog places its own top and height (FR-UIDS-021); only its x and width are fitted here.
+      applyRect(fittedRef.current ? { ...next, y: current.y, height: current.height } : next);
     };
 
+    const visualViewport = window.visualViewport ?? null;
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+    visualViewport?.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+      visualViewport?.removeEventListener('resize', handleResize);
+    };
   }, [applyRect, isControlled]);
 
   const handleDragStop = useCallback((_event: unknown, data: { x: number; y: number }) => {
@@ -393,9 +411,14 @@ export function WindowDialog({
   // whose target has room -- this is `minSize` unchanged.
   // @req FR-MDE-004
   const viewportSize = getViewportSize();
+  // @req FR-UIDS-026 AC-3: a controlled rect is drawn fitted to the viewport. A host bounded by its
+  // own element (a docked editor) already keeps its windows inside that element, so it is left alone.
+  const drawnRect = isControlled && boundsElement === undefined
+    ? fitWindowRectToViewport(rect, viewportSize)
+    : rect;
   const renderedMinSize: DialogSize = {
-    width: lowerFloorTo(minSize.width, rect.width, viewportSize.width),
-    height: lowerFloorTo(minSize.height, rect.height, viewportSize.height),
+    width: lowerFloorTo(minSize.width, drawnRect.width, viewportSize.width),
+    height: lowerFloorTo(minSize.height, drawnRect.height, viewportSize.height),
   };
 
   return createPortal(
@@ -419,8 +442,8 @@ export function WindowDialog({
         disableDragging={!movable}
         dragHandleClassName="window-dialog-titlebar"
         cancel={WINDOW_DIALOG_DRAG_CANCEL}
-        size={{ width: rect.width, height: fitted ? 'auto' : rect.height }}
-        position={{ x: rect.x, y: rect.y }}
+        size={{ width: drawnRect.width, height: fitted ? 'auto' : drawnRect.height }}
+        position={{ x: drawnRect.x, y: drawnRect.y }}
         minWidth={renderedMinSize.width}
         minHeight={fitted ? undefined : renderedMinSize.height}
         enableResizing={behavior.resizable

@@ -49,6 +49,21 @@
   border-bottom: 1px solid var(--line);
 }
 
+.todo-panel__back {
+  /* FR-UIDS-026 AC-1: the mobile page's Back, top left, a full touch target. */
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 8px 0 2px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
 .todo-panel__title {
   flex: 1;
   font-weight: 600;

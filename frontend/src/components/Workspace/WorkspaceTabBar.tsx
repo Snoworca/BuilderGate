@@ -16,6 +16,8 @@ import { roomDotLabelInput } from '../Messenger/messengerWindowModel.ts';
 import { TabAwaitingInputBadge } from './AwaitingInputBadge.tsx';
 import { findWorkspaceDropId, resolveTabBarDropPoint } from './workspaceMoveTargets.ts';
 import { tabDragStore } from './tabDragStore.ts';
+import { revealScrollLeft, tabShortName } from './terminalListModel.ts';
+import { TerminalListSheet } from './TerminalListSheet.tsx';
 
 interface Props {
   tabs: WorkspaceTabRuntime[];
@@ -35,10 +37,15 @@ interface Props {
   onMoveTabToWorkspace?: (tabId: string, workspaceId: string) => void;
   /** FR-ARCH-019 AC-1: whether a workspace takes the dragged tab (not its own, not full). */
   canDropOnWorkspace?: (workspaceId: string) => boolean;
+  /** FR-UIDS-024: the phone layout — short tab names and the terminal list button. */
+  compact?: boolean;
 }
 
 /** How far above and below the tab bar releasing still reorders, so a drag need not be exact. */
 const TAB_BAR_REORDER_SLACK_PX = 40;
+
+/** FR-UIDS-024 AC-2: room left beside the active tab when the strip scrolls to it. */
+const ACTIVE_TAB_REVEAL_MARGIN_PX = 12;
 
 function getSafeRecoveryIconLabel(recoveryIcon: WorkspaceTabRuntime['recoveryIcon']): string | null {
   if (recoveryIcon?.type === 'builtin') {
@@ -57,11 +64,13 @@ export function WorkspaceTabBar({
   onSelectTab, onCloseTab, onRenameTab, onAddTab,
   onReorderTabs, availableShells, sessionRooms,
   onRequestMoveTab, onMoveTabToWorkspace, canDropOnWorkspace,
+  compact = false,
 }: Props) {
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [shellMenuOpen, setShellMenuOpen] = useState(false);
   const [shellMenuPosition, setShellMenuPosition] = useState({ x: 0, y: 0 });
+  const [listOpen, setListOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const tabBarRef = useRef<HTMLDivElement>(null);
   const ctx = useContextMenu();
@@ -69,6 +78,28 @@ export function WorkspaceTabBar({
   useEffect(() => {
     if (editingTabId) inputRef.current?.focus();
   }, [editingTabId]);
+
+  // FR-UIDS-024 AC-2: a tab added or picked ends up wholly inside the strip, not under its edge.
+  // @req FR-UIDS-024 AC-2
+  useEffect(() => {
+    const bar = tabBarRef.current;
+    if (!bar || !activeTabId) return;
+    const tabEl = Array.from(bar.querySelectorAll<HTMLElement>('[data-tab-id]')).find(el => el.dataset.tabId === activeTabId);
+    if (!tabEl) return;
+    const barRect = bar.getBoundingClientRect();
+    const tabRect = tabEl.getBoundingClientRect();
+    const listButton = bar.querySelector<HTMLElement>('.workspace-tabbar-list');
+    const next = revealScrollLeft({
+      scrollLeft: bar.scrollLeft,
+      viewportWidth: bar.clientWidth - (listButton?.offsetWidth ?? 0),
+      itemLeft: tabRect.left - barRect.left + bar.scrollLeft,
+      itemWidth: tabRect.width,
+      margin: ACTIVE_TAB_REVEAL_MARGIN_PX,
+    });
+    if (next === null) return;
+    if (typeof bar.scrollTo === 'function') bar.scrollTo({ left: next, behavior: 'smooth' });
+    else bar.scrollLeft = next;
+  }, [activeTabId, tabs.length]);
 
   const sorted = [...tabs].sort((a, b) => a.sortOrder - b.sortOrder);
 
@@ -112,6 +143,8 @@ export function WorkspaceTabBar({
     externalDrop,
   });
 
+  const closeList = useCallback(() => setListOpen(false), []);
+
   const handleRenameConfirm = (tabId: string) => {
     const trimmed = editName.trim();
     if (trimmed) onRenameTab(tabId, trimmed);
@@ -141,7 +174,7 @@ export function WorkspaceTabBar({
     <div
       ref={tabBarRef}
       role="tablist"
-      className="workspace-tabbar"
+      className={compact ? 'workspace-tabbar is-compact' : 'workspace-tabbar'}
     >
       {sorted.map((tab, index) => {
         const color = TAB_COLORS[tab.colorIndex] || TAB_COLORS[0];
@@ -157,6 +190,9 @@ export function WorkspaceTabBar({
             role="tab"
             aria-selected={isActive}
             aria-controls={`terminal-${tab.sessionId}`}
+            // @req FR-UIDS-024 AC-1: the short name shows; the full title stays the name.
+            aria-label={compact ? tab.name : undefined}
+            title={compact ? tab.name : undefined}
             onClick={() => onSelectTab(tab.id)}
             onDoubleClick={() => { setEditName(tab.name); setEditingTabId(tab.id); }}
             onContextMenu={(e) => { e.preventDefault(); ctx.open(e.clientX, e.clientY, tab.id); }}
@@ -210,7 +246,7 @@ export function WorkspaceTabBar({
               />
             ) : (
               <span className="workspace-tab-name">
-                {tab.name}
+                {compact ? tabShortName(tab) : tab.name}
               </span>
             )}
             <IconButton
@@ -240,6 +276,30 @@ export function WorkspaceTabBar({
       >
         <Icon name="plus" size={16} />
       </button>
+
+      {/* FR-UIDS-024 AC-3: the phone's terminal list, pinned at the strip's end. */}
+      {compact && (
+        <button
+          type="button"
+          className="workspace-tabbar-list"
+          aria-haspopup="dialog"
+          aria-expanded={listOpen}
+          aria-label={tn('workspace.terminalList.open', tabs.length)}
+          title={tn('workspace.terminalList.open', tabs.length)}
+          onClick={() => setListOpen(true)}
+        >
+          <Icon name="tabs" size={16} />
+          <span className="workspace-tabbar-list-count">{tabs.length}</span>
+        </button>
+      )}
+      {compact && listOpen && (
+        <TerminalListSheet
+          tabs={sorted}
+          activeTabId={activeTabId}
+          onSelect={onSelectTab}
+          onClose={closeList}
+        />
+      )}
 
       {/* Drag Ghost */}
       {drag.dragIndex !== null && drag.ghostStyle && (

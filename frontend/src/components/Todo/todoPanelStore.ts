@@ -6,6 +6,7 @@
 // @req FR-TODO-002 FR-TODO-003 FR-TODO-007 FR-TODO-008
 
 import { useSyncExternalStore } from 'react';
+import { MOBILE_LAYOUT_QUERY } from '../../utils/layoutMode.ts';
 
 export const TODO_PANEL_STORAGE_KEY = 'buildergate.todoPanel';
 export const TODO_PANEL_DEFAULT_WIDTH = 320;
@@ -55,7 +56,12 @@ export interface TodoPanelStore {
 const clampFontSize = (size: number) => Math.round(Math.min(TODO_PANEL_MAX_FONT_SIZE, Math.max(TODO_PANEL_MIN_FONT_SIZE, size)));
 const clampWidth = (width: number) => Math.round(Math.min(TODO_PANEL_MAX_WIDTH, Math.max(TODO_PANEL_MIN_WIDTH, width)));
 
-function readState(storage: TodoPanelStorage | null): TodoPanelState {
+export interface TodoPanelStoreOptions {
+  /** False on a phone: the panel is a full-screen page there and a reload starts with it closed. */
+  readonly restoreOpen?: boolean;
+}
+
+function readState(storage: TodoPanelStorage | null, restoreOpen: boolean): TodoPanelState {
   const initial: TodoPanelState = { open: false, width: TODO_PANEL_DEFAULT_WIDTH, fontSize: TODO_PANEL_DEFAULT_FONT_SIZE, hideDone: false, categoryShowDone: {}, hiddenDetails: {}, collapsed: {}, selectedId: null };
   let raw: string | null = null;
   try {
@@ -92,7 +98,8 @@ function readState(storage: TodoPanelStorage | null): TodoPanelState {
     }
   }
   return {
-    open: record.open === true,
+    // @req FR-UIDS-026 AC-2
+    open: restoreOpen && record.open === true,
     width: typeof record.width === 'number' && Number.isFinite(record.width) ? clampWidth(record.width) : TODO_PANEL_DEFAULT_WIDTH,
     fontSize: typeof record.fontSize === 'number' && Number.isFinite(record.fontSize) ? clampFontSize(record.fontSize) : TODO_PANEL_DEFAULT_FONT_SIZE,
     hideDone: record.hideDone === true,
@@ -103,8 +110,8 @@ function readState(storage: TodoPanelStorage | null): TodoPanelState {
   };
 }
 
-export function createTodoPanelStore(storage: TodoPanelStorage | null): TodoPanelStore {
-  let state = readState(storage);
+export function createTodoPanelStore(storage: TodoPanelStorage | null, options: TodoPanelStoreOptions = {}): TodoPanelStore {
+  let state = readState(storage, options.restoreOpen ?? true);
   const listeners = new Set<() => void>();
 
   const update = (next: Partial<TodoPanelState>) => {
@@ -167,7 +174,16 @@ function browserStorage(): TodoPanelStorage | null {
   }
 }
 
-export const todoPanelStore: TodoPanelStore = createTodoPanelStore(browserStorage());
+// @req FR-UIDS-026 AC-2: a phone does not reopen the full-screen panel over the app after a reload.
+function phoneLayout(): boolean {
+  try {
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(MOBILE_LAYOUT_QUERY).matches;
+  } catch {
+    return false;
+  }
+}
+
+export const todoPanelStore: TodoPanelStore = createTodoPanelStore(browserStorage(), { restoreOpen: !phoneLayout() });
 
 export function useTodoPanelState(): TodoPanelState {
   return useSyncExternalStore(todoPanelStore.subscribe, todoPanelStore.getState, todoPanelStore.getState);

@@ -11,6 +11,7 @@ import { t, tn } from '../../i18n/i18n.ts';
 import { todoApi } from '../../services/api.ts';
 import { canAddTodoChild, categoryShowsDone, detailSaveRemoves, siblingMove, todoDescendantCount, todoListPlaceholder, siblingParentId, TODO_DETAIL_MAX, TODO_TITLE_MAX, todoAuthorLabel, todoDropMove, todoDropZone, todoRows, type TodoDropZone, type TodoItem, type TodoMove, type TodoRow } from './todoModel.ts';
 import { todoPanelStore, useTodoPanelState } from './todoPanelStore.ts';
+import { todoPanelBackClose } from './todoPanelBack.ts';
 import { todoDeleteMessage, todoPanelMenuItems, todoRowMenuItems, type TodoRowMenuActions } from './todoRowMenu.ts';
 import { todoPieSlicePath, todoProgress, todoTreePath, type TodoTreeAnchor } from './todoTree.ts';
 import { useTodos } from './useTodos.ts';
@@ -196,6 +197,12 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
     target.addEventListener('pointercancel', end);
   }, []);
 
+  // @req FR-UIDS-026 AC-1: on a phone the panel is a page, so the back gesture closes it.
+  useEffect(() => {
+    if (!isMobile || !panel.open) return undefined;
+    return todoPanelBackClose.attach(() => todoPanelStore.setOpen(false));
+  }, [isMobile, panel.open]);
+
   if (!panel.open) return null;
 
   const shownError = error ?? (loadError ? t('todo.error.load') : null);
@@ -234,6 +241,13 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
         <div className="todo-panel__resize" role="separator" aria-orientation="vertical" aria-label={t('todo.resize')} onPointerDown={onResizeStart} />
       )}
       <header className="todo-panel__header">
+        {isMobile && (
+          // @req FR-UIDS-026 AC-1
+          <button type="button" className="todo-panel__back" aria-label={t('todo.back')} onClick={() => todoPanelStore.setOpen(false)}>
+            <Icon name="chevron-left" size={18} />
+            <span>{t('todo.back')}</span>
+          </button>
+        )}
         <span className="todo-panel__title">{t('todo.title')}</span>
         <button
           type="button"

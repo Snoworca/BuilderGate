@@ -17,7 +17,7 @@ import {
   type ExplorerClipboard,
   type NodeRow,
 } from './fileRowInteraction.ts';
-import { COLUMN_LABELS, LIST_COLUMNS, entryIcon, formatEntryModified, formatEntrySize, nextSort, selectListRows, sortDirectionOf, type ListSort } from './fileListView.ts';
+import { COLUMN_LABELS, LIST_COLUMNS, entryIcon, formatEntryMetaLine, formatEntryModified, formatEntrySize, nextSort, selectListRows, sortDirectionOf, type ListSort } from './fileListView.ts';
 import { canGoUp, selectVisibleRows } from './fileTreeState.ts';
 import { SortGlyph, type FileExplorerMenuRequest, type FileRowRename } from './FileTreeView.tsx';
 
@@ -38,11 +38,13 @@ export interface FileListViewProps {
   filterText?: string;
   /** FR-FEX-030: rows can be dragged onto a folder (off on a touch screen). */
   rowsDraggable?: boolean;
+  /** FR-UIDS-025 AC-2: a phone draws each row as the name over a size · time line, no columns. */
+  mobile?: boolean;
 }
 
 // @req FR-FEX-002
 // @req FR-FEX-011
-export function FileListView({ tree, sort, onSortChange, clipboard = null, onOpenFile, onOpenMenu, renaming = null, openFileKeys, filterText = '', multiSelect = false, rowsDraggable = false }: FileListViewProps) {
+export function FileListView({ tree, sort, onSortChange, clipboard = null, onOpenFile, onOpenMenu, renaming = null, openFileKeys, filterText = '', multiSelect = false, rowsDraggable = false, mobile = false }: FileListViewProps) {
   // Sorting a large directory on every render (each selection click, each
   // clipboard change) is the cost this saves. The rows depend only on the
   // root's listing entry and the sort, and a listing entry is replaced, never
@@ -126,7 +128,7 @@ export function FileListView({ tree, sort, onSortChange, clipboard = null, onOpe
   };
 
   return (
-    <div className="fx-list" role="grid">
+    <div className={`fx-list${mobile ? ' fx-mobile' : ''}`} role="grid">
       <div className="fx-list-header" role="row">
         {LIST_COLUMNS.map((column) => (
           <button
@@ -175,10 +177,16 @@ export function FileListView({ tree, sort, onSortChange, clipboard = null, onOpe
                     onBlur={renaming.handleBlur}
                     onClick={(event) => event.stopPropagation()}
                   />
+                ) : mobile ? (
+                  // @req FR-UIDS-025 AC-2
+                  <span className="fx-name-stack">
+                    <span className="fx-name"><HighlightedName name={entry.name} text={filterText} /></span>
+                    <span className="fx-meta-line">{formatEntryMetaLine(entry)}</span>
+                  </span>
                 ) : <HighlightedName name={entry.name} text={filterText} />}
               </span>
-              <span className="fx-meta fx-col-modified">{formatEntryModified(entry.modified)}</span>
-              <span className="fx-meta fx-col-size">{formatEntrySize(entry)}</span>
+              {!mobile && <span className="fx-meta fx-col-modified">{formatEntryModified(entry.modified)}</span>}
+              {!mobile && <span className="fx-meta fx-col-size">{formatEntrySize(entry)}</span>}
             </div>
           );
         })}

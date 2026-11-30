@@ -115,6 +115,12 @@ export function formatEntryModified(modified: string): string {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(activeLanguage());
 }
 
+// @req FR-UIDS-025 AC-2
+export function formatEntryMetaLine(entry: Pick<DirectoryEntry, 'type' | 'size' | 'modified'>): string {
+  const parts = [entry.type === 'directory' ? '' : formatEntrySize(entry), formatEntryModified(entry.modified)];
+  return parts.filter((part) => part !== '').join(' · ');
+}
+
 export function toListRow(entry: DirectoryEntry): ListRow {
   return { name: entry.name, modified: entry.modified, size: entry.size };
 }
