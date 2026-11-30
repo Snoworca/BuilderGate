@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MenuRow, React, act, assertFocused, cleanupAll, closeMenu, contextMenu, fakeServer, focus, keyDown, menuItem, message, openMenuLabels, render, renderMessenger,
-  roomOf, roomRow, settle, stateOf, summaryOf, touch, type, useFakeServer, view,
+  roomOf, roomRow, settle, stateOf, summaryOf, touch, type, useFakeServer,
 } from './msgrDomHarness.ts';
 import type { ContextMenuItem } from '../../src/components/ContextMenu/ContextMenu.tsx';
 
