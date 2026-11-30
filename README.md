@@ -88,10 +88,11 @@ brew trust --formula snoworca/tap/buildergate   # newer Homebrew asks you to tru
 brew install snoworca/tap/buildergate
 buildergate --open                              # start in the background and open the page
 brew services start buildergate                 # or: start at login
-brew upgrade buildergate                        # update to a new release
+brew update && brew upgrade buildergate         # update to a new release
+brew services restart buildergate               # then restart it on the new version
 ```
 
-**After an upgrade, restart it.** A running BuilderGate keeps serving from the old version's folder, which the upgrade removes (the page then says *its web files are missing*). With `brew services` it is restarted for you; check with `brew services list`, or run `brew services restart buildergate`. If you started it with `buildergate` instead, run `buildergate stop` **before** `brew upgrade`, then start it again.
+**After an upgrade, restart it.** A running BuilderGate keeps serving from the old version's folder, which the upgrade removes (the page then says *its web files are missing*). `brew upgrade` does not restart it, so run `brew services restart buildergate` afterwards. If you started it with `buildergate` instead of `brew services`, run `buildergate stop` **before** `brew upgrade`, then start it again. Run `brew update` first so Homebrew sees the new release in the tap.
 
 It installs the same runtime as the macOS ZIP, without `BuilderGate.app`. Settings, data and certificates stay in `$(brew --prefix)/var/buildergate`, so `brew upgrade` keeps them. The formula follows each release.
 
@@ -547,10 +548,11 @@ brew trust --formula snoworca/tap/buildergate   # 최근 Homebrew 는 외부 탭
 brew install snoworca/tap/buildergate
 buildergate --open                              # 백그라운드로 시작하고 페이지 열기
 brew services start buildergate                 # 또는 로그인할 때 시작
-brew upgrade buildergate                        # 새 릴리즈로 업데이트
+brew update && brew upgrade buildergate         # 새 릴리즈로 업데이트
+brew services restart buildergate               # 그다음 새 버전으로 다시 시작
 ```
 
-**업그레이드한 뒤에는 다시 시작합니다.** 실행 중인 BuilderGate 는 업그레이드가 지운 옛 버전 폴더에서 계속 파일을 찾으므로, 그대로 두면 페이지에 *web files are missing* 이 나옵니다. `brew services` 로 실행했다면 Homebrew 가 다시 시작해 주며, `brew services list` 로 확인하거나 `brew services restart buildergate` 를 실행하면 됩니다. `buildergate` 로 직접 띄웠다면 `brew upgrade` **전에** `buildergate stop` 으로 멈추고, 업그레이드 뒤 다시 시작합니다.
+**업그레이드한 뒤에는 다시 시작합니다.** 실행 중인 BuilderGate 는 업그레이드가 지운 옛 버전 폴더에서 계속 파일을 찾으므로, 그대로 두면 페이지에 *web files are missing* 이 나옵니다. `brew upgrade` 는 다시 시작해 주지 않으므로 업그레이드 뒤 `brew services restart buildergate` 를 실행합니다. `brew services` 대신 `buildergate` 로 직접 띄웠다면 `brew upgrade` **전에** `buildergate stop` 으로 멈추고, 업그레이드 뒤 다시 시작합니다. 탭의 새 릴리즈가 보이도록 먼저 `brew update` 를 실행합니다.
 
 macOS ZIP 과 같은 런타임이며 `BuilderGate.app` 은 들어 있지 않습니다. 설정·데이터·인증서는 `$(brew --prefix)/var/buildergate` 에 있어서 `brew upgrade` 해도 남습니다. formula 는 릴리즈마다 따라갑니다.
 
