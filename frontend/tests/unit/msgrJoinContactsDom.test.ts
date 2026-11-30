@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  React, cleanupAll, fakeServer, keyDown, render, renderMessenger, roomOf, settle, stateOf, summaryOf, useFakeServer, view,
+  React, cleanupAll, fakeServer, focus, keyDown, render, renderMessenger, roomOf, roomRow, settle, stateOf, summaryOf, useFakeServer, view,
 } from './msgrDomHarness.ts';
 import type { MessengerState, RoomDetail } from '../../src/components/Messenger/messengerTypes.ts';
 
@@ -32,6 +32,8 @@ const click = async (element: HTMLElement | undefined) => {
   await settle(20);
 };
 const text = () => document.body.textContent ?? '';
+/** A person's row in the join contacts dialog. */
+const jcRow = (node: string) => Array.from(document.querySelectorAll<HTMLElement>('.msgr-jc-person')).find((element) => element.querySelector('b')?.textContent === node);
 /**
  * Asserts that `element` is absent. Never hand a rendered element to assert.equal: a failing assert.equal inspects its
  * actual value to a depth of 1000 with getters, and a React-rendered jsdom node reaches the whole fiber tree and window
@@ -48,7 +50,7 @@ function dialogProps(overrides: Record<string, unknown> = {}) {
     props: {
       roomName: 'Login API', hostNode: 'hong', hostOnline: true, people: ['hong', 'kim', 'choi', 'jung'], progress: null,
       onAdd: () => calls.push('add'), onLeave: () => calls.push('leave'), onSkip: () => calls.push('skip'),
-      onRetry: (node: string) => calls.push(`retry:${node}`), onClose: () => calls.push('close'),
+      onRetry: async (node: string) => { calls.push(`retry:${node}`); }, onClose: () => calls.push('close'),
       ...overrides,
     },
   };
@@ -142,6 +144,48 @@ test('FR-MSG-018 AC-8: the result title once nobody waits, and the storage-PC-of
   assert.ok(text().includes("hong's PC is off. Adding contacts continues when it is on."));
 });
 
+// @req FR-MSG-018 AC-8 AC-10
+test('FR-MSG-018 AC-8, AC-10: Enter on a focused Leave room or Join without contacts does not add', async () => {
+  for (const label of ['Leave room', 'Join without contacts']) {
+    const { calls, props } = dialogProps();
+    await render(React.createElement(JoinContactsDialog, props));
+    await settle(30);
+    const control = buttonNamed(label);
+    assert.ok(control, `${label} is there`);
+    await focus(control!);
+    assert.equal(document.activeElement === control, true, `${label} has the focus`);
+    await keyDown(control!, 'Enter');
+    assert.equal(calls.includes('add'), false, `Enter on a focused ${label} does not add (calls: ${calls.join(',')})`);
+    await cleanupAll();
+  }
+});
+
+// @req FR-MSG-018 AC-7
+test('FR-MSG-018 AC-7: a person\'s Retry is disabled while it runs, and a refused Retry says why next to that person', async () => {
+  let finish: (error?: Error) => void = () => undefined;
+  let sent = 0;
+  const { props } = dialogProps({
+    progress: [person('kim', 'failed', 'UNREACHABLE'), person('jung', 'failed', 'UNREACHABLE')],
+    onRetry: () => {
+      sent += 1;
+      return new Promise<void>((resolve, reject) => { finish = (error) => (error ? reject(error) : resolve()); });
+    },
+  });
+  await render(React.createElement(JoinContactsDialog, props));
+  await settle(30);
+  const retryOf = (node: string) => jcRow(node)?.querySelector<HTMLButtonElement>('button') ?? undefined;
+  await click(retryOf('kim'));
+  assert.equal(retryOf('kim')?.disabled, true, 'that person\'s Retry waits for its answer');
+  assert.equal(retryOf('jung')?.disabled, false, 'another person\'s Retry stays');
+  await click(retryOf('kim'));
+  assert.equal(sent, 1, 'no second request while the first runs');
+  await React.act(async () => { finish(new Error('The room no longer exists.')); });
+  await settle(20);
+  assert.equal(jcRow('kim')?.querySelector('[role="alert"]')?.textContent ?? null, 'The room no longer exists.', 'the refusal shows next to kim');
+  assert.equal(jcRow('jung')?.querySelector('[role="alert"]') === null, true, 'not next to jung');
+  assert.equal(retryOf('kim')?.disabled, false, 'Retry can be pressed again');
+});
+
 // ---------------------------------------------------------------- in the messenger window
 
 const roomA = roomOf('a', 'Login API', {
@@ -149,16 +193,22 @@ const roomA = roomOf('a', 'Login API', {
   sessions: [],
 });
 
-function detailOf(joinContacts: unknown): RoomDetail {
-  return { room: roomA, messages: [], host: { node: 'hong', online: true }, outbox: [], ...(joinContacts === undefined ? {} : { joinContacts }) } as RoomDetail;
+function detailOf(joinContacts: unknown, room = roomA): RoomDetail {
+  return { room, messages: [], host: { node: 'hong', online: true }, outbox: [], ...(joinContacts === undefined ? {} : { joinContacts }) } as RoomDetail;
 }
 
-/** A fake server whose room `a` answers `detail`; POSTs run `onPost` first, which may change it. */
-function serve(detail: RoomDetail, onPost: (url: string, body: string) => void = () => undefined) {
+/** A fake server whose room `a` answers `detail`; POSTs run `onPost` first, which may change it or answer in its place. */
+function serve(detail: RoomDetail, onPost: (url: string, body: string) => Response | void = () => undefined) {
   const details: Record<string, RoomDetail> = { a: detail };
   const server = fakeServer(details);
   const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if ((init?.method ?? 'GET') !== 'GET') onPost(String(input), String(init?.body ?? ''));
+    if ((init?.method ?? 'GET') !== 'GET') {
+      const answer = onPost(String(input), String(init?.body ?? ''));
+      if (answer) {
+        server.requests.push(`${init?.method} ${String(input)}${init?.body ? ` ${String(init.body)}` : ''}`);
+        return answer;
+      }
+    }
     return server.fetch(input, init);
   }) as typeof globalThis.fetch;
   restoreFetch = useFakeServer({ fetch });
@@ -168,6 +218,19 @@ function serve(detail: RoomDetail, onPost: (url: string, body: string) => void =
 const parkState = (overrides: Partial<MessengerState> = {}) => stateOf([summaryOf(roomA, { isHost: false })], { me: { name: 'park' }, contacts: [{ name: 'lee', state: 'connected' }], ...overrides });
 
 const posts = (server: { requests: string[] }) => server.requests.filter((request) => !request.startsWith('GET '));
+
+const refused = (code: string, status: number) => new Response(JSON.stringify({ ok: false, code }), { status, headers: { 'Content-Type': 'application/json' } });
+
+/** A second room, older than `a` so that `a` opens first, whose participant choi is not my contact yet. */
+const roomB = roomOf('b', 'Other', {
+  people: ['hong', 'choi', 'park'].map((node) => ({ node, joinedAt: '2026-11-28T00:00:00Z', state: 'joined' as const })),
+  sessions: [],
+});
+const twoRoomState = () => stateOf(
+  [summaryOf(roomA, { isHost: false }), summaryOf(roomB, { isHost: false, lastAt: '2026-11-27T09:00:00Z' })],
+  { me: { name: 'park' }, contacts: [{ name: 'lee', state: 'connected' }] },
+);
+const member = (node: string) => Array.from(document.querySelectorAll<HTMLElement>('.msgr-members-panel .msgr-member')).find((element) => element.querySelector('b')?.textContent === node);
 
 // @req FR-MSG-018 AC-1 AC-10
 test('FR-MSG-018 AC-1, AC-10: an invitation with participants asks before the join request; Add joins and adds, Leave room declines at once', async () => {
@@ -279,6 +342,75 @@ test('FR-MSG-018 AC-7, AC-8: the members panel puts the reason under a not-conta
   await click(Array.from(member('kim').querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === 'Retry'));
   assert.ok(posts(served.server).includes('POST /api/messenger/rooms/a/join-contacts/kim/retry'));
   assert.ok(Array.from(member('hong').querySelectorAll('button')).some((button) => button.textContent === 'Add hong to contacts'), 'someone never tried keeps Add');
+});
+
+// @req FR-MSG-018 AC-7
+test('FR-MSG-018 AC-7: in the messenger a refused Retry in the progress dialog shows next to that person', async () => {
+  const { server, details } = serve(detailOf({ candidates: ['kim'], people: [] }), (url, body) => {
+    if (url.endsWith('/rooms/a/join-contacts') && body.includes('"add"')) details.a = detailOf({ candidates: [], people: [person('kim', 'failed', 'UNREACHABLE')] });
+    if (url.endsWith('/join-contacts/kim/retry')) return refused('ROOM_NOT_FOUND', 404);
+  });
+  await renderMessenger(parkState());
+  await settle(30);
+  await click(buttonNamed('Add to contacts'));
+  await settle(30);
+  await click(jcRow('kim')?.querySelector<HTMLButtonElement>('button') ?? undefined);
+  await settle(30);
+  assert.ok(posts(server).includes('POST /api/messenger/rooms/a/join-contacts/kim/retry'));
+  assert.equal(jcRow('kim')?.querySelector('[role="alert"]')?.textContent ?? null, 'The room no longer exists.', 'the refused Retry is on screen');
+});
+
+// @req FR-MSG-018 AC-7
+test('FR-MSG-018 AC-7: in the members panel a refused Retry shows under that person', async () => {
+  const { server } = serve({ ...detailOf({ candidates: [], people: [person('kim', 'failed', 'UNREACHABLE')], noticeClosed: true }) }, (url) => {
+    if (url.endsWith('/join-contacts/kim/retry')) return refused('ROOM_NOT_FOUND', 404);
+  });
+  await renderMessenger(parkState());
+  await settle(30);
+  await click(document.querySelector<HTMLButtonElement>('.msgr-members') ?? undefined);
+  await settle(30);
+  await click(Array.from(member('kim')?.querySelectorAll<HTMLButtonElement>('button') ?? []).find((button) => button.textContent === 'Retry'));
+  await settle(30);
+  assert.ok(posts(server).includes('POST /api/messenger/rooms/a/join-contacts/kim/retry'));
+  assert.equal(member('kim')?.querySelector('[role="alert"]')?.textContent ?? null, 'The room no longer exists.', 'the refused Retry is on screen');
+});
+
+// @req FR-MSG-018 AC-1 AC-7
+test('FR-MSG-018 AC-1, AC-7: a Retry refused in one room does not show in the next room\'s join contacts dialog', async () => {
+  const { details } = serve({ ...detailOf({ candidates: [], people: [person('kim', 'failed', 'UNREACHABLE')], noticeClosed: true }) }, (url) => {
+    if (url.endsWith('/join-contacts/kim/retry')) return refused('ROOM_NOT_FOUND', 404);
+  });
+  details.b = detailOf({ candidates: ['choi'], people: [] }, roomB);
+  await renderMessenger(twoRoomState());
+  await settle(30);
+  await click(document.querySelector<HTMLButtonElement>('.msgr-members') ?? undefined);
+  await settle(30);
+  await click(Array.from(member('kim')?.querySelectorAll<HTMLButtonElement>('button') ?? []).find((button) => button.textContent === 'Retry'));
+  await settle(30);
+  await click(roomRow('Other'));
+  await settle(30);
+  assert.ok(text().includes('This room has 1 participant who is not your contact yet.'), 'room b asks');
+  const leaked = document.querySelector('.msgr-jc [role="alert"]');
+  assert.equal(leaked === null, true, `room b's dialog starts without room a's error (found: ${JSON.stringify(leaked?.textContent ?? '')})`);
+});
+
+// @req FR-MSG-018 AC-1
+test('FR-MSG-018 AC-1: an answer refused in one room\'s join contacts dialog does not show in the next room\'s', async () => {
+  const { details } = serve(detailOf({ candidates: ['kim'], people: [] }), (url) => {
+    if (url.endsWith('/rooms/a/join-contacts')) return refused('INTERNAL', 500);
+  });
+  details.b = detailOf({ candidates: ['choi'], people: [] }, roomB);
+  await renderMessenger(twoRoomState());
+  await settle(30);
+  await click(buttonNamed('Add to contacts'));
+  await settle(30);
+  assert.equal(document.querySelector('.msgr-jc [role="alert"]') !== null, true, 'room a shows its refusal');
+  await click(roomRow('Other'));
+  await settle(30);
+  assert.ok(text().includes('Other participants'), 'room b asks');
+  const leaked = document.querySelector('.msgr-jc [role="alert"]');
+  assert.equal(leaked === null, true, `room b's dialog starts without room a's error (found: ${JSON.stringify(leaked?.textContent ?? '')})`);
+  assert.equal(buttonNamed('Add to contacts')?.disabled, false, 'and is not busy');
 });
 
 // @req FR-MSG-018 AC-2 AC-3

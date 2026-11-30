@@ -498,6 +498,13 @@ test('FR-MSG-018 AC-6, AC-7: each failure is worded with its reason, PC off as c
   assert.deepEqual(['waiting', 'offline', 'connecting', 'done', 'failed', 'declined'].filter((state) => joinContactRetryable(joinPerson('x', state as 'failed'))), ['failed']);
 });
 
+test('FR-MSG-018 AC-5, AC-7: a refusal of the hidden relayed code reads as unreachable with Retry, never as "ask for a new code"', async () => {
+  const { joinContactReason } = await import('../../src/components/Messenger/messengerModel.ts');
+  for (const code of ['UNREACHABLE', 'CODE_INVALID', 'NAME_TAKEN']) {
+    assert.deepEqual(joinContactReason(joinPerson('kim', 'failed', code)), { key: 'messenger.connect.error.unreachable', params: { name: 'kim' } }, code);
+  }
+});
+
 test('FR-MSG-018 AC-8: the room notice counts people who are still not contacts, and reaches zero as they become contacts', async () => {
   const { joinContactsNoticeCount } = await import('../../src/components/Messenger/messengerModel.ts');
   const people = [joinPerson('hong', 'done'), joinPerson('kim', 'failed', 'UNREACHABLE'), joinPerson('jung', 'offline')];
