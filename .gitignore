@@ -63,6 +63,9 @@ server/data/recovery-options.json
 server/data/recovery-options.json.bak
 server/data/terminal-shortcuts.json
 server/data/terminal-shortcuts.json.bak
+server/data/memory.db
+server/data/memory.db-wal
+server/data/memory.db-shm
 server/data/snapshots/
 server/data/buffer-dump/
 server/data/*.log
