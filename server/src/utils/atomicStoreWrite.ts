@@ -86,6 +86,23 @@ function errnoOf(error: unknown): string | undefined {
 }
 
 /**
+ * FR-MSG-017 AC-1: writes `contents` and flushes it to disk before returning.
+ * A rename is journaled by the filesystem but the data it points at is not;
+ * without the flush a power failure right after the rename can leave the
+ * destination at full length and filled with NUL bytes, which is how
+ * data/messenger/rooms.json was lost on 2026-11-30.
+ */
+async function writeDurably(file: string, contents: string, mode: number): Promise<void> {
+  const handle = await fs.open(file, 'w', mode);
+  try {
+    await handle.writeFile(contents, 'utf-8');
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
  * Rename `from` onto `to`, retrying only the transient codes and only within
  * the fixed budget. An exhausted budget rethrows the last error, leaving the
  * destination as it was.
@@ -151,7 +168,7 @@ export async function publishStoreAtomically(
   const ownedTemps: string[] = [payloadTemp];
 
   try {
-    await fs.writeFile(payloadTemp, contents, { encoding: 'utf-8', mode });
+    await writeDurably(payloadTemp, contents, mode);
 
     if (writeBackup) {
       // A copyFile straight onto the shared `.bak` path is the same defect as
@@ -180,7 +197,7 @@ export async function publishStoreAtomically(
         // up", which is the `previous === null` branch above. A backup that was
         // attempted and failed is a different event and is reported.
         try {
-          await fs.writeFile(backupTemp, previous, { encoding: 'utf-8', mode });
+          await writeDurably(backupTemp, previous, mode);
           await renameWithRetry(backupTemp, `${destination}.bak`, delay);
           // Published: the temp path no longer names a file this call owns, so
           // a later failure must not unlink whatever now sits there.
