@@ -31,6 +31,8 @@ import { useRoomDetail, type UseMessengerResult } from './useMessenger.ts';
 import './Messenger.css';
 
 const MESSENGER_DEFAULT_RECT: DialogRect = { x: 160, y: 70, width: 720, height: 540 };
+// @req FR-UIDS-023: the first window that can be taken out into a separate browser window.
+const MESSENGER_POPOUT = { id: 'messenger', titleKey: 'messenger.title' } as const;
 const UNBOUNDED_VIEWPORT = { width: Number.MAX_SAFE_INTEGER, height: Number.MAX_SAFE_INTEGER };
 
 type MessengerDialog =
@@ -343,6 +345,7 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, progr
       defaultRect={MESSENGER_DEFAULT_RECT}
       minSize={MESSENGER_MIN_SIZE}
       onClose={onClose}
+      popout={MESSENGER_POPOUT}
       titlebarActions={(
         <Button size="sm" variant="secondary" onClick={() => onDialog({ kind: 'contacts' })} disabled={!state}>
           {t('messenger.contacts.title')}

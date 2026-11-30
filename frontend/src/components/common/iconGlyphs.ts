@@ -45,6 +45,7 @@ export type IconName =
   | 'keyboard'
   | 'plug'
   | 'external'
+  | 'dock'
   | 'download'
   | 'command'
   | 'swap'
@@ -419,6 +420,16 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
     paths: [
       'M14 4h6v6',
       'M20 4l-9 9',
+      'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+    ],
+  },
+  // The same box with the arrow coming in: bring a window back into the page. The mirror of
+  // `external`, so the pair reads as one axis.
+  // @req FR-UIDS-023 AC-4
+  dock: {
+    paths: [
+      'M20 4l-9 9',
+      'M11 7v6h6',
       'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
     ],
   },

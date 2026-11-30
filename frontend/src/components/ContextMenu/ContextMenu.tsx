@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } fr
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useResponsive } from '../../hooks/useResponsive';
+import { isHTMLElementNode, useOwnerDocument } from '../popout/ownerDocument.ts';
 import { Icon, isIconName } from '../common';
 import {
   createContextMenuChildPage,
@@ -77,7 +78,9 @@ function SubmenuArrow() {
 
 function getEnabledMenuItems(menu: HTMLElement): HTMLElement[] {
   return Array.from(menu.children).filter((child): child is HTMLElement => {
-    return child instanceof HTMLElement
+    // @req FR-UIDS-023 AC-8: by node type, since a menu drawn in a separate window is made of that
+    // window's nodes, which fail `instanceof HTMLElement`.
+    return isHTMLElementNode(child)
       && child.classList.contains('context-menu-item')
       && !child.classList.contains('disabled')
       && child.getAttribute('aria-disabled') !== 'true';
@@ -178,6 +181,8 @@ interface SubmenuProps {
 
 function Submenu({ items, parentRect, onClose, onNavigateBack, autoFocusFirst }: SubmenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  // @req FR-UIDS-023 AC-8: the window the menu is drawn in.
+  const owner = useOwnerDocument();
 
   useLayoutEffect(() => {
     const menu = menuRef.current;
@@ -192,26 +197,27 @@ function Submenu({ items, parentRect, onClose, onNavigateBack, autoFocusFirst }:
         height: parentRect.height,
       },
       { width: rect.width, height: rect.height },
-      { width: window.innerWidth, height: window.innerHeight },
+      { width: owner.window.innerWidth, height: owner.window.innerHeight },
     );
 
     menu.style.left = `${placement.left}px`;
     menu.style.top = `${placement.top}px`;
     menu.style.maxWidth = `${placement.maxWidth}px`;
     menu.style.maxHeight = `${placement.maxHeight}px`;
-  }, [parentRect]);
+  }, [owner, parentRect]);
 
   useEffect(() => {
     if (!autoFocusFirst) {
       return;
     }
-    const frame = requestAnimationFrame(() => {
+    const ownerWindow = owner.window;
+    const frame = ownerWindow.requestAnimationFrame(() => {
       if (menuRef.current) {
         focusFirstMenuItem(menuRef.current);
       }
     });
-    return () => cancelAnimationFrame(frame);
-  }, [autoFocusFirst]);
+    return () => ownerWindow.cancelAnimationFrame(frame);
+  }, [autoFocusFirst, owner]);
 
   return (
     <div ref={menuRef} className="context-menu context-submenu" style={{ left: 0, top: 0 }}>
@@ -448,6 +454,9 @@ function MenuItemLabel({ label, description }: { label: string; description?: st
 
 export function ContextMenu({ position, onClose, items, restoreFocusElement }: Props) {
   const menuRef = useRef<HTMLDivElement>(null);
+  // @req FR-UIDS-023 AC-8: a menu opened in a separate browser window is drawn there, measures
+  // that window and listens there for outside presses and Escape.
+  const owner = useOwnerDocument();
   const { isMobile } = useResponsive();
   const normalizedItems = useMemo(() => {
     return normalizeContextMenuItems(items, {
@@ -465,13 +474,13 @@ export function ContextMenu({ position, onClose, items, restoreFocusElement }: P
     const placement = placeRootContextMenu(
       position,
       { width: rect.width, height: rect.height },
-      { width: window.innerWidth, height: window.innerHeight },
+      { width: owner.window.innerWidth, height: owner.window.innerHeight },
     );
     menu.style.left = `${placement.left}px`;
     menu.style.top = `${placement.top}px`;
     menu.style.maxWidth = `${placement.maxWidth}px`;
     menu.style.maxHeight = `${placement.maxHeight}px`;
-  }, [position]);
+  }, [owner, position]);
 
   useEffect(() => {
     if (isMobile) {
@@ -488,25 +497,27 @@ export function ContextMenu({ position, onClose, items, restoreFocusElement }: P
       if (e.key === 'Escape') onClose();
     };
 
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleEscape);
+    const ownerDocument = owner.document;
+    ownerDocument.addEventListener('mousedown', handleClickOutside);
+    ownerDocument.addEventListener('keydown', handleEscape);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleEscape);
+      ownerDocument.removeEventListener('mousedown', handleClickOutside);
+      ownerDocument.removeEventListener('keydown', handleEscape);
     };
-  }, [isMobile, onClose]);
+  }, [isMobile, onClose, owner]);
 
   useEffect(() => {
     if (isMobile) {
       return;
     }
-    const frame = requestAnimationFrame(() => {
+    const ownerWindow = owner.window;
+    const frame = ownerWindow.requestAnimationFrame(() => {
       if (menuRef.current) {
         focusFirstMenuItem(menuRef.current);
       }
     });
-    return () => cancelAnimationFrame(frame);
-  }, [isMobile, normalizedItems]);
+    return () => ownerWindow.cancelAnimationFrame(frame);
+  }, [isMobile, normalizedItems, owner]);
 
   if (normalizedItems.length === 0) {
     return null;
@@ -525,7 +536,7 @@ export function ContextMenu({ position, onClose, items, restoreFocusElement }: P
     >
       <MenuItemList items={normalizedItems} onClose={onClose} />
     </div>,
-    document.body
+    owner.document.body
   );
 }
 
