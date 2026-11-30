@@ -349,3 +349,34 @@
   color: var(--fg-muted);
   overflow-wrap: anywhere;
 }
+
+/* FR-ARCH-007 AC-3: on a phone the heading scrolls with the cards, styled like the bar's. */
+.settings-page-mobile .settings-toolbar {
+  padding-top: var(--sp-3);
+  padding-bottom: var(--sp-3);
+}
+
+.settings-scroll > .settings-toolbar-heading {
+  margin-bottom: var(--sp-4);
+}
+
+.settings-scroll > .settings-toolbar-heading h2 {
+  margin: 0 0 6px;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  color: var(--fg-strong);
+}
+
+.settings-scroll > .settings-toolbar-heading p {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--fg-muted);
+}
+
+.settings-scroll > .settings-toolbar-heading p.settings-version {
+  margin-top: 4px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--fs-xs, 12px);
+  color: var(--fg-faint, var(--fg-muted));
+}

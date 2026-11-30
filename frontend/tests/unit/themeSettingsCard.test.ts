@@ -71,13 +71,13 @@ test.afterEach(async () => {
   for (const cleanup of [...mounted]) await cleanup();
 });
 
-async function renderSettings() {
+async function renderSettings(isMobile = false) {
   const backCalls: string[] = [];
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   await act(async () => {
-    root.render(React.createElement(SettingsPage, { visible: true, onBack: () => { backCalls.push('back'); } }));
+    root.render(React.createElement(SettingsPage, { visible: true, isMobile, onBack: () => { backCalls.push('back'); } }));
   });
   // Lets the faked settings load settle into the page.
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
@@ -190,4 +190,22 @@ test('FR-UIDS-020 AC-2: the card opens on the theme this page runs, not on the d
     for (const cleanup of [...mounted]) await cleanup();
   }
   setThemePreference('dark');
+});
+
+// FR-ARCH-007 AC-3: on a phone the fixed bar above the cards holds only Close and Save; the title,
+// description and version scroll away with the cards instead of covering them.
+test('FR-ARCH-007 AC-3: on mobile the toolbar holds only the buttons and the heading scrolls', async () => {
+  const mobile = await renderSettings(true);
+  const toolbar = mobile.container.querySelector('.settings-toolbar') as HTMLElement;
+  assert.equal(toolbar.querySelector('h2, p'), null, 'no heading text in the fixed bar');
+  assert.equal(toolbar.querySelectorAll('.settings-toolbar-actions button').length, 2);
+  const version = mobile.container.querySelectorAll('.settings-version');
+  assert.equal(version.length, 1, 'the version is shown once');
+  assert.ok(version[0].closest('.settings-scroll'), 'the heading scrolls with the cards');
+  for (const cleanup of [...mounted]) await cleanup();
+
+  const desktop = await renderSettings(false);
+  const desktopToolbar = desktop.container.querySelector('.settings-toolbar') as HTMLElement;
+  assert.ok(desktopToolbar.querySelector('h2'), 'desktop keeps the heading in the bar');
+  assert.equal(desktop.container.querySelectorAll('.settings-version').length, 1);
 });

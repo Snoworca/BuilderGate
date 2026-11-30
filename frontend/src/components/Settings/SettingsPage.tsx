@@ -72,6 +72,7 @@ interface Props {
   onBack: () => void;
   /** FR-MEM-023 AC-8: the memory search state App reads, for the memory card's reason line. */
   memorySearch?: MemorySearchStore;
+  isMobile?: boolean;
 }
 
 const EMPTY_SECRETS: SecretDraft = {
@@ -106,7 +107,7 @@ const REPLACED_LEAD_DEFAULT: SessionRolesSettings['replacedLead'] = 'regular';
 /** FR-MEM-023 AC-8: an empty store for a page drawn without one. */
 const NO_MEMORY_SEARCH = createMemorySearchStore();
 
-export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH }: Props) {
+export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH, isMobile = false }: Props) {
   const isInteractiveRef = useRef(false);
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [draft, setDraft] = useState<EditableSettingsValues | null>(null);
@@ -453,14 +454,19 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
     }
   };
 
+  const heading = (
+    <div className="settings-toolbar-heading">
+      <h2>{t('settings.page.title')}</h2>
+      <p>{t('settings.page.description')}</p>
+      <p className="settings-version">{t('settings.page.version', { version: APP_VERSION })}</p>
+    </div>
+  );
+
   return (
-    <section className="settings-page">
+    <section className={isMobile ? 'settings-page settings-page-mobile' : 'settings-page'}>
+      {/* @req FR-ARCH-007 AC-3: on a phone the fixed bar holds only the buttons. */}
       <div className="settings-toolbar">
-        <div className="settings-toolbar-heading">
-          <h2>{t('settings.page.title')}</h2>
-          <p>{t('settings.page.description')}</p>
-          <p className="settings-version">{t('settings.page.version', { version: APP_VERSION })}</p>
-        </div>
+        {!isMobile && heading}
         <div className="settings-toolbar-actions">
           <Button variant="secondary" onClick={requestBack}>{t('common.close')}</Button>
           <Button variant="primary" icon="save" data-testid="settings-save-button" onClick={save} disabled={!isDirty || saving || loading || validationErrors.length > 0}>
@@ -484,6 +490,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH 
 
       {!loading && !loadError && snapshot && draft && (
         <div className="settings-scroll">
+          {isMobile && heading}
           {saveError && (
             <div className="settings-banner settings-banner-error" role="alert">
               <Icon name="alert" />

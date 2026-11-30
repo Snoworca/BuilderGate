@@ -1530,6 +1530,7 @@ function AppContent() {
 
           <SettingsPage
             visible={screen === 'settings'}
+            isMobile={isMobile}
             onBack={() => setScreen('workspace')}
             memorySearch={memorySearch}
           />
