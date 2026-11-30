@@ -179,9 +179,9 @@
 .workspace-item .workspace-item-running {
   flex-shrink: 0;
   margin-left: var(--sp-2);
-  background: var(--warn);
-  /* @req FR-UIDS-018 AC-4 */
-  color: var(--on-signal);
+  /* @req FR-UIDS-018 AC-4 AC-8 */
+  background: var(--running-badge-bg);
+  color: var(--running-badge-fg);
 }
 
 /* ---------- FR-UIDS-016: the folded sidebar ---------- */

@@ -371,7 +371,7 @@ test('FR-UIDS-016 AC-2 AC-3: folded styles use tokens only: a pill circle, an ac
   assert.match(running, /(?<![\w-])right:/u, 'the running count sits right of the circle');
   for (const body of [awaiting, running]) assert.doesNotMatch(body, /background/u, 'the folded badges keep their tones');
   assert.match(cssRules(css, '.workspace-item .workspace-item-awaiting'), /background:\s*var\(--attention\)/u);
-  assert.match(cssRules(css, '.workspace-item .workspace-item-running'), /background:\s*var\(--warn\)/u);
+  assert.match(cssRules(css, '.workspace-item .workspace-item-running'), /background:\s*var\(--running-badge-bg\)/u);
   assert.doesNotMatch([circle, row, awaiting, running].join('\n'), /#[0-9a-f]{3,8}\b|rgba?\(/iu, 'no raw colour (CON-UIDS-001)');
 });
 
