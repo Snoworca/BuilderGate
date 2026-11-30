@@ -1,8 +1,9 @@
 // The conversation pane (mockups ①, ⑥, ⑨, ⑩): header with members, the hold
 // and host-offline banners, the log with day separators and folds, the composer.
 // A hidden room says so in its header; a room joined from the public-room list
-// offers to add my sessions (public-room mockup ②, ④).
-// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013 FR-MSG-017 FR-MSG-019
+// offers to add my sessions (public-room mockup ②, ④). After adding the participants as contacts, a notice tells how
+// many are still not contacts; a newcomer's acceptance card shows here, to me only (join contacts mockup ③, ⑤).
+// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013 FR-MSG-017 FR-MSG-018 FR-MSG-019
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../ui';
 import { ContextMenu } from '../ContextMenu';
@@ -11,12 +12,13 @@ import { t, tn } from '../../i18n/i18n.ts';
 import { messengerApi } from '../../services/api.ts';
 import type { McpSessionRecord } from '../../types';
 import { Composer } from './Composer.tsx';
+import { PersonAvatar } from './JoinContactsDialog.tsx';
 import { MessageItem, SystemLine, systemLineText } from './MessageItem.tsx';
 import { copyReportingFailure, messengerActions } from './messengerActions.ts';
 import { buildMessageMenu, buildSystemLineMenu, nextMessageIndex, useMessengerMenu, type MenuBuilder } from './messengerContextMenu.ts';
 import type { MentionRoom } from './mentions.ts';
 import type { PickerSource } from './mentionPicker.ts';
-import { agentChip, foldAgentRuns, moveSuggestion, senderView, sessionAgentNote, composerNotice } from './messengerModel.ts';
+import { agentChip, foldAgentRuns, joinContactsNoticeCount, moveSuggestion, senderView, sessionAgentNote, composerNotice } from './messengerModel.ts';
 import { dayKey, errorText, formatDay, formatTime } from './messengerFormat.ts';
 import { joinNoticeVisible, roomVisibility } from './messengerWindowModel.ts';
 import type { MessengerState, RoomMessage, RoomSummary } from './messengerTypes.ts';
@@ -35,6 +37,8 @@ interface RoomViewProps {
   onInvite: () => void;
   /** FR-MSG-017 AC-14: the person-only notice was closed; the room list refetches. */
   onJoinNoticeClosed: () => void;
+  /** FR-MSG-018 AC-3: an acceptance card was answered; the messenger state refetches. */
+  onJoinCardAnswered: () => void;
   /** FR-MSG-019: a mention to put in front of the composer's text. */
   composerInsert: { text: string; id: number } | null;
   /** FR-MSG-019: 「지정해서 답하기」 asks for a mention in the composer. */
@@ -49,7 +53,7 @@ function selectionInside(element: HTMLElement): string {
 }
 
 export function RoomView({
-  summary, state, room, localSessions, showBack, onBack, onOpenMembers, onOpenMove, onInvite, onJoinNoticeClosed, composerInsert, onMention,
+  summary, state, room, localSessions, showBack, onBack, onOpenMembers, onOpenMove, onInvite, onJoinNoticeClosed, onJoinCardAnswered, composerInsert, onMention,
 }: RoomViewProps) {
   const me = state.me.name;
   const detail = room.detail;
@@ -57,6 +61,8 @@ export function RoomView({
   const [notice, setNotice] = useState<'waiting-host' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [noticeClosed, setNoticeClosed] = useState(false);
+  const [contactsNoticeClosed, setContactsNoticeClosed] = useState(false);
+  const [cardBusy, setCardBusy] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
   const readSeqRef = useRef(0);
@@ -138,6 +144,9 @@ export function RoomView({
 
   const isCreator = roomData.createdBy === me;
   const move = moveSuggestion(roomData, me);
+  const joinContacts = detail.joinContacts;
+  const notContacts = joinContacts && !joinContacts.noticeClosed && !contactsNoticeClosed ? joinContactsNoticeCount(joinContacts.people, state.contacts, joinedPeople.map((person) => person.node)) : 0;
+  const joinCards = (state.joinCards ?? []).filter((card) => card.roomId === roomData.id);
   const heldCount = room.messages.filter((message) => message.held).length;
 
   const run = async (action: () => Promise<unknown>) => {
@@ -148,6 +157,14 @@ export function RoomView({
     } catch (reason) {
       setActionError(errorText(reason));
     }
+  };
+  // One answer at a time: the server drops the card with the first, so a second press would only report it gone.
+  const answerCard = (newcomer: string, accept: boolean) => {
+    setCardBusy(true);
+    void run(async () => {
+      await messengerApi.answerJoinCard(newcomer, accept);
+      onJoinCardAnswered();
+    }).finally(() => setCardBusy(false));
   };
 
   const send = async (text: string): Promise<string | null> => {
@@ -247,6 +264,37 @@ export function RoomView({
           </button>
         </div>
       )}
+      {notContacts > 0 && (
+        <div className="msgr-banner msgr-banner-info msgr-jc-notice" role="status">
+          <span aria-hidden="true">ⓘ</span>
+          <span>{tn('messenger.joinContacts.notice', notContacts)}</span>
+          <button
+            type="button"
+            className="msgr-banner-x"
+            aria-label={t('common.close')}
+            title={t('common.close')}
+            onClick={() => {
+              setContactsNoticeClosed(true);
+              void messengerApi.dismissJoinContactsNotice(roomData.id).catch((reason) => setActionError(errorText(reason)));
+            }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+      {joinCards.map((card) => (
+        <div key={card.newcomer} className="msgr-jc-card" role="group" aria-label={t('messenger.joinContacts.card.title', { name: card.newcomer })}>
+          <PersonAvatar node={card.newcomer} />
+          <div className="msgr-grow">
+            <b>{t('messenger.joinContacts.card.title', { name: card.newcomer })}</b>
+            <div className="msgr-hint">{t('messenger.joinContacts.scope')}</div>
+          </div>
+          <div className="msgr-card-acts">
+            <Button size="sm" variant="secondary" disabled={cardBusy} onClick={() => answerCard(card.newcomer, false)}>{t('messenger.request.decline')}</Button>
+            <Button size="sm" variant="primary" disabled={cardBusy} onClick={() => answerCard(card.newcomer, true)}>{t('messenger.request.accept')}</Button>
+          </div>
+        </div>
+      ))}
       {!hostOnline && (
         <div className="msgr-banner msgr-banner-warn" role="status">
           <span aria-hidden="true">⏾</span>

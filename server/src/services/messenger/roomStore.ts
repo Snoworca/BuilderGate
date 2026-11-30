@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
-import type { DirectoryRequest, JoinMode, Room, RoomMessage } from './types.js';
+import type { ContactLetter, DirectoryRequest, JoinCard, JoinContacts, JoinMode, Room, RoomMessage } from './types.js';
 
 export const DEFAULT_MESSENGER_DIR = './data/messenger';
 
@@ -63,7 +63,20 @@ export interface RoomMeta {
   refusedRequests?: string[];
   /** FR-MSG-017 AC-14: joined from the directory, the person-only notice not closed yet. */
   joinNotice?: boolean;
+  /** FR-MSG-018 (newcomer): the join contacts dialog's answer and each participant's progress; absent for a room joined before it. */
+  joinContacts?: JoinContacts;
+  /** FR-MSG-018 (host): letters between newcomers and participants, waiting for their recipient's sync. */
+  contactMail?: ContactLetter[];
+  /** FR-MSG-018 AC-3 (participant): newcomers waiting for my acceptance card in this room. */
+  joinCards?: JoinCard[];
+  /** FR-MSG-018 AC-11 (participant): newcomers I accepted while my receiving was off; answered with a code once it is on. */
+  contactLanOff?: string[];
+  /** FR-MSG-018 AC-3, AC-6: answers the storage PC could not take yet (it was off); sent again when it is reachable. */
+  contactOutbox?: AnswerLetter[];
 }
+
+/** FR-MSG-018: a participant's answer to a newcomer, for the storage PC to pass on; a kept acceptance gets a new code (`freshCode`). */
+export type AnswerLetter = { kind: 'answer'; to: string; answer: 'accepted' | 'declined' | 'lan-off'; code?: string; freshCode?: true };
 
 export interface RoomRecord {
   room: Room;
@@ -78,6 +91,8 @@ export interface JoinedRoomOptions {
   readSeq?: number;
   /** Show the person-only notice until it is closed. */
   joinNotice?: boolean;
+  /** FR-MSG-018 AC-1: the join contacts dialog was answered before the join request: add the participants, or join without. */
+  contacts?: 'add' | 'skip';
 }
 
 export interface Invite {

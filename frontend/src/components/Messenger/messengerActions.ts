@@ -2,7 +2,7 @@
 // so the confirmation wording and the API call are written once (mockup ⑦ "동작은 한 곳에서").
 // Each destructive action asks first and answers false when the user declines; a refusal from
 // the server is thrown for the caller to show where it shows its errors.
-// @req FR-MSG-019
+// @req FR-MSG-019 FR-MSG-018
 import { t } from '../../i18n/i18n.ts';
 import { messengerApi } from '../../services/api.ts';
 import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';
@@ -30,6 +30,12 @@ export function createMessengerActions({ api, confirm, copy }: MessengerActionDe
   return {
     leaveRoom(room: { id: string; name: string }): Promise<boolean> {
       return runAfterConfirm(t('messenger.settings.leaveConfirm', { room: room.name }), () => api.leave(room.id));
+    },
+
+    // @req FR-MSG-018 AC-10
+    /** Leave room in the join contacts dialog: at once, without asking — nothing was written in the room yet. */
+    async leaveRoomAtOnce(roomId: string): Promise<void> {
+      await api.leave(roomId);
     },
 
     removePerson(roomId: string, node: string): Promise<boolean> {

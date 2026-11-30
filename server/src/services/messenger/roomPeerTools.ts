@@ -30,6 +30,7 @@ export async function callRoomPeerTool(service: RoomService, tool: string, args:
     case ROOM_PEER.approval: return service.peerApproval(from, args);
     case ROOM_PEER.hostOfflineReport: return service.peerHostOfflineReport(from, args);
     case ROOM_PEER.directory: return service.peerDirectory(from, args);
+    case ROOM_PEER.contact: return service.peerContact(from, args);
     default: return { ok: false, code: 'UNKNOWN_TOOL' };
   }
 }

@@ -1218,7 +1218,8 @@ export const messengerApi = {
   resume: (id: string) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/resume`),
   transfer: (id: string, node: string) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/transfer`, { node }),
   continueRoom: (id: string) => messengerCall<{ ok: true; room: Room }>('POST', `${roomPath(id)}/continue`),
-  acceptInvite: (id: string, input: { sessions: string[]; personOnly: boolean; enter?: boolean }) =>
+  // FR-MSG-018 AC-1: `contacts` answers the join contacts dialog shown before the join request.
+  acceptInvite: (id: string, input: { sessions: string[]; personOnly: boolean; enter?: boolean; contacts?: 'add' | 'skip' }) =>
     messengerCall<{ ok: true; room: Room }>('POST', `/invites/${encodeURIComponent(id)}/accept`, input),
   declineInvite: (id: string) => messengerCall<{ ok: true }>('POST', `/invites/${encodeURIComponent(id)}/decline`),
   approve: (id: string, approve: boolean) => messengerCall<{ ok: true }>('POST', `/approvals/${encodeURIComponent(id)}`, { approve }),
@@ -1231,6 +1232,13 @@ export const messengerApi = {
     messengerCall<{ ok: true }>('POST', `/directory/${encodeURIComponent(roomId)}/cancel`, { hostNode }),
   markDirectorySeen: () => messengerCall<{ ok: true }>('POST', '/directory/seen'),
   dismissJoinNotice: (roomId: string) => messengerCall<{ ok: true }>('POST', `${roomPath(roomId)}/join-notice/dismiss`),
+  // FR-MSG-018: the join contacts dialog after a join, Retry for one person, the room notice, and the acceptance cards.
+  answerJoinContacts: (roomId: string, action: 'add' | 'skip') => messengerCall<{ ok: true }>('POST', `${roomPath(roomId)}/join-contacts`, { action }),
+  retryJoinContact: (roomId: string, node: string) =>
+    messengerCall<{ ok: true }>('POST', `${roomPath(roomId)}/join-contacts/${encodeURIComponent(node)}/retry`),
+  dismissJoinContactsNotice: (roomId: string) => messengerCall<{ ok: true }>('POST', `${roomPath(roomId)}/join-contacts/notice/dismiss`),
+  answerJoinCard: (newcomer: string, accept: boolean) =>
+    messengerCall<{ ok: true }>('POST', `/join-cards/${encodeURIComponent(newcomer)}/${accept ? 'accept' : 'decline'}`),
   connectionCode: () => messengerCall<{ ok: true; code: string; expiresAt: string }>('GET', '/code'),
   redeemCode: (code: string) =>
     messengerCall<{ ok: true; kind: 'contact'; contact: Contact } | { ok: true; kind: 'invite'; invite: Invite }>('POST', '/codes/redeem', { code }),

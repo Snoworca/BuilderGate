@@ -8,9 +8,10 @@ import { BACKLOG_AGE_MS, entranceNotice, displayMember, hasInvalidNameChars, isF
 import { resolveMentions, resolveTargets, type MentionRoster } from './mentions.js';
 import { resumeRoom, sequenceMessage } from './sequencing.js';
 import type { INPUT_GATEWAY_DENIAL_CODES } from '../SessionInputGateway.js';
-import type { Approval, DirectoryEntry, Invite, JoinedRoomOptions, MessengerSettings, PendingInvite, ReceiptEntry, RoomMeta, RoomRecord, RoomStore, Ticket } from './roomStore.js';
+import type { AnswerLetter, Approval, DirectoryEntry, Invite, JoinedRoomOptions, MessengerSettings, PendingInvite, ReceiptEntry, RoomMeta, RoomRecord, RoomStore, Ticket } from './roomStore.js';
 import {
-  DEFAULT_HOLD_LIMIT, ROOM_NAME_MAX, roomVisibility, sameNode, sessionMemberId,
+  DEFAULT_HOLD_LIMIT, JOIN_CONTACT_TIMEOUT_MS, ROOM_NAME_MAX, roomVisibility, sameNode, sessionMemberId,
+  type ContactLetter, type JoinCard, type JoinContactPerson,
   type DirectoryRequest, type JoinMode, type Room, type RoomMessage, type RoomSession, type RoomVisibility, type SenderKind, type SessionAgent, type SystemEvent,
 } from './types.js';
 
@@ -49,6 +50,20 @@ export interface RoomNetPort {
    * Each name appears once, compared without case.
    */
   contactScope(): string[];
+  /** FR-MSG-018 (FR-MSG-008 AC-10): my consent to that node; over a connection that already exists it also asks it ('peer', 'offer'). */
+  addParticipantContact(node: string): Promise<Rec> | Rec;
+  /** FR-MSG-018: I agreed to have that node as a contact before (an Add click or an acceptance). */
+  consentsTo(node: string): boolean;
+  /** FR-MSG-018 AC-14: contacts the user removed. */
+  removedContacts(): string[];
+  /** FR-MSG-018 AC-4, AC-5: a single-use connection code good for JOIN_CONTACT_TIMEOUT_MS; LAN_OFF without receiving. */
+  relayCode(): { ok: true; code: string } | { ok: false; code: string };
+  /** `expectName`: only a contact code naming that node is redeemed (AC-4: a participant passes on its own code). */
+  redeemCode(code: string, expectName?: string): Promise<Rec> | Rec;
+  /** FR-MSG-018 AC-7: why the link to that node fails, when known. */
+  linkFailure(node: string): string | undefined;
+  /** FR-MSG-018 AC-7: takes back a contact link to that node that never connected. */
+  withdrawContactLink(node: string): Promise<Rec> | Rec;
 }
 
 export interface RoomKeysPort {
@@ -91,6 +106,8 @@ export const ROOM_PEER = {
   approval: 'buildergate.room.peer.approval',
   hostOfflineReport: 'buildergate.room.peer.hostOfflineReport',
   directory: 'buildergate.room.peer.directory',
+  /** FR-MSG-018: a join contacts letter (ask, answer, code) for the storage PC to pass on. */
+  contact: 'buildergate.room.peer.contact',
 } as const;
 
 export const SYNC_INTERVAL_MS = 5_000;
@@ -216,6 +233,8 @@ export class RoomService {
   /** FR-MSG-004 AC-6: rooms loaded at start; their next delivery plans again what never settled (the retry queue is not stored). */
   private readonly replanAfterStart = new Set<string>();
   private readonly background = new Set<Promise<unknown>>();
+  /** FR-MSG-018 AC-8: ids of join contacts letters received from each room's storage PC, acknowledged with the next sync. */
+  private readonly mailAcks = new Map<string, string[]>();
   private saving: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -266,6 +285,10 @@ export class RoomService {
       await this.reconcileSessions(record);
       if (!this.isHost(record.room)) await this.syncRoom(record.room.id);
       if (record.meta.pendingInvites.length > 0) await this.flushInvites(record.room.id);
+      this.pruneJoinCards(record);
+      await this.flushContactOutbox(record);
+      await this.settleJoinContacts(record);
+      await this.answerWhenReceiving(record);
     }
     await this.flushApprovals();
     for (const invite of this.invites.filter((candidate) => candidate.declined)) await this.flushDecline(invite);
@@ -285,6 +308,8 @@ export class RoomService {
         const waiting = record.meta.pendingInvites.some((pending) => sameNode(pending.needsTicket ? record.room.hostNode : pending.via ?? pending.invitee, node)
           || (pending.needsTicket && sameNode(pending.invitee, node)));
         if (waiting) await this.flushInvites(record.room.id);
+        await this.flushContactOutbox(record);
+        await this.settleJoinContacts(record);
       }
       await this.flushApprovals();
       for (const invite of this.invites.filter((candidate) => candidate.declined && sameNode(candidate.room.hostNode, node))) await this.flushDecline(invite);
@@ -316,7 +341,10 @@ export class RoomService {
         id: invite.id, room: invite.room, invitedBy: invite.invitedBy, at: invite.at,
         ...(invite.message ? { message: invite.message } : {}),
         ...(invite.accepting ? { accepting: true } : {}),
+        // FR-MSG-018 AC-1: an invitation lists the joined participants, so the dialog can ask before the join request.
+        contactCandidates: this.contactCandidates(invite.room.people),
       })),
+      joinCards: this.joinCardsView(),
       approvals: this.approvals.filter((approval) => {
         const record = this.records.get(approval.roomId);
         return record !== undefined && sameNode(record.room.createdBy, self) && (approval.remote === true || this.isHost(record.room));
@@ -354,6 +382,7 @@ export class RoomService {
         ...(record.meta.hostOfflineSince ? { offlineSince: record.meta.hostOfflineSince } : {}),
       },
       outbox: [...this.outboxOf(roomId)],
+      joinContacts: this.joinContactsView(record),
     };
   }
 
@@ -400,7 +429,8 @@ export class RoomService {
       sessions: sessions.map((session) => ({ ...this.sessionEntry(self, session), enter: enterOf.get(session.sessionKey) ?? true })),
       agentRun: 0, held: false, lastSeq: 0,
     };
-    const record: RoomRecord = { room, meta: metaWithSettledLog([]) };
+    // FR-MSG-018 AC-13: the creator is never a newcomer; people who join later are asked on their own screens.
+    const record: RoomRecord = { room, meta: { ...metaWithSettledLog([]), joinContacts: { asked: true } } };
     this.records.set(room.id, record);
     this.logs.set(room.id, []);
     this.outboxes.set(room.id, []);
@@ -529,7 +559,7 @@ export class RoomService {
     return { ok: true, kind: 'invite', invite: { id: invite.id, room: invite.room, invitedBy: invite.invitedBy, at: invite.at, ...(invite.message ? { message: invite.message } : {}) } };
   }
 
-  async acceptInvite(inviteId: string, input: { sessions?: unknown; personOnly?: unknown; enter?: unknown }): Promise<Rec> {
+  async acceptInvite(inviteId: string, input: { sessions?: unknown; personOnly?: unknown; enter?: unknown; contacts?: unknown }): Promise<Rec> {
     const invite = this.invites.find((candidate) => candidate.id === inviteId && !candidate.declined);
     if (!invite) return fail('INVITE_NOT_FOUND');
     const personOnly = input.personOnly === true;
@@ -544,7 +574,9 @@ export class RoomService {
       if (linked.ok === false) return { ...linked, ok: false, code: asString(linked.code) ?? 'ROOM_LINK_INVALID' };
     }
     await this.waitFor(host);
-    return this.join(invite, { sessions: sessionKeys, personOnly, enter });
+    // @req FR-MSG-018 AC-1
+    const contacts = input.contacts === 'add' || input.contacts === 'skip' ? input.contacts : undefined;
+    return this.join(invite, { sessions: sessionKeys, personOnly, enter }, contacts ? { contacts } : {});
   }
 
   async declineInvite(inviteId: string): Promise<Rec> {
@@ -719,6 +751,68 @@ export class RoomService {
   /** The user opened the messenger window: no public room is new any more. */
   async markDirectorySeen(): Promise<Rec> {
     if (this.directory.some((entry) => !entry.seen)) this.updateDirectory((entries) => entries.map((entry) => ({ ...entry, seen: true })));
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // FR-MSG-018: adding the room's participants as contacts (newcomer side)
+
+  // @req FR-MSG-018 AC-1 AC-13
+  /** The join contacts dialog answered after the join: add the listed participants, or join without contacts. */
+  async answerJoinContacts(roomId: string, action: unknown): Promise<Rec> {
+    const record = this.visible(roomId);
+    if (!record) return fail('ROOM_NOT_FOUND');
+    if (action !== 'add' && action !== 'skip') return fail('VALIDATION_ERROR', { fieldErrors: { action: 'add or skip' } });
+    record.meta.joinContacts = { ...record.meta.joinContacts, asked: true };
+    this.changed(roomId, 'room');
+    if (action === 'add') await this.startJoinContacts(record);
+    return { ok: true };
+  }
+
+  // @req FR-MSG-018 AC-7
+  /** Retry for one participant whose connection failed; PC off and declined are not retried here. */
+  async retryJoinContact(roomId: string, node: string): Promise<Rec> {
+    const record = this.visible(roomId);
+    if (!record) return fail('ROOM_NOT_FOUND');
+    const person = this.joinPerson(record, node);
+    if (person?.state !== 'failed') return fail('JOIN_CONTACT_NOT_RETRYABLE');
+    // My own add may have been refused (FR-MSG-008 AC-10: an MCP remote link must go first): checked again before asking.
+    const refused = addRefusal(await this.deps.net?.addParticipantContact(person.node));
+    if (refused) {
+      this.setPerson(record, person.node, { reason: refused });
+      return fail(refused);
+    }
+    this.setPerson(record, person.node, { state: 'waiting', sent: false });
+    await this.sendAsks(record);
+    return { ok: true };
+  }
+
+  // @req FR-MSG-018 AC-8
+  async dismissJoinContactsNotice(roomId: string): Promise<Rec> {
+    const record = this.visible(roomId);
+    if (!record) return fail('ROOM_NOT_FOUND');
+    record.meta.joinContacts = { ...(record.meta.joinContacts ?? { asked: true }), noticeClosed: true };
+    this.changed(roomId, 'room');
+    return { ok: true };
+  }
+
+  // @req FR-MSG-018 AC-3 AC-6 AC-15
+  /** The acceptance card of `newcomer` answered: once for every room it showed in. */
+  async decideJoinCard(newcomer: string, accept: boolean): Promise<Rec> {
+    const rooms = this.cardRecords(newcomer);
+    if (rooms.length === 0) return fail('JOIN_CARD_NOT_FOUND');
+    const taken = rooms.map((record) => ({ record, cards: (record.meta.joinCards ?? []).filter((card) => sameNode(card.newcomer, newcomer)) }));
+    for (const record of rooms) record.meta.joinCards = (record.meta.joinCards ?? []).filter((card) => !sameNode(card.newcomer, newcomer));
+    this.changed(undefined, 'join-card');
+    if (accept) {
+      const refused = await this.answerNewcomer(newcomer, rooms);
+      if (!refused) return { ok: true };
+      // Nothing was sent: the card stays, to accept once the cause is gone.
+      for (const { record, cards } of taken) record.meta.joinCards = [...(record.meta.joinCards ?? []), ...cards];
+      this.changed(undefined, 'join-card');
+      return fail(refused);
+    }
+    for (const record of rooms) await this.sendOrKeep(record, { kind: 'answer', to: newcomer, answer: 'declined' });
     return { ok: true };
   }
 
@@ -930,7 +1024,11 @@ export class RoomService {
       }
       await this.hostAppend(record, outbox);
       const messages = this.logOf(record.room.id).filter((message) => (message.seq ?? 0) > afterSeq).slice(0, SYNC_PAGE);
-      return { ok: true, room: record.room, messages: this.withReceipts(record.room.id, messages), receipts: this.receiptViews(record.room.id) };
+      const contactMail = this.takeMail(record, from, strings(args.mailAck));
+      return {
+        ok: true, room: record.room, messages: this.withReceipts(record.room.id, messages), receipts: this.receiptViews(record.room.id),
+        ...(contactMail.length > 0 ? { contactMail } : {}),
+      };
     });
   }
 
@@ -1089,6 +1187,14 @@ export class RoomService {
     record.meta.offlineReports = addOfflineReport(record.meta.offlineReports ?? [], { from: start, to: end }, now);
     this.changed(record.room.id, 'room');
     return { ok: true };
+  }
+
+  // @req FR-MSG-018 AC-3 AC-4 AC-12
+  /** A join contacts letter for this storage PC to pass on, from a joined member of the room. */
+  async peerContact(from: string, args: Rec): Promise<Rec> {
+    const record = this.hostedFor(asString(args.roomId), from);
+    if ('code' in record) return record;
+    return this.hostContact(record, from, asRecord(args.letter));
   }
 
   // @req FR-MSG-017 AC-3 AC-4 AC-5 AC-12 AC-16 AC-17 AC-20
@@ -1572,8 +1678,9 @@ export class RoomService {
       const local = new Map(this.deps.sessions.list().map((session) => [session.sessionKey, session]));
       const sessions = record.room.sessions.filter((session) => sameNode(session.node, self) && local.has(session.sessionKey))
         .map((session) => ({ sessionKey: session.sessionKey, name: local.get(session.sessionKey)!.name, agent: local.get(session.sessionKey)!.agent }));
+      const mailAck = this.mailAcks.get(roomId) ?? [];
       const result = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.sync, {
-        roomId, afterSeq: record.meta.mySeq, outbox: this.outboxOf(roomId), sessions,
+        roomId, afterSeq: record.meta.mySeq, outbox: this.outboxOf(roomId), sessions, ...(mailAck.length > 0 ? { mailAck } : {}),
       });
       if (result.ok !== true) {
         if (result.code === 'NOT_HOST' && typeof result.newHost === 'string') {
@@ -1586,6 +1693,10 @@ export class RoomService {
       }
       this.hostReached(record);
       await this.flushReceipts(record);
+      const letters = lettersTo(result.contactMail, self);
+      for (const letter of letters) await this.receiveLetter(record, letter);
+      // FR-MSG-018 AC-8: the storage PC keeps each letter until the next sync says it arrived.
+      this.mailAcks.set(roomId, letters.flatMap((letter) => (typeof letter.id === 'string' ? [letter.id] : [])));
       const messages = Array.isArray(result.messages) ? result.messages.filter(isMessage) : [];
       await this.serial(roomId, async () => {
         await this.applyFromHost(record, asRecord(result.room) as unknown as Room, messages);
@@ -1638,6 +1749,7 @@ export class RoomService {
         : Math.max(0, ...messages.filter((message) => message.at <= options.readAfter!).map((message) => message.seq ?? 0));
     const record: RoomRecord = { room, meta: metaWithSettledLog(messages, { mySeq: lastSeq, readSeq, pasted: history }) };
     if (options.joinNotice) record.meta.joinNotice = true;
+    if (options.contacts) record.meta.joinContacts = { asked: true };
     this.records.set(room.id, record);
     this.outboxes.set(room.id, []);
     await this.deps.store.writeLog(room.id, messages.map(stripReceipts));
@@ -1646,7 +1758,359 @@ export class RoomService {
     if (options.inviteId !== undefined) this.invites = this.invites.filter((candidate) => candidate.id !== options.inviteId);
     this.deliverLocally(record, []);
     this.changed(room.id, 'room');
+    if (options.contacts === 'add') this.track(this.startJoinContacts(record));
     return { ok: true, room: this.summary(record) };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // FR-MSG-018: join contacts — the newcomer's progress, the participant's card, the storage PC's mail
+
+  /** The joined people of `nodes` that the join contacts dialog lists here (AC-13, AC-14). */
+  private contactCandidates(nodes: readonly string[]): string[] {
+    const net = this.deps.net;
+    if (!net) return [];
+    return joinContactCandidates(nodes, this.self(), { isContact: (node) => net.isContact(node), removed: net.removedContacts() });
+  }
+
+  /** getRoom's join contacts: whom the dialog lists until it is answered, the progress, and the notice state. */
+  private joinContactsView(record: RoomRecord): Rec {
+    const joinContacts = record.meta.joinContacts;
+    let candidates: string[] = [];
+    if (joinContacts?.asked !== true) {
+      candidates = this.contactCandidates(joinedNodes(record.room));
+      // AC-13: nothing to ask counts as answered, so people who join later are asked on their own screens, not here.
+      if (candidates.length === 0) {
+        record.meta.joinContacts = { ...joinContacts, asked: true };
+        this.persist();
+      }
+    }
+    return {
+      candidates,
+      people: (joinContacts?.people ?? []).map(({ sent: _sent, ...person }) => person),
+      ...(joinContacts?.noticeClosed ? { noticeClosed: true } : {}),
+    };
+  }
+
+  /** AC-3: the Add click is my consent to each listed person; then each one's ask goes to the storage PC. */
+  private async startJoinContacts(record: RoomRecord): Promise<void> {
+    const nodes = this.contactCandidates(joinedNodes(record.room));
+    // FR-MSG-008 AC-10: a person my add refuses (its MCP remote link must go first) fails with that reason and is not asked.
+    const refusals = new Map<string, string>();
+    for (const node of nodes) {
+      const refused = addRefusal(await this.deps.net?.addParticipantContact(node));
+      if (refused) refusals.set(node, refused);
+    }
+    const since = this.nowIso();
+    const kept = (record.meta.joinContacts?.people ?? []).filter((person) => !nodes.some((node) => sameNode(node, person.node)));
+    record.meta.joinContacts = {
+      ...record.meta.joinContacts,
+      asked: true,
+      people: [...kept, ...nodes.map((node): JoinContactPerson => {
+        const reason = refusals.get(node);
+        return reason ? { node, state: 'failed', reason, since } : { node, state: 'waiting', since };
+      })],
+    };
+    this.changed(record.room.id, 'room');
+    await this.sendAsks(record);
+  }
+
+  private joinPerson(record: RoomRecord, node: string): JoinContactPerson | undefined {
+    return record.meta.joinContacts?.people?.find((person) => sameNode(person.node, node));
+  }
+
+  /** Changes one person's progress; a new state starts its clock (AC-8: the 20-second timeout counts from 'connecting'). */
+  private setPerson(record: RoomRecord, node: string, patch: Partial<JoinContactPerson>): void {
+    const joinContacts = record.meta.joinContacts;
+    const person = this.joinPerson(record, node);
+    if (!joinContacts?.people || !person) return;
+    const since = patch.state !== undefined && patch.state !== person.state ? this.nowIso() : person.since;
+    const next: JoinContactPerson = { ...person, ...patch, since };
+    if (next.state !== 'failed') delete next.reason;
+    record.meta.joinContacts = { ...joinContacts, people: joinContacts.people.map((candidate) => (candidate === person ? next : candidate)) };
+    this.changed(record.room.id, 'room');
+  }
+
+  /** AC-8: asks not yet at the storage PC go out when it is reachable; one it reports off shows as PC off (AC-7). */
+  private async sendAsks(record: RoomRecord): Promise<void> {
+    const unsent = (record.meta.joinContacts?.people ?? []).filter((person) => person.state === 'waiting' && person.sent !== true);
+    if (unsent.length === 0) return;
+    const result = await this.letterToHost(record, { kind: 'ask', nodes: unsent.map((person) => person.node) });
+    if (result.ok !== true) return;
+    const offline = strings(result.offline);
+    for (const person of unsent) {
+      const off = offline.some((node) => sameNode(node, person.node));
+      this.setPerson(record, person.node, { sent: true, ...(off ? { state: 'offline' as const } : {}) });
+    }
+  }
+
+  /** A letter for the storage PC of `record` to pass on; handled here when this server is that storage PC. */
+  private letterToHost(record: RoomRecord, letter: Rec): Promise<Rec> {
+    if (this.isHost(record.room)) return this.hostContact(record, this.self(), letter);
+    return this.deps.transport.call(record.room.hostNode, ROOM_PEER.contact, { roomId: record.room.id, letter });
+  }
+
+  private async sendLetter(record: RoomRecord, letter: Rec): Promise<boolean> {
+    return (await this.letterToHost(record, letter)).ok === true;
+  }
+
+  // @req FR-MSG-018 AC-3 AC-5 AC-6
+  /**
+   * An answer the storage PC could not take now is kept and sent again when it is reachable, like an ask. One it refused for
+   * good (the newcomer left) is dropped. A kept acceptance does not keep its code, which lives 20 seconds: it gets a new one
+   * when it goes out.
+   */
+  private async sendOrKeep(record: RoomRecord, letter: AnswerLetter): Promise<void> {
+    if (letterSettled(await this.letterToHost(record, letter))) return;
+    const { code, ...kept } = letter;
+    record.meta.contactOutbox = [...(record.meta.contactOutbox ?? []), code === undefined ? kept : { ...kept, freshCode: true }];
+    this.persist();
+  }
+
+  private async flushContactOutbox(record: RoomRecord): Promise<void> {
+    const waiting = record.meta.contactOutbox ?? [];
+    const net = this.deps.net;
+    if (waiting.length === 0 || !this.hostOnline(record.room)) return;
+    record.meta.contactOutbox = [];
+    for (const [index, kept] of waiting.entries()) {
+      const letter = kept.freshCode === true && net ? this.codeAnswer(record, net, kept.to) : kept;
+      if (letterSettled(await this.letterToHost(record, letter))) continue;
+      record.meta.contactOutbox = [...waiting.slice(index), ...(record.meta.contactOutbox ?? [])];
+      break;
+    }
+    this.persist();
+  }
+
+  /** AC-7, AC-8: who became a contact is done; a connection still not up after the timeout fails with its reason. */
+  private async settleJoinContacts(record: RoomRecord): Promise<void> {
+    const net = this.deps.net;
+    if (!net || !record.meta.joinContacts?.people?.length) return;
+    await this.sendAsks(record);
+    const now = this.now().getTime();
+    for (const person of [...(record.meta.joinContacts.people ?? [])]) {
+      if (person.state === 'done') continue;
+      if (net.isContact(person.node) && this.deps.transport.isConnected(person.node)) {
+        this.setPerson(record, person.node, { state: 'done' });
+        continue;
+      }
+      if (person.state !== 'connecting' || now - Date.parse(person.since) < JOIN_CONTACT_TIMEOUT_MS) continue;
+      const reason = net.linkFailure(person.node) ?? 'UNREACHABLE';
+      // The half-made link would read as a contact; the person stays not a contact, with Retry (AC-7).
+      await net.withdrawContactLink(person.node);
+      this.setPerson(record, person.node, { state: 'failed', reason });
+    }
+  }
+
+  /** A letter the storage PC passed to this server. */
+  private async receiveLetter(record: RoomRecord, letter: ContactLetter): Promise<void> {
+    switch (letter.kind) {
+      case 'ask': return this.receiveAsk(record, letter.from);
+      case 'status': return this.receiveStatus(record, letter);
+      case 'answer': return this.receiveAnswer(record, letter);
+      case 'code':
+        await this.receiveCode(record, letter);
+        return;
+      default: return;
+    }
+  }
+
+  // @req FR-MSG-018 AC-3 AC-16
+  /**
+   * The newcomer's code, sent because I answered lan-off (only it receives connections): I dial it. A code from anyone I did
+   * not answer that way is dropped — redeeming it would make its sender my contact without my acceptance.
+   */
+  private async receiveCode(record: RoomRecord, letter: ContactLetter): Promise<void> {
+    const waiting = record.meta.contactLanOff ?? [];
+    if (!letter.code || !waiting.some((node) => sameNode(node, letter.from))) return;
+    record.meta.contactLanOff = waiting.filter((node) => !sameNode(node, letter.from));
+    this.persist();
+    await this.deps.net?.redeemCode(letter.code, letter.from);
+  }
+
+  // @req FR-MSG-018 AC-12
+  /** The participant `from` got the card: a person shown as PC off waits for its acceptance again. */
+  private receiveStatus(record: RoomRecord, letter: ContactLetter): void {
+    const person = this.joinPerson(record, letter.from);
+    if (person?.state === 'offline') this.setPerson(record, person.node, { state: 'waiting' });
+  }
+
+  // @req FR-MSG-018 AC-6 AC-11 AC-16
+  private async receiveAnswer(record: RoomRecord, letter: ContactLetter): Promise<void> {
+    const net = this.deps.net;
+    const person = this.joinPerson(record, letter.from);
+    if (!net || !person || person.state === 'done') return;
+    if (letter.answer === 'declined') {
+      this.setPerson(record, person.node, { state: 'declined' });
+      return;
+    }
+    if (letter.answer === 'lan-off') {
+      // AC-16: the participant cannot be reached; it dials my code instead, when I receive connections.
+      const mine = net.relayCode();
+      const sent = mine.ok && await this.sendLetter(record, { kind: 'code', to: person.node, code: mine.code });
+      this.setPerson(record, person.node, sent ? { state: 'connecting' } : { state: 'failed', reason: mine.ok ? 'UNREACHABLE' : 'PEER_RECEIVING_OFF' });
+      return;
+    }
+    if (letter.answer !== 'accepted') return;
+    // AC-5: the code outlived its 20 seconds before it reached me; asked again, the participant answers with a new one.
+    if (letter.expired === true) {
+      if (!net.isContact(person.node)) this.setPerson(record, person.node, { state: 'waiting', sent: false });
+      return;
+    }
+    // A code from another room's answer already made the link (AC-15): no second redeem.
+    if (letter.code && !net.isContact(person.node)) {
+      const redeemed = asRecord(await net.redeemCode(letter.code, person.node));
+      if (redeemed.ok === false) {
+        this.setPerson(record, person.node, { state: 'failed', reason: asString(redeemed.code) ?? 'UNREACHABLE' });
+        return;
+      }
+    }
+    this.setPerson(record, person.node, { state: 'connecting' });
+    await this.settleJoinContacts(record);
+  }
+
+  // @req FR-MSG-018 AC-3 AC-15
+  /** An ask from a newcomer: one card per person whatever the rooms, or at once when I already agreed to that person. */
+  private async receiveAsk(record: RoomRecord, newcomer: string): Promise<void> {
+    if (sameNode(newcomer, this.self())) return;
+    // Answered at once when I already agreed, unless my add is refused now: then the card shows, and accepting it says why.
+    if ((this.deps.net?.consentsTo(newcomer) || this.deps.net?.isContact(newcomer)) && !await this.answerNewcomer(newcomer, [record])) return;
+    const shown = this.cardRecords(newcomer).length > 0;
+    record.meta.joinCards = [...(record.meta.joinCards ?? []).filter((card) => !sameNode(card.newcomer, newcomer)), { newcomer, at: this.nowIso() }];
+    this.changed(record.room.id, 'join-card');
+    if (!shown) this.webhook(record.room.name, newcomer, '연락처 요청');
+  }
+
+  private cardRecords(newcomer: string): RoomRecord[] {
+    return this.visibleRecords().filter((record) => liveCards(record).some((card) => sameNode(card.newcomer, newcomer)));
+  }
+
+  /** AC-3: a newcomer who left the room has nobody to be accepted by; its card goes. */
+  private pruneJoinCards(record: RoomRecord): void {
+    const cards = record.meta.joinCards ?? [];
+    const live = liveCards(record);
+    if (live.length === cards.length) return;
+    record.meta.joinCards = live;
+    this.changed(record.room.id, 'join-card');
+  }
+
+  /** AC-15: one card per person — the earliest room it showed in. */
+  private joinCardsView(): Array<{ newcomer: string; roomId: string; roomName: string; at: string }> {
+    const cards = this.visibleRecords().flatMap((record) => liveCards(record)
+      .map((card) => ({ newcomer: card.newcomer, roomId: record.room.id, roomName: record.room.name, at: card.at })));
+    cards.sort((a, b) => a.at.localeCompare(b.at));
+    return cards.filter((card, index) => cards.findIndex((other) => sameNode(other.newcomer, card.newcomer)) === index);
+  }
+
+  // @req FR-MSG-018 AC-4 AC-5 AC-11
+  /**
+   * My acceptance of `newcomer`, answered through each room: over a connection that already exists (the storage PC's own,
+   * FR-MSG-008 AC-10) no code is needed; otherwise a code made now, or lan-off while my receiving is off.
+   */
+  /** Returns why my add was refused (FR-MSG-008 AC-10: an MCP remote link must go first); then nothing is sent. */
+  private async answerNewcomer(newcomer: string, rooms: RoomRecord[]): Promise<string | undefined> {
+    const net = this.deps.net;
+    if (!net) return undefined;
+    const added = asRecord(await net.addParticipantContact(newcomer));
+    const refused = addRefusal(added);
+    if (refused) return refused;
+    const overConnection = added.via === 'peer' || added.via === 'offer';
+    for (const record of rooms) {
+      await this.sendOrKeep(record, overConnection ? { kind: 'answer', to: newcomer, answer: 'accepted' } : this.codeAnswer(record, net, newcomer));
+    }
+    return undefined;
+  }
+
+  /** AC-4, AC-11: my acceptance with a code made now, or lan-off while my receiving is off (a code follows once it is on). */
+  private codeAnswer(record: RoomRecord, net: RoomNetPort, newcomer: string): AnswerLetter {
+    const code = net.relayCode();
+    if (code.ok) return { kind: 'answer', to: newcomer, answer: 'accepted', code: code.code };
+    record.meta.contactLanOff = [...(record.meta.contactLanOff ?? []).filter((node) => !sameNode(node, newcomer)), newcomer];
+    this.persist();
+    return { kind: 'answer', to: newcomer, answer: 'lan-off' };
+  }
+
+  // @req FR-MSG-018 AC-11
+  /** Newcomers I accepted while my receiving was off get a code as soon as it is on. */
+  private async answerWhenReceiving(record: RoomRecord): Promise<void> {
+    const net = this.deps.net;
+    const waiting = record.meta.contactLanOff ?? [];
+    if (!net || waiting.length === 0 || net.connectInfo().urls.length === 0) return;
+    record.meta.contactLanOff = [];
+    this.persist();
+    for (const newcomer of waiting) {
+      if (net.isContact(newcomer)) continue;
+      const code = net.relayCode();
+      if (code.ok) await this.sendOrKeep(record, { kind: 'answer', to: newcomer, answer: 'accepted', code: code.code });
+    }
+  }
+
+  // @req FR-MSG-018 AC-3 AC-4 AC-12
+  /** Storage PC: a letter from `from`, a joined member, put in the recipient's mail; never opened (AC-4). */
+  private async hostContact(record: RoomRecord, from: string, letter: Rec): Promise<Rec> {
+    const joined = (node: string) => record.room.people.some((person) => person.state === 'joined' && sameNode(person.node, node));
+    if (!joined(from)) return fail('NOT_IN_ROOM');
+    const at = this.nowIso();
+    if (letter.kind === 'ask') {
+      const nodes = strings(letter.nodes).filter((node) => joined(node) && !sameNode(node, from));
+      const offline = nodes.filter((node) => !sameNode(node, this.self()) && !this.deps.transport.isConnected(node));
+      for (const node of nodes) await this.post(record, { kind: 'ask', from, to: node, at });
+      return { ok: true, offline };
+    }
+    const to = asString(letter.to);
+    if (!to || !joined(to)) return fail('NOT_IN_ROOM');
+    const code = asString(letter.code);
+    if (letter.kind === 'answer' && (letter.answer === 'accepted' || letter.answer === 'declined' || letter.answer === 'lan-off')) {
+      await this.post(record, { kind: 'answer', from, to, at, answer: letter.answer, ...(code ? { code } : {}) });
+      return { ok: true };
+    }
+    if (letter.kind === 'code' && code) {
+      await this.post(record, { kind: 'code', from, to, at, code });
+      return { ok: true };
+    }
+    return fail('VALIDATION_ERROR');
+  }
+
+  /** Storage PC: a letter for this server is handled now; any other waits for its recipient's next sync. */
+  private async post(record: RoomRecord, letter: ContactLetter): Promise<void> {
+    if (sameNode(letter.to, this.self())) {
+      await this.receiveLetter(record, letter);
+      return;
+    }
+    record.meta.contactMail = [...(record.meta.contactMail ?? []), { ...letter, id: `cl_${this.randomId()}` }];
+    this.persist();
+  }
+
+  /**
+   * Storage PC: the mail `node` collects with its sync. A letter stays until a later sync acknowledges it (`acked`, AC-8), so a
+   * lost reply hands it out again; an acknowledged ask tells its newcomer the card arrived (AC-12). An acceptance whose code
+   * outlived its 20 seconds here goes out without it (AC-5), and the newcomer asks again.
+   */
+  private takeMail(record: RoomRecord, node: string, acked: readonly string[]): ContactLetter[] {
+    const now = this.now().getTime();
+    let changed = false;
+    const mail: ContactLetter[] = [];
+    for (const letter of record.meta.contactMail ?? []) {
+      const mine = sameNode(letter.to, node);
+      if (mine && letter.id !== undefined && acked.includes(letter.id)) {
+        if (letter.kind === 'ask') mail.push({ kind: 'status', from: node, to: letter.from, at: this.nowIso(), id: `cl_${this.randomId()}` });
+        changed = true;
+        continue;
+      }
+      if (mine && letter.id === undefined) {
+        mail.push({ ...letter, id: `cl_${this.randomId()}` });
+        changed = true;
+        continue;
+      }
+      if (mine && letter.code !== undefined && letter.kind === 'answer' && now - Date.parse(letter.at) > JOIN_CONTACT_TIMEOUT_MS) {
+        const { code: _code, ...rest } = letter;
+        mail.push({ ...rest, expired: true });
+        changed = true;
+        continue;
+      }
+      mail.push(letter);
+    }
+    record.meta.contactMail = mail;
+    if (changed) this.persist();
+    return mail.filter((letter) => sameNode(letter.to, node));
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -2622,6 +3086,49 @@ function appendOnce(list: readonly string[], ids: readonly string[]): string[] {
 
 function invitedPending(room: Room): string[] {
   return room.people.filter((person) => person.state !== 'joined').map((person) => person.node);
+}
+
+// @req FR-MSG-018 AC-13 AC-14
+/** The people of `nodes` the join contacts dialog lists: not me, not my contacts, not contacts I removed (all without case). */
+export function joinContactCandidates(nodes: readonly string[], self: string, contacts: { isContact: (node: string) => boolean; removed: readonly string[] }): string[] {
+  return nodes.filter((node) => !sameNode(node, self) && !contacts.isContact(node) && !contacts.removed.some((removed) => sameNode(removed, node)));
+}
+
+function joinedNodes(room: Room): string[] {
+  return room.people.filter((person) => person.state === 'joined').map((person) => person.node);
+}
+
+/** FR-MSG-018 AC-3: the room's acceptance cards whose newcomer is still in it. */
+function liveCards(record: RoomRecord): JoinCard[] {
+  const joined = joinedNodes(record.room);
+  return (record.meta.joinCards ?? []).filter((card) => joined.some((node) => sameNode(node, card.newcomer)));
+}
+
+/** FR-MSG-018: the storage PC refused a letter for good — its sender or recipient is not in the room (any more), or it is malformed. */
+const LETTER_REFUSALS: ReadonlySet<string> = new Set(['NOT_IN_ROOM', 'ROOM_NOT_FOUND', 'VALIDATION_ERROR']);
+
+/** FR-MSG-018 AC-3: a letter needs no keeping when the storage PC took it or refused it for good; anything else is sent again. */
+function letterSettled(result: Rec): boolean {
+  return result.ok === true || LETTER_REFUSALS.has(String(result.code));
+}
+
+/** FR-MSG-008 AC-10: addParticipantContact refusals the person must act on; any other failure passes and the code path goes on. */
+const ADD_REFUSALS: ReadonlySet<string> = new Set(['PEER_HAS_MCP_LINK', 'INVALID_INPUT']);
+
+/** FR-MSG-008 AC-10: why addParticipantContact refused (e.g. PEER_HAS_MCP_LINK), or undefined when it did not. */
+function addRefusal(result: unknown): string | undefined {
+  const added = asRecord(result);
+  const code = asString(added.code);
+  return added.ok === false && code !== undefined && ADD_REFUSALS.has(code) ? code : undefined;
+}
+
+const LETTER_KINDS: ReadonlySet<string> = new Set(['ask', 'status', 'answer', 'code']);
+
+/** FR-MSG-018: the letters of a sync answer addressed to `self`, in the shape this server reads. */
+function lettersTo(value: unknown, self: string): ContactLetter[] {
+  if (!Array.isArray(value)) return [];
+  return value.map(asRecord).filter((letter) => LETTER_KINDS.has(String(letter.kind)) && typeof letter.from === 'string' && typeof letter.to === 'string'
+    && sameNode(letter.to, self)).map((letter) => letter as unknown as ContactLetter);
 }
 
 function isMessage(value: unknown): value is RoomMessage {

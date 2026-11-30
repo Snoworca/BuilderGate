@@ -91,3 +91,58 @@ export function roomVisibility(room: Pick<Room, 'settings'>): RoomVisibility {
 export function sameNode(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
 }
+
+/** FR-MSG-018 AC-5, AC-8: how long a participant connection may take, and how long a relayed connection code lives. */
+export const JOIN_CONTACT_TIMEOUT_MS = 20_000;
+
+/**
+ * FR-MSG-018 AC-8: one participant in the newcomer's join contacts progress — waiting for its acceptance card, its PC off,
+ * connecting, a contact now, failed (with a reason), or declined.
+ */
+export type JoinContactState = 'waiting' | 'offline' | 'connecting' | 'done' | 'failed' | 'declined';
+
+export interface JoinContactPerson {
+  node: string;
+  state: JoinContactState;
+  /** Why it failed: LAN_ADDRESS_DENIED, TLS_FINGERPRINT_CHANGED, PEER_RECEIVING_OFF, UNREACHABLE, or a code a redeem refused. */
+  reason?: string;
+  /** When it entered its state. */
+  since: string;
+  /** Its ask reached the storage PC; until then it is sent again when the storage PC is reachable. */
+  sent?: boolean;
+}
+
+/** FR-MSG-018 (newcomer): the join contacts dialog was answered for the room, and each participant's progress. */
+export interface JoinContacts {
+  asked: boolean;
+  people?: JoinContactPerson[];
+  /** The room notice of people still not contacts was closed. */
+  noticeClosed?: boolean;
+}
+
+/**
+ * FR-MSG-018: a letter the storage PC passes between a newcomer and a participant, delivered by the recipient's next sync
+ * (or at once when the storage PC is the recipient). `code` is a connection code the storage PC does not open (AC-4).
+ *   ask     newcomer -> participant: accept me (the acceptance card)
+ *   status  storage PC -> newcomer: the participant `from` got the card (that it is off comes back in the ask's answer)
+ *   answer  participant -> newcomer: accepted (with a code, or over an existing connection), declined, or lan-off (no code)
+ *   code    newcomer -> participant: the newcomer's code, when only the newcomer receives connections (AC-16)
+ */
+export interface ContactLetter {
+  kind: 'ask' | 'status' | 'answer' | 'code';
+  from: string;
+  to: string;
+  at: string;
+  answer?: 'accepted' | 'declined' | 'lan-off';
+  code?: string;
+  /** Set by the storage PC: the recipient acknowledges it with its next sync, and only then is it removed (AC-8). */
+  id?: string;
+  /** Set by the storage PC: an acceptance whose code outlived its 20 seconds in the mail, handed out without the code (AC-5). */
+  expired?: true;
+}
+
+/** FR-MSG-018 AC-3 (participant): a newcomer waiting for my acceptance in a room. */
+export interface JoinCard {
+  newcomer: string;
+  at: string;
+}

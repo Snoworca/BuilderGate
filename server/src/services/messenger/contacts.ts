@@ -27,6 +27,8 @@
 //   receiveContactRequestAnswer(fromNode, args)         the receiver declined my request: stop waiting
 //   notePeerHello(node, hello) · reconnectCode(name)    how an admitted inbound connection authenticated; contacts whose messenger key came in on the MCP port
 //   onPeerDisconnected(info)                            an inbound connection ended: forget how it authenticated
+//   relayCode() · consentsTo(node) · removedContacts()  FR-MSG-018: a 20-second code for a storage PC to pass on; who I agreed to; whom I removed
+//   linkFailure(node) · withdrawContactLink(node)       FR-MSG-018 AC-7: why a relayed contact link fails; take back one that never connected
 //   tick()                                              one poll step (address requests, address rotation)
 //   start() / stop()                                    tick every 5 s
 //   whenIdle()                                          resolves when queued link changes are saved
@@ -40,6 +42,7 @@ import { isAllowedPeerUrl, normalizeFingerprint, PEER_NAME_PATTERN, type PeerLin
 import type { PeerRefusal, PeerStatus } from '../peer/peerLinkManager.js';
 import type { MessengerKeys } from './keys.js';
 import type { LanProtocol, LanSetInput, LanSetResult, LanStatus } from './lanListener.js';
+import { JOIN_CONTACT_TIMEOUT_MS } from './types.js';
 
 export interface Contact {
   name: string;
@@ -145,7 +148,18 @@ export interface MessengerNet {
   renameMe(name: string): Promise<NetResult>;
   /** LAN_OFF when receiving is off: a code without addresses could not be used. */
   connectionCode(): { ok: true; code: string; expiresAt: string } | { ok: false; code: 'LAN_OFF' };
-  redeemCode(code: string): Promise<NetResult>;
+  /** FR-MSG-018 AC-4, AC-5: a connection code made right before connecting, single-use and good for the 20-second connect timeout. */
+  relayCode(): { ok: true; code: string; expiresAt: string } | { ok: false; code: 'LAN_OFF' };
+  /** FR-MSG-018: I agreed to have that node as a contact (its Add to contacts click or acceptance card), compared without case. */
+  consentsTo(node: string): boolean;
+  /** FR-MSG-018 AC-14: contacts the user removed, until the user consents to that node again. */
+  removedContacts(): string[];
+  /** FR-MSG-018 AC-7: why my link to that node does not connect (LAN_ADDRESS_DENIED, TLS_FINGERPRINT_CHANGED, ...), when known. */
+  linkFailure(node: string): string | undefined;
+  /** FR-MSG-018 AC-7: removes my contact link to that node when it never connected; CONTACT_CONNECTED when it is up. */
+  withdrawContactLink(node: string): Promise<NetResult>;
+  /** With `expectName` (FR-MSG-018 AC-4: a relayed code), only a contact code that names that node is redeemed. */
+  redeemCode(code: string, expectName?: string): Promise<NetResult>;
   addContactByAddress(input: { name: string; address: string }): Promise<NetResult>;
   removeContact(name: string): Promise<NetResult>;
   /** A contact request that meets my MCP remote link answers MCP_LINK_FIRST: the user removes that link first (FR-MSG-008 AC-10). */
@@ -295,6 +309,8 @@ interface ContactsFile {
   consents: string[];
   /** Contact requests I sent whose key the receiver has not connected with yet (FR-MSG-008 AC-10). */
   participantRequestsSent: SentParticipantRequest[];
+  /** FR-MSG-018 AC-14: contacts the user removed, as named then; a later consent to that node clears it. */
+  removed: string[];
 }
 
 export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
@@ -307,6 +323,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   const state = loadContactsFile(dataPath);
   /** When each link last started trying its current address (in memory). */
   const tryingSince = new Map<string, number>();
+  /** FR-MSG-018 AC-7: lower-cased name -> the room link a relayed contact code replaced, given back if that link is withdrawn (in memory). */
+  const replacedRoomLinks = new Map<string, PeerLinkEntry>();
   /** Lower-cased link name -> the kind of the link that last refused it PEER_NAME_IN_USE (FR-MSG-008 AC-14). */
   const refusals = new Map<string, PeerRefusal['refusingKind']>();
   /** Node (exact name, as the peer link names its connection) -> how its admitted inbound connection authenticated (FR-MSG-008 AC-10, AC-11, AC-17). */
@@ -540,15 +558,18 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     return { ok: true, name };
   };
 
-  /** A bgc1 code with my addresses; for `node`, its token is a re-pairing token bound to that node. */
-  const makeContactCode = (node?: string): { ok: true; code: string; expiresAt: string } | { ok: false; code: 'LAN_OFF' } => {
+  /** A bgc1 code with my addresses; for `node`, its token is a re-pairing token bound to that node; `ttlMs` shortens its life. */
+  const makeContactCode = (node?: string, ttlMs?: number): { ok: true; code: string; expiresAt: string } | { ok: false; code: 'LAN_OFF' } => {
     const { urls, fp } = connectInfo();
     if (urls.length === 0) return { ok: false, code: 'LAN_OFF' };
-    const { token, expiresAt } = deps.keys.issuePairingToken(node === undefined ? undefined : { node });
+    const { token, expiresAt } = deps.keys.issuePairingToken({ node, ttlMs });
     return { ok: true as const, code: encodeMessengerCode('contact', { name: myName(), urls, fp, token }), expiresAt };
   };
 
   const connectionCode: MessengerNet['connectionCode'] = () => makeContactCode();
+
+  // @req FR-MSG-018 AC-4 AC-5
+  const relayCode: MessengerNet['relayCode'] = () => makeContactCode(undefined, JOIN_CONTACT_TIMEOUT_MS);
 
   // @req FR-MSG-008 AC-17
   const reconnectCode: MessengerNet['reconnectCode'] = (name) => {
@@ -590,7 +611,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     return inboundCameWithMcpKey(inbound) ?? deps.keys.allowedRooms(name) === 'none';
   };
 
-  const redeemContactCode = (payload: Record<string, unknown>) => serially(async (): Promise<NetResult> => {
+  const redeemContactCode = (payload: Record<string, unknown>, relayed = false) => serially(async (): Promise<NetResult> => {
     const name = payload.name;
     const urls = Array.isArray(payload.urls) ? payload.urls.filter((url): url is string => typeof url === 'string' && isAllowedPeerUrl(url)) : [];
     const token = payload.token;
@@ -605,18 +626,28 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     if (roomLinkElsewhere(name, { addresses: codeAddresses, fp: fingerprint })) return { ok: false, code: 'NAME_TAKEN' };
     // FR-MSG-008 AC-8: an explicit kind, so a room link of the same name it replaces does not pass on 'room'.
     const link: PeerLinkEntry = { name, url: urls[0]!, accessKey: token, enabled: true, kind: 'contact', ...(fingerprint ? { tlsFingerprintSha256: fingerprint } : {}) };
+    const replaced = findLink(name);
     const saved = await saveLinks([...links().filter((entry) => !sameName(entry.name, name)), link]);
     if (!saved.ok) return saved;
+    // FR-MSG-018 AC-7: a relayed code that does not connect is withdrawn; the room link it replaced then comes back.
+    if (relayed && replaced?.kind === 'room') replacedRoomLinks.set(name.toLowerCase(), replaced);
+    else replacedRoomLinks.delete(name.toLowerCase());
     state.outgoing = state.outgoing.filter((request) => !sameName(request.name, name));
+    unmarkRemoved(name);
     setCandidates(name, urls);
     notify('contact-added');
     return { ok: true, kind: 'contact', contact: linkContact(link) };
   });
 
-  const redeemCode = async (code: string): Promise<NetResult> => {
+  const redeemCode = async (code: string, expectName?: string): Promise<NetResult> => {
     const decoded = decodeMessengerCode(code);
     if (!decoded) return { ok: false, code: 'CODE_INVALID' };
-    if (decoded.kind === 'contact') return redeemContactCode(decoded.payload);
+    // @req FR-MSG-018 AC-4
+    // A participant passes on its own code only: one naming another node, or an invitation, is refused.
+    if (expectName !== undefined && (decoded.kind !== 'contact' || typeof decoded.payload.name !== 'string' || !sameName(decoded.payload.name, expectName))) {
+      return { ok: false, code: 'CODE_INVALID' };
+    }
+    if (decoded.kind === 'contact') return redeemContactCode(decoded.payload, expectName !== undefined);
     if (!redeemInvite) return { ok: false, code: 'INVITE_UNSUPPORTED' };
     return { ok: true, ...(await redeemInvite(decoded.payload)) } as NetResult;
   };
@@ -871,6 +902,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     state.consents = state.consents.filter((node) => node !== name.toLowerCase());
     endAwaiting(name);
     delete state.lastSeen[name.toLowerCase()];
+    // FR-MSG-018 AC-14: a person I removed is not offered again by the join contacts dialog.
+    state.removed = [...state.removed.filter((removed) => !sameName(removed, name)), name];
     save();
     notify('contact-removed');
     return { ok: true };
@@ -929,11 +962,40 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   };
 
   // @req FR-MSG-008 AC-10
+  // @req FR-MSG-018 AC-14
   const giveConsent = (node: string) => {
+    unmarkRemoved(node);
     if (hasConsent(node)) return;
     state.consents.push(node.toLowerCase());
     save();
   };
+
+  /** FR-MSG-018 AC-14: the user wants that person as a contact again. */
+  const unmarkRemoved = (node: string) => {
+    if (!state.removed.some((removed) => sameName(removed, node))) return;
+    state.removed = state.removed.filter((removed) => !sameName(removed, node));
+    save();
+  };
+
+  // @req FR-MSG-018 AC-7
+  const linkFailure: MessengerNet['linkFailure'] = (node) => {
+    const name = findLink(node)?.name ?? node;
+    return linkError(name, statusOf(name, 'outbound')?.lastError);
+  };
+
+  // @req FR-MSG-018 AC-7
+  const withdrawContactLink: MessengerNet['withdrawContactLink'] = (node) => serially(async (): Promise<NetResult> => {
+    const link = links().find((entry) => entry.kind === 'contact' && sameName(entry.name, node));
+    if (!link) return { ok: true };
+    if (statusOf(link.name, 'outbound')?.state === 'connected') return { ok: false, code: 'CONTACT_CONNECTED' };
+    const roomLink = replacedRoomLinks.get(link.name.toLowerCase());
+    const saved = await saveLinks([...links().filter((entry) => entry !== link), ...(roomLink ? [roomLink] : [])]);
+    if (!saved.ok) return saved;
+    replacedRoomLinks.delete(link.name.toLowerCase());
+    setCandidates(link.name, []);
+    notify('contact-removed');
+    return { ok: true };
+  });
 
   /**
    * The link a contact request turns my link to its sender into: why that is refused, or what it keeps. With no link to the
@@ -1286,6 +1348,11 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     contactScope,
     renameMe,
     connectionCode,
+    relayCode,
+    consentsTo: hasConsent,
+    removedContacts: () => [...state.removed],
+    linkFailure,
+    withdrawContactLink,
     redeemCode,
     addContactByAddress,
     removeContact,
@@ -1384,7 +1451,7 @@ function parseRecord(text: string): Record<string, unknown> | undefined {
 }
 
 function loadContactsFile(dataPath: string): ContactsFile {
-  const empty: ContactsFile = { outgoing: [], incoming: [], candidates: {}, lastSeen: {}, participantRequests: [], consents: [], participantRequestsSent: [] };
+  const empty: ContactsFile = { outgoing: [], incoming: [], candidates: {}, lastSeen: {}, participantRequests: [], consents: [], participantRequestsSent: [], removed: [] };
   if (!fs.existsSync(dataPath)) return empty;
   const parsed = parseRecord(fs.readFileSync(dataPath, 'utf8'));
   if (!parsed) {
@@ -1401,5 +1468,6 @@ function loadContactsFile(dataPath: string): ContactsFile {
     participantRequestsSent: Array.isArray(parsed.participantRequestsSent)
       ? parsed.participantRequestsSent.filter((sent): sent is SentParticipantRequest => typeof asRecord(sent).node === 'string' && typeof asRecord(sent).at === 'number')
       : [],
+    removed: Array.isArray(parsed.removed) ? parsed.removed.filter((node): node is string => typeof node === 'string') : [],
   };
 }

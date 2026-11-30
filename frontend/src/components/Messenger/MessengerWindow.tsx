@@ -2,7 +2,7 @@
 // room on the right; narrower than 640px (or on a phone) one pane at a time.
 // The layer also hosts what must show while the window is closed: the
 // invitation toast and the dialogs.
-// @req FR-MSG-013 FR-MSG-010 FR-MSG-017 FR-MSG-019
+// @req FR-MSG-013 FR-MSG-010 FR-MSG-017 FR-MSG-018 FR-MSG-019
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { WindowDialog } from '../dialog';
 import { Button } from '../ui';
@@ -11,6 +11,7 @@ import { messengerApi } from '../../services/api.ts';
 import { messengerActions } from './messengerActions.ts';
 import { ContactsDialog } from './ContactsDialog.tsx';
 import { InviteToast, JoinDialog } from './JoinDialog.tsx';
+import { JoinContactsDialog } from './JoinContactsDialog.tsx';
 import { MembersPanel } from './MembersPanel.tsx';
 import { RoomFormDialog } from './RoomFormDialog.tsx';
 import { RoomList } from './RoomList.tsx';
@@ -51,6 +52,8 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
   const [openRoomId, setOpenRoomId] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
   const [toastError, setToastError] = useState<string | null>(null);
+  // FR-MSG-018 AC-8: the room whose join contacts progress shows, until it is closed; connecting goes on after that.
+  const [progressRoomId, setProgressRoomId] = useState<string | null>(null);
   const { state, refresh } = messenger;
 
   // FR-MSG-013: the window refetches whenever it opens.
@@ -87,6 +90,8 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
           isMobile={isMobile}
           openRoomId={openRoomId}
           newPublicKeys={newPublicKeys}
+          progressRoomId={progressRoomId}
+          onProgress={setProgressRoomId}
           onOpenRoom={setOpenRoomId}
           onClose={onClose}
           onDialog={setDialog}
@@ -131,7 +136,11 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
           invite={dialog.invite}
           workspaces={workspaces}
           onClose={() => setDialog(null)}
-          onJoined={(roomId) => { setDialog(null); void openRoom(roomId); }}
+          onJoined={(roomId, addingContacts) => {
+            setDialog(null);
+            if (addingContacts) setProgressRoomId(roomId);
+            void openRoom(roomId);
+          }}
         />
       )}
     </>
@@ -162,7 +171,9 @@ function RoomFormHost({ kind, roomId, messenger, workspaces, onClose, onDone }: 
   );
 }
 
-function JoinHost({ invite, workspaces, onClose, onJoined }: { invite: Invite; workspaces: PickerWorkspace[]; onClose: () => void; onJoined: (roomId: string) => void }) {
+function JoinHost({ invite, workspaces, onClose, onJoined }: {
+  invite: Invite; workspaces: PickerWorkspace[]; onClose: () => void; onJoined: (roomId: string, addingContacts: boolean) => void;
+}) {
   const { sessions } = useLocalSessions();
   return <JoinDialog invite={invite} sessions={sessions} workspaces={workspaces} onClose={onClose} onJoined={onJoined} />;
 }
@@ -172,12 +183,14 @@ interface MessengerWindowProps {
   isMobile: boolean;
   openRoomId: string | null;
   newPublicKeys: ReadonlySet<string>;
+  progressRoomId: string | null;
+  onProgress: (roomId: string | null) => void;
   onOpenRoom: (roomId: string | null) => void;
   onClose: () => void;
   onDialog: (dialog: MessengerDialog) => void;
 }
 
-function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, onOpenRoom, onClose, onDialog }: MessengerWindowProps) {
+function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, progressRoomId, onProgress, onOpenRoom, onClose, onDialog }: MessengerWindowProps) {
   const { state, error, change, refresh } = messenger;
   const rootRef = useRef<HTMLDivElement>(null);
   // Unknown until measured: a guess would pick the split layout and open a room on a narrow window.
@@ -263,6 +276,48 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, onOpe
   const panes = visiblePanes(layout, openRoomId);
   const summary = rooms.find((candidate) => candidate.id === openRoomId);
 
+  // FR-MSG-018: the open room's join contacts — asked right after a join by code or from the public list, then its progress.
+  const openDetail = room.detail !== null && room.detail.room.id === openRoomId ? room.detail : null;
+  const joinContacts = openDetail?.joinContacts;
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
+  // Held with its room: an answer in flight or refused in one room never shows in another room's dialog.
+  const [joinStatus, setJoinStatus] = useState<{ roomId: string; busy: boolean; error: string | null } | null>(null);
+  const joinHere = joinStatus !== null && openDetail !== null && joinStatus.roomId === openDetail.room.id ? joinStatus : null;
+  const asking = openDetail !== null && (joinContacts?.candidates.length ?? 0) > 0 && !answered.has(openDetail.room.id);
+  const showProgress = openDetail !== null && progressRoomId === openDetail.room.id && (joinContacts?.people.length ?? 0) > 0;
+  const answerJoin = async (roomId: string, action: 'add' | 'skip') => {
+    setJoinStatus({ roomId, busy: true, error: null });
+    try {
+      await messengerApi.answerJoinContacts(roomId, action);
+      setAnswered((current) => new Set(current).add(roomId));
+      if (action === 'add') onProgress(roomId);
+      await room.reload();
+      setJoinStatus(null);
+    } catch (reason) {
+      setJoinStatus({ roomId, busy: false, error: errorText(reason) });
+    }
+  };
+  // @req FR-MSG-018 AC-10
+  // Leave room in this dialog leaves at once: nothing was written yet, so nothing is lost.
+  const leaveFromJoin = async (roomId: string) => {
+    setJoinStatus({ roomId, busy: true, error: null });
+    try {
+      leftByMeRef.current = true;
+      await messengerActions.leaveRoomAtOnce(roomId);
+      await refresh();
+      setJoinStatus(null);
+    } catch (reason) {
+      leftByMeRef.current = false;
+      setJoinStatus({ roomId, busy: false, error: errorText(reason) });
+    }
+  };
+  // @req FR-MSG-018 AC-7
+  // A refusal is the caller's to show, next to the person whose Retry was pressed.
+  const retryJoinContact = async (roomId: string, node: string) => {
+    await messengerApi.retryJoinContact(roomId, node);
+    await room.reload();
+  };
+
   return (
     <>
     <WindowDialog
@@ -324,6 +379,7 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, onOpe
                 onOpenMove={() => { setMembersFocusMove(true); setMembersOpen(true); }}
                 onInvite={() => onDialog({ kind: 'invite' })}
                 onJoinNoticeClosed={() => void refresh()}
+                onJoinCardAnswered={() => void refresh()}
                 composerInsert={composerInsert}
                 onMention={insertMention}
               />
@@ -352,7 +408,26 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, onOpe
           onLeft={async () => { leftByMeRef.current = true; await refresh(); setMembersOpen(false); onOpenRoom(null); leftByMeRef.current = false; }}
           onContinued={async (next) => { await refresh(); setMembersOpen(false); onOpenRoom(next.id); }}
           onAddContact={addParticipant}
+          joinPeople={room.detail.joinContacts?.people ?? []}
+          onRetryContact={(node) => retryJoinContact(room.detail!.room.id, node)}
           onMention={insertMentionFromMembers}
+        />
+      )}
+      {openDetail !== null && (asking || showProgress) && (
+        <JoinContactsDialog
+          key={`${openDetail.room.id}:${asking ? 'ask' : 'progress'}`}
+          roomName={openDetail.room.name}
+          hostNode={openDetail.room.hostNode}
+          hostOnline={openDetail.host.online}
+          people={joinContacts?.candidates ?? []}
+          progress={asking ? null : joinContacts?.people ?? []}
+          busy={joinHere?.busy ?? false}
+          error={joinHere?.error ?? null}
+          onAdd={() => void answerJoin(openDetail.room.id, 'add')}
+          onSkip={() => void answerJoin(openDetail.room.id, 'skip')}
+          onLeave={() => void leaveFromJoin(openDetail.room.id)}
+          onRetry={(node) => retryJoinContact(openDetail.room.id, node)}
+          onClose={() => onProgress(null)}
         />
       )}
     </>

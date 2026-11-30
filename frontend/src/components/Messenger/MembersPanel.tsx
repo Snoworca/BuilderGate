@@ -1,6 +1,7 @@
 // Mockup ⑨: people with their sessions indented, per-session toggles, removal,
 // room settings (visibility included), moving the storage PC, continuing elsewhere and leaving.
-// @req FR-MSG-001 FR-MSG-004 FR-MSG-006 FR-MSG-009 FR-MSG-012 FR-MSG-017 FR-MSG-019
+// A person the join contacts flow could not add shows why, with Retry (join contacts mockup ③).
+// @req FR-MSG-001 FR-MSG-004 FR-MSG-006 FR-MSG-009 FR-MSG-012 FR-MSG-017 FR-MSG-018 FR-MSG-019
 import { useState, useEffect } from 'react';
 import { WindowDialog } from '../dialog';
 import { ContextMenu } from '../ContextMenu';
@@ -10,10 +11,11 @@ import { t } from '../../i18n/i18n.ts';
 import { messengerApi } from '../../services/api.ts';
 import { errorText, useViewportRect } from './messengerFormat.ts';
 import { sessionAgentNote } from './messengerModel.ts';
+import { JoinContactReasonLine, JoinContactRetryButton, useJoinContactRetry } from './JoinContactRetry.tsx';
 import { roomVisibility, transferHintKey } from './messengerWindowModel.ts';
 import { copyReportingFailure, messengerActions } from './messengerActions.ts';
 import { buildPersonMenu, buildSessionMenu, isConnected, menuRowName, useMessengerMenu } from './messengerContextMenu.ts';
-import type { Contact, InvitePolicy, Room, RoomDetail, RoomSession, RoomVisibility } from './messengerTypes.ts';
+import type { Contact, InvitePolicy, JoinContactPerson, Room, RoomDetail, RoomSession, RoomVisibility } from './messengerTypes.ts';
 
 const MOVE_TARGET_ID = 'msgr-move-target';
 
@@ -29,11 +31,17 @@ interface MembersPanelProps {
   onLeft: () => Promise<void>;
   onContinued: (room: Room) => Promise<void>;
   onAddContact: (node: string) => Promise<void>;
+  /** FR-MSG-018 AC-8: each participant's join contacts progress in this room. */
+  joinPeople?: JoinContactPerson[];
+  /** FR-MSG-018 AC-7: Retry for one person whose connection failed; a refusal shows under that person. */
+  onRetryContact?: (node: string) => Promise<void>;
   /** FR-MSG-019: 「지정해서 쓰기」 puts this mention in front of the room's composer text. */
   onMention: (text: string) => void;
 }
 
-export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false, onClose, onChanged, onLeft, onContinued, onAddContact, onMention }: MembersPanelProps) {
+export function MembersPanel({
+  detail, me, contacts, isMobile, focusMove = false, onClose, onChanged, onLeft, onContinued, onAddContact, joinPeople = [], onRetryContact, onMention,
+}: MembersPanelProps) {
   useEffect(() => {
     if (focusMove) document.getElementById(MOVE_TARGET_ID)?.focus();
   }, [focusMove]);
@@ -41,6 +49,7 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [moveTo, setMoveTo] = useState('');
+  const retry = useJoinContactRetry(onRetryContact ?? (async () => undefined));
   const isCreator = room.createdBy === me;
   const contactNames = new Set(contacts.map((contact) => contact.name.toLowerCase()));
   const connected = new Set(contacts.filter((contact) => contact.state === 'connected').map((contact) => contact.name.toLowerCase()));
@@ -103,6 +112,9 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
           const isContact = isMe || contactNames.has(person.node.toLowerCase());
           const online = isMe || isConnected(connected, person.node) || (person.node === room.hostNode && detail.host.online);
           const sessions = room.sessions.filter((session) => session.node === person.node);
+          // FR-MSG-018 AC-7, AC-8: once tried, Add turns into the reason (and Retry for a failure); a refusal can be asked again.
+          const progress = isContact ? undefined : joinPeople.find((entry) => entry.node.toLowerCase() === person.node.toLowerCase());
+          const offerAdd = progress === undefined || progress.state === 'declined';
           const note = isMe
             ? [t('messenger.members.me'), person.node === room.hostNode ? t('messenger.members.keeps') : ''].filter(Boolean).join(' · ')
             : person.state === 'invited' ? t('messenger.members.invitePending')
@@ -124,6 +136,7 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
                 {!isContact && <span className="msgr-pill msgr-pill-neutral">{t('messenger.members.notContact')}</span>}
                 <span className="msgr-faint msgr-contact-state">{note}</span>
               </div>
+              {progress !== undefined && <JoinContactReasonLine person={progress} retry={retry} className="msgr-indent msgr-jc-reason" />}
               {sessions.map((session) => {
                 const canRemove = isCreator || session.node === me;
                 const noAgent = sessionAgentNote(session) !== null;
@@ -172,7 +185,8 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
               })}
               {!isMe && (!isContact || isCreator) && (
                 <div className="msgr-row msgr-indent-row">
-                  {!isContact && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => onAddContact(person.node))}>{t('messenger.members.addContact', { name: person.node })}</Button>}
+                  {!isContact && offerAdd && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => onAddContact(person.node))}>{t('messenger.members.addContact', { name: person.node })}</Button>}
+                  {progress !== undefined && onRetryContact && <JoinContactRetryButton person={progress} retry={retry} disabled={busy} />}
                   {isCreator && <Button size="sm" variant="danger-text" disabled={busy} onClick={() => kick(person.node)}>{t('messenger.members.remove')}</Button>}
                 </div>
               )}
