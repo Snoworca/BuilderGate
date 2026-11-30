@@ -177,6 +177,8 @@ export function WorkspaceItem({
           position={ctx.position}
           onClose={ctx.close}
           items={menuItems}
+          // @req FR-UIDS-028 AC-7: the phone sheet says whose menu it is.
+          title={workspace.name}
         />
       )}
     </>

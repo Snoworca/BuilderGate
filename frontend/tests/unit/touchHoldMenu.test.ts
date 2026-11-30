@@ -198,3 +198,11 @@ test('FR-UIDS-028 AC-2: a finger that moves cancels the hold even when no pointe
   assert.match(hook, /addEventListener\('touchmove',[^;]*\{ passive: true \}\)/);
   assert.match(hook, /removeEventListener\('touchmove'/);
 });
+
+test('FR-UIDS-028 AC-7: the phone sheet names the workspace or tab whose menu it is', () => {
+  // Measured 2026-12-01: both sheets read the generic "Menu", so a held tab and a held workspace looked alike.
+  const item = read('components/Workspace/WorkspaceItem.tsx');
+  assert.match(item, /<ContextMenu[^>]*title=\{workspace\.name\}/s);
+  const tabBar = read('components/Workspace/WorkspaceTabBar.tsx');
+  assert.match(tabBar, /<ContextMenu[^>]*title=\{menuTab && \(compact \? tabShortName\(menuTab\) : menuTab\.name\)\}/s);
+});

@@ -179,6 +179,7 @@ export function WorkspaceTabBar({
     ctx.open(clientX, clientY, tabId);
   });
   // @req FR-UIDS-028 AC-4: the list steps aside for the row's menu, so only one sheet is up.
+  const menuTab = ctx.targetId ? sorted.find((tab) => tab.id === ctx.targetId) : undefined;
   const openMenuFromList = (tabId: string, anchor: { x: number; y: number }) => {
     setListOpen(false);
     ctx.open(anchor.x, anchor.y, tabId);
@@ -347,6 +348,8 @@ export function WorkspaceTabBar({
         <ContextMenu
           position={ctx.position}
           onClose={ctx.close}
+          // @req FR-UIDS-028 AC-7: the phone sheet says whose menu it is.
+          title={menuTab && (compact ? tabShortName(menuTab) : menuTab.name)}
           items={[
             { label: t('common.rename'), onClick: () => {
               const tab = sorted.find(t => t.id === ctx.targetId);
