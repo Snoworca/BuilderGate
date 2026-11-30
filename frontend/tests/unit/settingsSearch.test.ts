@@ -50,7 +50,9 @@ test('FR-UIDS-027 AC-1: the index covers every card and every field label the pa
 
 test('FR-UIDS-027 AC-1 AC-3: the mobile search input is 16px or more and the chips are 36px with a 44px hit area', () => {
   const css = readFileSync(new URL('../../src/components/Settings/SettingsPage.css', import.meta.url), 'utf8');
-  assert.match(css, /\.settings-page-mobile \.settings-search-input\s*\{[^}]*font-size:\s*16px/);
+  assert.match(css, /\.settings-page-mobile \.settings-search-input\s*\{[^}]*font-size:\s*(?:16px|var\(--fs-lg\))/);
+  // --fs-lg is the 16px step: below 16px iOS zooms the page when the field takes focus.
+  assert.match(readFileSync(new URL('../../src/styles/tokens.css', import.meta.url), 'utf8'), /--fs-lg:\s*16px/);
   assert.match(css, /\.settings-jump-chip\s*\{[^}]*min-height:\s*36px/);
   assert.match(css, /\.settings-jump-chip::after\s*\{[^}]*inset:\s*-4px/);
 });

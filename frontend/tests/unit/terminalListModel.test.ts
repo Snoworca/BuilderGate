@@ -86,7 +86,9 @@ test('FR-UIDS-024 AC-3 AC-4: the sheet has a labelled 16px search, a scrolling l
   assert.match(src, /t\('workspace\.terminalList\.empty'\)/);
   const css = read('../../src/components/Workspace/TerminalListSheet.css');
   assert.match(css, /max-height:\s*72(dvh|vh)/);
-  assert.match(css, /\.terminal-list-sheet-search\s*\{[^}]*font-size:\s*16px/);
+  assert.match(css, /\.terminal-list-sheet-search\s*\{[^}]*font-size:\s*(?:16px|var\(--fs-lg\))/);
+  // --fs-lg is the 16px step: below 16px iOS zooms the page when the field takes focus.
+  assert.match(readFileSync(new URL('../../src/styles/tokens.css', import.meta.url), 'utf8'), /--fs-lg:\s*16px/);
   assert.match(css, /\.terminal-list-sheet-items\s*\{[^}]*overflow-y:\s*auto/);
 });
 
