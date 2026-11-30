@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  React, cleanupAll, fakeServer, focus, keyDown, render, renderMessenger, roomOf, roomRow, settle, stateOf, summaryOf, useFakeServer, view,
+  React, assertAbsent, cleanupAll, fakeServer, focus, keyDown, render, renderMessenger, roomOf, roomRow, settle, stateOf, summaryOf, useFakeServer, view,
 } from './msgrDomHarness.ts';
 import type { MessengerState, RoomDetail } from '../../src/components/Messenger/messengerTypes.ts';
 
@@ -34,14 +34,6 @@ const click = async (element: HTMLElement | undefined) => {
 const text = () => document.body.textContent ?? '';
 /** A person's row in the join contacts dialog. */
 const jcRow = (node: string) => Array.from(document.querySelectorAll<HTMLElement>('.msgr-jc-person')).find((element) => element.querySelector('b')?.textContent === node);
-/**
- * Asserts that `element` is absent. Never hand a rendered element to assert.equal: a failing assert.equal inspects its
- * actual value to a depth of 1000 with getters, and a React-rendered jsdom node reaches the whole fiber tree and window
- * through its __reactFiber$ key. That inspection grew one failing run past 4.5 GB. This reports the element's text instead.
- */
-const assertAbsent = (element: Element | null | undefined, message: string) => {
-  assert.ok(element === null || element === undefined, `${message} (found: ${JSON.stringify(element?.textContent ?? '')})`);
-};
 
 function dialogProps(overrides: Record<string, unknown> = {}) {
   const calls: string[] = [];

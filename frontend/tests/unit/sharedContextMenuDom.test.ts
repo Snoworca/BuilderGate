@@ -1,7 +1,7 @@
 // FR-ARCH-001: the shared ContextMenu's child menus on a desktop viewport, rendered under jsdom. Run with tsx and the asset stub loader, as test:unit:git-viewer does.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { React, act, cleanupAll, fire, keyDown, menuItem, menuLabels, render, settle, view } from './msgrDomHarness.ts';
+import { React, act, assertAbsent, assertFocused, cleanupAll, fire, keyDown, menuItem, menuLabels, render, settle, view } from './msgrDomHarness.ts';
 
 const { ContextMenu } = await import('../../src/components/ContextMenu/ContextMenu.tsx');
 
@@ -28,7 +28,7 @@ test('FR-ARCH-001 AC-1: hovering a parent item opens its child menu while the pa
   await openMenu();
   assert.equal(view().matchMedia('(max-width: 640px)').matches, false, 'a desktop viewport');
   assert.deepEqual(menuLabels(rootMenu()), ['Move to', 'Copy name']);
-  assert.equal(childMenu(), null);
+  assertAbsent(childMenu(), 'no child menu before hovering');
 
   await fire(menuItem('Move to'), new (view().MouseEvent)('mouseover', { bubbles: true, relatedTarget: document.body }));
   await settle(350);
@@ -47,13 +47,13 @@ test('FR-ARCH-001 AC-1: activating a parent item by click, Enter or Right opens 
   assert.deepEqual(picked, [], 'opening a child menu runs nothing and closes nothing');
 
   await keyDown(menuItem("kim's PC"), 'ArrowLeft');
-  assert.equal(childMenu(), null, 'Left goes back to the parent');
+  assertAbsent(childMenu(), 'Left goes back to the parent');
   for (const key of ['Enter', 'ArrowRight']) {
     await keyDown(menuItem('Move to'), key);
     await settle(20);
     assert.deepEqual(menuLabels(childMenu()), ["kim's PC", "park's PC"], `${key} opens the child menu`);
     assert.ok(rootMenu(), `${key}: the parent menu is still shown`);
-    assert.equal(document.activeElement, menuItem("kim's PC"), `${key}: the child menu takes the focus`);
+    assertFocused(menuItem("kim's PC"), `${key}: the child menu takes the focus`);
     await keyDown(menuItem("kim's PC"), 'ArrowLeft');
   }
 

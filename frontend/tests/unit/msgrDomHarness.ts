@@ -1,6 +1,7 @@
 // FR-MSG-019: renders the real messenger window under jsdom for behaviour tests.
 // The server is answered at the network edge (globalThis.fetch), as fileApiWrite.test.ts does;
 // every messenger component, hook and the shared ContextMenu run as shipped.
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { installJsdomEnvironment } from './jsdomEnvironment.ts';
 
@@ -19,6 +20,21 @@ import type { MessengerState, Room, RoomDetail, RoomMessage, RoomSession, RoomSu
 import type { MenuBuilder } from '../../src/components/Messenger/messengerContextMenu.ts';
 
 type View = Window & typeof globalThis;
+
+/**
+ * Asserts that `element` is absent. Never hand a rendered element to assert.equal: a failing assert.equal inspects its
+ * actual value to a depth of 1000 with getters, and a React-rendered jsdom node reaches the whole fiber tree and window
+ * through its __reactFiber$ key. That inspection grew one failing run past 4.5 GB. This reports the element's text instead.
+ */
+export function assertAbsent(element: Element | null | undefined, message: string): void {
+  assert.ok(element === null || element === undefined, `${message} (found: ${JSON.stringify(element?.textContent ?? '')})`);
+}
+
+/** Asserts that `element` has the focus, reporting the focused element's text instead of the element itself (see assertAbsent). */
+export function assertFocused(element: Element | null | undefined, message: string): void {
+  const focused = document.activeElement;
+  assert.ok(element != null && focused === element, `${message} (focused: ${focused?.tagName ?? 'nothing'} ${JSON.stringify(focused?.textContent ?? '')})`);
+}
 export const view = () => document.defaultView as View;
 
 // jsdom has no clipboard; the copy actions write to this one.

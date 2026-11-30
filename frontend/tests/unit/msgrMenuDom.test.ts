@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MenuRow, React, act, cleanupAll, closeMenu, contextMenu, fakeServer, focus, keyDown, menuItem, message, openMenuLabels, render, renderMessenger,
+  MenuRow, React, act, assertFocused, cleanupAll, closeMenu, contextMenu, fakeServer, focus, keyDown, menuItem, message, openMenuLabels, render, renderMessenger,
   roomOf, roomRow, settle, stateOf, summaryOf, touch, type, useFakeServer, view,
 } from './msgrDomHarness.ts';
 import type { ContextMenuItem } from '../../src/components/ContextMenu/ContextMenu.tsx';
@@ -68,7 +68,7 @@ test('FR-MSG-019 AC-1: Shift+F10 and the menu key open the menu of the focused r
   assert.equal(await keyDown(row, 'F10', { shiftKey: true }), true);
   assert.deepEqual(openMenuLabels(), ['Copy message', 'Reply to sender']);
   await closeMenu();
-  assert.equal(document.activeElement, row, 'Esc gives the focus back to the row');
+  assertFocused(row, 'Esc gives the focus back to the row');
 
   assert.equal(await keyDown(row, 'ContextMenu'), true);
   assert.deepEqual(openMenuLabels(), ['Copy message', 'Reply to sender']);
@@ -150,13 +150,13 @@ test('FR-MSG-019 AC-7: Up and Down move the focus between messages and stop at t
   assert.deepEqual(rows.map((row) => row.tabIndex), [-1, -1, 0], 'the newest message takes the Tab stop');
   await focus(rows[2]!);
   assert.equal(await keyDown(rows[2]!, 'ArrowUp'), true, 'the log does not scroll instead');
-  assert.equal(document.activeElement, messageRows()[1]);
+  assertFocused(messageRows()[1], 'Up moves to the message above');
   await keyDown(document.activeElement!, 'ArrowUp');
-  assert.equal(document.activeElement, messageRows()[0]);
+  assertFocused(messageRows()[0], 'Up moves to the oldest message');
   await keyDown(document.activeElement!, 'ArrowUp');
-  assert.equal(document.activeElement, messageRows()[0], 'the oldest stays focused');
+  assertFocused(messageRows()[0], 'the oldest stays focused');
   await keyDown(document.activeElement!, 'ArrowDown');
-  assert.equal(document.activeElement, messageRows()[1]);
+  assertFocused(messageRows()[1], 'Down moves to the message below');
   assert.deepEqual(messageRows().map((row) => row.tabIndex), [-1, 0, -1], 'the Tab stop follows the focus');
 });
 
@@ -197,6 +197,6 @@ test('FR-MSG-019 AC-1: 「Reply to sender」 puts the mention in front of the te
   await act(async () => { menuItem('Reply to sender').click(); });
   await settle(20);
   assert.equal(composer.value, '@kim ', 'an empty composer gets the mention alone');
-  assert.equal(view().document.activeElement, composer, 'the caret is put in the composer');
+  assertFocused(composer, 'the caret is put in the composer');
 });
 
