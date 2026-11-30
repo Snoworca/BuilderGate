@@ -2,22 +2,25 @@
 // room on the right; narrower than 640px (or on a phone) one pane at a time.
 // The layer also hosts what must show while the window is closed: the
 // invitation toast and the dialogs.
-// @req FR-MSG-013 FR-MSG-010
+// @req FR-MSG-013 FR-MSG-010 FR-MSG-020 FR-MSG-018 FR-MSG-019
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { WindowDialog } from '../dialog';
 import { Button } from '../ui';
 import { t } from '../../i18n/i18n.ts';
 import { messengerApi } from '../../services/api.ts';
+import { messengerActions } from './messengerActions.ts';
 import { ContactsDialog } from './ContactsDialog.tsx';
 import { InviteToast, JoinDialog } from './JoinDialog.tsx';
+import { JoinContactsDialog } from './JoinContactsDialog.tsx';
 import { MembersPanel } from './MembersPanel.tsx';
 import { RoomFormDialog } from './RoomFormDialog.tsx';
 import { RoomList } from './RoomList.tsx';
 import { BackButton, RoomView } from './RoomView.tsx';
 import type { PickerWorkspace } from './SessionPicker.tsx';
-import { messengerLayout, visiblePanes } from './messengerModel.ts';
-import { autoOpenRoomId, fitMessengerWindow, MESSENGER_MIN_SIZE, nextPlacedRect, openRoomGone, removedRoomNotice } from './messengerWindowModel.ts';
+import { messengerLayout, participantAddStaysInPanel, visiblePanes } from './messengerModel.ts';
+import { autoOpenRoomId, fitMessengerWindow, MESSENGER_MIN_SIZE, nextPlacedRect, openRoomGone, publicRowKey, removedRoomNotice } from './messengerWindowModel.ts';
 import { readDialogGeometry, writeDialogGeometry } from '../dialog/dialogGeometry';
+import { raiseDialogById } from '../dialog/dialogStack';
 import type { DialogRect } from '../dialog/types';
 import { errorText, useLocalSessions, useViewportRect } from './messengerFormat.ts';
 import type { Invite } from './messengerTypes.ts';
@@ -29,8 +32,10 @@ const UNBOUNDED_VIEWPORT = { width: Number.MAX_SAFE_INTEGER, height: Number.MAX_
 
 type MessengerDialog =
   | { kind: 'new-room' }
-  | { kind: 'invite' }
-  | { kind: 'contacts'; name?: string }
+  // FR-MSG-019: a room row's menu invites to that room, which need not be the open one.
+  | { kind: 'invite'; roomId?: string }
+  // FR-MSG-019: 「연락처 추가…」 and 「코드 붙여넣기…」 open the dialog on its address-or-code box.
+  | { kind: 'contacts'; name?: string; focusAddress?: boolean }
   | { kind: 'join'; invite: Invite };
 
 interface MessengerLayerProps {
@@ -47,10 +52,25 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
   const [openRoomId, setOpenRoomId] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
   const [toastError, setToastError] = useState<string | null>(null);
+  // FR-MSG-018 AC-8: the room whose join contacts progress shows, until it is closed; connecting goes on after that.
+  const [progressRoomId, setProgressRoomId] = useState<string | null>(null);
   const { state, refresh } = messenger;
 
   // FR-MSG-013: the window refetches whenever it opens.
   useEffect(() => { if (open) void refresh(); }, [open, refresh]);
+
+  // FR-MSG-020 AC-20: public rooms announced before this opening stay marked new while the window is open; the server
+  // then counts them as seen, so the next opening marks only rooms announced after this one. Keyed by publicRowKey: two
+  // storage PCs may list the same room id.
+  const [newPublicKeys, setNewPublicKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const seenOnOpenRef = useRef(false);
+  useEffect(() => {
+    if (!open) { seenOnOpenRef.current = false; return; }
+    if (!state || seenOnOpenRef.current) return;
+    seenOnOpenRef.current = true;
+    setNewPublicKeys(new Set((state.directory ?? []).filter((entry) => entry.isNew).map(publicRowKey)));
+    void messengerApi.markDirectorySeen().catch(() => undefined);
+  }, [open, state]);
 
   const toastInvite = state?.invites.find((invite) => !dismissed.has(invite.id)) ?? null;
   const dismiss = (id: string) => setDismissed((current) => new Set(current).add(id));
@@ -69,6 +89,9 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
           messenger={messenger}
           isMobile={isMobile}
           openRoomId={openRoomId}
+          newPublicKeys={newPublicKeys}
+          progressRoomId={progressRoomId}
+          onProgress={setProgressRoomId}
           onOpenRoom={setOpenRoomId}
           onClose={onClose}
           onDialog={setDialog}
@@ -92,6 +115,7 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
         <ContactsDialog
           state={state}
           initialName={dialog.name}
+          focusAddress={dialog.focusAddress}
           onInvite={(invite) => { void refresh(); setDialog({ kind: 'join', invite }); }}
           onClose={() => setDialog(null)}
           onChanged={() => void refresh()}
@@ -100,7 +124,7 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
       {state && (dialog?.kind === 'new-room' || dialog?.kind === 'invite') && (
         <RoomFormHost
           kind={dialog.kind}
-          roomId={openRoomId}
+          roomId={dialog.kind === 'invite' ? dialog.roomId ?? openRoomId : openRoomId}
           messenger={messenger}
           workspaces={workspaces}
           onClose={() => setDialog(null)}
@@ -112,7 +136,11 @@ export function MessengerLayer({ open, onOpen, onClose, messenger, workspaces, i
           invite={dialog.invite}
           workspaces={workspaces}
           onClose={() => setDialog(null)}
-          onJoined={(roomId) => { setDialog(null); void openRoom(roomId); }}
+          onJoined={(roomId, addingContacts) => {
+            setDialog(null);
+            if (addingContacts) setProgressRoomId(roomId);
+            void openRoom(roomId);
+          }}
         />
       )}
     </>
@@ -143,7 +171,9 @@ function RoomFormHost({ kind, roomId, messenger, workspaces, onClose, onDone }: 
   );
 }
 
-function JoinHost({ invite, workspaces, onClose, onJoined }: { invite: Invite; workspaces: PickerWorkspace[]; onClose: () => void; onJoined: (roomId: string) => void }) {
+function JoinHost({ invite, workspaces, onClose, onJoined }: {
+  invite: Invite; workspaces: PickerWorkspace[]; onClose: () => void; onJoined: (roomId: string, addingContacts: boolean) => void;
+}) {
   const { sessions } = useLocalSessions();
   return <JoinDialog invite={invite} sessions={sessions} workspaces={workspaces} onClose={onClose} onJoined={onJoined} />;
 }
@@ -152,12 +182,15 @@ interface MessengerWindowProps {
   messenger: UseMessengerResult;
   isMobile: boolean;
   openRoomId: string | null;
+  newPublicKeys: ReadonlySet<string>;
+  progressRoomId: string | null;
+  onProgress: (roomId: string | null) => void;
   onOpenRoom: (roomId: string | null) => void;
   onClose: () => void;
   onDialog: (dialog: MessengerDialog) => void;
 }
 
-function MessengerWindow({ messenger, isMobile, openRoomId, onOpenRoom, onClose, onDialog }: MessengerWindowProps) {
+function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, progressRoomId, onProgress, onOpenRoom, onClose, onDialog }: MessengerWindowProps) {
   const { state, error, change, refresh } = messenger;
   const rootRef = useRef<HTMLDivElement>(null);
   // Unknown until measured: a guess would pick the split layout and open a room on a narrow window.
@@ -175,6 +208,34 @@ function MessengerWindow({ messenger, isMobile, openRoomId, onOpenRoom, onClose,
   const [membersFocusMove, setMembersFocusMove] = useState(false);
   const { sessions: localSessions } = useLocalSessions();
   const room = useRoomDetail(openRoomId, change);
+
+  // FR-MSG-008 AC-10: a participant already connected here gets a contact key over that connection;
+  // otherwise (or when that fails) the contacts dialog asks for a code or an address as before.
+  const addParticipant = async (node: string) => {
+    const linked = await messengerActions.addParticipant(node).catch((reason: unknown) => {
+      if (participantAddStaysInPanel(reason)) throw reason;
+      return false;
+    });
+    if (linked) {
+      void refresh();
+      return;
+    }
+    onDialog({ kind: 'contacts', name: node });
+  };
+
+  // FR-MSG-019: 「지정해서 답하기」 and 「지정해서 쓰기」 put a mention in front of the composer's text.
+  const [composerInsert, setComposerInsert] = useState<{ text: string; id: number } | null>(null);
+  const insertMention = (text: string) => setComposerInsert((current) => ({ text, id: (current?.id ?? 0) + 1 }));
+  // From the members panel the composer sits behind it; bring the window that holds it forward.
+  const insertMentionFromMembers = (text: string) => {
+    insertMention(text);
+    raiseDialogById('messenger', 'modeless');
+  };
+  const openMembersOf = (roomId: string) => {
+    onOpenRoom(roomId);
+    setMembersFocusMove(false);
+    setMembersOpen(true);
+  };
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -215,6 +276,48 @@ function MessengerWindow({ messenger, isMobile, openRoomId, onOpenRoom, onClose,
   const panes = visiblePanes(layout, openRoomId);
   const summary = rooms.find((candidate) => candidate.id === openRoomId);
 
+  // FR-MSG-018: the open room's join contacts — asked right after a join by code or from the public list, then its progress.
+  const openDetail = room.detail !== null && room.detail.room.id === openRoomId ? room.detail : null;
+  const joinContacts = openDetail?.joinContacts;
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
+  // Held with its room: an answer in flight or refused in one room never shows in another room's dialog.
+  const [joinStatus, setJoinStatus] = useState<{ roomId: string; busy: boolean; error: string | null } | null>(null);
+  const joinHere = joinStatus !== null && openDetail !== null && joinStatus.roomId === openDetail.room.id ? joinStatus : null;
+  const asking = openDetail !== null && (joinContacts?.candidates.length ?? 0) > 0 && !answered.has(openDetail.room.id);
+  const showProgress = openDetail !== null && progressRoomId === openDetail.room.id && (joinContacts?.people.length ?? 0) > 0;
+  const answerJoin = async (roomId: string, action: 'add' | 'skip') => {
+    setJoinStatus({ roomId, busy: true, error: null });
+    try {
+      await messengerApi.answerJoinContacts(roomId, action);
+      setAnswered((current) => new Set(current).add(roomId));
+      if (action === 'add') onProgress(roomId);
+      await room.reload();
+      setJoinStatus(null);
+    } catch (reason) {
+      setJoinStatus({ roomId, busy: false, error: errorText(reason) });
+    }
+  };
+  // @req FR-MSG-018 AC-10
+  // Leave room in this dialog leaves at once: nothing was written yet, so nothing is lost.
+  const leaveFromJoin = async (roomId: string) => {
+    setJoinStatus({ roomId, busy: true, error: null });
+    try {
+      leftByMeRef.current = true;
+      await messengerActions.leaveRoomAtOnce(roomId);
+      await refresh();
+      setJoinStatus(null);
+    } catch (reason) {
+      leftByMeRef.current = false;
+      setJoinStatus({ roomId, busy: false, error: errorText(reason) });
+    }
+  };
+  // @req FR-MSG-018 AC-7
+  // A refusal is the caller's to show, next to the person whose Retry was pressed.
+  const retryJoinContact = async (roomId: string, node: string) => {
+    await messengerApi.retryJoinContact(roomId, node);
+    await room.reload();
+  };
+
   return (
     <>
     <WindowDialog
@@ -250,9 +353,16 @@ function MessengerWindow({ messenger, isMobile, openRoomId, onOpenRoom, onClose,
               <RoomList
                 state={state}
                 openRoomId={openRoomId}
+                newPublicKeys={newPublicKeys}
                 onOpenRoom={(roomId) => onOpenRoom(roomId)}
+                onJoinedRoom={(roomId) => { void refresh().then(() => onOpenRoom(roomId)); }}
                 onNewRoom={() => onDialog({ kind: 'new-room' })}
                 onJoin={(invite) => onDialog({ kind: 'join', invite })}
+                onOpenContacts={() => onDialog({ kind: 'contacts' })}
+                onOpenContactsAddress={() => onDialog({ kind: 'contacts', focusAddress: true })}
+                onInvite={(roomId) => onDialog({ kind: 'invite', roomId })}
+                onOpenMembers={openMembersOf}
+                onLeftRoom={(roomId) => { if (roomId === openRoomId) leftByMeRef.current = true; void refresh(); }}
                 onChanged={() => void refresh()}
               />
             )}
@@ -268,6 +378,10 @@ function MessengerWindow({ messenger, isMobile, openRoomId, onOpenRoom, onClose,
                 onOpenMembers={() => { setMembersFocusMove(false); setMembersOpen(true); }}
                 onOpenMove={() => { setMembersFocusMove(true); setMembersOpen(true); }}
                 onInvite={() => onDialog({ kind: 'invite' })}
+                onJoinNoticeClosed={() => void refresh()}
+                onJoinCardAnswered={() => void refresh()}
+                composerInsert={composerInsert}
+                onMention={insertMention}
               />
             )}
             {panes.room && openRoomId === null && (
@@ -280,9 +394,10 @@ function MessengerWindow({ messenger, isMobile, openRoomId, onOpenRoom, onClose,
         )}
       </div>
     </WindowDialog>
-      {membersOpen && state && room.detail && (
+      {/* The open room's detail may still be the previous room's for a render; never show that one's panel. */}
+      {membersOpen && state && room.detail && room.detail.room.id === openRoomId && (
         <MembersPanel
-          key={room.detail.room.id}
+          key={openRoomId}
           detail={room.detail}
           me={state.me.name}
           contacts={state.contacts}
@@ -292,7 +407,27 @@ function MessengerWindow({ messenger, isMobile, openRoomId, onOpenRoom, onClose,
           onChanged={() => { void room.reload(); void refresh(); }}
           onLeft={async () => { leftByMeRef.current = true; await refresh(); setMembersOpen(false); onOpenRoom(null); leftByMeRef.current = false; }}
           onContinued={async (next) => { await refresh(); setMembersOpen(false); onOpenRoom(next.id); }}
-          onAddContact={(node) => onDialog({ kind: 'contacts', name: node })}
+          onAddContact={addParticipant}
+          joinPeople={room.detail.joinContacts?.people ?? []}
+          onRetryContact={(node) => retryJoinContact(room.detail!.room.id, node)}
+          onMention={insertMentionFromMembers}
+        />
+      )}
+      {openDetail !== null && (asking || showProgress) && (
+        <JoinContactsDialog
+          key={`${openDetail.room.id}:${asking ? 'ask' : 'progress'}`}
+          roomName={openDetail.room.name}
+          hostNode={openDetail.room.hostNode}
+          hostOnline={openDetail.host.online}
+          people={joinContacts?.candidates ?? []}
+          progress={asking ? null : joinContacts?.people ?? []}
+          busy={joinHere?.busy ?? false}
+          error={joinHere?.error ?? null}
+          onAdd={() => void answerJoin(openDetail.room.id, 'add')}
+          onSkip={() => void answerJoin(openDetail.room.id, 'skip')}
+          onLeave={() => void leaveFromJoin(openDetail.room.id)}
+          onRetry={(node) => retryJoinContact(openDetail.room.id, node)}
+          onClose={() => onProgress(null)}
         />
       )}
     </>

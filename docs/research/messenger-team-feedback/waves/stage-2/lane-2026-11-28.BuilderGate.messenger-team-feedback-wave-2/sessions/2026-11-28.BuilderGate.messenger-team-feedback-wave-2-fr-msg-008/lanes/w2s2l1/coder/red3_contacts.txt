@@ -1,0 +1,105 @@
+✔ FR-MSG-008 AC-1: names with spaces, ::, @ or /, my own name and a taken name are refused with their own codes (4.117031ms)
+✔ FR-MSG-008 AC-2: renaming me checks the name and changes the peer-link node name (9.507693ms)
+✔ FR-MSG-008 AC-4: a connection code carries my name, my LAN addresses, the certificate hash and a one-time token (3.410611ms)
+✔ FR-MSG-008 AC-4: redeeming a connection code adds a contact link with the token and pinned certificate, no acceptance needed (5.966209ms)
+✔ FR-MSG-008 AC-4: a code from myself, a broken code and an invite code without a handler are refused (3.053634ms)
+✔ FR-MSG-008 AC-3/AC-5: adding by address asks the other side, waits for acceptance, then links with the pinned certificate (4.184276ms)
+✔ FR-MSG-008 AC-3: a declined request goes away on the requester side (2.707191ms)
+✔ FR-MSG-008 AC-5: a certificate that changes while waiting stops the request with TLS_FINGERPRINT_CHANGED (2.027521ms)
+✔ FR-MSG-008 AC-5: a linked contact whose certificate changed shows TLS_FINGERPRINT_CHANGED (2.39936ms)
+✔ FR-MSG-008 AC-3 (contract §7): an unreachable address answers ADDRESS_UNREACHABLE and a bad one ADDRESS_INVALID (1.426172ms)
+✔ contract §7: at most 20 incoming requests wait; the oldest is dropped (2.432313ms)
+✔ contract §7: a request with a bad name or secret is refused, and polling needs the right secret (1.613913ms)
+✔ contract §1: a link that turns out to have another name is renamed to the remote's own name (6.224558ms)
+✔ FR-MSG-008 AC-6: removing a contact removes its link, revokes the key I gave it and drops its connection (2.334563ms)
+✔ FR-MSG-009: a room link is kept out of the contact list and is not a contact (1.490024ms)
+✔ FR-MSG-009: a room link to someone who is already a contact changes nothing (2.22543ms)
+✔ FR-MSG-008 AC-4 (contract §7): a link that does not come up moves to the next address of its code (3.290353ms)
+✔ FR-MSG-014: the LAN toggle goes to the dedicated listener and reports its port; the MCP config is not touched (1.153216ms)
+✔ FR-MSG-014: a busy port answers LAN_PORT_IN_USE with the port (1.075547ms)
+✔ FR-MSG-014: without a server certificate LAN receiving answers LAN_TLS_UNAVAILABLE and changes nothing (1.13359ms)
+✔ FR-MSG-014 AC-3: over http receiving turns on without a certificate; choosing https still needs one (1.076286ms)
+✔ FR-MSG-014 AC-4: the allow list goes to the listener with the rest of the LAN settings (0.860763ms)
+✔ FR-MSG-008 AC-4, FR-MSG-009 AC-1: over http the addresses handed out are ws:// and carry no certificate hash (1.945493ms)
+✔ FR-MSG-008 AC-7: an address without a scheme tries http first and links over ws:// with no certificate pinned (2.847943ms)
+✔ FR-MSG-008 AC-7: an address without a scheme falls back to https when http does not answer, and pins the certificate (2.94468ms)
+✔ FR-MSG-008 AC-7: a scheme written in the address is the only one tried (1.192323ms)
+✔ FR-MSG-014: with receiving off there are no addresses to hand out, and a connection code answers LAN_OFF (1.185665ms)
+✔ contract §7: the rooms side can attach the invite redeemer after creation (1.229023ms)
+✔ review M1: an accepted request hands out its key once, and removing the contact leaves nothing to poll (1.656509ms)
+✔ review M1: removing a contact also drops its waiting requests (1.146085ms)
+✔ review M2: a second request from the same name while one waits answers 409, and one address may hold 3 at most (1.538155ms)
+✔ review H1: a request from a name that is already my contact is refused (1.275822ms)
+✔ review L4: a malformed id answers 404, not an error (1.375595ms)
+✔ review L2: a request that failed is still dropped after 24 hours (3.152265ms)
+✔ FR-MSG-008 AC-8 (supersedes review L3): adding by address someone I hold a room link to turns that link into a contact link (14.968716ms)
+✔ review H4 / FR-MSG-008 AC-2: my name cannot change while a contact link, contact key or room link exists (2.51886ms)
+✔ FR-MSG-014: an address without a port goes to the default LAN port (MCP port + 1) (1.410391ms)
+✔ FR-MSG-008: a contact shows when its link was last up, and that survives a restart (4.891988ms)
+✔ FR-MSG-008: lastSeen follows a link renamed to the remote's name, and goes with a removed contact (5.748388ms)
+✔ FR-MSG-008 AC-7: the https retry sends a fresh secret, not the one that went out in the clear over http (1.05086ms)
+✔ FR-MSG-008 AC-8: redeeming the code of someone I hold a room link to turns that link into a contact link (2.208894ms)
+✔ FR-MSG-008 AC-8: accepting the request of someone I hold a room link to keeps one link, does not give the room key contact scope, and shows them as a connected contact (5.310221ms)
+✔ FR-MSG-008 AC-8: a contact link renamed to the remote's own name merges with my room link of that name to the same server (5.345219ms)
+✔ FR-MSG-008 AC-8: a contact link is not merged into another contact link that already has the remote's name (5.718818ms)
+✔ FR-MSG-014 AC-6: while the listener failed to open there are no addresses to hand out, and a connection code answers LAN_OFF (2.313427ms)
+✔ FR-MSG-008 AC-8 (P4): a contact added by address is named by the remote's own name once it accepts (4.601683ms)
+✔ FR-MSG-008 AC-8 (M1): the remote's name is not taken from a room link to another server; the typed name stays (6.142824ms)
+✔ FR-MSG-008 AC-8 (M1): a typed name equal to a room link to another server is NAME_TAKEN (1.165665ms)
+✔ FR-MSG-008 AC-8 (M1): a connection code does not replace a room link of the same name to another server (2.18001ms)
+✔ FR-MSG-008 AC-8 (M1): no merge with a room link to another server, and an MCP link without a messenger kind is never merged (6.582335ms)
+✔ FR-MSG-008 AC-8 (H1): a server added by address that calls itself after an existing contact keeps the typed name (7.256777ms)
+✔ FR-MSG-008 AC-8 (H1): a link is not renamed on connection after an existing contact (5.382525ms)
+✔ FR-MSG-008 AC-8 (M2): a link set up in the MCP panel keeps having no messenger kind when renamed on connection (2.392724ms)
+✔ FR-MSG-008 AC-12: between two contact links the side whose name sorts after the remote's (ignoring case) removes its own link (2.661337ms)
+✔ FR-MSG-008 AC-12: a room link yields to a contact link whatever the names, and a contact link never yields to a room link (6.247667ms)
+✔ FR-MSG-008 AC-12: without a contact key bound to the remote, for another refusal code, or for an unknown or none refusing kind the link stays (3.70501ms)
+✔ FR-MSG-008 AC-13: a link without a messenger kind (an MCP remote link) is never removed by the yield rule (0.95144ms)
+✔ FR-MSG-008 AC-14: a messenger link refused PEER_NAME_IN_USE by an MCP remote link (kind none) tells on its contact row that the other side must remove that link first (1.851035ms)
+✔ FR-MSG-008 AC-11: a connection code dials its address even when a messenger link of that name is connected inbound (1.899481ms)
+✔ FR-MSG-008 AC-11: a connection code is not dialed while an MCP remote link of that name is connected inbound, and says the other side must remove it first (1.925875ms)
+✔ FR-MSG-008 AC-10: adding a participant connected here inbound sends a contact key and my company-network address over that connection, with no second link (1.196357ms)
+✔ FR-MSG-008 AC-10: a participant not connected here sends nothing; a refused offer takes the key back (2.222091ms)
+✔ FR-MSG-008 AC-10: with my own consent for that node (my Add to contacts click) an offer turns my room link to it into a contact link with the received key (1.725154ms)
+✔ FR-MSG-008 AC-10: a request I approved from that node counts as consent (0.948828ms)
+✔ FR-MSG-008 AC-10: without consent the offer waits as a contact request and converts the link when approved (1.219781ms)
+✔ FR-MSG-008 AC-10: an MCP remote link is never converted; the request says it must be removed first and its button removes it and dials the sender's company-network address with the key (0.950298ms)
+✔ FR-MSG-008 AC-10: an offer that does not arrive over my own connected link to its sender is refused, so a caller cannot pick a name and an address (0.975261ms)
+✔ FR-MSG-008 AC-10: an offer whose name is not the caller's, or without a key, is refused (0.960072ms)
+✔ FR-MSG-008 AC-16: adding by address names the cause: unreachable for a socket failure, the allow list for a 403 LAN_ADDRESS_DENIED (1.713152ms)
+✔ FR-MSG-008 AC-17: a contact whose messenger key came in on the MCP port is marked on its row until it connects through the company-network listener (0.80775ms)
+✔ FR-MSG-008 AC-17: a new connection code for that contact carries a one-time 24 h re-pairing token bound to the node, which replaces its old key only when first used (1.095943ms)
+✔ FR-MSG-008 AC-10 (review K2): a participant connected inbound with the fixed MCP key, or not yet seen with a messenger key, gets no contact key (1.009307ms)
+✔ FR-MSG-008 AC-10 (review K1): an offer under a name that matches my link only without case is refused (1.016344ms)
+✖ FR-MSG-008 AC-10 (review N1): a fixed-key peer whose name differs only in case never receives the key meant for the participant (5.764978ms)
+ℹ tests 74
+ℹ suites 0
+ℹ pass 73
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 523.539058
+
+✖ failing tests:
+
+test at src/services/messenger/contacts.test.ts:1:52256
+✖ FR-MSG-008 AC-10 (review N1): a fixed-key peer whose name differs only in case never receives the key meant for the participant (5.764978ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   'BOB'
+  -   'bob'
+    ]
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/services/messenger/contacts.test.ts:1055:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'BOB' ],
+    expected: [ 'bob' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

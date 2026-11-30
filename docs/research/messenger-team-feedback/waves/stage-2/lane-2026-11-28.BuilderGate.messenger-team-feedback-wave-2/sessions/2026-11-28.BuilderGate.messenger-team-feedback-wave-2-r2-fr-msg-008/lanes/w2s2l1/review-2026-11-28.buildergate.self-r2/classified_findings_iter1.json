@@ -1,0 +1,72 @@
+{
+ "immediate_fix": [
+  {
+   "id": "FND-211",
+   "rationale": "Re-run and confirmed. reoffer.test.mts at HEAD: a second addParticipantContact('bob') after a 'converted' or 'pending' answer issues K2, sends a second offer, and authenticate(K1) -> null. reoffer-fail.test.mts at HEAD: the second call fails with PEER_CALL_TIMEOUT, revokeContact runs, contactNodes -> [] and K1 is dead. At base 5d7c8e83 both pass (second -> via 'none', K1 still authenticates). Real call path: the members panel button (MembersPanel.tsx:144) has no busy/disabled guard. MessengerWindow.addParticipant (181-188) awaits POST /contacts/participant, and that POST awaits the remote offer call (up to the peer-call timeout). The button disappears only after refresh() puts bob into contactsView. A double click or a repeat click during that in-flight window sends a second POST, and the server guard isContact(node) (contacts.ts:932) is now false for a pending key. Effect: in the 'converted' case bob has already rewritten its link to K1, and alice no longer accepts K1. A failed repeat revokes every key, so the contact relationship the receiver accepted is lost without notice. This is silent loss that breaks the AC-10 offer/consent contract on a real path. Block.",
+   "estimated_complexity": "low",
+   "is_behavioral": true,
+   "tags": ["AC-10", "D-008", "decision-1", "regression"],
+   "fix_direction": "Test first: put both scratch cases into contacts.test.ts as regression tests: (a) after a pending or converted answer, a repeat call returns via 'none', sends no second offer, and K1 still authenticates; (b) a repeat call while the first offer is in flight, or one whose remote call fails, never revokes or replaces the outstanding key. Then, in addParticipantContact, stop early when the node already holds any contact key, pending or active (deps.keys.contactNodes() / a pending-inclusive holds check in keys.ts). Keep isContact's active-only meaning for scope, tickets and members. Optionally also disable the members-panel button while its request is in flight; the server guard is the real fix."
+  }
+ ],
+ "declared_limit": [],
+ "kept_tiers": [
+  {
+   "id": "FND-211",
+   "tier": "block",
+   "family": "pending-offer-contact-scope",
+   "introduced_by_round": 1,
+   "family_action": "Same family as FND-202. The FND-202 fix (pending keys make isContact false) removed the old re-offer guard. Check the other isContact call sites (contacts.ts:722, 1009) for the same pending gap when fixing."
+  }
+ ],
+ "discussion_needed": [],
+ "rejected": [
+  {
+   "id": "FND-212",
+   "rationale": "Reviewer's own execution proof (res.test.mts) shows correct behavior. The LAN allow list and the MCP address guard run before keys.authenticate (peerAuth.ts). A key presented under another node returns null, so the pending mark stays. Only bob holds the offered key and uses it only after consenting, so clearing the mark on first use matches D-008.",
+   "rejection_category": "dropped: behaves as decided (D-008)"
+  },
+  {
+   "id": "FND-213",
+   "rationale": "Inviting a pending node with tickets is the intended FND-202 fix. The ticket becomes a room key, and the later contact connect gives 'all'. Nothing is lost or over-granted (res.test.mts).",
+   "rejection_category": "dropped: intended behavior (FND-202 fix)"
+  }
+ ],
+ "clean_code": {
+  "accepted": [
+   {
+    "id": "CC-211",
+    "principle": "No dead code; comments tell the truth",
+    "location": "frontend/src/components/Messenger/messengerModel.ts:224, 229-231; messages.en.json / messages.ko.json 'messenger.connect.error.receivingOff'; messengerErrors.test.ts:56-57",
+    "fix_direction": "No code path returns 'messenger.connect.error.receivingOff' since the FND-201 fix. Remove it from the ConnectFailureKey union, both catalogs and the catalog assertion. Drop the comment clause 'receivingOff is for a code from the other PC'."
+   },
+   {
+    "id": "CC-212",
+    "principle": "Names tell the truth; no duplicated assertions",
+    "location": "frontend/tests/unit/messengerModel.test.ts:372-373, 405-410",
+    "fix_direction": "Retitle the AC-16 test without 'receiving off only for LAN_OFF', and drop its LAN_OFF line. The FND-201 test at 405-410 already pins LAN_OFF -> null and messenger.error.LAN_OFF."
+   },
+   {
+    "id": "CC-214",
+    "principle": "Intention-revealing names",
+    "location": "server/src/services/messenger/keys.ts:111-113, 124 (pairingFits)",
+    "fix_direction": "Rename holdsContactKey to make the pending-inclusive meaning visible (e.g. holdsAnyContactKey). Reuse it for the FND-211 re-offer guard, so one predicate states 'pending counts as held' and holdsActiveContactKey states 'active only'."
+   }
+  ],
+  "dismissed": [
+   {
+    "id": "CC-213",
+    "reason": "Reading component source in a unit test is the established project pattern: messengerModel.test.ts and at least nine other frontend unit tests read src files the same way. Changing the pattern is outside this round's scope (§3/§10.4)."
+   }
+  ]
+ },
+ "summary": {
+  "immediate_fix": 1,
+  "declared_limit": 0,
+  "discussion_needed": 0,
+  "rejected": 2,
+  "clean_code_accepted": 3,
+  "clean_code_dismissed": 1,
+  "evidence_rerun": "reoffer.test.mts / reoffer-fail.test.mts: HEAD fails as described (K1 -> null; failed repeat -> contactNodes []); base 5d7c8e83 passes"
+ }
+}

@@ -1,0 +1,48 @@
+(node:241832) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/.kiwi/sessions/2026-11-28.buildergate.self-r8/r8review.frontend.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✖ PROBE T1 (P6): an accept refused INVALID_REQUEST by the sender tells the user to check what they entered (1.064419ms)
+✖ PROBE CC (dead key): connectFailureKey never yields receivingOff (5.662521ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 97.331015
+
+✖ failing tests:
+
+test at ../.kiwi/sessions/2026-11-28.buildergate.self-r8/r8review.frontend.test.ts:6:1
+✖ PROBE T1 (P6): an accept refused INVALID_REQUEST by the sender tells the user to check what they entered (1.064419ms)
+  AssertionError [ERR_ASSERTION]: accept of a withdrawn contact request shows: The request was not valid. Check what you entered.
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/.kiwi/sessions/2026-11-28.buildergate.self-r8/r8review.frontend.test.ts:8:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'The request was not valid. Check what you entered.',
+    expected: /Check what you entered/u,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at ../.kiwi/sessions/2026-11-28.buildergate.self-r8/r8review.frontend.test.ts:10:1
+✖ PROBE CC (dead key): connectFailureKey never yields receivingOff (5.662521ms)
+  AssertionError [ERR_ASSERTION]: no code maps to receivingOff
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/.kiwi/sessions/2026-11-28.buildergate.self-r8/r8review.frontend.test.ts:13:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

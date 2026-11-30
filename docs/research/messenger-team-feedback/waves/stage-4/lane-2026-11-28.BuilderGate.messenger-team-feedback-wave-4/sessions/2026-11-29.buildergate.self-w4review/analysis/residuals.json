@@ -1,0 +1,186 @@
+{
+ "residual": [
+  {
+   "id": "R1-FND-004",
+   "title": "Kick button on the invited system line now asks for confirmation (previously immediate)",
+   "location": {
+    "file": "frontend/src/components/Messenger/RoomView.tsx",
+    "line_range": "313"
+   },
+   "questions": [
+    "Should the 'A invited B' undo button stay one click (no confirm), or is a confirm dialog acceptable there as well?"
+   ],
+   "recommended": "Keep it one click (undo right after an invite is low risk); give SystemLine a non-confirming path."
+  },
+  {
+   "id": "R1-FND-005",
+   "title": "Room row menu waits for a full room fetch on every open; a slow or offline storage PC delays the menu",
+   "location": {
+    "file": "frontend/src/components/Messenger/RoomList.tsx",
+    "line_range": "84-87"
+   },
+   "questions": [
+    "Is a menu-open delay acceptable, or should the menu open immediately from the summary and fill creator-only items later?",
+    "Can the server add createdBy to RoomSummary?"
+   ],
+   "recommended": "Open immediately from the summary; add createdBy to RoomSummary if the server already holds it."
+  },
+  {
+   "id": "R1-FND-006",
+   "title": "「읽음으로 표시」 fetches the whole room to learn lastSeq; the mockup asks for a seq-less markRead",
+   "location": {
+    "file": "frontend/src/components/Messenger/messengerActions.ts",
+    "line_range": "63-66"
+   },
+   "questions": [
+    "Should messengerApi.markRead allow an omitted seq, as the mockup states?"
+   ],
+   "recommended": "Yes; call markRead without seq and drop the extra fetch."
+  },
+  {
+   "id": "R1-FND-007",
+   "title": "Focusable rows carry aria-haspopup without a role or an accessible name",
+   "location": {
+    "file": "frontend/src/components/Messenger/MembersPanel.tsx",
+    "line_range": "114-134 (also RoomList.tsx:244, RoomView.tsx:183-189)"
+   },
+   "questions": [
+    "Is screen-reader conformance in scope for this wave, or a follow-up accessibility pass?"
+   ],
+   "recommended": "Follow-up: add role (listitem/button) and aria-label to the rows."
+  },
+  {
+   "id": "R1-FND-008",
+   "title": "「참여자와 방 설정」 from another room's menu may show the previous room's panel for one render",
+   "location": {
+    "file": "frontend/src/components/Messenger/MessengerWindow.tsx",
+    "line_range": "215-219"
+   },
+   "questions": [
+    "Fix defensively now (key MembersPanel by room id) or wait for a reproduction?"
+   ],
+   "recommended": "Fix now with key={openRoomId}; it is a one-line, low-risk guard."
+  },
+  {
+   "id": "R1-FND-009",
+   "title": "Invite-code notice timer is never cleared; an earlier timer hides a newer notice early",
+   "location": {
+    "file": "frontend/src/components/Messenger/RoomList.tsx",
+    "line_range": "96-100"
+   },
+   "questions": [
+    "Fix the timer handling in this lane?"
+   ],
+   "recommended": "Yes; keep the timer in a ref and clear it on reset and unmount."
+  },
+  {
+   "id": "R1-FND-010",
+   "title": "Copying a contact name triggers a full messenger refresh",
+   "location": {
+    "file": "frontend/src/components/Messenger/RoomList.tsx",
+    "line_range": "83"
+   },
+   "questions": [
+    "Should copy actions avoid triggering a state refresh?"
+   ],
+   "recommended": "Yes; call messengerActions.copyText directly as RoomView and MembersPanel do."
+  },
+  {
+   "id": "R1-FND-011",
+   "title": "A gone public row suppresses the browser menu but opens nothing",
+   "location": {
+    "file": "frontend/src/components/Messenger/RoomList.tsx",
+    "line_range": "355-358"
+   },
+   "questions": [
+    "For a gone row, should the browser menu appear, or should a menu with a disabled reason item appear?"
+   ],
+   "recommended": "Do not suppress the browser menu when the item list is empty (decide items before preventDefault)."
+  },
+  {
+   "id": "R1-FND-012",
+   "title": "「지정해서 쓰기」 from the members panel does not bring the messenger window to the front",
+   "location": {
+    "file": "frontend/src/components/Messenger/MessengerWindow.tsx",
+    "line_range": "212-213"
+   },
+   "questions": [
+    "Is raising the messenger window above the modeless members dialog required by this wave?"
+   ],
+   "recommended": "Yes, per the mockup; raise the messenger window in the dialog stack on insert."
+  },
+  {
+   "id": "R2-FND-002",
+   "title": "Corrupt or empty lan.json boots receiving off, not on by default, and without receivingByDefault",
+   "location": {
+    "file": "server/src/services/messenger/lanListener.ts",
+    "line_range": "88, 260-265"
+   },
+   "questions": [
+    "Does 'no saved setting' in AC-7 mean 'no lan.json file' or 'no readable setting'?"
+   ],
+   "recommended": "'No readable setting' -> default on; derive state and saved from one load result (see R2-CC-001)."
+  },
+  {
+   "id": "R2-FND-003",
+   "title": "Port-purpose line shows an empty port 「사내망 포트()」 until GET /lan answers",
+   "location": {
+    "file": "frontend/src/components/Messenger/ContactsDialog.tsx",
+    "line_range": "264"
+   },
+   "questions": [
+    "Should the line be hidden until the port is known, or should the state route include lan.port?"
+   ],
+   "recommended": "Include port in the state route's lan projection; hide the line while it is unknown."
+  },
+  {
+   "id": "R2-FND-004",
+   "title": "Declining the remove-contact confirm now clears the dialog's error/done messages and triggers onChanged",
+   "location": {
+    "file": "frontend/src/components/Messenger/ContactsDialog.tsx",
+    "line_range": "193-195"
+   },
+   "questions": [
+    "Should a declined confirm leave the dialog state untouched, as before?"
+   ],
+   "recommended": "Yes; check the confirm result before entering guard, or let guard skip onChanged on a declined action."
+  },
+  {
+   "id": "R2-FND-005",
+   "title": "Every instance without lan.json now binds 0.0.0.0 on MCP port + 1 at boot",
+   "location": {
+    "file": "server/src/services/messenger/lanListener.ts",
+    "line_range": "263"
+   },
+   "questions": [
+    "Accept default-on exposure on upgrade as designed (D-025)?",
+    "Should non-primary/test instances skip the default?"
+   ],
+   "recommended": "Accept as designed and document it in the release note; skipping by env is optional."
+  },
+  {
+   "id": "R2-FND-006",
+   "title": "AC-8 lines name the MCP port but not its number",
+   "location": {
+    "file": "frontend/public/locales/messages.ko.json",
+    "line_range": "541, 2015"
+   },
+   "questions": [
+    "Does AC-8 require the port numbers in both lines, or is naming the ports enough?"
+   ],
+   "recommended": "Naming is enough per D-027; add numbers only if the PO wants them."
+  },
+  {
+   "id": "RR3-FND-004",
+   "title": "Composer insert via useEffectEvent - no runtime test exercises the effect",
+   "location": {
+    "file": "frontend/src/components/Messenger/Composer.tsx",
+    "line_range": "69-80"
+   },
+   "questions": [
+    "Accept Composer's useEffectEvent-based mention insertion without a rendered-component test, or require a render test harness?"
+   ],
+   "recommended": "accept; behaviour unchanged per review, add a render test when a harness exists"
+  }
+ ]
+}

@@ -1,0 +1,144 @@
+✔ FR-MCP-016 AC-3/AC-6: the dialer sends hello with the key first, the acceptor answers welcome and names the link after the node (15.624604ms)
+✔ FR-MCP-016 AC-4: a wrong key gets bye and nothing else, and the link is not registered (3.683079ms)
+✔ FR-MCP-016 AC-4: a connection that sends no hello within 10 s is closed (2.800712ms)
+✔ FR-MCP-016 AC-7: a malformed frame gets bye PEER_PROTOCOL_ERROR (1.052469ms)
+✔ FR-MCP-016 AC-6: a node name that breaks the rule is refused (0.947928ms)
+✔ FR-MCP-017 AC-1: heartbeats go out at the shorter of the two intervals (3.667244ms)
+✔ FR-MCP-017 AC-2/AC-3: silence past the timeout closes the link, and the dialer reconnects with backoff (7.917758ms)
+✔ FR-MCP-017 AC-3: the reconnect wait doubles to 30 s and resets after a welcome (3.355606ms)
+✔ FR-MCP-017 AC-5: removing the link stops reconnecting and closes it (1.690499ms)
+✔ FR-MCP-018 AC-1/AC-3, FR-MCP-019 AC-2: a message runs on the other side and its result comes back (2.973401ms)
+✔ FR-MCP-023 AC-5: a terminal.input message runs terminal.input on the other side; other tools are not run (1.735303ms)
+✔ FR-MCP-023 AC-5 (review M1): a frame from an older server with keys and no tool runs terminal.input (1.645849ms)
+✔ FR-MCP-011 AC-8 (review H2): a call over a link cannot run message.send or terminal.input (1.792947ms)
+✔ FR-MCP-018 AC-2/AC-7, FR-MCP-019 AC-2/AC-3: while disconnected a message is queued, then sent in order on reconnect (1.964979ms)
+✔ FR-MCP-018 AC-3: the receiver runs one message at a time, in order (2.406767ms)
+✔ FR-MCP-018 AC-4: a message resent after a reconnect is not run twice (5.508362ms)
+✔ FR-MCP-018 AC-5: a message never sent expires, one sent without a result becomes unknown; keys expire sooner (3.802325ms)
+✔ FR-MCP-018 AC-6: the queue holds at most maxQueuedMessages (1.21863ms)
+✔ FR-MCP-018 AC-7: a refused message is failed and carries the remote result (1.069782ms)
+✔ FR-MCP-019 AC-4: peer.call returns the remote result, fails fast when disconnected, and times out after 30 s (2.409346ms)
+✔ FR-MCP-019 AC-5: the remote runs with the link scopes intersected with the caller scopes (2.592937ms)
+✔ FR-MCP-019 AC-6: a peer tool is refused when it arrives over a link (1.19737ms)
+✔ FR-MCP-016 AC-6: a reconnect under the same name replaces the older connection on the acceptor (4.733311ms)
+✔ FR-MCP-018 AC-4: turning a link off and on again does not make later messages look like duplicates (1.93123ms)
+✔ FR-MCP-016: dropInbound closes the links remotes opened here, so they must authenticate again (1.655387ms)
+✔ FR-MCP-016 AC-9: dropInbound keeps a messenger link that came in over the company-network (LAN) listener (1.109509ms)
+✔ FR-MCP-019 AC-1: an inbound peer that is gone with nothing queued is forgotten (1.089654ms)
+✔ FR-MCP-017 AC-4: a certificate fingerprint mismatch waits the longest before trying again (1.718848ms)
+✔ FR-MCP-017 AC-1: a heartbeat interval below 1 s from the other side is raised to 1 s (1.250965ms)
+✔ FR-MCP-020 AC-2: a link without a key (one that could not be decrypted) is not dialed (0.873414ms)
+✔ FR-MSG-008/009: authenticate is told which node the hello came from, so a key can be bound to it (3.653836ms)
+✔ FR-MSG-008 (contract 1): the dialer learns the name the remote calls itself when the link comes up (4.33971ms)
+✔ FR-MSG-008 AC-6 / FR-MSG-009 AC-4: dropPeer closes the connection of one peer and leaves the others (1.392817ms)
+✔ review H2/M4: a room link gives the other side room scope only, and the actor carries the link scopes (3.439089ms)
+✔ FR-MCP-016 AC-6 / FR-MSG-008 AC-18: a hello under the name of a link this server dials is refused with PEER_NAME_IN_USE, so another holder of a valid key never gets its traffic (26.437522ms)
+✔ FR-MCP-016 AC-6 / FR-MSG-008 AC-18: while that link is down, a hello under its name is still refused and the queued message waits for the real server (8.443421ms)
+✔ FR-MSG-008 AC-9: an inbound connection with a valid key never takes the place of this server's outbound link, connected or not (2.058421ms)
+✖ FR-MSG-008 AC-15: a PEER_NAME_IN_USE bye names the refusing link kind (contact, room, none) and the refusal hook reports code, link name and kind (7.276946ms)
+✖ FR-MSG-008 AC-15: a bye without the kind field (a server not yet upgraded) reads as unknown, and other refusals carry unknown too (3.683267ms)
+✖ FR-MSG-008 AC-19 repro #277: two servers that redeemed each other's connection codes end connected (23.7621ms)
+✖ FR-MSG-008 AC-19 repro #277: a room link plus a contact added by code end as one connected link, the room link yielding whatever the names (26.792478ms)
+ℹ tests 41
+ℹ suites 0
+ℹ pass 37
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 462.234643
+
+✖ failing tests:
+
+test at src/services/peer/peerLinkManager.test.ts:1:28746
+✖ FR-MSG-008 AC-15: a PEER_NAME_IN_USE bye names the refusing link kind (contact, room, none) and the refusal hook reports code, link name and kind (7.276946ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+      code: 'PEER_NAME_IN_USE',
+  -   kind: 'contact',
+      t: 'bye'
+    }
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/services/peer/peerLinkManager.test.ts:724:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { t: 'bye', code: 'PEER_NAME_IN_USE' },
+    expected: { t: 'bye', code: 'PEER_NAME_IN_USE', kind: 'contact' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/peer/peerLinkManager.test.ts:1:29190
+✖ FR-MSG-008 AC-15: a bye without the kind field (a server not yet upgraded) reads as unknown, and other refusals carry unknown too (3.683267ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   {
+  -     code: 'PEER_NAME_IN_USE',
+  -     name: 'azure',
+  -     refusingKind: 'unknown'
+  -   }
+  - ]
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/services/peer/peerLinkManager.test.ts:739:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ { code: 'PEER_NAME_IN_USE', name: 'azure', refusingKind: 'unknown' } ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/peer/peerLinkManager.test.ts:1:32592
+✖ FR-MSG-008 AC-19 repro #277: two servers that redeemed each other's connection codes end connected (23.7621ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   'disconnected',
+  +   'disconnected'
+  -   'connected',
+  -   'connected'
+    ]
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/services/peer/peerLinkManager.test.ts:825:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'disconnected', 'disconnected' ],
+    expected: [ 'connected', 'connected' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/peer/peerLinkManager.test.ts:1:33463
+✖ FR-MSG-008 AC-19 repro #277: a room link plus a contact added by code end as one connected link, the room link yielding whatever the names (26.792478ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   'disconnected',
+  +   'disconnected'
+  -   'connected',
+  -   'connected'
+    ]
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/services/peer/peerLinkManager.test.ts:847:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'disconnected', 'disconnected' ],
+    expected: [ 'connected', 'connected' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

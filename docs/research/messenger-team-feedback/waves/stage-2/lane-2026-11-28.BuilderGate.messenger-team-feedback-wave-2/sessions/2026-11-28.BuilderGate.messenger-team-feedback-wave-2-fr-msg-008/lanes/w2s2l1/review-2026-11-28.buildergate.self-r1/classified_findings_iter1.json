@@ -1,0 +1,16 @@
+{"immediate_fix":[],
+"declared_limit":[
+{"id":"FND-101","rationale":"리뷰어 판정은 residual 이지만, evidence 에 실행 증거가 있고 그 출력이 AC 와 어긋난다. AC-1 에 따르면 대소문자만 다른 이름은 같은 이름이다. 그런데 연락처 키 노드가 'Alice' 이고 들어오는 hello 가 'alice' 로 오면, contactsView 출력에 viaMcpPort 가 빠진다(AC-17). 그래서 kept 로 보고 등급을 매겼다. 등급은 record 로 정했다. 키는 contacts.ts:719 의 request.fromNode 와 :872 의 inbound.name 으로 발급된다. 둘 다 상대 서버가 스스로 알린 노드 이름이고, 그 이름은 hello 의 nodeName 과 같다. AC-2 는 연락처가 있으면 이름을 바꾸지 못하게 막는다. 따라서 대소문자가 다른 이름이 생기는 실제 호출 경로가 확인되지 않았다. 재현도 함수를 직접 부른 단위 구성에서만 됐다. portNote 의 정확한 이름 조회는 1회차 이전부터 있던 코드라 이번 수정에서 생긴 결함이 아니다. 고칠 때는 suggested_fix 대로 inboundIsMcpLink 처럼 statusOf(name,'inbound').name 으로 조회하면 된다(CC-103 과 같은 원인).","estimated_complexity":"low","is_behavioral":true,"tags":["AC-17","AC-1","pre-existing","case-insensitive-names"]}
+],
+"kept_tiers":[
+{"id":"FND-101","tier":"record","family":"ac17-hello-presence-tracking","introduced_by_round":null,"family_action":null}
+],
+"discussion_needed":[
+{"id":"FND-102","rationale":"residual 이고 실행 증거가 없다. 실제 소켓에서는 authenticate 가 동기적으로 끝나므로 경합이 재현되지 않았다. 동작 결함이라기보다 설계상 결합(CC-101)이다.","questions_for_user":["authenticate 와 onConnected 사이의 인증 정보를 노드 이름으로 키를 잡은 공유 Map(authenticatedHellos) 대신, 피어 링크 관리자가 onConnected 정보에 실어 넘기도록 지금 구조를 바꿀까요? 아니면 authenticate 가 동기라는 가정을 선언된 한계로 기록하고 넘어갈까요?"]}
+],
+"rejected":[],
+"clean_code":[
+{"id":"CC-101","status":"keep","reason":"유효하다. 인증 방식과 연결이 호출 순서로만 이어져 있다. PEER_NAME_IN_USE 로 거부된 hello 의 기록은 그 노드가 다시 인증할 때까지 남는다. 연결을 소유한 관리자가 onConnected 정보로 넘기는 편이 책임을 한 곳에 둔다(§10.2, §10.3). FND-102 와 원인이 같다."},
+{"id":"CC-102","status":"keep","reason":"유효하다. contacts.ts:497 은 hello 기록이 없으면 keys.allowedRooms(name)==='none' 으로 돌아간다. 이것은 FND-001 에서 틀렸다고 판정한 판단 방식이다. 한 질문을 두 근거가 판정한다. 기록이 없는 연결된 inbound 가 실제로 생기는지 확인하고, 생기지 않으면 대체 분기를 없앤다. 생기면 그 조건을 주석에 적는다."},
+{"id":"CC-103","status":"keep","reason":"유효하다. 같은 hellos Map 을 portNote(:386)는 호출자의 이름으로, inboundIsMcpLink(:495)는 연결된 inbound 의 정확한 이름으로 조회한다. 조회 키가 서로 다르다. FND-101 의 원인이다."}
+]}

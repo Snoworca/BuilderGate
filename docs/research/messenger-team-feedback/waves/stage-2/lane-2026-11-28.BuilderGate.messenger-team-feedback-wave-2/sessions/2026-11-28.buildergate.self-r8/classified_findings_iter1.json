@@ -1,0 +1,75 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-811",
+      "rationale": "keep + block. Rerun confirmed PROBE R2-A red on e5516451: removeContact('alice') runs while the accept key call is out, then saveAcceptedLink answers {ok:true}, re-creates the contact link [alice, contact] and re-adds consent. saveAcceptedLink re-checks only conversionOf, never that the request is still in state.participantRequests. Real call path: the card stays visible with its buttons while the key call is out (up to PEER_CALL_TIMEOUT_MS), and the user removes the person in ContactsDialog; the consented background accept has the same hole (removeContact clears consent, the background save re-adds it). The user's explicit removal is silently undone. Old-tree comparison (oldtree/, 42c66ff): the removal probe blocks behind the serialized accept (timed out at the harness limit), so the removal ran after the save and won; the regression comes from round 1's e5516451 moving the key call off `serially`.",
+      "estimated_complexity": "medium",
+      "is_behavioral": true,
+      "tags": ["AC-10", "race", "regression", "contact-request-lifecycle"]
+    },
+    {
+      "id": "FND-812",
+      "rationale": "keep + block. Rerun confirmed PROBE R2-B red on the current tree and on the old tree: declineRequest removes the card and sends 'declined', but the accept already in flight saves the contact link and answers ok; the sender already ended its request when it issued the key, so the decline is refused there and both sides end up contacts against the user's decline. Real call path: RoomList.tsx:91 keeps the decline button enabled while the accept is pending (only the server removes the card after the save). Same root cause as FND-811 (no open-request check at save time). Predates this round (declineRequest was never serialized), inside the guarantee scope (AC-10, 555a892f..HEAD).",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["AC-10", "race", "pre-existing-in-lane", "contact-request-lifecycle"]
+    },
+    {
+      "id": "FND-813",
+      "rationale": "keep + block. Rerun confirmed PROBE R2-C red on the current tree (Error: EIO from saveLinks via saveAcceptedLink) and green on the old tree. Real call path: index.ts:1922 wires peerSettings.update to peerLinkStore.update, whose commit awaits deps.store.save(next) (a file write); an EIO/ENOSPC/EACCES rejection propagates through saveLinks and saveAcceptedLink into the `background` chain, which ends with .finally and has no rejection handler, so production logs '[Fatal] Unhandled rejection' (index.ts:374, no exit) and whenIdle's Promise.all rejects (whenIdle has no production caller). The consented request is also dropped with no card; that part matches the old tree. Introduced by round 1 (e5516451 replaced `void serially(...)`, whose chain swallowed the rejection).",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["AC-10", "unhandled-rejection", "regression"]
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    {
+      "id": "FND-811",
+      "tier": "block",
+      "family": "contact-request-lifecycle",
+      "introduced_by_round": 1,
+      "family_action": "single-rule: the family now appears in r6 iter1 (FND-612), r8 round 1 (FND-801) and here. Give one owner the question 'is this request still open': saveAcceptedLink (inside serially) refuses when the request is no longer in state.participantRequests, and removeContact/declineRequest/REQUEST_GONE end the request through the same transition. For the consented path (no card), use a per-request token that removeContact invalidates. Fix FND-811 and FND-812 together with one regression test per entry point (remove, decline, consented remove)."
+    },
+    {
+      "id": "FND-812",
+      "tier": "block",
+      "family": "contact-request-lifecycle",
+      "introduced_by_round": null,
+      "family_action": "single-rule (same as FND-811; one fix)."
+    },
+    {
+      "id": "FND-813",
+      "tier": "block",
+      "family": "detached-promise-unhandled-rejection",
+      "introduced_by_round": 1,
+      "family_action": null
+    }
+  ],
+  "discussion_needed": [
+    {
+      "id": "R-811",
+      "rationale": "Reviewer residual. Rerun confirmed PROBE R2-D red (2 key calls while one accept is out); the old tree also makes a second call, only later (that probe timed out in the old tree because the accepts are serialized). The sender returns the same key to a key holder, and the second save rewrites the same link, so no user-visible harm was shown. The FND-811/812 fix changes this: after the first save ends the request, the second accept would be refused at save time.",
+      "questions_for_user": [
+        "Should a second accept of the same card while the first is still pending be merged with it (one key call, the same answer), or is a duplicate key call acceptable?",
+        "After the open-request check from FND-811/812 lands, the second accept would be refused once the first saves. Should it answer ok (the person is already a contact) or a refusal code?"
+      ]
+    },
+    {
+      "id": "R-812",
+      "rationale": "Reviewer residual, reasoned only, no probe. holdParticipantRequest replaces by sender name, so a failed consented background accept that finishes after a newer request from the same sender was held could bring back the older request (older at/urls) over the newer card.",
+      "questions_for_user": [
+        "Should holdParticipantRequest keep the newer request (by `at`) when a failed background accept holds an older one, or is this case too rare to handle (consented senders seldom re-send)?",
+        "If it should be handled, should it be fixed together with the FND-811 per-request token (a stale token does not hold a card)?"
+      ]
+    }
+  ],
+  "rejected": [],
+  "clean_code": [
+    {
+      "id": "CC-811",
+      "status": "accepted",
+      "reason": "Same principle and location as round 1's accepted CC-802, and still unresolved: round 1 rewrote contacts.ts:922 into a local but did not extract the refusal-code rule, so `typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED'` is still repeated (922, 1004, 602). Extract one helper (e.g. refusalCode(answer))."
+    }
+  ]
+}

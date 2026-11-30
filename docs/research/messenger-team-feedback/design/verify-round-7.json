@@ -1,0 +1,352 @@
+{
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-003",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-048",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-049",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-008",
+      "verdict": "needs_decision",
+      "severity": "low",
+      "note": "The conversion is not limited to messenger links. contacts.ts:242 counts every link whose kind is not 'room' as a contact link, so kind-less MCP remote links (FR-MCP-019/020, fixed key) are included. If server B has an MCP remote link named A (inbound to A over the MCP listener with the fixed key, which is an authenticated inbound link) and A's user adds B as a contact, D-008 has A send a contact key over that connection and B replaces its link's fixed key with the contact key, which changes that MCP remote link's scopes. D-010 protects kind-less links only from D-009. Excluding them is not free either: A would then dial B, B refuses because it holds an outbound link named A (peerLinkManager.ts:510-514), and D-009/D-010 never yield, which is the #277 deadlock again. Decide whether kind-less links are excluded from D-008 (and what the user sees in that case) or converted."
+    },
+    {
+      "id": "D-009",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-015",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-016",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-017",
+      "verdict": "contradicts",
+      "severity": "high",
+      "note": "Joining a not-joined public room 'at once' needs the storage PC to admit a contact who holds no invitation. Today peerJoin admits an unknown node only with a room key for that room; a contact key ('all') is refused NOT_INVITED (server/src/services/messenger/roomService.ts:719-724), and the security test 'H-2: a kicked contact cannot join again without a new invite' asserts exactly that (server/src/services/messenger/roomService.test.ts:554-561, FR-MSG-009 VE-3 'kicked contact cannot rejoin'). Read as written, D-017 (with D-014/D-015 announcing the room to every contact) lets a contact the creator removed see the public room and rejoin it with one click in open mode, so kicking from a public room has no effect. No item says what happens to a removed person: decide whether the storage PC refuses or hides the room for people removed from it (until invited again), routes them to the creator's approval, or accepts the rejoin, and whether the H-2 test is kept or rewritten."
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-019",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-020",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-023",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-046",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-056",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-057",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-060",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-061",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-059",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-025",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-028",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-030",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-036",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-037",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-038",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-039",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-052",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-053",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-040",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-041",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-042",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-050",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-051",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-054",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-055",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-058",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-043",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-044",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-045",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-047",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-004",
+      "verdict": "implementable",
+      "note": ""
+    }
+  ],
+  "missing": [
+    {
+      "what": "The context menu on a not-joined public-room row. D-031 opens the shared menu 'for rooms' with the adopted context-menu mockup's first-release room items (Open, Mark as read, Invite..., Copy invite code, Participants and settings, Move storage PC, Continue in a new room, Leave room). That mockup predates the directory and covers only joined rooms; none of these items applies to a room the user has not joined, and no item says whether a directory row gets a menu (for example Join / Request to join / Cancel request) or keeps the browser's menu. An implementer applying D-031 literally would offer Leave room on a room the user is not in.",
+      "source": "PRD-3 / PRD-10; docs/design/messenger-context-menu.html ⑦ first-release room items; docs/design/messenger-room-directory.html ① not-joined rows; investigation/architecture.md #273 dependency note on 'public room not joined' rows",
+      "severity": "low"
+    }
+  ],
+  "bad_grounds": [
+    {
+      "id": "D-046",
+      "severity": "low",
+      "note": "Grounded on PRD-16 (contact scope stays as it is; dialog wording follows that scope). The item's normative content is new: the relayed code is single-use, expires with the 20-second D-057 timeout instead of today's 24 h (keys.ts:39 PAIRING_TOKEN_TTL_MS, fixed in issuePairingToken keys.ts:140), and the storage PC is trusted as the relay. None of that comes from PRD-16. It should be a fills ground, for example 'fills: PRD-3 / hole / relayed code lifetime and relay trust (mockup ⑦ question 4)'."
+    }
+  ],
+  "summary": {
+    "implementable": 63,
+    "needs_decision": 1,
+    "contradicts": 1,
+    "missing": 1,
+    "bad_grounds": 1
+  }
+}

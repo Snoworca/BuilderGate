@@ -1,0 +1,58 @@
+{
+  "run_id": "2026-11-28.BuilderGate.messenger-team-feedback-wave-5-fr-msg-018",
+  "base_sha": "5bcfc429ceaa38c246150de29c14805b8719cc14",
+  "sds_path": null,
+  "sds_sha256": null,
+  "target_slug": "messenger",
+  "req_ids": [
+    "FR-MSG-018"
+  ],
+  "req_filter": [
+    "FR-MSG-018"
+  ],
+  "write_set": [],
+  "started_at": "2026-11-29T18:08:07Z",
+  "last_updated_at": "2026-11-29T18:44:07.432Z",
+  "pm_version": "0.1",
+  "run": {
+    "status": "done",
+    "started_at": "2026-11-29T18:08:07Z",
+    "ended_at": "2026-11-29T18:44:07.432Z",
+    "coder_run_id": "2026-11-28.BuilderGate.messenger-team-feedback-wave-5-fr-msg-018",
+    "result_summary": "FR-MSG-018 17 AC implemented; server 481/0, frontend unit 196/0, messenger-dom 43/0",
+    "changed": true,
+    "commit_sha": "cbe9d6a4a60df4f3db88b23d8941c212e812a148",
+    "commits": [
+      {
+        "req_id": "FR-MSG-018",
+        "test_sha": "dbd2d7ffe394badbcf09885519233e4105421230",
+        "implementation_sha": "cbe9d6a4a60df4f3db88b23d8941c212e812a148"
+      }
+    ],
+    "questions": [],
+    "attempts": 1
+  },
+  "last_question": null,
+  "last_error": null,
+  "lifecycle_gate_state": {
+    "evaluated_at": "2026-11-29T18:08:07Z",
+    "blocked_req_ids": [],
+    "stability_snapshot": {
+      "FR-MSG-018": "evolving"
+    },
+    "status_snapshot": {
+      "FR-MSG-018": "planned"
+    }
+  },
+  "req_coverage": {},
+  "final_mutations": [],
+  "pending_mutations": [],
+  "report_path": ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-5-fr-msg-018/lanes/w5s5l1/reports/pm-20261129T184407Z.md",
+  "doculight_viewer_id": null,
+  "flags": [
+    "--no-final",
+    "--no-pipeline-emit",
+    "--commit-lane-work",
+    "--auto"
+  ]
+}

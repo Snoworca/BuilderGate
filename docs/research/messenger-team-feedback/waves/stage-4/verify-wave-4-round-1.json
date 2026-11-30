@@ -1,0 +1,264 @@
+{
+  "wave": "wave-4",
+  "round": 1,
+  "window": "a8617bc1..98c8c710 (merge 50937bda)",
+  "acs": [
+    {
+      "req": "FR-ARCH-001",
+      "ac": "AC-1",
+      "status": "pass",
+      "impl": "frontend/src/components/ContextMenu/ContextMenu.tsx (unchanged, shared menu)",
+      "tests": [
+        "frontend/tests/unit/sharedContextMenuDom.test.ts (hover, click/Enter/Right open child menu, parent stays)"
+      ]
+    },
+    {
+      "req": "FR-ARCH-001",
+      "ac": "AC-2",
+      "status": "pass",
+      "impl": "contextMenuModel.ts normalizeLevel: children below maxDepth stripped, disabled parent with defined children not treated as leaf",
+      "tests": [
+        "frontend/tests/unit/contextMenuModel.test.ts (level-5 parent with level-6 children omitted, depth callback; disabled parent stripped by depth limit dropped)"
+      ]
+    },
+    {
+      "req": "FR-ARCH-001",
+      "ac": "AC-3",
+      "status": "pass",
+      "impl": "contextMenuModel.ts isDisabledLeaf requires children === undefined; children [] still dropped",
+      "tests": [
+        "frontend/tests/unit/contextMenuModel.test.ts (disabled item with empty children list dropped; disabled parent whose children all dropped is omitted)"
+      ]
+    },
+    {
+      "req": "FR-ARCH-001",
+      "ac": "AC-5",
+      "status": "pass",
+      "impl": "frontend/src/components/ContextMenu/contextMenuModel.ts:55-59 keeps disabled leaf with description; ContextMenu renders dimmed, non-activatable",
+      "tests": [
+        "frontend/tests/unit/contextMenuModel.test.ts",
+        "frontend/tests/unit/contextMenuDisabledItems.test.ts",
+        "frontend/tests/unit/sharedContextMenuDom.test.ts"
+      ]
+    },
+    {
+      "req": "FR-ARCH-001",
+      "ac": "AC-6",
+      "status": "pass",
+      "impl": "gitChipMenu.ts disabled items carry no onClick; contextMenuBuilder.ts 'Files on screen' no-op handler removed (disabled leaf when no files)",
+      "tests": [
+        "frontend/tests/unit/contextMenuDisabledItems.test.ts (Git chip and terminal menu: no onClick on disabled items)"
+      ]
+    },
+    {
+      "req": "FR-ARCH-001",
+      "ac": "AC-7",
+      "status": "pass",
+      "impl": "test.skip removed in frontend/tests/unit/contextMenuDisabledItems.test.ts",
+      "tests": [
+        "frontend/tests/unit/contextMenuDisabledItems.test.ts (runs, green)"
+      ]
+    },
+    {
+      "req": "FR-MSG-014",
+      "ac": "AC-7",
+      "status": "pass",
+      "impl": "server/src/services/messenger/lanListener.ts loadLanStatus/defaultLanStatus: no file, empty or corrupt lan.json -> receiving on, http, internal allow list, not saved; saved setting parsed as before; index.ts calls startFromSaved at boot (defaultPort mcpPort+1)",
+      "tests": [
+        "server/src/services/messenger/lanListener.test.ts (default on, opens at boot, corrupt/empty file, saved off stays off)"
+      ]
+    },
+    {
+      "req": "FR-MSG-014",
+      "ac": "AC-8",
+      "status": "pass",
+      "impl": "ContactsDialog.tsx messenger.lan.portPurpose line (hidden while port unknown); McpControlDialog.tsx security tab port field help mcp.peers.portPurpose; PeerLinksPanel.tsx line; lanStateView carries port into messenger state (index.ts)",
+      "tests": [
+        "frontend/tests/unit/messengerWindowModel.test.ts",
+        "frontend/tests/unit/msgrLanNoticeDom.test.ts",
+        "server/src/services/messenger/lanListener.test.ts"
+      ]
+    },
+    {
+      "req": "FR-MSG-014",
+      "ac": "AC-9",
+      "status": "pass",
+      "impl": "lanListener view() adds receivingByDefault until a choice is saved; lanStateView passes it into messenger state; lanFirewallNoteKey picks messenger.lan.defaultOnFirewall in ContactsDialog",
+      "tests": [
+        "server/src/services/messenger/lanListener.test.ts",
+        "frontend/tests/unit/messengerWindowModel.test.ts",
+        "frontend/tests/unit/msgrLanNoticeDom.test.ts"
+      ]
+    },
+    {
+      "req": "FR-MSG-019",
+      "ac": "AC-1",
+      "status": "pass",
+      "impl": "messengerContextMenu.ts builders + useMessengerMenu (right click, long press 500ms with 800ms echo guard, Shift+F10/ContextMenu key); wired in RoomList (rooms, public rooms, contacts, empty space), RoomView (messages, system lines), MembersPanel (people, sessions); rendered via MessengerLayer from App.tsx. Items match mockup section 7 first release",
+      "tests": [
+        "frontend/tests/unit/messengerContextMenu.test.ts",
+        "frontend/tests/unit/msgrMenuDom.test.ts",
+        "frontend/tests/unit/msgrResidualDom.test.ts",
+        "frontend/tests/unit/msgrRowActionsDom.test.ts",
+        "frontend/tests/unit/contextMenuModel.test.ts (isContextMenuKey)"
+      ]
+    },
+    {
+      "req": "FR-MSG-019",
+      "ac": "AC-2",
+      "status": "pass",
+      "impl": "creator-only items (move, remove person, remove other's session) hidden; state-blocked items (no unread, host off, PC off, no move target, joining) disabled with description",
+      "tests": [
+        "frontend/tests/unit/messengerContextMenu.test.ts"
+      ]
+    },
+    {
+      "req": "FR-MSG-019",
+      "ac": "AC-3",
+      "status": "pass",
+      "impl": "frontend/src/components/Messenger/messengerActions.ts used by MembersPanel buttons, RoomList/RoomView/MembersPanel menus, ContactsDialog remove, RoomFormDialog invite code; no direct messengerApi leave/removeMember/transfer/removeContact/inviteCode calls remain outside it",
+      "tests": [
+        "frontend/tests/unit/messengerContextMenu.test.ts",
+        "frontend/tests/unit/msgrRowActionsDom.test.ts",
+        "frontend/tests/unit/msgrResidualDom.test.ts"
+      ]
+    },
+    {
+      "req": "FR-MSG-019",
+      "ac": "AC-4",
+      "status": "pass",
+      "impl": "messengerActions.removeSession confirms; panel button and session menu both call it",
+      "tests": [
+        "frontend/tests/unit/messengerContextMenu.test.ts",
+        "frontend/tests/unit/msgrRowActionsDom.test.ts"
+      ]
+    },
+    {
+      "req": "FR-MSG-019",
+      "ac": "AC-5",
+      "status": "pass",
+      "impl": "keepsBrowserMenu for INPUT/TEXTAREA/contentEditable; empty-space handler only when target is the list itself; day dividers and empty log carry no handler; rows with nothing to offer leave the browser menu",
+      "tests": [
+        "frontend/tests/unit/messengerContextMenu.test.ts",
+        "frontend/tests/unit/msgrMenuDom.test.ts",
+        "frontend/tests/unit/msgrResidualDom.test.ts"
+      ]
+    },
+    {
+      "req": "FR-MSG-019",
+      "ac": "AC-6",
+      "status": "pass",
+      "impl": "buildPublicRoomMenu returns one item (join / request / cancel request; disabled with reason while host off or joining)",
+      "tests": [
+        "frontend/tests/unit/messengerContextMenu.test.ts"
+      ]
+    },
+    {
+      "req": "FR-MSG-019",
+      "ac": "AC-7",
+      "status": "pass",
+      "impl": "RoomView roving tabindex + moveFocus with nextMessageIndex; message row trigger opens on Shift+F10/menu key; focus restored to row on close",
+      "tests": [
+        "frontend/tests/unit/messengerContextMenu.test.ts",
+        "frontend/tests/unit/msgrMenuDom.test.ts",
+        "frontend/tests/unit/msgrRowActionsDom.test.ts"
+      ]
+    },
+    {
+      "req": "FR-MSG-019",
+      "ac": "AC-8",
+      "status": "pass",
+      "impl": "messenger.menu.* and other new keys present in messages.en.json and messages.ko.json with the same keys",
+      "tests": [
+        "frontend/tests/unit/messengerContextMenu.test.ts",
+        "frontend/tests/unit/i18nGuards.test.ts"
+      ]
+    }
+  ],
+  "kept": [],
+  "dropped": [
+    {
+      "id": "V4-D1",
+      "reason": "A lan.json that exists but cannot be read (EACCES/EISDIR) makes readFileSync throw at boot. Out of scope: D-025 and FR-MSG-014 AC-7 define the default by a missing setting; empty/corrupt files are handled and tested. The readFileSync call predates the window. No red test kept."
+    },
+    {
+      "id": "V4-D2",
+      "reason": "fileExplorerContextMenu.ts:217 uses `handlers[entry] ?? (() => {})`. It is a missing-handler fallback for enabled and disabled items alike, not a no-op added to keep a disabled item visible. The file is not touched in the window, so it is outside FR-ARCH-001 AC-6 (#275)."
+    },
+    {
+      "id": "V4-D3",
+      "reason": "`npx tsc -p tsconfig.test.json` reports TS2322 at frontend/tests/unit/messengerModel.test.ts:471. Pre-existing: the line comes from d8c85177, an ancestor of a8617bc1, and the file is not changed in the window. tsconfig.app.json and the server typecheck are clean."
+    },
+    {
+      "id": "V4-D4",
+      "reason": "`npm run check:consumer-manifest` fails at the differential step: runtimeProjection sha e6f4f6d0... vs recorded 95bd48ae.... Pre-existing: the projection hashes RuntimeConfigStore/config.schema output, those sources were changed before the window (e.g. 50c992ac, a85e46ba), and the differential imports no file the window changed. The seal steps before it pass."
+    },
+    {
+      "id": "V4-D5",
+      "reason": "The FR-MSG-019 trace link 'ContactsDialog.tsx:37 contact menu' is inaccurate: the contacts dialog table has no row menu, and the contact menu is in RoomList's contacts section, as mockup section 4 places it. This is a record issue, not a functional defect."
+    },
+    {
+      "id": "V4-D6",
+      "reason": "MembersPanel run() calls onChanged (a refresh) even when the user declines a confirmation. The only effect is a harmless reload. Nothing is removed and no AC is violated."
+    },
+    {
+      "id": "V4-D7",
+      "reason": "Probe of messageCopyText: 20000 generated bodies mixing backticks, fences and newlines, with no mentions, round-trip unchanged. Probe test zz-verify-probe-copy.test.ts was green and deleted. No defect."
+    },
+    {
+      "id": "V4-D8",
+      "reason": "The ko text of mcp.peers.portPurpose has two sentences, while AC-8 asks for one line. It renders as a single help line under the port field, so this is wording only."
+    },
+    {
+      "id": "V4-D9",
+      "reason": "The firewall notice is not shown while a default-on listener fails to open (mode 'failing'). Windows asks about the firewall only for an open listener, so this matches D-036."
+    }
+  ],
+  "regression": {
+    "server": {
+      "cmd": "cd server && npx tsx --test src/services/peer/*.test.ts src/services/messenger/*.test.ts src/routes/messenger*.test.ts",
+      "tests": 455,
+      "pass": 455,
+      "fail": 0,
+      "exit": 0
+    },
+    "frontend_unit": {
+      "cmd": "node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/i18nGuards.test.ts tests/unit/contextMenu*.test.ts tests/unit/gitChipMenu*.test.ts",
+      "tests": 194,
+      "pass": 194,
+      "fail": 0,
+      "skipped": 0,
+      "exit": 0
+    },
+    "messenger_dom": {
+      "cmd": "npm run -s test:unit:messenger-dom",
+      "tests": 29,
+      "pass": 29,
+      "fail": 0,
+      "exit": 0
+    },
+    "git_viewer": {
+      "cmd": "npm run -s test:unit:git-viewer",
+      "tests": 37,
+      "pass": 37,
+      "fail": 0,
+      "exit": 0
+    },
+    "other_menus": {
+      "cmd": "node --experimental-strip-types --test (contextMenuBackdropPress, contextMenuNavigation, tabContextMenus, terminalContextMenuRegisteredItems, terminalContextMenuFileExplorer, terminalContextMenuPathOpen, terminalScreenPathVerification, terminalTextCopy, gitChipMenu, editorFileMenu, fileExplorerContextMenu, fileExplorerMobileBar, fileExplorerWiring, fileRowInteraction, workspaceActivityAndMenuIcons, uiDesignSystem)",
+      "tests": 146,
+      "pass": 146,
+      "fail": 0,
+      "exit": 0
+    },
+    "repro_275": "frontend/tests/unit/contextMenuDisabledItems.test.ts un-skipped, 2/2 pass",
+    "typecheck": {
+      "frontend_app": "exit 0",
+      "server": "exit 0",
+      "frontend_test": "exit 2, one pre-existing error (V4-D3)"
+    },
+    "consumer_manifest": "exit 1, pre-existing differential mismatch not caused by the window (V4-D4)",
+    "not_run": "Playwright (excluded by instruction); no process on TCP 2001/2002 touched"
+  },
+  "verdict": "pass"
+}

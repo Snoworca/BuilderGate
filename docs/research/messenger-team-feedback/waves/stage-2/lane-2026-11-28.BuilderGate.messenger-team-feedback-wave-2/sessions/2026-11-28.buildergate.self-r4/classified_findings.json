@@ -1,0 +1,54 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-401",
+      "tier": "block",
+      "family": "contact-removal-leaves-node-bound-pairing-token",
+      "introduced_by_round": null,
+      "repro": "R4-A red (confirmed): after removeContact('alice') the token from reconnectCode('alice') authenticates as kind 'contact' with full CONTACT_SCOPES",
+      "in_range": "yes - PairingToken.node, issuePairingToken({node}) and the bound branch of pairingFits are all added in 555a892f..7ec261ee (keys.ts diff) for FR-MSG-008 AC-17",
+      "security_relevant": "yes - a contact the user removed regains full contact scope (allowedRooms 'all') without consent on this side within 24 h: authorization bypass; also violates AC-6 (removing a contact removes the keys handed out) and AC-17 (the token only replaces the key of an existing contact)",
+      "fix_hypothesis": "In keys.ts revokeContact(node) also drop state.pairingTokens whose node is set and sameNode(node); and make pairingFits for a bound token require holdsContactKey(node) so a bound token can only replace an existing contact key, never create one. Regression test: R4-A moved into keys/contacts test file.",
+      "estimated_complexity": "low",
+      "is_behavioral": true
+    },
+    {
+      "id": "FND-403",
+      "tier": "block",
+      "family": "offer-revoked-on-transport-failure",
+      "introduced_by_round": null,
+      "repro": "R4-C red (confirmed): offer answer PEER_CALL_TIMEOUT after receiver stored the card -> sender revokes the pending key -> receiver accepts the card and its converted link fails authenticate at the sender",
+      "real_path": "offerContactKey (contacts.ts 966-978) revokes on any answer.ok === false; peerLinkManager.call resolves PEER_CALL_TIMEOUT (30 s) and PEER_DISCONNECTED (link dropped after send) although the receiver may have run receiveContactOffer. Receiver keeps the card 24 h; accepting rewrites a working room/contact link to a dead key, losing the room connection (AC-10 violation on a real path).",
+      "fix_hypothesis": "In offerContactKey revoke only when the receiver answered with an explicit refusal; for transport outcomes (PEER_CALL_TIMEOUT, PEER_DISCONNECTED) keep the pending key and markAwaiting(node) so takeBackOffer (SENT_OFFER_TAKE_BACK_MS) or the receiver's decline answer ends it, and return a result the UI treats as pending/unknown rather than refused. Regression test: R4-C.",
+      "estimated_complexity": "low",
+      "is_behavioral": true
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    { "id": "FND-401", "tier": "block", "family": "contact-removal-leaves-node-bound-pairing-token", "introduced_by_round": null, "family_action": null },
+    { "id": "FND-403", "tier": "block", "family": "offer-revoked-on-transport-failure", "introduced_by_round": null, "family_action": null },
+    { "id": "FND-402", "tier": "discussion", "family": "pending-offer-blocks-open-code-after-receiver-expiry", "introduced_by_round": null, "family_action": null }
+  ],
+  "discussion_needed": [
+    {
+      "id": "FND-402",
+      "rationale": "Repro R4-B confirmed red: in the window between the receiver dropping an unanswered offer (CONTACT_REQUEST_TTL_MS, 24 h) and the sender taking it back (SENT_OFFER_TAKE_BACK_MS = 48 h), and also indefinitely-until-48h when the receiver's best-effort decline answer is lost, the receiver pasting the sender's connection code gets ok:true but its link fails PEER_AUTH_FAILED, and add-by-address answers REQUEST_PENDING. This contradicts FR-MSG-008 AC-4 (a pasted code connects without acceptance) on a real path. The cause is exactly H1's first clause (an open pairing token never fits a node holding a pending contact key); H1's second clause (paste accepts the waiting offer) does not apply because the offer card is gone at the receiver. The only complete fix covering both sub-paths (expiry window and lost decline) is to let an open token fit a node whose only key is pending, i.e. relaxing H1. Shortening SENT_OFFER_TAKE_BACK_MS to the receiver TTL narrows the expiry window (clock skew remains) but leaves the lost-decline path; surfacing the failure instead of ok:true does not restore AC-4. Because the fix touches a host decision, it goes to the user rather than immediate_fix.",
+      "questions_for_user": [
+        "H1 says an open connection token never fits a node that holds a contact key here, pending or active. When the receiver no longer has my offer card (its 24 h expired, or its decline answer never reached me) and it pastes my connection code, which should win: (A) relax H1 so an open token fits a node whose ONLY contact key is pending - the paste replaces the pending key and ends awaiting (AC-4 holds on every path); (B) keep H1 and instead take the offer back at the receiver's TTL (24 h, not 48 h) - closes the expiry window but a lost decline answer still blocks the paste until take-back; or (C) keep H1 as is and only make redeemCode/add-by-address report the failure (with a hint to wait or ask the sender to resend) instead of ok:true - AC-4 stays unmet in this window and would need an AC note?"
+      ]
+    }
+  ],
+  "rejected": [
+    {
+      "id": "FND-404",
+      "reason": "residual with no proven path (reviewer: every authenticate overwrites or deletes the name-keyed entry; 'not reproduced'); same class as the declared authenticatedHellos hand-off limit FND-102 in index.ts, which is outside the guarantee scope. Recorded under that declared limit, no new action."
+    }
+  ],
+  "clean_code": [
+    { "id": "CC-401", "decision": "accept", "reason": "Both JSDoc blocks and contactRequestNote/participantAddStaysInPanel are added in this range (messengerModel.ts diff); the 'offered contact key that meets my own MCP remote link' comment describes contactRequestNote but sits above participantAddStaysInPanel. Move it to contactRequestNote." },
+    { "id": "CC-402", "decision": "accept", "reason": "'messenger.connect.error.receivingOff' is added in this range to ConnectFailureKey and both locale files, but connectFailureKey never returns it and nothing references it (grep: only the type union and a comment). Either map the receiving-off code to it or remove the key from the union and both catalogs." },
+    { "id": "CC-403", "decision": "accept", "reason": "contactKeyHolder(name) is introduced in this range and duplicates the pre-existing deps.keys.contactNodes().find(sameName) in removeContact (§10.2: integrate the duplicate the new helper creates); one-line change in a function this range already edits (offers.length condition)." },
+    { "id": "CC-404", "decision": "accept", "reason": "The ternary calling net.acceptRequest in both arms is added in this range (messengerNetRoutes.ts); net.acceptRequest(id, { removeMcpLink: body?.removeMcpLink === true }) is equivalent since acceptRequest defaults removeMcpLink to false." }
+  ]
+}

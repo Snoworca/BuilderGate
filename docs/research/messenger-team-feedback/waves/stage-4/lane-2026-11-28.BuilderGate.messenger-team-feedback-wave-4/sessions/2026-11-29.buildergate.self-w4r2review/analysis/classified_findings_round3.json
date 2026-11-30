@@ -1,0 +1,36 @@
+{
+  "immediate_fix": [],
+  "declared_limit": [],
+  "kept_tiers": [],
+  "discussion_needed": [],
+  "rejected": [
+    {
+      "id": "R3-FND-001",
+      "rationale": "The finding is valid but the round did not cause it. The reviewer ran the same mutation (the failure report no longer reaches the error line) on two trees. At HEAD the copyReportingFailure mutant passes, strip-types 192/0 and jsdom 29/0. At 4b94b963 the mutant of the three inline copy lambdas (RoomList, RoomView, MembersPanel) also passes, jsdom 29/0 and strip-types 183/0. So the round only moved existing behaviour into one helper. It did not change behaviour and it did not weaken any test. FR-MSG-019 AC-3 behaviour is unchanged. The missing failure-branch test is a pre-existing gap. A cheap way to close it: inject a rejecting clipboard into one jsdom test and assert the error text.",
+      "rejection_category": "pre_existing_not_introduced_by_round"
+    },
+    {
+      "id": "R3-FND-002",
+      "rationale": "The change is in test readers only, so product behaviour is unchanged. The shared menuLabels/menuItem readers trim the text and prefer .context-menu-label-main, and the msgr*Dom suites already read labels this way. The reviewer's probe (a trailing space inside the label) shows the readers are now more tolerant. Whitespace inside a label span is not a defect a user can see. No sharedContextMenuDom assertion depended on the description being part of the label: the AC-5 test reads .context-menu-description directly. No test of an AC lost strength.",
+      "rejection_category": "not_a_defect"
+    },
+    {
+      "id": "R3-FND-003",
+      "rationale": "This is a verification record, not a defect. Messenger.css:96 .msgr-contact already sets min-width: 0. No later rule on the session-row contact (.msgr-indent, .msgr-grow) overrides it. The removed `.msgr-session-row > .msgr-contact { min-width: 0; }` was a pure repeat, so the computed style does not change.",
+      "rejection_category": "verified_no_behaviour_change"
+    }
+  ],
+  "clean_code": {
+    "to_fix": ["R3-CC-003", "R3-CC-004", "R3-CC-005"],
+    "dismissed": [
+      {
+        "id": "R3-CC-001",
+        "reason": "The fix is not worth a round under the speed-first policy, and two of its claims overstate the problem. (1) The injectable seam still exists: createMessengerActions takes deps.copy, and copyText goes through it. copyReportingFailure is a one-line adapter, used only by components, that formats a rejection from that already-injectable call. (2) The import of messengerFormat stays inside one feature folder (components/Messenger). Its three callers (RoomList, RoomView, MembersPanel) already import that module, so the dependency direction is not inverted. The one non-component importer, messengerContextMenu.test.ts, still loads and passes under strip-types (192/0). Moving the helper into the factory still needs errorText, so the import stays. The move would also touch 4 files, and it would only enable a test for a gap that R3-FND-001 shows existed before this round."
+      },
+      {
+        "id": "R3-CC-002",
+        "reason": "The observation is valid: the harness now loads MessengerLayer, useMessengerMenu and ContextMenu eagerly, which the 4b94b963 harness did not. But the cost is load time for the test only. sharedContextMenuDom already depended on msgrDomHarness for render, act and settle before this round, and no test is wrong. The proposed fix moves the jsdom bootstrap into a new contextMenuDomReaders module, or adds lazy imports. That restructures the test infrastructure, so the change is neither cheap nor local. Under the speed-first policy, record it and do not fix it."
+      }
+    ]
+  }
+}

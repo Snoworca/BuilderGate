@@ -1,0 +1,1793 @@
+{
+ "branch": "kiwi/orch/2026-11-28.BuilderGate.messenger-team-feedback/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+ "base_sha": "555a892fdfc302ab1c9d8c44a7c194fbfa55e98b",
+ "head_sha": "99963543",
+ "commits": [
+  {
+   "sha": "fc389eb8",
+   "kind": "test",
+   "title": "test(messenger): add failing tests for link yielding, contact offers and the #277 repro",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2",
+   "origin": "attempt-1 coder"
+  },
+  {
+   "sha": "28c8611b",
+   "kind": "impl",
+   "title": "feat(messenger): keep one outbound link per peer and offer contacts over existing connections",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2",
+   "origin": "attempt-1 coder"
+  },
+  {
+   "sha": "4fac94e4",
+   "kind": "test",
+   "title": "test(messenger): cover MCP-link detection by hello auth, room-link notices and MCP-port presence",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2",
+   "origin": "attempt-1 review fix"
+  },
+  {
+   "sha": "57f6e778",
+   "kind": "impl",
+   "title": "fix(messenger): judge MCP remote links by how the inbound hello authenticated",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2",
+   "origin": "attempt-1 review fix"
+  },
+  {
+   "sha": "bf01df52",
+   "kind": "test",
+   "title": "test(messenger): expect a waiting contact offer, key take-back on decline and synchronous hello auth",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "attempt-2 decisions items 1 and 3"
+  },
+  {
+   "sha": "27548e1f",
+   "kind": "impl",
+   "title": "feat(messenger): show a contact offer as waiting and revoke its key when declined",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "attempt-2 decisions items 1 and 3"
+  },
+  {
+   "sha": "dacf6906",
+   "kind": "test",
+   "title": "test(messenger): expect local LAN_OFF wording, a provisional offered contact key and an immediate decline",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "attempt-2 review fix (FND-201/202/205)"
+  },
+  {
+   "sha": "b928078d",
+   "kind": "impl",
+   "title": "fix(messenger): word local LAN_OFF as my switch, keep an offered contact key provisional and decline at once",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "attempt-2 review fix (FND-201/202/205)"
+  },
+  {
+   "sha": "aef459da",
+   "kind": "test",
+   "title": "test(messenger): expect a repeated contact offer to keep the receiver's key and the add button to wait",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "FND-211 fix"
+  },
+  {
+   "sha": "473d2661",
+   "kind": "impl",
+   "title": "fix(messenger): keep an offered contact key when the participant is added again",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "FND-211 fix"
+  },
+  {
+   "sha": "f7e1c248",
+   "kind": "test",
+   "title": "test(messenger): expect a pasted connection code to connect a node whose offered contact key is pending",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "window review r3 fix (FND-301)"
+  },
+  {
+   "sha": "919e61df",
+   "kind": "impl",
+   "title": "fix(messenger): let an open connection code replace a pending offered contact key",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "window review r3 fix (FND-301)"
+  },
+  {
+   "sha": "2fff2c56",
+   "kind": "test",
+   "title": "test(messenger): expect a pasted code to accept a waiting offer and a fixed-key participant to answer PEER_HAS_MCP_LINK",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "host decisions r3 (FND-311/312/302)"
+  },
+  {
+   "sha": "e31bc271",
+   "kind": "impl",
+   "title": "fix(messenger): accept a waiting contact offer on paste and tell the adder about a fixed-key participant",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "host decisions r3 (FND-311/312/302)"
+  },
+  {
+   "sha": "5257eeb8",
+   "kind": "impl",
+   "title": "refactor(messenger): share the contact-key holder, inbound connection and awaiting helpers",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "clean code CC-301/302/303/305 (behaviour-neutral)"
+  },
+  {
+   "sha": "582869bd",
+   "kind": "impl",
+   "title": "refactor(messenger): read a key's node and kind through one bound lookup",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "clean code CC-304 (behaviour-neutral)"
+  },
+  {
+   "sha": "7ec261ee",
+   "kind": "impl",
+   "title": "docs(messenger): state that an open pairing token needs a node without a contact key",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "clean code stale comments keys.ts:18, :156 (comment-only)"
+  },
+  {
+   "sha": "5bcbd6bd",
+   "kind": "test",
+   "title": "test(messenger): expect removal to void a re-pairing code and a lost offer answer to keep the key",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "window review r4 fix (FND-401/403)"
+  },
+  {
+   "sha": "5a4fb751",
+   "kind": "impl",
+   "title": "fix(messenger): void re-pairing codes on removal and keep an offer whose answer was lost",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "window review r4 fix (FND-401/403)"
+  },
+  {
+   "sha": "797de5b0",
+   "kind": "test",
+   "title": "test(messenger): expect unsent offers to be taken back, unknown ones resent, and offers to end with the receiver's card",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "host decisions r4 (FND-410/402)"
+  },
+  {
+   "sha": "b0fb12ef",
+   "kind": "test",
+   "title": "test(messenger): expect a key from an accepted request to survive the offer take-back",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "host decisions r4 (FND-410 follow-on)"
+  },
+  {
+   "sha": "96a18dd1",
+   "kind": "impl",
+   "title": "fix(messenger): take back unsent offers, resend unanswered ones and end offers with the receiver's card",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "host decisions r4 (FND-410/402)"
+  },
+  {
+   "sha": "18270d05",
+   "kind": "impl",
+   "title": "refactor(messenger): put the contact-request note doc with its function and reuse contactKeyHolder in removal",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "clean code CC-401/403 (behaviour-neutral)"
+  },
+  {
+   "sha": "63084dff",
+   "kind": "test",
+   "title": "test(messenger): expect a consented participant's conversion to reach the adder as converted",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "window review r5 fix (FND-501)"
+  },
+  {
+   "sha": "fc46b35a",
+   "kind": "impl",
+   "title": "fix(messenger): answer a consented contact offer before converting the link",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "window review r5 fix (FND-501, CC-502)"
+  },
+  {
+   "sha": "650a14eb",
+   "kind": "test",
+   "title": "test(messenger): expect a keyless contact request and a key issued only after acceptance",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "AC-10 amendment (host 996a619b, 1b9ec07e)"
+  },
+  {
+   "sha": "96e48835",
+   "kind": "impl",
+   "title": "feat(messenger): send a keyless contact request and issue the key only after acceptance",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "AC-10 amendment (host 996a619b, 1b9ec07e)"
+  },
+  {
+   "sha": "8fe710db",
+   "kind": "test",
+   "title": "test(messenger): expect a contact key only for an open request and no unused key after a decline or expiry",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "window review r6 fix (FND-601/602)"
+  },
+  {
+   "sha": "d0b75567",
+   "kind": "impl",
+   "title": "fix(messenger): issue a contact key only for an open request and revoke it when never used",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "window review r6 fix (FND-601/602, CC-603)"
+  },
+  {
+   "sha": "7b10b10b",
+   "kind": "test",
+   "title": "test(messenger): expect an issued contact key to end the request and stay, and pairing to end a waiting request",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "host decisions r6 (FND-611/612/601/603, UI wording)"
+  },
+  {
+   "sha": "763decab",
+   "kind": "impl",
+   "title": "fix(messenger): end a contact request when its key is issued and when the node connects as a contact",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "host decisions r6 (FND-611/612/601/603, UI wording)"
+  },
+  {
+   "sha": "eb6b9d2f",
+   "kind": "test",
+   "title": "test(messenger): expect no MCP-link removal on accept, an open request before its call and the sender's request time on the card",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "r7 findings FND-701/702/703 (host instruction)"
+  },
+  {
+   "sha": "4a047028",
+   "kind": "impl",
+   "title": "fix(messenger): drop MCP-link removal on accept, open a contact request before its call and expire the card with the sender's request",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "r7 findings FND-701/702/703 (host instruction)"
+  },
+  {
+   "sha": "307acb06",
+   "kind": "test",
+   "title": "test(messenger): expect REQUEST_GONE for an ended contact request, no serial chain during the key call and a named sender-receiving-off code",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "window review r8 fix (FND-801/802/803)"
+  },
+  {
+   "sha": "e5516451",
+   "kind": "impl",
+   "title": "fix(messenger): answer REQUEST_GONE for an ended contact request and drop its card, fetch the key off the serial chain and name the sender's receiving off",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "window review r8 fix (FND-801/802/803)"
+  },
+  {
+   "sha": "7b85327e",
+   "kind": "test",
+   "title": "test(messenger): expect a cancelled accept to discard its key and decline, the sender to revoke an unused key on that decline, a kept card on a failed background accept, a decline on card removal and one key request per card",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "user decisions after r8 (FND-811/812/813, FND-805, R-811)"
+  },
+  {
+   "sha": "08c136a6",
+   "kind": "impl",
+   "title": "fix(messenger): cancel an accept on removal or decline and discard its key with a decline, let the sender revoke the unused key on that decline, keep the card when a background accept fails, decline on card removal and send one key request per card",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "user decisions after r8 (FND-811/812/813, FND-805, R-811)"
+  },
+  {
+   "sha": "49d86162",
+   "kind": "impl",
+   "title": "refactor(messenger): share the refusal code of a peer answer and give the MCP-key check of an inbound connection one entry point",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "clean code CC-802/CC-811, CC-804 (behaviour-neutral)"
+  },
+  {
+   "sha": "99963543",
+   "kind": "impl",
+   "title": "refactor(messenger): route the contact peer tools through one tool-to-handler map",
+   "lane_trailer": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2",
+   "origin": "clean code CC-803 (behaviour-neutral)"
+  }
+ ],
+ "requirements": {
+  "landed": [],
+  "failed": null,
+  "held": [
+   "FR-MSG-008"
+  ],
+  "note": "held: window review r9 (one round per host instruction) NEEDS_USER: open blocks FND-901, FND-902; residual FND-903"
+ },
+ "deferred_queue": ".kiwi/deferred-srs-mutations.jsonl",
+ "reports": [
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-2-fr-msg-008/lanes/w2s2l1/reports/pm-final.md",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-2-fr-msg-008/lanes/w2s2l1/review-2026-11-28.buildergate.self-r1/report.md",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-2-fr-msg-008/lanes/w2s2l1/review-2026-11-28.buildergate.self-r1/review_inventory.json",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-2-fr-msg-008/lanes/w2s2l1/review-2026-11-28.buildergate.self-r1/classified_findings.json",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-2-fr-msg-008/lanes/w2s2l1/review-2026-11-28.buildergate.self-r1/prickly_recheck_iter1.json",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-2-fr-msg-008/lanes/w2s2l1/review-2026-11-28.buildergate.self-r1/classified_findings_iter1.json",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2-fr-msg-008/lanes/w2s2l1/reports/pm-final.md",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2-fr-msg-008/lanes/w2s2l1/review-2026-11-28.buildergate.self-r2/report.md",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2-fr-msg-008/lanes/w2s2l1/review-2026-11-28.buildergate.self-r2/review_inventory.json",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2-fr-msg-008/lanes/w2s2l1/review-2026-11-28.buildergate.self-r2/classified_findings.json",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2-fr-msg-008/lanes/w2s2l1/review-2026-11-28.buildergate.self-r2/fix_iter1.json",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2-fr-msg-008/lanes/w2s2l1/review-2026-11-28.buildergate.self-r2/prickly_recheck_iter1.json",
+  ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2-fr-msg-008/lanes/w2s2l1/review-2026-11-28.buildergate.self-r2/classified_findings_iter1.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r2/state.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r3/state.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r3/report.md",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r3/review_inventory.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r3/classified_findings.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r3/prickly_recheck_iter1.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r3/classified_findings_iter1.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r3/r3.test.mts",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r3/r3b.test.mts",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r4/state.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r4/report.md",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r4/review_inventory.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r4/classified_findings.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r4/prickly_recheck_iter1.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r4/classified_findings_iter1.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r4/r4.test.ts",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r4/n1.test.ts",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r5/state.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r5/report.md",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r5/review_inventory.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r5/classified_findings.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r5/prickly_recheck_iter1.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r5/classified_findings_iter1.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r5/r5-offer-e2e.test.mts",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r5/r5b-deferred-fail.test.mts",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r6/state.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r6/report.md",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r6/review_inventory.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r6/classified_findings.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r6/prickly_recheck_iter1.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r6/classified_findings_iter1.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r6/lostkey.test.ts",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r6/declinedkey.test.ts",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r6/expiry-in-use-key.test.ts",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r6/paired-shown-requested.test.ts",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r7/state.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r7/report.md",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r7/review_inventory.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r7/classified_findings.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r7/mcpAccept.test.ts",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r7/race.test.ts",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r8/state.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r8/report.md",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r8/review_inventory.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r8/classified_findings.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r8/prickly_recheck_iter1.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r8/classified_findings_iter1.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r8/red_iter1.txt",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r8/r8review.harness.ts",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r8/r8review2.harness.ts",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r9/state.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r9/report.md",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r9/review_inventory.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r9/classified_findings.json",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r9/r9_review1.test.ts",
+  ".kiwi/sessions/2026-11-28.buildergate.self-r8/red_iter2.txt"
+ ],
+ "red_evidence": [
+  {
+   "attempt": 1,
+   "test_id": "peerLinkManager.test.ts FR-MSG-008 AC-15 bye names refusing link kind",
+   "failure": "actual { t: 'bye', code: 'PEER_NAME_IN_USE' } expected ... kind: 'contact'"
+  },
+  {
+   "attempt": 1,
+   "test_id": "peerLinkManager.test.ts FR-MSG-008 AC-15 bye without kind reads unknown",
+   "failure": "actual [] expected [{ code:'PEER_NAME_IN_USE', name:'azure', refusingKind:'unknown' }]"
+  },
+  {
+   "attempt": 1,
+   "test_id": "peerLinkManager.test.ts FR-MSG-008 AC-19 repro #277 mutual connection codes",
+   "failure": "actual ['disconnected','disconnected'] expected ['connected','connected']"
+  },
+  {
+   "attempt": 1,
+   "test_id": "peerLinkManager.test.ts FR-MSG-008 AC-19 repro #277 room link plus contact",
+   "failure": "actual ['disconnected','disconnected'] expected ['connected','connected']"
+  },
+  {
+   "attempt": 1,
+   "test_id": "peerLinkManager.test.ts FR-MSG-008 AC-9 case-variant hello refused",
+   "failure": "no PEER_NAME_IN_USE refusal for hello 'AZURE'"
+  },
+  {
+   "attempt": 1,
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10..AC-17 (all new)",
+   "failure": "SyntaxError: no export named 'MESSENGER_CONTACT_OFFER_TOOL'"
+  },
+  {
+   "attempt": 1,
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 offer not over own outbound link refused",
+   "failure": "offer accepted without an outbound link"
+  },
+  {
+   "attempt": 1,
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 case-variant fixed-key peer never receives key",
+   "failure": "offer sent to 'BOB' instead of 'bob'"
+  },
+  {
+   "attempt": 1,
+   "test_id": "keys.test.ts FR-MSG-008 AC-17 re-pairing token bound to one node",
+   "failure": "pairing token refused for a node that already holds a key"
+  },
+  {
+   "attempt": 1,
+   "test_id": "keys.test.ts FR-MSG-008 AC-10/AC-17 boundNode",
+   "failure": "keys.boundNode is not a function"
+  },
+  {
+   "attempt": 1,
+   "test_id": "messengerNetRoutes.test.ts FR-MSG-008 AC-10 / AC-17 routes",
+   "failure": "404 on POST /contacts/participant and POST /contacts/:name/code"
+  },
+  {
+   "attempt": 1,
+   "test_id": "frontend messengerModel.test.ts FR-MSG-008 AC-10/11/14/16/17",
+   "failure": "no export named 'contactPortNote'"
+  },
+  {
+   "attempt": 1,
+   "test_id": "frontend messengerErrors.test.ts FR-MSG-008 AC-16",
+   "failure": "catalog keys missing; unreachable text named the receiving switch"
+  },
+  {
+   "attempt": 1,
+   "test_id": "contacts.test.ts FR-MSG-008 AC-11 (review FND-001)",
+   "failure": "actual [true, undefined] expected [false, 'PEER_HAS_MCP_LINK']"
+  },
+  {
+   "attempt": 1,
+   "test_id": "contacts.test.ts FR-MSG-008 AC-14 (review FND-002)",
+   "failure": "actual undefined expected 'PEER_HAS_MCP_LINK'"
+  },
+  {
+   "attempt": 1,
+   "test_id": "contacts.test.ts / peerLinkManager.test.ts FR-MSG-008 AC-17 (review FND-003) x3",
+   "failure": "viaMcpPort true on outbound row; onPeerDisconnected is not a function; no 'down inbound' event"
+  },
+  {
+   "attempt": 2,
+   "test_id": "keys.test.ts FR-MSG-008 AC-10 (FND-004) boundKind",
+   "failure": "TypeError: keys.boundKind is not a function"
+  },
+  {
+   "attempt": 2,
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-004) sender row waits for acceptance",
+   "failure": "actual { name:'bob', state:'connected' } expected { state:'requested', awaitingAcceptance:true }"
+  },
+  {
+   "attempt": 2,
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-004) wait ends on offered contact key hello only",
+   "failure": "actual undefined expected true"
+  },
+  {
+   "attempt": 2,
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-004) decline revokes issued contact key",
+   "failure": "TypeError: alice.net.receiveContactOfferAnswer is not a function"
+  },
+  {
+   "attempt": 2,
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-004) decline taken only from receiver's messenger-key connection while pending",
+   "failure": "TypeError: receiveContactOfferAnswer is not a function"
+  },
+  {
+   "attempt": 2,
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-004) declining tells the sender",
+   "failure": "actual [] expected [{ tool:'buildergate.messenger.peer.contactOfferAnswer', arguments:{ state:'declined' } }]"
+  },
+  {
+   "attempt": 2,
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-004) unanswered offer taken back with its key",
+   "failure": "no dangling key; actual { kind:'contact' } expected null"
+  },
+  {
+   "attempt": 2,
+   "test_id": "messengerModel.test.ts FR-MSG-008 AC-10 (FND-004) waiting wording in both catalogs",
+   "failure": "actual messenger.contact.requested expected messenger.contact.awaitingAcceptance"
+  },
+  {
+   "attempt": 2,
+   "test_id": "peerLinkManager.test.ts FR-MSG-008 AC-10 AC-17 (FND-102) characterization",
+   "failure": "green on arrival; red only under a local mutation (await after authenticate): actual ['a later hello'] expected ['this hello']; mutation reverted"
+  },
+  {
+   "attempt": 2,
+   "origin": "review fix",
+   "test_id": "FR-MSG-008 AC-16: a failed connection names its cause: receiving off only for LAN_OFF, the allow list, unreachable or offline, the certificate",
+   "failure": "AssertionError [ERR_ASSERTION]: FND-201: every LAN_OFF the server answers is this PC's own switch, worded by messenger.error.LAN_OFF"
+  },
+  {
+   "attempt": 2,
+   "origin": "review fix",
+   "test_id": "FR-MSG-008 AC-16 (FND-201): a LAN_OFF from my own connection code, re-pairing code or invite ticket is worded as my switch, not the other PC's",
+   "failure": "AssertionError [ERR_ASSERTION]: Expected \"actual\" to be strictly unequal to: 'messenger.connect.error.receivingOff'"
+  },
+  {
+   "attempt": 2,
+   "origin": "review fix",
+   "test_id": "FR-MSG-008 AC-16/AC-17 (FND-201): \"Copy new connection code\" is disabled while receiving is off, like \"Make code\"",
+   "failure": "AssertionError [ERR_ASSERTION]: The input did not match the regular expression /disabled=\\{busy \\|\\| !lan\\.receiving\\}/u"
+  },
+  {
+   "attempt": 2,
+   "origin": "review fix",
+   "test_id": "FR-MSG-008 AC-10 (FND-202): a contact key issued as pending authenticates, but reaches only the node's room-key rooms until its first use",
+   "failure": "AssertionError [ERR_ASSERTION]: no contact scope before bob consents"
+  },
+  {
+   "attempt": 2,
+   "origin": "review fix",
+   "test_id": "FR-MSG-008 AC-10 (FND-202): a room ticket for a node whose offered contact key is pending can be used, and its room survives the take-back",
+   "failure": "AssertionError [ERR_ASSERTION]: a room invited during the wait is reachable with its ticket"
+  },
+  {
+   "attempt": 2,
+   "origin": "review fix",
+   "test_id": "FR-MSG-008 AC-10 (FND-202): a room-only link of a node whose offer waits is refused for a room outside its room key",
+   "failure": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal (null vs INVALID_SCOPE)"
+  },
+  {
+   "attempt": 2,
+   "origin": "review fix",
+   "test_id": "FR-MSG-008 AC-10 (FND-202): the pending mark survives a restart, and a key file without it stays a full contact key",
+   "failure": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal ('all' vs 'none')"
+  },
+  {
+   "attempt": 2,
+   "origin": "review fix",
+   "test_id": "FR-MSG-008 AC-10 (FND-202): while the offer waits the receiver is not a contact yet; its room key keeps reaching only its rooms",
+   "failure": "AssertionError [ERR_ASSERTION]: room tickets, the members list and room links still treat bob as a room guest"
+  },
+  {
+   "attempt": 2,
+   "origin": "review fix",
+   "test_id": "FR-MSG-008 AC-10 (FND-202): the receiver becomes a contact when it connects with the offered key",
+   "failure": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal (true vs false)"
+  },
+  {
+   "attempt": 2,
+   "origin": "review fix",
+   "test_id": "FR-MSG-008 AC-10 (FND-202): a room bob was invited to during the wait keeps its ticket and stays reachable after a decline",
+   "failure": "AssertionError [ERR_ASSERTION]: the ticket of a room invited during the wait works"
+  },
+  {
+   "attempt": 2,
+   "origin": "review fix",
+   "test_id": "FR-MSG-008 AC-10 (FND-205): declining an offer answers at once while the sender has not answered the peer call, and the answer is still sent",
+   "failure": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal ('still waiting after 200 ms' vs {ok:true})"
+  },
+  {
+   "attempt": 3,
+   "origin": "FND-211 fix",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 adding the same participant again (converted|pending) sends no second offer",
+   "failure": "AssertionError: no second offer (actual 2, expected 1) x2"
+  },
+  {
+   "attempt": 3,
+   "origin": "FND-211 fix",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 a repeated add whose offer call would fail never deletes the key",
+   "failure": "contactNodes actual [] expected ['bob']"
+  },
+  {
+   "attempt": 3,
+   "origin": "FND-211 fix",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 address request from a node with a pending offered key is refused",
+   "failure": "actual [200, undefined] expected [409, 'REQUEST_PENDING']"
+  },
+  {
+   "attempt": 3,
+   "origin": "FND-211 fix",
+   "test_id": "messengerModel.test.ts FR-MSG-008 AC-10 (FND-211) Add to contacts disabled while in flight",
+   "failure": "input did not match /disabled=\\{busy\\}/u"
+  },
+  {
+   "attempt": 3,
+   "origin": "window review r3 fix",
+   "test_id": "keys.test.ts FR-MSG-008 AC-4, AC-10 (FND-301) open code connects a node with a pending offered key",
+   "failure": "a pasted code connects without acceptance (actual null)"
+  },
+  {
+   "attempt": 3,
+   "origin": "window review r3 fix",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-4, AC-10 (FND-301) pasted code with my offer waiting",
+   "failure": "my server accepts the token of the pasted code (actual undefined, expected 'contact')"
+  },
+  {
+   "attempt": 3,
+   "origin": "host decisions r3",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-4, AC-10 (FND-301, FND-311) paste accepts the waiting offer",
+   "failure": "the offer was accepted instead of opening a new pairing (actual 'alice-key-2', expected 'alice-key-1')"
+  },
+  {
+   "attempt": 3,
+   "origin": "host decisions r3",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-311) adding from the room after a paste keeps the link",
+   "failure": "actual 'alice-key-1', expected 'alice-key-2'"
+  },
+  {
+   "attempt": 3,
+   "origin": "host decisions r3",
+   "test_id": "keys.test.ts FR-MSG-008 AC-4, AC-10 (FND-312, review H1) open code never takes over a pending node",
+   "failure": "whoever holds an open code cannot claim bob while my offer waits (actual {kind:'contact'}, expected null)"
+  },
+  {
+   "attempt": 3,
+   "origin": "host decisions r3",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-302) fixed-key participant answers PEER_HAS_MCP_LINK",
+   "failure": "actual [true, undefined, 0], expected [false, 'PEER_HAS_MCP_LINK', 0]"
+  },
+  {
+   "attempt": 3,
+   "origin": "host decisions r3",
+   "test_id": "messengerModel.test.ts FR-MSG-008 AC-10 (FND-302) add refused PEER_HAS_MCP_LINK stays in the members panel",
+   "failure": "TypeError: participantAddStaysInPanel is not a function"
+  },
+  {
+   "attempt": 3,
+   "origin": "window review r4 fix",
+   "test_id": "keys.test.ts / contacts.test.ts FR-MSG-008 AC-6, AC-17 (FND-401) x3",
+   "failure": "the removed contact cannot come back with its re-pairing token (actual {kind:'contact'}, expected null)"
+  },
+  {
+   "attempt": 3,
+   "origin": "window review r4 fix",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-403) PEER_CALL_TIMEOUT / PEER_DISCONNECTED keep the key; taken back after the take-back time",
+   "failure": "the offered key is kept while the outcome is unknown (actual [], expected ['bob'])"
+  },
+  {
+   "attempt": 3,
+   "origin": "host decisions r4",
+   "test_id": "peerLinkManager.test.ts FR-MSG-008 AC-10 (FND-410) a call that never left says sent: false",
+   "failure": "Expected values to be strictly deep-equal ([PEER_DISCONNECTED, undefined] vs [PEER_DISCONNECTED, false])"
+  },
+  {
+   "attempt": 3,
+   "origin": "host decisions r4",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-410) never-sent offer takes the key back (retry, request, paste)",
+   "failure": "nothing reached bob, so no key stays"
+  },
+  {
+   "attempt": 3,
+   "origin": "host decisions r4",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-410) after a never-sent offer a repeated add sends a new offer",
+   "failure": "Expected values to be strictly deep-equal (calls 1 vs 2)"
+  },
+  {
+   "attempt": 3,
+   "origin": "host decisions r4",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-410) unknown outcome: repeated add resends the same key",
+   "failure": "the retry sends the offer again"
+  },
+  {
+   "attempt": 3,
+   "origin": "host decisions r4",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-410) unknown outcome: address request received",
+   "failure": "409 vs 200"
+  },
+  {
+   "attempt": 3,
+   "origin": "host decisions r4",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-410) accepted request key survives the take-back",
+   "failure": "the key from the accepted request stays"
+  },
+  {
+   "attempt": 3,
+   "origin": "host decisions r4",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-402) pending key taken back at the card lifetime / (FND-004, FND-402) one lifetime",
+   "failure": "the offered key is taken back at the card lifetime; one lifetime on both sides"
+  },
+  {
+   "attempt": 3,
+   "origin": "window review r5 fix",
+   "test_id": "peerLinkManager.test.ts FR-MSG-008 AC-10 (FND-501) consented participant reported converted (real stack)",
+   "failure": "actual { ok: false, code: 'PEER_DISCONNECTED' }, expected { ok: true, via: 'peer', state: 'converted' }"
+  },
+  {
+   "attempt": 3,
+   "origin": "window review r5 fix",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-501) failed deferred conversion keeps the card",
+   "failure": "actual [] (shown red by blocking holdOffer temporarily; written together with the fix)"
+  },
+  {
+   "attempt": 4,
+   "origin": "AC-10 amendment",
+   "test_id": "contacts.test.ts / peerLinkManager.test.ts new FR-MSG-008 AC-10 request-flow tests (21 in contacts, 2 real-stack)",
+   "failure": "SyntaxError: The requested module './contacts.js' does not provide an export named 'MESSENGER_CONTACT_KEY_TOOL' (whole files red before the implementation)"
+  },
+  {
+   "attempt": 4,
+   "origin": "window review r6 fix",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-602) no key without an open request / after a decline",
+   "failure": "actual { ok: true, key: 'alice-key-1' }, expected { ok: false, code: 'INVALID_REQUEST' }"
+  },
+  {
+   "attempt": 4,
+   "origin": "window review r6 fix",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-601) request still waits after issue; decline revokes the unused key / expiry revokes it",
+   "failure": "'waits until the key is used' actual { name: 'bob', state: 'connected' }; actual ['bob'] expected []"
+  },
+  {
+   "attempt": 4,
+   "origin": "window review r6 fix",
+   "test_id": "peerLinkManager.test.ts FR-MSG-008 AC-10 (FND-601/602) real stack lost key answer then decline / no key after decline",
+   "failure": "actual 'connected' expected 'requested'; answer.ok actual true expected false"
+  },
+  {
+   "attempt": 4,
+   "origin": "host decisions r6",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-611) issuing the key ends the request; no decline/expiry take-back",
+   "failure": "the request ended with the key"
+  },
+  {
+   "attempt": 4,
+   "origin": "host decisions r6",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-601) re-ask same key; fresh key after restart",
+   "failure": "my request ended when the key was issued; asking again needs no open request"
+  },
+  {
+   "attempt": 4,
+   "origin": "host decisions r6",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-612) pairing while a request waits ends it",
+   "failure": "Expected values to be strictly deep-equal (requested/awaitingAcceptance vs connected)"
+  },
+  {
+   "attempt": 4,
+   "origin": "host decisions r6",
+   "test_id": "messengerModel.test.ts FR-MSG-008 AC-10 waiting line says contact request",
+   "failure": "The input did not match the regular expression /contact request/u"
+  },
+  {
+   "attempt": 4,
+   "origin": "r7 FND-701",
+   "test_id": "messengerNetRoutes.test.ts FR-MSG-008 AC-10 (FND-701) accept takes no removeMcpLink option",
+   "failure": "actual ['accept', ['r1', {removeMcpLink:true}]] expected ['accept','r1']"
+  },
+  {
+   "attempt": 4,
+   "origin": "r7 FND-701",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-701) MCP remote link never converted or removed",
+   "failure": "actual [true, undefined, 1] expected [false, 'MCP_LINK_FIRST', 0]"
+  },
+  {
+   "attempt": 4,
+   "origin": "r7 FND-701",
+   "test_id": "messengerModel.test.ts FR-MSG-008 AC-10 (FND-701) no remove-MCP-link button or option",
+   "failure": "ContactsDialog source matched /removeMcpLink/"
+  },
+  {
+   "attempt": 4,
+   "origin": "r7 FND-702",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-702) key request before the request call returns is honoured",
+   "failure": "AssertionError: the key request is honoured (actual false)"
+  },
+  {
+   "attempt": 4,
+   "origin": "r7 FND-702",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-702) request open while its call is out, ended on failure",
+   "failure": "actual undefined expected true"
+  },
+  {
+   "attempt": 4,
+   "origin": "r7 FND-703",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-703) request carries the sender's time; card expires with it",
+   "failure": "actual undefined expected 7000; existing AC-10 arguments test: missing at: 0"
+  },
+  {
+   "attempt": 4,
+   "origin": "r8 FND-801",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-801) x3 REQUEST_GONE / card dropped",
+   "failure": "actual { ok:false, code:'INVALID_REQUEST' } expected { ok:false, code:'REQUEST_GONE' }; card kept (actual [offer] expected [])"
+  },
+  {
+   "attempt": 4,
+   "origin": "r8 FND-802",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-802) unrelated removal completes during the key call",
+   "failure": "the removal did not wait for the key call: actual false expected true"
+  },
+  {
+   "attempt": 4,
+   "origin": "r8 FND-803",
+   "test_id": "contacts.test.ts / messengerErrors.test.ts / messengerModel.test.ts FR-MSG-008 AC-10 AC-16 (FND-803) PEER_RECEIVING_OFF",
+   "failure": "actual { code:'LAN_OFF' } expected { code:'PEER_RECEIVING_OFF', name:'alice' }; frontend mapping actual null"
+  },
+  {
+   "attempt": 4,
+   "origin": "r8 FND-801/803",
+   "test_id": "messengerErrors.test.ts FR-MSG-013 AC-5 every refusal code has a message",
+   "failure": "actual ['REQUEST_GONE','PEER_RECEIVING_OFF'] expected []"
+  },
+  {
+   "attempt": 5,
+   "origin": "user decision FND-811",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-811) removal during a manual accept / during a consented background accept",
+   "failure": "actual { ok: true } expected { ok: false, code: 'REQUEST_NOT_FOUND' }; actual { ok:false, code:'CONTACT_NOT_FOUND' } expected { ok: true }"
+  },
+  {
+   "attempt": 5,
+   "origin": "user decision FND-812",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-812) decline during the key call",
+   "failure": "actual { ok: true } expected { ok: false, code: 'REQUEST_NOT_FOUND' }"
+  },
+  {
+   "attempt": 5,
+   "origin": "user decision FND-811/812",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-811, FND-812) both sides / sender accepts the decline and revokes the unused key",
+   "failure": "receiver link actual ['alice'] expected []; sender actual { ok:false, code:'INVALID_REQUEST' } expected { ok: true }"
+  },
+  {
+   "attempt": 5,
+   "origin": "user decision FND-813",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-813) failed background accept keeps the card",
+   "failure": "actual 'rejected: Error: EIO: settings write failed' expected 'idle'"
+  },
+  {
+   "attempt": 5,
+   "origin": "user decision FND-805",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (FND-805) removing a waiting card declines",
+   "failure": "actual [] expected [[ 'alice', 'buildergate.messenger.peer.contactRequestAnswer', ... ]]"
+  },
+  {
+   "attempt": 5,
+   "origin": "user decision R-811",
+   "test_id": "contacts.test.ts FR-MSG-008 AC-10 (R-811) one key request while one accept is out",
+   "failure": "actual 2 expected 1"
+  }
+ ],
+ "review_outcome": {
+  "status": "NEEDS_USER",
+  "run_id": "2026-11-28.buildergate.self-r9",
+  "report": ".kiwi/sessions/2026-11-28.buildergate.self-r9/report.md",
+  "stop_reason": "host instruction: one window review round, stop whatever the result; check_review_round round 1 NEEDS_USER reasons [round-cap] (block 2, blockIntroducedEarlier 0, residual 1, roundCap 1)",
+  "rounds": [
+   {
+    "round": 1,
+    "scope": "full 555a892f..99963543, 20 files, 128 distinct hunks",
+    "coverage_passed": true,
+    "kept_block": [
+     {
+      "id": "FND-901",
+      "family": "contact-request-lifecycle",
+      "family_action": "single-rule",
+      "introduced_by": "08c136a6",
+      "location": "server/src/services/messenger/contacts.ts:975-987, 1164-1181",
+      "note": "a removeContact queued before the consented background accept starts marks the attempt cancelled, but fetchKeyAndSave does not check attempt.cancelled before MESSENGER_CONTACT_KEY_TOOL: the key is requested after the receiver no longer accepts, the sender issues it and shows a contact; if the key call fails no decline is sent and the key stays (AC-10). Repro .kiwi/sessions/2026-11-28.buildergate.self-r9/r9_review1.test.ts FND-901 (key requests 1, expected 0)"
+     },
+     {
+      "id": "FND-902",
+      "family": "contact-request-lifecycle",
+      "family_action": "single-rule",
+      "introduced_by": "08c136a6 (revoke), e5516451/96e48835 (card left)",
+      "location": "server/src/services/messenger/contacts.ts:992-1017, 1025-1036, 1104-1123, 1157-1186",
+      "note": "a successful consented background accept leaves an older card from the same node (saveAcceptedLink removes only its own request object); declining that stale card makes the sender's revokeUnusedRequestKey revoke the key the receiver just stored. Path: alice removes bob -> bob consents by accepting alice's address request -> alice adds bob again. Repro r9_review1.test.ts FND-902 / FND-902b"
+     }
+    ],
+    "residual": [
+     {
+      "id": "FND-903",
+      "question": "sender restart between issuing the key and the cancel decline leaves the unused key (unusedRequestKeys in memory only): declare a limit or persist it in the contacts file?"
+     }
+    ],
+    "rejected": [
+     {
+      "id": "FND-904",
+      "reason": "double decline after removal during an accept; the second ends INVALID_REQUEST with no state effect"
+     }
+    ]
+   }
+  ],
+  "classifier_single_rule": "one owner of 'is this accept/request still open': check cancellation before the key call and at save; end a node's request per node, not per object; the sender revokes an unused key only for a decline of the request that key was issued for",
+  "clean_code": "not run (one round only); accepted-open CC-901 duplicate attempt-cancel code in removeContact and declineRequest; CC-902 dismissed (same as CC-805)",
+  "previous": {
+   "status": "NEEDS_USER",
+   "run_id": "2026-11-28.buildergate.self-r8",
+   "report": ".kiwi/sessions/2026-11-28.buildergate.self-r8/report.md",
+   "stop_reason": "round 2 check_review_round NEEDS_USER reasons [earlier-fix-majority] (block 3, blockIntroducedEarlier 2, residual 4, roundCap 5); critical gate fix-induced-defects-majority, not resolvable under --auto",
+   "rounds": [
+    {
+     "round": 1,
+     "scope": "full 555a892f..4a047028, 20 files, 119 distinct hunks",
+     "coverage_passed": true,
+     "kept_block": [
+      "FND-801",
+      "FND-802",
+      "FND-803"
+     ],
+     "residual": [
+      "FND-804",
+      "FND-805"
+     ],
+     "verdict": "CONTINUE",
+     "resolved_in_round_2": [
+      "FND-801",
+      "FND-802",
+      "FND-803"
+     ]
+    },
+    {
+     "round": 2,
+     "scope": "since-prev tree 42c66ff..ce185f1, 8 files, 27 distinct hunks",
+     "coverage_passed": true,
+     "kept_block": [
+      {
+       "id": "FND-811",
+       "introduced_by_round": 1,
+       "family": "contact-request-lifecycle",
+       "note": "removeContact during the off-chain key call; saveAcceptedLink re-creates the contact link and consent (no check that the card is still open)"
+      },
+      {
+       "id": "FND-812",
+       "introduced_by_round": null,
+       "family": "contact-request-lifecycle",
+       "note": "decline during the key call still converts the link (pre-existing)"
+      },
+      {
+       "id": "FND-813",
+       "introduced_by_round": 1,
+       "family": "detached-promise-unhandled-rejection",
+       "note": "consented background accept has no catch: a settings write failure becomes an unhandled rejection and whenIdle() rejects"
+      }
+     ],
+     "residual": [
+      "FND-804",
+      "FND-805",
+      "R-811",
+      "R-812"
+     ],
+     "verdict": "NEEDS_USER"
+    }
+   ],
+   "residual_open": [
+    {
+     "id": "FND-804",
+     "question": "AC-12 yield compares the link name: rely on the invariant or carry the refusing node's name in the bye?"
+    },
+    {
+     "id": "FND-805",
+     "question": "should removing a pending card on the receiver count as a decline and notify the sender (amend AC-10)?"
+    },
+    {
+     "id": "R-811",
+     "question": "collapse a double accept of one card into one key request?"
+    },
+    {
+     "id": "R-812",
+     "question": "should a failed background accept never overwrite a newer card from the same sender (prefer by at)?"
+    }
+   ],
+   "fnd_703": "implemented per host instruction: card uses the sender's request time, clamped to the receiver's clock (a skewed sender clock behind the receiver shortens the card; ahead reads as arrival)",
+   "clean_code": "not run (defect loop stopped NEEDS_USER); accepted-open CC-802/CC-811 refusal-code extraction duplicate, CC-803 index.ts dispatch branches, CC-804 MCP-link judgement in two places; CC-801 resolved by FND-803; CC-805 dismissed",
+   "previous": {
+    "status": "NEEDS_USER",
+    "run_id": "2026-11-28.buildergate.self-r7",
+    "stop_reason": "host instruction: one window review, stop whatever its outcome; round 1 verdict CONTINUE, no fix round run",
+    "check_review_round": "round 1 CONTINUE (block 2, blockIntroducedEarlier 0, residual 1, roundCap 5)",
+    "rounds": [
+     {
+      "round": 1,
+      "scope": "full 555a892f..763decab, 20 files, 120 distinct hunks",
+      "coverage_passed": true,
+      "kept": [
+       {
+        "id": "FND-701",
+        "tier": "block",
+        "status": "open",
+        "family": "retired-mcp-card-button",
+        "note": "'Remove MCP link and connect' on a request card always fails INVALID_REQUEST on the real stack: the key request travels over the fixed-key MCP link the adder refuses; the amended AC-10/D-008 no longer asks for this button. Repro .kiwi/sessions/2026-11-28.buildergate.self-r7/mcpAccept.test.ts. Suggested: remove the button and the removeMcpLink path, keep the mcpLinkFirst note"
+       },
+       {
+        "id": "FND-702",
+        "tier": "block",
+        "status": "open",
+        "family": "contact-request-ordering-race",
+        "note": "a consented receiver's 'accepted' answer and its key request read in one tick: the adder records the open request only after the await, so the key request is refused. Repro race.test.ts. Suggested: markAwaiting before peers.call, end it on failure"
+       }
+      ],
+      "residual": [
+       "FND-703"
+      ]
+     }
+    ],
+    "residual_open": [
+     {
+      "id": "FND-703",
+      "question": "carry the adder's request time in the contact request so the card expires with it, or declare a near-expiry accept failure as a limit?"
+     }
+    ],
+    "fnd_613": "as designed (host decision r6): an issued key is a mutual-consent contact key; the node counts as a contact before its first connection; H1 refusals and NAME_TAKEN are correct",
+    "clean_code": "not run; CC-701/CC-702 fold into FND-701/702 fixes; accepted-open CC-601, CC-602, CC-611; unresolved CC-402, CC-404",
+    "previous": {
+     "status": "NEEDS_USER",
+     "run_id": "2026-11-28.buildergate.self-r6",
+     "check_review_round": "round 2 NEEDS_USER, reasons [earlier-fix-majority] (block 2, blockIntroducedEarlier 2, residual 2, roundCap 5)",
+     "gate": "fix-induced-defects-majority + residual-finding-user-decision (not resolvable under --auto)",
+     "rounds": [
+      {
+       "round": 1,
+       "scope": "full 555a892f..96e48835, 20 files, 120 distinct hunks (amended AC-10)",
+       "coverage_passed": true,
+       "kept": [
+        {
+         "id": "FND-601",
+         "tier": "block",
+         "status": "fixed (8fe710db, d0b75567)",
+         "note": "unused key left after a lost key answer or failed conversion followed by decline/expiry"
+        },
+        {
+         "id": "FND-602",
+         "tier": "block",
+         "status": "fixed (8fe710db, d0b75567)",
+         "note": "key issued on demand on consent alone, without an open request (scope escalation)"
+        }
+       ],
+       "residual": [
+        "FND-603"
+       ],
+       "rejected": [
+        "FND-604 (stale card after the sender withdraws; no key left)"
+       ]
+      },
+      {
+       "round": 2,
+       "scope": "since-prev, 4 files",
+       "coverage_passed": true,
+       "kept": [
+        {
+         "id": "FND-611",
+         "tier": "block",
+         "status": "open",
+         "introduced_by_round": 1,
+         "family": "contact-key-lifecycle-revocation",
+         "note": "expiry measured from the request's sending time revokes a key the receiver already saved on its converted link when it reconnects late (accept near the end of 24 h, then sleep); the receiver's link then fails PEER_AUTH_FAILED and the sender lists nothing. Repro .kiwi/sessions/2026-11-28.buildergate.self-r6/expiry-in-use-key.test.ts (green at 96e48835). Suggested: restart the request window when the key is issued; one endSentRequest(node, reason)"
+        },
+        {
+         "id": "FND-612",
+         "tier": "block",
+         "status": "open",
+         "introduced_by_round": 1,
+         "family": "contact-request-lifecycle",
+         "note": "a receiver that pairs by the sender's code while the keyless request is open shows as 'requested / awaitingAcceptance' for up to 24 h although connected; notePeerHello ends only keyIssued requests. Repro paired-shown-requested.test.ts. Suggested: end the open request on any contact-key hello from that node and hide the key-holder row only for keyIssued requests"
+        }
+       ],
+       "residual": [
+        "FND-613"
+       ]
+      }
+     ],
+     "residual_open": [
+      {
+       "id": "FND-603",
+       "question": "AC-10 'an existing key for that node is returned': must it hold across a sender restart (persist the unused issued key), or is replacing an unused key after a restart acceptable?"
+      },
+      {
+       "id": "FND-613",
+       "question": "should an issued key the receiver has not connected with yet already make the node a contact at the sender (pairing by code refused by H1, address request NAME_TAKEN, room link skipped), or only after the first connection with that key?"
+      }
+     ],
+     "clean_code": "not run (functional loop stopped); CC-603 applied in d0b75567; accepted-open CC-601, CC-602, CC-611; still unresolved CC-402, CC-404",
+     "previous": {
+      "status": "NEEDS_USER",
+      "run_id": "2026-11-28.buildergate.self-r5",
+      "check_review_round": "round 2 NEEDS_USER, reasons [earlier-fix-majority] (block 1, blockIntroducedEarlier 1, residual 3, roundCap 5)",
+      "gate": "fix-induced-defects-majority + residual-finding-user-decision (not resolvable under --auto)",
+      "rounds": [
+       {
+        "round": 1,
+        "scope": "full 555a892f..18270d05, 20 files, 131 distinct hunks",
+        "coverage_passed": true,
+        "kept": [
+         {
+          "id": "FND-501",
+          "tier": "block",
+          "status": "fixed (63084dff, fc46b35a)",
+          "note": "consented receiver converted inside the call; the link restart lost the answer, adder always got PEER_DISCONNECTED (since 28c8611b)"
+         }
+        ],
+        "residual": [
+         "FND-504"
+        ],
+        "rejected": [
+         "FND-502 (probe)",
+         "FND-503 (probe)"
+        ]
+       },
+       {
+        "round": 2,
+        "scope": "since-prev, 3 files",
+        "coverage_passed": true,
+        "kept": [
+         {
+          "id": "FND-511",
+          "tier": "block",
+          "status": "open",
+          "introduced_by_round": 1,
+          "family": "converted-answer-split-from-deferred-conversion-outcome",
+          "note": "after the converted answer a failed deferred conversion (settings validation or disk write ENOSPC/EACCES/EPERM) leaves the sender showing a connected contact with a key outside the 24 h take-back; the receiver's later decline is refused INVALID_REQUEST; on a thrown write error the receiver also loses the card. Repro .kiwi/sessions/2026-11-28.buildergate.self-r5/r5b-deferred-fail.test.mts. Suggested: sender keeps a converted-unconfirmed entry until the receiver connects with the key; receiver keeps the card on any deferred failure (result or rejection)"
+         }
+        ],
+        "residual": [
+         "FND-512",
+         "FND-513"
+        ]
+       }
+      ],
+      "residual_open": [
+       {
+        "id": "FND-504",
+        "question": "AC-12 yield 'holds a contact key': active keys only, or pending offered keys too? If active only, switch yieldsTo to an active-only predicate with a regression test, or record as a declared limit (no reachable path found)"
+       },
+       {
+        "id": "FND-512",
+        "question": "a process exit in the one-tick window between the converted answer and the deferred conversion loses the offer: cover it in the FND-511 fix (persist the offer before answering) or declare it a limit?"
+       },
+       {
+        "id": "FND-513",
+        "question": "an older waiting card from the same sender can survive a deferred conversion: remove cards by sender name on conversion now, or leave as a follow-up (filter predates this round)?"
+       }
+      ],
+      "clean_code": "not run (functional loop stopped); CC-502 applied in fc46b35a; CC-501 dismissed; accepted-open CC-511 (setImmediate temporal coupling), CC-512 (conversion pre-check run twice), both to be handled with FND-511; unresolved CC-402, CC-404 (tests pin them)",
+      "previous": {
+       "status": "NEEDS_USER",
+       "run_id": "2026-11-28.buildergate.self-r4",
+       "check_review_round": "round 2 NEEDS_USER, reasons [earlier-fix-majority] (block 1, blockIntroducedEarlier 1, residual 2, roundCap 5)",
+       "gate": "fix-induced-defects-majority + residual-finding-user-decision (not resolvable under --auto)",
+       "rounds": [
+        {
+         "round": 1,
+         "scope": "full 555a892f..7ec261ee, 20 files, 127 distinct hunks",
+         "coverage_passed": true,
+         "kept": [
+          {
+           "id": "FND-401",
+           "tier": "block",
+           "status": "fixed (5bcbd6bd, 5a4fb751)"
+          },
+          {
+           "id": "FND-403",
+           "tier": "block",
+           "status": "fixed (5bcbd6bd, 5a4fb751)"
+          }
+         ],
+         "residual": [
+          "FND-402",
+          "FND-404"
+         ]
+        },
+        {
+         "round": 2,
+         "scope": "since-prev, 4 files",
+         "coverage_passed": true,
+         "kept": [
+          {
+           "id": "FND-410",
+           "tier": "block",
+           "status": "open",
+           "introduced_by_round": 1,
+           "family": "offer-kept-after-undelivered-call",
+           "note": "FND-403 fix keeps the pending key on every PEER_CALL_TIMEOUT/PEER_DISCONNECTED, but peerLinkManager.call returns PEER_DISCONNECTED also when nothing was sent (peerLinkManager.ts:779); for 48 h a retry sends nothing yet reports success, the receiver's address request gets 409 REQUEST_PENDING and its code paste yields a link the adder refuses. Repro .kiwi/sessions/2026-11-28.buildergate.self-r4/n1.test.ts (green at 7ec261ee)"
+          }
+         ]
+        }
+       ],
+       "residual_open": [
+        {
+         "id": "FND-402",
+         "question": "receiver's card expired (24 h) or decline lost while the sender keeps the pending key (48 h): code paste and address request both fail; options (A) relax H1 for a pending-only key, (B) take back at the receiver TTL, (C) report the failure instead of ok:true"
+        },
+        {
+         "id": "FND-404",
+         "note": "name-keyed hello hand-off race, not reproduced, same class as declared limit FND-102; classifier proposed rejected, kept as residual by the fixed mapping"
+        }
+       ],
+       "clean_code": "not run (functional loop stopped); accepted-open CC-401..CC-404; r3 items CC-301..CC-305 and stale comments applied in 5257eeb8, 582869bd, 7ec261ee",
+       "previous": {
+        "status": "NEEDS_USER",
+        "run_id": "2026-11-28.buildergate.self-r3",
+        "check_review_round": "round 2 NEEDS_USER, reasons [earlier-fix-majority] (block 1, blockIntroducedEarlier 1, residual 3, roundCap 5)",
+        "gate": "fix-induced-defects-majority + residual-finding-user-decision (not resolvable under --auto)",
+        "rounds": [
+         {
+          "round": 1,
+          "scope": "full 555a892f..473d2661, 20 files, 126 distinct hunks",
+          "coverage_passed": true,
+          "kept": [
+           {
+            "id": "FND-301",
+            "tier": "block",
+            "status": "fixed (f7e1c248, 919e61df)"
+           }
+          ],
+          "residual": [
+           "FND-302"
+          ]
+         },
+         {
+          "round": 2,
+          "scope": "since-prev, 4 files",
+          "coverage_passed": true,
+          "coverage_note": "first submission had 3 substring anchors; resubmitted within the round and re-checked OK",
+          "kept": [
+           {
+            "id": "FND-311",
+            "tier": "block",
+            "status": "open",
+            "introduced_by_round": 1,
+            "family": "pending-key-blocks-open-pairing",
+            "note": "after a pasted code succeeds the receiver's offer card stays; accepting it (or adding from the room) overwrites the working link with the revoked offered key; suggested: redeemContactCode accepts the waiting offer (and revert pairingFits, restoring review H1) or drops the card"
+           }
+          ],
+          "residual": [
+           "FND-312 open token may take a name holding a pending key (H1 narrowed)",
+           "FND-313 takeBackOffer may revoke an activated key (pre-existing class)"
+          ]
+         }
+        ],
+        "residual_open": [
+         "FND-302",
+         "FND-312",
+         "FND-313"
+        ],
+        "clean_code": "not run (functional loop stopped); accepted-open CC-301..CC-305 + stale comments keys.ts:18, keys.ts:156",
+        "previous": {
+         "status": "NEEDS_USER",
+         "check_review_round": "round 2 NEEDS_USER, reasons [earlier-fix-majority] (block 1, blockIntroducedEarlier 1, residual 0, roundCap 5)",
+         "gate": "fix-induced-defects-majority (not resolvable under --auto)",
+         "decisions_applied": {
+          "FND-004": "implemented (bf01df52, 27548e1f)",
+          "FND-005": "no change (wave-5 / FR-MSG-018)",
+          "FND-102": "declared limit + characterization test (bf01df52, 27548e1f)"
+         },
+         "rounds": [
+          {
+           "round": 1,
+           "scope": "full 555a892f..HEAD, 19 files, 113 hunks",
+           "coverage_passed": true,
+           "kept": [
+            {
+             "id": "FND-201",
+             "tier": "block",
+             "status": "fixed",
+             "note": "local LAN_OFF worded as the other PC's receiving off (AC-16)"
+            },
+            {
+             "id": "FND-202",
+             "tier": "block",
+             "status": "fixed",
+             "note": "pending contact key granted full contact scope before acceptance (D-008)"
+            },
+            {
+             "id": "FND-205",
+             "tier": "block",
+             "status": "fixed",
+             "note": "decline awaited the peer answer up to 30 s"
+            }
+           ],
+           "rejected": [
+            "FND-203 (AC-12 behaviour)",
+            "FND-204 (same cause as FND-202)"
+           ]
+          },
+          {
+           "round": 2,
+           "scope": "since-prev, 7 files",
+           "coverage_passed": true,
+           "coverage_note": "first submission had 2 substring anchors and failed the check; anchors corrected within the round and re-checked OK",
+           "kept": [
+            {
+             "id": "FND-211",
+             "tier": "block",
+             "status": "open",
+             "introduced_by_round": 1,
+             "family": "pending-offer-contact-scope",
+             "note": "re-offer during the pending window reissues the contact key (invalidates the receiver's stored key); a failed repeat revokes all keys; real path: MembersPanel.tsx:144 add-contact button is not disabled while posting; suggested fix: addParticipantContact returns early when a pending or active contact key exists, and check isContact call sites contacts.ts:722, 1009"
+            }
+           ],
+           "rejected": [
+            "FND-212 (disproved by execution)",
+            "FND-213 (decided behaviour)"
+           ]
+          }
+         ],
+         "declared_limits": [
+          {
+           "id": "FND-101",
+           "from": "attempt 1"
+          },
+          {
+           "id": "FND-102",
+           "from": "host decision 3",
+           "note": "name-keyed authenticatedHellos hand-off; pinned by characterization test"
+          }
+         ],
+         "clean_code": "not run (functional loop stopped). accepted-open: CC-004, CC-005, CC-103, CC-202, CC-203, CC-204, CC-211, CC-212, CC-214; dismissed: CC-001, CC-002, CC-003, CC-006, CC-102, CC-201, CC-213",
+         "assertion_changed": "frontend/tests/unit/messengerModel.test.ts connectFailureKey('LAN_OFF') expectation receivingOff -> null; added on this lane (fc389eb8), absent at base; reviewer judged it a correction"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "intentionally_empty": null,
+ "design_refuted": [
+  {
+   "item": "D-008 / AC-10 entry points",
+   "note": "only the members-panel entry exists; D-020 join dialog and D-022 acceptance card are not in this code base yet; POST /api/messenger/contacts/participant is the server entry they must call (not blocking; see FND-005)"
+  },
+  {
+   "item": "SRS trace link line refs (peerLinkManager.ts:510-514,:574, contacts.ts:389, keys.ts:118-119)",
+   "note": "addition sites only, no prior implementation existed at base"
+  }
+ ],
+ "srs_deltas": [
+  {
+   "queue": ".kiwi/deferred-srs-mutations.jsonl",
+   "count": 48,
+   "kinds": {
+    "add_verification_evidence": 17,
+    "add_trace_link": 30,
+    "add_completed_work": 1
+   },
+   "note": "no update_status; trace ranges refreshed to HEAD 763decab; FND-601 lifecycle link rewritten for the host r6 decisions; r6-decision evidence appended"
+  },
+  {
+   "kind": "ac-change",
+   "about": "FR-MSG-008 AC-10",
+   "summary": "the MCP-remote-link case is shown on the adder's side (K2 forbids offering over a fixed-key connection)",
+   "status": "resolved by host (996a619b, 1b9ec07e)"
+  }
+ ],
+ "out_of_lease_paths": [
+  {
+   "path": ".kiwi/deferred-srs-mutations.jsonl",
+   "reason": "deferred SRS queue named by the card"
+  },
+  {
+   "path": ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-2-fr-msg-008/",
+   "reason": "PM/coder/review session artifacts (untracked, not committed)"
+  },
+  {
+   "path": ".kiwi/sessions/review-2026-11-28.buildergate.self-r1/state.json",
+   "reason": "copy of review state so speckiwi review-round check (one-segment run id) could read it (untracked)"
+  },
+  {
+   "path": ".kiwi/lane-manifest.json",
+   "reason": "this manifest"
+  },
+  {
+   "path": ".kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-2-r2-fr-msg-008/",
+   "reason": "attempt-2 PM/coder/review session artifacts (untracked)"
+  },
+  {
+   "path": ".kiwi/sessions/2026-11-28.buildergate.self-r2/state.json",
+   "reason": "review state readable by speckiwi review-round check (untracked)"
+  },
+  {
+   "path": ".kiwi/sessions/2026-11-28.buildergate.self-r3/",
+   "reason": "window review r3 artifacts (untracked)"
+  },
+  {
+   "path": "frontend/src/components/Messenger/MembersPanel.tsx",
+   "reason": "FND-211 fix: members-panel Add to contacts button disabled while in flight (not in the card write_set; named by the host task)"
+  },
+  {
+   "path": ".kiwi/sessions/2026-11-28.buildergate.self-r4/",
+   "reason": "window review r4 artifacts (untracked)"
+  },
+  {
+   "path": ".kiwi/sessions/2026-11-28.buildergate.self-r5/",
+   "reason": "window review r5 artifacts (untracked)"
+  },
+  {
+   "path": "server/src/services/peer/peerLinkManager.ts",
+   "reason": "FND-410 sent:false field (in write_set)"
+  },
+  {
+   "path": ".kiwi/sessions/2026-11-28.buildergate.self-r6/",
+   "reason": "window review r6 artifacts (untracked)"
+  },
+  {
+   "path": ".kiwi/sessions/2026-11-28.buildergate.self-r7/",
+   "reason": "window review r7 artifacts (untracked)"
+  }
+ ],
+ "test_sufficiency": "not run (host instruction: one review round then stop)",
+ "verification": {
+  "command": "cd server && npx tsx --test src/services/peer/*.test.ts src/services/messenger/*.test.ts src/routes/messenger*.test.ts && npx tsc --noEmit -p tsconfig.json && cd ../frontend && node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/i18nGuards.test.ts tests/unit/contextMenu*.test.ts && npx tsc -b",
+  "exit_code": 2,
+  "head": "99963543",
+  "summary": "server tests 400 pass/0 fail/0 skip; server tsc clean; frontend unit 133 pass/0 fail/1 skip (pre-existing #275 skip); frontend tsc -b fails only at MosaicContainer.tsx:961 TS2769 (known react-mosaic worktree env issue)"
+ },
+ "assertion_changed_r3": [
+  "keys.test.ts FND-301 open-token test (added f7e1c248 on this lane) replaced by the FND-312 / review H1 expectation per host decision",
+  "contacts.test.ts FND-301 test (added f7e1c248) replaced by the two-sided accept-offer test (FND-301, FND-311) per host decision",
+  "contacts.test.ts review K2 test (added on this lane, absent at base): the fixed-key case no longer expects via none; the new FND-302 test expects PEER_HAS_MCP_LINK",
+  "keys.test.ts boundNode/boundKind assertions rewritten to bound(key)?.node / ?.kind (CC-304 rename, same values)"
+ ],
+ "declared_limits": [
+  {
+   "id": "FND-404",
+   "from": "host decision r4",
+   "note": "name-keyed hello hand-off race; same class as FND-102; not reproduced; no change"
+  },
+  {
+   "id": "FND-804",
+   "reason": "AC-12 yield compares the link name; relies on a refused messenger link carrying the remote's real node name; not reproduced (user decision)"
+  },
+  {
+   "id": "R-812",
+   "reason": "a failed background accept might overwrite a newer card from the same sender; reasoning only, not reproduced (user decision)"
+  }
+ ],
+ "host_decisions_r3": {
+  "FND-311": "redeemContactCode accepts a waiting offer (e31bc271)",
+  "FND-312": "pairingFits back to holdsContactKey, review H1 holds (e31bc271)",
+  "FND-302": "adder gets PEER_HAS_MCP_LINK, members panel shows the guidance (e31bc271)",
+  "FND-313": "declared limit"
+ },
+ "assertion_changed_r4": [
+  "contacts.test.ts FND-004 take-back test (added on this lane): expected SENT_OFFER_TAKE_BACK_MS == 2 x CONTACT_REQUEST_TTL_MS, now == CONTACT_REQUEST_TTL_MS per host decision FND-402 option B"
+ ],
+ "host_decisions_r4": {
+  "FND-410": "peerLinkManager.call sent:false; unsent offers taken back; unconfirmed offers resent with the same key; only acknowledged offers block (797de5b0, b0fb12ef, 96a18dd1)",
+  "FND-402": "option B: SENT_OFFER_TAKE_BACK_MS = CONTACT_REQUEST_TTL_MS (24 h)",
+  "FND-404": "declared limit"
+ },
+ "clean_code_r4": {
+  "applied": [
+   "CC-401 (18270d05)",
+   "CC-403 (18270d05)"
+  ],
+  "unresolved": [
+   {
+    "id": "CC-402",
+    "reason": "removing the unused messenger.connect.error.receivingOff key needs deleting two lane-added AC-16 assertions in frontend/tests/unit/messengerErrors.test.ts:56-57; preservation rule forbids deleting test assertions in a clean-code change"
+   },
+   {
+    "id": "CC-404",
+    "reason": "the single acceptRequest call changes the call shape pinned by server/src/routes/messengerNetRoutes.test.ts:64 (['accept','r1']); the change failed that test and was reverted"
+   }
+  ]
+ },
+ "assertion_changed_r5": [
+  "contacts.test.ts two mocked-call tests (lane-added) now await bob.net.whenIdle() before reading the converted link; assertions unchanged"
+ ],
+ "tests_retired_by_design_change": {
+  "design_change": "FR-MSG-008 AC-10 / D-008 amended to keyless request + key after acceptance (host 996a619b, 1b9ec07e)",
+  "base_tests_kept": "all 53 contacts.test.ts tests and all keys/peerLinkManager tests present at 555a892f remain",
+  "retired": [
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10: adding a participant connected here inbound sends a contact key and my company-network address over that connection, with no second link",
+    "reason": "asserted key-first offer behaviour (key sent in the offer); replaced by an AC-10 test for the keyless request flow",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10: a participant not connected here sends nothing; a refused offer takes the key back', async () => {",
+    "reason": "asserted key-first offer behaviour (key sent in the offer); replaced by an AC-10 test for the keyless request flow",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "for (const answerState of ['converted', 'pending']) {",
+    "reason": "asserted key-first offer behaviour (key sent in the offer); replaced by an AC-10 test for the keyless request flow",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10: a repeated add whose offer call would fail never deletes the key the receiver already holds', async () => {",
+    "reason": "asserted key-first offer behaviour (key sent in the offer); replaced by an AC-10 test for the keyless request flow",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "for (const code of ['PEER_CALL_TIMEOUT', 'PEER_DISCONNECTED']) {",
+    "reason": "unknown-outcome resend / revoke-on-failure of offered keys removed; a lost request leaves no key",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-403): an offer whose call failed in transit is taken back once unanswered past the take-back time', async () => {",
+    "reason": "take-back timer for offered keys removed; no key exists before acceptance",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-410): an offer whose frame was never sent takes the key back, so a retry, bob\\'s address request and bob\\'s code paste all work', as",
+    "reason": "unknown-outcome resend / revoke-on-failure of offered keys removed; a lost request leaves no key",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-410): after an offer whose frame was never sent, adding bob again sends a new offer', async () => {",
+    "reason": "unknown-outcome resend / revoke-on-failure of offered keys removed; a lost request leaves no key",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-410): after an offer whose outcome is unknown, adding bob again resends the same key, which then reaches him', async () => {",
+    "reason": "unknown-outcome resend / revoke-on-failure of offered keys removed; a lost request leaves no key",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-410): while an offer\\'s outcome is unknown, bob\\'s address request is received, not refused REQUEST_PENDING', async () => {",
+    "reason": "unknown-outcome resend / revoke-on-failure of offered keys removed; a lost request leaves no key",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-410): accepting bob\\'s address request while my offer\\'s outcome is unknown gives him a key the offer take-back leaves alone', async",
+    "reason": "take-back timer for offered keys removed; no key exists before acceptance",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-403): an offer the receiver refuses itself takes the key back at once', async () => {",
+    "reason": "unknown-outcome resend / revoke-on-failure of offered keys removed; a lost request leaves no key",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10: an address request from a node whose offered contact key is still pending is refused, so accepting it cannot replace that key', async ()",
+    "reason": "REQUEST_PENDING for offered keys removed",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10: with my own consent for that node (my Add to contacts click) an offer turns my room link to it into a contact link with the received key",
+    "reason": "asserted key-first offer behaviour (key sent in the offer); replaced by an AC-10 test for the keyless request flow",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10: a request I approved from that node counts as consent', async () => {",
+    "reason": "asserted key-first offer behaviour (key sent in the offer); replaced by an AC-10 test for the keyless request flow",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-501): with consent, a conversion that fails after the converted answer leaves the offer waiting as a request', async () => {",
+    "reason": "same guarantee rewritten for the keyless request flow (new test with the same FND/review tag)",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10: without consent the offer waits as a contact request and converts the link when approved', async () => {",
+    "reason": "asserted key-first offer behaviour (key sent in the offer); replaced by an AC-10 test for the keyless request flow",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10: an MCP remote link is never converted; the request says it must be removed first and its button removes it and dials the sender\\'s compa",
+    "reason": "asserted key-first offer behaviour (key sent in the offer); replaced by an AC-10 test for the keyless request flow",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10: an offer that does not arrive over my own connected link to its sender is refused, so a caller cannot pick a name and an address', async",
+    "reason": "asserted key-first offer behaviour (key sent in the offer); replaced by an AC-10 test for the keyless request flow",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10: an offer whose name is not the caller\\'s, or without a key, is refused', async () => {",
+    "reason": "asserted key-first offer behaviour (key sent in the offer); replaced by an AC-10 test for the keyless request flow",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (review K1): an offer under a name that matches my link only without case is refused', async () => {",
+    "reason": "same guarantee rewritten for the keyless request flow (new test with the same FND/review tag)",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (review N1): a fixed-key peer whose name differs only in case never receives the key meant for the participant', async () => {",
+    "reason": "same guarantee rewritten for the keyless request flow (new test with the same FND/review tag)",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-004): while the receiver has not approved the offer, the sender\\'s contact row waits for the other side to accept', async () => {",
+    "reason": "sender-side handling of an offered key (wait ends on contact-key hello, revoke on decline) replaced by request/key flow; rewritten as new AC-10 tests",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-004): the wait ends when the receiver connects with the offered contact key; a hello with its room key does not end it', async () =>",
+    "reason": "sender-side handling of an offered key (wait ends on contact-key hello, revoke on decline) replaced by request/key flow; rewritten as new AC-10 tests",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-004): when the receiver declines, the sender revokes the contact key it issued for that node', async () => {",
+    "reason": "sender-side handling of an offered key (wait ends on contact-key hello, revoke on decline) replaced by request/key flow; rewritten as new AC-10 tests",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-004): a decline is taken only from the receiver\\'s messenger-key connection and only while its offer waits', async () => {",
+    "reason": "sender-side handling of an offered key (wait ends on contact-key hello, revoke on decline) replaced by request/key flow; rewritten as new AC-10 tests",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-004): removing a contact whose offer waits ends the wait', async () => {",
+    "reason": "sender-side handling of an offered key (wait ends on contact-key hello, revoke on decline) replaced by request/key flow; rewritten as new AC-10 tests",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-004): declining a waiting offer tells its sender over my link to it', async () => {",
+    "reason": "sender-side handling of an offered key (wait ends on contact-key hello, revoke on decline) replaced by request/key flow; rewritten as new AC-10 tests",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-004, FND-402): an offer the receiver never answers (it expired there, or the decline was lost) is taken back when the receiver\\'s ca",
+    "reason": "take-back timer for offered keys removed; no key exists before acceptance",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-402): once the receiver\\'s card has expired, my pending offered key is gone too, so bob\\'s code paste and address request work', asy",
+    "reason": "take-back timer for offered keys removed; no key exists before acceptance",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-202): while the offer waits the receiver is not a contact yet; its room key keeps reaching only its rooms', async () => {",
+    "reason": "pending offered keys no longer exist (keys are issued only after acceptance)",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-202): the receiver becomes a contact when it connects with the offered key', async () => {",
+    "reason": "pending offered keys no longer exist (keys are issued only after acceptance)",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-202): a room bob was invited to during the wait keeps its ticket and stays reachable after a decline', async () => {",
+    "reason": "pending offered keys no longer exist (keys are issued only after acceptance)",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-205): declining an offer answers at once while the sender has not answered the peer call, and the answer is still sent', async () =>",
+    "reason": "same guarantee rewritten for the keyless request flow (new test with the same FND/review tag)",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-4, AC-10 (FND-301, FND-311): with my offer waiting at bob, bob pasting my connection code accepts that offer, so his link carries the offere",
+    "reason": "accept-offer-on-redeem removed with key-first offers",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10 (FND-311): after bob pastes my code, adding me from the room participant list keeps his working link', async () => {",
+    "reason": "accept-offer-on-redeem removed with key-first offers",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/keys.test.ts",
+    "test": "FR-MSG-008 AC-10 (FND-202): a contact key issued as pending authenticates, but reaches only the node's room-key rooms until its first use",
+    "reason": "pending offered keys removed from keys.ts (FND-202 / FND-312 behaviour no longer exists)",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/keys.test.ts",
+    "test": "FR-MSG-008 AC-10 (FND-202): a room ticket for a node whose offered contact key is pending can be used, and its room survives the take-back",
+    "reason": "pending offered keys removed from keys.ts (FND-202 / FND-312 behaviour no longer exists)",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/keys.test.ts",
+    "test": "FR-MSG-008 AC-10 (FND-202): a room-only link of a node whose offer waits is refused for a room outside its room key",
+    "reason": "pending offered keys removed from keys.ts (FND-202 / FND-312 behaviour no longer exists)",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/keys.test.ts",
+    "test": "FR-MSG-008 AC-10 (FND-202): the pending mark survives a restart, and a key file without it stays a full contact key",
+    "reason": "pending offered keys removed from keys.ts (FND-202 / FND-312 behaviour no longer exists)",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/keys.test.ts",
+    "test": "FR-MSG-008 AC-4, AC-10 (FND-312, review H1): an open connection code never takes over a node whose offered contact key is pending; the offered key keeps working (H1 itself stays covered by the base test 'review H1: a pairing token cannot take over a name that already holds a contact key')",
+    "reason": "pending offered keys removed from keys.ts (FND-202 / FND-312 behaviour no longer exists)",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/peer/peerLinkManager.test.ts",
+    "test": "FR-MSG-008 AC-10 (FND-410): a call that never left (no connection) says sent: false; a timeout after sending does not",
+    "reason": "the sent:false call field is removed; nothing else needs it",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/peer/peerLinkManager.test.ts",
+    "test": "FR-MSG-008 AC-10 (FND-501): a participant that consented first converts at once and the host adding it is told converted",
+    "reason": "rewritten for the keyless request flow as 'on the real stack a participant that consented first is told accepted, fetches the key ...'",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "FR-MSG-008 AC-10 (FND-601): after the key is issued my request still waits, asking again returns the same key, and a decline then revokes the unused key",
+    "reason": "host decision r6: issuing the key ends the request; an issued key is never taken back (replaced by the FND-611 and FND-601 re-ask tests)",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "FR-MSG-008 AC-10 (FND-601): my request expiring after its key was issued but never used revokes that key",
+    "reason": "host decision r6: expiry only ends unaccepted requests and never touches keys (FND-611)",
+    "added_on_lane": true
+   },
+   {
+    "file": "server/src/services/peer/peerLinkManager.test.ts",
+    "test": "FR-MSG-008 AC-10 (FND-601): on the real stack a key answer that is lost, then a decline of the card, leaves no contact key at the adder",
+    "reason": "host decision r6: a lost key answer is recovered by asking again (replaced by the real-stack 'accepting it again gets the same key' test)",
+    "added_on_lane": true
+   }
+  ],
+  "retired_fnd_701": [
+   {
+    "file": "server/src/services/messenger/contacts.test.ts",
+    "test": "test('FR-MSG-008 AC-10: an MCP remote link is never converted; the card says it must be removed first and its button removes it and dials the adder\\'s company-network address with the fetched key'",
+    "reason": "button part retired with the amended AC-10/D-008 (FND-701); the test is rewritten as FND-701: accept answers MCP_LINK_FIRST, an old removeMcpLink option changes nothing, the MCP link and the card stay",
+    "added_on_lane": true,
+    "since": "fc389eb8/28c8611b"
+   },
+   {
+    "file": "server/src/routes/messengerNetRoutes.test.ts",
+    "test": "test('FR-MSG-008 AC-10: POST /contacts/participant adds a room participant, and accept passes removeMcpLink through'",
+    "reason": "removeMcpLink pass-through retired (FND-701); rewritten to assert accept takes no option; fake acceptRequest restored to the base (id) signature",
+    "added_on_lane": true,
+    "since": "fc389eb8"
+   }
+  ]
+ },
+ "retired_with_key_first_offers": [
+  "FND-313 declared limit (takeBackOffer) no longer applies: the take-back is removed",
+  "host decisions r3/r4 about pending keys, take-back and unconfirmed resend are superseded by the AC-10 amendment"
+ ],
+ "assertion_changed_r6": [
+  "contacts.test.ts 'when bob accepts, he asks me for the key ...' (added 650a14eb): before its 'my side no longer waits' assertion it now lets bob's converted link connect (notePeerHello with contactKey), because the request now ends on that connection (FND-601); the assertion itself is unchanged"
+ ],
+ "host_decisions_r6": {
+  "FND-611": "issuing the key ends the request; no expiry or take-back of issued keys (763decab)",
+  "FND-601/FND-603": "a key holder may ask again: same key in-run, fresh key after restart; no persistence (763decab)",
+  "FND-612": "any contact-key hello ends an open request (763decab)",
+  "FND-613": "as designed: an issued key is a mutual-consent contact key, the node counts as a contact before its first connection; H1 refusals and NAME_TAKEN are correct (no change)",
+  "ui": "awaitingAcceptance wording now 'contact request' in en and ko (763decab)"
+ },
+ "assertion_changed_r8": [
+  {
+   "file": "server/src/services/messenger/contacts.test.ts",
+   "tests": [
+    "FR-MSG-008 AC-10: a key request is refused without my consent... (stranger)",
+    "FR-MSG-008 AC-10 (FND-602) consentOnly / declined",
+    "FR-MSG-008 AC-10 (FND-702) failed call"
+   ],
+   "change": "expected code INVALID_REQUEST -> REQUEST_GONE for a correctly authenticated node with no open request (FND-801 single rule); strict equality and no-key assertions kept; wrong callers still assert INVALID_REQUEST; all added on this lane"
+  },
+  {
+   "file": "server/src/services/messenger/contacts.test.ts",
+   "tests": [
+    "FR-MSG-008 AC-10: adding a participant connected here inbound sends a contact request without a key..."
+   ],
+   "change": "arguments now include at: 0 (FND-703), strengthened"
+  }
+ ],
+ "assertion_changed_r9": [
+  {
+   "file": "server/src/services/messenger/contacts.test.ts",
+   "test": "FR-MSG-008 AC-10 (FND-611) issuing the key ends my request...",
+   "change": "precondition added: bob connects with the issued key (notePeerHello contactKey: true) before the late decline, because an unused key is now revoked on the receiver's decline (user decision); refusal, key kept and 24 h assertions unchanged; no assertion removed"
+  }
+ ],
+ "host_decisions_r8": {
+  "FND-811/812": "per-node accept attempt cancelled by removal or decline; key for a cancelled attempt discarded with a decline; sender revokes the just-issued unused key on that decline only",
+  "FND-813": "catch the automatic accept failure, keep the card, log once",
+  "FND-805": "removing a waiting card sends the decline",
+  "R-811": "second accept while one is in flight is a no-op ({ok:true,state:'pending'})",
+  "FND-804/R-812": "declared limits",
+  "clean_code": "CC-802/811, CC-803, CC-804 applied behaviour-neutral"
+ }
+}

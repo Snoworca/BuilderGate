@@ -1,0 +1,371 @@
+{
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-003",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-048",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-049",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-008",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-064",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-009",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-015",
+      "verdict": "contradicts",
+      "note": "Severity high. 'Peers holding a contact key' is the exact definition of keys.contactNodes() ('The nodes holding a contact key here (contacts that dial this server)', server/src/services/messenger/keys.ts:29-30), which is one-directional. When A redeems B's bgc1 code, A gets an outbound kind:'contact' link (contacts.ts:395-397) and B binds a contact key to A (keys.ts:116-121); A holds no key issued to B, so on A allowedRooms(B) is 'none' (keys.ts:189-192) and B is not a peer 'holding a contact key'. Read literally, A neither announces its public rooms to B nor accepts B's entries, so the person who pasted the code never sees the other side's public rooms. That contradicts D-026 and #272 ('연결 코드를 붙여넣는 것만으로 연락처가 되고, 곧바로 상대 PC 가 보관하는 공개 방이 목록에 보인다'). The existing two-way test isContact() (contacts.ts:331-332) cannot be used as is either, because contactLinks() counts every non-room link, including kind-less MCP remote links (contacts.ts:242), which D-015 excludes. The item must define the peer set as: a node holding a contact key here OR the target of this server's own kind:'contact' outbound link. The same definition decides who D-017 admits from the directory (peerJoin today admits only a room key for that room, roomService.ts:721-724)."
+    },
+    {
+      "id": "D-016",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-017",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-062",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-019",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-020",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-023",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-046",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-056",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-057",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-060",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-061",
+      "verdict": "needs_decision",
+      "note": "Severity low. D-020 shows the dialog before the join request when joining by an invitation, so at that point there is nothing to leave. The item does not say what Leave room does then: decline the invitation (peerDecline writes a 'declined' system line to the room log, roomService.ts:746-755, and removes the invited person) or only close the dialog and keep the invitation card. The mockup chose the pre-join dialog to avoid two system lines in the log, so the choice matters for the room log and the invite list."
+    },
+    {
+      "id": "D-059",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-025",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-028",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-030",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-036",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-037",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-038",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-039",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-052",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-053",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-040",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-041",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-042",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-050",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-051",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-054",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-055",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-058",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-043",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-044",
+      "verdict": "contradicts",
+      "note": "Severity low. 'The approve setting renamed to apply to anyone who joins' read literally makes the creator's own invitees wait for the creator's approval. Today the setting applies only to people invited by someone other than the creator (roomService.ts:1078 '!sameNode(invitedBy, record.room.createdBy)'; FR-MSG-009 AC-3 '다른 참여자가 초대한 사람'). The adopted mockup (room-directory ③) says it covers invitees and people who join from the public list, not the creator's own invitees. State that the creator's invitees still enter without approval."
+    },
+    {
+      "id": "D-045",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-063",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "D-047",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    },
+    {
+      "id": "I-004",
+      "verdict": "implementable",
+      "note": "Clear and consistent with the code, the existing requirements and the other items."
+    }
+  ],
+  "missing": [
+    {
+      "what": "Severity medium. What happens when the creator approves a join request sent from the directory (D-017). The adopted mockup (room-directory ② 3-a) moves the row into the joined group at once with an unread count, without a further step. Reusing the existing approval flow as D-017 suggests does not do that: hostDecide turns the person into 'invited' and sends an ordinary invitation card that the requester must accept again (roomService.ts:1214-1227), which would also trigger the D-020 pre-join dialog. No item says that an approved directory request completes the join by itself.",
+      "source": "PRD-3; docs/design/messenger-room-directory.html ② (3-a 승인됨); server/src/services/messenger/roomService.ts:1201-1229"
+    },
+    {
+      "what": "Severity low. Visibility of a room made by 'Continue in a new room' (FR-MSG-012 AC-2). continueRoom creates a new room with createdBy = the continuer and no creation form (roomService.ts:578-591). D-012 says visibility is 'chosen when it is created; public is the default', so a continued hidden room can come out public and be announced to every contact, and any participant (not only the creator) can do this. No item says that a continued room keeps the old room's visibility (a legacy room without the field counts as hidden).",
+      "source": "PRD-5; FR-MSG-012 AC-2; server/src/services/messenger/roomService.ts:578-591"
+    }
+  ],
+  "bad_grounds": [
+    {
+      "id": "D-034",
+      "note": "Severity low. Ground PRD-3 (adopt the mockup recommendations). The context-menu mockup recommends a confirmation only for the menu's 'Remove from room' (③ table). Whether to add the same confirmation to the panel button is question 8 in '결정이 필요한 질문', and that question has no recommendation (docs/design/messenger-context-menu.html:765). The panel half should have a fills ground, for example 'fills: PRD-3 / hole / question 8 has no recommendation; the panel and the menu use one action (D-033)'."
+    },
+    {
+      "id": "D-040",
+      "note": "Severity low. The ground cites 'issue #271 investigation default', but #271 says the opposite: a PC with company-network receiving off has no address for a code, so no contact can be made and the screen says so. Dialing from the side that can reach the other is the recommendation of join-contacts mockup ⑦ question 3 ('실패를 크게 줄이므로 권합니다'), so the ground is PRD-3, not a PRD-7 fill."
+    }
+  ],
+  "summary": {
+    "implementable": 65,
+    "needs_decision": 1,
+    "contradicts": 2,
+    "missing": 2,
+    "bad_grounds": 2
+  }
+}

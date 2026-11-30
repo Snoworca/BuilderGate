@@ -1,0 +1,215 @@
+{
+  "wave": "wave-2",
+  "round": 2,
+  "acs": [
+    {
+      "ac": "AC-9",
+      "implemented": true,
+      "code": [
+        "server/src/services/peer/peerLinkManager.ts:532-537 (case-insensitive outbound check in accept)"
+      ],
+      "tests": [
+        "server/src/services/peer/peerLinkManager.test.ts:694",
+        "server/src/services/peer/peerLinkManager.test.ts:951"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "AC-10",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/contacts.ts:1049 addParticipantContact, receiveContactRequest/receiveContactKeyRequest/receiveContactRequestAnswer",
+        "server/src/index.ts:269-273 CONTACT_PEER_TOOLS",
+        "server/src/index.ts:1855-1857 callTool routing",
+        "server/src/routes/messengerNetRoutes.ts:38-41",
+        "frontend/src/components/Messenger/MessengerWindow.tsx:181"
+      ],
+      "tests": [
+        "server/src/services/messenger/contacts.test.ts:951-1676 (40+ tests)",
+        "server/src/services/peer/peerLinkManager.test.ts:897",
+        "server/src/services/peer/peerLinkManager.test.ts:908",
+        "server/src/services/peer/peerLinkManager.test.ts:920",
+        "server/src/services/peer/peerLinkManager.test.ts:932",
+        "server/src/services/peer/peerLinkManager.test.ts:1003",
+        "server/src/services/messenger/keys.test.ts:227",
+        "server/src/services/messenger/keys.test.ts:241",
+        "server/src/routes/messengerNetRoutes.test.ts:115",
+        "frontend/tests/unit/messengerModel.test.ts:384-465",
+        "frontend/tests/unit/messengerErrors.test.ts:63",
+        "frontend/tests/unit/messengerErrors.test.ts:72"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "AC-11",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/contacts.ts:577-598 redeemContactCode",
+        "server/src/services/messenger/contacts.ts:569-576 inboundIsMcpLink"
+      ],
+      "tests": [
+        "server/src/services/messenger/contacts.test.ts:889",
+        "server/src/services/messenger/contacts.test.ts:899",
+        "server/src/services/messenger/contacts.test.ts:968",
+        "frontend/tests/unit/messengerModel.test.ts:379"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "AC-12",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/contacts.ts:1194-1220 yieldsTo/onPeerRefused",
+        "server/src/index.ts:1868 onRefused wiring"
+      ],
+      "tests": [
+        "server/src/services/messenger/contacts.test.ts:823",
+        "server/src/services/messenger/contacts.test.ts:835",
+        "server/src/services/messenger/contacts.test.ts:847",
+        "server/src/services/peer/peerLinkManager.test.ts:834",
+        "server/src/services/peer/peerLinkManager.test.ts:853"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "AC-13",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/contacts.ts:1196 (kind-less link never yields)"
+      ],
+      "tests": [
+        "server/src/services/messenger/contacts.test.ts:866"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "AC-14",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/contacts.ts:430-433 linkError PEER_HAS_MCP_LINK",
+        "frontend/src/components/Messenger/messengerModel.ts:376"
+      ],
+      "tests": [
+        "server/src/services/messenger/contacts.test.ts:874",
+        "server/src/services/messenger/contacts.test.ts:979",
+        "frontend/tests/unit/messengerModel.test.ts:379"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "AC-15",
+      "implemented": true,
+      "code": [
+        "server/src/services/peer/peerLinkManager.ts:89-101 PeerRefusal/onRefused",
+        "server/src/services/peer/peerLinkManager.ts:536 bye kind",
+        "server/src/services/peer/peerLinkManager.ts:598-603",
+        "server/src/services/peer/peerLinkManager.ts:892-896 refusingKindOf"
+      ],
+      "tests": [
+        "server/src/services/peer/peerLinkManager.test.ts:723",
+        "server/src/services/peer/peerLinkManager.test.ts:731"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "AC-16",
+      "implemented": true,
+      "code": [
+        "server/src/services/peer/peerWsTransport.ts:54-57 (HTTP 403 on the peer upgrade closes with LAN_ADDRESS_DENIED)",
+        "server/src/services/messenger/contacts.ts:430-434 linkError (LAN_ADDRESS_DENIED, TLS_FINGERPRINT_CHANGED, PEER_HAS_MCP_LINK)",
+        "server/src/services/messenger/contacts.ts:611-637 addContactByAddress (ADDRESS_UNREACHABLE, LAN_ADDRESS_DENIED, LAN_OFF)",
+        "frontend/src/components/Messenger/messengerModel.ts:233-245 connectFailureKey",
+        "frontend/src/components/Messenger/messengerModel.ts:374-380 contactStatus"
+      ],
+      "tests": [
+        "server/src/services/messenger/contacts.test.ts:917",
+        "server/src/services/messenger/contacts.test.ts:1488",
+        "frontend/tests/unit/messengerErrors.test.ts:53",
+        "frontend/tests/unit/messengerModel.test.ts:372",
+        "frontend/tests/unit/messengerModel.test.ts:405",
+        "frontend/tests/unit/messengerModel.test.ts:412",
+        "frontend/tests/unit/messengerModel.test.ts:465",
+        "server/src/services/messenger/contacts.test.ts:1691",
+        "server/src/services/messenger/contacts.test.ts:260",
+        "frontend/tests/unit/messengerModel.test.ts:470",
+        "frontend/tests/unit/messengerModel.test.ts:255"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "AC-17",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/contacts.ts:434-439 portNote",
+        "server/src/services/messenger/contacts.ts:535-539 reconnectCode",
+        "server/src/services/messenger/contacts.ts:528-533 makeContactCode",
+        "frontend/src/components/Messenger/ContactsDialog.tsx:178-183,307-312"
+      ],
+      "tests": [
+        "server/src/services/messenger/contacts.test.ts:908",
+        "server/src/services/messenger/contacts.test.ts:924",
+        "server/src/services/messenger/contacts.test.ts:935",
+        "server/src/services/messenger/contacts.test.ts:986",
+        "server/src/services/messenger/contacts.test.ts:993",
+        "server/src/services/messenger/keys.test.ts:211",
+        "server/src/services/messenger/keys.test.ts:260",
+        "server/src/services/messenger/keys.test.ts:270",
+        "server/src/routes/messengerNetRoutes.test.ts:124",
+        "server/src/services/peer/peerLinkManager.test.ts:964",
+        "frontend/tests/unit/messengerModel.test.ts:390",
+        "frontend/tests/unit/messengerModel.test.ts:412"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "AC-18",
+      "implemented": true,
+      "code": [
+        "server/src/services/peer/peerLinkManager.ts:532-537"
+      ],
+      "tests": [
+        "server/src/services/peer/peerLinkManager.test.ts:664",
+        "server/src/services/peer/peerLinkManager.test.ts:678"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "AC-19",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/contacts.ts:1194-1220",
+        "server/src/services/peer/peerLinkManager.ts:532-537"
+      ],
+      "tests": [
+        "server/src/services/peer/peerLinkManager.test.ts:834 (mutual connection codes, real keys, no skip)",
+        "server/src/services/peer/peerLinkManager.test.ts:853 (room link plus contact, real keys, no skip)"
+      ],
+      "pass": true
+    }
+  ],
+  "kept": [],
+  "dropped": [
+    {
+      "id": "VD-201",
+      "reason": "VF-W2R1-001 (round 1, AC-16 allow-list cause on a code-added contact row) is fixed at 15f390d6/d8c85177: the round-1 red test is now committed as contacts.test.ts:1691 and passes; a zz-verify probe with the real createPeerLinkManager + dialPeerWebSocket against a 403 upgrade handler gave lastError LAN_ADDRESS_DENIED over both ws:// and wss:// (probe passed, deleted)."
+    },
+    {
+      "id": "VD-202",
+      "reason": "AC-16: a wss:// link with a pinned fingerprint that differs AND a 403 from the allow list reports LAN_ADDRESS_DENIED, not the certificate mismatch (probe observed). The upgrade never happens, no key is sent, and the 403 is the refusal that actually stopped the connection; the AC asks to tell causes apart, not to rank them. Before the fix the same case read as offline, so no regression of the certificate cause. No AC violation; no red test."
+    },
+    {
+      "id": "VD-203",
+      "reason": "D-030 cause coverage on the contact row checked at HEAD: certificate mismatch (linkError TLS_FINGERPRINT_CHANGED, contacts.test.ts:260, messengerModel.test.ts:255), allow list (LAN_ADDRESS_DENIED, contacts.test.ts:1691, messengerModel.test.ts:470, en/ko catalog entries present), unreachable/offline (socket error -> disconnected -> PC off), receiving off only from a LAN_OFF/PEER_RECEIVING_OFF answer (messengerModel.test.ts:465). lastError survives reconnect attempts and is cleared only in becomeReady, so the cause does not flicker. No defect."
+    },
+    {
+      "id": "VD-204",
+      "reason": "Round-1 drops VD-1..VD-6 re-checked against the window: only 15f390d6, d8c85177 and the be92f7a7 manifest/replay commit landed after round 1; none touches the AC-9/AC-10/AC-12/AC-15/AC-19 paths. No new evidence."
+    }
+  ],
+  "regression": {
+    "command": "cd server && npx tsx --test src/services/peer/*.test.ts src/services/messenger/*.test.ts src/routes/messenger*.test.ts ; cd frontend && node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/i18nGuards.test.ts",
+    "exit_code": 0,
+    "summary": "server 401/401 pass, 0 fail, 0 skipped; frontend 116/116 pass, 0 fail. #277 repro tests (peerLinkManager.test.ts:834 mutual codes, :853 room link plus contact) un-skipped and green; FR-MCP-016 AC-6 impostor tests (:664, :678) green; no skip/todo markers in peerLinkManager.test.ts or contacts.test.ts. Known items FND-901/902/903 and R3-004 (#281) not re-reported."
+  },
+  "verdict": "pass"
+}

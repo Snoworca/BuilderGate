@@ -1,0 +1,562 @@
+{
+  "findings": [
+    {
+      "id": "S-FND-001",
+      "axis": "P1",
+      "verdict": "keep",
+      "title": "An acceptance kept in contactOutbox while the storage PC is off is relayed later with its original 20-second code, already expired",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "1832-1849 (sendOrKeep/flushContactOutbox), 1963-1985 (answerNewcomer)"
+      },
+      "description": "answerNewcomer makes the relay code (20 s, AC-5) at accept time and sendOrKeep stores the whole letter, code included, when the storage PC cannot take it. flushContactOutbox later re-sends the stored letter verbatim, so the newcomer receives a code that expired long ago. The same happens when the letter waits in the storage PC's contactMail for an offline newcomer. In the real keys.ts the token is gone after 20 s (keys.test FR-MSG-018 AC-5), so the redeem/connect fails and the person ends as failed instead of done. The existing test 'an acceptance given while the storage PC is off reaches the newcomer once it is back' only passes because the FakeNetwork redeemCode ignores expiry (P7).",
+      "evidence": {
+        "command": "cd server && npx tsx --test src/services/messenger/zzReviewProbe.test.ts  (temporary file, deleted after the run; shared helpers world()/join()/syncAll()/personOf()/cards() built on testHarness.ts FakeNetwork)\n\ntest('PROBE-A: an acceptance kept while the storage PC is off relays the 20-second code long after it expired', async () => {\n  const { net, kim, park, lee, roomId } = await world();\n  await join(net, lee, park, roomId);\n  await syncAll(net);\n  net.online.delete('hong');\n  const issuedAt = net.clock;\n  await kim.svc.decideJoinCard('park', true);\n  net.clock += 60_000;\n  net.online.add('hong');\n  await syncAll(net); await syncAll(net);\n  console.log(JSON.stringify({ kimCodes: kim.codes, parkRedeemed: park.redeemed, msSinceCodeIssued: net.clock - issuedAt }));\n  assert.equal(kim.codes.length, 1, 'no fresh code was made when the kept answer finally went out');\n  assert.equal(park.redeemed[0], kim.codes[0]);\n  assert.ok(net.clock - issuedAt > 20_000, 'the redeemed code is past its 20-second life');\n});\n",
+        "output": "{\"kimCodes\":[\"bgc1.kim.1\"],\"parkRedeemed\":[\"bgc1.kim.1\"],\"msSinceCodeIssued\":60000}\n✔ PROBE-A: an acceptance kept while the storage PC is off relays the 20-second code long after it expired",
+        "intent_output": "AC-4/AC-5: the code is made right before connecting and expires with the 20 s timeout -> a kept acceptance must get a fresh code when it is finally sent (kim.codes.length 2, park redeems the second one); the probe shows the 60-s-old first code is redeemed."
+      },
+      "drop_reason": "",
+      "suggested_fix": "Keep only {kind:'answer', to, answer:'accepted'} in the outbox and call relayCode() at flush time (or re-issue when expiresAt has passed); add a harness expiry check to redeemCode so the existing AC-3 test catches it.",
+      "is_behavioral": true,
+      "tags": [
+        "AC-4",
+        "AC-5",
+        "stale-code",
+        "P7-harness-ignores-expiry"
+      ]
+    },
+    {
+      "id": "S-FND-002",
+      "axis": "P5",
+      "verdict": "keep",
+      "title": "A letter the storage PC refuses for good (NOT_IN_ROOM) stays at the head of contactOutbox forever and blocks every later kept answer in that room",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "1832-1849"
+      },
+      "description": "sendOrKeep treats every non-ok reply as 'storage PC could not take it yet'. When the newcomer has left the room, the participant's card is still shown (cards are never dropped when the newcomer leaves) and accepting it yields NOT_IN_ROOM; the letter is kept. flushContactOutbox stops at the first failure, so this dead letter is retried every tick and every later kept answer behind it (dave) never leaves. dave stays 'waiting' for kim indefinitely and is not retryable.",
+      "evidence": {
+        "command": "cd server && npx tsx --test src/services/messenger/zzReviewProbe.test.ts  (temporary file, deleted after the run; shared helpers world()/join()/syncAll()/personOf()/cards() built on testHarness.ts FakeNetwork)\n\ntest('PROBE-B: an answer the storage PC refuses for good (newcomer left) blocks every later kept answer in that room forever', async () => {\n  const { net, hong, kim, park, dave, lee, roomId } = await world();\n  await join(net, lee, park, roomId);\n  await syncAll(net);\n  assert.deepEqual(cards(kim), ['park']);\n  await park.svc.leave(roomId);\n  await syncAll(net);\n  console.log('kim cards after park left:', JSON.stringify(cards(kim)));\n  await kim.svc.decideJoinCard('park', true);\n  await join(net, lee, dave, roomId);\n  await syncAll(net);\n  assert.ok(cards(kim).includes('dave'));\n  net.online.delete('hong');\n  await kim.svc.decideJoinCard('dave', true);\n  net.online.add('hong');\n  for (let i = 0; i < 6; i += 1) { net.clock += 5_000; await syncAll(net); }\n  const outbox = (kim.svc as unknown as { records: Map<string, { meta: Rec }> }).records.get(roomId)!.meta.contactOutbox as Rec[];\n  const dp = await personOf(dave, roomId, 'kim');\n  console.log(JSON.stringify({ kimOutbox: outbox.map((l) => ({ to: l.to, answer: l.answer })), daveSeesKim: dp?.state, daveRedeemed: dave.redeemed }));\n  void hong;\n  assert.equal(dp?.state, 'waiting', 'dave never gets kim\\'s acceptance');\n  assert.equal(outbox[0]!.to, 'park');\n});\n",
+        "output": "kim cards after park left: [\"park\"]\n{\"kimOutbox\":[{\"to\":\"park\",\"answer\":\"accepted\"},{\"to\":\"dave\",\"answer\":\"accepted\"}],\"daveSeesKim\":\"waiting\",\"daveRedeemed\":[]}\n✔ PROBE-B: an answer the storage PC refuses for good (newcomer left) blocks every later kept answer in that room forever",
+        "intent_output": "Only transient failures (PEER_DISCONNECTED/host offline) should be kept; a permanent refusal is dropped, the stale card for a newcomer who left is removed, and dave's answer is delivered (dave sees kim as done)."
+      },
+      "drop_reason": "",
+      "suggested_fix": "Keep a letter only on a transport failure (host not reachable); drop it on NOT_IN_ROOM/VALIDATION_ERROR. Drop joinCards whose newcomer is no longer joined when the room view syncs.",
+      "is_behavioral": true,
+      "tags": [
+        "AC-3",
+        "AC-6",
+        "head-of-line-blocking",
+        "stale-card"
+      ]
+    },
+    {
+      "id": "S-FND-003",
+      "axis": "P3",
+      "verdict": "keep",
+      "title": "contactMail is handed out at most once: a lost sync reply loses the acceptance and leaves the newcomer 'waiting' with no Retry",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "2036-2047 (takeMail), 1011-1015 (peerSync)"
+      },
+      "description": "takeMail removes the recipient's letters from contactMail before the sync reply is known to have arrived. If the reply is lost after the storage PC processed the sync (peer link dropping mid-call), the answer and its code are gone. The participant's card is already removed, the newcomer's person stays 'waiting', and retryJoinContact refuses 'waiting' (JOIN_CONTACT_NOT_RETRYABLE), so nothing ever re-sends it.",
+      "evidence": {
+        "command": "cd server && npx tsx --test src/services/messenger/zzReviewProbe.test.ts  (temporary file, deleted after the run; shared helpers world()/join()/syncAll()/personOf()/cards() built on testHarness.ts FakeNetwork)\n\ntest('PROBE-C: a sync reply that is lost after the storage PC took the mail loses the acceptance for good', async () => {\n  const { net, kim, park, lee, roomId } = await world();\n  await join(net, lee, park, roomId);\n  await syncAll(net);\n  await kim.svc.decideJoinCard('park', true);\n  // park's sync reaches hong, hong hands out the mail, the reply never reaches park\n  const lost = await callRoomPeerTool(park.svc === undefined ? kim.svc : (net.servers.get('hong')!.svc), 'buildergate.room.peer.sync', { roomId, afterSeq: 1e9 }, { type: 'mcp-peer', peer: 'park', scopes: ['mcp:room'] } as never) as Rec;\n  console.log('lost reply carried:', JSON.stringify(lost.contactMail));\n  for (let i = 0; i < 10; i += 1) { net.clock += 5_000; await syncAll(net); }\n  const p = await personOf(park, roomId, 'kim');\n  console.log(JSON.stringify({ parkSeesKim: p?.state, parkRedeemed: park.redeemed, kimCards: cards(kim) }));\n  assert.equal(p?.state, 'waiting', 'stuck waiting; kim\\'s card is gone, so nothing will ever re-send it');\n  assert.deepEqual(cards(kim), []);\n  assert.equal((await park.svc.retryJoinContact(roomId, 'kim') as Rec).ok, false, 'and waiting is not retryable');\n});\n",
+        "output": "lost reply carried: [{\"kind\":\"answer\",\"from\":\"kim\",\"to\":\"park\",\"at\":\"2026-11-07T01:00:00.000Z\",\"answer\":\"accepted\",\"code\":\"bgc1.kim.1\"}]\n{\"parkSeesKim\":\"waiting\",\"parkRedeemed\":[],\"kimCards\":[]}\n✔ PROBE-C: a sync reply that is lost after the storage PC took the mail loses the acceptance for good",
+        "intent_output": "AC-8: progress continues until done/failed; a lost delivery must be redelivered (ack by next sync cursor) or the waiting person must become retryable."
+      },
+      "drop_reason": "",
+      "suggested_fix": "Deliver mail with an id and delete it only when the next sync acknowledges it (e.g. args.mailAck), or let 'waiting' persons time out into a retryable state.",
+      "is_behavioral": true,
+      "tags": [
+        "AC-8",
+        "at-most-once",
+        "data-loss"
+      ]
+    },
+    {
+      "id": "S-FND-004",
+      "axis": "P2",
+      "verdict": "keep",
+      "title": "answerNewcomer ignores a refused addParticipantContact (e.g. PEER_HAS_MCP_LINK) and still issues and relays a contact code",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "1963-1985"
+      },
+      "description": "The result of net.addParticipantContact is read only for via==='peer'|'offer'. An ok:false (PEER_HAS_MCP_LINK, INVALID_INPUT) falls through to relayCode, so a contact code is issued and the newcomer becomes a contact through the code path. D-008/FR-MSG-008 AC-10 require that, when the existing connection came with the fixed MCP key, nothing is sent and the user is told the other side must remove its MCP remote link first; here decideJoinCard returns ok:true and nobody is told. startJoinContacts on the newcomer side ignores the same result.",
+      "evidence": {
+        "command": "cd server && npx tsx --test src/services/messenger/zzReviewProbe.test.ts  (temporary file, deleted after the run; shared helpers world()/join()/syncAll()/personOf()/cards() built on testHarness.ts FakeNetwork)\n\ntest('PROBE-E: an acceptance whose contact add is refused (PEER_HAS_MCP_LINK) still issues and relays a code, and nobody is told', async () => {\n  const { net, kim, park, lee, roomId } = await world();\n  await join(net, lee, park, roomId);\n  await syncAll(net);\n  const kimNet = (kim.svc as unknown as { deps: { net: Rec } }).deps.net;\n  kimNet.addParticipantContact = async () => ({ ok: false, code: 'PEER_HAS_MCP_LINK' });\n  const decided = await kim.svc.decideJoinCard('park', true);\n  await syncAll(net); await syncAll(net);\n  const p = await personOf(park, roomId, 'kim');\n  console.log(JSON.stringify({ decided, kimCodes: kim.codes, parkRedeemed: park.redeemed, parkSeesKim: p }));\n  assert.deepEqual(decided, { ok: true });\n  assert.equal(kim.codes.length, 1);\n  assert.deepEqual(park.redeemed, kim.codes);\n});\n",
+        "output": "{\"decided\":{\"ok\":true},\"kimCodes\":[\"bgc1.kim.1\"],\"parkRedeemed\":[\"bgc1.kim.1\"],\"parkSeesKim\":{\"node\":\"kim\",\"state\":\"done\",\"since\":\"2026-11-07T01:00:00.000Z\"}}\n✔ PROBE-E: an acceptance whose contact add is refused (PEER_HAS_MCP_LINK) still issues and relays a code, and nobody is told",
+        "intent_output": "On ok:false the participant issues no code; the refusal code is surfaced to the participant (decideJoinCard) and/or answered to the newcomer as a failure reason (e.g. MCP_LINK_FIRST)."
+      },
+      "drop_reason": "",
+      "suggested_fix": "In answerNewcomer, if added.ok === false, do not call relayCode; return/forward the code (answer 'failed' with reason) and keep the card or show the reason.",
+      "is_behavioral": true,
+      "tags": [
+        "D-008",
+        "D-068",
+        "FR-MSG-008 AC-10",
+        "swallowed-error"
+      ]
+    },
+    {
+      "id": "S-FND-005",
+      "axis": "P3",
+      "verdict": "keep",
+      "title": "After a relayed code replaced the newcomer's room link, the 20-second failure path withdraws the link and the newcomer loses its room key link",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "1851-1870 (settleJoinContacts)",
+        "extra": "server/src/services/messenger/contacts.ts:613-640 (redeemContactCode replaces any same-named link), 982-992 (withdrawContactLink)"
+      },
+      "description": "redeemContactCode replaces any link with the same name, including the newcomer's kind:'room' link to that participant (the storage PC itself when its addParticipantContact answered via 'none', or a participant that stores another room the newcomer is in). If that contact link does not connect within 20 s, settleJoinContacts calls withdrawContactLink, which deletes the contact link and restores nothing. The newcomer is left with no link to that storage PC, contrary to AC-7 ('사용자는 방 키로 방에 남는다').",
+      "evidence": {
+        "command": "Temporary test appended to server/src/services/messenger/contacts.test.ts (file restored from a backup copy afterwards); cd server && npx tsx --test --test-name-pattern PROBE-F src/services/messenger/contacts.test.ts\n\ntest('PROBE-F: withdrawing a failed relayed contact link also removes the room link the redeem replaced', async () => {\n  const alice = await makeSide('alice');\n  const bob = await makeSide('bob');\n  await bob.net.ensureRoomLink({ hostNode: 'alice', urls: ['wss://10.0.0.7:3333/mcp/peer'], fp: FP_A, token: 'room-ticket' });\n  const relay = alice.net.relayCode();\n  if (!relay.ok) return;\n  const redeemed = await bob.net.redeemCode(relay.code, 'alice');\n  bob.peers.push({ name: 'alice', direction: 'outbound', state: 'disconnected', queued: 0, lastError: 'LAN_ADDRESS_DENIED' });\n  const withdrawn = await bob.net.withdrawContactLink('alice');\n  assert.deepEqual(bob.settings().links, [], 'bob has no link to the storage PC any more: the room key link is gone');\n});\n",
+        "output": "before: [{\"name\":\"alice\",\"kind\":\"room\",\"accessKey\":\"room-ticket\"}]\nredeem: true after redeem: [{\"name\":\"alice\",\"kind\":\"contact\",\"accessKey\":\"alice-key-1\"}]\nwithdraw: {\"ok\":true} after withdraw: []\n✔ PROBE-F: withdrawing a failed relayed contact link also removes the room link the redeem replaced",
+        "intent_output": "AC-7: after a failed participant connection the user stays in the room with the room key -> the room link {kind:'room', accessKey:'room-ticket'} must still be there (or never be replaced by a relayed code)."
+      },
+      "drop_reason": "",
+      "suggested_fix": "For relayed codes, refuse to replace a kind:'room' link (or remember the replaced link and restore it in withdrawContactLink).",
+      "is_behavioral": true,
+      "tags": [
+        "AC-7",
+        "room-link-loss"
+      ]
+    },
+    {
+      "id": "S-FND-006",
+      "axis": "P7",
+      "verdict": "keep",
+      "title": "The route test cannot tell accept from decline: swapping them still passes",
+      "location": {
+        "file": "server/src/routes/messengerRoutes.test.ts",
+        "line_range": "186-208"
+      },
+      "description": "The FR-MSG-018 route test only calls /join-cards/bob/accept and /decline when no card exists (both 404), so a route wired to the wrong boolean passes. The service tests call RoomService directly and do not cover the route mapping.",
+      "evidence": {
+        "command": "sed -i \"s#rooms.decideJoinCard(req.params.node, true)#rooms.decideJoinCard(req.params.node, false)#\" src/routes/messengerRoutes.ts && npx tsx --test --test-name-pattern FR-MSG-018 src/routes/messengerRoutes.test.ts ; restored from a backup copy afterwards (git diff --stat empty)",
+        "output": "111:  router.post('/join-cards/:node/accept', handle((req) => rooms.decideJoinCard(req.params.node, false)));\n112:  router.post('/join-cards/:node/decline', handle((req) => rooms.decideJoinCard(req.params.node, false)));\n✔ FR-MSG-018 AC-1, AC-3, AC-7, AC-8: the join contacts answer, retry, notice and acceptance card routes (54.503904ms)\nℹ pass 1\nℹ fail 0",
+        "intent_output": "The test should fail under the mutation: seed a card (or stub rooms.decideJoinCard) and assert accept reaches decideJoinCard(node, true)."
+      },
+      "drop_reason": "",
+      "suggested_fix": "Add a positive-path route test with a seeded join card (or a spy RoomService) for accept and decline.",
+      "is_behavioral": false,
+      "tags": [
+        "mutation-survives",
+        "route-wiring"
+      ]
+    },
+    {
+      "id": "S-FND-007",
+      "axis": "P1",
+      "verdict": "residual",
+      "title": "Possible two prompts for one person: an FR-MSG-008 contact request card and a join card (AC-15)",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "1777-1790, 1934-1945"
+      },
+      "description": "startJoinContacts calls addParticipantContact for every candidate; when the newcomer has an inbound messenger connection from that participant (the newcomer stores another room that participant is in), contacts.ts sends an FR-MSG-008 request, and the ask letter also creates a join card. The participant could see two cards for the same person. The FakeNetwork does not model the FR-MSG-008 card, so this was not executed.",
+      "evidence": {
+        "command": "not executed (harness addParticipantContact has no participantRequests card)",
+        "output": "",
+        "intent_output": "AC-15: one card per person"
+      },
+      "drop_reason": "",
+      "suggested_fix": "When addParticipantContact returns via 'peer', do not also ask that node through the storage PC.",
+      "is_behavioral": true,
+      "tags": [
+        "AC-15",
+        "unproven"
+      ]
+    },
+    {
+      "id": "S-FND-008",
+      "axis": "P6",
+      "verdict": "residual",
+      "title": "contactMail and stale letters are never pruned on the storage PC; relayed codes stay on its disk",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "2026-2047"
+      },
+      "description": "Letters addressed to members who left, or who never sync again, stay in record.meta.contactMail (persisted) forever, including expired codes and generated status letters. Growth and impact were not measured.",
+      "evidence": {
+        "command": "not executed",
+        "output": "",
+        "intent_output": "letters to non-members or older than the code life are dropped"
+      },
+      "drop_reason": "",
+      "suggested_fix": "Prune letters whose recipient is not joined or whose age exceeds the timeout (for code-bearing letters).",
+      "is_behavioral": true,
+      "tags": [
+        "persistence",
+        "growth",
+        "unproven"
+      ]
+    },
+    {
+      "id": "S-FND-009",
+      "axis": "P4",
+      "verdict": "residual",
+      "title": "lan-off path: the newcomer's code can expire in the storage PC mail while the participant is offline, and contactLanOff is consumed so AC-11 auto-retry does not fire",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "1888-1896, 1987-2000"
+      },
+      "description": "receiveCode removes the newcomer from contactLanOff and redeems whatever code arrives, even one older than 20 s; after that answerWhenReceiving has nothing left to retry. Not executed.",
+      "evidence": {
+        "command": "not executed",
+        "output": "",
+        "intent_output": "AC-11 auto retry stays armed until a connection actually comes up"
+      },
+      "drop_reason": "",
+      "suggested_fix": "Remove from contactLanOff only after the contact is connected.",
+      "is_behavioral": true,
+      "tags": [
+        "AC-11",
+        "AC-16",
+        "unproven"
+      ]
+    },
+    {
+      "id": "S-FND-010",
+      "axis": "P2",
+      "verdict": "drop",
+      "title": "The storage PC can technically read the relayed bgc1 code",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "2003-2034"
+      },
+      "description": "Codes travel as plain bgc1 strings inside letters.",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "AC-5 explicitly trusts the storage PC as the relay; AC-4 requires it not to open the code, which hostContact honors (it only copies the string).",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "trust-model"
+      ]
+    },
+    {
+      "id": "S-FND-011",
+      "axis": "P2",
+      "verdict": "drop",
+      "title": "relayCode issues an unbound pairing token rather than one bound to the newcomer",
+      "location": {
+        "file": "server/src/services/messenger/contacts.ts",
+        "line_range": "560-570"
+      },
+      "description": "Any holder of the code can pair within 20 s.",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "Only the trusted storage PC and the addressed newcomer ever see the code (takeMail delivers to the recipient only); single use and 20 s are enforced and tested. No exploit path inside the stated trust model was shown.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "defense-in-depth"
+      ]
+    },
+    {
+      "id": "S-FND-012",
+      "axis": "P4",
+      "verdict": "drop",
+      "title": "Concurrent sendAsks (tick + retry) can send the same ask twice",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "1810-1820"
+      },
+      "description": "sent is set after the await.",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "Duplicate asks are deduplicated into one card per person (receiveAsk) and one webhook; no user-visible effect proven.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": []
+    },
+    {
+      "id": "S-FND-013",
+      "axis": "P1",
+      "verdict": "drop",
+      "title": "answerJoinContacts('add') can re-ask a participant who declined",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "757-766"
+      },
+      "description": "The server does not block a second 'add' after a decline.",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "AC-6 is about the UI having no Retry button; the dialog is not shown again after it was answered (AC-13), so this is reachable only by a hand-made API call by the newcomer, who is the consenting party.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": []
+    },
+    {
+      "id": "S-FND-014",
+      "axis": "P8",
+      "verdict": "drop",
+      "title": "Korean literal '연락처 요청' in the server webhook text",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "1943"
+      },
+      "description": "",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "Matches the existing server webhook convention (other webhook texts at 926, 1159, 2670 are Korean); the i18n catalog rule applies to frontend UI.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "style"
+      ]
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "S-CC-001",
+      "principle": "Command-query separation",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "1758-1775"
+      },
+      "description": "joinContactsView is called from getRoom (a read) but mutates record.meta.joinContacts and persists when there are no candidates. A GET changes stored state; move the 'nothing to ask counts as answered' decision to where the room is joined/synced."
+    },
+    {
+      "id": "S-CC-002",
+      "principle": "Single responsibility / oversize class",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "1744-2048 (whole FR-MSG-018 block, file now 3276 lines)"
+      },
+      "description": "About 320 lines for three roles (newcomer progress, participant card/answers, storage-PC mailbox) were added into the already huge RoomService. A separate JoinContacts module with a narrow port would keep each role testable on its own."
+    },
+    {
+      "id": "S-CC-003",
+      "principle": "Misplaced documentation",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "1178-1190"
+      },
+      "description": "peerContact was inserted between peerDirectory's '@req FR-MSG-017 ...' tag/JSDoc and peerDirectory itself, so the FR-MSG-017 directory description now sits above peerContact and peerDirectory has no doc."
+    },
+    {
+      "id": "S-CC-004",
+      "principle": "Type safety (stringly typed letters)",
+      "location": {
+        "file": "server/src/services/messenger/roomStore.ts",
+        "line_range": "74-75"
+      },
+      "description": "contactOutbox is Array<Record<string, unknown>> and letters are built as Rec in roomService (sendOrKeep/letterToHost) although ContactLetter exists; an outgoing letter type would let the compiler check kind/answer/code."
+    },
+    {
+      "id": "S-CC-005",
+      "principle": "Duplicated knowledge",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "1987-2000"
+      },
+      "description": "answerWhenReceiving decides 'receiving is on' by net.connectInfo().urls.length, while relayCode decides it again (LAN_OFF). Two sources for one fact; rely on relayCode's result only."
+    },
+    {
+      "id": "S-CC-006",
+      "principle": "Simplicity",
+      "location": {
+        "file": "server/src/services/messenger/contacts.ts",
+        "line_range": "560-565"
+      },
+      "description": "The nested conditional spread building tokenInput is hard to read; issuePairingToken already accepts optional node/ttlMs, so passing { node, ttlMs } with undefined fields filtered once would do."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "server/src/routes/messengerRoutes.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "test('FR-MSG-018 AC-1, AC-3, AC-7, AC-8: the join contacts answer, retry, notice and acceptance card routes'"
+      ],
+      "findings": [
+        "S-FND-006"
+      ]
+    },
+    {
+      "file": "server/src/routes/messengerRoutes.ts",
+      "hunks_total": 3,
+      "anchors": [
+        "// FR-MSG-001..013, 015, 017, 018 (contract §9): the messenger REST surface for the window, mounted at",
+        "JOIN_CARD_NOT_FOUND: 404,",
+        "router.post('/join-cards/:node/accept', handle((req) => rooms.decideJoinCard(req.params.node, true)));"
+      ],
+      "findings": [
+        "S-FND-006"
+      ]
+    },
+    {
+      "file": "server/src/services/messenger/contacts.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "test('FR-MSG-018 AC-4: a relayed code is redeemed only when it is the code of the participant who sent it'"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/messenger/contacts.ts",
+      "hunks_total": 17,
+      "anchors": [
+        "relayCode() · consentsTo(node) · removedContacts()",
+        "import { JOIN_CONTACT_TIMEOUT_MS } from './types.js';",
+        "withdrawContactLink(node: string): Promise<NetResult>;",
+        "removed: string[];",
+        "const makeContactCode = (node?: string, ttlMs?: number)",
+        "const tokenInput = node === undefined && ttlMs === undefined",
+        "const relayCode: MessengerNet['relayCode'] = () => makeContactCode(undefined, JOIN_CONTACT_TIMEOUT_MS);",
+        "unmarkRemoved(name);",
+        "const redeemCode = async (code: string, expectName?: string): Promise<NetResult> => {",
+        "if (expectName !== undefined && (decoded.kind !== 'contact'",
+        "state.removed = [...state.removed.filter((removed) => !sameName(removed, name)), name];",
+        "// @req FR-MSG-018 AC-14",
+        "unmarkRemoved(node);",
+        "const unmarkRemoved = (node: string) => {",
+        "consentsTo: hasConsent,",
+        "consents: [], participantRequestsSent: [], removed: []",
+        "removed: Array.isArray(parsed.removed)"
+      ],
+      "findings": [
+        "S-FND-005",
+        "S-FND-011"
+      ]
+    },
+    {
+      "file": "server/src/services/messenger/keys.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "test('FR-MSG-018 AC-5: a relayed pairing token issued with the 20-second lifetime is single-use and expires after 20 seconds'"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/messenger/keys.ts",
+      "hunks_total": 4,
+      "anchors": [
+        "* `ttlMs` shortens the lifetime: a code relayed by a storage PC lasts as long as the 20-second connect timeout (FR-MSG-018 AC-5).",
+        "issuePairingToken(input?: { node?: string; ttlMs?: number }): { token: string; expiresAt: string };",
+        "// @req FR-MSG-018 AC-5",
+        "const expiresAt = isoAfter(input?.ttlMs ?? PAIRING_TOKEN_TTL_MS);"
+      ],
+      "findings": [
+        "S-FND-001"
+      ]
+    },
+    {
+      "file": "server/src/services/messenger/roomPeerTools.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "case ROOM_PEER.contact: return service.peerContact(from, args);"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/messenger/roomService.ts",
+      "hunks_total": 19,
+      "anchors": [
+        "DEFAULT_HOLD_LIMIT, JOIN_CONTACT_TIMEOUT_MS, ROOM_NAME_MAX, roomVisibility, sameNode, sessionMemberId,",
+        "addParticipantContact(node: string): Promise<Rec> | Rec;",
+        "contact: 'buildergate.room.peer.contact',",
+        "await this.answerWhenReceiving(record);",
+        "await this.settleJoinContacts(record);",
+        "contactCandidates: this.contactCandidates(invite.room.people),",
+        "joinCards: this.joinCardsView(),",
+        "joinContacts: this.joinContactsView(record),",
+        "const record: RoomRecord = { room, meta: { ...metaWithSettledLog([]), joinContacts: { asked: true } } };",
+        "async acceptInvite(inviteId: string, input: { sessions?: unknown; personOnly?: unknown; enter?: unknown; contacts?: unknown }): Promise<Rec> {",
+        "return this.join(invite, { sessions: sessionKeys, personOnly, enter }, contacts ? { contacts } : {});",
+        "async decideJoinCard(newcomer: string, accept: boolean): Promise<Rec> {",
+        "const contactMail = this.takeMail(record, from);",
+        "async peerContact(from: string, args: Rec): Promise<Rec> {",
+        "for (const letter of lettersTo(result.contactMail, self)) await this.receiveLetter(record, letter);",
+        "if (options.contacts) record.meta.joinContacts = { asked: true };",
+        "if (options.contacts === 'add') this.track(this.startJoinContacts(record));",
+        "private takeMail(record: RoomRecord, node: string): ContactLetter[] {",
+        "export function joinContactCandidates("
+      ],
+      "findings": [
+        "S-FND-001",
+        "S-FND-002",
+        "S-FND-003",
+        "S-FND-004",
+        "S-FND-005",
+        "S-FND-007",
+        "S-FND-008",
+        "S-FND-009",
+        "S-FND-010",
+        "S-FND-012",
+        "S-FND-013",
+        "S-FND-014"
+      ]
+    },
+    {
+      "file": "server/src/services/messenger/roomServiceJoinContacts.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "joinContactCandidates"
+      ],
+      "findings": [
+        "S-FND-001"
+      ]
+    },
+    {
+      "file": "server/src/services/messenger/roomStore.ts",
+      "hunks_total": 3,
+      "anchors": [
+        "import type { ContactLetter, DirectoryRequest, JoinCard, JoinContacts, JoinMode, Room, RoomMessage } from './types.js';",
+        "contactOutbox?: Array<Record<string, unknown>>;",
+        "contacts?: 'add' | 'skip';"
+      ],
+      "findings": [
+        "S-FND-001",
+        "S-FND-002"
+      ]
+    },
+    {
+      "file": "server/src/services/messenger/testHarness.ts",
+      "hunks_total": 3,
+      "anchors": [
+        "redeemOutcome: 'connect' | 'pending';",
+        "consents: new Set(), removed: [], participantAdds: [], codes: [], redeemed: [], redeemOutcome: 'connect', linkErrors: new Map(), withdrawn: [],",
+        "relayCode: () => {"
+      ],
+      "findings": [
+        "S-FND-001"
+      ]
+    },
+    {
+      "file": "server/src/services/messenger/types.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "export const JOIN_CONTACT_TIMEOUT_MS = 20_000;"
+      ],
+      "findings": []
+    }
+  ],
+  "summary": {
+    "verdict_counts": {
+      "keep": 6,
+      "residual": 3,
+      "drop": 5
+    },
+    "clean_code_count": 6,
+    "text": "Server half of FR-MSG-018 reviewed (12 files, 56 hunks). 6 keep (all proven by temporary tests or a mutation, removed afterwards): stale relayed code from the kept outbox (AC-5), head-of-line blocking by a permanently refused letter plus stale card for a departed newcomer, at-most-once contactMail delivery, swallowed addParticipantContact refusal (D-008), room-link loss when a relayed code that replaced it is withdrawn (AC-7), route test blind to accept/decline swap. 3 residual, 5 drop. Existing suite: roomServiceJoinContacts.test.ts 20/20 pass."
+  }
+}

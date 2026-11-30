@@ -1,0 +1,56 @@
+{
+  "round": 2,
+  "diff": "cbe9d6a4..d435c17a",
+  "requirement": "FR-MSG-018",
+  "commands_run": [
+    "server: guard 4000 120 npx tsx --test src/services/messenger/roomServiceJoinContacts.test.ts -> 27/27 pass",
+    "server: guard 4000 120 npx tsx --test src/routes/messengerRoutes.test.ts -> 10/10 pass",
+    "frontend: guard 4000 120 npx tsx ... --test tests/unit/msgrJoinContactsDom.test.ts -> 21/21 pass (peak RSS 500MB)",
+    "frontend: guard node --experimental-strip-types --test tests/unit/messengerModel.test.ts -> 58/58; i18nGuards.test.ts -> 7/7",
+    "server: guard npx tsc --noEmit -p tsconfig.json -> exit 0; frontend: npx tsc -p tsconfig.app.json --noEmit -> only the pre-existing src/components/Grid/MosaicContainer.tsx reorderEnabled error, none in Messenger",
+    "mutation P7 (route): decideJoinCard(node,true)->false on /accept -> new route test fails (1 fail); file restored, git diff empty",
+    "mutation P7 (Enter guard): JoinContactsDialog focused-button guard replaced by `void focused;` -> new Enter test fails (20 pass / 1 fail); file restored, git diff empty",
+    "temporary probes in server/src/services/messenger/zzRecheckProbe.test.ts (deleted afterwards)"
+  ],
+  "resolved": [
+    {"id": "S-FND-001", "status": "resolved", "evidence": "sendOrKeep (roomService.ts sendOrKeep) strips `code` and keeps `freshCode: true`; flushContactOutbox calls codeAnswer() to make a new relay code when the kept answer goes out. takeMail turns an acceptance whose code is older than JOIN_CONTACT_TIMEOUT_MS at the storage PC into `expired: true` without the code, and receiveAnswer re-asks (waiting, sent:false). FakeNetwork now models expiry (codeExpiry, redeem of an expired code does not befriend), so the tests are no longer vacuous. Tests 'an acceptance kept while the storage PC is off goes out with a code made when it is sent' (kim.codes.length 2, park redeems codes[1], state done) and 'an acceptance whose code outlived its 20 seconds in the storage PC's mail is asked for again' pass."},
+    {"id": "S-FND-002", "status": "resolved", "evidence": "letterSettled() drops a letter the storage PC refuses for good (NOT_IN_ROOM, ROOM_NOT_FOUND, VALIDATION_ERROR) in both sendOrKeep and flushContactOutbox, so a dead letter no longer blocks the queue; pruneJoinCards()/liveCards() remove the card of a newcomer who left, so the original probe path (accept a stale card) now answers JOIN_CARD_NOT_FOUND. Tests 'an answer the storage PC refuses for good is dropped and does not hold back the kept answers after it' (dave done, outbox []) and 'the acceptance card of a newcomer who left the room is gone' pass."},
+    {"id": "S-FND-003", "status": "resolved", "evidence": "Storage PC letters get an id (post/takeMail) and stay in contactMail until the recipient's next sync carries them in `mailAck` (syncRoom sends this.mailAcks; takeMail deletes only acked ids). A lost reply hands the letter out again. Test 'a letter whose sync reply was lost is handed out again until the newcomer has it' reproduces the round-1 PROBE-C (callRoomPeerTool sync as park whose reply is discarded) and now ends 'done' with exactly one redeem."},
+    {"id": "S-FND-004", "status": "resolved", "evidence": "addRefusal() reads ok:false from addParticipantContact. answerNewcomer returns the refusal before relayCode; decideJoinCard restores the cards and returns fail(code); receiveAsk shows the card instead of auto-answering; startJoinContacts marks the person failed with that reason and does not ask it; retryJoinContact checks again. FakeServer.participantAddRefusals mirrors contacts.ts:1141. Tests 'an acceptance whose contact add is refused issues no code, keeps the card and tells the participant why' and 'a participant my own contact add refuses fails with that reason, is not asked, and Retry checks again' pass."},
+    {"id": "S-FND-005", "status": "resolved", "evidence": "contacts.ts redeemContactCode(payload, relayed) remembers the kind:'room' link a relayed code replaced (replacedRoomLinks), and withdrawContactLink puts it back. contacts.test 'withdrawing a relayed contact link that never connected gives back the room link it replaced' (the round-1 PROBE-F path) now ends with links == [roomLink] and isContact false. Residual (see R2-REC-003): the map is in memory only."},
+    {"id": "S-FND-006", "status": "resolved", "evidence": "New route test 'the acceptance card routes accept and decline the newcomer they name' seeds two cards and asserts accept makes carol a contact and decline does not make dave one. Executed mutation (accept route wired to decideJoinCard(node,false)) makes it fail: 'pass 1 / fail 1'. File restored, git diff empty."},
+    {"id": "F-FND-001", "status": "resolved", "evidence": "retryJoinContact in MessengerWindow now returns the promise; useJoinContactRetry (JoinContactRetry.tsx) keeps a per-node refusal and renders it as role=alert under that person in both JoinContactsDialog progress and MembersPanel, and disables that person's Retry while it runs. DOM tests 'in the messenger a refused Retry in the progress dialog shows next to that person' and 'in the members panel a refused Retry shows under that person' assert the alert text 'The room no longer exists.' and pass."},
+    {"id": "F-FND-002", "status": "resolved", "evidence": "joinBusy/joinError replaced by joinStatus {roomId, busy, error}; the dialog only receives it when joinStatus.roomId === openDetail.room.id. Retry refusals live in the per-room hook (MembersPanel key={openRoomId}, JoinContactsDialog key=`${roomId}:ask|progress`). DOM tests 'a Retry refused in one room does not show in the next room's join contacts dialog' and 'an answer refused in one room's join contacts dialog does not show in the next room's' pass."},
+    {"id": "F-FND-003", "status": "resolved", "evidence": "joinContactsNoticeCount(people, contacts, members) counts only listed people still in the room; RoomView passes joinedPeople (declared at RoomView.tsx:76, before use at :148). DOM test 'the room notice leaves out listed people who have left the room' and the updated messengerModel tests pass."},
+    {"id": "F-FND-005", "status": "resolved", "evidence": "New DOM test 'Enter on a focused Leave room or Join without contacts does not add'. Executed mutation (guard at JoinContactsDialog.tsx:85 replaced by `void focused;`) makes exactly that test fail (20 pass / 1 fail). File restored, git diff empty."}
+  ],
+  "findings": [
+    {
+      "id": "R2-REC-001",
+      "title": "Every ok:false from addParticipantContact now blocks the acceptance, including a transient failure of the contact request over an existing connection, where the code path used to still work",
+      "file": "server/src/services/messenger/roomService.ts",
+      "line": "answerNewcomer / addRefusal (addRefusal at the bottom of the file); contacts.ts:1133 and 1159-1161",
+      "tier": "recorded",
+      "evidence": "Real addParticipantContact returns ok:false not only for PEER_HAS_MCP_LINK (contacts.ts:1141) but also when acceptParticipantRequest fails (contacts.ts:1133) and when the request call over the existing connection fails (sendContactRequest, contacts.ts:1159-1161: `return { ok: false, code: refusalCode(answer) }`). addRefusal treats all of them as a refusal. Probe (temporary, deleted): kim.participantAddRefusals.set('park','PEER_UNREACHABLE'); decideJoinCard('park', true) -> {\"ok\":false,\"code\":\"PEER_UNREACHABLE\"}, kimCodes [], park sees kim 'waiting', card kept. Before the fix the same transient failure fell through to a relayed code and park connected. Not data loss: the card stays and the participant can accept again; on the newcomer side the person becomes failed with Retry (AC-7 shape). It is extra friction on an infrequent network path, so recorded.",
+      "suggested_fix": "Block only on the consent/auth refusal the fix was for (PEER_HAS_MCP_LINK, INVALID_INPUT); for other ok:false results keep the previous fallback to codeAnswer()."
+    },
+    {
+      "id": "R2-REC-002",
+      "title": "A refused Retry stays as a role=alert next to the person even after that person's state moves on (connecting/done)",
+      "file": "frontend/src/components/Messenger/JoinContactRetry.tsx",
+      "line": "JoinContactReasonLine (refusal rendered regardless of person.state); refusal cleared only by the next retry()",
+      "tier": "recorded",
+      "evidence": "Code citation: JoinContactReasonLine renders `retry.refusal(person.node)` whenever it is non-null, and useJoinContactRetry clears it only inside retry(). Real path: AC-11 auto-retry turns a failed person into connecting; a Retry pressed at that moment is refused with JOIN_CONTACT_NOT_RETRYABLE (roomService.retryJoinContact), and that error line then stays next to the person in the open progress dialog after it reaches done. The members panel hides it once the person is a contact (progress undefined), the dialog does not. Cosmetic; no wrong action results.",
+      "suggested_fix": "Show the refusal only while joinContactRetryable(person) is true (or drop it when person.state changes)."
+    },
+    {
+      "id": "R2-REC-003",
+      "title": "The room link given back on withdraw is remembered in memory only; a restart during the 20-second connecting window still loses it",
+      "file": "server/src/services/messenger/contacts.ts",
+      "line": "327 (replacedRoomLinks Map), 633-634, 991-994",
+      "tier": "recorded",
+      "evidence": "Code citation: replacedRoomLinks is an in-memory Map; the person's 'connecting' state and since are persisted in the room meta. After a restart inside the window, settleJoinContacts (roomService.ts) sees connecting older than JOIN_CONTACT_TIMEOUT_MS and calls withdrawContactLink, which finds no entry and deletes the contact link without restoring the kind:'room' link (the round-1 S-FND-005 end state). Narrow window (restart within ~20 s of a relayed redeem that replaced a room link), so recorded.",
+      "suggested_fix": "Persist the replaced room link with the contact link entry (e.g. a `replacesRoomLink` field in contacts.json) instead of an in-memory map."
+    }
+  ]
+}

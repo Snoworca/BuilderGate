@@ -1,0 +1,74 @@
+[
+ {
+  "id": "A-CC-001",
+  "principle": "DRY (§10.2): same expression written twice",
+  "location": {
+   "file": "frontend/src/components/Messenger/MembersPanel.tsx",
+   "line_range": "70,171"
+  },
+  "description": "The new helper `addContact = (node) => void run(() => onAddContact(node))` (line 70) is only used by the menu; the panel button at line 171 still inlines the identical `void run(() => onAddContact(person.node))`. Use addContact(person.node) in the button so panel and menu share one path like kick/transfer/removeSession."
+ },
+ {
+  "id": "A-CC-002",
+  "principle": "DRY (§10.2): copy-with-error-reporting helper triplicated",
+  "location": {
+   "file": "frontend/src/components/Messenger/RoomList.tsx",
+   "line_range": "89"
+  },
+  "description": "`const copy = (text) => void messengerActions.copyText(text).catch((reason) => setError(errorText(reason)))` is written in RoomList.tsx:89, MembersPanel.tsx:71 and RoomView.tsx:175, differing only by the error setter. A shared `copyOrReport(setError)` (or copyText taking an onError) would keep one implementation."
+ },
+ {
+  "id": "A-CC-003",
+  "principle": "Semantic mismatch / naming (§10.1)",
+  "location": {
+   "file": "frontend/src/components/Messenger/RoomView.tsx",
+   "line_range": "185-195"
+  },
+  "description": "Message, system-line, contact, person and session rows are given role='button' although Enter/Space activate nothing; the role is used only to satisfy an 'every menu row has a role' test. A role that promises activation without any is misleading API surface for AT and for future maintainers (see A-FND-001/002)."
+ },
+ {
+  "id": "B-CC-001",
+  "principle": "Dead code / YAGNI",
+  "location": {
+   "file": "frontend/tests/unit/msgrDomHarness.ts",
+   "line_range": "72-95"
+  },
+  "description": "fakeServer's hold/release machinery (held map, holding set, the await in the room route, hold() and release()) is used by no test; grep of tests/unit/msgr*.ts finds no call. Either add the race test of B-FND-002 or remove it."
+ },
+ {
+  "id": "B-CC-002",
+  "principle": "DRY (duplicated test helpers)",
+  "location": {
+   "file": "frontend/tests/unit/msgrResidualDom.test.ts",
+   "line_range": "29-39, 119-124"
+  },
+  "description": "openMessenger() and roomRow() repeat msgrMenuDom.test.ts:34-43, and the Row component repeats RowWithField (msgrMenuDom.test.ts:132-140) as a trigger row; both belong in msgrDomHarness.ts, which exists as the shared harness."
+ },
+ {
+  "id": "B-CC-003",
+  "principle": "DRY / one entry point",
+  "location": {
+   "file": "frontend/tests/unit/sharedContextMenuDom.test.ts",
+   "line_range": "154-157"
+  },
+  "description": "rootMenu/labelsOf/row re-implement the harness's openMenuLabels/menuItem (msgrDomHarness.ts:147-162) with a different selector (.context-menu-label only), so the two label readers can drift."
+ },
+ {
+  "id": "C-CC-001",
+  "principle": "One concept, one entry point (§10.1); mixed responsibility",
+  "location": {
+   "file": "frontend/src/components/Messenger/ContactsDialog.tsx",
+   "line_range": "88-91, 198-201"
+  },
+  "description": "ContactsDialog now has two ways to run a dialog action: `guard` (wraps runDialogAction and calls begin immediately) and a direct runDialogAction call for removeContact. A future confirm-guarded action must know to bypass guard. Make guard accept the begin-aware form (or always pass through runDialogAction) so there is one runner. Also runDialogAction is a UI control-flow helper living in messengerWindowModel.ts:144-176, a file otherwise of pure view-model mappers."
+ },
+ {
+  "id": "R2-CC-002",
+  "principle": "Dead code",
+  "location": {
+   "file": "frontend/src/components/Messenger/Messenger.css",
+   "line_range": "363"
+  },
+  "description": ".msgr-session-row > .msgr-contact { min-width: 0; } repeats what .msgr-contact already sets at Messenger.css:96 (min-width: 0); the new rule has no effect."
+ }
+]

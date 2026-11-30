@@ -1,0 +1,52 @@
+{
+ "run_id": "2026-11-28.BuilderGate.messenger-team-feedback-wave-1-fr-msg-004",
+ "base_sha": "6d170e85",
+ "sds_path": null,
+ "sds_sha256": null,
+ "target_slug": "messenger",
+ "req_ids": [
+  "FR-MSG-004"
+ ],
+ "req_filter": [
+  "FR-MSG-004"
+ ],
+ "write_set": [],
+ "started_at": "2026-11-28T00:46:29Z",
+ "last_updated_at": "2026-11-28T01:02:06Z",
+ "pm_version": "0.1",
+ "run": {
+  "status": "done",
+  "started_at": "2026-11-28T00:46:29Z",
+  "ended_at": "2026-11-28T01:02:06Z",
+  "coder_run_id": "2026-11-28.BuilderGate.messenger-team-feedback-wave-1-fr-msg-004",
+  "result_summary": "AC-6..AC-12 implemented; server 274 pass/0 fail/1 skip; frontend 116/0/1",
+  "changed": true,
+  "commit_sha": "969858f9",
+  "commits": [
+   {
+    "req_id": "FR-MSG-004",
+    "test_sha": "70726f7d",
+    "implementation_sha": "969858f9"
+   }
+  ],
+  "questions": [],
+  "attempts": 1
+ },
+ "last_question": null,
+ "last_error": null,
+ "lifecycle_gate_state": {
+  "evaluated_at": "2026-11-28T00:46:29Z",
+  "blocked_req_ids": [],
+  "stability_snapshot": {
+   "FR-MSG-004": "evolving"
+  },
+  "status_snapshot": {
+   "FR-MSG-004": "implemented"
+  }
+ },
+ "req_coverage": {},
+ "final_mutations": [],
+ "pending_mutations": [],
+ "report_path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1/.kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-1-fr-msg-004/lanes/w1s1l1/reports/pm-final.md",
+ "doculight_viewer_id": null
+}

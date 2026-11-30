@@ -1,0 +1,78 @@
+[
+ {
+  "file": "frontend/public/locales/messages.en.json",
+  "hunks_total": 3
+ },
+ {
+  "file": "frontend/public/locales/messages.ko.json",
+  "hunks_total": 3
+ },
+ {
+  "file": "frontend/src/components/Messenger/ContactsDialog.tsx",
+  "hunks_total": 5
+ },
+ {
+  "file": "frontend/src/components/Messenger/MessengerWindow.tsx",
+  "hunks_total": 2
+ },
+ {
+  "file": "frontend/src/components/Messenger/messengerErrors.ts",
+  "hunks_total": 1
+ },
+ {
+  "file": "frontend/src/components/Messenger/messengerModel.ts",
+  "hunks_total": 8
+ },
+ {
+  "file": "frontend/src/components/Messenger/messengerTypes.ts",
+  "hunks_total": 2
+ },
+ {
+  "file": "frontend/src/services/api.ts",
+  "hunks_total": 1
+ },
+ {
+  "file": "frontend/tests/unit/messengerErrors.test.ts",
+  "hunks_total": 2
+ },
+ {
+  "file": "frontend/tests/unit/messengerModel.test.ts",
+  "hunks_total": 1
+ },
+ {
+  "file": "server/src/index.ts",
+  "hunks_total": 8
+ },
+ {
+  "file": "server/src/routes/messengerNetRoutes.test.ts",
+  "hunks_total": 2
+ },
+ {
+  "file": "server/src/routes/messengerNetRoutes.ts",
+  "hunks_total": 2
+ },
+ {
+  "file": "server/src/services/messenger/contacts.test.ts",
+  "hunks_total": 9
+ },
+ {
+  "file": "server/src/services/messenger/contacts.ts",
+  "hunks_total": 33
+ },
+ {
+  "file": "server/src/services/messenger/keys.test.ts",
+  "hunks_total": 1
+ },
+ {
+  "file": "server/src/services/messenger/keys.ts",
+  "hunks_total": 9
+ },
+ {
+  "file": "server/src/services/peer/peerLinkManager.test.ts",
+  "hunks_total": 12
+ },
+ {
+  "file": "server/src/services/peer/peerLinkManager.ts",
+  "hunks_total": 9
+ }
+]

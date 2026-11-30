@@ -1,0 +1,51 @@
+{
+  "lane_cap": 4,
+  "depends": {
+    "2026-11-28.BuilderGate.messenger-team-feedback-wave-2": []
+  },
+  "declaration": "docs/research/messenger-team-feedback/waves/waves.json",
+  "declaration_digests": {
+    "2026-11-28.BuilderGate.messenger-team-feedback-wave-2": "d920758f0cfa471cb136ec30b78b868aeb473c8ee0223bd1136e9bedcc72cc5b"
+  },
+  "sds_digests": {},
+  "lane_count": 1,
+  "stage_count": 1,
+  "lanes": [
+    {
+      "laneId": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2",
+      "stage": 1,
+      "wave": "2026-11-28.BuilderGate.messenger-team-feedback-wave-2",
+      "sds": null,
+      "writeSet": [
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/components/Messenger/ContactsDialog.tsx",
+        "frontend/src/components/Messenger/MessengerWindow.tsx",
+        "frontend/src/components/Messenger/messengerErrors.ts",
+        "frontend/src/components/Messenger/messengerModel.ts",
+        "frontend/src/components/Messenger/messengerTypes.ts",
+        "frontend/src/services/api.ts",
+        "frontend/tests/unit/messengerErrors.test.ts",
+        "frontend/tests/unit/messengerModel.test.ts",
+        "server/src/index.ts",
+        "server/src/routes/messengerNetRoutes.test.ts",
+        "server/src/routes/messengerNetRoutes.ts",
+        "server/src/services/messenger/contacts.test.ts",
+        "server/src/services/messenger/contacts.ts",
+        "server/src/services/messenger/keys.test.ts",
+        "server/src/services/messenger/keys.ts",
+        "server/src/services/peer/peerLinkManager.test.ts",
+        "server/src/services/peer/peerLinkManager.ts"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "index": 1,
+      "laneIds": [
+        "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2"
+      ]
+    }
+  ],
+  "conflicts": []
+}

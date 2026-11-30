@@ -1,4 +1,4 @@
-// FR-MSG-001..013, 015 (contract §9): the messenger REST surface for the window, mounted at
+// FR-MSG-001..013, 015, 017, 018 (contract §9): the messenger REST surface for the window, mounted at
 // /api/messenger behind the JWT middleware. Contacts, codes and LAN live in messengerNetRoutes.ts
 // (same prefix); /state merges their views. Every result is { ok, ... } or { ok: false, code }.
 import { Router, type Request, type Response } from 'express';
@@ -17,6 +17,9 @@ const STATUS_BY_CODE: Record<string, number> = {
   INVITE_NOT_FOUND: 404,
   APPROVAL_NOT_FOUND: 404,
   NOT_CREATOR: 403,
+  REQUEST_NOT_FOUND: 404,
+  JOIN_CARD_NOT_FOUND: 404,
+  ROOM_NOT_PUBLIC: 404,
   HOST_OFFLINE: 409,
   TARGET_OFFLINE: 409,
 };
@@ -42,6 +45,22 @@ function handle(work: (req: Request) => Promise<Rec> | Rec) {
 
 function body(req: Request): Rec {
   return req.body !== null && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body as Rec : {};
+}
+
+/**
+ * FR-MSG-020 AC-5: the storage PC a directory join or cancel names. Two storage PCs may list the same room id, so a body
+ * without a non-empty string hostNode is refused rather than guessed; the failure is returned, not thrown.
+ */
+function hostNodeOf(req: Request): string | Rec {
+  const hostNode = body(req).hostNode;
+  if (typeof hostNode === 'string' && hostNode !== '') return hostNode;
+  return { ok: false, code: 'VALIDATION_ERROR', fieldErrors: { hostNode: 'the storage PC of the row chosen' } };
+}
+
+/** Runs `action` with the parsed hostNode, or returns the VALIDATION_ERROR of hostNodeOf without calling it. */
+function withHostNode<T>(req: Request, action: (hostNode: string) => T): T | Rec {
+  const hostNode = hostNodeOf(req);
+  return typeof hostNode === 'string' ? action(hostNode) : hostNode;
 }
 
 function numberQuery(value: unknown): number | undefined {
@@ -79,6 +98,18 @@ export function createMessengerRoutes(deps: MessengerRoutesDeps): Router {
   router.post('/rooms/:id/resume', handle((req) => rooms.resume(req.params.id)));
   router.post('/rooms/:id/transfer', handle((req) => rooms.transfer(req.params.id, String(body(req).node ?? ''))));
   router.post('/rooms/:id/continue', handle((req) => rooms.continueRoom(req.params.id)));
+  // FR-MSG-020: the public-room directory.
+  router.post('/directory/seen', handle(() => rooms.markDirectorySeen()));
+  // AC-5: two storage PCs may list the same room id; the body's hostNode names the row chosen.
+  router.post('/directory/:roomId/join', handle((req) => withHostNode(req, (hostNode) => rooms.joinPublic(req.params.roomId, hostNode))));
+  router.post('/directory/:roomId/cancel', handle((req) => withHostNode(req, (hostNode) => rooms.cancelJoinRequest(req.params.roomId, hostNode))));
+  router.post('/rooms/:id/join-notice/dismiss', handle((req) => rooms.dismissJoinNotice(req.params.id)));
+  // FR-MSG-018: the join contacts dialog, its per-person Retry, the room notice and the acceptance cards.
+  router.post('/rooms/:id/join-contacts', handle((req) => rooms.answerJoinContacts(req.params.id, body(req).action)));
+  router.post('/rooms/:id/join-contacts/notice/dismiss', handle((req) => rooms.dismissJoinContactsNotice(req.params.id)));
+  router.post('/rooms/:id/join-contacts/:node/retry', handle((req) => rooms.retryJoinContact(req.params.id, req.params.node)));
+  router.post('/join-cards/:node/accept', handle((req) => rooms.decideJoinCard(req.params.node, true)));
+  router.post('/join-cards/:node/decline', handle((req) => rooms.decideJoinCard(req.params.node, false)));
   router.post('/invites/:id/accept', handle((req) => rooms.acceptInvite(req.params.id, body(req))));
   router.post('/invites/:id/decline', handle((req) => rooms.declineInvite(req.params.id)));
   router.post('/approvals/:id', handle((req) => rooms.decideApproval(req.params.id, body(req).approve === true)));

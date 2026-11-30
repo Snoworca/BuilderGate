@@ -1,0 +1,9 @@
+{"event":"run_start","req_ids":["FR-MSG-018"],"at":"2026-11-30T00:00:00Z"}
+{"event":"tdd_draft_done","iter":1,"file_paths":["server/src/services/messenger/roomServiceJoinContacts.test.ts","server/src/services/messenger/contacts.test.ts","server/src/services/messenger/keys.test.ts","server/src/routes/messengerRoutes.test.ts","frontend/tests/unit/msgrJoinContactsDom.test.ts","frontend/tests/unit/messengerModel.test.ts"]}
+{"event":"tdd_red_confirmed","exit_code":1,"note":"server 19 FR-MSG-018 tests red (methods missing); frontend model 6 red; DOM file red (JoinContactsDialog.tsx not found)"}
+{"event":"tdd_review_done","iter":1,"finding_summary":{"kept":9,"dropped":5},"note":"kept findings 1-7,9 fixed in tests; 8 (same-node token reuse) rejected: a used pairing token becomes that node's contact key by design (keys.ts authenticate)"}
+{"event":"impl_done","iter":1}
+{"event":"test_green","exit_code":0}
+{"event":"prickly_review_done","iter":1,"finding_summary":{"kept":4,"dropped":8},"note":"fixed: unsolicited code letters dropped (receiveCode requires contactLanOff), answers kept in contactOutbox while storage PC off, card buttons disabled while busy, status letter comment and dead branch"}
+{"event":"regression_done","scope":"impacted","passed":"server 481, frontend 196+43+2","failed":0}
+{"event":"run_done","green":true,"regression":"pass","deferred_mutations":58}

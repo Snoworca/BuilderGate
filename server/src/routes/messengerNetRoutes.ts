@@ -35,7 +35,15 @@ export function createMessengerNetRoutes(net: MessengerNet): Router {
     return name === undefined || address === undefined ? invalidInput() : net.addContactByAddress({ name, address });
   }));
 
+  // FR-MSG-008 AC-10: a room participant added from the members panel, the join dialog or the acceptance card.
+  router.post('/contacts/participant', route((req) => {
+    const node = stringField(req, 'node');
+    return node === undefined ? invalidInput() : net.addParticipantContact(node);
+  }));
+
   router.delete('/contacts/:name', route((req) => net.removeContact(String(req.params.name))));
+  // FR-MSG-008 AC-17: a new connection code for a contact that connects through the MCP port.
+  router.post('/contacts/:name/code', route((req) => net.reconnectCode(String(req.params.name))));
   router.post('/requests/:id/accept', route((req) => net.acceptRequest(String(req.params.id))));
   router.post('/requests/:id/decline', route((req) => net.declineRequest(String(req.params.id))));
 

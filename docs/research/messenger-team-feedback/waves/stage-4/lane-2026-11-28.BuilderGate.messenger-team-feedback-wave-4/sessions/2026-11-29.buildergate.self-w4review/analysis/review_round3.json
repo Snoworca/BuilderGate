@@ -1,0 +1,110 @@
+{
+  "findings": [
+    {
+      "id": "RR3-FND-001",
+      "axis": "behaviour-preservation",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd server && npx tsx <scratch>/lan.mts <base lanListener.ts copied from 9307e399> ; npx tsx <scratch>/lan.mts src/services/messenger/lanListener.ts  (lan.json = '{not json' / '{\"receiving\":true,\"port\":99999}' / absent)",
+        "output": "BASE corrupt {receiving:false,port:3334,protocol:http,...} | badport {...protocol:https,port:3334} | none {...receivingByDefault:true}; NEW identical on all three lines",
+        "intent_output": "Corrupt file still counts as saved (no receivingByDefault), bad port falls back to defaultPort, absent file reports receivingByDefault:true - same as base"
+      },
+      "drop_reason": "Probe shows identical status() for corrupt, bad-port and absent lan.json on base vs new; single read returns the same {status, saved} pair the old two-call code produced. No behaviour change.",
+      "title": "lanListener single read of lan.json preserves corrupt/saved/port handling",
+      "location": { "file": "server/src/services/messenger/lanListener.ts", "line_range": "86-91, 262-276" },
+      "description": "Checked whether folding existsSync+loadLanStatus into one call changed the saved flag or fallback port.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": ["lan", "saved-flag", "corrupt-json"]
+    },
+    {
+      "id": "RR3-FND-002",
+      "axis": "behaviour-preservation",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd frontend && node --experimental-strip-types --test <scratch>/probe.test.ts (createMessengerActions with confirm toggled, api.transfer rejecting)",
+        "output": "PROBE calls leave,removeContact,transfer ; pass 1 fail 0",
+        "intent_output": "Decline -> false with no api call; accept -> true after awaiting the call; a rejecting call propagates as a rejected promise"
+      },
+      "drop_reason": "confirmed() keeps decline=false/no-call, accept=true after await, and rejection propagation. The only theoretical difference (t() throwing synchronously now throws instead of rejecting) is not reachable - t() does not throw.",
+      "title": "confirmed helper preserves confirm->call semantics and return values",
+      "location": { "file": "frontend/src/components/Messenger/messengerActions.ts", "line_range": "21-57" },
+      "description": "Methods are no longer async; checked return values and error propagation.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": ["confirm", "return-value"]
+    },
+    {
+      "id": "RR3-FND-003",
+      "axis": "behaviour-preservation",
+      "verdict": "drop",
+      "evidence": {
+        "command": "grep -rn 'menu\\.close\\|menu\\.menu' frontend/src ; sed -n 370p,436-441p messengerContextMenu.ts",
+        "output": "no remaining callers of menu.close/menu.menu; state is OpenMessengerMenu {position, items, restoreFocusElement}; menuProps = {...menu, onClose: close}",
+        "intent_output": "Same four props reach ContextMenu with the same stable close callback, so focus restore is unchanged"
+      },
+      "drop_reason": "Spread passes exactly position/items/restoreFocusElement plus the same useCallback close; all four surfaces migrated; tsc and 182 frontend tests pass.",
+      "title": "menuProps spread is prop-for-prop equivalent (focus restore unchanged)",
+      "location": { "file": "frontend/src/components/Messenger/messengerContextMenu.ts", "line_range": "438-441" },
+      "description": "",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": ["context-menu", "focus-restore"]
+    },
+    {
+      "id": "RR3-FND-004",
+      "axis": "behaviour-preservation",
+      "verdict": "residual",
+      "evidence": {
+        "command": "npx eslint src/components/Messenger/Composer.tsx -f json ; node -p react version",
+        "output": "no messages for Composer.tsx; react 19.2.3, eslint-plugin-react-hooks 7.0.1",
+        "intent_output": "Mention insert reads latest text and fires once per insert.id"
+      },
+      "drop_reason": "",
+      "title": "Composer insert via useEffectEvent - no runtime test exercises the effect",
+      "location": { "file": "frontend/src/components/Messenger/Composer.tsx", "line_range": "69-80" },
+      "description": "By React semantics useEffectEvent sees the latest committed `value`, which equals what the old effect closure read on the insert-changing render, so no stale closure is expected. No DOM/render test was run to prove it (unit suite has no component render harness); recorded as residual, not a finding.",
+      "suggested_fix": "If a render harness exists later, add a test: type text, then send an insert, assert the mention is prepended to the typed text exactly once.",
+      "is_behavioral": true,
+      "tags": ["composer", "useEffectEvent", "stale-closure"]
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "RR3-CC-001",
+      "principle": "Single source of truth / encapsulation (the comment claims the two menus 'cannot drift')",
+      "location": "frontend/src/components/Messenger/messengerContextMenu.ts:72, 87-89, 233",
+      "description": "isPcOnForMove takes a precomputed `online` boolean; the case normalisation (`connected.has(person.node.toLowerCase())`) stays at the room-menu call site while the participant menu receives `online` from MembersPanel. The online-lookup rule is still owned by two places, so the shared helper only shares `node === me || online`."
+    },
+    {
+      "id": "RR3-CC-002",
+      "principle": "Intention-revealing names (functions are verbs)",
+      "location": "frontend/src/components/Messenger/messengerActions.ts:22",
+      "description": "`confirmed(message, call)` reads as a predicate/adjective but performs the call; a verb such as `runAfterConfirm` would say what it does."
+    },
+    {
+      "id": "RR3-CC-003",
+      "principle": "Explicit parameters over hidden coupling",
+      "location": "server/src/services/messenger/lanListener.ts:270-276",
+      "description": "parseLanStatus takes the default port via `fallback.port`, so the fallback object doubles as the default-port carrier; it works but couples the corrupt-file fallback value to the invalid-port default."
+    },
+    {
+      "id": "RR3-CC-004",
+      "principle": "No duplicated contract types (remaining)",
+      "location": "frontend/src/components/Messenger/messengerTypes.ts:186",
+      "description": "LanStatus is hand-mirrored between server (lanListener.ts:47) and frontend; the new comment 'Matches the server's `true`' documents the duplication rather than removing it. Remaining, not introduced."
+    }
+  ],
+  "coverage_rows": [
+    { "file": "frontend/src/components/Messenger/Composer.tsx", "hunks_total": 3, "anchors": ["useEffectEvent, useMemo", "const applyInsert = useEffectEvent((mention: string) => {", "applyInsert(insert.text);"] },
+    { "file": "frontend/src/components/Messenger/MembersPanel.tsx", "hunks_total": 1, "anchors": ["{menu.menuProps !== null && <ContextMenu {...menu.menuProps} />}"] },
+    { "file": "frontend/src/components/Messenger/RoomList.tsx", "hunks_total": 1, "anchors": ["{menu.menuProps !== null && <ContextMenu {...menu.menuProps} />}"] },
+    { "file": "frontend/src/components/Messenger/RoomView.tsx", "hunks_total": 1, "anchors": ["{menu.menuProps !== null && <ContextMenu {...menu.menuProps} />}"] },
+    { "file": "frontend/src/components/Messenger/messengerActions.ts", "hunks_total": 6, "anchors": ["async function confirmed(message: string, call: () => Promise<unknown>): Promise<boolean> {", "return confirmed(t('messenger.settings.leaveConfirm', { room: room.name }), () => api.leave(room.id));", "return confirmed(t('messenger.members.removeConfirm', { name: node }), () => api.removeMember(roomId, node));", "return confirmed(t('messenger.members.removeSessionConfirm', { name: session.name }), () => api.removeMember(roomId, session.id));", "return confirmed(t('messenger.menu.transferConfirm', { host: node }), () => api.transfer(roomId, node));", "return confirmed(t('messenger.contacts.removeConfirm', { name: contact.name }), () => api.removeContact(contact.name));"] },
+    { "file": "frontend/src/components/Messenger/messengerContextMenu.ts", "hunks_total": 6, "anchors": ["const targets = detail.room.people.filter((person) => canReceiveRoom(person, detail.room));", "return isPcOnForMove(person.node, me, connected.has(person.node.toLowerCase()))", "function hostOffForMoveItem(label: string): ContextMenuItem {", "const move = isCreator && canReceiveRoom(person, room) ? movePersonHereItem(person.node, isPcOnForMove(person.node, me, online), hostOnline, actions.transfer) : null;", "if (!hostOnline) return hostOffForMoveItem(label);", "return { menuProps, trigger, justLongPressed };"] },
+    { "file": "frontend/src/components/Messenger/messengerTypes.ts", "hunks_total": 1, "anchors": ["receivingByDefault?: true;"] },
+    { "file": "frontend/src/components/Messenger/messengerWindowModel.ts", "hunks_total": 2, "anchors": ["import type { DirectoryEntry, LanStatus, RoomVisibility } from './messengerTypes.ts';", "export function lanFirewallNoteKey(lan: LanStatus): 'messenger.lan.defaultOnFirewall' | 'messenger.lan.firewallHint' | null {"] },
+    { "file": "frontend/tests/unit/messengerWindowModel.test.ts", "hunks_total": 2, "anchors": ["import type { DirectoryEntry } from '../../src/components/Messenger/messengerTypes.ts';", "assert.equal(lanFirewallNoteKey({ receiving: false, error: 'LAN_PORT_IN_USE', receivingByDefault: true }), null, 'not open, nothing for the firewall to ask');"] },
+    { "file": "server/src/services/messenger/lanListener.ts", "hunks_total": 4, "anchors": ["const loaded = loadLanStatus(filePath, deps.defaultPort);", "function loadLanStatus(filePath: string, defaultPort: number): { status: LanStatus; saved: boolean } {", "function parseLanStatus(text: string, fallback: LanStatus): LanStatus {", "port: typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65_535 ? port : fallback.port,"] }
+  ]
+}

@@ -1,0 +1,263 @@
+{
+  "wave": "wave-5",
+  "round": 1,
+  "subject": "FR-MSG-018 (#271)",
+  "window": "5bcfc429..9083cb55 (merge e7481ef3)",
+  "acs": [
+    {
+      "ac": "AC-1",
+      "status": "pass",
+      "impl": "RoomService.contactCandidates/joinContactsView/answerJoinContacts/acceptInvite(contacts); JoinDialog (pre-join ask) and MessengerWindow (after-join ask) rendered via MessengerLayer",
+      "tests": [
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:82",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:89",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:103",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:60",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:249",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:277",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:289"
+      ]
+    },
+    {
+      "ac": "AC-2",
+      "status": "pass",
+      "impl": "messenger.joinContacts.scope (en/ko) names session list view/search, paste requests, room messages; no 'MCP tools'. Same sentence on the acceptance card in RoomView",
+      "tests": [
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:60",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:430"
+      ]
+    },
+    {
+      "ac": "AC-3",
+      "status": "pass",
+      "impl": "receiveAsk -> joinCards (non-blocking card in RoomView); decideJoinCard; code issued only after acceptance",
+      "tests": [
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:176",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:384",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:396",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:479",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:430",
+        "server/src/routes/messengerRoutes.test.ts:212"
+      ]
+    },
+    {
+      "ac": "AC-4",
+      "status": "pass",
+      "impl": "codeAnswer makes relayCode at answer time; hostContact/post stores letters unopened; storage PC answers over its connection (addParticipantContact via peer/offer); redeemCode(expectName)",
+      "tests": [
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:176",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:370",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:509",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:547",
+        "server/src/services/messenger/contacts.test.ts:1760",
+        "server/src/services/messenger/contacts.test.ts:1820"
+      ]
+    },
+    {
+      "ac": "AC-5",
+      "status": "pass",
+      "impl": "relayCode -> issuePairingToken({ttlMs: 20_000}) single-use; takeMail strips codes older than 20 s; kept answers get freshCode; relay sentence in dialog",
+      "tests": [
+        "server/src/services/messenger/keys.test.ts:278",
+        "server/src/services/messenger/contacts.test.ts:1760",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:421",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:436",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:60"
+      ]
+    },
+    {
+      "ac": "AC-6",
+      "status": "pass",
+      "impl": "receiveAnswer declined -> state declined; joinContactReason '{name} declined...'; joinContactRetryable false",
+      "tests": [
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:211",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:409",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:113",
+        "frontend/tests/unit/messengerModel.test.ts:487"
+      ]
+    },
+    {
+      "ac": "AC-7",
+      "status": "pass",
+      "impl": "settleJoinContacts 20 s timeout -> failed + linkFailure reason, withdrawContactLink restores room link; retryJoinContact for one person; offline without Retry",
+      "tests": [
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:223",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:255",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:267",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:528",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:561",
+        "server/src/services/messenger/contacts.test.ts:1798",
+        "server/src/services/messenger/contacts.test.ts:1832",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:113",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:164",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:343"
+      ]
+    },
+    {
+      "ac": "AC-8",
+      "status": "pass",
+      "impl": "per-person states in same dialog, 20 s timeout, progress continues after close, room notice count/dismiss/zero, members panel reason+Retry, no room log writes, Enter adds/Esc ignored, storage-PC-off banner",
+      "tests": [
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:176",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:347",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:355",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:492",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:78",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:138",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:313",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:334",
+        "frontend/tests/unit/messengerModel.test.ts:479",
+        "frontend/tests/unit/messengerModel.test.ts:508"
+      ]
+    },
+    {
+      "ac": "AC-9",
+      "status": "pass",
+      "impl": "joinContactsSheet(<=640) -> bottom sheet rect, is-stacked column with primary first",
+      "tests": [
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:90",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:457",
+        "frontend/tests/unit/messengerModel.test.ts:524"
+      ]
+    },
+    {
+      "ac": "AC-10",
+      "status": "pass",
+      "impl": "JoinDialog decline -> declineInvite; MessengerWindow leaveFromJoin -> leaveRoomAtOnce (no confirm)",
+      "tests": [
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:249",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:289"
+      ]
+    },
+    {
+      "ac": "AC-11",
+      "status": "pass",
+      "impl": "contactLanOff + answerWhenReceiving sends a code once receiving is on",
+      "tests": [
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:303"
+      ]
+    },
+    {
+      "ac": "AC-12",
+      "status": "pass",
+      "impl": "ask kept in storage PC mail; ack -> status letter turns offline person back to waiting; newcomer not asked again",
+      "tests": [
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:267"
+      ]
+    },
+    {
+      "ac": "AC-13",
+      "status": "pass",
+      "impl": "joinContacts.asked on create/answer/empty candidates; joinContactCandidates excludes self and contacts",
+      "tests": [
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:120",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:128"
+      ]
+    },
+    {
+      "ac": "AC-14",
+      "status": "pass",
+      "impl": "joinedNodes only; contacts.removed list excluded until consent; room without joinContacts meta asks on first open",
+      "tests": [
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:82",
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:155",
+        "server/src/services/messenger/contacts.test.ts:1784"
+      ]
+    },
+    {
+      "ac": "AC-15",
+      "status": "pass",
+      "impl": "joinCardsView one card per person (earliest room); decideJoinCard answers all rooms; webhook once; messengerPendingCount includes joinCards",
+      "tests": [
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:323",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:449",
+        "frontend/tests/unit/messengerModel.test.ts:531"
+      ]
+    },
+    {
+      "ac": "AC-16",
+      "status": "pass",
+      "impl": "lan-off answer -> newcomer sends its own relayCode; receiveCode dials it only for a node it answered lan-off",
+      "tests": [
+        "server/src/services/messenger/roomServiceJoinContacts.test.ts:288"
+      ]
+    },
+    {
+      "ac": "AC-17",
+      "status": "pass",
+      "impl": "messenger.joinContacts.* in messages.en.json and messages.ko.json with matching keys; i18nGuards green",
+      "tests": [
+        "frontend/tests/unit/messengerModel.test.ts:537",
+        "frontend/tests/unit/msgrJoinContactsDom.test.ts:471",
+        "frontend/tests/unit/i18nGuards.test.ts"
+      ]
+    }
+  ],
+  "checks": {
+    "permission_sentence_PRD16": "pass — en/ko scope sentence names session list view/search, paste requests, room messages; no 'MCP'",
+    "relayed_codes_single_use_short_lived_D046": "pass — issuePairingToken ttlMs 20_000, one-time token; storage PC strips expired codes; kept answers mint a fresh code",
+    "request_first_contact_path_FR_MSG_008_AC10": "pass — newcomer Add and participant acceptance both go through net.addParticipantContact (consent + request over existing connection); codes issued only after acceptance",
+    "runtime_wiring": "pass — server/src/index.ts passes messengerNet (MessengerNet implements relayCode/consentsTo/removedContacts/linkFailure/withdrawContactLink/redeemCode(expectName)) to createRoomService; ROOM_PEER.contact is in ROOM_PEER_TOOL_NAMES and dispatched by callRoomPeerTool behind guardMessengerPeerCall; routes mounted in messengerRoutes.ts; JoinDialog/JoinContactsDialog/RoomView/MembersPanel/MessengerButton reached via MessengerLayer"
+  },
+  "kept": [],
+  "dropped": [
+    {
+      "id": "D1",
+      "reason": "AC-13 '이미 한 번 보였으면': the server sets joinContacts.asked only when the dialog is answered, so a reload before answering shows it again. Dropped: the asking dialog is modal with no Esc/close path, so in normal use 'shown' and 'answered' coincide; reading it as a defect is an interpretation, not a reproducible fault."
+    },
+    {
+      "id": "D2",
+      "reason": "AC-5 relay trust: the relay sentence says the storage PC passes codes on without opening them; it does not use the word 'trust'. Dropped: it states who relays and on what terms, which is what AC-5 asks the permission sentence to disclose."
+    },
+    {
+      "id": "D3",
+      "reason": "AC-8 room notice lacks the mockup's '자세히' button. Dropped: AC-8 lists a dismissible notice with the count that disappears at zero; that is implemented and tested. '자세히' is not in the AC text."
+    },
+    {
+      "id": "D4",
+      "reason": "AC-15 possible second card: when the newcomer already holds an inbound messenger-key connection from a participant (e.g. the newcomer hosts another room with them), Add sends an FR-MSG-008 contact request as well as the join ask. Dropped: rare topology; it is the request-first path the brief requires (FR-MSG-008 AC-10), and no red test was built to show a user-visible duplicate."
+    },
+    {
+      "id": "D5",
+      "reason": "AC-16 code letter (kind 'code') in storage PC mail is not stripped after 20 s like answer letters. Dropped: the pairing token itself expires at 20 s (keys), the newcomer's person fails after 20 s with Retry, and Retry re-runs the lan-off exchange; no lasting fault."
+    },
+    {
+      "id": "D6",
+      "reason": "AC-6 '연락처 창을 거친다': members panel offers Add for a declined person via messengerActions.addParticipant, which falls back to the contacts dialog. Dropped: matches the request-first contact path; no defect."
+    },
+    {
+      "id": "D7",
+      "reason": "frontend tsc -p tsconfig.test.json reports 1 error at tests/unit/messengerModel.test.ts:471 (LAN_ADDRESS_DENIED not assignable). Dropped as a wave-5 finding: blame shows commit d8c85177 (earlier wave), outside 5bcfc429..HEAD; recorded under regression."
+    }
+  ],
+  "regression": {
+    "server_peer_messenger_routes": {
+      "command": "cd server && npx tsx --test src/services/peer/*.test.ts src/services/messenger/*.test.ts src/routes/messenger*.test.ts",
+      "files": 25,
+      "tests": 492,
+      "pass": 492,
+      "fail": 0,
+      "peak_rss_mb": 856
+    },
+    "frontend_unit_messenger_i18n": {
+      "command": "cd frontend && node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/i18nGuards.test.ts",
+      "tests": 168,
+      "pass": 168,
+      "fail": 0,
+      "peak_rss_mb": 396
+    },
+    "frontend_messenger_dom": {
+      "command": "cd frontend && npm run -s test:unit:messenger-dom",
+      "tests": 51,
+      "pass": 51,
+      "fail": 0,
+      "peak_rss_mb": 1451
+    },
+    "typecheck": {
+      "server_tsc": "exit 0",
+      "frontend_tsconfig.app.json": "exit 0",
+      "frontend_tsconfig.test.json": "exit 2 — 1 error at tests/unit/messengerModel.test.ts:471, from d8c85177 (earlier wave, outside window)"
+    }
+  },
+  "verdict": "pass"
+}

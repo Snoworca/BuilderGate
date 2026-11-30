@@ -1,0 +1,30 @@
+[
+ {
+  "file": "frontend/src/components/Messenger/ContactsDialog.tsx",
+  "hunks_total": 1
+ },
+ {
+  "file": "frontend/src/components/Messenger/messengerModel.ts",
+  "hunks_total": 2
+ },
+ {
+  "file": "frontend/tests/unit/messengerModel.test.ts",
+  "hunks_total": 2
+ },
+ {
+  "file": "server/src/services/messenger/contacts.test.ts",
+  "hunks_total": 1
+ },
+ {
+  "file": "server/src/services/messenger/contacts.ts",
+  "hunks_total": 2
+ },
+ {
+  "file": "server/src/services/messenger/keys.test.ts",
+  "hunks_total": 1
+ },
+ {
+  "file": "server/src/services/messenger/keys.ts",
+  "hunks_total": 11
+ }
+]

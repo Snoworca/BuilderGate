@@ -1,0 +1,36 @@
+{
+  "immediate_fix": [
+    {
+      "id": "SRV-001",
+      "requirement": "FR-MSG-017 AC-15",
+      "location": "server/src/services/messenger/roomService.ts peerDecline (approval branch) + decideApproval",
+      "rationale": "Code confirms: peerDecline's approval branch only runs dropApprovalsFor on the storage PC; no call reaches the creator's server holding the remote:true copy pushed by peerApproval. decideApproval on a non-host creator returns memberOp's APPROVAL_NOT_FOUND before filtering its local copy, so the persisted card can never be cleared. Probe drives real RoomService instances through the project FakeNetwork harness using only public service methods (createRoom, joinPublic, transfer, updateSettings, cancelJoinRequest, decideApproval) — a real user call path (transfer, approve-mode, request, cancel). The kick path already handles this copy; cancelJoinRequest is new in the range. Fails on current code (1 !== 0). Stale undeletable state on a real path: blocking.",
+      "evidence": "rev-server/probe-cancel-remote-card.test.ts fails: creator cards after cancel 1, approve/decline -> APPROVAL_NOT_FOUND"
+    },
+    {
+      "id": "FE-1",
+      "requirement": "FR-MSG-017 AC-13 (via FR-MSG-019 AC-3 paths)",
+      "location": "frontend/src/components/Messenger/messengerActions.ts transferRoom; RoomList.tsx roomMenu transfer; MembersPanel.tsx personActions transfer",
+      "rationale": "AC-13 requires telling the mover of a public room that it will be listed to the new storage PC's contacts. transferRoom confirms with the generic messenger.menu.transferConfirm and has no visibility input; the room context menu and the participant menu (moveTo stays empty, so the panel's transferHint is null) both call it directly. Code read matches the probe output: the confirm text never mentions the public listing. Real UI path added in the range; direct AC violation: blocking.",
+      "evidence": "rev-frontend/probeTransferHint.test.mts fails: confirm said only 'Move this room to kim's PC? ...'"
+    }
+  ],
+  "declared_limit": [],
+  "discussion_needed": [
+    {
+      "id": "SRV-002",
+      "requirement": "FR-MSG-018 AC-7 / FR-MSG-008 AC-10",
+      "rationale": "Plausible by code: settleJoinContacts withdraws any not-connected contact link after 20 s, and withdrawContactLink restores a room link only from replacedRoomLinks, which saveAcceptedLink fills only for relayed codes. A non-relayed (AC-10) conversion of the link to the storage PC followed by the storage PC going offline inside the window would leave no room link. Not executed; depends on the storage PC being in the join-contacts list and on timing. Residual, not rejected."
+    },
+    {
+      "id": "FE-2",
+      "requirement": "FR-MSG-019 AC-2 / FR-MSG-017 AC-15",
+      "rationale": "Probe proves only the UI state (pending + hostOnline=false -> enabled Cancel); publicRowAction documents that ordering as deliberate ('a waiting request wins'). Whether the item is 'blocked by state' rests on the server refusal (transport offline codes -> HOST_OFFLINE in cancelJoinRequest), which was read but not executed; the user still gets an error with the reason, no data loss, and hostOnline can be stale. Claimed functional defect not proven end to end: discuss."
+    }
+  ],
+  "rejected": [],
+  "kept_tiers": [
+    { "id": "SRV-001", "tier": "block", "family": "stale-state / multi-server approval card cleanup", "rationale": "AC-15 cancel leaves an undeletable persisted card on the creator's server; reproduced through public service methods." },
+    { "id": "FE-1", "tier": "block", "family": "missing user notice / AC text violation on context-menu path", "rationale": "AC-13 notice absent on the two new FR-MSG-019 transfer paths; reproduced by probe and confirmed in code." }
+  ]
+}

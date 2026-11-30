@@ -4,7 +4,8 @@
 // and never a request relayed by a proxy (forwarding headers).
 // The MCP listener the local agents use is never touched.
 //
-//   createLanReceiver(deps)  the toggle: { receiving, port } in data/messenger/lan.json, opened at boot
+//   createLanReceiver(deps)  the toggle: { receiving, port } in data/messenger/lan.json, opened at boot;
+//                            without a readable file it is on by default (FR-MSG-014 AC-7)
 //   openLanPeerListener(o)   the listener itself
 //   lanAddressAllowed(addr)  the per-connection address check
 import fs from 'node:fs';
@@ -42,6 +43,8 @@ export type LanStatus = {
   allowList: string[];
   /** FR-MSG-014 AC-6: why a listener that is on is not open; it is being tried again. */
   error?: string;
+  /** FR-MSG-014 AC-7/AC-9: on because nothing readable is saved yet, not because the user chose it. */
+  receivingByDefault?: true;
 };
 
 export type LanSetResult = ({ ok: true } & LanStatus) | { ok: false; code: string; port?: number };
@@ -70,6 +73,21 @@ export function lanAddressAllowed(remoteAddress: string, allowList: readonly str
   return remoteAddress === '::1' || matchesWhitelist(remoteAddress, ['127.0.0.0/8', ...allowList]);
 }
 
+/**
+ * What the messenger state shows of the receiver: whether it is open, on which port (FR-MSG-014
+ * AC-8: the port-purpose line names it), why receiving that is on is not open (AC-6), and whether it is
+ * on only by default (AC-9).
+ */
+export function lanStateView(status: LanStatus): Pick<LanStatus, 'receiving' | 'port' | 'error' | 'receivingByDefault'> {
+  return {
+    receiving: status.receiving,
+    port: status.port,
+    ...(status.error ? { error: status.error } : {}),
+    // AC-9: the contacts dialog shows the firewall notice from the state alone, without waiting on GET /lan.
+    ...(status.receivingByDefault ? { receivingByDefault: status.receivingByDefault } : {}),
+  };
+}
+
 export function createLanReceiver(deps: {
   path?: string;
   defaultPort: number;
@@ -80,8 +98,11 @@ export function createLanReceiver(deps: {
 }): LanReceiver {
   const filePath = path.resolve(deps.path ?? DEFAULT_LAN_SETTINGS_PATH);
   const timer = deps.timer ?? systemPeerClock;
-  /** The saved choice; whether the listener is open is `handle`. */
-  let state: LanStatus = loadLanStatus(filePath, deps.defaultPort);
+  const loaded = loadLanStatus(filePath, deps.defaultPort);
+  /** The saved choice, or the default while nothing is saved (`saved`); whether the listener is open is `handle`. */
+  let state: LanStatus = loaded.status;
+  /** A readable lan.json was there: `state` is the user's choice, not the default (FR-MSG-014 AC-9). */
+  let saved = loaded.saved;
   let handle: LanListenerHandle | undefined;
   let chain: Promise<unknown> = Promise.resolve();
   let openError: string | undefined;
@@ -90,7 +111,10 @@ export function createLanReceiver(deps: {
   /** L1: set by stop(), so a retry that was already due does not open the listener after shutdown. */
   let stopped = false;
 
-  const save = () => publishStoreAtomically(filePath, JSON.stringify({ version: 1, ...state }, null, 2), { writeBackup: false, ensureDirectory: true });
+  const save = async () => {
+    await publishStoreAtomically(filePath, JSON.stringify({ version: 1, ...state }, null, 2), { writeBackup: false, ensureDirectory: true });
+    saved = true;
+  };
 
   const close = async () => {
     const current = handle;
@@ -175,7 +199,13 @@ export function createLanReceiver(deps: {
   };
 
   // FR-MSG-014 AC-6: receiving means the listener is open, not only that it was turned on.
-  const view = (): LanStatus => ({ ...state, receiving: handle !== undefined, allowList: [...state.allowList], ...(openError ? { error: openError } : {}) });
+  const view = (): LanStatus => ({
+    ...state,
+    receiving: handle !== undefined,
+    allowList: [...state.allowList],
+    ...(openError ? { error: openError } : {}),
+    ...(saved ? {} : { receivingByDefault: true as const }),
+  });
 
   const serially = <T>(fn: () => Promise<T>): Promise<T> => {
     const run = chain.then(fn);
@@ -244,11 +274,23 @@ function answer(request: IncomingMessage, response: ServerResponse, status: numb
   return true;
 }
 
-function loadLanStatus(filePath: string, defaultPort: number): LanStatus {
-  const fallback: LanStatus = { receiving: false, port: defaultPort, protocol: 'http', allowList: [...LAN_WHITELIST] };
-  if (!fs.existsSync(filePath)) return fallback;
-  const parsed = parseRecord(fs.readFileSync(filePath, 'utf8'));
-  if (!parsed) return fallback;
+/** The settings used when lan.json holds no readable setting: on by default (FR-MSG-014 AC-7). */
+function defaultLanStatus(defaultPort: number): LanStatus {
+  return { receiving: true, port: defaultPort, protocol: 'http', allowList: [...LAN_WHITELIST] };
+}
+
+/**
+ * One look at lan.json: the settings, and whether they were the user's (`saved`). FR-MSG-014 AC-7:
+ * no readable setting -- no file, an empty or a corrupt one -- means the user never turned it off
+ * (new install or upgrade): on by default, and not saved.
+ */
+function loadLanStatus(filePath: string, defaultPort: number): { status: LanStatus; saved: boolean } {
+  const parsed = fs.existsSync(filePath) ? parseRecord(fs.readFileSync(filePath, 'utf8')) : undefined;
+  if (!parsed) return { status: defaultLanStatus(defaultPort), saved: false };
+  return { status: parseLanStatus(parsed, defaultPort), saved: true };
+}
+
+function parseLanStatus(parsed: Record<string, unknown>, defaultPort: number): LanStatus {
   const port = parsed.port;
   return {
     receiving: parsed.receiving === true,
@@ -256,7 +298,7 @@ function loadLanStatus(filePath: string, defaultPort: number): LanStatus {
     // A file saved before the protocol choice came from an https-only listener: keep https so the
     // wss:// addresses other PCs saved for this one keep working. Only a new install starts on http.
     protocol: LAN_PROTOCOLS.includes(parsed.protocol as LanProtocol) ? parsed.protocol as LanProtocol : 'https',
-    allowList: isValidAddressAllowList(parsed.allowList) ? [...parsed.allowList] : fallback.allowList,
+    allowList: isValidAddressAllowList(parsed.allowList) ? [...parsed.allowList] : [...LAN_WHITELIST],
   };
 }
 

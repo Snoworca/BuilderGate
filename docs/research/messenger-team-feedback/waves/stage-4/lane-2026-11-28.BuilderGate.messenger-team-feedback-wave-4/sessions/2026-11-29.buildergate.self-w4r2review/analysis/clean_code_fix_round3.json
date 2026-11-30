@@ -1,0 +1,16 @@
+{
+  "items": [
+    {
+      "id": "R4-CC-001",
+      "status": "resolved",
+      "commit": "63c0472301ad8f69bd4f3a611176ff2502fde9c5",
+      "files": ["frontend/tests/unit/msgrDomHarness.ts", "frontend/tests/unit/msgrMenuDom.test.ts"],
+      "reason": "Removed the harness-local MenuItems type. MenuRow's build prop is now the product MenuBuilder (messengerContextMenu.ts), the same type useMessengerMenu().trigger accepts; RowWithField's items prop is the product ContextMenuItem[] (ContextMenu.tsx). No runtime change; assertions untouched."
+    }
+  ],
+  "regression": {
+    "nodeStripTypes_messenger_contextMenu_i18n_tsconfig": { "tests": 192, "pass": 192, "fail": 0, "baseline": "192/0" },
+    "tsx_jsdom_dom_suites": { "tests": 29, "pass": 29, "fail": 0, "baseline": "29/0" },
+    "tsc_tsconfig_test": { "errors": ["tests/unit/messengerModel.test.ts(471,70) TS2322", "src/components/Grid/MosaicContainer.tsx(961,11) TS2769"], "matchesBaseline": true }
+  }
+}

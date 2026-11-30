@@ -1,0 +1,2224 @@
+diff --git a/frontend/public/locales/messages.en.json b/frontend/public/locales/messages.en.json
+index 72cad2e6..6ace0cfc 100644
+--- a/frontend/public/locales/messages.en.json
++++ b/frontend/public/locales/messages.en.json
+@@ -1825,6 +1825,7 @@
+   "messenger.contact.connected": "Connected",
+   "messenger.contact.offline": "PC off",
+   "messenger.contact.requested": "Waiting for them to accept",
++  "messenger.contact.awaitingAcceptance": "Waiting for them to accept your contact offer",
+   "messenger.contact.pendingIn": "Asked to connect",
+   "messenger.invite.card.title": "{name} invited you to a room",
+   "messenger.invite.participants": "Members: {list}",
+@@ -1926,8 +1927,19 @@
+   "messenger.name.error.duplicate": "A contact with this name already exists. Names that differ only in case count as the same.",
+   "messenger.name.error.mine": "That is your own name. Choose another.",
+   "messenger.connect.error.codeExpired": "The code has expired or was already used. Ask for a new code.",
+-  "messenger.connect.error.unreachable": "Cannot connect to {name}'s PC. Check that you are on the same company network and that they turned on Accept company-network connections.",
++  "messenger.connect.error.unreachable": "Cannot reach {name}'s PC. It may be off, or not reachable on this company network.",
+   "messenger.connect.error.fingerprint": "{name}'s PC shows different security details than at the first connection. Check with them, then reconnect with a new connection code.",
++  "messenger.request.removeMcpLinkAndConnect": "Remove MCP link and connect",
++  "messenger.request.mcpLinkFirst": "To accept {name} as a contact, remove your MCP remote link to {name} first.",
++  "messenger.contact.newCodeCopied": "New connection code copied. Hand it to them yourself.",
++  "messenger.contact.copyNewCode": "Copy new connection code",
++  "messenger.contact.viaMcpPort": "This contact connects through the MCP port. Send a new connection code to move it to the company-network port.",
++  "messenger.contact.remoteMcpLink": "They must remove their MCP remote link to this PC first",
++  "messenger.error.MCP_LINK_FIRST": "This PC has an MCP remote link to that contact. Use Remove MCP link and connect in the contacts window.",
++  "messenger.error.PEER_HAS_MCP_LINK": "The other PC has an MCP remote link to this PC. They need to remove it first.",
++  "messenger.connect.error.remoteMcpLink": "{name}'s PC has an MCP remote link to this PC. They need to remove it before you can connect.",
++  "messenger.connect.error.notAllowed": "This PC's address is not in the allow list of {name}'s PC.",
++  "messenger.connect.error.receivingOff": "{name}'s PC has Accept company-network connections turned off. Ask them to turn it on.",
+   "messenger.join.title": "Join {room}",
+   "messenger.join.withSessions": "Join with sessions",
+   "messenger.join.withSessionsHint": "Room messages go into the sessions you pick",
+diff --git a/frontend/public/locales/messages.ko.json b/frontend/public/locales/messages.ko.json
+index b044633d..dc1aa1f7 100644
+--- a/frontend/public/locales/messages.ko.json
++++ b/frontend/public/locales/messages.ko.json
+@@ -1773,6 +1773,7 @@
+   "messenger.contact.connected": "연결됨",
+   "messenger.contact.offline": "PC 꺼짐",
+   "messenger.contact.requested": "상대 수락 대기",
++  "messenger.contact.awaitingAcceptance": "상대가 연락처 추가를 수락하기를 기다리는 중",
+   "messenger.contact.pendingIn": "연결 요청 받음",
+   "messenger.invite.card.title": "{name} 님이 방에 초대했습니다",
+   "messenger.invite.participants": "참여자: {list}",
+@@ -1874,8 +1875,19 @@
+   "messenger.name.error.duplicate": "같은 이름의 연락처가 이미 있습니다. 대소문자만 다른 이름도 같은 이름으로 봅니다.",
+   "messenger.name.error.mine": "내 이름과 같은 이름은 쓸 수 없습니다.",
+   "messenger.connect.error.codeExpired": "코드가 만료됐거나 이미 쓰였습니다. 상대에게 새 코드를 받아 주세요.",
+-  "messenger.connect.error.unreachable": "{name} 님의 PC에 연결할 수 없습니다. 같은 사내망에 있는지, 상대가 「사내망 연결 받기」를 켰는지 확인해 주세요.",
++  "messenger.connect.error.unreachable": "{name} 님의 PC에 연결할 수 없습니다. PC가 꺼져 있거나 이 사내망에서 닿지 않습니다.",
+   "messenger.connect.error.fingerprint": "{name} 님 PC의 보안 정보가 처음 연결할 때와 다릅니다. 본인에게 확인한 뒤 새 연결 코드로 다시 연결하세요.",
++  "messenger.request.removeMcpLinkAndConnect": "MCP 링크 지우고 연결",
++  "messenger.request.mcpLinkFirst": "{name} 님을 연락처로 받으려면 {name} 님으로 가는 MCP 원격 링크를 먼저 지워야 합니다.",
++  "messenger.contact.newCodeCopied": "새 연결 코드를 복사했습니다. 상대에게 직접 전해 주세요.",
++  "messenger.contact.copyNewCode": "새 연결 코드 복사",
++  "messenger.contact.viaMcpPort": "이 연락처는 MCP 포트로 연결합니다. 새 연결 코드를 보내 사내망 포트로 옮기세요.",
++  "messenger.contact.remoteMcpLink": "상대가 먼저 이 PC로 가는 MCP 원격 링크를 지워야 합니다",
++  "messenger.error.MCP_LINK_FIRST": "이 PC에 그 연락처로 가는 MCP 원격 링크가 있습니다. 연락처 창에서 「MCP 링크 지우고 연결」을 누르세요.",
++  "messenger.error.PEER_HAS_MCP_LINK": "상대 PC에 이 PC로 가는 MCP 원격 링크가 있습니다. 상대가 먼저 그 링크를 지워야 합니다.",
++  "messenger.connect.error.remoteMcpLink": "{name} 님의 PC에 이 PC로 가는 MCP 원격 링크가 있습니다. 상대가 먼저 그 링크를 지워야 연결할 수 있습니다.",
++  "messenger.connect.error.notAllowed": "{name} 님 PC의 접근 허용 목록에 이 PC의 주소가 없습니다.",
++  "messenger.connect.error.receivingOff": "{name} 님의 PC는 「사내망 연결 받기」가 꺼져 있습니다. 상대에게 켜 달라고 요청하세요.",
+   "messenger.join.title": "「{room}」에 참여",
+   "messenger.join.withSessions": "세션과 함께 참여",
+   "messenger.join.withSessionsHint": "고른 세션에 방 메시지가 들어갑니다",
+diff --git a/frontend/src/components/Messenger/ContactsDialog.tsx b/frontend/src/components/Messenger/ContactsDialog.tsx
+index fc21bd74..57736bdb 100644
+--- a/frontend/src/components/Messenger/ContactsDialog.tsx
++++ b/frontend/src/components/Messenger/ContactsDialog.tsx
+@@ -7,7 +7,7 @@ import { Button, Select, TextInput } from '../ui';
+ import { t } from '../../i18n/i18n.ts';
+ import { messengerApi, MessengerError } from '../../services/api.ts';
+ import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';
+-import { classifyContactInput, connectFailureKey, validatePersonName } from './messengerModel.ts';
++import { classifyContactInput, connectFailureKey, contactPortNote, contactRequestNote, validatePersonName } from './messengerModel.ts';
+ import { lanAllowListText, lanMode, lanPatchBody, lanSettingsChanges, lanWarnings, parseLanPort, visibleConnectionCode, type LanProtocol } from './messengerWindowModel.ts';
+ import { errorText } from './messengerFormat.ts';
+ import { messengerErrorKey } from './messengerErrors.ts';
+@@ -175,6 +175,18 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
+     }
+   };
+ 
++  // FR-MSG-008 AC-17: a code for that contact only; the person hands it over, nothing redeems it by itself.
++  const copyNewCode = (contactName: string) => guard(async () => {
++    const result = await messengerApi.reconnectCode(contactName);
++    await copyTextToClipboard(result.code);
++    setDone(t('messenger.contact.newCodeCopied'));
++  });
++
++  // FR-MSG-008 AC-10: removes this PC's MCP remote link to the sender, then dials it with the offered key.
++  const removeMcpLinkAndConnect = (requestId: string) => guard(async () => {
++    await messengerApi.answerRequest(requestId, true, { removeMcpLink: true });
++  });
++
+   const removeContact = (contactName: string) => {
+     if (!window.confirm(t('messenger.contacts.removeConfirm', { name: contactName }))) return;
+     void guard(async () => { await messengerApi.removeContact(contactName); });
+@@ -286,7 +298,10 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
+             <thead><tr><th>{t('messenger.contacts.col.name')}</th><th>{t('messenger.contacts.col.state')}</th><th /></tr></thead>
+             <tbody>
+               {state.contacts.length === 0 && <tr><td colSpan={3} className="msgr-faint">{t('messenger.contacts.none')}</td></tr>}
+-              {state.contacts.map((contact) => (
++              {state.contacts.map((contact) => {
++                const portNote = contactPortNote(contact);
++                const blockedOffer = state.requests.find((request) => request.fromNode === contact.name && contactRequestNote(request) !== null);
++                return (
+                 <tr key={contact.name}>
+                   <td><b>{contact.name}</b>{contact.address && <div className="msgr-faint msgr-mono">{contact.address}</div>}</td>
+                   <td>
+@@ -294,6 +309,18 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
+                       <span className={`msgr-dot ${contactDot(contact)}`} aria-hidden="true" />
+                       {contactStateText(contact)}
+                     </span>
++                    {portNote !== null && (
++                      <div className="msgr-hint">
++                        {t(portNote)}{' '}
++                        <Button size="sm" variant="secondary" icon="copy" disabled={busy} onClick={() => void copyNewCode(contact.name)}>{t('messenger.contact.copyNewCode')}</Button>
++                      </div>
++                    )}
++                    {blockedOffer !== undefined && (
++                      <div className="msgr-hint" role="note">
++                        {t('messenger.request.mcpLinkFirst', { name: contact.name })}{' '}
++                        <Button size="sm" variant="secondary" disabled={busy} onClick={() => void removeMcpLinkAndConnect(blockedOffer.id)}>{t('messenger.request.removeMcpLinkAndConnect')}</Button>
++                      </div>
++                    )}
+                   </td>
+                   <td className="msgr-right">
+                     <Button size="sm" variant="danger-text" disabled={busy} onClick={() => removeContact(contact.name)}>
+@@ -301,7 +328,8 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
+                     </Button>
+                   </td>
+                 </tr>
+-              ))}
++                );
++              })}
+             </tbody>
+           </table>
+ 
+diff --git a/frontend/src/components/Messenger/MessengerWindow.tsx b/frontend/src/components/Messenger/MessengerWindow.tsx
+index 8d5785d4..19a2c138 100644
+--- a/frontend/src/components/Messenger/MessengerWindow.tsx
++++ b/frontend/src/components/Messenger/MessengerWindow.tsx
+@@ -176,6 +176,17 @@ function MessengerWindow({ messenger, isMobile, openRoomId, onOpenRoom, onClose,
+   const { sessions: localSessions } = useLocalSessions();
+   const room = useRoomDetail(openRoomId, change);
+ 
++  // FR-MSG-008 AC-10: a participant already connected here gets a contact key over that connection;
++  // otherwise (or when that fails) the contacts dialog asks for a code or an address as before.
++  const addParticipant = async (node: string) => {
++    const made = await messengerApi.addParticipant(node).catch(() => null);
++    if (made !== null && made.via !== 'none') {
++      void refresh();
++      return;
++    }
++    onDialog({ kind: 'contacts', name: node });
++  };
++
+   useLayoutEffect(() => {
+     const root = rootRef.current;
+     if (!root) return undefined;
+@@ -292,7 +303,7 @@ function MessengerWindow({ messenger, isMobile, openRoomId, onOpenRoom, onClose,
+           onChanged={() => { void room.reload(); void refresh(); }}
+           onLeft={async () => { leftByMeRef.current = true; await refresh(); setMembersOpen(false); onOpenRoom(null); leftByMeRef.current = false; }}
+           onContinued={async (next) => { await refresh(); setMembersOpen(false); onOpenRoom(next.id); }}
+-          onAddContact={(node) => onDialog({ kind: 'contacts', name: node })}
++          onAddContact={(node) => void addParticipant(node)}
+         />
+       )}
+     </>
+diff --git a/frontend/src/components/Messenger/messengerErrors.ts b/frontend/src/components/Messenger/messengerErrors.ts
+index f9ad5bf7..16030c66 100644
+--- a/frontend/src/components/Messenger/messengerErrors.ts
++++ b/frontend/src/components/Messenger/messengerErrors.ts
+@@ -26,6 +26,8 @@ const MESSENGER_ERROR_KEYS = {
+   ADDRESS_INVALID: 'messenger.contacts.addressInvalid',
+   ADDRESS_UNREACHABLE: 'messenger.connect.error.unreachable',
+   TLS_FINGERPRINT_CHANGED: 'messenger.connect.error.fingerprint',
++  PEER_HAS_MCP_LINK: 'messenger.error.PEER_HAS_MCP_LINK',
++  MCP_LINK_FIRST: 'messenger.error.MCP_LINK_FIRST',
+   LINK_SAVE_FAILED: 'messenger.error.LINK_SAVE_FAILED',
+   INVITE_UNSUPPORTED: 'messenger.error.INVITE_UNSUPPORTED',
+   ALREADY_MEMBER: 'messenger.error.ALREADY_MEMBER',
+diff --git a/frontend/src/components/Messenger/messengerModel.ts b/frontend/src/components/Messenger/messengerModel.ts
+index 9860de2d..f4a21edc 100644
+--- a/frontend/src/components/Messenger/messengerModel.ts
++++ b/frontend/src/components/Messenger/messengerModel.ts
+@@ -4,7 +4,7 @@
+ // @req FR-MSG-001 FR-MSG-002 FR-MSG-005 FR-MSG-008 FR-MSG-013
+ 
+ import type { MessageKey } from '../../i18n/i18n.ts';
+-import type { Contact, MessageFrom, Receipts, RoomMessage, RoomSession, RoomSummary } from './messengerTypes.ts';
++import type { Contact, ContactRequest, MessageFrom, Receipts, RoomMessage, RoomSession, RoomSummary } from './messengerTypes.ts';
+ 
+ // ---------------------------------------------------------------- folding
+ 
+@@ -220,18 +220,37 @@ export function classifyContactInput(raw: string): ContactInputKind {
+ export type ConnectFailureKey =
+   | 'messenger.connect.error.codeExpired'
+   | 'messenger.connect.error.unreachable'
+-  | 'messenger.connect.error.fingerprint';
++  | 'messenger.connect.error.fingerprint'
++  | 'messenger.connect.error.receivingOff'
++  | 'messenger.connect.error.notAllowed'
++  | 'messenger.connect.error.remoteMcpLink';
+ 
+-/** The failure wording table of mockup ④, by the server's refusal codes. */
++/**
++ * The failure wording table of mockup ④, by the server's refusal codes. FR-MSG-008 AC-16: receiving
++ * off only for a LAN_OFF answer; a socket failure is unreachable or offline.
++ */
+ export function connectFailureKey(code: string | undefined): ConnectFailureKey | null {
+   switch (code) {
+     case 'CODE_INVALID': return 'messenger.connect.error.codeExpired';
+     case 'ADDRESS_UNREACHABLE': return 'messenger.connect.error.unreachable';
+     case 'TLS_FINGERPRINT_CHANGED': return 'messenger.connect.error.fingerprint';
++    case 'LAN_OFF': return 'messenger.connect.error.receivingOff';
++    case 'LAN_ADDRESS_DENIED': return 'messenger.connect.error.notAllowed';
++    case 'PEER_HAS_MCP_LINK': return 'messenger.connect.error.remoteMcpLink';
+     default: return null;
+   }
+ }
+ 
++/** FR-MSG-008 AC-10: an offered contact key that meets my own MCP remote link to its sender. */
++export function contactRequestNote(request: ContactRequest): 'messenger.request.mcpLinkFirst' | null {
++  return request.kind === 'offer' && request.mcpLink === true ? 'messenger.request.mcpLinkFirst' : null;
++}
++
++/** FR-MSG-008 AC-17: a contact whose messenger key comes in on the MCP port. */
++export function contactPortNote(contact: Contact): 'messenger.contact.viaMcpPort' | null {
++  return contact.viaMcpPort === true ? 'messenger.contact.viaMcpPort' : null;
++}
++
+ // ---------------------------------------------------------------- session picker
+ 
+ export interface PickableSession {
+@@ -335,14 +354,18 @@ export type ContactStatusKey =
+   | 'messenger.contact.offline'
+   | 'messenger.contact.offlineSince'
+   | 'messenger.contact.requested'
++  | 'messenger.contact.awaitingAcceptance'
+   | 'messenger.contact.pendingIn'
+   | 'messenger.contact.fingerprintChanged'
++  | 'messenger.contact.remoteMcpLink'
+   | 'messenger.error.LINK_SAVE_FAILED';
+ 
+ /** A contact's state line: an error first, then the state; 「PC 꺼짐 · n시간 전」 only while disconnected. */
+ export function contactStatus(contact: Contact, now: Date): { key: ContactStatusKey; ago?: { value: number; unit: RelativeUnit } } {
+   if (contact.error === 'TLS_FINGERPRINT_CHANGED') return { key: 'messenger.contact.fingerprintChanged' };
+   if (contact.error === 'LINK_SAVE_FAILED') return { key: 'messenger.error.LINK_SAVE_FAILED' };
++  if (contact.error === 'PEER_HAS_MCP_LINK') return { key: 'messenger.contact.remoteMcpLink' };
++  if (contact.awaitingAcceptance === true) return { key: 'messenger.contact.awaitingAcceptance' };
+   switch (contact.state) {
+     case 'connected': return { key: 'messenger.contact.connected' };
+     case 'requested': return { key: 'messenger.contact.requested' };
+diff --git a/frontend/src/components/Messenger/messengerTypes.ts b/frontend/src/components/Messenger/messengerTypes.ts
+index fa7d8be5..15fd8c47 100644
+--- a/frontend/src/components/Messenger/messengerTypes.ts
++++ b/frontend/src/components/Messenger/messengerTypes.ts
+@@ -109,8 +109,12 @@ export interface Contact {
+   address?: string;
+   /** When the link was last up (ISO); shown only while disconnected. */
+   lastSeen?: string;
+-  /** Why the link is not usable, when the server knows. */
+-  error?: 'TLS_FINGERPRINT_CHANGED' | 'LINK_SAVE_FAILED';
++  /** Why the link is not usable, when the server knows. PEER_HAS_MCP_LINK: the other side's MCP remote link to this PC is in the way. */
++  error?: 'TLS_FINGERPRINT_CHANGED' | 'LINK_SAVE_FAILED' | 'PEER_HAS_MCP_LINK';
++  /** Its messenger key comes in on the MCP port (FR-MSG-008 AC-17). */
++  viaMcpPort?: true;
++  /** I offered it a contact key and it has not accepted yet (FR-MSG-008 AC-10). */
++  awaitingAcceptance?: true;
+ }
+ 
+ export interface Invite {
+@@ -130,6 +134,10 @@ export interface ContactRequest {
+   /** The requester's IP. */
+   fromAddress?: string;
+   at: string;
++  /** A contact key offered over an existing connection (FR-MSG-008 AC-10); absent for an address request. */
++  kind?: 'offer';
++  /** My MCP remote link to that node must be removed before accepting. */
++  mcpLink?: true;
+ }
+ 
+ export interface Approval {
+diff --git a/frontend/src/services/api.ts b/frontend/src/services/api.ts
+index 36de4142..37754c6d 100644
+--- a/frontend/src/services/api.ts
++++ b/frontend/src/services/api.ts
+@@ -1227,8 +1227,15 @@ export const messengerApi = {
+     messengerCall<{ ok: true; kind: 'contact'; contact: Contact } | { ok: true; kind: 'invite'; invite: Invite }>('POST', '/codes/redeem', { code }),
+   addContact: (name: string, address: string) => messengerCall<{ ok: true; contact: Contact }>('POST', '/contacts', { name, address }),
+   removeContact: (name: string) => messengerCall<{ ok: true }>('DELETE', `/contacts/${encodeURIComponent(name)}`),
+-  answerRequest: (id: string, accept: boolean) =>
+-    messengerCall<{ ok: true }>('POST', `/requests/${encodeURIComponent(id)}/${accept ? 'accept' : 'decline'}`),
++  // FR-MSG-008 AC-10: 'peer' or 'offer' when the contact was made over an existing connection; 'none' when a code or address is still needed.
++  addParticipant: (node: string) =>
++    messengerCall<{ ok: true; via: 'peer' | 'offer' | 'none'; state?: string }>('POST', '/contacts/participant', { node }),
++  // FR-MSG-008 AC-17: a connection code for one contact, handed over by hand.
++  reconnectCode: (name: string) =>
++    messengerCall<{ ok: true; code: string; expiresAt: string }>('POST', `/contacts/${encodeURIComponent(name)}/code`),
++  // FR-MSG-008 AC-10: removeMcpLink accepts an offered key that meets this PC's MCP remote link to its sender.
++  answerRequest: (id: string, accept: boolean, options?: { removeMcpLink: true }) =>
++    messengerCall<{ ok: true }>('POST', `/requests/${encodeURIComponent(id)}/${accept ? 'accept' : 'decline'}`, options),
+   lan: () => messengerCall<{ ok: true } & LanStatus>('GET', '/lan'),
+   // FR-MSG-014 AC-3/AC-4: protocol and allowList are sent only when they change.
+   setLan: (body: { receiving: boolean; port?: number; protocol?: 'http' | 'https'; allowList?: string[] }) =>
+diff --git a/frontend/tests/unit/messengerErrors.test.ts b/frontend/tests/unit/messengerErrors.test.ts
+index be6fb746..ab544d2d 100644
+--- a/frontend/tests/unit/messengerErrors.test.ts
++++ b/frontend/tests/unit/messengerErrors.test.ts
+@@ -18,6 +18,8 @@ const SERVER_CODES = [
+   'SESSION_NOT_IN_ROOM', 'TARGET_OFFLINE', 'TRANSFER_FAILED',
+   // contract §5 and the contact error field
+   'TARGET_NOT_FOUND', 'TLS_FINGERPRINT_CHANGED', 'MESSENGER_UNAVAILABLE',
++  // FR-MSG-008 AC-10/AC-11
++  'PEER_HAS_MCP_LINK',
+ ];
+ 
+ const catalog = (lang: string) => JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
+@@ -45,3 +47,13 @@ test('FR-MSG-003 AC-3: the refusal body fills the message (candidates listed, nu
+     code: 'AMBIGUOUS_TARGET',
+   });
+ });
++
++test('FR-MSG-008 AC-16: only the receiving-off message speaks of the receiving switch; unreachable means unreachable or offline', () => {
++  const en = catalog('en');
++  const ko = catalog('ko');
++  assert.doesNotMatch(en['messenger.connect.error.unreachable']!, /Accept company-network connections/u);
++  assert.doesNotMatch(ko['messenger.connect.error.unreachable']!, /사내망 연결 받기/u);
++  assert.match(en['messenger.connect.error.receivingOff']!, /Accept company-network connections/u);
++  assert.match(ko['messenger.connect.error.receivingOff']!, /사내망 연결 받기/u);
++  assert.ok(en['messenger.connect.error.notAllowed'] && ko['messenger.connect.error.notAllowed']);
++});
+diff --git a/frontend/tests/unit/messengerModel.test.ts b/frontend/tests/unit/messengerModel.test.ts
+index a4c2ad5d..994e43f7 100644
+--- a/frontend/tests/unit/messengerModel.test.ts
++++ b/frontend/tests/unit/messengerModel.test.ts
+@@ -365,3 +365,39 @@ test('FR-MSG-011 AC-3: the composer waiting-host notice goes away once the stora
+   assert.equal(composerNotice('waiting-host', true), null);
+   assert.equal(composerNotice(null, false), null);
+ });
++
++// FR-MSG-008 AC-10..AC-17 (#277, #272)
++import { contactPortNote, contactRequestNote } from '../../src/components/Messenger/messengerModel.ts';
++
++test('FR-MSG-008 AC-16: a failed connection names its cause: receiving off only for LAN_OFF, the allow list, unreachable or offline, the certificate', () => {
++  assert.equal(connectFailureKey('LAN_OFF'), 'messenger.connect.error.receivingOff');
++  assert.equal(connectFailureKey('LAN_ADDRESS_DENIED'), 'messenger.connect.error.notAllowed');
++  assert.equal(connectFailureKey('ADDRESS_UNREACHABLE'), 'messenger.connect.error.unreachable');
++  assert.equal(connectFailureKey('TLS_FINGERPRINT_CHANGED'), 'messenger.connect.error.fingerprint');
++});
++
++test('FR-MSG-008 AC-11/AC-14: a code refused for, and a contact row blocked by, the other side\'s MCP remote link say it must be removed first', () => {
++  assert.equal(connectFailureKey('PEER_HAS_MCP_LINK'), 'messenger.connect.error.remoteMcpLink');
++  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'PEER_HAS_MCP_LINK' }, new Date()), { key: 'messenger.contact.remoteMcpLink' });
++});
++
++test('FR-MSG-008 AC-10: an offered contact key that meets my MCP remote link says that link must be removed first', () => {
++  assert.equal(contactRequestNote({ id: 'o1', fromNode: 'k', at: '', kind: 'offer', mcpLink: true }), 'messenger.request.mcpLinkFirst');
++  assert.equal(contactRequestNote({ id: 'o1', fromNode: 'k', at: '', kind: 'offer' }), null);
++  assert.equal(contactRequestNote({ id: 'r1', fromNode: 'k', at: '' }), null);
++});
++
++test('FR-MSG-008 AC-17: a contact that connects through the MCP port is marked on its row', () => {
++  assert.equal(contactPortNote({ name: 'k', state: 'connected', viaMcpPort: true }), 'messenger.contact.viaMcpPort');
++  assert.equal(contactPortNote({ name: 'k', state: 'connected' }), null);
++});
++
++test('FR-MSG-008 AC-10 (FND-004): a contact whose offer the other side has not accepted yet says it waits for them, in both catalogs', async () => {
++  const { readFileSync } = await import('node:fs');
++  assert.deepEqual(contactStatus({ name: 'k', state: 'requested', awaitingAcceptance: true }, new Date()), { key: 'messenger.contact.awaitingAcceptance' });
++  assert.deepEqual(contactStatus({ name: 'k', state: 'requested' }, new Date()), { key: 'messenger.contact.requested' }, 'an address request keeps its own line');
++  for (const lang of ['en', 'ko']) {
++    const catalog = JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
++    assert.equal(typeof catalog['messenger.contact.awaitingAcceptance'], 'string', lang);
++  }
++});
+diff --git a/server/src/index.ts b/server/src/index.ts
+index 37304371..cc387d5d 100644
+--- a/server/src/index.ts
++++ b/server/src/index.ts
+@@ -135,12 +135,12 @@ import {
+   closeMcpNodeHttpListener,
+   createMcpNodeHttpListener,
+ } from './services/McpNodeHttpListener.js';
+-import { createPeerLinkManager, type PeerLinkManager } from './services/peer/peerLinkManager.js';
++import { acceptedThroughLanListener, createPeerLinkManager, type PeerLinkManager } from './services/peer/peerLinkManager.js';
+ import { createMcpFileUploads } from './services/mcpFileUpload.js';
+ import { createPeerLinkControl, createPeerLinkFileStore, type PeerLinkControl } from './services/peer/peerLinkStore.js';
+ import { normalizeFingerprint } from './services/peer/peerLinkSettings.js';
+ import { createMessengerKeys, guardMessengerPeerCall } from './services/messenger/keys.js';
+-import { createMessengerNet, type MessengerNet } from './services/messenger/contacts.js';
++import { createMessengerNet, MESSENGER_CONTACT_OFFER_ANSWER_TOOL, MESSENGER_CONTACT_OFFER_TOOL, type MessengerNet, type PeerHello } from './services/messenger/contacts.js';
+ import { createContactRequestRawHandler, contactHttpClient } from './services/messenger/contactHttp.js';
+ import { createPeerHelloAuthenticator } from './services/messenger/peerAuth.js';
+ import { createLanReceiver, lanAddressAllowed, openLanPeerListener, type LanReceiver } from './services/messenger/lanListener.js';
+@@ -1797,32 +1797,58 @@ async function startServer(): Promise<void> {
+       const result = asRecord(evaluateAddress({ remoteAddress: asString(record.remoteAddress) ?? '', headers: asRecord(record.headers) }));
+       return result.ok === false ? asString(result.code) ?? 'MCP_TRANSPORT_DENIED' : null;
+     };
++    // Contract §7: messenger keys first (they work with the fixed key off), then the fixed key.
++    const authenticatePeerHello = createPeerHelloAuthenticator({
++      keys: messengerKeys,
++      checkAddress: (request) => mcpAddressDenial(asRecord(request)),
++      // FR-MSG-014 AC-4: the allow list saved in the messenger settings, read per request.
++      lanAddressAllowed: (address) => messengerLanRef?.isAllowed(address) ?? lanAddressAllowed(address),
++      fixedKey: async (key, request) => {
++        const record = asRecord(request);
++        const evaluateRequest = mcpListenerController.evaluateRequest as (input: unknown) => unknown;
++        const result = asRecord(await evaluateRequest({
++          method: 'GET',
++          path: '/mcp/peer',
++          headers: asRecord(record.headers),
++          credential: classifyMcpBearerCredential(key),
++          remoteAddress: asString(record.remoteAddress) ?? '',
++        }));
++        const actor = asRecord(result.actor);
++        if (result.ok === false || actor.type !== 'mcp-fixed-access-key') {
++          return { ok: false, code: 'PEER_AUTH_FAILED' };
++        }
++        return { ok: true, scopes: stringArray(actor.scopes) };
++      },
++    });
++    // FR-MSG-008 AC-10/AC-11/AC-17: how the last hello of a node authenticated; the messenger learns it only
++    // when the manager admits that connection (a hello can still be refused PEER_NAME_IN_USE after authenticate).
++    // Declared limit (review FND-102): keyed by node name. It needs the manager to admit a connection in the same turn
++    // as its authenticate resolves (pinned by peerLinkManager.test.ts, FND-102); even then, two hellos of one name whose
++    // checks finish in the same batch of microtasks can mix up or lose the hand-off.
++    const authenticatedHellos = new Map<string, PeerHello>();
+     const peerLinkManager: PeerLinkManager = createPeerLinkManager({
+       dial: dialPeerWebSocket,
+-      // Contract §7: messenger keys first (they work with the fixed key off), then the fixed key.
+-      authenticate: createPeerHelloAuthenticator({
+-        keys: messengerKeys,
+-        checkAddress: (request) => mcpAddressDenial(asRecord(request)),
+-        // FR-MSG-014 AC-4: the allow list saved in the messenger settings, read per request.
+-        lanAddressAllowed: (address) => messengerLanRef?.isAllowed(address) ?? lanAddressAllowed(address),
+-        fixedKey: async (key, request) => {
+-          const record = asRecord(request);
+-          const evaluateRequest = mcpListenerController.evaluateRequest as (input: unknown) => unknown;
+-          const result = asRecord(await evaluateRequest({
+-            method: 'GET',
+-            path: '/mcp/peer',
+-            headers: asRecord(record.headers),
+-            credential: classifyMcpBearerCredential(key),
+-            remoteAddress: asString(record.remoteAddress) ?? '',
+-          }));
+-          const actor = asRecord(result.actor);
+-          if (result.ok === false || actor.type !== 'mcp-fixed-access-key') {
+-            return { ok: false, code: 'PEER_AUTH_FAILED' };
+-          }
+-          return { ok: true, scopes: stringArray(actor.scopes) };
+-        },
+-      }),
++      authenticate: async (key, request, node) => {
++        const result = await authenticatePeerHello(key, request, node);
++        // FR-MSG-008 AC-10/AC-17: whether the node proved itself with a messenger key, and through which listener.
++        if (result.ok) {
++          const messengerKey = messengerKeys.boundNode(key)?.toLowerCase() === node.toLowerCase();
++          const contactKey = messengerKey && messengerKeys.boundKind(key) === 'contact';
++          authenticatedHellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey, contactKey });
++        } else {
++          authenticatedHellos.delete(node);
++        }
++        return result;
++      },
+       callTool: async (tool, args, actor) => {
++        // FR-MSG-008 AC-10: a contact key offered over my own link; contacts.ts checks it came over that link.
++        if (tool === MESSENGER_CONTACT_OFFER_TOOL) {
++          return messengerNetRef ? messengerNetRef.receiveContactOffer(actor.peer, args) : { ok: false, code: 'MESSENGER_UNAVAILABLE' };
++        }
++        // FR-MSG-008 AC-10 (D-008): the receiver declined my offer; contacts.ts checks it came over its own connection.
++        if (tool === MESSENGER_CONTACT_OFFER_ANSWER_TOOL) {
++          return messengerNetRef ? messengerNetRef.receiveContactOfferAnswer(actor.peer, args) : { ok: false, code: 'MESSENGER_UNAVAILABLE' };
++        }
+         // FR-MSG-009 AC-2: a room-key link reaches room peer tools of its own rooms only.
+         const refused = guardMessengerPeerCall({ tool, args, actor }, messengerKeys.allowedRooms);
+         if (refused) return refused;
+@@ -1843,9 +1869,17 @@ async function startServer(): Promise<void> {
+         });
+       },
+       onConnected: (info) => {
++        const hello = info.direction === 'inbound' ? authenticatedHellos.get(info.name) : undefined;
++        if (hello) {
++          authenticatedHellos.delete(info.name);
++          messengerNetRef?.notePeerHello(info.name, hello);
++        }
+         messengerNetRef?.onPeerConnected(info);
+         messengerRoomsRef?.onLinkConnected(info.name);
+       },
++      // FR-MSG-008 AC-12/AC-14: the messenger settles a pair of links refused PEER_NAME_IN_USE.
++      onRefused: (info) => messengerNetRef?.onPeerRefused(info),
++      onDisconnected: (info) => messengerNetRef?.onPeerDisconnected(info),
+       audit: (event) => console.info('[MCP Peer]', JSON.stringify(event)),
+     }, initialPeerLinkSettings);
+     peerLinkManagerRef = peerLinkManager;
+@@ -1878,6 +1912,7 @@ async function startServer(): Promise<void> {
+         nodeName: () => peerLinkManager.nodeName(),
+         list: () => peerLinkManager.list(),
+         dropPeer: (name) => peerLinkManager.dropPeer(name),
++        call: (input) => peerLinkManager.call(input),
+       },
+       peerSettings: { get: () => peerLinks.settings(), update: (patch) => peerLinks.update(patch) },
+       lan: messengerLan,
+diff --git a/server/src/routes/messengerNetRoutes.test.ts b/server/src/routes/messengerNetRoutes.test.ts
+index 1e6fca49..22f8b8d2 100644
+--- a/server/src/routes/messengerNetRoutes.test.ts
++++ b/server/src/routes/messengerNetRoutes.test.ts
+@@ -15,7 +15,9 @@ function fakeNet(calls: Call[]): Partial<MessengerNet> {
+     redeemCode: async (code) => { calls.push(['redeemCode', code]); return { ok: true, kind: 'contact', contact: { name: 'bob', state: 'disconnected' } }; },
+     addContactByAddress: async (input) => { calls.push(['add', input]); return { ok: true, contact: { name: input.name, state: 'requested' } }; },
+     removeContact: async (name) => { calls.push(['remove', name]); return name === 'nobody' ? { ok: false, code: 'CONTACT_NOT_FOUND' } : { ok: true }; },
+-    acceptRequest: async (id) => { calls.push(['accept', id]); return { ok: true }; },
++    acceptRequest: async (id, options) => { calls.push(['accept', options === undefined ? id : [id, options]]); return { ok: true }; },
++    addParticipantContact: async (node) => { calls.push(['participant', node]); return { ok: true, via: 'peer' }; },
++    reconnectCode: (name) => { calls.push(['reconnectCode', name]); return name === 'nobody' ? { ok: false, code: 'CONTACT_NOT_FOUND' } : { ok: true, code: 'bgc1.r', expiresAt: '2026-11-29T00:00:00.000Z' }; },
+     declineRequest: async (id) => { calls.push(['decline', id]); return { ok: true }; },
+     lan: async () => ({ ok: true, receiving: false, port: 3334, protocol: 'http', allowList: ['10.0.0.0/8'] }),
+     setLan: async (input) => { calls.push(['setLan', input]); return input.port === 3334 ? { ok: false, code: 'LAN_PORT_IN_USE', port: 3334 } : { ok: true, receiving: input.receiving, port: input.port ?? 3334 }; },
+@@ -109,3 +111,20 @@ test('FR-MSG-014 AC-3/AC-4: PATCH /lan passes the protocol and the allow list th
+     assert.equal(calls.length, 1);
+   });
+ });
++
++test('FR-MSG-008 AC-10: POST /contacts/participant adds a room participant, and accept passes removeMcpLink through', async () => {
++  await withRoutes(async (req, calls) => {
++    assert.deepEqual((await req('POST', '/api/messenger/contacts/participant', { node: 'bob' })).json, { ok: true, via: 'peer' });
++    assert.equal((await req('POST', '/api/messenger/contacts/participant', {})).json.code, 'INVALID_INPUT');
++    assert.equal((await req('POST', '/api/messenger/requests/r1/accept', { removeMcpLink: true })).status, 200);
++    assert.deepEqual(calls, [['participant', 'bob'], ['accept', ['r1', { removeMcpLink: true }]]]);
++  });
++});
++
++test('FR-MSG-008 AC-17: POST /contacts/:name/code makes a new connection code for that contact', async () => {
++  await withRoutes(async (req, calls) => {
++    assert.equal((await req('POST', '/api/messenger/contacts/alice/code')).json.code, 'bgc1.r');
++    assert.equal((await req('POST', '/api/messenger/contacts/nobody/code')).status, 404);
++    assert.deepEqual(calls, [['reconnectCode', 'alice'], ['reconnectCode', 'nobody']]);
++  });
++});
+diff --git a/server/src/routes/messengerNetRoutes.ts b/server/src/routes/messengerNetRoutes.ts
+index 64c2ec0b..440ee4b7 100644
+--- a/server/src/routes/messengerNetRoutes.ts
++++ b/server/src/routes/messengerNetRoutes.ts
+@@ -35,8 +35,19 @@ export function createMessengerNetRoutes(net: MessengerNet): Router {
+     return name === undefined || address === undefined ? invalidInput() : net.addContactByAddress({ name, address });
+   }));
+ 
++  // FR-MSG-008 AC-10: a room participant added from the members panel, the join dialog or the acceptance card.
++  router.post('/contacts/participant', route((req) => {
++    const node = stringField(req, 'node');
++    return node === undefined ? invalidInput() : net.addParticipantContact(node);
++  }));
++
+   router.delete('/contacts/:name', route((req) => net.removeContact(String(req.params.name))));
+-  router.post('/requests/:id/accept', route((req) => net.acceptRequest(String(req.params.id))));
++  // FR-MSG-008 AC-17: a new connection code for a contact that connects through the MCP port.
++  router.post('/contacts/:name/code', route((req) => net.reconnectCode(String(req.params.name))));
++  router.post('/requests/:id/accept', route((req) => {
++    const id = String(req.params.id);
++    return (req.body as Record<string, unknown> | undefined)?.removeMcpLink === true ? net.acceptRequest(id, { removeMcpLink: true }) : net.acceptRequest(id);
++  }));
+   router.post('/requests/:id/decline', route((req) => net.declineRequest(String(req.params.id))));
+ 
+   router.get('/lan', route(() => net.lan()));
+diff --git a/server/src/services/messenger/contacts.test.ts b/server/src/services/messenger/contacts.test.ts
+index 8212e2ba..2049da6e 100644
+--- a/server/src/services/messenger/contacts.test.ts
++++ b/server/src/services/messenger/contacts.test.ts
+@@ -8,8 +8,12 @@ import { test } from 'node:test';
+ import { createMessengerKeys, CONTACT_SCOPES } from './keys.js';
+ import {
+   checkContactName,
++  CONTACT_REQUEST_TTL_MS,
++  SENT_OFFER_TAKE_BACK_MS,
+   createMessengerNet,
+   decodeMessengerCode,
++  MESSENGER_CONTACT_OFFER_ANSWER_TOOL,
++  MESSENGER_CONTACT_OFFER_TOOL,
+   type ContactHttp,
+   type MessengerNet,
+ } from './contacts.js';
+@@ -34,6 +38,8 @@ interface Side {
+   lanState: { receiving: boolean; port: number; busy: boolean; protocol: LanProtocol; allowList: string[] };
+   keys: ReturnType<typeof createMessengerKeys>;
+   clock: { t: number };
++  /** Peer tool calls this server made over its links. */
++  calls: Array<{ peer: string; tool: string; arguments: Rec }>;
+ }
+ 
+ async function makeSide(name: string, opts: {
+@@ -46,6 +52,8 @@ async function makeSide(name: string, opts: {
+   dir?: string;
+   /** Links saved before the test, e.g. one set up in the MCP panel. */
+   links?: PeerLinkSettings['links'];
++  /** What a peer tool call over a link answers (default ok). */
++  callAnswer?: (call: { peer: string; tool: string; arguments: Rec }) => Rec | Promise<Rec>;
+ } = {}): Promise<Side> {
+   const dir = opts.dir ?? await tempDir();
+   const clock = opts.clock ?? { t: 0 };
+@@ -53,6 +61,7 @@ async function makeSide(name: string, opts: {
+   const peers: PeerStatus[] = [];
+   const dropped: string[] = [];
+   const notes: string[] = [];
++  const calls: Side['calls'] = [];
+   // The HTTPS path is the default here so the certificate tests keep their subject; http has its own tests.
+   const lanState = { receiving: opts.receiving ?? true, port: 3334, busy: false, protocol: opts.protocol ?? 'https' as LanProtocol, allowList: ['10.0.0.0/8'] };
+   let n = 0;
+@@ -63,6 +72,11 @@ async function makeSide(name: string, opts: {
+       nodeName: () => current.nodeName,
+       list: () => peers,
+       dropPeer: (peer) => { dropped.push(peer); },
++      call: async (input) => {
++        const call = { peer: input.peer, tool: input.tool, arguments: input.arguments };
++        calls.push(call);
++        return opts.callAnswer ? opts.callAnswer(call) : { ok: true };
++      },
+     },
+     peerSettings: {
+       get: () => current,
+@@ -94,7 +108,7 @@ async function makeSide(name: string, opts: {
+     now: () => clock.t,
+     random: (() => { let i = 0; return () => `${name}-r${++i}`; })(),
+   });
+-  return { net, settings: () => current, peers, dropped, notes, lanState, keys, clock };
++  return { net, settings: () => current, peers, dropped, notes, lanState, keys, clock, calls };
+ }
+ 
+ /**
+@@ -684,7 +698,7 @@ test('FR-MSG-014 AC-6: while the listener failed to open there are no addresses
+   await lan.startFromSaved();
+   const net = createMessengerNet({
+     keys: createMessengerKeys({ path: path.join(dir, 'keys.json') }),
+-    peers: { nodeName: () => 'alice', list: () => [], dropPeer: () => {} },
++    peers: { nodeName: () => 'alice', list: () => [], dropPeer: () => {}, call: async () => ({ ok: true }) },
+     peerSettings: { get: () => ({ ...DEFAULT_PEER_LINK_SETTINGS, nodeName: 'alice' }), update: async () => ({ ok: true }) },
+     lan,
+     certificateFingerprint: () => '',
+@@ -790,3 +804,384 @@ test('FR-MSG-008 AC-8 (M2): a link set up in the MCP panel keeps having no messe
+   await carol.net.whenIdle();
+   assert.deepEqual(carol.settings().links.map((link) => [link.name, link.kind]), [['dave', undefined]]);
+ });
++
++// ---- FR-MSG-008 AC-10..AC-17 (#277, #272): one link per server pair, failure causes, MCP-port contacts ----
++
++const refuse = (side: Side, name: string, refusingKind: string, code = 'PEER_NAME_IN_USE') => {
++  side.peers.push({ name, direction: 'outbound', state: 'disconnected', queued: 0, lastError: code });
++  side.net.onPeerRefused({ code, name, refusingKind: refusingKind as 'contact' });
++  return side.net.whenIdle();
++};
++const linkNames = (side: Side) => side.settings().links.map((link) => link.name);
++const ROOM_LINK = (name: string) => ({ name, url: 'ws://10.0.0.7:3334/mcp/peer', accessKey: 'ticket-1', enabled: true, kind: 'room' as const });
++const CONTACT_LINK = (name: string) => ({ name, url: 'ws://10.0.0.7:3334/mcp/peer', accessKey: 'key-1', enabled: true, kind: 'contact' as const });
++const MCP_LINK = (name: string) => ({ name, url: 'ws://10.0.0.7:3333/mcp/peer', accessKey: 'fixed-key', enabled: true });
++
++test('FR-MSG-008 AC-12: between two contact links the side whose name sorts after the remote\'s (ignoring case) removes its own link', async () => {
++  const zulu = await makeSide('Zulu', { links: [CONTACT_LINK('alpha')] });
++  zulu.keys.issueContactKey('alpha');
++  await refuse(zulu, 'alpha', 'contact');
++  assert.deepEqual(linkNames(zulu), []);
++
++  const alpha = await makeSide('alpha', { links: [CONTACT_LINK('Zulu')] });
++  alpha.keys.issueContactKey('Zulu');
++  await refuse(alpha, 'Zulu', 'contact');
++  assert.deepEqual(linkNames(alpha), ['Zulu'], 'the side that sorts first keeps its link');
++});
++
++test('FR-MSG-008 AC-12: a room link yields to a contact link whatever the names, and a contact link never yields to a room link', async () => {
++  const alpha = await makeSide('alpha', { links: [ROOM_LINK('zulu')] });
++  alpha.keys.issueContactKey('zulu');
++  await refuse(alpha, 'zulu', 'contact');
++  assert.deepEqual(linkNames(alpha), []);
++
++  const zulu = await makeSide('zulu', { links: [CONTACT_LINK('alpha')] });
++  zulu.keys.issueContactKey('alpha');
++  await refuse(zulu, 'alpha', 'room');
++  assert.deepEqual(linkNames(zulu), ['alpha']);
++});
++
++test('FR-MSG-008 AC-12: without a contact key bound to the remote, for another refusal code, or for an unknown or none refusing kind the link stays', async () => {
++  const noKey = await makeSide('zulu', { links: [CONTACT_LINK('alpha')] });
++  await refuse(noKey, 'alpha', 'contact');
++  assert.deepEqual(linkNames(noKey), ['alpha']);
++
++  const roomKeyOnly = await makeSide('zulu', { links: [CONTACT_LINK('alpha')] });
++  roomKeyOnly.keys.issueRoomTicket({ roomId: 'r1', invitee: 'alpha' });
++  roomKeyOnly.keys.authenticate('zulu-key-1', 'alpha');
++  await refuse(roomKeyOnly, 'alpha', 'contact');
++  assert.deepEqual(linkNames(roomKeyOnly), ['alpha'], 'a room key is not a contact key');
++
++  for (const [kind, code] of [['contact', 'PEER_AUTH_FAILED'], ['unknown', 'PEER_NAME_IN_USE'], ['none', 'PEER_NAME_IN_USE']] as const) {
++    const side = await makeSide('zulu', { links: [CONTACT_LINK('alpha')] });
++    side.keys.issueContactKey('alpha');
++    await refuse(side, 'alpha', kind, code);
++    assert.deepEqual(linkNames(side), ['alpha'], `${kind} ${code}`);
++  }
++});
++
++test('FR-MSG-008 AC-13: a link without a messenger kind (an MCP remote link) is never removed by the yield rule', async () => {
++  const zulu = await makeSide('zulu', { links: [MCP_LINK('alpha')] });
++  zulu.keys.issueContactKey('alpha');
++  await refuse(zulu, 'alpha', 'contact');
++  await refuse(zulu, 'alpha', 'room');
++  assert.deepEqual(linkNames(zulu), ['alpha']);
++});
++
++test('FR-MSG-008 AC-14: a messenger link refused PEER_NAME_IN_USE by an MCP remote link (kind none) tells on its contact row that the other side must remove that link first', async () => {
++  const alpha = await makeSide('alpha', { links: [CONTACT_LINK('zulu')] });
++  await refuse(alpha, 'zulu', 'none');
++  assert.equal(alpha.net.contactsView()[0]!.error, 'PEER_HAS_MCP_LINK');
++
++  const unknown = await makeSide('alpha', { links: [CONTACT_LINK('zulu')] });
++  await refuse(unknown, 'zulu', 'unknown');
++  assert.equal(unknown.net.contactsView()[0]!.error, undefined, 'an old server\'s bye gives no notice');
++
++  // The notice goes once the link comes up.
++  alpha.peers.splice(0, alpha.peers.length, { name: 'zulu', direction: 'outbound', state: 'connected', queued: 0 });
++  alpha.net.onPeerConnected({ name: 'zulu', direction: 'outbound', remoteNode: 'zulu' });
++  assert.equal(alpha.net.contactsView()[0]!.error, undefined);
++});
++
++test('FR-MSG-008 AC-11: a connection code dials its address even when a messenger link of that name is connected inbound', async () => {
++  const alice = await makeSide('alice');
++  const bob = await makeSide('bob');
++  bob.keys.issueContactKey('alice');
++  bob.peers.push({ name: 'alice', direction: 'inbound', state: 'connected', queued: 0 });
++  assert.equal((await bob.net.redeemCode(alice.net.connectionCode().code)).ok, true);
++  assert.deepEqual(linkNames(bob), ['alice']);
++  assert.equal(bob.settings().links[0]!.url, 'wss://192.168.0.5:3334/mcp/peer');
++});
++
++test('FR-MSG-008 AC-11: a connection code is not dialed while an MCP remote link of that name is connected inbound, and says the other side must remove it first', async () => {
++  const alice = await makeSide('alice');
++  const bob = await makeSide('bob');
++  bob.peers.push({ name: 'alice', direction: 'inbound', state: 'connected', queued: 0 });
++  const result = await bob.net.redeemCode(alice.net.connectionCode().code);
++  assert.deepEqual([result.ok, result.code], [false, 'PEER_HAS_MCP_LINK']);
++  assert.deepEqual(linkNames(bob), []);
++});
++
++test('FR-MSG-008 AC-10: adding a participant connected here inbound sends a contact key and my company-network address over that connection, with no second link', async () => {
++  const alice = await makeSide('alice', { protocol: 'http' });
++  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
++  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
++  const result = await alice.net.addParticipantContact('bob');
++  assert.deepEqual([result.ok, result.via], [true, 'peer']);
++  assert.deepEqual(linkNames(alice), []);
++  assert.equal(alice.calls.length, 1);
++  const call = alice.calls[0]!;
++  assert.deepEqual([call.peer, call.tool], ['bob', MESSENGER_CONTACT_OFFER_TOOL]);
++  assert.deepEqual([call.arguments.name, call.arguments.urls, call.arguments.fp], ['alice', ['ws://192.168.0.5:3334/mcp/peer', 'ws://10.1.2.3:3334/mcp/peer'], '']);
++  assert.equal(alice.keys.authenticate(String(call.arguments.key), 'bob')?.kind, 'contact', 'the key is a contact key bound to bob');
++  assert.equal(alice.net.isContact('bob'), true);
++});
++
++test('FR-MSG-008 AC-10: a participant not connected here sends nothing; a refused offer takes the key back', async () => {
++  const alice = await makeSide('alice');
++  assert.deepEqual([(await alice.net.addParticipantContact('bob')).via, alice.calls.length], ['none', 0]);
++
++  const refused = await makeSide('alice', { callAnswer: () => ({ ok: false, code: 'PEER_DISCONNECTED' }) });
++  refused.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
++  refused.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
++  const result = await refused.net.addParticipantContact('bob');
++  assert.deepEqual([result.ok, result.code], [false, 'PEER_DISCONNECTED']);
++  assert.equal(refused.net.isContact('bob'), false);
++});
++
++const offer = (from: string, key = 'contact-key-from-alice') => ({ name: from, key, urls: ['ws://192.168.0.5:3334/mcp/peer'], fp: '' });
++/** The offer arrives over my own link to `name`, which is up. */
++const linkedTo = async (side: Promise<Side>, name: string) => {
++  const ready = await side;
++  ready.peers.push({ name, direction: 'outbound', state: 'connected', queued: 0 });
++  return ready;
++};
++
++test('FR-MSG-008 AC-10: with my own consent for that node (my Add to contacts click) an offer turns my room link to it into a contact link with the received key', async () => {
++  const bob = await linkedTo(makeSide('bob', { links: [ROOM_LINK('alice')] }), 'alice');
++  assert.equal((await bob.net.addParticipantContact('alice')).via, 'none', 'my click records consent; nothing is connected inbound');
++  const answer = await bob.net.receiveContactOffer('alice', offer('alice'));
++  assert.deepEqual([answer.ok, answer.state], [true, 'converted']);
++  assert.deepEqual(bob.settings().links.map((link) => [link.name, link.kind, link.accessKey, link.url]), [['alice', 'contact', 'contact-key-from-alice', 'ws://10.0.0.7:3334/mcp/peer']]);
++  assert.deepEqual(bob.net.requestsView(), []);
++});
++
++test('FR-MSG-008 AC-10: a request I approved from that node counts as consent', async () => {
++  const bob = await linkedTo(makeSide('bob', { links: [ROOM_LINK('alice')] }), 'alice');
++  const made = await postRequest(bob, 'alice', 'secret-1234');
++  await bob.net.acceptRequest(String((made.body as Rec).id));
++  assert.equal((await bob.net.receiveContactOffer('alice', offer('alice'))).state, 'converted');
++  assert.equal(bob.settings().links[0]!.kind, 'contact');
++});
++
++test('FR-MSG-008 AC-10: without consent the offer waits as a contact request and converts the link when approved', async () => {
++  const bob = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')] }), 'alice');
++  const answer = await bob.net.receiveContactOffer('alice', offer('alice'));
++  assert.deepEqual([answer.ok, answer.state], [true, 'pending']);
++  assert.equal(bob.settings().links[0]!.accessKey, 'key-1', 'nothing changes before I approve');
++  const [request] = bob.net.requestsView();
++  assert.deepEqual([request?.fromNode, request?.kind, request?.mcpLink], ['alice', 'offer', undefined]);
++  assert.equal((await bob.net.acceptRequest(request!.id)).ok, true);
++  assert.deepEqual(bob.settings().links.map((link) => [link.kind, link.accessKey]), [['contact', 'contact-key-from-alice']]);
++  assert.deepEqual(bob.net.requestsView(), []);
++});
++
++test('FR-MSG-008 AC-10: an MCP remote link is never converted; the request says it must be removed first and its button removes it and dials the sender\'s company-network address with the key', async () => {
++  const bob = await linkedTo(makeSide('bob', { links: [MCP_LINK('alice')] }), 'alice');
++  await bob.net.addParticipantContact('alice');
++  assert.equal((await bob.net.receiveContactOffer('alice', offer('alice'))).state, 'pending');
++  assert.deepEqual(bob.settings().links, [MCP_LINK('alice')]);
++  const [request] = bob.net.requestsView();
++  assert.equal(request?.mcpLink, true);
++  const plain = await bob.net.acceptRequest(request!.id);
++  assert.deepEqual([plain.ok, plain.code], [false, 'MCP_LINK_FIRST'], 'my own MCP remote link is in the way, not theirs');
++  assert.deepEqual(bob.settings().links, [MCP_LINK('alice')]);
++  assert.equal((await bob.net.acceptRequest(request!.id, { removeMcpLink: true })).ok, true);
++  assert.deepEqual(bob.settings().links.map((link) => [link.name, link.kind, link.accessKey, link.url]), [['alice', 'contact', 'contact-key-from-alice', 'ws://192.168.0.5:3334/mcp/peer']]);
++});
++
++test('FR-MSG-008 AC-10: an offer that does not arrive over my own connected link to its sender is refused, so a caller cannot pick a name and an address', async () => {
++  const bob = await makeSide('bob');
++  await bob.net.addParticipantContact('alice');
++  bob.peers.push({ name: 'alice', direction: 'inbound', state: 'connected', queued: 0 });
++  const answer = await bob.net.receiveContactOffer('alice', offer('alice'));
++  assert.deepEqual([answer.ok, answer.code], [false, 'INVALID_REQUEST']);
++  assert.deepEqual([linkNames(bob), bob.net.requestsView()], [[], []]);
++});
++
++test('FR-MSG-008 AC-10: an offer whose name is not the caller\'s, or without a key, is refused', async () => {
++  const bob = await linkedTo(makeSide('bob', { links: [ROOM_LINK('alice')] }), 'alice');
++  assert.equal((await bob.net.receiveContactOffer('alice', offer('mallory'))).ok, false);
++  assert.equal((await bob.net.receiveContactOffer('alice', { ...offer('alice'), key: '' })).ok, false);
++  assert.deepEqual(bob.net.requestsView(), []);
++});
++
++test('FR-MSG-008 AC-16: adding by address names the cause: unreachable for a socket failure, the allow list for a 403 LAN_ADDRESS_DENIED', async () => {
++  const offline = await makeSide('alice');
++  assert.equal((await offline.net.addContactByAddress({ name: 'bob', address: '10.0.0.9' })).code, 'ADDRESS_UNREACHABLE');
++  const denied = await makeSide('alice', { http: async () => ({ status: 403, body: { ok: false, code: 'LAN_ADDRESS_DENIED' }, fingerprint: '' }) });
++  assert.equal((await denied.net.addContactByAddress({ name: 'bob', address: '10.0.0.9' })).code, 'LAN_ADDRESS_DENIED');
++});
++
++test('FR-MSG-008 AC-17: a contact whose messenger key came in on the MCP port is marked on its row until it connects through the company-network listener', async () => {
++  const bob = await makeSide('bob');
++  bob.keys.issueContactKey('alice');
++  bob.net.notePeerHello('alice', { listener: 'mcp', messengerKey: true });
++  assert.equal(bob.net.contactsView()[0]!.viaMcpPort, true);
++  bob.net.notePeerHello('alice', { listener: 'lan', messengerKey: true });
++  assert.equal(bob.net.contactsView()[0]!.viaMcpPort, undefined);
++  bob.net.notePeerHello('alice', { listener: 'mcp', messengerKey: false });
++  assert.equal(bob.net.contactsView()[0]!.viaMcpPort, undefined, 'the fixed MCP key is not a messenger key');
++});
++
++test('FR-MSG-008 AC-17: a new connection code for that contact carries a one-time 24 h re-pairing token bound to the node, which replaces its old key only when first used', async () => {
++  const bob = await makeSide('bob');
++  const oldKey = bob.keys.issueContactKey('alice');
++  const made = bob.net.reconnectCode('alice');
++  assert.equal(made.ok, true);
++  const payload = decodeMessengerCode(String(made.code))!.payload;
++  assert.deepEqual([payload.name, payload.urls], ['bob', ['wss://192.168.0.5:3334/mcp/peer', 'wss://10.1.2.3:3334/mcp/peer']]);
++  const token = String(payload.token);
++  assert.equal(bob.keys.authenticate(oldKey, 'alice')?.kind, 'contact', 'the old key works until the code is used');
++  assert.equal(bob.keys.authenticate(token, 'mallory'), null, 'bound to alice');
++  assert.equal(bob.keys.authenticate(token, 'alice')?.kind, 'contact');
++  assert.equal(bob.keys.authenticate(oldKey, 'alice'), null, 'first use replaced the old key');
++  assert.equal(bob.keys.authenticate(token, 'alice')?.kind, 'contact', 'the token is now alice\'s key');
++  assert.equal(bob.net.reconnectCode('nobody').code, 'CONTACT_NOT_FOUND');
++});
++
++test('FR-MSG-008 AC-10 (review K2): a participant connected inbound with the fixed MCP key, or not yet seen with a messenger key, gets no contact key', async () => {
++  const alice = await makeSide('alice');
++  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
++  assert.deepEqual([(await alice.net.addParticipantContact('bob')).via, alice.calls.length], ['none', 0]);
++  alice.net.notePeerHello('bob', { listener: 'mcp', messengerKey: false });
++  assert.deepEqual([(await alice.net.addParticipantContact('bob')).via, alice.calls.length], ['none', 0]);
++  assert.equal(alice.net.isContact('bob'), false);
++});
++
++test('FR-MSG-008 AC-10 (review K1): an offer under a name that matches my link only without case is refused', async () => {
++  const bob = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')] }), 'alice');
++  await bob.net.addParticipantContact('alice');
++  bob.peers.push({ name: 'ALICE', direction: 'inbound', state: 'connected', queued: 0 });
++  const answer = await bob.net.receiveContactOffer('ALICE', offer('ALICE', 'evil-key'));
++  assert.deepEqual([answer.ok, answer.code], [false, 'INVALID_REQUEST']);
++  assert.equal(bob.settings().links[0]!.accessKey, 'key-1');
++});
++
++test('FR-MSG-008 AC-10 (review N1): a fixed-key peer whose name differs only in case never receives the key meant for the participant', async () => {
++  const alice = await makeSide('alice');
++  alice.peers.push({ name: 'BOB', direction: 'inbound', state: 'connected', queued: 0 });
++  alice.net.notePeerHello('BOB', { listener: 'mcp', messengerKey: false });
++  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
++  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
++  assert.equal((await alice.net.addParticipantContact('bob')).via, 'peer');
++  assert.deepEqual(alice.calls.map((call) => call.peer), ['bob']);
++  assert.equal(alice.keys.authenticate(String(alice.calls[0]!.arguments.key), 'bob')?.kind, 'contact');
++  assert.deepEqual(alice.keys.contactNodes(), ['bob']);
++});
++
++test('FR-MSG-008 AC-11 (review FND-001): a connection code is not dialed while the inbound connection of that name authenticated with the fixed MCP key, even with a contact key for that node left over', async () => {
++  const alice = await makeSide('alice');
++  const bob = await makeSide('bob');
++  bob.keys.issueContactKey('alice');
++  bob.peers.push({ name: 'alice', direction: 'inbound', state: 'connected', queued: 0 });
++  bob.net.notePeerHello('alice', { listener: 'mcp', messengerKey: false });
++  const result = await bob.net.redeemCode(alice.net.connectionCode().code);
++  assert.deepEqual([result.ok, result.code], [false, 'PEER_HAS_MCP_LINK']);
++  assert.deepEqual(linkNames(bob), []);
++});
++
++test('FR-MSG-008 AC-14 (review FND-002): a contact reached only over a room link, refused PEER_NAME_IN_USE by an MCP remote link (kind none), shows the notice on its row', async () => {
++  const bob = await makeSide('bob', { links: [ROOM_LINK('alice')] });
++  bob.keys.issueContactKey('alice');
++  await refuse(bob, 'alice', 'none');
++  assert.equal(bob.net.contactsView().find((contact) => contact.name === 'alice')?.error, 'PEER_HAS_MCP_LINK');
++});
++
++test('FR-MSG-008 AC-17 (review FND-003): the MCP-port note is never shown on the row of my own outbound contact link', async () => {
++  const bob = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')] }), 'alice');
++  bob.keys.issueContactKey('alice');
++  bob.net.notePeerHello('alice', { listener: 'mcp', messengerKey: true });
++  assert.equal(bob.net.contactsView().find((contact) => contact.name === 'alice')?.viaMcpPort, undefined);
++});
++
++test('FR-MSG-008 AC-17 (review FND-003): the MCP-port note goes when that inbound connection ends', async () => {
++  const bob = await makeSide('bob');
++  bob.keys.issueContactKey('alice');
++  bob.peers.push({ name: 'alice', direction: 'inbound', state: 'connected', queued: 0 });
++  bob.net.notePeerHello('alice', { listener: 'mcp', messengerKey: true });
++  assert.equal(bob.net.contactsView()[0]!.viaMcpPort, true);
++  bob.peers.splice(0, bob.peers.length);
++  bob.net.onPeerDisconnected({ name: 'alice', direction: 'inbound' });
++  assert.equal(bob.net.contactsView()[0]!.viaMcpPort, undefined);
++});
++
++// ---- FR-MSG-008 AC-10 (review FND-004, decision D-008): the sender's side of a contact offer ----
++
++/** alice offers bob, connected here inbound with a messenger key, a contact key; bob answers `state`. */
++async function offeredTo(state: 'pending' | 'converted') {
++  const alice = await makeSide('alice', { protocol: 'http', callAnswer: () => ({ ok: true, state }) });
++  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
++  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
++  const result = await alice.net.addParticipantContact('bob');
++  assert.deepEqual([result.ok, result.state], [true, state]);
++  return { alice, key: String(alice.calls[0]!.arguments.key) };
++}
++const rowOf = (side: Side, name: string) => side.net.contactsView().find((contact) => contact.name === name);
++
++test('FR-MSG-008 AC-10 (FND-004): while the receiver has not approved the offer, the sender\'s contact row waits for the other side to accept', async () => {
++  const { alice } = await offeredTo('pending');
++  assert.deepEqual(rowOf(alice, 'bob'), { name: 'bob', state: 'requested', awaitingAcceptance: true });
++  const converted = await offeredTo('converted');
++  assert.equal(rowOf(converted.alice, 'bob')?.awaitingAcceptance, undefined, 'a receiver that consented already converted its link');
++  assert.equal(rowOf(converted.alice, 'bob')?.state, 'connected');
++});
++
++test('FR-MSG-008 AC-10 (FND-004): the wait ends when the receiver connects with the offered contact key; a hello with its room key does not end it', async () => {
++  const { alice } = await offeredTo('pending');
++  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: false });
++  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, true);
++  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: true });
++  assert.deepEqual(rowOf(alice, 'bob'), { name: 'bob', state: 'connected' });
++});
++
++test('FR-MSG-008 AC-10 (FND-004): when the receiver declines, the sender revokes the contact key it issued for that node', async () => {
++  const { alice, key } = await offeredTo('pending');
++  const answer = await alice.net.receiveContactOfferAnswer('bob', { state: 'declined' });
++  assert.equal(answer.ok, true);
++  assert.equal(alice.keys.authenticate(key, 'bob'), null, 'no dangling key');
++  assert.deepEqual(alice.keys.contactNodes(), []);
++  assert.equal(rowOf(alice, 'bob'), undefined);
++  assert.equal(alice.net.isContact('bob'), false);
++});
++
++test('FR-MSG-008 AC-10 (FND-004): a decline is taken only from the receiver\'s messenger-key connection and only while its offer waits', async () => {
++  const fixedKey = await offeredTo('pending');
++  fixedKey.alice.net.notePeerHello('bob', { listener: 'mcp', messengerKey: false });
++  assert.deepEqual([(await fixedKey.alice.net.receiveContactOfferAnswer('bob', { state: 'declined' })).code], ['INVALID_REQUEST']);
++  assert.equal(fixedKey.alice.keys.authenticate(fixedKey.key, 'bob')?.kind, 'contact', 'a fixed MCP key may claim any name');
++
++  const accepted = await offeredTo('pending');
++  accepted.alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true, contactKey: true });
++  assert.equal((await accepted.alice.net.receiveContactOfferAnswer('bob', { state: 'declined' })).code, 'INVALID_REQUEST');
++  assert.equal(accepted.alice.keys.authenticate(accepted.key, 'bob')?.kind, 'contact', 'an accepted contact is removed only by removing it');
++
++  const other = await offeredTo('pending');
++  assert.equal((await other.alice.net.receiveContactOfferAnswer('bob', { state: 'accepted' })).code, 'INVALID_REQUEST');
++  assert.equal((await other.alice.net.receiveContactOfferAnswer('carol', { state: 'declined' })).code, 'INVALID_REQUEST');
++  assert.equal(rowOf(other.alice, 'bob')?.awaitingAcceptance, true);
++});
++
++test('FR-MSG-008 AC-10 (FND-004): removing a contact whose offer waits ends the wait', async () => {
++  const { alice } = await offeredTo('pending');
++  assert.equal((await alice.net.removeContact('bob')).ok, true);
++  alice.keys.issueContactKey('bob');
++  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, undefined);
++});
++
++test('FR-MSG-008 AC-10 (FND-004): declining a waiting offer tells its sender over my link to it', async () => {
++  const bob = await linkedTo(makeSide('bob', { links: [CONTACT_LINK('alice')] }), 'alice');
++  assert.equal((await bob.net.receiveContactOffer('alice', offer('alice'))).state, 'pending');
++  const [request] = bob.net.requestsView();
++  assert.equal((await bob.net.declineRequest(request!.id)).ok, true);
++  assert.deepEqual(bob.calls, [{ peer: 'alice', tool: MESSENGER_CONTACT_OFFER_ANSWER_TOOL, arguments: { state: 'declined' } }]);
++  assert.deepEqual(bob.net.requestsView(), []);
++  assert.equal(bob.settings().links[0]!.accessKey, 'key-1');
++
++  const plain = await makeSide('bob');
++  const made = await postRequest(plain, 'alice', 'secret-1234');
++  await plain.net.declineRequest(String((made.body as Rec).id));
++  assert.deepEqual(plain.calls, [], 'an address request is answered by its poll, not a peer call');
++});
++
++test('FR-MSG-008 AC-10 (FND-004): an offer the receiver never answers (it expired there, or the decline was lost) is taken back after twice the request lifetime, with its key', async () => {
++  assert.equal(SENT_OFFER_TAKE_BACK_MS, 2 * CONTACT_REQUEST_TTL_MS, 'a receiver that accepted near the end of its lifetime gets one more lifetime to connect with the key');
++  const { alice, key } = await offeredTo('pending');
++  alice.clock.t += SENT_OFFER_TAKE_BACK_MS - 1;
++  await alice.net.tick();
++  assert.equal(rowOf(alice, 'bob')?.awaitingAcceptance, true, 'the receiver may still connect with the key');
++  alice.clock.t += 2;
++  await alice.net.tick();
++  assert.equal(alice.keys.authenticate(key, 'bob'), null, 'no dangling key');
++  assert.equal(rowOf(alice, 'bob'), undefined);
++});
+diff --git a/server/src/services/messenger/contacts.ts b/server/src/services/messenger/contacts.ts
+index 73b59b3e..adab691f 100644
+--- a/server/src/services/messenger/contacts.ts
++++ b/server/src/services/messenger/contacts.ts
+@@ -20,6 +20,11 @@
+ //   removeContact(name) · acceptRequest(id) · declineRequest(id) · lan() · setLan({ receiving, port?, protocol?, allowList? })
+ //   handleContactRequest(call)                          POST/GET /mcp/contact-request on the LAN listener
+ //   onPeerConnected(info)                               renames a link to the name the remote calls itself
++//   onPeerRefused(info)                                 a dial refused PEER_NAME_IN_USE: yield my link when the rule says so
++//   addParticipantContact(node) · receiveContactOffer(fromNode, args)   a contact key over an existing connection
++//   receiveContactOfferAnswer(fromNode, args)           the receiver declined my offer: take back the key I issued
++//   notePeerHello(node, hello) · reconnectCode(name)    how an admitted inbound connection authenticated; contacts whose messenger key came in on the MCP port
++//   onPeerDisconnected(info)                            an inbound connection ended: forget how it authenticated
+ //   tick()                                              one poll step (address requests, address rotation)
+ //   start() / stop()                                    tick every 5 s
+ //   whenIdle()                                          resolves when queued link changes are saved
+@@ -30,7 +35,7 @@ import os from 'node:os';
+ import path from 'node:path';
+ import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
+ import { isAllowedPeerUrl, normalizeFingerprint, PEER_NAME_PATTERN, type PeerLinkEntry, type PeerLinkSettings } from '../peer/peerLinkSettings.js';
+-import type { PeerStatus } from '../peer/peerLinkManager.js';
++import type { PeerRefusal, PeerStatus } from '../peer/peerLinkManager.js';
+ import type { MessengerKeys } from './keys.js';
+ import type { LanProtocol, LanSetInput, LanSetResult, LanStatus } from './lanListener.js';
+ 
+@@ -41,8 +46,15 @@ export interface Contact {
+   lastSeen?: string;
+   /** host:port, when this server dials the contact. */
+   address?: string;
+-  /** TLS_FINGERPRINT_CHANGED: the remote presented another certificate (FR-MSG-008 AC-5). */
++  /**
++   * TLS_FINGERPRINT_CHANGED: the remote presented another certificate (FR-MSG-008 AC-5).
++   * PEER_HAS_MCP_LINK: the remote refused my link because its MCP remote link to me has this name (AC-14).
++   */
+   error?: string;
++  /** Its messenger key came in on the MCP port, not the company-network listener (FR-MSG-008 AC-17). */
++  viaMcpPort?: true;
++  /** I offered it a contact key over its connection and it has not accepted yet (FR-MSG-008 AC-10). */
++  awaitingAcceptance?: true;
+ }
+ 
+ export interface ContactRequestView {
+@@ -50,6 +62,22 @@ export interface ContactRequestView {
+   fromNode: string;
+   fromAddress?: string;
+   at: string;
++  /** A contact key offered over an existing connection (FR-MSG-008 AC-10); absent for an address request. */
++  kind?: 'offer';
++  /** My MCP remote link to that node must be removed before the offer can be accepted. */
++  mcpLink?: true;
++}
++
++/** FR-MSG-008 AC-10: the peer tool that offers a contact key over a connection that already exists. */
++export const MESSENGER_CONTACT_OFFER_TOOL = 'buildergate.messenger.peer.contactOffer';
++/** FR-MSG-008 AC-10 (D-008): the receiver's answer to a waiting offer, over its link to the sender. */
++export const MESSENGER_CONTACT_OFFER_ANSWER_TOOL = 'buildergate.messenger.peer.contactOfferAnswer';
++
++/** How an admitted inbound hello authenticated: through which listener, with a messenger key bound to that node, and whether that key is a contact key. */
++export interface PeerHello {
++  listener: 'mcp' | 'lan';
++  messengerKey: boolean;
++  contactKey?: boolean;
+ }
+ 
+ export type NetResult = { ok: boolean; code?: string } & Record<string, unknown>;
+@@ -73,7 +101,12 @@ export interface ContactRequestCall {
+ 
+ export interface MessengerNetDeps {
+   keys: MessengerKeys & { contactNodes(): string[] };
+-  peers: { nodeName(): string; list(): PeerStatus[]; dropPeer(name: string): void };
++  peers: {
++    nodeName(): string;
++    list(): PeerStatus[];
++    dropPeer(name: string): void;
++    call(input: { peer: string; tool: string; arguments: Record<string, unknown>; scopes: string[] }): Promise<Record<string, unknown>>;
++  };
+   peerSettings: {
+     get(): PeerLinkSettings;
+     update(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+@@ -108,8 +141,22 @@ export interface MessengerNet {
+   redeemCode(code: string): Promise<NetResult>;
+   addContactByAddress(input: { name: string; address: string }): Promise<NetResult>;
+   removeContact(name: string): Promise<NetResult>;
+-  acceptRequest(id: string): Promise<NetResult>;
++  /** removeMcpLink: an offer that meets my MCP remote link removes that link first (FR-MSG-008 AC-10). */
++  acceptRequest(id: string, options?: { removeMcpLink?: boolean }): Promise<NetResult>;
+   declineRequest(id: string): Promise<NetResult>;
++  /** A room participant added as a contact: records my consent, and offers a key over its inbound connection. */
++  addParticipantContact(node: string): Promise<NetResult>;
++  /** The MESSENGER_CONTACT_OFFER_TOOL call of `fromNode`, which arrived over my link to it. */
++  receiveContactOffer(fromNode: string, args: Record<string, unknown>): Promise<NetResult>;
++  /** The MESSENGER_CONTACT_OFFER_ANSWER_TOOL call of `fromNode`, which arrived over its connection to me. */
++  receiveContactOfferAnswer(fromNode: string, args: Record<string, unknown>): Promise<NetResult>;
++  onPeerRefused(info: PeerRefusal): void;
++  /** The inbound connection of `node` was admitted: through which listener, and with a messenger key bound to it or not (FR-MSG-008 AC-10, AC-11, AC-17). */
++  notePeerHello(node: string, hello: PeerHello): void;
++  /** A connection went down; for an inbound one, how it authenticated no longer holds (FR-MSG-008 AC-17). */
++  onPeerDisconnected(info: { name: string; direction: 'outbound' | 'inbound' }): void;
++  /** A connection code for that contact only, which replaces its key when first used (FR-MSG-008 AC-17). */
++  reconnectCode(name: string): { ok: true; code: string; expiresAt: string } | { ok: false; code: 'LAN_OFF' | 'CONTACT_NOT_FOUND' };
+   lan(): Promise<{ ok: true } & LanStatus>;
+   setLan(input: LanSetInput): Promise<NetResult>;
+   handleContactRequest(call: ContactRequestCall): Promise<{ status: number; body: Record<string, unknown> }>;
+@@ -124,6 +171,12 @@ export interface MessengerNet {
+ export const DEFAULT_MESSENGER_CONTACTS_PATH = './data/messenger/contacts.json';
+ export const CONTACT_POLL_MS = 5_000;
+ export const CONTACT_REQUEST_TTL_MS = 24 * 3_600_000;
++/**
++ * FR-MSG-008 AC-10 (D-008): how long a contact key I offered waits for the receiver to connect with it before I take it
++ * back. The receiver keeps the offer one request lifetime; the second covers a receiver that accepted near its end.
++ * Declared limit: a sender that stays unreachable for that second lifetime after a late acceptance takes the key back too.
++ */
++export const SENT_OFFER_TAKE_BACK_MS = 2 * CONTACT_REQUEST_TTL_MS;
+ export const MAX_PENDING_CONTACT_REQUESTS = 20;
+ /** Review M2: one address cannot fill the waiting list. */
+ export const MAX_PENDING_PER_ADDRESS = 3;
+@@ -195,6 +248,23 @@ interface IncomingRequest {
+   at: number;
+ }
+ 
++/** FR-MSG-008 AC-10: a contact key offered over an existing connection, waiting for my approval. */
++interface ContactOffer {
++  id: string;
++  fromNode: string;
++  key: string;
++  urls: string[];
++  fp: string;
++  at: number;
++}
++
++/** FR-MSG-008 AC-10: a contact key I offered over a connection; taken back when declined or unanswered past SENT_OFFER_TAKE_BACK_MS. */
++interface SentOffer {
++  /** Lower-cased. */
++  node: string;
++  at: number;
++}
++
+ interface Candidates {
+   urls: string[];
+   index: number;
+@@ -206,6 +276,11 @@ interface ContactsFile {
+   candidates: Record<string, Candidates>;
+   /** Lower-cased name -> epoch ms the link was last seen up. */
+   lastSeen: Record<string, number>;
++  offers: ContactOffer[];
++  /** Lower-cased nodes I agreed to have as contacts (FR-MSG-008 AC-10). */
++  consents: string[];
++  /** Nodes I offered a contact key that have not accepted it yet (FR-MSG-008 AC-10). */
++  offersSent: SentOffer[];
+ }
+ 
+ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+@@ -218,6 +293,10 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+   const state = loadContactsFile(dataPath);
+   /** When each link last started trying its current address (in memory). */
+   const tryingSince = new Map<string, number>();
++  /** Lower-cased link name -> the kind of the link that last refused it PEER_NAME_IN_USE (FR-MSG-008 AC-14). */
++  const refusals = new Map<string, PeerRefusal['refusingKind']>();
++  /** Node (exact name, as the peer link names its connection) -> how its admitted inbound connection authenticated (FR-MSG-008 AC-10, AC-11, AC-17). */
++  const hellos = new Map<string, PeerHello>();
+   let saving: Promise<void> = Promise.resolve();
+   let linkChain: Promise<unknown> = Promise.resolve();
+   let timer: NodeJS.Timeout | undefined;
+@@ -315,7 +394,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+ 
+   const linkContact = (link: PeerLinkEntry): Contact => {
+     const status = statusOf(link.name, 'outbound');
+-    const error = status?.lastError === 'PEER_TLS_FINGERPRINT_MISMATCH' ? 'TLS_FINGERPRINT_CHANGED' : undefined;
++    const error = linkError(link.name, status?.lastError);
+     return {
+       name: link.name,
+       state: status?.state === 'connected' ? 'connected' : 'disconnected',
+@@ -325,14 +404,32 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+     };
+   };
+ 
++  // @req FR-MSG-008 AC-14
++  const linkError = (name: string, lastError: string | undefined): string | undefined => {
++    if (lastError === 'PEER_TLS_FINGERPRINT_MISMATCH') return 'TLS_FINGERPRINT_CHANGED';
++    return lastError === 'PEER_NAME_IN_USE' && refusals.get(name.toLowerCase()) === 'none' ? 'PEER_HAS_MCP_LINK' : undefined;
++  };
++
++  // @req FR-MSG-008 AC-17
++  const portNote = (name: string): { viaMcpPort: true } | Record<string, never> => {
++    const hello = hellos.get(name);
++    return hello?.listener === 'mcp' && hello.messengerKey ? { viaMcpPort: true } : {};
++  };
++
+   const contactsView = (): Contact[] => {
+     const view: Contact[] = contactLinks().map(linkContact);
+     const listed = (name: string) => view.some((contact) => sameName(contact.name, name));
+     for (const node of deps.keys.contactNodes()) {
+       if (listed(node)) continue;
++      if (awaitsAcceptance(node)) {
++        view.push({ name: node, state: 'requested', awaitingAcceptance: true });
++        continue;
++      }
+       // FR-MSG-008 AC-8: a contact I also hold a room link to is reached over that link (an outbound peer).
+       const connected = deps.peers.list().some((peer) => sameName(peer.name, node) && peer.state === 'connected');
+-      view.push({ name: node, state: connected ? 'connected' : 'disconnected', ...seenOf(node) });
++      // FR-MSG-008 AC-14: a room link to that contact is a messenger link too.
++      const error = linkError(node, statusOf(node, 'outbound')?.lastError);
++      view.push({ name: node, state: connected ? 'connected' : 'disconnected', ...seenOf(node), ...(error ? { error } : {}), ...portNote(node) });
+     }
+     for (const request of state.outgoing) {
+       if (listed(request.name)) continue;
+@@ -341,17 +438,29 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+     for (const request of pendingIncoming()) {
+       if (!listed(request.fromNode)) view.push({ name: request.fromNode, state: 'pending-in' });
+     }
++    for (const offer of state.offers) {
++      if (!listed(offer.fromNode)) view.push({ name: offer.fromNode, state: 'pending-in' });
++    }
+     return view;
+   };
+ 
+   const pendingIncoming = () => state.incoming.filter((request) => request.state === 'pending');
+ 
+-  const requestsView = (): ContactRequestView[] => pendingIncoming().map((request) => ({
+-    id: request.id,
+-    fromNode: request.fromNode,
+-    ...(request.fromAddress ? { fromAddress: request.fromAddress } : {}),
+-    at: new Date(request.at).toISOString(),
+-  }));
++  const requestsView = (): ContactRequestView[] => [
++    ...pendingIncoming().map((request) => ({
++      id: request.id,
++      fromNode: request.fromNode,
++      ...(request.fromAddress ? { fromAddress: request.fromAddress } : {}),
++      at: new Date(request.at).toISOString(),
++    })),
++    ...state.offers.map((offer): ContactRequestView => ({
++      id: offer.id,
++      fromNode: offer.fromNode,
++      at: new Date(offer.at).toISOString(),
++      kind: 'offer',
++      ...(isMcpLink(offer.fromNode) ? { mcpLink: true } : {}),
++    })),
++  ];
+ 
+   const connectInfo = () => {
+     const { receiving, port, protocol } = deps.lan.status();
+@@ -364,6 +473,12 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+   const isContact = (node: string) =>
+     contactLinks().some((link) => sameName(link.name, node)) || deps.keys.allowedRooms(node) === 'all';
+ 
++  /** A link without a messenger kind: one set up in the MCP settings with the fixed key. */
++  const isMcpLink = (name: string) => {
++    const link = findLink(name);
++    return link !== undefined && link.kind === undefined;
++  };
++
+   // -------------------------------------------------------------------------------------------
+   // Me, codes
+ 
+@@ -379,13 +494,46 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+     return { ok: true, name };
+   };
+ 
+-  const connectionCode: MessengerNet['connectionCode'] = () => {
++  /** A bgc1 code with my addresses; for `node`, its token is a re-pairing token bound to that node. */
++  const makeContactCode = (node?: string): { ok: true; code: string; expiresAt: string } | { ok: false; code: 'LAN_OFF' } => {
+     const { urls, fp } = connectInfo();
+     if (urls.length === 0) return { ok: false, code: 'LAN_OFF' };
+-    const { token, expiresAt } = deps.keys.issuePairingToken();
++    const { token, expiresAt } = deps.keys.issuePairingToken(node === undefined ? undefined : { node });
+     return { ok: true as const, code: encodeMessengerCode('contact', { name: myName(), urls, fp, token }), expiresAt };
+   };
+ 
++  const connectionCode: MessengerNet['connectionCode'] = () => makeContactCode();
++
++  // @req FR-MSG-008 AC-17
++  const reconnectCode: MessengerNet['reconnectCode'] = (name) => {
++    const node = deps.keys.contactNodes().find((holder) => sameName(holder, name));
++    return node === undefined ? { ok: false, code: 'CONTACT_NOT_FOUND' } : makeContactCode(node);
++  };
++
++  // @req FR-MSG-008 AC-10 AC-17
++  const notePeerHello: MessengerNet['notePeerHello'] = (node, hello) => {
++    hellos.set(node, { ...hello });
++    // FR-MSG-008 AC-10: the receiver uses the contact key I offered, so it accepted.
++    if (hello.contactKey === true && awaitsAcceptance(node)) {
++      endAwaiting(node);
++      notify('contact-added');
++    }
++  };
++
++  // @req FR-MSG-008 AC-17
++  const onPeerDisconnected: MessengerNet['onPeerDisconnected'] = ({ name, direction }) => {
++    if (direction === 'inbound') hellos.delete(name);
++  };
++
++  /** FR-MSG-008 AC-11: the connected inbound connection of that name came with the fixed MCP key, not a messenger key. */
++  const inboundIsMcpLink = (name: string) => {
++    const inbound = statusOf(name, 'inbound');
++    if (inbound?.state !== 'connected') return false;
++    const hello = hellos.get(inbound.name);
++    // Without a recorded hello, the keys held for that node are the only evidence.
++    return hello ? !hello.messengerKey : deps.keys.allowedRooms(name) === 'none';
++  };
++
+   const redeemContactCode = (payload: Record<string, unknown>) => serially(async (): Promise<NetResult> => {
+     const name = payload.name;
+     const urls = Array.isArray(payload.urls) ? payload.urls.filter((url): url is string => typeof url === 'string' && isAllowedPeerUrl(url)) : [];
+@@ -394,6 +542,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+       return { ok: false, code: 'CODE_INVALID' };
+     }
+     if (sameName(name, myName())) return { ok: false, code: 'NAME_IS_SELF' };
++    // FR-MSG-008 AC-11: a messenger link connected inbound does not stop the dial (AC-12 settles the pair); an MCP remote link does.
++    if (inboundIsMcpLink(name)) return { ok: false, code: 'PEER_HAS_MCP_LINK' };
+     const fingerprint = typeof payload.fp === 'string' ? normalizeFingerprint(payload.fp) : undefined;
+     const codeAddresses = urls.map(addressOfUrl).filter((address): address is string => address !== undefined);
+     if (roomLinkElsewhere(name, { addresses: codeAddresses, fp: fingerprint })) return { ok: false, code: 'NAME_TAKEN' };
+@@ -549,8 +699,14 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+ 
+   const pruneIncoming = () => {
+     const kept = state.incoming.filter((request) => request.state === 'pending' || now() - request.at <= CONTACT_REQUEST_TTL_MS);
+-    if (kept.length === state.incoming.length) return;
++    const offers = state.offers.filter((offer) => now() - offer.at <= CONTACT_REQUEST_TTL_MS);
++    // FR-MSG-008 AC-10 (D-008): the receiver dropped an unanswered offer by now, or its decline was lost.
++    const unanswered = state.offersSent.filter((sent) => now() - sent.at > SENT_OFFER_TAKE_BACK_MS);
++    for (const sent of unanswered) takeBackOffer(sent.node);
++    if (unanswered.length > 0) notify('request-expired');
++    if (kept.length === state.incoming.length && offers.length === state.offers.length) return;
+     state.incoming = kept;
++    state.offers = offers;
+     save();
+   };
+ 
+@@ -620,6 +776,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+     if (!request) return { ok: false, code: 'REQUEST_NOT_FOUND' };
+     request.state = decision;
+     request.at = now();
++    // FR-MSG-008 AC-10: a request I approved is my consent to that node.
++    if (decision === 'accepted') giveConsent(request.fromNode);
+     save();
+     notify(decision === 'accepted' ? 'request-accepted' : 'request-declined');
+     return { ok: true };
+@@ -633,7 +791,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+     const keyHolder = deps.keys.contactNodes().find((node) => sameName(node, name));
+     const outgoing = state.outgoing.filter((request) => sameName(request.name, name));
+     const incoming = state.incoming.filter((request) => sameName(request.fromNode, name));
+-    if (!link && !keyHolder && outgoing.length === 0 && incoming.length === 0) return { ok: false, code: 'CONTACT_NOT_FOUND' };
++    const offers = state.offers.filter((offer) => sameName(offer.fromNode, name));
++    if (!link && !keyHolder && outgoing.length === 0 && incoming.length === 0 && offers.length === 0) return { ok: false, code: 'CONTACT_NOT_FOUND' };
+     if (link) {
+       const saved = await saveLinks(links().filter((entry) => entry !== link));
+       if (!saved.ok) return saved;
+@@ -645,6 +804,9 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+     }
+     state.outgoing = state.outgoing.filter((request) => !outgoing.includes(request));
+     state.incoming = state.incoming.filter((request) => !incoming.includes(request));
++    state.offers = state.offers.filter((offer) => !offers.includes(offer));
++    state.consents = state.consents.filter((node) => node !== name.toLowerCase());
++    state.offersSent = state.offersSent.filter((sent) => sent.node !== name.toLowerCase());
+     delete state.lastSeen[name.toLowerCase()];
+     save();
+     notify('contact-removed');
+@@ -653,6 +815,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+ 
+   const onPeerConnected: MessengerNet['onPeerConnected'] = ({ name, direction, remoteNode }) => {
+     markSeen(name);
++    refusals.delete(name.toLowerCase());
+     if (direction !== 'outbound' || sameName(name, remoteNode) || !PEER_NAME_PATTERN.test(remoteNode)) return;
+     void serially(async () => {
+       const link = links().find((entry) => entry.name === name);
+@@ -679,6 +842,166 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+     });
+   };
+ 
++  // -------------------------------------------------------------------------------------------
++  // One link per server pair (FR-MSG-008 AC-10, AC-12, AC-13)
++
++  const hasConsent = (node: string) => state.consents.includes(node.toLowerCase());
++
++  const awaitsAcceptance = (node: string) => state.offersSent.some((sent) => sent.node === node.toLowerCase());
++
++  const endAwaiting = (node: string) => {
++    state.offersSent = state.offersSent.filter((sent) => sent.node !== node.toLowerCase());
++    save();
++  };
++
++  /** FR-MSG-008 AC-10 (D-008): the offer to `node` is over without acceptance; the key I issued for it goes too. */
++  const takeBackOffer = (node: string) => {
++    const holder = deps.keys.contactNodes().find((entry) => sameName(entry, node));
++    if (holder !== undefined) deps.keys.revokeContact(holder);
++    endAwaiting(node);
++  };
++
++  // @req FR-MSG-008 AC-10
++  const giveConsent = (node: string) => {
++    if (hasConsent(node)) return;
++    state.consents.push(node.toLowerCase());
++    save();
++  };
++
++  /**
++   * Turns my link to the offer's sender into a contact link with the offered key: a messenger link
++   * keeps its address, an MCP remote link only goes when the user asked (removeMcpLink), and with no
++   * link the sender's company-network address is dialed. Runs inside `serially`.
++   */
++  // @req FR-MSG-008 AC-10
++  const convertLink = async (offer: ContactOffer, removeMcpLink: boolean): Promise<NetResult> => {
++    const link = findLink(offer.fromNode);
++    if (link && link.kind === undefined && !removeMcpLink) return { ok: false, code: 'MCP_LINK_FIRST' };
++    const keep = link !== undefined && link.kind !== undefined ? link : undefined;
++    const url = keep?.url ?? offer.urls[0];
++    if (url === undefined) return { ok: false, code: 'LAN_OFF' };
++    const fingerprint = keep ? keep.tlsFingerprintSha256 : normalizeFingerprint(offer.fp);
++    const next: PeerLinkEntry = {
++      name: keep?.name ?? offer.fromNode,
++      url,
++      accessKey: offer.key,
++      enabled: true,
++      kind: 'contact',
++      ...(fingerprint ? { tlsFingerprintSha256: fingerprint } : {}),
++    };
++    const saved = await saveLinks([...links().filter((entry) => entry !== link), next]);
++    if (!saved.ok) return saved;
++    if (!keep) setCandidates(next.name, offer.urls);
++    state.offers = state.offers.filter((entry) => entry !== offer);
++    giveConsent(offer.fromNode);
++    save();
++    notify('contact-added');
++    return { ok: true };
++  };
++
++  const acceptRequest: MessengerNet['acceptRequest'] = (id, options = {}) => {
++    const offer = state.offers.find((entry) => entry.id === id);
++    return offer ? serially(() => convertLink(offer, options.removeMcpLink === true)) : decide(id, 'accepted');
++  };
++
++  const declineRequest: MessengerNet['declineRequest'] = async (id) => {
++    const offer = state.offers.find((entry) => entry.id === id);
++    if (!offer) return decide(id, 'declined');
++    state.offers = state.offers.filter((entry) => entry !== offer);
++    save();
++    notify('request-declined');
++    // FR-MSG-008 AC-10 (D-008): the sender takes back the key it issued. Best effort: the offer is gone here either way.
++    await deps.peers.call({ peer: offer.fromNode, tool: MESSENGER_CONTACT_OFFER_ANSWER_TOOL, arguments: { state: 'declined' }, scopes: [] });
++    return { ok: true };
++  };
++
++  // @req FR-MSG-008 AC-10
++  const addParticipantContact: MessengerNet['addParticipantContact'] = async (node) => {
++    if (!PEER_NAME_PATTERN.test(node) || sameName(node, myName())) return { ok: false, code: 'INVALID_INPUT' };
++    giveConsent(node);
++    const waiting = state.offers.find((offer) => sameName(offer.fromNode, node));
++    if (waiting && !isMcpLink(node)) {
++      const converted = await serially(() => convertLink(waiting, false));
++      return converted.ok ? { ok: true, via: 'offer' } : converted;
++    }
++    // Only the connection of exactly that name, authenticated with a messenger key bound to it: a fixed MCP key may
++    // claim any name, including one that differs only in case.
++    const inbound = deps.peers.list().find((peer) => peer.direction === 'inbound' && peer.name === node && peer.state === 'connected');
++    if (isContact(node) || !inbound || hellos.get(node)?.messengerKey !== true) return { ok: true, via: 'none' };
++    const key = deps.keys.issueContactKey(inbound.name);
++    const { urls, fp } = connectInfo();
++    const answer = await deps.peers.call({ peer: inbound.name, tool: MESSENGER_CONTACT_OFFER_TOOL, arguments: { name: myName(), key, urls, fp }, scopes: [] });
++    if (answer.ok === false) {
++      deps.keys.revokeContact(inbound.name);
++      return { ok: false, code: typeof answer.code === 'string' ? answer.code : 'REQUEST_REFUSED' };
++    }
++    if (answer.state === 'pending') {
++      state.offersSent = [...state.offersSent.filter((sent) => sent.node !== inbound.name.toLowerCase()), { node: inbound.name.toLowerCase(), at: now() }];
++      save();
++    }
++    notify('contact-added');
++    return { ok: true, via: 'peer', ...(typeof answer.state === 'string' ? { state: answer.state } : {}) };
++  };
++
++  // @req FR-MSG-008 AC-10
++  const receiveContactOfferAnswer: MessengerNet['receiveContactOfferAnswer'] = async (fromNode, args) => {
++    // Only over the receiver's own connection, authenticated with a messenger key bound to it: a fixed MCP key may claim any name.
++    const overItsConnection = deps.peers.list().some((peer) => peer.direction === 'inbound' && peer.name === fromNode && peer.state === 'connected');
++    if (!overItsConnection || hellos.get(fromNode)?.messengerKey !== true || !awaitsAcceptance(fromNode) || args.state !== 'declined') {
++      return { ok: false, code: 'INVALID_REQUEST' };
++    }
++    takeBackOffer(fromNode);
++    notify('request-declined');
++    return { ok: true };
++  };
++
++  // @req FR-MSG-008 AC-10
++  const receiveContactOffer: MessengerNet['receiveContactOffer'] = (fromNode, args) => serially(async (): Promise<NetResult> => {
++    const key = args.key;
++    // Only over my own link to the sender: a caller that dialed me (a shared fixed key) could claim any name.
++    const overMyLink = deps.peers.list().some((peer) => peer.direction === 'outbound' && peer.name === fromNode && peer.state === 'connected');
++    if (!overMyLink || typeof args.name !== 'string' || !sameName(args.name, fromNode) || typeof key !== 'string' || key === '') {
++      return { ok: false, code: 'INVALID_REQUEST' };
++    }
++    const urls = Array.isArray(args.urls) ? args.urls.filter((url): url is string => typeof url === 'string' && isAllowedPeerUrl(url)) : [];
++    const offer: ContactOffer = { id: random(), fromNode, key, urls, fp: typeof args.fp === 'string' ? args.fp : '', at: now() };
++    if (hasConsent(fromNode) && !isMcpLink(fromNode)) {
++      const converted = await convertLink(offer, false);
++      return converted.ok ? { ok: true, state: 'converted' } : converted;
++    }
++    state.offers = [...state.offers.filter((entry) => !sameName(entry.fromNode, fromNode)), offer];
++    save();
++    notify('request-received');
++    return { ok: true, state: 'pending' };
++  });
++
++  // @req FR-MSG-008 AC-12 AC-13
++  const yieldsTo = (link: PeerLinkEntry, refusingKind: PeerRefusal['refusingKind']): boolean => {
++    if (link.kind !== 'contact' && link.kind !== 'room') return false;
++    if (refusingKind !== 'contact' && refusingKind !== 'room') return false;
++    if (!deps.keys.contactNodes().some((node) => sameName(node, link.name))) return false;
++    if (link.kind !== refusingKind) return link.kind === 'room';
++    return myName().toLowerCase() > link.name.toLowerCase();
++  };
++
++  // @req FR-MSG-008 AC-12 AC-14
++  const onPeerRefused: MessengerNet['onPeerRefused'] = ({ code, name, refusingKind }) => {
++    if (code !== 'PEER_NAME_IN_USE') {
++      refusals.delete(name.toLowerCase());
++      return;
++    }
++    refusals.set(name.toLowerCase(), refusingKind);
++    void serially(async () => {
++      const link = links().find((entry) => entry.name === name);
++      if (!link || !yieldsTo(link, refusingKind)) return;
++      const saved = await saveLinks(links().filter((entry) => entry !== link));
++      if (!saved.ok) return;
++      setCandidates(link.name, []);
++      refusals.delete(name.toLowerCase());
++      notify('link-yielded');
++    });
++  };
++
+   const ensureRoomLink: MessengerNet['ensureRoomLink'] = (input) => serially(async () => {
+     if (isContact(input.hostNode)) return { ok: true };
+     const urls = input.urls.filter(isAllowedPeerUrl);
+@@ -733,8 +1056,15 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
+     redeemCode,
+     addContactByAddress,
+     removeContact,
+-    acceptRequest: (id) => decide(id, 'accepted'),
+-    declineRequest: (id) => decide(id, 'declined'),
++    acceptRequest,
++    declineRequest,
++    addParticipantContact,
++    receiveContactOffer,
++    receiveContactOfferAnswer,
++    onPeerRefused,
++    notePeerHello,
++    onPeerDisconnected,
++    reconnectCode,
+     lan,
+     setLan,
+     handleContactRequest,
+@@ -819,7 +1149,7 @@ function parseRecord(text: string): Record<string, unknown> | undefined {
+ }
+ 
+ function loadContactsFile(dataPath: string): ContactsFile {
+-  const empty: ContactsFile = { outgoing: [], incoming: [], candidates: {}, lastSeen: {} };
++  const empty: ContactsFile = { outgoing: [], incoming: [], candidates: {}, lastSeen: {}, offers: [], consents: [], offersSent: [] };
+   if (!fs.existsSync(dataPath)) return empty;
+   const parsed = parseRecord(fs.readFileSync(dataPath, 'utf8'));
+   if (!parsed) {
+@@ -831,5 +1161,10 @@ function loadContactsFile(dataPath: string): ContactsFile {
+     incoming: Array.isArray(parsed.incoming) ? parsed.incoming as IncomingRequest[] : [],
+     candidates: asRecord(parsed.candidates) as Record<string, Candidates>,
+     lastSeen: Object.fromEntries(Object.entries(asRecord(parsed.lastSeen)).filter((entry): entry is [string, number] => typeof entry[1] === 'number')),
++    offers: Array.isArray(parsed.offers) ? parsed.offers as ContactOffer[] : [],
++    consents: Array.isArray(parsed.consents) ? parsed.consents.filter((node): node is string => typeof node === 'string') : [],
++    offersSent: Array.isArray(parsed.offersSent)
++      ? parsed.offersSent.filter((sent): sent is SentOffer => typeof asRecord(sent).node === 'string' && typeof asRecord(sent).at === 'number')
++      : [],
+   };
+ }
+diff --git a/server/src/services/messenger/keys.test.ts b/server/src/services/messenger/keys.test.ts
+index ff8f61b6..bca7258e 100644
+--- a/server/src/services/messenger/keys.test.ts
++++ b/server/src/services/messenger/keys.test.ts
+@@ -207,3 +207,48 @@ test('review M4/H2: room-only is judged from the link scopes, not the scopes the
+   assert.equal(guardMessengerPeerCall({ tool: 'buildergate.room.peer.deliver', args: { roomId: 'rm_x' }, actor: host }, () => 'none'), null);
+   assert.deepEqual(guardMessengerPeerCall({ tool: 'buildergate.session.list', args: {}, actor: host }, () => 'none'), { ok: false, code: 'INVALID_SCOPE' });
+ });
++
++test('FR-MSG-008 AC-17: a re-pairing token is bound to one node, replaces that node\'s contact key on its first use only, and expires after 24 hours', async () => {
++  const { keys, clock } = await makeKeys();
++  const oldKey = keys.issueContactKey('corp');
++  const { token, expiresAt } = keys.issuePairingToken({ node: 'corp' });
++  assert.equal(expiresAt, new Date(DAY).toISOString());
++  assert.equal(keys.authenticate(token, 'home'), null);
++  assert.deepEqual(keys.authenticate(oldKey, 'corp'), { kind: 'contact', scopes: CONTACT_SCOPES });
++  assert.deepEqual(keys.authenticate(token, 'CORP'), { kind: 'contact', scopes: CONTACT_SCOPES });
++  assert.equal(keys.authenticate(oldKey, 'corp'), null);
++  assert.deepEqual(keys.contactNodes(), ['corp'], 'still one contact key for the node');
++
++  const late = keys.issuePairingToken({ node: 'corp' });
++  clock.t += DAY + 1;
++  assert.equal(keys.authenticate(late.token, 'corp'), null);
++});
++
++test('FR-MSG-008 AC-10/AC-17: boundNode names the node a contact or room key is bound to, without using up a token', async () => {
++  const { keys } = await makeKeys();
++  const contact = keys.issueContactKey('corp');
++  const ticket = keys.issueRoomTicket({ roomId: 'r1', invitee: 'home' });
++  const pairing = keys.issuePairingToken();
++  assert.equal(keys.boundNode(contact), 'corp');
++  assert.equal(keys.boundNode(ticket.token), null, 'an unused ticket is bound to no node yet');
++  assert.equal(keys.boundNode(pairing.token), null);
++  assert.equal(keys.boundNode('fixed-mcp-key'), null);
++  keys.authenticate(ticket.token, 'home');
++  assert.equal(keys.boundNode(ticket.token), 'home');
++  assert.deepEqual(keys.authenticate(pairing.token, 'lab'), { kind: 'contact', scopes: CONTACT_SCOPES }, 'boundNode did not use the pairing token');
++});
++
++test('FR-MSG-008 AC-10 (FND-004): boundKind tells a contact key from a room key, without using up a token', async () => {
++  const { keys } = await makeKeys();
++  const contact = keys.issueContactKey('corp');
++  const ticket = keys.issueRoomTicket({ roomId: 'r1', invitee: 'home' });
++  const pairing = keys.issuePairingToken();
++  assert.equal(keys.boundKind(contact), 'contact');
++  assert.equal(keys.boundKind(ticket.token), null, 'an unused ticket is no key yet');
++  assert.equal(keys.boundKind(pairing.token), null);
++  assert.equal(keys.boundKind('fixed-mcp-key'), null);
++  assert.equal(keys.boundKind(''), null);
++  keys.authenticate(ticket.token, 'home');
++  assert.equal(keys.boundKind(ticket.token), 'room');
++  assert.deepEqual(keys.authenticate(pairing.token, 'lab'), { kind: 'contact', scopes: CONTACT_SCOPES }, 'boundKind did not use the pairing token');
++});
+diff --git a/server/src/services/messenger/keys.ts b/server/src/services/messenger/keys.ts
+index 450e742c..80693939 100644
+--- a/server/src/services/messenger/keys.ts
++++ b/server/src/services/messenger/keys.ts
+@@ -12,7 +12,11 @@ import path from 'node:path';
+ import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
+ 
+ export interface MessengerKeys {
+-  issuePairingToken(): { token: string; expiresAt: string };
++  /**
++   * One-time, 24 h. With `node`, a re-pairing token only that node may use; its first use replaces
++   * the node's contact key (FR-MSG-008 AC-17). Without, it is for a node that holds no key yet.
++   */
++  issuePairingToken(input?: { node: string }): { token: string; expiresAt: string };
+   issueRoomTicket(input: { roomId: string; invitee: string }): { token: string; expiresAt: string };
+   /** Kick: removes that room from the node's room key. */
+   revokeRoomKey(input: { roomId: string; node: string }): void;
+@@ -22,6 +26,10 @@ export interface MessengerKeys {
+   /** null when the key is not a messenger key. First use of a pairing token -> contact key for node; first use of a ticket -> room key for node. */
+   authenticate(key: string, node: string): MessengerKeyAuth | null;
+   allowedRooms(node: string): string[] | 'all' | 'none';
++  /** The node a contact or room key is bound to; null for any other key. Uses nothing up (FR-MSG-008 AC-10). */
++  boundNode(key: string): string | null;
++  /** Whether a key is a contact key or a room key; null for any other key. Uses nothing up (FR-MSG-008 AC-10). */
++  boundKind(key: string): 'contact' | 'room' | null;
+ }
+ 
+ export interface MessengerKeyStore extends MessengerKeys {
+@@ -41,7 +49,7 @@ export const ROOM_TICKET_TTL_MS = 7 * 24 * 3_600_000;
+ export const ROOM_PEER_TOOL_PREFIX = 'buildergate.room.peer.';
+ 
+ interface ContactKey { node: string; hash: string; createdAt: string }
+-interface PairingToken { hash: string; expiresAt: string }
++interface PairingToken { hash: string; expiresAt: string; node?: string }
+ interface RoomTicket { hash: string; roomId: string; invitee: string; expiresAt: string }
+ interface RoomKey { node: string; hash: string; rooms: string[]; createdAt: string }
+ 
+@@ -103,6 +111,20 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
+     return ticket.invitee === '' ? !holdsRoomKey(node) : sameNode(ticket.invitee, node);
+   };
+ 
++  // @req FR-MSG-008 AC-17
++  const pairingFits = (pairing: PairingToken, node: string) =>
++    (pairing.node === undefined ? !holdsContactKey(node) : sameNode(pairing.node, node));
++
++  /** The contact or room key `key` is, with the node it is bound to; null for any other key. */
++  const boundKey = (key: string): { node: string; kind: 'contact' | 'room' } | null => {
++    if (key === '') return null;
++    const hash = hashKey(key);
++    const contact = state.contactKeys.find((entry) => sameHash(entry.hash, hash));
++    if (contact) return { node: contact.node, kind: 'contact' };
++    const room = state.roomKeys.find((entry) => sameHash(entry.hash, hash));
++    return room ? { node: room.node, kind: 'room' } : null;
++  };
++
+   const contactAuth = (): MessengerKeyAuth => ({ kind: 'contact', scopes: [...CONTACT_SCOPES] });
+   const roomAuth = (key: RoomKey): MessengerKeyAuth => ({ kind: 'room', scopes: [...ROOM_SCOPES], rooms: [...key.rooms] });
+ 
+@@ -115,11 +137,11 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
+     const roomKey = state.roomKeys.find((entry) => sameHash(entry.hash, hash));
+     if (roomKey) return sameNode(roomKey.node, node) ? roomAuth(roomKey) : null;
+     const pairing = state.pairingTokens.find((entry) => sameHash(entry.hash, hash));
+-    // Review H1: a first use never takes over a name that already holds a key here.
+-    if (pairing && holdsContactKey(node)) return null;
++    // Review H1: a first use never takes over a name that already holds a key here, unless the token was made for that node (AC-17).
++    if (pairing && !pairingFits(pairing, node)) return null;
+     if (pairing) {
+       state.pairingTokens = state.pairingTokens.filter((entry) => entry !== pairing);
+-      setContactKey(node, hash);
++      setContactKey(pairing.node ?? node, hash);
+       save();
+       return contactAuth();
+     }
+@@ -135,10 +157,10 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
+   };
+ 
+   return {
+-    issuePairingToken: () => {
++    issuePairingToken: (input) => {
+       const token = random();
+       const expiresAt = isoAfter(PAIRING_TOKEN_TTL_MS);
+-      state.pairingTokens.push({ hash: hashKey(token), expiresAt });
++      state.pairingTokens.push({ hash: hashKey(token), expiresAt, ...(input ? { node: input.node } : {}) });
+       save();
+       return { token, expiresAt };
+     },
+@@ -173,6 +195,10 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
+       const roomKey = state.roomKeys.find((entry) => sameNode(entry.node, node));
+       return roomKey ? [...roomKey.rooms] : 'none';
+     },
++    // @req FR-MSG-008 AC-10 AC-17
++    boundNode: (key) => boundKey(key)?.node ?? null,
++    // @req FR-MSG-008 AC-10
++    boundKind: (key) => boundKey(key)?.kind ?? null,
+     whenSaved: () => saving,
+     contactNodes: () => state.contactKeys.map((entry) => entry.node),
+   };
+diff --git a/server/src/services/peer/peerLinkManager.test.ts b/server/src/services/peer/peerLinkManager.test.ts
+index a3a0aafb..93c5771d 100644
+--- a/server/src/services/peer/peerLinkManager.test.ts
++++ b/server/src/services/peer/peerLinkManager.test.ts
+@@ -1,9 +1,14 @@
+ // FR-MCP-016..FR-MCP-019 (#233): the peer link protocol, driven over an in-memory transport with a
+ // fake clock. The WebSocket transport itself is covered by peerWsTransport.test.ts.
+ import assert from 'node:assert/strict';
++import fs from 'node:fs/promises';
++import os from 'node:os';
++import path from 'node:path';
+ import { test } from 'node:test';
+-import { createPeerLinkManager, type PeerClock, type PeerLinkManager, type PeerLinkManagerDeps } from './peerLinkManager.js';
+-import { DEFAULT_PEER_LINK_SETTINGS, type PeerLinkSettings } from './peerLinkSettings.js';
++import { createMessengerNet, type MessengerNet } from '../messenger/contacts.js';
++import { createMessengerKeys, type MessengerKeyStore } from '../messenger/keys.js';
++import { createPeerLinkManager, type PeerClock, type PeerDialHandlers, type PeerLinkManager, type PeerLinkManagerDeps } from './peerLinkManager.js';
++import { DEFAULT_PEER_LINK_SETTINGS, validatePeerLinkSettings, type PeerLinkSettings } from './peerLinkSettings.js';
+ 
+ type Rec = Record<string, unknown>;
+ 
+@@ -60,6 +65,34 @@ interface Node {
+   calls: Array<{ tool: string; args: Rec; actor: Rec }>;
+ }
+ 
++/** Opens one in-memory wire from a dialer's handlers to an acceptor; frames arrive on a later tick. */
++function connectWire(handlers: PeerDialHandlers, acceptor: Pick<PeerLinkManager, 'accept'>, request: Rec, wires?: Wire[]) {
++  const wire = new Wire();
++  wires?.push(wire);
++  wire.dialerHandlers = handlers;
++  setImmediate(() => {
++    if (!wire.open) return;
++    wire.acceptorHandlers = acceptor.accept({
++      send: (text) => {
++        if (!wire.open) return;
++        wire.fromAcceptor.push(JSON.parse(text));
++        // Like a real socket, a frame sent before close still arrives.
++        if (!wire.dropToDialer) setImmediate(() => handlers.onText(text));
++      },
++      close: () => wire.close(),
++    }, request);
++    handlers.onOpen();
++  });
++  return {
++    send: (text: string) => {
++      if (!wire.open) return;
++      wire.fromDialer.push(JSON.parse(text));
++      if (!wire.dropToAcceptor) setImmediate(() => wire.acceptorHandlers?.onText(text));
++    },
++    close: () => wire.close(),
++  };
++}
++
+ function makeNode(clock: FakeClock, opts: {
+   name: string;
+   settings?: Partial<PeerLinkSettings>;
+@@ -68,6 +101,8 @@ function makeNode(clock: FakeClock, opts: {
+   toolResult?: (tool: string, args: Rec) => Rec | Promise<Rec>;
+   authenticate?: PeerLinkManagerDeps['authenticate'];
+   onConnected?: PeerLinkManagerDeps['onConnected'];
++  onRefused?: PeerLinkManagerDeps['onRefused'];
++  onDisconnected?: PeerLinkManagerDeps['onDisconnected'];
+   /** The upgrade request the acceptor sees for this node's dials (who opened it, through which listener). */
+   acceptRequest?: Rec;
+ }): Node {
+@@ -78,33 +113,7 @@ function makeNode(clock: FakeClock, opts: {
+     clock,
+     random: () => 0.5,
+     createEpoch: () => `${opts.name}-e${++epochCounter}`,
+-    dial: (_link, handlers) => {
+-      const wire = new Wire();
+-      opts.wires?.push(wire);
+-      wire.dialerHandlers = handlers;
+-      const acceptor = opts.acceptor!();
+-      setImmediate(() => {
+-        if (!wire.open) return;
+-        wire.acceptorHandlers = acceptor.manager.accept({
+-          send: (text) => {
+-            if (!wire.open) return;
+-            wire.fromAcceptor.push(JSON.parse(text));
+-            // Like a real socket, a frame sent before close still arrives.
+-            if (!wire.dropToDialer) setImmediate(() => handlers.onText(text));
+-          },
+-          close: () => wire.close(),
+-        }, opts.acceptRequest ?? { remoteAddress: '10.0.0.1' });
+-        handlers.onOpen();
+-      });
+-      return {
+-        send: (text) => {
+-          if (!wire.open) return;
+-          wire.fromDialer.push(JSON.parse(text));
+-          if (!wire.dropToAcceptor) setImmediate(() => wire.acceptorHandlers?.onText(text));
+-        },
+-        close: () => wire.close(),
+-      };
+-    },
++    dial: (_link, handlers) => connectWire(handlers, opts.acceptor!().manager, opts.acceptRequest ?? { remoteAddress: '10.0.0.1' }, opts.wires),
+     authenticate: opts.authenticate ?? (async (key) => (key === 'good-key'
+       ? { ok: true, scopes: ['mcp:sessions.list', 'mcp:message.paste', 'mcp:message.submit'] }
+       : { ok: false, code: 'PEER_AUTH_FAILED' })),
+@@ -113,6 +122,8 @@ function makeNode(clock: FakeClock, opts: {
+       return opts.toolResult ? opts.toolResult(tool, args) : { ok: true, status: 'delivered' };
+     },
+     onConnected: opts.onConnected,
++    onRefused: opts.onRefused,
++    onDisconnected: opts.onDisconnected,
+   }, { ...DEFAULT_PEER_LINK_SETTINGS, nodeName: opts.name, ...opts.settings });
+   return node;
+ }
+@@ -650,7 +661,7 @@ test('review H2/M4: a room link gives the other side room scope only, and the ac
+ /** A server that refuses every connection: the real azure is offline. */
+ const OFFLINE = { manager: { accept: (socket: { close(): void }) => { setImmediate(() => socket.close()); return { onText() {}, onClose() {} }; } } } as unknown as Node;
+ 
+-test('FR-MCP-016 AC-6: a hello under the name of a link this server dials is refused with PEER_NAME_IN_USE, so another holder of a valid key never gets its traffic', async () => {
++test('FR-MCP-016 AC-6 / FR-MSG-008 AC-18: a hello under the name of a link this server dials is refused with PEER_NAME_IN_USE, so another holder of a valid key never gets its traffic', async () => {
+   const clock = new FakeClock();
+   const { corp, azure } = pair(clock);
+   corp.manager.start();
+@@ -664,7 +675,7 @@ test('FR-MCP-016 AC-6: a hello under the name of a link this server dials is ref
+   assert.equal(statusOf(impostor.manager, 'corp')?.lastError, 'PEER_NAME_IN_USE');
+ });
+ 
+-test('FR-MCP-016 AC-6: while that link is down, a hello under its name is still refused and the queued message waits for the real server', async () => {
++test('FR-MCP-016 AC-6 / FR-MSG-008 AC-18: while that link is down, a hello under its name is still refused and the queued message waits for the real server', async () => {
+   const clock = new FakeClock();
+   let corp: Node | undefined;
+   corp = makeNode(clock, { name: 'corp', acceptor: () => OFFLINE, settings: { links: [LINK] } });
+@@ -679,17 +690,242 @@ test('FR-MCP-016 AC-6: while that link is down, a hello under its name is still
+   assert.equal(statusOf(impostor.manager, 'corp')?.lastError, 'PEER_NAME_IN_USE');
+ });
+ 
+-test.skip('repro #277: two servers that each hold a link to the other (mutual connection codes) end connected', async () => {
++
++test('FR-MSG-008 AC-9: an inbound connection with a valid key never takes the place of this server\'s outbound link, connected or not', async () => {
++  for (const azureOnline of [true, false]) {
++    const clock = new FakeClock();
++    const azure = makeNode(clock, { name: 'azure' });
++    const corp = makeNode(clock, { name: 'corp', acceptor: () => (azureOnline ? azure : OFFLINE), settings: { links: [{ ...LINK, kind: 'contact' as const }] } });
++    corp.manager.start();
++    await clock.advance(2_000);
++    const sent: Rec[] = [];
++    const handlers = corp.manager.accept({ send: (t) => sent.push(JSON.parse(t)), close: () => {} }, { via: 'lan', remoteAddress: '10.0.0.9' });
++    handlers.onText(JSON.stringify({ t: 'hello', v: 1, node: 'azure', epoch: 'x', heartbeatMs: 15_000, key: 'good-key' }));
++    await settle();
++    assert.equal(sent[0]?.code, 'PEER_NAME_IN_USE');
++    assert.deepEqual(corp.manager.list().map((peer) => [peer.name, peer.direction, peer.state]), [['azure', 'outbound', azureOnline ? 'connected' : 'disconnected']]);
++  }
++});
++
++/** corp dials azure while azure holds its own outbound link named corp of `kind`. */
++async function refusedDial(kind: 'contact' | 'room' | undefined) {
++  const clock = new FakeClock();
++  const refusals: Rec[] = [];
++  const wires: Wire[] = [];
++  const azure = makeNode(clock, { name: 'azure', acceptor: () => OFFLINE, settings: { links: [{ ...LINK, name: 'corp', ...(kind ? { kind } : {}) }] } });
++  azure.manager.start();
++  const corp = makeNode(clock, { name: 'corp', acceptor: () => azure, wires, settings: { links: [{ ...LINK, kind: 'contact' as const }] }, onRefused: (info) => refusals.push({ ...info }) });
++  corp.manager.start();
++  await clock.advance(0);
++  return { bye: wires[0]!.fromAcceptor[0]!, refusals };
++}
++
++test('FR-MSG-008 AC-15: a PEER_NAME_IN_USE bye names the refusing link kind (contact, room, none) and the refusal hook reports code, link name and kind', async () => {
++  for (const [kind, named] of [['contact', 'contact'], ['room', 'room'], [undefined, 'none']] as const) {
++    const { bye, refusals } = await refusedDial(kind);
++    assert.deepEqual(bye, { t: 'bye', code: 'PEER_NAME_IN_USE', kind: named });
++    assert.deepEqual(refusals, [{ code: 'PEER_NAME_IN_USE', name: 'azure', refusingKind: named }]);
++  }
++});
++
++test('FR-MSG-008 AC-15: a bye without the kind field (a server not yet upgraded) reads as unknown, and other refusals carry unknown too', async () => {
++  const clock = new FakeClock();
++  const refusals: Rec[] = [];
++  const oldServer = { manager: { accept: (socket: { send(t: string): void; close(): void }) => ({
++    onText: () => { socket.send(JSON.stringify({ t: 'bye', code: 'PEER_NAME_IN_USE' })); socket.close(); },
++    onClose() {},
++  }) } } as unknown as Node;
++  const corp = makeNode(clock, { name: 'corp', acceptor: () => oldServer, settings: { links: [LINK] }, onRefused: (info) => refusals.push({ ...info }) });
++  corp.manager.start();
++  await clock.advance(0);
++  assert.deepEqual(refusals, [{ code: 'PEER_NAME_IN_USE', name: 'azure', refusingKind: 'unknown' }]);
++
++  const wrongKey: Rec[] = [];
++  const azure2 = makeNode(clock, { name: 'azure' });
++  const corp2 = makeNode(clock, { name: 'corp2', acceptor: () => azure2, settings: { links: [{ ...LINK, accessKey: 'bad' }] }, onRefused: (info) => wrongKey.push({ ...info }) });
++  corp2.manager.start();
++  await clock.advance(0);
++  assert.deepEqual(wrongKey, [{ code: 'PEER_AUTH_FAILED', name: 'azure', refusingKind: 'unknown' }]);
++});
++
++// ---- #277: one link per server pair, at the messenger level with real keys ----
++
++interface MessengerServer {
++  manager: PeerLinkManager;
++  net: MessengerNet;
++  keys: MessengerKeyStore;
++  settings: () => PeerLinkSettings;
++}
++
++/** A BuilderGate server: real messenger keys and contacts over a peer link manager; peers are found by the host of a link's address. */
++async function messengerServer(clock: FakeClock, name: string, address: string, network: Map<string, MessengerServer>): Promise<MessengerServer> {
++  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'peer-277-'));
++  let settings: PeerLinkSettings = { ...DEFAULT_PEER_LINK_SETTINGS, nodeName: name };
++  let keyCount = 0;
++  let epochCount = 0;
++  const keys = createMessengerKeys({ path: path.join(dir, 'keys.json'), now: () => clock.now(), random: () => `${name}-key-${++keyCount}` });
++  let net: MessengerNet | undefined;
++  const manager = createPeerLinkManager({
++    clock,
++    random: () => 0.5,
++    createEpoch: () => `${name}-e${++epochCount}`,
++    dial: (link, handlers) => connectWire(handlers, (network.get(new URL(link.url).hostname) ?? OFFLINE).manager, { via: 'lan', remoteAddress: address }),
++    authenticate: async (key, _request, node) => {
++      const auth = keys.authenticate(key, node);
++      return auth ? { ok: true, scopes: auth.scopes } : { ok: false, code: 'PEER_AUTH_FAILED' };
++    },
++    callTool: async () => ({ ok: true }),
++    onConnected: (info) => net?.onPeerConnected(info),
++    onRefused: (info) => net?.onPeerRefused(info),
++  }, settings);
++  net = createMessengerNet({
++    keys,
++    peers: { nodeName: () => manager.nodeName(), list: () => manager.list(), dropPeer: (peer) => manager.dropPeer(peer), call: (input) => manager.call(input) },
++    peerSettings: {
++      get: () => settings,
++      update: async (patch) => {
++        const checked = validatePeerLinkSettings(patch, settings);
++        if (!checked.ok) return { ok: false, fieldErrors: checked.fieldErrors };
++        settings = checked.settings;
++        manager.applySettings(settings);
++        return { ok: true };
++      },
++    },
++    lan: {
++      status: () => ({ receiving: true, port: 3334, protocol: 'http' as const, allowList: ['10.0.0.0/8'] }),
++      set: async () => ({ ok: true as const, receiving: true, port: 3334, protocol: 'http' as const, allowList: ['10.0.0.0/8'] }),
++    },
++    certificateFingerprint: () => '',
++    lanAddresses: () => [address],
++    http: async () => ({ status: 0, body: {}, fingerprint: '' }),
++    dataPath: path.join(dir, 'contacts.json'),
++    now: () => clock.now(),
++  });
++  const server = { manager, net, keys, settings: () => settings };
++  network.set(address, server);
++  return server;
++}
++
++const linkState = (server: MessengerServer, name: string) => statusOf(server.manager, name)?.state;
++const contactState = (server: MessengerServer, name: string) => server.net.contactsView().find((contact) => contact.name === name)?.state;
++
++test('FR-MSG-008 AC-19 repro #277: two servers that redeemed each other\'s connection codes end connected', async () => {
++  const clock = new FakeClock();
++  const network = new Map<string, MessengerServer>();
++  const alpha = await messengerServer(clock, 'alpha', '10.0.0.1', network);
++  const zulu = await messengerServer(clock, 'zulu', '10.0.0.2', network);
++  alpha.manager.start();
++  zulu.manager.start();
++  const alphaCode = alpha.net.connectionCode();
++  const zuluCode = zulu.net.connectionCode();
++  assert.ok(alphaCode.ok && zuluCode.ok);
++  assert.equal((await alpha.net.redeemCode(zuluCode.code)).ok, true);
++  assert.equal((await zulu.net.redeemCode(alphaCode.code)).ok, true);
++  await clock.advance(10 * 60_000);
++  await alpha.net.whenIdle();
++  await zulu.net.whenIdle();
++  assert.deepEqual([linkState(alpha, 'zulu'), linkState(zulu, 'alpha')], ['connected', 'connected']);
++  assert.deepEqual([contactState(alpha, 'zulu'), contactState(zulu, 'alpha')], ['connected', 'connected']);
++});
++
++test('FR-MSG-008 AC-19 repro #277: a room link plus a contact added by code end as one connected link, the room link yielding whatever the names', async () => {
+   const clock = new FakeClock();
+-  let alpha: Node | undefined;
+-  let zulu: Node | undefined;
+-  alpha = makeNode(clock, { name: 'alpha', acceptor: () => zulu!, settings: { links: [{ name: 'zulu', url: 'wss://zulu.example/mcp/peer', accessKey: 'good-key', enabled: true }] } });
+-  zulu = makeNode(clock, { name: 'zulu', acceptor: () => alpha!, settings: { links: [{ name: 'alpha', url: 'wss://alpha.example/mcp/peer', accessKey: 'good-key', enabled: true }] } });
++  const network = new Map<string, MessengerServer>();
++  // alpha joined zulu's room (alpha holds the room link); alpha's name sorts first, so only the kind rule makes it yield.
++  const alpha = await messengerServer(clock, 'alpha', '10.0.0.1', network);
++  const zulu = await messengerServer(clock, 'zulu', '10.0.0.2', network);
+   alpha.manager.start();
+   zulu.manager.start();
++  const ticket = zulu.keys.issueRoomTicket({ roomId: 'r1', invitee: 'alpha' });
++  assert.equal((await alpha.net.ensureRoomLink({ hostNode: 'zulu', urls: zulu.net.connectInfo().urls, fp: '', token: ticket.token })).ok, true);
++  await clock.advance(2_000);
++  assert.equal(linkState(zulu, 'alpha'), 'connected');
++  const alphaCode = alpha.net.connectionCode();
++  assert.ok(alphaCode.ok);
++  assert.equal((await zulu.net.redeemCode(alphaCode.code)).ok, true);
+   await clock.advance(10 * 60_000);
+-  assert.deepEqual(
+-    [statusOf(alpha.manager, 'zulu')?.state, statusOf(zulu.manager, 'alpha')?.state],
+-    ['connected', 'connected'],
+-  );
++  await alpha.net.whenIdle();
++  await zulu.net.whenIdle();
++  assert.deepEqual([linkState(alpha, 'zulu'), linkState(zulu, 'alpha')], ['connected', 'connected']);
++  assert.deepEqual([contactState(alpha, 'zulu'), contactState(zulu, 'alpha')], ['connected', 'connected']);
++  assert.equal(alpha.settings().links.some((link) => link.kind === 'room'), false);
++});
++
++test('FR-MSG-008 AC-9 (review K1): a hello under the name of my outbound link written in other letter case is refused too', async () => {
++  const clock = new FakeClock();
++  const corp = makeNode(clock, { name: 'corp', acceptor: () => OFFLINE, settings: { links: [{ ...LINK, kind: 'contact' as const }] } });
++  corp.manager.start();
++  await clock.advance(0);
++  const sent: Rec[] = [];
++  const handlers = corp.manager.accept({ send: (t) => sent.push(JSON.parse(t)), close: () => {} }, { remoteAddress: '10.0.0.9' });
++  handlers.onText(JSON.stringify({ t: 'hello', v: 1, node: 'AZURE', epoch: 'x', heartbeatMs: 15_000, key: 'good-key' }));
++  await settle();
++  assert.deepEqual([sent[0]?.code, sent[0]?.kind], ['PEER_NAME_IN_USE', 'contact']);
++  assert.deepEqual(corp.manager.list().map((peer) => peer.name), ['azure']);
++});
++
++test('FR-MSG-008 AC-17 (review FND-003): an admitted inbound connection reports connect and, when it ends, disconnect; a hello refused PEER_NAME_IN_USE reports neither', async () => {
++  const clock = new FakeClock();
++  const events: string[] = [];
++  const azure = makeNode(clock, {
++    name: 'azure',
++    onConnected: (info) => events.push(`up ${info.direction} ${info.name}`),
++    onDisconnected: (info) => events.push(`down ${info.direction} ${info.name}`),
++  });
++  const corp = makeNode(clock, { name: 'corp', acceptor: () => azure, settings: { links: [LINK] } });
++  corp.manager.start();
++  await clock.advance(0);
++  assert.deepEqual(events, ['up inbound corp']);
++  azure.manager.dropPeer('corp');
++  await clock.advance(0);
++  assert.deepEqual(events, ['up inbound corp', 'down inbound corp']);
++
++  const refusing = makeNode(clock, {
++    name: 'refusing',
++    acceptor: () => OFFLINE,
++    settings: { links: [{ ...LINK, kind: 'contact' as const }] },
++    onConnected: (info) => events.push(`up ${info.direction} ${info.name}`),
++    onDisconnected: (info) => events.push(`down ${info.direction} ${info.name}`),
++  });
++  refusing.manager.start();
++  await clock.advance(0);
++  events.length = 0;
++  const sent: Rec[] = [];
++  const handlers = refusing.manager.accept({ send: (t) => sent.push(JSON.parse(t)), close: () => {} }, { remoteAddress: '10.0.0.9' });
++  handlers.onText(JSON.stringify({ t: 'hello', v: 1, node: 'azure', epoch: 'x', heartbeatMs: 15_000, key: 'good-key' }));
++  await settle();
++  assert.equal(sent[0]?.code, 'PEER_NAME_IN_USE');
++  assert.deepEqual(events, []);
++});
++
++// FR-MSG-008 AC-10/AC-17 (review FND-102, declared limit): server/src/index.ts hands how a hello authenticated to
++// onConnected through a map keyed by node name, written when authenticate resolves. That needs the manager to
++// admit the connection in the same turn as authenticate resolves, with no await in between: another hello of the
++// same name could otherwise rewrite the entry first. (Two hellos of one name whose checks finish in the same batch
++// of microtasks can still mix it up; that part stays a declared limit.) Characterization test of the ordering.
++test('FR-MSG-008 AC-10 AC-17 (FND-102): onConnected runs in the same turn as authenticate resolves, before any other continuation of that resolution', async () => {
++  const clock = new FakeClock();
++  const handOff = new Map<string, string>();
++  let release!: (value: { ok: true; scopes: string[] }) => void;
++  let authenticated: Promise<{ ok: true; scopes: string[] }> | undefined;
++  const seen: string[] = [];
++  const azure = makeNode(clock, {
++    name: 'azure',
++    authenticate: (_key, _request, node) => {
++      authenticated = new Promise<{ ok: true; scopes: string[] }>((resolve) => { release = resolve; })
++        .then((result) => { handOff.set(node, 'this hello'); return result; });
++      return authenticated;
++    },
++    onConnected: (info) => { seen.push(handOff.get(info.name) ?? 'nothing'); },
++  });
++  const sent: Rec[] = [];
++  const handlers = azure.manager.accept({ send: (t) => sent.push(JSON.parse(t)), close: () => {} }, { remoteAddress: '10.0.0.9' });
++  handlers.onText(JSON.stringify({ t: 'hello', v: 1, node: 'corp', epoch: 'x', heartbeatMs: 15_000, key: 'k' }));
++  assert.ok(authenticated, 'the hello is checked as soon as it arrives');
++  // A second hello of the same name whose check finishes right after: its continuation is queued behind the manager's.
++  void authenticated.then(() => { handOff.set('corp', 'a later hello'); });
++  release({ ok: true, scopes: [] });
++  await settle();
++  assert.equal(sent[0]?.t, 'welcome');
++  assert.deepEqual(seen, ['this hello']);
+ });
+diff --git a/server/src/services/peer/peerLinkManager.ts b/server/src/services/peer/peerLinkManager.ts
+index b0157fe0..d934788b 100644
+--- a/server/src/services/peer/peerLinkManager.ts
++++ b/server/src/services/peer/peerLinkManager.ts
+@@ -75,6 +75,10 @@ export interface PeerLinkManagerDeps {
+   authenticate: (key: string, request: unknown, node: string) => Promise<{ ok: true; scopes: string[] } | { ok: false; code: string }>;
+   /** A link came up. `remoteNode` is the name the remote calls itself (its hello or welcome). */
+   onConnected?: (info: { name: string; direction: 'outbound' | 'inbound'; remoteNode: string }) => void;
++  /** A dial of this server was refused with bye before the link came up. */
++  onRefused?: (info: PeerRefusal) => void;
++  /** A link that came up (onConnected) went down. */
++  onDisconnected?: (info: { name: string; direction: 'outbound' | 'inbound' }) => void;
+   /** Runs an MCP tool for a request that arrived over a link. */
+   callTool: (tool: string, args: Record<string, unknown>, actor: PeerActor) => Promise<PeerResult>;
+   /** FR-MCP-024 AC-3: an unpinned link met its certificate at `url`; the caller saves it on the link. */
+@@ -82,6 +86,20 @@ export interface PeerLinkManagerDeps {
+   audit?: (event: Record<string, unknown>) => void;
+ }
+ 
++/**
++ * The kind of the link that refused a hello with PEER_NAME_IN_USE: a messenger link (contact,
++ * room) or a link without a messenger kind (none). A bye without it, from a server not yet
++ * upgraded, and every other refusal read as unknown.
++ */
++export type PeerRefusingKind = 'contact' | 'room' | 'none' | 'unknown';
++
++export interface PeerRefusal {
++  code: string;
++  /** The name of this server's link whose dial was refused. */
++  name: string;
++  refusingKind: PeerRefusingKind;
++}
++
+ export type PeerLinkState = 'connecting' | 'connected' | 'disconnected';
+ export type PeerMessageStatus = 'queued' | 'sent' | 'delivered' | 'failed' | 'expired' | 'unknown';
+ 
+@@ -327,8 +345,8 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
+     if (peer && current && peer.direction === 'outbound' && peers.get(peer.name) === peer) scheduleRetry(peer);
+   };
+ 
+-  const bye = (conn: Connection, code: string) => {
+-    send(conn, { t: 'bye', code });
++  const bye = (conn: Connection, code: string, detail: Record<string, unknown> = {}) => {
++    send(conn, { t: 'bye', code, ...detail });
+     closeAndRetry(conn);
+   };
+ 
+@@ -370,6 +388,7 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
+       peer.calls.delete(id);
+     }
+     audit({ event: 'peer.disconnected', peer: peer.name, direction: peer.direction });
++    deps.onDisconnected?.({ name: peer.name, direction: peer.direction });
+     forgetIfIdle(peer);
+   };
+ 
+@@ -510,11 +529,14 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
+       bye(conn, auth.code);
+       return;
+     }
+-    const existing = peers.get(node);
+-    if (existing?.direction === 'outbound') {
+-      bye(conn, 'PEER_NAME_IN_USE');
++    // FR-MSG-008 AC-9: names compare without case, as the messenger compares them.
++    const outbound = [...peers.values()].find((candidate) => candidate.direction === 'outbound' && candidate.name.toLowerCase() === node.toLowerCase());
++    if (outbound) {
++      // @req FR-MSG-008 AC-15
++      bye(conn, 'PEER_NAME_IN_USE', { kind: outbound.link?.kind ?? 'none' });
+       return;
+     }
++    const existing = peers.get(node);
+     const peer = existing ?? newPeer(node, 'inbound');
+     if (peer.conn) dropConnection(peer.conn);
+     peers.set(node, peer);
+@@ -573,9 +595,11 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
+     }
+     const peer = conn.peer!;
+     if (frame.t === 'bye') {
+-      peer.lastError = typeof frame.code === 'string' ? frame.code : 'PEER_CLOSED';
+-      peer.waitLongest = peer.lastError === 'PEER_AUTH_FAILED' || peer.lastError === 'PEER_NAME_IN_USE';
++      const code = typeof frame.code === 'string' ? frame.code : 'PEER_CLOSED';
++      peer.lastError = code;
++      peer.waitLongest = code === 'PEER_AUTH_FAILED' || code === 'PEER_NAME_IN_USE';
+       closeAndRetry(conn);
++      deps.onRefused?.({ code, name: peer.name, refusingKind: refusingKindOf(code, frame.kind) });
+       return;
+     }
+     if (frame.t !== 'welcome' || !isPositiveInt(frame.heartbeatMs)) {
+@@ -865,6 +889,12 @@ function cameThroughLanListener(conn: Connection | undefined): boolean {
+   return conn !== undefined && acceptedThroughLanListener(conn.request);
+ }
+ 
++// @req FR-MSG-008 AC-15
++function refusingKindOf(code: string, kind: unknown): PeerRefusingKind {
++  if (code !== 'PEER_NAME_IN_USE') return 'unknown';
++  return kind === 'contact' || kind === 'room' || kind === 'none' ? kind : 'unknown';
++}
++
+ function sameLink(a: PeerLinkEntry, b: PeerLinkEntry): boolean {
+   return a.url === b.url && a.accessKey === b.accessKey && a.tlsFingerprintSha256 === b.tlsFingerprintSha256;
+ }

@@ -53,7 +53,9 @@ function normalizeLevel(
     }
 
     const hasAction = typeof item.onClick === 'function';
-    if (!hasAction && normalizedChildren.length === 0) {
+    // @req FR-ARCH-001 AC-5
+    const isDisabledLeaf = item.disabled === true && item.children === undefined;
+    if (!hasAction && !isDisabledLeaf && normalizedChildren.length === 0) {
       continue;
     }
 
@@ -99,4 +101,10 @@ function reportDepthExceeded(
  */
 export function shouldBackdropPressClose(input: { onBackdrop: boolean; pressStartedSinceOpen: boolean }): boolean {
   return input.onBackdrop && input.pressStartedSinceOpen;
+}
+
+// @req FR-MSG-019 AC-1 AC-7
+/** Shift+F10 and the menu key open the context menu of the focused element, as a right click does. */
+export function isContextMenuKey(event: { key: string; shiftKey: boolean }): boolean {
+  return event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10');
 }

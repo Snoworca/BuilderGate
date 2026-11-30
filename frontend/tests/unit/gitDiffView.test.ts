@@ -160,7 +160,7 @@ test('FR-GIT-007: a hidden-context gap expands from the full text', async () => 
   await act(async () => { expand.click(); });
   await settle();
   assert.equal(c.calls.at(-1)?.full, true);
-  assert.equal(r.container.querySelector('[data-gap="top"]'), null);
+  assert.equal(r.container.querySelector('[data-gap="top"]') === null, true, 'the top gap is gone');
   assert.deepEqual([...r.container.querySelectorAll('.git-dl')].slice(0, 4).map((e) => e.querySelector('.git-dl-text')?.textContent), ['a', 'b', 'c', 'd']);
 });
 
@@ -180,7 +180,7 @@ test('FR-GIT-007: open in editor for working-tree text files, with the repositor
   assert.equal((del.container.querySelector('[data-open-editor]') as HTMLButtonElement).disabled, true);
   await del.cleanup();
   const commit = await render(React.createElement(GitDiffView, props(c, file({ area: null }), { selected: 'abc1234', root: 'C:/r', onOpenEditor: () => {} })));
-  assert.equal(commit.container.querySelector('[data-open-editor]'), null, 'only for the working tree');
+  assert.equal(commit.container.querySelector('[data-open-editor]') === null, true, 'only for the working tree');
 });
 
 // @req FR-GIT-009
@@ -188,7 +188,7 @@ test('FR-GIT-009: the shown diff is not replaced; a badge says when its inputs c
   const c = client(() => ({ inputs: { old: { id: 'i1' }, new: { id: null, size: 10, mtimeMs: 1 } }, hunks: HUNKS, truncated: false }));
   const f1 = file({ inputs: { old: { id: 'i1' }, new: { id: null, size: 10, mtimeMs: 1 } } });
   const r = await render(React.createElement(GitDiffView, props(c, f1)));
-  assert.equal(r.container.querySelector('[data-diff-badge]'), null);
+  assert.equal(r.container.querySelector('[data-diff-badge]') === null, true, 'no diff badge');
   const calls = c.calls.length;
   const f2 = file({ inputs: { old: { id: 'i1' }, new: { id: null, size: 12, mtimeMs: 2 } } });
   await act(async () => { r.root.render(React.createElement(GitDiffView, props(c, f2))); });
@@ -209,5 +209,5 @@ test('FR-GIT-009: a staged view whose inputs did not change shows no badge', asy
   const r = await render(React.createElement(GitDiffView, props(c, staged)));
   await act(async () => { r.root.render(React.createElement(GitDiffView, props(c, { ...staged }))); });
   await settle();
-  assert.equal(r.container.querySelector('[data-diff-badge]'), null);
+  assert.equal(r.container.querySelector('[data-diff-badge]') === null, true, 'no diff badge');
 });

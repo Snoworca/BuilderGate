@@ -1,0 +1,30 @@
+{
+  "items": [
+    {
+      "id": "R3-CC-003",
+      "status": "fixed",
+      "commit": "3d7abed636cfd5c8eada1f8a6ec7e2d51f88fef2",
+      "files": ["frontend/tests/unit/sharedContextMenuDom.test.ts"],
+      "reason": "The AC-5 test now gets the disabled item through the harness menuItem('No changes'), which throws when the item is missing. The 'the disabled item is listed' assertion is kept as menuLabels(rootMenu()).includes('No changes'), so it still checks that the item is listed instead of becoming always true. The non-null assertions (disabled!) were removed because menuItem returns HTMLElement."
+    },
+    {
+      "id": "R3-CC-004",
+      "status": "fixed",
+      "commit": "3d7abed636cfd5c8eada1f8a6ec7e2d51f88fef2",
+      "files": ["frontend/tests/unit/sharedContextMenuDom.test.ts"],
+      "reason": "Removed the 'menuItem as row' and 'menuLabels as labelsOf' aliases. All call sites now use menuItem and menuLabels, the same names as the other msgr*Dom files."
+    },
+    {
+      "id": "R3-CC-005",
+      "status": "fixed",
+      "commit": "1b51f7519ee4af86f7e0e5d50fbb35627bfe2b14",
+      "files": ["frontend/tests/unit/msgrDomHarness.ts", "frontend/tests/unit/msgrMenuDom.test.ts"],
+      "reason": "msgrDomHarness.ts now exports the MenuItems type. RowWithField in msgrMenuDom.test.ts imports it with 'type MenuItems' instead of spelling out the same type."
+    }
+  ],
+  "regression": {
+    "strip_types_suite": { "command": "node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/contextMenu*.test.ts tests/unit/i18nGuards.test.ts tests/unit/tsconfigTestMembership.test.ts", "baseline": "192/0", "after": "192 pass / 0 fail" },
+    "tsx_jsdom_suite": { "command": "npx tsx --tsconfig tsconfig.test.json --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/msgrMenuDom.test.ts tests/unit/msgrResidualDom.test.ts tests/unit/sharedContextMenuDom.test.ts tests/unit/msgrRowActionsDom.test.ts tests/unit/msgrLanNoticeDom.test.ts", "baseline": "29/0", "after": "29 pass / 0 fail" },
+    "tsc_test": { "command": "npx tsc -p tsconfig.test.json --noEmit", "baseline": "messengerModel.test.ts:471, MosaicContainer.tsx:961", "after": "same two errors only (pre-existing), no new errors" }
+  }
+}

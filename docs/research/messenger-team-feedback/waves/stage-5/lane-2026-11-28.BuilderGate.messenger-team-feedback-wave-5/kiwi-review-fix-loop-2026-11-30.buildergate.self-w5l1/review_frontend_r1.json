@@ -1,0 +1,452 @@
+{
+  "findings": [
+    {
+      "id": "F-FND-001",
+      "axis": "P5",
+      "verdict": "keep",
+      "title": "A failed Retry is never shown: joinError is rendered only in the asking branch",
+      "location": {
+        "file": "frontend/src/components/Messenger/MessengerWindow.tsx",
+        "line_range": "316-318"
+      },
+      "description": "retryJoinContact() puts a refused Retry into joinError, but JoinContactsDialog renders `error` only while asking (JoinContactsDialog.tsx:103), and MembersPanel never receives it. A Retry from the progress dialog or from the members panel that the server refuses (network error, ROOM_NOT_FOUND, JOIN_CONTACT_NOT_RETRYABLE) fails with nothing on screen. The person keeps the Retry button and the user cannot tell that the retry did not happen (AC-7 'the reason and Retry for that person').",
+      "evidence": {
+        "command": "cd frontend && npx tsx --tsconfig tsconfig.test.json --experimental-test-module-mocks --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/zzTmpReviewJc.test.ts  (temporary file, deleted after the run)",
+        "output": "test('probe: a failed Retry is reported somewhere visible') -- room a asks for kim, Add -> server answers people [kim failed UNREACHABLE], click Retry, the fake server answers 404 {ok:false, code:'ROOM_NOT_FOUND'}; then collect [role=alert], .msgr-err.\nretry sent: true\nvisible errors after failed retry: []\n✖ probe: a failed Retry is reported somewhere visible\n  AssertionError [ERR_ASSERTION]: the failed Retry is reported (actual false)",
+        "intent_output": "FR-MSG-018 AC-7: a failed connection shows its reason and a Retry for that person only. An error from that Retry must reach the user; at present it is lost."
+      },
+      "drop_reason": null,
+      "suggested_fix": "Render `error` in the progress branch of JoinContactsDialog too (next to the person, or as a role=alert line), and show members-panel Retry errors in the panel's own error line (pass an error callback instead of writing into the window-level joinError). Disable that person's Retry while its request is in flight.",
+      "is_behavioral": true,
+      "tags": [
+        "error-handling",
+        "AC-7"
+      ]
+    },
+    {
+      "id": "F-FND-002",
+      "axis": "P4",
+      "verdict": "keep",
+      "title": "joinError is window-level state and leaks into another room's join contacts dialog",
+      "location": {
+        "file": "frontend/src/components/Messenger/MessengerWindow.tsx",
+        "line_range": "282-318"
+      },
+      "description": "answered/joinBusy/joinError live in MessengerWindow and are not keyed by room. joinError is cleared only at the start of answerJoin. An error from room A (for example a members-panel Retry that failed silently, F-FND-001) shows as a role=alert in room B's asking dialog the first time room B opens. The message ('The room no longer exists.') then describes the wrong room, before the user has done anything there.",
+      "evidence": {
+        "command": "cd frontend && npx tsx --tsconfig tsconfig.test.json --experimental-test-module-mocks --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/zzTmpReviewJc.test.ts  (temporary file, deleted after the run)",
+        "output": "test('probe: an error from one room does not show in the next room\\'s join dialog') -- room a: people [kim failed], members panel -> Retry -> 404 ROOM_NOT_FOUND; then click room row 'Other' (room b, candidates ['choi']).\nvisible error after members-panel Retry failed: []\nroom b asking shown: true\nerror in room b dialog: The room no longer exists.\n✖ AssertionError: room b dialog starts without room a's error\n  + 'The room no longer exists.'\n  - null",
+        "intent_output": "AC-1: room b's dialog lists room b's participants with its three answers. An error from another room must not appear in it."
+      },
+      "drop_reason": null,
+      "suggested_fix": "Key the join-contacts state by room (store {roomId, error}, or reset joinError/joinBusy when openDetail.room.id changes), or move the state into a per-room hook/component that remounts with the room key.",
+      "is_behavioral": true,
+      "tags": [
+        "stale-state",
+        "AC-1"
+      ]
+    },
+    {
+      "id": "F-FND-003",
+      "axis": "P1",
+      "verdict": "keep",
+      "title": "The room notice counts listed people who already left the room, so it never reaches 0",
+      "location": {
+        "file": "frontend/src/components/Messenger/messengerModel.ts",
+        "line_range": "490-493"
+      },
+      "description": "joinContactsNoticeCount() counts every joinContacts.people entry that is not done and not a contact. It does not intersect with the room's current participants. The server never prunes joinContacts.people when someone leaves or is removed: the only writes are in startJoinContacts/setPerson in roomService.ts. A failed or offline person who leaves the room therefore keeps the notice alive forever. This breaks AC-8, which says the notice tells how many participants are still not contacts and disappears at 0.",
+      "evidence": {
+        "command": "cd frontend && npx tsx --tsconfig tsconfig.test.json --experimental-test-module-mocks --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/zzTmpReviewJc.test.ts  (temporary file, deleted after the run)",
+        "output": "test('probe: a listed person who has left the room is not counted by the room notice') -- room people [hong, park], me park, contacts [hong]; joinContacts.people [hong done, kim failed].\nparticipants: hong,park | notice: ⓘ1 participant is not your contact yet. Talking in this room works as before.✕\n✖ AssertionError: every remaining participant is a contact: no notice\n  + 'ⓘ1 participant is not your contact yet. ...'\n  - null",
+        "intent_output": "AC-8: 'a closable room notice that tells how many participants are not contacts yet and disappears when that reaches 0'. Every remaining participant is a contact, so the expected count is 0 and no notice."
+      },
+      "drop_reason": null,
+      "suggested_fix": "Pass the room's joined people to joinContactsNoticeCount and count only nodes still joined (sameNode, case-insensitive). Optionally the server can also drop people who leave from joinContacts.people.",
+      "is_behavioral": true,
+      "tags": [
+        "AC-8",
+        "notice"
+      ]
+    },
+    {
+      "id": "F-FND-004",
+      "axis": "P1",
+      "verdict": "keep",
+      "title": "A relayed code refused as CODE_INVALID tells the newcomer to 'ask for a new code', which it never handles",
+      "location": {
+        "file": "frontend/src/components/Messenger/messengerModel.ts",
+        "line_range": "475-480"
+      },
+      "description": "The server marks a person failed with reason = redeemed.code (roomService.ts:1924). redeemCode() answers CODE_INVALID when a relayed code does not decode or names another node (contacts.ts:639-643). joinContactReason maps that through connectFailureKey to messenger.connect.error.codeExpired: 'The code has expired or was already used. Ask for a new code.' / ko '...상대에게 새 코드를 받아 주세요.' In this flow the code is made and relayed out of sight (AC-4, AC-5). The mockup's failure table has no code wording, and the user's only action is Retry. The text gives the wrong action.",
+      "evidence": {
+        "command": "cd frontend && npx tsx --tsconfig tsconfig.test.json --experimental-test-module-mocks --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/zzTmpReviewJc.test.ts  (temporary file, deleted after the run)",
+        "output": "test('probe: a relayed code the server refuses as CODE_INVALID')\nkey: messenger.connect.error.codeExpired | text: The code has expired or was already used. Ask for a new code.\n✖ AssertionError: the newcomer never handles a code, so \"get a new code\" is not its action",
+        "intent_output": "AC-8 follows the adopted mockup's failure table (LAN off, allow list, unreachable, fingerprint, declined, PC off). AC-5: the relayed code is one-time and hidden from the user. Retry is the only user action."
+      },
+      "drop_reason": null,
+      "suggested_fix": "In joinContactReason, map CODE_INVALID (and the other code-only refusals such as NAME_TAKEN) to the unreachable/Retry wording, or add a join-contacts specific key such as 'Could not connect to {name}'s PC. Try again.'",
+      "is_behavioral": true,
+      "tags": [
+        "AC-8",
+        "wording"
+      ]
+    },
+    {
+      "id": "F-FND-005",
+      "axis": "P7",
+      "verdict": "keep",
+      "title": "The Enter test passes with the focused-button guard removed (Enter on Leave room would add)",
+      "location": {
+        "file": "frontend/tests/unit/msgrJoinContactsDom.test.ts",
+        "line_range": "67-77"
+      },
+      "description": "The AC-8 Enter test only fires Enter on document.body. The guard at JoinContactsDialog.tsx:81 lets Enter press Leave room or the Join without contacts link when they have the focus. Without the guard, Enter on a focused 'Leave room' calls onAdd. That is the opposite answer and it starts a contact exchange. The whole messenger-dom suite stays green with the guard deleted.",
+      "evidence": {
+        "command": "cd frontend && sed -i \"s/if (focused !== null && focused.tagName === 'BUTTON' && focused !== actionsRef.current?.firstElementChild) return false;/void focused;/\" src/components/Messenger/JoinContactsDialog.tsx && npm run -s test:unit:messenger-dom; git checkout -- src/components/Messenger/JoinContactsDialog.tsx",
+        "output": "81:          void focused;\n✔ FR-MSG-018 AC-8: Enter adds and Esc does not close the dialog (64.838128ms)\nℹ tests 43\nℹ pass 43\nℹ fail 0\n(file restored; grep count of the guard line = 1)",
+        "intent_output": "AC-8 'Enter adds' and AC-10 'Leave room acts at once' together mean that Enter on a focused Leave room leaves. It must not add."
+      },
+      "drop_reason": null,
+      "suggested_fix": "Add a case: focus 'Leave room', press Enter, and assert that onAdd was not called (in jsdom also assert that the keydown was not default-prevented, or that onLeave ran after a click synthesized by the test).",
+      "is_behavioral": false,
+      "tags": [
+        "test-adequacy",
+        "mutation-survivor"
+      ]
+    },
+    {
+      "id": "F-FND-006",
+      "axis": "P6",
+      "verdict": "residual",
+      "title": "Retry has no in-flight guard; double-click sends duplicate retry requests",
+      "location": {
+        "file": "frontend/src/components/Messenger/JoinContactsDialog.tsx",
+        "line_range": "126-128"
+      },
+      "description": "The progress dialog's Retry is never disabled, and MessengerWindow.retryJoinContact sets no busy state. A double-click sends two POST /retry requests. The server refuses the second one (the state is now 'waiting'), and that error is lost (F-FND-001). I did not prove a user-visible harm beyond a redundant request, so I left this as residual.",
+      "evidence": {
+        "command": "code reading: JoinContactsDialog.tsx:127 <Button ... onClick={() => onRetry(person.node)}> has no disabled prop; MessengerWindow.tsx:316-318 sets no busy flag",
+        "output": "not executed",
+        "intent_output": "AC-7 Retry for that person only"
+      },
+      "drop_reason": null,
+      "suggested_fix": "Track a per-node pending set and disable that person's Retry while it is in flight.",
+      "is_behavioral": true,
+      "tags": [
+        "double-submit"
+      ]
+    },
+    {
+      "id": "F-FND-007",
+      "axis": "P1",
+      "verdict": "residual",
+      "title": "An acceptance card is visible only inside the room it came from; the badge gives no route to it",
+      "location": {
+        "file": "frontend/src/components/Messenger/RoomView.tsx",
+        "line_range": "149"
+      },
+      "description": "joinCards are filtered to card.roomId === roomData.id. messengerPendingCount raises the header badge (AC-15), but the room list does not mark which room holds the card. A user who does not open that room sees a pending badge and cannot find the card. I did not prove this as a spec breach, because AC-3 and AC-15 do not require a room-list marker. It is a usability risk.",
+      "evidence": {
+        "command": "code reading",
+        "output": "not executed",
+        "intent_output": "AC-3, AC-15"
+      },
+      "drop_reason": null,
+      "suggested_fix": "Mark the room row that holds a card (as for invites), or open the room when the badge is clicked with only cards pending.",
+      "is_behavioral": true,
+      "tags": [
+        "ux",
+        "AC-15"
+      ]
+    },
+    {
+      "id": "F-FND-008",
+      "axis": "P5",
+      "verdict": "drop",
+      "title": "JoinDialog.decline does not clear a previous error before retrying",
+      "location": {
+        "file": "frontend/src/components/Messenger/JoinDialog.tsx",
+        "line_range": "85-95"
+      },
+      "description": "decline() calls setBusy(true) without setError(null). An earlier accept error stays visible while the decline request runs.",
+      "evidence": {
+        "command": "code reading",
+        "output": "not executed",
+        "intent_output": "-"
+      },
+      "drop_reason": "Cosmetic and transient. The dialog closes on success, and the error is replaced on failure. No functional effect was shown.",
+      "suggested_fix": "setError(null) at the start of decline().",
+      "is_behavioral": false,
+      "tags": []
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "F-CC-001",
+      "principle": "SRP / §10.2 the same responsibility in one place",
+      "location": {
+        "file": "frontend/src/components/Messenger/MessengerWindow.tsx",
+        "line_range": "276-318"
+      },
+      "description": "The join-contacts flow (answered set, busy, error, answer/leave/retry handlers, ask-vs-progress decision) is placed inline in the already 430-line MessengerWindow. Its state is not scoped to a room, which is the root cause of F-FND-002. Extract a useJoinContacts(roomDetail) hook or a JoinContactsHost component keyed by the room id."
+    },
+    {
+      "id": "F-CC-002",
+      "principle": "DRY (duplicated concept)",
+      "location": {
+        "file": "frontend/src/components/Messenger/RoomView.tsx",
+        "line_range": "286"
+      },
+      "description": "The newcomer avatar markup `<span className=\"msgr-av msgr-av-sm msgr-av-human\">{Array.from(x)[0] ?? '?'}</span>` is re-written inline. JoinContactsDialog.tsx:44-46 already defines the same Avatar as a private component. Share one."
+    },
+    {
+      "id": "F-CC-003",
+      "principle": "DRY / one rendering of a concept",
+      "location": {
+        "file": "frontend/src/components/Messenger/MembersPanel.tsx",
+        "line_range": "113-116,140,187-189"
+      },
+      "description": "The reason line plus a Retry button for a failed person is rendered twice: in MembersPanel and in JoinContactsDialog.tsx:117-129. Both call joinContactReason/joinContactRetryable and write the msgr-jc-reason div and the Retry Button. A small shared JoinContactReasonRow would keep the two in step."
+    },
+    {
+      "id": "F-CC-004",
+      "principle": "§10.1 wrong usage should not compile (interface segregation)",
+      "location": {
+        "file": "frontend/src/components/Messenger/JoinDialog.tsx",
+        "line_range": "98-113"
+      },
+      "description": "JoinContactsDialog props cover both modes, so the asking-only caller must pass dummy callbacks (`hostOnline`, `onRetry={() => undefined}`, `onClose={() => undefined}`, `progress={null}`). A discriminated union {mode:'ask', ...} | {mode:'progress', ...} would remove the dummies and make a mismatched combination fail to compile."
+    },
+    {
+      "id": "F-CC-005",
+      "principle": "Naming accuracy / single source of codes",
+      "location": {
+        "file": "frontend/src/components/Messenger/messengerTypes.ts",
+        "line_range": "164"
+      },
+      "description": "The comment lists reasons 'UNREACHABLE', which the server emits, but connectFailureKey maps 'ADDRESS_UNREACHABLE'. 'UNREACHABLE' gets the right wording only through the `?? unreachable` fallback, which also catches unrelated codes (NAME_TAKEN, CODE_INVALID; see F-FND-004). Map the server's actual codes explicitly."
+    },
+    {
+      "id": "F-CC-006",
+      "principle": "Readability (use before declaration)",
+      "location": {
+        "file": "frontend/src/components/Messenger/RoomView.tsx",
+        "line_range": "150-159"
+      },
+      "description": "answerCard is declared before `const run`, which it calls. This is correct at runtime only because the call is deferred to a click. Declare it after run."
+    },
+    {
+      "id": "F-CC-007",
+      "principle": "Over-abstraction (pass-through)",
+      "location": {
+        "file": "frontend/src/components/Messenger/messengerActions.ts",
+        "line_range": "35-39"
+      },
+      "description": "leaveRoomAtOnce is a one-line pass-through to api.leave with no behaviour of its own. It is acceptable under the module's 'actions in one place' rule, but adds a name for nothing."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "frontend/package.json",
+      "hunks_total": 1,
+      "anchors": [
+        "tests/unit/msgrJoinContactsDom.test.ts"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/public/locales/messages.en.json",
+      "hunks_total": 1,
+      "anchors": [
+        "messenger.joinContacts.scope"
+      ],
+      "findings": [
+        "F-FND-004"
+      ]
+    },
+    {
+      "file": "frontend/public/locales/messages.ko.json",
+      "hunks_total": 1,
+      "anchors": [
+        "messenger.joinContacts.relay"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/Messenger/JoinContactsDialog.tsx",
+      "hunks_total": 1,
+      "anchors": [
+        "JoinContactsDialog"
+      ],
+      "findings": [
+        "F-FND-001",
+        "F-FND-005",
+        "F-FND-006"
+      ]
+    },
+    {
+      "file": "frontend/src/components/Messenger/JoinDialog.tsx",
+      "hunks_total": 9,
+      "anchors": [
+        "// @req FR-MSG-010 FR-MSG-004 FR-MSG-018",
+        "import { JoinContactsDialog } from './JoinContactsDialog.tsx';",
+        "onJoined: (roomId: string, addingContacts: boolean) => void;",
+        "const [askingContacts, setAskingContacts] = useState(false);",
+        "const candidates = invite.contactCandidates ?? [];",
+        "const accept = async (contacts?: 'add' | 'skip') => {",
+        "onJoined(result.room?.id ?? invite.room.id, contacts === 'add');",
+        "const decline = async () => {",
+        "onClick={join}"
+      ],
+      "findings": [
+        "F-FND-008"
+      ]
+    },
+    {
+      "file": "frontend/src/components/Messenger/MembersPanel.tsx",
+      "hunks_total": 8,
+      "anchors": [
+        "// A person the join contacts flow could not add shows why, with Retry (join contacts mockup ③).",
+        "import { joinContactReason, joinContactRetryable, sessionAgentNote } from './messengerModel.ts';",
+        "JoinContactPerson, Room, RoomDetail",
+        "joinPeople?: JoinContactPerson[];",
+        "detail, me, contacts, isMobile, focusMove = false, onClose, onChanged, onLeft, onContinued, onAddContact, joinPeople = [], onRetryContact, onMention,",
+        "const offerAdd = progress === undefined || progress.state === 'declined';",
+        "{reason !== null && <div className=\"msgr-indent msgr-jc-reason\">{t(reason.key, reason.params)}</div>}",
+        "{!isContact && offerAdd && <Button"
+      ],
+      "findings": [
+        "F-FND-001"
+      ]
+    },
+    {
+      "file": "frontend/src/components/Messenger/Messenger.css",
+      "hunks_total": 1,
+      "anchors": [
+        ".msgr-jc-actions.is-stacked { flex-direction: column; align-items: stretch; }"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/Messenger/MessengerButton.tsx",
+      "hunks_total": 3,
+      "anchors": [
+        "// @req FR-MSG-013 FR-MSG-010 FR-MSG-018",
+        "import { headerBadge, messengerPendingCount } from './messengerModel.ts';",
+        "const pending = state ? messengerPendingCount(state) : 0;"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/Messenger/MessengerWindow.tsx",
+      "hunks_total": 12,
+      "anchors": [
+        "// @req FR-MSG-013 FR-MSG-010 FR-MSG-017 FR-MSG-018 FR-MSG-019",
+        "import { JoinContactsDialog } from './JoinContactsDialog.tsx';",
+        "const [progressRoomId, setProgressRoomId] = useState<string | null>(null);",
+        "onProgress={setProgressRoomId}",
+        "if (addingContacts) setProgressRoomId(roomId);",
+        "invite: Invite; workspaces: PickerWorkspace[]; onClose: () => void; onJoined: (roomId: string, addingContacts: boolean) => void;",
+        "progressRoomId: string | null;",
+        "function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, progressRoomId, onProgress, onOpenRoom, onClose, onDialog }: MessengerWindowProps) {",
+        "const retryJoinContact = (roomId: string, node: string) => {",
+        "onJoinCardAnswered={() => void refresh()}",
+        "joinPeople={room.detail.joinContacts?.people ?? []}",
+        "key={`${openDetail.room.id}:${asking ? 'ask' : 'progress'}`}"
+      ],
+      "findings": [
+        "F-FND-001",
+        "F-FND-002",
+        "F-FND-006"
+      ]
+    },
+    {
+      "file": "frontend/src/components/Messenger/RoomView.tsx",
+      "hunks_total": 7,
+      "anchors": [
+        "// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013 FR-MSG-017 FR-MSG-018 FR-MSG-019",
+        "import { agentChip, foldAgentRuns, joinContactsNoticeCount, moveSuggestion, senderView, sessionAgentNote, composerNotice } from './messengerModel.ts';",
+        "onJoinCardAnswered: () => void;",
+        "onJoinNoticeClosed, onJoinCardAnswered, composerInsert, onMention,",
+        "const [contactsNoticeClosed, setContactsNoticeClosed] = useState(false);",
+        "const notContacts = joinContacts && !joinContacts.noticeClosed && !contactsNoticeClosed ? joinContactsNoticeCount(joinContacts.people, state.contacts) : 0;",
+        "<div className=\"msgr-banner msgr-banner-info msgr-jc-notice\" role=\"status\">"
+      ],
+      "findings": [
+        "F-FND-003",
+        "F-FND-007"
+      ]
+    },
+    {
+      "file": "frontend/src/components/Messenger/messengerActions.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "// @req FR-MSG-019 FR-MSG-018",
+        "async leaveRoomAtOnce(roomId: string): Promise<void> {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/Messenger/messengerModel.ts",
+      "hunks_total": 3,
+      "anchors": [
+        "// @req FR-MSG-001 FR-MSG-002 FR-MSG-005 FR-MSG-008 FR-MSG-013 FR-MSG-018",
+        "import type { Contact, ContactRequest, JoinContactPerson, MessageFrom, MessengerState, Receipts, RoomMessage, RoomSession, RoomSummary } from './messengerTypes.ts';",
+        "export function joinContactsNoticeCount(people: readonly JoinContactPerson[], contacts: readonly Contact[]): number {"
+      ],
+      "findings": [
+        "F-FND-003",
+        "F-FND-004"
+      ]
+    },
+    {
+      "file": "frontend/src/components/Messenger/messengerTypes.ts",
+      "hunks_total": 3,
+      "anchors": [
+        "contactCandidates?: string[];",
+        "joinCards?: JoinCard[];",
+        "joinContacts?: JoinContactsView;"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/services/api.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "acceptInvite: (id: string, input: { sessions: string[]; personOnly: boolean; enter?: boolean; contacts?: 'add' | 'skip' }) =>",
+        "retryJoinContact: (roomId: string, node: string) =>"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/tests/unit/messengerModel.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "joinContactsNoticeCount"
+      ],
+      "findings": [
+        "F-FND-003"
+      ]
+    },
+    {
+      "file": "frontend/tests/unit/msgrJoinContactsDom.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "FR-MSG-018 AC-8: Enter adds and Esc does not close the dialog"
+      ],
+      "findings": [
+        "F-FND-005"
+      ]
+    },
+    {
+      "file": "frontend/tsconfig.test.json",
+      "hunks_total": 1,
+      "anchors": [
+        "./tests/unit/msgrJoinContactsDom.test.ts"
+      ],
+      "findings": []
+    }
+  ],
+  "summary": "Frontend half of FR-MSG-018 at cbe9d6a4. Baseline: test:unit:messenger-dom 43/43, messengerModel 56/56, i18nGuards 7/7 all pass. Verdicts: keep 5 (F-FND-001..005), residual 2 (F-FND-006, 007), drop 1 (F-FND-008); clean_code 7. Confirmed by execution: a failed Retry is invisible; joinError leaks across rooms; the room notice counts people who left and never reaches 0; CODE_INVALID shows 'ask for a new code'; the Enter guard mutation survives the suite. AC-1 timing and buttons, AC-2 scope sentence (no 'MCP'), AC-5 relay trust, AC-9 sheet and stacking order, AC-10 leave at once, Esc not closing and AC-17 catalogs check out on reading and by the existing tests."
+}

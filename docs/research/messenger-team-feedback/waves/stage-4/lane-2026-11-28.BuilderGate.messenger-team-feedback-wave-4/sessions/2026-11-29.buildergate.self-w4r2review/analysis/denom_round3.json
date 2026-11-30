@@ -1,0 +1,12 @@
+[
+{"file":"frontend/src/components/Messenger/ContactsDialog.tsx","hunks_total":3,"raw":3,"blank":0},
+{"file":"frontend/src/components/Messenger/MembersPanel.tsx","hunks_total":2,"raw":2,"blank":0},
+{"file":"frontend/src/components/Messenger/Messenger.css","hunks_total":1,"raw":1,"blank":0},
+{"file":"frontend/src/components/Messenger/RoomList.tsx","hunks_total":2,"raw":2,"blank":0},
+{"file":"frontend/src/components/Messenger/RoomView.tsx","hunks_total":2,"raw":2,"blank":0},
+{"file":"frontend/src/components/Messenger/messengerActions.ts","hunks_total":2,"raw":2,"blank":0},
+{"file":"frontend/tests/unit/msgrDomHarness.ts","hunks_total":5,"raw":5,"blank":0},
+{"file":"frontend/tests/unit/msgrMenuDom.test.ts","hunks_total":5,"raw":5,"blank":0},
+{"file":"frontend/tests/unit/msgrResidualDom.test.ts","hunks_total":7,"raw":7,"blank":0},
+{"file":"frontend/tests/unit/msgrRowActionsDom.test.ts","hunks_total":6,"raw":6,"blank":0},
+{"file":"frontend/tests/unit/sharedContextMenuDom.test.ts","hunks_total":2,"raw":2,"blank":0}]

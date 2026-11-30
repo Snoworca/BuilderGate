@@ -1,0 +1,36 @@
+✔ FR-MSG-008 AC-4: a pairing token used once becomes a contact key bound to the node that used it (11.953331ms)
+✔ FR-MSG-008 AC-4: a pairing token expires after 24 hours (4.240768ms)
+✔ FR-MSG-009 AC-1: a room ticket is one-time, limited to its room, and expires after 7 days (1.991351ms)
+✔ FR-MSG-009 AC-1: a second ticket for the same node adds its room to that node's room key (1.504167ms)
+✔ FR-MSG-009 AC-4: kicking removes that room from the node's room key; the last room removes the key (1.889157ms)
+✔ FR-MSG-008 AC-6: a revoked contact key no longer authenticates; issueContactKey replaces the old one (1.576891ms)
+✔ FR-MSG-008: a key that is not a messenger key answers null (1.282663ms)
+✔ FR-MSG-008/009: keys are stored hashed and survive a restart (18.464504ms)
+✔ FR-MSG-009 AC-2: a room-key link may call room peer tools only (0.486055ms)
+✔ FR-MSG-009 AC-2: a room-key link may reach only the rooms of its key (0.439086ms)
+✔ FR-MSG-009 AC-2: contacts and fixed-key peers are not narrowed by the guard (0.290825ms)
+✔ FR-MSG-008: contactNodes lists the nodes holding a contact key here (1.896558ms)
+✔ review H1: a ticket made for one node cannot be used under another node's name (1.164754ms)
+✔ review H1: a ticket cannot take over a contact's name, and an open ticket cannot take over a room guest (1.63118ms)
+✔ review H1: a pairing token cannot take over a name that already holds a contact key (1.264573ms)
+✔ review: after a second ticket the first room-key value stops working (1.06702ms)
+✔ review M4/H2: room-only is judged from the link scopes, not the scopes the caller sent (0.262255ms)
+✔ FR-MSG-008 AC-17: a re-pairing token is bound to one node, replaces that node's contact key on its first use only, and expires after 24 hours (1.228693ms)
+✖ FR-MSG-008 AC-10/AC-17: boundNode names the node a contact or room key is bound to, without using up a token (1.426044ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 18
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 308.891841
+
+✖ failing tests:
+
+test at src/services/messenger/keys.test.ts:1:10825
+✖ FR-MSG-008 AC-10/AC-17: boundNode names the node a contact or room key is bound to, without using up a token (1.426044ms)
+  TypeError: keys.boundNode is not a function
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/server/src/services/messenger/keys.test.ts:232:21)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

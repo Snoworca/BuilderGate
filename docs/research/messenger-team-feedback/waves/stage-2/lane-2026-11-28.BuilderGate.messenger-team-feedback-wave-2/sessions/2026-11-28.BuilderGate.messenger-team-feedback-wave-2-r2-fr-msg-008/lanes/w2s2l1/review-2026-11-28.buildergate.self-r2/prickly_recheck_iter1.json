@@ -1,0 +1,197 @@
+{
+ "resolved_findings": [
+  {
+   "id": "FND-201",
+   "evidence": "cd server && npx tsx --test /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/lanoff.test.ts -> 'server reconnectCode -> {\"ok\":false,\"code\":\"LAN_OFF\"} frontend connectFailureKey -> null', pass 1. ContactsDialog.tsx:315 now disabled={busy || !lan.receiving}. The assertion change connectFailureKey('LAN_OFF') -> null is a legitimate correction, not a weakening: every server LAN_OFF is local (contacts.ts:500, 882; roomService.ts:838, 1984); a remote PC with receiving off surfaces as a socket failure (ADDRESS_UNREACHABLE). AC-16's 'receiving off' cause is still shown, via messenger.error.LAN_OFF ('Turn on Accept company-network connections first.'), and the new FND-201 test pins messengerErrorKey('LAN_OFF')."
+  },
+  {
+   "id": "FND-202",
+   "evidence": "npx tsx --test /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/awaiting.test.ts -> 'isContact(bob) -> false allowedRooms(bob) -> \"none\"', pass 1. keys.ts:113 holdsActiveContactKey gates allowedRooms and ticketFits; authenticate clears pending on first use (keys.ts:147-150); revokeContact removes pending keys (keys.test FND-202 cases green)."
+  },
+  {
+   "id": "FND-205",
+   "evidence": "npx tsx --test /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/decline.test.ts -> 'callStarted= true decline -> {\"ok\":true} elapsed 1 ms requests left 0', pass 1. contacts.ts:915-916 void call + .catch."
+  }
+ ],
+ "unresolved_findings": [],
+ "findings": [
+  {
+   "id": "FND-211",
+   "axis": "P2",
+   "verdict": "keep",
+   "severity": "medium",
+   "title": "Repeated addParticipantContact during the pending window re-issues the contact key, invalidating the key the receiver already stored; a failed repeat call leaves the receiver with no working key",
+   "evidence": {
+    "command": "cd server && ROOT=<worktree> npx tsx --test /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/r2/reoffer.test.mts ; ROOT=<worktree> npx tsx --test /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/r2/reoffer-fail.test.mts ; and the same with ROOT=/tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/r2/base (git archive of 5d7c8e83)",
+    "output": "HEAD: 'converted first -> {\"ok\":true,\"via\":\"peer\",\"state\":\"converted\"} second -> {\"ok\":true,\"via\":\"peer\",\"state\":\"converted\"} offers sent: 2 authenticate(K1) -> null' (same for pending); reoffer-fail: 'second -> {\"ok\":false,\"code\":\"PEER_CALL_TIMEOUT\"} authenticate(K1) -> null contactNodes -> []' -> fail. BASE 5d7c8e83: 'second -> {\"ok\":true,\"via\":\"none\"} ... authenticate(K1) -> {\"kind\":\"contact\",...}' -> pass.",
+    "intent_output": "Once a key has been offered to bob (pending, or answered 'converted' but bob has not reconnected yet), a second addParticipantContact('bob') does not replace K1 (returns via 'none' or reuses the outstanding offer); K1 keeps authenticating, and a failing second call never revokes the key bob converted its link to."
+   },
+   "location": {
+    "file": "server/src/services/messenger/contacts.ts",
+    "line_range": "931-939 (isContact(node) guard now false while key is pending; issueContactKey replaces K1; answer.ok===false -> revokeContact)"
+   },
+   "description": "Before this round isContact(bob) became true synchronously at issue time, so the guard at contacts.ts:931 stopped a repeat (double request, retry, or a later entry point such as D-020/D-022). Now pending keys make isContact false, so each repeat issues a new key (setContactKey replaces K1), pushes a second offer, and on a failed call revokes everything. In the 'converted' case bob already rewrote its outbound link to use K1 and is reconnecting; the repeat call over that reconnecting link fails and bob is left with a contact link whose key alice no longer accepts. MembersPanel hides the button via contactsView (contactNodes includes pending), so the panel itself is not the trigger; the route POST and concurrent requests are.",
+   "fix_direction": "Guard the re-offer on a held (pending or active) contact key / an offersSent entry, e.g. keep isContact semantics but early-return when deps.keys.contactNodes() holds the node; add the two scratch cases as regression tests."
+  },
+  {
+   "id": "FND-212",
+   "axis": "P3",
+   "verdict": "drop",
+   "severity": "low",
+   "title": "Pending is cleared inside authenticate before later connection checks (allow list, PEER_NAME_IN_USE)",
+   "description": "Pending is cleared inside authenticate before later connection checks (allow list, PEER_NAME_IN_USE); a refused connect attempt with the offered key still grants 'all'. Arguably consent was expressed; not proven harmful.",
+   "evidence": {
+    "command": "cd server && ROOT=<worktree> npx tsx --test <scratchpad>/r2/res.test.mts",
+    "output": "lan-denied -> {\"ok\":false,\"code\":\"PEER_AUTH_FAILED\"} mcp-address-denied -> {\"ok\":false,\"code\":\"PEER_AUTH_FAILED\"} other node -> null allowedRooms(bob) -> \"none\"; pass",
+    "intent_output": "A refused connection does not clear the pending mark."
+   },
+   "drop_reason": "Behaves correctly. The LAN allow list and the MCP address guard run before keys.authenticate (peerAuth.ts:45-50), and a key presented under another node name returns null, so the pending mark stays. The only check after authenticate is PEER_NAME_IN_USE (peerLinkManager.ts:533-538). Only bob holds the offered key, and bob's server uses it only after consenting (receiveContactOffer/convertLink), so clearing the mark there matches D-008: the first connect with the key is the acceptance.",
+   "location": {
+    "file": "server/src/services/messenger/keys.ts",
+    "line_range": "144-152"
+   }
+  },
+  {
+   "id": "FND-213",
+   "axis": "P1",
+   "verdict": "drop",
+   "severity": "low",
+   "title": "Between a receiver's 'converted' answer and its reconnect, isContact(bob) is false on the sender, so roomService.ticketFor (roomService.ts:1991) issues tickets to bob",
+   "description": "Between a receiver's 'converted' answer and its reconnect, isContact(bob) is false on the sender, so roomService.ticketFor (roomService.ts:1991) issues tickets to bob; benign but extra one-time tickets.",
+   "evidence": {
+    "command": "cd server && ROOT=<worktree> npx tsx --test <scratchpad>/r2/res.test.mts",
+    "output": "ticket -> room contact key -> contact allowedRooms -> \"all\"; pass",
+    "intent_output": "A ticket issued during the wait works; after the receiver accepts, it holds all rooms."
+   },
+   "drop_reason": "Behaves as decided. A pending node is meant to be invited with tickets (FND-202 fix, D-008). The ticket becomes a room key, and the later contact connect gives 'all'; nothing is lost or over-granted. The extra one-time ticket is not a defect.",
+   "location": {
+    "file": "server/src/services/messenger/roomService.ts",
+    "line_range": "1991"
+   }
+  }
+ ],
+ "clean_code": [
+  {
+   "id": "CC-211",
+   "principle": "No dead code / one concept one message",
+   "location": {
+    "file": "frontend/src/components/Messenger/messengerModel.ts",
+    "line_range": "224, 229-231"
+   },
+   "description": "'messenger.connect.error.receivingOff' stays in the ConnectFailureKey union and catalogs (messages.en.json:1942, messages.ko.json:1890, asserted in messengerErrors.test.ts:56-57) but no code path returns it any more; the comment 'receivingOff is for a code from the other PC' describes a code that does not exist."
+  },
+  {
+   "id": "CC-212",
+   "principle": "Names tell the truth",
+   "location": {
+    "file": "frontend/tests/unit/messengerModel.test.ts",
+    "line_range": "372-373"
+   },
+   "description": "Test title still says 'receiving off only for LAN_OFF' while its assertion now expects null for LAN_OFF; the new test at 405-410 repeats the same null assertion (duplication)."
+  },
+  {
+   "id": "CC-213",
+   "principle": "Test behaviour, not source text",
+   "location": {
+    "file": "frontend/tests/unit/messengerModel.test.ts",
+    "line_range": "412-418"
+   },
+   "description": "The 'Copy new connection code' test greps ContactsDialog.tsx for the literal 'disabled={busy || !lan.receiving}'; any harmless reformat breaks it and an equivalent correct rewrite fails."
+  },
+  {
+   "id": "CC-214",
+   "principle": "Intention-revealing predicates",
+   "location": {
+    "file": "server/src/services/messenger/keys.ts",
+    "line_range": "111-113, 124"
+   },
+   "description": "holdsContactKey and holdsActiveContactKey coexist; the pairing-token check (line 124) still uses the pending-inclusive one without a comment, so which callers should treat a pending key as held is implicit."
+  }
+ ],
+ "coverage_rows": [
+  {
+   "file": "frontend/src/components/Messenger/ContactsDialog.tsx",
+   "hunks_total": 1,
+   "anchors": [
+    "<Button size=\"sm\" variant=\"secondary\" icon=\"copy\" disabled={busy || !lan.receiving} onClick={() => void copyNewCode(contact.name)}>{t('messenger.contact.copyNewCode')}</Button>"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerModel.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "* (FND-201), so it is left to messenger.error.LAN_OFF; receivingOff is for a code from the other PC.",
+    "case 'LAN_OFF': return 'messenger.connect.error.receivingOff';"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/messengerModel.test.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "assert.equal(connectFailureKey('LAN_OFF'), 'messenger.connect.error.receivingOff');",
+    "assert.match(button!, /disabled=\\{busy \\|\\| !lan\\.receiving\\}/u);"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/messenger/contacts.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "assert.deepEqual(alice.keys.allowedRooms('bob'), ['r2']);"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/messenger/contacts.ts",
+   "hunks_total": 2,
+   "anchors": [
+    ".catch(() => undefined);",
+    "const key = deps.keys.issueContactKey(inbound.name, { pending: true });"
+   ],
+   "findings": [
+    "FND-211"
+   ]
+  },
+  {
+   "file": "server/src/services/messenger/keys.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "const reloaded = createMessengerKeys({ path: keysPath, now: () => 0, random: counter() });"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/messenger/keys.ts",
+   "hunks_total": 11,
+   "anchors": [
+    "//   offered over an existing connection (FR-MSG-008 AC-10) is pending until its first use.",
+    "issueContactKey(node: string, options?: { pending?: boolean }): string;",
+    "interface ContactKey { node: string; hash: string; createdAt: string; pending?: true }",
+    "const setContactKey = (node: string, hash: string, pending = false) => {",
+    "state.contactKeys.push({ node, hash, createdAt: new Date(now()).toISOString(), ...(pending ? { pending: true as const } : {}) });",
+    "const holdsActiveContactKey = (node: string) => state.contactKeys.some((entry) => sameNode(entry.node, node) && entry.pending !== true);",
+    "if (holdsActiveContactKey(node)) return false;",
+    "if (contact && !sameNode(contact.node, node)) return null;",
+    "issueContactKey: (node, options) => {",
+    "setContactKey(node, hashKey(token), options?.pending === true);",
+    "if (holdsActiveContactKey(node)) return 'all';"
+   ],
+   "findings": []
+  }
+ ],
+ "summary": {
+  "resolved": 3,
+  "unresolved": 0,
+  "new_keep": 1,
+  "residual": 0,
+  "clean_code": 4,
+  "files_covered": 7,
+  "hunks_covered": 20,
+  "tests": "server 374/374 pass; frontend 108/108 pass; original repros lanoff/awaiting/decline all green",
+  "lan_off_assertion_change": "legitimate correction (no server path emits a remote LAN_OFF), not a weakening",
+  "notes": "No tracked files changed; scratch tests in scratchpad/r2 (reoffer.test.mts, reoffer-fail.test.mts, base/ = git archive of 5d7c8e83). FND-212/213 dropped with execution proof (scratchpad/r2/res.test.mts).",
+  "drop": 2
+ }
+}

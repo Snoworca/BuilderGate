@@ -1,10 +1,10 @@
 // Pure rules behind the messenger window: folding, delivery labels, badges,
 // layout, sender colours, name rules. Kept free of React and of t() so that a
 // test can read every decision as a value.
-// @req FR-MSG-001 FR-MSG-002 FR-MSG-005 FR-MSG-008 FR-MSG-013
+// @req FR-MSG-001 FR-MSG-002 FR-MSG-005 FR-MSG-008 FR-MSG-013 FR-MSG-018
 
 import type { MessageKey } from '../../i18n/i18n.ts';
-import type { Contact, MessageFrom, Receipts, RoomMessage, RoomSession, RoomSummary } from './messengerTypes.ts';
+import type { Contact, ContactRequest, JoinContactPerson, MessageFrom, MessengerState, Receipts, RoomMessage, RoomSession, RoomSummary } from './messengerTypes.ts';
 
 // ---------------------------------------------------------------- folding
 
@@ -220,16 +220,44 @@ export function classifyContactInput(raw: string): ContactInputKind {
 export type ConnectFailureKey =
   | 'messenger.connect.error.codeExpired'
   | 'messenger.connect.error.unreachable'
-  | 'messenger.connect.error.fingerprint';
+  | 'messenger.connect.error.fingerprint'
+  | 'messenger.connect.error.receivingOff'
+  | 'messenger.connect.error.notAllowed'
+  | 'messenger.connect.error.remoteMcpLink';
 
-/** The failure wording table of mockup ④, by the server's refusal codes. */
+/**
+ * The failure wording table of mockup ④, by the server's refusal codes. FR-MSG-008 AC-16: a socket
+ * failure is unreachable or offline. Every LAN_OFF the server answers is this PC's own switch
+ * (FND-201), so it is left to messenger.error.LAN_OFF; receivingOff is for the other PC's switch (PEER_RECEIVING_OFF, FND-803).
+ */
 export function connectFailureKey(code: string | undefined): ConnectFailureKey | null {
   switch (code) {
     case 'CODE_INVALID': return 'messenger.connect.error.codeExpired';
     case 'ADDRESS_UNREACHABLE': return 'messenger.connect.error.unreachable';
     case 'TLS_FINGERPRINT_CHANGED': return 'messenger.connect.error.fingerprint';
+    case 'LAN_ADDRESS_DENIED': return 'messenger.connect.error.notAllowed';
+    case 'PEER_HAS_MCP_LINK': return 'messenger.connect.error.remoteMcpLink';
+    case 'PEER_RECEIVING_OFF': return 'messenger.connect.error.receivingOff';
     default: return null;
   }
+}
+
+/**
+ * FR-MSG-008 AC-10 (FND-302): an add the server refused because the participant's connection here is its MCP remote link
+ * stays in the members panel, which says that link must go first; any other failure falls back to the contacts dialog.
+ */
+export function participantAddStaysInPanel(reason: unknown): boolean {
+  return reason !== null && typeof reason === 'object' && (reason as { code?: unknown }).code === 'PEER_HAS_MCP_LINK';
+}
+
+/** FR-MSG-008 AC-10: an offered contact key that meets my own MCP remote link to its sender. */
+export function contactRequestNote(request: ContactRequest): 'messenger.request.mcpLinkFirst' | null {
+  return request.kind === 'offer' && request.mcpLink === true ? 'messenger.request.mcpLinkFirst' : null;
+}
+
+/** FR-MSG-008 AC-17: a contact whose messenger key comes in on the MCP port. */
+export function contactPortNote(contact: Contact): 'messenger.contact.viaMcpPort' | null {
+  return contact.viaMcpPort === true ? 'messenger.contact.viaMcpPort' : null;
 }
 
 // ---------------------------------------------------------------- session picker
@@ -335,14 +363,21 @@ export type ContactStatusKey =
   | 'messenger.contact.offline'
   | 'messenger.contact.offlineSince'
   | 'messenger.contact.requested'
+  | 'messenger.contact.awaitingAcceptance'
   | 'messenger.contact.pendingIn'
   | 'messenger.contact.fingerprintChanged'
-  | 'messenger.error.LINK_SAVE_FAILED';
+  | 'messenger.contact.remoteMcpLink'
+  | 'messenger.error.LINK_SAVE_FAILED'
+  | 'messenger.error.LAN_ADDRESS_DENIED';
 
 /** A contact's state line: an error first, then the state; 「PC 꺼짐 · n시간 전」 only while disconnected. */
 export function contactStatus(contact: Contact, now: Date): { key: ContactStatusKey; ago?: { value: number; unit: RelativeUnit } } {
   if (contact.error === 'TLS_FINGERPRINT_CHANGED') return { key: 'messenger.contact.fingerprintChanged' };
   if (contact.error === 'LINK_SAVE_FAILED') return { key: 'messenger.error.LINK_SAVE_FAILED' };
+  if (contact.error === 'PEER_HAS_MCP_LINK') return { key: 'messenger.contact.remoteMcpLink' };
+  // FR-MSG-008 AC-16: the other PC's allow list refused the link -- the same cause an address add shows.
+  if (contact.error === 'LAN_ADDRESS_DENIED') return { key: 'messenger.error.LAN_ADDRESS_DENIED' };
+  if (contact.awaitingAcceptance === true) return { key: 'messenger.contact.awaitingAcceptance' };
   switch (contact.state) {
     case 'connected': return { key: 'messenger.contact.connected' };
     case 'requested': return { key: 'messenger.contact.requested' };
@@ -354,7 +389,9 @@ export function contactStatus(contact: Contact, now: Date): { key: ContactStatus
   }
 }
 
-export type SkipReasonKey = 'messenger.delivery.skippedNoAgent' | 'messenger.delivery.skippedFailed' | 'messenger.delivery.skippedMultiline' | 'messenger.delivery.skippedNotReady';
+export type SkipReasonKey = 'messenger.delivery.skippedNoAgent' | 'messenger.delivery.skippedFailed' | 'messenger.delivery.skippedMultiline' | 'messenger.delivery.skippedNotReady'
+  | 'messenger.delivery.skippedInputBusy' | 'messenger.delivery.skippedNotInRoom' | 'messenger.delivery.skippedSessionGone'
+  | 'messenger.delivery.skippedTargetUncertain' | 'messenger.delivery.skippedInputRefused';
 
 /** Why some targets were not pasted into, one hint per reason (「1개 세션은 에이전트 없음」). */
 export function skipReasonHints(receipts: Receipts | undefined): Array<{ key: SkipReasonKey; count: number }> {
@@ -365,6 +402,11 @@ export function skipReasonHints(receipts: Receipts | undefined): Array<{ key: Sk
   if ((reasons.PASTE_FAILED ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedFailed', count: reasons.PASTE_FAILED as number });
   if ((reasons.MULTILINE_UNSUPPORTED ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedMultiline', count: reasons.MULTILINE_UNSUPPORTED as number });
   if ((reasons.AGENT_NOT_READY ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedNotReady', count: reasons.AGENT_NOT_READY as number });
+  if ((reasons.INPUT_BUSY ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedInputBusy', count: reasons.INPUT_BUSY as number });
+  if ((reasons.NOT_IN_ROOM ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedNotInRoom', count: reasons.NOT_IN_ROOM as number });
+  if ((reasons.SESSION_GONE ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedSessionGone', count: reasons.SESSION_GONE as number });
+  if ((reasons.TARGET_UNCERTAIN ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedTargetUncertain', count: reasons.TARGET_UNCERTAIN as number });
+  if ((reasons.INPUT_REFUSED ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedInputRefused', count: reasons.INPUT_REFUSED as number });
   return hints;
 }
 
@@ -412,4 +454,63 @@ export function sessionSelections(chosen: ReadonlySet<string>, enterOff: Readonl
 export function moveSuggestion(room: { hostNode: string; moveSuggested?: boolean; offlineHours7d?: number }, me: string): { hours: number } | null {
   if (!room.moveSuggested || room.hostNode.toLowerCase() !== me.toLowerCase()) return null;
   return { hours: room.offlineHours7d ?? 0 };
+}
+
+// ---------------------------------------------------------------- join contacts (FR-MSG-018)
+
+// @req FR-MSG-018 AC-8
+/** People who became contacts out of everyone listed; settled once nobody is waiting for a card or connecting. */
+export function joinContactsTally(people: readonly JoinContactPerson[]): { done: number; total: number; settled: boolean } {
+  return {
+    done: people.filter((person) => person.state === 'done').length,
+    total: people.length,
+    settled: people.every((person) => person.state !== 'waiting' && person.state !== 'connecting'),
+  };
+}
+
+type JoinReasonKey = ConnectFailureKey | 'messenger.joinContacts.declined' | 'messenger.joinContacts.offlineNote';
+
+/**
+ * The server's join contacts failures that the user can only retry: no answer (UNREACHABLE), and a refusal of the relayed
+ * code (CODE_INVALID, NAME_TAKEN), which the user never sees, so "ask for a new code" is not an action for it (AC-5).
+ */
+const JOIN_UNREACHABLE_CODES: ReadonlySet<string> = new Set(['UNREACHABLE', 'CODE_INVALID', 'NAME_TAKEN']);
+
+// @req FR-MSG-018 AC-6 AC-7
+/** The line under a person who is not a contact: the failure's reason, PC off as continuing, a refusal as declined. */
+export function joinContactReason(person: JoinContactPerson): { key: JoinReasonKey; params: Record<string, string> } | null {
+  if (person.state === 'offline') return { key: 'messenger.joinContacts.offlineNote', params: {} };
+  if (person.state === 'declined') return { key: 'messenger.joinContacts.declined', params: { name: person.node } };
+  if (person.state !== 'failed') return null;
+  const known = JOIN_UNREACHABLE_CODES.has(person.reason ?? '') ? null : connectFailureKey(person.reason);
+  return { key: known ?? 'messenger.connect.error.unreachable', params: { name: person.node } };
+}
+
+// @req FR-MSG-018 AC-6 AC-7
+/** Only a failed connection is retried by the user; PC off continues by itself and a refusal goes through the contacts dialog. */
+export function joinContactRetryable(person: JoinContactPerson): boolean {
+  return person.state === 'failed';
+}
+
+// @req FR-MSG-018 AC-8
+/**
+ * The room notice's count: people the dialog listed who are still in the room (`members`) and still not contacts, however
+ * they may have become one. Someone who left is not counted, so the notice can reach zero.
+ */
+export function joinContactsNoticeCount(people: readonly JoinContactPerson[], contacts: readonly Contact[], members: readonly string[]): number {
+  const known = new Set(contacts.map((contact) => contact.name.toLowerCase()));
+  const present = new Set(members.map((member) => member.toLowerCase()));
+  return people.filter((person) => person.state !== 'done' && present.has(person.node.toLowerCase()) && !known.has(person.node.toLowerCase())).length;
+}
+
+// @req FR-MSG-018 AC-9
+/** At 640px wide or narrower the join contacts dialog is a bottom sheet. */
+export function joinContactsSheet(viewportWidth: number): boolean {
+  return viewportWidth <= NARROW_WIDTH;
+}
+
+// @req FR-MSG-018 AC-15
+/** What waits for my answer on the messenger button: invitations, approvals, contact requests and acceptance cards. */
+export function messengerPendingCount(state: Pick<MessengerState, 'invites' | 'approvals' | 'requests' | 'joinCards'>): number {
+  return state.invites.length + state.approvals.length + state.requests.length + (state.joinCards?.length ?? 0);
 }

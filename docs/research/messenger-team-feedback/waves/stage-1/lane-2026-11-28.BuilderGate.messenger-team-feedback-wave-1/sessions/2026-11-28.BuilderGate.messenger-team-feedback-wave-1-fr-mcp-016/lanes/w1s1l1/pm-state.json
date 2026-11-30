@@ -1,0 +1,58 @@
+{
+ "run_id": "2026-11-28.BuilderGate.messenger-team-feedback-wave-1-fr-mcp-016",
+ "base_sha": "1c8aa0e23bc6cab442b9b8733317af65e613f890",
+ "sds_path": null,
+ "sds_sha256": null,
+ "target_slug": "messenger",
+ "req_ids": [
+  "FR-MCP-016"
+ ],
+ "req_filter": [
+  "FR-MCP-016"
+ ],
+ "write_set": [
+  "server/src/services/messenger/peerAuth.test.ts",
+  "server/src/services/peer/peerLinkManager.test.ts",
+  "server/src/services/messenger/peerAuth.ts",
+  "server/src/services/peer/peerLinkManager.ts",
+  "server/src/index.ts"
+ ],
+ "started_at": "2026-11-28T00:41:31Z",
+ "last_updated_at": "2026-11-28T00:46:14Z",
+ "pm_version": "0.1",
+ "run": {
+  "status": "done",
+  "started_at": "2026-11-28T00:41:31Z",
+  "ended_at": "2026-11-28T00:46:14Z",
+  "coder_run_id": "2026-11-28.BuilderGate.messenger-team-feedback-wave-1-fr-mcp-016",
+  "result_summary": "AC-4 (already green), AC-8, AC-9 implemented; 262 pass/0 fail; tsc ok",
+  "changed": true,
+  "commit_sha": "6d170e85",
+  "commits": [
+   {
+    "req_id": "FR-MCP-016",
+    "test_sha": "3f63c12d",
+    "implementation_sha": "6d170e85"
+   }
+  ],
+  "questions": [],
+  "attempts": 1
+ },
+ "last_question": null,
+ "last_error": null,
+ "lifecycle_gate_state": {
+  "evaluated_at": "2026-11-28T00:41:31Z",
+  "blocked_req_ids": [],
+  "stability_snapshot": {
+   "FR-MCP-016": "evolving"
+  },
+  "status_snapshot": {
+   "FR-MCP-016": "implemented"
+  }
+ },
+ "req_coverage": {},
+ "final_mutations": [],
+ "pending_mutations": [],
+ "report_path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-1/.kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-1-fr-mcp-016/lanes/w1s1l1/reports/pm-final.md",
+ "doculight_viewer_id": null
+}

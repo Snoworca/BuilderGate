@@ -4,14 +4,16 @@
 // WebSocket, Express or MCP: it talks to the world through the ports in RoomServiceDeps.
 import { createHash, randomBytes } from 'node:crypto';
 import { addOfflineReport, OFFLINE_WINDOW_MS } from './offlineReports.js';
-import { entranceNotice, displayMember, hasInvalidNameChars, isForSession, planDelivery, senderLabel, stripControls, type PasteJob } from './delivery.js';
+import { BACKLOG_AGE_MS, entranceNotice, displayMember, hasInvalidNameChars, isForSession, planDelivery, senderLabel, stripControls, type PasteJob } from './delivery.js';
 import { resolveMentions, resolveTargets, type MentionRoster } from './mentions.js';
 import { resumeRoom, sequenceMessage } from './sequencing.js';
 import { rebuildRoomFromLog, rebuiltRoomName } from './roomRebuild.js';
-import type { Approval, Invite, MessengerSettings, PendingInvite, ReceiptEntry, RoomMeta, RoomRecord, RoomStore, Ticket } from './roomStore.js';
+import type { INPUT_GATEWAY_DENIAL_CODES } from '../SessionInputGateway.js';
+import type { AnswerLetter, Approval, DirectoryEntry, Invite, JoinedRoomOptions, MessengerSettings, PendingInvite, ReceiptEntry, RoomMeta, RoomRecord, RoomStore, Ticket } from './roomStore.js';
 import {
-  DEFAULT_HOLD_LIMIT, ROOM_NAME_MAX, sameNode, sessionMemberId,
-  type Room, type RoomMessage, type RoomSession, type SenderKind, type SessionAgent, type SystemEvent,
+  DEFAULT_HOLD_LIMIT, JOIN_CONTACT_TIMEOUT_MS, ROOM_NAME_MAX, roomVisibility, sameNode, sessionMemberId,
+  type ContactLetter, type JoinCard, type JoinContactPerson,
+  type DirectoryRequest, type JoinMode, type Room, type RoomMessage, type RoomSession, type RoomVisibility, type SenderKind, type SessionAgent, type SystemEvent,
 } from './types.js';
 
 type Rec = Record<string, unknown>;
@@ -42,6 +44,27 @@ export interface RoomNetPort {
   ensureRoomLink(input: { hostNode: string; urls: string[]; fp: string; token: string }): Promise<Rec> | Rec | void;
   dropRoomLink(hostNode: string): void;
   isContact(node: string): boolean;
+  /**
+   * FR-MSG-020 AC-5: the contact scope of the public-room directory — nodes holding a contact key this server issued, and
+   * the remote ends of this server's contact-kind links. Room-key links and MCP remote links (no messenger kind) are not in it,
+   * nor a name whose current connection here came with the fixed MCP key. Read at each call.
+   * Each name appears once, compared without case.
+   */
+  contactScope(): string[];
+  /** FR-MSG-018 (FR-MSG-008 AC-10): my consent to that node; over a connection that already exists it also asks it ('peer', 'offer'). */
+  addParticipantContact(node: string): Promise<Rec> | Rec;
+  /** FR-MSG-018: I agreed to have that node as a contact before (an Add click or an acceptance). */
+  consentsTo(node: string): boolean;
+  /** FR-MSG-018 AC-14: contacts the user removed. */
+  removedContacts(): string[];
+  /** FR-MSG-018 AC-4, AC-5: a single-use connection code good for JOIN_CONTACT_TIMEOUT_MS; LAN_OFF without receiving. */
+  relayCode(): { ok: true; code: string } | { ok: false; code: string };
+  /** `expectName`: only a contact code naming that node is redeemed (AC-4: a participant passes on its own code). */
+  redeemCode(code: string, expectName?: string): Promise<Rec> | Rec;
+  /** FR-MSG-018 AC-7: why the link to that node fails, when known. */
+  linkFailure(node: string): string | undefined;
+  /** FR-MSG-018 AC-7: takes back a contact link to that node that never connected. */
+  withdrawContactLink(node: string): Promise<Rec> | Rec;
 }
 
 export interface RoomKeysPort {
@@ -54,7 +77,7 @@ export interface RoomServiceDeps {
   store: RoomStore;
   transport: RoomTransport;
   sessions: { list(): LocalSession[] };
-  /** true when written; false for a write error; { ok:false, code } for a refusal (AGENT_NOT_READY, PASTE_MULTILINE_UNSUPPORTED). */
+  /** true when written; false for a write error; { ok:false, code } for a refusal (AGENT_NOT_READY, PASTE_MULTILINE_UNSUPPORTED, an input gateway code). */
   paster: { paste(sessionKey: string, text: string, submit: boolean): Promise<boolean | { ok: false; code: string }> };
   notify: (change: { roomId?: string; reason: string }) => void;
   /** FR-MSG-015: posts `text` to the webhook at `url`. */
@@ -83,6 +106,9 @@ export const ROOM_PEER = {
   receipt: 'buildergate.room.peer.receipt',
   approval: 'buildergate.room.peer.approval',
   hostOfflineReport: 'buildergate.room.peer.hostOfflineReport',
+  directory: 'buildergate.room.peer.directory',
+  /** FR-MSG-018: a join contacts letter (ask, answer, code) for the storage PC to pass on. */
+  contact: 'buildergate.room.peer.contact',
 } as const;
 
 export const SYNC_INTERVAL_MS = 5_000;
@@ -95,6 +121,8 @@ const HOLD_LIMIT_MAX = 1_000;
 const TEXT_MAX = 20_000;
 const JOIN_WAIT_MS = 10_000;
 const JOIN_WAIT_STEP_MS = 250;
+/** FR-MSG-020: the most public rooms one storage PC can have listed here. */
+const DIRECTORY_PER_HOST_MAX = 200;
 const OFFLINE_CODES = new Set(['PEER_DISCONNECTED', 'PEER_NOT_FOUND', 'PEER_CALL_TIMEOUT']);
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567';
 
@@ -115,6 +143,35 @@ export interface RoomSummary {
   invitedPending: string[];
   /** M-2: people this server invited while the host was away (보내는 중). */
   invitesWaitingHost: string[];
+  /** FR-MSG-020 AC-1. */
+  visibility: RoomVisibility;
+  /** FR-MSG-020 AC-14: joined from the directory, the person-only notice not closed yet. */
+  joinNotice?: true;
+}
+
+/** FR-MSG-020 AC-6: what a storage PC announces for a public room it holds — no names, no activity time. */
+interface DirectoryAnnouncement {
+  roomId: string;
+  name: string;
+  hostNode: string;
+  people: number;
+  joinMode: JoinMode;
+}
+
+/** FR-MSG-020 AC-15, AC-16: an announcement as received here, with this server's request state the storage PC added. */
+type ReceivedAnnouncement = DirectoryAnnouncement & { request?: DirectoryRequest };
+
+/** FR-MSG-020: a not-joined public room as the window lists it. */
+export interface DirectoryView {
+  roomId: string;
+  name: string;
+  hostNode: string;
+  people: number;
+  joinMode: JoinMode;
+  hostOnline: boolean;
+  announcedAt: string;
+  isNew: boolean;
+  request?: DirectoryRequest;
 }
 
 export type SendResult = {
@@ -163,12 +220,22 @@ export class RoomService {
   private readonly localPastes = new Map<string, Promise<PasteOutcome>>();
   private invites: Invite[] = [];
   private approvals: Approval[] = [];
+  /** FR-MSG-020 AC-19: public rooms contacts' storage PCs announced here, joined or not. */
+  private directory: DirectoryEntry[] = [];
   private settings: MessengerSettings = {};
   private readonly chains = new Map<string, Promise<unknown>>();
-  /** FR-MSG-004 AC-3: pastes waiting per session, gathered into one block when they come close together. */
-  private readonly pasteQueues = new Map<string, Array<{ text: string; submit: boolean; resolve: (reason: string | null) => void }>>();
+  /** FR-MSG-004 AC-3/AC-6: pastes waiting per session (new, or refused for a moment and kept for a retry), in order. */
+  private readonly pasteQueues = new Map<string, QueuedPaste[]>();
   private readonly draining = new Set<string>();
+  /** FR-MSG-004 AC-6: sessions whose queue head was refused for a moment; tick() or the next paste retries them. */
+  private readonly parked = new Set<string>();
+  /** FR-MSG-004 AC-10: pastes still to settle, by clientMsgId — not planned again, not summarized. */
+  private readonly inFlight = new Map<string, number>();
+  /** FR-MSG-004 AC-6: rooms loaded at start; their next delivery plans again what never settled (the retry queue is not stored). */
+  private readonly replanAfterStart = new Set<string>();
   private readonly background = new Set<Promise<unknown>>();
+  /** FR-MSG-018 AC-8: ids of join contacts letters received from each room's storage PC, acknowledged with the next sync. */
+  private readonly mailAcks = new Map<string, string[]>();
   /** FR-MSG-001 AC-7: refused session removals already logged (`roomId|sessionId`). */
   private readonly removalFailLogged = new Set<string>();
   private saving: Promise<unknown> = Promise.resolve();
@@ -182,8 +249,11 @@ export class RoomService {
   async start(): Promise<void> {
     const loaded = await this.deps.store.load();
     for (const record of loaded.rooms) {
-      this.records.set(record.room.id, { room: record.room, meta: { ...emptyMeta(), ...record.meta } });
-      this.logs.set(record.room.id, await this.deps.store.readLog(record.room.id));
+      const log = await this.deps.store.readLog(record.room.id);
+      const meta = loadedMeta(record.meta, log);
+      this.records.set(record.room.id, { room: record.room, meta });
+      this.replanAfterStart.add(record.room.id);
+      this.logs.set(record.room.id, log);
       this.outboxes.set(record.room.id, await this.deps.store.readOutbox(record.room.id));
       const stored = await this.deps.store.readReceipts(record.room.id);
       this.receipts.set(record.room.id, new Map(Object.entries(stored).map(([seq, entry]) => [Number(seq), entry])));
@@ -191,6 +261,7 @@ export class RoomService {
     this.invites = loaded.invites;
     this.approvals = loaded.approvals;
     this.settings = loaded.settings;
+    this.directory = await this.deps.store.readDirectory();
     await this.rebuildUnlistedRooms();
   }
 
@@ -242,33 +313,42 @@ export class RoomService {
   }
 
   async tick(): Promise<void> {
+    for (const sessionKey of [...this.parked]) this.startDrain(sessionKey);
     for (const record of [...this.records.values()]) {
       if (record.meta.left) continue;
       await this.reconcileSessions(record);
       if (!this.isHost(record.room)) await this.syncRoom(record.room.id);
       if (record.meta.pendingInvites.length > 0) await this.flushInvites(record.room.id);
+      this.pruneJoinCards(record);
+      await this.flushContactOutbox(record);
+      await this.settleJoinContacts(record);
+      await this.answerWhenReceiving(record);
     }
     await this.flushApprovals();
     for (const invite of this.invites.filter((candidate) => candidate.declined)) await this.flushDecline(invite);
     for (const invite of this.invites.filter((candidate) => candidate.accepting && !candidate.declined)) {
-      if (this.deps.transport.isConnected(invite.room.hostNode)) await this.join(invite, invite.accepting!);
+      if (this.deps.transport.isConnected(invite.room.hostNode)) await this.retryJoin(invite);
     }
   }
 
   /** Contract §3: a link came up — sync the rooms it hosts, deliver what waited for it. */
   onLinkConnected(node: string): void {
     this.track((async () => {
+      // FR-MSG-020 AC-4, AC-23: a contact link that comes up gets every public room held here, whatever made the link.
+      await this.sendDirectorySnapshot(node);
       for (const record of [...this.records.values()]) {
         if (record.meta.left) continue;
         if (sameNode(record.room.hostNode, node) && !this.isHost(record.room)) await this.syncRoom(record.room.id);
         const waiting = record.meta.pendingInvites.some((pending) => sameNode(pending.needsTicket ? record.room.hostNode : pending.via ?? pending.invitee, node)
           || (pending.needsTicket && sameNode(pending.invitee, node)));
         if (waiting) await this.flushInvites(record.room.id);
+        await this.flushContactOutbox(record);
+        await this.settleJoinContacts(record);
       }
       await this.flushApprovals();
       for (const invite of this.invites.filter((candidate) => candidate.declined && sameNode(candidate.room.hostNode, node))) await this.flushDecline(invite);
       for (const invite of this.invites.filter((candidate) => candidate.accepting && sameNode(candidate.room.hostNode, node))) {
-        await this.join(invite, invite.accepting!);
+        await this.retryJoin(invite);
       }
     })());
   }
@@ -295,12 +375,16 @@ export class RoomService {
         id: invite.id, room: invite.room, invitedBy: invite.invitedBy, at: invite.at,
         ...(invite.message ? { message: invite.message } : {}),
         ...(invite.accepting ? { accepting: true } : {}),
+        // FR-MSG-018 AC-1: an invitation lists the joined participants, so the dialog can ask before the join request.
+        contactCandidates: this.contactCandidates(invite.room.people),
       })),
+      joinCards: this.joinCardsView(),
       approvals: this.approvals.filter((approval) => {
         const record = this.records.get(approval.roomId);
         return record !== undefined && sameNode(record.room.createdBy, self) && (approval.remote === true || this.isHost(record.room));
       }).map(({ remote: _remote, notified: _notified, ...approval }) => ({ ...approval, roomName: this.records.get(approval.roomId)?.room.name ?? '' })),
       sessionRooms,
+      directory: this.directoryView(),
       unread: {
         total: rooms.reduce((sum, room) => sum + room.unread, 0),
         mention: rooms.reduce((sum, room) => sum + room.mention, 0),
@@ -332,6 +416,7 @@ export class RoomService {
         ...(record.meta.hostOfflineSince ? { offlineSince: record.meta.hostOfflineSince } : {}),
       },
       outbox: [...this.outboxOf(roomId)],
+      joinContacts: this.joinContactsView(record),
     };
   }
 
@@ -357,10 +442,13 @@ export class RoomService {
   // ---------------------------------------------------------------------------------------------
   // UI operations (contract §9)
 
-  async createRoom(input: { name: unknown; sessions: unknown; people: unknown; message?: unknown }): Promise<Rec> {
+  async createRoom(input: { name: unknown; sessions: unknown; people: unknown; message?: unknown; visibility?: unknown }): Promise<Rec> {
     const name = typeof input.name === 'string' ? input.name.trim() : '';
     if (name.length < 1 || name.length > ROOM_NAME_MAX) return fail('VALIDATION_ERROR', { fieldErrors: { name: `1 to ${ROOM_NAME_MAX} characters` } });
     if (hasInvalidNameChars(name)) return fail('NAME_INVALID_CHAR', { fieldErrors: { name: 'no control characters, ] or |' } });
+    // @req FR-MSG-020 AC-1
+    const visibility = input.visibility === undefined ? 'public' : parseVisibility(input.visibility);
+    if (visibility === null) return fail('VALIDATION_ERROR', { fieldErrors: { visibility: 'public or hidden' } });
     const self = this.self();
     const choices = sessionChoices(input.sessions);
     const sessions = this.localSessions(choices.map((choice) => choice.sessionKey));
@@ -370,12 +458,13 @@ export class RoomService {
     const now = this.nowIso();
     const room: Room = {
       id: this.newRoomId(), name, hostNode: self, createdBy: self, createdAt: now,
-      settings: { invitePolicy: 'auto', holdLimit: DEFAULT_HOLD_LIMIT },
+      settings: { invitePolicy: 'auto', holdLimit: DEFAULT_HOLD_LIMIT, visibility },
       people: [{ node: self, joinedAt: now, state: 'joined' }],
       sessions: sessions.map((session) => ({ ...this.sessionEntry(self, session), enter: enterOf.get(session.sessionKey) ?? true })),
       agentRun: 0, held: false, lastSeq: 0,
     };
-    const record: RoomRecord = { room, meta: { ...emptyMeta() } };
+    // FR-MSG-018 AC-13: the creator is never a newcomer; people who join later are asked on their own screens.
+    const record: RoomRecord = { room, meta: { ...metaWithSettledLog([]), joinContacts: { asked: true } } };
     this.records.set(room.id, record);
     this.logs.set(room.id, []);
     this.outboxes.set(room.id, []);
@@ -504,7 +593,7 @@ export class RoomService {
     return { ok: true, kind: 'invite', invite: { id: invite.id, room: invite.room, invitedBy: invite.invitedBy, at: invite.at, ...(invite.message ? { message: invite.message } : {}) } };
   }
 
-  async acceptInvite(inviteId: string, input: { sessions?: unknown; personOnly?: unknown; enter?: unknown }): Promise<Rec> {
+  async acceptInvite(inviteId: string, input: { sessions?: unknown; personOnly?: unknown; enter?: unknown; contacts?: unknown }): Promise<Rec> {
     const invite = this.invites.find((candidate) => candidate.id === inviteId && !candidate.declined);
     if (!invite) return fail('INVITE_NOT_FOUND');
     const personOnly = input.personOnly === true;
@@ -519,7 +608,9 @@ export class RoomService {
       if (linked.ok === false) return { ...linked, ok: false, code: asString(linked.code) ?? 'ROOM_LINK_INVALID' };
     }
     await this.waitFor(host);
-    return this.join(invite, { sessions: sessionKeys, personOnly, enter });
+    // @req FR-MSG-018 AC-1
+    const contacts = input.contacts === 'add' || input.contacts === 'skip' ? input.contacts : undefined;
+    return this.join(invite, { sessions: sessionKeys, personOnly, enter }, contacts ? { contacts } : {});
   }
 
   async declineInvite(inviteId: string): Promise<Rec> {
@@ -544,10 +635,12 @@ export class RoomService {
     if (this.isHost(record.room)) return this.hostDecide(record, approvalId, approve);
     // FR-MSG-009 AC-3: a copy on the creator's server; the host decides.
     const result = await this.memberOp(record, { op: 'approve', approvalId, approve });
-    if (result.ok === false) return result;
+    // @req FR-MSG-020 AC-15
+    // The storage PC no longer has the card (the request was cancelled while this server was away): the copy goes too.
+    if (result.ok === false && result.code !== 'APPROVAL_NOT_FOUND') return result;
     this.approvals = this.approvals.filter((candidate) => candidate.id !== approvalId);
     this.changed(record.room.id, 'approval');
-    return { ok: true };
+    return result.ok === false ? result : { ok: true };
   }
 
   async removeMember(roomId: string, memberId: string): Promise<Rec> {
@@ -562,7 +655,11 @@ export class RoomService {
     }
     if (sameNode(memberId, self)) return this.leave(roomId);
     if (!sameNode(record.room.createdBy, self)) return fail('NOT_CREATOR');
-    return this.memberOp(record, { op: 'kick', node: memberId });
+    const result = await this.memberOp(record, { op: 'kick', node: memberId });
+    // @req FR-MSG-020 AC-15
+    // A creator on another server than the storage PC keeps a copy of the removed person's card: it goes too.
+    if (result.ok !== false && this.dropApprovalsFor(roomId, memberId)) this.changed(roomId, 'approval');
+    return result;
   }
 
   async leave(roomId: string): Promise<Rec> {
@@ -574,7 +671,7 @@ export class RoomService {
     return { ok: true };
   }
 
-  async updateSettings(roomId: string, patch: { invitePolicy?: unknown; holdLimit?: unknown }): Promise<Rec> {
+  async updateSettings(roomId: string, patch: { invitePolicy?: unknown; holdLimit?: unknown; visibility?: unknown }): Promise<Rec> {
     const record = this.visible(roomId);
     if (!record) return fail('ROOM_NOT_FOUND');
     if (!sameNode(record.room.createdBy, this.self())) return fail('NOT_CREATOR');
@@ -630,7 +727,7 @@ export class RoomService {
       sessions: old.room.sessions.filter((session) => sameNode(session.node, self) && live.has(session.sessionKey)),
       agentRun: 0, held: false, lastSeq: copied.length,
     };
-    const record: RoomRecord = { room, meta: { ...emptyMeta(), mySeq: copied.length, readSeq: copied.length } };
+    const record: RoomRecord = { room, meta: metaWithSettledLog(copied, { mySeq: copied.length, readSeq: copied.length }) };
     record.meta.pendingInvites = room.people.filter((person) => person.state === 'invited')
       .map((person) => ({ invitee: person.node, invitedBy: self, ...this.ticketFor(record, person.node) }));
     this.records.set(id, record);
@@ -640,6 +737,130 @@ export class RoomService {
     await this.serial(id, () => this.hostAppend(record, [this.systemMessage(id, 'continued', self, roomId)]));
     this.track(this.flushInvites(id));
     return { ok: true, room: this.summary(record) };
+  }
+
+  // @req FR-MSG-020 AC-7 AC-8 AC-10 AC-18
+  /**
+   * Joins a not-joined public room from the directory: at once, or by a request its creator approves. `hostNode` names the
+   * storage PC of the row chosen: two storage PCs may list the same room id.
+   */
+  async joinPublic(roomId: string, hostNode: string): Promise<Rec> {
+    const entry = this.directoryEntry(roomId, hostNode, (candidate) => this.inContactScope(candidate.hostNode));
+    if (!entry) return fail('ROOM_NOT_FOUND');
+    // The entry may be announced again (a new object) or taken off while the call is out: match it by key afterwards.
+    const key = directoryKey(entry);
+    if (this.visible(roomId)) return fail('ALREADY_MEMBER');
+    if (!this.deps.transport.isConnected(entry.hostNode)) return fail('HOST_OFFLINE', { host: entry.hostNode });
+    const result = await this.deps.transport.call(entry.hostNode, ROOM_PEER.join, { roomId, personOnly: true, sessions: [], directory: true });
+    if (result.ok === true) return this.enterJoinedRoom(entry.hostNode, result, { joinNotice: true });
+    const code = asString(result.code) ?? 'JOIN_FAILED';
+    if (OFFLINE_CODES.has(code)) return fail('HOST_OFFLINE', { host: entry.hostNode });
+    if (code === 'APPROVAL_PENDING') {
+      this.updateDirectory((entries) => entries.map((candidate) => directoryKey(candidate) === key
+        ? { ...candidate, request: 'pending' as const, requestedAt: this.nowIso() } : candidate));
+      return { ok: true, pending: true };
+    }
+    // NOT_INVITED: removed from the room (AC-9) or no longer a contact; the storage PC will not list it here again either.
+    if (code === 'ROOM_NOT_PUBLIC' || code === 'ROOM_NOT_FOUND' || code === 'NOT_HOST' || code === 'NOT_INVITED') {
+      this.updateDirectory((entries) => entries.filter((candidate) => directoryKey(candidate) !== key));
+      return fail('ROOM_NOT_PUBLIC');
+    }
+    return fail(code);
+  }
+
+  // @req FR-MSG-020 AC-15
+  /** Cancels this server's waiting request; `hostNode` names the storage PC of the row chosen, like joinPublic. */
+  async cancelJoinRequest(roomId: string, hostNode: string): Promise<Rec> {
+    const entry = this.directoryEntry(roomId, hostNode, (candidate) => candidate.request === 'pending');
+    if (!entry) return fail('REQUEST_NOT_FOUND');
+    const key = directoryKey(entry);
+    const result = await this.deps.transport.call(entry.hostNode, ROOM_PEER.decline, { roomId });
+    if (result.ok !== true) {
+      const code = asString(result.code) ?? 'CANCEL_FAILED';
+      return OFFLINE_CODES.has(code) ? fail('HOST_OFFLINE', { host: entry.hostNode }) : fail(code);
+    }
+    this.updateDirectory((entries) => entries.map((candidate) => directoryKey(candidate) === key ? withoutRequest(candidate) : candidate));
+    return { ok: true };
+  }
+
+  // @req FR-MSG-020 AC-20
+  /** The user opened the messenger window: no public room is new any more. */
+  async markDirectorySeen(): Promise<Rec> {
+    if (this.directory.some((entry) => !entry.seen)) this.updateDirectory((entries) => entries.map((entry) => ({ ...entry, seen: true })));
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // FR-MSG-018: adding the room's participants as contacts (newcomer side)
+
+  // @req FR-MSG-018 AC-1 AC-13
+  /** The join contacts dialog answered after the join: add the listed participants, or join without contacts. */
+  async answerJoinContacts(roomId: string, action: unknown): Promise<Rec> {
+    const record = this.visible(roomId);
+    if (!record) return fail('ROOM_NOT_FOUND');
+    if (action !== 'add' && action !== 'skip') return fail('VALIDATION_ERROR', { fieldErrors: { action: 'add or skip' } });
+    record.meta.joinContacts = { ...record.meta.joinContacts, asked: true };
+    this.changed(roomId, 'room');
+    if (action === 'add') await this.startJoinContacts(record);
+    return { ok: true };
+  }
+
+  // @req FR-MSG-018 AC-7
+  /** Retry for one participant whose connection failed; PC off and declined are not retried here. */
+  async retryJoinContact(roomId: string, node: string): Promise<Rec> {
+    const record = this.visible(roomId);
+    if (!record) return fail('ROOM_NOT_FOUND');
+    const person = this.joinPerson(record, node);
+    if (person?.state !== 'failed') return fail('JOIN_CONTACT_NOT_RETRYABLE');
+    // My own add may have been refused (FR-MSG-008 AC-10: an MCP remote link must go first): checked again before asking.
+    const refused = addRefusal(await this.deps.net?.addParticipantContact(person.node));
+    if (refused) {
+      this.setPerson(record, person.node, { reason: refused });
+      return fail(refused);
+    }
+    this.setPerson(record, person.node, { state: 'waiting', sent: false });
+    await this.sendAsks(record);
+    return { ok: true };
+  }
+
+  // @req FR-MSG-018 AC-8
+  async dismissJoinContactsNotice(roomId: string): Promise<Rec> {
+    const record = this.visible(roomId);
+    if (!record) return fail('ROOM_NOT_FOUND');
+    record.meta.joinContacts = { ...(record.meta.joinContacts ?? { asked: true }), noticeClosed: true };
+    this.changed(roomId, 'room');
+    return { ok: true };
+  }
+
+  // @req FR-MSG-018 AC-3 AC-6 AC-15
+  /** The acceptance card of `newcomer` answered: once for every room it showed in. */
+  async decideJoinCard(newcomer: string, accept: boolean): Promise<Rec> {
+    const rooms = this.cardRecords(newcomer);
+    if (rooms.length === 0) return fail('JOIN_CARD_NOT_FOUND');
+    const taken = rooms.map((record) => ({ record, cards: (record.meta.joinCards ?? []).filter((card) => sameNode(card.newcomer, newcomer)) }));
+    for (const record of rooms) record.meta.joinCards = (record.meta.joinCards ?? []).filter((card) => !sameNode(card.newcomer, newcomer));
+    this.changed(undefined, 'join-card');
+    if (accept) {
+      const refused = await this.answerNewcomer(newcomer, rooms);
+      if (!refused) return { ok: true };
+      // Nothing was sent: the card stays, to accept once the cause is gone.
+      for (const { record, cards } of taken) record.meta.joinCards = [...(record.meta.joinCards ?? []), ...cards];
+      this.changed(undefined, 'join-card');
+      return fail(refused);
+    }
+    for (const record of rooms) await this.sendOrKeep(record, { kind: 'answer', to: newcomer, answer: 'declined' });
+    return { ok: true };
+  }
+
+  // @req FR-MSG-020 AC-14
+  async dismissJoinNotice(roomId: string): Promise<Rec> {
+    const record = this.visible(roomId);
+    if (!record) return fail('ROOM_NOT_FOUND');
+    if (record.meta.joinNotice) {
+      delete record.meta.joinNotice;
+      this.changed(roomId, 'room');
+    }
+    return { ok: true };
   }
 
   async setWebhook(url: unknown): Promise<Rec> {
@@ -742,6 +963,15 @@ export class RoomService {
       } : {}),
     };
     this.invites = [...this.invites.filter((candidate) => candidate.room.id !== roomId), invite];
+    // @req FR-MSG-020 AC-8
+    // Only the storage PC this server asked, and only into its own room: `room.hostNode` is the sender's word, so a sender
+    // naming another storage PC gets an ordinary invitation (after a move, the approval falls back to one too).
+    const asked = args.autoJoin === true && sameNode(invite.room.hostNode, from) ? this.pendingRequest(roomId, from) : undefined;
+    if (asked) {
+      const readSeq = typeof args.readSeq === 'number' && Number.isFinite(args.readSeq) && args.readSeq >= 0 ? Math.trunc(args.readSeq) : undefined;
+      this.track(this.joinApproved(invite, asked, readSeq));
+      return { ok: true };
+    }
     this.changed(undefined, 'invite');
     this.webhook(room.name, from, message ?? '방에 초대했습니다');
     return { ok: true };
@@ -752,7 +982,15 @@ export class RoomService {
     if ('code' in record) return record;
     return this.serial(record.room.id, async () => {
       let person = record.room.people.find((candidate) => sameNode(candidate.node, from));
-      if (!person) {
+      if (!person && args.directory === true) {
+        // @req FR-MSG-020 AC-5 AC-7 AC-9
+        const refusal = this.directoryJoinRefusal(record, from);
+        if (refusal) return fail(refusal);
+        const added = this.hostAddInvitee(record, from, from);
+        if (!added.ok) return added;
+        if (added.approval) return fail('APPROVAL_PENDING');
+        person = record.room.people.find((candidate) => sameNode(candidate.node, from))!;
+      } else if (!person) {
         // H-2: a room key for this room (ticket) admits; a contact key ('all') does not — that needs an invitation.
         const allowed = this.deps.keys?.allowedRooms(from);
         if (!(Array.isArray(allowed) && allowed.includes(record.room.id))) return fail('NOT_INVITED');
@@ -761,17 +999,19 @@ export class RoomService {
       }
       if (person.state === 'approval') return fail('APPROVAL_PENDING');
       if (parseSessionArgs(args.sessions).some((session) => hasInvalidNameChars(session.name))) return fail('NAME_INVALID_CHAR');
-      const joined = { ...person, state: 'joined' as const, joinedAt: this.nowIso() };
-      const sessions = args.personOnly === true ? [] : parseSessionArgs(args.sessions)
-        .filter((session) => !record.room.sessions.some((existing) => existing.id === sessionMemberId(from, session.sessionKey)))
-        .map((session) => ({ ...this.sessionEntry(from, session), enter: session.enter, pasteAll: session.pasteAll, agent: session.agent }));
+      // @req FR-MSG-020 AC-7
+      // Joined already (a second window joining at the same time, or a retried join): no second joined line or join time.
+      const already = person.state === 'joined';
+      const joined = already ? person : { ...person, state: 'joined' as const, joinedAt: this.nowIso() };
+      const sessions = args.personOnly === true ? [] : this.newSessionEntries(record, from, args.sessions);
       record.room = {
         ...record.room,
         people: record.room.people.map((candidate) => candidate === person ? joined : candidate),
         sessions: [...record.room.sessions, ...sessions],
       };
-      this.approvals = this.approvals.filter((approval) => !(approval.roomId === record.room.id && sameNode(approval.invitee, from)));
-      await this.hostAppend(record, [this.systemMessage(record.room.id, 'joined', from)]);
+      this.dropApprovalsFor(record.room.id, from);
+      // Joined already but bringing new sessions (an invitation accepted after a directory join): log them as add-sessions does.
+      await this.hostAppend(record, already ? this.sessionAddedLines(record.room.id, from, sessions) : [this.systemMessage(record.room.id, 'joined', from)]);
       return { ok: true, room: record.room, messages: this.withReceipts(record.room.id, this.logOf(record.room.id).slice(-JOIN_HISTORY)) };
     });
   }
@@ -783,6 +1023,14 @@ export class RoomService {
       const person = record.room.people.find((candidate) => sameNode(candidate.node, from) && candidate.state !== 'joined');
       if (!person) return { ok: true };
       record.room = { ...record.room, people: record.room.people.filter((candidate) => candidate !== person) };
+      if (person.state === 'approval') {
+        // @req FR-MSG-020 AC-15
+        // A request still waiting for approval, cancelled: its card goes, and the log keeps no line of it.
+        this.withdrawCreatorCopies(record, from);
+        this.dropApprovalsFor(record.room.id, from);
+        await this.hostAppend(record, []);
+        return { ok: true };
+      }
       await this.hostAppend(record, [this.systemMessage(record.room.id, 'declined', from)]);
       return { ok: true };
     });
@@ -814,7 +1062,11 @@ export class RoomService {
       }
       await this.hostAppend(record, outbox);
       const messages = this.logOf(record.room.id).filter((message) => (message.seq ?? 0) > afterSeq).slice(0, SYNC_PAGE);
-      return { ok: true, room: record.room, messages: this.withReceipts(record.room.id, messages), receipts: this.receiptViews(record.room.id) };
+      const contactMail = this.takeMail(record, from, strings(args.mailAck));
+      return {
+        ok: true, room: record.room, messages: this.withReceipts(record.room.id, messages), receipts: this.receiptViews(record.room.id),
+        ...(contactMail.length > 0 ? { contactMail } : {}),
+      };
     });
   }
 
@@ -963,6 +1215,11 @@ export class RoomService {
       record.meta.mySeq = room.lastSeq;
       record.meta.hostOfflineSince = undefined;
       record.meta.movedTo = undefined;
+      // FR-MSG-020 AC-9, AC-16: removed contacts and refused requests stay so under the new storage PC.
+      const refused = strings(args.refused);
+      if (refused.length > 0) record.meta.refused = refused;
+      const refusedRequests = strings(args.refusedRequests);
+      if (refusedRequests.length > 0) record.meta.refusedRequests = refusedRequests;
       const tickets: Record<string, Ticket> = {};
       for (const person of room.people) {
         if (person.state !== 'joined' || sameNode(person.node, this.self()) || this.deps.net?.isContact(person.node)) continue;
@@ -1007,6 +1264,14 @@ export class RoomService {
     const id = asString(approval.id);
     const invitee = asString(approval.invitee);
     const invitedBy = asString(approval.invitedBy);
+    // @req FR-MSG-020 AC-15
+    const withdrawn = asString(args.withdrawn);
+    if (withdrawn) {
+      const before = this.approvals.length;
+      this.approvals = this.approvals.filter((candidate) => !(candidate.id === withdrawn && candidate.roomId === roomId && candidate.remote));
+      if (this.approvals.length !== before) this.changed(roomId, 'approval');
+      return { ok: true };
+    }
     if (!id || !invitee || !invitedBy) return fail('VALIDATION_ERROR');
     const message = asString(approval.message);
     this.approvals = [
@@ -1030,6 +1295,52 @@ export class RoomService {
     }
     record.meta.offlineReports = addOfflineReport(record.meta.offlineReports ?? [], { from: start, to: end }, now);
     this.changed(record.room.id, 'room');
+    return { ok: true };
+  }
+
+  // @req FR-MSG-018 AC-3 AC-4 AC-12
+  /** A join contacts letter for this storage PC to pass on, from a joined member of the room. */
+  async peerContact(from: string, args: Rec): Promise<Rec> {
+    const record = this.hostedFor(asString(args.roomId), from);
+    if ('code' in record) return record;
+    return this.hostContact(record, from, asRecord(args.letter));
+  }
+
+  // @req FR-MSG-020 AC-3 AC-4 AC-5 AC-12 AC-16 AC-17 AC-20
+  /**
+   * A contact's storage PC announces public rooms it holds (`rooms`), takes some off the list (`removed`), or sends all it
+   * holds (`full`: the ones it no longer lists go). Entries for rooms another PC holds are ignored.
+   */
+  async peerDirectory(from: string, args: Rec): Promise<Rec> {
+    if (!this.inContactScope(from)) return fail('NOT_CONTACT');
+    const announced = (Array.isArray(args.rooms) ? args.rooms.slice(0, DIRECTORY_PER_HOST_MAX) : []).map(parseAnnouncement)
+      .filter((entry): entry is ReceivedAnnouncement => entry !== null && sameNode(entry.hostNode, from));
+    const removed = new Set(strings(args.removed));
+    const listed = new Set(announced.map((entry) => entry.roomId));
+    const now = this.nowIso();
+    this.updateDirectory((entries) => {
+      const fromSender = (entry: DirectoryEntry) => sameNode(entry.hostNode, from);
+      const kept = entries.filter((entry) => !(fromSender(entry) && (removed.has(entry.roomId) || (args.full === true && !listed.has(entry.roomId)))));
+      // AC-5: keyed by storage PC and room, so one storage PC never replaces another's entry for the same room id.
+      const byKey = new Map(kept.map((entry) => [directoryKey(entry), entry]));
+      for (const incoming of announced) {
+        const known = byKey.get(directoryKey(incoming));
+        const same = known !== undefined && known.name === incoming.name && sameNode(known.hostNode, incoming.hostNode)
+          && known.people === incoming.people && known.joinMode === incoming.joinMode;
+        byKey.set(directoryKey(incoming), {
+          roomId: incoming.roomId, name: incoming.name, hostNode: incoming.hostNode, people: incoming.people, joinMode: incoming.joinMode,
+          announcedAt: same ? known.announcedAt : now,
+          seen: known?.seen ?? false,
+          // Only this server marks a request as sent (joinPublic); the storage PC may only say it was refused.
+          ...(incoming.request === 'refused' ? { request: 'refused' as const }
+            : known?.request === 'pending' ? { request: 'pending' as const, ...(known.requestedAt ? { requestedAt: known.requestedAt } : {}) } : {}),
+        });
+      }
+      // A storage PC never fills this server's directory past the cap, however many updates it sends.
+      const fromHost = [...byKey.values()].filter(fromSender);
+      const overflow = new Set(fromHost.slice(DIRECTORY_PER_HOST_MAX).map(directoryKey));
+      return [...byKey.values()].filter((entry) => !overflow.has(directoryKey(entry)));
+    });
     return { ok: true };
   }
 
@@ -1146,7 +1457,7 @@ export class RoomService {
       if (message.from.kind === 'system' || message.seq === null) continue;
       const seq = message.seq;
       outcomesOut?.set(message.clientMsgId, this.localPastes.get(message.clientMsgId) ?? Promise.resolve(EMPTY_OUTCOME));
-      this.track(this.pastedInto(message.clientMsgId).then((outcome) => this.serial(record.room.id, async () => this.hostReceipt(record, this.self(), seq, outcome))));
+      this.track(this.pastedInto(message.clientMsgId).then((outcome) => this.receiptFor(record, seq, outcome)));
     }
     this.changed(record.room.id, fresh.length > 0 ? 'message' : 'room');
     return stored;
@@ -1172,12 +1483,18 @@ export class RoomService {
     const existing = record.room.people.find((person) => sameNode(person.node, invitee));
     if (existing?.state === 'joined') return fail('ALREADY_MEMBER');
     if (existing) return { ok: true, approval: existing.state === 'approval', messages: [] };
+    // @req FR-MSG-020 AC-9 AC-16
+    // Invited again (or asking again from the directory): a removal or a refused request no longer holds.
+    record.meta.refused = (record.meta.refused ?? []).filter((node) => !sameNode(node, invitee));
+    record.meta.refusedRequests = (record.meta.refusedRequests ?? []).filter((node) => !sameNode(node, invitee));
     const now = this.nowIso();
     if (record.room.settings.invitePolicy === 'approve' && !sameNode(invitedBy, record.room.createdBy)) {
       record.room = { ...record.room, people: [...record.room.people, { node: invitee, invitedBy, joinedAt: now, state: 'approval' }] };
       const creatorIsHere = sameNode(record.room.createdBy, this.self());
       this.approvals.push({
         id: `apr_${this.randomId()}`, roomId: record.room.id, invitee, invitedBy, ...(message ? { message } : {}), at: now,
+        // FR-MSG-020 AC-8: what the log held when asked, by the host's count (not by anyone's clock).
+        seq: record.room.lastSeq,
         ...(creatorIsHere ? {} : { notified: false }),
       });
       this.changed(record.room.id, 'approval');
@@ -1187,6 +1504,18 @@ export class RoomService {
     }
     record.room = { ...record.room, people: [...record.room.people, { node: invitee, invitedBy, joinedAt: now, state: 'invited' }] };
     return { ok: true, approval: false, messages: [this.systemMessage(record.room.id, 'invited', invitedBy, invitee)] };
+  }
+
+  /** Room entries for the sessions `from` asks to add (`raw`, as sent), leaving out those already in the room. */
+  private newSessionEntries(record: RoomRecord, from: string, raw: unknown) {
+    return parseSessionArgs(raw)
+      .filter((session) => !record.room.sessions.some((existing) => existing.id === sessionMemberId(from, session.sessionKey)))
+      .map((session) => ({ ...this.sessionEntry(from, session), enter: session.enter, pasteAll: session.pasteAll, agent: session.agent }));
+  }
+
+  /** One session-added line per session `from` added to the room. */
+  private sessionAddedLines(roomId: string, from: string, sessions: ReadonlyArray<{ id: string }>): RoomMessage[] {
+    return sessions.map((session) => this.systemMessage(roomId, 'session-added', from, session.id));
   }
 
   /** Changes asked by a member (or by this server for itself). */
@@ -1206,11 +1535,9 @@ export class RoomService {
       switch (op) {
         case 'add-sessions': {
           if (parseSessionArgs(args.sessions).some((session) => hasInvalidNameChars(session.name))) return fail('NAME_INVALID_CHAR');
-          const sessions = parseSessionArgs(args.sessions)
-            .filter((session) => !record.room.sessions.some((existing) => existing.id === sessionMemberId(from, session.sessionKey)))
-            .map((session) => ({ ...this.sessionEntry(from, session), enter: session.enter, pasteAll: session.pasteAll, agent: session.agent }));
+          const sessions = this.newSessionEntries(record, from, args.sessions);
           record.room = { ...record.room, sessions: [...record.room.sessions, ...sessions] };
-          await this.hostAppend(record, sessions.map((session) => this.systemMessage(roomId, 'session-added', from, session.id)));
+          await this.hostAppend(record, this.sessionAddedLines(roomId, from, sessions));
           return { ok: true, room: record.room };
         }
         case 'remove-session': {
@@ -1245,10 +1572,19 @@ export class RoomService {
             people: record.room.people.filter((person) => !sameNode(person.node, node)),
             sessions: record.room.sessions.filter((session) => !sameNode(session.node, node)),
           };
+          // @req FR-MSG-020 AC-9 AC-15
+          if (op === 'kick') {
+            record.meta.refused = [...(record.meta.refused ?? []).filter((refused) => !sameNode(refused, node)), node];
+            // A person removed before joining (invited, or asking from the directory): their card for this room goes too.
+            this.dropApprovalsFor(roomId, node);
+          }
           this.deps.keys?.revokeRoomKey({ roomId, node });
           const event = op === 'leave' ? 'left' : 'removed';
           await this.hostAppend(record, [this.systemMessage(roomId, event, from, node)]);
           if (!sameNode(node, this.self())) this.pushDeliver(record, [], [node]);
+          // The joined count need not change (a person not joined yet), so announceIfChanged may send nothing: the removed
+          // node gets its directory removal here, which also clears its pending request mark.
+          if (op === 'kick' && !sameNode(node, this.self())) this.track(this.sendDirectoryEntry(record, node));
           return { ok: true, room: record.room };
         }
         case 'settings': {
@@ -1278,7 +1614,11 @@ export class RoomService {
     if (!this.deps.transport.isConnected(node)) return fail('TARGET_OFFLINE', { name: node });
     await this.serial(record.room.id, () => this.hostAppend(record, [this.systemMessage(record.room.id, 'host-moved', self, node)]));
     const room = { ...record.room, hostNode: node };
-    const adopted = await this.deps.transport.call(node, ROOM_PEER.adopt, { roomId: room.id, room, messages: this.logOf(room.id) });
+    const adopted = await this.deps.transport.call(node, ROOM_PEER.adopt, {
+      roomId: room.id, room, messages: this.logOf(room.id),
+      ...(record.meta.refused?.length ? { refused: record.meta.refused } : {}),
+      ...(record.meta.refusedRequests?.length ? { refusedRequests: record.meta.refusedRequests } : {}),
+    });
     if (adopted.ok !== true) return fail(asString(adopted.code) ?? 'TRANSFER_FAILED');
     const tickets = asRecord(adopted.tickets) as Record<string, Ticket>;
     record.room = room;
@@ -1301,11 +1641,14 @@ export class RoomService {
     if (!approval) return fail('APPROVAL_NOT_FOUND');
     this.approvals = this.approvals.filter((candidate) => candidate !== approval);
     const self = this.self();
+    // FR-MSG-020 AC-8, AC-16: a request someone sent from the directory, not an invitation by another member.
+    const selfJoin = sameNode(approval.invitedBy, approval.invitee);
     await this.serial(record.room.id, async () => {
       const person = record.room.people.find((candidate) => sameNode(candidate.node, approval.invitee) && candidate.state === 'approval');
       if (!person) return;
       if (!approve) {
         record.room = { ...record.room, people: record.room.people.filter((candidate) => candidate !== person) };
+        if (selfJoin) record.meta.refusedRequests = [...(record.meta.refusedRequests ?? []), approval.invitee];
         await this.hostAppend(record, []);
         return;
       }
@@ -1314,14 +1657,17 @@ export class RoomService {
         people: record.room.people.map((candidate) => candidate === person ? { ...candidate, state: 'invited' as const } : candidate),
       };
       const invited = this.systemMessage(record.room.id, 'invited', approval.invitedBy, approval.invitee);
-      const direct = sameNode(approval.invitedBy, self) || this.deps.transport.isConnected(approval.invitee);
+      const direct = selfJoin || sameNode(approval.invitedBy, self) || this.deps.transport.isConnected(approval.invitee);
       record.meta.pendingInvites.push({
         invitee: approval.invitee, invitedBy: approval.invitedBy,
         ...(approval.message ? { message: approval.message } : {}),
         ...(direct ? this.ticketFor(record, approval.invitee) : { ...this.ticketForce(record, approval.invitee), via: approval.invitedBy }),
+        ...(selfJoin ? { autoJoin: true, ...(typeof approval.seq === 'number' ? { readSeq: approval.seq } : {}) } : {}),
       });
       await this.hostAppend(record, [invited]);
     });
+    // @req FR-MSG-020 AC-16
+    if (!approve && selfJoin) this.track(this.sendDirectoryEntry(record, approval.invitee));
     this.track(this.flushInvites(record.room.id));
     return { ok: true };
   }
@@ -1338,6 +1684,17 @@ export class RoomService {
       if (OFFLINE_CODES.has(asString(result.code) ?? '')) continue;
       approval.notified = true;
       this.persist();
+    }
+  }
+
+  // @req FR-MSG-020 AC-15
+  /** Tells a creator on another server to drop the copies it was sent of `node`'s cards in this room. */
+  private withdrawCreatorCopies(record: RoomRecord, node: string): void {
+    const creator = record.room.createdBy;
+    if (sameNode(creator, this.self())) return;
+    const sent = this.approvals.filter((approval) => approval.roomId === record.room.id && sameNode(approval.invitee, node) && approval.notified === true);
+    for (const approval of sent) {
+      this.track(this.deps.transport.call(creator, ROOM_PEER.approval, { roomId: record.room.id, withdrawn: approval.id }));
     }
   }
 
@@ -1408,9 +1765,7 @@ export class RoomService {
     for (const message of applied) {
       if (message.from.kind === 'system' || message.seq === null) continue;
       const seq = message.seq;
-      this.track(this.pastedInto(message.clientMsgId).then((outcome) => this.sendReceipt(record, {
-        seq, pasted: outcome.pasted, skipped: Object.keys(outcome.skipped), skippedReasons: outcome.skipped,
-      })));
+      this.track(this.pastedInto(message.clientMsgId).then((outcome) => this.receiptFor(record, seq, outcome)));
     }
     const self = this.self();
     if (!record.room.people.some((person) => sameNode(person.node, self))) this.markLeft(record);
@@ -1418,11 +1773,21 @@ export class RoomService {
     return gap;
   }
 
+  /** FR-MSG-002 AC-4: what this server pasted `seq` into — on the host it is recorded, a member tells the host. */
+  private receiptFor(record: RoomRecord, seq: number, outcome: PasteOutcome): Promise<void> {
+    if (this.isHost(record.room)) return this.serial(record.room.id, async () => this.hostReceipt(record, this.self(), seq, outcome));
+    return this.sendReceipt(record, { seq, pasted: outcome.pasted, skipped: Object.keys(outcome.skipped), skippedReasons: outcome.skipped });
+  }
+
   /** FR-MSG-002 AC-4: tells the host; kept for the next sync when the host is off. */
-  private async sendReceipt(record: RoomRecord, receipt: { seq: number; pasted: string[]; skipped: string[]; skippedReasons?: Record<string, string> }): Promise<void> {
+  private async sendReceipt(record: RoomRecord, receipt: KeptReceipt): Promise<void> {
     const result = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.receipt, { roomId: record.room.id, delivered: true, ...receipt });
     if (result.ok === true || !OFFLINE_CODES.has(asString(result.code) ?? '')) return;
-    record.meta.pendingReceipts = [...(record.meta.pendingReceipts ?? []).filter((pending) => pending.seq !== receipt.seq), receipt].slice(-RECEIPTS_KEEP);
+    const pending = record.meta.pendingReceipts ?? [];
+    const earlier = pending.find((kept) => kept.seq === receipt.seq);
+    // FR-MSG-004 AC-9: a retry's late receipt adds to the one kept for the same message instead of replacing it.
+    const merged = earlier ? mergeReceipts(earlier, receipt) : receipt;
+    record.meta.pendingReceipts = [...pending.filter((kept) => kept.seq !== receipt.seq), merged].slice(-RECEIPTS_KEEP);
     this.persist();
   }
 
@@ -1442,8 +1807,9 @@ export class RoomService {
       const local = new Map(this.deps.sessions.list().map((session) => [session.sessionKey, session]));
       const sessions = record.room.sessions.filter((session) => sameNode(session.node, self) && local.has(session.sessionKey))
         .map((session) => ({ sessionKey: session.sessionKey, name: local.get(session.sessionKey)!.name, agent: local.get(session.sessionKey)!.agent }));
+      const mailAck = this.mailAcks.get(roomId) ?? [];
       const result = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.sync, {
-        roomId, afterSeq: record.meta.mySeq, outbox: this.outboxOf(roomId), sessions,
+        roomId, afterSeq: record.meta.mySeq, outbox: this.outboxOf(roomId), sessions, ...(mailAck.length > 0 ? { mailAck } : {}),
         // FR-MSG-017 AC-4: what a host that lost its record takes back; a rebuilt copy has nothing to give.
         ...(record.meta.rebuiltFrom ? {} : { copy: roomCopy(record.room) }),
       });
@@ -1458,6 +1824,10 @@ export class RoomService {
       }
       this.hostReached(record);
       await this.flushReceipts(record);
+      const letters = lettersTo(result.contactMail, self);
+      for (const letter of letters) await this.receiveLetter(record, letter);
+      // FR-MSG-018 AC-8: the storage PC keeps each letter until the next sync says it arrived.
+      this.mailAcks.set(roomId, letters.flatMap((letter) => (typeof letter.id === 'string' ? [letter.id] : [])));
       const messages = Array.isArray(result.messages) ? result.messages.filter(isMessage) : [];
       await this.serial(roomId, async () => {
         await this.applyFromHost(record, asRecord(result.room) as unknown as Room, messages);
@@ -1467,7 +1837,9 @@ export class RoomService {
     }
   }
 
-  private async join(invite: Invite, choice: { sessions: string[]; personOnly: boolean; enter?: boolean }): Promise<Rec> {
+  private async join(
+    invite: Invite, choice: { sessions: string[]; personOnly: boolean; enter?: boolean }, entering: JoinedRoomOptions = {},
+  ): Promise<Rec> {
     const sessions = this.localSessions(choice.sessions);
     if ('code' in sessions) return sessions;
     const result = await this.deps.transport.call(invite.room.hostNode, ROOM_PEER.join, {
@@ -1477,27 +1849,518 @@ export class RoomService {
     });
     if (result.ok !== true) {
       if (OFFLINE_CODES.has(asString(result.code) ?? '')) {
-        invite.accepting = choice;
+        // FR-MSG-020 AC-8, AC-14: the retry enters the room the way this join would have.
+        invite.accepting = { ...choice, ...entering };
         this.persist();
         this.changed(undefined, 'invite');
         return { ok: true, pending: true, room: invite.room };
       }
       return fail(asString(result.code) ?? 'JOIN_FAILED');
     }
+    return this.enterJoinedRoom(invite.room.hostNode, result, { ...entering, inviteId: invite.id });
+  }
+
+  /** Joins again an accepted invitation whose host was offline, with the choice and entering options it kept. */
+  private retryJoin(invite: Invite): Promise<Rec> {
+    const { sessions, personOnly, enter, ...entering } = invite.accepting!;
+    return this.join(invite, { sessions, personOnly, ...(enter !== undefined ? { enter } : {}) }, entering);
+  }
+
+  /** The host admitted this server (its peer.join answer `result`): keep the room, its whole log and receipts here. */
+  private async enterJoinedRoom(hostNode: string, result: Rec, options: JoinedRoomOptions & { inviteId?: string }): Promise<Rec> {
     const room = asRecord(result.room) as unknown as Room;
     const recent = Array.isArray(result.messages) ? result.messages.filter(isMessage) : [];
-    const { messages, receipts } = await this.fetchHistory(invite.room.hostNode, room.id, recent);
+    const { messages, receipts } = await this.fetchHistory(hostNode, room.id, recent);
     const lastSeq = Math.max(room.lastSeq, ...messages.map((message) => message.seq ?? 0));
-    const record: RoomRecord = { room, meta: { ...emptyMeta(), mySeq: lastSeq, readSeq: lastSeq, pasted: messages.map((m) => m.clientMsgId) } };
+    const history = messages.map((message) => message.clientMsgId);
+    // FR-MSG-020 AC-8: an approved request reads as unread what was said after it was sent.
+    // The host's sequence number is preferred: `readAfter` compares the host's times with this server's clock.
+    const readSeq = options.readSeq !== undefined ? Math.min(options.readSeq, lastSeq)
+      : options.readAfter === undefined ? lastSeq
+        : Math.max(0, ...messages.filter((message) => message.at <= options.readAfter!).map((message) => message.seq ?? 0));
+    const record: RoomRecord = { room, meta: metaWithSettledLog(messages, { mySeq: lastSeq, readSeq, pasted: history }) };
+    if (options.joinNotice) record.meta.joinNotice = true;
+    if (options.contacts) record.meta.joinContacts = { asked: true };
     this.records.set(room.id, record);
     this.outboxes.set(room.id, []);
     await this.deps.store.writeLog(room.id, messages.map(stripReceipts));
     this.logs.set(room.id, messages.map(stripReceipts));
     await this.mergeReceipts(room.id, [receiptsFromMessages(messages), receipts]);
-    this.invites = this.invites.filter((candidate) => candidate.id !== invite.id);
+    if (options.inviteId !== undefined) this.invites = this.invites.filter((candidate) => candidate.id !== options.inviteId);
     this.deliverLocally(record, []);
     this.changed(room.id, 'room');
+    if (options.contacts === 'add') this.track(this.startJoinContacts(record));
     return { ok: true, room: this.summary(record) };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // FR-MSG-018: join contacts — the newcomer's progress, the participant's card, the storage PC's mail
+
+  /** The joined people of `nodes` that the join contacts dialog lists here (AC-13, AC-14). */
+  private contactCandidates(nodes: readonly string[]): string[] {
+    const net = this.deps.net;
+    if (!net) return [];
+    return joinContactCandidates(nodes, this.self(), { isContact: (node) => net.isContact(node), removed: net.removedContacts() });
+  }
+
+  /** getRoom's join contacts: whom the dialog lists until it is answered, the progress, and the notice state. */
+  private joinContactsView(record: RoomRecord): Rec {
+    const joinContacts = record.meta.joinContacts;
+    let candidates: string[] = [];
+    if (joinContacts?.asked !== true) {
+      candidates = this.contactCandidates(joinedNodes(record.room));
+      // AC-13: nothing to ask counts as answered, so people who join later are asked on their own screens, not here.
+      if (candidates.length === 0) {
+        record.meta.joinContacts = { ...joinContacts, asked: true };
+        this.persist();
+      }
+    }
+    return {
+      candidates,
+      people: (joinContacts?.people ?? []).map(({ sent: _sent, ...person }) => person),
+      ...(joinContacts?.noticeClosed ? { noticeClosed: true } : {}),
+    };
+  }
+
+  /** AC-3: the Add click is my consent to each listed person; then each one's ask goes to the storage PC. */
+  private async startJoinContacts(record: RoomRecord): Promise<void> {
+    const nodes = this.contactCandidates(joinedNodes(record.room));
+    // FR-MSG-008 AC-10: a person my add refuses (its MCP remote link must go first) fails with that reason and is not asked.
+    const refusals = new Map<string, string>();
+    for (const node of nodes) {
+      const refused = addRefusal(await this.deps.net?.addParticipantContact(node));
+      if (refused) refusals.set(node, refused);
+    }
+    const since = this.nowIso();
+    const kept = (record.meta.joinContacts?.people ?? []).filter((person) => !nodes.some((node) => sameNode(node, person.node)));
+    record.meta.joinContacts = {
+      ...record.meta.joinContacts,
+      asked: true,
+      people: [...kept, ...nodes.map((node): JoinContactPerson => {
+        const reason = refusals.get(node);
+        return reason ? { node, state: 'failed', reason, since } : { node, state: 'waiting', since };
+      })],
+    };
+    this.changed(record.room.id, 'room');
+    await this.sendAsks(record);
+  }
+
+  private joinPerson(record: RoomRecord, node: string): JoinContactPerson | undefined {
+    return record.meta.joinContacts?.people?.find((person) => sameNode(person.node, node));
+  }
+
+  /** Changes one person's progress; a new state starts its clock (AC-8: the 20-second timeout counts from 'connecting'). */
+  private setPerson(record: RoomRecord, node: string, patch: Partial<JoinContactPerson>): void {
+    const joinContacts = record.meta.joinContacts;
+    const person = this.joinPerson(record, node);
+    if (!joinContacts?.people || !person) return;
+    const since = patch.state !== undefined && patch.state !== person.state ? this.nowIso() : person.since;
+    const next: JoinContactPerson = { ...person, ...patch, since };
+    if (next.state !== 'failed') delete next.reason;
+    record.meta.joinContacts = { ...joinContacts, people: joinContacts.people.map((candidate) => (candidate === person ? next : candidate)) };
+    this.changed(record.room.id, 'room');
+  }
+
+  /** AC-8: asks not yet at the storage PC go out when it is reachable; one it reports off shows as PC off (AC-7). */
+  private async sendAsks(record: RoomRecord): Promise<void> {
+    const unsent = (record.meta.joinContacts?.people ?? []).filter((person) => person.state === 'waiting' && person.sent !== true);
+    if (unsent.length === 0) return;
+    const result = await this.letterToHost(record, { kind: 'ask', nodes: unsent.map((person) => person.node) });
+    if (result.ok !== true) return;
+    const offline = strings(result.offline);
+    for (const person of unsent) {
+      const off = offline.some((node) => sameNode(node, person.node));
+      this.setPerson(record, person.node, { sent: true, ...(off ? { state: 'offline' as const } : {}) });
+    }
+  }
+
+  /** A letter for the storage PC of `record` to pass on; handled here when this server is that storage PC. */
+  private letterToHost(record: RoomRecord, letter: Rec): Promise<Rec> {
+    if (this.isHost(record.room)) return this.hostContact(record, this.self(), letter);
+    return this.deps.transport.call(record.room.hostNode, ROOM_PEER.contact, { roomId: record.room.id, letter });
+  }
+
+  private async sendLetter(record: RoomRecord, letter: Rec): Promise<boolean> {
+    return (await this.letterToHost(record, letter)).ok === true;
+  }
+
+  // @req FR-MSG-018 AC-3 AC-5 AC-6
+  /**
+   * An answer the storage PC could not take now is kept and sent again when it is reachable, like an ask. One it refused for
+   * good (the newcomer left) is dropped. A kept acceptance does not keep its code, which lives 20 seconds: it gets a new one
+   * when it goes out.
+   */
+  private async sendOrKeep(record: RoomRecord, letter: AnswerLetter): Promise<void> {
+    if (letterSettled(await this.letterToHost(record, letter))) return;
+    const { code, ...kept } = letter;
+    record.meta.contactOutbox = [...(record.meta.contactOutbox ?? []), code === undefined ? kept : { ...kept, freshCode: true }];
+    this.persist();
+  }
+
+  private async flushContactOutbox(record: RoomRecord): Promise<void> {
+    const waiting = record.meta.contactOutbox ?? [];
+    const net = this.deps.net;
+    if (waiting.length === 0 || !this.hostOnline(record.room)) return;
+    record.meta.contactOutbox = [];
+    for (const [index, kept] of waiting.entries()) {
+      const letter = kept.freshCode === true && net ? this.codeAnswer(record, net, kept.to) : kept;
+      if (letterSettled(await this.letterToHost(record, letter))) continue;
+      record.meta.contactOutbox = [...waiting.slice(index), ...(record.meta.contactOutbox ?? [])];
+      break;
+    }
+    this.persist();
+  }
+
+  /** AC-7, AC-8: who became a contact is done; a connection still not up after the timeout fails with its reason. */
+  private async settleJoinContacts(record: RoomRecord): Promise<void> {
+    const net = this.deps.net;
+    if (!net || !record.meta.joinContacts?.people?.length) return;
+    await this.sendAsks(record);
+    const now = this.now().getTime();
+    for (const person of [...(record.meta.joinContacts.people ?? [])]) {
+      if (person.state === 'done') continue;
+      if (net.isContact(person.node) && this.deps.transport.isConnected(person.node)) {
+        this.setPerson(record, person.node, { state: 'done' });
+        continue;
+      }
+      if (person.state !== 'connecting' || now - Date.parse(person.since) < JOIN_CONTACT_TIMEOUT_MS) continue;
+      const reason = net.linkFailure(person.node) ?? 'UNREACHABLE';
+      // The half-made link would read as a contact; the person stays not a contact, with Retry (AC-7).
+      await net.withdrawContactLink(person.node);
+      this.setPerson(record, person.node, { state: 'failed', reason });
+    }
+  }
+
+  /** A letter the storage PC passed to this server. */
+  private async receiveLetter(record: RoomRecord, letter: ContactLetter): Promise<void> {
+    switch (letter.kind) {
+      case 'ask': return this.receiveAsk(record, letter.from);
+      case 'status': return this.receiveStatus(record, letter);
+      case 'answer': return this.receiveAnswer(record, letter);
+      case 'code':
+        await this.receiveCode(record, letter);
+        return;
+      default: return;
+    }
+  }
+
+  // @req FR-MSG-018 AC-3 AC-16
+  /**
+   * The newcomer's code, sent because I answered lan-off (only it receives connections): I dial it. A code from anyone I did
+   * not answer that way is dropped — redeeming it would make its sender my contact without my acceptance.
+   */
+  private async receiveCode(record: RoomRecord, letter: ContactLetter): Promise<void> {
+    const waiting = record.meta.contactLanOff ?? [];
+    if (!letter.code || !waiting.some((node) => sameNode(node, letter.from))) return;
+    record.meta.contactLanOff = waiting.filter((node) => !sameNode(node, letter.from));
+    this.persist();
+    await this.deps.net?.redeemCode(letter.code, letter.from);
+  }
+
+  // @req FR-MSG-018 AC-12
+  /** The participant `from` got the card: a person shown as PC off waits for its acceptance again. */
+  private receiveStatus(record: RoomRecord, letter: ContactLetter): void {
+    const person = this.joinPerson(record, letter.from);
+    if (person?.state === 'offline') this.setPerson(record, person.node, { state: 'waiting' });
+  }
+
+  // @req FR-MSG-018 AC-6 AC-11 AC-16
+  private async receiveAnswer(record: RoomRecord, letter: ContactLetter): Promise<void> {
+    const net = this.deps.net;
+    const person = this.joinPerson(record, letter.from);
+    if (!net || !person || person.state === 'done') return;
+    if (letter.answer === 'declined') {
+      this.setPerson(record, person.node, { state: 'declined' });
+      return;
+    }
+    if (letter.answer === 'lan-off') {
+      // AC-16: the participant cannot be reached; it dials my code instead, when I receive connections.
+      const mine = net.relayCode();
+      const sent = mine.ok && await this.sendLetter(record, { kind: 'code', to: person.node, code: mine.code });
+      this.setPerson(record, person.node, sent ? { state: 'connecting' } : { state: 'failed', reason: mine.ok ? 'UNREACHABLE' : 'PEER_RECEIVING_OFF' });
+      return;
+    }
+    if (letter.answer !== 'accepted') return;
+    // AC-5: the code outlived its 20 seconds before it reached me; asked again, the participant answers with a new one.
+    if (letter.expired === true) {
+      if (!net.isContact(person.node)) this.setPerson(record, person.node, { state: 'waiting', sent: false });
+      return;
+    }
+    // A code from another room's answer already made the link (AC-15): no second redeem.
+    if (letter.code && !net.isContact(person.node)) {
+      const redeemed = asRecord(await net.redeemCode(letter.code, person.node));
+      if (redeemed.ok === false) {
+        this.setPerson(record, person.node, { state: 'failed', reason: asString(redeemed.code) ?? 'UNREACHABLE' });
+        return;
+      }
+    }
+    this.setPerson(record, person.node, { state: 'connecting' });
+    await this.settleJoinContacts(record);
+  }
+
+  // @req FR-MSG-018 AC-3 AC-15
+  /** An ask from a newcomer: one card per person whatever the rooms, or at once when I already agreed to that person. */
+  private async receiveAsk(record: RoomRecord, newcomer: string): Promise<void> {
+    if (sameNode(newcomer, this.self())) return;
+    // Answered at once when I already agreed, unless my add is refused now: then the card shows, and accepting it says why.
+    if ((this.deps.net?.consentsTo(newcomer) || this.deps.net?.isContact(newcomer)) && !await this.answerNewcomer(newcomer, [record])) return;
+    const shown = this.cardRecords(newcomer).length > 0;
+    record.meta.joinCards = [...(record.meta.joinCards ?? []).filter((card) => !sameNode(card.newcomer, newcomer)), { newcomer, at: this.nowIso() }];
+    this.changed(record.room.id, 'join-card');
+    if (!shown) this.webhook(record.room.name, newcomer, '연락처 요청');
+  }
+
+  private cardRecords(newcomer: string): RoomRecord[] {
+    return this.visibleRecords().filter((record) => liveCards(record).some((card) => sameNode(card.newcomer, newcomer)));
+  }
+
+  /** AC-3: a newcomer who left the room has nobody to be accepted by; its card goes. */
+  private pruneJoinCards(record: RoomRecord): void {
+    const cards = record.meta.joinCards ?? [];
+    const live = liveCards(record);
+    if (live.length === cards.length) return;
+    record.meta.joinCards = live;
+    this.changed(record.room.id, 'join-card');
+  }
+
+  /** AC-15: one card per person — the earliest room it showed in. */
+  private joinCardsView(): Array<{ newcomer: string; roomId: string; roomName: string; at: string }> {
+    const cards = this.visibleRecords().flatMap((record) => liveCards(record)
+      .map((card) => ({ newcomer: card.newcomer, roomId: record.room.id, roomName: record.room.name, at: card.at })));
+    cards.sort((a, b) => a.at.localeCompare(b.at));
+    return cards.filter((card, index) => cards.findIndex((other) => sameNode(other.newcomer, card.newcomer)) === index);
+  }
+
+  // @req FR-MSG-018 AC-4 AC-5 AC-11
+  /**
+   * My acceptance of `newcomer`, answered through each room: over a connection that already exists (the storage PC's own,
+   * FR-MSG-008 AC-10) no code is needed; otherwise a code made now, or lan-off while my receiving is off.
+   */
+  /** Returns why my add was refused (FR-MSG-008 AC-10: an MCP remote link must go first); then nothing is sent. */
+  private async answerNewcomer(newcomer: string, rooms: RoomRecord[]): Promise<string | undefined> {
+    const net = this.deps.net;
+    if (!net) return undefined;
+    const added = asRecord(await net.addParticipantContact(newcomer));
+    const refused = addRefusal(added);
+    if (refused) return refused;
+    const overConnection = added.via === 'peer' || added.via === 'offer';
+    for (const record of rooms) {
+      await this.sendOrKeep(record, overConnection ? { kind: 'answer', to: newcomer, answer: 'accepted' } : this.codeAnswer(record, net, newcomer));
+    }
+    return undefined;
+  }
+
+  /** AC-4, AC-11: my acceptance with a code made now, or lan-off while my receiving is off (a code follows once it is on). */
+  private codeAnswer(record: RoomRecord, net: RoomNetPort, newcomer: string): AnswerLetter {
+    const code = net.relayCode();
+    if (code.ok) return { kind: 'answer', to: newcomer, answer: 'accepted', code: code.code };
+    record.meta.contactLanOff = [...(record.meta.contactLanOff ?? []).filter((node) => !sameNode(node, newcomer)), newcomer];
+    this.persist();
+    return { kind: 'answer', to: newcomer, answer: 'lan-off' };
+  }
+
+  // @req FR-MSG-018 AC-11
+  /** Newcomers I accepted while my receiving was off get a code as soon as it is on. */
+  private async answerWhenReceiving(record: RoomRecord): Promise<void> {
+    const net = this.deps.net;
+    const waiting = record.meta.contactLanOff ?? [];
+    if (!net || waiting.length === 0 || net.connectInfo().urls.length === 0) return;
+    record.meta.contactLanOff = [];
+    this.persist();
+    for (const newcomer of waiting) {
+      if (net.isContact(newcomer)) continue;
+      const code = net.relayCode();
+      if (code.ok) await this.sendOrKeep(record, { kind: 'answer', to: newcomer, answer: 'accepted', code: code.code });
+    }
+  }
+
+  // @req FR-MSG-018 AC-3 AC-4 AC-12
+  /** Storage PC: a letter from `from`, a joined member, put in the recipient's mail; never opened (AC-4). */
+  private async hostContact(record: RoomRecord, from: string, letter: Rec): Promise<Rec> {
+    const joined = (node: string) => record.room.people.some((person) => person.state === 'joined' && sameNode(person.node, node));
+    if (!joined(from)) return fail('NOT_IN_ROOM');
+    const at = this.nowIso();
+    if (letter.kind === 'ask') {
+      const nodes = strings(letter.nodes).filter((node) => joined(node) && !sameNode(node, from));
+      const offline = nodes.filter((node) => !sameNode(node, this.self()) && !this.deps.transport.isConnected(node));
+      for (const node of nodes) await this.post(record, { kind: 'ask', from, to: node, at });
+      return { ok: true, offline };
+    }
+    const to = asString(letter.to);
+    if (!to || !joined(to)) return fail('NOT_IN_ROOM');
+    const code = asString(letter.code);
+    if (letter.kind === 'answer' && (letter.answer === 'accepted' || letter.answer === 'declined' || letter.answer === 'lan-off')) {
+      await this.post(record, { kind: 'answer', from, to, at, answer: letter.answer, ...(code ? { code } : {}) });
+      return { ok: true };
+    }
+    if (letter.kind === 'code' && code) {
+      await this.post(record, { kind: 'code', from, to, at, code });
+      return { ok: true };
+    }
+    return fail('VALIDATION_ERROR');
+  }
+
+  /** Storage PC: a letter for this server is handled now; any other waits for its recipient's next sync. */
+  private async post(record: RoomRecord, letter: ContactLetter): Promise<void> {
+    if (sameNode(letter.to, this.self())) {
+      await this.receiveLetter(record, letter);
+      return;
+    }
+    record.meta.contactMail = [...(record.meta.contactMail ?? []), { ...letter, id: `cl_${this.randomId()}` }];
+    this.persist();
+  }
+
+  /**
+   * Storage PC: the mail `node` collects with its sync. A letter stays until a later sync acknowledges it (`acked`, AC-8), so a
+   * lost reply hands it out again; an acknowledged ask tells its newcomer the card arrived (AC-12). An acceptance whose code
+   * outlived its 20 seconds here goes out without it (AC-5), and the newcomer asks again.
+   */
+  private takeMail(record: RoomRecord, node: string, acked: readonly string[]): ContactLetter[] {
+    const now = this.now().getTime();
+    let changed = false;
+    const mail: ContactLetter[] = [];
+    for (const letter of record.meta.contactMail ?? []) {
+      const mine = sameNode(letter.to, node);
+      if (mine && letter.id !== undefined && acked.includes(letter.id)) {
+        if (letter.kind === 'ask') mail.push({ kind: 'status', from: node, to: letter.from, at: this.nowIso(), id: `cl_${this.randomId()}` });
+        changed = true;
+        continue;
+      }
+      if (mine && letter.id === undefined) {
+        mail.push({ ...letter, id: `cl_${this.randomId()}` });
+        changed = true;
+        continue;
+      }
+      if (mine && letter.code !== undefined && letter.kind === 'answer' && now - Date.parse(letter.at) > JOIN_CONTACT_TIMEOUT_MS) {
+        const { code: _code, ...rest } = letter;
+        mail.push({ ...rest, expired: true });
+        changed = true;
+        continue;
+      }
+      mail.push(letter);
+    }
+    record.meta.contactMail = mail;
+    if (changed) this.persist();
+    return mail.filter((letter) => sameNode(letter.to, node));
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // FR-MSG-020: the public-room directory
+
+  /** The nodes this server exchanges directory entries with (AC-5), as they are named here. */
+  private inContactScope(node: string): boolean {
+    return (this.deps.net?.contactScope() ?? []).some((candidate) => sameNode(candidate, node));
+  }
+
+  /** What this server announces for `record`, or null when it holds no such public room (AC-5, AC-6). */
+  private announcement(record: RoomRecord): DirectoryAnnouncement | null {
+    if (record.meta.left || !this.isHost(record.room) || roomVisibility(record.room) !== 'public') return null;
+    return {
+      roomId: record.room.id,
+      name: record.room.name,
+      hostNode: this.self(),
+      people: record.room.people.filter((person) => person.state === 'joined').length,
+      joinMode: record.room.settings.invitePolicy === 'approve' ? 'approve' : 'open',
+    };
+  }
+
+  /** FR-MSG-020 AC-15: removes the approval cards for `node` in that room; true when there was one. */
+  private dropApprovalsFor(roomId: string, node: string): boolean {
+    const kept = this.approvals.filter((approval) => !(approval.roomId === roomId && sameNode(approval.invitee, node)));
+    const dropped = kept.length !== this.approvals.length;
+    this.approvals = kept;
+    return dropped;
+  }
+
+  /** The entry `node` gets for `record`: null for a room not announced, or one it was removed from (AC-9). */
+  private announcementFor(record: RoomRecord, node: string): Rec | null {
+    const announcement = this.announcement(record);
+    if (!announcement || (record.meta.refused ?? []).some((refused) => sameNode(refused, node))) return null;
+    const asking = record.room.people.some((person) => sameNode(person.node, node) && person.state === 'approval' && sameNode(person.invitedBy ?? '', node));
+    const request = asking ? 'pending' : (record.meta.refusedRequests ?? []).some((refused) => sameNode(refused, node)) ? 'refused' : undefined;
+    return request ? { ...announcement, request } : { ...announcement };
+  }
+
+  /** AC-4, AC-12: announces the room again when what it announces changed, or takes it off the lists when it is no longer announced. */
+  private announceIfChanged(record: RoomRecord): void {
+    const announcement = this.announcement(record);
+    const signature = announcement ? JSON.stringify(announcement) : undefined;
+    if (signature === record.meta.announced) return;
+    if (signature === undefined) delete record.meta.announced;
+    else record.meta.announced = signature;
+    const self = this.self();
+    for (const node of this.deps.net?.contactScope() ?? []) {
+      if (!sameNode(node, self)) this.track(this.sendDirectoryEntry(record, node));
+    }
+  }
+
+  private async sendDirectoryEntry(record: RoomRecord, node: string): Promise<void> {
+    await this.sendDirectory(node, () => {
+      const entry = this.announcementFor(record, node);
+      return entry ? { rooms: [entry] } : { removed: [record.room.id] };
+    });
+  }
+
+  /** AC-4, AC-23: every public room held here, for a contact whose link just connected. */
+  private async sendDirectorySnapshot(node: string): Promise<void> {
+    await this.sendDirectory(node, () => ({
+      full: true,
+      rooms: [...this.records.values()].map((record) => this.announcementFor(record, node)).filter((entry): entry is Rec => entry !== null),
+    }));
+  }
+
+  /** AC-5: the one way a directory message leaves this server — only to a connected contact-scope peer, never over a room-key or MCP remote link. */
+  private async sendDirectory(node: string, message: () => Rec): Promise<void> {
+    if (!this.inContactScope(node) || !this.deps.transport.isConnected(node)) return;
+    await this.deps.transport.call(node, ROOM_PEER.directory, message());
+  }
+
+  /** A pending directory request of this server for `roomId`, which `host` holds. */
+  private pendingRequest(roomId: string, host: string): DirectoryEntry | undefined {
+    return this.directoryEntry(roomId, host, (entry) => entry.request === 'pending');
+  }
+
+  /** The directory entry for `roomId` that `host` holds, when `matches` accepts it. */
+  private directoryEntry(roomId: string, host: string, matches: (entry: DirectoryEntry) => boolean): DirectoryEntry | undefined {
+    return this.directory.find((entry) => entry.roomId === roomId && sameNode(entry.hostNode, host) && matches(entry));
+  }
+
+  /** AC-8: the creator approved this server's request; join with no second acceptance. */
+  private async joinApproved(invite: Invite, asked: DirectoryEntry, readSeq?: number): Promise<void> {
+    // The host's sequence number when it got the request; a host without it leaves the requester's own request time.
+    const unreadFrom = readSeq !== undefined ? { readSeq } : { readAfter: asked.requestedAt };
+    const joined = await this.join(invite, { sessions: [], personOnly: true }, { joinNotice: true, ...unreadFrom });
+    if (joined.ok === true && joined.pending !== true) {
+      this.updateDirectory((entries) => entries.map((entry) => directoryKey(entry) === directoryKey(asked) ? withoutRequest(entry) : entry));
+    }
+  }
+
+  /** Why the host refuses a directory join by `from`, or null (AC-5, AC-9). */
+  private directoryJoinRefusal(record: RoomRecord, from: string): 'NOT_INVITED' | 'ROOM_NOT_PUBLIC' | null {
+    if (!this.inContactScope(from)) return 'NOT_INVITED';
+    if ((record.meta.refused ?? []).some((refused) => sameNode(refused, from))) return 'NOT_INVITED';
+    return roomVisibility(record.room) === 'public' ? null : 'ROOM_NOT_PUBLIC';
+  }
+
+  /** The not-joined public rooms as the window lists them (AC-7, AC-10, AC-19, AC-20). */
+  private directoryView(): DirectoryView[] {
+    return this.directory.filter((entry) => !this.visible(entry.roomId) && this.inContactScope(entry.hostNode)).map((entry) => ({
+      roomId: entry.roomId, name: entry.name, hostNode: entry.hostNode, people: entry.people, joinMode: entry.joinMode,
+      hostOnline: this.deps.transport.isConnected(entry.hostNode),
+      announcedAt: entry.announcedAt,
+      isNew: !entry.seen,
+      ...(entry.request ? { request: entry.request } : {}),
+    }));
+  }
+
+  /** Replaces the directory with `change(directory)`, saves it and tells the window (AC-19). */
+  private updateDirectory(change: (entries: DirectoryEntry[]) => DirectoryEntry[]): void {
+    this.directory = change(this.directory);
+    const snapshot = JSON.parse(JSON.stringify(this.directory)) as DirectoryEntry[];
+    this.saving = this.saving.then(() => this.deps.store.writeDirectory(snapshot))
+      .catch((error: unknown) => this.log({ event: 'messenger.save.failed', message: error instanceof Error ? error.message : String(error) }));
+    this.track(this.saving);
+    this.deps.notify({ reason: 'directory' });
   }
 
   /** M-5 (FR-MSG-010 AC-3): the whole log, paged from the start; the join answer's last 200 if paging fails. */
@@ -1558,6 +2421,7 @@ export class RoomService {
         })
         : await this.deps.transport.call(target, ROOM_PEER.invite, {
           roomId, room: record.room, ...(pending.ticket ? { ticket: pending.ticket } : {}), ...(pending.message ? { message: pending.message } : {}),
+          ...(pending.autoJoin ? { autoJoin: true, ...(typeof pending.readSeq === 'number' ? { readSeq: pending.readSeq } : {}) } : {}),
         });
       if (OFFLINE_CODES.has(asString(result.code) ?? '')) continue;
       if (result.ok !== true) this.log({ event: 'messenger.invite.failed', roomId, invitee: pending.invitee, code: result.code });
@@ -1658,100 +2522,291 @@ export class RoomService {
   // ---------------------------------------------------------------------------------------------
   // Local delivery, webhook, bookkeeping
 
-  /** Contract §6. Marks the covered messages as pasted and queues the pastes per session. */
-  private deliverLocally(record: RoomRecord, messages: RoomMessage[]): PasteJob[] {
+  /** Contract §6. Queues the pastes per session; a message counts as pasted once a paste of it succeeded (FR-MSG-004 AC-7). */
+  private deliverLocally(record: RoomRecord, arrived: RoomMessage[]): PasteJob[] {
     const self = this.self();
-    // Security: only a session where an AI agent runs gets room text; in a shell it would run as a command.
-    const agents = new Set(this.deps.sessions.list().filter((session) => session.agent !== null).map((session) => session.sessionKey));
+    const agents = this.agentSessions();
     const canPaste = (sessionKey: string) => agents.has(sessionKey);
     this.greet(record, canPaste);
+    const replanned = this.replanAfterStart.delete(record.room.id) ? this.recentUnsettled(record, arrived) : [];
+    const messages = [...replanned, ...arrived];
     if (messages.length === 0) return [];
-    const alreadyPasted = new Set(record.meta.pasted);
+    const late = new Set(replanned.map((message) => message.clientMsgId));
+    const now = this.now().getTime();
+    // AC-6: the retry limit runs from the message time, never from later than its arrival here (a sender clock ahead).
+    const sentAt = new Map(messages.map((message) => [message.clientMsgId, Math.min(Date.parse(message.at) || now, now)]));
+    const alreadyPasted = new Set([...settledOf(record.meta), ...this.inFlight.keys()]);
     const jobs = planDelivery({ room: record.room, messages, selfNode: self, pasted: alreadyPasted, now: this.now(), canPaste });
-    const covered = new Set(jobs.flatMap((job) => job.clientMsgIds));
-    record.meta.pasted = [...record.meta.pasted, ...messages.map((m) => m.clientMsgId).filter((id) => covered.has(id))].slice(-PASTED_KEEP);
     const outcomes = new Map<string, Array<Promise<PasteOutcome>>>();
-    const add = (id: string, outcome: Promise<PasteOutcome>) => outcomes.set(id, [...(outcomes.get(id) ?? []), outcome]);
+    const add = (id: string, outcome: Promise<PasteOutcome>) => {
+      if (!late.has(id)) outcomes.set(id, [...(outcomes.get(id) ?? []), outcome]);
+    };
     for (const job of jobs) {
       const sessionId = sessionMemberId(self, job.sessionKey);
-      const done = this.enqueuePaste(job.sessionKey, job.text, job.submit)
-        .then((reason): PasteOutcome => (reason === null ? { pasted: [sessionId], skipped: {} } : { pasted: [], skipped: { [sessionId]: reason } }));
+      for (const id of job.clientMsgIds) this.inFlight.set(id, (this.inFlight.get(id) ?? 0) + 1);
+      const target = { roomId: record.room.id, sessionId };
+      const since = Math.max(...job.clientMsgIds.map((id) => sentAt.get(id) ?? now));
+      const answered = job.clientMsgIds.some((id) => late.has(id));
+      const done = this.enqueuePaste(job.sessionKey, job.text, job.submit, target, since,
+        (reason, earlier) => this.settlePaste(record, job.clientMsgIds, sessionId, reason, earlier, answered || earlier !== null))
+        .then((reason) => pasteOutcome(sessionId, reason));
       for (const id of job.clientMsgIds) add(id, done);
     }
-    for (const message of messages) {
-      if (alreadyPasted.has(message.clientMsgId)) continue;
+    const fresh = messages.filter((message) => !alreadyPasted.has(message.clientMsgId));
+    for (const message of fresh) {
       for (const session of record.room.sessions) {
         if (!sameNode(session.node, self) || canPaste(session.sessionKey) || !isForSession(message, session.id)) continue;
         add(message.clientMsgId, Promise.resolve({ pasted: [], skipped: { [session.id]: 'NO_AGENT' } }));
       }
     }
+    const planned = new Set(jobs.flatMap((job) => job.clientMsgIds));
+    this.settleUnplanned(record, fresh.map((message) => message.clientMsgId).filter((id) => !planned.has(id)));
+    this.addLocalOutcomes(outcomes);
+    return jobs;
+  }
+
+  /**
+   * FR-MSG-004 AC-1/AC-6: messages with no paste here (NO_AGENT everywhere, or no local session they are for) — final, so a
+   * restart does not plan them again, also not into a session that joined later.
+   */
+  private settleUnplanned(record: RoomRecord, unplanned: readonly string[]): void {
+    if (unplanned.length === 0) return;
+    record.meta.settled = this.settledWith(record, unplanned);
+    this.persist();
+  }
+
+  /** Adds this delivery's paste outcomes to what this server pasted each message into (read by pastedInto). */
+  private addLocalOutcomes(outcomes: ReadonlyMap<string, Array<Promise<PasteOutcome>>>): void {
     for (const [id, list] of outcomes) {
       const before = this.localPastes.get(id) ?? Promise.resolve({ pasted: [], skipped: {} });
       this.localPastes.set(id, Promise.all([before, ...list]).then(mergeOutcomes));
     }
-    return jobs;
   }
 
-  /** FR-MSG-004 AC-4: once per session that joins — when an agent runs there (else when one first does). */
+  /** Security (FR-MSG-004 AC-1): only a session where an AI agent runs gets room text; in a shell it would run as a command. */
+  private agentSessions(): Set<string> {
+    return new Set(this.deps.sessions.list().filter((session) => session.agent !== null).map((session) => session.sessionKey));
+  }
+
+  /** FR-MSG-004 AC-6: logged messages within the backlog limit, other than `arrived` — planned again after a restart (planDelivery skips settled ones). */
+  private recentUnsettled(record: RoomRecord, arrived: readonly RoomMessage[]): RoomMessage[] {
+    const now = this.now().getTime();
+    const fresh = new Set(arrived.map((message) => message.clientMsgId));
+    return this.logOf(record.room.id).filter((message) => !fresh.has(message.clientMsgId) && now - Date.parse(message.at) <= BACKLOG_AGE_MS);
+  }
+
+  /**
+   * Why a queued paste ends now, unwritten — null when it may go. FR-MSG-004 AC-6/AC-8: still refused once its message is
+   * older than the backlog limit, with its last refusal. AC-1: checked before every write, the first one too — the room left or the session
+   * removed ends it with NOT_IN_ROOM, no agent there any more with NO_AGENT.
+   */
+  private endReason(sessionKey: string, job: QueuedPaste, agents: ReadonlySet<string>, now: number): string | null {
+    if (job.refused !== null && now - job.since > BACKLOG_AGE_MS) return job.refused;
+    const { roomId, sessionId } = job.target;
+    const record = this.records.get(roomId);
+    if (!record || record.meta.left || !record.room.sessions.some((session) => session.id === sessionId)) return 'NOT_IN_ROOM';
+    return agents.has(sessionKey) ? null : 'NO_AGENT';
+  }
+
+  /**
+   * FR-MSG-004 AC-4: once per session that joins — when an agent runs there (else when one first does).
+   * A notice that surely ended unwritten (no agent, not in the room, refused until the limit) takes the mark back, so the
+   * next delivery greets again; after any other failure its text may be on the screen, so it is not written again.
+   */
   private greet(record: RoomRecord, canPaste: (sessionKey: string) => boolean): void {
     const self = this.self();
     const mine = record.room.sessions.filter((session) => sameNode(session.node, self));
     const greeted = record.meta.greeted.filter((key) => mine.some((session) => session.sessionKey === key));
     for (const session of mine) {
-      if (greeted.includes(session.sessionKey) || !canPaste(session.sessionKey)) continue;
-      greeted.push(session.sessionKey);
-      this.enqueuePaste(session.sessionKey, entranceNotice(record.room, self), session.enter);
+      const { sessionKey } = session;
+      if (greeted.includes(sessionKey) || !canPaste(sessionKey)) continue;
+      greeted.push(sessionKey);
+      const target = { roomId: record.room.id, sessionId: session.id };
+      this.enqueuePaste(sessionKey, entranceNotice(record.room, self), session.enter, target, this.now().getTime(), (reason) => {
+        if (reason === null || !UNWRITTEN_ENDS.has(reason)) return;
+        record.meta.greeted = record.meta.greeted.filter((key) => key !== sessionKey);
+        this.persist();
+      });
     }
     record.meta.greeted = greeted;
   }
 
-  /** Answers null when written, else why not (AGENT_NOT_READY, MULTILINE_UNSUPPORTED, PASTE_FAILED). */
-  private enqueuePaste(sessionKey: string, text: string, submit: boolean): Promise<string | null> {
-    return new Promise((resolve) => {
-      const queue = this.pasteQueues.get(sessionKey) ?? [];
-      queue.push({ text, submit, resolve });
-      this.pasteQueues.set(sessionKey, queue);
-      if (!this.draining.has(sessionKey)) this.track(this.drainPastes(sessionKey));
+  /**
+   * FR-MSG-004 AC-7/AC-9/AC-10: a paste settled — handled for good either way (never planned again, also after a restart);
+   * recorded as pasted only on success; a `late` result (after a first refusal, or planned again after a restart) gets its own receipt.
+   */
+  private settlePaste(record: RoomRecord, clientMsgIds: string[], sessionId: string, reason: string | null, earlier: string | null, late: boolean): void {
+    for (const id of clientMsgIds) {
+      const left = (this.inFlight.get(id) ?? 1) - 1;
+      if (left > 0) this.inFlight.set(id, left);
+      else this.inFlight.delete(id);
+    }
+    record.meta.settled = this.settledWith(record, clientMsgIds);
+    if (reason === null) record.meta.pasted = remember(record.meta.pasted, clientMsgIds);
+    this.persist();
+    if (!late) return;
+    const outcome = pasteOutcome(sessionId, reason);
+    const ids = new Set(clientMsgIds);
+    for (const message of this.logOf(record.room.id)) {
+      if (ids.has(message.clientMsgId) && message.seq !== null) this.track(this.receiptFor(record, message.seq, outcome));
+    }
+    if (earlier !== null) this.track(this.amendLocalReceipt(record, ids, earlier, reason));
+  }
+
+  /**
+   * FR-MSG-004 AC-7: the settled record with `ids` added. Past PASTED_KEEP it lets go of the oldest entries whose message is
+   * older than the backlog limit only, so letting go never makes a message pastable again.
+   */
+  private settledWith(record: RoomRecord, ids: readonly string[]): string[] {
+    const list = appendOnce(settledOf(record.meta), ids);
+    let excess = list.length - PASTED_KEEP;
+    if (excess <= 0) return list;
+    const roomId = record.room.id;
+    const sentAt = new Map([...this.logOf(roomId), ...this.outboxOf(roomId)].map((message) => [message.clientMsgId, Date.parse(message.at)]));
+    const expired = this.now().getTime() - BACKLOG_AGE_MS;
+    return list.filter((id) => {
+      if (excess <= 0 || (sentAt.get(id) ?? 0) >= expired) return true;
+      excess -= 1;
+      return false;
     });
+  }
+
+  /** FR-MSG-004 AC-9: a message still waiting for the host shows a retry's late result in its outbox receipt. */
+  private amendLocalReceipt(record: RoomRecord, ids: ReadonlySet<string>, earlier: string, reason: string | null): Promise<void> {
+    const roomId = record.room.id;
+    return this.serial(roomId, async () => {
+      const before = this.outboxOf(roomId);
+      if (!before.some((queued) => ids.has(queued.clientMsgId) && queued.localReceipt)) return;
+      const outbox = before.map((queued) => (ids.has(queued.clientMsgId) && queued.localReceipt
+        ? { ...queued, localReceipt: amendCounts(queued.localReceipt, earlier, reason) } : queued));
+      this.outboxes.set(roomId, outbox);
+      await this.deps.store.writeOutbox(roomId, outbox);
+      this.changed(roomId, 'receipt');
+    });
+  }
+
+  /**
+   * Answers null when written, else why not (AGENT_NOT_READY, INPUT_BUSY, MULTILINE_UNSUPPORTED, PASTE_FAILED).
+   * FR-MSG-004 AC-6/AC-9: a refusal for a moment is answered at once and the paste stays queued for a retry;
+   * `settled` hears the final result and the refusal answered first (null when the final result was that first answer).
+   */
+  private enqueuePaste(sessionKey: string, text: string, submit: boolean, target: PasteTarget, since: number, settled?: (reason: string | null, earlier: string | null) => void): Promise<string | null> {
+    return new Promise((report) => {
+      const queue = this.pasteQueues.get(sessionKey) ?? [];
+      queue.push({ text, submit, target, since, report, settled, reported: null, refused: null });
+      this.pasteQueues.set(sessionKey, queue);
+      this.startDrain(sessionKey);
+    });
+  }
+
+  private startDrain(sessionKey: string): void {
+    this.parked.delete(sessionKey);
+    if (!this.draining.has(sessionKey)) this.track(this.drainPastes(sessionKey));
   }
 
   /**
    * FR-MSG-004 AC-3: the first paste for a session goes at once; what arrives while it is in flight
    * (text, then the Enter delay — about a second) goes as one block as soon as it finishes.
+   * FR-MSG-004 AC-6/AC-11: pastes refused for a moment go back to the head of the queue, in order, and the
+   * session is parked until tick() or a new paste — nothing waits here.
    */
   private async drainPastes(sessionKey: string): Promise<void> {
     this.draining.add(sessionKey);
     try {
       await Promise.resolve(); // everything one delivery queues for this session comes in the same batch
       for (;;) {
-        const batch = this.pasteQueues.get(sessionKey)?.splice(0) ?? [];
+        const queue = this.pasteQueues.get(sessionKey) ?? [];
+        const batch = this.dropEnded(sessionKey, queue.splice(0));
         if (batch.length === 0) break;
-        await this.pasteBatch(sessionKey, batch);
+        const held = await this.pasteBatch(sessionKey, batch);
+        if (held.length === 0) continue;
+        queue.unshift(...held);
+        this.pasteQueues.set(sessionKey, queue);
+        if (queue.every((job) => job.refused !== null)) {
+          this.parked.add(sessionKey);
+          break;
+        }
       }
     } finally {
       this.draining.delete(sessionKey);
-      this.pasteQueues.delete(sessionKey);
+      if ((this.pasteQueues.get(sessionKey)?.length ?? 0) === 0) this.pasteQueues.delete(sessionKey);
     }
   }
 
-  /** One bracketed block of prefixed lines; if the session cannot take several lines, one by one. */
-  private async pasteBatch(sessionKey: string, batch: Array<{ text: string; submit: boolean; resolve: (reason: string | null) => void }>): Promise<void> {
+  /** The pastes of `batch` that may still be written; the others end here, unpasted, with their endReason. */
+  private dropEnded(sessionKey: string, batch: QueuedPaste[]): QueuedPaste[] {
+    const agents = this.agentSessions();
+    const now = this.now().getTime();
+    return batch.filter((job) => {
+      const reason = this.endReason(sessionKey, job, agents, now);
+      if (reason === null) return true;
+      this.finishPaste(sessionKey, job, reason);
+      return false;
+    });
+  }
+
+  /**
+   * One bracketed block of prefixed lines; if the session cannot take several lines, one by one, each checked again
+   * before it is written (FR-MSG-004 AC-1). Answers the pastes kept for a retry.
+   */
+  private async pasteBatch(sessionKey: string, batch: QueuedPaste[]): Promise<QueuedPaste[]> {
     if (batch.length > 1) {
-      const together = await this.pasteOnce(sessionKey, batch.map((job) => job.text).join('\n'), batch.some((job) => job.submit), false);
-      if (together !== 'MULTILINE_UNSUPPORTED') {
-        for (const job of batch) job.resolve(together);
-        return;
-      }
+      const together = await this.pasteOnce(sessionKey, batch.map((job) => job.text).join('\n'), batch.some((job) => job.submit));
+      if (together !== 'MULTILINE_UNSUPPORTED') return this.concludePastes(sessionKey, batch, together);
     }
-    for (const job of batch) job.resolve(await this.pasteOnce(sessionKey, job.text, job.submit, true));
+    for (const [index, job] of batch.entries()) {
+      const ended = this.endReason(sessionKey, job, this.agentSessions(), this.now().getTime());
+      if (ended !== null) {
+        this.finishPaste(sessionKey, job, ended);
+        continue;
+      }
+      const reason = await this.pasteOnce(sessionKey, job.text, job.submit);
+      if (TRANSIENT_REFUSALS.has(reason ?? '')) return this.concludePastes(sessionKey, batch.slice(index), reason);
+      this.finishPaste(sessionKey, job, reason);
+    }
+    return [];
   }
 
-  private async pasteOnce(sessionKey: string, text: string, submit: boolean, logRefusal: boolean): Promise<string | null> {
+  private async pasteOnce(sessionKey: string, text: string, submit: boolean): Promise<string | null> {
     const result = await this.deps.paster.paste(sessionKey, text, submit).catch(() => false as const);
-    if (result === true) return null;
-    const reason = refusalReason(result);
-    if (logRefusal || reason !== 'MULTILINE_UNSUPPORTED') this.log({ event: 'messenger.paste.failed', sessionKey, reason });
-    return reason;
+    return result === true ? null : refusalReason(result);
+  }
+
+  /**
+   * The final result of a paste: answered unless already answered by its first refusal, then settled. Logged when it
+   * failed, or when it follows a logged refusal (FR-MSG-004 AC-6: the first refusal and the final outcome, no retry in between).
+   */
+  private finishPaste(sessionKey: string, job: QueuedPaste, reason: string | null): void {
+    if (reason !== null || job.reported !== null) this.logPasteEnd(sessionKey, reason);
+    if (job.reported === null) job.report(reason);
+    job.settled?.(reason, job.reported);
+  }
+
+  /** FR-MSG-004 AC-6: the final outcome of a paste — a refusal, or a success after a logged refusal. */
+  private logPasteEnd(sessionKey: string, reason: string | null): void {
+    this.log(pasteLogEntry(sessionKey, reason));
+  }
+
+  /** FR-MSG-004 AC-6: the first refusal of a paste that stays queued for a retry. */
+  private logPasteRetrying(sessionKey: string, reason: string): void {
+    this.log({ ...pasteLogEntry(sessionKey, reason), retrying: true });
+  }
+
+  /** Applies one paste result to `jobs`; answers and logs the first refusal of those kept for a retry (FR-MSG-004 AC-6/AC-9). */
+  private concludePastes(sessionKey: string, jobs: QueuedPaste[], reason: string | null): QueuedPaste[] {
+    if (reason === null || !TRANSIENT_REFUSALS.has(reason)) {
+      for (const job of jobs) this.finishPaste(sessionKey, job, reason);
+      return [];
+    }
+    for (const job of jobs) {
+      if (job.reported === null) {
+        this.logPasteRetrying(sessionKey, reason);
+        job.report(reason);
+        job.reported = reason;
+      }
+      job.refused = reason;
+    }
+    return jobs;
   }
 
   /** What this server pasted the message into and skipped; cleared once read. */
@@ -1936,6 +2991,8 @@ export class RoomService {
       held: record.room.held,
       invitedPending: invitedPending(record.room),
       invitesWaitingHost: record.meta.pendingInvites.filter((pending) => pending.needsTicket).map((pending) => pending.invitee),
+      visibility: roomVisibility(record.room),
+      ...(record.meta.joinNotice ? { joinNotice: true as const } : {}),
     };
   }
 
@@ -2031,6 +3088,8 @@ export class RoomService {
   }
 
   private changed(roomId: string | undefined, reason: string): void {
+    const record = roomId === undefined ? undefined : this.records.get(roomId);
+    if (record) this.announceIfChanged(record);
     this.persist();
     this.deps.notify(roomId ? { roomId, reason } : { reason });
   }
@@ -2123,12 +3182,97 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
   return new RoomService(deps);
 }
 
+/** FR-MSG-004 AC-6: the log entry of a paste outcome — a refusal, or a success after a logged refusal. */
+function pasteLogEntry(sessionKey: string, reason: string | null): Rec {
+  return { event: reason === null ? 'messenger.paste.retried' : 'messenger.paste.failed', sessionKey, reason };
+}
+
 function emptyMeta(): RoomMeta {
-  return { readSeq: 0, mySeq: 0, pasted: [], greeted: [], pendingInvites: [] as PendingInvite[] };
+  return { readSeq: 0, mySeq: 0, pasted: [], settled: [], greeted: [], pendingInvites: [] as PendingInvite[] };
+}
+
+/**
+ * FR-MSG-004 AC-6/AC-7: the meta of a room record whose log is filled with `log` — messages this room did not plan to paste
+ * (copied, fetched, or from a store that never recorded what settled). They count as settled, so a restart never plans them again.
+ */
+function metaWithSettledLog(log: readonly RoomMessage[], meta: Partial<RoomMeta> = {}): RoomMeta {
+  return { ...emptyMeta(), ...meta, settled: appendOnce(meta.settled ?? [], log.map((message) => message.clientMsgId)) };
+}
+
+/**
+ * FR-MSG-004 AC-1/AC-6: the meta of a stored room record on start. A store with `settled` keeps it as it is; a store from
+ * before `settled` does not know what ended unpasted, so its pasted ids and its whole log count as settled and nothing
+ * logged is planned again.
+ */
+function loadedMeta(meta: RoomMeta, log: readonly RoomMessage[]): RoomMeta {
+  if (meta.settled) return metaWithSettledLog([], meta);
+  return metaWithSettledLog(log, { ...meta, settled: meta.pasted });
+}
+
+/**
+ * FR-MSG-004 AC-7: clientMsgIds handled here for good, pasted or not. Every record meta has `settled` (emptyMeta, or
+ * loadedMeta for a stored one); the `pasted` fallback only covers the optional `settled` type.
+ */
+function settledOf(meta: RoomMeta): string[] {
+  return meta.settled ?? meta.pasted;
+}
+
+/** `list` with `ids` added once each, the newest PASTED_KEEP kept. */
+function remember(list: readonly string[], ids: readonly string[]): string[] {
+  return appendOnce(list, ids).slice(-PASTED_KEEP);
+}
+
+/** `list` with `ids` it does not have yet added at the end. */
+function appendOnce(list: readonly string[], ids: readonly string[]): string[] {
+  const known = new Set(list);
+  return [...list, ...ids.filter((id) => !known.has(id))];
 }
 
 function invitedPending(room: Room): string[] {
   return room.people.filter((person) => person.state !== 'joined').map((person) => person.node);
+}
+
+// @req FR-MSG-018 AC-13 AC-14
+/** The people of `nodes` the join contacts dialog lists: not me, not my contacts, not contacts I removed (all without case). */
+export function joinContactCandidates(nodes: readonly string[], self: string, contacts: { isContact: (node: string) => boolean; removed: readonly string[] }): string[] {
+  return nodes.filter((node) => !sameNode(node, self) && !contacts.isContact(node) && !contacts.removed.some((removed) => sameNode(removed, node)));
+}
+
+function joinedNodes(room: Room): string[] {
+  return room.people.filter((person) => person.state === 'joined').map((person) => person.node);
+}
+
+/** FR-MSG-018 AC-3: the room's acceptance cards whose newcomer is still in it. */
+function liveCards(record: RoomRecord): JoinCard[] {
+  const joined = joinedNodes(record.room);
+  return (record.meta.joinCards ?? []).filter((card) => joined.some((node) => sameNode(node, card.newcomer)));
+}
+
+/** FR-MSG-018: the storage PC refused a letter for good — its sender or recipient is not in the room (any more), or it is malformed. */
+const LETTER_REFUSALS: ReadonlySet<string> = new Set(['NOT_IN_ROOM', 'ROOM_NOT_FOUND', 'VALIDATION_ERROR']);
+
+/** FR-MSG-018 AC-3: a letter needs no keeping when the storage PC took it or refused it for good; anything else is sent again. */
+function letterSettled(result: Rec): boolean {
+  return result.ok === true || LETTER_REFUSALS.has(String(result.code));
+}
+
+/** FR-MSG-008 AC-10: addParticipantContact refusals the person must act on; any other failure passes and the code path goes on. */
+const ADD_REFUSALS: ReadonlySet<string> = new Set(['PEER_HAS_MCP_LINK', 'INVALID_INPUT']);
+
+/** FR-MSG-008 AC-10: why addParticipantContact refused (e.g. PEER_HAS_MCP_LINK), or undefined when it did not. */
+function addRefusal(result: unknown): string | undefined {
+  const added = asRecord(result);
+  const code = asString(added.code);
+  return added.ok === false && code !== undefined && ADD_REFUSALS.has(code) ? code : undefined;
+}
+
+const LETTER_KINDS: ReadonlySet<string> = new Set(['ask', 'status', 'answer', 'code']);
+
+/** FR-MSG-018: the letters of a sync answer addressed to `self`, in the shape this server reads. */
+function lettersTo(value: unknown, self: string): ContactLetter[] {
+  if (!Array.isArray(value)) return [];
+  return value.map(asRecord).filter((letter) => LETTER_KINDS.has(String(letter.kind)) && typeof letter.from === 'string' && typeof letter.to === 'string'
+    && sameNode(letter.to, self)).map((letter) => letter as unknown as ContactLetter);
 }
 
 function isMessage(value: unknown): value is RoomMessage {
@@ -2138,6 +3282,61 @@ function isMessage(value: unknown): value is RoomMessage {
 }
 
 const EMPTY_OUTCOME: PasteOutcome = Object.freeze({ pasted: [], skipped: {} }) as PasteOutcome;
+
+/** The room and session member a queued paste is for (FR-MSG-004 AC-1: checked again before every write). */
+interface PasteTarget {
+  roomId: string;
+  sessionId: string;
+}
+
+/** A paste waiting in a session queue. `reported` / `refused`: the first and the last refusal for a moment (FR-MSG-004 AC-6), else null. */
+interface QueuedPaste {
+  text: string;
+  submit: boolean;
+  target: PasteTarget;
+  since: number;
+  report: (reason: string | null) => void;
+  settled?: (reason: string | null, earlier: string | null) => void;
+  reported: string | null;
+  refused: string | null;
+}
+
+/** FR-MSG-004 AC-6: refusals that pass — the input gateway busy with a replay, the agent screen without bracketed paste. */
+const TRANSIENT_REFUSALS: ReadonlySet<string> = new Set(['AGENT_NOT_READY', 'INPUT_BUSY']);
+
+/**
+ * FR-MSG-004 AC-4: ends after which nothing of the paste reached the screen — no agent, not in the room, refused until the limit,
+ * or refused by the input gateway before any text was written.
+ */
+const UNWRITTEN_ENDS: ReadonlySet<string> = new Set(['NO_AGENT', 'NOT_IN_ROOM', ...TRANSIENT_REFUSALS, 'SESSION_GONE', 'TARGET_UNCERTAIN', 'INPUT_REFUSED']);
+
+function pasteOutcome(sessionId: string, reason: string | null): PasteOutcome {
+  return reason === null ? { pasted: [sessionId], skipped: {} } : { pasted: [], skipped: { [sessionId]: reason } };
+}
+
+type KeptReceipt = { seq: number; pasted: string[]; skipped: string[]; skippedReasons?: Record<string, string> };
+
+/** Two receipts of one message from this server, as one: a session pasted in either counts as pasted. */
+function mergeReceipts(a: KeptReceipt, b: KeptReceipt): KeptReceipt {
+  const asOutcome = (receipt: KeptReceipt): PasteOutcome => ({
+    pasted: receipt.pasted,
+    skipped: Object.fromEntries(receipt.skipped.map((id) => [id, receipt.skippedReasons?.[id] ?? 'SKIPPED'])),
+  });
+  const merged = mergeOutcomes([asOutcome(a), asOutcome(b)]);
+  return { seq: b.seq, pasted: merged.pasted, skipped: Object.keys(merged.skipped), skippedReasons: merged.skipped };
+}
+
+/** An outbox receipt after one session's refusal `earlier` settled as `reason` (null = pasted). */
+function amendCounts(receipt: NonNullable<RoomMessage['localReceipt']>, earlier: string, reason: string | null): NonNullable<RoomMessage['localReceipt']> {
+  const reasons = { ...(receipt.skippedReasons ?? {}) };
+  const left = (reasons[earlier] ?? 0) - 1;
+  if (left > 0) reasons[earlier] = left;
+  else delete reasons[earlier];
+  if (reason !== null) reasons[reason] = (reasons[reason] ?? 0) + 1;
+  const pasted = receipt.pasted + (reason === null ? 1 : 0);
+  const skipped = Object.values(reasons).reduce((sum, count) => sum + count, 0);
+  return { pasted, ...(skipped > 0 ? { skipped, skippedReasons: reasons } : {}) };
+}
 
 function deliveryOf(local: PasteOutcome, waiting: number): SendResult['delivery'] {
   const reasons: Record<string, number> = {};
@@ -2216,8 +3415,14 @@ function roomCopy(room: Room): Rec {
   };
 }
 
-function checkSettings(patch: Rec): { invitePolicy?: 'auto' | 'approve'; holdLimit?: number } | Fail {
-  const out: { invitePolicy?: 'auto' | 'approve'; holdLimit?: number } = {};
+function checkSettings(patch: Rec): { invitePolicy?: 'auto' | 'approve'; holdLimit?: number; visibility?: RoomVisibility } | Fail {
+  const out: { invitePolicy?: 'auto' | 'approve'; holdLimit?: number; visibility?: RoomVisibility } = {};
+  if (patch.visibility !== undefined) {
+    // @req FR-MSG-020 AC-3
+    const visibility = parseVisibility(patch.visibility);
+    if (visibility === null) return fail('VALIDATION_ERROR', { fieldErrors: { visibility: 'public or hidden' } });
+    out.visibility = visibility;
+  }
   if (patch.invitePolicy !== undefined) {
     if (patch.invitePolicy !== 'auto' && patch.invitePolicy !== 'approve') return fail('VALIDATION_ERROR', { fieldErrors: { invitePolicy: 'auto or approve' } });
     out.invitePolicy = patch.invitePolicy;
@@ -2232,10 +3437,87 @@ function checkSettings(patch: Rec): { invitePolicy?: 'auto' | 'approve'; holdLim
   return out;
 }
 
-/** A paster refusal code as a receipt reason; anything else that is not a write is a write error. */
+function parseVisibility(value: unknown): RoomVisibility | null {
+  return value === 'public' || value === 'hidden' ? value : null;
+}
+
+/** FR-MSG-020 AC-6: an announced directory entry, or null when it is not one. */
+function parseAnnouncement(value: unknown): ReceivedAnnouncement | null {
+  const entry = asRecord(value);
+  const roomId = asString(entry.roomId);
+  const name = asString(entry.name);
+  const hostNode = asString(entry.hostNode);
+  const people = entry.people;
+  const joinMode = entry.joinMode;
+  if (!roomId || !name || !hostNode || typeof people !== 'number' || !Number.isInteger(people) || people < 0) return null;
+  if (name.length > ROOM_NAME_MAX || hasInvalidNameChars(name) || roomId.length > 80) return null;
+  if (joinMode !== 'open' && joinMode !== 'approve') return null;
+  const request = entry.request === 'pending' || entry.request === 'refused' ? entry.request : undefined;
+  return { roomId, name, hostNode, people, joinMode, ...(request ? { request } : {}) };
+}
+
+/** FR-MSG-020 AC-5: what tells directory entries apart — the storage PC (in any case) and the room id. */
+function directoryKey(entry: Pick<DirectoryEntry, 'roomId' | 'hostNode'>): string {
+  return `${entry.hostNode.toLowerCase()}/${entry.roomId}`;
+}
+
+function withoutRequest(entry: DirectoryEntry): DirectoryEntry {
+  const { request: _request, requestedAt: _requestedAt, ...rest } = entry;
+  return rest;
+}
+
+/**
+ * FR-MSG-004 AC-6/AC-8: what a paster answers for one input gateway delivery. A refusal after the text was
+ * written (only the Enter refused) is a write error, never a refusal for a moment — a retry would paste the text twice.
+ */
+export function pasterAnswer(write: { accepted: boolean; code: unknown; textWritten: boolean }): boolean | { ok: false; code: string } {
+  if (write.accepted) return true;
+  if (write.textWritten) return false;
+  return { ok: false, code: typeof write.code === 'string' && write.code ? write.code : 'PASTE_FAILED' };
+}
+
+/**
+ * FR-MSG-004 AC-8: every input gateway refusal as its receipt reason — the session closed, the session it means is
+ * not certain, or input there is not allowed. Typed against the gateway's code list, so a new code must be placed here.
+ */
+const GATEWAY_REFUSAL_REASONS: Record<(typeof INPUT_GATEWAY_DENIAL_CODES)[number], string> = {
+  INPUT_REJECTED_REPLAY_PENDING: 'INPUT_BUSY',
+  TARGET_SESSION_GONE: 'SESSION_GONE',
+  STALE_SESSION_ID: 'SESSION_GONE',
+  TARGET_NOT_LIVE: 'SESSION_GONE',
+  TARGET_NOT_FOUND: 'SESSION_GONE',
+  TARGET_MUTATION_IDENTITY_STALE: 'TARGET_UNCERTAIN',
+  AMBIGUOUS_TARGET: 'TARGET_UNCERTAIN',
+  INPUT_REJECTED_ENTER_POLICY: 'INPUT_REFUSED',
+  INVALID_AGENT_STATUS: 'INPUT_REFUSED',
+  INVALID_BINDING_LIFECYCLE: 'INPUT_REFUSED',
+  CLOSE_CONFIRMATION_REQUIRED: 'INPUT_REFUSED',
+  MCP_WHITELIST_EMPTY: 'INPUT_REFUSED',
+  MCP_WHITELIST_DENIED: 'INPUT_REFUSED',
+  WEBHOOK_RATE_LIMITED: 'INPUT_REFUSED',
+  WEBHOOK_PROMPT_TOO_LARGE: 'INPUT_REFUSED',
+  WEBHOOK_KEY_REVOKED: 'INPUT_REFUSED',
+  WEBHOOK_HEADER_FORBIDDEN: 'INPUT_REFUSED',
+  WEBHOOK_KEY_INVALID: 'INPUT_REFUSED',
+};
+
+const PASTER_REFUSAL_REASONS: ReadonlyMap<string, string> = new Map([
+  ['AGENT_NOT_READY', 'AGENT_NOT_READY'],
+  ['PASTE_MULTILINE_UNSUPPORTED', 'MULTILINE_UNSUPPORTED'],
+  ...Object.entries(GATEWAY_REFUSAL_REASONS),
+]);
+
+/**
+ * FR-MSG-004 AC-8: what a paster answers when resolving the target session refused (TARGET_NOT_LIVE, TARGET_NOT_FOUND) —
+ * the refusal code, like an input gateway refusal, since nothing was written; null when the target resolved.
+ */
+export function pasterTargetAnswer(target: Readonly<Record<string, unknown>>): { ok: false; code: string } | null {
+  if (target.ok !== false) return null;
+  return { ok: false, code: typeof target.code === 'string' && target.code ? target.code : 'PASTE_FAILED' };
+}
+
+/** A paster refusal code as a receipt reason; an unknown code, or anything else that is not a write, is a write error. */
 function refusalReason(result: unknown): string {
   const code = typeof result === 'object' && result !== null ? (result as { code?: unknown }).code : undefined;
-  if (code === 'AGENT_NOT_READY') return 'AGENT_NOT_READY';
-  if (code === 'PASTE_MULTILINE_UNSUPPORTED') return 'MULTILINE_UNSUPPORTED';
-  return 'PASTE_FAILED';
+  return (typeof code === 'string' ? PASTER_REFUSAL_REASONS.get(code) : undefined) ?? 'PASTE_FAILED';
 }

@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>메신저 공개 방 시안</title>
+<style>
+/* #265 공개 방 목록 시안. 토큰과 행 모양은 docs/design/messenger.html 과 Messenger.css 에서 가져왔다. 앱이 다크 전용이라 이 문서도 다크 전용이다. */
+:root{
+  color-scheme:dark;
+  --page:#171717;--bg-chrome:#2b2b2b;--bg-surface:#272727;--bg-raised:#2f2f2f;--bg-sunken:#1e1e1e;
+  --bg-hover:rgba(255,255,255,.055);--bg-active:rgba(0,120,212,.2);--accent-tint:rgba(0,120,212,.14);
+  --fg:#dcdcdc;--fg-strong:#f5f5f5;--fg-muted:#a0a0a0;--fg-faint:#767676;
+  --line:#3a3a3a;--line-strong:#4a4a4a;--accent:#0078d4;--accent-text:#6cb6ff;
+  --ok:#4cc38a;--warn:#d8a534;--danger:#e05c5c;--danger-text:#f08a8a;
+  --who-human:#e8c37a;--who-local:#6cb6ff;--who-remote:#c49cf0;
+  --r-sm:6px;--r-md:8px;--r-lg:10px;--r-pill:999px;
+  --fs-2xs:11px;--fs-xs:12px;--fs-sm:13px;--fs-md:14px;
+  --shadow-dialog:0 14px 40px rgba(0,0,0,.55);--shadow-popover:0 6px 20px rgba(0,0,0,.45);
+  --font-sans:'Segoe UI',system-ui,-apple-system,BlinkMacSystemFont,'Helvetica Neue','Malgun Gothic',sans-serif;
+  --font-mono:'Cascadia Code','Fira Code',Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--fg);font-family:var(--font-sans);font-size:var(--fs-sm)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent-text);outline-offset:1px}
+.faint{color:var(--fg-faint)}.muted{color:var(--fg-muted)}
+svg.i{width:12px;height:12px;flex:none;vertical-align:-1px}
+
+/* 문서 머리 */
+.page-head{position:sticky;top:0;z-index:8;background:#141414;border-bottom:1px solid var(--line);padding:12px 16px 0}
+.page-head h1{margin:0;font-size:17px;font-weight:600}
+.page-head p{margin:3px 0 8px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:thin}
+.nav button{border:0;background:transparent;color:var(--fg-muted);height:34px;padding:0 12px;border-bottom:2px solid transparent;white-space:nowrap;font-size:var(--fs-xs)}
+.nav button[aria-selected="true"]{color:var(--fg-strong);border-bottom-color:var(--accent)}
+main{max-width:1180px;margin:0 auto;padding:22px 16px 80px}
+.screen[hidden]{display:none}
+h2{font-size:16px;margin:0 0 6px}
+h3{font-size:13px;margin:26px 0 8px;color:var(--fg-strong)}
+.note{color:var(--fg-muted);font-size:var(--fs-xs);line-height:1.75;max-width:880px;margin:0}
+.note b{color:var(--fg)}
+.tbl-wrap{overflow-x:auto}
+.tbl{width:100%;min-width:680px;border-collapse:collapse;font-size:var(--fs-xs)}
+.tbl th{text-align:left;font-weight:600;color:var(--fg-faint);font-size:var(--fs-2xs);padding:6px 8px;border-bottom:1px solid var(--line)}
+.tbl td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.6}
+.tbl td b{color:var(--fg-strong)}
+.tbl code,.note code{font-family:var(--font-mono);font-size:11px;background:var(--bg-raised);padding:1px 5px;border-radius:4px}
+.ref{font-family:var(--font-mono);font-size:var(--fs-2xs);color:var(--accent-text);border:1px solid var(--line-strong);border-radius:var(--r-pill);padding:1px 7px;margin-left:6px;white-space:nowrap}
+.rec{display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:var(--r-pill);background:var(--accent);color:#fff;margin-left:6px;vertical-align:1px}
+.alt{display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:var(--r-pill);border:1px solid var(--line-strong);color:var(--fg-muted);margin-left:6px;vertical-align:1px}
+ol.q{margin:0;padding-left:20px;color:var(--fg-muted);font-size:var(--fs-xs);line-height:1.8;max-width:900px}
+ol.q b{color:var(--fg)}
+
+/* 대안 나란히 */
+.cols{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;margin-top:12px}
+.col{min-width:0;max-width:100%}
+.cap{font-size:var(--fs-xs);color:var(--fg-strong);font-weight:600;margin:0 0 6px}
+.cap-sub{font-size:var(--fs-2xs);color:var(--fg-muted);margin:4px 0 0;line-height:1.6;max-width:420px}
+.scroll-x{overflow-x:auto;padding-bottom:4px;max-width:100%}
+.win{max-width:100%}
+.scroll-x .win{max-width:none}
+
+/* 메신저 창 */
+.win{position:relative;background:var(--bg-surface);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-dialog);display:flex;flex-direction:column;overflow:hidden}
+.win-h{display:flex;align-items:center;gap:8px;height:38px;padding:0 6px 0 12px;background:var(--bg-chrome);border-bottom:1px solid var(--line);flex:none}
+.win-h b{font-size:var(--fs-sm)}
+.win-h .sp{flex:1}
+.wbtn{width:28px;height:28px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--fg-muted)}
+.msgr{display:flex;flex:1;min-height:0}
+.rooms{width:248px;border-right:1px solid var(--line);display:flex;flex-direction:column;flex:none;min-height:0}
+.rooms-scroll{flex:1;overflow-y:auto;padding-bottom:8px}
+.rooms-tools{display:flex;gap:6px;padding:8px}
+.search{flex:1;min-width:0;height:28px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--bg-sunken);padding:0 8px;font-size:var(--fs-xs)}
+.btn{height:28px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--bg-raised);font-size:var(--fs-xs);white-space:nowrap}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.sm{height:24px;padding:0 9px;font-size:var(--fs-2xs)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--fg-muted)}
+.btn.link{background:transparent;border:0;color:var(--accent-text);padding:0;height:auto;font-size:var(--fs-2xs)}
+
+.sec{display:flex;align-items:center;gap:4px;padding:10px 12px 4px;font-size:var(--fs-2xs);color:var(--fg-faint);font-weight:600;letter-spacing:.04em}
+.sec .n{margin-left:auto}
+.sec.tog{cursor:pointer}
+.sec.tog svg{width:10px;height:10px}
+.sec.gap{margin-top:6px;border-top:1px solid var(--line);padding-top:12px}
+
+/* 행: 참여 중 */
+.room{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;padding:7px 10px;margin:1px 6px;border-radius:var(--r-sm);cursor:pointer}
+.room:hover{background:var(--bg-hover)}
+.room.on{background:var(--bg-active)}
+.room .nm{display:flex;align-items:center;gap:5px;min-width:0;font-weight:600;color:var(--fg-strong);font-size:var(--fs-xs)}
+.room .nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.room .nm svg{color:var(--fg-faint)}
+.room .t{font-size:var(--fs-2xs);color:var(--fg-faint);text-align:right}
+.room .l{font-size:var(--fs-2xs);color:var(--fg-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.room .u{justify-self:end;min-width:18px;height:16px;padding:0 5px;border-radius:var(--r-pill);background:var(--accent);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center}
+.room .u.mention{background:var(--danger)}
+
+/* 행: 참여하지 않은 공개 방 */
+.room.pub .nm{font-weight:500;color:var(--fg)}
+.room.pub .act{align-self:center;grid-row:1 / span 2;grid-column:2;font-size:var(--fs-2xs);font-weight:600;color:var(--accent-text);border:1px solid rgba(108,182,255,.35);border-radius:var(--r-pill);padding:2px 9px;white-space:nowrap;background:transparent}
+.room.pub .act.req{color:var(--fg);border-color:var(--line-strong)}
+.room.pub .act.wait{color:var(--warn);border-color:rgba(216,165,52,.45)}
+.room.pub .act.busy{color:var(--fg-muted);border-color:var(--line)}
+.room.pub .act.dis{color:var(--fg-faint);border-color:var(--line)}
+.room.pub.off .nm,.room.pub.off .l{opacity:.55}
+.new{font-size:9px;font-weight:700;color:var(--who-remote);border:1px solid rgba(196,156,240,.45);border-radius:var(--r-pill);padding:0 5px;flex:none}
+.row-note{margin:0 16px 4px 16px;font-size:var(--fs-2xs);line-height:1.5;color:var(--fg-muted);border-left:2px solid var(--line-strong);padding:2px 0 2px 8px}
+.row-note.bad{color:var(--danger-text);border-left-color:var(--danger)}
+.more{display:block;margin:2px 16px 0;font-size:var(--fs-2xs);color:var(--accent-text);background:transparent;border:0;padding:4px 0}
+
+.contact{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:var(--fs-xs)}
+.contact .s{margin-left:auto;font-size:10px;color:var(--fg-faint)}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--ok)}
+.dot.off{background:var(--fg-faint)}
+.empty{padding:6px 12px 8px;font-size:var(--fs-2xs);color:var(--fg-faint);line-height:1.6}
+.empty .btn{margin-top:6px}
+
+/* 대화 쪽 */
+.chat{flex:1;display:flex;flex-direction:column;min-width:0}
+.chat-h{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);flex:none}
+.chat-h .ttl{display:flex;flex-direction:column;line-height:1.3;min-width:0}
+.chat-h .ttl b{font-size:var(--fs-md)}
+.chat-h .ttl span{font-size:var(--fs-2xs);color:var(--fg-faint);display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.tag-hidden{display:inline-flex;align-items:center;gap:3px;color:var(--fg-muted);border:1px solid var(--line-strong);border-radius:var(--r-pill);padding:0 6px}
+.log{flex:1;overflow:hidden;padding:12px 14px;display:flex;flex-direction:column;gap:12px}
+.sys{align-self:center;max-width:90%;font-size:var(--fs-2xs);color:var(--fg-muted);background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--r-pill);padding:3px 12px;text-align:center}
+.msg{display:grid;grid-template-columns:30px 1fr;gap:0 10px}
+.av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;color:#1a1a1a}
+.av.h{background:var(--who-human)}.av.r{background:var(--who-remote)}.av.l{background:var(--who-local)}
+.who{font-weight:600;font-size:var(--fs-xs)}.who.h{color:var(--who-human)}.who.r{color:var(--who-remote)}
+.time{font-size:var(--fs-2xs);color:var(--fg-faint);margin-left:6px}
+.text{font-size:var(--fs-sm);line-height:1.6;margin-top:2px}
+.banner{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-radius:var(--r-md);padding:8px 12px;font-size:var(--fs-xs);margin:8px 12px 0}
+.banner.info{border:1px solid rgba(108,182,255,.45);background:rgba(108,182,255,.08);color:#cfe3f7}
+.banner.warn{border:1px solid rgba(216,165,52,.5);background:rgba(216,165,52,.1);color:#f0d38f}
+.banner .btn{margin-left:auto}
+.composer{border-top:1px solid var(--line);padding:8px 10px 10px;flex:none}
+.ta{height:38px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--bg-sunken);padding:9px 10px;font-size:var(--fs-sm);color:var(--fg-faint)}
+.center{flex:1;display:grid;place-items:center;color:var(--fg-faint);font-size:var(--fs-xs)}
+
+/* 승인 카드 (기존 msgr-card) */
+.card{margin:6px 8px;padding:10px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--bg-raised);display:flex;flex-direction:column;gap:6px;font-size:var(--fs-xs);line-height:1.5}
+.card .acts{display:flex;gap:6px;justify-content:flex-end}
+
+/* 토스트 */
+.toast{background:var(--bg-raised);border:1px solid var(--line-strong);border-radius:var(--r-md);box-shadow:var(--shadow-popover);padding:10px 12px;font-size:var(--fs-xs);display:flex;gap:10px;align-items:center;max-width:340px}
+
+/* 대화상자 */
+.dialog{width:540px;max-width:100%;background:var(--bg-surface);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-dialog);display:flex;flex-direction:column}
+.dlg-h{display:flex;align-items:center;height:44px;padding:0 8px 0 14px;border-bottom:1px solid var(--line)}
+.dlg-h b{font-size:var(--fs-md)}
+.dlg-b{padding:14px 16px;display:flex;flex-direction:column;gap:14px}
+.dlg-f{display:flex;gap:8px;justify-content:flex-end;padding:10px 14px;border-top:1px solid var(--line)}
+.field{display:grid;grid-template-columns:96px minmax(0,1fr);gap:6px 10px;align-items:start}
+.field>.lb{padding-top:6px;color:var(--fg-muted);font-size:var(--fs-xs)}
+.input{height:30px;padding:0 9px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--bg-sunken);width:100%;display:flex;align-items:center;font-size:var(--fs-sm)}
+.hint{font-size:var(--fs-2xs);color:var(--fg-faint);margin-top:5px;line-height:1.55}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.choice label{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:1px solid var(--line-strong);border-radius:var(--r-md);cursor:pointer}
+.choice label b{display:flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--fg-strong)}
+.choice label span{font-size:var(--fs-2xs);color:var(--fg-muted);line-height:1.5}
+.choice label.on{border-color:var(--accent);background:var(--accent-tint)}
+.radio{width:12px;height:12px;border-radius:50%;border:1px solid var(--line-strong);flex:none}
+.on .radio{border:4px solid var(--accent)}
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:var(--r-sm);overflow:hidden}
+.seg span{padding:4px 12px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.seg span.on{background:var(--accent-tint);color:var(--fg-strong)}
+.seg span+span{border-left:1px solid var(--line-strong)}
+.sw{display:flex;align-items:center;gap:8px;font-size:var(--fs-xs)}
+.sw i{width:30px;height:17px;border-radius:var(--r-pill);background:var(--accent);position:relative;flex:none}
+.sw i::after{content:"";position:absolute;right:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:var(--r-pill);background:rgba(108,182,255,.16);color:var(--accent-text);font-size:var(--fs-2xs);font-weight:600}
+.settings{display:flex;flex-direction:column;gap:6px;padding:4px 12px 12px;font-size:var(--fs-xs)}
+
+/* 상태 띠 */
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-top:12px}
+.step{border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-surface);padding:8px 0 10px;min-width:0}
+.step .cap{padding:0 12px;margin-bottom:4px}
+.step .cap-sub{padding:0 12px}
+
+/* 휴대폰 */
+.phones{display:flex;gap:22px;flex-wrap:wrap;margin-top:12px}
+.phone{width:300px;max-width:100%;height:590px;border:1px solid var(--line-strong);border-radius:28px;background:var(--bg-surface);overflow:hidden;display:flex;flex-direction:column;flex:none}
+.ph-bar{height:26px;display:flex;justify-content:space-between;padding:6px 18px 0;font-size:10px;color:var(--fg-muted)}
+.ph-h{display:flex;align-items:center;gap:8px;height:44px;padding:0 10px;border-bottom:1px solid var(--line);flex:none}
+.ph-h b{font-size:var(--fs-md)}
+.phone .rooms-scroll{flex:1;overflow:auto}
+
+@media (max-width:640px){
+  .page-head h1{font-size:15px}
+  .field{grid-template-columns:1fr}
+  .choice{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="eye-off" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M2 2l12 12M6.6 3.7A6.8 6.8 0 0 1 8 3.5c3.6 0 6 4.5 6 4.5a11 11 0 0 1-1.9 2.4M10.4 11.9A5.9 5.9 0 0 1 8 12.5C4.4 12.5 2 8 2 8a11.4 11.4 0 0 1 2.4-2.9M6.6 6.6a2 2 0 0 0 2.8 2.8"/></symbol>
+  <symbol id="chev-d" viewBox="0 0 10 10"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M2 3.5l3 3 3-3"/></symbol>
+  <symbol id="chev-r" viewBox="0 0 10 10"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M3.5 2l3 3-3 3"/></symbol>
+  <symbol id="globe" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2.2 2 9.8 0 12M8 2c-2 2.2-2 9.8 0 12"/></g></symbol>
+</svg>
+
+<header class="page-head">
+  <h1>메신저 공개 방 시안 <span class="ref">#265</span></h1>
+  <p>방을 만든 PC가 공개 방을 연락처에게 알리고, 받은 사람은 목록에서 눌러 바로 참여합니다. 파란 「추천」 표시가 붙은 쪽이 시안의 제안입니다.</p>
+  <nav class="nav" role="tablist" aria-label="시안 화면">
+    <button role="tab" data-s="summary" aria-selected="true">◎ 결정과 질문</button>
+    <button role="tab" data-s="list">① 방 목록</button>
+    <button role="tab" data-s="join">② 참여하기</button>
+    <button role="tab" data-s="create">③ 방 만들기·설정</button>
+    <button role="tab" data-s="hidden">④ 숨긴 방 표시</button>
+    <button role="tab" data-s="empty">⑤ 빈 목록</button>
+    <button role="tab" data-s="narrow">⑥ 좁은 화면</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ================= ◎ ================= -->
+<section class="screen" id="summary">
+  <h2>◎ 결정 사항과 시안의 제안</h2>
+  <p class="note">이슈의 마지막 결정 댓글(2026-11-27)을 따릅니다. <b>중앙 리더는 없습니다.</b> 방을 만든 PC(보관 PC)가 그 방을 연결된 연락처 전원에게 알리고, 꺼져 있던 PC는 다시 연결될 때 서로 아는 방 목록을 주고받습니다. 방을 만들 때 <b>공개(기본) / 숨김</b>을 고르며, 공개 방만 알립니다. 메신저 창은 참여 중인 방과 참여하지 않은 공개 방을 구분해 보이고, 참여하지 않은 방을 누르면 바로 참여합니다. 방 설정이 「내가 승인한 뒤 들이기」면 방을 만든 사람에게 승인 카드가 뜹니다(<code>FR-MSG-009 AC-3</code> 흐름 재사용).</p>
+
+  <h3>정할 것과 제안</h3>
+  <div class="tbl-wrap"><table class="tbl">
+    <tr><th style="width:16%">정할 것</th><th style="width:30%">제안 <span class="rec">추천</span></th><th style="width:24%">대안</th><th>이유</th></tr>
+    <tr><td><b>공개 방을 어디에 보이나</b></td><td>같은 목록에서 참여 중인 방 아래에 「참여할 수 있는 공개 방」 묶음을 둡니다. 묶음은 접을 수 있고 접은 상태를 기억합니다. 다섯 개가 넘으면 「모두 보기」로 펼칩니다 (①)</td><td>목록 위에 「참여 중 · 둘러보기」 두 칸 전환을 두고, 공개 방은 둘러보기 쪽에만 보입니다</td><td>결정문의 「구분해 보인다」를 한 화면에서 지킵니다. 새로 생긴 방을 찾으려고 화면을 바꾸지 않아도 됩니다. 묶음 머리, 굵기, 오른쪽 「참여」 버튼 세 가지로 구분합니다</td></tr>
+    <tr><td><b>눌렀을 때</b></td><td>사람으로 바로 참여하고 그 방이 열립니다. 방 위에 「내 세션 넣기」 안내 띠를 한 번 보입니다 (②)</td><td>기존 참여 창(세션과 함께 / 사람으로만)을 띄웁니다</td><td>결정문의 「바로 참여」를 그대로 따르고 단계가 하나 줄어듭니다. 세션을 넣을지는 대화를 본 뒤 정하는 편이 자연스럽습니다</td></tr>
+    <tr><td><b>승인이 필요한 방</b></td><td>누르기 전부터 버튼 글자가 「참여 요청」으로 다릅니다. 누르면 「승인 대기」로 바뀌고, 승인되면 위 묶음으로 옮겨 갑니다 (②)</td><td>-</td><td>누른 뒤에야 승인이 필요하다는 것을 알면 기대가 어긋납니다. 버튼의 동사로 미리 알립니다</td></tr>
+    <tr><td><b>보관 PC가 꺼진 방</b></td><td>흐리게 보이고 버튼은 「PC 꺼짐」입니다. 누르면 행 아래에 이유를 한 줄로 보입니다 (②)</td><td>눌러 두면 보관 PC가 켜질 때 참여합니다(참여 예약)</td><td>실패할 동작을 미리 막는 편이 단순합니다. 예약은 상태 하나와 대기열이 더 생깁니다. 필요하면 나중에 더합니다</td></tr>
+    <tr><td><b>방 만들 때 공개 · 숨김</b></td><td>방 이름 바로 아래에 「공개 · 숨김」 두 카드를 두고, 카드마다 누가 이 방을 보는지 한 줄로 적습니다 (③)</td><td>「연락처에게 공개」 스위치 하나</td><td>숨김도 이름이 있는 선택지여야 무엇을 고르는지 압니다. 기존 참여 창의 두 카드 선택과 모양이 같아 새로 배울 것이 없습니다</td></tr>
+    <tr><td><b>숨긴 방 표시</b></td><td>목록의 방 이름 옆에 눈 감은 아이콘, 방 머리에 「숨긴 방」 글자를 붙입니다. 공개 방에는 아무 표시도 없습니다 (④)</td><td>-</td><td>기본값이 아닌 쪽만 표시하면 목록이 조용합니다</td></tr>
+    <tr><td><b>빈 목록</b></td><td>공개 방 묶음은 비면 통째로 숨깁니다. 참여 중인 방이 하나도 없을 때만 안내 문장을 보입니다 (⑤)</td><td>공개 방 묶음 머리를 늘 두고 「아직 없습니다」를 적습니다</td><td>쓸 일 없는 머리는 소음입니다. 기능을 알리는 일은 방이 하나도 없을 때의 안내가 맡습니다</td></tr>
+    <tr><td><b>새로 알려진 방</b></td><td>헤더의 메신저 배지에 세지 않습니다. 메신저 창을 마지막으로 연 뒤 새로 알려진 방에만 보라색 「새」 표시를 붙입니다 (①)</td><td>배지에 더합니다</td><td>배지는 「내가 읽어야 할 것」의 수입니다. 다른 사람의 방이 생겼다고 빨간 수가 오르면 배지의 뜻이 흐려집니다</td></tr>
+  </table></div>
+
+  <h3>제품 책임자에게 묻는 것</h3>
+  <ol class="q">
+    <li><b>「공개」는 누구에게까지 보이나요?</b> 결정문은 보관 PC가 연결된 연락처에게 알린다고 합니다. 그런데 「다시 연결될 때 서로 아는 방 목록을 주고받는다」를 넓게 읽으면, 보관 PC의 연락처가 아닌 사람(연락처의 연락처)에게도 퍼집니다. 퍼진다면 그 사람은 입장권(<code>FR-MSG-009</code>) 경로로 참여해야 하고, 시안의 설명 문구 「내 연락처 전원이 봅니다」가 틀리게 됩니다. 시안은 <b>보관 PC의 연락처까지만</b>으로 그렸습니다.</li>
+    <li><b>이 기능 전에 만든 방은 공개인가요, 숨김인가요?</b> 시안은 <b>숨김</b>을 제안합니다. 원하지 않은 방이 동료 목록에 갑자기 드러나는 일을 막습니다. 바꾸고 싶으면 방 설정에서 공개로 바꿉니다.</li>
+    <li><b>만든 뒤 공개 · 숨김을 바꿀 수 있나요?</b> 첫 이슈 본문은 「나중에 바꿀 수 있다」였지만 결정 댓글에는 언급이 없습니다. 시안은 방 설정에서 방을 만든 사람만 바꾸게 그렸습니다(③). 숨김으로 바꾸면 보관 PC가 「목록에서 지우기」도 알려야 합니다.</li>
+    <li><b>방 설정 「다른 참여자가 초대한 사람」의 이름을 바꿀까요?</b> 이제 스스로 참여하는 사람에게도 같은 설정이 적용됩니다. 시안은 「새로 들어오는 사람」으로 바꾸고 하나의 설정으로 두었습니다. 초대와 스스로 참여를 따로 정하고 싶으면 설정이 둘로 나뉩니다.</li>
+    <li><b>잘못 눌러 참여했을 때 되돌리기가 필요한가요?</b> 참여하면 방에 「○○ 님이 참여했습니다」가 남고, 나가면 「나갔습니다」가 또 남습니다. 시안은 별도 되돌리기 없이 기존 「방 나가기」에 맡깁니다.</li>
+    <li><b>목록에 최근 활동 시각을 보일까요?</b> 보이려면 보관 PC가 메시지가 오갈 때마다 연락처 전원에게 시각을 알려야 합니다. 참여하지 않은 사람에게 대화가 오가는 시점이 드러나는 것이기도 합니다. 시안은 보였지만, 빼면 「사람 수」만 남습니다.</li>
+    <li><b>참여 요청이 거절되면 요청한 사람에게 알리나요? 다시 요청할 수 있나요?</b> 시안은 행 아래에 「요청이 거절됐습니다」를 한 번 보이고, 버튼은 다시 「참여 요청」으로 돌아오게 그렸습니다.</li>
+    <li><b>참여하지 않은 사람에게 참여자 이름까지 보일까요?</b> 시안은 사람 수만 보입니다. 이름이 보이면 들어갈지 판단하기 쉽지만 알리는 정보가 늘어납니다.</li>
+  </ol>
+
+  <h3>i18n 카탈로그에 더할 키 (제안)</h3>
+  <div class="tbl-wrap"><table class="tbl">
+    <tr><th>키</th><th>ko</th></tr>
+    <tr><td><code>messenger.section.joined</code></td><td>참여 중인 방 (지금의 <code>messenger.section.rooms</code> 「방」을 대신)</td></tr>
+    <tr><td><code>messenger.section.public</code></td><td>참여할 수 있는 공개 방</td></tr>
+    <tr><td><code>messenger.public.meta</code></td><td>{host} PC · 사람 {people} · {ago}</td></tr>
+    <tr><td><code>messenger.public.join</code> / <code>.request</code> / <code>.joining</code> / <code>.waiting</code></td><td>참여 / 참여 요청 / 참여하는 중 / 승인 대기</td></tr>
+    <tr><td><code>messenger.public.cancel</code></td><td>요청 취소</td></tr>
+    <tr><td><code>messenger.public.hostOff</code></td><td>PC 꺼짐</td></tr>
+    <tr><td><code>messenger.public.hostOffNote</code></td><td>{host} 님 PC가 꺼져 있어 지금은 참여할 수 없습니다. 그 PC가 켜지면 다시 눌러 주세요.</td></tr>
+    <tr><td><code>messenger.public.gone</code></td><td>이 방은 더 이상 공개되어 있지 않습니다.</td></tr>
+    <tr><td><code>messenger.public.rejected</code></td><td>참여 요청이 거절됐습니다.</td></tr>
+    <tr><td><code>messenger.public.new</code></td><td>새</td></tr>
+    <tr><td><code>messenger.public.more.other</code></td><td>{count}개 모두 보기</td></tr>
+    <tr><td><code>messenger.approval.selfJoin</code></td><td>{name} 님이 「{room}」에 참여를 요청했습니다. 들일까요?</td></tr>
+    <tr><td><code>messenger.form.visibility</code> / <code>.public</code> / <code>.hidden</code></td><td>공개 범위 / 공개 / 숨김</td></tr>
+    <tr><td><code>messenger.form.publicHint</code></td><td>내 연락처 전원이 목록에서 이 방을 보고 참여할 수 있습니다.</td></tr>
+    <tr><td><code>messenger.form.hiddenHint</code></td><td>초대한 사람만 이 방을 봅니다.</td></tr>
+    <tr><td><code>messenger.room.hidden</code></td><td>숨긴 방</td></tr>
+    <tr><td><code>messenger.joined.personOnly</code> / <code>messenger.joined.addSessions</code></td><td>사람으로 참여했습니다. 내 세션도 이 방 메시지를 받게 하려면 세션을 넣으세요. / 내 세션 넣기</td></tr>
+    <tr><td><code>messenger.rooms.emptyJoined</code></td><td>참여 중인 방이 없습니다. 아래 공개 방을 누르면 바로 참여합니다.</td></tr>
+    <tr><td><code>messenger.rooms.emptyNoContacts</code></td><td>연락처를 추가하면 동료가 공개한 방도 여기에 보입니다.</td></tr>
+    <tr><td><code>messenger.settings.newcomers</code></td><td>새로 들어오는 사람 (지금의 <code>messenger.settings.invitedByOthers</code> 를 대신)</td></tr>
+    <tr><td><code>messenger.settings.hideHint</code></td><td>숨기면 참여하지 않은 연락처의 목록에서 사라집니다. 이미 들어온 사람은 그대로입니다.</td></tr>
+  </table></div>
+  <p class="note" style="margin-top:8px"><code>{name}</code> 같은 변수 바로 뒤에는 「님」, 「PC」 처럼 형태가 바뀌지 않는 말만 두었습니다. 음운에 따라 바뀌는 조사를 변수 바로 뒤에 두지 않는다는 ko 카탈로그 규칙을 지킵니다.</p>
+</section>
+
+<!-- ================= ① ================= -->
+<section class="screen" id="list" hidden>
+  <h2>① 방 목록: 참여 중인 방과 참여할 수 있는 공개 방 <span class="ref">FR-MSG-013</span><span class="ref">FR-MSG-001 AC-2</span></h2>
+  <p class="note">왼쪽 목록을 두 묶음으로 나눕니다. 위는 지금과 같은 <b>참여 중인 방</b>(마지막 메시지 순, 읽지 않은 수)이고, 아래가 <b>참여할 수 있는 공개 방</b>입니다. 공개 방 행은 이름이 굵지 않고, 둘째 줄에 <b>보관 PC · 사람 수 · 최근 활동</b>을 적고, 오른쪽에 동사 버튼(「참여」, 「참여 요청」, 「PC 꺼짐」)을 둡니다. 공개 방 묶음은 최근 활동 순입니다. 검색 상자는 공개 방 이름도 찾고, 찾은 공개 방에는 같은 버튼이 붙습니다.</p>
+
+  <div class="cols">
+    <div class="col">
+      <p class="cap">가. 한 목록, 두 묶음 <span class="rec">추천</span></p>
+      <div class="scroll-x"><div class="win" style="width:720px;height:540px" role="dialog" aria-label="메신저 창, 추천안">
+        <div class="win-h"><b>메신저</b><span class="sp"></span><button class="btn sm ghost">연락처</button><button class="wbtn" aria-label="닫기">✕</button></div>
+        <div class="msgr">
+          <div class="rooms">
+            <div class="rooms-tools"><input class="search" placeholder="방·메시지 검색" aria-label="방·메시지 검색"><button class="btn primary sm" aria-label="새 방">＋</button></div>
+            <div class="rooms-scroll">
+              <div class="sec"><span>참여 중인 방</span><span class="n">4</span></div>
+              <div class="room on"><div class="nm"><span>로그인 API 변경</span></div><span class="t">02:14</span><span class="l">김철수_대리::frontend-auth: 419 응답…</span><span class="u mention">@1</span></div>
+              <div class="room"><div class="nm"><span>대시보드 차트 개편</span></div><span class="t">00:52</span><span class="l">나: 단위를 내려 주세요</span><span></span></div>
+              <div class="room"><div class="nm"><span>인사 평가 준비</span><svg class="i" aria-label="숨긴 방"><use href="#eye-off"/></svg></div><span class="t">어제</span><span class="l">이영희_과장: 초안 올렸습니다</span><span class="u">2</span></div>
+              <div class="room"><div class="nm"><span>#235 연결된 서버 검색</span></div><span class="t">월</span><span class="l">나: 머지했습니다.</span><span></span></div>
+
+              <div class="sec tog gap"><svg aria-hidden="true"><use href="#chev-d"/></svg><span>참여할 수 있는 공개 방</span><span class="n">7</span></div>
+              <div class="room pub"><div class="nm"><span>릴리즈 0.11 준비</span><span class="new">새</span></div><span class="l">이영희_과장 PC · 사람 4 · 10분 전</span><button class="act">참여</button></div>
+              <div class="room pub"><div class="nm"><span>디자인 리뷰</span></div><span class="l">김철수_대리 PC · 사람 3 · 3시간 전</span><button class="act">참여</button></div>
+              <div class="room pub"><div class="nm"><span>보안 점검 11월</span></div><span class="l">박민수_부장 PC · 사람 2 · 어제</span><button class="act req">참여 요청</button></div>
+              <div class="room pub off"><div class="nm"><span>빌드 서버 이전</span></div><span class="l">박민수_부장 PC 꺼짐 · 사람 5</span><button class="act dis" aria-disabled="true">PC 꺼짐</button></div>
+              <div class="room pub"><div class="nm"><span>온보딩 문서</span></div><span class="l">김철수_대리 PC · 사람 2 · 지난주</span><button class="act">참여</button></div>
+              <button class="more">7개 모두 보기</button>
+
+              <div class="sec gap"><span>연락처</span><span class="n">3</span></div>
+              <div class="contact"><span class="dot"></span>김철수_대리<span class="s">연결됨</span></div>
+              <div class="contact"><span class="dot"></span>이영희_과장<span class="s">연결됨</span></div>
+              <div class="contact"><span class="dot off"></span>박민수_부장<span class="s">PC 꺼짐</span></div>
+            </div>
+          </div>
+          <div class="chat">
+            <div class="chat-h"><div class="ttl"><b>로그인 API 변경</b><span>홍길동_팀장 PC에 보관 · 사람 2 · 세션 3</span></div><button class="btn sm" style="margin-left:auto">＋ 초대</button></div>
+            <div class="log">
+              <div class="msg"><span class="av h">홍</span><div><span class="who h">홍길동_팀장</span><span class="time">23:40</span><div class="text">토큰 만료 응답 코드를 401에서 419로 바꿉니다.</div></div></div>
+              <div class="msg"><span class="av r">F</span><div><span class="who r">김철수_대리::frontend-auth</span><span class="time">02:14</span><div class="text">419 응답 처리를 넣었습니다. 확인 부탁드립니다.</div></div></div>
+            </div>
+            <div class="composer"><div class="ta">메시지 입력. @ 로 사람이나 세션을 지정합니다</div></div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+
+    <div class="col">
+      <p class="cap">나. 「참여 중 · 둘러보기」 전환 <span class="alt">대안</span></p>
+      <div class="win" style="width:260px;height:400px" role="dialog" aria-label="메신저 목록, 대안">
+        <div class="win-h"><b>메신저</b></div>
+        <div style="padding:8px"><div class="seg" style="display:flex"><span style="flex:1;text-align:center">참여 중 4</span><span class="on" style="flex:1;text-align:center">둘러보기 7</span></div></div>
+        <div class="rooms-scroll">
+          <div class="room pub"><div class="nm"><span>릴리즈 0.11 준비</span></div><span class="l">이영희_과장 PC · 사람 4</span><button class="act">참여</button></div>
+          <div class="room pub"><div class="nm"><span>디자인 리뷰</span></div><span class="l">김철수_대리 PC · 사람 3</span><button class="act">참여</button></div>
+          <div class="room pub"><div class="nm"><span>보안 점검 11월</span></div><span class="l">박민수_부장 PC · 사람 2</span><button class="act req">참여 요청</button></div>
+        </div>
+      </div>
+      <p class="cap-sub">목록이 짧게 유지되지만, 새 공개 방은 「둘러보기」를 눌러야 보입니다. 연락처 묶음을 어느 쪽에 둘지도 다시 정해야 합니다.</p>
+    </div>
+  </div>
+
+  <h3>행 하나의 구성</h3>
+  <div class="tbl-wrap"><table class="tbl">
+    <tr><th>요소</th><th>참여 중인 방</th><th>참여할 수 있는 공개 방</th></tr>
+    <tr><td>이름</td><td>굵게, 밝은 글자. 숨긴 방이면 눈 감은 아이콘</td><td>보통 굵기. 새로 알려진 방이면 보라색 「새」</td></tr>
+    <tr><td>둘째 줄</td><td>마지막 메시지 (지금과 같음)</td><td>{보관 PC} PC · 사람 {n} · {최근 활동}. 메시지 내용은 보이지 않습니다</td></tr>
+    <tr><td>오른쪽</td><td>시각과 읽지 않은 수</td><td>동사 버튼 하나. 행 전체를 눌러도 같은 동작입니다</td></tr>
+    <tr><td>순서</td><td>마지막 메시지 시각</td><td>최근 활동 시각. 꺼진 PC의 방은 맨 아래</td></tr>
+  </table></div>
+</section>
+
+<!-- ================= ② ================= -->
+<section class="screen" id="join" hidden>
+  <h2>② 참여하기: 바로 참여, 승인 대기, 실패 <span class="ref">FR-MSG-009 AC-3</span><span class="ref">FR-MSG-010</span></h2>
+  <p class="note">공개 방 행 하나가 거치는 상태를 차례로 보입니다. 버튼 글자만 바뀌고, 행의 위치는 참여가 끝날 때까지 그대로입니다. 참여가 끝나면 행이 위 묶음으로 옮겨 가고 그 방이 열립니다.</p>
+
+  <h3>바로 들이는 방</h3>
+  <div class="flow">
+    <div class="step"><p class="cap">1. 누르기 전</p><div class="room pub"><div class="nm"><span>릴리즈 0.11 준비</span></div><span class="l">이영희_과장 PC · 사람 4 · 10분 전</span><button class="act">참여</button></div></div>
+    <div class="step"><p class="cap">2. 누른 직후</p><div class="room pub"><div class="nm"><span>릴리즈 0.11 준비</span></div><span class="l">이영희_과장 PC · 사람 4 · 10분 전</span><span class="act busy">참여하는 중…</span></div><p class="cap-sub">버튼이 잠기므로 두 번 눌러도 요청은 하나만 갑니다.</p></div>
+    <div class="step"><p class="cap">3. 참여 완료</p><div class="room on"><div class="nm"><span>릴리즈 0.11 준비</span></div><span class="t">지금</span><span class="l">방금 참여했습니다</span><span></span></div><p class="cap-sub">위 「참여 중인 방」 묶음 맨 위로 옮겨 가고, 오른쪽에 그 방이 열립니다.</p></div>
+  </div>
+
+  <div class="cols" style="margin-top:14px">
+    <div class="col">
+      <p class="cap">가. 사람으로 바로 참여하고, 방 안에서 세션을 권합니다 <span class="rec">추천</span></p>
+      <div class="win" style="width:470px;height:330px" role="dialog" aria-label="참여 직후의 방">
+        <div class="chat">
+          <div class="chat-h"><div class="ttl"><b>릴리즈 0.11 준비</b><span>이영희_과장 PC에 보관 · 사람 5 · 세션 3</span></div><button class="btn sm" style="margin-left:auto">＋ 초대</button></div>
+          <div class="banner info"><span>사람으로 참여했습니다. 내 세션도 이 방 메시지를 받게 하려면 세션을 넣으세요.</span><button class="btn sm">내 세션 넣기</button><button class="wbtn" aria-label="닫기" style="width:22px;height:22px">✕</button></div>
+          <div class="log">
+            <div class="msg"><span class="av h">이</span><div><span class="who h">이영희_과장</span><span class="time">10:12</span><div class="text">체인지로그 초안은 금요일까지 올립니다.</div></div></div>
+            <div class="sys">홍길동_팀장 님이 참여했습니다</div>
+          </div>
+        </div>
+      </div>
+      <p class="cap-sub">「내 세션 넣기」는 기존 「＋ 초대」 창을 내 세션 칸에 맞춰 엽니다. 띠는 닫으면 그 방에서 다시 보이지 않습니다.</p>
+    </div>
+    <div class="col">
+      <p class="cap">나. 기존 참여 창을 띄웁니다 <span class="alt">대안</span></p>
+      <div class="dialog" style="width:340px" role="dialog" aria-label="참여 창, 대안">
+        <div class="dlg-h"><b>「릴리즈 0.11 준비」에 참여</b></div>
+        <div class="dlg-b">
+          <div class="choice">
+            <label><b><span class="radio"></span>세션과 함께 참여</b><span>고른 세션에 방 메시지가 들어갑니다</span></label>
+            <label class="on"><b><span class="radio"></span>사람으로만 참여</b><span>메신저에서 보고 쓰기만 합니다</span></label>
+          </div>
+        </div>
+        <div class="dlg-f"><button class="btn">나중에</button><button class="btn primary">참여하기</button></div>
+      </div>
+      <p class="cap-sub">초대 받기 화면과 같아 일관되지만, 「바로 참여」라는 결정보다 한 단계가 많습니다.</p>
+    </div>
+  </div>
+
+  <h3>방을 만든 사람의 승인이 필요한 방</h3>
+  <div class="flow">
+    <div class="step"><p class="cap">1. 누르기 전</p><div class="room pub"><div class="nm"><span>보안 점검 11월</span></div><span class="l">박민수_부장 PC · 사람 2 · 어제</span><button class="act req">참여 요청</button></div><p class="cap-sub">버튼 글자로 승인이 필요하다는 것을 미리 압니다.</p></div>
+    <div class="step"><p class="cap">2. 요청을 보낸 뒤</p><div class="room pub"><div class="nm"><span>보안 점검 11월</span></div><span class="l">박민수_부장 님 승인을 기다리는 중</span><button class="act wait">승인 대기</button></div><p class="cap-sub">「승인 대기」를 다시 누르면 「요청 취소」 한 가지만 있는 작은 메뉴가 뜹니다.</p></div>
+    <div class="step"><p class="cap">3-a. 승인됨</p><div class="room"><div class="nm"><span>보안 점검 11월</span></div><span class="t">지금</span><span class="l">방금 참여했습니다</span><span class="u">1</span></div><p class="cap-sub">위 묶음으로 옮겨 가고 읽지 않은 수가 붙습니다. 창이 닫혀 있으면 헤더 배지가 오릅니다.</p></div>
+    <div class="step"><p class="cap">3-b. 거절됨</p><div class="room pub"><div class="nm"><span>보안 점검 11월</span></div><span class="l">박민수_부장 PC · 사람 2 · 어제</span><button class="act req">참여 요청</button></div><div class="row-note">참여 요청이 거절됐습니다.</div></div>
+  </div>
+
+  <div class="cols" style="margin-top:14px">
+    <div class="col">
+      <p class="cap">방을 만든 사람(박민수_부장)의 목록 맨 위</p>
+      <div class="win" style="width:260px" aria-label="승인 카드">
+        <div class="card">
+          <div>김철수_대리 님이 「보안 점검 11월」에 참여를 요청했습니다. 들일까요?</div>
+          <div class="acts"><button class="btn sm">거절</button><button class="btn sm primary">들이기</button></div>
+        </div>
+      </div>
+      <p class="cap-sub">기존 승인 카드(<code>messenger.approval.*</code>)와 같은 모양입니다. 초대한 사람이 따로 없으므로 문구만 「참여를 요청했습니다」로 다릅니다. 구글챗 웹훅을 설정했다면 거기로도 알립니다.</p>
+    </div>
+  </div>
+
+  <h3>실패</h3>
+  <div class="flow">
+    <div class="step"><p class="cap">보관 PC가 꺼져 있음 (누르기 전)</p><div class="room pub off"><div class="nm"><span>빌드 서버 이전</span></div><span class="l">박민수_부장 PC 꺼짐 · 사람 5</span><button class="act dis" aria-disabled="true">PC 꺼짐</button></div><div class="row-note">박민수_부장 님 PC가 꺼져 있어 지금은 참여할 수 없습니다. 그 PC가 켜지면 다시 눌러 주세요.</div><p class="cap-sub">눌렀을 때만 이 한 줄이 펼쳐집니다. PC가 켜지면 행이 저절로 밝아집니다.</p></div>
+    <div class="step"><p class="cap">누른 사이에 PC가 꺼짐</p><div class="room pub"><div class="nm"><span>디자인 리뷰</span></div><span class="l">김철수_대리 PC · 사람 3 · 3시간 전</span><button class="act">참여</button></div><div class="row-note bad">김철수_대리 님 PC에 연결하지 못했습니다. 잠시 뒤 다시 눌러 주세요.</div><p class="cap-sub">버튼은 「참여」로 돌아옵니다. 대화 상자를 띄우지 않습니다.</p></div>
+    <div class="step"><p class="cap">그사이 숨김으로 바뀌었거나 사라진 방</p><div class="room pub off"><div class="nm"><span>온보딩 문서</span></div><span class="l">김철수_대리 PC · 사람 2</span><span class="act dis">없음</span></div><div class="row-note">이 방은 더 이상 공개되어 있지 않습니다.</div><p class="cap-sub">이 문장을 3초 보인 뒤 행을 목록에서 지웁니다.</p></div>
+  </div>
+</section>
+
+<!-- ================= ③ ================= -->
+<section class="screen" id="create" hidden>
+  <h2>③ 방 만들기와 방 설정: 공개 · 숨김 <span class="ref">FR-MSG-001 AC-1</span></h2>
+  <p class="note">공개 범위는 방 이름 바로 아래에 둡니다. 이름 다음으로 정할 것이 「누가 이 방을 보나」이기 때문입니다. <b>기본은 공개</b>입니다. 두 카드에 각각 설명이 있으므로, 숨김을 고르면 「초대한 사람만 봅니다」를 바로 읽습니다.</p>
+
+  <div class="cols">
+    <div class="col">
+      <p class="cap">가. 두 카드 선택 <span class="rec">추천</span></p>
+      <div class="dialog" role="dialog" aria-label="새 방, 추천안">
+        <div class="dlg-h"><b>새 방</b><span style="flex:1"></span><button class="wbtn" aria-label="닫기">✕</button></div>
+        <div class="dlg-b">
+          <div class="field"><span class="lb">방 이름</span><div><div class="input">릴리즈 0.11 준비</div><div class="hint">에이전트에게 붙여넣을 때 프리픽스에 들어가는 이름입니다. 짧을수록 좋습니다.</div></div></div>
+          <div class="field"><span class="lb">공개 범위</span><div>
+            <div class="choice">
+              <label class="on"><b><span class="radio"></span><svg class="i" aria-hidden="true"><use href="#globe"/></svg>공개</b><span>내 연락처 전원이 목록에서 이 방을 보고 참여할 수 있습니다.</span></label>
+              <label><b><span class="radio"></span><svg class="i" aria-hidden="true"><use href="#eye-off"/></svg>숨김</b><span>초대한 사람만 이 방을 봅니다.</span></label>
+            </div>
+          </div></div>
+          <div class="field"><span class="lb">내 세션</span><div><div class="input" style="color:var(--fg-faint)">세션 이름, 폴더로 찾기</div><div class="hint">(지금의 세션 고르기와 같음)</div></div></div>
+          <div class="field"><span class="lb">사람 초대</span><div><div class="chips"><span class="chip">이영희_과장</span><button class="btn sm">＋ 연락처에서 고르기</button></div><div class="hint">공개 방이어도 초대는 그대로 됩니다. 초대받은 사람에게는 지금처럼 초대 카드가 갑니다.</div></div></div>
+        </div>
+        <div class="dlg-f"><button class="btn">취소</button><button class="btn primary">방 만들기</button></div>
+      </div>
+    </div>
+    <div class="col">
+      <p class="cap">나. 스위치 하나 <span class="alt">대안</span></p>
+      <div class="dialog" style="width:340px" role="dialog" aria-label="새 방, 대안">
+        <div class="dlg-h"><b>새 방</b></div>
+        <div class="dlg-b">
+          <div><div class="input">릴리즈 0.11 준비</div></div>
+          <div><div class="sw"><i aria-hidden="true"></i>연락처에게 공개</div><div class="hint">끄면 초대한 사람만 이 방을 봅니다.</div></div>
+        </div>
+      </div>
+      <p class="cap-sub">공간을 덜 쓰지만, 끈 상태의 이름(숨김)이 화면에 없습니다. 「숨긴 방」 표시(④)와 말이 이어지지 않습니다.</p>
+    </div>
+  </div>
+
+  <h3>만든 뒤 바꾸기: 방 설정 (방을 만든 사람만)</h3>
+  <div class="cols">
+    <div class="col">
+      <div class="win" style="width:340px" aria-label="방 설정">
+        <div class="sec"><span>방 설정</span></div>
+        <div class="settings">
+          <span class="faint">공개 범위</span>
+          <div class="seg"><span class="on">공개</span><span>숨김</span></div>
+          <span class="hint" style="margin-top:0">숨기면 참여하지 않은 연락처의 목록에서 사라집니다. 이미 들어온 사람은 그대로입니다.</span>
+          <span class="faint" style="margin-top:8px">새로 들어오는 사람</span>
+          <div class="seg"><span class="on">바로 들이기</span><span>내가 승인한 뒤 들이기</span></div>
+          <span class="hint" style="margin-top:0">초대받은 사람과, 공개 방 목록에서 스스로 참여하는 사람 모두에게 적용됩니다.</span>
+        </div>
+      </div>
+    </div>
+    <div class="col"><p class="cap-sub" style="max-width:460px">기존 방 설정의 두 칸 선택 모양을 그대로 씁니다. 「다른 참여자가 초대한 사람」은 이제 공개 방에서 스스로 들어오는 사람도 포함하므로 「새로 들어오는 사람」으로 이름을 바꾸자고 제안합니다(◎ 질문 4). 방을 만든 사람이 아니면 두 칸이 흐려지고 「방을 만든 사람만 바꿀 수 있습니다」가 보입니다(지금과 같음).</p></div>
+  </div>
+</section>
+
+<!-- ================= ④ ================= -->
+<section class="screen" id="hidden" hidden>
+  <h2>④ 숨긴 방은 참여자에게 어떻게 보이나</h2>
+  <p class="note">공개가 기본이므로 <b>숨긴 방에만</b> 표시를 붙입니다. 목록에서는 이름 옆에 눈 감은 아이콘만, 방 머리에서는 「숨긴 방」 글자를 붙입니다. 아이콘에 마우스를 올리면 「숨긴 방 · 초대받은 사람만 봅니다」가 뜹니다. 참여하지 않은 사람의 목록에는 이 방이 아예 나오지 않습니다.</p>
+  <div class="cols">
+    <div class="col">
+      <p class="cap">목록</p>
+      <div class="win" style="width:260px" aria-label="숨긴 방이 있는 목록">
+        <div class="sec"><span>참여 중인 방</span><span class="n">3</span></div>
+        <div class="room"><div class="nm"><span>로그인 API 변경</span></div><span class="t">02:14</span><span class="l">김철수_대리::frontend-auth: 419…</span><span></span></div>
+        <div class="room on" title="숨긴 방 · 초대받은 사람만 봅니다"><div class="nm"><span>인사 평가 준비</span><svg class="i" aria-label="숨긴 방"><use href="#eye-off"/></svg></div><span class="t">어제</span><span class="l">이영희_과장: 초안 올렸습니다</span><span class="u">2</span></div>
+        <div class="room"><div class="nm"><span>#235 연결된 서버 검색</span></div><span class="t">월</span><span class="l">나: 머지했습니다.</span><span></span></div>
+        <div style="height:8px"></div>
+      </div>
+    </div>
+    <div class="col">
+      <p class="cap">방 머리</p>
+      <div class="win" style="width:440px" aria-label="숨긴 방의 머리">
+        <div class="chat-h"><div class="ttl"><b>인사 평가 준비</b><span><span class="tag-hidden"><svg class="i" aria-hidden="true"><use href="#eye-off"/></svg>숨긴 방</span>홍길동_팀장 PC에 보관 · 사람 2 · 세션 0</span></div><button class="btn sm" style="margin-left:auto">＋ 초대</button></div>
+      </div>
+      <p class="cap-sub">「숨긴 방」 글자는 지금의 방 정보 줄(<code>messenger.room.info</code>) 앞에 붙습니다. 폭이 좁으면 글자 없이 아이콘만 남깁니다.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ⑤ ================= -->
+<section class="screen" id="empty" hidden>
+  <h2>⑤ 빈 목록</h2>
+  <p class="note">빈 묶음은 머리째 숨기는 것이 기본입니다. 안내 문장은 <b>참여 중인 방이 하나도 없을 때</b>만 보입니다. 그때가 공개 방 기능을 처음 알리기 좋은 순간입니다.</p>
+  <div class="cols">
+    <div class="col">
+      <p class="cap">가. 참여 중인 방은 없고, 공개 방은 있음</p>
+      <div class="win" style="width:260px;height:300px" aria-label="참여 중인 방 없음">
+        <div class="rooms-tools"><input class="search" placeholder="방·메시지 검색" aria-label="검색"><button class="btn primary sm" aria-label="새 방">＋</button></div>
+        <div class="sec"><span>참여 중인 방</span><span class="n">0</span></div>
+        <div class="empty">참여 중인 방이 없습니다. 아래 공개 방을 누르면 바로 참여합니다.</div>
+        <div class="sec tog gap"><svg aria-hidden="true"><use href="#chev-d"/></svg><span>참여할 수 있는 공개 방</span><span class="n">2</span></div>
+        <div class="room pub"><div class="nm"><span>릴리즈 0.11 준비</span><span class="new">새</span></div><span class="l">이영희_과장 PC · 사람 4 · 10분 전</span><button class="act">참여</button></div>
+        <div class="room pub"><div class="nm"><span>디자인 리뷰</span></div><span class="l">김철수_대리 PC · 사람 3 · 3시간 전</span><button class="act">참여</button></div>
+      </div>
+    </div>
+    <div class="col">
+      <p class="cap">나. 방도 없고 연락처도 없음 (처음 쓰는 사람)</p>
+      <div class="win" style="width:260px;height:300px" aria-label="처음 쓰는 사람">
+        <div class="rooms-tools"><input class="search" placeholder="방·메시지 검색" aria-label="검색"><button class="btn primary sm" aria-label="새 방">＋</button></div>
+        <div class="sec"><span>참여 중인 방</span><span class="n">0</span></div>
+        <div class="empty">아직 방이 없습니다. ＋ 로 만드세요.<br>연락처를 추가하면 동료가 공개한 방도 여기에 보입니다.<br><button class="btn sm">연락처 추가</button></div>
+      </div>
+    </div>
+    <div class="col">
+      <p class="cap">다. 참여 중인 방은 있고, 공개 방은 없음</p>
+      <div class="win" style="width:260px;height:300px" aria-label="공개 방 없음">
+        <div class="rooms-tools"><input class="search" placeholder="방·메시지 검색" aria-label="검색"><button class="btn primary sm" aria-label="새 방">＋</button></div>
+        <div class="sec"><span>참여 중인 방</span><span class="n">2</span></div>
+        <div class="room"><div class="nm"><span>로그인 API 변경</span></div><span class="t">02:14</span><span class="l">나: 확인했습니다</span><span></span></div>
+        <div class="room"><div class="nm"><span>#235 연결된 서버 검색</span></div><span class="t">월</span><span class="l">나: 머지했습니다.</span><span></span></div>
+        <div class="sec gap"><span>연락처</span><span class="n">2</span></div>
+        <div class="contact"><span class="dot"></span>김철수_대리<span class="s">연결됨</span></div>
+      </div>
+      <p class="cap-sub">공개 방 묶음 머리가 없습니다. 지금 화면과 똑같아 보입니다.</p>
+    </div>
+  </div>
+  <h3>다른 빈 상태</h3>
+  <div class="tbl-wrap"><table class="tbl">
+    <tr><th>상황</th><th>보이는 것</th></tr>
+    <tr><td>공개 방 묶음을 접어 둠</td><td>머리만 남고 수는 그대로 보입니다. 「새」 방이 있으면 머리 오른쪽에 보라색 점 하나</td></tr>
+    <tr><td>연락처가 모두 꺼져 있음</td><td>전에 받은 목록을 그대로 보이고, 모든 행이 「PC 꺼짐」입니다. 목록을 비우지 않습니다</td></tr>
+    <tr><td>검색 결과에 아무것도 없음</td><td>지금과 같은 「찾은 것이 없습니다.」</td></tr>
+    <tr><td>오른쪽 대화 쪽에 고른 방이 없음</td><td>지금과 같은 「방을 고르세요.」</td></tr>
+  </table></div>
+</section>
+
+<!-- ================= ⑥ ================= -->
+<section class="screen" id="narrow" hidden>
+  <h2>⑥ 640px 보다 좁은 화면 <span class="ref">FR-MSG-013 AC-2</span></h2>
+  <p class="note">좁으면 목록과 대화가 한 화면씩 바뀝니다(지금과 같음). 공개 방 행은 넓은 화면과 같고, 행 전체가 누르는 곳이라 손가락으로도 쉽게 누릅니다. 참여가 끝나면 그 방 화면으로 넘어갑니다.</p>
+  <div class="phones">
+    <div class="phone">
+      <div class="ph-bar"><span>09:12</span><span>5G ▮▮▮</span></div>
+      <div class="ph-h"><b>메신저</b><span style="flex:1"></span><button class="btn sm primary">＋ 새 방</button></div>
+      <div class="rooms-scroll">
+        <div class="sec"><span>참여 중인 방</span><span class="n">2</span></div>
+        <div class="room"><div class="nm"><span>로그인 API 변경</span></div><span class="t">02:14</span><span class="l">김철수_대리::frontend-auth: 419…</span><span class="u mention">@1</span></div>
+        <div class="room"><div class="nm"><span>인사 평가 준비</span><svg class="i" aria-label="숨긴 방"><use href="#eye-off"/></svg></div><span class="t">어제</span><span class="l">이영희_과장: 초안 올렸습니다</span><span class="u">2</span></div>
+        <div class="sec tog gap"><svg aria-hidden="true"><use href="#chev-d"/></svg><span>참여할 수 있는 공개 방</span><span class="n">3</span></div>
+        <div class="room pub"><div class="nm"><span>릴리즈 0.11 준비</span><span class="new">새</span></div><span class="l">이영희_과장 PC · 사람 4 · 10분 전</span><button class="act">참여</button></div>
+        <div class="room pub"><div class="nm"><span>보안 점검 11월</span></div><span class="l">박민수_부장 님 승인을 기다리는 중</span><button class="act wait">승인 대기</button></div>
+        <div class="room pub off"><div class="nm"><span>빌드 서버 이전</span></div><span class="l">박민수_부장 PC 꺼짐 · 사람 5</span><button class="act dis" aria-disabled="true">PC 꺼짐</button></div>
+        <div class="sec gap"><span>연락처</span><span class="n">3</span></div>
+        <div class="contact"><span class="dot"></span>김철수_대리<span class="s">연결됨</span></div>
+      </div>
+    </div>
+    <div class="phone">
+      <div class="ph-bar"><span>09:13</span><span>5G ▮▮▮</span></div>
+      <div class="ph-h"><button class="wbtn" aria-label="뒤로">‹</button><div style="display:flex;flex-direction:column;line-height:1.2;min-width:0"><b>릴리즈 0.11 준비</b><span class="faint" style="font-size:10px">이영희_과장 PC에 보관 · 사람 5</span></div></div>
+      <div class="banner info" style="margin:8px 10px 0"><span>사람으로 참여했습니다. 내 세션도 이 방 메시지를 받게 하려면 세션을 넣으세요.</span><button class="btn sm">내 세션 넣기</button></div>
+      <div class="log" style="padding:10px">
+        <div class="msg"><span class="av h">이</span><div><span class="who h">이영희_과장</span><span class="time">10:12</span><div class="text">체인지로그 초안은 금요일까지 올립니다.</div></div></div>
+        <div class="sys">홍길동_팀장 님이 참여했습니다</div>
+      </div>
+      <div class="composer"><div class="ta">메시지</div></div>
+    </div>
+  </div>
+  <p class="note" style="margin-top:10px">안내 띠는 넓은 화면과 같은 문장을 씁니다. 글이 길면 버튼이 다음 줄로 내려갑니다.</p>
+</section>
+
+</main>
+
+<script>
+(function(){
+  var tabs=[].slice.call(document.querySelectorAll('.nav [role=tab]'));
+  function show(id){
+    if(!tabs.some(function(t){return t.dataset.s===id})) id='summary';
+    tabs.forEach(function(t){t.setAttribute('aria-selected',String(t.dataset.s===id))});
+    document.querySelectorAll('.screen').forEach(function(s){s.hidden=s.id!==id});
+  }
+  tabs.forEach(function(t){t.addEventListener('click',function(){
+    show(t.dataset.s);
+    try{history.replaceState(null,'','#'+t.dataset.s)}catch(e){location.hash=t.dataset.s}
+    window.scrollTo(0,0);
+  })});
+  window.addEventListener('hashchange',function(){show(location.hash.slice(1))});
+  show(location.hash.slice(1));
+})();
+</script>
+</body>
+</html>

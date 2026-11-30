@@ -1,0 +1,52 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-311",
+      "rationale": "keep + blocking. Real call path (redeemContactCode, then acceptRequest or addParticipantContact -> convertLink) disconnects a working contact link: data/connectivity loss that violates FR-MSG-008 AC-4 (a pasted code connects) and AC-10 (a consent path must not disconnect an existing contact). Classifier re-ran S4 on HEAD 919e61df: red ('after accepting the leftover card bob's only link to alice must still authenticate'). On a temporary worktree at 473d2661 (before the round-1 fix) S4 already fails at the earlier 'pasted link works' assertion, because the paste was refused (FND-301). So the broken-link-after-card state is unreachable before round 1 and was created by the round-1 fix.",
+      "fix_hypothesis": "Resolve FND-301 on the receiver side instead of in keys.ts: in redeemContactCode, when a waiting offer (state.offers) from the code's node exists, accept that offer (convertLink with the offer key) instead of saying hello with the open token; otherwise, at minimum, drop the waiting offer of that name once the code link is saved so no leftover card or room-add path can run convertLink with a revoked key. The first option also lets keys.ts pairingFits return to holdsContactKey (review H1 intact) and dissolves FND-312. Regression test: paste the code with the card present, then accept the card and add from the room participant list; assert alice.keys.authenticate(bob's accessKey,'bob') is non-null and no offer card remains.",
+      "estimated_complexity": "medium",
+      "is_behavioral": true
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    {
+      "id": "FND-311",
+      "tier": "block",
+      "family": "pending-key-blocks-open-pairing",
+      "introduced_by_round": 1,
+      "family_action": null
+    }
+  ],
+  "discussion_needed": [
+    {
+      "id": "FND-312",
+      "rationale": "residual (never rejected). The behavior change is proven (S1 baseline refuses, S2 current lets any holder of an open code of alice claim 'bob' while alice's offer to bob waits and revoke bob's offered key), but harm beyond baseline is a policy judgment: the code holder got the code from alice, and at baseline the same holder could already claim 'bob' before any offer. Whether a pending offer must protect the name (review H1) is a design decision. Note: the FND-311 receiver-side fix would make the keys.ts change unnecessary, so this may close by itself.",
+      "questions_for_user": [
+        "Should a pending offered contact key protect its node name from being claimed by any holder of an open connection code (review H1 kept as before), or is it acceptable for the first open-code use to replace the pending key?",
+        "If FND-311 is fixed on the receiver side (accept the waiting offer on paste), may keys.ts pairingFits return to the round-0 rule (holdsContactKey), which restores H1?"
+      ]
+    },
+    {
+      "id": "FND-313",
+      "rationale": "residual (never rejected). takeBackOffer revokes whatever contact key the node holds while awaitsAcceptance is set, including a key that became active. The precondition (authenticated but unadmitted hello, for example PEER_NAME_IN_USE, then no admitted reconnect for SENT_OFFER_TAKE_BACK_MS) is not shown reachable end to end, and the same class already existed for the offered-key path before this round (pre-existing class, not created by the round-1 range).",
+      "questions_for_user": [
+        "Should takeBackOffer revoke only a key that is still pending (and just end the awaiting row if the key became active), even though no end-to-end path to an active-but-awaiting state is proven?",
+        "Is this pre-existing class in scope for this wave, or should it be recorded as a follow-up?"
+      ]
+    }
+  ],
+  "rejected": [],
+  "clean_code": [
+    {
+      "location": "server/src/services/messenger/keys.ts:156",
+      "decision": "accepted",
+      "reason": "The comment 'Review H1: a first use never takes over a name that already holds a key here' is false on HEAD: pairingFits (keys.ts:123-124) now lets an open token replace a pending contact key. The fix depends on the FND-312 decision: if FND-311 is fixed on the receiver side and pairingFits returns to holdsContactKey, the comment becomes true again with no edit; if the open-token rule stays, the comment must name the pending-key exception. Apply together with the FND-311 fix."
+    },
+    {
+      "location": "server/src/services/messenger/keys.ts:18",
+      "decision": "accepted",
+      "reason": "The issuePairingToken doc 'Without, it is for a node that holds no key yet' was already imprecise before this round (pairingFits ignored room keys), and is now also wrong for a node with a pending contact key. The interface doc must state the real rule ('a node that holds no active contact key'), or the rule after the FND-312 decision. Low cost; apply together with the FND-311 fix."
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "fixed": [
+    {"id": "R1-CC-001", "files": ["frontend/src/components/Messenger/messengerContextMenu.ts", "frontend/src/components/Messenger/RoomList.tsx", "frontend/src/components/Messenger/RoomView.tsx", "frontend/src/components/Messenger/MembersPanel.tsx"], "note": "useMessengerMenu returns menuProps (position, items, restoreFocusElement, onClose); each surface spreads it onto <ContextMenu {...menu.menuProps} />. A separate <MessengerMenu> component was tried first but broke the existing source test that requires <ContextMenu in each surface, so the spread form was chosen instead of changing the test."},
+    {"id": "R1-CC-002", "files": ["frontend/src/components/Messenger/messengerContextMenu.ts"], "note": "Also closes RR2-CC-001. canReceiveRoom, isPcOnForMove and hostOffForMoveItem are shared by moveRoomItem and buildPersonMenu/movePersonHereItem. MembersPanel.tsx isMe dot logic left as is (display, not menu enablement)."},
+    {"id": "RR2-CC-001", "files": ["frontend/src/components/Messenger/messengerContextMenu.ts"]},
+    {"id": "R1-CC-004", "files": ["frontend/src/components/Messenger/messengerActions.ts"]},
+    {"id": "R1-CC-007", "files": ["frontend/src/components/Messenger/Composer.tsx"], "note": "useEffectEvent (React 19.2, already used in TerminalContainer.tsx) replaces the eslint-disable; Composer.tsx is out of lease (touched by this lane before)."},
+    {"id": "R2-CC-001", "files": ["server/src/services/messenger/lanListener.ts"]},
+    {"id": "R2-CC-002", "files": ["server/src/services/messenger/lanListener.ts"]},
+    {"id": "R2-CC-003", "files": ["frontend/src/components/Messenger/messengerTypes.ts", "frontend/src/components/Messenger/messengerWindowModel.ts", "frontend/tests/unit/messengerWindowModel.test.ts"], "note": "Also closes RR2-CC-002: receivingByDefault?: true on the client; lanFirewallNoteKey takes LanStatus; the test passes the literal directly (assertion unchanged), unused LanStatus import removed. messengerWindowModel.ts is under Messenger/* (in scope)."},
+    {"id": "RR2-CC-002", "files": ["frontend/tests/unit/messengerWindowModel.test.ts", "frontend/src/components/Messenger/messengerWindowModel.ts"]}
+  ],
+  "unresolved": [],
+  "verification": "server tsx --test peer/messenger/routes: 452 pass 0 fail; server tsc --noEmit: 0 errors; frontend node --test messenger*/i18nGuards/contextMenu*/terminalContextMenu*: 199 pass 0 fail; frontend tsc -p tsconfig.test.json: only pre-existing MosaicContainer.tsx:961 and messengerModel.test.ts:471; frontend tsc -b: only MosaicContainer.tsx:961; eslint src/components/Messenger: no new findings (Composer.tsx clean)"
+}

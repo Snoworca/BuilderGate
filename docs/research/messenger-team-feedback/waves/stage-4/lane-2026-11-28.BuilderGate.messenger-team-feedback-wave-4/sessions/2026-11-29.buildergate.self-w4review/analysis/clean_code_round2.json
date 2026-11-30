@@ -1,0 +1,15 @@
+{
+  "classification": {
+    "to_fix": ["RR3-CC-001", "RR3-CC-002", "RR3-CC-003"],
+    "dismissed": [
+      {"id": "RR3-CC-004", "reason": "Conflicts with the repo convention: there is no shared server/frontend package, and frontend/src/components/Messenger/messengerTypes.ts mirrors every messenger REST shape by hand from docs/design/messenger.contract.md (its header says so). Removing the mirror would need a new shared module and build wiring outside the allowed scope. The finding itself says the duplication is pre-existing, not introduced."}
+    ]
+  },
+  "fixed": [
+    {"id": "RR3-CC-001", "files": ["frontend/src/components/Messenger/messengerContextMenu.ts", "frontend/src/components/Messenger/MembersPanel.tsx"], "note": "Added exported isConnected(connected, node), which owns the case-insensitive lookup. The room move menu and the MembersPanel online flag (passed to the participant menu) both use it now."},
+    {"id": "RR3-CC-002", "files": ["frontend/src/components/Messenger/messengerActions.ts"], "note": "Renamed the private helper confirmed -> runAfterConfirm (6 occurrences)."},
+    {"id": "RR3-CC-003", "files": ["server/src/services/messenger/lanListener.ts"], "note": "Added defaultLanStatus(defaultPort). parseLanStatus(text, defaultPort) now takes the port explicitly and no longer reads it from the fallback object. Output values are unchanged."}
+  ],
+  "unresolved": [],
+  "verification": "server tsx --test 452/452 pass, server tsc 0 errors; frontend unit 187/187 pass; frontend tsc tsconfig.test.json only pre-existing MosaicContainer.tsx:961 + messengerModel.test.ts:471; tsc -b only MosaicContainer.tsx:961"
+}

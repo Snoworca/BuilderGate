@@ -1,0 +1,79 @@
+✔ finding 1: a room that left the list is closed; one still listed or not loaded yet is kept (2.523587ms)
+✔ finding 7 / FR-MSG-013 AC-2: no room opens on its own before the width is measured or in one-pane mode (0.424719ms)
+✔ finding 2: broadcasts in one burst name a room only when they all named the same one (0.314857ms)
+✔ finding 4: an Enter that ends a Hangul composition is not a send (Chrome isComposing, Safari keyCode 229) (0.170966ms)
+✔ finding 5 / FR-MSG-013 AC-3: a session in rooms gets a dot with the room names; others none (0.907042ms)
+✔ FR-MSG-014: the LAN port field takes 1..65535, empty means "keep the current port" (0.334902ms)
+✔ D3: a connection code is shown only while company-network connections are accepted (2.374409ms)
+✔ D6: the messenger window is pulled back inside the viewport, bottom included (0.409301ms)
+✔ FR-MSG-001 AC-4: a room that disappears without my leaving tells me so; leaving myself says nothing (0.34344ms)
+✔ FR-MSG-013 AC-2: moving a window that the viewport shrank keeps the size the user chose; resizing takes the new size (0.418118ms)
+✔ FR-MSG-014 AC-5: http warns that the key travels unencrypted, and a * in the allow list that every address may come in (0.456514ms)
+✔ FR-MSG-014 AC-3/AC-4: the allow list shows one per line, and only what changed is sent (0.265596ms)
+✔ FR-MSG-014 AC-3/AC-4: turning receiving on or off sends no unapplied protocol or allow list; only Apply settings does (0.242162ms)
+✔ FR-MSG-014 AC-6: a listener that is on but could not open is told apart from one that is off, and stays on (0.164691ms)
+✔ FR-MSG-017 AC-7: the public group lists only rooms not joined (0.420622ms)
+✔ FR-MSG-017 AC-17: newest announced or updated first, rooms of an offline storage PC last (14.184859ms)
+✔ FR-MSG-017 AC-21: search finds public rooms by name; past five rooms the rest wait behind Show all (0.526444ms)
+✔ FR-MSG-017 AC-21: the collapsed public group is remembered; a storage that refuses reads as open (0.448814ms)
+✔ FR-MSG-017 AC-7, AC-10, AC-15: the row button joins, requests, waits (cancellable) or is off with the storage PC (0.148025ms)
+✔ FR-MSG-017 AC-16, AC-18: one line under the row — why it is off, a retry note, a refusal, or no longer public (0.183795ms)
+✔ FR-MSG-017 AC-20, AC-21: a collapsed group shows a dot when a room in it is new (0.145753ms)
+✔ FR-MSG-017 AC-21: the empty states — no joined room with public ones, nothing and no contacts, nothing at all (0.126388ms)
+✔ FR-MSG-017 AC-1, AC-21: a room without a visibility reads as hidden (0.163089ms)
+✔ FR-MSG-017 AC-14: the person-only notice shows for a room joined from the directory until closed (0.142346ms)
+✔ FR-MSG-017 AC-13: moving a public room tells the mover the new storage PC's contacts will see it; a hidden room says nothing (0.116017ms)
+✔ FR-MSG-017 AC-24: every new directory text is in the en and ko catalogs under the same key (0.249955ms)
+✔ FR-MSG-017 AC-13: the public hints say the room is listed to the storage PC's contacts (0.214687ms)
+✔ FR-MSG-017 AC-21: the approval setting is named for newcomers, invited or joining from the list (0.282588ms)
+✔ FR-MSG-017 AC-22: the leave confirmation says the contacts made in the room stay (0.13837ms)
+✔ FR-MSG-017 AC-5, AC-7: two storage PCs listing the same room id give two rows with different keys (0.251165ms)
+✔ FR-MSG-017 AC-20: a public row is new when its entry says so or when its key was seen arriving in this window (0.176245ms)
+✖ FR-MSG-014 AC-9: receiving that is on by default tells the user Windows may ask to allow the firewall (0.893914ms)
+✖ FR-MSG-014 AC-8: the contacts dialog and the MCP settings tab each state their port and purpose in one line (0.29024ms)
+ℹ tests 33
+ℹ suites 0
+ℹ pass 31
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 276.161302
+
+✖ failing tests:
+
+test at tests/unit/messengerWindowModel.test.ts:320:1
+✖ FR-MSG-014 AC-9: receiving that is on by default tells the user Windows may ask to allow the firewall (0.893914ms)
+  AssertionError [ERR_ASSERTION]: en: names Windows
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerWindowModel.test.ts:327:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '',
+    expected: /Windows/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerWindowModel.test.ts:334:1
+✖ FR-MSG-014 AC-8: the contacts dialog and the MCP settings tab each state their port and purpose in one line (0.29024ms)
+  AssertionError [ERR_ASSERTION]: en: messenger.lan.portPurpose exists
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerWindowModel.test.ts:339:14)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

@@ -1,0 +1,425 @@
+✔ normalizeContextMenuItems keeps level 5 and strips level 6 children with diagnostics (6.323485ms)
+✔ normalizeContextMenuItems removes empty categories and trims separators (0.571869ms)
+✔ normalizeContextMenuItems preserves disabled action items with handlers (0.458557ms)
+✔ FR-ARCH-001 AC-5 keeps a disabled leaf without an action, with its description (0.468931ms)
+✔ FR-ARCH-001 AC-5 still drops an actionless leaf that is not disabled (0.319742ms)
+✔ FR-ARCH-001 AC-5 still drops a disabled parent whose children were all dropped (0.273108ms)
+✔ FR-ARCH-001 AC-5 still drops a disabled parent whose children were stripped by the depth limit (0.278135ms)
+✔ FR-ARCH-001 AC-5 AC-3 drops a disabled item given an empty children list (0.220537ms)
+✖ FR-MSG-019 AC-1 AC-7: Shift+F10 and the menu key open a context menu; other keys do not (1.218191ms)
+✖ FR-MSG-019 AC-1: a room row offers the first-release room items, the creator also the move submenu (3.781043ms)
+✖ FR-MSG-019 AC-1: a message offers copy, code-block copy and a reply mention; a system line only copy (0.510584ms)
+✖ FR-MSG-019 AC-1: participants offer mention, the session submenu, name copy, contact add and the creator items (0.412476ms)
+✖ FR-MSG-019 AC-1: empty list space offers new room, add contact and paste code; a contact row its name and removal (0.317585ms)
+✖ FR-MSG-019 AC-1: message copy writes mentions by the current names, and a reply mention names the sender (0.484772ms)
+✖ FR-MSG-019 AC-1: every messenger list surface opens the shared menu through one trigger (0.799054ms)
+✖ FR-MSG-019 AC-2: items without permission are hidden; items blocked by state are dimmed with the reason (1.354885ms)
+✖ FR-MSG-019 AC-3: panel buttons and menus call the same functions from messengerActions (1.049859ms)
+✖ FR-MSG-019 AC-3: the shared actions confirm destructive steps and call the API only when confirmed (0.83193ms)
+✖ FR-MSG-019 AC-4: taking a session out of a room asks first, from the panel and from the menu alike (0.680544ms)
+✖ FR-MSG-019 AC-5: text fields keep the browser menu; only a press on the list itself is empty space (0.46016ms)
+✔ FR-MSG-019 AC-5: the search box, the composer, day dividers and the empty log carry no app menu (2.787371ms)
+✖ FR-MSG-019 AC-6: a public room row opens a menu with only Join, Request to join or Cancel request (0.708366ms)
+✖ FR-MSG-019 AC-7: Up and Down move between messages and stop at the ends (0.371347ms)
+✖ FR-MSG-019 AC-7: messages take the focus in the log and open their menu from the keyboard (0.37161ms)
+✖ FR-MSG-019 AC-8: every new menu string is in the en and ko catalogs under the same key (0.834622ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 9
+ℹ fail 16
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 274.29528
+
+✖ failing tests:
+
+test at tests/unit/contextMenuModel.test.ts:142:1
+✖ FR-MSG-019 AC-1 AC-7: Shift+F10 and the menu key open a context menu; other keys do not (1.218191ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  false !== true
+  
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/contextMenuModel.test.ts:143:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerContextMenu.test.ts:74:1
+✖ FR-MSG-019 AC-1: a room row offers the first-release room items, the creator also the move submenu (3.781043ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   'Open',
+  -   'Mark as read',
+  -   '---',
+  -   'Invite…',
+  -   'Copy invite code',
+  -   '---',
+  -   'Members and room settings',
+  -   'Move the storage PC',
+  -   'Continue in a new room with the history',
+  -   '---',
+  -   'Leave the room'
+  - ]
+  
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerContextMenu.test.ts:77:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'Open', 'Mark as read', '---', 'Invite…', 'Copy invite code', '---', 'Members and room settings', 'Move the storage PC', 'Continue in a new room with the history', '---', 'Leave the room' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerContextMenu.test.ts:91:1
+✖ FR-MSG-019 AC-1: a message offers copy, code-block copy and a reply mention; a system line only copy (0.510584ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   'Copy message',
+  -   'Copy code block',
+  -   'Reply to sender'
+  - ]
+  
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerContextMenu.test.ts:99:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'Copy message', 'Copy code block', 'Reply to sender' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerContextMenu.test.ts:118:1
+✖ FR-MSG-019 AC-1: participants offer mention, the session submenu, name copy, contact add and the creator items (0.412476ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   'Mention in message',
+  -   'Mention one of their sessions',
+  -   'Copy name',
+  -   '---',
+  -   'Add to contacts',
+  -   'Move the storage PC to this PC',
+  -   '---',
+  -   'Remove from room'
+  - ]
+  
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerContextMenu.test.ts:124:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'Mention in message', 'Mention one of their sessions', 'Copy name', '---', 'Add to contacts', 'Move the storage PC to this PC', '---', 'Remove from room' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerContextMenu.test.ts:146:1
+✖ FR-MSG-019 AC-1: empty list space offers new room, add contact and paste code; a contact row its name and removal (0.317585ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   'New room…',
+  -   'Add contact…',
+  -   'Paste code…'
+  - ]
+  
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerContextMenu.test.ts:149:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'New room…', 'Add contact…', 'Paste code…' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerContextMenu.test.ts:162:1
+✖ FR-MSG-019 AC-1: message copy writes mentions by the current names, and a reply mention names the sender (0.484772ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + ''
+  - '@kim::renamed run `npm test` now'
+  
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerContextMenu.test.ts:164:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '',
+    expected: '@kim::renamed run `npm test` now',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerContextMenu.test.ts:170:1
+✖ FR-MSG-019 AC-1: every messenger list surface opens the shared menu through one trigger (0.799054ms)
+  AssertionError [ERR_ASSERTION]: long press reuses the shared hook
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerContextMenu.test.ts:172:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: "/* eslint-disable */\nconst none = (..._args: any[]): any => [];\nexport const buildRoomMenu = none, buildPublicRoomMenu = none, buildMessageMenu = none, buildSystemLineMenu = none,\n  buildPersonMenu = none, buildSessionMenu = none, buildEmptySpaceMenu = none, buildContactMenu = none;\nexport const messageCopyText = (..._a: any[]) => '', keepsBrowserMenu = (..._a: any[]) => false, isEmptySpacePress = (..._a: any[]) => false;\nexport const nextMessageIndex = (..._a: any[]): any => null, prependMention = (..._a: any[]) => ({ value: '', caret: 0 });\n",
+    expected: /useLongPress\(/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerContextMenu.test.ts:182:1
+✖ FR-MSG-019 AC-2: items without permission are hidden; items blocked by state are dimmed with the reason (1.354885ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+      [
+  -     true,
+  -     'No unread messages',
+        undefined,
+  +     undefined,
+  +     undefined
+      ],
+      [
+  -     true,
+  -     'The storage PC is off, so no code can be made',
+        undefined,
+  +     undefined,
+  +     undefined
+      ],
+      [
+  -     true,
+  -     'The room can move only while the storage PC is on',
+        undefined,
+  +     undefined,
+  +     undefined
+      ]
+    ]
+  
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerContextMenu.test.ts:188:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ [ undefined, undefined, undefined ], [ undefined, undefined, undefined ], [ undefined, undefined, undefined ] ],
+    expected: [ [ true, 'No unread messages', undefined ], [ true, 'The storage PC is off, so no code can be made', undefined ], [ true, 'The room can move only while the storage PC is on', undefined ] ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerContextMenu.test.ts:217:1
+✖ FR-MSG-019 AC-3: panel buttons and menus call the same functions from messengerActions (1.049859ms)
+  AssertionError [ERR_ASSERTION]: MembersPanel.tsx does not call those messengerApi actions itself
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerContextMenu.test.ts:220:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '// Mockup ⑨: people with their sessions indented, per-session toggles, removal,\n// room settings (visibility included), moving the storage PC, continuing elsewhere and leaving.\n// @req FR-MSG-001 FR-MSG-004 FR-MSG-006 FR-MSG-009 FR-MSG-012 FR-MSG-017\nimport { useState, useEffect } from \'react\';\nimport { WindowDialog } from \'../dialog\';\nimport { Icon } from \'../common\';\nimport { Button, Select, Switch } from \'../ui\';\nimport { t } from \'../../i18n/i18n.ts\';\nimport { messengerApi } from \'../../services/api.ts\';\nimport { errorText, useViewportRect } from \'./messengerFormat.ts\';\nimport { sessionAgentNote } from \'./messengerModel.ts\';\nimport { roomVisibility, transferHintKey } from \'./messengerWindowModel.ts\';\nimport type { Contact, InvitePolicy, Room, RoomDetail, RoomVisibility } from \'./messengerTypes.ts\';\n\nconst MOVE_TARGET_ID = \'msgr-move-target\';\n\ninterface MembersPanelProps {\n  detail: RoomDetail;\n  me: string;\n  contacts: Contact[];\n  isMobile: boolean;\n  /** Opened from the move suggestion: put the keyboard on the move control. */\n  focusMove?: boolean;\n  onClose: () => void;\n  onChanged: () => void;\n  onLeft: () => Promise<void>;\n  onContinued: (room: Room) => Promise<void>;\n  onAddContact: (node: string) => Promise<void>;\n}\n\nexport function MembersPanel({ detail, me, contacts, isMobile, focusMove = false, onClose, onChanged, onLeft, onContinued, onAddContact }: MembersPanelProps) {\n  useEffect(() => {\n    if (focusMove) document.getElementById(MOVE_TARGET_ID)?.focus();\n  }, [focusMove]);\n  const room = detail.room;\n  const [error, setError] = useState<string | null>(null);\n  const [busy, setBusy] = useState(false);\n  const [moveTo, setMoveTo] = useState(\'\');\n  const isCreator = room.createdBy === me;\n  const contactNames = new Set(contacts.map((contact) => contact.name.toLowerCase()));\n  const connected = new Set(contacts.filter((contact) => contact.state === \'connected\').map((contact) => contact.name.toLowerCase()));\n  const people = room.people;\n  const joined = people.filter((person) => person.state === \'joined\');\n  const moveTargets = joined.filter((person) => person.node !== room.hostNode);\n  const visibility = roomVisibility(room.settings);\n  const transferHint = moveTo === \'\' ? null : transferHintKey(visibility);\n\n  const run = async (action: () => Promise<unknown>) => {\n    setBusy(true);\n    setError(null);\n    try {\n      await action();\n      onChanged();\n    } catch (reason) {\n      setError(errorText(reason));\n    } finally {\n      setBusy(false);\n    }\n  };\n\n  const kick = (node: string) => {\n    if (!window.confirm(t(\'messenger.members.removeConfirm\', { name: node }))) return;\n    void run(() => messengerApi.removeMember(room.id, node));\n  };\n\n  const leave = () => {\n    if (!window.confirm(t(\'messenger.settings.leaveConfirm\', { room: room.name }))) return;\n    // Not through run(): its onChanged would reload the room just left.\n    setBusy(true);\n    setError(null);\n    messengerApi.leave(room.id)\n      .then(() => onLeft())\n      .catch((reason) => { setError(errorText(reason)); setBusy(false); });\n  };\n\n  const viewport = useViewportRect();\n  const rect = isMobile ? viewport : { x: Math.max(viewport.width - 360, 0), y: 80, width: 340, height: 560 };\n\n  return (\n    <WindowDialog\n      dialogId="messenger-members"\n      title={`${t(\'messenger.room.members\')} · ${room.name}`}\n      mode="modeless"\n      defaultRect={rect}\n      minSize={{ width: 280, height: 320 }}\n      onClose={onClose}\n      {...(isMobile ? { rect, movable: false, resizable: false, persistGeometry: false } : {})}\n    >\n      <div className="msgr-members-panel">\n        <div className="msgr-sec"><span>{t(\'messenger.members.section\')}</span><span>{`${joined.length} · ${room.sessions.length}`}</span></div>\n        {people.map((person) => {\n          const isMe = person.node === me;\n          const isContact = isMe || contactNames.has(person.node.toLowerCase());\n          const online = isMe || connected.has(person.node.toLowerCase()) || (person.node === room.hostNode && detail.host.online);\n          const sessions = room.sessions.filter((session) => session.node === person.node);\n          const note = isMe\n            ? [t(\'messenger.members.me\'), person.node === room.hostNode ? t(\'messenger.members.keeps\') : \'\'].filter(Boolean).join(\' · \')\n            : person.state === \'invited\' ? t(\'messenger.members.invitePending\')\n              : person.state === \'approval\' ? t(\'messenger.members.approvalPending\')\n                : person.invitedBy && person.invitedBy !== room.createdBy ? t(\'messenger.members.invitedBy\', { name: person.invitedBy })\n                  : isContact ? t(\'messenger.members.contact\') : \'\';\n          return (\n            <div key={person.node} className="msgr-member">\n              <div className="msgr-contact">\n                <span className={`msgr-dot ${online ? \'is-on\' : \'is-off\'}`} aria-hidden="true" />\n                <b>{person.node}</b>\n                {!isContact && <span className="msgr-pill msgr-pill-neutral">{t(\'messenger.members.notContact\')}</span>}\n                <span className="msgr-faint msgr-contact-state">{note}</span>\n              </div>\n              {sessions.map((session) => {\n                const canRemove = isCreator || session.node === me;\n                return (\n                  <div key={session.id} className={`msgr-member-session${sessionAgentNote(session) ? \' is-no-agent\' : \'\'}`}>\n                    <div className="msgr-contact msgr-indent">\n                      <span className={`msgr-term-ic ${session.node === me ? \'is-local\' : \'is-remote\'}`} aria-hidden="true"><Icon name="terminal" size={14} /></span>\n                      <span className="msgr-contact-name">{session.name}</span>\n                      {sessionAgentNote(session) !== null && <span className="msgr-faint msgr-no-agent">{t(\'messenger.members.noAgent\')}</span>}\n                      {canRemove && (\n                        <Button size="sm" variant="danger-text" disabled={busy} onClick={() => void run(() => messengerApi.removeMember(room.id, session.id))}>\n                          {t(\'messenger.members.removeSession\')}\n                        </Button>\n                      )}\n                    </div>\n                    {session.node === me && (\n                      <div className="msgr-indent msgr-toggles">\n                        <Switch\n                          checked={session.enter}\n                          disabled={busy}\n                          onChange={(event) => void run(() => messengerApi.updateSession(room.id, session.sessionKey, { enter: event.target.checked }))}\n                        >\n                          {t(\'messenger.members.enter\')}\n                        </Switch>\n                        <Switch\n                          checked={session.pasteAll}\n                          disabled={busy}\n                          onChange={(event) => void run(() => messengerApi.updateSession(room.id, session.sessionKey, { pasteAll: event.target.checked }))}\n                        >\n                          {t(\'messenger.members.pasteAll\')}\n                        </Switch>\n                      </div>\n                    )}\n                  </div>\n                );\n              })}\n              {!isMe && (!isContact || isCreator) && (\n                <div className="msgr-row msgr-indent-row">\n                  {!isContact && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => onAddContact(person.node))}>{t(\'messenger.members.addContact\', { name: person.node })}</Button>}\n                  {isCreator && <Button size="sm" variant="danger-text" disabled={busy} onClick={() => kick(person.node)}>{t(\'messenger.members.remove\')}</Button>}\n                </div>\n              )}\n            </div>\n          );\n        })}\n\n        <div className="msgr-sec"><span>{t(\'messenger.settings.title\')}</span></div>\n        <div className="msgr-settings">\n          <span className="msgr-faint">{t(\'messenger.form.visibility\')}</span>\n          <div className="msgr-seg" role="radiogroup" aria-label={t(\'messenger.form.visibility\')}>\n            {([\'public\', \'hidden\'] as RoomVisibility[]).map((option) => (\n              <button\n                key={option}\n                type="button"\n                role="radio"\n                aria-checked={visibility === option}\n                className={visibility === option ? \'is-on\' : undefined}\n                disabled={!isCreator || busy}\n                onClick={() => void run(() => messengerApi.updateSettings(room.id, { visibility: option }))}\n              >\n                {t(option === \'public\' ? \'messenger.form.public\' : \'messenger.form.hidden\')}\n              </button>\n            ))}\n          </div>\n          <span className="msgr-hint">\n            {visibility === \'public\' ? t(\'messenger.settings.publicHint\', { host: room.hostNode }) : t(\'messenger.form.hiddenHint\')}\n          </span>\n          {visibility === \'public\' && isCreator && <span className="msgr-hint">{t(\'messenger.settings.hideHint\')}</span>}\n\n          <span className="msgr-faint">{t(\'messenger.settings.newcomers\')}</span>\n          <div className="msgr-seg" role="radiogroup">\n            {([\'auto\', \'approve\'] as InvitePolicy[]).map((policy) => (\n              <button\n                key={policy}\n                type="button"\n                role="radio"\n                aria-checked={room.settings.invitePolicy === policy}\n                className={room.settings.invitePolicy === policy ? \'is-on\' : undefined}\n                disabled={!isCreator || busy}\n                onClick={() => void run(() => messengerApi.updateSettings(room.id, { invitePolicy: policy }))}\n              >\n                {t(policy === \'auto\' ? \'messenger.settings.auto\' : \'messenger.settings.approve\')}\n              </button>\n            ))}\n          </div>\n          <span className="msgr-hint">{t(\'messenger.settings.newcomersHint\')}</span>\n          <span className="msgr-hint">{t(\'me'... 1896 more characters,
+    expected: /messengerApi\.(leave|removeMember|transfer|continueRoom|inviteCode|removeContact|addParticipant)\(/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerContextMenu.test.ts:226:1
+✖ FR-MSG-019 AC-3: the shared actions confirm destructive steps and call the API only when confirmed (0.83193ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerContextMenu.test.ts:243:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerContextMenu.test.ts:265:1
+✖ FR-MSG-019 AC-4: taking a session out of a room asks first, from the panel and from the menu alike (0.680544ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerContextMenu.test.ts:272:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerContextMenu.test.ts:286:1
+✖ FR-MSG-019 AC-5: text fields keep the browser menu; only a press on the list itself is empty space (0.46016ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  false !== true
+  
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerContextMenu.test.ts:287:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerContextMenu.test.ts:310:1
+✖ FR-MSG-019 AC-6: a public room row opens a menu with only Join, Request to join or Cancel request (0.708366ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   [],
+  +   [],
+  +   []
+  -   [
+  -     'Join'
+  -   ],
+  -   [
+  -     'Request to join'
+  -   ],
+  -   [
+  -     'Cancel request'
+  -   ]
+    ]
+  
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerContextMenu.test.ts:316:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ [], [], [] ],
+    expected: [ [ 'Join' ], [ 'Request to join' ], [ 'Cancel request' ] ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerContextMenu.test.ts:326:1
+✖ FR-MSG-019 AC-7: Up and Down move between messages and stop at the ends (0.371347ms)
+  AssertionError [ERR_ASSERTION]: the newest message holds the focus first
+  
+  null !== 3
+  
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerContextMenu.test.ts:327:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: 3,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerContextMenu.test.ts:336:1
+✖ FR-MSG-019 AC-7: messages take the focus in the log and open their menu from the keyboard (0.37161ms)
+  AssertionError [ERR_ASSERTION]: the log moves the focus with Up and Down
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerContextMenu.test.ts:338:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '// The conversation pane (mockups ①, ⑥, ⑨, ⑩): header with members, the hold\n// and host-offline banners, the log with day separators and folds, the composer.\n// A hidden room says so in its header; a room joined from the public-room list\n// offers to add my sessions (public-room mockup ②, ④).\n// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013 FR-MSG-017\nimport { Fragment, useEffect, useMemo, useRef, useState } from \'react\';\nimport { Button } from \'../ui\';\nimport { t, tn } from \'../../i18n/i18n.ts\';\nimport { messengerApi } from \'../../services/api.ts\';\nimport type { McpSessionRecord } from \'../../types\';\nimport { Composer } from \'./Composer.tsx\';\nimport { MessageItem, SystemLine } from \'./MessageItem.tsx\';\nimport type { MentionRoom } from \'./mentions.ts\';\nimport type { PickerSource } from \'./mentionPicker.ts\';\nimport { agentChip, foldAgentRuns, moveSuggestion, senderView, sessionAgentNote, composerNotice } from \'./messengerModel.ts\';\nimport { dayKey, errorText, formatDay, formatTime } from \'./messengerFormat.ts\';\nimport { joinNoticeVisible, roomVisibility } from \'./messengerWindowModel.ts\';\nimport type { MessengerState, RoomSummary } from \'./messengerTypes.ts\';\nimport type { UseRoomDetailResult } from \'./useMessenger.ts\';\n\ninterface RoomViewProps {\n  summary: RoomSummary | undefined;\n  state: MessengerState;\n  room: UseRoomDetailResult;\n  localSessions: McpSessionRecord[];\n  showBack: boolean;\n  onBack: () => void;\n  onOpenMembers: () => void;\n  /** FR-MSG-012 AC-1: open the members panel with focus on the move control. */\n  onOpenMove: () => void;\n  onInvite: () => void;\n  /** FR-MSG-017 AC-14: the person-only notice was closed; the room list refetches. */\n  onJoinNoticeClosed: () => void;\n}\n\nexport function RoomView({ summary, state, room, localSessions, showBack, onBack, onOpenMembers, onOpenMove, onInvite, onJoinNoticeClosed }: RoomViewProps) {\n  const me = state.me.name;\n  const detail = room.detail;\n  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());\n  const [notice, setNotice] = useState<\'waiting-host\' | null>(null);\n  const [actionError, setActionError] = useState<string | null>(null);\n  const [noticeClosed, setNoticeClosed] = useState(false);\n  const logRef = useRef<HTMLDivElement>(null);\n  const atBottomRef = useRef(true);\n  const readSeqRef = useRef(0);\n\n  const roomData = detail?.room;\n  const sessions = roomData?.sessions ?? [];\n  const joinedPeople = roomData?.people.filter((person) => person.state === \'joined\') ?? [];\n  const hostOnline = detail?.host.online ?? summary?.hostOnline ?? true;\n  const hostNode = roomData?.hostNode ?? summary?.hostNode ?? \'\';\n\n  const mentionRoom = useMemo<MentionRoom>(() => ({\n    me,\n    people: joinedPeople.map((person) => person.node),\n    sessions: sessions.map((session) => ({ id: session.id, node: session.node, name: session.name })),\n  }), [me, joinedPeople, sessions]);\n\n  const pickerSource = useMemo<PickerSource>(() => {\n    const connected = new Set(state.contacts.filter((contact) => contact.state === \'connected\').map((contact) => contact.name.toLowerCase()));\n    const statusOf = (sessionKey: string) => {\n      const record = localSessions.find((candidate) => candidate.sessionKey === sessionKey);\n      if (!record) return undefined;\n      const chip = agentChip(record);\n      return t(chip.key, chip.params);\n    };\n    return {\n      people: joinedPeople\n        .filter((person) => person.node !== me)\n        .map((person) => ({\n          node: person.node,\n          connected: connected.has(person.node.toLowerCase()) || person.node === hostNode,\n          sessions: sessions.filter((session) => session.node === person.node).map((session) => ({ name: session.name })),\n        })),\n      mine: sessions.filter((session) => session.node === me).map((session) => ({ name: session.name, status: statusOf(session.sessionKey) })),\n    };\n  }, [state.contacts, localSessions, joinedPeople, sessions, me, hostNode]);\n\n  const items = useMemo(() => foldAgentRuns(room.messages, expanded), [room.messages, expanded]);\n  const lastSeq = room.messages.reduce((max, message) => Math.max(max, message.seq ?? 0), 0);\n\n  // Read when the bottom of the log is visible (mockup ① 읽음 처리).\n  const markReadIfAtBottom = () => {\n    const log = logRef.current;\n    if (!log || !roomData) return;\n    atBottomRef.current = log.scrollHeight - log.scrollTop - log.clientHeight < 24;\n    if (atBottomRef.current && lastSeq > readSeqRef.current) {\n      readSeqRef.current = lastSeq;\n      void messengerApi.markRead(roomData.id, lastSeq).catch(() => undefined);\n    }\n  };\n\n  useEffect(() => {\n    readSeqRef.current = 0;\n    atBottomRef.current = true;\n    setExpanded(new Set());\n    setNotice(null);\n  }, [roomData?.id]);\n\n  useEffect(() => {\n    const log = logRef.current;\n    if (log && atBottomRef.current) log.scrollTop = log.scrollHeight;\n    markReadIfAtBottom();\n  });\n\n  if (!detail || !roomData) {\n    return (\n      <div className="msgr-chat">\n        <div className="msgr-chat-h">\n          {showBack && <BackButton onClick={onBack} />}\n          <div className="msgr-ttl"><b>{summary?.name ?? \'\'}</b></div>\n        </div>\n        <div className="msgr-empty">{room.error ?? \'\'}</div>\n      </div>\n    );\n  }\n\n  const isCreator = roomData.createdBy === me;\n  const move = moveSuggestion(roomData, me);\n  const heldCount = room.messages.filter((message) => message.held).length;\n\n  const run = async (action: () => Promise<unknown>) => {\n    setActionError(null);\n    try {\n      await action();\n      await room.reload();\n    } catch (reason) {\n      setActionError(errorText(reason));\n    }\n  };\n\n  const send = async (text: string): Promise<string | null> => {\n    try {\n      const result = await messengerApi.send(roomData.id, text);\n      setNotice(result.status === \'waiting-host\' ? \'waiting-host\' : null);\n      atBottomRef.current = true;\n      await room.reload();\n      return null;\n    } catch (reason) {\n      // AMBIGUOUS_TARGET and TARGET_NOT_FOUND arrive worded, with their candidates and name.\n      return errorText(reason);\n    }\n  };\n\n  const avatars = [\n    ...joinedPeople.map((person) => ({ key: person.node, tone: \'human\' as const, title: person.node, initial: Array.from(person.node)[0] ?? \'?\', dim: false })),\n    ...sessions.map((session) => {\n      const view = senderView({ node: session.node, kind: \'agent\', sessionKey: session.sessionKey }, me, sessions);\n      const note = sessionAgentNote(session);\n      return { key: session.id, tone: view.tone, title: note === null ? view.name : `${view.name} · ${t(note)}`, initial: view.initial, dim: note !== null };\n    }),\n  ];\n\n  let lastDay = \'\';\n  return (\n    <div className="msgr-chat">\n      <div className="msgr-chat-h">\n        {showBack && <BackButton onClick={onBack} />}\n        <div className="msgr-ttl">\n          <b>{roomData.name}</b>\n          <span>\n            {roomVisibility(roomData.settings) === \'hidden\' && (\n              <span className="msgr-hidden-tag" title={t(\'messenger.room.hiddenTitle\')}>{t(\'messenger.room.hidden\')}</span>\n            )}\n            {t(\'messenger.room.info\', { host: roomData.hostNode, people: joinedPeople.length, sessions: sessions.length })}\n          </span>\n        </div>\n        <button type="button" className="msgr-members" aria-label={t(\'messenger.room.members\')} title={t(\'messenger.room.members\')} onClick={onOpenMembers}>\n          {avatars.slice(0, 6).map((avatar) => (\n            <span key={avatar.key} className={`msgr-av msgr-av-sm msgr-av-${avatar.tone}${avatar.dim ? \' is-no-agent\' : \'\'}`} title={avatar.title}>{avatar.initial}</span>\n          ))}\n          {avatars.length > 6 && <span className="msgr-av msgr-av-sm msgr-av-more">{`+${avatars.length - 6}`}</span>}\n        </button>\n        <Button size="sm" icon="plus" onClick={onInvite}>{t(\'messenger.room.invite\')}</Button>\n      </div>\n\n      {joinNoticeVisible(summary) && !noticeClosed && (\n        <div className="msgr-banner msgr-banner-info msgr-joined-notice" role="status">\n          <span aria-hidden="true">ⓘ</span>\n          <span>{t(\'messenger.joined.personOnly\')}</span>\n          <Button size="sm" variant="secondary" onClick={onInvite}>{t(\'messenger.joined.addSessions\')}</Button>\n          <button\n            type="button"\n            className="msgr-banner-x"\n            aria-label={t(\'common.close\')}\n            title={t(\'common.close\')}\n            onClick={() => {\n              setNoticeClosed(true);\n              void messengerApi.dismissJoinNotice(roomData.id).then(onJoinNoticeClosed).catch((reason) => setActionError(errorText(reason)));\n            }}\n          >\n            ✕\n          </button>\n        </div>\n      )}\n      {!hostOnline && (\n        <div className="msgr-banner msgr-banner-warn" role="status">\n          <span aria-hidden="true">⏾</span>\n          <span>\n            <b>{t(\'messenger.hostOff.title\', { host: hostNode, time: formatTime(detail.host.offlineSince) || \'?\' })}</b>{\' \'}\n            {tn(\'messenger.hostOff.body\', detail.outbox.length)}\n          </span>\n        </div>\n      )}\n      {move !== null && (\n        <div className="msgr-banner msgr-banner-info" role="status">\n          <span aria-hidden="true">ⓘ</span>\n          <span>{t(\'messenger.room.moveSuggested\', { hours: move.hours })}</span>\n          <Button size="sm" variant="secondary" onClick={onOpenMove}>{t(\'messenger.settings.transfer\')}</Button>\n        </div>\n      )}\n      {(summary?.invitesWaitingHost?.length ?? 0) > 0 && (\n        <div className="msgr-banner msgr-banner-warn" role="status">\n          <span aria-hidden="true">⏾</span>\n          <span>{t(\'messenger.room.invitesWaitingHost\', { names: summary?.invitesWaitingHost?.join(\', \') ?? \'\', host: hostNode })}</span>\n        </div>\n      )}\n      {(summary?.invitedPending.length ?? 0) > 0 && (\n        <div className="msgr-pending">\n          {summary?.invitedPending.map((node) => (\n            <span key={node} className="msgr-pill msgr-pill-wait">{t(\'messenger.ro'... 3228 more characters,
+    expected: /nextMessageIndex\(/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerContextMenu.test.ts:345:1
+✖ FR-MSG-019 AC-8: every new menu string is in the en and ko catalogs under the same key (0.834622ms)
+  AssertionError [ERR_ASSERTION]: the menu strings live under messenger.menu.*
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-4/frontend/tests/unit/messengerContextMenu.test.ts:347:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

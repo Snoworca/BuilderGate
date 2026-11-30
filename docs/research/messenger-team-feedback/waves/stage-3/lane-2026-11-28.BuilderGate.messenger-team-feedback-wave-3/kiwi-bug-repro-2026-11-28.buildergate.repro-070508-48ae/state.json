@@ -1,0 +1,1 @@
+{"run_id":"2026-11-28.buildergate.repro-070508-48ae","finished":true,"result":"reproduced","attempts":[{"n":1,"stage":1,"cause":"C1","files":[{"path":"server/src/services/messenger/roomServicePasteRefusal.test.ts","created":true,"sha256":"d736b05144daa0535aecaca1444ac2f3b9b7ec053f4f66f694903e1458e9890a"}]}]}

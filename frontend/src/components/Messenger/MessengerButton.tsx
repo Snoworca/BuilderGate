@@ -1,9 +1,9 @@
 // Mockup ① callout 1: the header's messenger button with its unread badge,
 // red when a message names me or something waits for me.
-// @req FR-MSG-013 FR-MSG-010
+// @req FR-MSG-013 FR-MSG-010 FR-MSG-018
 import { Icon } from '../common';
 import { t, tn } from '../../i18n/i18n.ts';
-import { headerBadge } from './messengerModel.ts';
+import { headerBadge, messengerPendingCount } from './messengerModel.ts';
 import type { MessengerState } from './messengerTypes.ts';
 
 interface MessengerButtonProps {
@@ -13,7 +13,8 @@ interface MessengerButtonProps {
 }
 
 export function MessengerButton({ state, active, onClick }: MessengerButtonProps) {
-  const pending = state ? state.invites.length + state.approvals.length + state.requests.length : 0;
+  // @req FR-MSG-018 AC-15
+  const pending = state ? messengerPendingCount(state) : 0;
   const badge = state ? headerBadge(state.unread, pending) : null;
   return (
     <button

@@ -2,6 +2,10 @@
 // @req FR-MSG-013
 
 export type InvitePolicy = 'auto' | 'approve';
+/** FR-MSG-020 AC-1: a room without one (made before this setting) is hidden. */
+export type RoomVisibility = 'public' | 'hidden';
+/** FR-MSG-020 AC-15, AC-16: my directory join request, as its storage PC last told: waiting, or refused. */
+export type DirectoryRequest = 'pending' | 'refused';
 
 export interface RoomPerson {
   node: string;
@@ -28,7 +32,7 @@ export interface Room {
   hostNode: string;
   createdBy: string;
   createdAt: string;
-  settings: { invitePolicy: InvitePolicy; holdLimit: number };
+  settings: { invitePolicy: InvitePolicy; holdLimit: number; visibility?: RoomVisibility };
   people: RoomPerson[];
   sessions: RoomSession[];
   agentRun: number;
@@ -73,7 +77,8 @@ export interface Receipts {
   pasted: number;
   /** Targets not pasted into; `targets` includes them. */
   skipped?: number;
-  skippedReasons?: { NO_AGENT?: number; PASTE_FAILED?: number; MULTILINE_UNSUPPORTED?: number; AGENT_NOT_READY?: number };
+  skippedReasons?: { NO_AGENT?: number; PASTE_FAILED?: number; MULTILINE_UNSUPPORTED?: number; AGENT_NOT_READY?: number; INPUT_BUSY?: number; NOT_IN_ROOM?: number;
+    SESSION_GONE?: number; TARGET_UNCERTAIN?: number; INPUT_REFUSED?: number };
 }
 
 export interface DeliveryCounts {
@@ -97,6 +102,26 @@ export interface RoomSummary {
   invitedPending: string[];
   /** People whose invitation waits for the storage PC to come on (mockup ⑨). */
   invitesWaitingHost?: string[];
+  /** FR-MSG-020 AC-1: absent from an older server. */
+  visibility?: RoomVisibility;
+  /** FR-MSG-020 AC-14: joined from the public-room list; the person-only notice is not closed yet. */
+  joinNotice?: true;
+}
+
+/** FR-MSG-020: a public room a contact's storage PC announced, not joined here. */
+export interface DirectoryEntry {
+  roomId: string;
+  name: string;
+  hostNode: string;
+  people: number;
+  joinMode: 'open' | 'approve';
+  hostOnline: boolean;
+  /** When it was announced or last changed (AC-17). */
+  announcedAt: string;
+  /** Announced since the messenger window was last opened (AC-20). */
+  isNew: boolean;
+  /** My join request, as its storage PC last told (AC-15, AC-16). */
+  request?: DirectoryRequest;
 }
 
 export type ContactState = 'connected' | 'disconnected' | 'requested' | 'pending-in';
@@ -108,8 +133,12 @@ export interface Contact {
   address?: string;
   /** When the link was last up (ISO); shown only while disconnected. */
   lastSeen?: string;
-  /** Why the link is not usable, when the server knows. */
-  error?: 'TLS_FINGERPRINT_CHANGED' | 'LINK_SAVE_FAILED';
+  /** Why the link is not usable, when the server knows. PEER_HAS_MCP_LINK: the other side's MCP remote link to this PC is in the way. LAN_ADDRESS_DENIED: the other PC's allow list refused the link. */
+  error?: 'TLS_FINGERPRINT_CHANGED' | 'LINK_SAVE_FAILED' | 'PEER_HAS_MCP_LINK' | 'LAN_ADDRESS_DENIED';
+  /** Its messenger key comes in on the MCP port (FR-MSG-008 AC-17). */
+  viaMcpPort?: true;
+  /** I offered it a contact key and it has not accepted yet (FR-MSG-008 AC-10). */
+  awaitingAcceptance?: true;
 }
 
 export interface Invite {
@@ -121,6 +150,34 @@ export interface Invite {
   at: string;
   /** The join is in progress. */
   accepting?: true;
+  /** FR-MSG-018 AC-1: the joined participants who are not my contacts, asked about before the join; absent from an older server. */
+  contactCandidates?: string[];
+}
+
+/** FR-MSG-018 AC-8: one participant's progress in the join contacts dialog. */
+export type JoinContactState = 'waiting' | 'offline' | 'connecting' | 'done' | 'failed' | 'declined';
+
+export interface JoinContactPerson {
+  node: string;
+  state: JoinContactState;
+  /** Why it failed: UNREACHABLE, CODE_INVALID, NAME_TAKEN, LAN_ADDRESS_DENIED, TLS_FINGERPRINT_CHANGED, PEER_RECEIVING_OFF, ... */
+  reason?: string;
+  since: string;
+}
+
+/** FR-MSG-018: the room's join contacts — whom the dialog lists until it is answered, and the progress after Add. */
+export interface JoinContactsView {
+  candidates: string[];
+  people: JoinContactPerson[];
+  noticeClosed?: true;
+}
+
+/** FR-MSG-018 AC-3: a newcomer asking me to accept it as a contact, shown in the room it asked from. */
+export interface JoinCard {
+  newcomer: string;
+  roomId: string;
+  roomName: string;
+  at: string;
 }
 
 export interface ContactRequest {
@@ -129,6 +186,10 @@ export interface ContactRequest {
   /** The requester's IP. */
   fromAddress?: string;
   at: string;
+  /** A contact key offered over an existing connection (FR-MSG-008 AC-10); absent for an address request. */
+  kind?: 'offer';
+  /** My MCP remote link to that node must be removed before accepting. */
+  mcpLink?: true;
 }
 
 export interface Approval {
@@ -149,6 +210,8 @@ export interface LanStatus {
   allowList?: string[];
   /** FR-MSG-014 AC-6: why receiving that is on is not open; the server keeps trying. */
   error?: string;
+  /** FR-MSG-014 AC-9: on because nothing is saved yet; absent once the user applies a choice. Matches the server's `true`. */
+  receivingByDefault?: true;
 }
 
 export interface MessengerState {
@@ -160,6 +223,10 @@ export interface MessengerState {
   invites: Invite[];
   requests: ContactRequest[];
   approvals: Approval[];
+  /** FR-MSG-020: absent from an older server. */
+  directory?: DirectoryEntry[];
+  /** FR-MSG-018 AC-3: acceptance cards waiting for me, one per person; absent from an older server. */
+  joinCards?: JoinCard[];
   sessionRooms: Record<string, string[]>;
   unread: { total: number; mention: number | boolean };
 }
@@ -169,6 +236,8 @@ export interface RoomDetail {
   messages: RoomMessage[];
   host: { node: string; online: boolean; offlineSince?: string };
   outbox: RoomMessage[];
+  /** FR-MSG-018: absent from an older server. */
+  joinContacts?: JoinContactsView;
 }
 
 export interface SendResult {

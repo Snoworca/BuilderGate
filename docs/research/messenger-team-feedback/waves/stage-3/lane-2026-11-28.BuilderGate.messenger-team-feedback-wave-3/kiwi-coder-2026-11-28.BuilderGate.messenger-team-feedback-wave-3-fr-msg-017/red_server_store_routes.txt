@@ -1,0 +1,70 @@
+✖ FR-MSG-017 AC-7, AC-14, AC-15, AC-20: the directory in /state, join, cancel, seen and closing the person-only notice (28.698407ms)
+✖ FR-MSG-017 AC-1, AC-3: a room made over REST is public unless hidden is chosen, and its visibility changes in the settings (17.212133ms)
+✖ FR-MSG-017 AC-19 (file): the received public-room directory is written and read back (19.460864ms)
+✖ FR-MSG-017 AC-19 (memory): the received public-room directory is written and read back (1.603675ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 350.666246
+
+✖ failing tests:
+
+test at src/routes/messengerRoutes.test.ts:1:5235
+✖ FR-MSG-017 AC-7, AC-14, AC-15, AC-20: the directory in /state, join, cancel, seen and closing the person-only notice (28.698407ms)
+  TypeError: Cannot read properties of undefined (reading 'map')
+      at <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/routes/messengerRoutes.test.ts:120:43)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/routes/messengerRoutes.test.ts:28:5)
+      at async withLocalHttpServer (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/testing/localHttpTestServer.ts:44:12)
+      at async withRoutes (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/routes/messengerRoutes.test.ts:27:3)
+      at async TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/routes/messengerRoutes.test.ts:113:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at src/routes/messengerRoutes.test.ts:1:6952
+✖ FR-MSG-017 AC-1, AC-3: a room made over REST is public unless hidden is chosen, and its visibility changes in the settings (17.212133ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - 'public'
+  
+      at <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/routes/messengerRoutes.test.ts:146:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/routes/messengerRoutes.test.ts:28:5)
+      at async withLocalHttpServer (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/testing/localHttpTestServer.ts:44:12)
+      at async withRoutes (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/routes/messengerRoutes.test.ts:27:3)
+      at async TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/routes/messengerRoutes.test.ts:144:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'public',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/roomStore.test.ts:1:2612
+✖ FR-MSG-017 AC-19 (file): the received public-room directory is written and read back (19.460864ms)
+  TypeError: store.readDirectory is not a function
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomStore.test.ts:67:36)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+
+test at src/services/messenger/roomStore.test.ts:1:2612
+✖ FR-MSG-017 AC-19 (memory): the received public-room directory is written and read back (1.603675ms)
+  TypeError: store.readDirectory is not a function
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomStore.test.ts:67:36)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)

@@ -1,0 +1,391 @@
+{
+ "findings": [
+  {
+   "id": "A-FND-001",
+   "axis": "P7",
+   "verdict": "keep",
+   "evidence": {
+    "command": "cd frontend && npx tsx --tsconfig tsconfig.test.json --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/zzReviewAProbe.test.ts  # temporary probe (deleted): renders MessengerLayer with contacts kim(connected), lee(requested), an 'invited' system line kickable by creator hong, opens Members of 'Login API', prints aria-label/textContent/nested <button> count of every [role=button] row",
+    "output": "CONTACT aria-label=\"kim\" text=\"kimConnected\"\nCONTACT aria-label=\"lee\" text=\"leeWaiting for them to accept\"\nMEMBER aria-label=\"hong\" text=\"hongMe · keeps this room\" nestedButtons=0\nMEMBER aria-label=\"kim\" text=\"kimContact\" nestedButtons=0\nMEMBER aria-label=\"api-server\" text=\"api-serverTake out\" nestedButtons=1",
+    "intent_output": "A row's accessible name should still carry the state it shows on screen (Connected / Waiting for them to accept / Me · keeps this room / Contact), as it did before the rows became role=button; aria-label replaces the whole content in the accessible name computation, so screen-reader users lose the state that sighted users see."
+   },
+   "drop_reason": "",
+   "title": "Contact, person and session rows announce only the name; aria-label hides the visible state text",
+   "location": {
+    "file": "frontend/src/components/Messenger/RoomList.tsx",
+    "line_range": "249"
+   },
+   "description": "Before FR-MSG-019 these rows were plain divs whose text (name + state) was read as is. They are now role=button with aria-label={name}; per accname the aria-label wins, so 'Connected', 'Waiting for them to accept', 'Not a contact', 'Invite pending', 'Me · keeps this room', 'No agent' are no longer part of what assistive technology announces. Same pattern at MembersPanel.tsx:118 (person.node) and MembersPanel.tsx:135 (session.name). This is an accessibility regression introduced by the change.",
+   "suggested_fix": "Drop aria-label and let the name come from content, or compose it from the visible parts (e.g. `${contact.name}, ${contactStateText(contact)}`); alternatively use aria-labelledby/aria-describedby pointing at the name and state spans. Update the R1-FND-007 test that pins aria-label === 'kim'.",
+   "is_behavioral": true,
+   "tags": [
+    "a11y",
+    "regression",
+    "FR-MSG-019"
+   ]
+  },
+  {
+   "id": "A-FND-002",
+   "axis": "P7",
+   "verdict": "keep",
+   "evidence": {
+    "command": "cd frontend && npx tsx --tsconfig tsconfig.test.json --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/zzReviewAProbe.test.ts  # temporary probe (deleted): renders MessengerLayer with contacts kim(connected), lee(requested), an 'invited' system line kickable by creator hong, opens Members of 'Login API', prints aria-label/textContent/nested <button> count of every [role=button] row",
+    "output": "LOG aria-label=\"park invited kim\" nestedButtons=1\nMEMBER aria-label=\"api-server\" text=\"api-serverTake out\" nestedButtons=1\nMEMBER aria-label=\"frontend-auth\" text=\"frontend-authTake out\" nestedButtons=1",
+    "intent_output": "An element with role=button must not contain another interactive control (ARIA: button children are presentational; nested interactive content is invalid). Expected nestedButtons=0 for every [role=button] row."
+   },
+   "drop_reason": "",
+   "title": "role=button rows contain real buttons (session 'Take out', system-line 'Remove')",
+   "location": {
+    "file": "frontend/src/components/Messenger/MembersPanel.tsx",
+    "line_range": "131-147"
+   },
+   "description": "The session row div (role=button, tabIndex=0) wraps the 'Take out' <button>, and SystemLine spreads rowProps (role=button from RoomView.tsx:189) onto a div that wraps the creator's 'Remove' <button> (MessageItem.tsx:66-70). Nested interactive controls inside role=button are invalid ARIA; assistive technology may flatten the inner button out of the tree, and a long press / Shift+F10 on the inner button opens the row menu instead of acting on it.",
+   "suggested_fix": "Give the row a non-button role (e.g. keep the focusable row as role=listitem/group with aria-haspopup on a dedicated focus target) or move the inner buttons outside the role=button element (sibling of the focusable row), as already done for the person rows' add-contact/remove buttons.",
+   "is_behavioral": true,
+   "tags": [
+    "a11y",
+    "FR-MSG-019"
+   ]
+  },
+  {
+   "id": "A-FND-003",
+   "axis": "P6",
+   "verdict": "keep",
+   "evidence": {
+    "command": "isolated copy of frontend in scratchpad/review-a/fe: sed -i 's|onClick={() => removeSession(session)}>|onClick={() => void run(async () => undefined)}>|' src/components/Messenger/MembersPanel.tsx && node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/contextMenu*.test.ts tests/unit/i18nGuards.test.ts && npx tsx --tsconfig tsconfig.test.json --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/msgrMenuDom.test.ts tests/unit/msgrResidualDom.test.ts tests/unit/sharedContextMenuDom.test.ts",
+    "output": "ℹ pass 190\nℹ fail 0\nℹ pass 16\nℹ fail 0",
+    "intent_output": "At least one test fails when the members panel's 'Take out' button no longer removes the session (AC-4 requires the panel path to confirm and remove)."
+   },
+   "drop_reason": "",
+   "title": "AC-4 panel path is only checked by source regex; a 'Take out' button that does nothing passes every test",
+   "location": {
+    "file": "tests/unit/messengerContextMenu.test.ts",
+    "line_range": "342-361"
+   },
+   "description": "The AC-4 test exercises createMessengerActions().removeSession directly and then only asserts that MembersPanel.tsx source contains 'messengerActions.removeSession(' (satisfied by the helper definition at MembersPanel.tsx:68) and lacks one exact string. The rendered button is never clicked. Replacing the button's handler with a no-op survives both suites.",
+   "suggested_fix": "Add a jsdom test: open the members panel, click 'Take out' on a session, assert window.confirm was asked with 'Take api-server out of the room?' and that the DELETE/remove request was sent only when confirmed (and none when declined).",
+   "is_behavioral": false,
+   "tags": [
+    "test-quality",
+    "mutation-survivor",
+    "FR-MSG-019 AC-4"
+   ]
+  },
+  {
+   "id": "A-FND-004",
+   "axis": "P6",
+   "verdict": "keep",
+   "evidence": {
+    "command": "isolated copy: sed -i 's|const appliedInsertRef = useRef(insert?.id);|const appliedInsertRef = useRef<number \\| undefined>(undefined);|' src/components/Messenger/Composer.tsx && (same two suites)",
+    "output": "ℹ fail 0\nℹ fail 0",
+    "intent_output": "A test fails when a mention requested in one room is applied to the composer of the next room opened (the guard the comment at Composer.tsx:67 promises)."
+   },
+   "drop_reason": "",
+   "title": "Composer's cross-room insert guard is untested",
+   "location": {
+    "file": "frontend/src/components/Messenger/Composer.tsx",
+    "line_range": "67-78"
+   },
+   "description": "composerInsert lives in MessengerWindow and survives room switches; the new Composer (RoomView is keyed by room) must ignore the pending id. Removing the guard (start the ref at undefined) makes a 'Reply to sender' from room A appear in room B's composer, and no test notices.",
+   "suggested_fix": "jsdom test: Reply to sender in room A, open room B, assert room B's composer is empty.",
+   "is_behavioral": false,
+   "tags": [
+    "test-quality",
+    "mutation-survivor"
+   ]
+  },
+  {
+   "id": "A-FND-005",
+   "axis": "P6",
+   "verdict": "keep",
+   "evidence": {
+    "command": "isolated copy: sed -i 's|if (await messengerActions.leaveRoom(room)) onLeftRoom(room.id);|await messengerActions.leaveRoom(room);|' src/components/Messenger/RoomList.tsx && (same two suites)",
+    "output": "ℹ fail 0\nℹ fail 0",
+    "intent_output": "A test fails when leaving the open room from its room-list menu no longer tells the window it was my own leave (otherwise the FR-MSG-001 AC-4 'room was removed' notice is shown wrongly)."
+   },
+   "drop_reason": "",
+   "title": "Room-menu 'Leave room' → onLeftRoom path is untested",
+   "location": {
+    "file": "frontend/src/components/Messenger/RoomList.tsx",
+    "line_range": "109"
+   },
+   "description": "MessengerWindow.tsx:310 sets leftByMeRef only through onLeftRoom; dropping the call compiles and passes all tests although the window would then report the room as removed by someone else.",
+   "suggested_fix": "jsdom test: right-click the open room → Leave room → confirm; assert POST leave was sent and no removed-room notice is shown.",
+   "is_behavioral": false,
+   "tags": [
+    "test-quality",
+    "mutation-survivor"
+   ]
+  },
+  {
+   "id": "A-FND-006",
+   "axis": "P2",
+   "verdict": "residual",
+   "evidence": {
+    "command": "none (jsdom does not synthesize the click that a real mobile browser may emit after touchend of a long press)",
+    "output": "",
+    "intent_output": "On a phone, long-pressing the session row's 'Take out' button opens the row menu only, without also starting the removal."
+   },
+   "drop_reason": "",
+   "title": "Long press on a nested button opens the row menu and may also click that button",
+   "location": {
+    "file": "frontend/src/components/Messenger/messengerContextMenu.ts",
+    "line_range": "443-449"
+   },
+   "description": "The code itself assumes a click follows a long press (RoomList guards with menu.justLongPressed()), but the inner buttons of role=button rows (session 'Take out', system-line 'Remove') have no such guard, so the same gesture could open the menu and fire the destructive action's confirm. Proof needs a real touch browser; the confirm dialog limits the damage.",
+   "suggested_fix": "Resolve together with A-FND-002 (move inner buttons out of the trigger element), or guard their onClick with justLongPressed().",
+   "is_behavioral": true,
+   "tags": [
+    "touch",
+    "FR-MSG-019"
+   ]
+  },
+  {
+   "id": "A-FND-007",
+   "axis": "P2",
+   "verdict": "drop",
+   "evidence": {
+    "command": "",
+    "output": "",
+    "intent_output": ""
+   },
+   "drop_reason": "The members panel 'Move' button now asks window.confirm (messenger.menu.transferConfirm). This follows the mockup (room menu move confirmation) plus D-033 'one function for panel and menu'; intended consequence, not a defect.",
+   "title": "Panel transfer button gained a confirmation",
+   "location": {
+    "file": "frontend/src/components/Messenger/MembersPanel.tsx",
+    "line_range": "68-69,230"
+   },
+   "description": "Behaviour change noted and judged intended.",
+   "suggested_fix": "",
+   "is_behavioral": true,
+   "tags": [
+    "design-consistent"
+   ]
+  },
+  {
+   "id": "A-FND-008",
+   "axis": "P1",
+   "verdict": "drop",
+   "evidence": {
+    "command": "npx tsx scratchpad/review-a/copyfuzz.ts  # 200000 random bodies over {`,\\n,a,space}, messageCopyText(s, [], room) === s",
+    "output": "mismatches 0",
+    "intent_output": "Copy text equals the body when no mention is relabeled."
+   },
+   "drop_reason": "Suspected fence/inline-code offset drift in messageCopyText disproved by fuzzing (0 mismatches).",
+   "title": "messageCopyText span reconstruction",
+   "location": {
+    "file": "frontend/src/components/Messenger/messengerContextMenu.ts",
+    "line_range": "175-205"
+   },
+   "description": "Checked; no defect.",
+   "suggested_fix": "",
+   "is_behavioral": true,
+   "tags": [
+    "disproved"
+   ]
+  }
+ ],
+ "clean_code": [
+  {
+   "id": "A-CC-001",
+   "principle": "DRY (§10.2): same expression written twice",
+   "location": {
+    "file": "frontend/src/components/Messenger/MembersPanel.tsx",
+    "line_range": "70,171"
+   },
+   "description": "The new helper `addContact = (node) => void run(() => onAddContact(node))` (line 70) is only used by the menu; the panel button at line 171 still inlines the identical `void run(() => onAddContact(person.node))`. Use addContact(person.node) in the button so panel and menu share one path like kick/transfer/removeSession."
+  },
+  {
+   "id": "A-CC-002",
+   "principle": "DRY (§10.2): copy-with-error-reporting helper triplicated",
+   "location": {
+    "file": "frontend/src/components/Messenger/RoomList.tsx",
+    "line_range": "89"
+   },
+   "description": "`const copy = (text) => void messengerActions.copyText(text).catch((reason) => setError(errorText(reason)))` is written in RoomList.tsx:89, MembersPanel.tsx:71 and RoomView.tsx:175, differing only by the error setter. A shared `copyOrReport(setError)` (or copyText taking an onError) would keep one implementation."
+  },
+  {
+   "id": "A-CC-003",
+   "principle": "Semantic mismatch / naming (§10.1)",
+   "location": {
+    "file": "frontend/src/components/Messenger/RoomView.tsx",
+    "line_range": "185-195"
+   },
+   "description": "Message, system-line, contact, person and session rows are given role='button' although Enter/Space activate nothing; the role is used only to satisfy an 'every menu row has a role' test. A role that promises activation without any is misleading API surface for AT and for future maintainers (see A-FND-001/002)."
+  }
+ ],
+ "coverage_rows": [
+  {
+   "file": "frontend/src/components/Messenger/Composer.tsx",
+   "hunks_total": 5,
+   "anchors": [
+    "-// @req FR-MSG-002 FR-MSG-003",
+    "+import { prependMention } from './messengerContextMenu.ts';",
+    "+  /** FR-MSG-019: a mention a menu asked for; each new id puts it in front of the text once. */",
+    "-export function Composer({ room, picker, onSend, notice }: ComposerProps) {",
+    "+  // A request made before this composer existed (another room) is not applied to it."
+   ],
+   "findings": [
+    "A-FND-004"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/MembersPanel.tsx",
+   "hunks_total": 16,
+   "anchors": [
+    "-// @req FR-MSG-001 FR-MSG-004 FR-MSG-006 FR-MSG-009 FR-MSG-012 FR-MSG-017",
+    "+import { ContextMenu } from '../ContextMenu';",
+    "-import type { Contact, InvitePolicy, Room, RoomDetail, RoomVisibility } from './messengerTypes.ts';",
+    "+  /** FR-MSG-019: 「지정해서 쓰기」 puts this mention in front of the room's composer text. */",
+    "-export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false, onClose, onChanged, onLeft, onContinued, onAddContact }: MembersPanelProps) {",
+    "-  const kick = (node: string) => {",
+    "-    if (!window.confirm(t('messenger.settings.leaveConfirm', { room: room.name }))) return;",
+    "-    messengerApi.leave(room.id)",
+    "+  const menu = useMessengerMenu();",
+    "-          const online = isMe || connected.has(person.node.toLowerCase()) || (person.node === room.hostNode && detail.host.online);",
+    "-              <div className=\"msgr-contact\">",
+    "-                    <div className=\"msgr-contact msgr-indent\">",
+    "-                        <Button size=\"sm\" variant=\"danger-text\" disabled={busy} onClick={() => void run(() => messengerApi.removeMember(room.id, session.id))}>",
+    "-                <Button size=\"sm\" variant=\"secondary\" disabled={busy || moveTo === '' || !detail.host.online} onClick={() => void run(() => messengerApi.transfer(room.id, moveTo))}>",
+    "-          <Button size=\"sm\" variant=\"secondary\" disabled={busy} onClick={() => void run(async () => { const result = await messengerApi.continueRoom(room.id); await onContinued(result.room); })}>",
+    "+      {menu.menuProps !== null && <ContextMenu {...menu.menuProps} />}"
+   ],
+   "findings": [
+    "A-FND-001",
+    "A-FND-002",
+    "A-FND-003",
+    "A-FND-007"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/MessageItem.tsx",
+   "hunks_total": 8,
+   "anchors": [
+    "-// @req FR-MSG-002 FR-MSG-003 FR-MSG-009 FR-MSG-013",
+    "+  /** FR-MSG-019: the log's focus and menu handlers for this line. */",
+    "-export function SystemLine({ message, me, sessions, onKick }: SystemLineProps) {",
+    "-  const text = system ? t(SYSTEM_KEYS[system.event], { actor: label(system.actor), subject: label(system.subject) }) : message.text;",
+    "-    <div className={`msgr-sys${onKick && subject ? ' msgr-sys-action' : ''}`}>",
+    "+  /** FR-MSG-019: the log's focus and menu handlers for this message. */",
+    "-export function MessageItem({ message, room, me, sessions, delivery }: MessageItemProps) {",
+    "-    <div className={`msgr-msg${message.seq === null ? ' is-sending' : ''}`}>"
+   ],
+   "findings": [
+    "A-FND-002"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/Messenger.css",
+   "hunks_total": 1,
+   "anchors": [
+    "+/* FR-MSG-019: rows that open a context menu take the keyboard focus, and the row whose menu is"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/MessengerWindow.tsx",
+   "hunks_total": 15,
+   "anchors": [
+    "-// @req FR-MSG-013 FR-MSG-010 FR-MSG-017",
+    "+import { messengerActions } from './messengerActions.ts';",
+    "+import { raiseDialogById } from '../dialog/dialogStack';",
+    "-  | { kind: 'invite' }",
+    "+          focusAddress={dialog.focusAddress}",
+    "-          roomId={openRoomId}",
+    "-    const made = await messengerApi.addParticipant(node).catch((reason: unknown) => {",
+    "-      return null;",
+    "-    if (made !== null && made.via !== 'none') {",
+    "+  // FR-MSG-019: 「지정해서 답하기」 and 「지정해서 쓰기」 put a mention in front of the composer's text.",
+    "+                onOpenContactsAddress={() => onDialog({ kind: 'contacts', focusAddress: true })}",
+    "+                composerInsert={composerInsert}",
+    "-      {membersOpen && state && room.detail && (",
+    "-          key={room.detail.room.id}",
+    "+          onMention={insertMentionFromMembers}"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/RoomFormDialog.tsx",
+   "hunks_total": 2,
+   "anchors": [
+    "-import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';",
+    "-      const result = await messengerApi.inviteCode(room.id, message.trim() || undefined);"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/RoomList.tsx",
+   "hunks_total": 15,
+   "anchors": [
+    "-// @req FR-MSG-001 FR-MSG-005 FR-MSG-009 FR-MSG-010 FR-MSG-013 FR-MSG-017",
+    "+import { ContextMenu } from '../ContextMenu';",
+    "-import type { Contact, DirectoryEntry, Invite, MessengerState, SearchResult } from './messengerTypes.ts';",
+    "+/** How long 「복사했습니다」 stays after the room menu copies an invite code. */",
+    "+  /** FR-MSG-019: the contacts dialog with its address-or-code box focused. */",
+    "-export function RoomList({ state, openRoomId, newPublicKeys, onOpenRoom, onJoinedRoom, onNewRoom, onJoin, onOpenContacts, onChanged }: RoomListProps) {",
+    "+  // FR-MSG-019: the room, contact and empty-space menus run the same actions as the panels.",
+    "-      <div className=\"msgr-rooms-scroll\">",
+    "+        {notice !== null && <div className=\"msgr-ok msgr-err-pad\" role=\"status\">{notice.text}</div>}",
+    "-                  onClick={() => onOpenRoom(room.id)}",
+    "-          <div key={contact.name} className=\"msgr-contact\">",
+    "+      {menu.menuProps !== null && <ContextMenu {...menu.menuProps} />}",
+    "+  // FR-MSG-019 AC-6: the row's menu holds the one thing its button would do now.",
+    "+    if (menu.justLongPressed()) return;",
+    "-      <button type=\"button\" className=\"msgr-room msgr-public-row\" aria-disabled={action === 'joining' || gone} onClick={press}>"
+   ],
+   "findings": [
+    "A-FND-001",
+    "A-FND-005"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/RoomView.tsx",
+   "hunks_total": 13,
+   "anchors": [
+    "-// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013 FR-MSG-017",
+    "+import { ContextMenu } from '../ContextMenu';",
+    "-import { MessageItem, SystemLine } from './MessageItem.tsx';",
+    "-import type { MessengerState, RoomSummary } from './messengerTypes.ts';",
+    "+  /** FR-MSG-019: a mention to put in front of the composer's text. */",
+    "-export function RoomView({ summary, state, room, localSessions, showBack, onBack, onOpenMembers, onOpenMove, onInvite, onJoinNoticeClosed }: RoomViewProps) {",
+    "+  // FR-MSG-019 AC-7: one message of the log holds the focus; Up and Down move it.",
+    "+  const copy = (text: string) => void messengerActions.copyText(text).catch((reason) => setActionError(errorText(reason)));",
+    "+  let navIndex = 0;",
+    "-      <div className=\"msgr-log\" ref={logRef} onScroll={markReadIfAtBottom}>",
+    "+          const index = navIndex;",
+    "-                ? <SystemLine message={message} me={me} sessions={sessions} onKick={kickable ? (node) => void run(() => messengerApi.removeMember(roomData.id, node)) : undefined} />",
+    "-      <Composer room={mentionRoom} picker={pickerSource} onSend={send} notice={composerNotice(notice, hostOnline) === null ? null : t('messenger.composer.waitingHost')} />"
+   ],
+   "findings": [
+    "A-FND-002"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerActions.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "+// The room, member and contact actions that both the panel buttons and the context menus run,"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerContextMenu.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "+// The messenger's context menus (mockup docs/design/messenger-context-menu.html, first release):"
+   ],
+   "findings": [
+    "A-FND-006",
+    "A-FND-008"
+   ]
+  },
+  {
+   "file": "frontend/src/services/api.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "-  markRead: (id: string, seq: number) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/read`, { seq }),"
+   ],
+   "findings": []
+  }
+ ]
+}

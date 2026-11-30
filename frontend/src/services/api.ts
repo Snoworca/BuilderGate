@@ -4,7 +4,7 @@
  */
 import type { LoopInput, LoopRun, LoopSessionOption, LoopView } from '../components/Loop/loopTypes.ts';
 import type { TodoItem } from '../components/Todo/todoModel.ts';
-import type { Contact, Invite, InvitePolicy, LanStatus, MessengerState, Room, RoomDetail, SearchResult, SendResult } from '../components/Messenger/messengerTypes.ts';
+import type { Contact, Invite, InvitePolicy, LanStatus, MessengerState, Room, RoomDetail, RoomSummary, RoomVisibility, SearchResult, SendResult } from '../components/Messenger/messengerTypes.ts';
 import { messengerErrorKey, messengerErrorParams } from '../components/Messenger/messengerErrors.ts';
 import type { PeerLinksRejection, PeerLinksResponse } from '../components/McpControlManager/peerLinksModel.ts';
 import type { UsageSendResult, UsageSettingsUpdate, UsageState } from '../components/UsageLimits/usageLimitsTypes.ts';
@@ -1199,34 +1199,57 @@ const roomPath = (id: string) => `/rooms/${encodeURIComponent(id)}`;
 export const messengerApi = {
   state: () => messengerCall<MessengerState>('GET', '/state'),
   rename: (name: string) => messengerCall<{ ok: true; name: string }>('PATCH', '/me', { name }),
-  createRoom: (input: { name: string; sessions: Array<{ sessionKey: string; enter: boolean }>; people: string[]; message?: string }) =>
+  createRoom: (input: { name: string; sessions: Array<{ sessionKey: string; enter: boolean }>; people: string[]; message?: string; visibility?: RoomVisibility }) =>
     messengerCall<{ ok: true; room: Room }>('POST', '/rooms', input),
   room: (id: string, before?: number) =>
     messengerCall<RoomDetail & { ok: true }>('GET', `${roomPath(id)}?limit=50${before === undefined ? '' : `&before=${before}`}`),
   send: (id: string, text: string) => messengerCall<SendResult>('POST', `${roomPath(id)}/messages`, { text }),
-  markRead: (id: string, seq: number) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/read`, { seq }),
+  markRead: (id: string, seq?: number) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/read`, { seq }),
   invite: (id: string, input: { sessions?: Array<{ sessionKey: string; enter: boolean }>; people?: string[]; message?: string }) =>
     messengerCall<{ ok: true; status?: 'waiting-host' }>('POST', `${roomPath(id)}/invite`, input),
   inviteCode: (id: string, message?: string) => messengerCall<{ ok: true; code: string }>('POST', `${roomPath(id)}/invite-code`, { message }),
   removeMember: (id: string, memberId: string) =>
     messengerCall<{ ok: true }>('DELETE', `${roomPath(id)}/members/${encodeURIComponent(memberId)}`),
   leave: (id: string) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/leave`),
-  updateSettings: (id: string, settings: { invitePolicy?: InvitePolicy }) =>
+  updateSettings: (id: string, settings: { invitePolicy?: InvitePolicy; visibility?: RoomVisibility }) =>
     messengerCall<{ ok: true; room: Room }>('PATCH', `${roomPath(id)}/settings`, settings),
   updateSession: (id: string, sessionKey: string, patch: { enter?: boolean; pasteAll?: boolean }) =>
     messengerCall<{ ok: true }>('PATCH', `${roomPath(id)}/sessions/${encodeURIComponent(sessionKey)}`, patch),
   resume: (id: string) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/resume`),
   transfer: (id: string, node: string) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/transfer`, { node }),
   continueRoom: (id: string) => messengerCall<{ ok: true; room: Room }>('POST', `${roomPath(id)}/continue`),
-  acceptInvite: (id: string, input: { sessions: string[]; personOnly: boolean; enter?: boolean }) =>
+  // FR-MSG-018 AC-1: `contacts` answers the join contacts dialog shown before the join request.
+  acceptInvite: (id: string, input: { sessions: string[]; personOnly: boolean; enter?: boolean; contacts?: 'add' | 'skip' }) =>
     messengerCall<{ ok: true; room: Room }>('POST', `/invites/${encodeURIComponent(id)}/accept`, input),
   declineInvite: (id: string) => messengerCall<{ ok: true }>('POST', `/invites/${encodeURIComponent(id)}/decline`),
   approve: (id: string, approve: boolean) => messengerCall<{ ok: true }>('POST', `/approvals/${encodeURIComponent(id)}`, { approve }),
+  // FR-MSG-020: the public-room directory. A join answers pending while the room's creator has to approve.
+  // `hostNode` names the storage PC of the row chosen: two storage PCs may list the same room id.
+  // FR-MSG-020 AC-5: hostNode names the storage PC of the row chosen; two storage PCs may list the same room id.
+  joinPublic: (roomId: string, hostNode: string) =>
+    messengerCall<{ ok: true; room?: RoomSummary; pending?: true }>('POST', `/directory/${encodeURIComponent(roomId)}/join`, { hostNode }),
+  cancelJoinRequest: (roomId: string, hostNode: string) =>
+    messengerCall<{ ok: true }>('POST', `/directory/${encodeURIComponent(roomId)}/cancel`, { hostNode }),
+  markDirectorySeen: () => messengerCall<{ ok: true }>('POST', '/directory/seen'),
+  dismissJoinNotice: (roomId: string) => messengerCall<{ ok: true }>('POST', `${roomPath(roomId)}/join-notice/dismiss`),
+  // FR-MSG-018: the join contacts dialog after a join, Retry for one person, the room notice, and the acceptance cards.
+  answerJoinContacts: (roomId: string, action: 'add' | 'skip') => messengerCall<{ ok: true }>('POST', `${roomPath(roomId)}/join-contacts`, { action }),
+  retryJoinContact: (roomId: string, node: string) =>
+    messengerCall<{ ok: true }>('POST', `${roomPath(roomId)}/join-contacts/${encodeURIComponent(node)}/retry`),
+  dismissJoinContactsNotice: (roomId: string) => messengerCall<{ ok: true }>('POST', `${roomPath(roomId)}/join-contacts/notice/dismiss`),
+  answerJoinCard: (newcomer: string, accept: boolean) =>
+    messengerCall<{ ok: true }>('POST', `/join-cards/${encodeURIComponent(newcomer)}/${accept ? 'accept' : 'decline'}`),
   connectionCode: () => messengerCall<{ ok: true; code: string; expiresAt: string }>('GET', '/code'),
   redeemCode: (code: string) =>
     messengerCall<{ ok: true; kind: 'contact'; contact: Contact } | { ok: true; kind: 'invite'; invite: Invite }>('POST', '/codes/redeem', { code }),
   addContact: (name: string, address: string) => messengerCall<{ ok: true; contact: Contact }>('POST', '/contacts', { name, address }),
   removeContact: (name: string) => messengerCall<{ ok: true }>('DELETE', `/contacts/${encodeURIComponent(name)}`),
+  // FR-MSG-008 AC-10: 'peer' or 'offer' when the contact was made over an existing connection; 'none' when a code or address is still needed.
+  addParticipant: (node: string) =>
+    messengerCall<{ ok: true; via: 'peer' | 'offer' | 'none'; state?: string }>('POST', '/contacts/participant', { node }),
+  // FR-MSG-008 AC-17: a connection code for one contact, handed over by hand.
+  reconnectCode: (name: string) =>
+    messengerCall<{ ok: true; code: string; expiresAt: string }>('POST', `/contacts/${encodeURIComponent(name)}/code`),
   answerRequest: (id: string, accept: boolean) =>
     messengerCall<{ ok: true }>('POST', `/requests/${encodeURIComponent(id)}/${accept ? 'accept' : 'decline'}`),
   lan: () => messengerCall<{ ok: true } & LanStatus>('GET', '/lan'),

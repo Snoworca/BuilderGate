@@ -1,0 +1,193 @@
+{
+  "wave": "wave-1",
+  "round": 2,
+  "acs": [
+    {
+      "ac": "FR-MCP-016 AC-4",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/peerAuth.ts:41-45",
+        "server/src/services/peer/peerLinkManager.ts:506-511"
+      ],
+      "tests": [
+        "server/src/services/messenger/peerAuth.test.ts:FR-MCP-016 AC-4: the MCP listener accepts the fixed key or a messenger key and refuses anything else",
+        "server/src/services/peer/peerLinkManager.test.ts:FR-MCP-016 AC-4: a wrong key gets bye and nothing else, and the link is not registered",
+        "server/src/services/peer/peerLinkManager.test.ts:FR-MCP-016 AC-4: a connection that sends no hello within 10 s is closed"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "FR-MCP-016 AC-8",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/peerAuth.ts:16-18",
+        "server/src/services/messenger/peerAuth.ts:41-45"
+      ],
+      "tests": [
+        "server/src/services/messenger/peerAuth.test.ts:FR-MCP-016 AC-8: a messenger key on the MCP listener still authenticates and warns with the contact name each time",
+        "server/src/services/messenger/peerAuth.test.ts:FR-MCP-016 AC-8: no warning for the fixed key, a refused key, a denied address or the LAN listener",
+        "server/src/services/messenger/peerAuth.test.ts:FR-MCP-016 AC-8: without a handler the warning goes to the server log and names the contact"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "FR-MCP-016 AC-9",
+      "implemented": true,
+      "code": [
+        "server/src/services/peer/peerLinkManager.ts:821-825",
+        "server/src/services/peer/peerLinkManager.ts:858-866",
+        "server/src/index.ts:1100-1101",
+        "server/src/index.ts:1160-1161"
+      ],
+      "tests": [
+        "server/src/services/peer/peerLinkManager.test.ts:FR-MCP-016 AC-9: dropInbound keeps a messenger link that came in over the company-network (LAN) listener"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "FR-MSG-004 AC-6",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/roomService.ts:1584-1586",
+        "server/src/services/messenger/roomService.ts:1727-1745",
+        "server/src/services/messenger/roomService.ts:1747-1798",
+        "server/src/services/messenger/roomService.ts:1830-1843",
+        "server/src/services/messenger/roomService.ts:2292",
+        "server/src/services/messenger/roomService.ts:2410-2418",
+        "server/src/index.ts:671-685"
+      ],
+      "tests": [
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:55 FR-MSG-004 AC-6: refused messages are retried in order on the same session queue (input gateway busy, then bracketed paste off)",
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:77 FR-MSG-004 AC-6: retrying stops once the 30-minute backlog limit has passed",
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:475 FR-MSG-004 AC-6: the 30-minute retry limit counts from the message time, not from when the paste was queued",
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:570 FR-MSG-004 AC-6: after a restart a message whose paste never settled is planned again by the next delivery, within 30 minutes of the message"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "FR-MSG-004 AC-7",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/roomService.ts:1659-1690"
+      ],
+      "tests": [
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:93 FR-MSG-004 AC-7: a message is recorded as pasted only after its paste succeeded",
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:258",
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:273",
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:355",
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:494"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "FR-MSG-004 AC-8",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/roomService.ts:2424-2455",
+        "frontend/src/components/Messenger/messengerModel.ts:357-376",
+        "frontend/public/locales/messages.en.json:2061-2072",
+        "frontend/public/locales/messages.ko.json:2000-2005"
+      ],
+      "tests": [
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:107 FR-MSG-004 AC-8: a message finally not pasted shows the concrete reason, not PASTE_FAILED",
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:783 FR-MSG-004 AC-8: a paste the input gateway refuses with ${code} ends with the receipt reason ${reason} (18 cases, every INPUT_GATEWAY_DENIAL_CODES entry)",
+        "frontend/tests/unit/messengerModel.test.ts:343, 349, 355"
+      ],
+      "pass": true,
+      "note": "round-1 F-1 fixed for codes the gateway returns; the real paster still answers a bare false (-> PASTE_FAILED) when its own pre-gateway target lookup refuses with TARGET_NOT_LIVE / TARGET_NOT_FOUND (kept F-1 below)"
+    },
+    {
+      "ac": "FR-MSG-004 AC-9",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/roomService.ts:1323-1340",
+        "server/src/services/messenger/roomService.ts:1681-1690",
+        "server/src/services/messenger/roomService.ts:1709-1725",
+        "server/src/services/messenger/roomService.ts:1830-1843"
+      ],
+      "tests": [
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:125",
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:158",
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:227",
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:243"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "FR-MSG-004 AC-10",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/roomService.ts:173",
+        "server/src/services/messenger/roomService.ts:1569-1586"
+      ],
+      "tests": [
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:173 FR-MSG-004 AC-10: messages waiting for a retry are neither planned again nor put in the backlog summary by a later delivery"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "FR-MSG-004 AC-11",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/roomService.ts:171",
+        "server/src/services/messenger/roomService.ts:206",
+        "server/src/services/messenger/roomService.ts:1747-1798",
+        "server/src/services/messenger/roomService.ts:2194-2196"
+      ],
+      "tests": [
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:194 FR-MSG-004 AC-11: retries follow the injected clock and never wait inside a delivery"
+      ],
+      "pass": true
+    },
+    {
+      "ac": "FR-MSG-004 AC-12",
+      "implemented": true,
+      "code": [
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:40-53",
+        "server/src/services/messenger/testHarness.ts:94-103"
+      ],
+      "tests": [
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts:40 FR-MSG-004 AC-12 repro #268: a message refused for a moment by the input gateway is still pasted once the session takes input again (not skipped)"
+      ],
+      "pass": true
+    }
+  ],
+  "kept": [
+    {
+      "id": "F-1",
+      "ac": "FR-MSG-004 AC-8",
+      "severity": "low",
+      "description": "The real room paster (server/src/index.ts:653-655 createMessengerPaster) resolves the target with resolveMcpGatewayTarget before calling the input gateway and, when that lookup refuses (TARGET_NOT_LIVE for a closed/stopped session, TARGET_NOT_FOUND, index.ts:732-756), returns a bare `false`. refusalReason (roomService.ts:2452-2455) maps `false` to PASTE_FAILED, so the new GATEWAY_REFUSAL_REASONS entries TARGET_NOT_LIVE/TARGET_NOT_FOUND -> SESSION_GONE (roomService.ts:2424-2443) never apply on the real path, and the room shows '붙여넣기 실패' instead of '닫혀서 붙여넣지 못함'. Reachable: room delivery treats a session as having an agent from the registry agentKind even when it is not live (agentDetection.ts:23-25, index.ts:640-649, 1898-1903), so a stopped tab with a stale agentKind passes endReason and reaches the paster. Both codes are input gateway denial codes (SessionInputGateway.ts:12-31) and the same binding is the gateway's resolveTarget (index.ts:667). Also a side effect: PASTE_FAILED is not in UNWRITTEN_ENDS (roomService.ts:2298), so an entrance notice ended this way is not sent again. Suggested fix: `if (targetBinding.ok === false) return { ok: false, code: String(targetBinding.code) };` with a test at the paster level.",
+      "red_test_source": "server/src/services/messenger/zz-verify-closed-session.test.ts (deleted after run):\nimport test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { readFileSync } from 'node:fs';\nimport { transformSync } from 'esbuild';\nimport { createRoomService } from './roomService.js';\ntest('verify FR-MSG-004 AC-8: a paste into a closed session ends with a concrete reason, not a bare PASTE_FAILED', async () => {\n  const src = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');\n  const start = src.indexOf('function createMessengerPaster(');\n  const end = src.indexOf('function createMcpAgentInputGateway(');\n  const js = transformSync(src.slice(start, end), { loader: 'ts' }).code;\n  const make = new Function('resolveMcpGatewayTarget', `${js}; return createMessengerPaster;`);\n  const paster = make(() => ({ ok: false, code: 'TARGET_NOT_LIVE' }))();\n  const answer = await paster('s1', 'hello', false);\n  assert.notEqual(answer, false, 'the real paster drops the gateway target code TARGET_NOT_LIVE and answers a bare false (-> PASTE_FAILED)');\n  assert.ok(createRoomService);\n});",
+      "failure": "AssertionError [ERR_ASSERTION]: the real paster drops the gateway target code TARGET_NOT_LIVE and answers a bare false (-> PASTE_FAILED) (zz-verify-closed-session.test.ts; 1 test, 0 pass, 1 fail)"
+    }
+  ],
+  "dropped": [
+    {
+      "id": "D-1",
+      "reason": "Suspected: en has .one/.other but ko only .other for the three new keys. Same as every existing messenger.delivery.skipped* key in ko (Korean has no plural form); i18nGuards.test.ts passes. Not a defect."
+    },
+    {
+      "id": "D-2",
+      "reason": "Suspected: a member server's new reasons (SESSION_GONE, TARGET_UNCERTAIN, INPUT_REFUSED) are dropped by the host. peerReceipt (roomService.ts:903-911) copies any string reason without a whitelist. Not provable red."
+    },
+    {
+      "id": "D-3",
+      "reason": "Suspected blocking wait on the paste path (AC-11/D-006). The only setTimeout-based sleep in roomService.ts (2116 waitFor) is the pre-existing join wait (467cba1d), not the paste path; the retry timer is setInterval -> tick() with deps.now (206, 2194). No mutex/semaphore added in this wave. Not provable red."
+    },
+    {
+      "id": "D-4",
+      "reason": "Suspected: adding SESSION_GONE/TARGET_UNCERTAIN/INPUT_REFUSED to UNWRITTEN_ENDS could resend a partly written entrance notice. pasterAnswer (roomService.ts:2414-2418) turns any refusal after text was written into `false` (PASTE_FAILED), so these reasons only arise when nothing was written; covered by passing tests at roomServicePasteRefusal.test.ts:220 and the AC-4 resend tests. Not provable red."
+    },
+    {
+      "id": "D-5",
+      "reason": "Suspected: a future gateway code would silently fall to PASTE_FAILED. GATEWAY_REFUSAL_REASONS is typed Record<(typeof INPUT_GATEWAY_DENIAL_CODES)[number], string>, so a new code fails type checking. Not a runtime defect."
+    }
+  ],
+  "regression": {
+    "command": "cd server && npx tsx --test src/services/peer/*.test.ts src/services/messenger/*.test.ts src/routes/messenger*.test.ts ; cd frontend && node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/i18nGuards.test.ts",
+    "exit_code": 0,
+    "summary": "server: 320 tests, 319 pass, 0 fail, 1 skipped (repro #277 in peer tests, outside this wave). frontend: 100 tests, 100 pass. The #268 repro (roomServicePasteRefusal.test.ts:40) is not skipped and cites FR-MSG-004 AC-12. FR-MCP-016 AC-6 impostor tests (peerLinkManager.test.ts:189, 468, 653, 667) pass (I-002). Already-checked FR-MCP-016 AC-1..AC-7 and FR-MSG-004 AC-1..AC-5 tests pass. Every refusal the input gateway itself returns maps to a specific reason, and en/ko catalogs use the same keys (messenger.delivery.skippedSessionGone/TargetUncertain/InputRefused)."
+  },
+  "verdict": "fail"
+}

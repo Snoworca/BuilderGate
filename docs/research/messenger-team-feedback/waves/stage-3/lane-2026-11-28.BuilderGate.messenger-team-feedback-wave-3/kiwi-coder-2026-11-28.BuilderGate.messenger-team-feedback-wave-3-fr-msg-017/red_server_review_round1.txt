@@ -1,0 +1,124 @@
+✖ FR-MSG-017 AC-7, AC-8: a storage PC cannot make a contact join a room it never asked to join (15.547857ms)
+✖ FR-MSG-017 AC-8: a request approved while the requester was off joins it on reconnect with no second acceptance (10.155767ms)
+✖ FR-MSG-017 AC-5, AC-19: rooms of a node that is no longer a contact are not listed and cannot be joined (3.051134ms)
+✖ FR-MSG-017 AC-9: the removed contacts stay with the storage PC (moved along with the room), not in the room members see (6.337095ms)
+✖ FR-MSG-017 AC-6: an announcement with a bad room name or too many rooms is not kept (0.717278ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 312.65133
+
+✖ failing tests:
+
+test at src/services/messenger/roomService.test.ts:1:52621
+✖ FR-MSG-017 AC-7, AC-8: a storage PC cannot make a contact join a room it never asked to join (15.547857ms)
+  AssertionError [ERR_ASSERTION]: the storage PC cannot mark a request as sent
+  + actual - expected
+  
+  + 'pending'
+  - undefined
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:1113:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'pending',
+    expected: undefined,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/roomService.test.ts:1:53469
+✖ FR-MSG-017 AC-8: a request approved while the requester was off joins it on reconnect with no second acceptance (10.155767ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   'rm_egragaj64ay2hvjx'
+  - ]
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:1131:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'rm_egragaj64ay2hvjx' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/roomService.test.ts:1:54097
+✖ FR-MSG-017 AC-5, AC-19: rooms of a node that is no longer a contact are not listed and cannot be joined (3.051134ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   {
+  +     announcedAt: '2026-11-07T01:00:00.000Z',
+  +     hostNode: 'alice',
+  +     hostOnline: true,
+  +     isNew: true,
+  +     joinMode: 'open',
+  +     name: '릴리즈',
+  +     people: 1,
+  +     roomId: 'rm_egragaj64ay2hvjx'
+  +   }
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:1139:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ { roomId: 'rm_egragaj64ay2hvjx', name: '릴리즈', hostNode: 'alice', people: 1, joinMode: 'open', hostOnline: true, announcedAt: '2026-11-07T01:00:00.000Z', isNew: true } ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/roomService.test.ts:1:54433
+✖ FR-MSG-017 AC-9: the removed contacts stay with the storage PC (moved along with the room), not in the room members see (6.337095ms)
+  AssertionError [ERR_ASSERTION]: buildergate.room.peer.deliver carries the removed names
+  
+  true !== false
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:1157:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at src/services/messenger/roomService.test.ts:1:55497
+✖ FR-MSG-017 AC-6: an announcement with a bad room name or too many rooms is not kept (0.717278ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   'rm_long',
+  +   'rm_bad',
+      'rm_ok'
+    ]
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:1168:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'rm_long', 'rm_bad', 'rm_ok' ],
+    expected: [ 'rm_ok' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

@@ -1,0 +1,73 @@
+✖ FR-MSG-013 AC-5: every messenger refusal code has a message in en and ko (5.956081ms)
+✔ FR-MSG-013: an unknown code has no message of its own (0.35813ms)
+✔ FR-MSG-003 AC-3: the refusal body fills the message (candidates listed, numbers as text) (0.470046ms)
+✖ FR-MSG-008 AC-16: only the receiving-off message speaks of the receiving switch; unreachable means unreachable or offline (3.517314ms)
+file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/frontend/tests/unit/messengerModel.test.ts:370
+import { contactPortNote, contactRequestNote } from '../../src/components/Messenger/messengerModel.ts';
+         ^^^^^^^^^^^^^^^
+SyntaxError: The requested module '../../src/components/Messenger/messengerModel.ts' does not provide an export named 'contactPortNote'
+    at #asyncInstantiate (node:internal/modules/esm/module_job:455:21)
+    at async ModuleJob.run (node:internal/modules/esm/module_job:553:5)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.21.0
+✖ tests/unit/messengerModel.test.ts (99.883999ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 2
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 121.277572
+
+✖ failing tests:
+
+test at tests/unit/messengerErrors.test.ts:27:1
+✖ FR-MSG-013 AC-5: every messenger refusal code has a message in en and ko (5.956081ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   'PEER_HAS_MCP_LINK'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/frontend/tests/unit/messengerErrors.test.ts:34:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'PEER_HAS_MCP_LINK' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerErrors.test.ts:51:1
+✖ FR-MSG-008 AC-16: only the receiving-off message speaks of the receiving switch; unreachable means unreachable or offline (3.517314ms)
+  AssertionError [ERR_ASSERTION]: The input was expected to not match the regular expression /Accept company-network connections/u. Input:
+  
+  "Cannot connect to {name}'s PC. Check that you are on the same company network and that they turned on Accept company-network connections."
+  
+      at TestContext.<anonymous> (file:///home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-2/frontend/tests/unit/messengerErrors.test.ts:54:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: "Cannot connect to {name}'s PC. Check that you are on the same company network and that they turned on Accept company-network connections.",
+    expected: /Accept company-network connections/u,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at tests/unit/messengerModel.test.ts:1:1
+✖ tests/unit/messengerModel.test.ts (99.883999ms)
+  'test failed'

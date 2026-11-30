@@ -1,0 +1,95 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-201",
+      "rationale": "AC-16 violation on a real call path, re-run and confirmed (lanoff.test.ts: reconnectCode -> LAN_OFF -> connectFailureKey -> messenger.connect.error.receivingOff). Every LAN_OFF the server returns is local: contacts.ts makeContactCode:500 and convert path:882, roomService.ts:838/1984. No server path relays a remote LAN_OFF. ContactsDialog guard() sends every action's failure through refusalText -> connectFailureKey, so the user's own listener state is blamed on the other PC, with {name} taken from the unrelated add-contact input. Before this diff the same code read messenger.error.LAN_OFF. Regression.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["AC-16", "regression", "i18n"],
+      "fix_direction": "Test first: (1) a LAN_OFF from connectionCode/reconnectCode/makeTicket is not worded as receivingOff; (2) 'Copy new connection code' is disabled when !lan.receiving. Then remove LAN_OFF from connectFailureKey so local LAN_OFF falls back to messenger.error.LAN_OFF. Use receivingOff only for a remote-originated code, and no such code exists today. Disable copyNewCode when !lan.receiving, the same as makeCode. Row actions must not word failures with the add-form name (see CC-204)."
+    },
+    {
+      "id": "FND-202",
+      "rationale": "Reproduced (awaiting.test.ts: state pending, row awaitingAcceptance, but isContact(bob)=true and allowedRooms(bob)='all'). Judged against the decisions: D-008/AC-10 require the sender to SEND a contact key over the existing connection, and decision 1 says the sender 'revokes the contact key it issued' on decline. Issuing the key at offer time is therefore the decided design and is not a defect. Decision 1 also defines a waiting state that ends on acceptance or on revocation, so the relationship is provisional until the receiver consents. keys.allowedRooms grants 'all' by node as soon as a contact key exists for it, whichever key the node actually authenticated with. So bob's existing room-key link is raised to contact scope before bob consents. guardMessengerPeerCall lets that room-only link reach room peer tools of any room. roomService.ticketFor:1991 sends no room ticket to rooms invited during the wait. Members list (656) and linkToHost (493/1201/1526/1551) treat bob as a contact. A second addParticipantContact answers via 'none'. After a decline or expiry, takeBackOffer revokes the key and bob loses access to every room he was invited to during the wait, because no ticket was ever issued. This is permission granted before consent plus loss of a granted invite on a real call path. It contradicts the provisional state in decision 1/D-008. AC-3 ('until accepted, shown as waiting') describes the analogous address flow. Block.",
+      "estimated_complexity": "medium",
+      "is_behavioral": true,
+      "tags": ["AC-10", "D-008", "decision-1", "permission"],
+      "fix_direction": "Keep issuing the key at offer time (decided). Mark it pending in keys.ts, the single owner of allowedRooms, so the fix also covers guardMessengerPeerCall. A pending contact key authenticates normally, so bob can connect with it. While pending, allowedRooms(node) returns the node's room-key rooms (or 'none'), never 'all'. Activate the key on its first successful use, the contact-key hello that today calls endAwaiting. revokeContact removes a pending key too. With this, net.isContact(node) is false while awaitsAcceptance(node), and roomService issues tickets during the wait. Tests first: (a) while awaiting, isContact=false and allowedRooms equals the room list; (b) a room invite during the wait carries a ticket; (c) after the contact-key hello, isContact=true and allowedRooms='all'; (d) after decline or expiry, the room key still covers the rooms invited during the wait, and no contact key remains; (e) a room-only link of an awaiting node is refused (INVALID_SCOPE) for a room outside its room key."
+    },
+    {
+      "id": "FND-205",
+      "rationale": "Reproduced (decline.test.ts: decline still pending after 1000 ms while the offer is already removed). declineRequest awaits deps.peers.call, which resolves only at PEER_CALL_TIMEOUT_MS (30 s) for a silent sender. This contradicts the code's own 'best effort' contract for decision 1's decline path, which is in scope. The Decline button stays busy for up to 30 s after the decline has already taken effect. Real HTTP path (POST /requests/:id/decline).",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": ["AC-10", "decision-1"],
+      "fix_direction": "Test first: declineRequest resolves {ok:true} at once while peers.call never resolves, and the answer call is still sent. Then fire the call without awaiting (void deps.peers.call(...)) and return {ok:true}."
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    { "id": "FND-201", "tier": "block", "family": "failure-cause-wording", "introduced_by_round": null, "family_action": null },
+    { "id": "FND-202", "tier": "block", "family": "pending-offer-contact-scope", "introduced_by_round": null, "family_action": null },
+    { "id": "FND-205", "tier": "block", "family": "offer-decline-answer", "introduced_by_round": null, "family_action": null }
+  ],
+  "discussion_needed": [],
+  "rejected": [
+    {
+      "id": "FND-203",
+      "rationale": "AC-12 requires this behavior: yield on a PEER_NAME_IN_USE answer at the link's own configured address. Unauthenticated plain-http peer links are the accepted transport risk of FR-MSG-014/#270. Not a defect of this diff.",
+      "rejection_category": "dropped: mandated by spec (AC-12)"
+    },
+    {
+      "id": "FND-204",
+      "rationale": "Same root cause as FND-202 (allowedRooms 'all' while awaiting). The FND-202 fix direction covers it with test (e). roomService.hostedFor still checks membership for host tools, so no separate escalation is proven.",
+      "rejection_category": "dropped: duplicate of FND-202"
+    }
+  ],
+  "clean_code": {
+    "accepted": [
+      {
+        "id": "CC-202",
+        "principle": "DRY (§10.2)",
+        "location": "server/src/services/messenger/contacts.ts:809 (removeContact), :939 (addParticipantContact) vs endAwaiting :852-855",
+        "fix_direction": "removeContact calls endAwaiting(name). Add a startAwaiting(node) next to endAwaiting for the replace-and-append at :939, so the offersSent normalization exists in one place."
+      },
+      {
+        "id": "CC-203",
+        "principle": "DRY, one entry point for a security check (§10.1/§10.2)",
+        "location": "server/src/services/messenger/contacts.ts:929 (addParticipantContact), :949 (receiveContactOfferAnswer)",
+        "fix_direction": "Extract one helper, e.g. connectedInbound(node), that returns the connected inbound peer of exactly that name, and use it in both places together with the hellos messengerKey check."
+      },
+      {
+        "id": "CC-204",
+        "principle": "Single responsibility / mixed responsibility",
+        "location": "frontend/src/components/Messenger/ContactsDialog.tsx:63-80 guard(); row actions copyNewCode / remove MCP link",
+        "fix_direction": "Use connect-failure wording (refusalText with the add-form name) only for the add/connect action. Row actions use errorText (or the row's contact name). Fix together with FND-201."
+      },
+      {
+        "id": "CC-004",
+        "principle": "DRY (§10.2): one name-comparison rule",
+        "location": "server/src/services/messenger/contacts.ts:809, :850, :853, :939 (inline toLowerCase on offersSent)",
+        "fix_direction": "Route offersSent comparisons through the awaiting helpers (CC-202), so the inline .toLowerCase() appears only inside them. The index.ts and peerLinkManager.ts occurrences are outside this concept; leave them."
+      },
+      {
+        "id": "CC-005",
+        "principle": "Simplicity (§2)",
+        "location": "server/src/routes/messengerNetRoutes.ts:47-50",
+        "fix_direction": "net.acceptRequest(id, { removeMcpLink: body?.removeMcpLink === true }). Same behavior, because acceptRequest checks options.removeMcpLink === true."
+      },
+      {
+        "id": "CC-103",
+        "principle": "Consistency: one lookup rule for one map",
+        "location": "server/src/services/messenger/contacts.ts portNote :414-417 (hellos.get(contact node name)) vs :532, :929/:949 (exact connection name)",
+        "fix_direction": "Key hellos case-insensitively (store under lower-cased name, or look up with sameName), so portNote finds the hello when the contact-key node name differs in case from the connection name."
+      }
+    ],
+    "dismissed": [
+      { "id": "CC-201", "reason": "Not valid: the three strings serve different UI surfaces with different wording: the contact-row note (AC-14), a generic error, and the mockup ④ connect-failure table (AC-11). Mapping a code in both messengerErrors and connectFailureKey is the existing project pattern for every code." },
+      { "id": "CC-001", "reason": "Not valid: ContactOffer (a key offered over a live connection, which converts a link and expires with the take-back timer) and IncomingRequest (an address request decided over HTTP) have different data and lifecycles. requestsView already presents both through one view type with kind. Merging the stores is a redesign beyond this scope." },
+      { "id": "CC-002", "reason": "Not valid / pre-existing: contactLinks() predates this diff (§3/§10.4). isMcpLink is an explicit predicate on link.kind, not a subtraction of contactLinks." },
+      { "id": "CC-003", "reason": "Conflicts with host decision 3: the name-keyed authenticatedHellos hand-off in the authenticate hook is kept, and its ordering is pinned by a test as a declared limit. Restructuring it is out of scope." },
+      { "id": "CC-006", "reason": "Follows the file's convention: messengerModel.test.ts already imports per test section (lines 165, 192, 206, 238, 269, 307, 335)." },
+      { "id": "CC-102", "reason": "Not valid: allowedRooms(name)==='none' means the node holds none of my messenger keys, so its inbound hello was authenticated with the fixed key. That is equivalent evidence, not a heuristic." }
+    ]
+  }
+}

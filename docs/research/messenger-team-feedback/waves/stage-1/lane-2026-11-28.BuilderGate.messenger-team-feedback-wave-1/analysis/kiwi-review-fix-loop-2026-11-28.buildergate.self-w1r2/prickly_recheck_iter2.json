@@ -1,0 +1,90 @@
+{
+  "findings": [
+    {
+      "id": "R3-001",
+      "axis": "correctness",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cp /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/review-r3/reviewR3_dbg.test.ts server/src/services/messenger/ && cd server && npx tsx --test src/services/messenger/reviewR3_dbg.test.ts; rm src/services/messenger/reviewR3_dbg.test.ts",
+        "output": "continue=false: settled has msg? true settled [\"cm_alice0002\"] ... restarted pastes [[\"a1\",\"... 트리거\"],[\"a2\",\"... 트리거\"]]; continue=true: settled has msg? true settled [\"cm_alice0003\",\"cm_alice0004\"] ... restarted pastes [[\"a1\",\"... 트리거\"],[\"a2\",\"... 트리거\"]]",
+        "intent_output": "a1's pending paste ('보류') would be replanned after the restart"
+      },
+      "drop_reason": "Accepted limit (per-session outcome not persisted across restart): when a2's paste succeeded the message is settled for the whole room, so a1's pending paste is lost after a restart. Identical with and without continueRoom, so it is not introduced by this round.",
+      "title": "A paste still pending in one session is lost after restart once another session pasted the same message",
+      "location": {"file": "server/src/services/messenger/roomService.ts", "line_range": "1661-1671, 1686-1698"},
+      "description": "settled is per message, not per session.",
+      "is_behavioral": true,
+      "tags": ["FR-MSG-004", "AC-6", "accepted-limit"]
+    },
+    {
+      "id": "R3-002",
+      "axis": "correctness",
+      "verdict": "residual",
+      "evidence": {
+        "command": "cp /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/review-r3/reviewR3_probe.test.ts server/src/services/messenger/ && cd server && npx tsx --test src/services/messenger/reviewR3_probe.test.ts; rm src/services/messenger/reviewR3_probe.test.ts",
+        "output": "C: new room settled length 2101",
+        "intent_output": "settled bounded by PASTED_KEEP (2000) like settledWith/remember enforce elsewhere"
+      },
+      "drop_reason": "",
+      "title": "metaWithSettledLog bypasses the PASTED_KEEP bound, so a continued or joined room persists settled entries for the whole log",
+      "location": {"file": "server/src/services/messenger/roomService.ts", "line_range": "2207-2209 (used at 610, 1402, 190)"},
+      "description": "metaWithSettledLog uses appendOnce without the settledWith trim, so continueRoom/acceptInvite of a long log store one settled id per message (2101 measured for a 2100-message room). The next settledWith call trims entries older than 30 minutes, so no functional defect was shown; only meta size growth until the first settle. acceptInvite had the same unbounded `settled: history` before this round.",
+      "is_behavioral": false,
+      "tags": ["FR-MSG-004", "AC-7", "growth"]
+    },
+    {
+      "id": "R3-003",
+      "axis": "correctness",
+      "verdict": "residual",
+      "evidence": {"command": "", "output": "", "intent_output": ""},
+      "drop_reason": "",
+      "title": "peerAdopt fills the log without settling it, against the stated rule 'every place that creates or fills a room record's log'",
+      "location": {"file": "server/src/services/messenger/roomService.ts", "line_range": "867-889"},
+      "description": "peerAdopt replaces the log with the host's messages and sets mySeq = room.lastSeq, but does not add them to settled. Messages this member never received are not pasted without a restart, yet a restart within 30 minutes replans and pastes them (late, once). Not proven with a test; pre-existing code untouched by this round, but outside the round's coverage of the rule.",
+      "is_behavioral": true,
+      "tags": ["FR-MSG-004", "AC-6", "FR-MSG-012", "rule-coverage"]
+    },
+    {
+      "id": "R3-004",
+      "axis": "correctness",
+      "verdict": "residual",
+      "evidence": {"command": "", "output": "", "intent_output": ""},
+      "drop_reason": "",
+      "title": "join: a message posted between the host's join answer and fetchHistory is marked settled and pasted nowhere",
+      "location": {"file": "server/src/services/messenger/roomService.ts", "line_range": "1398-1409"},
+      "description": "fetchHistory pages the whole log, so a message the host appended after the join answer lands in `messages`, is covered by mySeq = lastSeq and now marked settled by metaWithSettledLog, but its sessions joined before it was posted. Not proven; the previous code (`settled: history`, `pasted: history`) had the same behaviour.",
+      "is_behavioral": true,
+      "tags": ["FR-MSG-004", "join", "race", "pre-existing"]
+    }
+  ],
+  "resolved_findings": [
+    {
+      "id": "R2-001",
+      "evidence": {
+        "command": "cp /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/review-r2/reviewR2_repro.test.ts server/src/services/messenger/ && cd server && npx tsx --test src/services/messenger/reviewR2_repro.test.ts; rm src/services/messenger/reviewR2_repro.test.ts",
+        "output": "before restart pastes of copied msg into a1: 1 | after restart: 0 | a1 pastes after restart: [\"[BG-ROOM:r | alice] 재시작 뒤 새 방 글\"] ... pass 1 fail 0",
+        "intent_output": "after restart: 0"
+      },
+      "regression_checks": "roomServicePasteRefusal.test.ts: tests 36 pass 36 fail 0. Probe A (both sessions refused in old room, continueRoom, restart within 30 min): a1 1, a2 1 (pasted once, not lost). Probe B (both refused in continued room, restart): a1 1, a2 1. Upgrade from a store without settled: main has no meta.settled, start() still settles the whole log on that path (unchanged semantics)."
+    }
+  ],
+  "clean_code": [
+    {"principle": "Duplicated responsibility (settled fallback): start() re-implements `settled ?? pasted` while settledOf() does the same; two places own the legacy-store rule", "location": "server/src/services/messenger/roomService.ts:190 and 2212-2214"},
+    {"principle": "Name tells the truth: metaWithSettledLog([]) in createRoom is just emptyMeta(); passing an empty log only to satisfy a convention obscures intent", "location": "server/src/services/messenger/roomService.ts:355"},
+    {"principle": "Single source of a bound: metaWithSettledLog grows settled via appendOnce while settledWith/remember cap at PASTED_KEEP; the cap lives in two different ways", "location": "server/src/services/messenger/roomService.ts:2207-2209 vs 1686-1698, 2217-2219"},
+    {"principle": "Stale comment: the comment above start()'s meta line describes only the legacy branch, not the conditional expression that now picks between two branches", "location": "server/src/services/messenger/roomService.ts:189-190"}
+  ],
+  "coverage_rows": [
+    {"file": "server/src/services/messenger/roomService.ts", "hunks_total": 5, "anchors": [
+      "const meta = record.meta.settled ? { ...emptyMeta(), ...record.meta } : metaWithSettledLog(log, { ...record.meta, settled: record.meta.pasted });",
+      "const record: RoomRecord = { room, meta: metaWithSettledLog([]) };",
+      "const record: RoomRecord = { room, meta: metaWithSettledLog(copied, { mySeq: copied.length, readSeq: copied.length }) };",
+      "const record: RoomRecord = { room, meta: metaWithSettledLog(messages, { mySeq: lastSeq, readSeq: lastSeq, pasted: history }) };",
+      "function metaWithSettledLog(log: readonly RoomMessage[], meta: Partial<RoomMeta> = {}): RoomMeta {"
+    ]},
+    {"file": "server/src/services/messenger/roomServicePasteRefusal.test.ts", "hunks_total": 1, "anchors": [
+      "test('FR-MSG-004 AC-6: after continueRoom and a restart, a message copied from the old room is not pasted again into a session that already got it', async () => {"
+    ]}
+  ],
+  "summary": {"kept": 0, "dropped": 1, "residual": 3, "resolved": ["R2-001"], "clean_code": 4, "tests_run": "roomServicePasteRefusal.test.ts 36/36 pass; R2 repro pass; probes A/B pass", "tracked_files_modified": false}
+}

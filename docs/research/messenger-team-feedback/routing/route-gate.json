@@ -1,0 +1,2 @@
+{"run_id":"2026-11-28.BuilderGate.messenger-team-feedback","probe_path":"docs/research/messenger-team-feedback/routing/probe.json","probe_digest":"sha256:438fd66be50718dcea92b4b7518cd6dc97b14ccf9e0d08310d43136531cd9fad","decided_at":"2026-11-27T22:43:57Z",
+"gates":[{"gate_id":"route-proposal","severity":"business-decision","selected":"proposed","decided_by":"recommended-fastpath","resolution":{"rule":"recommended-fastpath","committee_size":0,"marked_by":"classifier"}}]}

@@ -1,0 +1,83 @@
+{
+  "findings": [
+    {
+      "id": "R4-FND-001",
+      "axis": "test-strength",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd frontend; for each mutation of src/components/ContextMenu/ContextMenu.tsx (M1 aria-disabled={undefined}; M2 drop .context-menu-description span; M3 drop 'disabled' class; M4 MenuItemList skips disabled rows; M5 rename .context-menu-label-main; M6 remove click guard line 303; M7 remove key guard line 356): npx tsx --tsconfig tsconfig.test.json --import ./tests/unit/assetStubLoader-register.mjs --test --test-name-pattern='AC-5: a disabled leaf' tests/unit/sharedContextMenuDom.test.ts; git checkout -- src/components/ContextMenu/ContextMenu.tsx",
+        "output": "M1 fail 1 (actual null, expected 'true'); M2 fail 1 'with its reason' (actual undefined); M3 fail 1 'drawn dimmed' (actual false); M4 fail 1 'the disabled item is listed' (actual false); M5 fail 1 'the disabled item is listed' (fallback .context-menu-label reads 'No changesNothing to commit'); M6 fail 1 (actual ['closed']); M7 fail 1 (actual ['closed','closed']). Unmutated: 29/29 pass.",
+        "intent_output": "Every mutation the old hand-rolled lookup would catch must still fail the rewritten AC-5 test."
+      },
+      "drop_reason": "Disproved by execution: the AC-5 rewrite (menuLabels(rootMenu()).includes + harness menuItem in place of the inline querySelectorAll/.find lookup) still fails on all seven mutations, including the removal of the stacked label-main span that the old lookup keyed on. No assertion became always-true; the 'listed' check is now scoped to the root menu's direct children, which is at least as strict as the old document-wide find.",
+      "title": "Suspected weakening of the AC-5 disabled-item lookup after switching to harness readers",
+      "location": { "file": "frontend/tests/unit/sharedContextMenuDom.test.ts", "line_range": "78-87" },
+      "description": "The rewrite trims the label and falls back to .context-menu-label, and replaced 'disabled !== undefined' with a separate includes() check. Checked whether this lets a broken disabled item pass.",
+      "suggested_fix": "None.",
+      "is_behavioral": false,
+      "tags": ["mutation-probe", "weakened-test-check", "FR-ARCH-001 AC-5"]
+    },
+    {
+      "id": "R4-FND-002",
+      "axis": "regression",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd frontend; jsdom suite (5 files) ; strip-types suite (messenger*, contextMenu*, i18nGuards, tsconfigTestMembership); npx tsc -p tsconfig.test.json --noEmit | grep error | cut -d'(' -f1 | sort | uniq -c ; cd ../server; npx tsx --test src/services/messenger/*.test.ts src/routes/messenger*.test.ts",
+        "output": "jsdom: tests 29 pass 29 fail 0; strip-types: tests 192 pass 192 fail 0; tsc: 1 src/components/Grid/MosaicContainer.tsx, 1 tests/unit/messengerModel.test.ts (both known); server: tests 378 pass 378 fail 0",
+        "intent_output": "All suites green; only the two known tsc errors."
+      },
+      "drop_reason": "No regression: AC-1 hunks are pure renames (row -> menuItem, labelsOf -> menuLabels are the same harness functions previously imported under aliases); msgrMenuDom/msgrDomHarness hunks are type-only (export of MenuItems and its use in RowWithField).",
+      "title": "Behaviour change or regression from the round's test refactors",
+      "location": { "file": "frontend/tests/unit/sharedContextMenuDom.test.ts", "line_range": "4-62" },
+      "description": "Checked the alias removal and type export for any change in what runs or what is asserted.",
+      "suggested_fix": "None.",
+      "is_behavioral": false,
+      "tags": ["regression-check"]
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "R4-CC-001",
+      "principle": "One concept, one type (zero duplication, §10.2)",
+      "location": { "file": "frontend/tests/unit/msgrDomHarness.ts", "line_range": "173" },
+      "description": "This round exports the harness's hand-rolled MenuItems = Array<{ label: string; onClick: () => void }> and gives it a second consumer (msgrMenuDom.test.ts:120 RowWithField). The product already names this shape: ContextMenuItem[] (and MenuBuilder in src/components/Messenger/messengerContextMenu.ts:367 returns ContextMenuItem[] | Promise<...>), which menu.trigger(build) actually accepts. Exporting a narrowed parallel type makes it shared test vocabulary that can drift from ContextMenuItem; typing MenuRow's build as () => ContextMenuItem[] | Promise<ContextMenuItem[]> (or ReturnType of MenuBuilder) would reuse the existing type. Low impact."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "frontend/tests/unit/msgrDomHarness.ts",
+      "hunks_total": 1,
+      "anchors": ["+export type MenuItems = Array<{ label: string; onClick: () => void }>;"],
+      "findings": ["R4-CC-001"]
+    },
+    {
+      "file": "frontend/tests/unit/msgrMenuDom.test.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "+  type MenuItems, MenuRow, React, act, cleanupAll, closeMenu, contextMenu, fakeServer, focus, keyDown, menuItem, message, openMenuLabels, render, renderMessenger,",
+        "+function RowWithField({ items }: { items: MenuItems }) {"
+      ],
+      "findings": ["R4-CC-001", "R4-FND-002"]
+    },
+    {
+      "file": "frontend/tests/unit/sharedContextMenuDom.test.ts",
+      "hunks_total": 13,
+      "anchors": [
+        "+import { React, act, cleanupAll, fire, keyDown, menuItem, menuLabels, render, settle, view } from './msgrDomHarness.ts';",
+        "+  assert.deepEqual(menuLabels(rootMenu()), ['Move to', 'Copy name']);",
+        "+  await fire(menuItem('Move to'), new (view().MouseEvent)('mouseover', { bubbles: true, relatedTarget: document.body }));",
+        "+  assert.deepEqual(menuLabels(childMenu()), [\"kim's PC\", \"park's PC\"], 'the child menu opened');",
+        "+  await act(async () => { menuItem('Move to').click(); });",
+        "+  assert.deepEqual(menuLabels(childMenu()), [\"kim's PC\", \"park's PC\"]);",
+        "+  await keyDown(menuItem(\"kim's PC\"), 'ArrowLeft');",
+        "+    await keyDown(menuItem('Move to'), key);",
+        "+    assert.deepEqual(menuLabels(childMenu()), [\"kim's PC\", \"park's PC\"], `${key} opens the child menu`);",
+        "+    assert.equal(document.activeElement, menuItem(\"kim's PC\"), `${key}: the child menu takes the focus`);",
+        "+  await act(async () => { menuItem(\"park's PC\").click(); });",
+        "+  const disabled = menuItem('No changes');",
+        "+  await keyDown(disabled, 'Enter');"
+      ],
+      "findings": ["R4-FND-001", "R4-FND-002"]
+    }
+  ]
+}

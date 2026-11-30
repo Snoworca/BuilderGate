@@ -1,0 +1,16 @@
+{
+  "run_id": "2026-11-28.BuilderGate.messenger-team-feedback",
+  "convergence_points": [
+    {"path": "frontend/public/locales/messages.en.json", "recipe": {"kind": "exclusive-lane"}, "reason": "every UI wave adds keys (I-001)"},
+    {"path": "frontend/public/locales/messages.ko.json", "recipe": {"kind": "exclusive-lane"}, "reason": "same keys as en (I-001)"},
+    {"path": "frontend/tsconfig.test.json", "recipe": {"kind": "exclusive-lane"}, "reason": "new unit test files register here"},
+    {"path": "frontend/package.json", "recipe": {"kind": "exclusive-lane"}, "reason": "test script lists"},
+    {"path": "server/src/services/messenger/roomService.ts", "recipe": {"kind": "exclusive-lane"}, "reason": "touched by #268, #265, #271, #272 (investigation: serialize)"},
+    {"path": "server/src/services/messenger/contacts.ts", "recipe": {"kind": "exclusive-lane"}, "reason": "touched by #277, #271, #272"},
+    {"path": "frontend/src/components/Messenger/RoomList.tsx", "recipe": {"kind": "exclusive-lane"}, "reason": "touched by #265, #271, #273"},
+    {"path": "frontend/src/components/Messenger/MembersPanel.tsx", "recipe": {"kind": "exclusive-lane"}, "reason": "touched by #265, #271, #273"},
+    {"path": "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json", "recipe": {"kind": "orchestrator-only"}, "reason": "consumer manifest reseal runs on the host right before the commit after any catalogued source change (I-003)"},
+    {"path": "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.lineage.json", "recipe": {"kind": "orchestrator-only"}, "reason": "written by the same reseal (I-003)"},
+    {"path": "docs/spec/", "recipe": {"kind": "replay"}, "reason": "SRS mutations are host-only; workers run with --defer-srs-mutation"}
+  ]
+}

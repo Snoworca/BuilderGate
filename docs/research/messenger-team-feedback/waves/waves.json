@@ -1,0 +1,427 @@
+{
+ "schema_version": "2.0.0",
+ "run_id": "2026-11-28.BuilderGate.messenger-team-feedback",
+ "title": "Messenger team feedback: #265 #268 #271 #272 #273 #275 #277",
+ "scope": {
+  "requirements": [
+   "FR-ARCH-001",
+   "FR-MCP-016",
+   "FR-MSG-004",
+   "FR-MSG-008",
+   "FR-MSG-014",
+   "FR-MSG-017",
+   "FR-MSG-018",
+   "FR-MSG-019"
+  ]
+ },
+ "nodes": [
+  {
+   "wave": "wave-1",
+   "title": "Paste retry and MCP-port messenger keys",
+   "purpose": "Fix #268 (refused pastes retried, real reason shown) and keep messenger links alive on the MCP port with a warning (#272 part)",
+   "acs": [
+    "FR-MCP-016 AC-1",
+    "FR-MCP-016 AC-2",
+    "FR-MCP-016 AC-3",
+    "FR-MCP-016 AC-4",
+    "FR-MCP-016 AC-5",
+    "FR-MCP-016 AC-6",
+    "FR-MCP-016 AC-7",
+    "FR-MCP-016 AC-8",
+    "FR-MCP-016 AC-9",
+    "FR-MSG-004 AC-1",
+    "FR-MSG-004 AC-2",
+    "FR-MSG-004 AC-3",
+    "FR-MSG-004 AC-4",
+    "FR-MSG-004 AC-5",
+    "FR-MSG-004 AC-6",
+    "FR-MSG-004 AC-7",
+    "FR-MSG-004 AC-8",
+    "FR-MSG-004 AC-9",
+    "FR-MSG-004 AC-10",
+    "FR-MSG-004 AC-11",
+    "FR-MSG-004 AC-12"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "FR-MSG-004 AC-6..AC-12 and FR-MCP-016 AC-4, AC-8, AC-9 pass with tests citing them"
+    },
+    {
+     "id": "DW-2",
+     "text": "roomServicePasteRefusal.test.ts runs without skip and passes"
+    },
+    {
+     "id": "DW-3",
+     "text": "messenger and peer server test suites stay green"
+    }
+   ],
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/Messenger/messengerModel.ts",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/tests/unit/messengerModel.test.ts",
+    "server/src/index.ts",
+    "server/src/services/messenger/peerAuth.test.ts",
+    "server/src/services/messenger/peerAuth.ts",
+    "server/src/services/messenger/roomService.test.ts",
+    "server/src/services/messenger/roomService.ts",
+    "server/src/services/messenger/roomServicePasteRefusal.test.ts",
+    "server/src/services/messenger/testHarness.ts",
+    "server/src/services/peer/peerLinkManager.test.ts",
+    "server/src/services/peer/peerLinkManager.ts"
+   ],
+   "description": "Fix #268 (refused pastes retried, real reason shown) and keep messenger links alive on the MCP port with a warning (#272 part)",
+   "cautions": [
+    "roomService.ts is an exclusive-lane hub; keep the per-session paste queue non-blocking and use the injected clock",
+    "server/src/index.ts changes require the consumer manifest reseal on the host before commit (I-003)",
+    "un-skip the #268 reproduction test and make it green"
+   ],
+   "on_complete": [],
+   "github_issues": [
+    268,
+    272
+   ]
+  },
+  {
+   "wave": "wave-2",
+   "title": "One link per server pair (#277) and failure causes",
+   "purpose": "End the mutual-link deadlock without trusting inbound connections (D-007..D-011, D-064, D-068) and name connection failure causes",
+   "acs": [
+    "FR-MSG-008 AC-1",
+    "FR-MSG-008 AC-2",
+    "FR-MSG-008 AC-3",
+    "FR-MSG-008 AC-4",
+    "FR-MSG-008 AC-5",
+    "FR-MSG-008 AC-6",
+    "FR-MSG-008 AC-7",
+    "FR-MSG-008 AC-8",
+    "FR-MSG-008 AC-9",
+    "FR-MSG-008 AC-10",
+    "FR-MSG-008 AC-11",
+    "FR-MSG-008 AC-12",
+    "FR-MSG-008 AC-13",
+    "FR-MSG-008 AC-14",
+    "FR-MSG-008 AC-15",
+    "FR-MSG-008 AC-16",
+    "FR-MSG-008 AC-17",
+    "FR-MSG-008 AC-18",
+    "FR-MSG-008 AC-19"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "FR-MSG-008 AC-9..AC-19 pass with tests citing them"
+    },
+    {
+     "id": "DW-2",
+     "text": "the #277 reproduction runs without skip and passes"
+    },
+    {
+     "id": "DW-3",
+     "text": "peerLinkManager impostor tests stay green"
+    }
+   ],
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/Messenger/ContactsDialog.tsx",
+    "frontend/src/components/Messenger/MessengerWindow.tsx",
+    "frontend/src/components/Messenger/messengerErrors.ts",
+    "frontend/src/components/Messenger/messengerModel.ts",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/src/services/api.ts",
+    "frontend/tests/unit/messengerErrors.test.ts",
+    "frontend/tests/unit/messengerModel.test.ts",
+    "server/src/index.ts",
+    "server/src/routes/messengerNetRoutes.test.ts",
+    "server/src/routes/messengerNetRoutes.ts",
+    "server/src/services/messenger/contacts.test.ts",
+    "server/src/services/messenger/contacts.ts",
+    "server/src/services/messenger/keys.test.ts",
+    "server/src/services/messenger/keys.ts",
+    "server/src/services/peer/peerLinkManager.test.ts",
+    "server/src/services/peer/peerLinkManager.ts"
+   ],
+   "description": "End the mutual-link deadlock without trusting inbound connections (D-007..D-011, D-064, D-068) and name connection failure causes",
+   "cautions": [
+    "FR-MCP-016 AC-6 impostor tests must stay green (I-002)",
+    "never let an inbound connection replace an outbound link (PRD-15)",
+    "un-skip and rewrite the #277 reproduction at the messenger level"
+   ],
+   "on_complete": [],
+   "github_issues": [
+    277,
+    272
+   ]
+  },
+  {
+   "wave": "wave-3",
+   "title": "Public and hidden room directory (#265)",
+   "purpose": "Rooms carry public/hidden visibility; storage PCs announce public rooms to contact-scope peers; the room list shows joinable public rooms",
+   "acs": [
+    "FR-MSG-017 AC-1",
+    "FR-MSG-017 AC-2",
+    "FR-MSG-017 AC-3",
+    "FR-MSG-017 AC-4",
+    "FR-MSG-017 AC-5",
+    "FR-MSG-017 AC-6",
+    "FR-MSG-017 AC-7",
+    "FR-MSG-017 AC-8",
+    "FR-MSG-017 AC-9",
+    "FR-MSG-017 AC-10",
+    "FR-MSG-017 AC-11",
+    "FR-MSG-017 AC-12",
+    "FR-MSG-017 AC-13",
+    "FR-MSG-017 AC-14",
+    "FR-MSG-017 AC-15",
+    "FR-MSG-017 AC-16",
+    "FR-MSG-017 AC-17",
+    "FR-MSG-017 AC-18",
+    "FR-MSG-017 AC-19",
+    "FR-MSG-017 AC-20",
+    "FR-MSG-017 AC-21",
+    "FR-MSG-017 AC-22",
+    "FR-MSG-017 AC-23",
+    "FR-MSG-017 AC-24",
+    "FR-MSG-017 AC-25"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "FR-MSG-017 AC-1..AC-25 pass with tests citing them"
+    },
+    {
+     "id": "DW-2",
+     "text": "server and frontend messenger tests stay green"
+    }
+   ],
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/Messenger/MembersPanel.tsx",
+    "frontend/src/components/Messenger/Messenger.css",
+    "frontend/src/components/Messenger/MessengerWindow.tsx",
+    "frontend/src/components/Messenger/RoomFormDialog.tsx",
+    "frontend/src/components/Messenger/RoomList.tsx",
+    "frontend/src/components/Messenger/RoomView.tsx",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/src/components/Messenger/messengerWindowModel.ts",
+    "frontend/src/services/api.ts",
+    "frontend/tests/unit/messengerWindowModel.test.ts",
+    "server/src/routes/messengerRoutes.test.ts",
+    "server/src/routes/messengerRoutes.ts",
+    "server/src/services/messenger/keys.test.ts",
+    "server/src/services/messenger/keys.ts",
+    "server/src/services/messenger/roomPeerTools.ts",
+    "server/src/services/messenger/roomService.test.ts",
+    "server/src/services/messenger/roomService.ts",
+    "server/src/services/messenger/roomStore.test.ts",
+    "server/src/services/messenger/roomStore.ts",
+    "server/src/services/messenger/testHarness.ts",
+    "server/src/services/messenger/types.ts"
+   ],
+   "description": "Rooms carry public/hidden visibility; storage PCs announce public rooms to contact-scope peers; the room list shows joinable public rooms",
+   "cautions": [
+    "announce only to contact-scope peers (D-015); kicked contacts stay refused (D-062)",
+    "UI text through en/ko catalogs with the same keys (I-001)",
+    "follow docs/design/messenger-room-directory.html recommendations"
+   ],
+   "on_complete": [],
+   "github_issues": [
+    265,
+    272
+   ]
+  },
+  {
+   "wave": "wave-4",
+   "title": "Disabled menu items, LAN default, messenger menu",
+   "purpose": "Fix #275 in the shared menu, turn company-network receiving on by default with port roles explained (#272), and add the messenger right-click menu (#273)",
+   "acs": [
+    "FR-ARCH-001 AC-1",
+    "FR-ARCH-001 AC-2",
+    "FR-ARCH-001 AC-3",
+    "FR-ARCH-001 AC-4",
+    "FR-ARCH-001 AC-5",
+    "FR-ARCH-001 AC-6",
+    "FR-ARCH-001 AC-7",
+    "FR-MSG-014 AC-1",
+    "FR-MSG-014 AC-2",
+    "FR-MSG-014 AC-3",
+    "FR-MSG-014 AC-4",
+    "FR-MSG-014 AC-5",
+    "FR-MSG-014 AC-6",
+    "FR-MSG-014 AC-7",
+    "FR-MSG-014 AC-8",
+    "FR-MSG-014 AC-9",
+    "FR-MSG-019 AC-1",
+    "FR-MSG-019 AC-2",
+    "FR-MSG-019 AC-3",
+    "FR-MSG-019 AC-4",
+    "FR-MSG-019 AC-5",
+    "FR-MSG-019 AC-6",
+    "FR-MSG-019 AC-7",
+    "FR-MSG-019 AC-8",
+    "FR-MSG-019 AC-9"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "FR-ARCH-001 AC-5..AC-7, FR-MSG-014 AC-7..AC-9 and FR-MSG-019 AC-1..AC-9 pass with tests citing them"
+    },
+    {
+     "id": "DW-2",
+     "text": "contextMenuDisabledItems.test.ts runs without skip and passes"
+    },
+    {
+     "id": "DW-3",
+     "text": "frontend unit tests and tsc -b stay green"
+    }
+   ],
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/ContextMenu/contextMenuModel.ts",
+    "frontend/src/components/McpControlManager/PeerLinksPanel.tsx",
+    "frontend/src/components/Messenger/ContactsDialog.tsx",
+    "frontend/src/components/Messenger/MembersPanel.tsx",
+    "frontend/src/components/Messenger/MessageItem.tsx",
+    "frontend/src/components/Messenger/Messenger.css",
+    "frontend/src/components/Messenger/MessengerWindow.tsx",
+    "frontend/src/components/Messenger/RoomList.tsx",
+    "frontend/src/components/Messenger/RoomView.tsx",
+    "frontend/src/components/Messenger/messengerActions.ts",
+    "frontend/src/components/Messenger/messengerContextMenu.ts",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/src/components/Messenger/messengerWindowModel.ts",
+    "frontend/tests/unit/contextMenuDisabledItems.test.ts",
+    "frontend/tests/unit/contextMenuModel.test.ts",
+    "frontend/tests/unit/messengerContextMenu.test.ts",
+    "frontend/tests/unit/messengerWindowModel.test.ts",
+    "frontend/tsconfig.test.json",
+    "server/src/services/messenger/lanListener.test.ts",
+    "server/src/services/messenger/lanListener.ts"
+   ],
+   "description": "Fix #275 in the shared menu, turn company-network receiving on by default with port roles explained (#272), and add the messenger right-click menu (#273)",
+   "cautions": [
+    "shared context menu change must not break other menus (FR-ARCH-001 AC-2, AC-3)",
+    "menu actions reuse the panel functions from one module (D-033)",
+    "un-skip the #275 reproduction test",
+    "follow docs/design/messenger-context-menu.html recommendations"
+   ],
+   "on_complete": [],
+   "github_issues": [
+    275,
+    272,
+    273
+   ]
+  },
+  {
+   "wave": "wave-5",
+   "title": "Join contacts dialog and acceptance (#271)",
+   "purpose": "When joining a room with non-contacts, offer to add them; existing members accept once; connections proceed per person",
+   "acs": [
+    "FR-MSG-018 AC-1",
+    "FR-MSG-018 AC-2",
+    "FR-MSG-018 AC-3",
+    "FR-MSG-018 AC-4",
+    "FR-MSG-018 AC-5",
+    "FR-MSG-018 AC-6",
+    "FR-MSG-018 AC-7",
+    "FR-MSG-018 AC-8",
+    "FR-MSG-018 AC-9",
+    "FR-MSG-018 AC-10",
+    "FR-MSG-018 AC-11",
+    "FR-MSG-018 AC-12",
+    "FR-MSG-018 AC-13",
+    "FR-MSG-018 AC-14",
+    "FR-MSG-018 AC-15",
+    "FR-MSG-018 AC-16",
+    "FR-MSG-018 AC-17"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "FR-MSG-018 AC-1..AC-17 pass with tests citing them"
+    },
+    {
+     "id": "DW-2",
+     "text": "server and frontend messenger tests stay green"
+    }
+   ],
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/Messenger/JoinContactsDialog.tsx",
+    "frontend/src/components/Messenger/JoinDialog.tsx",
+    "frontend/src/components/Messenger/MembersPanel.tsx",
+    "frontend/src/components/Messenger/Messenger.css",
+    "frontend/src/components/Messenger/MessengerButton.tsx",
+    "frontend/src/components/Messenger/MessengerWindow.tsx",
+    "frontend/src/components/Messenger/RoomList.tsx",
+    "frontend/src/components/Messenger/RoomView.tsx",
+    "frontend/src/components/Messenger/messengerModel.ts",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/src/services/api.ts",
+    "frontend/tests/unit/messengerModel.test.ts",
+    "server/src/routes/messengerNetRoutes.test.ts",
+    "server/src/routes/messengerNetRoutes.ts",
+    "server/src/routes/messengerRoutes.test.ts",
+    "server/src/routes/messengerRoutes.ts",
+    "server/src/services/messenger/contacts.test.ts",
+    "server/src/services/messenger/contacts.ts",
+    "server/src/services/messenger/keys.test.ts",
+    "server/src/services/messenger/keys.ts",
+    "server/src/services/messenger/roomPeerTools.ts",
+    "server/src/services/messenger/roomService.test.ts",
+    "server/src/services/messenger/roomService.ts",
+    "server/src/services/messenger/testHarness.ts",
+    "server/src/services/messenger/types.ts"
+   ],
+   "description": "When joining a room with non-contacts, offer to add them; existing members accept once; connections proceed per person",
+   "cautions": [
+    "the relayed connection code is single-use and short-lived; the storage PC is trusted as relay (D-046)",
+    "follow docs/design/messenger-join-contacts.html recommendations",
+    "contact scope unchanged (PRD-16)"
+   ],
+   "on_complete": [],
+   "github_issues": [
+    271
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "wave-1",
+   "to": "wave-2",
+   "reason": "FR-MSG-008 depends on FR-MCP-016"
+  },
+  {
+   "from": "wave-2",
+   "to": "wave-3",
+   "reason": "FR-MSG-017 depends on FR-MSG-008"
+  },
+  {
+   "from": "wave-2",
+   "to": "wave-5",
+   "reason": "FR-MSG-018 depends on FR-MSG-008"
+  },
+  {
+   "from": "wave-3",
+   "to": "wave-4",
+   "reason": "FR-MSG-019 depends on FR-MSG-017"
+  },
+  {
+   "from": "wave-3",
+   "to": "wave-5",
+   "reason": "FR-MSG-018 depends on FR-MSG-017"
+  },
+  {
+   "from": "wave-4",
+   "to": "wave-5",
+   "reason": "FR-MSG-018 depends on FR-MSG-014"
+  }
+ ],
+ "prd": "docs/prd/2026-11-28.messenger-team-feedback.prd.md"
+}

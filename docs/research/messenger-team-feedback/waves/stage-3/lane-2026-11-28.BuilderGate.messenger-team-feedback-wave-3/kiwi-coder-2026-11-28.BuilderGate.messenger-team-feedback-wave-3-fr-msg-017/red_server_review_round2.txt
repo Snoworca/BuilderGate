@@ -1,0 +1,30 @@
+✖ FR-MSG-017 AC-16: a refused request stays shown after the room moves to another storage PC (23.296065ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 288.2818
+
+✖ failing tests:
+
+test at src/services/messenger/roomService.test.ts:1:56271
+✖ FR-MSG-017 AC-16: a refused request stays shown after the room moves to another storage PC (23.296065ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - 'refused'
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3/server/src/services/messenger/roomService.test.ts:1192:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'refused',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

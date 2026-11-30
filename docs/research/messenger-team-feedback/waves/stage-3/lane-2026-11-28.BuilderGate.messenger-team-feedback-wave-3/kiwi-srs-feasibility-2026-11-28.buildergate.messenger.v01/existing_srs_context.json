@@ -1,0 +1,129 @@
+{
+  "run_id": "kiwi-srs-feasibility-2026-11-28.buildergate.messenger.v01",
+  "depends_on": [
+    {
+      "id": "FR-MSG-001",
+      "title": "방을 만들고 참여자를 관리한다",
+      "target": "messenger",
+      "status": "implemented",
+      "stability": "evolving",
+      "verification_evidence_count": 7,
+      "ac_total": 6,
+      "unchecked_acs": [],
+      "used_by": [
+        "FR-MSG-017",
+        "FR-MSG-019"
+      ]
+    },
+    {
+      "id": "FR-MSG-008",
+      "title": "연락처를 이름과 주소 또는 연결 코드로 등록한다",
+      "target": "messenger",
+      "status": "implemented",
+      "stability": "evolving",
+      "verification_evidence_count": 6,
+      "ac_total": 19,
+      "unchecked_acs": [
+        "AC-9",
+        "AC-10",
+        "AC-11",
+        "AC-12",
+        "AC-13",
+        "AC-14",
+        "AC-15",
+        "AC-16",
+        "AC-17",
+        "AC-18",
+        "AC-19"
+      ],
+      "used_by": [
+        "FR-MSG-017",
+        "FR-MSG-018"
+      ]
+    },
+    {
+      "id": "FR-MSG-009",
+      "title": "연락처가 아닌 사람은 방 입장권으로 보관 PC 에 직접 연결한다",
+      "target": "messenger",
+      "status": "implemented",
+      "stability": "evolving",
+      "verification_evidence_count": 5,
+      "ac_total": 6,
+      "unchecked_acs": [],
+      "used_by": [
+        "FR-MSG-017",
+        "FR-MSG-018"
+      ]
+    },
+    {
+      "id": "FR-MSG-010",
+      "title": "초대를 받아 세션과 함께 또는 사람으로만 참여한다",
+      "target": "messenger",
+      "status": "implemented",
+      "stability": "evolving",
+      "verification_evidence_count": 2,
+      "ac_total": 4,
+      "unchecked_acs": [],
+      "used_by": [
+        "FR-MSG-018"
+      ]
+    },
+    {
+      "id": "FR-MSG-012",
+      "title": "보관 PC 를 옮기거나 새 방에서 이어간다",
+      "target": "messenger",
+      "status": "implemented",
+      "stability": "evolving",
+      "verification_evidence_count": 6,
+      "ac_total": 3,
+      "unchecked_acs": [],
+      "used_by": [
+        "FR-MSG-017"
+      ]
+    },
+    {
+      "id": "FR-MSG-014",
+      "title": "다른 PC 의 연결 받기를 켠다",
+      "target": "messenger",
+      "status": "implemented",
+      "stability": "evolving",
+      "verification_evidence_count": 7,
+      "ac_total": 9,
+      "unchecked_acs": [
+        "AC-7",
+        "AC-8",
+        "AC-9"
+      ],
+      "used_by": [
+        "FR-MSG-018"
+      ]
+    },
+    {
+      "id": "FR-ARCH-001",
+      "title": "Context menu multi-level navigation",
+      "target": "0.5.3step1",
+      "status": "planned",
+      "stability": "stable",
+      "verification_evidence_count": 0,
+      "ac_total": 7,
+      "unchecked_acs": [
+        "AC-1",
+        "AC-2",
+        "AC-3",
+        "AC-4",
+        "AC-5",
+        "AC-6",
+        "AC-7"
+      ],
+      "used_by": [
+        "FR-MSG-019"
+      ]
+    }
+  ],
+  "notes": [
+    "FR-MSG-008 AC-9..AC-19 (#277 one link per server pair, #272 MCP-port contacts) are unchecked although FR-MSG-008 status is implemented; repro test is still test.skip at server/src/services/peer/peerLinkManager.test.ts:657.",
+    "FR-MSG-014 AC-7..AC-9 (#272 receiving on by default, port/purpose lines, firewall notice) are unchecked.",
+    "FR-ARCH-001 (target 0.5.3step1, status planned, stability stable) owns the disabled-item normalization (#275); repro test is test.skip at frontend/tests/unit/contextMenuDisabledItems.test.ts:19.",
+    "FR-MSG-018 depends_on FR-MSG-017 and FR-MSG-019 depends_on FR-MSG-017: both downstream of a requirement evaluated in this run."
+  ]
+}

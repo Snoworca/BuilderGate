@@ -1,0 +1,135 @@
+{
+  "findings": [
+    {
+      "id": "CC3-F01",
+      "axis": "functional",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cp scratchpad/review-cc2/zzCc2Probe.test.ts server/src/services/messenger/ && cd server && npx tsx --test src/services/messenger/zzCc2Probe.test.ts | grep PROBE; rm the copy",
+        "output": "PROBE pasted=3 settled=3 bobPastes=1",
+        "intent_output": "PROBE pasted=3 settled=3 bobPastes=1"
+      },
+      "drop_reason": "acceptInvite meta matches the intended behaviour: pasted = fetched history ids, settled = the same ids. HEAD~2 stored pasted=[] here. The commit restores the behaviour from before ac7dfab7 on purpose (commit message: 'A joined room again stores its fetched history in the pasted list'), so this is not a regression.",
+      "title": "acceptInvite stored meta (pasted/settled)",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "1400-1401"
+      },
+      "description": "Compared with HEAD~2, meta.pasted changes from [] to the history ids. This matches the requested restoration.",
+      "is_behavioral": true,
+      "tags": [
+        "acceptInvite",
+        "meta"
+      ]
+    },
+    {
+      "id": "CC3-F02",
+      "axis": "functional",
+      "verdict": "drop",
+      "evidence": {
+        "command": "npx tsx scratchpad/cc3eq.ts (old vs new loadedMeta and mergeReceipts copied verbatim, 20000 random cases incl. missing settled, duplicate ids, missing skippedReasons; file deleted afterwards)",
+        "output": "EQ loadedMeta diffs=0 mergeReceipts diffs=0 legacy=[\"p1\",\"l2\"]",
+        "intent_output": "diffs=0 for both; legacy store settled = pasted ∪ log ids"
+      },
+      "drop_reason": "Equivalent. A store with settled keeps it unchanged (as a copy). A store without settled gets pasted ∪ log ids. mergeReceipts gives the same pasted order, skipped key order and reasons.",
+      "title": "loadedMeta and mergeReceipts equivalence",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts",
+        "line_range": "189, 2231-2234, 2295-2302"
+      },
+      "description": "No behaviour change found.",
+      "is_behavioral": true,
+      "tags": [
+        "legacy-store",
+        "receipts"
+      ]
+    },
+    {
+      "id": "CC3-F03",
+      "axis": "functional",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd server && npx tsx --test src/services/peer/*.test.ts src/services/messenger/*.test.ts src/routes/messenger*.test.ts && npx tsc --noEmit -p tsconfig.json",
+        "output": "tests 299, pass 298, fail 0, skipped 1; TSC_EXIT=0",
+        "intent_output": "fail 0, tsc exit 0"
+      },
+      "drop_reason": "The paste log objects are the same. logPasteRetrying is reached only with a non-null TRANSIENT reason, so it gives the same {event:'messenger.paste.failed',sessionKey,reason,retrying:true} with the same key order. logPasteEnd gives the old object without retrying. The acceptedThroughLanListener predicate changes types only. roomServicePasteRefusal.test.ts:461-472 passes.",
+      "title": "Paste log objects and LAN predicate",
+      "location": {
+        "file": "server/src/services/messenger/roomService.ts; server/src/services/peer/peerLinkManager.ts; server/src/services/messenger/peerAuth.ts",
+        "line_range": "1813-1836; 859; 36"
+      },
+      "description": "No behaviour change found.",
+      "is_behavioral": false,
+      "tags": [
+        "logging",
+        "types"
+      ]
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC3-01",
+      "principle": "One entry point for one concept (§10.1/§10.2); metaWithSettledLog is the declared single meta factory",
+      "location": "server/src/services/messenger/roomService.ts:2232",
+      "description": "The settled branch of loadedMeta builds the meta by hand with `{ ...emptyMeta(), ...meta, settled: [...meta.settled] }` and skips metaWithSettledLog. `metaWithSettledLog([], meta)` gives the same result (verified as equivalent above), so all meta construction would go through the one factory. The previous expression did this."
+    },
+    {
+      "id": "CC3-02",
+      "principle": "Consistent naming / no duplicated projection",
+      "location": "server/src/services/messenger/roomService.ts:1400",
+      "description": "`messages.map((m) => m.clientMsgId)` uses the short name `m`, but the line above and the rest of the file use `message`. metaWithSettledLog then maps the same messages to clientMsgIds again internally, so one projection runs twice in a row."
+    },
+    {
+      "id": "CC3-03",
+      "principle": "Comments must state current truth",
+      "location": "server/src/services/messenger/roomService.ts:2236",
+      "description": "The rewritten settledOf doc says 'a meta without `settled` has only `pasted`'. Every in-memory record now comes from emptyMeta (settled: []) or from loadedMeta, which always fills settled. The comment no longer says who guarantees this, and it suggests that metas without settled can still reach settledOf at runtime. It should name loadedMeta as the place that removes that case, or say why the fallback stays."
+    },
+    {
+      "id": "CC3-04",
+      "principle": "DRY (event shape)",
+      "location": "server/src/services/messenger/roomService.ts:1820,1825",
+      "description": "After the split, the literal 'messenger.paste.failed' and the {event, sessionKey, reason} object shape appear in both logPasteEnd and logPasteRetrying. A rename of the event now needs two edits. This is minor because the split was intentional."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "server/src/services/messenger/peerAuth.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "const { remoteAddress } = request;"
+      ]
+    },
+    {
+      "file": "server/src/services/messenger/roomService.ts",
+      "hunks_total": 7,
+      "anchors": [
+        "const meta = loadedMeta(record.meta, log);",
+        "const history = messages.map((m) => m.clientMsgId);",
+        "if (reason !== null || job.reported !== null) this.logPasteEnd(sessionKey, reason);",
+        "private logPasteRetrying(sessionKey: string, reason: string): void {",
+        "this.logPasteRetrying(sessionKey, reason);",
+        "function loadedMeta(meta: RoomMeta, log: readonly RoomMessage[]): RoomMeta {",
+        "const merged = mergeOutcomes([asOutcome(a), asOutcome(b)]);"
+      ]
+    },
+    {
+      "file": "server/src/services/peer/peerLinkManager.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "export function acceptedThroughLanListener(request: unknown): request is Record<string, unknown> & { via: 'lan' } {"
+      ]
+    }
+  ],
+  "summary": {
+    "behaviour_change": "none vs intent (acceptInvite pasted restored on purpose; probe PROBE pasted=3 settled=3 bobPastes=1)",
+    "findings_keep": 0,
+    "findings_residual": 0,
+    "findings_drop": 3,
+    "clean_code": 4,
+    "tests": "299 total, 298 pass, 0 fail, 1 skipped",
+    "tsc": "exit 0",
+    "git_status_clean_except_kiwi": true
+  }
+}

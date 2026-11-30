@@ -1,0 +1,193 @@
+{
+ "run": "2026-11-28.BuilderGate.messenger-team-feedback",
+ "phase": "run-final (final-verify)",
+ "window": {
+  "base": "d0ff1e8e",
+  "head_reviewed": "e8f03e71",
+  "head_final": "29297cf0"
+ },
+ "requirements": [
+  "FR-MCP-016",
+  "FR-MSG-004",
+  "FR-MSG-008",
+  "FR-MSG-014",
+  "FR-MSG-017",
+  "FR-MSG-018",
+  "FR-MSG-019",
+  "FR-ARCH-001"
+ ],
+ "review": {
+  "skill": "kiwi-review-fix-loop --base d0ff1e8e --head HEAD --auto --no-pipeline-emit",
+  "loop_run_id": "2026-11-30.buildergate.self-final",
+  "analysis_dir": "docs/analysis/kiwi-review-fix-loop-2026-11-30.buildergate.self-final/",
+  "rounds": 1,
+  "recheck": "one isolated recheck of the fix diff (no new findings)",
+  "denominator": {
+   "code_files": 70,
+   "distinct_hunks": 521,
+   "reviewers": 2,
+   "coverage_check": "passed (anchors machine-checked, 26 server + 44 frontend rows)"
+  },
+  "excluded": "prose under docs/** (run artifacts, SRS, PRD, analysis) and kiwi/** journals/state are outside the code scope",
+  "clean_code": "skipped: caller limited the pass to real user-facing functional defects (one review round policy)",
+  "known_follow_up_not_reported": "#281",
+  "check_review_round": {
+   "verdict": "NEEDS_USER",
+   "reasons": [
+    "residual"
+   ],
+   "block": 0,
+   "record": 0,
+   "residual": 2
+  }
+ },
+ "findings": [
+  {
+   "id": "SRV-001",
+   "verdict": "keep",
+   "title": "Cancelling a waiting public-room request leaves an approval card on the creator's server that can never be cleared",
+   "location": {
+    "file": "server/src/services/messenger/roomService.ts",
+    "line_range": "983-998 (peerDecline approval branch); 737-750 (cancelJoinRequest)"
+   },
+   "description": "FR-MSG-017 AC-15: the requester may cancel a waiting join request. When the room's creator is on another server than the storage PC (after a transfer), the storage PC pushes a remote copy of the approval card to the creator (flushApprovals / peerApproval, remote: true). On cancel, peerDecline only runs dropApprovalsFor on the storage PC; nothing tells the creator's server. The creator keeps seeing the card. Approve and Decline on it both answer APPROVAL_NOT_FOUND from the storage PC, and decideApproval returns before it removes the local copy, so the card stays forever (it also survives restarts, since approvals are persisted). The kick path already handles this remote copy (removeMember comment: 'A creator on another server than the storage PC keeps a copy ... it goes too'); the cancel path does not.",
+   "tags": [
+    "FR-MSG-017",
+    "AC-15",
+    "approval",
+    "multi-server",
+    "stale-state"
+   ],
+   "classification": "immediate_fix",
+   "tier": "block",
+   "requirement": "FR-MSG-017 AC-15",
+   "status": "fixed"
+  },
+  {
+   "id": "FE-1",
+   "verdict": "keep",
+   "title": "Moving a public room from the room context menu (or the participant menu) never tells the mover it will be listed to the new storage PC's contacts",
+   "location": {
+    "file": "frontend/src/components/Messenger/messengerActions.ts",
+    "line_range": "49-51"
+   },
+   "description": "FR-MSG-017 AC-13 requires that moving a public room to another storage PC tells the mover that from then on the room is listed to the new storage PC's contacts. The members panel shows messenger.settings.transferPublicHint only while its own <Select> has a target (MembersPanel.tsx transferHint). The new FR-MSG-019 paths call messengerActions.transferRoom directly: the room menu's 'Move the storage PC > <PC>' (RoomList.tsx roomMenu -> transfer) and the participant menu's 'Move the storage PC to this PC' (MembersPanel personActions.transfer, which leaves moveTo empty so the panel hint is hidden). transferRoom's confirmation is the generic messenger.menu.transferConfirm and transferRoom does not know the room's visibility, so a public room moves with no word about who will see it in the list.",
+   "tags": [
+    "FR-MSG-017 AC-13",
+    "FR-MSG-019 AC-3",
+    "context-menu",
+    "AC-violation"
+   ],
+   "classification": "immediate_fix",
+   "tier": "block",
+   "requirement": "FR-MSG-017 AC-13",
+   "status": "fixed"
+  },
+  {
+   "id": "SRV-002",
+   "verdict": "residual",
+   "title": "Join contacts timeout can withdraw a converted (non-relayed) contact link to the storage PC without restoring the room link",
+   "location": {
+    "file": "server/src/services/messenger/roomService.ts",
+    "line_range": "1884-1902 (settleJoinContacts) with contacts.ts withdrawContactLink"
+   },
+   "description": "When the storage PC accepts a newcomer over its existing connection (FR-MSG-008 AC-10), the newcomer's room link to the storage PC is converted into a contact link (saveAcceptedLink) and no entry is kept in replacedRoomLinks. settleJoinContacts withdraws any not-connected contact link to a person still 'connecting' after 20 s. If the storage PC is unreachable at that check (e.g. it goes offline within the window), withdrawContactLink deletes the newcomer's only link to the storage PC and gives no room link back, so the newcomer cannot sync the room any more. Not proven by execution: the harness fakes the net port, and a real two-server timing reproduction was out of budget.",
+   "tags": [
+    "FR-MSG-018",
+    "AC-7",
+    "FR-MSG-008",
+    "AC-10",
+    "timing"
+   ],
+   "classification": "discussion_needed",
+   "status": "residual"
+  },
+  {
+   "id": "FE-2",
+   "verdict": "residual",
+   "title": "A pending public-room join request offers an enabled 'Cancel request' while its storage PC is off; the server then refuses with HOST_OFFLINE",
+   "location": {
+    "file": "frontend/src/components/Messenger/messengerWindowModel.ts",
+    "line_range": "269-274"
+   },
+   "description": "publicRowAction lets 'waiting' win over 'hostOff', so the row button and buildPublicRoomMenu offer an enabled Cancel request while the storage PC is offline. RoomService.cancelJoinRequest calls the storage PC and answers HOST_OFFLINE, so the cancel cannot succeed in that state. FR-MSG-019 AC-2 says state-blocked items are dimmed with a reason. The frontend half is proven by the probe; the server refusal is from reading roomService.ts cancelJoinRequest (OFFLINE_CODES -> HOST_OFFLINE), not executed.",
+   "tags": [
+    "FR-MSG-019 AC-2",
+    "FR-MSG-017 AC-15",
+    "residual"
+   ],
+   "classification": "discussion_needed",
+   "status": "residual"
+  }
+ ],
+ "fixes": [
+  {
+   "finding": "SRV-001",
+   "test_commit": "ec00f69b",
+   "impl_commit": "29297cf0",
+   "summary": "peerDecline withdraws the creator's sent card copies (ROOM_PEER.approval {withdrawn}); peerApproval accepts the withdrawal only from the storage PC and drops only remote copies; decideApproval drops a local copy the storage PC answers APPROVAL_NOT_FOUND for",
+   "red_before": [
+    "the creator keeps a card for a request the requester cancelled",
+    "the stale card stays after the storage PC said it is gone"
+   ]
+  },
+  {
+   "finding": "FE-1",
+   "test_commit": "ec00f69b",
+   "impl_commit": "29297cf0",
+   "summary": "transferRoom takes the room visibility (optional, default hidden); the room menu and member menu pass it, so a public room's move confirmation appends messenger.settings.transferPublicHint",
+   "red_before": [
+    "public room: the confirmation tells who will see it listed; it said \"Move this room to kim's PC? The history and the last sequence number go with it.\""
+   ]
+  }
+ ],
+ "other_commits": [
+  {
+   "commit": "934ff2b3",
+   "what": "Contact.error type lists LAN_ADDRESS_DENIED (the server sends it); fixes tsconfig.test.json error at messengerModel.test.ts:471",
+   "req": "FR-MSG-008"
+  },
+  {
+   "commit": "e8f03e71",
+   "what": "assertAbsent moved into msgrDomHarness.ts, assertFocused added; element-valued assert.equal/notEqual in msgrMenuDom, sharedContextMenuDom, msgrJoinContactsDom, gitBranchChip, gitWindow, gitDiffView converted (msgrRowActionsDom and msgrResidualDom already compared only strings/booleans/numbers). Broken-assertion proof: assertAbsent(rootMenu()) failed with 'Left goes back to the parent (found: \"Move toCopy name\")' at 476 MB peak, then reverted",
+   "req": "FR-MSG-018, FR-MSG-019, FR-ARCH-001"
+  },
+  {
+   "commit": "b5a11f12",
+   "what": "drop the view import the focus helper left unused (tsc TS6133)",
+   "req": "FR-MSG-019"
+  }
+ ],
+ "residuals": [
+  {
+   "id": "SRV-002",
+   "note": "the 20 s join-contacts timeout may withdraw a contact link that replaced the newcomer's only room link to the storage PC (settleJoinContacts + withdrawContactLink); suspected from code, not reproduced (harness fakes contacts; needs two real servers)"
+  },
+  {
+   "id": "FE-2",
+   "note": "while the storage PC is off, 'Cancel request' shows enabled (publicRowAction ranks waiting above host-off); the server side HOST_OFFLINE refusal was read, not executed — FR-MSG-019 AC-2 suspect"
+  },
+  {
+   "note": "element-valued assert.equal/notEqual remain in suites outside this run (mobileKeyBar, mobileSpecialKeyboard, terminalMobileFocusSuppression, fileExplorerPickUp tests)"
+  },
+  {
+   "note": "after a cancel while the creator's server was off, the leftover card disappears only when clicked, showing the APPROVAL_NOT_FOUND error once (recheck observation, not proven a defect)"
+  }
+ ],
+ "verification": {
+  "baseline_before_fixes": "all green except frontend tsc -p tsconfig.test.json (TS6133 from e8f03e71, fixed in b5a11f12)",
+  "final_at_29297cf0": {
+   "server peer+messenger+routes node:test": "494/494",
+   "server tsc --noEmit": "exit 0",
+   "server test-runner": "533 passed",
+   "server TerminalResourcePolicy.test.ts": "21/21",
+   "frontend unit (messenger*, i18nGuards, contextMenu*, tsconfigTestMembership)": "200/200",
+   "frontend test:unit:messenger-dom": "52/52",
+   "frontend test:unit:git-viewer": "37/37",
+   "frontend tsc -b": "exit 0",
+   "frontend tsc -p tsconfig.test.json --noEmit": "exit 0"
+  },
+  "all_runs": "serial, under ~/.cache/kiwi-orch/guard.sh (peak RSS 1.6 GB)",
+  "consumer_catalog_touched": false
+ }
+}

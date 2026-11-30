@@ -1,0 +1,51 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-501",
+      "tier": "block",
+      "title": "Consented-receiver path of AC-10 always reports PEER_DISCONNECTED to the adder: the receiver's convertLink restarts the very link the call-result must travel on",
+      "location": { "file": "server/src/services/messenger/contacts.ts", "line_range": "1017-1029 (receiveContactOffer -> convertLink), 980-1003 (offerContactKey)" },
+      "verification": {
+        "repro_red": true,
+        "command": "cd <worktree>/server && npx tsx --test --test-name-pattern=\"consented\" ../.kiwi/sessions/2026-11-28.buildergate.self-r5/r5-offer-e2e.test.mts",
+        "observed": "ADDED {\"ok\":false,\"code\":\"PEER_DISCONNECTED\"}; afterwards both sides list each other as connected contacts; assertion actual [false, undefined] vs expected [true, 'converted']",
+        "harness_faithful": "Yes. Uses real createMessengerKeys, createPeerLinkManager and createMessengerNet; authenticate/callTool/onConnected/onRefused/onDisconnected and the peers adapter are copied from server/src/index.ts:1829-1918. peerSettings.update validates and calls manager.applySettings before resolving, which matches index.ts peerLinks.update -> createPeerLinkControl.commit (peerLinkStore.ts:146-151: store.save, then deps.apply, then resolve). Only the WebSocket transport and store file I/O are replaced by in-memory equivalents."
+      },
+      "real_path": "Yes. Participant clicks Add to contacts in the members panel (records consent, via 'none' opens the contacts dialog), then the host adds that participant: MessengerWindow.addParticipant -> POST /contacts/participant -> addParticipantContact -> offerContactKey -> peer call -> receiver receiveContactOffer converts inside the call. Every consented add hits it deterministically. The adder gets a rejection (not PEER_HAS_MCP_LINK), so the UI opens the contacts dialog asking for a code or address although the pair converted; the adder also records the offer as unconfirmed/awaiting. Ordinary correct input answered with failure -> block.",
+      "pre_existing": "Introduced inside this lane range by 28c8611b (feat: keep one outbound link per peer and offer contacts over existing connections); the same code is present at 473d2661 (receiveContactOffer lines 979-981). Not present at 555a892f. Does not change introduced_by_round.",
+      "fix_hypothesis": "Answer before changing links: in receiveContactOffer, when hasConsent && !isMcpLink, validate synchronously what convertLink would refuse, return { ok: true, state: 'converted' }, and schedule convertLink(offer, false) on a later turn (e.g. via the existing serially chain after setImmediate) so the peer link manager sends the call-result before applySettings restarts the outbound link. If convertLink can fail for reasons only known after saving, keep the offer as a pending card on failure instead of losing it. Add the repro as a real-stack regression next to the AC-19 tests in peerLinkManager.test.ts and keep the mocked contacts.test.ts case.",
+      "estimated_complexity": "small-medium",
+      "is_behavioral": true
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    { "id": "FND-501", "tier": "block", "family": "offer-answer-lost-to-own-link-restart", "introduced_by_round": null, "family_action": null }
+  ],
+  "discussion_needed": [
+    {
+      "id": "FND-504",
+      "rationale": "Residual: yieldsTo (AC-12) uses holdsContactKey via contactNodes(), which counts a pending (offered, not yet adopted) contact key. If a same-kind PEER_NAME_IN_USE refusal arrived while my offer is still pending, I could delete my link although the remote never adopted the key, and the 24 h take-back would then leave no contact. The reviewer could not build a reachable sequence (an outbound link here blocks the inbound connection an offer needs), so neither a defect nor a drop can be proven.",
+      "questions_for_user": [
+        "AC-12 의 '상대가 연락처 키를 가진 경우 양보한다'는 활성 키만 뜻합니까, 아니면 수락 대기 중인 키도 포함합니까?",
+        "활성 키만 뜻한다면 yieldsTo 를 활성 키 전용 판정(holdsActiveContactKey)으로 바꾸고 회귀 테스트를 추가할까요, 아니면 도달 경로가 없으니 선언된 한계로 기록할까요?"
+      ]
+    }
+  ],
+  "rejected": [
+    { "id": "FND-502", "reason": "Dropped probe: AC-19 converges in the reverse redeem order too (test passes on the real stack). No defect." },
+    { "id": "FND-503", "reason": "Dropped probes: pending-card accept, decline/take-back and AC-17 re-pairing pass on the real stack. No defect." }
+  ],
+  "clean_code": [
+    {
+      "id": "CC-501",
+      "decision": "dismiss",
+      "reason": "Deliberate, documented difference: hellos is keyed by the exact connection name (contacts.ts:302) because connectedInbound/receiveContactOfferAnswer must match the inbound connection exactly — a fixed MCP key may claim a name differing only in case (security rule, FR-MSG-008 AC-11). Lower-casing it would weaken that check; unifying the other maps to exact names would break case-insensitive node identity. Not a mental-mapping smell."
+    },
+    {
+      "id": "CC-502",
+      "decision": "accept",
+      "reason": "The matching rule sent.node === node.toLowerCase() is repeated in awaitsAcceptance (877), markAwaiting (881), endAwaiting (886) and holdsAcknowledgedKey (893), all new in this range. A single sentOfferOf(node) / isSentTo helper keeps the rule in one place; behavior-neutral, low cost, can ride with the FND-501 fix."
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "immediate_fix": [],
+  "declared_limit": [
+    {
+      "id": "R2-FND-001",
+      "rationale": "Confirmed: no frontend or root package.json script lists msgrRowActionsDom / msgrLanNoticeDom / msgrMenuDom / msgrResidualDom / sharedContextMenuDom, and the plain strip-types run crashes on them with ERR_UNKNOWN_FILE_EXTENSION (.tsx). This breaks the CLAUDE.md rule that a new render test must also be listed in a dedicated script. It does not meet a block condition. No AC behaviour is wrong: the DOM tests pass under tsx and pin AC-4 / AC-8 / AC-9 more strongly than before. The source-regex checks that round 1 removed from the verification_cmd files were the vacuous checks that A-FND-003 / B-FND-001 / C-FND-002 proved pass when the behaviour is broken, so verification_cmd lost no real coverage. The only fix is a new script in frontend/package.json. That file is not in the lane write_set, and the host owns verification_cmd. Renaming the files to messenger*.test.ts would not help, because strip-types cannot load the .tsx imports. Relay to the host: add a tsx + assetStubLoader script (as test:unit:git-viewer does) listing the five msgr*/sharedContextMenu DOM files at integration, and extend verification_cmd with it.",
+      "evidence": "cd frontend && node -e '...Object.values(p.scripts).join(\" \").includes(f)...' -> msgrRowActionsDom false, msgrLanNoticeDom false, sharedContextMenuDom false, msgrMenuDom false, msgrResidualDom false; node --experimental-strip-types --test tests/unit/msgrRowActionsDom.test.ts -> TypeError [ERR_UNKNOWN_FILE_EXTENSION]: Unknown file extension \".tsx\" for .../MessengerWindow.tsx; dispatch write_set has no frontend/package.json; verification_cmd globs tests/unit/messenger*.test.ts only (msgr*Dom does not match).",
+      "limit_reason": "outside_guarantee_scope"
+    },
+    {
+      "id": "R2-FND-002",
+      "rationale": "Confirmed from the fixture. msgrDomHarness gives every session agent { kind: 'claude' }, and room a has no non-contact member. So the 'Not a contact' and 'No agent' parts of menuRowName (MembersPanel.tsx person and session rows) are never asserted, and the reviewer's mutations M9b / M9c survive. The product code is correct today: the labels do include both states. No current defect reproduces on a call path. The state words in a row's accessible name are an a11y hardening from round-1 A-FND-001. FR-MSG-019 AC-1 says only that these rows open the shared menu by right-click, long press, Shift+F10 and the menu key; it says nothing about the row name. So this is a test-strength gap for behaviour outside the AC text, and it is recorded, not fixed. If a later round touches msgrRowActionsDom.test.ts anyway, the cheap fix is a non-contact member and a session with agent: null in room a, with assertions on both names.",
+      "evidence": "grep -n -i 'not a contact|noAgent|no agent|agent' tests/unit/msgrRowActionsDom.test.ts tests/unit/msgrDomHarness.ts tests/unit/msgrResidualDom.test.ts -> only msgrDomHarness.ts:33 agent: { kind: 'claude', status: 'idle' } (every fixture session has an agent); the AC-1 row-name test (msgrRowActionsDom.test.ts:94-104) asserts kim/lee contact rows, hong/kim member rows and api-server (agent present) only. Reviewer mutation evidence: [M9b-session] pass 15 fail 0; [M9c-notcontact] pass 15 fail 0; control (contact row label back to contact.name) pass 13 fail 2.",
+      "limit_reason": "outside_guarantee_scope"
+    }
+  ],
+  "kept_tiers": [
+    { "id": "R2-FND-001", "tier": "record", "family": "dom-test-script-registration", "introduced_by_round": 1, "family_action": null },
+    { "id": "R2-FND-002", "tier": "record", "family": "a11y-row-semantics", "introduced_by_round": 1, "family_action": null }
+  ],
+  "discussion_needed": [],
+  "rejected": [],
+  "clean_code": {
+    "to_fix": ["R2-CC-002"],
+    "dismissed": [
+      {
+        "id": "R2-CC-001",
+        "reason": "Not a real duplication risk, and the proposed change makes the result worse. Each aria-label is built in the same JSX element from the same expressions the visible children use: !isContact && t('messenger.members.notContact'), note, noAgent && t('messenger.members.noAgent'), contactStateText(contact). The two cannot drift unless that one element is edited inconsistently. Dropping aria-label for content naming would lose the comma separation that menuRowName gives ('kim, Connected' vs 'kimConnected' / 'kim Connected'). It would also mean rewriting the round-1 jsdom tests, which assert the aria-label, to fix something that is not a defect. aria-labelledby would need ids on each child to keep the separators. Speed-first project policy: not worth a round."
+      }
+    ]
+  }
+}

@@ -1,14 +1,15 @@
 // Mockup ④: my name, my connection code, the company-network switch, the
 // contacts table and one input for an address or a code.
-// @req FR-MSG-008 FR-MSG-014
+// @req FR-MSG-008 FR-MSG-014 FR-MSG-019
 import { useEffect, useState } from 'react';
 import { WindowDialog } from '../dialog';
 import { Button, Select, TextInput } from '../ui';
 import { t } from '../../i18n/i18n.ts';
 import { messengerApi, MessengerError } from '../../services/api.ts';
+import { messengerActions } from './messengerActions.ts';
 import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';
-import { classifyContactInput, connectFailureKey, validatePersonName } from './messengerModel.ts';
-import { lanAllowListText, lanMode, lanPatchBody, lanSettingsChanges, lanWarnings, parseLanPort, visibleConnectionCode, type LanProtocol } from './messengerWindowModel.ts';
+import { classifyContactInput, connectFailureKey, contactPortNote, contactRequestNote, validatePersonName } from './messengerModel.ts';
+import { knownLanPort, lanAllowListText, lanFirewallNoteKey, lanMode, lanPatchBody, lanSettingsChanges, lanWarnings, parseLanPort, runDialogAction, visibleConnectionCode, type LanProtocol } from './messengerWindowModel.ts';
 import { errorText } from './messengerFormat.ts';
 import { messengerErrorKey } from './messengerErrors.ts';
 import { contactDot, contactStateText } from './RoomList.tsx';
@@ -18,6 +19,8 @@ interface ContactsDialogProps {
   state: MessengerState;
   /** Fills the new contact's name (「연락처에 추가」 in the members panel). */
   initialName?: string;
+  /** FR-MSG-019: opened from 「연락처 추가…」 or 「코드 붙여넣기…」; the address-or-code box takes the keyboard. */
+  focusAddress?: boolean;
   /** A pasted invite code (bgi1.) was redeemed: open its join dialog. */
   onInvite?: (invite: Invite) => void;
   onClose: () => void;
@@ -34,7 +37,11 @@ function refusalText(reason: unknown, failureName: string): string | null {
   return failure === null ? null : t(failure, { name: failureName });
 }
 
-export function ContactsDialog({ state, initialName, onInvite, onClose, onChanged }: ContactsDialogProps) {
+export function ContactsDialog({ state, initialName, focusAddress = false, onInvite, onClose, onChanged }: ContactsDialogProps) {
+  // The person pastes the code; the clipboard is never read behind their back (mockup ④).
+  useEffect(() => {
+    if (focusAddress) document.getElementById('msgr-contact-address')?.focus();
+  }, [focusAddress]);
   const [myName, setMyName] = useState(state.me.name);
   const [code, setCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -60,25 +67,29 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
   const nameError = isCode || name === '' ? null : validatePersonName(name, { myName: state.me.name, existing: others });
   const canConnect = !busy && (isCode || (kind === 'address' && name.trim() !== '' && nameError === null));
 
-  const guard = async (action: () => Promise<void>) => {
-    setBusy(true);
-    setError(null);
-    setDetail(null);
-    setShowDetail(false);
-    setDone(null);
-    try {
-      await action();
-      onChanged();
-    } catch (reason) {
+  const dialogUi = {
+    begin: () => {
+      setBusy(true);
+      setError(null);
+      setDetail(null);
+      setShowDetail(false);
+      setDone(null);
+    },
+    changed: onChanged,
+    failed: (reason: unknown) => {
       const worded = refusalText(reason, name.trim() || address.trim());
       setError(worded ?? errorText(reason));
       if (worded !== null && reason instanceof MessengerError && connectFailureKey(reason.code) !== null) {
         setDetail(`${address.trim()} · ${errorText(reason)}`);
       }
-    } finally {
-      setBusy(false);
-    }
+    },
+    end: () => setBusy(false),
   };
+  const runAction = (action: (begin: () => void) => Promise<boolean | void>) => runDialogAction(action, dialogUi);
+  const guard = (action: () => Promise<void>) => runAction(async (begin) => {
+    begin();
+    await action();
+  });
 
   const connect = () => guard(async () => {
     if (isCode) {
@@ -127,6 +138,7 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
   };
 
   const mode = lanMode(lan);
+  const firewallNote = lanFirewallNoteKey(lan);
   // FR-MSG-014 AC-6: on but not open still counts as on, so the switch and Apply keep the choice.
   const lanOn = mode !== 'off';
   const port = parseLanPort(portText);
@@ -165,6 +177,7 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
   });
 
   const shownCode = visibleConnectionCode(code, lan.receiving);
+  const lanPort = knownLanPort(lan);
   const copyCode = async () => {
     if (shownCode === null) return;
     try {
@@ -175,9 +188,16 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
     }
   };
 
+  // FR-MSG-008 AC-17: a code for that contact only; the person hands it over, nothing redeems it by itself.
+  const copyNewCode = (contactName: string) => guard(async () => {
+    const result = await messengerApi.reconnectCode(contactName);
+    await copyTextToClipboard(result.code);
+    setDone(t('messenger.contact.newCodeCopied'));
+  });
+
+  // R2-FND-004: a declined confirmation leaves the messages and the window state as they were.
   const removeContact = (contactName: string) => {
-    if (!window.confirm(t('messenger.contacts.removeConfirm', { name: contactName }))) return;
-    void guard(async () => { await messengerApi.removeContact(contactName); });
+    void runAction((begin) => messengerActions.removeContact({ name: contactName }, begin));
   };
 
   return (
@@ -228,7 +248,7 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
           <div className="msgr-banner msgr-banner-info">
             <span aria-hidden="true">ⓘ</span>
             <span>
-              {mode === 'receiving' && <><b>{t('messenger.lan.onTitle', { port: String(lan.port ?? '') })}</b><br />{t('messenger.lan.firewallHint')}</>}
+              {mode === 'receiving' && <><b>{t('messenger.lan.onTitle', { port: String(lan.port ?? '') })}</b><br />{firewallNote && t(firewallNote)}</>}
               {mode === 'failing' && (
                 <><b>{t('messenger.lan.failedTitle')}</b><br />{t(messengerErrorKey(lan.error) ?? 'messenger.error.INTERNAL_ERROR', { port: String(lan.port ?? '') })}</>
               )}
@@ -247,6 +267,7 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
               </Button>
             </span>
           </div>
+          {lanPort !== null && <div className="msgr-hint">{t('messenger.lan.portPurpose', { port: lanPort })}</div>}
           {!port.ok && <div className="msgr-err">{t('messenger.lan.portInvalid')}</div>}
 
           <div className="msgr-field">
@@ -286,7 +307,10 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
             <thead><tr><th>{t('messenger.contacts.col.name')}</th><th>{t('messenger.contacts.col.state')}</th><th /></tr></thead>
             <tbody>
               {state.contacts.length === 0 && <tr><td colSpan={3} className="msgr-faint">{t('messenger.contacts.none')}</td></tr>}
-              {state.contacts.map((contact) => (
+              {state.contacts.map((contact) => {
+                const portNote = contactPortNote(contact);
+                const blockedByMcpLink = state.requests.some((request) => request.fromNode === contact.name && contactRequestNote(request) !== null);
+                return (
                 <tr key={contact.name}>
                   <td><b>{contact.name}</b>{contact.address && <div className="msgr-faint msgr-mono">{contact.address}</div>}</td>
                   <td>
@@ -294,6 +318,17 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
                       <span className={`msgr-dot ${contactDot(contact)}`} aria-hidden="true" />
                       {contactStateText(contact)}
                     </span>
+                    {portNote !== null && (
+                      <div className="msgr-hint">
+                        {t(portNote)}{' '}
+                        <Button size="sm" variant="secondary" icon="copy" disabled={busy || !lan.receiving} onClick={() => void copyNewCode(contact.name)}>{t('messenger.contact.copyNewCode')}</Button>
+                      </div>
+                    )}
+                    {blockedByMcpLink && (
+                      <div className="msgr-hint" role="note">
+                        {t('messenger.request.mcpLinkFirst', { name: contact.name })}
+                      </div>
+                    )}
                   </td>
                   <td className="msgr-right">
                     <Button size="sm" variant="danger-text" disabled={busy} onClick={() => removeContact(contact.name)}>
@@ -301,7 +336,8 @@ export function ContactsDialog({ state, initialName, onInvite, onClose, onChange
                     </Button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
 

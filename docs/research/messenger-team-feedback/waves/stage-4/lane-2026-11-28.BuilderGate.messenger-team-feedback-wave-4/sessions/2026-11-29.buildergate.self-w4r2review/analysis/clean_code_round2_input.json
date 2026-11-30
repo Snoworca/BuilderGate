@@ -1,0 +1,29 @@
+[
+ {
+  "id": "R3-CC-003",
+  "principle": "DRY — incomplete consolidation (one reader per concept)",
+  "location": {
+   "file": "frontend/tests/unit/sharedContextMenuDom.test.ts",
+   "line_range": "78-79"
+  },
+  "description": "The commit routes menu reads through the shared harness readers, yet the AC-5 test still hand-rolls `Array.from(querySelectorAll('[role=\"menuitem\"]')).find(label-main === 'No changes')`. The imported `row` (menuItem) already does this, and it fails loudly when nothing matches."
+ },
+ {
+  "id": "R3-CC-004",
+  "principle": "Naming — one name per concept",
+  "location": {
+   "file": "frontend/tests/unit/sharedContextMenuDom.test.ts",
+   "line_range": "4"
+  },
+  "description": "`menuItem as row, menuLabels as labelsOf` renames the shared helpers to the old local names. The same reader now has two names across the test suite. Using menuItem/menuLabels directly would match the other msgr*Dom files."
+ },
+ {
+  "id": "R3-CC-005",
+  "principle": "DRY — type duplication",
+  "location": {
+   "file": "frontend/tests/unit/msgrMenuDom.test.ts",
+   "line_range": "120"
+  },
+  "description": "RowWithField still spells out `Array<{ label: string; onClick: () => void }>`, the shape that msgrDomHarness.ts:173 now names as MenuItems. The harness keeps MenuItems private, so the test cannot reuse it. Export it, or type the prop as MenuRow's build result."
+ }
+]

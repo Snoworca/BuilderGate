@@ -1,0 +1,155 @@
+{
+ "skill": "kiwi-review-fix-loop",
+ "schema_version": "1.0.0",
+ "mode": "self",
+ "clean_code_dismissed": [
+  {
+   "id": "CC-201",
+   "reason": "Not valid: the three strings serve different UI surfaces with different wording: the contact-row note (AC-14), a generic error, and the mockup ④ connect-failure table (AC-11). Mapping a code in both messengerErrors and connectFailureKey is the existing project pattern for every code."
+  },
+  {
+   "id": "CC-001",
+   "reason": "Not valid: ContactOffer (a key offered over a live connection, which converts a link and expires with the take-back timer) and IncomingRequest (an address request decided over HTTP) have different data and lifecycles. requestsView already presents both through one view type with kind. Merging the stores is a redesign beyond this scope."
+  },
+  {
+   "id": "CC-002",
+   "reason": "Not valid / pre-existing: contactLinks() predates this diff (§3/§10.4). isMcpLink is an explicit predicate on link.kind, not a subtraction of contactLinks."
+  },
+  {
+   "id": "CC-003",
+   "reason": "Conflicts with host decision 3: the name-keyed authenticatedHellos hand-off in the authenticate hook is kept, and its ordering is pinned by a test as a declared limit. Restructuring it is out of scope."
+  },
+  {
+   "id": "CC-006",
+   "reason": "Follows the file's convention: messengerModel.test.ts already imports per test section (lines 165, 192, 206, 238, 269, 307, 335)."
+  },
+  {
+   "id": "CC-102",
+   "reason": "Not valid: allowedRooms(name)==='none' means the node holds none of my messenger keys, so its inbound hello was authenticated with the fixed key. That is equivalent evidence, not a heuristic."
+  }
+ ],
+ "run_id": "2026-11-28.buildergate.self-r9",
+ "started_at": "2026-11-28T00:00:00Z",
+ "mode_flags": [
+  "--auto",
+  "--no-pipeline-emit",
+  "--req-filter FR-MSG-008",
+  "--base 555a892f",
+  "--head HEAD",
+  "host: one round then stop"
+ ],
+ "phase": "8",
+ "finding_queue": [
+  {
+   "id": "FND-901",
+   "class": "immediate_fix",
+   "status": "open"
+  },
+  {
+   "id": "FND-902",
+   "class": "immediate_fix",
+   "status": "open"
+  },
+  {
+   "id": "FND-903",
+   "class": "discussion_needed",
+   "status": "user-decision"
+  }
+ ],
+ "fix_iter": 0,
+ "recheck_iter": 0,
+ "clean_code_round": 0,
+ "clean_code_skip": true,
+ "clean_code_skip_reason": "host instruction: one review round only, stop after round 1",
+ "guarantee_scope": "FR-MSG-008 AC-9..AC-19 as implemented in 555a892f..HEAD on the lane branch, with AC-10 as amended by host commits 996a619b (D-008) and 1b9ec07e (keyless contact request, key issued only after acceptance); K2/PEER_HAS_MCP_LINK guidance; H1 pairingFits rule; declared limits FND-102/FND-404 (name-keyed hello hand-off); D-020/D-022 entry points out of scope; host decisions r6: issuing the key ends the request (no expiry/take-back of issued keys), a key holder may re-ask (same key in-run, fresh after restart), any contact-key hello ends an open request, an issued key counts as a contact before first use (FND-613 as designed); r8 lane fixes: FND-701 button/option removed (MCP remote link is never removed by accept), FND-702 request recorded before its call and ended on call failure, FND-703 card carries the sender's request time (clamped to the receiver's clock); r8 fixes FND-801..803; user decisions after r8: per-node accept attempt cancelled by removeContact/decline, a key arriving for a cancelled attempt is discarded and a decline is sent; the sender revokes the just-issued unused key on that decline (only case an issued key is dropped); failed automatic accept keeps the card and logs once; removing a waiting card sends the decline (FND-805); a second accept while one is in flight is a no-op (R-811); clean-code CC-802/811, CC-803, CC-804 applied",
+ "declared_limits": [
+  {
+   "id": "FND-102",
+   "reason": "name-keyed authenticatedHellos hand-off (host decision 3)",
+   "evidence": "peerLinkManager.test.ts characterization"
+  },
+  {
+   "id": "FND-404",
+   "reason": "same class as FND-102",
+   "evidence": "not reproduced"
+  },
+  {
+   "id": "FND-804",
+   "reason": "AC-12 yield compares the link name, relying on a refused messenger link carrying the remote's real node name; not reproduced (user decision)",
+   "evidence": "not reproduced, r8 review1.json"
+  },
+  {
+   "id": "R-812",
+   "reason": "a failed background accept might overwrite a newer card from the same sender; reasoning only, not reproduced (user decision)",
+   "evidence": "not reproduced, r8 review2.json"
+  }
+ ],
+ "limits": {
+  "round_cap": 1,
+  "token_budget": null
+ },
+ "rounds": [
+  {
+   "round": 1,
+   "tree_sha": "31645197497f294cd56a8977574cc84aefb4be3d",
+   "scope": "full",
+   "scope_widen_reason": null,
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/Messenger/ContactsDialog.tsx",
+    "frontend/src/components/Messenger/MembersPanel.tsx",
+    "frontend/src/components/Messenger/MessengerWindow.tsx",
+    "frontend/src/components/Messenger/messengerErrors.ts",
+    "frontend/src/components/Messenger/messengerModel.ts",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/src/services/api.ts",
+    "frontend/tests/unit/messengerErrors.test.ts",
+    "frontend/tests/unit/messengerModel.test.ts",
+    "server/src/index.ts",
+    "server/src/routes/messengerNetRoutes.test.ts",
+    "server/src/routes/messengerNetRoutes.ts",
+    "server/src/services/messenger/contacts.test.ts",
+    "server/src/services/messenger/contacts.ts",
+    "server/src/services/messenger/keys.test.ts",
+    "server/src/services/messenger/keys.ts",
+    "server/src/services/peer/peerLinkManager.test.ts",
+    "server/src/services/peer/peerLinkManager.ts"
+   ],
+   "tokens_used": 270278,
+   "residual_count": 1,
+   "coverage_passed": true,
+   "findings": [
+    {
+     "id": "FND-901",
+     "tier": "block",
+     "family": "contact-request-lifecycle",
+     "introduced_by_round": null
+    },
+    {
+     "id": "FND-902",
+     "tier": "block",
+     "family": "contact-request-lifecycle",
+     "introduced_by_round": null
+    }
+   ]
+  }
+ ],
+ "regression_baseline": {
+  "head": "99963543",
+  "server": "400 pass (fixer report)",
+  "frontend_unit": "133 pass/1 skip"
+ },
+ "regression_pass": true,
+ "pr_responded": false,
+ "failed": false,
+ "regression_run": {
+  "head": "99963543",
+  "server": "400 pass/0 fail/0 skip",
+  "server_tsc": "clean",
+  "frontend_unit": "133 pass/0 fail/1 skip (#275)",
+  "frontend_tsc_b": "known MosaicContainer.tsx:961 only"
+ },
+ "verdict": "NEEDS_USER",
+ "verdict_reason": "host instruction: one round, stop whatever the result; blocks open"
+}

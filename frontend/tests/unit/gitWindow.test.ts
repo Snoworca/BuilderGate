@@ -107,7 +107,7 @@ test('FR-GIT-009: with auto refresh off, a new state waits behind a list badge; 
   current = repoSummary('h3', 0);
   await act(async () => { store.refresh('s1'); await new Promise((res) => setTimeout(res, 30)); });
   assert.match(dialog.textContent ?? '', /The changes were committed/);
-  assert.equal(document.querySelector('.git-row[data-key="WORKTREE"][aria-selected="true"]'), null, 'WORKTREE row is no longer selected');
+  assert.equal(document.querySelector('.git-row[data-key="WORKTREE"][aria-selected="true"]') === null, true, 'WORKTREE row is no longer selected');
   assert.ok(c.calls.includes('commit:h3'), 'the new HEAD is selected and shown');
   await r.cleanup();
 });
@@ -131,7 +131,7 @@ test('FR-GIT-010: under 900 px the window is a full-screen stack of list, commit
   const typing = document.createElement('textarea');
   document.body.appendChild(typing);
   typing.focus();
-  assert.equal(document.activeElement, typing);
+  assert.equal(document.activeElement === typing, true, 'the text box has the focus');
   const closed: string[] = [];
   const store = createGitSummaryStore({ fetchSummary: async () => repoSummary('h1', 0) as never });
   const c = fakeClient();
@@ -144,7 +144,7 @@ test('FR-GIT-010: under 900 px the window is a full-screen stack of list, commit
   ], truncated: false }) as never;
   const depth = win.history.length;
   const r = await render(React.createElement(GitWindow, { sessionId: 'm1', sessionName: 'x', store, client: c as never, cascade: 0, mobile: true, onMinimize: () => {}, onClose: () => closed.push('close'), onFocus: () => {} }));
-  assert.notEqual(document.activeElement, typing, 'the soft keyboard is dismissed first');
+  assert.equal(document.activeElement === typing, false, 'the soft keyboard is dismissed first');
   const shell = () => document.querySelector('.git-mobile') as HTMLElement;
   assert.ok(shell(), 'full-screen layout');
   assert.equal(shell().getAttribute('data-step'), '0');

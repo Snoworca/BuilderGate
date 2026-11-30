@@ -1,0 +1,200 @@
+{
+ "branch": "kiwi/orch/2026-11-28.BuilderGate.messenger-team-feedback/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-5",
+ "base_sha": "5bcfc429ceaa38c246150de29c14805b8719cc14",
+ "head_sha": "69a6b5a6eaf339ba30a477fdd8032e53be702c65",
+ "commits": [
+  {
+   "sha": "dbd2d7ffe394badbcf09885519233e4105421230",
+   "subject": "test(messenger): cover the join-contacts dialog, acceptance cards and relayed connection codes",
+   "req": "FR-MSG-018",
+   "kind": "test"
+  },
+  {
+   "sha": "cbe9d6a4a60df4f3db88b23d8941c212e812a148",
+   "subject": "feat(messenger): offer to add non-contact room participants when joining a room",
+   "req": "FR-MSG-018",
+   "kind": "impl"
+  },
+  {
+   "sha": "b8e03b528060380de14f97310cc707f66a234b97",
+   "subject": "test(messenger): cover join-contacts letter delivery, code freshness, refusals and the notice for people who left",
+   "req": "FR-MSG-018",
+   "kind": "test"
+  },
+  {
+   "sha": "4f641965ee85c59388a34cab3105508750bd07ef",
+   "subject": "test(messenger): give the notice-count tests the room's members",
+   "req": "FR-MSG-018",
+   "kind": "test"
+  },
+  {
+   "sha": "b939511117797ed7eacc1c35f3b44535280cfc62",
+   "subject": "fix(messenger): deliver join-contacts answers reliably and drop people who left from the notice",
+   "req": "FR-MSG-018",
+   "kind": "impl"
+  },
+  {
+   "sha": "d90fe625efdf20293a43727575ea78b60d2ddd53",
+   "subject": "test(messenger): cover refused join-contacts retries, per-room dialog state, Enter on other buttons and relayed-code wording",
+   "req": "FR-MSG-018",
+   "kind": "test"
+  },
+  {
+   "sha": "1c8aacbc7eee2777d4fd5f5efc7b31b9c2f28380",
+   "subject": "fix(messenger): show a refused join-contacts Retry next to that person and keep join dialog state per room",
+   "req": "FR-MSG-018",
+   "kind": "impl"
+  },
+  {
+   "sha": "d435c17ac1c3beab28cd7f0a3d06c93776a713aa",
+   "subject": "refactor(messenger): share the join-contacts avatar, type outbox answer letters and tidy join-contacts helpers",
+   "req": "FR-MSG-018",
+   "kind": "impl"
+  },
+  {
+   "sha": "d4c875cb399b9d591850436f8dc0d44e4bae9b3d",
+   "subject": "test(messenger): cover passing contact-add failures and stale Retry refusals in join contacts",
+   "req": "FR-MSG-018",
+   "kind": "test"
+  },
+  {
+   "sha": "69a6b5a6eaf339ba30a477fdd8032e53be702c65",
+   "subject": "fix(messenger): block join contacts only on contact-add refusals and drop stale Retry refusals",
+   "req": "FR-MSG-018",
+   "kind": "impl"
+  }
+ ],
+ "requirements": {
+  "landed": [
+   "FR-MSG-018"
+  ],
+  "failed": [],
+  "held": []
+ },
+ "red_evidence": [
+  {
+   "req": "FR-MSG-018",
+   "commit": "dbd2d7ff",
+   "test": "initial join-contacts suite (server, frontend model and DOM)",
+   "failure": "see the coder session .kiwi/sessions/2026-11-28.BuilderGate.messenger-team-feedback-wave-5-fr-msg-018/"
+  },
+  {
+   "req": "FR-MSG-018",
+   "commit": "b8e03b52",
+   "test": "7 new roomServiceJoinContacts tests (fresh code for kept acceptance, expired code asked again, permanent refusal dropped, card of departed newcomer, mail kept until acked, refused add keeps card, refused participant fails)",
+   "failure": "run against cbe9d6a4 impl: pass 20 / fail 7"
+  },
+  {
+   "req": "FR-MSG-018",
+   "commit": "b8e03b52",
+   "test": "FR-MSG-018 AC-7: withdrawing a relayed contact link that never connected gives back the room link it replaced",
+   "failure": "contacts.test.ts pass 121 / fail 1 against cbe9d6a4 impl"
+  },
+  {
+   "req": "FR-MSG-018",
+   "commit": "b8e03b52",
+   "test": "FR-MSG-018 AC-8: the room notice leaves out listed people who have left the room (DOM) / does not count listed people who have left (model)",
+   "failure": "every participant still in the room is a contact (found: \"ⓘ1 participant is not your contact yet. ...\") ; model: kim and jung left: nobody in the room is still not a contact"
+  },
+  {
+   "req": "FR-MSG-018",
+   "commit": "b8e03b52",
+   "test": "FR-MSG-018 AC-3, AC-6: the acceptance card routes accept and decline the newcomer they name",
+   "failure": "none at commit (mutation-killing test for S-FND-006); recheck mutation accept->decline turns it red"
+  },
+  {
+   "req": "FR-MSG-018",
+   "commit": "d90fe625",
+   "test": "refused Retry visible and Retry disabled in flight; per-room dialog state; relayed-code wording",
+   "failure": "that person's Retry waits for its answer; the refused Retry is on screen + null - 'The room no longer exists.'; (found: \"The room no longer exists.\"); (found: \"INTERNAL\"); actual 'messenger.connect.error.codeExpired'"
+  },
+  {
+   "req": "FR-MSG-018",
+   "commit": "d90fe625",
+   "test": "FR-MSG-018 AC-8, AC-10: Enter on a focused Leave room or Join without contacts does not add",
+   "failure": "none at commit (guard existed); with the guard removed: Enter on a focused Leave room does not add (calls: add)"
+  },
+  {
+   "req": "FR-MSG-018",
+   "commit": "d4c875cb",
+   "test": "passing contact-add failure still answers with a relayed code / does not fail the person; refused Retry leaves once the person is no longer failed",
+   "failure": "actual { ok: false, code: 'PEER_UNREACHABLE' } expected { ok: true }; actual { state: 'failed', reason: 'PEER_UNREACHABLE' } expected { state: 'waiting' }; no refusal next to kim while connecting (found: \"This person cannot be retried now.\")"
+  }
+ ],
+ "review_outcome": {
+  "status": "TASK_DONE",
+  "skill": "kiwi-review-fix-loop",
+  "run_id": "2026-11-30.buildergate.self-w5l1",
+  "session": ".kiwi/sessions/2026-11-30.buildergate.self-w5l1/",
+  "analysis": "docs/analysis/kiwi-review-fix-loop-2026-11-30.buildergate.self-w5l1/",
+  "range": "5bcfc429..HEAD (resumed after the interrupted run; round-1 findings reused)",
+  "round_1": "22 findings: 10 immediate fixes (S-FND-001..006, F-FND-001, -002, -003, -005), 1 declared limit (F-FND-004, fixed with F-CC-005), 5 discussion, 6 rejected; 13 clean-code (9 accepted, 4 dismissed)",
+  "round_2": "all 10 immediate fixes resolved with probes and mutation checks; 0 blocking, 3 recorded; R2-REC-001 (transient add failure blocked the acceptance, a regression) and R2-REC-002 fixed anyway",
+  "round_3": "read-only review of d435c17a..HEAD: 0 blocking, 4 recorded",
+  "clean_code": {
+   "applied": [
+    "F-CC-001",
+    "F-CC-002",
+    "F-CC-003",
+    "F-CC-005",
+    "F-CC-006",
+    "S-CC-003",
+    "S-CC-004",
+    "S-CC-006"
+   ],
+   "skipped": {
+    "S-CC-001": "cannot move the nothing-to-ask decision to join/sync without changing who is asked (AC-13 needs clarifying first)",
+    "S-CC-005": "needs a probe code or reordering isContact around an await; redesign with S-FND-009",
+    "F-CC-004": "~50 lines, over the clean-code size limit",
+    "S-CC-002": "dismissed in round 1",
+    "F-CC-007": "dismissed in round 1"
+   }
+  },
+  "residuals": [
+   "S-FND-007: avoid a join ask when addParticipantContact already reached the participant over a connection (two prompts for one person) - unproven",
+   "S-FND-008: storage PC contactMail retention for letters to people who left - not measured",
+   "S-FND-009: contactLanOff consumed when a code arrives rather than when connected - reading only",
+   "F-FND-007: mark the room row that holds a pending acceptance card - needs a design decision",
+   "R2-REC-003: replaced room link remembered in memory only; a restart within the 20-s window still loses it",
+   "R3-REC-1: MCP_LINK_FIRST (race: MCP link added during the key request) is not in the blocking refusal set; redeemCode inboundIsMcpLink still blocks the use",
+   "R3-REC-2: an acceptance cancelled by a later decline of the contact request card (REQUEST_NOT_FOUND) still relays a code",
+   "R3-REC-3: a stale Retry refusal is hidden, not cleared; it reappears if the person fails again by another path (two hook instances)",
+   "R3-REC-4: no test that INVALID_INPUT still blocks"
+  ]
+ },
+ "srs_deltas": {
+  "queued_in": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-5/.kiwi/deferred-srs-mutations.jsonl",
+  "note": "evidence line references refreshed to HEAD; 19 evidence rows for the review-fix tests and a trace link for JoinContactRetry.tsx added; update_status (x2) and add_completed_work removed from the queue per host instruction (host promotes)",
+  "counts": {
+   "add_verification_evidence": 67,
+   "add_trace_link": 10
+  }
+ },
+ "out_of_lease_paths": [
+  "frontend/package.json",
+  "frontend/src/components/Messenger/JoinContactRetry.tsx",
+  "frontend/src/components/Messenger/messengerActions.ts",
+  "frontend/tests/unit/msgrJoinContactsDom.test.ts",
+  "frontend/tsconfig.test.json",
+  "server/src/services/messenger/roomServiceJoinContacts.test.ts",
+  "server/src/services/messenger/roomStore.ts"
+ ],
+ "verification": {
+  "server_tests": "npx tsx --test src/services/peer/*.test.ts src/services/messenger/*.test.ts src/routes/messenger*.test.ts: 492/492 pass (guard peak 1210 MB)",
+  "server_tsc": "npx tsc --noEmit -p tsconfig.json: exit 0",
+  "frontend_unit": "node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/i18nGuards.test.ts tests/unit/contextMenu*.test.ts: 198/198 pass",
+  "frontend_tsc_b": "npx tsc -b: only the known worktree env error MosaicContainer.tsx(961,11) TS2769",
+  "messenger_dom": "npm run -s test:unit:messenger-dom: 51/51 pass (guard peak 1489 MB)",
+  "tsconfig_membership": "tests/unit/tsconfigTestMembership.test.ts: 2/2 pass",
+  "pre_existing": "tsc -p tsconfig.test.json also reports messengerModel.test.ts:471 from d8c85177 (before base); consumer-manifest disabledSha256 known failure not re-run (host reseals)"
+ },
+ "memory_incident": {
+  "test": "FR-MSG-018 AC-8: the room notice leaves out listed people who have left the room (frontend/tests/unit/msgrJoinContactsDom.test.ts)",
+  "classification": "test-only, not a product defect",
+  "root_cause": "The test was a correct red (the product still counted a listed person who had left, F-FND-003). Its assertion was assert.equal(document.querySelector('.msgr-jc-notice'), null, msg). When that fails, node:assert builds the AssertionError by inspecting the actual value at depth 1000 with getters; a React-rendered jsdom element carries __reactFiber$/__reactProps$ own keys, so the inspection walks the whole fiber tree and the jsdom window and grows without bound (guard-killed at 2.5-4.5 GB). A plain unmounted div fails the same assertion at ~400 MB.",
+  "evidence": "instrumented render of the same scenario: 3 fetches, notice rendered once, no render or fetch loop (385 MB peak); the same render plus the failing assert.equal on the element: guard kill at 2.6 GB even inside try/catch; the same assertion on a detached div: clean failure at 401 MB.",
+  "fix": "b8e03b52: an assertAbsent(element, message) helper that asserts on a boolean and reports textContent; all element-vs-null assert.equal calls in msgrJoinContactsDom.test.ts use it. The same red now fails in 0.2 s at 403 MB. No fetch/render-count bound was added because the product has no loop.",
+  "remaining_risk": "the same assert.equal(<element>, null) pattern exists in other DOM tests outside the lease (gitBranchChip, gitWindow, msgrRowActionsDom, msgrResidualDom); harmless while green, explosive when red. Suggest moving assertAbsent into msgrDomHarness.ts."
+ },
+ "written_at": "2026-11-30T03:00:17Z"
+}

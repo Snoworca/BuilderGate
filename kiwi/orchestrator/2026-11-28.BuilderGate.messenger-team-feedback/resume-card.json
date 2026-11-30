@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "2026-11-28.BuilderGate.messenger-team-feedback",
+  "run_contract": "docs/research/messenger-team-feedback/00.run-contract.md@sha256:a267424ce18ed0c64dc0562778210d6cfaa46a907e92c6d7882f5fdd444db7b3",
+  "position": {
+    "wave": 0,
+    "stage": 0,
+    "phase": "srs"
+  },
+  "next_action": {
+    "verb": "register-wave-srs",
+    "args": {
+      "prd": "docs/prd/2026-11-28.messenger-team-feedback.prd.md",
+      "target": "messenger",
+      "research_doc": "docs/research/messenger-team-feedback/design/00.design.md",
+      "constraints_doc": "docs/research/messenger-team-feedback/design/constraints.json"
+    },
+    "preconditions": [
+      "P-DESIGN-FROZEN"
+    ]
+  },
+  "frozen": {
+    "engine": "kiwi-orchestrator",
+    "work_root": "docs/research/messenger-team-feedback/",
+    "journal": "kiwi/waves.jsonl",
+    "run_root": {
+      "git_toplevel": "/home/beom/work/git/BuilderGate",
+      "mcp_workspace_root": "/home/beom/work/git/BuilderGate"
+    },
+    "isolation_profile": "worktree-parallel",
+    "proof_strength": "strong",
+    "base_branch": "main",
+    "integration_branch": "kiwi/orch/2026-11-28.BuilderGate.messenger-team-feedback/integration",
+    "integration_base_sha": "d0ff1e8eb6239d416dd53daf47fe77a86bafab5d",
+    "regression_baseline": {
+      "command": "cd server && npx tsx --test src/services/peer/*.test.ts src/services/messenger/*.test.ts src/routes/messenger*.test.ts",
+      "head_sha": "d0ff1e8eb6239d416dd53daf47fe77a86bafab5d",
+      "failing_tests": []
+    },
+    "route": {
+      "rung": "R-ORCH",
+      "lock": "docs/research/messenger-team-feedback/routing/route.lock.json@sha256:586f104a09a9a0bfc2ecd346fa65a7d817c70ea66b0162b173d070d43e506f8a",
+      "probe_digest": "sha256:438fd66be50718dcea92b4b7518cd6dc97b14ccf9e0d08310d43136531cd9fad"
+    }
+  },
+  "done": [
+    {
+      "key": "phase-0",
+      "proof": {
+        "kind": "git-trailer",
+        "ref": "9c0d46aa Orch-Verb=commit-run-artifacts"
+      }
+    }
+  ],
+  "open": [],
+  "blocked_on": null,
+  "invariant_digest": "sha256:d7a10bcf866a8a88bf9e2b1e27ea1d1f2567943fcb4c7609d97e6f46af3d7d7f",
+  "written_at": "2026-11-27T23:59:19.200Z"
+}

@@ -1,15 +1,21 @@
 // Mockup ⑨: people with their sessions indented, per-session toggles, removal,
-// room settings, moving the storage PC, continuing elsewhere and leaving.
-// @req FR-MSG-001 FR-MSG-004 FR-MSG-006 FR-MSG-009 FR-MSG-012
+// room settings (visibility included), moving the storage PC, continuing elsewhere and leaving.
+// A person the join contacts flow could not add shows why, with Retry (join contacts mockup ③).
+// @req FR-MSG-001 FR-MSG-004 FR-MSG-006 FR-MSG-009 FR-MSG-012 FR-MSG-020 FR-MSG-018 FR-MSG-019
 import { useState, useEffect } from 'react';
 import { WindowDialog } from '../dialog';
+import { ContextMenu } from '../ContextMenu';
 import { Icon } from '../common';
 import { Button, Select, Switch } from '../ui';
 import { t } from '../../i18n/i18n.ts';
 import { messengerApi } from '../../services/api.ts';
 import { errorText, useViewportRect } from './messengerFormat.ts';
 import { sessionAgentNote } from './messengerModel.ts';
-import type { Contact, InvitePolicy, Room, RoomDetail } from './messengerTypes.ts';
+import { JoinContactReasonLine, JoinContactRetryButton, useJoinContactRetry } from './JoinContactRetry.tsx';
+import { roomVisibility, transferHintKey } from './messengerWindowModel.ts';
+import { copyReportingFailure, messengerActions } from './messengerActions.ts';
+import { buildPersonMenu, buildSessionMenu, isConnected, menuRowName, useMessengerMenu } from './messengerContextMenu.ts';
+import type { Contact, InvitePolicy, JoinContactPerson, Room, RoomDetail, RoomSession, RoomVisibility } from './messengerTypes.ts';
 
 const MOVE_TARGET_ID = 'msgr-move-target';
 
@@ -24,10 +30,18 @@ interface MembersPanelProps {
   onChanged: () => void;
   onLeft: () => Promise<void>;
   onContinued: (room: Room) => Promise<void>;
-  onAddContact: (node: string) => void;
+  onAddContact: (node: string) => Promise<void>;
+  /** FR-MSG-018 AC-8: each participant's join contacts progress in this room. */
+  joinPeople?: JoinContactPerson[];
+  /** FR-MSG-018 AC-7: Retry for one person whose connection failed; a refusal shows under that person. */
+  onRetryContact?: (node: string) => Promise<void>;
+  /** FR-MSG-019: 「지정해서 쓰기」 puts this mention in front of the room's composer text. */
+  onMention: (text: string) => void;
 }
 
-export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false, onClose, onChanged, onLeft, onContinued, onAddContact }: MembersPanelProps) {
+export function MembersPanel({
+  detail, me, contacts, isMobile, focusMove = false, onClose, onChanged, onLeft, onContinued, onAddContact, joinPeople = [], onRetryContact, onMention,
+}: MembersPanelProps) {
   useEffect(() => {
     if (focusMove) document.getElementById(MOVE_TARGET_ID)?.focus();
   }, [focusMove]);
@@ -35,12 +49,15 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [moveTo, setMoveTo] = useState('');
+  const retry = useJoinContactRetry(onRetryContact ?? (async () => undefined));
   const isCreator = room.createdBy === me;
   const contactNames = new Set(contacts.map((contact) => contact.name.toLowerCase()));
   const connected = new Set(contacts.filter((contact) => contact.state === 'connected').map((contact) => contact.name.toLowerCase()));
   const people = room.people;
   const joined = people.filter((person) => person.state === 'joined');
   const moveTargets = joined.filter((person) => person.node !== room.hostNode);
+  const visibility = roomVisibility(room.settings);
+  const transferHint = moveTo === '' ? null : transferHintKey(visibility);
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -55,20 +72,25 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
     }
   };
 
-  const kick = (node: string) => {
-    if (!window.confirm(t('messenger.members.removeConfirm', { name: node }))) return;
-    void run(() => messengerApi.removeMember(room.id, node));
-  };
+  // FR-MSG-019 AC-3: the buttons and the row menus run the same actions, confirmations included.
+  const kick = (node: string) => void run(() => messengerActions.removePerson(room.id, node));
+  const removeSession = (session: RoomSession) => void run(() => messengerActions.removeSession(room.id, session));
+  const transfer = (node: string) => void run(() => messengerActions.transferRoom(room.id, node, visibility));
+  const addContact = (node: string) => void run(() => onAddContact(node));
+  const copy = copyReportingFailure(setError);
 
   const leave = () => {
-    if (!window.confirm(t('messenger.settings.leaveConfirm', { room: room.name }))) return;
     // Not through run(): its onChanged would reload the room just left.
     setBusy(true);
     setError(null);
-    messengerApi.leave(room.id)
-      .then(() => onLeft())
+    messengerActions.leaveRoom(room)
+      .then((left) => (left ? onLeft() : setBusy(false)))
       .catch((reason) => { setError(errorText(reason)); setBusy(false); });
   };
+
+  const menu = useMessengerMenu();
+  const personActions = { mention: onMention, copy, addContact, transfer, remove: kick };
+  const sessionActions = { mention: onMention, copy, removeSession };
 
   const viewport = useViewportRect();
   const rect = isMobile ? viewport : { x: Math.max(viewport.width - 360, 0), y: 80, width: 340, height: 560 };
@@ -88,8 +110,11 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
         {people.map((person) => {
           const isMe = person.node === me;
           const isContact = isMe || contactNames.has(person.node.toLowerCase());
-          const online = isMe || connected.has(person.node.toLowerCase()) || (person.node === room.hostNode && detail.host.online);
+          const online = isMe || isConnected(connected, person.node) || (person.node === room.hostNode && detail.host.online);
           const sessions = room.sessions.filter((session) => session.node === person.node);
+          // FR-MSG-018 AC-7, AC-8: once tried, Add turns into the reason (and Retry for a failure); a refusal can be asked again.
+          const progress = isContact ? undefined : joinPeople.find((entry) => entry.node.toLowerCase() === person.node.toLowerCase());
+          const offerAdd = progress === undefined || progress.state === 'declined';
           const note = isMe
             ? [t('messenger.members.me'), person.node === room.hostNode ? t('messenger.members.keeps') : ''].filter(Boolean).join(' · ')
             : person.state === 'invited' ? t('messenger.members.invitePending')
@@ -98,22 +123,41 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
                   : isContact ? t('messenger.members.contact') : '';
           return (
             <div key={person.node} className="msgr-member">
-              <div className="msgr-contact">
+              <div
+                className="msgr-contact"
+                tabIndex={0}
+                role="button"
+                aria-label={menuRowName(person.node, !isContact && t('messenger.members.notContact'), note)}
+                aria-haspopup="menu"
+                {...menu.trigger(() => buildPersonMenu({ person, room, me, isContact, online, hostOnline: detail.host.online, actions: personActions }))}
+              >
                 <span className={`msgr-dot ${online ? 'is-on' : 'is-off'}`} aria-hidden="true" />
                 <b>{person.node}</b>
                 {!isContact && <span className="msgr-pill msgr-pill-neutral">{t('messenger.members.notContact')}</span>}
                 <span className="msgr-faint msgr-contact-state">{note}</span>
               </div>
+              {progress !== undefined && <JoinContactReasonLine person={progress} retry={retry} className="msgr-indent msgr-jc-reason" />}
               {sessions.map((session) => {
                 const canRemove = isCreator || session.node === me;
+                const noAgent = sessionAgentNote(session) !== null;
                 return (
-                  <div key={session.id} className={`msgr-member-session${sessionAgentNote(session) ? ' is-no-agent' : ''}`}>
-                    <div className="msgr-contact msgr-indent">
-                      <span className={`msgr-term-ic ${session.node === me ? 'is-local' : 'is-remote'}`} aria-hidden="true"><Icon name="terminal" size={14} /></span>
-                      <span className="msgr-contact-name">{session.name}</span>
-                      {sessionAgentNote(session) !== null && <span className="msgr-faint msgr-no-agent">{t('messenger.members.noAgent')}</span>}
+                  <div key={session.id} className={`msgr-member-session${noAgent ? ' is-no-agent' : ''}`}>
+                    {/* The button sits beside the menu row, not in it: a row announced as a button holds no other control. */}
+                    <div className="msgr-session-row">
+                      <div
+                        className="msgr-contact msgr-indent msgr-grow"
+                        tabIndex={0}
+                        role="button"
+                        aria-label={menuRowName(session.name, noAgent && t('messenger.members.noAgent'))}
+                        aria-haspopup="menu"
+                        {...menu.trigger(() => buildSessionMenu({ session, room, me, actions: sessionActions }))}
+                      >
+                        <span className={`msgr-term-ic ${session.node === me ? 'is-local' : 'is-remote'}`} aria-hidden="true"><Icon name="terminal" size={14} /></span>
+                        <span className="msgr-contact-name">{session.name}</span>
+                        {noAgent && <span className="msgr-faint msgr-no-agent">{t('messenger.members.noAgent')}</span>}
+                      </div>
                       {canRemove && (
-                        <Button size="sm" variant="danger-text" disabled={busy} onClick={() => void run(() => messengerApi.removeMember(room.id, session.id))}>
+                        <Button size="sm" variant="danger-text" disabled={busy} onClick={() => removeSession(session)}>
                           {t('messenger.members.removeSession')}
                         </Button>
                       )}
@@ -141,7 +185,8 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
               })}
               {!isMe && (!isContact || isCreator) && (
                 <div className="msgr-row msgr-indent-row">
-                  {!isContact && <Button size="sm" variant="secondary" onClick={() => onAddContact(person.node)}>{t('messenger.members.addContact', { name: person.node })}</Button>}
+                  {!isContact && offerAdd && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => onAddContact(person.node))}>{t('messenger.members.addContact', { name: person.node })}</Button>}
+                  {progress !== undefined && onRetryContact && <JoinContactRetryButton person={progress} retry={retry} disabled={busy} />}
                   {isCreator && <Button size="sm" variant="danger-text" disabled={busy} onClick={() => kick(person.node)}>{t('messenger.members.remove')}</Button>}
                 </div>
               )}
@@ -151,7 +196,28 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
 
         <div className="msgr-sec"><span>{t('messenger.settings.title')}</span></div>
         <div className="msgr-settings">
-          <span className="msgr-faint">{t('messenger.settings.invitedByOthers')}</span>
+          <span className="msgr-faint">{t('messenger.form.visibility')}</span>
+          <div className="msgr-seg" role="radiogroup" aria-label={t('messenger.form.visibility')}>
+            {(['public', 'hidden'] as RoomVisibility[]).map((option) => (
+              <button
+                key={option}
+                type="button"
+                role="radio"
+                aria-checked={visibility === option}
+                className={visibility === option ? 'is-on' : undefined}
+                disabled={!isCreator || busy}
+                onClick={() => void run(() => messengerApi.updateSettings(room.id, { visibility: option }))}
+              >
+                {t(option === 'public' ? 'messenger.form.public' : 'messenger.form.hidden')}
+              </button>
+            ))}
+          </div>
+          <span className="msgr-hint">
+            {visibility === 'public' ? t('messenger.settings.publicHint', { host: room.hostNode }) : t('messenger.form.hiddenHint')}
+          </span>
+          {visibility === 'public' && isCreator && <span className="msgr-hint">{t('messenger.settings.hideHint')}</span>}
+
+          <span className="msgr-faint">{t('messenger.settings.newcomers')}</span>
           <div className="msgr-seg" role="radiogroup">
             {(['auto', 'approve'] as InvitePolicy[]).map((policy) => (
               <button
@@ -167,6 +233,7 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
               </button>
             ))}
           </div>
+          <span className="msgr-hint">{t('messenger.settings.newcomersHint')}</span>
           <span className="msgr-hint">{t('messenger.settings.autoHint')}</span>
           {!isCreator && <span className="msgr-hint">{t('messenger.settings.creatorOnly')}</span>}
 
@@ -178,15 +245,16 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
                   <option value="">{t('messenger.settings.transferTo')}</option>
                   {moveTargets.map((person) => <option key={person.node} value={person.node}>{person.node}</option>)}
                 </Select>
-                <Button size="sm" variant="secondary" disabled={busy || moveTo === '' || !detail.host.online} onClick={() => void run(() => messengerApi.transfer(room.id, moveTo))}>
+                <Button size="sm" variant="secondary" disabled={busy || moveTo === '' || !detail.host.online} onClick={() => transfer(moveTo)}>
                   {t('messenger.settings.transferConfirm')}
                 </Button>
               </div>
               <span className="msgr-hint">{t('messenger.settings.transferHint')}</span>
+              {transferHint !== null && <span className="msgr-hint" role="status">{t(transferHint, { host: moveTo })}</span>}
             </>
           )}
 
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(async () => { const result = await messengerApi.continueRoom(room.id); await onContinued(result.room); })}>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(async () => { await onContinued(await messengerActions.continueRoom(room.id)); })}>
             {t('messenger.settings.continue')}
           </Button>
           <span className="msgr-hint">{t('messenger.settings.continueHint')}</span>
@@ -194,6 +262,7 @@ export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false
           {error !== null && <div className="msgr-err" role="alert">{error}</div>}
         </div>
       </div>
+      {menu.menuProps !== null && <ContextMenu {...menu.menuProps} />}
     </WindowDialog>
   );
 }

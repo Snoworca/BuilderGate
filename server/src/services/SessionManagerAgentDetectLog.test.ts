@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { SessionManager } from './SessionManager.js';
 
-// FR-MSG-004 AC-6 — when a detected AI agent stops being detected, the server log says when,
+// FR-MSG-004 AC-13 — when a detected AI agent stops being detected, the server log says when,
 // for which session, which app and why. A room that shows 'no agent' is traced from that line.
 
 function createHarness() {
@@ -41,7 +41,7 @@ async function launchClaude(h: ReturnType<typeof createHarness>) {
   assert.equal(h.runtime()?.foregroundAppId, 'claude', 'precondition: claude is detected');
 }
 
-test('FR-MSG-004 AC-6: a shell prompt that ends a detected agent leaves one [AgentDetect] line', async () => {
+test('FR-MSG-004 AC-13: a shell prompt that ends a detected agent leaves one [AgentDetect] line', async () => {
   const h = createHarness();
   try {
     await launchClaude(h);
@@ -58,7 +58,7 @@ test('FR-MSG-004 AC-6: a shell prompt that ends a detected agent leaves one [Age
   }
 });
 
-test('FR-MSG-004 AC-6 boundary: prompts of a session that never ran an agent are not logged', async () => {
+test('FR-MSG-004 AC-13 boundary: prompts of a session that never ran an agent are not logged', async () => {
   const h = createHarness();
   try {
     h.manager.writeInput(h.id, 'ls\r');

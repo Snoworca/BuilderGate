@@ -1,0 +1,117 @@
+{
+  "fields": {
+    "S1": {
+      "producer": "MCP get_work_mode",
+      "call": "get_work_mode",
+      "read_at": "2026-11-27T22:43:42Z",
+      "value": {
+        "mode": "sdd",
+        "active_task": null,
+        "source": "mcp"
+      }
+    },
+    "S3": {
+      "producer": "MCP list_requirements traceReference",
+      "call": "speckiwi list --trace-reference <relevant_files>",
+      "read_at": "2026-11-27T22:43:42Z",
+      "value": {
+        "anchored_reqs": []
+      }
+    },
+    "S3c": {
+      "producer": "MCP list_requirements target",
+      "call": "speckiwi list --target tab-shortcut-move --format=full",
+      "read_at": "2026-11-27T22:43:42Z",
+      "value": {
+        "anchor_coverage": 0
+      }
+    },
+    "S4": {
+      "producer": "architecture-fit investigator + speckiwi scopes",
+      "call": "investigation/architecture.md",
+      "read_at": "2026-11-27T22:43:42Z",
+      "value": {
+        "scopes": [
+          "MSG",
+          "MCP",
+          "GIT",
+          "ARCH",
+          "I18N"
+        ],
+        "scope_req_ids": [],
+        "unresolved": []
+      }
+    },
+    "S5": {
+      "producer": "code-context investigator",
+      "call": "investigation/code_context.json",
+      "read_at": "2026-11-27T22:43:42Z",
+      "value": {
+        "files": 66,
+        "modules": 21,
+        "external_paths": []
+      }
+    },
+    "S6": {
+      "producer": "intent investigator after 1.c",
+      "call": "investigation/intent.json",
+      "read_at": "2026-11-27T22:43:42Z",
+      "value": {
+        "ambiguities": 0,
+        "key_entities": [
+          "room directory",
+          "public/hidden room",
+          "paste retry",
+          "join-contacts dialog",
+          "LAN listener default",
+          "port roles",
+          "context menu",
+          "disabled menu items",
+          "mutual peer links"
+        ]
+      }
+    },
+    "S7": {
+      "producer": "1.a source classification",
+      "call": "intake-issue",
+      "read_at": "2026-11-27T22:43:42Z",
+      "value": {
+        "ordered_sections": 0
+      }
+    },
+    "S8": {
+      "producer": "gh issue view",
+      "call": "gh issue view 265,268,271,272,273,275,277",
+      "read_at": "2026-11-27T22:43:42Z",
+      "value": {
+        "linked_sub_issues": 0,
+        "task_list_groups": 0
+      }
+    },
+    "S9": {
+      "producer": "MCP get_active_target",
+      "call": "get_active_target",
+      "read_at": "2026-11-27T22:43:42Z",
+      "value": {
+        "activeTarget": "tab-shortcut-move"
+      }
+    },
+    "S10": {
+      "producer": "speckiwi list --target",
+      "call": "speckiwi list --target tab-shortcut-move",
+      "read_at": "2026-11-27T22:43:42Z",
+      "value": {
+        "blocked_stability": []
+      }
+    },
+    "S12": {
+      "producer": "existing SRS context",
+      "call": "investigation/existing_srs_context.json",
+      "read_at": "2026-11-27T22:43:42Z",
+      "value": {
+        "declared_existing_req_edit": true
+      }
+    }
+  },
+  "unreadable": []
+}

@@ -1,0 +1,189 @@
+{
+  "findings": [
+    {
+      "id": "RR5-FND-001",
+      "axis": "behaviour-preservation",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd server && npx tsx <scratch probe> importing base (cfbd82c7) and new copies of lanListener.ts with loadLanStatus exported; lan.json = '{not json' | '{receiving:true,port:99999,allowList:\"x\"}' | '[1]' | valid {port:4000,http,[10.0.0.1]} | absent; defaultPort 3334",
+        "output": "base and new print identical {status,saved} for all five inputs: corrupt->receiving:false,port:3334,http,LAN_WHITELIST,saved:true; badport->https,port:3334,LAN_WHITELIST; array->defaults saved:true; valid->as saved; absent->receiving:true,http,saved:false",
+        "intent_output": "Refactor to defaultLanStatus(defaultPort) and explicit default port keeps every fallback (port, allowList, receiving, protocol, saved flag) unchanged"
+      },
+      "drop_reason": "Probe shows byte-identical output between base and new for corrupt, bad-port/bad-allowList, non-object, valid and absent lan.json.",
+      "title": "lanListener defaultLanStatus/parseLanStatus(defaultPort) preserves fallback behaviour",
+      "location": {
+        "file": "server/src/services/messenger/lanListener.ts",
+        "line_range": "262-285"
+      },
+      "description": "Checked whether replacing the shared fallback object with defaultLanStatus(defaultPort) changed any default.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "lan",
+        "refactor",
+        "fallback"
+      ]
+    },
+    {
+      "id": "RR5-FND-002",
+      "axis": "test-meaningfulness",
+      "verdict": "drop",
+      "evidence": {
+        "command": "copy contextMenuModel.ts to scratch, apply mutants, run tests/unit/contextMenuModel.test.ts against each (node --experimental-strip-types --test)",
+        "output": "orig pass 13 fail 0; m1 (no separator dedupe/leading check) fail 3 incl. both new FR-ARCH-001 AC-4 tests; m2 (no trailing-separator pop) fail 3 incl. both new AC-4 tests; m3 (never omit actionless childless) fail 8; m4 (no depth diagnostics) fail 2 incl. new AC-2 diagnostic test",
+        "intent_output": "New AC-2/AC-4 tests fail when the stripping, omission, diagnostic or separator rules are broken"
+      },
+      "drop_reason": "New FR-ARCH-001 AC-2/AC-4 tests pass on HEAD and kill the relevant mutants; they are not tautological.",
+      "title": "New FR-ARCH-001 AC-2/AC-4 tests are meaningful",
+      "location": {
+        "file": "frontend/tests/unit/contextMenuModel.test.ts",
+        "line_range": "149-228"
+      },
+      "description": "Mutation probe of normalizeContextMenuItems against the new tests.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "tests",
+        "context-menu",
+        "mutation"
+      ]
+    },
+    {
+      "id": "RR5-FND-003",
+      "axis": "test-meaningfulness",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd frontend && node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/contextMenu*.test.ts tests/unit/i18nGuards.test.ts",
+        "output": "tests 187, pass 187, fail 0; ContactsDialog.tsx:245/249/260 contain the three asserted JSX expressions",
+        "intent_output": "FR-MSG-014 AC-1 test passes and asserts off-notice text (ko/en), all four catalog keys in every language, and the state/turn-on rendering in ContactsDialog"
+      },
+      "drop_reason": "Test passes and checks the AC-1 wording and rendering branches; weaknesses (source-regex, repeated lanMode assertion) are test-design, listed under clean_code.",
+      "title": "New FR-MSG-014 AC-1 test passes and covers the AC wording",
+      "location": {
+        "file": "frontend/tests/unit/messengerWindowModel.test.ts",
+        "line_range": "351-365"
+      },
+      "description": "Checked the new AC-1 test is not vacuous.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "tests",
+        "lan",
+        "i18n"
+      ]
+    },
+    {
+      "id": "RR5-FND-004",
+      "axis": "behaviour-preservation",
+      "verdict": "drop",
+      "evidence": {
+        "command": "grep -rn '\\bconfirmed(' frontend/src frontend/tests ; frontend checks above ; npx tsc -p tsconfig.test.json --noEmit",
+        "output": "no leftover confirmed( callers; 187/187 pass; tsc errors only MosaicContainer.tsx(961) and messengerModel.test.ts(471) (pre-existing)",
+        "intent_output": "Rename and isConnected extraction compile and keep the same expression connected.has(node.toLowerCase())"
+      },
+      "drop_reason": "isConnected body is the exact expression it replaced at both call sites; runAfterConfirm is a pure rename with no stale references.",
+      "title": "isConnected extraction and confirmed->runAfterConfirm rename are behaviour-preserving",
+      "location": {
+        "file": "frontend/src/components/Messenger/messengerContextMenu.ts",
+        "line_range": "72, 86-89"
+      },
+      "description": "Checked the two frontend refactors.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "refactor",
+        "presence",
+        "actions"
+      ]
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "RR5-CC-001",
+      "principle": "Cohesion / SRP (helper placement)",
+      "location": "frontend/src/components/Messenger/messengerContextMenu.ts:86-89, frontend/src/components/Messenger/MembersPanel.tsx:15",
+      "description": "isConnected is a presence predicate, not menu logic, yet lives in the context-menu module; MembersPanel now imports presence logic from the menu module. A presence/model module (e.g. messengerWindowModel or a members model) is the natural home."
+    },
+    {
+      "id": "RR5-CC-002",
+      "principle": "DRY (default knowledge in two places)",
+      "location": "server/src/services/messenger/lanListener.ts:264, 284",
+      "description": "The default allow-list copy [...LAN_WHITELIST] is spelled in defaultLanStatus and again in parseLanStatus; the port default is likewise re-stated. parseLanStatus could take its defaults from one defaultLanStatus(defaultPort) value."
+    },
+    {
+      "id": "RR5-CC-003",
+      "principle": "Test behaviour, not implementation text",
+      "location": "frontend/tests/unit/messengerWindowModel.test.ts:362-364",
+      "description": "The AC-1 test asserts ContactsDialog JSX source with regexes; harmless reformatting (line breaks, attribute order) breaks it while a behavioural regression with the same text would pass."
+    },
+    {
+      "id": "RR5-CC-004",
+      "principle": "DRY in tests",
+      "location": "frontend/tests/unit/messengerWindowModel.test.ts:353",
+      "description": "assert.equal(lanMode({ receiving: false }), 'off') repeats the assertion already at line 137."
+    },
+    {
+      "id": "RR5-CC-005",
+      "principle": "DRY in tests (helper extraction)",
+      "location": "frontend/tests/unit/contextMenuModel.test.ts:185-191",
+      "description": "The new no-callback AC-2 test hand-rolls a first-child walk loop that duplicates the level walk in the existing depth test; a shared firstChildChain/labels helper would remove both."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "frontend/src/components/Messenger/MembersPanel.tsx",
+      "hunks_total": 2,
+      "anchors": [
+        "+import { buildPersonMenu, buildSessionMenu, isConnected, useMessengerMenu } from './messengerContextMenu.ts';",
+        "+          const online = isMe || isConnected(connected, person.node) || (person.node === room.hostNode && detail.host.online);"
+      ]
+    },
+    {
+      "file": "frontend/src/components/Messenger/messengerActions.ts",
+      "hunks_total": 6,
+      "anchors": [
+        "+  async function runAfterConfirm(message: string, call: () => Promise<unknown>): Promise<boolean> {",
+        "+      return runAfterConfirm(t('messenger.settings.leaveConfirm', { room: room.name }), () => api.leave(room.id));",
+        "+      return runAfterConfirm(t('messenger.members.removeConfirm', { name: node }), () => api.removeMember(roomId, node));",
+        "+      return runAfterConfirm(t('messenger.members.removeSessionConfirm', { name: session.name }), () => api.removeMember(roomId, session.id));",
+        "+      return runAfterConfirm(t('messenger.menu.transferConfirm', { host: node }), () => api.transfer(roomId, node));",
+        "+      return runAfterConfirm(t('messenger.contacts.removeConfirm', { name: contact.name }), () => api.removeContact(contact.name));"
+      ]
+    },
+    {
+      "file": "frontend/src/components/Messenger/messengerContextMenu.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "+      return isPcOnForMove(person.node, me, isConnected(connected, person.node))",
+        "+/** Whether `node` is among the connected PCs; node names compare case-insensitively. */"
+      ]
+    },
+    {
+      "file": "frontend/tests/unit/contextMenuModel.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "+test('FR-ARCH-001 AC-2: a level-5 parent whose only children sit at level 6 loses them, is omitted, and the cut stays observable', () => {"
+      ]
+    },
+    {
+      "file": "frontend/tests/unit/messengerWindowModel.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "+test('FR-MSG-014 AC-1: the contacts window shows the current state with a turn-on button; off says another PC needs it turned on', () => {"
+      ]
+    },
+    {
+      "file": "server/src/services/messenger/lanListener.ts",
+      "hunks_total": 7,
+      "anchors": [
+        "+/** The settings used when lan.json is missing or unreadable. */",
+        "-  const fallback: LanStatus = { receiving: false, port: defaultPort, protocol: 'http', allowList: [...LAN_WHITELIST] };",
+        "+  if (!fs.existsSync(filePath)) return { status: { ...defaultLanStatus(defaultPort), receiving: true }, saved: false };",
+        "+function parseLanStatus(text: string, defaultPort: number): LanStatus {",
+        "+  if (!parsed) return defaultLanStatus(defaultPort);",
+        "+    port: typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65_535 ? port : defaultPort,",
+        "+    allowList: isValidAddressAllowList(parsed.allowList) ? [...parsed.allowList] : [...LAN_WHITELIST],"
+      ]
+    }
+  ]
+}

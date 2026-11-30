@@ -5,23 +5,31 @@
 //   contact key bound to the node that used it.
 // - room ticket (in a bgi1 invite code or room.peer.ticket): one-time, 7 d. Its first use turns it
 //   into that node's room key, which reaches only the rooms of its tickets.
-// - contact key: issued when an address request is accepted, or made from a pairing token.
+// - contact key: issued when an address request is accepted, when a participant I asked to be my
+//   contact accepts and asks for it (FR-MSG-008 AC-10), or made from a pairing token.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
 
 export interface MessengerKeys {
-  issuePairingToken(): { token: string; expiresAt: string };
+  /**
+   * One-time, 24 h. With `node`, a re-pairing token only that node may use; its first use replaces
+   * the node's contact key (FR-MSG-008 AC-17). Without, it is for a node that holds no contact key here yet.
+   * `ttlMs` shortens the lifetime: a code relayed by a storage PC lasts as long as the 20-second connect timeout (FR-MSG-018 AC-5).
+   */
+  issuePairingToken(input?: { node?: string; ttlMs?: number }): { token: string; expiresAt: string };
   issueRoomTicket(input: { roomId: string; invitee: string }): { token: string; expiresAt: string };
   /** Kick: removes that room from the node's room key. */
   revokeRoomKey(input: { roomId: string; node: string }): void;
   revokeContact(node: string): void;
-  /** Used when accepting an address request. Replaces the node's previous contact key. */
+  /** Used when accepting an address request, or a contact request (FR-MSG-008 AC-10). Replaces the node's previous contact key. */
   issueContactKey(node: string): string;
   /** null when the key is not a messenger key. First use of a pairing token -> contact key for node; first use of a ticket -> room key for node. */
   authenticate(key: string, node: string): MessengerKeyAuth | null;
   allowedRooms(node: string): string[] | 'all' | 'none';
+  /** The node a contact or room key is bound to and which of the two it is; null for any other key. Uses nothing up (FR-MSG-008 AC-10). */
+  bound(key: string): { node: string; kind: 'contact' | 'room' } | null;
 }
 
 export interface MessengerKeyStore extends MessengerKeys {
@@ -41,7 +49,7 @@ export const ROOM_TICKET_TTL_MS = 7 * 24 * 3_600_000;
 export const ROOM_PEER_TOOL_PREFIX = 'buildergate.room.peer.';
 
 interface ContactKey { node: string; hash: string; createdAt: string }
-interface PairingToken { hash: string; expiresAt: string }
+interface PairingToken { hash: string; expiresAt: string; node?: string }
 interface RoomTicket { hash: string; roomId: string; invitee: string; expiresAt: string }
 interface RoomKey { node: string; hash: string; rooms: string[]; createdAt: string }
 
@@ -103,6 +111,21 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
     return ticket.invitee === '' ? !holdsRoomKey(node) : sameNode(ticket.invitee, node);
   };
 
+  // @req FR-MSG-008 AC-17
+  // FR-MSG-008 AC-17 (FND-401): a token bound to a node only replaces the contact key that node holds.
+  const pairingFits = (pairing: PairingToken, node: string) =>
+    (pairing.node === undefined ? !holdsContactKey(node) : sameNode(pairing.node, node) && holdsContactKey(node));
+
+  /** The contact or room key `key` is, with the node it is bound to; null for any other key. */
+  const boundKey = (key: string): { node: string; kind: 'contact' | 'room' } | null => {
+    if (key === '') return null;
+    const hash = hashKey(key);
+    const contact = state.contactKeys.find((entry) => sameHash(entry.hash, hash));
+    if (contact) return { node: contact.node, kind: 'contact' };
+    const room = state.roomKeys.find((entry) => sameHash(entry.hash, hash));
+    return room ? { node: room.node, kind: 'room' } : null;
+  };
+
   const contactAuth = (): MessengerKeyAuth => ({ kind: 'contact', scopes: [...CONTACT_SCOPES] });
   const roomAuth = (key: RoomKey): MessengerKeyAuth => ({ kind: 'room', scopes: [...ROOM_SCOPES], rooms: [...key.rooms] });
 
@@ -115,11 +138,12 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
     const roomKey = state.roomKeys.find((entry) => sameHash(entry.hash, hash));
     if (roomKey) return sameNode(roomKey.node, node) ? roomAuth(roomKey) : null;
     const pairing = state.pairingTokens.find((entry) => sameHash(entry.hash, hash));
-    // Review H1: a first use never takes over a name that already holds a key here.
-    if (pairing && holdsContactKey(node)) return null;
+    // Review H1: a first use never takes over a name that already holds a contact key here, unless the token was made for
+    // that node (AC-17).
+    if (pairing && !pairingFits(pairing, node)) return null;
     if (pairing) {
       state.pairingTokens = state.pairingTokens.filter((entry) => entry !== pairing);
-      setContactKey(node, hash);
+      setContactKey(pairing.node ?? node, hash);
       save();
       return contactAuth();
     }
@@ -135,10 +159,11 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
   };
 
   return {
-    issuePairingToken: () => {
+    // @req FR-MSG-018 AC-5
+    issuePairingToken: (input) => {
       const token = random();
-      const expiresAt = isoAfter(PAIRING_TOKEN_TTL_MS);
-      state.pairingTokens.push({ hash: hashKey(token), expiresAt });
+      const expiresAt = isoAfter(input?.ttlMs ?? PAIRING_TOKEN_TTL_MS);
+      state.pairingTokens.push({ hash: hashKey(token), expiresAt, ...(input?.node !== undefined ? { node: input.node } : {}) });
       save();
       return { token, expiresAt };
     },
@@ -159,6 +184,8 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
     },
     revokeContact: (node) => {
       state.contactKeys = state.contactKeys.filter((entry) => !sameNode(entry.node, node));
+      // FR-MSG-008 AC-6 (FND-401): a re-pairing token bound to the node goes with its contact key.
+      state.pairingTokens = state.pairingTokens.filter((entry) => entry.node === undefined || !sameNode(entry.node, node));
       save();
     },
     issueContactKey: (node) => {
@@ -169,10 +196,12 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
     },
     authenticate,
     allowedRooms: (node) => {
-      if (state.contactKeys.some((entry) => sameNode(entry.node, node))) return 'all';
+      if (holdsContactKey(node)) return 'all';
       const roomKey = state.roomKeys.find((entry) => sameNode(entry.node, node));
       return roomKey ? [...roomKey.rooms] : 'none';
     },
+    // @req FR-MSG-008 AC-10 AC-17
+    bound: boundKey,
     whenSaved: () => saving,
     contactNodes: () => state.contactKeys.map((entry) => entry.node),
   };

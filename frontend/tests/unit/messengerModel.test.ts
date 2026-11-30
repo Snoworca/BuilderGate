@@ -340,8 +340,210 @@ test('FR-MSG-004 AC-2: a session whose screen is not a ready agent TUI gets its 
   ]);
 });
 
+test('FR-MSG-004 AC-8: a session whose input gateway was busy gets its own hint instead of a bare paste failure', () => {
+  assert.deepEqual(skipReasonHints({ targets: 2, delivered: 1, pasted: 1, skipped: 1, skippedReasons: { INPUT_BUSY: 1 } }), [
+    { key: 'messenger.delivery.skippedInputBusy', count: 1 },
+  ]);
+});
+
+test('FR-MSG-004 AC-8: a session removed from the room before its paste gets its own hint', () => {
+  assert.deepEqual(skipReasonHints({ targets: 2, delivered: 1, pasted: 1, skipped: 1, skippedReasons: { NOT_IN_ROOM: 1 } }), [
+    { key: 'messenger.delivery.skippedNotInRoom', count: 1 },
+  ]);
+});
+
+test('FR-MSG-004 AC-8: an input gateway refusal shows its own hint — session gone, target uncertain, input refused', () => {
+  assert.deepEqual(skipReasonHints({ targets: 4, delivered: 4, pasted: 1, skipped: 3, skippedReasons: { SESSION_GONE: 1, TARGET_UNCERTAIN: 1, INPUT_REFUSED: 1 } }), [
+    { key: 'messenger.delivery.skippedSessionGone', count: 1 },
+    { key: 'messenger.delivery.skippedTargetUncertain', count: 1 },
+    { key: 'messenger.delivery.skippedInputRefused', count: 1 },
+  ]);
+});
+
 test('FR-MSG-011 AC-3: the composer waiting-host notice goes away once the storage PC is back', () => {
   assert.equal(composerNotice('waiting-host', false), 'waiting-host');
   assert.equal(composerNotice('waiting-host', true), null);
   assert.equal(composerNotice(null, false), null);
+});
+
+// FR-MSG-008 AC-10..AC-17 (#277, #272)
+import { contactPortNote, contactRequestNote } from '../../src/components/Messenger/messengerModel.ts';
+
+test('FR-MSG-008 AC-16: a failed connection names its cause: receiving off only for LAN_OFF, the allow list, unreachable or offline, the certificate', () => {
+  assert.equal(connectFailureKey('LAN_OFF'), null, 'FND-201: every LAN_OFF the server answers is this PC\'s own switch, worded by messenger.error.LAN_OFF');
+  assert.equal(connectFailureKey('LAN_ADDRESS_DENIED'), 'messenger.connect.error.notAllowed');
+  assert.equal(connectFailureKey('ADDRESS_UNREACHABLE'), 'messenger.connect.error.unreachable');
+  assert.equal(connectFailureKey('TLS_FINGERPRINT_CHANGED'), 'messenger.connect.error.fingerprint');
+});
+
+test('FR-MSG-008 AC-11/AC-14: a code refused for, and a contact row blocked by, the other side\'s MCP remote link say it must be removed first', () => {
+  assert.equal(connectFailureKey('PEER_HAS_MCP_LINK'), 'messenger.connect.error.remoteMcpLink');
+  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'PEER_HAS_MCP_LINK' }, new Date()), { key: 'messenger.contact.remoteMcpLink' });
+});
+
+test('FR-MSG-008 AC-10: an offered contact key that meets my MCP remote link says that link must be removed first', () => {
+  assert.equal(contactRequestNote({ id: 'o1', fromNode: 'k', at: '', kind: 'offer', mcpLink: true }), 'messenger.request.mcpLinkFirst');
+  assert.equal(contactRequestNote({ id: 'o1', fromNode: 'k', at: '', kind: 'offer' }), null);
+  assert.equal(contactRequestNote({ id: 'r1', fromNode: 'k', at: '' }), null);
+});
+
+test('FR-MSG-008 AC-17: a contact that connects through the MCP port is marked on its row', () => {
+  assert.equal(contactPortNote({ name: 'k', state: 'connected', viaMcpPort: true }), 'messenger.contact.viaMcpPort');
+  assert.equal(contactPortNote({ name: 'k', state: 'connected' }), null);
+});
+
+test('FR-MSG-008 AC-10 (FND-004): a contact whose offer the other side has not accepted yet says it waits for them, in both catalogs', async () => {
+  const { readFileSync } = await import('node:fs');
+  assert.deepEqual(contactStatus({ name: 'k', state: 'requested', awaitingAcceptance: true }, new Date()), { key: 'messenger.contact.awaitingAcceptance' });
+  assert.deepEqual(contactStatus({ name: 'k', state: 'requested' }, new Date()), { key: 'messenger.contact.requested' }, 'an address request keeps its own line');
+  for (const lang of ['en', 'ko']) {
+    const catalog = JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
+    assert.equal(typeof catalog['messenger.contact.awaitingAcceptance'], 'string', lang);
+  }
+});
+
+test('FR-MSG-008 AC-16 (FND-201): a LAN_OFF from my own connection code, re-pairing code or invite ticket is worded as my switch, not the other PC\'s', async () => {
+  const { messengerErrorKey } = await import('../../src/components/Messenger/messengerErrors.ts');
+  assert.notEqual(connectFailureKey('LAN_OFF'), 'messenger.connect.error.receivingOff');
+  assert.equal(connectFailureKey('LAN_OFF'), null, 'no add-form name is put into the wording');
+  assert.equal(messengerErrorKey('LAN_OFF'), 'messenger.error.LAN_OFF');
+});
+
+test('FR-MSG-008 AC-16/AC-17 (FND-201): "Copy new connection code" is disabled while receiving is off, like "Make code"', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../../src/components/Messenger/ContactsDialog.tsx', import.meta.url), 'utf8');
+  const button = source.split('\n').find((line) => line.includes('copyNewCode(contact.name)'));
+  assert.ok(button, 'the row button exists');
+  assert.match(button!, /disabled=\{busy \|\| !lan\.receiving\}/u);
+});
+
+test('FR-MSG-008 AC-10 (FND-211): the members panel "Add to contacts" button is disabled while its request is in flight', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../../src/components/Messenger/MembersPanel.tsx', import.meta.url), 'utf8');
+  const button = source.split('\n').find((line) => line.includes('onAddContact(person.node)'));
+  assert.ok(button, 'the row button exists');
+  assert.match(button!, /disabled=\{busy\}/u);
+  assert.match(button!, /run\(\(\) => onAddContact\(person\.node\)\)/u, 'the click holds busy until the request settles');
+  assert.match(source, /onAddContact: \(node: string\) => Promise<void>;/u, 'the handler reports when the request settles');
+});
+
+test('FR-MSG-008 AC-10 (FND-302): an add refused PEER_HAS_MCP_LINK stays in the members panel, which says the other side must remove its MCP remote link first; other failures open the contacts dialog', async () => {
+  const { participantAddStaysInPanel } = await import('../../src/components/Messenger/messengerModel.ts');
+  assert.equal(participantAddStaysInPanel({ code: 'PEER_HAS_MCP_LINK' }), true);
+  assert.equal(participantAddStaysInPanel({ code: 'PEER_CALL_TIMEOUT' }), false);
+  assert.equal(participantAddStaysInPanel(new Error('network')), false);
+  assert.equal(participantAddStaysInPanel(null), false);
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../../src/components/Messenger/MessengerWindow.tsx', import.meta.url), 'utf8');
+  assert.match(source, /if \(participantAddStaysInPanel\(reason\)\) throw reason;/u, 'the panel shows that refusal');
+  const en = JSON.parse(readFileSync(new URL('../../public/locales/messages.en.json', import.meta.url), 'utf8')) as Record<string, string>;
+  assert.match(en['messenger.error.PEER_HAS_MCP_LINK']!, /remove it first/u);
+});
+
+test('FR-MSG-008 AC-10: the waiting line speaks of a contact request, not an offer, in both catalogs', async () => {
+  const { readFileSync } = await import('node:fs');
+  const catalog = (lang: string) => JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
+  assert.match(catalog('en')['messenger.contact.awaitingAcceptance']!, /contact request/u);
+  assert.doesNotMatch(catalog('en')['messenger.contact.awaitingAcceptance']!, /offer/u);
+  assert.match(catalog('ko')['messenger.contact.awaitingAcceptance']!, /연락처 요청/u);
+});
+
+test('FR-MSG-008 AC-10 (FND-701): a contact row blocked by my MCP remote link only says that link must be removed first; there is no "remove MCP link and connect" button or option', async () => {
+  const { readFileSync } = await import('node:fs');
+  const dialog = readFileSync(new URL('../../src/components/Messenger/ContactsDialog.tsx', import.meta.url), 'utf8');
+  assert.match(dialog, /t\('messenger\.request\.mcpLinkFirst', \{ name: contact\.name \}\)/u, 'the note stays');
+  assert.doesNotMatch(dialog, /removeMcpLink/u);
+  const api = readFileSync(new URL('../../src/services/api.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(api, /removeMcpLink/u, 'accepting a request takes no option');
+  for (const lang of ['en', 'ko']) {
+    const catalog = JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
+    assert.equal(catalog['messenger.request.removeMcpLinkAndConnect'], undefined, `${lang}: no button text`);
+    assert.doesNotMatch(catalog['messenger.error.MCP_LINK_FIRST'] ?? '', /Remove MCP link and connect|MCP 링크 지우고 연결/u, `${lang}: the error names no removed button`);
+  }
+});
+
+test('FR-MSG-008 AC-10 AC-16 (FND-803): the other PC\'s receiving off (PEER_RECEIVING_OFF) is worded as its switch; my own LAN_OFF stays null', () => {
+  assert.equal(connectFailureKey('PEER_RECEIVING_OFF'), 'messenger.connect.error.receivingOff');
+  assert.equal(connectFailureKey('LAN_OFF'), null);
+});
+
+test('FR-MSG-008 AC-16: a contact whose link the other PC allow list refused says so, not "PC off"', () => {
+  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'LAN_ADDRESS_DENIED', lastSeen: '2026-11-07T09:00:00Z' }, new Date('2026-11-07T12:00:00Z')), { key: 'messenger.error.LAN_ADDRESS_DENIED' });
+});
+
+// FR-MSG-018: the join contacts dialog's rules.
+const joinPerson = (node: string, state: 'waiting' | 'offline' | 'connecting' | 'done' | 'failed' | 'declined', reason?: string) => ({
+  node, state, since: '2026-11-28T10:00:00Z', ...(reason ? { reason } : {}),
+});
+
+test('FR-MSG-018 AC-8: the progress counts finished people, and is settled once nobody is waiting or connecting', async () => {
+  const { joinContactsTally } = await import('../../src/components/Messenger/messengerModel.ts');
+  assert.deepEqual(joinContactsTally([joinPerson('hong', 'done'), joinPerson('kim', 'connecting'), joinPerson('choi', 'connecting'), joinPerson('jung', 'waiting')]),
+    { done: 1, total: 4, settled: false });
+  assert.deepEqual(joinContactsTally([joinPerson('hong', 'done'), joinPerson('kim', 'failed', 'LAN_ADDRESS_DENIED'), joinPerson('jung', 'offline')]),
+    { done: 1, total: 3, settled: true }, 'PC off is not something to wait for in the dialog');
+});
+
+test('FR-MSG-018 AC-6, AC-7: each failure is worded with its reason, PC off as continuing, a refusal as declined, and only a failure can be retried', async () => {
+  const { joinContactReason, joinContactRetryable } = await import('../../src/components/Messenger/messengerModel.ts');
+  assert.deepEqual(joinContactReason(joinPerson('kim', 'failed', 'LAN_ADDRESS_DENIED')), { key: 'messenger.connect.error.notAllowed', params: { name: 'kim' } });
+  assert.deepEqual(joinContactReason(joinPerson('kim', 'failed', 'TLS_FINGERPRINT_CHANGED')), { key: 'messenger.connect.error.fingerprint', params: { name: 'kim' } });
+  assert.deepEqual(joinContactReason(joinPerson('kim', 'failed', 'PEER_RECEIVING_OFF')), { key: 'messenger.connect.error.receivingOff', params: { name: 'kim' } });
+  assert.deepEqual(joinContactReason(joinPerson('kim', 'failed', 'UNREACHABLE')), { key: 'messenger.connect.error.unreachable', params: { name: 'kim' } });
+  assert.deepEqual(joinContactReason(joinPerson('kim', 'failed', 'SOMETHING_NEW')), { key: 'messenger.connect.error.unreachable', params: { name: 'kim' } });
+  assert.deepEqual(joinContactReason(joinPerson('kim', 'declined')), { key: 'messenger.joinContacts.declined', params: { name: 'kim' } });
+  assert.deepEqual(joinContactReason(joinPerson('jung', 'offline')), { key: 'messenger.joinContacts.offlineNote', params: {} });
+  assert.equal(joinContactReason(joinPerson('hong', 'done')), null);
+  assert.equal(joinContactReason(joinPerson('hong', 'waiting')), null);
+  assert.deepEqual(['waiting', 'offline', 'connecting', 'done', 'failed', 'declined'].filter((state) => joinContactRetryable(joinPerson('x', state as 'failed'))), ['failed']);
+});
+
+test('FR-MSG-018 AC-5, AC-7: a refusal of the hidden relayed code reads as unreachable with Retry, never as "ask for a new code"', async () => {
+  const { joinContactReason } = await import('../../src/components/Messenger/messengerModel.ts');
+  for (const code of ['UNREACHABLE', 'CODE_INVALID', 'NAME_TAKEN']) {
+    assert.deepEqual(joinContactReason(joinPerson('kim', 'failed', code)), { key: 'messenger.connect.error.unreachable', params: { name: 'kim' } }, code);
+  }
+});
+
+test('FR-MSG-018 AC-8: the room notice counts people who are still not contacts, and reaches zero as they become contacts', async () => {
+  const { joinContactsNoticeCount } = await import('../../src/components/Messenger/messengerModel.ts');
+  const people = [joinPerson('hong', 'done'), joinPerson('kim', 'failed', 'UNREACHABLE'), joinPerson('jung', 'offline')];
+  const everyone = ['hong', 'kim', 'jung', 'park'];
+  assert.equal(joinContactsNoticeCount(people, [], everyone), 2);
+  assert.equal(joinContactsNoticeCount(people, [{ name: 'KIM', state: 'connected' }], everyone), 1, 'a contact made another way counts as done');
+  assert.equal(joinContactsNoticeCount(people, [{ name: 'kim', state: 'connected' }, { name: 'jung', state: 'disconnected' }], everyone), 0);
+});
+
+test('FR-MSG-018 AC-8: the room notice does not count listed people who have left the room', async () => {
+  const { joinContactsNoticeCount } = await import('../../src/components/Messenger/messengerModel.ts');
+  const people = [joinPerson('hong', 'done'), joinPerson('kim', 'failed', 'UNREACHABLE'), joinPerson('jung', 'offline')];
+  assert.equal(joinContactsNoticeCount(people, [{ name: 'hong', state: 'connected' }], ['hong', 'park']), 0, 'kim and jung left: nobody in the room is still not a contact');
+  assert.equal(joinContactsNoticeCount(people, [], ['hong', 'park', 'JUNG']), 1, 'jung is still here, compared without case');
+});
+
+test('FR-MSG-018 AC-9: the dialog opens as a bottom sheet at 640px wide or narrower', async () => {
+  const { joinContactsSheet } = await import('../../src/components/Messenger/messengerModel.ts');
+  assert.equal(joinContactsSheet(640), true);
+  assert.equal(joinContactsSheet(390), true);
+  assert.equal(joinContactsSheet(641), false);
+});
+
+test('FR-MSG-018 AC-15: acceptance cards count toward the messenger button badge like contact requests', async () => {
+  const { messengerPendingCount } = await import('../../src/components/Messenger/messengerModel.ts');
+  assert.equal(messengerPendingCount({ invites: [{} as never], approvals: [], requests: [{} as never], joinCards: [{ newcomer: 'park', roomId: 'a', roomName: 'A', at: '' }] }), 3);
+  assert.equal(messengerPendingCount({ invites: [], approvals: [], requests: [] }), 0, 'an older server sends no cards');
+});
+
+test('FR-MSG-018 AC-17: every join contacts text is in both catalogs under the same key', async () => {
+  const { readFileSync } = await import('node:fs');
+  const catalog = (lang: string) => JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
+  const en = Object.keys(catalog('en')).filter((key) => key.startsWith('messenger.joinContacts.'));
+  const ko = new Set(Object.keys(catalog('ko')).filter((key) => key.startsWith('messenger.joinContacts.')).map((key) => key.replace(/\.(one|other)$/u, '')));
+  assert.ok(en.length >= 20, `the dialog's texts are catalogued (${en.length})`);
+  for (const key of en) assert.ok(ko.has(key.replace(/\.(one|other)$/u, '')), `ko has ${key}`);
+  for (const lang of ['en', 'ko']) {
+    for (const [key, value] of Object.entries(catalog(lang))) {
+      if (key.startsWith('messenger.joinContacts.')) assert.doesNotMatch(value, /MCP/u, `${lang} ${key}: the contact scope is not MCP tools`);
+    }
+  }
 });

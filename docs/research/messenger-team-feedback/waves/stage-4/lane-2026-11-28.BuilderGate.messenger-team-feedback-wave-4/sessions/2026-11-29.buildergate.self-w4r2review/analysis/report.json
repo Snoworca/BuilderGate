@@ -1,0 +1,227 @@
+{
+ "run_id": "2026-11-29.buildergate.self-w4r2review",
+ "mode": "self",
+ "status": "TASK_DONE",
+ "rounds": [
+  {
+   "round": 1,
+   "scope": "full",
+   "coverage_passed": true,
+   "check_review_round": "n/a (round 1, fixes followed)"
+  },
+  {
+   "round": 2,
+   "scope": "since-prev",
+   "coverage_passed": true,
+   "check_review_round": "PASS"
+  },
+  {
+   "round": 3,
+   "scope": "since-prev",
+   "coverage_passed": true,
+   "check_review_round": "PASS"
+  },
+  {
+   "round": 4,
+   "scope": "since-prev",
+   "coverage_passed": true,
+   "check_review_round": "PASS"
+  }
+ ],
+ "round1_blocks_fixed": [
+  "A-FND-001",
+  "A-FND-002",
+  "A-FND-003",
+  "A-FND-004",
+  "A-FND-005",
+  "A-FND-006",
+  "B-FND-001",
+  "B-FND-002",
+  "B-FND-003",
+  "B-FND-004",
+  "C-FND-001",
+  "C-FND-002",
+  "C-FND-003"
+ ],
+ "declared_limits": [
+  {
+   "id": "R2-FND-001",
+   "rationale": "Confirmed: no frontend or root package.json script lists msgrRowActionsDom / msgrLanNoticeDom / msgrMenuDom / msgrResidualDom / sharedContextMenuDom, and the plain strip-types run crashes on them with ERR_UNKNOWN_FILE_EXTENSION (.tsx). This breaks the CLAUDE.md rule that a new render test must also be listed in a dedicated script. It does not meet a block condition. No AC behaviour is wrong: the DOM tests pass under tsx and pin AC-4 / AC-8 / AC-9 more strongly than before. The source-regex checks that round 1 removed from the verification_cmd files were the vacuous checks that A-FND-003 / B-FND-001 / C-FND-002 proved pass when the behaviour is broken, so verification_cmd lost no real coverage. The only fix is a new script in frontend/package.json. That file is not in the lane write_set, and the host owns verification_cmd. Renaming the files to messenger*.test.ts would not help, because strip-types cannot load the .tsx imports. Relay to the host: add a tsx + assetStubLoader script (as test:unit:git-viewer does) listing the five msgr*/sharedContextMenu DOM files at integration, and extend verification_cmd with it.",
+   "evidence": "cd frontend && node -e '...Object.values(p.scripts).join(\" \").includes(f)...' -> msgrRowActionsDom false, msgrLanNoticeDom false, sharedContextMenuDom false, msgrMenuDom false, msgrResidualDom false; node --experimental-strip-types --test tests/unit/msgrRowActionsDom.test.ts -> TypeError [ERR_UNKNOWN_FILE_EXTENSION]: Unknown file extension \".tsx\" for .../MessengerWindow.tsx; dispatch write_set has no frontend/package.json; verification_cmd globs tests/unit/messenger*.test.ts only (msgr*Dom does not match).",
+   "limit_reason": "outside_guarantee_scope"
+  },
+  {
+   "id": "R2-FND-002",
+   "rationale": "Confirmed from the fixture. msgrDomHarness gives every session agent { kind: 'claude' }, and room a has no non-contact member. So the 'Not a contact' and 'No agent' parts of menuRowName (MembersPanel.tsx person and session rows) are never asserted, and the reviewer's mutations M9b / M9c survive. The product code is correct today: the labels do include both states. No current defect reproduces on a call path. The state words in a row's accessible name are an a11y hardening from round-1 A-FND-001. FR-MSG-019 AC-1 says only that these rows open the shared menu by right-click, long press, Shift+F10 and the menu key; it says nothing about the row name. So this is a test-strength gap for behaviour outside the AC text, and it is recorded, not fixed. If a later round touches msgrRowActionsDom.test.ts anyway, the cheap fix is a non-contact member and a session with agent: null in room a, with assertions on both names.",
+   "evidence": "grep -n -i 'not a contact|noAgent|no agent|agent' tests/unit/msgrRowActionsDom.test.ts tests/unit/msgrDomHarness.ts tests/unit/msgrResidualDom.test.ts -> only msgrDomHarness.ts:33 agent: { kind: 'claude', status: 'idle' } (every fixture session has an agent); the AC-1 row-name test (msgrRowActionsDom.test.ts:94-104) asserts kim/lee contact rows, hong/kim member rows and api-server (agent present) only. Reviewer mutation evidence: [M9b-session] pass 15 fail 0; [M9c-notcontact] pass 15 fail 0; control (contact row label back to contact.name) pass 13 fail 2.",
+   "limit_reason": "outside_guarantee_scope"
+  }
+ ],
+ "clean_code": {
+  "rounds": 3,
+  "results": [
+   {
+    "id": "A-CC-001",
+    "status": "unresolved",
+    "commit": null,
+    "files": [
+     "frontend/src/components/Messenger/MembersPanel.tsx"
+    ],
+    "reason": "Replacing the inline `void run(() => onAddContact(person.node))` with `addContact(person.node)` fails the source-text test tests/unit/messengerModel.test.ts:420 (FR-MSG-008 AC-10 FND-211), which finds the button line by `onAddContact(person.node)` and asserts /run\\(\\(\\) => onAddContact\\(person\\.node\\)\\)/ ('AssertionError: the row button exists'). Changing that test would weaken a pinned assertion, so the edit was reverted."
+   },
+   {
+    "id": "A-CC-002",
+    "status": "fixed",
+    "commit": "557d7ced0fa721f19189a78969cb8635d467b679",
+    "files": [
+     "frontend/src/components/Messenger/messengerActions.ts",
+     "frontend/src/components/Messenger/RoomList.tsx",
+     "frontend/src/components/Messenger/MembersPanel.tsx",
+     "frontend/src/components/Messenger/RoomView.tsx"
+    ],
+    "reason": "Added exported `copyReportingFailure(report)` next to messengerActions (additive; no existing signature changed). The three components now build `copy` from it with their own error setter."
+   },
+   {
+    "id": "A-CC-003",
+    "status": "unresolved",
+    "commit": null,
+    "files": [
+     "frontend/src/components/Messenger/RoomView.tsx"
+    ],
+    "reason": "Removing role='button' changes the accessibility contract pinned by tests/unit/msgrResidualDom.test.ts ('every row that opens a menu is announced as a button with its own name' asserts role === 'button' for every [aria-haspopup=menu] row). Out of scope for a behaviour-preserving refactor."
+   },
+   {
+    "id": "B-CC-001",
+    "status": "already-resolved",
+    "commit": null,
+    "files": [
+     "frontend/tests/unit/msgrDomHarness.ts"
+    ],
+    "reason": "hold()/release() are now used by tests/unit/msgrRowActionsDom.test.ts (server.hold('b') / server.release('b')), so the machinery is no longer dead."
+   },
+   {
+    "id": "B-CC-002",
+    "status": "fixed",
+    "commit": "7c2a647158270c2f8028e4bdcd17e868e1f6ca3d",
+    "files": [
+     "frontend/tests/unit/msgrDomHarness.ts",
+     "frontend/tests/unit/msgrMenuDom.test.ts",
+     "frontend/tests/unit/msgrResidualDom.test.ts",
+     "frontend/tests/unit/msgrRowActionsDom.test.ts"
+    ],
+    "reason": "Moved the duplicated messenger mount (messengerLayer/renderMessenger), roomRow, pick and the menu trigger row (MenuRow) into msgrDomHarness.ts. msgrResidualDom keeps its refresh counter as a thin wrapper; RowWithField is now MenuRow with its field children. All assertions unchanged; jsdom 29/29."
+   },
+   {
+    "id": "B-CC-003",
+    "status": "fixed",
+    "commit": "0f03e09b3f6ac25ddec39842c3c998ec3ee7cce6",
+    "files": [
+     "frontend/tests/unit/msgrDomHarness.ts",
+     "frontend/tests/unit/sharedContextMenuDom.test.ts"
+    ],
+    "reason": "Harness gained `menuLabels(menu)` (shared item-label reader; openMenuLabels and menuItem use it). sharedContextMenuDom imports menuLabels/menuItem as labelsOf/row instead of its own readers; rootMenu/childMenu selectors stay local. Assertions unchanged. The harness part landed in 7c2a6471."
+   },
+   {
+    "id": "C-CC-001",
+    "status": "fixed",
+    "commit": "a3aabd88f253a6aa9c314c2e5922fba3e952dbe8",
+    "files": [
+     "frontend/src/components/Messenger/ContactsDialog.tsx"
+    ],
+    "reason": "One local runner `runAction` binds dialogUi to runDialogAction; `guard` (begin at once) and removeContact (begin after confirmation) both go through it. Not done: moving runDialogAction out of messengerWindowModel.ts would change the import path of an exported symbol that messengerWindowModel.test.ts imports, so that part stays as is."
+   },
+   {
+    "id": "R2-CC-002",
+    "status": "fixed",
+    "commit": "96a9a57abacf1a69b881901b297cc4356c7fcadf",
+    "files": [
+     "frontend/src/components/Messenger/Messenger.css"
+    ],
+    "reason": "Removed `.msgr-session-row > .msgr-contact { min-width: 0; }`; `.msgr-contact` already sets min-width: 0 and no other rule overrides it. No test reads Messenger.css."
+   },
+   {
+    "id": "R3-CC-003",
+    "status": "fixed",
+    "commit": "3d7abed636cfd5c8eada1f8a6ec7e2d51f88fef2",
+    "files": [
+     "frontend/tests/unit/sharedContextMenuDom.test.ts"
+    ],
+    "reason": "The AC-5 test now gets the disabled item through the harness menuItem('No changes'), which throws when the item is missing. The 'the disabled item is listed' assertion is kept as menuLabels(rootMenu()).includes('No changes'), so it still checks that the item is listed instead of becoming always true. The non-null assertions (disabled!) were removed because menuItem returns HTMLElement."
+   },
+   {
+    "id": "R3-CC-004",
+    "status": "fixed",
+    "commit": "3d7abed636cfd5c8eada1f8a6ec7e2d51f88fef2",
+    "files": [
+     "frontend/tests/unit/sharedContextMenuDom.test.ts"
+    ],
+    "reason": "Removed the 'menuItem as row' and 'menuLabels as labelsOf' aliases. All call sites now use menuItem and menuLabels, the same names as the other msgr*Dom files."
+   },
+   {
+    "id": "R3-CC-005",
+    "status": "fixed",
+    "commit": "1b51f7519ee4af86f7e0e5d50fbb35627bfe2b14",
+    "files": [
+     "frontend/tests/unit/msgrDomHarness.ts",
+     "frontend/tests/unit/msgrMenuDom.test.ts"
+    ],
+    "reason": "msgrDomHarness.ts now exports the MenuItems type. RowWithField in msgrMenuDom.test.ts imports it with 'type MenuItems' instead of spelling out the same type."
+   },
+   {
+    "id": "R4-CC-001",
+    "status": "resolved",
+    "commit": "63c0472301ad8f69bd4f3a611176ff2502fde9c5",
+    "files": [
+     "frontend/tests/unit/msgrDomHarness.ts",
+     "frontend/tests/unit/msgrMenuDom.test.ts"
+    ],
+    "reason": "Removed the harness-local MenuItems type. MenuRow's build prop is now the product MenuBuilder (messengerContextMenu.ts), the same type useMessengerMenu().trigger accepts; RowWithField's items prop is the product ContextMenuItem[] (ContextMenu.tsx). No runtime change; assertions untouched."
+   }
+  ],
+  "dismissed": [
+   {
+    "id": "R2-CC-001",
+    "principle": "DRY (one source per concept)",
+    "location": "frontend/src/components/Messenger/MembersPanel.tsx:118-123,138-145; RoomList.tsx:249-252",
+    "reason": "Not a real duplication risk, and the proposed change makes the result worse. Each aria-label is built in the same JSX element from the same expressions the visible children use: !isContact && t('messenger.members.notContact'), note, noAgent && t('messenger.members.noAgent'), contactStateText(contact"
+   },
+   {
+    "id": "R3-CC-001",
+    "principle": "Dependency injection / testability boundary (Clean Architecture: keep the action layer free of presentation helpers)",
+    "location": "{\"file\": \"frontend/src/components/Messenger/messengerActions.ts\", \"line_range\": \"9, 88-91\"}",
+    "reason": "The fix is not worth a round under the speed-first policy, and two of its claims overstate the problem. (1) The injectable seam still exists: createMessengerActions takes deps.copy, and copyText goes through it. copyReportingFailure is a one-line adapter, used only by components, that formats a reje"
+   },
+   {
+    "id": "R3-CC-002",
+    "principle": "Single responsibility / module cohesion",
+    "location": "{\"file\": \"frontend/tests/unit/msgrDomHarness.ts\", \"line_range\": \"15-17, 147-161\"}",
+    "reason": "The observation is valid: the harness now loads MessengerLayer, useMessengerMenu and ContextMenu eagerly, which the 4b94b963 harness did not. But the cost is load time for the test only. sharedContextMenuDom already depended on msgrDomHarness for render, act and settle before this round, and no test"
+   }
+  ],
+  "unresolved": [
+   {
+    "id": "A-CC-001",
+    "reason": "fix breaks messengerModel.test.ts:420 source-text assertion; weakening forbidden"
+   },
+   {
+    "id": "A-CC-003",
+    "reason": "role=button on menu rows is pinned by msgrResidualDom.test.ts accessibility assertions"
+   },
+   {
+    "id": "C-CC-001 (second half)",
+    "reason": "moving runDialogAction out of messengerWindowModel.ts changes a public import path"
+   }
+  ]
+ },
+ "regression": "server 455/455, tsc 0; frontend strip-types 190/190 (+membership 2/2); jsdom 29/29; tsc -b only known MosaicContainer.tsx:961",
+ "test_sufficiency": {
+  "verdict": "pass-with-declared-non-test",
+  "gaps": [
+   {
+    "req": "FR-MSG-019",
+    "ac": "AC-9",
+    "note": "host decision: srs_delta only (non-test, manifest reseal by host)"
+   }
+  ]
+ }
+}

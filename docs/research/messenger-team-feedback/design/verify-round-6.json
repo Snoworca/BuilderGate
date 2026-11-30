@@ -1,0 +1,342 @@
+{
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-003",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-048",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-049",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-008",
+      "verdict": "needs_decision",
+      "severity": "medium",
+      "note": "The receiver's consent rule 'a code it issued to it' cannot be checked as written. A bgc1 code names no recipient: connectionCode() issues an unbound pairing token (contacts.ts:382-387), and keys.authenticate binds it to whichever node presents it first (keys.ts:118-123). In the D-008 path the sender does not dial, so unless the contact-key message carries the redeemed code's pairing token and the receiver consumes it as proof, a receiver that merely has some unused code outstanding would convert its outbound room link to any inbound-connected server (for example a room host) into a contact link, giving that server settings.inboundScopes (sessions.list, sessions.search, message.paste) on the receiver (peerLinkManager.ts:418). Decide what the sender presents as proof for the code case (the pairing token from the code, consumed on receipt) and say so in the item."
+    },
+    {
+      "id": "D-009",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-015",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-016",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-017",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-019",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-020",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-023",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-046",
+      "verdict": "needs_decision",
+      "severity": "high",
+      "note": "The guarantee in the item cannot hold against the storage PC itself. The newcomer and the participant have no connection of their own (that is why the code is relayed), so the one-time public key also travels through the storage PC. A storage PC that relays its own public key in place of the redeemer's can decrypt the code, dial the issuing participant with hello node = the newcomer's name (the node name is self-declared: keys.authenticate binds a pairing token to whatever node the hello names, keys.ts:115-123; peerAuth passes it through, peerAuth.ts:24-33), get a contact key and contact scope (session list, paste) on that participant, and lock the real newcomer out (keys.ts:119). Encryption only stops a passive relay. Decide one of: (a) trust the storage PC for this relay and drop 'cannot read or redeem' from the item; (b) authenticate the one-time key out of band (for example a short code both users compare); (c) another proof that does not pass only through the storage PC."
+    },
+    {
+      "id": "D-056",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-057",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-025",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-028",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-030",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-036",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-037",
+      "verdict": "needs_decision",
+      "severity": "medium",
+      "note": "The item says the MCP-port receiver offers to 'send that contact a new connection code', but not how the code reaches the dialing side or what the dialing side does with it. Both listeners serve the same path /mcp/peer (lanListener.ts, index.ts:1806), so the dialer cannot tell on its own that its link points at an MCP port, and its user is the one whose link must change. Open choices: the channel (a new peer call over the existing link versus the receiving user copying the code by hand), and the dialer's handling (redeem automatically, which replaces its same-name link through redeemContactCode's filter at contacts.ts:400 and so moves it to the company-network port, or show it to its user for approval). An implementer cannot settle the second choice alone because it changes where the dialer connects without its user's action."
+    },
+    {
+      "id": "D-038",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-039",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-052",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-053",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-040",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-041",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-042",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-050",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-051",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-054",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-055",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-043",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-044",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-045",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "D-047",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "note": ""
+    },
+    {
+      "id": "I-004",
+      "verdict": "implementable",
+      "note": ""
+    }
+  ],
+  "missing": [
+    {
+      "what": "Keeping the received directory while contacts are off. The adopted mockup says that when all contacts are off the list keeps what it received before, with every row shown as 'PC off', and is not emptied. D-018 dims an offline row but no item says received directory entries are kept (and kept across this server's restart), so an implementer may hold them only in memory and show an empty group until a contact link reconnects (D-014).",
+      "source": "PRD-3 / docs/design/messenger-room-directory.html ⑤ '다른 빈 상태' table, row '연락처가 모두 꺼져 있음'",
+      "severity": "low"
+    },
+    {
+      "what": "Automatic retry for the LAN_OFF failure. The adopted failure table says that when the other side has company-network receiving off the newcomer sees the reason with Retry, and the connection is retried automatically when that side turns receiving on. D-024 and D-057 list the failure states and Retry but no item covers this automatic retry (D-038 covers only the PC-off case). With D-040 this happens only when neither side receives.",
+      "source": "PRD-3 / docs/design/messenger-join-contacts.html ③ failure table, row '상대가 「사내망 연결 받기」를 끔'",
+      "severity": "low"
+    },
+    {
+      "what": "Narrow-screen form of the join contacts dialog. The adopted mockup makes the dialog a bottom sheet at 640px or less, with buttons stacked at the bottom and the default button on top. D-057 lists the progress and result details but not this layout; the directory and menu mockups' narrow-screen behaviour comes from existing shared components, this dialog's does not.",
+      "source": "PRD-3 / docs/design/messenger-join-contacts.html ⑥",
+      "severity": "low"
+    },
+    {
+      "what": "The join dialog's Leave room leaves at once without a second confirmation (nothing has been written yet). D-045 adds a sentence to the leave confirmation and D-033 routes menu actions through the shared leave function, so an implementer reusing that function for the dialog button would show a confirmation the adopted mockup rules out.",
+      "source": "PRD-3 / docs/design/messenger-join-contacts.html ① note 4",
+      "severity": "low"
+    }
+  ],
+  "bad_grounds": [],
+  "summary": {
+    "implementable": 58,
+    "needs_decision": 3,
+    "contradicts": 0,
+    "missing": 4,
+    "bad_grounds": 0
+  }
+}

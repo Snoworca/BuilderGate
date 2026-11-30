@@ -259,6 +259,10 @@
   --msgr-info-bg: rgba(108, 182, 255, 0.08);
   --msgr-info-fg: #cfe3f7;
   --msgr-info-strong: #e6f1ff;
+  /* FR-MSG-020 AC-20: a public room announced since the window was last opened. */
+  --msgr-new: #a78bfa;
+  --msgr-new-text: #c4b5fd;
+  --msgr-new-line: rgba(167, 139, 250, 0.5);
   --loop-prompt-text: #c586c0;
   /* The session row above each terminal, and its composer toggle. */
   --meta-bg: #2a2a2a;
@@ -511,6 +515,9 @@
   --msgr-info-bg: rgba(9, 105, 218, 0.06);
   --msgr-info-fg: #0a3069;
   --msgr-info-strong: #05214d;
+  --msgr-new: #7c3aed;
+  --msgr-new-text: #6d28d9;
+  --msgr-new-line: rgba(109, 40, 217, 0.45);
   --loop-prompt-text: #7d3fc2;
   --meta-bg: #efefef;
   --meta-fg: #333333;

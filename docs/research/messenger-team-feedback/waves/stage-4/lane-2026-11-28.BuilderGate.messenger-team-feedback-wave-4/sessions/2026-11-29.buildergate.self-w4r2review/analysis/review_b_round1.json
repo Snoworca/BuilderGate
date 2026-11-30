@@ -1,0 +1,299 @@
+{
+ "findings": [
+  {
+   "id": "B-FND-001",
+   "axis": "P6",
+   "verdict": "keep",
+   "severity": "medium",
+   "title": "AC-3/AC-4 'panel and menu share the confirming action' is checked only by source-text regexes, which pass while the panel button removes a session without asking",
+   "location": {
+    "file": "frontend/tests/unit/messengerContextMenu.test.ts",
+    "line_range": "287-294, 342-359"
+   },
+   "description": "The AC-3 test and the panel half of the AC-4 test read component source and regex for 'messengerActions' / 'messengerActions.removeSession(' and the absence of 'messengerApi.<action>(' / 'removeMember(room.id, session.id)'. Any spelling that keeps those strings but bypasses the confirmation defeats them. Mutation: in MembersPanel.tsx the 「Take out of room」 button was changed to call messengerApi.removeMember through an alias with no confirm. Every unit test and every jsdom test still passes, so the AC-4 guarantee for the panel path ('asks first, from the panel') is unprotected. The jsdom harness already opens the members panel (msgrResidualDom openMembersOfB), so a rendered test is affordable.",
+   "evidence": {
+    "command": "(isolated copy at /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/review-b/copy, git archive HEAD frontend + node_modules symlink) sed -i \"s#onClick={() => removeSession(session)}#onClick={() => { const a = messengerApi; const r = room.id; void a.removeMember(r, session.id); }}#\" src/components/Messenger/MembersPanel.tsx && node --experimental-strip-types --test tests/unit/messengerContextMenu.test.ts ; npx tsx --tsconfig tsconfig.test.json --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/msgrMenuDom.test.ts tests/unit/msgrResidualDom.test.ts tests/unit/sharedContextMenuDom.test.ts",
+    "output": "messengerContextMenu.test.ts: ℹ pass 20 / ℹ fail 0 ; jsdom: ℹ pass 16 / ℹ fail 0",
+    "intent_output": "At least one test fails, because the panel button now deletes a session without the confirmation AC-4 requires."
+   },
+   "suggested_fix": "Replace the regex assertions with a jsdom test: open 「Members and room settings」, click the panel's 「Take out of room」 button with window.confirm answering false, assert no remove request reached the fake server; answer true, assert exactly one. Do the same for one AC-3 panel action versus its menu item.",
+   "is_behavioral": true,
+   "tags": [
+    "test-quality",
+    "tautological",
+    "FR-MSG-019 AC-3",
+    "FR-MSG-019 AC-4"
+   ]
+  },
+  {
+   "id": "B-FND-002",
+   "axis": "P6",
+   "verdict": "keep",
+   "severity": "medium",
+   "title": "The stale-menu guard in useMessengerMenu.show (a slow room fetch must not replace a newer menu) has no test; the harness's hold/release built for it is never used",
+   "location": {
+    "file": "frontend/tests/unit/msgrDomHarness.ts",
+    "line_range": "72-95"
+   },
+   "description": "show() drops a built menu when another request started meanwhile (requestRef). The room-row menu fetches room detail asynchronously, so right-clicking room B and then a contact before B's fetch returns must keep the contact menu. Removing the 'request !== requestRef.current' check survives all 183 strip-types messenger/context-menu tests and all 14 messenger jsdom tests. fakeServer.hold/release were written to hold a room fetch for exactly this race but no test calls them.",
+   "evidence": {
+    "command": "(isolated copy at /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/review-b/copy) replace 'if (request !== requestRef.current || !element.isConnected' with 'if (!element.isConnected' in src/components/Messenger/messengerContextMenu.ts; node --experimental-strip-types --test tests/unit/messenger*.test.ts tests/unit/contextMenu*.test.ts; npx tsx --tsconfig tsconfig.test.json --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/msgrMenuDom.test.ts tests/unit/msgrResidualDom.test.ts",
+    "output": "ℹ pass 183 / ℹ fail 0 ; ℹ pass 14 / ℹ fail 0",
+    "intent_output": "A test fails because a late room fetch now replaces the menu the user opened afterwards."
+   },
+   "suggested_fix": "Add a jsdom test: server.hold('b'); right-click 「Deploy」; right-click the contact (menu shows 'Copy name'); server.release('b'); settle; assert the open menu is still ['Copy name','Remove contact']. Otherwise delete hold/release.",
+   "is_behavioral": true,
+   "tags": [
+    "test-quality",
+    "race",
+    "FR-MSG-019 AC-1"
+   ]
+  },
+  {
+   "id": "B-FND-003",
+   "axis": "P6",
+   "verdict": "keep",
+   "severity": "low",
+   "title": "FR-ARCH-001 AC-5 'rendered dimmed and non-activatable' has no rendered test; making disabled items clickable or Enter-activatable breaks no test",
+   "location": {
+    "file": "frontend/tests/unit/sharedContextMenuDom.test.ts",
+    "line_range": "1-66"
+   },
+   "description": "AC-5 now lets an actionless disabled leaf reach the renderer. The normalization is unit-tested, but nothing renders such a leaf. Deleting 'if (item.disabled) return;' from ContextMenu handleClick (W9) or from its keyboard handler (W16) survives the 16 jsdom tests and the 67 context-menu/terminal-menu unit tests. A probe shows the current behaviour is correct (aria-disabled=true, class 'disabled', click does not close), so this is a test gap, not a product defect.",
+   "evidence": {
+    "command": "python3 /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/review-b/mut.py /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/review-b/m.json (W9: drop 'if (item.disabled) return;' in ContextMenu handleClick; W16: drop it before the Enter/Space branch), each running: cd frontend && npx tsx --tsconfig tsconfig.test.json --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/msgrMenuDom.test.ts tests/unit/msgrResidualDom.test.ts tests/unit/sharedContextMenuDom.test.ts ; node --experimental-strip-types --test tests/unit/contextMenu*.test.ts tests/unit/terminalContextMenu*.test.ts tests/unit/messengerContextMenu.test.ts",
+    "output": "W9_disabled_click_activates exit 0 [pass 16 fail 0, pass 67 fail 0]; W16_disabled_kbd_activates exit 0 [pass 16 fail 0, pass 67 fail 0]. Correctness probe: 'PROBE present true aria-disabled true class context-menu-item disabled' / 'PROBE closed after click 0 menu still open true'",
+    "intent_output": "A test fails when a disabled leaf becomes activatable."
+   },
+   "suggested_fix": "In sharedContextMenuDom.test.ts render { label: 'No changes', disabled: true, description } next to an action item; assert it is listed with aria-disabled='true' and the description, and that click / Enter / Space neither call onClose nor run anything.",
+   "is_behavioral": true,
+   "tags": [
+    "test-quality",
+    "FR-ARCH-001 AC-5"
+   ]
+  },
+  {
+   "id": "B-FND-004",
+   "axis": "P6",
+   "verdict": "keep",
+   "severity": "low",
+   "title": "The messenger's own focus restore on menu close is not pinned by any test; the 'Esc gives the focus back to the row' assertion is satisfied by ContextMenu itself",
+   "location": {
+    "file": "frontend/tests/unit/msgrMenuDom.test.ts",
+    "line_range": "75-90"
+   },
+   "description": "useMessengerMenu.close() re-focuses the row (mockup ⑤: Esc or a press outside). Deleting that row.focus call (W6) leaves all 16 jsdom tests green, because the shared ContextMenu already restores the previously focused element on Esc. The outside-press path, which is why close() carries its own restore guarded by shouldRestoreRowFocus, has no rendered test.",
+   "evidence": {
+    "command": "python3 /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/review-b/mut.py /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/review-b/m.json (W6: remove 'row.focus({ preventScroll: true });' from close() in messengerContextMenu.ts), running: cd frontend && npx tsx --tsconfig tsconfig.test.json --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/msgrMenuDom.test.ts tests/unit/msgrResidualDom.test.ts tests/unit/sharedContextMenuDom.test.ts",
+    "output": "W6_focus_restore_off exit 0 [('pass', '16'), ('fail', '0')]",
+    "intent_output": "The focus-restore test fails when the messenger stops restoring focus."
+   },
+   "suggested_fix": "Add a jsdom case that opens the menu with Shift+F10 on a message row, closes it with a press outside and asserts the row is focused; or, if ContextMenu covers every close path, drop the duplicate restore in close().",
+   "is_behavioral": true,
+   "tags": [
+    "test-quality",
+    "FR-MSG-019 AC-7"
+   ]
+  },
+  {
+   "id": "B-FND-005",
+   "axis": "P5",
+   "verdict": "drop",
+   "drop_reason": "Test runtime preference, not a defect: real-timer waits make the notice test take about 4.9 s (measured), within suite budget; fake timers would only be an optimization.",
+   "title": "jsdom tests wait on real timers (settle(1500/1700/560))",
+   "location": {
+    "file": "frontend/tests/unit/msgrResidualDom.test.ts",
+    "line_range": "94-106"
+   },
+   "description": "The 「Copied」 notice test runs 4906 ms of wall time.",
+   "evidence": {
+    "command": "cd frontend && npx tsx --tsconfig tsconfig.test.json --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/msgrMenuDom.test.ts tests/unit/msgrResidualDom.test.ts tests/unit/sharedContextMenuDom.test.ts",
+    "output": "✔ FR-MSG-019 AC-1: the 「Copied」 notice of a second invite code stays its full time (4906.370984ms)",
+    "intent_output": "n/a"
+   },
+   "suggested_fix": "Optionally use node:test mock timers.",
+   "is_behavioral": false,
+   "tags": [
+    "test-speed"
+   ]
+  },
+  {
+   "id": "B-FND-006",
+   "axis": "P8",
+   "verdict": "drop",
+   "drop_reason": "Style only: mixed 'tests/unit/...' and './tests/unit/...' spellings in the include list; tsconfigTestMembership passes and tsc resolves both.",
+   "title": "tsconfig.test.json include entries mix path spellings",
+   "location": {
+    "file": "frontend/tsconfig.test.json",
+    "line_range": "221, 386-392"
+   },
+   "description": "contextMenuDisabledItems.test.ts is added without './', the others with './'.",
+   "evidence": {
+    "command": "cd frontend && node --experimental-strip-types --test tests/unit/tsconfigTestMembership.test.ts",
+    "output": "✔ every tests/unit file is in the tsconfig.test.json allowlist or explicitly excluded; ✔ the exclusion list has no stale entries",
+    "intent_output": "n/a"
+   },
+   "suggested_fix": "None required.",
+   "is_behavioral": false,
+   "tags": [
+    "style"
+   ]
+  },
+  {
+   "id": "B-FND-007",
+   "axis": "P1",
+   "verdict": "drop",
+   "drop_reason": "Not required by FR-MSG-019 AC-1/AC-7, which name only Shift+F10 and the menu key; also accepting Ctrl/Alt+Shift+F10 has no user-visible harm.",
+   "title": "isContextMenuKey ignores ctrl/alt/meta, so Ctrl+Shift+F10 also opens the menu",
+   "location": {
+    "file": "frontend/src/components/ContextMenu/contextMenuModel.ts",
+    "line_range": "107-110"
+   },
+   "description": "The predicate checks only shiftKey and key.",
+   "evidence": {
+    "command": "read of contextMenuModel.ts:108-110",
+    "output": "return event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10');",
+    "intent_output": "n/a"
+   },
+   "suggested_fix": "None required.",
+   "is_behavioral": false,
+   "tags": [
+    "keyboard"
+   ]
+  }
+ ],
+ "clean_code": [
+  {
+   "id": "B-CC-001",
+   "principle": "Dead code / YAGNI",
+   "location": {
+    "file": "frontend/tests/unit/msgrDomHarness.ts",
+    "line_range": "72-95"
+   },
+   "description": "fakeServer's hold/release machinery (held map, holding set, the await in the room route, hold() and release()) is used by no test; grep of tests/unit/msgr*.ts finds no call. Either add the race test of B-FND-002 or remove it."
+  },
+  {
+   "id": "B-CC-002",
+   "principle": "DRY (duplicated test helpers)",
+   "location": {
+    "file": "frontend/tests/unit/msgrResidualDom.test.ts",
+    "line_range": "29-39, 119-124"
+   },
+   "description": "openMessenger() and roomRow() repeat msgrMenuDom.test.ts:34-43, and the Row component repeats RowWithField (msgrMenuDom.test.ts:132-140) as a trigger row; both belong in msgrDomHarness.ts, which exists as the shared harness."
+  },
+  {
+   "id": "B-CC-003",
+   "principle": "DRY / one entry point",
+   "location": {
+    "file": "frontend/tests/unit/sharedContextMenuDom.test.ts",
+    "line_range": "154-157"
+   },
+   "description": "rootMenu/labelsOf/row re-implement the harness's openMenuLabels/menuItem (msgrDomHarness.ts:147-162) with a different selector (.context-menu-label only), so the two label readers can drift."
+  }
+ ],
+ "coverage_rows": [
+  {
+   "file": "frontend/src/components/ContextMenu/contextMenuModel.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "isDisabledLeaf",
+    "isContextMenuKey"
+   ],
+   "findings": [
+    "B-FND-003",
+    "B-FND-007"
+   ]
+  },
+  {
+   "file": "frontend/src/utils/contextMenuBuilder.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "folderLabelOf"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/contextMenuDisabledItems.test.ts",
+   "hunks_total": 3,
+   "anchors": [
+    "buildTerminalContextMenuItems",
+    "skip",
+    "openPath"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/contextMenuModel.test.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "isContextMenuKey",
+    "labelsOf"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/messengerContextMenu.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "createMessengerActions"
+   ],
+   "findings": [
+    "B-FND-001"
+   ]
+  },
+  {
+   "file": "frontend/tests/unit/msgrDomHarness.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "fakeServer"
+   ],
+   "findings": [
+    "B-FND-002",
+    "B-CC-001"
+   ]
+  },
+  {
+   "file": "frontend/tests/unit/msgrMenuDom.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "RowWithField"
+   ],
+   "findings": [
+    "B-FND-004"
+   ]
+  },
+  {
+   "file": "frontend/tests/unit/msgrResidualDom.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "openMembersOfB"
+   ],
+   "findings": [
+    "B-FND-005",
+    "B-CC-002"
+   ]
+  },
+  {
+   "file": "frontend/tests/unit/sharedContextMenuDom.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "childMenu"
+   ],
+   "findings": [
+    "B-FND-003",
+    "B-CC-003"
+   ]
+  },
+  {
+   "file": "frontend/tsconfig.test.json",
+   "hunks_total": 2,
+   "anchors": [
+    "\"tests/unit/contextMenuDisabledItems.test.ts\",",
+    "\"./tests/unit/msgrDomHarness.ts\","
+   ],
+   "findings": [
+    "B-FND-006"
+   ]
+  }
+ ]
+}

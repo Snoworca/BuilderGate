@@ -1,0 +1,60 @@
+{
+ "iter": 1,
+ "fixes": [
+  {
+   "finding_id": "R1-FND-001",
+   "files_changed": [
+    {
+     "path": "frontend/src/utils/contextMenuBuilder.ts",
+     "line_range": "195-205"
+    },
+    {
+     "path": "frontend/tests/unit/contextMenuDisabledItems.test.ts",
+     "line_range": "8,35-48"
+    }
+   ],
+   "tests_added": [
+    "frontend/tests/unit/contextMenuDisabledItems.test.ts: FR-ARCH-001 AC-5 AC-6: the terminal menu keeps 「Files on screen」 disabled with no files without a no-op click handler"
+   ],
+   "red": "AssertionError [ERR_ASSERTION]: AC-6: the caller passes no no-op click handler (actual [Function], expected undefined)",
+   "rationale_full": "Two options were offered: (a) make normalizeLevel treat a disabled item with children: [] as a disabled leaf, or (b) have the caller pass children only when non-empty. Option (a) contradicts the existing test 'FR-ARCH-001 AC-5 AC-3 drops a disabled item given an empty children list' in contextMenuModel.test.ts, which must not be weakened, so (b) was chosen: contextMenuModel.ts is unchanged. buildTerminalContextMenuItems now omits the children key when openPath.screen is empty and no longer passes the no-op onClick, so the item is a disabled leaf with no action that the shared normalization keeps (AC-5); keeping it is decided only by normalization (AC-6). AC-2/AC-3 tests and the FR-ARCH-013 AC-4 terminal tests stay green."
+  },
+  {
+   "finding_id": "R1-FND-002",
+   "files_changed": [
+    {
+     "path": "frontend/src/components/Messenger/messengerContextMenu.ts",
+     "line_range": "212-249"
+    },
+    {
+     "path": "frontend/tests/unit/messengerContextMenu.test.ts",
+     "line_range": "177-190"
+    }
+   ],
+   "tests_added": [
+    "frontend/tests/unit/messengerContextMenu.test.ts: FR-MSG-019 AC-1 AC-2: the creator whose room is stored on another PC can move it here from their own row"
+   ],
+   "red": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal: actual [ 'Copy name' ], expected [ 'Copy name', '---', 'Move the storage PC to this PC' ]",
+   "rationale_full": "buildPersonMenu returned [copyName] early for my own row, skipping the creator 'move here' item. The move item is now computed once (extracted to movePersonHereItem, condition: creator, person joined, person is not the storage PC) before the early return, with my own PC treated as online, matching moveRoomItem (person.node === me counts as online). My own row still has no mention, contact or removal items. The existing self-row test (host = me) still yields ['Copy name']. The predicate is not yet shared with moveRoomItem (that is clean-code item R1-CC-002, out of scope this pass)."
+  },
+  {
+   "finding_id": "R2-FND-001",
+   "files_changed": [
+    {
+     "path": "frontend/tests/unit/messengerWindowModel.test.ts",
+     "line_range": "160,323-324"
+    }
+   ],
+   "tests_added": [],
+   "red": "tests/unit/messengerWindowModel.test.ts(323,55): error TS2353: Object literal may only specify known properties, and 'error' does not exist in type '{ receiving: boolean; receivingByDefault?: boolean | undefined; }'.",
+   "rationale_full": "Fixed in the test, not the public signature of lanFirewallNoteKey (constraint: no public signature changes). The failing-receiving case is now a const typed as LanStatus (the real status shape carrying error and receivingByDefault), passed to lanFirewallNoteKey; structural typing accepts it without excess-property checks. The assertion (null when not open, even with receivingByDefault and an error) is unchanged. LanStatus was added to the existing type import from messengerTypes.ts."
+  }
+ ],
+ "out_of_lease": [
+  {
+   "path": "frontend/src/utils/contextMenuBuilder.ts",
+   "reason": "R1-FND-001: the no-op onClick that violates FR-ARCH-001 AC-6 lives in this caller; the normalization-side alternative would break the existing contextMenuModel.test.ts 'drops a disabled item given an empty children list' test. Change limited to the 「Files on screen」 item (children only when non-empty, no-op removed)."
+  }
+ ],
+ "verification": "node --test messenger*/i18nGuards/contextMenu*/terminalContextMenu*: 199 pass, 0 fail; terminalScreenPathVerification: 12 pass, 0 fail; tsc -p tsconfig.test.json: 2 errors, both pre-existing (MosaicContainer.tsx:961, messengerModel.test.ts:471); tsc -b: only pre-existing MosaicContainer.tsx:961"
+}

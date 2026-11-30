@@ -1,0 +1,62 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-701",
+      "tier": "block",
+      "family": "retired-mcp-card-button",
+      "title": "'MCP 링크 지우고 연결' button on a contact-request card always fails with INVALID_REQUEST",
+      "location": { "file": "server/src/services/messenger/contacts.ts", "line_range": "884-905" },
+      "verified_red": true,
+      "verification": "npx tsx --test .kiwi/sessions/2026-11-28.buildergate.self-r7/mcpAccept.test.ts -> fails: 'the button removes the MCP link and connects with the contact key' false !== true",
+      "spec_check": "Amended AC-10 / D-008 no longer specify a receiver-side 'remove MCP link and connect' action; the only MCP rule left is sender-side (fixed-key connection: send nothing, show PEER_HAS_MCP_LINK notice), plus D-064/D-068 notices. The button and acceptRequest(id,{removeMcpLink:true}) are leftovers of the retired key-first design. The card still appears on a real path (receiver replaces its link to the sender with an MCP remote link in MCP settings while the request is open), and on that path the visible button can never succeed: the key fetch travels over the fixed-key MCP link the adder refuses (overItsMessengerConnection). A visible control that always fails on a real path -> block. Removing an unrequired control needs no requirement decision.",
+      "fix_hypothesis": "Remove the retired path instead of making it work: drop the removeMcpLink option from MessengerNet.acceptRequest / conversionOf (an MCP link of the sender's name always answers MCP_LINK_FIRST), drop the removeMcpLink pass-through in messengerNetRoutes.ts and api.ts answerRequest, and remove the removeMcpLinkAndConnect button and its locale keys from ContactsDialog.tsx while keeping the 'messenger.request.mcpLinkFirst' note on the card. Test-first: rewrite contacts.test.ts:1213 to expect MCP_LINK_FIRST with the link untouched, a route test that removeMcpLink is no longer honoured, a frontend test that the card shows the note without the button; add a real-stack case in peerLinkManager.test.ts (fixed-key authenticate) showing that after the user removes the MCP link manually, accepting the card either ends a connected contact or fails with a stated code (record which).",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "introduced_by_round": null
+    },
+    {
+      "id": "FND-702",
+      "tier": "block",
+      "family": "contact-request-ordering-race",
+      "title": "Consented receiver's key request refused when it arrives in the same read as its 'accepted' answer",
+      "location": { "file": "server/src/services/messenger/contacts.ts", "line_range": "967-973" },
+      "verified_red": true,
+      "verification": "npx tsx --test .kiwi/sessions/2026-11-28.buildergate.self-r7/race.test.ts -> fails: actual ['pending-in','requested'], expected ['connected','connected']",
+      "spec_check": "AC-10: a receiver that already consented accepts at once and the sender issues the key on request. With ws default allowSynchronousEvents both frames are processed before markAwaiting runs, so the key request is refused and the consent path ends with no key and mismatched states. AC violation on a real call path -> block.",
+      "fix_hypothesis": "In sendContactRequest call markAwaiting(node) before deps.peers.call, and end it (endAwaiting(node)) when the call resolves with answer.ok === false or throws/times out (try/catch or .then branch, re-throw not needed: return the refusal code); keep notify('request-sent') after a successful answer. Check that the in-flight window interacts correctly with addParticipant's awaitsAcceptance(inbound.name) -> 'pending' branch and with the restart-persisted participantRequestsSent (a crash mid-call leaves a request that expires by TTL, acceptable). Test-first: promote race.test.ts into peerLinkManager.test.ts (batched frames) and add a contacts.test.ts unit case where the fake call delivers the key request before resolving.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "introduced_by_round": null
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    { "id": "FND-701", "tier": "block", "family": "retired-mcp-card-button", "introduced_by_round": null, "family_action": null },
+    { "id": "FND-702", "tier": "block", "family": "contact-request-ordering-race", "introduced_by_round": null, "family_action": null }
+  ],
+  "discussion_needed": [
+    {
+      "id": "FND-703",
+      "rationale": "Residual, not reproduced: the receiver stamps its card with its own clock at arrival, so near the 24 h TTL the card can outlive the adder's open request and an accept fails with INVALID_REQUEST. Fixing it means carrying the adder's expiry in the peer-tool arguments (a wire-format change not in AC-10) or accepting the near-expiry failure as a stated limit.",
+      "questions_for_user": [
+        "카드의 만료 시각을 보낸 쪽의 요청 시각(또는 만료 시각)에 맞추도록 연락처 요청 피어 도구 인자를 늘릴까요, 아니면 만료 직전 수락이 실패할 수 있다는 것을 선언된 한계로 기록할까요?",
+        "만료 직전 수락이 실패하면 카드에 어떤 안내를 보여야 하나요(예: 요청이 만료되었으니 상대에게 다시 요청을 부탁)?"
+      ]
+    }
+  ],
+  "rejected": [],
+  "clean_code": [
+    {
+      "id": "CC-701",
+      "disposition": "fold_into_fix",
+      "related": "FND-701",
+      "note": "Valid: contacts.test.ts:1213 asserts a success the real stack cannot produce because its fake callAnswer ignores the carrying connection. Resolved by FND-701's fix (rewrite that test to the retired-path behaviour and add the fixed-key real-stack case in peerLinkManager.test.ts)."
+    },
+    {
+      "id": "CC-702",
+      "disposition": "fold_into_fix",
+      "related": "FND-702",
+      "note": "Valid: the consent path relied on state changed after an await. Resolved by FND-702's fix (record the open request before the call, end it on failure) with a test that pins the ordering."
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "lane_cap": 4,
+  "depends": {
+    "2026-11-28.BuilderGate.messenger-team-feedback-wave-3": []
+  },
+  "declaration": "docs/research/messenger-team-feedback/waves/waves.json",
+  "declaration_digests": {
+    "2026-11-28.BuilderGate.messenger-team-feedback-wave-3": "68f10995d44ad1b000200a52e38e54910cb72f4bb160ee7a8f115ce3a39ec5df"
+  },
+  "sds_digests": {},
+  "lane_count": 1,
+  "stage_count": 1,
+  "lanes": [
+    {
+      "laneId": "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3",
+      "stage": 1,
+      "wave": "2026-11-28.BuilderGate.messenger-team-feedback-wave-3",
+      "sds": null,
+      "writeSet": [
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/components/Messenger/MembersPanel.tsx",
+        "frontend/src/components/Messenger/Messenger.css",
+        "frontend/src/components/Messenger/MessengerWindow.tsx",
+        "frontend/src/components/Messenger/RoomFormDialog.tsx",
+        "frontend/src/components/Messenger/RoomList.tsx",
+        "frontend/src/components/Messenger/RoomView.tsx",
+        "frontend/src/components/Messenger/messengerTypes.ts",
+        "frontend/src/components/Messenger/messengerWindowModel.ts",
+        "frontend/src/services/api.ts",
+        "frontend/tests/unit/messengerWindowModel.test.ts",
+        "server/src/routes/messengerRoutes.test.ts",
+        "server/src/routes/messengerRoutes.ts",
+        "server/src/services/messenger/keys.test.ts",
+        "server/src/services/messenger/keys.ts",
+        "server/src/services/messenger/roomPeerTools.ts",
+        "server/src/services/messenger/roomService.test.ts",
+        "server/src/services/messenger/roomService.ts",
+        "server/src/services/messenger/roomStore.test.ts",
+        "server/src/services/messenger/roomStore.ts",
+        "server/src/services/messenger/testHarness.ts",
+        "server/src/services/messenger/types.ts"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "index": 1,
+      "laneIds": [
+        "lane-2026-11-28.BuilderGate.messenger-team-feedback-wave-3"
+      ]
+    }
+  ],
+  "conflicts": []
+}

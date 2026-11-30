@@ -1,0 +1,25 @@
+{
+  "immediate_fix": [],
+  "declared_limit": [],
+  "kept_tiers": [],
+  "discussion_needed": [],
+  "rejected": [
+    {
+      "id": "R4-FND-001",
+      "rationale": "Disproved by execution: all seven mutations of ContextMenu.tsx (aria-disabled, description span, disabled class, MenuItemList skip, label-main rename, click guard, key guard) still fail the rewritten AC-5 test; unmutated 29/29 pass. The root-menu-scoped menuLabels().includes check is at least as strict as the old document-wide find. No assertion became always-true.",
+      "rejection_category": "disproved_by_evidence"
+    },
+    {
+      "id": "R4-FND-002",
+      "rationale": "No behaviour change: AC-1 hunks are alias removals of the same harness functions (row->menuItem, labelsOf->menuLabels); msgrDomHarness/msgrMenuDom hunks are type-only. Suites green (jsdom 29/29, strip-types 192/192, server 378/378), tsc shows only the two known pre-existing errors.",
+      "rejection_category": "disproved_by_evidence"
+    }
+  ],
+  "clean_code": {
+    "to_fix": ["R4-CC-001"],
+    "dismissed": []
+  },
+  "clean_code_notes": {
+    "R4-CC-001": "Claim holds. frontend/tests/unit/msgrDomHarness.ts:173 exports MenuItems = Array<{label; onClick}>, a narrowed copy of ContextMenuItem[] (src/components/ContextMenu/ContextMenu.tsx:53), and this round gave it a second consumer (msgrMenuDom.test.ts:6,120). useMessengerMenu().trigger takes MenuBuilder = (element: HTMLElement) => ContextMenuItem[] | Promise<ContextMenuItem[]> (messengerContextMenu.ts:366); a zero-arg () => X is assignable to it. Fix is type-only, two test files: in the harness import type { ContextMenuItem } from '../../src/components/ContextMenu/ContextMenu.tsx', type MenuRow build as () => ContextMenuItem[] | Promise<ContextMenuItem[]>, delete MenuItems; in msgrMenuDom.test.ts import type ContextMenuItem instead and type RowWithField items as ContextMenuItem[]. Existing callers ({label:'Act', onClick}, and [] in msgrResidualDom.test.ts:107) satisfy ContextMenuActionItem (label is the only required field), so it typechecks with no runtime change. Cheap and inside this round's own diff, so it is fixed despite speed-first policy."
+  }
+}

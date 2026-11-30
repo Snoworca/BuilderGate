@@ -1,0 +1,67 @@
+{
+  "immediate_fix": [],
+  "declared_limit": [
+    {
+      "id": "R3-004",
+      "rationale": "Kept, tier record. Reproduced red by the classifier (cp /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/r3-cls/clsR3.test.ts server/src/services/messenger/ && cd server && npx tsx --test src/services/messenger/clsR3.test.ts; rm src/services/messenger/clsR3.test.ts, test 'R3-004'): alice hosts, bob accepts an invite with sessions b1/b2; alice posts '경합글' after answering peerJoin and before bob's first fetchHistory sync (peerSync wrapped once). Output: {\"fired\":true,\"inBobLog\":true,\"b1\":0,\"b2\":0,\"b1next\":1}, after a restart within 30 minutes b1 still 0. The message was posted while b1/b2 were already room sessions, lands in bob's log, but is pasted into neither session, ever (silent loss contrary to FR-MSG-004 pasted-once intent). Mechanism: the host's pushDeliver reaches bob before bob has a record (peerDeliver ignores it), fetchHistory then returns it, and join() calls deliverLocally(record, []) with no arrived messages, so nothing is planned regardless of settled; settled only removes the later restart replan. introduced_by_round=null: the same test is red with identical output against roomService.ts from c0e25d14 (before the round-2 fix 3842126d) and from c3b985f9 (before the round-1 fix 59f81d68), scratch copies under scratchpad/r3-pre (deleted). Tier record, not block: pre-existing join-time delivery gap in code the round did not change in behaviour, outside the guarantee scope of this work (FR-MSG-004 AC-6..AC-12 paste-refusal retry and restart replan); the window is the round trip between the join answer and the first history page. Declared limit: a message posted during that window is shown in the joiner's room log but not pasted into its sessions; a fix (deliver messages with seq above the join answer's lastSeq as arrived) belongs to the join path (FR-MSG-010) as a separate item.",
+      "is_behavioral": true,
+      "tags": [
+        "FR-MSG-004",
+        "FR-MSG-010",
+        "join",
+        "race",
+        "message-loss",
+        "pre-existing"
+      ]
+    }
+  ],
+  "kept_tiers": [
+    {
+      "id": "R3-004",
+      "tier": "record",
+      "family": "join-history-gap",
+      "introduced_by_round": null,
+      "family_action": null
+    }
+  ],
+  "discussion_needed": [],
+  "rejected": [
+    {
+      "id": "R3-001",
+      "rationale": "Reviewer verdict drop confirmed from its execution (reviewR3_dbg.test.ts): with and without continueRoom, once a2's paste succeeded the message is settled for the room and a1's still-pending paste is not replanned after a restart. This is the accepted limit (per-session outcome not persisted across restart, settled decision) and behaves identically before and after this round, so it is neither a new defect nor introduced by 3842126d.",
+      "rejection_category": "accepted_limit"
+    },
+    {
+      "id": "R3-002",
+      "rationale": "Settled by execution (cp /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/r3-cls/clsR3.test.ts server/src/services/messenger/ && cd server && npx tsx --test src/services/messenger/clsR3.test.ts; rm src/services/messenger/clsR3.test.ts, test 'R3-002'): a 2100-message room continued -> new room settled 2101; one settle within 30 minutes -> 2102; after advancing the injected clock 31 minutes, the next settle -> 2000 (entries older than 30 minutes evicted to PASTED_KEEP by settledWith). After a restart and one new post no copied message (m0..m2099) was pasted again (0), and new posts were pasted normally. The excess is bounded by the next settle and consists only of entries decision 4 allows to keep until eviction; no re-paste, loss or refusal. Resource/style claim without proven failure; the two-ways-of-capping concern is kept as clean code CC-R3-03.",
+      "rejection_category": "performance_without_proven_failure"
+    },
+    {
+      "id": "R3-003",
+      "rationale": "Settled by execution (cp /tmp/claude-1000/-mnt-c-Users-beom/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/r3-cls/clsR3.test.ts server/src/services/messenger/ && cd server && npx tsx --test src/services/messenger/clsR3.test.ts; rm src/services/messenger/clsR3.test.ts, tests 'R3-003 normal' and 'R3-003 gap'). Real call path: peerAdopt is called only by hostTransfer (roomService.ts:1194, FR-MSG-012 AC-1) on the member that becomes host; adopt keeps that member's meta.settled. Normal transfer: bob had pasted 이전글0..2 once in b1 and b2 ([[1,1,1],[1,1,1]]); transfer to bob, restart bob within 30 minutes, new posts -> 이전글 re-pasted 0 times; only the trigger messages were pasted. Gap case (bob missed a deliver and a sync, so the message enters bob's log only via adopt): pasted 0 before restart, 1 per session (b1, b2) after a restart within 30 minutes, i.e. once, into sessions the message was for, never twice and never into the wrong session. No duplicate or misdirected paste is reachable, so the rule-coverage claim has no functional failure. Observation outside this finding: without a restart the gap message is never pasted at the adopter (pre-existing, unrelated to settled, not introduced by any round).",
+      "rejection_category": "not_a_defect"
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC-R3-01",
+      "decision": "accept",
+      "reason": "Verified roomService.ts:190 and 2212-2214: start() decides the legacy-store case with `record.meta.settled ? ... : ...settled: record.meta.pasted` while settledOf() keeps `meta.settled ?? meta.pasted`; the legacy rule has two owners. Low priority, surgical."
+    },
+    {
+      "id": "CC-R3-02",
+      "decision": "dismissed",
+      "reason": "metaWithSettledLog([]) in createRoom (:355) is the deliberate single entry point that every record creation path uses (commit 3842126d: 'every place that creates or fills a room record ... goes through one helper'); the name stays truthful for an empty log (nothing settled). Replacing it with emptyMeta() would reintroduce a second construction path, against one entry point per concept."
+    },
+    {
+      "id": "CC-R3-03",
+      "decision": "accept",
+      "reason": "Verified: metaWithSettledLog (:2208) grows settled with appendOnce while settledWith (:1686-1698) and remember (:2217-2219) cap at PASTED_KEEP; the bound is expressed in different ways and copied entries older than 30 minutes could be trimmed at creation by the same rule (decision 4). No functional failure (see R3-002); low priority."
+    },
+    {
+      "id": "CC-R3-04",
+      "decision": "accept",
+      "reason": "Verified roomService.ts:189-190: the comment describes only the legacy branch of the conditional now on the line below; adjust wording when touching CC-R3-01."
+    }
+  ]
+}
