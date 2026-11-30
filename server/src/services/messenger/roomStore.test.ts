@@ -1,7 +1,7 @@
 // FR-MSG-002 AC-3: rooms, logs and outboxes survive a restart (contract §2 files).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createFileRoomStore, createMemoryRoomStore } from './roomStore.js';
@@ -56,6 +56,63 @@ test('FR-MSG-002 AC-3: the file store writes one jsonl line per message under ro
   }
 });
 
+const roomRecord = (id: string) => ({
+  room: {
+    id, name: id, hostNode: 'a', createdBy: 'a', createdAt: '2026-11-07T00:00:00.000Z', settings: { invitePolicy: 'auto' as const, holdLimit: 20 },
+    people: [{ node: 'a', joinedAt: '2026-11-07T00:00:00.000Z', state: 'joined' as const }], sessions: [], agentRun: 0, held: false, lastSeq: 0,
+  },
+  meta: { readSeq: 0, mySeq: 0, pasted: [], greeted: [], pendingInvites: [] },
+});
+
+test('FR-MSG-017 AC-2: rooms.json, invites.json and settings.json keep the previous save as .bak', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-rooms-'));
+  try {
+    const store = createFileRoomStore(dir);
+    await store.saveState({ rooms: [roomRecord('rm_one')], invites: [], approvals: [] });
+    await store.saveSettings({ webhookUrl: 'https://chat.example/one' });
+    await store.saveState({ rooms: [roomRecord('rm_two')], invites: [], approvals: [] });
+    await store.saveSettings({ webhookUrl: 'https://chat.example/two' });
+    assert.equal(JSON.parse(readFileSync(path.join(dir, 'rooms.json.bak'), 'utf8')).rooms[0].room.id, 'rm_one');
+    assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'invites.json.bak'), 'utf8')), { invites: [], approvals: [] });
+    assert.equal(JSON.parse(readFileSync(path.join(dir, 'settings.json.bak'), 'utf8')).webhookUrl, 'https://chat.example/one');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('FR-MSG-017 AC-3: an unreadable state file is moved aside and the .bak is read; with no .bak it starts empty', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-rooms-'));
+  try {
+    const zeroed = Buffer.alloc(64);
+    writeFileSync(path.join(dir, 'rooms.json'), zeroed);
+    writeFileSync(path.join(dir, 'rooms.json.bak'), JSON.stringify({ rooms: [roomRecord('rm_saved')] }));
+    writeFileSync(path.join(dir, 'invites.json'), zeroed);
+    const loaded = await createFileRoomStore(dir).load();
+    assert.deepEqual(loaded.rooms.map((record) => record.room.id), ['rm_saved']);
+    assert.deepEqual(loaded.invites, []);
+    const files = readdirSync(dir);
+    assert.equal(files.includes('rooms.json'), false);
+    assert.equal(files.includes('invites.json'), false);
+    const kept = files.filter((name) => /^rooms\.json\.corrupt-/.test(name));
+    assert.equal(kept.length, 1, JSON.stringify(files));
+    assert.deepEqual(readFileSync(path.join(dir, kept[0]!)), zeroed);
+    assert.equal(files.filter((name) => /^invites\.json\.corrupt-/.test(name)).length, 1, JSON.stringify(files));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('FR-MSG-017 AC-5: NUL bytes left in a room log by a power failure do not hide the messages around them', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-rooms-'));
+  try {
+    mkdirSync(path.join(dir, 'rooms'));
+    writeFileSync(path.join(dir, 'rooms', 'rm_abc.jsonl'), `${JSON.stringify(message(1))}\n\0\0\0\0${JSON.stringify(message(2))}\n\0\0\0\0`);
+    assert.deepEqual((await createFileRoomStore(dir).readLog('rm_abc')).map((m) => m.seq), [1, 2]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 for (const [label, make] of [
   ['file', (dir: string) => createFileRoomStore(dir)],
   ['memory', () => createMemoryRoomStore()],
@@ -69,6 +126,20 @@ for (const [label, make] of [
       await store.writeDirectory([entry]);
       assert.deepEqual(await store.readDirectory(), [entry]);
       if (label === 'file') assert.deepEqual(await createFileRoomStore(dir).readDirectory(), [entry]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test(`FR-MSG-017 AC-4 (${label}): the store lists the rooms that have a log`, async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-rooms-'));
+    try {
+      const store = make(dir);
+      assert.deepEqual(await store.listLogRooms(), []);
+      await store.appendLog('rm_abc', [message(1)]);
+      await store.writeOutbox('rm_out', [{ ...message(0), seq: null }]);
+      await store.writeReceipts('rm_rcp', {});
+      assert.deepEqual(await store.listLogRooms(), ['rm_abc']);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -229,6 +229,48 @@ test('FR-MSG-001 AC-5: a closed session leaves the room with a system message; r
   assert.ok(log.some((m) => (m.system as Rec | undefined)?.event === 'session-removed' && (m.system as Rec).subject === 'bob::b2'));
 });
 
+test('FR-MSG-001 AC-7: removing a session that is no longer listed leaves a server log line with time, room, session, reason and the list size', async () => {
+  const { net, alice, bob } = await trio();
+  const roomId = await roomWithBob(net, alice, bob);
+  bob.sessions = bob.sessions.filter((s) => s.sessionKey !== 'b2');
+  await bob.svc.tick();
+  await net.idle();
+  const removed = bob.logs.filter((entry) => entry.event === 'messenger.session.removed');
+  assert.equal(removed.length, 1, JSON.stringify(bob.logs));
+  assert.deepEqual(
+    { ...removed[0], at: undefined },
+    { event: 'messenger.session.removed', at: undefined, roomId, sessionId: 'bob::b2', name: 'helper', reason: 'session-not-listed', listedSessions: 1 },
+  );
+  assert.equal(removed[0]!.at, new Date(net.clock).toISOString());
+  // Boundary: a session that is still listed leaves no such line.
+  await bob.svc.tick();
+  await net.idle();
+  assert.equal(bob.logs.filter((entry) => entry.event === 'messenger.session.removed').length, 1);
+});
+
+test('FR-MSG-001 AC-7: a removal the host refuses is logged with its code', async () => {
+  const { net, alice, bob } = await trio();
+  await roomWithBob(net, alice, bob);
+  bob.sessions = bob.sessions.filter((s) => s.sessionKey !== 'b2');
+  net.dropTools.add('buildergate.room.peer.member');
+  await bob.svc.tick();
+  await net.idle();
+  // The removal is retried every tick while the host is unreachable; the line is written once.
+  await bob.svc.tick();
+  await net.idle();
+  const removed = bob.logs.filter((entry) => entry.event === 'messenger.session.removed');
+  assert.equal(removed.length, 1, JSON.stringify(bob.logs));
+  assert.equal(removed[0]!.sessionId, 'bob::b2');
+  assert.equal(removed[0]!.code, 'HOST_OFFLINE');
+  // When the host is back the removal goes through and that is logged too, without a code.
+  net.dropTools.delete('buildergate.room.peer.member');
+  await bob.svc.tick();
+  await net.idle();
+  const after = bob.logs.filter((entry) => entry.event === 'messenger.session.removed');
+  assert.equal(after.length, 2, JSON.stringify(bob.logs));
+  assert.equal(after[1]!.code, undefined);
+});
+
 test('FR-MSG-002 AC-3: rooms and logs survive a restart; FR-MSG-001 AC-2/AC-6 unread, mention and search', async () => {
   const { net, alice, bob } = await trio();
   const roomId = await roomWithBob(net, alice, bob);
@@ -1560,4 +1602,179 @@ test('FR-MSG-017 AC-7: an invitation accepted with sessions after the person alr
   const lines = onAlice.messages.filter((message) => (message.system as Rec | undefined)?.actor === 'bob').map((message) => (message.system as Rec).event);
   assert.equal(lines.filter((event) => event === 'joined').length, 1, 'one joined line for bob');
   assert.equal(lines.filter((event) => event === 'session-added').length, added.length, 'a session-added line for each session bob added');
+});
+
+test('FR-MSG-017 AC-4: a host whose rooms.json was lost rebuilds the room from its log and takes each member\'s sessions at its first sync', async () => {
+  const { net, alice, bob } = await trio();
+  const roomId = await roomWithBob(net, alice, bob);
+  await alice.svc.postFromUi(roomId, '@bob 정전 전 메시지');
+  await alice.svc.postFromSession('a1', roomId, '에이전트 답');
+  await net.idle();
+  const lastSeq = bob.svc.state().rooms[0]!.lastSeq as number;
+  const logLength = (await alice.store.readLog(roomId)).length;
+
+  await alice.store.saveState({ rooms: [], invites: [], approvals: [] });
+  const alice2 = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }], alice.store);
+  await net.idle();
+
+  assert.deepEqual(alice2.svc.state().rooms.map((room) => [room.id, room.lastSeq, room.unread]), [[roomId, lastSeq, 0]]);
+  assert.equal((await alice.store.load()).rooms.length, 1, 'the rebuilt room is saved at once');
+  assert.ok(alice2.logs.some((entry) => entry.event === 'messenger.room.rebuilt' && entry.roomId === roomId), JSON.stringify(alice2.logs));
+  type View = Rec & { room: { hostNode: string; people: Array<{ node: string; state: string }>; sessions: Array<{ id: string; name: string }> } };
+  const rebuilt = await alice2.svc.getRoom(roomId, {}) as View;
+  assert.equal(rebuilt.room.hostNode, 'alice');
+  assert.deepEqual(rebuilt.room.people.map((person) => `${person.node}:${person.state}`).sort(), ['alice:joined', 'bob:joined']);
+  assert.ok(rebuilt.room.sessions.some((session) => session.id === 'alice::a1' && session.name === 'worker'), JSON.stringify(rebuilt.room.sessions));
+
+  await bob.svc.tick();
+  await net.idle();
+  const adopted = await alice2.svc.getRoom(roomId, {}) as View;
+  assert.deepEqual(adopted.room.sessions.map((session) => session.id).sort(), ['alice::a1', 'bob::b1', 'bob::b2']);
+  assert.deepEqual(alice2.pastes, [], 'no message or entrance notice is pasted again on the host');
+
+  await bob.svc.postFromUi(roomId, '정전 후 메시지');
+  await net.idle();
+  const after = await alice2.svc.getRoom(roomId, {}) as Rec & { messages: Array<{ seq: number; text: string }> };
+  assert.equal(after.messages.length, logLength + 1);
+  assert.deepEqual(after.messages.at(-1), { ...after.messages.at(-1), seq: lastSeq + 1, text: '정전 후 메시지' });
+  assert.ok(texts(alice2, 'a1').some((text) => text.includes('정전 후 메시지')), 'the rebuilt host pastes new messages into its session');
+});
+
+test('FR-MSG-017 AC-4: a member whose rooms.json was lost rebuilds the room, gets it whole from the host, and pastes nothing again', async () => {
+  const { net, alice, bob } = await trio();
+  const roomId = await roomWithBob(net, alice, bob);
+  await alice.svc.postFromUi(roomId, '@bob 정전 전 메시지');
+  await net.idle();
+  const lastSeq = bob.svc.state().rooms[0]!.lastSeq as number;
+
+  await bob.store.saveState({ rooms: [], invites: [], approvals: [] });
+  const bob2 = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }, { sessionKey: 'b2', name: 'helper' }], bob.store);
+  await net.idle();
+  assert.deepEqual(bob2.svc.state().rooms.map((room) => [room.id, room.lastSeq, room.unread]), [[roomId, lastSeq, 0]]);
+
+  await bob2.svc.tick();
+  await net.idle();
+  assert.equal(bob2.svc.state().rooms[0]!.name, '결제팀', 'the host gives the real name back');
+  assert.deepEqual(bob2.svc.state().sessionRooms, { b1: ['결제팀'], b2: ['결제팀'] });
+  assert.deepEqual(bob2.pastes, [], 'no message or entrance notice is pasted again on the member');
+});
+
+test('FR-MSG-017 AC-4: a room this PC had left does not come back after the rebuild', async () => {
+  const { net, alice, bob } = await trio();
+  const roomId = await roomWithBob(net, alice, bob);
+  assert.equal((await bob.svc.leave(roomId) as Rec).ok, true);
+  await net.idle();
+  await bob.store.saveState({ rooms: [], invites: [], approvals: [] });
+  const bob2 = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }, { sessionKey: 'b2', name: 'helper' }], bob.store);
+  await bob2.svc.tick();
+  await net.idle();
+  assert.deepEqual(bob2.svc.state().rooms, []);
+});
+
+test('FR-MSG-017 AC-4: a rebuilt host takes the name, the settings and every session with its settings from the first member that syncs', async () => {
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }, { sessionKey: 'a2', name: 'quiet' }]);
+  const bob = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }, { sessionKey: 'b2', name: 'helper' }]);
+  net.befriend('alice', 'bob');
+  const created = await alice.svc.createRoom({ name: '결제팀', sessions: ['a1', 'a2'], people: ['bob'] }) as Rec;
+  const roomId = (created.room as Rec).id as string;
+  await net.idle();
+  await bob.svc.acceptInvite(bob.svc.state().invites[0]!.id, { sessions: ['b1', 'b2'], personOnly: false });
+  await net.idle();
+  assert.equal((await bob.svc.updateSession(roomId, 'b1', { pasteAll: true }) as Rec).ok, true);
+  assert.equal((await alice.svc.updateSettings(roomId, { invitePolicy: 'approve', holdLimit: 7 }) as Rec).ok, true);
+  await alice.svc.postFromUi(roomId, '정전 전 메시지');
+  await net.idle();
+  await bob.svc.tick();
+  await net.idle();
+
+  await alice.store.saveState({ rooms: [], invites: [], approvals: [] });
+  await alice.store.writeReceipts(roomId, {});
+  const alice2 = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }, { sessionKey: 'a2', name: 'quiet' }], alice.store);
+  await bob.svc.tick();
+  await net.idle();
+
+  type View = Rec & { room: { name: string; settings: Rec; sessions: Array<{ id: string; enter: boolean; pasteAll: boolean }> } };
+  const view = await alice2.svc.getRoom(roomId, {}) as View;
+  assert.equal(view.room.name, '결제팀');
+  // The public/hidden choice is a room setting too (a new room is public), so it comes back with the others.
+  assert.deepEqual(view.room.settings, { invitePolicy: 'approve', holdLimit: 7, visibility: 'public' });
+  assert.deepEqual(view.room.sessions.map((session) => `${session.id}:${session.enter}:${session.pasteAll}`).sort(),
+    ['alice::a1:true:false', 'alice::a2:true:false', 'bob::b1:true:true', 'bob::b2:true:false']);
+  assert.equal((await bob.svc.getRoom(roomId, {}) as View).room.sessions.find((session) => session.id === 'bob::b1')!.pasteAll, true,
+    'the member keeps its setting after the host sends the room back');
+  assert.deepEqual(alice2.pastes, []);
+
+  await bob.svc.postFromUi(roomId, '정전 후 메시지');
+  await alice2.svc.tick();
+  await net.idle();
+  for (const key of ['a1', 'a2']) {
+    assert.ok(texts(alice2, key).length > 0, `${key} gets the new message`);
+    assert.ok(texts(alice2, key).every((text) => text.includes('정전 후 메시지')), `${key} is not greeted again: ${JSON.stringify(texts(alice2, key))}`);
+  }
+});
+
+test('FR-MSG-017 AC-4: a session the log shows removed does not come back from a member\'s stale copy', async () => {
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }, { sessionKey: 'a2', name: 'quiet' }]);
+  const bob = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }]);
+  const carol = await net.add('carol', [{ sessionKey: 'c1', name: 'tester' }]);
+  net.befriend('alice', 'bob');
+  net.befriend('alice', 'carol');
+  const created = await alice.svc.createRoom({ name: '결제팀', sessions: ['a1', 'a2'], people: ['bob', 'carol'] }) as Rec;
+  const roomId = (created.room as Rec).id as string;
+  await net.idle();
+  await bob.svc.acceptInvite(bob.svc.state().invites[0]!.id, { sessions: ['b1'], personOnly: false });
+  await carol.svc.acceptInvite(carol.svc.state().invites[0]!.id, { sessions: ['c1'], personOnly: false });
+  await net.idle();
+  await carol.svc.tick();
+  await net.idle();
+
+  net.online.delete('carol');
+  assert.equal((await alice.svc.removeMember(roomId, 'alice::a2') as Rec).ok, true);
+  await net.idle();
+  await alice.store.saveState({ rooms: [], invites: [], approvals: [] });
+  const alice2 = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }, { sessionKey: 'a2', name: 'quiet' }], alice.store);
+  net.online.add('carol');
+  await carol.svc.tick();
+  await net.idle();
+
+  const view = await alice2.svc.getRoom(roomId, {}) as Rec & { room: { sessions: Array<{ id: string }> } };
+  assert.ok(view.room.sessions.some((session) => session.id === 'carol::c1'), JSON.stringify(view.room.sessions));
+  assert.ok(!view.room.sessions.some((session) => session.id === 'alice::a2'), JSON.stringify(view.room.sessions));
+});
+
+test('FR-MSG-017 AC-4: a continued room is rebuilt with the PC that continued it as its host', async () => {
+  const { net, alice, bob } = await trio();
+  const roomId = await roomWithBob(net, alice, bob);
+  await alice.svc.postFromUi(roomId, '이전 기록');
+  await net.idle();
+  net.online.delete('alice');
+  await bob.svc.tick();
+  const newId = ((await bob.svc.continueRoom(roomId) as Rec).room as Rec).id as string;
+  await net.idle();
+
+  await bob.store.saveState({ rooms: [], invites: [], approvals: [] });
+  const bob2 = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }, { sessionKey: 'b2', name: 'helper' }], bob.store);
+  const view = await bob2.svc.getRoom(newId, {}) as Rec & { room: { hostNode: string; createdBy: string; people: Array<{ node: string; state: string }> } };
+  assert.equal(view.room.hostNode, 'bob');
+  assert.equal(view.room.createdBy, 'bob');
+  assert.deepEqual(view.room.people.map((person) => `${person.node}:${person.state}`).sort(), ['alice:invited', 'bob:joined']);
+});
+
+test('FR-MSG-017 AC-4: the save after a rebuild keeps the invitations that were on disk', async () => {
+  const { net, alice, bob, carol } = await trio();
+  const roomId = await roomWithBob(net, alice, bob);
+  await alice.svc.postFromUi(roomId, '정전 전 메시지');
+  await carol.svc.createRoom({ name: '테스트팀', sessions: ['c1'], people: ['bob'] });
+  await net.idle();
+  assert.equal(bob.svc.state().invites.length, 1);
+  const kept = (await bob.store.load()).invites;
+  await bob.store.saveState({ rooms: [], invites: kept, approvals: [] });
+
+  const saved: number[] = [];
+  const store = { ...bob.store, saveState: async (state: Parameters<typeof bob.store.saveState>[0]) => { saved.push(state.invites.length); await bob.store.saveState(state); } };
+  await net.add('bob', [{ sessionKey: 'b1', name: 'api' }, { sessionKey: 'b2', name: 'helper' }], store);
+  assert.ok(saved.length > 0, 'the rebuild saved');
+  assert.deepEqual(saved, saved.map(() => 1), `every save kept the invitation: ${JSON.stringify(saved)}`);
 });

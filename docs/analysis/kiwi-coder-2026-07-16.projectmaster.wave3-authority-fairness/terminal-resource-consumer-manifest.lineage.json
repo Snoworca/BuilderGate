@@ -7,9 +7,9 @@
   },
   "current": {
     "path": "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json",
-    "sha256": "6f9adf6b4fe5369a208eeb44f0108bc7eb9ae52c55694a1590a62e5525fc174c",
+    "sha256": "7b2f83dbd96ba439097e53e45f1fec4c37f59c3711344e2393179ad8e0a2d3e6",
     "sourceCount": 42,
-    "sourceSetSha256": "8d94c32057a80daf05c155a7fb4a48b8880cedfa7e986b782f0334e08a54cfff",
+    "sourceSetSha256": "b91637ead6ea229389f564f74bd6a8d39fb071a9a6c22b0b21b776e055c0552d",
     "exactConsumerTuples": 88,
     "classifications": 13
   },

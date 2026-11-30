@@ -7,6 +7,7 @@ import { addOfflineReport, OFFLINE_WINDOW_MS } from './offlineReports.js';
 import { BACKLOG_AGE_MS, entranceNotice, displayMember, hasInvalidNameChars, isForSession, planDelivery, senderLabel, stripControls, type PasteJob } from './delivery.js';
 import { resolveMentions, resolveTargets, type MentionRoster } from './mentions.js';
 import { resumeRoom, sequenceMessage } from './sequencing.js';
+import { rebuildRoomFromLog, rebuiltRoomName } from './roomRebuild.js';
 import type { INPUT_GATEWAY_DENIAL_CODES } from '../SessionInputGateway.js';
 import type { AnswerLetter, Approval, DirectoryEntry, Invite, JoinedRoomOptions, MessengerSettings, PendingInvite, ReceiptEntry, RoomMeta, RoomRecord, RoomStore, Ticket } from './roomStore.js';
 import {
@@ -235,6 +236,8 @@ export class RoomService {
   private readonly background = new Set<Promise<unknown>>();
   /** FR-MSG-018 AC-8: ids of join contacts letters received from each room's storage PC, acknowledged with the next sync. */
   private readonly mailAcks = new Map<string, string[]>();
+  /** FR-MSG-001 AC-7: refused session removals already logged (`roomId|sessionId`). */
+  private readonly removalFailLogged = new Set<string>();
   private saving: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -259,6 +262,37 @@ export class RoomService {
     this.approvals = loaded.approvals;
     this.settings = loaded.settings;
     this.directory = await this.deps.store.readDirectory();
+    await this.rebuildUnlistedRooms();
+  }
+
+  /** FR-MSG-017 AC-4: rooms never leave rooms.json, so a log with no record means the file was lost. */
+  private async rebuildUnlistedRooms(): Promise<void> {
+    const self = this.self();
+    const local = new Map(this.deps.sessions.list().map((session) => [session.sessionKey, session.name]));
+    let rebuilt = 0;
+    for (const roomId of await this.deps.store.listLogRooms()) {
+      if (this.records.has(roomId)) continue;
+      const log = await this.deps.store.readLog(roomId);
+      const stored = await this.deps.store.readReceipts(roomId);
+      const record = rebuildRoomFromLog(roomId, log, self, {
+        sessionName: (node, sessionKey) => (sameNode(node, self) ? local.get(sessionKey) : undefined),
+        receipts: stored,
+      });
+      if (!record) continue;
+      this.records.set(roomId, record);
+      this.logs.set(roomId, log);
+      this.outboxes.set(roomId, await this.deps.store.readOutbox(roomId));
+      this.receipts.set(roomId, new Map(Object.entries(stored).map(([seq, entry]) => [Number(seq), entry])));
+      this.log({
+        event: 'messenger.room.rebuilt', roomId, hostNode: record.room.hostNode, lastSeq: record.room.lastSeq,
+        people: record.room.people.length, sessions: record.room.sessions.length, left: record.meta.left === true,
+      });
+      rebuilt += 1;
+    }
+    if (rebuilt > 0) {
+      this.persist();
+      await this.saving;
+    }
   }
 
   /** FR-MSG-002 AC-3 (contract §3): sync every 5 s. */
@@ -1014,6 +1048,7 @@ export class RoomService {
     const outbox = Array.isArray(args.outbox) ? args.outbox.map((message) => this.fromPeer(from, record.room.id, message)).filter(isMessage) : [];
     return this.serial(record.room.id, async () => {
       const names = parseSessionArgs(args.sessions);
+      this.adoptAfterRebuild(record, from, names, asRecord(args.copy));
       if (names.length > 0) {
         record.room = {
           ...record.room,
@@ -1033,6 +1068,69 @@ export class RoomService {
         ...(contactMail.length > 0 ? { contactMail } : {}),
       };
     });
+  }
+
+  /**
+   * FR-MSG-017 AC-4: a host that rebuilt a room from its log lacks what the log does not record —
+   * the name, the settings, sessions that never spoke and each session's enter/pasteAll. A member
+   * still has them, so the first sync of each member after the rebuild is taken as the reference:
+   * the first one gives the name, the settings and the sessions of every joined PC (this PC's only
+   * when they are still open here); each one gives its own sessions.
+   */
+  private adoptAfterRebuild(record: RoomRecord, from: string, names: ReturnType<typeof parseSessionArgs>, copy: Rec): void {
+    const waiting = record.meta.rebuiltFrom;
+    if (!waiting || !waiting.some((node) => sameNode(node, from))) return;
+    const self = this.self();
+    const firstReport = record.room.name === rebuiltRoomName(record.room.id);
+    record.meta.rebuiltFrom = waiting.filter((node) => !sameNode(node, from));
+    if (record.meta.rebuiltFrom.length === 0) delete record.meta.rebuiltFrom;
+
+    const joined = (node: string) => record.room.people.some((person) => person.state === 'joined' && sameNode(person.node, node));
+    const local = new Set(this.deps.sessions.list().map((session) => session.sessionKey));
+    // A member that was offline may still list a session the log shows removed since.
+    const removed = new Set<string>();
+    for (const message of this.logOf(record.room.id)) {
+      const subject = message.system?.subject;
+      if (!subject) continue;
+      if (message.system!.event === 'session-removed') removed.add(subject);
+      else if (message.system!.event === 'session-added') removed.delete(subject);
+    }
+    const reported = parseSessionArgs(copy.sessions).map((session, index) => ({
+      ...session, node: asString(asRecord((copy.sessions as unknown[])[index]).node) ?? '', fromCopy: true,
+    })).filter((session) => session.node && !hasInvalidNameChars(session.name) && joined(session.node)
+      && !removed.has(sessionMemberId(session.node, session.sessionKey))
+      && (sameNode(session.node, from) || (firstReport && (!sameNode(session.node, self) || local.has(session.sessionKey)))));
+    // A member without the copy (an older version) sends only its live sessions with default
+    // settings: they fill in what is missing and never overwrite what the room already has.
+    const own = names.filter((name) => !hasInvalidNameChars(name.name)).map((name) => ({ ...name, node: from, fromCopy: false }));
+    let sessions = [...record.room.sessions];
+    let changedSessions = 0;
+    const greeted = new Set(record.meta.greeted);
+    for (const session of [...reported, ...own.filter((name) => !reported.some((item) => sameNode(item.node, from) && item.sessionKey === name.sessionKey))]) {
+      if (!joined(session.node)) continue;
+      const id = sessionMemberId(session.node, session.sessionKey);
+      const existing = sessions.find((candidate) => candidate.id === id);
+      if (existing) {
+        if (!session.fromCopy || (existing.enter === session.enter && existing.pasteAll === session.pasteAll)) continue;
+        sessions = sessions.map((candidate) => candidate === existing ? { ...candidate, enter: session.enter, pasteAll: session.pasteAll } : candidate);
+      } else {
+        sessions.push({ id, node: session.node, sessionKey: session.sessionKey, name: session.name, enter: session.enter, pasteAll: session.pasteAll, agent: session.agent ?? null });
+        // This PC's own sessions were in the room before the rebuild and were greeted then.
+        if (sameNode(session.node, self)) greeted.add(session.sessionKey);
+      }
+      changedSessions += 1;
+    }
+    record.meta.greeted = [...greeted];
+    let room: Room = { ...record.room, sessions };
+    if (firstReport) {
+      const name = asString(copy.name)?.trim();
+      if (name && name.length <= ROOM_NAME_MAX && !hasInvalidNameChars(name)) room = { ...room, name };
+      const settings = checkSettings(asRecord(copy.settings));
+      if (!('code' in settings)) room = { ...room, settings: { ...room.settings, ...settings } };
+    }
+    record.room = room;
+    this.log({ event: 'messenger.room.rebuilt.adopted', roomId: room.id, from, sessions: changedSessions, named: room.name !== rebuiltRoomName(room.id) });
+    this.persist();
   }
 
   async peerPost(from: string, args: Rec): Promise<Rec> {
@@ -1636,7 +1734,16 @@ export class RoomService {
   /** Applies host messages in sequence order. Answers true when a gap means a sync is needed. Run inside serial(). */
   private async applyFromHost(record: RoomRecord, room: Room, messages: RoomMessage[]): Promise<boolean> {
     const wasHeld = record.room.held;
-    if (room && typeof room.id === 'string' && room.id === record.room.id) record.room = room;
+    if (room && typeof room.id === 'string' && room.id === record.room.id) {
+      record.room = room;
+      if (record.meta.rebuiltFrom) {
+        // FR-MSG-017 AC-4: these sessions were in the room before the rebuild and were greeted then.
+        const self = this.self();
+        record.meta.greeted = room.sessions.filter((session) => sameNode(session.node, self)).map((session) => session.sessionKey);
+        delete record.meta.rebuiltFrom;
+        this.persist();
+      }
+    }
     const log = this.logOf(record.room.id);
     const applied: RoomMessage[] = [];
     let gap = false;
@@ -1703,6 +1810,8 @@ export class RoomService {
       const mailAck = this.mailAcks.get(roomId) ?? [];
       const result = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.sync, {
         roomId, afterSeq: record.meta.mySeq, outbox: this.outboxOf(roomId), sessions, ...(mailAck.length > 0 ? { mailAck } : {}),
+        // FR-MSG-017 AC-4: what a host that lost its record takes back; a rebuilt copy has nothing to give.
+        ...(record.meta.rebuiltFrom ? {} : { copy: roomCopy(record.room) }),
       });
       if (result.ok !== true) {
         if (result.code === 'NOT_HOST' && typeof result.newHost === 'string') {
@@ -2328,7 +2437,20 @@ export class RoomService {
     for (const session of record.room.sessions.filter((candidate) => sameNode(candidate.node, self))) {
       const now = live.get(session.sessionKey);
       if (!now) {
-        await this.memberOp(record, { op: 'remove-session', sessionId: session.id });
+        const result = await this.memberOp(record, { op: 'remove-session', sessionId: session.id });
+        // FR-MSG-001 AC-7: a session that leaves on its own says so, with how many sessions this
+        // server listed then (0 means every terminal was gone at once, e.g. during a stop). A
+        // refused removal is retried every tick; it is logged once until it goes through.
+        const failKey = `${record.room.id}|${session.id}`;
+        const failed = result.ok === false;
+        if (failed && this.removalFailLogged.has(failKey)) continue;
+        if (failed) this.removalFailLogged.add(failKey);
+        else this.removalFailLogged.delete(failKey);
+        this.log({
+          event: 'messenger.session.removed', at: this.nowIso(), roomId: record.room.id, sessionId: session.id,
+          name: session.name, reason: 'session-not-listed', listedSessions: live.size,
+          ...(result.ok === false ? { code: result.code } : {}),
+        });
       } else if (this.isHost(record.room) && ((now.name !== session.name && !hasInvalidNameChars(now.name)) || !sameAgent(now.agent, session.agent))) {
         await this.serial(record.room.id, async () => {
           record.room = {
@@ -3280,6 +3402,17 @@ function parseSessionArgs(value: unknown): Array<{ sessionKey: string; name: str
     pasteAll: item.pasteAll === true,
     agent: parseAgent(item.agent),
   }));
+}
+
+/** FR-MSG-017 AC-4: a member's copy of what the log does not record, sent with every sync. */
+function roomCopy(room: Room): Rec {
+  return {
+    name: room.name,
+    settings: room.settings,
+    sessions: room.sessions.map((session) => ({
+      node: session.node, sessionKey: session.sessionKey, name: session.name, enter: session.enter, pasteAll: session.pasteAll, agent: session.agent ?? null,
+    })),
+  };
 }
 
 function checkSettings(patch: Rec): { invitePolicy?: 'auto' | 'approve'; holdLimit?: number; visibility?: RoomVisibility } | Fail {

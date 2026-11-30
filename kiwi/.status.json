@@ -1,118 +1,118 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-11-30T03:36:00.421Z",
+  "generatedAt": "2026-11-30T02:27:59.662Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "b5d452f0d1730167489774bb2ced97ec8012d4c12d53ca681cf46883af2dc818",
+    "value": "98942bf8d20b3eaf90fb78b56f9ee1cf3592fc5530a3996be3fc4ed5dfd93b09",
     "files": [
       {
         "path": "docs/spec/00.index.md",
-        "sha256": "2d54852f5d9616165fcf62d26e7359bc1879f9bdbb58799b62b60507a482231f",
-        "size": 18383,
-        "mtimeMs": 1795756444001.3628
+        "sha256": "126c509771017e4b36aa0b224a79acc6593c876e9298645da2732726c4fa699e",
+        "size": 18716,
+        "mtimeMs": 1796002981139.802
       },
       {
         "path": "docs/spec/10.product-architecture.srs.md",
-        "sha256": "52bc038afac10acd9c22b11dbf9c572424015204ef1a431f792f52aa6eb6ed1e",
-        "size": 107138,
-        "mtimeMs": 1795975550357.1199
+        "sha256": "0d9b2ad50e423faf97e112c432a682aa92a114c871c522d1cca205413c32410c",
+        "size": 101988,
+        "mtimeMs": 1796002981140.8057
       },
       {
         "path": "docs/spec/20.ai-tui-recovery.srs.md",
         "sha256": "3cb58126b860de1eb63c7bd37540b3c8bb9595c632109e060da18ff3c33710d8",
         "size": 143124,
-        "mtimeMs": 1795752968959.3032
+        "mtimeMs": 1796002981142.8845
       },
       {
         "path": "docs/spec/30.buildergate-stability.srs.md",
-        "sha256": "973d0a7e8dfe3c5b2eb8c809ce65c24da0d53ef9b2a19d7cd7431cfd13ad758a",
-        "size": 1600865,
-        "mtimeMs": 1795756444010.5295
+        "sha256": "ed50641d30b58617d0814e284120bf9fcc97eebf415f3f8ca0e34c9513015d16",
+        "size": 1617066,
+        "mtimeMs": 1796005655419.8938
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
-        "sha256": "eb017fa986858fcecc67c4fda8915ddff7fe9f4d50256f9b6c0bcb7685b4260b",
-        "size": 237020,
-        "mtimeMs": 1795838112412.5874
+        "sha256": "cdb00639fd60a88558010add696434f7ae4b39ddc3754d4ebe2890a37c71ee55",
+        "size": 234771,
+        "mtimeMs": 1796002981149.9656
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
-        "sha256": "60b94310049c937101521d5ea7a844184626fed721b2b3dea13b04b8019519df",
-        "size": 333415,
-        "mtimeMs": 1795752968968.3032
+        "sha256": "00fe149ed9d3fc4469f021afb62ac93519d2904213775a975633830316d1f0db",
+        "size": 333572,
+        "mtimeMs": 1796002981152.1062
       },
       {
         "path": "docs/spec/42.file-explorer.srs.md",
         "sha256": "c1063dfeef1c8418597d2521002aa9e0040d78bf1a14ebd0308cae396d2991ff",
         "size": 160990,
-        "mtimeMs": 1795752968968.3032
+        "mtimeMs": 1796002981153.1055
       },
       {
         "path": "docs/spec/43.file-operations.srs.md",
         "sha256": "14e45850398d07f124b0f58a85c77fc54802d71497979cb4609f48cda0c338d6",
         "size": 72202,
-        "mtimeMs": 1795752968968.3032
+        "mtimeMs": 1796002981154.1045
       },
       {
         "path": "docs/spec/44.ui-design-system.srs.md",
-        "sha256": "2482e867faf9765bd9d9a4a24aecc6d795a20806d2d571dfcfa731a117404913",
-        "size": 53893,
-        "mtimeMs": 1795767367547.335
+        "sha256": "bb5eb39876c3691c09eaeb77117498a04a0c0b2b4028669751961d43597f8d09",
+        "size": 69709,
+        "mtimeMs": 1796002981155.1082
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
         "sha256": "03098df4eacc1eec225eff5789f9e23da9e9608d61946abd225bd4ebe8f35c56",
         "size": 18127,
-        "mtimeMs": 1795752968968.3032
+        "mtimeMs": 1796002981155.1082
       },
       {
         "path": "docs/spec/46.mobile-terminal-keyboard.srs.md",
         "sha256": "455b912fbf1e37cf1dbc4ce5e0ec9f28c1a538e1d2f2595f36323424e2abecf2",
         "size": 91478,
-        "mtimeMs": 1795752968968.3032
+        "mtimeMs": 1796002981156.1084
       },
       {
         "path": "docs/spec/47.git-viewer.srs.md",
         "sha256": "d8638d2992a44f146cf0d27b5535174632232a38b806bb7020c14fec1ba1ddb4",
         "size": 43252,
-        "mtimeMs": 1795752968968.3032
+        "mtimeMs": 1796002981157.1052
       },
       {
         "path": "docs/spec/48.loop-scheduler.srs.md",
         "sha256": "3ef5110ce579a60a90778015b89ee3ecd14e2cbfecdc29aab8161133d0cdac04",
         "size": 29900,
-        "mtimeMs": 1795752968968.3032
+        "mtimeMs": 1796002981158.105
       },
       {
         "path": "docs/spec/49.usage-limits.srs.md",
         "sha256": "2311c7bbe32b2976fd6131df77d4ce9383f56cd73d89d19c7e46406b1c9c9129",
         "size": 22975,
-        "mtimeMs": 1795752968968.3032
+        "mtimeMs": 1796002981158.105
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
-        "sha256": "d3e146e43689df7f38e551ce713b0321bfad64a1d4adf3c12a923f4cbf1a3488",
-        "size": 128288,
-        "mtimeMs": 1796008196149.5205
+        "sha256": "6ea7995e6261f64ad19035ee4e6b77ca84fd1624aa30d02dc5658c45d0a96316",
+        "size": 57597,
+        "mtimeMs": 1796004931833.4795
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",
         "sha256": "957e1d8f97609a0ffbfb608c9acac204e9129b27c4249616c68bab80cee9f893",
         "size": 8333,
-        "mtimeMs": 1795752968968.3032
+        "mtimeMs": 1796002981160.1313
       },
       {
         "path": "docs/spec/52.todo-panel.srs.md",
-        "sha256": "cd30274d2dba3009bb6864434bd8ab5619776e5a1318b3ab91b18c74337e8ad6",
-        "size": 27587,
-        "mtimeMs": 1795767367547.335
+        "sha256": "0c1e7d377017f428945a00172c601f12dc09aed91c9d295d06b9ca1d24a63d66",
+        "size": 27956,
+        "mtimeMs": 1796002981161.1357
       },
       {
         "path": "docs/spec/90.appendix.md",
         "sha256": "f212b5924f51cffb3d4ecc714282a4e0c4a5c4ab25d3f154864ef1b333125c5c",
         "size": 121,
-        "mtimeMs": 1795752968968.3032
+        "mtimeMs": 1796002981161.643
       }
     ]
   },
@@ -125,12 +125,12 @@
       "MDE": 34,
       "FEX": 33,
       "FOP": 8,
-      "UIDS": 16,
+      "UIDS": 20,
       "MKB": 15,
       "GIT": 13,
       "LOOP": 8,
       "USAGE": 8,
-      "MSG": 19,
+      "MSG": 17,
       "CMP": 3,
       "TODO": 8
     },
@@ -165,7 +165,7 @@
       "MCP": 1
     },
     "performance": {
-      "BGSTAB": 28,
+      "BGSTAB": 32,
       "GIT": 1
     },
     "migration": {

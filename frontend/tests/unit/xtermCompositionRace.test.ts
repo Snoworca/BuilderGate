@@ -212,6 +212,21 @@ describe('FR-BGSTAB-039 xterm composition commits under delayed timers', () => {
     { name: 'Hangul then blur', expected: '한', script: "compose(['ㅎ','하','한']);ta.dispatchEvent(new FocusEvent('blur'));" },
     { name: 'Hangul, blur, Hangul', expected: '한글', script: "compose(['ㅎ','하','한']);ta.dispatchEvent(new FocusEvent('blur'));compose(['ㄱ','그','글']);" },
     { name: 'digit after Enter with an older timer pending', expected: '한한3\r3입\r', script: "compose(['ㅎ','하','한']);compose(['ㅎ','하','한']);flush();kd(229,'3');ins('3');kd(13,'Enter');kd(229,'3');ins('3');flushOne();compose(['ㅇ','이','입']);kd(13,'Enter');" },
+    // A Windows Korean IME commits the syllable on Space and passes the Space on as a character:
+    // keydown 229 while composing, compositionend, then keypress. xterm sends the keypress and
+    // the browser still inserts the Space into the textarea, where the commit timer read it again.
+    { name: 'Space that ends a composition', expected: '한 ', script: "spaceEnds(['ㅎ','하','한']);" },
+    { name: 'Space that ends a composition, then Hangul', expected: '한 글', script: "spaceEnds(['ㅎ','하','한']);compose(['ㄱ','그','글']);" },
+    { name: 'two words ended by Space', expected: '한 글 ', script: "spaceEnds(['ㅎ','하','한']);spaceEnds(['ㄱ','그','글']);" },
+    { name: 'Space that ends a composition, timer before keypress', expected: '한 ', script: "kd(229,'Process');base=ta.value.length;cs();cu('한');kd(229,' ');ta.value=ta.value.slice(0,base)+'한';ce('한');flush();kp(' ');" },
+    // The key's insertText comes without a keypress, after the commit timer ran: nothing was pending to send it.
+    { name: 'Space inserted after the commit timer ran', expected: '한 글', script: "kd(229,'Process');base=ta.value.length;cs();cu('한');kd(229,' ');ta.value=ta.value.slice(0,base)+'한';ce('한');flush();ins(' ');compose(['ㄱ','그','글']);" },
+    { name: 'period inserted after the commit timer ran', expected: '한.', script: "kd(229,'Process');base=ta.value.length;cs();cu('한');kd(229,'.');ta.value=ta.value.slice(0,base)+'한';ce('한');flush();ins('.');" },
+    // A key xterm never saw does not inherit the earlier composition's end: the page sends its text.
+    { name: 'page-handled key after Space ended a composition', expected: '한 ', script: "spaceEnds(['ㅎ','하','한']);flush();ku(32,' ');kd(0,'ㅇ');ins('ㅇ');ku(0,'ㅇ');" },
+    { name: 'page-handled key after a 229 key ended a composition', expected: '日', script: "kd(229,'Process');base=ta.value.length;cs();cu('に');kd(229,'a');ta.value=ta.value.slice(0,base)+'日';ce('日');flush();ku(229,'a');kd(0,'ㅇ');ins('ㅇ');ku(0,'ㅇ');" },
+    // The insertText of the Space reaches xterm after keyup, so xterm sends it from its input handler.
+    { name: 'Space inserted after keyup', expected: '한 ', script: "kd(229,'Process');base=ta.value.length;cs();cu('한');kd(229,' ');ta.value=ta.value.slice(0,base)+'한';ce('한');ku(32,' ');ins(' ');" },
   ];
 
   test('AC-1, AC-4: 229 characters and compositions are sent once and in order whatever the timer order', async () => {
@@ -224,6 +239,7 @@ describe('FR-BGSTAB-039 xterm composition commits under delayed timers', () => {
         const data = await scenarioPage.evaluate((script) => {
           const w = window as unknown as Record<string, unknown> & { Terminal: new (o: object) => {
             open(e: Element): void; textarea: HTMLTextAreaElement; onData(cb: (d: string) => void): void; paste(d: string): void;
+            attachCustomKeyEventHandler(h: (e: KeyboardEvent) => boolean): void;
           } };
           const real = window.setTimeout.bind(window);
           let held: Array<() => void> = [];
@@ -234,6 +250,9 @@ describe('FR-BGSTAB-039 xterm composition commits under delayed timers', () => {
           }) as typeof setTimeout;
           const term = new w.Terminal({ cols: 80, rows: 10 });
           term.open(document.getElementById('t')!);
+          // The page keeps the ㅇ keydown from xterm and sends what that key inserts itself, as
+          // TerminalView does for an iOS Hangul jamo.
+          term.attachCustomKeyEventHandler((e) => !(e.type === 'keydown' && e.key === 'ㅇ'));
           const ta = term.textarea;
           const out: string[] = [];
           term.onData((d) => out.push(d));
@@ -258,13 +277,31 @@ describe('FR-BGSTAB-039 xterm composition commits under delayed timers', () => {
             for (const step of steps) cu(step);
             ta.value = ta.value.slice(0, base) + commit; ce(commit);
           };
+          const ku = (keyCode: number, key: string) => {
+            const e = new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true });
+            Object.defineProperty(e, 'keyCode', { get: () => keyCode });
+            ta.dispatchEvent(e);
+          };
+          // A keypress the page does not cancel inserts its character, as the browser does.
+          const kp = (text: string) => {
+            const e = new KeyboardEvent('keypress', { key: text, charCode: text.charCodeAt(0), bubbles: true, cancelable: true });
+            ta.dispatchEvent(e);
+            if (!e.defaultPrevented) ins(text);
+          };
+          const spaceEnds = (steps: string[]) => {
+            kd(229, 'Process'); base = ta.value.length; cs();
+            for (const step of steps) cu(step);
+            kd(229, ' ');
+            ta.value = ta.value.slice(0, base) + steps[steps.length - 1]; ce(steps[steps.length - 1]);
+            kp(' ');
+          };
           const pasteEvent = (text: string) => {
             const dt = new DataTransfer();
             dt.setData('text/plain', text);
             ta.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
           };
           // The scenario scripts use these names.
-          Object.assign(w, { kd, ins, cs, cu, ce, compose, flush, flushOne, pasteEvent, ta, term });
+          Object.assign(w, { kd, ku, kp, ins, cs, cu, ce, compose, spaceEnds, flush, flushOne, pasteEvent, ta, term });
           Object.defineProperty(w, 'base', { get: () => base, set: (v: number) => { base = v; }, configurable: true });
           new Function(script)();
           flush();

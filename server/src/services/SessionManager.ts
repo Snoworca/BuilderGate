@@ -26,6 +26,7 @@ import {
 } from '../schemas/config.schema.js';
 import { config } from '../utils/config.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
+import { takeFromFront } from '../utils/arrayFront.js';
 import { createCloseSignal, type CloseSignal } from '../utils/closeSignal.js';
 import {
   createHeadlessTerminalState,
@@ -2323,10 +2324,21 @@ export class SessionManager {
     if (entering || data.agentStartedAt === undefined) data.agentStartedAt = data.foregroundStartedAt;
   }
 
+  /**
+   * FR-MSG-004 AC-6: one log line when the AI agent this session was detected running (what
+   * getAgentRuntimeInfo reports) stops being detected. Sessions without one log nothing.
+   */
+  private logAgentDetectionCleared(id: string, data: SessionData, reason: string): void {
+    const derived = this.ensureDerivedState(data);
+    if (derived.ownership !== 'foreground_app' || !isInteractiveAiAppId(derived.foregroundAppId)) return;
+    this.agentDetectionLog(`[AgentDetect] ${new Date().toISOString()} session=${id} agent=${derived.foregroundAppId} cleared reason=${reason}`);
+  }
+
   private markAiTuiLaunchFailure(id: string, reason: string): void {
     const data = this.sessions.get(id);
     if (!data) return;
 
+    this.logAgentDetectionCleared(id, data, reason);
     this.cancelPendingRunningTransition(data);
     delete data.pendingForegroundAppHint;
     delete data.aiTuiLaunchAttempt;
@@ -2353,6 +2365,7 @@ export class SessionManager {
     const data = this.sessions.get(id);
     if (!data) return;
 
+    this.logAgentDetectionCleared(id, data, reason);
     this.markSessionStartupReady(id, data, reason);
     const preserveActiveCwdRefreshDraft = reason === 'cwd_prompt_refresh'
       && data.echoTracker.lastUnsubmittedPrintableInput !== undefined;
@@ -2675,6 +2688,16 @@ export class SessionManager {
     if (retained.driverLease.state === 'active'
       && retained.driverLease.ownerClientId === clientId
       && retained.driverViewGeneration === viewGeneration) {
+      // #112 keeps a live legacy lease across a runtime detach, so a recreated runtime starts
+      // with no driver while the lease is still this client's. Bind the same lease to it again;
+      // a new generation would revoke a lease that is alive.
+      if (runtime.driver.active === null && runtime.driver.activeLeaseId === null) {
+        const generation = retained.driverLease.generation;
+        runtime.driver.active = 'legacy-browser';
+        runtime.driver.activeLeaseId = `retained-browser:${clientId}:${viewGeneration}:${generation}`;
+        runtime.suspendedBrowserDriver = { clientId, viewGeneration, leaseGeneration: generation };
+        this.maybeOpenTerminalAuthorityCompatibilityAdmission(runtime);
+      }
       return {
         ok: true,
         ownerClientId: clientId,
@@ -3849,12 +3872,16 @@ export class SessionManager {
     if (!this.acceptRetainedTerminalMutationIdentity(data, retainedIdentity)) {
       return { ok: false, denialReason: 'mutation-identity-stale' };
     }
-    const inputDebugDetails: Record<string, InputDebugValue> = {
-      ...buildInputDebugDetails(input, clientMetadata),
-      ...(typeof inputSequence?.inputSeqStart === 'number' ? { inputSeqStart: inputSequence.inputSeqStart } : {}),
-      ...(typeof inputSequence?.inputSeqEnd === 'number' ? { inputSeqEnd: inputSequence.inputSeqEnd } : {}),
-    };
+    // PERF-BGSTAB-032 AC-1: only debug capture reads these, and building them (grapheme
+    // segmentation above all) was about half of this function's time per key press.
     const shouldCaptureInputDebug = this.isDebugCaptureEnabled(id);
+    const inputDebugDetails: Record<string, InputDebugValue> = shouldCaptureInputDebug
+      ? {
+          ...buildInputDebugDetails(input, clientMetadata),
+          ...(typeof inputSequence?.inputSeqStart === 'number' ? { inputSeqStart: inputSequence.inputSeqStart } : {}),
+          ...(typeof inputSequence?.inputSeqEnd === 'number' ? { inputSeqEnd: inputSequence.inputSeqEnd } : {}),
+        }
+      : {};
     if (shouldCaptureInputDebug) {
       this.captureDebugEvent(id, 'pty', 'input', inputDebugDetails, formatSafeInputPreview(input) ?? undefined);
     }
@@ -4393,6 +4420,13 @@ export class SessionManager {
 
   setAgentAliasResolver(resolver: AgentAliasResolver | undefined): void {
     this.agentAliasResolver = resolver;
+  }
+
+  // FR-MSG-004 AC-6: where the [AgentDetect] lines go (the server log unless a test captures them).
+  private agentDetectionLog: (line: string) => void = (line) => console.log(line);
+
+  setAgentDetectionLog(log: (line: string) => void): void {
+    this.agentDetectionLog = log;
   }
 
   markRecoveryCommandForeground(sessionId: string, command: string): void {
@@ -9124,7 +9158,7 @@ export class SessionManager {
     removeCount: number,
   ): void {
     if (removeCount <= 0) return;
-    const removedFacts = retained.facts.splice(0, removeCount);
+    const removedFacts = takeFromFront(retained.facts, removeCount);
     for (const fact of removedFacts) {
       retained.ledgerFactEncodedBytes = Math.max(
         0,
@@ -9157,7 +9191,7 @@ export class SessionManager {
     const { recordLimit, factLimit, ledgerByteLimit } = this.resolveRetainedTerminalLedgerPolicy(sessionData);
     if (retained.records.length > recordLimit) {
       const removeCount = retained.records.length - recordLimit;
-      const removedRecords = retained.records.splice(0, removeCount);
+      const removedRecords = takeFromFront(retained.records, removeCount);
       const removedRecordIds = new Set<string>();
       for (const record of removedRecords) {
         retained.ledgerRecordEncodedBytes = Math.max(
