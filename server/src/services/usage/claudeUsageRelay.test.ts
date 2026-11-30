@@ -279,3 +279,90 @@ test('FR-USAGE-002 AC-5: when the login cannot be read nothing is marked logged 
     c.done();
   }
 });
+
+// FR-USAGE-002 AC-6 (#298): an idle Claude session re-rendering its statusline must not roll the
+// recorded usage back to the value of its own last API call.
+test('FR-USAGE-002 AC-6: windows merge by reset time instead of last write wins', () => {
+  const c = configDir();
+  try {
+    const future = Math.floor(Date.now() / 1000) + 3 * 3600;
+    const week = Math.floor(Date.now() / 1000) + 4 * 86400;
+    const write = (rate: object) => runRelay(c.dir, JSON.stringify({ session_id: 's', rate_limits: rate }));
+    const read = () => Object.values(JSON.parse(readFileSync(path.join(c.dir, CLAUDE_USAGE_FILE), 'utf8')).accounts)[0] as any;
+
+    write({ five_hour: { used_percentage: 30, resets_at: future }, seven_day: { used_percentage: 44, resets_at: week } });
+    // a stale session: same windows, older (lower) numbers, and no five-hour window at all
+    write({ seven_day: { used_percentage: 40, resets_at: week + 20 } });
+    let entry = read();
+    assert.equal(entry.seven_day.used_percentage, 44, 'a lower value for the same window does not win');
+    assert.equal(entry.five_hour?.used_percentage, 30, 'a missing window keeps the unexpired value');
+
+    // the active session moves on within the same windows
+    write({ five_hour: { used_percentage: 35, resets_at: new Date(future * 1000).toISOString() }, seven_day: { used_percentage: 46, resets_at: week } });
+    entry = read();
+    assert.equal(entry.five_hour.used_percentage, 35);
+    assert.equal(entry.seven_day.used_percentage, 46);
+
+    // a new five-hour window (later reset) replaces even a larger old value
+    write({ five_hour: { used_percentage: 2, resets_at: future + 5 * 3600 }, seven_day: { used_percentage: 46, resets_at: week } });
+    entry = read();
+    assert.equal(entry.five_hour.used_percentage, 2);
+    // and a session still holding the previous five-hour window does not bring it back
+    write({ five_hour: { used_percentage: 35, resets_at: future }, seven_day: { used_percentage: 46, resets_at: week } });
+    assert.equal(read().five_hour.used_percentage, 2);
+  } finally {
+    c.done();
+  }
+});
+
+test('FR-USAGE-002 AC-6: a missing window whose reset has passed is dropped', () => {
+  const c = configDir();
+  try {
+    const past = Math.floor(Date.now() / 1000) - 60;
+    const week = Math.floor(Date.now() / 1000) + 4 * 86400;
+    runRelay(c.dir, JSON.stringify({ rate_limits: { five_hour: { used_percentage: 90, resets_at: past }, seven_day: { used_percentage: 44, resets_at: week } } }));
+    runRelay(c.dir, JSON.stringify({ rate_limits: { seven_day: { used_percentage: 45, resets_at: week } } }));
+    const entry = Object.values(JSON.parse(readFileSync(path.join(c.dir, CLAUDE_USAGE_FILE), 'utf8')).accounts)[0] as any;
+    assert.equal(entry.five_hour, null);
+    assert.equal(entry.seven_day.used_percentage, 45);
+  } finally {
+    c.done();
+  }
+});
+
+// FR-USAGE-002 AC-7 (#298): a session still holding the previous account's limits must not label
+// them with the account logged in now.
+test('FR-USAGE-002 AC-7: after an account switch, an idle session re-rendering old limits records nothing', () => {
+  const c = configDir();
+  try {
+    const week = Math.floor(Date.now() / 1000) + 4 * 86400;
+    const render = (session: string, used: number) =>
+      runRelay(c.dir, JSON.stringify({ session_id: session, rate_limits: { seven_day: { used_percentage: used, resets_at: week } } }));
+    const accounts = () => JSON.parse(readFileSync(path.join(c.dir, CLAUDE_USAGE_FILE), 'utf8')).accounts as Record<string, any>;
+
+    render('s1', 30);
+    render('s1', 31); // s1 makes a call: account A moves on
+    const [keyA] = Object.keys(accounts());
+    assert.equal(accounts()[keyA].seven_day.used_percentage, 31);
+
+    // log in to account B
+    writeFileSync(path.join(c.dir, '.claude.json'), JSON.stringify({
+      oauthAccount: { accountUuid: 'acc-uuid-2', organizationUuid: 'org-uuid-2', emailAddress: 'other@example.com', planDisplayName: 'Pro' },
+    }));
+    render('s1', 31); // s1 only re-renders with A's last numbers
+    assert.deepEqual(Object.keys(accounts()), [keyA], 'A\'s numbers were recorded under B');
+
+    render('s2', 5); // a new session under B: first sighting, B has no record yet
+    const keyB = Object.keys(accounts()).find((key) => key !== keyA)!;
+    assert.equal(accounts()[keyB].seven_day.used_percentage, 5);
+    assert.equal(accounts()[keyB].email, 'other@example.com');
+
+    render('s1', 31); // s1 again unchanged: still nothing
+    assert.equal(accounts()[keyB].seven_day.used_percentage, 5);
+    render('s1', 6); // s1 makes a call now, under B
+    assert.equal(accounts()[keyB].seven_day.used_percentage, 6);
+    assert.equal(accounts()[keyA].seven_day.used_percentage, 31, 'A keeps its own value');
+  } finally {
+    c.done();
+  }
+});

@@ -2215,5 +2215,9 @@
   "sessionSave.menu.save": "지금 저장",
   "sessionSave.menu.restore": "저장본에서 복구…",
   "header.logoutConfirm.title": "로그아웃할까요?",
-  "header.logoutConfirm.message": "터미널은 서버에서 계속 실행됩니다. 다시 보려면 로그인해야 합니다."
+  "header.logoutConfirm.message": "터미널은 서버에서 계속 실행됩니다. 다시 보려면 로그인해야 합니다.",
+  "usage.compact.open": "사용량 한도 자세히 보기",
+  "usage.compact.cellTitle": "{agent} · {window} {percent}% · {reset}",
+  "usage.compact.unknownTitle": "{agent} · {reason}",
+  "usage.compact.noRecord": "아직 사용량 기록이 없습니다."
 }

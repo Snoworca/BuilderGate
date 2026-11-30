@@ -1,5 +1,5 @@
 // FR-USAGE-005..007: the usage settings form and countdown, apart from React so they can be tested.
-import type { UsageAgent, UsageSettingsUpdate, UsageState, UsageWindowKind } from './usageLimitsTypes.ts';
+import type { UsageAgent, UsageSettingsUpdate, UsageState, UsageWindowKind, UsageWindowView } from './usageLimitsTypes.ts';
 
 type UsageView = UsageState['view'];
 
@@ -104,4 +104,36 @@ export function loggedOutAgents(view: UsageView): UsageView['agents'] {
 export function durationParts(ms: number): { days: number; hours: number; minutes: number } {
   const minutes = Math.max(0, Math.ceil(ms / 60_000));
   return { days: Math.floor(minutes / 1440), hours: Math.floor((minutes % 1440) / 60), minutes: minutes % 60 };
+}
+
+export interface CompactUsageCell {
+  agent: UsageAgent;
+  /** null while nothing is known for this agent: the cell shows an empty bar and -%. */
+  kind: UsageWindowView['kind'] | null;
+  usedPercent: number | null;
+  level: UsageWindowView['level'];
+  resetsAt: number | null;
+  stale: boolean;
+}
+
+const COMPACT_AGENTS: readonly UsageAgent[] = ['claude', 'codex'];
+
+/**
+ * @req FR-USAGE-007 AC-1 AC-2
+ * One cell per agent for the sidebar row, Claude then Codex, always both: the newest logged-in
+ * account, and of its windows the one closest to its limit (a window that has reset counts as
+ * empty). An agent with nothing known keeps its place as an empty cell.
+ */
+export function compactUsage(view: UsageView): CompactUsageCell[] {
+  const groups = activeAgents(view);
+  return COMPACT_AGENTS.map((agent): CompactUsageCell => {
+    const group = groups.find((g) => g.agent === agent);
+    const account = group ? [...group.accounts].sort((a, b) => b.observedAt - a.observedAt)[0] : undefined;
+    const windows = account?.windows.map((w) => ({ ...w, usedPercent: w.reset ? 0 : w.usedPercent })) ?? [];
+    if (!account || windows.length === 0) {
+      return { agent, kind: null, usedPercent: null, level: 'plenty', resetsAt: null, stale: false };
+    }
+    const top = windows.reduce((best, w) => (w.usedPercent > best.usedPercent ? w : best));
+    return { agent, kind: top.kind, usedPercent: Math.round(top.usedPercent), level: top.reset ? 'plenty' : top.level, resetsAt: top.resetsAt, stale: account.stale };
+  });
 }

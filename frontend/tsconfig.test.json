@@ -323,6 +323,7 @@
     "tests/unit/settingsDraftHelpers.test.ts",
     "tests/unit/localLogin.test.ts",
     "tests/unit/passkeyLogin.test.ts",
+    "tests/unit/usageCompact.test.ts",
     "tests/unit/headerSessionMenu.test.ts",
     "tests/unit/iconCrispness.test.ts",
     "tests/unit/settingsCardLayout.test.ts",
