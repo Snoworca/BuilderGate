@@ -601,10 +601,12 @@ export class RoomService {
     if (this.isHost(record.room)) return this.hostDecide(record, approvalId, approve);
     // FR-MSG-009 AC-3: a copy on the creator's server; the host decides.
     const result = await this.memberOp(record, { op: 'approve', approvalId, approve });
-    if (result.ok === false) return result;
+    // @req FR-MSG-017 AC-15
+    // The storage PC no longer has the card (the request was cancelled while this server was away): the copy goes too.
+    if (result.ok === false && result.code !== 'APPROVAL_NOT_FOUND') return result;
     this.approvals = this.approvals.filter((candidate) => candidate.id !== approvalId);
     this.changed(record.room.id, 'approval');
-    return { ok: true };
+    return result.ok === false ? result : { ok: true };
   }
 
   async removeMember(roomId: string, memberId: string): Promise<Rec> {
@@ -990,6 +992,7 @@ export class RoomService {
       if (person.state === 'approval') {
         // @req FR-MSG-017 AC-15
         // A request still waiting for approval, cancelled: its card goes, and the log keeps no line of it.
+        this.withdrawCreatorCopies(record, from);
         this.dropApprovalsFor(record.room.id, from);
         await this.hostAppend(record, []);
         return { ok: true };
@@ -1163,6 +1166,14 @@ export class RoomService {
     const id = asString(approval.id);
     const invitee = asString(approval.invitee);
     const invitedBy = asString(approval.invitedBy);
+    // @req FR-MSG-017 AC-15
+    const withdrawn = asString(args.withdrawn);
+    if (withdrawn) {
+      const before = this.approvals.length;
+      this.approvals = this.approvals.filter((candidate) => !(candidate.id === withdrawn && candidate.roomId === roomId && candidate.remote));
+      if (this.approvals.length !== before) this.changed(roomId, 'approval');
+      return { ok: true };
+    }
     if (!id || !invitee || !invitedBy) return fail('VALIDATION_ERROR');
     const message = asString(approval.message);
     this.approvals = [
@@ -1575,6 +1586,17 @@ export class RoomService {
       if (OFFLINE_CODES.has(asString(result.code) ?? '')) continue;
       approval.notified = true;
       this.persist();
+    }
+  }
+
+  // @req FR-MSG-017 AC-15
+  /** Tells a creator on another server to drop the copies it was sent of `node`'s cards in this room. */
+  private withdrawCreatorCopies(record: RoomRecord, node: string): void {
+    const creator = record.room.createdBy;
+    if (sameNode(creator, this.self())) return;
+    const sent = this.approvals.filter((approval) => approval.roomId === record.room.id && sameNode(approval.invitee, node) && approval.notified === true);
+    for (const approval of sent) {
+      this.track(this.deps.transport.call(creator, ROOM_PEER.approval, { roomId: record.room.id, withdrawn: approval.id }));
     }
   }
 

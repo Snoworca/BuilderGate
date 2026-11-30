@@ -8,7 +8,7 @@ import { t } from '../../i18n/i18n.ts';
 import { messengerApi, MessengerError } from '../../services/api.ts';
 import { contactStatus, roomBadge, sortRooms } from './messengerModel.ts';
 import {
-  isNewPublicRow, joinFailure, newPublicRoomDot, publicRoomRows, publicRowAction, publicRowKey, publicRowNote, readPublicGroupCollapsed, roomListEmptyState,
+  isNewPublicRow, joinFailure, newPublicRoomDot, publicRoomRows, publicRowAction, publicRowKey, publicRowNote, readPublicGroupCollapsed, roomListEmptyState, roomVisibility,
   visiblePublicRows, writePublicGroupCollapsed, type JoinFailure,
 } from './messengerWindowModel.ts';
 import { errorText, formatAgo, formatListTime } from './messengerFormat.ts';
@@ -104,7 +104,8 @@ export function RoomList({
           setNotice({ text: t('messenger.menu.inviteCodeCopied') });
         }),
         openMembers: () => onOpenMembers(room.id),
-        transfer: (node) => void act(() => messengerActions.transferRoom(room.id, node)),
+        // @req FR-MSG-017 AC-13
+        transfer: (node) => void act(() => messengerActions.transferRoom(room.id, node, roomVisibility(detail?.room.settings ?? room))),
         continueRoom: () => void act(async () => onJoinedRoom((await messengerActions.continueRoom(room.id)).id)),
         leave: () => void act(async () => { if (await messengerActions.leaveRoom(room)) onLeftRoom(room.id); }),
       },

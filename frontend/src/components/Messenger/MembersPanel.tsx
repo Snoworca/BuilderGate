@@ -75,7 +75,7 @@ export function MembersPanel({
   // FR-MSG-019 AC-3: the buttons and the row menus run the same actions, confirmations included.
   const kick = (node: string) => void run(() => messengerActions.removePerson(room.id, node));
   const removeSession = (session: RoomSession) => void run(() => messengerActions.removeSession(room.id, session));
-  const transfer = (node: string) => void run(() => messengerActions.transferRoom(room.id, node));
+  const transfer = (node: string) => void run(() => messengerActions.transferRoom(room.id, node, visibility));
   const addContact = (node: string) => void run(() => onAddContact(node));
   const copy = copyReportingFailure(setError);
 

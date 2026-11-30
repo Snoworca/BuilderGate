@@ -7,7 +7,8 @@ import { t } from '../../i18n/i18n.ts';
 import { messengerApi } from '../../services/api.ts';
 import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';
 import { errorText } from './messengerFormat.ts';
-import type { Contact, Room, RoomSession } from './messengerTypes.ts';
+import type { Contact, Room, RoomSession, RoomVisibility } from './messengerTypes.ts';
+import { transferHintKey } from './messengerWindowModel.ts';
 
 type MessengerApi = typeof messengerApi;
 
@@ -46,8 +47,12 @@ export function createMessengerActions({ api, confirm, copy }: MessengerActionDe
       return runAfterConfirm(t('messenger.members.removeSessionConfirm', { name: session.name }), () => api.removeMember(roomId, session.id));
     },
 
-    transferRoom(roomId: string, node: string): Promise<boolean> {
-      return runAfterConfirm(t('messenger.menu.transferConfirm', { host: node }), () => api.transfer(roomId, node));
+    // @req FR-MSG-017 AC-13
+    /** A public room's confirmation also says who will see it listed once moved. */
+    transferRoom(roomId: string, node: string, visibility: RoomVisibility = 'hidden'): Promise<boolean> {
+      const hint = transferHintKey(visibility);
+      const question = t('messenger.menu.transferConfirm', { host: node });
+      return runAfterConfirm(hint === null ? question : `${question} ${t(hint, { host: node })}`, () => api.transfer(roomId, node));
     },
 
     async continueRoom(roomId: string): Promise<Room> {
