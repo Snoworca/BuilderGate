@@ -415,6 +415,25 @@
   flex-shrink: 0;
 }
 
+/* FR-UIDS-028 AC-3: the phone drawer row's "more" button, a fingertip square at the row's end. */
+.workspace-item .workspace-item-more {
+  flex-shrink: 0;
+  min-width: var(--ctl-touch);
+  min-height: var(--ctl-touch);
+  margin: calc(-1 * var(--sp-2)) calc(-1 * var(--sp-3)) calc(-1 * var(--sp-2)) 0;
+  color: var(--fg-muted);
+}
+
+/* FR-UIDS-028 AC-5: a held row opens its menu, so iOS must not also select its text, show the
+ * magnifier or raise its own long-press callout. A mouse can still select. */
+@media (pointer: coarse) {
+  .workspace-item {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
 /* Phone widths: rows and the add button take a whole fingertip. */
 @media (max-width: 767px), (pointer: coarse) and (max-height: 500px) and (max-width: 950px) {
   .workspace-item {

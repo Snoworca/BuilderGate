@@ -70,6 +70,8 @@ export interface UseDragReorderReturn {
     onPointerDown: (e: React.PointerEvent) => void;
   };
   tabRefs: React.MutableRefObject<(HTMLElement | null)[]>;
+  /** FR-UIDS-028 AC-2: drops a pending or active drag without reordering or moving anything. */
+  cancel: () => void;
 }
 
 export function computeDragReorderTarget({
@@ -114,6 +116,8 @@ export function useDragReorder({
   const dragOriginRect = useRef<DOMRect | null>(null);
   // Offset from pointer to tab left edge
   const pointerOffset = useRef({ x: 0, y: 0 });
+  // The window listeners of the press in progress, removed by the same closures that added them.
+  const detachRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     onReorderRef.current = onReorder;
@@ -177,6 +181,12 @@ export function useDragReorder({
   }
 
   function onPointerUp() {
+    finishDrag(true);
+  }
+
+  function finishDrag(commit: boolean) {
+    detachRef.current?.();
+    detachRef.current = null;
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('pointerup', onPointerUp);
     window.removeEventListener('pointercancel', onPointerUp);
@@ -186,7 +196,9 @@ export function useDragReorder({
       timerRef.current = null;
     }
 
-    if (isDragging.current && dragIndexRef.current !== null) {
+    if (isDragging.current && dragIndexRef.current !== null && !commit) {
+      externalDropRef.current?.onEnd?.();
+    } else if (isDragging.current && dragIndexRef.current !== null) {
       const from = dragIndexRef.current;
       const release = resolveDragRelease({
         fromIndex: from,
@@ -222,6 +234,11 @@ export function useDragReorder({
       window.addEventListener('pointermove', onPointerMove);
       window.addEventListener('pointerup', onPointerUp);
       window.addEventListener('pointercancel', onPointerUp);
+      detachRef.current = () => {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerUp);
+      };
 
       timerRef.current = setTimeout(() => {
         timerRef.current = null;
@@ -269,5 +286,11 @@ export function useDragReorder({
     };
   }, []);
 
-  return { dragIndex, dropTargetIndex, ghostStyle, getTabHandlers, tabRefs };
+  // @req FR-UIDS-028 AC-2: a touch held still opens the item's menu instead of dragging it.
+  // finishDrag reads only refs and state setters, and removes the press's listeners through
+  // detachRef, so the first render's copy serves every later render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const cancel = useCallback(() => finishDrag(false), []);
+
+  return { dragIndex, dropTargetIndex, ghostStyle, getTabHandlers, tabRefs, cancel };
 }

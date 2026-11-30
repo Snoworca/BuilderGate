@@ -24,6 +24,8 @@
   "files": [
     "./tests/unit/sessionComposerModel.test.ts",
     "./tests/unit/terminalListModel.test.ts",
+    "./tests/unit/touchHoldMenu.test.ts",
+    "./tests/unit/touchHoldMenuRender.test.ts",
     "./tests/unit/memorySettingsCard.test.ts",
     "./tests/unit/memoryIndexIndicatorDom.test.ts",
     "./tests/unit/useMemorySearchStatusDom.test.ts",

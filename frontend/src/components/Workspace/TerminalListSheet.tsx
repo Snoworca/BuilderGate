@@ -25,9 +25,11 @@ interface Props {
   activeTabId: string | null;
   onSelect: (tabId: string) => void;
   onClose: () => void;
+  /** FR-UIDS-028 AC-4: opens a row's tab menu (rename, move, close) from its "more" button. */
+  onOpenMenu?: (tabId: string, anchor: { x: number; y: number }) => void;
 }
 
-export function TerminalListSheet({ tabs, activeTabId, onSelect, onClose }: Props) {
+export function TerminalListSheet({ tabs, activeTabId, onSelect, onClose, onOpenMenu }: Props) {
   const [query, setQuery] = useState('');
   const sheetRef = useRef<HTMLDivElement>(null);
   const shown = useMemo(() => filterTerminalList(tabs, query), [tabs, query]);
@@ -72,7 +74,7 @@ export function TerminalListSheet({ tabs, activeTabId, onSelect, onClose }: Prop
             const status = terminalListStatus(tab);
             const isActive = tab.id === activeTabId;
             return (
-              <li key={tab.id}>
+              <li key={tab.id} className="terminal-list-sheet-row">
                 <button
                   type="button"
                   className={`terminal-list-sheet-item${isActive ? ' is-active' : ''}`}
@@ -87,6 +89,18 @@ export function TerminalListSheet({ tabs, activeTabId, onSelect, onClose }: Prop
                   </span>
                   <span className={`terminal-list-sheet-status is-${status}`}>{t(STATUS_KEYS[status])}</span>
                 </button>
+                {/* @req FR-UIDS-028 AC-4 */}
+                {onOpenMenu && (
+                  <IconButton
+                    icon="more"
+                    label={t('workspace.terminalList.moreActions', { name: tabShortName(tab) })}
+                    className="terminal-list-sheet-more"
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      onOpenMenu(tab.id, { x: rect.left, y: rect.bottom });
+                    }}
+                  />
+                )}
               </li>
             );
           })}

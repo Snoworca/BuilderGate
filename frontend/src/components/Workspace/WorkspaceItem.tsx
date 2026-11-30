@@ -1,5 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useDoubleTap } from '../../hooks/useDoubleTap';
+import { useTouchHoldMenu } from '../../hooks/useTouchHoldMenu';
+import { IconButton } from '../common';
 import type { Workspace } from '../../types/workspace';
 import { useContextMenu } from '../../hooks/useContextMenu';
 import { ContextMenu } from '../ContextMenu/ContextMenu';
@@ -27,6 +29,10 @@ interface Props {
   tabCount: number;
   maxTabs: number;
   dragHandlers?: { onPointerDown: (e: React.PointerEvent) => void };
+  /** FR-UIDS-028 AC-2: puts back a drag the reorder hook picked up, when a hold opens the menu. */
+  onCancelDrag?: () => void;
+  /** FR-UIDS-028 AC-3: the phone drawer's row carries a "more" button that opens the menu. */
+  moreButton?: boolean;
   isDragTarget?: boolean;
   /** FR-UIDS-016 AC-2: the folded sidebar draws the row as a circle with the name's first letter. */
   collapsed?: boolean;
@@ -39,7 +45,8 @@ interface Props {
 export function WorkspaceItem({
   workspace, isActive, runningCount, awaitingCount, isLast,
   onClick, onRename, onDelete, onAddTab, tabCount, maxTabs,
-  dragHandlers, isDragTarget, collapsed = false, onRequestExpand, foldedStyle = 'initial',
+  dragHandlers, onCancelDrag, moreButton = false,
+  isDragTarget, collapsed = false, onRequestExpand, foldedStyle = 'initial',
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState(workspace.name);
@@ -78,6 +85,12 @@ export function WorkspaceItem({
 
   // FR-UIDS-013: a double tap opens the menu instead of starting a rename.
   const itemDoubleTap = useDoubleTap(({ clientX, clientY }) => ctx.open(clientX, clientY, workspace.id));
+  // @req FR-UIDS-028 AC-1 AC-2: held still, the same menu (iOS raises no contextmenu); the drag
+  // the reorder hook armed at 300 ms is put back.
+  const itemHold = useTouchHoldMenu(({ clientX, clientY }) => {
+    onCancelDrag?.();
+    ctx.open(clientX, clientY, workspace.id);
+  });
 
   return (
     <>
@@ -88,8 +101,12 @@ export function WorkspaceItem({
         data-workspace-drop-id={workspace.id}
         onClick={onClick}
         onContextMenu={(e) => { e.preventDefault(); ctx.open(e.clientX, e.clientY, workspace.id); }}
-        onTouchStart={itemDoubleTap.onTouchStart}
-        onTouchEnd={itemDoubleTap.onTouchEnd}
+        onTouchStart={(event) => { itemHold.onTouchStart(event); itemDoubleTap.onTouchStart(event); }}
+        onPointerMove={itemHold.onPointerMove}
+        onPointerCancel={itemHold.onPointerCancel}
+        onTouchCancel={itemHold.onTouchCancel}
+        // @req FR-UIDS-028 AC-1: the release after a hold is the menu's, not a tap.
+        onTouchEnd={(event) => { if (!itemHold.onTouchEnd(event)) itemDoubleTap.onTouchEnd(event); }}
         onDoubleClick={startRename}
         {...dragHandlers}
       >
@@ -137,6 +154,22 @@ export function WorkspaceItem({
           <span className="ui-badge workspace-item-running">
             {runningCount}
           </span>
+        )}
+        {/* @req FR-UIDS-028 AC-3: the menu at the button, without selecting or dragging the row. */}
+        {moreButton && !editing && (
+          <IconButton
+            icon="more"
+            label={t('workspace.sidebar.moreActions', { name: workspace.name })}
+            className="workspace-item-more"
+            onPointerDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            onTouchEnd={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              const rect = e.currentTarget.getBoundingClientRect();
+              ctx.open(rect.left, rect.bottom, workspace.id);
+            }}
+          />
         )}
       </div>
       {ctx.isOpen && ctx.targetId === workspace.id && (

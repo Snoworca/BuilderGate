@@ -37,6 +37,8 @@ interface Props {
   foldedStyle?: WorkspaceSidebarFoldedStyle;
   /** Phone drawer only: the app menu under the workspace list. @req FR-UIDS-023 AC-1 */
   drawerMenu?: ReactNode;
+  /** FR-UIDS-028 AC-3: the phone drawer gives each row a "more" button for its menu. */
+  rowMenuButtons?: boolean;
 }
 
 export function WorkspaceSidebar({
@@ -44,7 +46,7 @@ export function WorkspaceSidebar({
   availableShells,
   onSelect, onCreate, onRename, onDelete, onAddTab, onReorder,
   collapsible = false, collapsed: collapsedProp = false, onCollapsedChange, foldedStyle = 'initial',
-  drawerMenu,
+  drawerMenu, rowMenuButtons = false,
 }: Props) {
   const sorted = [...workspaces].sort((a, b) => a.sortOrder - b.sortOrder);
   // @req FR-UIDS-016 AC-1 AC-4 AC-7
@@ -143,6 +145,8 @@ export function WorkspaceSidebar({
               tabCount={tabs.filter(t => t.workspaceId === ws.id).length}
               maxTabs={maxTabsPerWorkspace}
               dragHandlers={drag.getTabHandlers(index)}
+              onCancelDrag={drag.cancel}
+              moreButton={rowMenuButtons && !collapsed}
               isDragTarget={drag.dropTargetIndex === index}
               collapsed={collapsed}
               foldedStyle={foldedStyle}
