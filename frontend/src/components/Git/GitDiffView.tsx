@@ -10,6 +10,7 @@ import type { DiffRequest, DiffSpecial, GitClient, GitDiff } from './gitApi.ts';
 import type { GitFileEntry } from './GitSidePanel.tsx';
 import { buildDiffRows, expandGaps, pairSplitRows, virtualRange, type DiffRow, type GapReveal } from './gitDiffModel.ts';
 import { t, type MessageKey } from '../../i18n/i18n.ts';
+import { useOwnerDocument } from '../popout/ownerDocument.ts';
 import './gitViewer.css';
 
 const ROW_H = 20;
@@ -165,13 +166,15 @@ export function GitDiffView({ sessionId, client, file, selected, wt, width, posi
     if (e.key === 'n') { e.preventDefault(); goHunk(1); }
     else if (e.key === 'p') { e.preventDefault(); goHunk(-1); }
   };
+  // @req FR-GIT-014 AC-6: measured with the observer of the window the diff is drawn in.
+  const owner = useOwnerDocument();
   useEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setViewport(el.clientHeight || 600));
+    const observer = new owner.window.ResizeObserver(() => setViewport(el.clientHeight || 600));
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [owner]);
 
   if (!file) return <div className="git-diff"><div className="git-notice">{t('git.files.none')}</div></div>;
 
@@ -299,7 +302,8 @@ function SplitPanes({ rows, renderRow, noWidth }: { rows: DiffRow[]; renderRow: 
     if (!from || !to || syncing.current) return;
     syncing.current = true;
     to.scrollLeft = from.scrollLeft;
-    requestAnimationFrame(() => { syncing.current = false; });
+    // The frame of the window the panes are in: the main tab's stop while it is hidden.
+    (from.ownerDocument.defaultView ?? window).requestAnimationFrame(() => { syncing.current = false; });
   };
   const pairs = pairSplitRows(rows);
   const cell = (line: Extract<DiffRow, { type: 'line' }> | null, side: 'l' | 'r', i: number) => {

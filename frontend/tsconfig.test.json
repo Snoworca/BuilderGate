@@ -61,6 +61,8 @@
     "./tests/unit/gitWindowModel.test.ts",
     "./tests/unit/gitDiffModel.test.ts",
     "./tests/unit/gitWindow.test.ts",
+    "./tests/unit/gitWindowPopout.test.ts",
+    "./tests/unit/gitWindowPopoutDom.test.ts",
     "./tests/unit/gitGraphList.test.ts",
     "./tests/unit/gitWindowBanner.test.ts",
     "./tests/unit/gitSidePanel.test.ts",

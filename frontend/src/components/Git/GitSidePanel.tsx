@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { FileArea, FileKind, GitClient, GitCommitDetail, GitCompare, GitStatus, RepoSummary, SideInput } from './gitApi.ts';
 import { activeLanguage, t, tn, type MessageKey } from '../../i18n/i18n.ts';
-import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';
+import { clipboardDepsOf, copyTextToClipboard } from '../../utils/clipboardCopy.ts';
 import './gitViewer.css';
 
 export interface GitFileEntry {
@@ -159,7 +159,7 @@ export function GitSidePanel({ sessionId, client, summary, selected, reloadKey, 
         <div className="git-detail-subject">{subject}</div>
         {body && <div className="git-detail-body">{body}</div>}
         <div className="git-detail-kv">
-          <span>{t('git.detail.commit')} <b>{c.sha.slice(0, 12)}</b> <button type="button" className="git-link" onClick={() => { void copyTextToClipboard(c.sha).catch(() => {}); }}>{t('git.detail.copy')}</button></span>
+          <span>{t('git.detail.commit')} <b>{c.sha.slice(0, 12)}</b> <button type="button" className="git-link" onClick={(e) => { void copyTextToClipboard(c.sha, clipboardDepsOf(e.currentTarget.ownerDocument.defaultView ?? window)).catch(() => {}); }}>{t('git.detail.copy')}</button></span>
           <span>{t('git.detail.author')} <b>{c.author}</b></span>
           <span>{new Date(c.time * 1000).toLocaleString(lang)}</span>
           <span>{t('git.detail.parents')} {c.parents.length

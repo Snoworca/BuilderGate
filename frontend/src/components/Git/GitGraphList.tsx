@@ -12,6 +12,7 @@ import { graphRowHeight, layoutGraph, MAX_LANES, type GraphRow } from './gitGrap
 import { graphColumns } from './GitWindow.tsx';
 import { activeLanguage, t } from '../../i18n/i18n.ts';
 import { formatRelativeTime } from '../../utils/relativeTime.ts';
+import { useOwnerDocument } from '../popout/ownerDocument.ts';
 import './gitViewer.css';
 
 const PAGE = 200;
@@ -52,15 +53,17 @@ interface Row { key: string; commit: GitLogCommit | null; graph: GraphRow | null
 function StretchedRowGraph(props: { g: GraphRow; lanes: number; dashed: boolean; h: number }) {
   const boxRef = useRef<HTMLSpanElement | null>(null);
   const [boxH, setBoxH] = useState(props.h);
+  // @req FR-GIT-014 AC-6: measured with the observer of the window the list is drawn in.
+  const owner = useOwnerDocument();
   useLayoutEffect(() => {
     const box = boxRef.current;
     if (!box) return undefined;
     const measure = () => setBoxH(Math.max(props.h, graphRowHeight(box.getBoundingClientRect().height)));
     measure();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    const observer = typeof owner.window.ResizeObserver === 'function' ? new owner.window.ResizeObserver(measure) : null;
     observer?.observe(box);
     return () => observer?.disconnect();
-  }, [props.h]);
+  }, [owner, props.h]);
   return (
     <span ref={boxRef} className="git-row-graph-box" style={{ width: 10 + props.lanes * LANE_W }}>
       <RowGraph g={props.g} lanes={props.lanes} dashed={props.dashed} h={boxH} />
@@ -159,6 +162,8 @@ export function GitGraphList({ sessionId, client, summary, scope, onScope, selec
 
   const cols = graphColumns(width);
   const listRef = useRef<HTMLDivElement | null>(null);
+  // @req FR-GIT-014 AC-6: the document and window the list is drawn in.
+  const owner = useOwnerDocument();
   // FR-GIT-005 AC-6: the graph is drawn at the row's real height (44 px on a phone), so its
   // lines meet between rows; a fixed 28 px left gaps wherever the row was taller.
   const [rowH, setRowH] = useState(ROW_H);
@@ -169,10 +174,10 @@ export function GitGraphList({ sessionId, client, summary, scope, onScope, selec
     if (!row) return undefined;
     const measure = () => setRowH(graphRowHeight(row.getBoundingClientRect().height));
     measure();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    const observer = typeof owner.window.ResizeObserver === 'function' ? new owner.window.ResizeObserver(measure) : null;
     observer?.observe(row);
     return () => observer?.disconnect();
-  }, [hasRows]);
+  }, [hasRows, owner]);
   const activeId = (key: string) => `git-row-${sessionId}-${key}`;
   const onKeyDown = (e: React.KeyboardEvent) => {
     const i = Math.max(0, rows.findIndex((r) => r.key === selected));
@@ -188,7 +193,7 @@ export function GitGraphList({ sessionId, client, summary, scope, onScope, selec
     if (row) onSelect(row.key);
   };
   useEffect(() => {
-    document.getElementById(activeId(selected))?.scrollIntoView?.({ block: 'nearest' });
+    owner.document.getElementById(activeId(selected))?.scrollIntoView?.({ block: 'nearest' });
     // activeId only depends on the session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected]);

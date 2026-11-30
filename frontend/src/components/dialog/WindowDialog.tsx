@@ -66,10 +66,11 @@ export interface WindowDialogHostProps extends WindowDialogProps {
   dirty?: boolean;
   /**
    * Lets the user take the window out into a separate browser window and bring it back
-   * (FR-UIDS-028). `id` names the window among the windows that are out; `titleKey` is the
-   * separate window's title. Read once, when the window mounts.
+   * (FR-UIDS-028). `id` names the window among the windows that are out and is read once, when
+   * the window mounts. `titleKey`, or `title` for a window whose title is made of data, is the
+   * separate window's title as it is when the window goes out.
    */
-  popout?: { id: string; titleKey: MessageKey };
+  popout?: { id: string; titleKey: MessageKey } | { id: string; title: string };
 }
 
 export function WindowDialog({
@@ -119,7 +120,8 @@ export function WindowDialog({
   const [windowHost] = useState(() => (popoutSettings === undefined && !followsOwner ? null : hostOwner.document.createElement('div')));
   const popoutHost = popoutSettings === undefined ? null : windowHost;
   const popoutId = popoutSettings?.id;
-  const popoutTitleKey = popoutSettings?.titleKey;
+  const popoutTitleRef = useRef(popout);
+  popoutTitleRef.current = popout;
   const popped = usePoppedWindow(popoutId);
   const isPopped = popped !== null;
   // The document this window's DOM is in right now.
@@ -533,10 +535,12 @@ export function WindowDialog({
   // @req FR-UIDS-028 AC-2 AC-3: the separate window is opened while the click is handled, which is
   // what a pop-up blocker lets through. A refused window leaves this one in the page, with a notice.
   const handlePopOut = useCallback(() => {
-    if (popoutId === undefined || popoutTitleKey === undefined || popoutHost === null) return;
-    const result = popOutWindow({ id: popoutId, element: popoutHost, rect: rectRef.current, title: t(popoutTitleKey) });
+    const named = popoutTitleRef.current ?? popoutSettings;
+    if (popoutId === undefined || named === undefined || popoutHost === null) return;
+    const title = 'title' in named ? named.title : t(named.titleKey);
+    const result = popOutWindow({ id: popoutId, element: popoutHost, rect: rectRef.current, title });
     setPopoutBlocked(result === 'blocked');
-  }, [popoutHost, popoutId, popoutTitleKey]);
+  }, [popoutHost, popoutId, popoutSettings]);
 
   // @req FR-UIDS-028 AC-4
   const handleDock = useCallback(() => {

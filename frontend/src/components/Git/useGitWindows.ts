@@ -4,12 +4,13 @@
  *
  * @req FR-GIT-004
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  GIT_WINDOWS_KEY, closeGitWindow, emptyGitWindows, focusGitWindow, minimizeGitWindow, openGitWindow,
+  GIT_WINDOWS_KEY, closeGitWindow, emptyGitWindows, focusGitWindow, gitPopoutId, minimizeGitWindow, openGitWindow,
   restoreGitWindows, serializeGitWindows, type GitOpenTarget, type GitWindowsState,
 } from './gitWindowModel.ts';
 import { gitSummaryStore } from './gitStores.ts';
+import { focusPoppedWindow, getPoppedWindow, subscribePopouts } from '../popout/popoutStore.ts';
 
 function storage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
@@ -23,6 +24,8 @@ export interface UseGitWindowsInput {
 
 export interface UseGitWindowsResult {
   state: GitWindowsState;
+  /** Sessions whose window is out in a separate browser window. @req FR-GIT-014 */
+  detached: ReadonlySet<string>;
   open: (sessionId: string, target?: GitOpenTarget) => void;
   minimize: (sessionId: string) => void;
   close: (sessionId: string) => void;
@@ -44,15 +47,27 @@ export function useGitWindows({ sessionIds, workspaceOf }: UseGitWindowsInput): 
     try { storage()?.setItem(GIT_WINDOWS_KEY, serializeGitWindows(state)); } catch { /* a convenience */ }
   }, [state]);
 
+  // @req FR-GIT-014: which of these windows are out. The store's answer is turned into one string,
+  // so the set changes only when its members do.
+  const detachedKey = useSyncExternalStore(subscribePopouts, () => state.windows
+    .filter((w) => getPoppedWindow(gitPopoutId(w.sessionId)) !== null)
+    .map((w) => w.sessionId)
+    .join('\n'));
+  const detached = useMemo<ReadonlySet<string>>(() => new Set(detachedKey === '' ? [] : detachedKey.split('\n')), [detachedKey]);
+  const detachedRef = useRef(detached);
+  detachedRef.current = detached;
+
   const open = useCallback((sessionId: string, target: GitOpenTarget = 'auto') => {
     const workspaceId = workspaceOf(sessionId);
     if (!workspaceId) return;
     const summary = gitSummaryStore().get(sessionId).summary;
     restored.current = true;
-    setState((s) => openGitWindow(s, { sessionId, workspaceId, repoRoot: summary?.repo ? summary.root : null, target, now: Date.now() }).state);
+    setState((s) => openGitWindow(s, { sessionId, workspaceId, repoRoot: summary?.repo ? summary.root : null, target, now: Date.now(), detached: detachedRef.current }).state);
+    // @req FR-GIT-014 AC-4: a window that is out is brought forward where it is.
+    focusPoppedWindow(gitPopoutId(sessionId));
   }, [workspaceOf]);
   const minimize = useCallback((sessionId: string) => setState((s) => minimizeGitWindow(s, sessionId)), []);
   const close = useCallback((sessionId: string) => setState((s) => closeGitWindow(s, sessionId)), []);
   const focus = useCallback((sessionId: string) => setState((s) => focusGitWindow(s, sessionId, Date.now())), []);
-  return { state, open, minimize, close, focus };
+  return { state, detached, open, minimize, close, focus };
 }
