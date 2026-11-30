@@ -143,3 +143,36 @@ test('FR-BGSTAB-041 AC-3: real zsh sources the user files, keeps the user precmd
     fs.rmSync(work, { recursive: true, force: true });
   }
 });
+
+// FR-BGSTAB-041 AC-5: the OSC 133;B marker in PS1 is wrapped as zero-width, as the shells require
+// for invisible sequences in a prompt. (Measured 2026-11-30: not the cause of #302; see AC-6.)
+test('FR-BGSTAB-041 AC-5: the prompt marker is wrapped so the shell does not count it as width', (t) => {
+  const zsh = findZsh();
+  if (!zsh) { t.skip('zsh is not installed'); return; }
+  const { manager, calls } = setup('darwin');
+  const id = manager.createSession('zsh-integration-ps1', 'zsh').id;
+  const integrationDir = calls[0].env.ZDOTDIR;
+  teardown(manager, [id]);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bg-zsh-ps1-'));
+  try {
+    fs.writeFileSync(path.join(home, '.zshrc'), "PS1='%n> '\n");
+    const out = path.join(home, 'ps1.txt');
+    execFileSync(zsh, ['-i'], {
+      input: `print -rn -- "$PS1" > ${JSON.stringify(out)}\nexit\n`,
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: home, TERM: 'xterm-256color', ZDOTDIR: integrationDir, BUILDERGATE_USER_ZDOTDIR: home },
+      stdio: ['pipe', 'ignore', 'ignore'],
+      timeout: 15000,
+    });
+    const ps1 = fs.readFileSync(out, 'utf8');
+    assert.ok(ps1.startsWith('%n> '), `the user prompt is kept: ${JSON.stringify(ps1)}`);
+    assert.ok(ps1.endsWith('%{\u001b]133;B\u0007%}'), `the marker is zero-width: ${JSON.stringify(ps1)}`);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('FR-BGSTAB-041 AC-5: bash wraps the same marker in \\[ \\]', () => {
+  const script = fs.readFileSync(new URL('../shell-integration/bash-osc133.sh', import.meta.url), 'utf8');
+  assert.match(script, /PS1="\$\{PS1\}"'\\\[\\e\]133;B\\a\\\]'/);
+  assert.doesNotMatch(script, /PS1="\$\{PS1\}"\$'\\e\]133;B\\a'/);
+});
