@@ -168,6 +168,11 @@ import {
   disposeTerminalPendingInputQueueLifetime,
 } from '../../utils/terminalInputSequencer';
 import { DEFAULT_VISIBLE_FLUSH_FRAME_BUDGET_MS } from '../../utils/terminalOutputScheduler';
+import {
+  createInputLatencySessionTracker,
+  ensureInputLatencyReporting,
+  inputLatencyProbe,
+} from '../../utils/inputLatencyProbe';
 import { isTerminalQueryReply } from '../../utils/terminalQueryReply';
 import {
   createTerminalWriteCoordinatorAdapter,
@@ -577,6 +582,10 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(
     const failedHeldProvenanceRef = useRef<TerminalFailedHeldProvenance | null>(null);
     const inFlightOutputRef = useRef<TerminalOutputWriteData[]>([]);
     const outputSchedulerRef = useRef<TerminalOutputScheduler | null>(null);
+    // @req OBS-BGSTAB-012 AC-4 AC-5 AC-6
+    const [inputLatencyTracker] = useState(createInputLatencySessionTracker);
+    useEffect(() => inputLatencyProbe.registerTracker(inputLatencyTracker), [inputLatencyTracker]);
+    useEffect(() => { ensureInputLatencyReporting(); }, []);
     const outputIngressRetryQueueRef = useRef<TerminalOutputIngressRetryQueue | null>(null);
     const outputSchedulerTermRef = useRef<Terminal | null>(null);
     const terminalWriteCoordinatorRef = useRef<TerminalWriteCoordinator | null>(null);
@@ -1786,6 +1795,8 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(
           requestViewportSync(term);
         }
         scheduleSnapshotSave();
+        // @req OBS-BGSTAB-012 AC-4
+        if (accepted) inputLatencyProbe.noteOutputWritten(inputLatencyTracker, data);
         if (accepted) onWritten?.();
         else onRejected?.();
       };
@@ -1806,7 +1817,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(
         el.classList.add('output-active');
       }
       outputActiveTimer.touch();
-    }, [getTerminalWriteCoordinator, scheduleSnapshotSave, requestViewportSync, outputActiveTimer]);
+    }, [getTerminalWriteCoordinator, scheduleSnapshotSave, requestViewportSync, outputActiveTimer, inputLatencyTracker]);
 
     const getOutputScheduler = useCallback((term: Terminal): TerminalOutputScheduler => {
       const limits = getCachedTerminalOutputResourceLimits();
@@ -4634,7 +4645,12 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(
         const source = programmaticPaste?.source ?? 'xterm';
         // FR-MKB-015 AC-4: a terminal reply does not change the line being typed.
         if (!automaticReply) iosHangulInput.noteSentInput(data);
+        // @req OBS-BGSTAB-012 AC-4 AC-5
+        if (!automaticReply) inputLatencyProbe.noteInput(inputLatencyTracker, data);
         const result = submitCapturedInput(data, debugInput, source);
+        if (!automaticReply) {
+          inputLatencyProbe.noteSubmitOutcome(inputLatencyTracker, result.ok ? result.status : 'rejected');
+        }
         if (programmaticPaste) {
           programmaticPaste.result = result;
           programmaticPasteRef.current = null;
@@ -4796,6 +4812,8 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(
       const onHelperFocus = () => terminalRenderThrottle.noteFocus(sessionId);
       const onCompositionStart = (event: CompositionEvent) => {
         const compositionSeq = imeTransactionRef.current?.beginComposition();
+        // @req OBS-BGSTAB-012 AC-5
+        inputLatencyProbe.noteCompositionStart(inputLatencyTracker);
         isComposingRef.current = true;
         // @req FR-BGSTAB-038
         iosHangulInput.handleComposition(true);
@@ -4803,12 +4821,16 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(
       };
       const onCompositionUpdate = (event: CompositionEvent) => {
         const compositionSeq = imeTransactionRef.current?.updateComposition();
+        // @req OBS-BGSTAB-012 AC-5
+        inputLatencyProbe.noteCompositionUpdate(inputLatencyTracker);
         recordHelperTape('helper_compositionupdate', event, { compositionSeq });
       };
       const onCompositionEnd = (event: CompositionEvent) => {
         const compositionSeq = imeTransactionRef.current?.endComposition(
           Array.from(event.data ?? '').length,
         );
+        // @req OBS-BGSTAB-012 AC-5
+        inputLatencyProbe.noteCompositionEnd(inputLatencyTracker, event.data ?? '');
         recordHelperTape('helper_compositionend', event, { compositionSeq });
         // xterm sends the committed text from a later timer, after this permit exists.
         xtermInputProvenance.markDeferredInput();
@@ -5100,6 +5122,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(
       return disposeTerminalRuntime;
     }, [
       sessionId,
+      inputLatencyTracker,
       beginRestoreAttempt,
       awaitOutputIdleWithFifoProbe,
       clipboardCoordinator,

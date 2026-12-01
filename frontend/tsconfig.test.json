@@ -23,6 +23,8 @@
   "include": ["src"],
   "files": [
     "./tests/unit/sessionComposerModel.test.ts",
+    "./tests/unit/inputLatencyProbe.test.ts",
+    "./tests/unit/terminalInputLatencyWiring.test.ts",
     "./tests/unit/terminalListModel.test.ts",
     "./tests/unit/touchHoldMenu.test.ts",
     "./tests/unit/touchHoldMenuRender.test.ts",

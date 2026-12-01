@@ -39,6 +39,8 @@ import { createSettingsRoutes } from './routes/settingsRoutes.js';
 import { createCommandPresetRoutes } from './routes/commandPresetRoutes.js';
 import { createLoopRoutes } from './routes/loopRoutes.js';
 import { createTodoRoutes } from './routes/todoRoutes.js';
+import { createInputLatencyRoutes } from './routes/inputLatencyRoutes.js';
+import { formatInputLatencyLog, serverInputLatencyTelemetry } from './services/inputLatencyTelemetry.js';
 import { TodoService } from './services/todo/TodoService.js';
 import { startMemoryFeature, type MemoryFeature } from './services/memory/memoryFeature.js';
 import { createRoleRoutes } from './routes/roleRoutes.js';
@@ -1029,6 +1031,8 @@ function setupRoutes(): void {
   app.use('/api/command-presets', authMiddleware, commandPresetRoutes);
   app.use('/api/loops', authMiddleware, createLoopRoutes(loopService));
   app.use('/api/todos', authMiddleware, createTodoRoutes(todoService));
+  // OBS-BGSTAB-012 AC-6: the browser's once-a-minute input latency summary, logged as one line.
+  app.use('/api/telemetry/input-latency', authMiddleware, createInputLatencyRoutes({ log: line => console.log(line) }));
   // FR-MEM-014 AC-3, FR-MEM-025 AC-11: the registry and the context menu's set and clear, signed-in browsers only.
   app.use('/api/roles', authMiddleware, createRoleRoutes(memoryFeature?.ok ? memoryFeature.roles : undefined));
   // FR-MEM-021 AC-1 AC-3, FR-MEM-023 AC-7: the memory search state, also when memory.db could not be opened.
@@ -2593,6 +2597,8 @@ async function startServer(): Promise<void> {
       console.log(`[HTTP] All requests redirected to HTTPS`);
     });
 
+    // OBS-BGSTAB-012 AC-1: a windowed event loop delay of its own, drained with each status line.
+    serverInputLatencyTelemetry.startEventLoopDelayMonitor();
     terminalObservabilityTimer = setInterval(() => {
       const sessionStats = sessionManager.getObservabilitySnapshot();
       const wsStats = wsRouter.getObservabilitySnapshot();
@@ -2600,6 +2606,9 @@ async function startServer(): Promise<void> {
         sessions: sessionStats,
         ws: wsStats,
       }));
+      // OBS-BGSTAB-012 AC-1 AC-2 AC-3
+      serverInputLatencyTelemetry.observeReplayEvents(wsStats.recentReplayEvents);
+      console.log(formatInputLatencyLog(serverInputLatencyTelemetry.drain()));
     }, 60_000);
     terminalObservabilityTimer.unref();
 

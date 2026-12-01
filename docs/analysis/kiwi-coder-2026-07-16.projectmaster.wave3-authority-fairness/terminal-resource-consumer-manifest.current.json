@@ -25,7 +25,7 @@
     "sourceHashes": {
       "frontend/src/components/Settings/settingsDraftHelpers.ts": "bbae3f12e2ebe57dd30988fe42fb24f34fa2920d7d62601c1c03140e8f9a0818",
       "frontend/src/components/Terminal/TerminalContainer.tsx": "6e2317ea78b665a265546f22fad299666df65a0329c5bf1af5b434d09899b391",
-      "frontend/src/components/Terminal/TerminalView.tsx": "4938a8ed8d65c7f63a625f7fd33e03e5e61c430bc2488d8ec4dea98e04fb9da5",
+      "frontend/src/components/Terminal/TerminalView.tsx": "83d70a8b1c8e8dc8af34ee3feeeb6d47c1f0dddf0e513a81128fef181bf87d7a",
       "frontend/src/contexts/WebSocketContext.tsx": "f7464a9c393d2fed17f5bac3b71653be2f4219b634c5fa7e811af78d1d697d3c",
       "frontend/src/hooks/useTerminalRuntimeResidency.ts": "839519d4c6fb58e3069aa5a2aff4f94e44e58675cb0aa4d47ad13913f0e8c415",
       "frontend/src/services/tokenStorage.ts": "18d79e2cb784ae23e986931bfecf081bd79057a41628915d4b0498556f596687",
@@ -42,13 +42,13 @@
       "frontend/src/utils/terminalWriteCoordinator.ts": "e9cc89993d03388524a6bb3204290b41bbd5a44d04f6f566ac2d28f4cf8a69aa",
       "frontend/src/utils/visibleOutputRecovery.ts": "4492bf93de52ab0e2e780fc9e6b3f3b3b1947f63c458bb16653ed8dbf0a1c628",
       "frontend/src/utils/webSocketBackpressure.ts": "6b1267425a009da86ed03cccfe8caa80520dcd65b82fff63ffe5e6886e132f29",
-      "server/src/index.ts": "32f3dda37c4d0f1a264d9678afbc8dc41c6fcb88f87ab4ee74cf534e84c28869",
+      "server/src/index.ts": "1122363090d57c9f9fbb07bd2138abb004a70584161a07b8b4a06cf37047a5a1",
       "server/src/schemas/config.schema.ts": "b268a3e4230f45d92aedbb0ecb0b208d0c6027f5481cca134c1882d812a5f024",
       "server/src/services/ConfigFileRepository.ts": "e6eaa634c1090dcffcd46083d12938c0c1f9d828039dba2f221de82372177d4e",
       "server/src/services/McpToolService.ts": "17eef884746d7343d2c47ad5ddb7017b83b0eb455bada4a808d296aae8b5e10f",
       "server/src/services/RuntimeConfigStore.test.ts": "3c9a3dc28a807e0ba40320770140ff12c63a7a329b877a99f2afb9314cf0a75f",
       "server/src/services/RuntimeConfigStore.ts": "638c284533cab725a699626b9ecaf73940261f21e5ab87b71262e52c5bca9121",
-      "server/src/services/SessionManager.ts": "7853a15db58c09c98788d6ed864a301585b384b79c975d99dec54e7712de8b6b",
+      "server/src/services/SessionManager.ts": "700dcd667a006a355c13165173b85e5ffd28561abaee9417510452622da26ef5",
       "server/src/services/SettingsService.ts": "5bc917b7bcbcea9993d2d624bde5cfcb27106513c5a191859912b610d73f61aa",
       "server/src/services/TerminalAuthorityProductionAdapter.ts": "0e3eed03ed554b729851cdec3493621ef432b509cc8428daa9a9e26e056dc331",
       "server/src/services/TerminalResourcePolicy.test.ts": "2a0a3226dda66d201a8fe1d28909d407774dbbf3fce1e0aed03be2b3ec1a9d91",
@@ -66,7 +66,7 @@
       "tools/wave3/terminal-resource-consumer-manifest.test.mjs": "1951ebfc4b7d5ff0917d115d8c2c04c71340d145c77a19ae10ddab04cf84ca70",
       "tools/wave3/terminal-resource-policy-differential.ts": "8b361e3593526d0e0ab8215af60d71ea3c0ca30bab4c3351ac8883c54c9736d2"
     },
-    "sourceSetSha256": "15c1f7f2562a044dd7b426d352506b6bd712b568df60d0e689241dba7319e72b",
+    "sourceSetSha256": "fd8a02a8661685ccd1135d34553700a0ffaea02a3bbd55ac82d56e4e08b704c4",
     "rawGreenEvidence": {
       "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/ph-001/differential-green-output.json": "51b8d5e5e02f9ef4514083bdcfb9ddfdf09df09268d42e752cbfe6eb7827b8b7",
       "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/ph-001/focused-green-output.txt": "c10f00e503ac73eaf5296b02ecd224f81968697192991bfe5dd62bd2ebd5a23f"
