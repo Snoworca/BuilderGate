@@ -3,6 +3,7 @@ import { Icon } from '../common/Icon';
 import { BusyLabel } from '../ui';
 import './ConfirmModal.css';
 import { t } from '../../i18n/i18n.ts';
+import { useOwnerDocument } from '../popout/ownerDocument.ts';
 
 interface Props {
   title: string;
@@ -47,8 +48,11 @@ export function ConfirmModal({
   const messageId = useId();
   const contentRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  // @req FR-MDE-036 AC-9: keys and the focus of the document the question is drawn in.
+  const owner = useOwnerDocument();
 
   useEffect(() => {
+    const ownerDocument = owner.document;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (!busy) onCancel();
@@ -59,18 +63,18 @@ export function ConfirmModal({
       if (focusable.length === 0) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      const inside = contentRef.current.contains(document.activeElement);
-      if (e.shiftKey && (!inside || document.activeElement === first)) {
+      const inside = contentRef.current.contains(ownerDocument.activeElement);
+      if (e.shiftKey && (!inside || ownerDocument.activeElement === first)) {
         e.preventDefault();
         last.focus();
-      } else if (!e.shiftKey && (!inside || document.activeElement === last)) {
+      } else if (!e.shiftKey && (!inside || ownerDocument.activeElement === last)) {
         e.preventDefault();
         first.focus();
       }
     };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [busy, initialFocus, onCancel]);
+    ownerDocument.addEventListener('keydown', handleKeyDown);
+    return () => ownerDocument.removeEventListener('keydown', handleKeyDown);
+  }, [busy, initialFocus, onCancel, owner]);
 
   useEffect(() => {
     if (initialFocus === 'cancel') cancelRef.current?.focus();

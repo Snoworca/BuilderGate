@@ -31,6 +31,10 @@ interface Entry {
   /** The page the container came from and goes back to. */
   readonly home: Document;
   readonly title: string;
+  /** The browsing-context name the separate window was opened under. */
+  readonly name: string;
+  /** The separate window that opened this one for a request, or null when the page did. */
+  readonly openedBy: Window | null;
   /** Set once the container has moved into the separate window; null while its page loads. */
   popped: PoppedWindow | null;
   readonly cleanups: Array<() => void>;
@@ -44,9 +48,30 @@ export interface PopOutRequest {
   rect: DialogRect;
   /** The separate window's title, in the UI language. */
   title: string;
+  /**
+   * The browser window whose click asks for this: a separate window the user is working in. A
+   * pop-up blocker lets a window through only for the window that was clicked, so that one opens
+   * it. The page itself when left out.
+   * @req FR-MDE-036 AC-6
+   */
+  opener?: Window;
 }
 
 export type PopOutResult = 'opened' | 'blocked';
+
+/** A request for a window to go out, made on its behalf. */
+export interface PopOutAsk {
+  /** The browser window that was clicked. */
+  readonly opener: Window;
+  /** When it was asked, in the clock of `Date.now`. */
+  readonly at: number;
+}
+
+/**
+ * How long a request waits for its window, counted from the press that made it. That press lets
+ * a pop-up through for about five seconds; after that the browser would refuse the window anyway.
+ */
+export const POP_OUT_REQUEST_TTL_MS = 4500;
 
 /** The static page a separate window loads; served from the web root, beside index.html. */
 const POPOUT_PAGE_PATH = '/popout.html';
@@ -58,9 +83,15 @@ const CLOSED_POLL_MS = 500;
 const PAGE_TOKEN = Math.random().toString(36).slice(2, 10);
 
 const entries = new Map<string, Entry>();
+/** Windows asked to go out by something other than their own button, until they take the request. */
+const requests = new Map<string, PopOutAsk>();
 const listeners = new Set<() => void>();
 const watchedHomes = new WeakSet<Window>();
 let snapshot: ReadonlyMap<string, PoppedWindow> = new Map();
+/** The separate window the user last pressed or typed in; null once they do so in the page. */
+let lastActedId: string | null = null;
+/** When that press or key was, in the clock of `Date.now`. */
+let lastActedAt = 0;
 let sequence = 0;
 
 function publish(): void {
@@ -80,7 +111,7 @@ function publish(): void {
  * `blocked` when the browser refused the window, and then nothing has moved.
  * @req FR-UIDS-028 AC-2 AC-3 AC-9
  */
-export function popOutWindow({ id, element, rect, title }: PopOutRequest): PopOutResult {
+export function popOutWindow({ id, element, rect, title, opener }: PopOutRequest): PopOutResult {
   const current = entries.get(id);
   if (current !== undefined) {
     current.window.focus();
@@ -90,10 +121,12 @@ export function popOutWindow({ id, element, rect, title }: PopOutRequest): PopOu
   const homeWindow = home.defaultView;
   if (homeWindow === null) return 'blocked';
 
+  const opening = opener !== undefined && !opener.closed ? opener : homeWindow;
+  const name = popoutWindowName(id, PAGE_TOKEN, ++sequence);
   let opened: Window | null;
   try {
     const page = new URL(POPOUT_PAGE_PATH, home.baseURI).href;
-    opened = homeWindow.open(page, popoutWindowName(id, PAGE_TOKEN, ++sequence), popupFeatures(rect, homeWindow));
+    opened = opening.open(page, name, popupFeatures(rect, homeWindow));
   } catch {
     opened = null;
   }
@@ -101,7 +134,7 @@ export function popOutWindow({ id, element, rect, title }: PopOutRequest): PopOu
   if (opened === null || opened.closed) return 'blocked';
 
   const popup = opened as Window & typeof globalThis;
-  const entry: Entry = { id, window: popup, element, home, title, popped: null, cleanups: [] };
+  const entry: Entry = { id, window: popup, element, home, title, name, openedBy: opening === homeWindow ? null : opening, popped: null, cleanups: [] };
   entries.set(id, entry);
 
   // @req FR-UIDS-028 AC-2 AC-7: the new window holds an empty page with no doctype first. The
@@ -141,6 +174,18 @@ function moveOut(entry: Entry): void {
   const onPageHide = () => dockWindow(entry.id);
   popup.addEventListener('pagehide', onPageHide);
   entry.cleanups.push(() => popup.removeEventListener('pagehide', onPageHide));
+  // @req FR-MDE-036 AC-6: which window the user is acting in is taken from the presses and keys
+  // themselves, seen before anything they start runs.
+  const markActed = () => {
+    lastActedId = entry.id;
+    lastActedAt = Date.now();
+  };
+  popup.addEventListener('pointerdown', markActed, true);
+  popup.addEventListener('keydown', markActed, true);
+  entry.cleanups.push(() => {
+    popup.removeEventListener('pointerdown', markActed, true);
+    popup.removeEventListener('keydown', markActed, true);
+  });
   entry.popped = { id: entry.id, window: popup, owner: { document: popupDocument, window: popup } };
   publish();
 }
@@ -149,6 +194,7 @@ function release(id: string, returnHome: boolean): void {
   const entry = entries.get(id);
   if (entry === undefined) return;
   entries.delete(id);
+  if (lastActedId === id) lastActedId = null;
   for (const cleanup of entry.cleanups) cleanup();
   // A window whose separate window never got its page did not leave the page.
   if (returnHome && entry.popped !== null) moveKeepingScroll(entry.element, entry.home.body);
@@ -182,6 +228,16 @@ export function focusPoppedWindow(id: string): boolean {
   const entry = entries.get(id);
   if (entry === undefined || entry.window.closed) return false;
   entry.window.focus();
+  // @req FR-MDE-036 AC-8: a browser raises a window only for the window that opened it. One
+  // opened by another separate window is named again from there: an open with no address on the
+  // name of a window that exists navigates nothing and hands that window back.
+  if (entry.openedBy !== null && !entry.openedBy.closed) {
+    try {
+      entry.openedBy.open('', entry.name);
+    } catch {
+      // The opener is on its way out; the window stays where it is.
+    }
+  }
   return true;
 }
 
@@ -197,6 +253,49 @@ export function focusedPopoutDocument(): Document | null {
   return null;
 }
 
+/**
+ * The separate window the user last pressed or typed in, or null when that was the page: where
+ * something they just asked for was asked. Read while the press or key is being handled.
+ * @req FR-MDE-036 AC-6
+ */
+export function actedInPoppedWindow(): PoppedWindow | null {
+  if (lastActedId === null) return null;
+  const entry = entries.get(lastActedId);
+  return entry === undefined || entry.window.closed ? null : entry.popped;
+}
+
+/**
+ * Asks the window named `id` to go out, on behalf of a click in `opener`. A window that is out
+ * already is brought forward instead. The window takes the request when it is drawn, so one that
+ * does not exist yet goes out as soon as it does.
+ * @req FR-MDE-036 AC-6
+ */
+export function requestPopOut(id: string, opener: Window, now?: number): void {
+  if (focusPoppedWindow(id)) return;
+  // Counted from the press in that window, which a slow file read may have left well behind.
+  const pressedThere = lastActedId !== null && entries.get(lastActedId)?.window === opener;
+  requests.set(id, { opener, at: now ?? (pressedThere ? lastActedAt : Date.now()) });
+  publishRequests();
+}
+
+/** Takes the request for `id`, or null when there is none or it waited too long. @req FR-MDE-036 AC-6 */
+export function takePopOutRequest(id: string, now: number = Date.now()): PopOutAsk | null {
+  const ask = requests.get(id);
+  if (ask === undefined) return null;
+  requests.delete(id);
+  publishRequests();
+  return now - ask.at > POP_OUT_REQUEST_TTL_MS || ask.opener.closed ? null : ask;
+}
+
+function publishRequests(): void {
+  for (const listener of [...listeners]) listener();
+}
+
+/** The request waiting for `id`, or null. */
+export function usePopOutRequest(id: string | undefined): PopOutAsk | null {
+  return useSyncExternalStore(subscribePopouts, () => (id === undefined ? null : requests.get(id) ?? null));
+}
+
 /** @req FR-UIDS-028 AC-5 */
 export function closeAllPopouts(): void {
   for (const id of [...entries.keys()]) dockWindow(id);
@@ -209,6 +308,9 @@ function watchHome(homeWindow: Window): void {
   if (watchedHomes.has(homeWindow)) return;
   watchedHomes.add(homeWindow);
   homeWindow.addEventListener('pagehide', closeAllPopouts);
+  const markPage = () => { lastActedId = null; };
+  homeWindow.addEventListener('pointerdown', markPage, true);
+  homeWindow.addEventListener('keydown', markPage, true);
 }
 
 export function subscribePopouts(listener: () => void): () => void {

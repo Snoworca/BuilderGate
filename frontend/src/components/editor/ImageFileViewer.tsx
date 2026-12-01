@@ -13,6 +13,7 @@ import {
 } from './imageViewerModel.ts';
 import type { BlobUrlSlot, ImageViewState, Size } from './imageViewerModel.ts';
 import './ImageFileViewer.css';
+import { useOwnerDocument } from '../popout/ownerDocument.ts';
 
 // View-only image tab (FR-MDE-018). The bytes arrive as a Blob fetched with the
 // Authorization header and are shown through a blob: URL in an <img> only --
@@ -82,6 +83,8 @@ function distance(a: Point, b: Point): number {
 // @req FR-MDE-018
 // @req SEC-MDE-001
 export function ImageFileViewer({ blob, size, error, onEditSource, navigation }: ImageFileViewerProps) {
+  // @req FR-MDE-036 AC-4: the size observer of the window the viewer is drawn in.
+  const owner = useOwnerDocument();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const slotRef = useRef<BlobUrlSlot | null>(null);
@@ -126,10 +129,10 @@ export function ImageFileViewer({ blob, size, error, onEditSource, navigation }:
         : { width: rect.width, height: rect.height }));
     };
     measure();
-    const observer = new ResizeObserver(measure);
+    const observer = new owner.window.ResizeObserver(measure);
     observer.observe(stage);
     return () => observer.disconnect();
-  }, []);
+  }, [owner]);
 
   // While in fit mode the image follows the window size.
   useEffect(() => {

@@ -16,6 +16,7 @@ const React = await import('react');
 const { act } = React;
 const { createRoot } = await import('react-dom/client');
 const { WindowDialog } = await import('../../src/components/dialog/WindowDialog.tsx');
+const { actedInPoppedWindow, requestPopOut } = await import('../../src/components/popout/popoutStore.ts');
 const { ContextMenu } = await import('../../src/components/ContextMenu/ContextMenu.tsx');
 const { TOUCH_INPUT_QUERY } = await import('../../src/utils/touchInput.ts');
 const { MOBILE_LAYOUT_QUERY } = await import('../../src/utils/layoutMode.ts');
@@ -548,4 +549,122 @@ test('FR-UIDS-028 AC-10: a window that is out comes back when the main tab turns
     assert.equal(popup.closes, 1);
     await setMedia(query, false);
   }
+});
+
+// ---- FR-MDE-036: taken out by a request, for a click in another browser window ----
+
+// @req FR-MDE-036 AC-6
+test('FR-MDE-036 AC-6: a request made for a window takes it out, opened by the window that asked, state intact', async () => {
+  await render(h(Poppable, {}));
+  await type(document.querySelector('[data-testid="draft"]') as HTMLInputElement, 'half-written');
+  const popup = fakePopup();
+  let openerOpens = 0;
+  const opener = { closed: false, open: () => { openerOpens += 1; return popup.win; } } as unknown as Window;
+  await act(async () => { requestPopOut('probe', opener); });
+  await act(async () => { await loaded(popup.win); });
+  await settle();
+  assert.equal(openerOpens, 1, 'the asking window opened the separate window');
+  assert.equal(opens.length, 0, 'the main tab opened nothing');
+  assert.equal((popup.win.document.querySelector('[data-testid="draft"]') as HTMLInputElement | null)?.value, 'half-written');
+  assertAbsent(document.querySelector(PROBE), 'the window left the page');
+});
+
+// @req FR-MDE-036 AC-6
+test('FR-MDE-036 AC-6: a window drawn after the request was made takes it when it appears', async () => {
+  const popup = fakePopup();
+  const opener = { closed: false, open: () => popup.win } as unknown as Window;
+  await act(async () => { requestPopOut('probe', opener); });
+  await render(h(Poppable, {}));
+  await act(async () => { await loaded(popup.win); });
+  await settle();
+  assert.ok(popup.win.document.querySelector(PROBE), 'the new window went straight out');
+});
+
+// @req FR-MDE-036 AC-6
+test('FR-MDE-036 AC-6: with touch input a request takes nothing out', async () => {
+  await setMedia(TOUCH_INPUT_QUERY, true);
+  await render(h(Poppable, {}));
+  let openerOpens = 0;
+  const opener = { closed: false, open: () => { openerOpens += 1; return null; } } as unknown as Window;
+  await act(async () => { requestPopOut('probe', opener); });
+  await settle();
+  assert.equal(openerOpens, 0);
+  assert.ok(document.querySelector(PROBE), 'the window stays in the page');
+});
+
+// @req FR-MDE-036 AC-6
+test('FR-MDE-036 AC-6: the separate window the user last pressed or typed in is where a request was made; a press in the page answers none', async () => {
+  await render(h(Poppable, {}));
+  assert.equal(actedInPoppedWindow(), null, 'nothing is out');
+  const popup = await popOut();
+  assert.equal(actedInPoppedWindow(), null, 'the button was pressed in the page');
+  await pointerDown(popup.win.document.querySelector(PROBE));
+  assert.equal(actedInPoppedWindow()?.id, 'probe');
+  await pointerDown(document.body);
+  assert.equal(actedInPoppedWindow(), null, 'a press in the page');
+  await keyDown(popup.win.document.querySelector(PROBE) as Element, 'Enter');
+  assert.equal(actedInPoppedWindow()?.id, 'probe', 'a key counts as a press does');
+  await click(popup.win.document.querySelector(DOCK));
+  assert.equal(actedInPoppedWindow(), null, 'a window that came back is no longer a separate window');
+});
+
+// @req FR-MDE-036 AC-11
+test('FR-MDE-036 AC-11: a request the browser refuses leaves the window in the page with the pop-up notice', async () => {
+  await render(h(Poppable, {}));
+  const opener = { closed: false, open: () => null } as unknown as Window;
+  await act(async () => { requestPopOut('probe', opener); });
+  await settle();
+  assert.ok(document.querySelector(PROBE), 'the window stays in the page');
+  assert.match(document.body.textContent ?? '', /Allow pop-ups for this site/);
+});
+
+// @req FR-MDE-036 AC-11
+test('FR-MDE-036 AC-11: the host is told when a request was not carried out, and not when the window went out', async () => {
+  let refused = 0;
+  const Host = () => h(WindowDialog, {
+    dialogId: 'popout-refused', title: 'Probe', mode: 'modeless', defaultRect: RECT,
+    minSize: { width: 300, height: 200 }, onClose: () => undefined, persistGeometry: false,
+    popout: { id: 'refusable', titleKey: 'messenger.title' }, onPopOutRefused: () => { refused += 1; },
+    children: h('p', { 'data-testid': 'refusable-body' }, 'body'),
+  });
+  await render(h(Host, {}));
+  await act(async () => { requestPopOut('refusable', { closed: false, open: () => null } as unknown as Window); });
+  await settle();
+  assert.equal(refused, 1, 'refused by the browser');
+  // A request that waited too long is dropped; the window is shown in the page all the same.
+  await act(async () => { requestPopOut('refusable', { closed: false, open: () => null } as unknown as Window, 0); });
+  await settle();
+  assert.equal(refused, 2, 'dropped');
+  const popup = fakePopup();
+  await act(async () => { requestPopOut('refusable', { closed: false, open: () => popup.win } as unknown as Window); });
+  await act(async () => { await loaded(popup.win); });
+  await settle();
+  assert.equal(refused, 2, 'carried out: nothing to tell');
+  assert.ok(popup.win.document.querySelector('[data-testid="refusable-body"]'));
+});
+
+// @req FR-MDE-036 AC-6
+test('FR-MDE-036 AC-6: under the double effect run of development the separate window opened for a request stays open', async () => {
+  await render(h(React.StrictMode, null, h(Poppable, {})));
+  const popup = fakePopup();
+  let openerOpens = 0;
+  const opener = { closed: false, open: () => { openerOpens += 1; return popup.win; } } as unknown as Window;
+  await act(async () => { requestPopOut('probe', opener); });
+  await act(async () => { await loaded(popup.win); });
+  await settle();
+  assert.equal(openerOpens, 1);
+  assert.equal(popup.closes, 0, 'not closed by the effect teardown');
+  assert.ok(popup.win.document.querySelector(PROBE), 'the window is out');
+});
+
+// @req FR-MDE-036 AC-6
+test('FR-MDE-036 AC-6: a window mounted under the double effect run takes a request made before it', async () => {
+  const popup = fakePopup();
+  const opener = { closed: false, open: () => popup.win } as unknown as Window;
+  await act(async () => { requestPopOut('probe', opener); });
+  await render(h(React.StrictMode, null, h(Poppable, {})));
+  await act(async () => { await loaded(popup.win); });
+  await settle();
+  assert.equal(popup.closes, 0);
+  assert.ok(popup.win.document.querySelector(PROBE));
 });

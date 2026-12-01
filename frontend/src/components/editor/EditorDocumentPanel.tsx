@@ -75,6 +75,7 @@ import {
 } from './editorEditMenu.ts';
 import { ContextMenu } from '../ContextMenu/ContextMenu';
 import { useLongPress } from '../../hooks/useLongPress.ts';
+import { isElementNode, useOwnerDocument } from '../popout/ownerDocument.ts';
 import type { EditorPaneToggle } from './EditorDocumentToolbar.tsx';
 import { effectiveDocumentComponent, selectDocumentComponent } from './editorDocumentMode.ts';
 import { dataFileKindFor } from './dataFileLint.ts';
@@ -359,6 +360,9 @@ export function EditorDocumentPanel({
   onOpenLinkedFile,
   reloaded = false,
 }: EditorDocumentPanelProps) {
+  // @req FR-MDE-036 AC-4: the document and window the panel is drawn in, which is a separate
+  // browser window while the editor window is out.
+  const owner = useOwnerDocument();
   const editorHandleRef = useRef<AtomicCodeMirrorEditorHandle | null>(null);
 
   // The host callbacks reach the controller through refs so that the controller
@@ -586,7 +590,7 @@ export function EditorDocumentPanel({
   // @req FR-MDE-022
   const [editMenu, setEditMenu] = useState<{ x: number; y: number; view: EditorView } | null>(null);
   const openEditMenuAt = useCallback((target: EventTarget | null, x: number, y: number): boolean => {
-    const editor = target instanceof Element ? target.closest('.cm-editor') : null;
+    const editor = isElementNode(target) ? target.closest('.cm-editor') : null;
     const view = editorViewFromContent(editor?.querySelector<HTMLElement>('.cm-content') ?? null);
     if (view === null) return false;
     setEditMenu({ x, y, view });
@@ -596,13 +600,14 @@ export function EditorDocumentPanel({
     if (openEditMenuAt(event.target, event.clientX, event.clientY)) event.preventDefault();
   }, [openEditMenuAt]);
   const editLongPress = useLongPress((point) => {
-    openEditMenuAt(document.elementFromPoint(point.clientX, point.clientY), point.clientX, point.clientY);
+    openEditMenuAt(owner.document.elementFromPoint(point.clientX, point.clientY), point.clientX, point.clientY);
   });
   const runEdit = useCallback((command: EditorEditCommand) => {
     const view = editMenu?.view;
     if (view === undefined) return;
-    void runEditorEditCommand(view, command, navigator.clipboard);
-  }, [editMenu]);
+    // The clipboard of the window that has the focus; the main tab's refuses while another window has it.
+    void runEditorEditCommand(view, command, owner.window.navigator.clipboard);
+  }, [editMenu, owner]);
   const editMenuItems = editMenu === null ? [] : buildEditorEditMenuItems({
     hasSelection: hasEditorSelection(editMenu.view.state),
     readOnly: editMenu.view.state.readOnly,
@@ -713,9 +718,10 @@ export function EditorDocumentPanel({
         answerClose('cancel');
       }
     };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [answerClose, closePrompt.kind]);
+    const ownerDocument = owner.document;
+    ownerDocument.addEventListener('keydown', onKeyDown);
+    return () => ownerDocument.removeEventListener('keydown', onKeyDown);
+  }, [answerClose, closePrompt.kind, owner]);
 
   // FR-MDE-027: previous/next over the images of this file's directory. An SVG whose source has
   // unsaved changes keeps its buttons disabled (AC-4), so a move never discards an edit.
@@ -732,11 +738,12 @@ export function EditorDocumentPanel({
   const openLink = useCallback((url: string) => {
     const target = resolveMarkdownLink(url, filePath);
     if (target.kind === 'external') {
-      window.open(target.url, '_blank', 'noopener,noreferrer');
+      // Opened by the window that was clicked, which is the one a pop-up blocker lets through.
+      owner.window.open(target.url, '_blank', 'noopener,noreferrer');
     } else if (target.kind === 'document' && resolveEditorMode(target.filePath).kind !== 'none') {
       onOpenLinkedFile?.(target.filePath);
     }
-  }, [filePath, onOpenLinkedFile]);
+  }, [filePath, onOpenLinkedFile, owner]);
 
   const codeEditor = view === 'code' ? (
     <CodeFileEditor
