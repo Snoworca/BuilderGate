@@ -1044,10 +1044,12 @@ test('TC-REQ-FR-MDE-012-AC3-01 패널 머리에 닫기 IconButton 이 있고, �
   const toggleDef = definitionOf(win, 'paneToggle');
   assert.ok(toggleDef !== null, `${win.path}: paneToggle is not built`);
   const toggleCode = slice(win, toggleDef).code;
-  assert.ok(/paneMounted/.test(toggleCode) && /paneCollapsed/.test(toggleCode),
+  // FR-MDE-035 AC-3: "can open" is paneShown -- a live session and a document from the session folder.
+  assert.ok(/paneMounted|paneShown/.test(toggleCode) && /paneCollapsed/.test(toggleCode),
     `${where(win, toggleDef.start)}: it shows whether the pane is open, like the menu's check mark, and is disabled when the pane cannot open`);
   assert.ok(/setPaneOpen\(/.test(toggleCode), `${where(win, toggleDef.start)}: it opens and closes through setPaneOpen, as the menu does`);
-  assert.ok(/t\('editor\.fileTree\.label'\)/.test(toggleCode) && koCatalog['editor.fileTree.label'] === '파일 트리', `${where(win, toggleDef.start)}: labelled 파일 트리`);
+  // FR-MDE-035 AC-3: the label comes from paneToggleLabelKey, which names 파일 트리 when the pane can open.
+  assert.ok(/t\('editor\.fileTree\.label'\)|t\(paneToggleLabelKey\(/.test(toggleCode) && koCatalog['editor.fileTree.label'] === '파일 트리', `${where(win, toggleDef.start)}: labelled 파일 트리`);
 });
 
 // ---------------------------------------------------------------------------

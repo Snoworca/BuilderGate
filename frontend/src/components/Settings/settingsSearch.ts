@@ -49,6 +49,7 @@ export const SETTINGS_CARD_SEARCH_KEYS = {
   sessionFiles: {
     title: 'settings.sessionFiles.title',
     labels: [
+      'settings.sessionFiles.allowOutsideFiles',
       'settings.sessionFiles.idleDelay', 'settings.sessionFiles.maxFileSize', 'settings.sessionFiles.maxEntries',
       'settings.sessionFiles.blockedExtensions', 'settings.sessionFiles.blockedPaths', 'settings.sessionFiles.cwdCacheTtl',
       'settings.sessionFiles.gitQuickTimeout', 'settings.sessionFiles.gitTimeout',
@@ -59,6 +60,7 @@ export const SETTINGS_CARD_SEARCH_KEYS = {
     labels: ['settings.sessionSave.enabled', 'settings.sessionSave.interval', 'settings.sessionSave.retention', 'settings.sessionSave.last'],
   },
   memory: { title: 'settings.memory.title', labels: ['settings.memory.enabled'] },
+  diagnostics: { title: 'settings.diagnostics.title', labels: ['settings.diagnostics.inputLatencyLog'] },
   grid: { title: 'settings.grid.title', labels: ['settings.grid.autoFocusRatio', 'settings.grid.focusRatio'] },
   usage: {
     title: 'usage.dialog.title',

@@ -147,6 +147,7 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
       const filePath = typeof (req.body as { path?: unknown } | undefined)?.path === 'string' ? (req.body as { path: string }).path : '';
       if (!filePath) throw new AppError(ErrorCode.INVALID_INPUT, 'path is required');
       // SEC-FOP-002 AC-7: a file in another worktree of the repository is scoped to that worktree.
+      // SEC-FOP-003 AC-6: a file outside the session folder and every worktree, to its own folder.
       const file = await fileService.resolveHtmlViewSource(req.params.id, filePath);
       if (!HTML_EXTENSIONS.has(path.extname(file.name).toLowerCase())) throw new AppError(ErrorCode.INVALID_INPUT, 'not an .html or .htm file');
       const root = file.root;
@@ -159,6 +160,7 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
         token,
         url: `/api/html-view/${token}/${encodePath(relative)}`,
         baseUrl: folder === '.' ? `/api/html-view/${token}/` : `/api/html-view/${token}/${encodePath(folder)}/`,
+        ...(file.outside ? { outside: true } : {}),
       });
     } catch (err) {
       sendError(res, err);

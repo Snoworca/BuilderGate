@@ -23,18 +23,38 @@ export interface DocumentAccess {
 
 
 /**
+ * Whether the server read the document from outside the session folder: from
+ * another worktree of its repository (SEC-FOP-002) or from anywhere else
+ * (SEC-FOP-003). Either way it is read-only and has no file tree.
+ * @req FR-MDE-035 AC-2 AC-3
+ */
+export function isOutsideSessionFolder(document: { worktree?: string; outside?: true }): boolean {
+  return document.worktree !== undefined || document.outside === true;
+}
+
+/**
  * A UTF-8 file behaves exactly as before; anything else is read-only. A file
  * the server read from another worktree of the session folder's repository is
- * read-only too: writes stay inside the session folder (SEC-FOP-002 AC-6).
+ * read-only too: writes stay inside the session folder (SEC-FOP-002 AC-6). So
+ * is a file from outside the session folder; `outsideFolder` is its folder.
  * @req FR-MDE-016
  * @req SEC-FOP-002
+ * @req FR-MDE-035 AC-2
  */
-export function decideDocumentAccess(encoding: DocumentEncoding, worktree?: string): DocumentAccess {
+export function decideDocumentAccess(encoding: DocumentEncoding, worktree?: string, outsideFolder?: string): DocumentAccess {
   if (encoding !== 'utf-8') {
-    return { readOnly: true, notice: t('editor.access.notUtf8') };
+    const notUtf8 = t('editor.access.notUtf8');
+    // @req FR-MDE-035 AC-2: an outside file keeps its own reason and folder beside the encoding one.
+    if (outsideFolder !== undefined) {
+      return { readOnly: true, notice: `${notUtf8} ${t('editor.access.outsideSession', { folder: outsideFolder })}` };
+    }
+    return { readOnly: true, notice: notUtf8 };
   }
   if (worktree !== undefined) {
     return { readOnly: true, notice: t('editor.access.otherWorktree', { name: worktree }) };
+  }
+  if (outsideFolder !== undefined) {
+    return { readOnly: true, notice: t('editor.access.outsideSession', { folder: outsideFolder }) };
   }
   return { readOnly: false, notice: null };
 }

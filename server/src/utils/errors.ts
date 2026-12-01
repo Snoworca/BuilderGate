@@ -52,6 +52,8 @@ export enum ErrorCode {
 
   // File Manager Errors (Phase 4)
   PATH_TRAVERSAL = 'PATH_TRAVERSAL',
+  // SEC-FOP-003 AC-4: a read outside the session folder while the setting is off.
+  OUTSIDE_SESSION_FOLDER = 'OUTSIDE_SESSION_FOLDER',
   PATH_NOT_FOUND = 'PATH_NOT_FOUND',
   PATH_BLOCKED = 'PATH_BLOCKED',
   FILE_TOO_LARGE = 'FILE_TOO_LARGE',
@@ -147,6 +149,7 @@ export const ErrorMessages: Record<ErrorCode, string> = {
   [ErrorCode.DUPLICATE_SESSION_NAME]: 'Session name already exists',
 
   [ErrorCode.PATH_TRAVERSAL]: 'Path traversal detected',
+  [ErrorCode.OUTSIDE_SESSION_FOLDER]: 'This file is outside the session folder. Turn on "Open files outside the session folder" in Settings to view it.',
   [ErrorCode.PATH_NOT_FOUND]: 'Path not found',
   [ErrorCode.PATH_BLOCKED]: 'Access to this path is blocked',
   [ErrorCode.FILE_TOO_LARGE]: 'File is too large',
@@ -234,6 +237,7 @@ export const ErrorStatusCodes: Record<ErrorCode, number> = {
   [ErrorCode.DUPLICATE_SESSION_NAME]: 409,
 
   [ErrorCode.PATH_TRAVERSAL]: 403,
+  [ErrorCode.OUTSIDE_SESSION_FOLDER]: 403,
   [ErrorCode.PATH_NOT_FOUND]: 404,
   [ErrorCode.PATH_BLOCKED]: 403,
   [ErrorCode.FILE_TOO_LARGE]: 413,

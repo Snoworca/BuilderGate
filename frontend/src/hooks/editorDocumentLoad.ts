@@ -12,9 +12,9 @@
 // @req FR-MDE-018
 
 import { resolveEditorMode } from '../editor/editorMode.ts';
-import { isMissingFileError } from '../utils/editorFileMenu.ts';
+import { isMissingFileError, isOutsideSessionFolderError } from '../utils/editorFileMenu.ts';
 import type { EditorTrayWindow } from '../components/editor/editorTrayModel.ts';
-import type { DocumentEncoding } from '../components/editor/editorDocumentAccess.ts';
+import { isOutsideSessionFolder, type DocumentEncoding } from '../components/editor/editorDocumentAccess.ts';
 import type { EditorWindowSaveBinding } from '../components/editor/editorWindowSave.ts';
 
 /**
@@ -27,10 +27,15 @@ export type ImageDocumentState =
   | { status: 'ready'; blob: Blob; size: number }
   | { status: 'error'; error: unknown };
 
-/** @req FR-MDE-018 */
+/**
+ * `outside` is set when the server read the file from outside the session
+ * folder (SEC-FOP-003); such a document is read-only and has no file tree.
+ * @req FR-MDE-018
+ * @req FR-MDE-035 AC-2 AC-4
+ */
 export type LoadedDocument =
-  | { kind: 'text'; bodyAtOpen: string; encoding: DocumentEncoding; worktree?: string }
-  | { kind: 'image'; image: ImageDocumentState };
+  | { kind: 'text'; bodyAtOpen: string; encoding: DocumentEncoding; worktree?: string; outside?: true }
+  | { kind: 'image'; image: ImageDocumentState; outside?: true; worktree?: string };
 
 /**
  * `missing` is the text-only 404: the FR-MDE-007 create prompt. An image never
@@ -45,8 +50,8 @@ export type DocumentLoadOutcome =
 
 /** The shapes of `fileApi.readFile` and `fileApi.readImage`. */
 export interface DocumentLoadDeps {
-  readFile: (sessionId: string, path: string) => Promise<{ content: string; encoding?: string; worktree?: { name: string } }>;
-  readImage: (sessionId: string, path: string) => Promise<Blob>;
+  readFile: (sessionId: string, path: string) => Promise<{ content: string; encoding?: string; worktree?: { name: string }; outside?: true }>;
+  readImage: (sessionId: string, path: string) => Promise<{ blob: Blob; outside?: true; worktree?: string }>;
 }
 
 /**
@@ -69,6 +74,8 @@ export type OpenDocumentRecord = EditorTrayWindow & {
   revision?: number;
   /** The other worktree the file was read from; such a document is read-only. @req SEC-FOP-002 */
   worktree?: string;
+  /** Read from outside the session folder; read-only, and no file tree. @req FR-MDE-035 AC-2 AC-3 AC-4 */
+  outside?: true;
 };
 
 /**
@@ -92,9 +99,20 @@ export async function loadDocument(
 
   if (resolveEditorMode(filePath).kind === 'image') {
     try {
-      const blob = await deps.readImage(sessionId, filePath);
-      return { status: 'loaded', document: { kind: 'image', image: { status: 'ready', blob, size: blob.size } } };
+      const { blob, outside, worktree } = await deps.readImage(sessionId, filePath);
+      return {
+        status: 'loaded',
+        document: {
+          kind: 'image',
+          image: { status: 'ready', blob, size: blob.size },
+          ...(outside ? { outside } : {}),
+          // @req FR-MDE-035 AC-3: an image from another worktree has no tree either.
+          ...(worktree !== undefined ? { worktree } : {}),
+        },
+      };
     } catch (error) {
+      // @req FR-MDE-035 AC-5: a refusal to read outside the session folder opens no tab.
+      if (isOutsideSessionFolderError(error)) return { status: 'error', error };
       return { status: 'loaded', document: { kind: 'image', image: { status: 'error', error } } };
     }
   }
@@ -108,6 +126,7 @@ export async function loadDocument(
         bodyAtOpen: file.content,
         encoding: documentEncodingOf(file),
         ...(file.worktree ? { worktree: file.worktree.name } : {}),
+        ...(file.outside ? { outside: file.outside } : {}),
       },
     };
   } catch (error) {
@@ -127,7 +146,11 @@ export function planOpenDocument(input: {
 }): OpenDocumentRecord {
   const { filePath, tabId, workspaceId, document } = input;
   if (document.kind === 'image') {
-    return { filePath, tabId, workspaceId, dirty: false, kind: 'image', bodyAtOpen: '', encoding: 'utf-8', image: document.image };
+    return {
+      filePath, tabId, workspaceId, dirty: false, kind: 'image', bodyAtOpen: '', encoding: 'utf-8', image: document.image,
+      ...(document.outside ? { outside: document.outside } : {}),
+      ...(document.worktree !== undefined ? { worktree: document.worktree } : {}),
+    };
   }
   return {
     filePath,
@@ -139,22 +162,25 @@ export function planOpenDocument(input: {
     encoding: document.encoding,
     image: null,
     ...(document.worktree !== undefined ? { worktree: document.worktree } : {}),
+    ...(document.outside ? { outside: document.outside } : {}),
   };
 }
 
 /**
  * An image tab is view-only: its binding is read-only, so it never turns dirty
- * and its save writes nothing. So is a document read from another worktree.
+ * and its save writes nothing. So is a document read from another worktree or
+ * from anywhere else outside the session folder.
  * @req FR-MDE-016
  * @req FR-MDE-018
  * @req SEC-FOP-002
+ * @req FR-MDE-035 AC-2
  */
 export function documentSaveBinding(
-  record: Pick<OpenDocumentRecord, 'tabId' | 'filePath' | 'kind' | 'encoding' | 'worktree'>,
+  record: Pick<OpenDocumentRecord, 'tabId' | 'filePath' | 'kind' | 'encoding' | 'worktree' | 'outside'>,
 ): EditorWindowSaveBinding {
   return {
     tabId: record.tabId,
     filePath: record.filePath,
-    readOnly: record.kind === 'image' || record.encoding === 'unknown' || record.worktree !== undefined,
+    readOnly: record.kind === 'image' || record.encoding === 'unknown' || isOutsideSessionFolder(record),
   };
 }

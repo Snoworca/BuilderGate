@@ -323,6 +323,8 @@ export const fileManagerSchema = z.object({
   // it may hold (1..10,000,000, default 100,000). Checked before anything is written.
   maxExtractBytes: z.number().min(1048576).max(1099511627776).default(10737418240),
   maxExtractEntries: z.number().int().min(1).max(10000000).default(100000),
+  // SEC-FOP-003 AC-1: read files outside the session folder read-only (#320); off unless the file says otherwise.
+  allowOutsideSessionFiles: z.boolean().default(false),
 });
 
 // ============================================================================
@@ -346,6 +348,11 @@ export const memorySchema = defaultObject(z.object({
   enabled: z.boolean().default(true),
 }));
 
+// OBS-BGSTAB-012 AC-8 (#330): the [InputLatency] log lines; off unless the file says otherwise.
+export const diagnosticsSchema = defaultObject(z.object({
+  inputLatencyLog: z.boolean().default(false),
+}));
+
 export const configSchema = z.object({
   server: serverSchema,
   pty: ptySchema,
@@ -355,6 +362,7 @@ export const configSchema = z.object({
   stabilityModes: stabilityModesSchema,
   terminalAuthority: terminalAuthoritySchema,
   memory: memorySchema,
+  diagnostics: diagnosticsSchema,
   ssl: sslSchema.optional(),
   security: securitySchema.optional(),
   twoFactor: twoFactorSchema.optional(),

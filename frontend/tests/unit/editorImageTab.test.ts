@@ -49,7 +49,8 @@ function makeDeps(answers: {
     },
     readImage: (sessionId, path) => {
       calls.readImage.push(`${sessionId}:${path}`);
-      return (answers.readImage ?? (() => Promise.resolve(new Blob([new Uint8Array(4)], { type: 'image/png' }))))();
+      // FR-MDE-035 AC-4: fileApi.readImage answers the bytes with where they came from.
+      return (answers.readImage ?? (() => Promise.resolve(new Blob([new Uint8Array(4)], { type: 'image/png' }))))().then((blob) => ({ blob }));
     },
   };
   return { deps, calls };

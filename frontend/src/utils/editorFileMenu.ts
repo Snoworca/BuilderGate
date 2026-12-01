@@ -127,9 +127,23 @@ export function decideEditorFileMenuSelection(
  * @req FR-MDE-007
  */
 export function isMissingFileError(error: unknown): boolean {
+  return errorNamesCode(error, 'PATH_NOT_FOUND');
+}
+
+/**
+ * The server refused a read because the file is outside the session folder and
+ * the setting that opens such files is off (SEC-FOP-003 AC-4).
+ * @req FR-MDE-035 AC-5
+ */
+export function isOutsideSessionFolderError(error: unknown): boolean {
+  return errorNamesCode(error, 'OUTSIDE_SESSION_FOLDER');
+}
+
+/** The API error text carries the server's code (apiError.ts), so the code is matched as a word. */
+function errorNamesCode(error: unknown, code: string): boolean {
   const message = error instanceof Error ? error.message : String(error ?? '');
 
-  return /\bPATH_NOT_FOUND\b/.test(message);
+  return new RegExp(`\\b${code}\\b`).test(message);
 }
 
 /**

@@ -15,7 +15,7 @@ const WORKTREE = { root: 'C:\\w\\d-1', name: 'd-1' };
 function depsReading(file: { content: string; encoding?: string; worktree?: { root: string; name: string } }): DocumentLoadDeps {
   return {
     readFile: async () => file,
-    readImage: async () => new Blob([]),
+    readImage: async () => ({ blob: new Blob([]) }),
   };
 }
 

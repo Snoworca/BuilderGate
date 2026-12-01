@@ -136,6 +136,12 @@ import { HermesForegroundDetector } from './HermesForegroundDetector.js';
 import { AgentOutputHintTracker } from './agentSession/agentOutputHints.js';
 import { listProcesses } from './agentSession/processList.js';
 import {
+  createInputEchoTracker,
+  serverInputLatencyTelemetry,
+  type InputEchoTracker,
+  type InputLatencyTelemetry,
+} from './inputLatencyTelemetry.js';
+import {
   closeEditorWait,
   type CloseEditorWaitResult,
   type EditorWait,
@@ -446,6 +452,8 @@ interface SessionManagerDeps {
   isCommandAvailableFn?: (cmd: string) => boolean;
   platform?: NodeJS.Platform;
   spawnPty?: typeof pty.spawn;
+  /** OBS-BGSTAB-012: where input latency is recorded; production uses the process-wide one. */
+  inputLatencyTelemetry?: InputLatencyTelemetry;
   /**
    * REL-BGSTAB-030: true in the pkg-built executable. There process.execPath is BuilderGate.exe,
    * and `execPath -e <script>` boots a second full server instead of running the script.
@@ -1049,6 +1057,8 @@ interface SessionData {
 
   // === Step 9: Idle Detection ===
   echoTracker: EchoTracker;
+  /** OBS-BGSTAB-012: when the first input still waiting for output was taken in. */
+  inputEcho: InputEchoTracker;
   detectionMode: DetectionMode;
   oscDetector: OscDetector;
   terminalTitleDetector: TerminalTitleDetector;
@@ -1407,6 +1417,7 @@ export class SessionManager {
   private readonly injectedIsCommandAvailable: ((cmd: string) => boolean) | null;
   private readonly platform: NodeJS.Platform;
   private readonly spawnPty: typeof pty.spawn;
+  private readonly inputLatency: InputLatencyTelemetry;
   private readonly isPackaged: () => boolean;
   private readonly processInspector: SessionProcessInspector;
   private readonly processTreeTerminator: ProcessTreeTerminator;
@@ -1523,6 +1534,7 @@ export class SessionManager {
     this.existsSyncFn = deps.existsSyncFn ?? existsSync;
     this.injectedIsCommandAvailable = deps.isCommandAvailableFn ?? null;
     this.spawnPty = deps.spawnPty ?? pty.spawn;
+    this.inputLatency = deps.inputLatencyTelemetry ?? serverInputLatencyTelemetry;
     if (!deps.spawnPty) {
       // OPS-BGSTAB-017 AC-7: node-pty's macOS spawn-helper is not executable as
       // shipped (and lives in the pkg snapshot when packaged). Keyed to the real
@@ -1680,6 +1692,7 @@ export class SessionManager {
         lastInputWasControlInterrupt: false,
         recentInputs: [],
       },
+      inputEcho: createInputEchoTracker(),
       detectionMode: 'heuristic',
       oscDetector,
       terminalTitleDetector,
@@ -1747,6 +1760,8 @@ export class SessionManager {
         return;
       }
       const sData = sessionData;
+      // @req OBS-BGSTAB-012 AC-2
+      this.inputLatency.noteOutput(sData.inputEcho, rawData);
       // FR-AITUI-024 AC-2: schedules one read of the screen once this output settles.
       this.awaitingInputTracker.noteOutput(id);
 
@@ -3867,10 +3882,23 @@ export class SessionManager {
     inputSequence?: { inputSeqStart?: number; inputSeqEnd?: number },
     retainedIdentity?: RetainedTerminalMutationIdentity,
   ): boolean {
-    return this.writeInputDetailed(id, input, clientMetadata, inputSequence, retainedIdentity).ok;
+    return this.writeInputFrom('injected', id, input, clientMetadata, inputSequence, retainedIdentity).ok;
   }
 
+  // OBS-BGSTAB-012 AC-2: WsRouter writes the browser's typing through this method, and only
+  // this input is timed; MCP, agents and restore write through writeInput() and are counted apart.
   writeInputDetailed(
+    id: string,
+    input: string,
+    clientMetadata?: InputDebugMetadata,
+    inputSequence?: { inputSeqStart?: number; inputSeqEnd?: number },
+    retainedIdentity?: RetainedTerminalMutationIdentity,
+  ): WriteInputDetailedResult {
+    return this.writeInputFrom('user', id, input, clientMetadata, inputSequence, retainedIdentity);
+  }
+
+  private writeInputFrom(
+    source: 'user' | 'injected',
     id: string,
     input: string,
     clientMetadata?: InputDebugMetadata,
@@ -3885,6 +3913,8 @@ export class SessionManager {
     if (!this.acceptRetainedTerminalMutationIdentity(data, retainedIdentity)) {
       return { ok: false, denialReason: 'mutation-identity-stale' };
     }
+    // @req OBS-BGSTAB-012 AC-2
+    const inputLatencyStartMs = this.inputLatency.now();
     // PERF-BGSTAB-032 AC-1: only debug capture reads these, and building them (grapheme
     // segmentation above all) was about half of this function's time per key press.
     const shouldCaptureInputDebug = this.isDebugCaptureEnabled(id);
@@ -4002,6 +4032,9 @@ export class SessionManager {
     const inputToWrite = this.maybeInjectCodexTuiSuppression(input, submittedCommand, hintedAppId, hasEnter);
     try {
       data.pty.write(inputToWrite);
+      // @req OBS-BGSTAB-012 AC-2
+      if (source === 'user') this.inputLatency.noteInputWritten(data.inputEcho, inputLatencyStartMs, input);
+      else this.inputLatency.noteInjectedInput();
       // FR-AITUI-024 AC-3: an answering key clears the waiting mark at once.
       this.awaitingInputTracker.noteInput(id, input);
       if (submittedCommand && !isAiForeground) {

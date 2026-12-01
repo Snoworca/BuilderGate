@@ -124,6 +124,8 @@ export interface PathStat {
   linkTarget?: string;
   /** Set when the path lies in another worktree of the session folder's repository. @req SEC-FOP-002 */
   worktree?: WorktreeLocation;
+  /** Set when the path lies outside the session folder and every worktree; read-only. @req SEC-FOP-003 AC-2 */
+  outside?: true;
 }
 
 export interface DirectoryListing {
@@ -142,6 +144,8 @@ export interface FileContent {
   mimeType: string;
   /** Set when the file lies in another worktree of the session folder's repository; read-only. @req SEC-FOP-002 */
   worktree?: WorktreeLocation;
+  /** Set when the file lies outside the session folder and every worktree; read-only. @req SEC-FOP-003 AC-2 */
+  outside?: true;
 }
 
 /** The worktree a path outside the session folder was read from (SEC-FOP-002 AC-5). */

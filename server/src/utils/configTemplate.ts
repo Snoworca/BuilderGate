@@ -148,6 +148,7 @@ export function renderBootstrapConfigTemplate(platform: NodeJS.Platform): string
     cwdCacheTtlMs: 1000,
     gitQuickTimeoutMs: 10000,
     gitTimeoutMs: 20000,
+    allowOutsideSessionFiles: false,
   },
 
   workspace: {

@@ -77,7 +77,7 @@ function textUrl(p: string): string {
  */
 async function withHarness(
   files: Record<string, Buffer | string>,
-  options: { withSecurityHeaders: boolean; blockedPaths?: string[]; blockedExtensions?: string[] },
+  options: { withSecurityHeaders: boolean; blockedPaths?: string[]; blockedExtensions?: string[]; allowOutsideSessionFiles?: boolean },
   run: (h: Harness) => Promise<void>,
 ): Promise<void> {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'bg-read-image-')));
@@ -107,6 +107,7 @@ async function withHarness(
       blockedExtensions: options.blockedExtensions ?? [],
       blockedPaths: options.blockedPaths ?? [],
       cwdCacheTtlMs: 1000,
+      ...(options.allowOutsideSessionFiles === undefined ? {} : { allowOutsideSessionFiles: options.allowOutsideSessionFiles }),
     });
 
     const app = express();
@@ -170,7 +171,8 @@ test('경로 밖·차단 확장자 요청은 /files/read 와 같은 상태 코�
     'work/pic.bmp': pngBytes(64),
   }, { withSecurityHeaders: false, blockedPaths: ['.ssh'], blockedExtensions: ['.bmp'] }, async (h) => {
     const cases: Array<[string, string, number]> = [
-      ['../outside.png', ErrorCode.PATH_TRAVERSAL, 403],
+      // SEC-FOP-003 AC-4: outside the session folder with the setting off.
+      ['../outside.png', ErrorCode.OUTSIDE_SESSION_FOLDER, 403],
       ['.ssh/key.png', ErrorCode.PATH_BLOCKED, 403],
       ['pic.bmp', ErrorCode.PATH_BLOCKED, 403],
     ];
@@ -183,6 +185,49 @@ test('경로 밖·차단 확장자 요청은 /files/read 와 같은 상태 코�
       assert.equal(image.status, text.status, `${target}: read-image status must match /files/read`);
       assert.equal(json(image)?.error?.code, json(text)?.error?.code, `${target}: read-image error code must match /files/read`);
     }
+  });
+});
+
+test('SEC-FOP-003 AC-2: with the setting on, an image outside the session folder is served with X-Outside-Session-Folder: 1', async () => {
+  const bytes = pngBytes(256);
+  await withHarness({ 'outside/pic.png': bytes, 'work/in.png': bytes }, { withSecurityHeaders: false, allowOutsideSessionFiles: true }, async (h) => {
+    const res = await h.get(imageUrl('../outside/pic.png'));
+    assert.equal(res.status, 200, res.body.toString('utf8').slice(0, 200));
+    assert.equal(res.headers['x-outside-session-folder'], '1');
+    assert.ok(res.body.equals(bytes));
+    const inside = await h.get(imageUrl('in.png'));
+    assert.equal(inside.status, 200);
+    assert.equal(inside.headers['x-outside-session-folder'], undefined);
+  });
+});
+
+// @req SEC-FOP-002 AC-13
+test('SEC-FOP-002 AC-13: an image read from another worktree is served with X-Worktree-Read naming the worktree, URL-encoded', async () => {
+  const bytes = pngBytes(64);
+  const answers: Record<string, unknown> = {
+    'wt.png': { buffer: bytes, mimeType: 'image/png', size: bytes.length, worktree: { root: '/w/d 1', name: 'd 1é' } },
+    'in.png': { buffer: bytes, mimeType: 'image/png', size: bytes.length },
+  };
+  const stub = { readImageFile: async (_id: string, p: string) => answers[p] } as unknown as FileService;
+  const app = express();
+  app.use('/api/sessions', createFileRoutes(stub));
+  await withLocalHttpServer(app, async (fixture) => {
+    const get = (p: string) => new Promise<RawResponse>((resolve, reject) => {
+      const req = request({ socketPath: fixture.endpoint, agent: false, method: 'GET', path: imageUrl(p) }, (response) => {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.once('end', () => resolve({ status: response.statusCode ?? 0, headers: response.headers, body: Buffer.concat(chunks) }));
+      });
+      req.once('error', reject);
+      req.end();
+    });
+    const worktree = await get('wt.png');
+    assert.equal(worktree.status, 200, worktree.body.toString('utf8').slice(0, 200));
+    assert.equal(worktree.headers['x-worktree-read'], encodeURIComponent('d 1é'));
+    assert.equal(worktree.headers['x-outside-session-folder'], undefined);
+    const inside = await get('in.png');
+    assert.equal(inside.status, 200);
+    assert.equal(inside.headers['x-worktree-read'], undefined);
   });
 });
 

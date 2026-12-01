@@ -23,6 +23,9 @@
   "include": ["src"],
   "files": [
     "./tests/unit/sessionComposerModel.test.ts",
+    "./tests/unit/inputLatencyProbe.test.ts",
+    "./tests/unit/terminalInputLatencyWiring.test.ts",
+    "./tests/unit/diagnosticsSettingDom.test.ts",
     "./tests/unit/terminalListModel.test.ts",
     "./tests/unit/touchHoldMenu.test.ts",
     "./tests/unit/touchHoldMenuRender.test.ts",
@@ -437,7 +440,11 @@
     "./tests/unit/sessionRoleNoticeDom.test.ts",
     "./tests/unit/workspaceTabRoleIconDom.test.ts",
     "./tests/unit/terminalContextMenuRoleItems.test.ts",
-    "./tests/unit/roleApi.test.ts"
+    "./tests/unit/roleApi.test.ts",
+    "./tests/unit/headerMobileDom.test.ts",
+    "./tests/unit/outsideSessionFiles.test.ts",
+    "./tests/unit/outsideSessionFilesSettingDom.test.ts",
+    "./tests/unit/editorOutsideDocumentDom.test.ts"
   ],
   // src/editor 는 tsconfig.editor.json 이 검사한다. exclude 는 tsconfig.app.json 에서
   // extends 로 물려받지만 references 는 상속되지 않으므로 여기에 다시 적는다 — 없으면

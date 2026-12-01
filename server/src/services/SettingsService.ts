@@ -142,12 +142,18 @@ const patchSchema: z.ZodType<SettingsPatchRequest> = z.object({
     cwdCacheTtlMs: z.number().int().min(100).max(60000).optional(),
     gitQuickTimeoutMs: z.number().int().min(GIT_TIMEOUT_MS_MIN).max(GIT_TIMEOUT_MS_MAX).optional(),
     gitTimeoutMs: z.number().int().min(GIT_TIMEOUT_MS_MIN).max(GIT_TIMEOUT_MS_MAX).optional(),
+    // SEC-FOP-003 AC-1
+    allowOutsideSessionFiles: z.boolean().optional(),
   }).strict().optional(),
   resourceLimits: resourceLimitsPatchSchema.optional(),
   stabilityModes: stabilityModesPatchSchema.optional(),
   // FR-MEM-023 AC-1
   memory: z.object({
     enabled: z.boolean().optional(),
+  }).strict().optional(),
+  // OBS-BGSTAB-012 AC-8
+  diagnostics: z.object({
+    inputLatencyLog: z.boolean().optional(),
   }).strict().optional(),
 }).strict();
 
@@ -164,6 +170,17 @@ interface SettingsServiceDeps {
   onSessionSaveSettings?: (settings: SessionSaveSettings) => void;
   /** FR-MEM-023 AC-1: the memory switch, called after a save that changed it. */
   onMemorySettings?: (settings: MemorySettings) => void;
+  /** OBS-BGSTAB-012 AC-8: the input latency log switch, called after a save that changed it. */
+  onDiagnosticsSettings?: (settings: DiagnosticsSettings) => void;
+}
+
+export interface DiagnosticsSettings {
+  inputLatencyLog: boolean;
+}
+
+/** OBS-BGSTAB-012 AC-8: the diagnostics switches in force. */
+export function diagnosticsSettingsOf(values: Pick<EditableSettingsValues, 'diagnostics'>): DiagnosticsSettings {
+  return { inputLatencyLog: values.diagnostics.inputLatencyLog };
 }
 
 export interface MemorySettings {
@@ -297,6 +314,8 @@ export class SettingsService {
       throw error;
     }
 
+    // @req OBS-BGSTAB-012 AC-8 — first, so a failing listener below cannot leave the log switch unapplied.
+    if (changedKeys.includes('diagnostics.inputLatencyLog')) this.deps.onDiagnosticsSettings?.(diagnosticsSettingsOf(this.deps.runtimeConfigStore.getEditableValues()));
     const runtimeWarnings = this.applyTwoFactorRuntime(persistResult.nextConfig, changedKeys);
     // @req FR-MEM-023 AC-1
     if (changedKeys.includes('memory.enabled')) this.deps.onMemorySettings?.(memorySettingsOf(this.deps.runtimeConfigStore.getEditableValues()));
@@ -442,6 +461,7 @@ function extractPatchKeys(patch: SettingsPatchRequest): EditableSettingsKey[] {
   if (patch.fileManager?.cwdCacheTtlMs !== undefined) changed.add('fileManager.cwdCacheTtlMs');
   if (patch.fileManager?.gitQuickTimeoutMs !== undefined) changed.add('fileManager.gitQuickTimeoutMs');
   if (patch.fileManager?.gitTimeoutMs !== undefined) changed.add('fileManager.gitTimeoutMs');
+  if (patch.fileManager?.allowOutsideSessionFiles !== undefined) changed.add('fileManager.allowOutsideSessionFiles');
   addChangedNestedKeys(changed, 'resourceLimits.headless', patch.resourceLimits?.headless);
   addChangedNestedKeys(changed, 'resourceLimits.ws', patch.resourceLimits?.ws);
   addChangedNestedKeys(changed, 'resourceLimits.clientWs', patch.resourceLimits?.clientWs);
@@ -451,6 +471,7 @@ function extractPatchKeys(patch: SettingsPatchRequest): EditableSettingsKey[] {
   addChangedNestedKeys(changed, 'resourceLimits.telemetry', patch.resourceLimits?.telemetry);
   addChangedNestedKeys(changed, 'stabilityModes', patch.stabilityModes);
   addChangedNestedKeys(changed, 'memory', patch.memory);
+  addChangedNestedKeys(changed, 'diagnostics', patch.diagnostics);
 
   return [...changed];
 }
@@ -740,6 +761,8 @@ function getFileManagerConfig(config: Config): FileManagerConfig {
     maxUploadFileSize: config.fileManager?.maxUploadFileSize ?? 2147483648,
     maxExtractBytes: config.fileManager?.maxExtractBytes ?? 10737418240,
     maxExtractEntries: config.fileManager?.maxExtractEntries ?? 100000,
+    // @req SEC-FOP-003 AC-1
+    allowOutsideSessionFiles: config.fileManager?.allowOutsideSessionFiles ?? false,
   };
 }
 

@@ -39,6 +39,8 @@ import { createSettingsRoutes } from './routes/settingsRoutes.js';
 import { createCommandPresetRoutes } from './routes/commandPresetRoutes.js';
 import { createLoopRoutes } from './routes/loopRoutes.js';
 import { createTodoRoutes } from './routes/todoRoutes.js';
+import { createInputLatencyRoutes } from './routes/inputLatencyRoutes.js';
+import { serverInputLatencyTelemetry } from './services/inputLatencyTelemetry.js';
 import { TodoService } from './services/todo/TodoService.js';
 import { startMemoryFeature, type MemoryFeature } from './services/memory/memoryFeature.js';
 import { createRoleRoutes } from './routes/roleRoutes.js';
@@ -92,7 +94,7 @@ import {
 import { RuntimeConfigStore } from './services/RuntimeConfigStore.js';
 import { terminalResourcePolicyRuntimeAuthority } from './services/TerminalResourcePolicyRuntime.js';
 import { ConfigFileRepository } from './services/ConfigFileRepository.js';
-import { SettingsService, memorySettingsOf, sessionSaveSettingsOf, type SessionSaveSettings } from './services/SettingsService.js';
+import { SettingsService, diagnosticsSettingsOf, memorySettingsOf, sessionSaveSettingsOf, type SessionSaveSettings } from './services/SettingsService.js';
 import { CommandPresetService } from './services/CommandPresetService.js';
 import { TerminalShortcutService } from './services/TerminalShortcutService.js';
 import { RecoveryOptionService } from './services/RecoveryOptionService.js';
@@ -260,6 +262,8 @@ let todoService: TodoService;
 let usageLimitsService: UsageLimitsService;
 /** FR-MEM-023 (#300 review L-4): the one place the memory switch is read, the runtime settings. */
 const memoryEnabledSetting = (): boolean => memorySettingsOf(runtimeConfigStore.getEditableValues()).enabled;
+/** OBS-BGSTAB-012 AC-8 (#330): the [InputLatency] log switch, read where it is kept (the runtime settings). */
+const inputLatencyLogSetting = (): boolean => diagnosticsSettingsOf(runtimeConfigStore.getEditableValues()).inputLatencyLog;
 
 /** #287: long-term memory and the lead/coordinator registry (data/memory.db); off when the file cannot be opened. */
 let memoryFeature: MemoryFeature | undefined;
@@ -1029,6 +1033,8 @@ function setupRoutes(): void {
   app.use('/api/command-presets', authMiddleware, commandPresetRoutes);
   app.use('/api/loops', authMiddleware, createLoopRoutes(loopService));
   app.use('/api/todos', authMiddleware, createTodoRoutes(todoService));
+  // OBS-BGSTAB-012 AC-6 AC-8: the browser's once-a-minute input latency summary, logged as one line while the log is on.
+  app.use('/api/telemetry/input-latency', authMiddleware, createInputLatencyRoutes({ log: line => console.log(line), logEnabled: inputLatencyLogSetting }));
   // FR-MEM-014 AC-3, FR-MEM-025 AC-11: the registry and the context menu's set and clear, signed-in browsers only.
   app.use('/api/roles', authMiddleware, createRoleRoutes(memoryFeature?.ok ? memoryFeature.roles : undefined));
   // FR-MEM-021 AC-1 AC-3, FR-MEM-023 AC-7: the memory search state, also when memory.db could not be opened.
@@ -1656,6 +1662,12 @@ async function startServer(): Promise<void> {
       onMemorySettings: () => {
         if (memoryFeature?.ok) memoryFeature.syncMemoryEnabled();
       },
+      // OBS-BGSTAB-012 AC-8: the input latency log switch applies without a restart.
+      // Replay events already in the router's ring happened while it was off and are not counted.
+      onDiagnosticsSettings: (settings) => serverInputLatencyTelemetry.setEnabled(
+        settings.inputLatencyLog,
+        (app.get('wsRouter') as WsRouter | undefined)?.getObservabilitySnapshot().recentReplayEvents,
+      ),
     });
     commandPresetService = new CommandPresetService();
     await commandPresetService.initialize();
@@ -2593,6 +2605,9 @@ async function startServer(): Promise<void> {
       console.log(`[HTTP] All requests redirected to HTTPS`);
     });
 
+    // OBS-BGSTAB-012 AC-1 AC-8: a windowed event loop delay of its own, drained with each status line,
+    // sampled only while diagnostics.inputLatencyLog is on.
+    serverInputLatencyTelemetry.setEnabled(inputLatencyLogSetting());
     terminalObservabilityTimer = setInterval(() => {
       const sessionStats = sessionManager.getObservabilitySnapshot();
       const wsStats = wsRouter.getObservabilitySnapshot();
@@ -2600,6 +2615,10 @@ async function startServer(): Promise<void> {
         sessions: sessionStats,
         ws: wsStats,
       }));
+      // OBS-BGSTAB-012 AC-1 AC-2 AC-3 AC-8 AC-9: no line while the log is off or the window had no input.
+      serverInputLatencyTelemetry.observeReplayEvents(wsStats.recentReplayEvents);
+      const inputLatencyLine = serverInputLatencyTelemetry.takeLogLine();
+      if (inputLatencyLine) console.log(inputLatencyLine);
     }, 60_000);
     terminalObservabilityTimer.unref();
 

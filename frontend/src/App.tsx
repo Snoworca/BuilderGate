@@ -1281,6 +1281,8 @@ function AppContent() {
         memoryIndexIndicator={<MemoryIndexIndicator store={memorySearch} />}
         messengerButton={<MessengerButton state={messenger.state} active={messengerOpen} onClick={() => { if (!focusMessengerPopout()) setMessengerOpen(true); }} />}
         workspaceSwitcherItems={workspaceSwitcherItems}
+        // @req FR-UIDS-031 AC-2: the same redraw as the terminal menu and Ctrl+Alt+R, on the tab in front.
+        onRedrawScreen={activeTab && screen === 'workspace' ? () => redrawTerminal(activeTab.id) : undefined}
       />
       {showRestoreBanner && (
         <RestoreReportBanner
