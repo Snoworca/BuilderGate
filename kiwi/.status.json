@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-01T00:20:23.303Z",
+  "generatedAt": "2026-12-01T02:16:06.819Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "62e0ca198e7ebc5c940f0aacc272ca04b0ddbc124a2de5d95101e8806d9ff0f8",
+    "value": "9ce1fce9dc8e36f9a8906f913e6d7dfb9b9b8991f717a4d0664e063a47110a30",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -28,7 +28,7 @@
         "path": "docs/spec/30.buildergate-stability.srs.md",
         "sha256": "70f6d7c22402c4052c51972667bbe52878ead793c5057aa0d803c7010899e39c",
         "size": 1623857,
-        "mtimeMs": 1796082878743.1814
+        "mtimeMs": 1796084635648.9673
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
@@ -46,7 +46,7 @@
         "path": "docs/spec/42.file-explorer.srs.md",
         "sha256": "e123ec7bc33ecf8c63a80bbd28f208e7ca3a2ed1ef85138a9902d7c063c9ac34",
         "size": 165887,
-        "mtimeMs": 1796084412134.9524
+        "mtimeMs": 1796084635649.968
       },
       {
         "path": "docs/spec/43.file-operations.srs.md",
@@ -58,7 +58,7 @@
         "path": "docs/spec/44.ui-design-system.srs.md",
         "sha256": "3e5b41a75894ef8801ef3075a3ac59c9e09e70247738401578d4a830fbe5ab28",
         "size": 103894,
-        "mtimeMs": 1796084412425.816
+        "mtimeMs": 1796084635650.9673
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
@@ -76,7 +76,7 @@
         "path": "docs/spec/47.git-viewer.srs.md",
         "sha256": "5e75fb6a96980776406a67c5045e87d0c88a23269b74b237f3d60ab332d71350",
         "size": 48357,
-        "mtimeMs": 1796082878720.1272
+        "mtimeMs": 1796084635650.9673
       },
       {
         "path": "docs/spec/48.loop-scheduler.srs.md",
@@ -92,9 +92,9 @@
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
-        "sha256": "0b4ea0676fc67cb93ff3e082ca77bd4d49c48db8f07059798f8e60bd9ca60ed5",
-        "size": 147642,
-        "mtimeMs": 1796082100506.13
+        "sha256": "d9f173812fb4f13c293829dd0c74689c1d0c5231ac017b966802ae4cde0a3282",
+        "size": 151091,
+        "mtimeMs": 1796091365551.7788
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",
@@ -142,7 +142,7 @@
       "GIT": 14,
       "LOOP": 8,
       "USAGE": 8,
-      "MSG": 22,
+      "MSG": 23,
       "CMP": 3,
       "TODO": 8,
       "PASSKEY": 1,

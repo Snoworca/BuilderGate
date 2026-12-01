@@ -46,6 +46,8 @@ export interface RoomMeta {
   pendingInvites: PendingInvite[];
   /** This server left, or was removed from, the room. */
   left?: boolean;
+  /** FR-MSG-023: left while the storage PC could not be reached; it is told when it can be reached again. */
+  leavePending?: boolean;
   /** FR-MSG-002 AC-4: receipts the host did not get (it was off); sent again after a sync. */
   pendingReceipts?: Array<{ seq: number; pasted: string[]; skipped: string[]; skippedReasons?: Record<string, string> }>;
   /** FR-MSG-012 AC-1 (host): times members saw this host unreachable, last 7 days. */
