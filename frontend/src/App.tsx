@@ -1218,6 +1218,8 @@ function AppContent() {
       collapsed={sidebarCollapsed}
       foldedStyle={sidebarFoldedStyle}
       onCollapsedChange={workspaceSidebarStore.setCollapsed}
+      // @req FR-UIDS-029 AC-3: a "more" button per drawer row; the desktop sidebar has none.
+      rowMenuButtons={isMobile}
       // @req FR-UIDS-023 AC-1: the phone drawer is the app menu; the desktop sidebar never gets it.
       drawerMenu={isMobile ? (
         <MobileDrawerMenu
