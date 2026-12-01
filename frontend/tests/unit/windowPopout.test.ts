@@ -19,6 +19,7 @@ import {
   popOutWindow,
   POP_OUT_REQUEST_TTL_MS,
   requestPopOut,
+  returnToPage,
   subscribePopouts,
   takePopOutRequest,
 } from '../../src/components/popout/popoutStore.ts';
@@ -536,4 +537,32 @@ test('FR-MDE-036 AC-6: a request is timed from the press in the asking window, n
     Date.now = realNow;
     discardPopout('w-press');
   }
+});
+
+// ---- FR-UIDS-032: a window's own control brings it back from its separate window ----
+
+// @req FR-UIDS-032 AC-1 AC-6
+test('FR-UIDS-032: asking a window that is out to return puts its container back in the page and closes the separate window; in the page it answers no', async () => {
+  const popup = fakePopup();
+  const tab = mainTab(() => popup.win);
+  assert.equal(returnToPage('w-return'), false, 'in the page there is nothing to bring back');
+  popOutWindow({ id: 'w-return', element: tab.element, rect: RECT, title: 'Messenger' });
+  await loaded(popup.win);
+  assert.equal(childOf(tab.element, popup.win.document.body), true);
+  assert.equal(returnToPage('w-return'), true);
+  assert.equal(childOf(tab.element, tab.win.document.body), true, 'the same container is back in the page');
+  assert.equal(tab.input.value, 'half-written', 'what was typed is kept');
+  assert.equal(popup.closes, 1, 'the separate window is closed');
+  assert.equal(getPoppedWindow('w-return'), null);
+  assert.equal(returnToPage('w-return'), false, 'once back, there is nothing more to bring back');
+});
+
+// @req FR-UIDS-032 AC-1
+test('FR-UIDS-032: a window whose separate window has not loaded its page yet is brought back too', () => {
+  const popup = fakePopup();
+  const tab = mainTab(() => popup.win);
+  popOutWindow({ id: 'w-return-early', element: tab.element, rect: RECT, title: 'Messenger' });
+  assert.equal(returnToPage('w-return-early'), true);
+  assert.equal(childOf(tab.element, tab.win.document.body), true);
+  assert.equal(popup.closes, 1);
 });

@@ -17,7 +17,7 @@ import {
 } from '../components/editor/editorWindowVisibility.ts';
 import { decideOpenFileExplorer, fileExplorerDialogId } from '../components/fileExplorer/fileExplorerDialog.ts';
 import { fileExplorerPopoutId } from '../components/fileExplorer/fileExplorerPlacement.ts';
-import { focusPoppedWindow } from '../components/popout/popoutStore.ts';
+import { returnToPage } from '../components/popout/popoutStore.ts';
 import {
   closeTab as closeExplorerTab,
   closeTabs as closeExplorerTabs,
@@ -175,6 +175,13 @@ export function useFileExplorerWindows(input: UseFileExplorerWindowsInput): UseF
     });
   }, []);
 
+  // Shows the workspace screen of `workspaceId`, where its window is drawn.
+  const showWorkspaceOf = useCallback((workspaceId: string) => {
+    const navigation = navigationRef.current;
+    if (navigation.screen !== 'workspace') navigation.setScreen('workspace');
+    if (navigation.activeWorkspaceId !== workspaceId) navigation.setActiveWorkspaceId(workspaceId);
+  }, []);
+
   const openFileExplorer = useCallback((request: OpenFileExplorerRequest) => {
     const { workspaceId, originTabId } = request;
     // The hook's own records count as registered too: a window created in this
@@ -207,8 +214,9 @@ export function useFileExplorerWindows(input: UseFileExplorerWindowsInput): UseF
         return { ...current, [workspaceId]: { ...existing, tabs: tabs.tabs, activeTabId: tabs.activeTabId, minimized: false } };
       });
       raiseDialogById(decision.dialogId, 'modeless');
-      // @req FR-FEX-034 AC-7: a window that is out is brought forward where it is.
-      focusPoppedWindow(fileExplorerPopoutId(workspaceId));
+      // @req FR-UIDS-032 AC-3: a window that is out comes back into the page, and is shown there:
+      // the header button is on every screen, and the window is drawn on the workspace screen only.
+      if (returnToPage(fileExplorerPopoutId(workspaceId))) showWorkspaceOf(workspaceId);
       return;
     }
 
@@ -243,7 +251,7 @@ export function useFileExplorerWindows(input: UseFileExplorerWindowsInput): UseF
     setWindows((current) => (current[workspaceId] !== undefined
       ? current
       : { ...current, [workspaceId]: { ...initial, ...NEW_WINDOW_STATE } }));
-  }, []);
+  }, [showWorkspaceOf]);
 
   const closeFileExplorer = useCallback((workspaceId: string) => {
     setWindows((current) => {
@@ -272,9 +280,9 @@ export function useFileExplorerWindows(input: UseFileExplorerWindowsInput): UseF
   // status bar's 응답 대기 button revives first and then opens the window
   // (App.tsx), and the window must open where the user can see it.
   const reviveFileExplorer = useCallback((workspaceId: string) => {
-    // @req FR-FEX-034 AC-7: a window that is out is in no workspace's page, so the page stays
-    // where it is and the separate window comes forward.
-    if (focusPoppedWindow(fileExplorerPopoutId(workspaceId))) return;
+    // @req FR-UIDS-032 AC-3: a window that is out comes back into the page, and the page then
+    // goes to its workspace as for any other window.
+    returnToPage(fileExplorerPopoutId(workspaceId));
     const navigation = navigationRef.current;
     const decision = decideReviveFileExplorer({
       workspaceId,

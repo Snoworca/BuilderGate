@@ -107,6 +107,14 @@ test('FR-MDE-036 AC-7: a window that goes out, or is out, leaves the main tab on
   assert.match(body, /if \(!out && workspaceId !== activeWorkspaceId\) \{\s*setActiveWorkspaceId\(workspaceId\);/);
 });
 
+// @req FR-UIDS-032 AC-4 AC-5
+test('FR-UIDS-032 AC-4 AC-5: a tray row brings the editor window back into the page; opening a file never does', () => {
+  const hook = code('hooks/useEditorWindows.ts');
+  const tray = hook.slice(hook.indexOf('const trayItems = useMemo'));
+  assert.match(tray.slice(0, tray.indexOf('[')+1200), /returnToPage\(editorPopoutId\(entry\.workspaceId\)\);\s*reviveByPath\(entry\.filePath, entry\.workspaceId\);/);
+  assert.equal((hook.match(/returnToPage\(/g) ?? []).length, 1, 'the tray is the only place that brings the editor window back');
+});
+
 const EDITOR_SOURCES = [
   'components/editor/EditorWindow.tsx',
   'components/editor/EditorDocumentPanel.tsx',

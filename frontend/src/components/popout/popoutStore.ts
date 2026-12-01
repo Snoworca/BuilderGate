@@ -212,6 +212,18 @@ export function dockWindow(id: string): void {
 }
 
 /**
+ * Brings the window named `id` back into the page when it is out, and answers whether it was.
+ * For the control that opens the window: pressed while the window is out, it means the user
+ * wants the window here -- a separate window that the browser did not raise cannot be found.
+ * @req FR-UIDS-032 AC-1 AC-6
+ */
+export function returnToPage(id: string): boolean {
+  if (!entries.has(id)) return false;
+  release(id, true);
+  return true;
+}
+
+/**
  * Closes the separate window of a window that is going away. Its container is not put back into
  * the page; the window removes it.
  * @req FR-UIDS-028 AC-4
@@ -222,7 +234,9 @@ export function discardPopout(id: string): void {
 
 /**
  * Brings the separate window of `id` forward. Answers false when that window is in the page.
- * @req FR-MSG-022 AC-3
+ * Used when a file opens in an editor window that is out; a window's own control brings the
+ * window back into the page instead (returnToPage, FR-UIDS-032).
+ * @req FR-MDE-036 AC-8
  */
 export function focusPoppedWindow(id: string): boolean {
   const entry = entries.get(id);

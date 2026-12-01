@@ -31,6 +31,11 @@ export function emptyGitWindows(): GitWindowsState {
 }
 
 /** The id a session's Git window has among the windows out in a separate browser window. @req FR-GIT-014 AC-1 */
+/** A session's Git window among the page's windows. */
+export function gitWindowDialogId(sessionId: string): string {
+  return `git-window-${sessionId}`;
+}
+
 export function gitPopoutId(sessionId: string): string {
   return `git-window-${sessionId}`;
 }
@@ -67,7 +72,9 @@ export function openGitWindow(state: GitWindowsState, input: OpenGitWindowInput)
   let effect: 'opened' | 'focused' | 'restored';
   if (existing) {
     effect = existing.minimized ? 'restored' : 'focused';
-    windows = state.windows.map((w) => (w === existing ? { ...w, minimized: false, lastUsed: input.now, request, repoRoot: input.repoRoot ?? w.repoRoot } : w));
+    // @req FR-UIDS-032 AC-2: the window belongs to the workspace it is opened from now. A terminal
+    // tab moved to another workspace takes its Git window along, so the window is drawn there.
+    windows = state.windows.map((w) => (w === existing ? { ...w, workspaceId: input.workspaceId, minimized: false, lastUsed: input.now, request, repoRoot: input.repoRoot ?? w.repoRoot } : w));
   } else {
     effect = 'opened';
     const cascade = state.windows.filter((w) => w.repoRoot !== null && w.repoRoot === input.repoRoot).length;

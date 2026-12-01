@@ -22,7 +22,7 @@ import { Icon, IconButton } from '../common';
 import type { GitSummaryStore } from './gitSummaryStore.ts';
 import { useGitSummary } from './useGitSummary.ts';
 import { gitSummaryStore } from './gitStores.ts';
-import { CASCADE_PX, gitPopoutId } from './gitWindowModel.ts';
+import { CASCADE_PX, gitPopoutId, gitWindowDialogId } from './gitWindowModel.ts';
 import { usePoppedWindow } from '../popout/popoutStore.ts';
 import { activeLanguage, t } from '../../i18n/i18n.ts';
 import { formatRelativeTime } from '../../utils/relativeTime.ts';
@@ -371,7 +371,7 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
 
   return (
     <WindowDialog
-      dialogId={`git-window-${sessionId}`}
+      dialogId={gitWindowDialogId(sessionId)}
       title={title}
       mode="modeless"
       defaultRect={defaultGitWindowRect(cascade)}

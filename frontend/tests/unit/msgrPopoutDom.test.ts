@@ -9,7 +9,8 @@ import {
 } from './msgrDomHarness.ts';
 import type { Invite, RoomDetail } from '../../src/components/Messenger/messengerTypes.ts';
 
-const { focusMessengerPopout, messengerView } = await import('../../src/components/Messenger/messengerPopout.ts');
+const { getDialogStackEntries, raiseDialogById, registerDialogStackEntry } = await import('../../src/components/dialog/dialogStack.ts');
+const { returnMessengerToPage, messengerView } = await import('../../src/components/Messenger/messengerPopout.ts');
 const { MessengerButton } = await import('../../src/components/Messenger/MessengerButton.tsx');
 const { moveKeepingScroll } = await import('../../src/components/popout/popoutDocument.ts');
 const { clipboardDepsOf } = await import('../../src/utils/clipboardCopy.ts');
@@ -150,17 +151,29 @@ test('FR-MSG-022 AC-2: a scroll position the browser drops when a node changes d
   host.remove();
 });
 
-// @req FR-MSG-022 AC-3 AC-14
-test('FR-MSG-022 AC-3, AC-14: while the messenger is out, the header button brings the separate window forward instead of opening the messenger in the page', async () => {
+// @req FR-UIDS-032 AC-1
+// @req FR-MSG-022 AC-14
+// FR-MSG-022 AC-3 said the header button brings the separate window forward. FR-UIDS-032 replaced
+// that: a browser may leave the window where it is, and the user then cannot get it back.
+test('FR-UIDS-032 AC-1, FR-MSG-022 AC-14: while the messenger is out, the header button closes the separate window and shows the messenger in the page', async () => {
   await openMessenger();
-  assert.equal(focusMessengerPopout(), false, 'in the page there is no separate window to bring forward');
+  assert.equal(returnMessengerToPage(), false, 'in the page there is nothing to bring back, and the button opens the messenger');
   assert.ok(messengerView() === view(), 'in the page the messenger is in the main window');
 
   const popup = await popOut();
-  const focusesBefore = popup.focuses;
-  assert.equal(focusMessengerPopout(), true);
-  assert.equal(popup.focuses, focusesBefore + 1, 'the separate window is focused');
   assert.ok(messengerView() === popup.win, 'questions the messenger asks go to the window it is in');
+  const closesBefore = popup.closes;
+  // Another window of the page is used while the messenger is out.
+  const drop = registerDialogStackEntry({ token: 'other-window', dialogId: 'other-window', mode: 'modeless' });
+  try {
+    raiseDialogById('other-window', 'modeless');
+    await act(async () => { assert.equal(returnMessengerToPage(), true); });
+    assert.equal(popup.closes, closesBefore + 1, 'the separate window is closed');
+    assert.ok(messengerView() === view(), 'the messenger is in the page again');
+    assert.equal(getDialogStackEntries('modeless').at(-1)?.dialogId, 'messenger', 'in front of the window used last');
+  } finally {
+    drop();
+  }
 });
 
 // @req FR-MSG-022 AC-6

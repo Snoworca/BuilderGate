@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-01T10:46:13.605Z",
+  "generatedAt": "2026-12-01T11:08:35.119Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "1a29887952007f8090f06589824d9712cc13a5151f70fe210734d68db18f787f",
+    "value": "63c45d89c32a2e7d4217500fef6c1838ca9bb4fdbdb2dcf4e44a749b2eb0ec62",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -38,15 +38,15 @@
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
-        "sha256": "653fe4adef19416514d26915aeda18b1a471d979f32ff8f3ff71d71e98f46e25",
-        "size": 350825,
-        "mtimeMs": 1796121964753.3818
+        "sha256": "b7eac867acd158675404136a158eead5f039f94c9eb42faba21461bbfa1a5782",
+        "size": 351045,
+        "mtimeMs": 1796123313581.0762
       },
       {
         "path": "docs/spec/42.file-explorer.srs.md",
-        "sha256": "e123ec7bc33ecf8c63a80bbd28f208e7ca3a2ed1ef85138a9902d7c063c9ac34",
-        "size": 165887,
-        "mtimeMs": 1796084635649.968
+        "sha256": "9c2de968c396c8fdd742a7204af79281f2d74a423f6e22e3f9e50ad8df075234",
+        "size": 166102,
+        "mtimeMs": 1796123312030.4023
       },
       {
         "path": "docs/spec/43.file-operations.srs.md",
@@ -56,9 +56,9 @@
       },
       {
         "path": "docs/spec/44.ui-design-system.srs.md",
-        "sha256": "49546a8491c719ab535e811f8f72f1e620e9d4cb2d34ac8933de41cc00388ce2",
-        "size": 113353,
-        "mtimeMs": 1796121964754.3818
+        "sha256": "a0421237839d85b6d505ca99e12ba65f24876a66ae66fd0a03e98e41e4ded8cb",
+        "size": 118714,
+        "mtimeMs": 1796123307280.272
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
@@ -74,9 +74,9 @@
       },
       {
         "path": "docs/spec/47.git-viewer.srs.md",
-        "sha256": "5e75fb6a96980776406a67c5045e87d0c88a23269b74b237f3d60ab332d71350",
-        "size": 48357,
-        "mtimeMs": 1796084635650.9673
+        "sha256": "04eb9ba94fc5c2edd1fb775cd62066634f44747d5e9cc6baee8a1d1beb9c54d7",
+        "size": 48636,
+        "mtimeMs": 1796123310502.632
       },
       {
         "path": "docs/spec/48.loop-scheduler.srs.md",
@@ -92,9 +92,9 @@
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
-        "sha256": "d9f173812fb4f13c293829dd0c74689c1d0c5231ac017b966802ae4cde0a3282",
-        "size": 151091,
-        "mtimeMs": 1796121965019.1953
+        "sha256": "8bac0a5d99eaa408eed6e45ecee583ba003a6a706b3c84ba8f5bae8f472f06f4",
+        "size": 151418,
+        "mtimeMs": 1796123308933.5535
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",
@@ -137,7 +137,7 @@
       "MDE": 36,
       "FEX": 34,
       "FOP": 8,
-      "UIDS": 31,
+      "UIDS": 32,
       "MKB": 15,
       "GIT": 14,
       "LOOP": 8,
