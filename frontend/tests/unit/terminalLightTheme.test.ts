@@ -80,6 +80,19 @@ test('FR-UIDS-019 AC-1: the light terminal background is light and all 16 ANSI c
   assert.deepEqual(low, [], 'ANSI colours under 4.5:1 on the light terminal');
 });
 
+// A pure white terminal with near-black text read like a plain notepad (#328). The
+// light terminal sits on a pale warm cream instead: still light, but not #ffffff.
+test('FR-UIDS-019 AC-1: the light terminal background is a pale warm cream, not pure white', () => {
+  const theme = lightTheme();
+  assert.notEqual(theme.background, '#ffffff', 'not pure white');
+  const [red, green, blue] = rgb(theme.background);
+  assert.ok(red >= green && green > blue && red - blue >= 8, `${theme.background} leans warm (red over blue)`);
+  const pale = contrastRatio(theme.background, '#000000');
+  console.log(`FR-UIDS-019 AC-1 light terminal background ${theme.background} against black: ${pale.toFixed(2)}:1`);
+  assert.ok(pale >= 19, `${theme.background} stays pale`);
+  assert.equal(theme.cursorAccent, theme.background, 'the character under the block cursor is the background colour');
+});
+
 test('FR-UIDS-019 AC-1: the light foreground, cursor and selection read on the light background', () => {
   const theme = lightTheme();
   const pairs: ReadonlyArray<readonly [string, string, string, number]> = [

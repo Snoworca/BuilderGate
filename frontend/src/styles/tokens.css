@@ -511,9 +511,9 @@
   --grid-bg: rgba(0, 0, 0, 0.03);
   --toolbar-float-bg: rgba(241, 241, 241, 0.92);
   /* @req FR-UIDS-019 AC-3 */
-  /* The white terminal: a dark focus frame, and a darker backing under the
+  /* The cream terminal (#328): a dark focus frame, and a darker backing under the
    * yellow file-drop label so it keeps 4.5:1 over the light canvas. */
-  --terminal-bg: #ffffff;
+  --terminal-bg: #fefaf0;
   --tile-focus: #1f1f1f;
   --file-drop-label-bg: rgba(0, 0, 0, 0.75);
   --ok-line: rgba(26, 127, 55, 0.4);

@@ -37,16 +37,16 @@ export const TERMINAL_XTERM_THEME = Object.freeze({
 export type TerminalXtermTheme = Readonly<Record<keyof typeof TERMINAL_XTERM_THEME, string>>;
 
 // @req FR-UIDS-019 AC-1
-// The terminal under the light theme. The background is the light --bg-sunken, the
-// well the dark terminal also sits in (#1e1e1e there). Each of the 16 ANSI colours
+// The terminal under the light theme. The background is a pale warm cream rather than
+// pure white, which read like a plain notepad (#328). Each of the 16 ANSI colours
 // keeps 4.5:1 on it (tests/unit/terminalLightTheme.test.ts prints the ratios); SGR 37
 // "white", PSReadLine's default input colour, becomes a dark grey so typed text reads.
 export const TERMINAL_XTERM_LIGHT_THEME: TerminalXtermTheme = Object.freeze({
-  background: '#ffffff',
-  foreground: '#1f1f1f',
-  cursor: '#1f1f1f',
-  cursorAccent: '#ffffff',
-  selectionBackground: '#add6ff',
+  background: '#fefaf0',
+  foreground: '#33302a',
+  cursor: '#33302a',
+  cursorAccent: '#fefaf0',
+  selectionBackground: '#ecdcae',
   black: '#000000',
   red: '#cd3131',
   green: '#107c10',
@@ -57,7 +57,7 @@ export const TERMINAL_XTERM_LIGHT_THEME: TerminalXtermTheme = Object.freeze({
   white: '#3b3b3b',
   brightBlack: '#5f5f5f',
   brightRed: '#a31515',
-  brightGreen: '#14892c',
+  brightGreen: '#11802a',
   brightYellow: '#8a6d00',
   brightBlue: '#0451a5',
   brightMagenta: '#a21caf',
