@@ -3,6 +3,7 @@ import { useDoubleTap } from '../../hooks/useDoubleTap';
 import { useDragReorder } from '../../hooks/useDragReorder';
 import { useContextMenu } from '../../hooks/useContextMenu';
 import { useLongPress } from '../../hooks/useLongPress';
+import { useTouchHoldMenu } from '../../hooks/useTouchHoldMenu';
 import { ContextMenu } from '../ContextMenu/ContextMenu';
 import { Icon, IconButton } from '../common';
 import { TAB_COLORS } from '../../types/workspace';
@@ -169,6 +170,20 @@ export function WorkspaceTabBar({
     const tabId = target instanceof Element ? target.closest<HTMLElement>('[data-tab-id]')?.dataset.tabId : undefined;
     if (tabId !== undefined) ctx.open(clientX, clientY, tabId);
   });
+  // @req FR-UIDS-029 AC-1 AC-2: a tab held still opens its menu (iOS raises no contextmenu); the
+  // drag the reorder hook armed at 300 ms is put back. A finger that moves first drags as before.
+  const tabHold = useTouchHoldMenu(({ clientX, clientY }, target) => {
+    const tabId = target instanceof Element ? target.closest<HTMLElement>('[data-tab-id]')?.dataset.tabId : undefined;
+    if (tabId === undefined) return;
+    drag.cancel();
+    ctx.open(clientX, clientY, tabId);
+  });
+  // @req FR-UIDS-029 AC-4: the list steps aside for the row's menu, so only one sheet is up.
+  const menuTab = ctx.targetId ? sorted.find((tab) => tab.id === ctx.targetId) : undefined;
+  const openMenuFromList = (tabId: string, anchor: { x: number; y: number }) => {
+    setListOpen(false);
+    ctx.open(anchor.x, anchor.y, tabId);
+  };
   const longPress = useLongPress(
     useCallback((e: { clientX: number; clientY: number }) => {
       if (!availableShells || availableShells.length <= 1) return;
@@ -205,8 +220,12 @@ export function WorkspaceTabBar({
             onDoubleClick={() => { setEditName(tab.name); setEditingTabId(tab.id); }}
             onContextMenu={(e) => { e.preventDefault(); ctx.open(e.clientX, e.clientY, tab.id); }}
             data-tab-id={tab.id}
-            onTouchStart={tabDoubleTap.onTouchStart}
-            onTouchEnd={tabDoubleTap.onTouchEnd}
+            onTouchStart={(event) => { tabHold.onTouchStart(event); tabDoubleTap.onTouchStart(event); }}
+            onPointerMove={tabHold.onPointerMove}
+            onPointerCancel={tabHold.onPointerCancel}
+            onTouchCancel={tabHold.onTouchCancel}
+            // @req FR-UIDS-029 AC-1: the release after a hold is the menu's, not a tap.
+            onTouchEnd={(event) => { if (!tabHold.onTouchEnd(event)) tabDoubleTap.onTouchEnd(event); }}
             {...drag.getTabHandlers(index)}
             className={workspaceTabClassName({
               isActive,
@@ -307,6 +326,7 @@ export function WorkspaceTabBar({
           activeTabId={activeTabId}
           onSelect={onSelectTab}
           onClose={closeList}
+          onOpenMenu={openMenuFromList}
         />
       )}
 
@@ -328,6 +348,8 @@ export function WorkspaceTabBar({
         <ContextMenu
           position={ctx.position}
           onClose={ctx.close}
+          // @req FR-UIDS-029 AC-7: the phone sheet says whose menu it is.
+          title={menuTab && (compact ? tabShortName(menuTab) : menuTab.name)}
           items={[
             { label: t('common.rename'), onClick: () => {
               const tab = sorted.find(t => t.id === ctx.targetId);
