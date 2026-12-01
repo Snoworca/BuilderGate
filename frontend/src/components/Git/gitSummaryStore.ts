@@ -89,7 +89,12 @@ export function createGitSummaryStore(deps: GitSummaryStoreDeps): GitSummaryStor
     return e;
   };
   const emit = (e: Entry) => { for (const s of [...e.subs.values()]) s.listener(); };
-  const interval = (e: Entry) => (hidden() ? null : pollInterval([...e.subs.values()].map((s) => s.demand), e));
+  // @req FR-GIT-014 AC-5: with the main tab hidden, only a window out in a separate browser window
+  // still counts; it reports the visibility of that window itself.
+  const interval = (e: Entry) => {
+    const demands = [...e.subs.values()].map((s) => s.demand);
+    return pollInterval(hidden() ? demands.filter((d) => d.detached) : demands, e);
+  };
   const stopTimer = (e: Entry) => { if (e.timer !== null) { clearTimer(e.timer); e.timer = null; } };
 
   const schedule = (id: string, e: Entry) => {

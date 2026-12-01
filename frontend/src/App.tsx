@@ -80,6 +80,7 @@ import { FileExplorerWindow } from './components/fileExplorer/FileExplorerWindow
 import { GitWindow } from './components/Git/GitWindow';
 import { GitWindowTray } from './components/Git/GitWindowTray';
 import { useGitWindows } from './components/Git/useGitWindows';
+import { shownGitWindows } from './components/Git/gitWindowModel';
 import {
   decideReviveFileExplorerAction,
   hasHeaderTrayWindows,
@@ -1501,8 +1502,8 @@ function AppContent() {
                     />
                   ))}
                   {/* FR-GIT-004: the active workspace's Git windows and their tray. */}
-                  {gitWindows.state.windows
-                    .filter((w) => w.workspaceId === wm.activeWorkspaceId && !w.minimized)
+                  {/* @req FR-GIT-014 AC-2: a window out in a separate browser window stays whatever the workspace. */}
+                  {shownGitWindows(gitWindows.state, wm.activeWorkspaceId, gitWindows.detached)
                     .map((w) => (
                       <GitWindow
                         key={w.sessionId}
