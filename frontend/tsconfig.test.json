@@ -82,6 +82,7 @@
     "./tests/unit/fileZipDownload.test.ts",
     "./tests/unit/fileExplorerMobileBar.test.ts",
     "./tests/unit/fileExplorerMobilePlacement.test.ts",
+    "./tests/unit/fileExplorerPopout.test.ts",
     "./tests/unit/fileExplorerNewFile.test.ts",
     "./tests/unit/fileExplorerDragDrop.test.ts",
     "./tests/unit/terminalRevealSettle.test.ts",

@@ -16,6 +16,8 @@ import {
   type EditorWindowScreen,
 } from '../components/editor/editorWindowVisibility.ts';
 import { decideOpenFileExplorer, fileExplorerDialogId } from '../components/fileExplorer/fileExplorerDialog.ts';
+import { fileExplorerPopoutId } from '../components/fileExplorer/fileExplorerPlacement.ts';
+import { focusPoppedWindow } from '../components/popout/popoutStore.ts';
 import {
   closeTab as closeExplorerTab,
   closeTabs as closeExplorerTabs,
@@ -205,6 +207,8 @@ export function useFileExplorerWindows(input: UseFileExplorerWindowsInput): UseF
         return { ...current, [workspaceId]: { ...existing, tabs: tabs.tabs, activeTabId: tabs.activeTabId, minimized: false } };
       });
       raiseDialogById(decision.dialogId, 'modeless');
+      // @req FR-FEX-034 AC-7: a window that is out is brought forward where it is.
+      focusPoppedWindow(fileExplorerPopoutId(workspaceId));
       return;
     }
 
@@ -268,6 +272,9 @@ export function useFileExplorerWindows(input: UseFileExplorerWindowsInput): UseF
   // status bar's 응답 대기 button revives first and then opens the window
   // (App.tsx), and the window must open where the user can see it.
   const reviveFileExplorer = useCallback((workspaceId: string) => {
+    // @req FR-FEX-034 AC-7: a window that is out is in no workspace's page, so the page stays
+    // where it is and the separate window comes forward.
+    if (focusPoppedWindow(fileExplorerPopoutId(workspaceId))) return;
     const navigation = navigationRef.current;
     const decision = decideReviveFileExplorer({
       workspaceId,

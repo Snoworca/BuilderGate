@@ -74,7 +74,9 @@ import { FileExplorerDropChip, FileExplorerDropPending, FileExplorerPendingRows,
 import { buildMobileMoreSheet, mobileSheetTitle } from './fileExplorerContextMenu.ts';
 import { describeExtractDone, isExtractableArchive, subscribeExtractFinished, type ExtractPrecount } from './fileExtract.ts';
 import { rootLabel } from './fileExplorerPathBarModel.ts';
-import { resolveFileExplorerWindowLayout } from './fileExplorerPlacement.ts';
+import { fileExplorerPopoutId, isFileExplorerOffScreen, resolveFileExplorerWindowLayout } from './fileExplorerPlacement.ts';
+import { isElementNode } from '../popout/ownerDocument.ts';
+import { usePoppedWindow } from '../popout/popoutStore.ts';
 import { readDroppedSources, readPickedSources } from './fileDropEntries.ts';
 import type { UploadSource } from './fileUploadController.ts';
 import { cancelFileTransfer, startUpload, startZipDownload, subscribeFileTransferEvents } from './fileTransferRuntime.ts';
@@ -437,7 +439,7 @@ const FileExplorerTabPanel = memo(function FileExplorerTabPanel({ workspaceId, t
     const pointer = decideRowPointer({ button: 2, ctrlKey: false, metaKey: false, shiftKey: false, isSelected: false });
     if (pointer.type !== 'noop') return;
     const target = pressTargetRef.current;
-    if (!(target instanceof Element) || !target.isConnected) return;
+    if (!isElementNode(target) || !target.isConnected) return;
     target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX, clientY }));
   }, []);
 
@@ -481,7 +483,8 @@ const FileExplorerTabPanel = memo(function FileExplorerTabPanel({ workspaceId, t
   const revealRow = useCallback((row: Element) => {
     programmaticScrollRef.current = true;
     row.scrollIntoView({ block: 'nearest' });
-    requestAnimationFrame(() => {
+    // @req FR-FEX-034 AC-4: the frame of the window the row is in; the main tab's stop while it is hidden.
+    (row.ownerDocument.defaultView ?? window).requestAnimationFrame(() => {
       programmaticScrollRef.current = false;
     });
   }, []);
@@ -570,7 +573,7 @@ const FileExplorerTabPanel = memo(function FileExplorerTabPanel({ workspaceId, t
     if (springRef.current !== null) clearTimeout(springRef.current.timer);
   }, []);
   const dragRowOf = (target: EventTarget | null) => {
-    if (!(target instanceof Element)) return null;
+    if (!isElementNode(target)) return null;
     const element = target.closest<HTMLElement>('[data-path]');
     if (element === null || !(scrollRef.current?.contains(element) ?? false)) return null;
     return {
@@ -763,12 +766,14 @@ const FileExplorerTabPanel = memo(function FileExplorerTabPanel({ workspaceId, t
     event.dataTransfer.setData(INTERNAL_DRAG_TYPE, JSON.stringify(drag));
     event.dataTransfer.effectAllowed = 'copyMove';
     // The picture under the pointer: the name, or how many go.
-    const badge = document.createElement('div');
+    // @req FR-FEX-034 AC-5: in the document the drag starts in, which is where it is painted from.
+    const dragDocument = event.currentTarget.ownerDocument;
+    const badge = dragDocument.createElement('div');
     badge.className = 'fx-drag-badge';
     badge.textContent = sources.paths.length === 1 ? lastSegment(sources.paths[0]) : tn('fileExplorer.drag.count', sources.paths.length);
-    document.body.appendChild(badge);
+    dragDocument.body.appendChild(badge);
     event.dataTransfer.setDragImage(badge, -12, -12);
-    requestAnimationFrame(() => badge.remove());
+    (dragDocument.defaultView ?? window).requestAnimationFrame(() => badge.remove());
     // The rows that travel are dimmed until the drag ends.
     for (const element of scrollRef.current?.querySelectorAll<HTMLElement>('[data-path]') ?? []) {
       if (sources.paths.includes(element.dataset.path ?? '')) element.classList.add('fx-dragging');
@@ -782,7 +787,7 @@ const FileExplorerTabPanel = memo(function FileExplorerTabPanel({ workspaceId, t
   };
   // AC-3: the path bar's folder names take a drop too.
   const crumbDirOf = (target: EventTarget | null): string | null => {
-    if (!(target instanceof Element)) return null;
+    if (!isElementNode(target)) return null;
     return target.closest<HTMLElement>('[data-drop-dir]')?.dataset.dropDir ?? null;
   };
   const crumbRef = useRef<Element | null>(null);
@@ -802,7 +807,7 @@ const FileExplorerTabPanel = memo(function FileExplorerTabPanel({ workspaceId, t
     event.preventDefault();
     const effect = previewInternalDrop(event, internal, dir, lastSegment(dir));
     event.dataTransfer.dropEffect = effect;
-    markCrumb(effect !== 'none' && event.target instanceof Element ? event.target.closest('[data-drop-dir]') : null);
+    markCrumb(effect !== 'none' && isElementNode(event.target) ? event.target.closest('[data-drop-dir]') : null);
   };
   const handleCrumbDragLeave = () => {
     markCrumb(null);
@@ -875,7 +880,7 @@ const FileExplorerTabPanel = memo(function FileExplorerTabPanel({ workspaceId, t
       target.scrollIntoView({ block: 'start' });
       // Scroll events of this frame are dispatched before animation frame
       // callbacks, so the flag covers exactly the restore's own scroll.
-      requestAnimationFrame(() => {
+      (target.ownerDocument.defaultView ?? window).requestAnimationFrame(() => {
         programmaticScrollRef.current = false;
       });
     }
@@ -966,7 +971,7 @@ const FileExplorerTabPanel = memo(function FileExplorerTabPanel({ workspaceId, t
     const pointer = decideRowPointer({ button: 0, ctrlKey: false, metaKey: false, shiftKey: false, isSelected: true });
     if (pointer.type !== 'select' || pickRef.current !== null || modalOpen) return;
     const target = pressTargetRef.current;
-    if (!(target instanceof Element) || !target.isConnected || target.closest('input, textarea') !== null) return;
+    if (!isElementNode(target) || !target.isConnected || target.closest('input, textarea') !== null) return;
     const row = dragRowOf(target);
     if (row === null || row.path === '') return;
     const paths = carryFrom(row.path);
@@ -995,7 +1000,7 @@ const FileExplorerTabPanel = memo(function FileExplorerTabPanel({ workspaceId, t
   const handleDoubleTapOpen = (point: { clientX: number; clientY: number }, target: EventTarget | null) => {
     const pointer = decideRowPointer({ button: 0, ctrlKey: false, metaKey: false, shiftKey: false, isSelected: true });
     if (pointer.type !== 'select') return;
-    if (!(target instanceof Element) || !target.isConnected) return;
+    if (!isElementNode(target) || !target.isConnected) return;
     setMenu(null);
     target.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, clientX: point.clientX, clientY: point.clientY }));
   };
@@ -1060,7 +1065,7 @@ const FileExplorerTabPanel = memo(function FileExplorerTabPanel({ workspaceId, t
       }
       if (type === PICK_EVENT.over) {
         const effect = previewInternalDrop((detail as PickOverDetail).keys, internal, dir, lastSegment(dir));
-        markCrumb(effect !== 'none' && target instanceof Element ? target.closest('[data-drop-dir]') : null);
+        markCrumb(effect !== 'none' && isElementNode(target) ? target.closest('[data-drop-dir]') : null);
         return;
       }
       const drop = detail as PickDropDetail;
@@ -1091,8 +1096,8 @@ const FileExplorerTabPanel = memo(function FileExplorerTabPanel({ workspaceId, t
   // row) would otherwise keep Ctrl+C meaning text after the user went back to
   // the rows. The rename input keeps its own caret.
   const handleRowsPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea') !== null) return;
-    window.getSelection()?.removeAllRanges();
+    if (isElementNode(event.target) && event.target.closest('input, textarea') !== null) return;
+    event.currentTarget.ownerDocument.defaultView?.getSelection()?.removeAllRanges();
     // A touch is timed through the touch events, so one press never runs two timers.
     if (event.pointerType !== 'touch') {
       pressTargetRef.current = event.target;
@@ -1256,11 +1261,16 @@ function useStageRect(active: boolean, selector: string = EDITOR_WINDOW_BOUNDS_S
 }
 
 // @req FR-FEX-003
-export function FileExplorerWindow({ workspaceId, tabs, activeTabId, hidden, placement, actions, onOpenFile, openFileKeys, terminalKeyboardOpen = false }: FileExplorerWindowProps) {
+export function FileExplorerWindow({ workspaceId, tabs, activeTabId, hidden: hiddenInPage, placement, actions, onOpenFile, openFileKeys, terminalKeyboardOpen = false }: FileExplorerWindowProps) {
   const bodyRef = useRef<HTMLDivElement>(null);
+  // @req FR-FEX-034: out in a separate browser window, the window is in no workspace's page, so
+  // another workspace being active does not hide it.
+  const popoutId = fileExplorerPopoutId(workspaceId);
+  const detached = usePoppedWindow(popoutId) !== null;
+  const hidden = isFileExplorerOffScreen({ hidden: hiddenInPage, detached });
   // FR-FEX-028: on a phone the window fills the stage whatever the record holds.
   const { isMobile } = useResponsive();
-  const layout = resolveFileExplorerWindowLayout({ isMobile, placement });
+  const layout = resolveFileExplorerWindowLayout({ isMobile, placement, detached });
   const maximized = layout.fillsStage;
   // FR-UIDS-014: on a phone the window covers the whole app, header and tab bar included.
   const stageRect = useStageRect(maximized && !hidden, windowFillSelector(isMobile));
@@ -1438,7 +1448,7 @@ export function FileExplorerWindow({ workspaceId, tabs, activeTabId, hidden, pla
   // terminal never reaches the explorer (DR-16).
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // FR-FEX-014: plain typing over the rows filters them. Text fields keep their keys.
-    const target = event.target instanceof Element ? event.target : null;
+    const target = isElementNode(event.target) ? event.target : null;
     const inField = target?.closest('input, textarea, select, [contenteditable="true"]') != null;
     if (!inField && !event.nativeEvent.isComposing) {
       const id = activeTabIdRef.current;
@@ -1462,9 +1472,11 @@ export function FileExplorerWindow({ workspaceId, tabs, activeTabId, hidden, pla
     getContext: () => {
       const id = activeTabIdRef.current;
       const commands = id === null ? null : panelCommandsRef.current.get(id)?.current ?? null;
-      const textSelection = window.getSelection();
+      // @req FR-FEX-034 AC-4: the focus and the text selection of the window the explorer is in.
+      const ownerDocument = bodyRef.current?.ownerDocument ?? document;
+      const textSelection = ownerDocument.defaultView?.getSelection() ?? null;
       return {
-        focusedInSurface: bodyRef.current?.contains(document.activeElement) ?? false,
+        focusedInSurface: bodyRef.current?.contains(ownerDocument.activeElement) ?? false,
         selectionCount: commands?.selectionCount ?? 0,
         // Selected text in the path bar or the confirm row is what a Ctrl+C
         // then means, as everywhere else in the browser. Text over the rows or
@@ -1488,7 +1500,7 @@ export function FileExplorerWindow({ workspaceId, tabs, activeTabId, hidden, pla
           onToggle={() => actions.toggleMaximizeFileExplorer(workspaceId)}
         />
       )}
-      <IconButton icon="minimize" label={t('fileExplorer.window.minimize')} onClick={() => actions.minimizeFileExplorer(workspaceId)} />
+      {layout.showMinimize && <IconButton icon="minimize" label={t('fileExplorer.window.minimize')} onClick={() => actions.minimizeFileExplorer(workspaceId)} />}
     </div>
   );
 
@@ -1509,6 +1521,7 @@ export function FileExplorerWindow({ workspaceId, tabs, activeTabId, hidden, pla
       resizable={layout.movable}
       persistGeometry
       surfaceClassName="fx-window"
+      popout={{ id: popoutId, titleKey: 'fileExplorer.window.title' }}
       titlebarActions={titlebarActions}
     >
       {/* Focusable so that a click on a row puts focus inside the surface, which

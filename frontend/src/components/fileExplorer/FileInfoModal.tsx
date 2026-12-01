@@ -6,7 +6,7 @@ import type { KeyboardEvent } from 'react';
 import { t } from '../../i18n/i18n.ts';
 import { fileApi } from '../../services/api.ts';
 import type { PathStat } from '../../types/index.ts';
-import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';
+import { clipboardDepsOf, copyTextToClipboard } from '../../utils/clipboardCopy.ts';
 import { buildInfoRows, formatInfoTable, type InfoRow } from './fileInfoModel.ts';
 import { formatEntryModified } from './fileListView.ts';
 
@@ -35,7 +35,9 @@ export function FileInfoModal({ sessionId, path, onClose }: FileInfoModalProps) 
   const rows: InfoRow[] = stat === null ? [] : buildInfoRows(stat, formatEntryModified);
 
   const copy = (text: string) => {
-    copyTextToClipboard(text).then(() => {
+    // @req FR-FEX-034 AC-6: the clipboard of the window the modal is in; the browser refuses it
+    // to a document without the focus.
+    copyTextToClipboard(text, clipboardDepsOf(boxRef.current?.ownerDocument.defaultView ?? window)).then(() => {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1200);
     }).catch(() => setCopied(false));

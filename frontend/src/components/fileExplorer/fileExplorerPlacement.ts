@@ -15,6 +15,8 @@ export interface FileExplorerWindowLayoutInput {
   isMobile: boolean;
   /** The placement the window record holds. */
   placement: EditorWindowPlacement;
+  /** The window is out in a separate browser window (FR-FEX-034). */
+  detached?: boolean;
 }
 
 export interface FileExplorerWindowLayout {
@@ -24,9 +26,28 @@ export interface FileExplorerWindowLayout {
   movable: boolean;
   /** The title bar shows the 최대화 toggle; on a phone it would do nothing. */
   showMaximizeToggle: boolean;
+  /** The title bar shows minimize; the tray it sends the window to is in the page. */
+  showMinimize: boolean;
 }
 
 export function resolveFileExplorerWindowLayout(input: FileExplorerWindowLayoutInput): FileExplorerWindowLayout {
   const fillsStage = input.isMobile || input.placement === 'stage';
-  return { fillsStage, movable: !fillsStage, showMaximizeToggle: !input.isMobile };
+  // @req FR-FEX-034 AC-3: out, the separate browser window is the frame, so neither button has
+  // anything to do. The placement is not changed: the window comes back as it left.
+  const detached = input.detached === true;
+  return { fillsStage, movable: !fillsStage, showMaximizeToggle: !input.isMobile && !detached, showMinimize: !detached };
+}
+
+/** The id a workspace's explorer has among the windows out in a separate browser window. @req FR-FEX-034 AC-1 */
+export function fileExplorerPopoutId(workspaceId: string): string {
+  return `file-explorer-${workspaceId}`;
+}
+
+/**
+ * Whether the window is not to be seen. A window that is out is in no workspace's page, so
+ * another workspace being active does not hide it.
+ * @req FR-FEX-034 AC-2
+ */
+export function isFileExplorerOffScreen(input: { hidden: boolean; detached: boolean }): boolean {
+  return input.hidden && !input.detached;
 }

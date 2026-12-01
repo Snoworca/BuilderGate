@@ -8,6 +8,7 @@ import { fileTransferApi } from '../../services/api.ts';
 import { createUploadController, type UploadFinishedEvent, type UploadStartInput } from './fileUploadController.ts';
 import { createZipDownloader, type ZipStartInput } from './fileZipDownload.ts';
 import { dispatchFileTransfer, getFileTransferSnapshot } from './fileTransferStore.ts';
+import { focusedPopoutDocument } from '../popout/popoutStore.ts';
 
 export type FileTransferEvent =
   | ({ type: 'upload-finished' } & UploadFinishedEvent)
@@ -59,11 +60,13 @@ const uploads = createUploadController({
 function openUrl(url: string): void {
   // As startFileDownload: a plain link, no download attribute (WebKit ignores a scripted click
   // on one after an await); Content-Disposition makes it a download that keeps the page.
-  const link = document.createElement('a');
+  // @req FR-FEX-034 AC-6: started in the separate window the user is in, when there is one.
+  const doc = focusedPopoutDocument() ?? document;
+  const link = doc.createElement('a');
   link.href = url;
   link.rel = 'noopener';
   link.style.display = 'none';
-  document.body.appendChild(link);
+  doc.body.appendChild(link);
   link.click();
   link.remove();
 }

@@ -14,6 +14,7 @@ import { Icon } from '../common';
 import type { DirectoryEntry } from '../../types/index.ts';
 import type { UseFileTreeResult } from '../../hooks/useFileTree.ts';
 import type { UseInlineRenameReturn } from '../../hooks/useInlineRename.ts';
+import { isInputElementNode } from '../popout/ownerDocument.ts';
 import { decideContextMenuSelection } from './fileExplorerContextMenu.ts';
 import {
   decideDoubleClick,
@@ -146,7 +147,7 @@ export function FileTreeView({
   const handleDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target as Element;
     // Double clicking a word in the rename box selects it; it must not open the file.
-    if (target instanceof HTMLInputElement) return;
+    if (isInputElementNode(target)) return;
     if (target.closest('[data-up]') !== null) {
       void tree.goUp();
       return;

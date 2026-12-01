@@ -1,16 +1,16 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-11-30T23:54:39.736Z",
+  "generatedAt": "2026-12-01T00:09:12.008Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "f1a510038df49e1c882e18316141197587adeaaecf9d0ef27a01ba40b7c81a6a",
+    "value": "cfc38eef4aff712a817a5ed8137949bbb967d0eb348f9b8906218a97147f9072",
     "files": [
       {
         "path": "docs/spec/00.index.md",
         "sha256": "055991aa4b616b1ffc6f71621a347ffa29d6646d93d594b70ac7b58571a93b29",
         "size": 20237,
-        "mtimeMs": 1796082878758.8162
+        "mtimeMs": 1796083742586.326
       },
       {
         "path": "docs/spec/10.product-architecture.srs.md",
@@ -44,9 +44,9 @@
       },
       {
         "path": "docs/spec/42.file-explorer.srs.md",
-        "sha256": "3d66febabcb69a028cf5350f8971e0f36e6c3bd069bc7c4277a7d09ed7a23d0e",
-        "size": 163221,
-        "mtimeMs": 1795752010744.554
+        "sha256": "e123ec7bc33ecf8c63a80bbd28f208e7ca3a2ed1ef85138a9902d7c063c9ac34",
+        "size": 165887,
+        "mtimeMs": 1796083742581.3213
       },
       {
         "path": "docs/spec/43.file-operations.srs.md",
@@ -135,7 +135,7 @@
       "BGSTAB": 42,
       "MCP": 31,
       "MDE": 34,
-      "FEX": 33,
+      "FEX": 34,
       "FOP": 8,
       "UIDS": 28,
       "MKB": 15,
