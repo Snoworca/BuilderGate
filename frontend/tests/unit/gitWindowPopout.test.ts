@@ -113,3 +113,24 @@ test('REL-BGSTAB-052 AC-4: a Git window in the page still stops with the hidden 
   await h.advance(60_000);
   assert.equal(h.calls.length, 1);
 });
+
+// @req FR-UIDS-032 AC-2
+test('FR-UIDS-032 AC-2: a window opened again from another workspace belongs to that workspace, so it is drawn where the chip is', () => {
+  let s = open(emptyGitWindows(), 's1', 1, 'w1').state;
+  // The terminal tab was moved to w2; its chip there opens the window again.
+  s = open(s, 's1', 2, 'w2').state;
+  assert.deepEqual(ids(shownGitWindows(s, 'w2', new Set())), ['s1']);
+  assert.deepEqual(ids(shownGitWindows(s, 'w1', new Set())), []);
+});
+
+// @req FR-UIDS-032 AC-2
+test('FR-UIDS-032 AC-2: a window that came back takes room in the page again, so the oldest one makes way', () => {
+  let s = emptyGitWindows();
+  for (let i = 1; i <= MAX_OPEN_PER_WORKSPACE; i += 1) s = open(s, `s${i}`, i).state;
+  // s9 was out and is opened again: counted as out it would leave five windows in the page.
+  s = open(s, 's9', 20, 'w1', new Set(['s9'])).state;
+  assert.equal(shownGitWindows(s, 'w1', new Set()).length, MAX_OPEN_PER_WORKSPACE + 1, 'while it is out it is outside the limit');
+  const back = open(s, 's9', 30, 'w1', new Set());
+  assert.equal(back.minimized, 's1', 'back in the page, the least recently used window is minimized');
+  assert.equal(shownGitWindows(back.state, 'w1', new Set()).length, MAX_OPEN_PER_WORKSPACE);
+});

@@ -6,11 +6,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  GIT_WINDOWS_KEY, closeGitWindow, emptyGitWindows, focusGitWindow, gitPopoutId, minimizeGitWindow, openGitWindow,
+  GIT_WINDOWS_KEY, closeGitWindow, emptyGitWindows, focusGitWindow, gitPopoutId, gitWindowDialogId, minimizeGitWindow, openGitWindow,
   restoreGitWindows, serializeGitWindows, type GitOpenTarget, type GitWindowsState,
 } from './gitWindowModel.ts';
 import { gitSummaryStore } from './gitStores.ts';
-import { focusPoppedWindow, getPoppedWindow, subscribePopouts } from '../popout/popoutStore.ts';
+import { getPoppedWindow, returnToPage, subscribePopouts } from '../popout/popoutStore.ts';
+import { raiseDialogById } from '../dialog/dialogStack.ts';
 
 function storage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
@@ -62,9 +63,14 @@ export function useGitWindows({ sessionIds, workspaceOf }: UseGitWindowsInput): 
     if (!workspaceId) return;
     const summary = gitSummaryStore().get(sessionId).summary;
     restored.current = true;
-    setState((s) => openGitWindow(s, { sessionId, workspaceId, repoRoot: summary?.repo ? summary.root : null, target, now: Date.now(), detached: detachedRef.current }).state);
-    // @req FR-GIT-014 AC-4: a window that is out is brought forward where it is.
-    focusPoppedWindow(gitPopoutId(sessionId));
+    // @req FR-UIDS-032 AC-2: a window that is out comes back into the page, where the chip is.
+    const returned = returnToPage(gitPopoutId(sessionId));
+    const detached = returned
+      ? new Set([...detachedRef.current].filter((id) => id !== sessionId))
+      : detachedRef.current;
+    setState((s) => openGitWindow(s, { sessionId, workspaceId, repoRoot: summary?.repo ? summary.root : null, target, now: Date.now(), detached }).state);
+    // Back in the page it is in front of the windows used while it was out.
+    if (returned) raiseDialogById(gitWindowDialogId(sessionId), 'modeless');
   }, [workspaceOf]);
   const minimize = useCallback((sessionId: string) => setState((s) => minimizeGitWindow(s, sessionId)), []);
   const close = useCallback((sessionId: string) => setState((s) => closeGitWindow(s, sessionId)), []);

@@ -17,6 +17,7 @@ const { createRoot } = await import('react-dom/client');
 const { GitWindow } = await import('../../src/components/Git/GitWindow.tsx');
 const { useGitWindows } = await import('../../src/components/Git/useGitWindows.ts');
 const { shownGitWindows } = await import('../../src/components/Git/gitWindowModel.ts');
+const { getDialogStackEntries, raiseDialogById, registerDialogStackEntry } = await import('../../src/components/dialog/dialogStack.ts');
 const { createGitSummaryStore } = await import('../../src/components/Git/gitSummaryStore.ts');
 type GitDemand = import('../../src/components/Git/gitPollPolicy.ts').GitDemand;
 type GitSummaryStore = import('../../src/components/Git/gitSummaryStore.ts').GitSummaryStore;
@@ -237,19 +238,39 @@ test('FR-GIT-014 AC-2: a window that is out stays in its separate window, not re
   assert.equal(popup.closes, 0);
 });
 
-// @req FR-GIT-014 AC-4
-test('FR-GIT-014 AC-4: opening the Git window of a session whose window is out brings the separate window forward', async () => {
+// @req FR-UIDS-032 AC-2
+// FR-GIT-014 AC-4 said the separate window is brought forward. FR-UIDS-032 replaced that.
+test('FR-UIDS-032 AC-2: opening the Git window of a session whose window is out closes the separate window and shows the window in the page', async () => {
   const store = liveStore();
   await render(h(Host, { active: 'w1', store }));
   await act(async () => { api?.open('s1'); });
   await settle();
   const popup = await popOut();
-  const focusesBefore = popup.focuses;
   await act(async () => { api?.open('s1', 'compare'); });
   await settle();
-  assert.equal(popup.focuses, focusesBefore + 1, 'the separate window is brought forward');
-  assertAbsent(document.querySelector(WINDOW), 'no second window in the page');
-  assert.equal(api?.state.windows.find((w) => w.sessionId === 's1')?.request.target, 'compare', 'the request reaches the window that is out');
+  assert.equal(popup.closes, 1, 'the separate window is closed');
+  assert.equal(document.querySelectorAll(WINDOW).length, 1, 'the window is in the page, once');
+  assertAbsent(popup.win.document.querySelector(WINDOW), 'and no longer in the separate window');
+  assert.equal(api?.state.windows.find((w) => w.sessionId === 's1')?.request.target, 'compare', 'the request reaches the window');
+});
+
+// @req FR-UIDS-032 AC-2
+test('FR-UIDS-032 AC-2: the Git window that comes back is in front of the windows of the page', async () => {
+  const store = liveStore();
+  await render(h(Host, { active: 'w1', store }));
+  await act(async () => { api?.open('s1'); });
+  await settle();
+  await popOut();
+  // Another window of the page is used while the Git window is out.
+  const drop = registerDialogStackEntry({ token: 'other-window', dialogId: 'other-window', mode: 'modeless' });
+  try {
+    raiseDialogById('other-window', 'modeless');
+    await act(async () => { api?.open('s1'); });
+    await settle();
+    assert.equal(getDialogStackEntries('modeless').at(-1)?.dialogId, 'git-window-s1', 'not behind the window used last');
+  } finally {
+    drop();
+  }
 });
 
 // @req FR-GIT-014 AC-2

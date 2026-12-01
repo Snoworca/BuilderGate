@@ -41,7 +41,7 @@ import {
   selectEditorTab,
 } from '../components/editor/editorWindowTabs.ts';
 import { raiseDialogById } from '../components/dialog/dialogStack.ts';
-import { actedInPoppedWindow, focusPoppedWindow, requestPopOut, usePoppedWindow, type PoppedWindow } from '../components/popout/popoutStore.ts';
+import { actedInPoppedWindow, focusPoppedWindow, requestPopOut, returnToPage, usePoppedWindow, type PoppedWindow } from '../components/popout/popoutStore.ts';
 import { saveWindowStateForWorkspace } from './windowStateStorage.ts';
 import type { OwnerDocument } from '../components/popout/ownerDocument.ts';
 import { decideEditorOpenPlacement, editorPopoutId } from '../components/editor/editorWindowPopout.ts';
@@ -857,7 +857,12 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
         // the menu set a smaller type for them without shrinking every other
         // context menu in the application.
         className: 'editor-tray-item',
-        onClick: () => reviveByPath(entry.filePath, entry.workspaceId),
+        // @req FR-UIDS-032 AC-4: the tray is how the user asks for the window itself, so one
+        // that is out comes back into the page. Opening a file leaves it out (FR-MDE-036 AC-8).
+        onClick: () => {
+          returnToPage(editorPopoutId(entry.workspaceId));
+          reviveByPath(entry.filePath, entry.workspaceId);
+        },
       }));
     },
     // `tabs` and `workspaces` are read inside but are deliberately not depended

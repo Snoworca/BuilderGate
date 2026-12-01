@@ -113,7 +113,7 @@ import { appShortcutForWindowKey } from './utils/terminalShortcutBindings.ts';
 import { requestNewTab, subscribeNewTabRequests } from './utils/newTabRequests.ts';
 import { resolveNewTabRequest } from './hooks/newTabRequest.ts';
 import { LoopDialog } from './components/Loop/LoopDialog';
-import { focusMessengerPopout, MessengerButton, MessengerLayer, SessionRoomsContext, useMessenger } from './components/Messenger';
+import { returnMessengerToPage, MessengerButton, MessengerLayer, SessionRoomsContext, useMessenger } from './components/Messenger';
 import { SessionRoleNotice, SessionRolesContext, useSessionRoles } from './components/SessionRoles';
 import { MemoryIndexIndicator, useMemorySearchFeed } from './components/MemoryIndex';
 import { McpControlDialog } from './components/McpControlManager';
@@ -1279,7 +1279,7 @@ function AppContent() {
         onSessionRestore={() => setSessionDialog('restore')}
         todoButton={<TodoButton />}
         memoryIndexIndicator={<MemoryIndexIndicator store={memorySearch} />}
-        messengerButton={<MessengerButton state={messenger.state} active={messengerOpen} onClick={() => { if (!focusMessengerPopout()) setMessengerOpen(true); }} />}
+        messengerButton={<MessengerButton state={messenger.state} active={messengerOpen} onClick={() => { if (!returnMessengerToPage()) setMessengerOpen(true); }} />}
         workspaceSwitcherItems={workspaceSwitcherItems}
         // @req FR-UIDS-031 AC-2: the same redraw as the terminal menu and Ctrl+Alt+R, on the tab in front.
         onRedrawScreen={activeTab && screen === 'workspace' ? () => redrawTerminal(activeTab.id) : undefined}

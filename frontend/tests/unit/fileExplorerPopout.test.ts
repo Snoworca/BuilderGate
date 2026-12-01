@@ -86,9 +86,16 @@ test('FR-FEX-034 AC-6: a download starts in the separate window that has the foc
   }
 });
 
-// @req FR-FEX-034 AC-7
-test('FR-FEX-034 AC-7: opening or reviving an explorer that is out brings its separate window forward', () => {
+// @req FR-UIDS-032 AC-3
+// FR-FEX-034 AC-7 said the separate window is brought forward. FR-UIDS-032 replaced that.
+test('FR-UIDS-032 AC-3: opening or reviving an explorer that is out brings it back into the page', () => {
   const hook = code('hooks/useFileExplorerWindows.ts');
-  const calls = hook.match(/focusPoppedWindow\(fileExplorerPopoutId\(workspaceId\)\)/g) ?? [];
-  assert.ok(calls.length >= 2, `open and revive both focus the separate window (found ${calls.length})`);
+  const calls = hook.match(/returnToPage\(fileExplorerPopoutId\(workspaceId\)\)/g) ?? [];
+  assert.ok(calls.length >= 2, `open and revive both bring the window back (found ${calls.length})`);
+  assert.doesNotMatch(hook, /focusPoppedWindow/, 'neither only asks the browser to raise the separate window');
+  // Reviving goes on to show the window's workspace: back in the page, it is seen only there.
+  const revive = hook.slice(hook.indexOf('const reviveFileExplorer = useCallback('));
+  assert.doesNotMatch(revive.slice(0, revive.indexOf('decideReviveFileExplorer(')), /return;/, 'no early return for a window that was out');
+  // The header button is there on every screen: a window brought back from it is shown too.
+  assert.match(hook, /if \(returnToPage\(fileExplorerPopoutId\(workspaceId\)\)\) showWorkspaceOf\(workspaceId\);/);
 });

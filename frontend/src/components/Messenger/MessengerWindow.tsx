@@ -29,7 +29,7 @@ import type { DialogRect } from '../dialog/types';
 import { errorText, useLocalSessions, useViewportRect } from './messengerFormat.ts';
 import type { Invite } from './messengerTypes.ts';
 import { useRoomDetail, type UseMessengerResult } from './useMessenger.ts';
-import { MESSENGER_POPOUT } from './messengerPopout.ts';
+import { MESSENGER_DIALOG_ID, MESSENGER_POPOUT } from './messengerPopout.ts';
 import { PopoutCompanions } from '../popout/PopoutCompanions.tsx';
 import { mainOwnerDocument, useOwnerDocument } from '../popout/ownerDocument.ts';
 import { usePoppedWindow } from '../popout/popoutStore.ts';
@@ -360,7 +360,7 @@ function MessengerWindow({ messenger, isMobile, openRoomId, newPublicKeys, progr
   return (
     <>
     <WindowDialog
-      dialogId="messenger"
+      dialogId={MESSENGER_DIALOG_ID}
       title={state ? `${t('messenger.title')} · ${state.me.name}` : t('messenger.title')}
       mode="modeless"
       defaultRect={MESSENGER_DEFAULT_RECT}
