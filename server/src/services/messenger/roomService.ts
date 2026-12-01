@@ -315,6 +315,7 @@ export class RoomService {
   async tick(): Promise<void> {
     for (const sessionKey of [...this.parked]) this.startDrain(sessionKey);
     for (const record of [...this.records.values()]) {
+      if (record.meta.leavePending) await this.flushLeave(record);
       if (record.meta.left) continue;
       await this.reconcileSessions(record);
       if (!this.isHost(record.room)) await this.syncRoom(record.room.id);
@@ -337,6 +338,7 @@ export class RoomService {
       // FR-MSG-020 AC-4, AC-23: a contact link that comes up gets every public room held here, whatever made the link.
       await this.sendDirectorySnapshot(node);
       for (const record of [...this.records.values()]) {
+        if (record.meta.leavePending && sameNode(record.room.hostNode, node)) await this.flushLeave(record);
         if (record.meta.left) continue;
         if (sameNode(record.room.hostNode, node) && !this.isHost(record.room)) await this.syncRoom(record.room.id);
         const waiting = record.meta.pendingInvites.some((pending) => sameNode(pending.needsTicket ? record.room.hostNode : pending.via ?? pending.invitee, node)
@@ -666,9 +668,47 @@ export class RoomService {
     const record = this.visible(roomId);
     if (!record) return fail('ROOM_NOT_FOUND');
     const result = await this.memberOp(record, { op: 'leave' });
-    if (result.ok === false) return result;
+    // @req FR-MSG-023 AC-1
+    // A storage PC that cannot be reached does not keep this server in the room: the leave ends here and is told later.
+    // A storage PC that answers but no longer has the room has nothing to take this server out of.
+    if (result.ok === false && result.code !== 'HOST_OFFLINE' && result.code !== 'ROOM_NOT_FOUND') return result;
+    if (result.ok === false && result.code === 'HOST_OFFLINE') record.meta.leavePending = true;
     this.markLeft(record);
     return { ok: true };
+  }
+
+  // @req FR-MSG-023 AC-3 AC-4
+  /**
+   * Tells the storage PC of a leave it could not be told; anything but "unreachable" ends the waiting. A sync goes
+   * first: it hands over what was written here while the storage PC was off, and it is the call whose answer carries
+   * the ticket to a storage PC the room moved to.
+   */
+  private async flushLeave(record: RoomRecord): Promise<void> {
+    const roomId = record.room.id;
+    const waiting = () => this.records.get(roomId) === record && record.meta.left === true && record.meta.leavePending === true;
+    for (let hop = 0; hop < 3; hop += 1) {
+      if (!waiting() || !this.deps.transport.isConnected(record.room.hostNode)) return;
+      const outbox = this.outboxOf(roomId);
+      let result = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.sync, this.syncArgs(record));
+      if (!waiting()) return;
+      if (result.ok === true) {
+        if (outbox.length > 0) {
+          this.outboxes.set(roomId, []);
+          await this.deps.store.writeOutbox(roomId, []);
+        }
+        result = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.member, { op: 'leave', roomId });
+      }
+      if (result.ok !== true && OFFLINE_CODES.has(asString(result.code) ?? '')) return;
+      if (result.ok !== true && result.code === 'NOT_HOST' && typeof result.newHost === 'string') {
+        this.repoint(record, result.newHost, asRecord(result.ticket));
+        continue;
+      }
+      break;
+    }
+    if (!waiting()) return;
+    record.meta.leavePending = undefined;
+    this.dropLinkIfUnused(record.room.hostNode);
+    this.persist();
   }
 
   async updateSettings(roomId: string, patch: { invitePolicy?: unknown; holdLimit?: unknown; visibility?: unknown }): Promise<Rec> {
@@ -1207,6 +1247,8 @@ export class RoomService {
     const room = asRecord(args.room) as unknown as Room;
     const record = this.records.get(asString(args.roomId) ?? room.id ?? '');
     if (!record || !sameNode(record.room.hostNode, from) || !sameNode(room.hostNode, this.self())) return fail('NOT_IN_ROOM');
+    // FR-MSG-023: a server that left, told or not, does not take the room over.
+    if (record.meta.left) return fail('NOT_IN_ROOM');
     const messages = Array.isArray(args.messages) ? args.messages.filter(isMessage) : [];
     return this.serial(record.room.id, async () => {
       record.room = room;
@@ -1799,20 +1841,26 @@ export class RoomService {
     this.persist();
   }
 
+  private syncArgs(record: RoomRecord): Rec {
+    const roomId = record.room.id;
+    const self = this.self();
+    const local = new Map(this.deps.sessions.list().map((session) => [session.sessionKey, session]));
+    const sessions = record.room.sessions.filter((session) => sameNode(session.node, self) && local.has(session.sessionKey))
+      .map((session) => ({ sessionKey: session.sessionKey, name: local.get(session.sessionKey)!.name, agent: local.get(session.sessionKey)!.agent }));
+    const mailAck = this.mailAcks.get(roomId) ?? [];
+    return {
+      roomId, afterSeq: record.meta.mySeq, outbox: this.outboxOf(roomId), sessions, ...(mailAck.length > 0 ? { mailAck } : {}),
+      // FR-MSG-017 AC-4: what a host that lost its record takes back; a rebuilt copy has nothing to give.
+      ...(record.meta.rebuiltFrom ? {} : { copy: roomCopy(record.room) }),
+    };
+  }
+
   private async syncRoom(roomId: string): Promise<void> {
     for (let page = 0; page < 20; page += 1) {
       const record = this.records.get(roomId);
       if (!record || record.meta.left || this.isHost(record.room)) return;
       const self = this.self();
-      const local = new Map(this.deps.sessions.list().map((session) => [session.sessionKey, session]));
-      const sessions = record.room.sessions.filter((session) => sameNode(session.node, self) && local.has(session.sessionKey))
-        .map((session) => ({ sessionKey: session.sessionKey, name: local.get(session.sessionKey)!.name, agent: local.get(session.sessionKey)!.agent }));
-      const mailAck = this.mailAcks.get(roomId) ?? [];
-      const result = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.sync, {
-        roomId, afterSeq: record.meta.mySeq, outbox: this.outboxOf(roomId), sessions, ...(mailAck.length > 0 ? { mailAck } : {}),
-        // FR-MSG-017 AC-4: what a host that lost its record takes back; a rebuilt copy has nothing to give.
-        ...(record.meta.rebuiltFrom ? {} : { copy: roomCopy(record.room) }),
-      });
+      const result = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.sync, this.syncArgs(record));
       if (result.ok !== true) {
         if (result.code === 'NOT_HOST' && typeof result.newHost === 'string') {
           this.repoint(record, result.newHost, asRecord(result.ticket));
@@ -2515,7 +2563,7 @@ export class RoomService {
 
   private dropLinkIfUnused(host: string): void {
     if (sameNode(host, this.self()) || this.deps.net?.isContact(host)) return;
-    const used = [...this.records.values()].some((record) => !record.meta.left && sameNode(record.room.hostNode, host));
+    const used = [...this.records.values()].some((record) => (!record.meta.left || record.meta.leavePending) && sameNode(record.room.hostNode, host));
     if (!used) this.deps.net?.dropRoomLink(host);
   }
 
