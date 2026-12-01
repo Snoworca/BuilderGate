@@ -41,6 +41,10 @@ import {
   selectEditorTab,
 } from '../components/editor/editorWindowTabs.ts';
 import { raiseDialogById } from '../components/dialog/dialogStack.ts';
+import { actedInPoppedWindow, focusPoppedWindow, requestPopOut, usePoppedWindow, type PoppedWindow } from '../components/popout/popoutStore.ts';
+import { saveWindowStateForWorkspace } from './windowStateStorage.ts';
+import type { OwnerDocument } from '../components/popout/ownerDocument.ts';
+import { decideEditorOpenPlacement, editorPopoutId } from '../components/editor/editorWindowPopout.ts';
 import {
   editorWindowDialogId,
   EDITOR_WINDOW_MIN_SIZE,
@@ -216,6 +220,8 @@ export interface EditorPathMenuAnchor {
 export interface EditorCreatePrompt {
   filePath: string;
   tabId: string;
+  /** The separate browser window the file was asked for in, if any. @req FR-MDE-036 AC-9 */
+  from?: PoppedWindow | null;
 }
 
 /**
@@ -323,6 +329,14 @@ export interface UseEditorWindowsResult {
   /** A read failure that is not a 404, or null when none is being reported. */
   openError: string | null;
   dismissOpenError: () => void;
+  /**
+   * Where the 404 question and the read failure are drawn: the separate browser window the file
+   * was asked for in while it is still open, or null for the page.
+   * @req FR-MDE-036 AC-9
+   */
+  promptOwner: OwnerDocument | null;
+  /** Shows a workspace's editor window in the page: one asked to go out that could not. @req FR-MDE-036 AC-11 */
+  showWindowInPage: (workspaceId: string) => void;
   updateWindowRect: (rect: DialogRect) => void;
   /** A document started, or stopped, differing from the file. */
   setWindowDirty: (filePath: string, dirty: boolean) => void;
@@ -395,6 +409,10 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
   const [pathMenu, setPathMenu] = useState<EditorPathMenuAnchor | null>(null);
   const [createPrompt, setCreatePrompt] = useState<EditorCreatePrompt | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
+  // @req FR-MDE-036 AC-9: the separate window the last question or failure belongs to.
+  const [promptFromId, setPromptFromId] = useState<string | null>(null);
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
   // Which workspaces this page load has already read the store for. The read
   // happens once per workspace and never again: leaving a workspace does not
   // unmount its windows, so coming back finds the unsaved bodies still in
@@ -494,17 +512,33 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
    * @req FR-MDE-007
    * @req FR-MDE-008
    */
-  const reviveByPath = useCallback((filePath: string, targetWorkspaceId?: string) => {
+  // @req FR-MDE-036 AC-6 AC-7 AC-8: where the window goes when a file opens in it. `from` is the
+  // separate browser window the file was opened in, or null for the page. Answers whether the
+  // window is out, or on its way out.
+  const placeEditorWindow = useCallback((workspaceId: string, from: PoppedWindow | null): boolean => {
+    const id = editorPopoutId(workspaceId);
+    const placement = decideEditorOpenPlacement({
+      editorOut: focusPoppedWindow(id),
+      openedFromSeparateWindow: from !== null,
+    });
+    if (placement === 'pop-out' && from !== null) requestPopOut(id, from.window);
+    return placement !== 'stay';
+  }, []);
+
+  const reviveByPath = useCallback((filePath: string, targetWorkspaceId?: string, from: PoppedWindow | null = null) => {
     const workspaceId = targetWorkspaceId ?? activeWorkspaceId;
     if (workspaceId === null) return;
 
-    setScreen('workspace');
+    // A window that is out, or on its way out, is in no workspace's page: the main tab stays
+    // where it is.
+    const out = placeEditorWindow(workspaceId, from);
+    if (!out) setScreen('workspace');
 
     // The document may live in another workspace, and the list spans them all.
     // Moving there is the whole of what makes the row work; the window itself
     // is already mounted, so nothing is read from disk and no unsaved body is
     // rebuilt.
-    if (workspaceId !== activeWorkspaceId) {
+    if (!out && workspaceId !== activeWorkspaceId) {
       setActiveWorkspaceId(workspaceId);
     }
 
@@ -518,7 +552,7 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
       };
     });
     raiseDialogById(editorWindowDialogId(workspaceId), 'modeless');
-  }, [activeWorkspaceId, setActiveWorkspaceId, setScreen]);
+  }, [activeWorkspaceId, placeEditorWindow, setActiveWorkspaceId, setScreen]);
 
   const openPathMenu = useCallback((x: number, y: number, tabId: string) => {
     setPathMenu({ x, y, tabId });
@@ -538,8 +572,12 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
     filePath: string,
     tabId: string,
     loaded: LoadedDocument,
+    from: PoppedWindow | null = null,
   ) => {
-    const workspaceId = activeWorkspaceId;
+    // @req FR-MDE-036 AC-6: a file opened from a separate browser window goes into the editor
+    // window of the workspace its terminal is in, since that window does not have to be the
+    // active workspace's to be seen. From the page it opens into the active workspace's, as before.
+    const workspaceId = (from === null ? undefined : tabsRef.current.find(tab => tab.id === tabId)?.workspaceId) ?? activeWorkspaceId;
     if (workspaceId === null) return;
 
     // This path is open now, so the store no longer needs the restore to carry
@@ -581,7 +619,8 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
     // nothing and says so -- which is right: it is the only window there is.
     // @req FR-MDE-007
     raiseDialogById(editorWindowDialogId(workspaceId), 'modeless');
-  }, [activeWorkspaceId, forgetPendingRestore]);
+    placeEditorWindow(workspaceId, from);
+  }, [activeWorkspaceId, forgetPendingRestore, placeEditorWindow]);
 
   /**
    * The read, and the three answers it can give. A window is opened only on
@@ -589,7 +628,8 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
    * whose cause is unknown, because the body it would open on is unknown too.
    * @req FR-MDE-007
    */
-  const openWindow = useCallback(async (filePath: string, tabId: string) => {
+  const openWindow = useCallback(async (filePath: string, tabId: string, from: PoppedWindow | null = null) => {
+    setPromptFromId(from?.id ?? null);
     const sessionId = resolveTabSession(tabId);
     if (sessionId === undefined) {
       setOpenError(t('editor.open.noSessionOpen'));
@@ -601,11 +641,11 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
     // @req FR-MDE-018
     const outcome = await loadDocument({ filePath, sessionId }, documentLoadDeps);
     if (outcome.status === 'loaded') {
-      addWindow(filePath, tabId, outcome.document);
+      addWindow(filePath, tabId, outcome.document, from);
       return;
     }
     if (outcome.status === 'missing') {
-      setCreatePrompt({ filePath, tabId });
+      setCreatePrompt({ filePath, tabId, from });
       return;
     }
     const { error } = outcome;
@@ -630,7 +670,7 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
     }
 
     void fileApi.writeFile(sessionId, prompt.filePath, '')
-      .then(() => addWindow(prompt.filePath, prompt.tabId, { kind: 'text', bodyAtOpen: '', encoding: 'utf-8' }))
+      .then(() => addWindow(prompt.filePath, prompt.tabId, { kind: 'text', bodyAtOpen: '', encoding: 'utf-8' }, prompt.from ?? null))
       .catch((error: unknown) => {
         setOpenError(error instanceof Error ? error.message : String(error));
       });
@@ -648,7 +688,8 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
     setPathMenu(null);
 
     if (selection.kind === 'revive') {
-      reviveByPath(selection.filePath);
+      // The menu offers documents of every workspace, so the window is the document's own.
+      reviveByPath(selection.filePath, documentsRef.current.find(document => document.filePath === selection.filePath)?.workspaceId);
       return;
     }
 
@@ -689,7 +730,8 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
   // same reason.
   // @req FR-FEX-003
   // `htmlView` (FR-MCP-013): the view an HTML document opens in, or switches to when it is open.
-  const openDocument = useCallback((filePath: string, tabId: string, htmlView?: HtmlView) => {
+  // `origin` is `page` for an open nobody pressed for in a window: one an agent asked for.
+  const openDocument = useCallback((filePath: string, tabId: string, htmlView?: HtmlView, origin?: 'page') => {
     const windowsStyle = /^[A-Za-z]:/.test(filePath) || filePath.startsWith('\\');
     const cut = windowsStyle
       ? Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
@@ -698,14 +740,17 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
     const key = cut < 0 || (!windowsStyle && dir.includes('\\'))
       ? filePath
       : resolveEditorFilePath(dir, filePath.slice(cut + 1));
+    // @req FR-MDE-036 AC-6: the separate browser window the user last acted in is where they
+    // just asked for the file; null when that was the page.
+    const from = origin === 'page' ? null : actedInPoppedWindow();
     const existing = documentsRef.current.find(document => document.filePath === key);
     if (existing !== undefined) {
-      reviveByPath(key, existing.workspaceId);
+      reviveByPath(key, existing.workspaceId, from);
       if (htmlView !== undefined) requestHtmlView(key, htmlView);
       return;
     }
     if (htmlView !== undefined) setHtmlViewHint(key, htmlView);
-    void openWindow(key, tabId);
+    void openWindow(key, tabId, from);
   }, [openWindow, reviveByPath]);
 
   // FR-MCP-012 AC-7: a request for another workspace waits here until that workspace is active,
@@ -730,7 +775,8 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
     setPendingRemoteOpen(null);
     if (step.action === 'open') {
       setScreen('workspace');
-      openDocument(step.filePath, step.tabId, step.view);
+      // @req FR-MDE-036 AC-6: an agent's request follows no window the user is in.
+      openDocument(step.filePath, step.tabId, step.view, 'page');
     }
     // `tabs` is rebuilt every render; its ids and workspaces are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -746,6 +792,8 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
       return;
     }
     const current = documentsRef.current.find(document => document.filePath === fromPath)!;
+    // @req FR-MDE-036 AC-9: a failure of this step is reported where the editor window is.
+    setPromptFromId(editorPopoutId(current.workspaceId));
     const sessionId = resolveTabSessionRef.current(current.tabId);
     if (sessionId === undefined) {
       setOpenError(t('editor.open.noSessionOpen'));
@@ -928,7 +976,9 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
    * @req FR-MDE-010
    */
   const closeDocument = useCallback((filePath: string) => {
-    const workspaceId = activeWorkspaceId;
+    // @req FR-MDE-036 AC-2: the document's own window, which is not the active workspace's when
+    // that window is out in a separate browser window.
+    const workspaceId = documentsRef.current.find(document => document.filePath === filePath)?.workspaceId ?? activeWorkspaceId;
 
     // Recorded before the state changes, so a reopen that lands in between
     // reads the close rather than racing it.
@@ -965,7 +1015,7 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
    */
   const closeDocuments = useCallback((filePaths: readonly string[], keepActive?: string) => {
     if (filePaths.length === 0) return;
-    const workspaceId = activeWorkspaceId;
+    const workspaceId = documentsRef.current.find(document => document.filePath === filePaths[0])?.workspaceId ?? activeWorkspaceId;
     const closing = new Set(filePaths);
     for (const filePath of filePaths) closedByUserRef.current.add(filePath);
 
@@ -990,7 +1040,7 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
 
   /** Selects an already-open document's tab. */
   const selectDocument = useCallback((filePath: string) => {
-    const workspaceId = activeWorkspaceId;
+    const workspaceId = documentsRef.current.find(document => document.filePath === filePath)?.workspaceId ?? activeWorkspaceId;
     if (workspaceId === null) return;
 
     setShells((current) => {
@@ -1166,22 +1216,36 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
    * @req FR-MDE-009
    */
   useEffect(() => {
-    const workspaceId = activeWorkspaceId;
-    if (workspaceId === null || !restoreStartedRef.current.has(workspaceId)) return;
-
-    const own = documents.filter(document => document.workspaceId === workspaceId);
-    const openPaths = new Set(own.map(document => document.filePath));
-    const stillPending = (pendingRestoreRef.current.get(workspaceId) ?? [])
-      .filter(record => !openPaths.has(record.filePath));
-
-    saveWindows([
-      ...own.map(document => toEditorWindowRecord({
-        tabId: document.tabId,
-        filePath: document.filePath,
-      })),
-      ...stillPending,
-    ]);
+    // @req FR-MDE-036 AC-2: an editor window out in a separate browser window changes its tabs
+    // while another workspace is active, so every workspace whose restore has run is written,
+    // each under its own key. One that has not been restored yet is left alone: writing it
+    // would erase what it is about to restore.
+    for (const workspaceId of restoreStartedRef.current) {
+      const own = documents.filter(document => document.workspaceId === workspaceId);
+      const openPaths = new Set(own.map(document => document.filePath));
+      const stillPending = (pendingRestoreRef.current.get(workspaceId) ?? [])
+        .filter(record => !openPaths.has(record.filePath));
+      const records = [
+        ...own.map(document => toEditorWindowRecord({
+          tabId: document.tabId,
+          filePath: document.filePath,
+        })),
+        ...stillPending,
+      ];
+      if (workspaceId === activeWorkspaceId) saveWindows(records);
+      else saveWindowStateForWorkspace(workspaceId, records);
+    }
   }, [activeWorkspaceId, documents, saveWindows]);
+
+  // @req FR-MDE-036 AC-9: follows the asking window, so a question is not left in one that closed.
+  const promptWindow = usePoppedWindow(promptFromId ?? undefined);
+  const promptOwner = createPrompt !== null || openError !== null ? promptWindow?.owner ?? null : null;
+
+  // @req FR-MDE-036 AC-11: a window that could not go out is shown in the page.
+  const showWindowInPage = useCallback((workspaceId: string) => {
+    setScreen('workspace');
+    setActiveWorkspaceId(workspaceId);
+  }, [setActiveWorkspaceId, setScreen]);
 
   // In a stable order, so a workspace whose window mounted earlier keeps its
   // position in the tree. React keys them by workspace, but an order that
@@ -1215,6 +1279,8 @@ export function useEditorWindows(input: UseEditorWindowsInput): UseEditorWindows
     cancelCreate,
     openError,
     dismissOpenError,
+    promptOwner,
+    showWindowInPage,
     updateWindowRect,
     setWindowDirty,
     minimizeWindow,

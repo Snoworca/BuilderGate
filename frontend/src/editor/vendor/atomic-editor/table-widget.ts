@@ -638,10 +638,12 @@ function findCurrentTableRange(
 // ---- DOM helpers ----------------------------------------------------
 
 function placeCaretAtEnd(el: HTMLElement): void {
-  const range = document.createRange();
+  // BuilderGate (FR-MDE-036 AC-4): the range and the selection of the document the cell is in,
+  // which is a separate browser window while the editor window is out.
+  const range = el.ownerDocument.createRange();
   range.selectNodeContents(el);
   range.collapse(false);
-  const sel = window.getSelection();
+  const sel = (el.ownerDocument.defaultView ?? window).getSelection();
   if (!sel) return;
   sel.removeAllRanges();
   sel.addRange(range);
@@ -1012,6 +1014,10 @@ function openCellMenu(
   const row = cellRowIndex(cell);
   const col = cellColIndex(cell);
 
+  // BuilderGate (FR-MDE-036 AC-4): the menu is drawn in the document the table is in, which is a
+  // separate browser window while the editor window is out.
+  const menuDocument = wrap.ownerDocument;
+  const menuWindow = menuDocument.defaultView ?? window;
   const menu = document.createElement('div');
   menu.className = 'cm-atomic-table-menu';
   menu.style.left = `${x}px`;
@@ -1085,8 +1091,8 @@ function openCellMenu(
     if (dismissed) return;
     dismissed = true;
     menu.remove();
-    document.removeEventListener('mousedown', onDocDown, true);
-    document.removeEventListener('keydown', onDocKey, true);
+    menuDocument.removeEventListener('mousedown', onDocDown, true);
+    menuDocument.removeEventListener('keydown', onDocKey, true);
   };
   const onDocDown = (event: MouseEvent) => {
     if (event.target instanceof Node && menu.contains(event.target)) return;
@@ -1114,23 +1120,23 @@ function openCellMenu(
     menu.appendChild(btn);
   }
 
-  document.body.appendChild(menu);
+  menuDocument.body.appendChild(menu);
 
   // Clip the menu inside the viewport if it overflows.
   const rect = menu.getBoundingClientRect();
-  if (rect.right > window.innerWidth) {
-    menu.style.left = `${Math.max(4, window.innerWidth - rect.width - 4)}px`;
+  if (rect.right > menuWindow.innerWidth) {
+    menu.style.left = `${Math.max(4, menuWindow.innerWidth - rect.width - 4)}px`;
   }
-  if (rect.bottom > window.innerHeight) {
-    menu.style.top = `${Math.max(4, window.innerHeight - rect.height - 4)}px`;
+  if (rect.bottom > menuWindow.innerHeight) {
+    menu.style.top = `${Math.max(4, menuWindow.innerHeight - rect.height - 4)}px`;
   }
 
   // Deferred listener attach so the current contextmenu→document
   // mousedown cycle doesn't immediately dismiss us.
   setTimeout(() => {
     if (dismissed) return;
-    document.addEventListener('mousedown', onDocDown, true);
-    document.addEventListener('keydown', onDocKey, true);
+    menuDocument.addEventListener('mousedown', onDocDown, true);
+    menuDocument.addEventListener('keydown', onDocKey, true);
   }, 0);
 }
 
@@ -1203,8 +1209,10 @@ function appendRow(view: EditorView, wrap: HTMLElement): void {
   // CM6 has processed the dispatch; the second ensures the layout
   // has painted so focus commands don't get lost.
   const { from } = range;
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
+  // BuilderGate (FR-MDE-036 AC-4): frames of the window the editor is in.
+  const frames = view.dom.ownerDocument.defaultView ?? window;
+  frames.requestAnimationFrame(() => {
+    frames.requestAnimationFrame(() => {
       if (view.state.facet(readOnlyFacet)) return;
       const tables = Array.from(
         view.dom.querySelectorAll<HTMLElement>('.cm-atomic-table'),

@@ -13,10 +13,14 @@ import { preparePopupDocument } from '../../src/components/popout/popoutDocument
 import {
   closeAllPopouts,
   discardPopout,
+  focusPoppedWindow,
   dockWindow,
   getPoppedWindow,
   popOutWindow,
+  POP_OUT_REQUEST_TTL_MS,
+  requestPopOut,
   subscribePopouts,
+  takePopOutRequest,
 } from '../../src/components/popout/popoutStore.ts';
 import { installJsdomEnvironment } from './jsdomEnvironment.ts';
 
@@ -406,4 +410,130 @@ test('FR-UIDS-028 AC-8: with no separate window in play, the owner document is t
   assert.equal(owner.document, document);
   assert.equal(owner.window, window);
   assert.equal(mainOwnerDocument(), owner, 'one value, so effects keyed on it do not rerun');
+});
+
+// ---- FR-MDE-036: a window taken out on behalf of a click in another browser window ----
+
+// @req FR-MDE-036 AC-6
+test('FR-MDE-036 AC-6: a window taken out for a click in another browser window is opened by that window, not by the main tab', async () => {
+  const popup = fakePopup();
+  // The main tab was not clicked, so its own window.open would be refused.
+  const tab = mainTab(() => null);
+  const opened: string[] = [];
+  const opener = { closed: false, open: (url?: string | URL) => { opened.push(String(url)); return popup.win; } } as unknown as Window;
+  try {
+    assert.equal(popOutWindow({ id: 'w-opener', element: tab.element, rect: RECT, title: 'Editor', opener }), 'opened');
+    assert.equal(tab.opens.length, 0, 'the main tab opened nothing');
+    assert.deepEqual(opened, [POPOUT_URL]);
+    await loaded(popup.win);
+    assert.equal(childOf(tab.element, popup.win.document.body), true, 'the window moved into the window the opener opened');
+  } finally {
+    discardPopout('w-opener');
+  }
+});
+
+// @req FR-MDE-036 AC-6
+test('FR-MDE-036 AC-6: an opener that has closed falls back to the main tab', () => {
+  const popup = fakePopup();
+  const tab = mainTab(() => popup.win);
+  const opener = { closed: true, open: () => { throw new Error('a closed window opens nothing'); } } as unknown as Window;
+  try {
+    assert.equal(popOutWindow({ id: 'w-opener-closed', element: tab.element, rect: RECT, title: 'Editor', opener }), 'opened');
+    assert.equal(tab.opens.length, 1);
+  } finally {
+    discardPopout('w-opener-closed');
+  }
+});
+
+// @req FR-MDE-036 AC-6
+test('FR-MDE-036 AC-6: a request to go out is taken once, by the window it names', () => {
+  const opener = { closed: false } as unknown as Window;
+  requestPopOut('w-ask', opener, 1_000);
+  assert.equal(takePopOutRequest('w-other', 1_100), null, 'another window takes nothing');
+  assert.equal(takePopOutRequest('w-ask', 1_100)?.opener, opener);
+  assert.equal(takePopOutRequest('w-ask', 1_200), null, 'taken once');
+});
+
+// @req FR-MDE-036 AC-6
+test('FR-MDE-036 AC-6: a request that waited past the time a click lets a pop-up through is dropped, and so is one whose opener closed', () => {
+  const opener = { closed: false } as unknown as Window;
+  requestPopOut('w-late', opener, 0);
+  assert.equal(takePopOutRequest('w-late', POP_OUT_REQUEST_TTL_MS + 1), null);
+  requestPopOut('w-late', opener, 0);
+  assert.notEqual(takePopOutRequest('w-late', POP_OUT_REQUEST_TTL_MS), null, 'still in time at the limit');
+  requestPopOut('w-gone', { closed: true } as unknown as Window, 0);
+  assert.equal(takePopOutRequest('w-gone', 1), null);
+});
+
+// @req FR-MDE-036 AC-8
+test('FR-MDE-036 AC-8: asking a window that is already out to go out brings it forward and leaves no request behind', async () => {
+  const popup = fakePopup();
+  let focused = 0;
+  popup.win.focus = () => { focused += 1; };
+  const tab = mainTab(() => popup.win);
+  try {
+    popOutWindow({ id: 'w-already', element: tab.element, rect: RECT, title: 'Editor' });
+    await loaded(popup.win);
+    const before = focused;
+    requestPopOut('w-already', { closed: false } as unknown as Window, 0);
+    assert.equal(focused, before + 1, 'brought forward');
+    assert.equal(takePopOutRequest('w-already', 1), null, 'nothing left to take');
+  } finally {
+    discardPopout('w-already');
+  }
+});
+
+// @req FR-MDE-036 AC-8
+test('FR-MDE-036 AC-8: a window another separate window opened is brought forward by naming it again from that window', async () => {
+  const popup = fakePopup();
+  const tab = mainTab(() => null);
+  const calls: Array<{ url: string; name: string }> = [];
+  const opener = { closed: false, open: (url?: string | URL, name?: string) => { calls.push({ url: String(url), name: String(name) }); return popup.win; } } as unknown as Window;
+  try {
+    popOutWindow({ id: 'w-raise', element: tab.element, rect: RECT, title: 'Editor', opener });
+    await loaded(popup.win);
+    assert.equal(focusPoppedWindow('w-raise'), true);
+    assert.equal(calls.length, 2, 'opened once, named once more');
+    assert.equal(calls[1].url, '', 'no address: nothing is navigated');
+    assert.equal(calls[1].name, calls[0].name, 'under the name it was opened with');
+  } finally {
+    discardPopout('w-raise');
+  }
+});
+
+// @req FR-MDE-036 AC-8
+test('FR-MDE-036 AC-8: a window the page opened is brought forward by the page alone', async () => {
+  const popup = fakePopup();
+  const tab = mainTab(() => popup.win);
+  try {
+    popOutWindow({ id: 'w-raise-page', element: tab.element, rect: RECT, title: 'Editor' });
+    await loaded(popup.win);
+    focusPoppedWindow('w-raise-page');
+    assert.equal(tab.opens.length, 1, 'no second open');
+  } finally {
+    discardPopout('w-raise-page');
+  }
+});
+
+// @req FR-MDE-036 AC-6
+test('FR-MDE-036 AC-6: a request is timed from the press in the asking window, not from when it was made', async (t) => {
+  const popup = fakePopup();
+  const tab = mainTab(() => popup.win);
+  const realNow = Date.now;
+  t.after(() => { Date.now = realNow; });
+  try {
+    popOutWindow({ id: 'w-press', element: tab.element, rect: RECT, title: 'Explorer' });
+    await loaded(popup.win);
+    Date.now = () => 1_000;
+    popup.win.dispatchEvent(new popup.win.Event('pointerdown'));
+    // The file read took four seconds; the request is made only now.
+    Date.now = () => 5_000;
+    requestPopOut('w-late-read', popup.win);
+    assert.equal(takePopOutRequest('w-late-read', 1_000 + POP_OUT_REQUEST_TTL_MS + 1), null, 'counted from the press at 1000');
+    requestPopOut('w-late-read', popup.win);
+    assert.notEqual(takePopOutRequest('w-late-read', 1_000 + POP_OUT_REQUEST_TTL_MS), null);
+  } finally {
+    Date.now = realNow;
+    discardPopout('w-press');
+  }
 });

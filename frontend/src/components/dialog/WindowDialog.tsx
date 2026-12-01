@@ -20,7 +20,7 @@ import { useResponsive } from '../../hooks/useResponsive';
 import { isHTMLElementNode, mainOwnerDocument, MovableWindowContext, OwnerDocumentContext, useOwnerDocument, type OwnerDocument } from '../popout/ownerDocument.ts';
 import { moveKeepingScroll } from '../popout/popoutDocument.ts';
 import { mustDockBack, popoutControls } from '../popout/popoutModel.ts';
-import { discardPopout, dockWindow, popOutWindow, usePoppedWindow } from '../popout/popoutStore.ts';
+import { discardPopout, dockWindow, popOutWindow, takePopOutRequest, usePopOutRequest, usePoppedWindow } from '../popout/popoutStore.ts';
 
 function getViewportSize(owner: OwnerDocument): DialogSize {
   // @req FR-UIDS-028 AC-8: a window opened inside a separate browser window measures that window.
@@ -71,6 +71,12 @@ export interface WindowDialogHostProps extends WindowDialogProps {
    * separate window's title as it is when the window goes out.
    */
   popout?: { id: string; titleKey: MessageKey } | { id: string; title: string };
+  /**
+   * A request made for this window to go out was not carried out: the browser refused the
+   * separate window, or the request waited too long. The host shows the window in the page.
+   * @req FR-MDE-036 AC-11
+   */
+  onPopOutRefused?: () => void;
 }
 
 export function WindowDialog({
@@ -96,6 +102,7 @@ export function WindowDialog({
   dirty,
   fitContent,
   popout,
+  onPopOutRefused,
 }: WindowDialogHostProps) {
   // The page this window sits in while it is not out. Its rect is measured against that page's
   // viewport, also while the window is out. A window opened inside a separate window is given
@@ -541,6 +548,32 @@ export function WindowDialog({
     const result = popOutWindow({ id: popoutId, element: popoutHost, rect: rectRef.current, title });
     setPopoutBlocked(result === 'blocked');
   }, [popoutHost, popoutId, popoutSettings]);
+
+  // @req FR-MDE-036 AC-6: a request made for this window -- a file opened from a separate window
+  // -- takes it out, opened by the window that was clicked.
+  const popOutRequest = usePopOutRequest(popoutId);
+  const onPopOutRefusedRef = useRef(onPopOutRefused);
+  useEffect(() => {
+    onPopOutRefusedRef.current = onPopOutRefused;
+  }, [onPopOutRefused]);
+  useEffect(() => {
+    if (popOutRequest === null || popoutId === undefined || popoutHost === null) return undefined;
+    // Taken on the next turn rather than here: an effect that is set up, torn down and set up
+    // again (development's double run) would otherwise open a window its own teardown closes.
+    const timer = setTimeout(() => {
+      const ask = takePopOutRequest(popoutId);
+      const named = popoutTitleRef.current ?? popoutSettings;
+      if (named === undefined) return;
+      const title = 'title' in named ? named.title : t(named.titleKey);
+      const result = ask === null || isTouchInput
+        ? 'refused'
+        : popOutWindow({ id: popoutId, element: popoutHost, rect: rectRef.current, title, opener: ask.opener });
+      setPopoutBlocked(result === 'blocked');
+      // @req FR-MDE-036 AC-11: the window is shown where it is, since it did not go out.
+      if (result !== 'opened') onPopOutRefusedRef.current?.();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [isTouchInput, popOutRequest, popoutHost, popoutId, popoutSettings]);
 
   // @req FR-UIDS-028 AC-4
   const handleDock = useCallback(() => {

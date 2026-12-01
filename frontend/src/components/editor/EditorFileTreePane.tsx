@@ -21,6 +21,7 @@
 import { t } from '../../i18n/i18n.ts';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
+import { useOwnerDocument } from '../popout/ownerDocument.ts';
 import { IconButton } from '../common';
 import type { EditorTheme } from './editorTheme.ts';
 import { ContextMenu } from '../ContextMenu/ContextMenu';
@@ -133,12 +134,14 @@ export function EditorFileTreePane({
     origin: { workspaceId, tabId },
   });
 
+  const owner = useOwnerDocument();
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => createFileExplorerShortcutHandler({
     getContext: () => ({
-      focusedInSurface: decidePaneShortcutFocus({ pane: rootRef.current, document: null, active: document.activeElement }),
+      // @req FR-MDE-036 AC-4: the focus and the selection of the window the pane is in.
+      focusedInSurface: decidePaneShortcutFocus({ pane: rootRef.current, document: null, active: owner.document.activeElement }),
       selectionCount: state.selectedPaths.size,
       // Selected text in the head or the confirm row is what a Ctrl+C then means.
-      hasTextSelection: isExplorerTextSelection(window.getSelection(), rootRef.current),
+      hasTextSelection: isExplorerTextSelection(owner.window.getSelection(), rootRef.current),
     }),
     run: ops.runShortcut,
   })(event);

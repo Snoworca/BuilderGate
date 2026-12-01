@@ -1458,6 +1458,7 @@ function AppContent() {
                     onCancelCreate={editor.cancelCreate}
                     openError={editor.openError}
                     onDismissOpenError={editor.dismissOpenError}
+                    promptOwner={editor.promptOwner}
                     notice={editor.notice}
                     renderWindow={(editorWindow, context) => (
                       <EditorWindow
@@ -1470,6 +1471,7 @@ function AppContent() {
                         onNavigateImage={editor.navigateImage}
                         onReloadDocument={editor.reloadDocument}
                         onNotice={editor.showNotice}
+                        onShowInPage={() => editor.showWindowInPage(editorWindow.workspaceId)}
                         rect={context.rect ?? EDITOR_WINDOW_WAITING_RECT}
                         onRectChange={editor.updateWindowRect}
                         boundsElement={EDITOR_WINDOW_BOUNDS_SELECTOR}

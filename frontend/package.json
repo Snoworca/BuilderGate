@@ -33,7 +33,7 @@
     "test:unit:messenger-dom": "tsx --tsconfig tsconfig.test.json --experimental-test-module-mocks --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/sharedContextMenuDom.test.ts tests/unit/msgrMenuDom.test.ts tests/unit/msgrLanNoticeDom.test.ts tests/unit/msgrResidualDom.test.ts tests/unit/msgrRowActionsDom.test.ts tests/unit/msgrJoinContactsDom.test.ts tests/unit/msgrPopoutDom.test.ts",
     "test:unit:window-popout-dom": "tsx --tsconfig tsconfig.test.json --experimental-test-module-mocks --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/windowPopoutDom.test.ts",
     "test:unit:header-dom": "tsx --tsconfig tsconfig.test.json --experimental-test-module-mocks --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/headerMobileDom.test.ts",
-    "test:unit:editor-window-dom": "tsx --tsconfig tsconfig.test.json --experimental-test-module-mocks --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/editorOutsideDocumentDom.test.ts"
+    "test:unit:editor-window-dom": "tsx --tsconfig tsconfig.test.json --experimental-test-module-mocks --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/editorOutsideDocumentDom.test.ts tests/unit/editorWindowPopoutDom.test.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.0",
