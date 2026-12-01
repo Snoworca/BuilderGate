@@ -51,6 +51,11 @@ export function isElementNode(value: unknown): value is Element {
   return typeof value === 'object' && value !== null && (value as { nodeType?: unknown }).nodeType === ELEMENT_NODE;
 }
 
+/** Whether `value` is an input element, from any window. @req FR-FEX-034 AC-4 */
+export function isInputElementNode(value: unknown): value is HTMLInputElement {
+  return isElementNode(value) && value.namespaceURI === XHTML_NAMESPACE && value.localName === 'input';
+}
+
 /** Whether `value` is an HTML element, from any window. @req FR-UIDS-028 AC-8 */
 export function isHTMLElementNode(value: unknown): value is HTMLElement {
   return isElementNode(value) && value.namespaceURI === XHTML_NAMESPACE;

@@ -185,6 +185,18 @@ export function focusPoppedWindow(id: string): boolean {
   return true;
 }
 
+/**
+ * The document of the separate window that has the focus, or null when none has: where something
+ * the user just asked for in such a window -- a download -- is started.
+ * @req FR-FEX-034 AC-6
+ */
+export function focusedPopoutDocument(): Document | null {
+  for (const entry of entries.values()) {
+    if (entry.popped !== null && !entry.window.closed && entry.popped.owner.document.hasFocus()) return entry.popped.owner.document;
+  }
+  return null;
+}
+
 /** @req FR-UIDS-028 AC-5 */
 export function closeAllPopouts(): void {
   for (const id of [...entries.keys()]) dockWindow(id);

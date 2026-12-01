@@ -12,6 +12,7 @@ test('FR-FEX-028 AC-1/AC-2: the mobile layout fills the stage and offers no manu
       fillsStage: true,
       movable: false,
       showMaximizeToggle: false,
+      showMinimize: true,
     });
   }
 });
@@ -21,11 +22,13 @@ test('FR-FEX-028 AC-3: the desktop layout keeps the floating window and its maxi
     fillsStage: false,
     movable: true,
     showMaximizeToggle: true,
+    showMinimize: true,
   });
   assert.deepEqual(resolveFileExplorerWindowLayout({ isMobile: false, placement: 'stage' }), {
     fillsStage: true,
     movable: false,
     showMaximizeToggle: true,
+    showMinimize: true,
   });
 });
 

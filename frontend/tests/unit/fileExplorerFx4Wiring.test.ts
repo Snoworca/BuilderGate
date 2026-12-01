@@ -67,7 +67,8 @@ test('[FR-FEX-007 AC-2] 창 모달은 마운트 시 shouldFocusWindowModalOnMoun
   const surface = between(modal, 'function WindowModalSurface(', '\n}\n', 'WindowModalSurface');
   const focusEffect = between(surface, /useEffect\(\(\)\s*=>\s*\{[^}]*?\bfocus\(/, '}, []);', 'focus-on-mount effect');
   has(focusEffect, /\bshouldFocusWindowModalOnMount\s*\(\s*entry\.kind\s*,/, 'the mount focus is not decided by shouldFocusWindowModalOnMount(entry.kind, ...)');
-  has(focusEffect, /\.contains\(\s*document\.activeElement\s*\)/, 'the mount focus does not check whether focus is already inside the host');
+  // FR-FEX-034 AC-4: the focus of the document the host is in, which is a separate window's when the explorer is out.
+  has(focusEffect, /\.contains\(\s*host\.ownerDocument\.activeElement\s*\)/, 'the mount focus does not check whether focus is already inside the host');
   lacks(focusEffect, /^\s*controls\(\)\[0\]\?\.focus\(\);/m, 'the first control is still focused unconditionally');
   // The Tab trap stays once focus is inside.
   has(surface, /event\.key\s*===\s*'Tab'[\s\S]*?nextFocusIndex\(/, 'the Tab trap is gone');

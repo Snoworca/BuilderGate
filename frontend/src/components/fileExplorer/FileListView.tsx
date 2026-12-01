@@ -1,6 +1,7 @@
 // The explorer's list mode: the root's direct children in three columns, every
 // one of them in the DOM (FR-FEX-002 AC-8). The column set and the sort rule
 // live in fileListView.ts; the row decisions in fileRowInteraction.ts.
+import { isInputElementNode } from '../popout/ownerDocument.ts';
 import { HighlightedName } from './HighlightedName.tsx';
 import { t } from '../../i18n/i18n.ts';
 import { useMemo } from 'react';
@@ -83,7 +84,7 @@ export function FileListView({ tree, sort, onSortChange, clipboard = null, onOpe
   const handleDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target as Element;
     // Double clicking a word in the rename box selects it; it must not open the file.
-    if (target instanceof HTMLInputElement) return;
+    if (isInputElementNode(target)) return;
     if (target.closest('[data-up]') !== null) {
       void tree.goUp();
       return;

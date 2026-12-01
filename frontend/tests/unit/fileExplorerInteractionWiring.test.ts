@@ -852,8 +852,9 @@ test('TC-REQ-FR-FEX-005-AC6-02 keydown 처리기가 창 표면 루트에 붙고 
   // Focus is judged by containment in this surface, so a terminal's Ctrl+C is
   // never taken (DR-16).
   const judged = [spansText(win, spans).bare, ...created.map(args => spansText(win, expand(win, args)).bare)].join('\n');
-  assert.match(judged, /\.\s*contains\s*\(\s*document\s*\.\s*activeElement\s*\)/,
-    `${win.path}: focusedInSurface must be decided by <surface>.contains(document.activeElement)`);
+  // FR-FEX-034 AC-4: the document the surface is in, which is a separate window's when the explorer is out.
+  assert.match(judged, /\.\s*contains\s*\(\s*ownerDocument\s*\.\s*activeElement\s*\)/,
+    `${win.path}: focusedInSurface must be decided by <surface>.contains(<its document>.activeElement)`);
 
   for (const rel of [...explorerTree(), T.windowsHook]) {
     const f = read(rel);
