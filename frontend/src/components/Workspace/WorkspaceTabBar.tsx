@@ -16,7 +16,7 @@ import { roomDotLabelInput } from '../Messenger/messengerWindowModel.ts';
 import { TabAwaitingInputBadge } from './AwaitingInputBadge.tsx';
 import { findWorkspaceDropId, resolveTabBarDropPoint } from './workspaceMoveTargets.ts';
 import { tabDragStore } from './tabDragStore.ts';
-import { revealScrollLeft, tabShortName } from './terminalListModel.ts';
+import { revealScrollLeft } from './terminalListModel.ts';
 import { TerminalListSheet } from './TerminalListSheet.tsx';
 
 interface Props {
@@ -190,8 +190,7 @@ export function WorkspaceTabBar({
             role="tab"
             aria-selected={isActive}
             aria-controls={`terminal-${tab.sessionId}`}
-            // @req FR-UIDS-024 AC-1: the short name shows; the full title stays the name.
-            aria-label={compact ? tab.name : undefined}
+            // @req FR-UIDS-024 AC-1: the title may be cut short on a phone, so it stays as a tooltip.
             title={compact ? tab.name : undefined}
             onClick={() => onSelectTab(tab.id)}
             onDoubleClick={() => { setEditName(tab.name); setEditingTabId(tab.id); }}
@@ -246,7 +245,7 @@ export function WorkspaceTabBar({
               />
             ) : (
               <span className="workspace-tab-name">
-                {compact ? tabShortName(tab) : tab.name}
+                {tab.name}
               </span>
             )}
             <IconButton

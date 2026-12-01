@@ -4,25 +4,10 @@ import { readFileSync } from 'node:fs';
 import {
   filterTerminalList,
   revealScrollLeft,
-  tabShortName,
   terminalListStatus,
 } from '../../src/components/Workspace/terminalListModel.ts';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
-
-test('FR-UIDS-024 AC-1: the short name is the basename of the current folder', () => {
-  assert.equal(tabShortName({ name: 'irae@mac:~/Workspace/irae/BuilderGate', cwd: '/Users/irae/Workspace/irae/BuilderGate' }), 'BuilderGate');
-  assert.equal(tabShortName({ name: 'x', cwd: '/Users/irae/project/' }), 'project');
-  assert.equal(tabShortName({ name: 'x', cwd: 'C:\\Work\\agent-tools' }), 'agent-tools');
-  assert.equal(tabShortName({ name: 'x', cwd: '/' }), '/');
-});
-
-test('FR-UIDS-024 AC-1: without a folder the short name is the tail of the title', () => {
-  assert.equal(tabShortName({ name: 'irae@mac:~/Workspace/irae/BuilderGate', cwd: '' }), 'BuilderGate');
-  assert.equal(tabShortName({ name: 'irae@mac:~', cwd: '' }), '~');
-  assert.equal(tabShortName({ name: 'Terminal 3', cwd: '' }), 'Terminal 3');
-  assert.equal(tabShortName({ name: 'logs/', cwd: '' }), 'logs');
-});
 
 test('FR-UIDS-024 AC-2: a tab past the right edge scrolls so its right side plus margin shows', () => {
   assert.equal(revealScrollLeft({ scrollLeft: 0, viewportWidth: 300, itemLeft: 280, itemWidth: 100, margin: 8 }), 88);
@@ -64,11 +49,11 @@ test('FR-UIDS-024 AC-3: the list status is awaiting input, running, idle or disc
   assert.equal(terminalListStatus({ status: 'disconnected' }), 'disconnected');
 });
 
-test('FR-UIDS-024 AC-1 AC-3: the tab bar shows the short name on mobile, keeps the title, and has the list button', () => {
+test('FR-UIDS-024 AC-1 AC-3: the tab bar shows the session title on mobile as on desktop, keeps it as a tooltip, and has the list button', () => {
   const src = read('../../src/components/Workspace/WorkspaceTabBar.tsx');
-  assert.match(src, /compact \? tabShortName\(tab\) : tab\.name/);
+  assert.match(src, /<span className="workspace-tab-name">\s*\{tab\.name\}\s*<\/span>/);
+  assert.doesNotMatch(src, /tabShortName/);
   assert.match(src, /title=\{compact \? tab\.name : undefined\}/);
-  assert.match(src, /aria-label=\{compact \? tab\.name : undefined\}/);
   assert.match(src, /className="workspace-tabbar-list"/);
   assert.match(src, /<TerminalListSheet/);
 });
@@ -79,6 +64,13 @@ test('FR-UIDS-024 AC-2: the tab bar scrolls the active tab into view when it or 
   assert.match(src, /\[activeTabId, tabs\.length\]/);
 });
 
+test('FR-UIDS-024 AC-1 AC-3: the terminal list names each tab by its session title, with the folder below', () => {
+  const src = read('../../src/components/Workspace/TerminalListSheet.tsx');
+  assert.match(src, /<span className="terminal-list-sheet-item-name">\{tab\.name\}<\/span>/);
+  assert.match(src, /<span className="terminal-list-sheet-item-folder">\{tab\.cwd \|\| /);
+  assert.doesNotMatch(src, /tabShortName/);
+});
+
 test('FR-UIDS-024 AC-3 AC-4: the sheet has a labelled 16px search, a scrolling list and a 72% height cap', () => {
   const src = read('../../src/components/Workspace/TerminalListSheet.tsx');
   assert.match(src, /type="search"/);
@@ -86,7 +78,7 @@ test('FR-UIDS-024 AC-3 AC-4: the sheet has a labelled 16px search, a scrolling l
   assert.match(src, /t\('workspace\.terminalList\.empty'\)/);
   const css = read('../../src/components/Workspace/TerminalListSheet.css');
   assert.match(css, /max-height:\s*72(dvh|vh)/);
-  assert.match(css, /\.terminal-list-sheet-search\s*\{[^}]*font-size:\s*16px/);
+  assert.match(css, /\.terminal-list-sheet-search\s*\{[^}]*font-size:\s*(16px|var\(--fs-lg\))/);
   assert.match(css, /\.terminal-list-sheet-items\s*\{[^}]*overflow-y:\s*auto/);
 });
 

@@ -9,7 +9,7 @@ import { TAB_COLORS } from '../../types/workspace';
 import { t } from '../../i18n/i18n.ts';
 import type { MessageKey } from '../../i18n/i18n.ts';
 import { IconButton } from '../common';
-import { filterTerminalList, tabShortName, terminalListStatus } from './terminalListModel.ts';
+import { filterTerminalList, terminalListStatus } from './terminalListModel.ts';
 import type { TerminalListStatus } from './terminalListModel.ts';
 import './TerminalListSheet.css';
 
@@ -82,7 +82,7 @@ export function TerminalListSheet({ tabs, activeTabId, onSelect, onClose }: Prop
                   onClick={() => { onSelect(tab.id); onClose(); }}
                 >
                   <span className="terminal-list-sheet-item-main">
-                    <span className="terminal-list-sheet-item-name">{tabShortName(tab)}</span>
+                    <span className="terminal-list-sheet-item-name">{tab.name}</span>
                     <span className="terminal-list-sheet-item-folder">{tab.cwd || t('workspace.terminalList.noFolder')}</span>
                   </span>
                   <span className={`terminal-list-sheet-status is-${status}`}>{t(STATUS_KEYS[status])}</span>

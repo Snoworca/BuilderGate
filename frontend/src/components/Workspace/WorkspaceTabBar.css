@@ -229,7 +229,7 @@
   background: var(--who-remote);
 }
 
-/* FR-UIDS-024: the phone strip. A fingertip tall, short names that cannot grow without end,
+/* FR-UIDS-024: the phone strip. A fingertip tall, session titles cut short with an ellipsis,
  * and the terminal list button pinned at the right end while the tabs scroll under it. */
 /* @req FR-UIDS-024 AC-1 AC-3 */
 .workspace-tabbar.is-compact {
@@ -241,7 +241,7 @@
 }
 
 .workspace-tabbar.is-compact .workspace-tab-name {
-  max-width: 120px;
+  max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
 }

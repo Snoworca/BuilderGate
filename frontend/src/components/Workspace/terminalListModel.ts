@@ -1,29 +1,13 @@
 /**
- * FR-UIDS-024: the mobile tab strip's short names, the terminal list's search and status, and
- * the scroll that keeps the active tab in view. Pure so render-free tests can import it.
+ * FR-UIDS-024: the terminal list's search and status, and the scroll that keeps the active tab
+ * in view. Pure so render-free tests can import it.
  */
-
-const SEPARATORS = /[\\/:]/;
-
-function lastSegment(text: string): string {
-  const trimmed = text.replace(/[\\/]+$/, '');
-  if (trimmed === '') return text.length > 0 ? text.charAt(0) : '';
-  const parts = trimmed.split(SEPARATORS).filter(part => part !== '');
-  return parts.length > 0 ? parts[parts.length - 1] : trimmed;
-}
-
-// @req FR-UIDS-024 AC-1
-export function tabShortName(tab: { name: string; cwd?: string }): string {
-  const cwd = tab.cwd?.trim() ?? '';
-  if (cwd !== '') return lastSegment(cwd);
-  return lastSegment(tab.name) || tab.name;
-}
 
 // @req FR-UIDS-024 AC-4
 export function filterTerminalList<T extends { name: string; cwd?: string }>(tabs: readonly T[], query: string): T[] {
   const needle = query.trim().toLowerCase();
   if (needle === '') return [...tabs];
-  return tabs.filter(tab => [tabShortName(tab), tab.cwd ?? '', tab.name]
+  return tabs.filter(tab => [tab.cwd ?? '', tab.name]
     .some(field => field.toLowerCase().includes(needle)));
 }
 
