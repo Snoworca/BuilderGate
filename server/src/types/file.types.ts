@@ -20,6 +20,8 @@ export interface FileManagerConfig {
   /** Extraction limits (FR-FOP-007 AC-4). Absent means 10 GiB and 100,000 entries. */
   maxExtractBytes?: number;
   maxExtractEntries?: number;
+  /** SEC-FOP-003: read files outside the session folder read-only. Absent means off. */
+  allowOutsideSessionFiles?: boolean;
 }
 
 // ============================================================================
@@ -59,6 +61,8 @@ export interface PathStat {
   linkTarget?: string;
   /** Set when the path lies in another worktree of the session folder's repository (SEC-FOP-002 AC-5). */
   worktree?: WorktreeLocation;
+  /** Set when the path lies outside the session folder and every worktree (SEC-FOP-003 AC-2). */
+  outside?: true;
 }
 
 /** SEC-FOP-002 AC-5: the worktree a path outside the session folder was read from. */
@@ -85,6 +89,8 @@ export interface FileContent {
   mimeType: string;
   /** Set when the file lies in another worktree; such a file is read-only (SEC-FOP-002 AC-5). */
   worktree?: WorktreeLocation;
+  /** Set when the file lies outside the session folder and every worktree; read-only (SEC-FOP-003 AC-2). */
+  outside?: true;
 }
 
 // ============================================================================

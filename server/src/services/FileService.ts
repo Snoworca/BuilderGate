@@ -133,6 +133,10 @@ export interface ImageFileContent {
   buffer: Buffer;
   mimeType: string;
   size: number;
+  /** SEC-FOP-003 AC-2: the image lies outside the session folder and every worktree. */
+  outside?: true;
+  /** SEC-FOP-002 AC-13: the other worktree the image was read from. */
+  worktree?: WorktreeLocation;
 }
 
 // SessionManager type - we only need a subset of its interface
@@ -151,12 +155,18 @@ interface ReadablePath {
   requested: string;
   /** Set when the boundary was another worktree rather than the session folder. */
   worktree?: WorktreeLocation;
+  /** Set when the path lies outside the session folder and every worktree (SEC-FOP-003 AC-2). */
+  outside?: true;
 }
 
 /** SEC-FOP-002 AC-8: '~/x' and '~\x' name a path under the server user's home folder. */
 function expandHome(p: string): string {
   const match = /^~(?:[\\/](.*))?$/s.exec(p);
   return match === null ? p : path.join(os.homedir(), match[1] ?? '');
+}
+
+function isPathTraversal(err: unknown): boolean {
+  return err instanceof AppError && err.code === ErrorCode.PATH_TRAVERSAL;
 }
 
 function isWithin(root: string, p: string): boolean {
@@ -396,20 +406,37 @@ export class FileService {
    * SEC-FOP-002 AC-2, AC-4: resolve a path for reading. Inside the session folder it is judged
    * exactly as before. A path the session folder refuses as outside is tried once more against
    * the worktree of the same repository that contains it, with the same link and block checks.
+   * SEC-FOP-003 AC-2..AC-4: what is still refused is read against the filesystem root, with the
+   * same link and block checks, when allowOutsideSessionFiles is on; when it is off, a path that
+   * names a place outside the session folder is OUTSIDE_SESSION_FOLDER, and a name inside it that
+   * a link takes outside stays PATH_TRAVERSAL.
    * Only the read paths call this; writes and every other operation keep resolveAndValidate(cwd).
    */
+  // @req SEC-FOP-003 AC-2
+  // @req SEC-FOP-003 AC-3
+  // @req SEC-FOP-003 AC-4
   private async resolveReadable(sessionId: string, cwd: string, targetPath: string): Promise<ReadablePath> {
     const requested = expandHome(targetPath);
     try {
       return { resolved: await resolveAndValidate(cwd, requested, this.config.blockedPaths), requested };
     } catch (err) {
-      if (!(err instanceof AppError) || err.code !== ErrorCode.PATH_TRAVERSAL) throw err;
+      if (!isPathTraversal(err)) throw err;
       const absolute = path.resolve(cwd, toHostPath(requested));
-      for (const root of await this.worktreeRoots(sessionId, cwd)) {
-        if (!isWithin(root, absolute)) continue;
-        const resolved = await resolveAndValidate(root, absolute, this.config.blockedPaths);
-        return { resolved, requested, worktree: { root, name: path.basename(root) } };
+      const allowOutside = this.config.allowOutsideSessionFiles === true;
+      try {
+        for (const root of await this.worktreeRoots(sessionId, cwd)) {
+          if (!isWithin(root, absolute)) continue;
+          const resolved = await resolveAndValidate(root, absolute, this.config.blockedPaths);
+          return { resolved, requested, worktree: { root, name: path.basename(root) } };
+        }
+      } catch (worktreeErr) {
+        if (!allowOutside || !isPathTraversal(worktreeErr)) throw worktreeErr;
       }
+      if (allowOutside) {
+        const resolved = await resolveAndValidate(path.parse(absolute).root, absolute, this.config.blockedPaths);
+        return { resolved, requested, outside: true };
+      }
+      if (!isWithin(cwd, absolute)) throw new AppError(ErrorCode.OUTSIDE_SESSION_FOLDER);
       throw err;
     }
   }
@@ -586,6 +613,7 @@ export class FileService {
       ...(childCount !== undefined ? { childCount } : {}),
       ...(linkTarget !== undefined ? { linkTarget } : {}),
       ...(readable.worktree ? { worktree: readable.worktree } : {}),
+      ...(readable.outside ? { outside: true as const } : {}),
     };
   }
 
@@ -593,7 +621,7 @@ export class FileService {
     this.assertSessionExists(sessionId);
 
     const cwd = await this.getCwd(sessionId);
-    const { resolved, worktree } = await this.resolveReadable(sessionId, cwd, filePath);
+    const { resolved, worktree, outside } = await this.resolveReadable(sessionId, cwd, filePath);
     const ext = path.extname(resolved).toLowerCase();
 
     if (isBlockedExtension(ext, this.config.blockedExtensions)) {
@@ -636,6 +664,7 @@ export class FileService {
       extension: ext,
       mimeType,
       ...(worktree ? { worktree } : {}),
+      ...(outside ? { outside } : {}),
     };
   }
 
@@ -650,7 +679,7 @@ export class FileService {
     this.assertSessionExists(sessionId);
 
     const cwd = await this.getCwd(sessionId);
-    const { resolved } = await this.resolveReadable(sessionId, cwd, filePath);
+    const { resolved, outside, worktree } = await this.resolveReadable(sessionId, cwd, filePath);
     const ext = path.extname(resolved).toLowerCase();
 
     if (isBlockedExtension(ext, this.config.blockedExtensions)) {
@@ -678,6 +707,9 @@ export class FileService {
       buffer,
       mimeType: MIME_TYPES[ext] ?? 'application/octet-stream',
       size: stat.size,
+      ...(outside ? { outside } : {}),
+      // @req SEC-FOP-002 AC-13
+      ...(worktree ? { worktree } : {}),
     };
   }
 
@@ -711,15 +743,15 @@ export class FileService {
    * a file in another worktree of the session folder's repository is reachable. Saving keeps
    * inspectPath.
    */
-  async inspectReadablePath(sessionId: string, filePath: string): Promise<{ path: string; exists: boolean; isFile: boolean }> {
+  async inspectReadablePath(sessionId: string, filePath: string): Promise<{ path: string; exists: boolean; isFile: boolean; outside?: true }> {
     this.assertSessionExists(sessionId);
     const cwd = await this.getCwd(sessionId);
-    const { resolved } = await this.resolveReadable(sessionId, cwd, filePath);
+    const { resolved, outside } = await this.resolveReadable(sessionId, cwd, filePath);
     if (isBlockedExtension(path.extname(resolved).toLowerCase(), this.config.blockedExtensions)) {
       throw new AppError(ErrorCode.PATH_BLOCKED, 'File type is blocked');
     }
     const stat = await fs.stat(resolved).catch(() => null);
-    return { path: resolved, exists: stat !== null, isFile: stat?.isFile() ?? false };
+    return { path: resolved, exists: stat !== null, isFile: stat?.isFile() ?? false, ...(outside ? { outside } : {}) };
   }
 
   /**
@@ -756,20 +788,23 @@ export class FileService {
   }
 
   /**
-   * SEC-MDE-002 AC-1, SEC-FOP-002 AC-7: the HTML file an HTML view opens and the root its token is
-   * scoped to: the session folder's real path, or the worktree the file lies in when it is
-   * another worktree of the same repository. Resolved and checked as readFile does.
+   * SEC-MDE-002 AC-1, SEC-FOP-002 AC-7, SEC-FOP-003 AC-6: the HTML file an HTML view opens and the
+   * root its token is scoped to: the session folder's real path, the worktree the file lies in when
+   * it is another worktree of the same repository, or the file's own folder when it lies outside
+   * both. Resolved and checked as readFile does.
    */
-  async resolveHtmlViewSource(sessionId: string, filePath: string): Promise<{ path: string; name: string; size: number; root: string }> {
+  // @req SEC-FOP-003 AC-6
+  async resolveHtmlViewSource(sessionId: string, filePath: string): Promise<{ path: string; name: string; size: number; root: string; outside?: true }> {
     this.assertSessionExists(sessionId);
     const cwd = await this.getCwd(sessionId);
-    const { resolved, worktree } = await this.resolveReadable(sessionId, cwd, filePath);
+    const { resolved, worktree, outside } = await this.resolveReadable(sessionId, cwd, filePath);
     if (isBlockedExtension(path.extname(resolved).toLowerCase(), this.config.blockedExtensions)) {
       throw new AppError(ErrorCode.PATH_BLOCKED, 'File type is blocked');
     }
     const stat = await fs.stat(resolved).catch(() => null);
     if (stat === null) throw new AppError(ErrorCode.PATH_NOT_FOUND);
     if (!stat.isFile()) throw new AppError(ErrorCode.NOT_A_FILE);
+    if (outside) return { path: resolved, name: path.basename(resolved), size: stat.size, root: path.dirname(resolved), outside };
     const root = worktree ? worktree.root : await fs.realpath(cwd).catch(() => cwd);
     return { path: resolved, name: path.basename(resolved), size: stat.size, root };
   }
@@ -1084,6 +1119,7 @@ function cloneFileManagerConfig(config: FileManagerConfig): FileManagerConfig {
     maxUploadFileSize: config.maxUploadFileSize ?? DEFAULT_MAX_UPLOAD_FILE_SIZE,
     maxExtractBytes: config.maxExtractBytes ?? DEFAULT_MAX_EXTRACT_BYTES,
     maxExtractEntries: config.maxExtractEntries ?? DEFAULT_MAX_EXTRACT_ENTRIES,
+    allowOutsideSessionFiles: config.allowOutsideSessionFiles === true,
   };
 }
 

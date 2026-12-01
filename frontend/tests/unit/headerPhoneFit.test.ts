@@ -41,3 +41,24 @@ test('FR-UIDS-011 AC-2: buttons are 36 px on phones and 32 px at 340 px', () => 
   assert.match(at340, /width:\s*32px/u);
   assert.match(at340, /height:\s*32px/u);
 });
+
+// #321 adds a redraw button to the phone header, and every button must still show: when the row is
+// short the workspace name shrinks to an ellipsis and the button groups do not.
+// @req FR-UIDS-031 AC-6
+test('FR-UIDS-031 AC-6: on a phone the button groups never shrink; the workspace name gives way with an ellipsis', () => {
+  const phone = mediaBlock(767);
+  assert.match(rule(phone, '.header-right'), /flex-shrink:\s*0/u);
+  assert.match(rule(phone, '.header-left'), /flex-shrink:\s*0/u);
+  assert.match(rule(css, '.header-center'), /min-width:\s*0/u);
+  const name = rule(css, '.header-workspace-switcher-name');
+  assert.match(name, /min-width:\s*0/u);
+  assert.match(name, /overflow:\s*hidden/u);
+  assert.match(name, /text-overflow:\s*ellipsis/u);
+  assert.match(name, /white-space:\s*nowrap/u);
+  // The phone's switcher button wears .header-center-title, which caps it at the centre column's width.
+  assert.match(css, /\.header-center-title,\s*\.header-center-subtitle\s*\{[^}]*max-width:\s*100%/u);
+  const header = readFileSync(new URL('../../src/components/Header/Header.tsx', import.meta.url), 'utf8');
+  assert.match(header, /className="header-center-title header-workspace-switcher"/u);
+  // The desktop row is unchanged: the rule lives only in the phone block.
+  assert.doesNotMatch(rule(css, '.header-right'), /flex-shrink/u);
+});

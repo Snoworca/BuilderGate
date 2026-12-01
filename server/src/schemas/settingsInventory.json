@@ -204,6 +204,24 @@
       ]
     },
     {
+      "path": "fileManager.allowOutsideSessionFiles",
+      "classification": "user-visible",
+      "reason": "SEC-FOP-003 AC-1: the switch for reading files outside the session folder read-only, offered as an editable Settings field by RuntimeConfigStore FIELD_SCOPES; FileService reads it on every read request, so a save applies at once.",
+      "editableInSettings": true,
+      "consumers": [
+        {
+          "module": "frontend/src/components/Settings/SettingsPage.tsx",
+          "symbol": "SettingsPage",
+          "match": "dotted-path"
+        },
+        {
+          "module": "server/src/services/SettingsService.ts",
+          "symbol": "getFileManagerConfig",
+          "match": "dotted-path"
+        }
+      ]
+    },
+    {
       "path": "fileManager.maxDirectoryEntries",
       "classification": "user-visible",
       "reason": "Offered as an editable Settings field by RuntimeConfigStore FIELD_SCOPES and applied through the Settings save/apply flow.",

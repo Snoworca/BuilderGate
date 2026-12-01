@@ -47,7 +47,7 @@ import type { DialogRect, DialogSize } from '../dialog/types';
 import './EditorWindow.css';
 import { EditorDocumentPanel, type EditorDocumentHandle } from './EditorDocumentPanel.tsx';
 import type { ImageDocumentState } from '../../hooks/editorDocumentLoad.ts';
-import type { DocumentEncoding } from './editorDocumentAccess.ts';
+import { isOutsideSessionFolder, type DocumentEncoding } from './editorDocumentAccess.ts';
 import { EditorFileTreePane } from './EditorFileTreePane.tsx';
 import type { EditorPaneToggle } from './EditorDocumentToolbar.tsx';
 import { useEditorTheme } from './useEditorTheme.ts';
@@ -57,6 +57,8 @@ import '../Modal/ConfirmModal.css';
 import {
   applyPaneDrag,
   buildEditorWindowContextMenu,
+  decidePaneAvailability,
+  paneToggleLabelKey,
   clampPaneDragWidth,
   collapseAfterOpen,
   isEditorWindowMenuTarget,
@@ -126,6 +128,8 @@ export interface EditorWindowTab {
   encoding: DocumentEncoding;
   /** The other worktree the file was read from; the document opens read-only. @req SEC-FOP-002 */
   worktree?: string;
+  /** Read from outside the session folder: read-only, and no file tree while in front. @req FR-MDE-035 AC-2 AC-3 */
+  outside?: true;
   /** An image tab's bytes or read failure; absent or null for text. @req FR-MDE-018 */
   image?: ImageDocumentState | null;
   /** Bumped when the file is read again (FR-MDE-030); a new value remounts the panel. */
@@ -396,6 +400,13 @@ export function EditorWindow({
   const paneSessionId = activeTab === null ? undefined : resolveTabSession(activeTab.tabId);
   const paneCwd = activeTab === null ? undefined : resolveTabCwd(activeTab.tabId);
   const paneMounted = paneSessionId !== undefined && paneCwd !== undefined && paneCwd !== '';
+  // @req FR-MDE-035 AC-3: the tree lists the session folder, so it does not show while a document
+  // from outside it is in front. It stays mounted, hidden, so its folders and the fold come back.
+  const paneAvailability = decidePaneAvailability({
+    sessionReady: paneMounted,
+    documentOutside: activeTab !== null && isOutsideSessionFolder(activeTab),
+  });
+  const paneShown = paneAvailability === 'available';
 
   const { isMobile } = useResponsive();
   // Width and fold are the workspace's (AC-12). The saved width is what the
@@ -414,13 +425,14 @@ export function EditorWindow({
   // A phone's fold is not remembered: the pane always starts folded there, and
   // opening it for one file must not open it on the desktop next time.
   const setPaneOpen = useCallback((open: boolean) => {
-    // With no session to list there is no pane to open; flipping the state
-    // would only show a check mark over nothing and save it.
-    if (open && !paneMounted) return;
+    // With no session to list, or a document from outside the session folder in
+    // front, there is no pane to open or fold; flipping the state would change
+    // and save a fold the user cannot see. @req FR-MDE-035 AC-3
+    if (!paneShown) return;
     setPaneCollapsed(!open);
     if (open) setPaneEverOpened(true);
     if (!isMobile) saveEditorTreePaneState(workspaceId, { width: paneWidth, collapsed: !open });
-  }, [isMobile, paneMounted, paneWidth, workspaceId]);
+  }, [isMobile, paneShown, paneWidth, workspaceId]);
 
   // A window narrowed to phone width would leave the pane covering the
   // document; it folds, and that fold is not saved.
@@ -482,7 +494,8 @@ export function EditorWindow({
   // in an editor.
   const [windowMenu, setWindowMenu] = useState<{ x: number; y: number } | null>(null);
   const windowMenuItems = buildEditorWindowContextMenu({
-    paneOpen: paneMounted && !paneCollapsed,
+    paneOpen: paneShown && !paneCollapsed,
+    paneAvailable: paneShown,
     onTogglePane: () => setPaneOpen(paneCollapsed),
   });
 
@@ -761,11 +774,11 @@ export function EditorWindow({
   // reason as its tooltip, when this document's terminal has no session or folder.
   // @req FR-MDE-020
   const paneToggle = useMemo<EditorPaneToggle>(() => ({
-    pressed: paneMounted && !paneCollapsed,
-    disabled: !paneMounted,
-    label: paneMounted ? t('editor.fileTree.label') : t('editor.fileTree.noSession'),
+    pressed: paneShown && !paneCollapsed,
+    disabled: !paneShown,
+    label: t(paneToggleLabelKey(paneAvailability)),
     onToggle: () => setPaneOpen(paneCollapsed),
-  }), [paneCollapsed, paneMounted, setPaneOpen]);
+  }), [paneAvailability, paneCollapsed, paneShown, setPaneOpen]);
 
   // Dark mode reaches the tab bar and the tree pane too (FR-MDE-020 AC-9):
   // in light the tab bar, the splitter and the pane stand on the paper surface
@@ -842,7 +855,7 @@ export function EditorWindow({
             tabId={activeTab.tabId}
             sessionId={paneSessionId}
             sessionCwd={paneCwd}
-            hidden={paneCollapsed}
+            hidden={paneCollapsed || !paneShown}
             isMobile={isMobile}
             style={{ width: paneRenderWidth }}
             onClose={closePane}
@@ -851,7 +864,7 @@ export function EditorWindow({
             openFileKeys={openFileKeys}
           />
         )}
-        {paneMounted && !paneCollapsed && !isMobile && (
+        {paneShown && !paneCollapsed && !isMobile && (
           <div
             className="editor-tree-splitter"
             data-surface={paneSurface}
@@ -910,6 +923,7 @@ export function EditorWindow({
               bodyAtOpen={tab.bodyAtOpen}
               encoding={tab.encoding}
               worktree={tab.worktree}
+              outside={tab.outside}
               image={tab.image ?? null}
               hidden={tab.filePath !== activeFilePath}
               resolveTabSession={resolveTabSession}

@@ -49,6 +49,7 @@ export const SETTINGS_CARD_SEARCH_KEYS = {
   sessionFiles: {
     title: 'settings.sessionFiles.title',
     labels: [
+      'settings.sessionFiles.allowOutsideFiles',
       'settings.sessionFiles.idleDelay', 'settings.sessionFiles.maxFileSize', 'settings.sessionFiles.maxEntries',
       'settings.sessionFiles.blockedExtensions', 'settings.sessionFiles.blockedPaths', 'settings.sessionFiles.cwdCacheTtl',
       'settings.sessionFiles.gitQuickTimeout', 'settings.sessionFiles.gitTimeout',

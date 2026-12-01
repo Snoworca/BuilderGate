@@ -7,14 +7,14 @@
   },
   "current": {
     "path": "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json",
-    "sha256": "77403c1eaff5249a031ed28bf41680df65dec703ea3228d7b306a0340f055cec",
+    "sha256": "cb79f03142f019e752ee8b5191d15c330a0e44f6cc60cd882d41ced820aa7e3e",
     "sourceCount": 42,
-    "sourceSetSha256": "69f84b6bd0c4361f0da7f555ea4e65b934cf391b06cb0fe554f7793b36ebb1ba",
+    "sourceSetSha256": "15c1f7f2562a044dd7b426d352506b6bd712b568df60d0e689241dba7319e72b",
     "exactConsumerTuples": 88,
     "classifications": 13
   },
   "semanticInventory": {
-    "sha256": "7503c983e7619751e7271290201f274046c2b1068f328f0f2d79ac3ce42902ad",
+    "sha256": "cf3a1cfca5de8a8d87281b279e578f2db003af35fb0157eee6ce8f8ee65588a9",
     "historicalEqualsCurrent": false,
     "divergence": {
       "reason": "evidence moved: xterm option assembly extracted to terminalViewAttributes, the scheduler byte enqueue was renamed, and the terminal runtime callbacks were named so the catalog can pin symbols instead of useEffect source offsets. decisions changed: REL-BGSTAB-007 AC-1 retired the scrollbackLines divergence, so all three scrollback consumers now read the canonical resourceLimits.terminal.scrollbackLines decision instead of a legacy source; REL-BGSTAB-023 registered resourceLimits.terminal.checkpointMaxBytes, adding one decision to browser.terminal.recovery-scheduler at the checkpoint-write-coordinator boundary; and REL-BGSTAB-009 extracted the grace lane out of WebSocketProvider#bufferGraceMessage into terminalGraceBuffer#applyGraceBufferedMessage with an identical body, relocating the four visibleOutputQueueMaxBytes/visibleOutputMaxChunks grace tuples without changing any decision",
@@ -50,7 +50,7 @@
         "introduced": [
           "{\"path\":\"frontend/src/utils/terminalWriteCoordinator.ts\",\"classification\":\"uncatalogueable\",\"symbol\":\"createTerminalWriteCoordinator\",\"evidenceSignature\":\"options.checkpointMaxBytes\",\"accessEvidenceSha256\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\",\"reason\":\"Bounds on checkpointMaxBytes and checkpointMaxChunks received as plain options, so the access traces to no trusted getter and resolves to no canonical key. All five evidenceRole values yield roles=undefined; no catalogue row can describe it. Cataloguing requires the AST matcher to resolve delegated parameters.\"}",
           "{\"path\":\"server/src/index.ts\",\"classification\":\"name-collision\",\"symbol\":\"createMcpToolService\",\"evidenceSignature\":\"maxEntries: 256\",\"accessEvidenceSha256\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\",\"reason\":\"The maxEntries here caps MCP claim codes, not resourceLimits.snapshots.maxEntries. It is passed to McpToolService and never reaches a terminal resource decision.\"}",
-          "{\"path\":\"server/src/services/ConfigFileRepository.ts\",\"classification\":\"persistence-boundary\",\"symbol\":\"applyEditableValues\",\"evidenceSignature\":\"function applyEditableValues\",\"accessEvidenceSha256\":\"eeed9612adf95ca36fee0aca5e6ace153d046bba59a99bfe057c249f27dd05d7\",\"reason\":\"Persists configuration; it is not a terminal runtime consumer.\"}",
+          "{\"path\":\"server/src/services/ConfigFileRepository.ts\",\"classification\":\"persistence-boundary\",\"symbol\":\"applyEditableValues\",\"evidenceSignature\":\"function applyEditableValues\",\"accessEvidenceSha256\":\"6d0171f424f7e9379a0da549e46245d98bc81788a4ee9729c75e6397aefdab62\",\"reason\":\"Persists configuration; it is not a terminal runtime consumer.\"}",
           "{\"path\":\"server/src/services/McpToolService.ts\",\"classification\":\"name-collision\",\"symbol\":\"createMcpToolService\",\"evidenceSignature\":\"options.maxEntries ?? 256\",\"accessEvidenceSha256\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\",\"reason\":\"The maxEntries here is this module's own claim-code ring bound, defaulted locally to 256 and unrelated to resourceLimits.snapshots.maxEntries.\"}",
           "{\"path\":\"server/src/services/RuntimeConfigStore.ts\",\"classification\":\"policy-projection\",\"symbol\":\"getTerminalResourcePolicyObservation\",\"evidenceSignature\":\"getTerminalResourcePolicyObservation\",\"accessEvidenceSha256\":\"78427023d0a139495e813d8d5fdde67f468708854da8eb7e93b527763c48b69c\",\"reason\":\"Projects effective values and evidence without claiming consumer application.\"}"
         ]

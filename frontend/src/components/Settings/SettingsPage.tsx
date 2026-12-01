@@ -754,6 +754,17 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
             </Card>
 
             <Card cardId="sessionFiles" order={settingsCardOrder('sessionFiles')} title={t('settings.sessionFiles.title')} icon="folder">
+              {/* @req FR-MDE-035 AC-1: the policy switch reads before the numbers. fileManager.allowOutsideSessionFiles */}
+              {snapshot.capabilities['fileManager.allowOutsideSessionFiles']?.available && (
+                <CheckField
+                  label={t('settings.sessionFiles.allowOutsideFiles')}
+                  scope={scope(snapshot, 'fileManager.allowOutsideSessionFiles')}
+                  help={t('settings.sessionFiles.allowOutsideFilesHelp')}
+                  checked={draft.fileManager.allowOutsideSessionFiles === true}
+                  testId="settings-files-allow-outside"
+                  onChange={(checked) => updateDraft((next) => { next.fileManager.allowOutsideSessionFiles = checked; })}
+                />
+              )}
               <SettingField htmlFor="settings-session-idle-delay" label={t('settings.sessionFiles.idleDelay')} scope={scope(snapshot, 'session.idleDelayMs')} help={t('settings.sessionFiles.idleDelayHelp')}>
                 <NumberInput id="settings-session-idle-delay" unit="ms" value={draft.session.idleDelayMs} onChange={(e) => updateDraft((next) => { next.session.idleDelayMs = Number(e.target.value || draft.session.idleDelayMs); })} />
               </SettingField>

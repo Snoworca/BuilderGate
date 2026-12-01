@@ -104,6 +104,8 @@ const FIELD_SCOPES: Record<EditableSettingsKey, Omit<FieldCapability, 'available
   'fileManager.cwdCacheTtlMs': { applyScope: 'immediate', writeOnly: false },
   'fileManager.gitQuickTimeoutMs': { applyScope: 'immediate', writeOnly: false, constraints: ms(GIT_TIMEOUT_MS_MIN, GIT_TIMEOUT_MS_MAX) },
   'fileManager.gitTimeoutMs': { applyScope: 'immediate', writeOnly: false, constraints: ms(GIT_TIMEOUT_MS_MIN, GIT_TIMEOUT_MS_MAX) },
+  // SEC-FOP-003 AC-1: the file service reads it on every read request.
+  'fileManager.allowOutsideSessionFiles': { applyScope: 'immediate', writeOnly: false },
   'resourceLimits.headless.pendingOutputMaxBytes': { applyScope: 'new_sessions', writeOnly: false, constraints: bytes(1024, 268435456) },
   'resourceLimits.headless.pendingOutputMaxChunks': { applyScope: 'new_sessions', writeOnly: false, constraints: count(1, 65536) },
   'resourceLimits.headless.writeLagWarnMs': { applyScope: 'new_sessions', writeOnly: false, constraints: ms(1, 60000) },
@@ -1380,6 +1382,9 @@ export class RuntimeConfigStore {
     if (patch.fileManager?.gitTimeoutMs !== undefined) {
       next.fileManager.gitTimeoutMs = patch.fileManager.gitTimeoutMs;
     }
+    if (patch.fileManager?.allowOutsideSessionFiles !== undefined) {
+      next.fileManager.allowOutsideSessionFiles = patch.fileManager.allowOutsideSessionFiles;
+    }
 
     if (patch.resourceLimits !== undefined) {
       next.resourceLimits = mergeResourceLimits(next.resourceLimits, patch.resourceLimits);
@@ -1479,6 +1484,7 @@ function buildEditableValues(source: Config, platform: NodeJS.Platform): Editabl
       cwdCacheTtlMs: source.fileManager?.cwdCacheTtlMs ?? fileManagerDefaults.cwdCacheTtlMs,
       gitQuickTimeoutMs: source.fileManager?.gitQuickTimeoutMs ?? fileManagerDefaults.gitQuickTimeoutMs,
       gitTimeoutMs: source.fileManager?.gitTimeoutMs ?? fileManagerDefaults.gitTimeoutMs,
+      allowOutsideSessionFiles: source.fileManager?.allowOutsideSessionFiles ?? fileManagerDefaults.allowOutsideSessionFiles,
     },
     resourceLimits,
     stabilityModes,

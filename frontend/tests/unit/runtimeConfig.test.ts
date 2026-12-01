@@ -91,6 +91,7 @@ const settingsSnapshotCapabilities = {
   'fileManager.cwdCacheTtlMs': defaultCapability,
   'fileManager.gitQuickTimeoutMs': defaultCapability,
   'fileManager.gitTimeoutMs': defaultCapability,
+  'fileManager.allowOutsideSessionFiles': defaultCapability,
   'resourceLimits.headless.pendingOutputMaxBytes': defaultCapability,
   'resourceLimits.headless.pendingOutputMaxChunks': defaultCapability,
   'resourceLimits.headless.writeLagWarnMs': defaultCapability,

@@ -1,0 +1,716 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BuilderGate 모바일 헤더 간격 · 다시 그리기 단추 · 세션 폴더 밖 파일 시안 (#319 #320 #321)</title>
+<style>
+/* 값은 frontend/src/styles/tokens.css, Header.css, common/IconButton.css, Settings/*.css,
+   editor/EditorWindow.css 에서 옮겼다. 기본은 어두운 테마이고 위쪽 단추로 밝은 테마 값을 본다.
+   새 토큰은 없다. */
+:root{
+  color-scheme:dark;
+  --page:#171717;--bg-app:#202020;--bg-chrome:#2b2b2b;--bg-surface:#272727;--bg-raised:#2f2f2f;--bg-sunken:#1e1e1e;
+  --bg-hover:rgba(255,255,255,.055);--bg-active:rgba(0,120,212,.2);
+  --fg:#dcdcdc;--fg-strong:#f5f5f5;--fg-muted:#a0a0a0;--fg-faint:#767676;
+  --line:#3a3a3a;--line-strong:#4a4a4a;--accent:#0078d4;--accent-fg:#fff;--accent-text:#6cb6ff;--accent-tint:rgba(0,120,212,.18);
+  --danger:#e05c5c;--danger-text:#ec8f8f;--danger-tint:rgba(224,92,92,.14);--warn-tint:rgba(216,165,52,.14);--warn-text:#e2b451;
+  --ok:#4cc38a;--ok-text:#6fd3a2;--ok-tint:rgba(76,195,138,.14);
+  --new:#fde413;--new-tint:rgba(253,228,19,.14);--new-line:rgba(253,228,19,.5);
+  --terminal-bg:#1e1e1e;--term-fg:#bdbdbd;
+  --shadow-popover:0 10px 28px rgba(0,0,0,.5);
+  --paper:#ffffff;--paper-surface:#fbfbfb;--paper-raised:#f1f1f1;--paper-line:#e3e3e3;--paper-line-strong:#cdcdcd;
+  --paper-fg:#1f1f1f;--paper-strong:#000;--paper-muted:#5c5c5c;--paper-faint:#8a8a8a;--paper-accent:#0a5ea8;--paper-active:rgba(0,120,212,.14);
+  --r-sm:6px;--r-md:8px;--r-lg:10px;--r-pill:999px;
+  --sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;
+  --fs-2xs:11px;--fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:16px;
+  --font-sans:'Segoe UI',system-ui,-apple-system,BlinkMacSystemFont,'Helvetica Neue','Malgun Gothic',sans-serif;
+  --font-mono:'Cascadia Code','Fira Code',Consolas,'Courier New',monospace;
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --page:#e4e4e4;--bg-app:#f3f3f3;--bg-chrome:#ebebeb;--bg-surface:#fbfbfb;--bg-raised:#f1f1f1;--bg-sunken:#fff;
+  --bg-hover:rgba(0,0,0,.05);--bg-active:rgba(0,120,212,.14);
+  --fg:#1f1f1f;--fg-strong:#000;--fg-muted:#5c5c5c;--fg-faint:#737373;
+  --line:#d6d6d6;--line-strong:#bfbfbf;--accent-text:#0a5ea8;--accent-tint:rgba(0,120,212,.12);
+  --danger:#c42b2b;--danger-text:#b3261e;--danger-tint:rgba(201,54,54,.1);--warn-tint:rgba(212,167,44,.16);--warn-text:#8a5d00;
+  --ok:#18742f;--ok-text:#18734b;--ok-tint:rgba(26,127,55,.12);
+  --new:#806f00;--new-tint:rgba(128,111,0,.12);--new-line:rgba(128,111,0,.45);
+  --terminal-bg:#fff;--term-fg:#333;
+  --shadow-popover:0 8px 24px rgba(0,0,0,.16);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--fg);font-family:var(--font-sans);font-size:var(--fs-sm)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent-text);outline-offset:1px}
+code{font-family:var(--font-mono)}
+svg.i{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+
+.page-head{position:sticky;top:0;z-index:20;background:var(--page);border-bottom:1px solid var(--line);padding:12px 16px 0}
+.page-head .row{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.page-head h1{margin:0;font-size:17px;font-weight:600;color:var(--fg-strong)}
+.page-head p{margin:3px 0 8px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.tools{margin-left:auto;display:flex;gap:8px;align-items:center}
+.seg{display:flex;gap:2px;border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:2px}
+.seg button{border:0;background:transparent;height:26px;padding:0 10px;border-radius:4px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.seg button[aria-pressed="true"]{background:var(--bg-active);color:var(--fg-strong)}
+.nav{display:flex;gap:2px;overflow-x:auto}
+.nav button{border:0;background:transparent;color:var(--fg-muted);height:34px;padding:0 12px;border-bottom:2px solid transparent;white-space:nowrap;font-size:var(--fs-xs)}
+.nav button[aria-selected="true"]{color:var(--fg-strong);border-bottom-color:var(--accent)}
+main{max-width:1180px;margin:0 auto;padding:22px 16px 80px}
+.screen[hidden]{display:none}
+h2{font-size:16px;margin:0 0 6px;color:var(--fg-strong)}
+h3{font-size:13px;margin:26px 0 8px;color:var(--fg-strong)}
+.note{color:var(--fg-muted);font-size:var(--fs-xs);line-height:1.75;max-width:920px;margin:0 0 6px}
+.note b,.cell b,.spec b,td b{color:var(--fg)}
+.note code,.cell code,td code,.spec code{font-size:11.5px;background:var(--bg-raised);padding:1px 5px;border-radius:4px;color:var(--fg)}
+.pill{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.03em;padding:1px 7px;border-radius:var(--r-pill);vertical-align:1px;margin-left:6px}
+.pill.new{background:var(--new-tint);color:var(--new);border:1px solid var(--new-line)}
+.pill.rec{background:var(--accent-tint);color:var(--accent-text)}
+.pill.no{background:var(--danger-tint);color:var(--danger-text)}
+.pill.keep{border:1px solid var(--line-strong);color:var(--fg-muted)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin-top:10px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:10px}
+.cell{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--bg-surface);padding:12px;min-width:0}
+.cell.rec{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.cell>.cap{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:var(--fs-xs);font-weight:600;color:var(--fg-strong);margin-bottom:8px}
+.cell>.cap .tag{font-weight:400;color:var(--fg-faint)}
+.cell p{margin:8px 0 0;font-size:var(--fs-xs);line-height:1.7;color:var(--fg-muted)}
+.specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:12px}
+.spec{border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;background:var(--bg-surface)}
+.spec h4{margin:0 0 6px;font-size:var(--fs-xs);color:var(--fg-strong)}
+.spec ul,.spec ol{margin:0;padding-left:16px;color:var(--fg-muted);font-size:var(--fs-xs);line-height:1.75}
+table.tbl{width:100%;border-collapse:collapse;font-size:var(--fs-xs);margin-top:8px}
+.tbl th,.tbl td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top;line-height:1.6}
+.tbl th{color:var(--fg-muted);font-weight:600;background:var(--bg-surface)}
+.tbl td.k{font-family:var(--font-mono);font-size:11.5px;color:var(--accent-text);white-space:nowrap}
+.tbl td.f{font-family:var(--font-mono);font-size:11.5px;color:var(--fg);white-space:nowrap}
+.tbl td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl tr.recrow td{background:var(--accent-tint)}
+.scroll-x{overflow-x:auto}
+.callout{display:flex;gap:8px;align-items:flex-start;margin:12px 0 0;padding:9px 12px;border-radius:var(--r-sm);font-size:var(--fs-xs);line-height:1.65;max-width:920px}
+.callout.warn{background:var(--warn-tint);color:var(--warn-text)}
+.callout.info{background:var(--accent-tint);color:var(--accent-text)}
+.callout svg{margin-top:2px}
+.callout b{color:inherit}
+
+/* ---------- 폰 헤더 (Header.css 값) ---------- */
+.frames{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+.frame{flex:none}
+.frame .w{font-size:var(--fs-2xs);color:var(--fg-faint);margin:0 0 4px}
+.phone{width:var(--w);border:1px solid var(--line-strong);border-radius:12px;overflow:hidden;background:var(--bg-app)}
+.hdr{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;background:var(--bg-chrome);border-bottom:1px solid var(--line)}
+.hl{display:flex;align-items:center;gap:10px;flex:none}
+.hb{width:44px;height:44px;display:grid;place-items:center;color:var(--fg-muted);border:0;background:transparent;padding:0;border-radius:var(--r-sm);position:relative}
+.logo{width:28px;height:28px;border-radius:6px;flex:none;display:block}
+.hc{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.wsn{display:inline-flex;align-items:center;gap:2px;max-width:100%;min-width:0;font-size:var(--fs-md);line-height:1.1;color:var(--fg-strong);padding:0 4px;border:0;background:transparent}
+.wsn>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.wsn svg{color:var(--fg-muted)}
+.cwd{font-family:var(--font-mono);font-size:var(--fs-2xs);line-height:1;color:var(--fg-muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hr{display:flex;align-items:center;flex:none}
+.hbtn{--pitch:44px;position:relative;width:var(--pitch);height:44px;display:grid;place-items:center;color:var(--fg-muted);border:0;background:transparent;padding:0;border-radius:var(--r-sm)}
+.hbtn .face{position:absolute;inset:0;border-radius:var(--r-sm);pointer-events:none}
+.hbtn.pressed .face{background:var(--bg-hover)}
+.hbtn.on{color:var(--fg-strong)}
+.hbtn.on .face{background:var(--bg-active)}
+.hbtn svg{position:relative}
+.bdg{position:absolute;top:0;right:0;min-width:16px;height:16px;padding:0 4px;border-radius:var(--r-pill);background:var(--accent);color:var(--accent-fg);font-size:10px;font-weight:700;line-height:16px;text-align:center;z-index:1}
+.bdg.danger{background:var(--danger)}
+.hbtn.is-new::before{content:"";position:absolute;left:3px;right:3px;bottom:2px;height:2px;border-radius:2px;background:var(--new-line)}
+/* 안 A, 안 B: 맞닿은 칸. 눌림 면은 아이콘 둘레만 */
+.v-a .hr .hbtn{--pitch:32px}
+.v-b .hr .hbtn{--pitch:28px}
+.v-a .hr .hbtn .face,.v-b .hr .hbtn .face{inset:auto;left:50%;top:50%;width:28px;height:28px;transform:translate(-50%,-50%)}
+.v-a .hr .bdg,.v-b .hr .bdg,.v-c .hr .bdg{top:5px;right:auto;left:calc(50% + 3px)}
+/* 안 C: 한 덩어리 막대 */
+.v-c .hr{background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--r-pill);height:34px;padding:0 3px}
+.v-c .hr .hbtn{--pitch:30px;height:44px;margin:-5px 0}
+.v-c .hr .hbtn .face{inset:auto;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%);border-radius:var(--r-pill)}
+/* 누르는 영역 보기 */
+body.show-touch .hbtn,body.show-touch .hb{outline:1px dashed var(--accent-text);outline-offset:-1px}
+body.show-touch .hr .hbtn:nth-child(odd){background:rgba(108,182,255,.13)}
+body.show-touch .hr .hbtn:nth-child(even){background:rgba(108,182,255,.24)}
+body.show-touch .hb{background:rgba(108,182,255,.13)}
+.term{background:var(--terminal-bg);padding:8px 10px;height:96px;overflow:hidden}
+.tl{font-family:var(--font-mono);font-size:11px;line-height:1.6;color:var(--term-fg);white-space:nowrap}
+.tl .p{color:#4cc38a}.tl .g{color:var(--fg-faint)}
+.meas{display:flex;gap:10px;flex-wrap:wrap;font-size:var(--fs-2xs);color:var(--fg-muted);margin-top:6px;font-variant-numeric:tabular-nums}
+.meas b{color:var(--fg-strong);font-weight:600}
+.meas .bad{color:var(--danger-text)}
+.meas .good{color:var(--ok-text)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:var(--fs-2xs);color:var(--fg-faint);margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:14px;height:10px;outline:1px dashed var(--accent-text);background:rgba(108,182,255,.18)}
+.legend u{display:inline-block;width:12px;height:2px;background:var(--new-line);text-decoration:none}
+
+/* 확대 도면 */
+.zoom{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end;margin-top:10px}
+.zrow{display:flex;align-items:center}
+.zbox{position:relative;height:88px;display:grid;place-items:center;border:1px dashed var(--accent-text);margin-left:-1px;background:rgba(108,182,255,.08);color:var(--fg-muted)}
+.zbox svg{width:36px;height:36px}
+.zcap{font-size:var(--fs-2xs);color:var(--fg-muted);margin-top:6px;text-align:center}
+.dim{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--fg-faint);margin-top:4px}
+.dim::before,.dim::after{content:"";flex:1;height:1px;background:var(--fg-faint)}
+
+/* 다시 그리기 */
+.spin svg{animation:spin .4s cubic-bezier(.3,.7,.4,1)}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin svg{animation:none}}
+.glyphs{display:flex;gap:14px;flex-wrap:wrap}
+.glyph{width:150px;border:1px solid var(--line);border-radius:var(--r-md);padding:12px;background:var(--bg-surface);text-align:center}
+.glyph.rec{border-color:var(--accent)}
+.glyph .big{width:56px;height:56px;margin:0 auto;display:grid;place-items:center;color:var(--fg-strong);background:var(--bg-chrome);border-radius:var(--r-md)}
+.glyph .big svg{width:28px;height:28px}
+.glyph .t{font-size:var(--fs-xs);color:var(--fg-strong);margin-top:8px}
+.glyph .d{font-size:var(--fs-2xs);color:var(--fg-muted);margin-top:4px;line-height:1.5}
+.tip{display:inline-block;margin-top:6px;padding:4px 8px;border-radius:var(--r-sm);background:var(--bg-raised);border:1px solid var(--line-strong);font-size:var(--fs-2xs);color:var(--fg-strong);box-shadow:var(--shadow-popover)}
+
+/* 설정 카드 (Settings CSS 값) */
+.settings-col{max-width:560px}
+.s-card{background:var(--bg-surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--sp-5)}
+.s-head{display:flex;align-items:flex-start;gap:var(--sp-3);margin-bottom:var(--sp-4)}
+.s-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:var(--r-sm);background:var(--bg-raised);color:var(--fg-muted);flex:none}
+.s-head h4{margin:0;font-size:var(--fs-lg);font-weight:600;line-height:32px;color:var(--fg-strong)}
+.s-body{display:flex;flex-direction:column;gap:var(--sp-4)}
+.s-field{display:flex;flex-direction:column;gap:6px}
+.s-field.dim{opacity:.45}
+.s-label{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-2);font-size:var(--fs-sm);color:var(--fg)}
+.s-help{font-size:var(--fs-xs);color:var(--fg-muted);line-height:1.6}
+.chk{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:var(--fg-strong);border:0;background:transparent;padding:0}
+.box{width:16px;height:16px;border-radius:4px;border:1.5px solid var(--line-strong);display:grid;place-items:center;background:var(--bg-sunken)}
+.chk[aria-checked="true"] .box{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.chk[aria-checked="false"] .box svg{visibility:hidden}
+.box svg{width:12px;height:12px;stroke-width:2.5}
+.chip{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:var(--r-pill);font-size:var(--fs-2xs);font-weight:600}
+.chip.ok{background:var(--ok-tint);color:var(--ok-text)}
+.chip.accent{background:var(--accent-tint);color:var(--accent-text)}
+.inp{height:30px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--bg-sunken);padding:0 8px;font-family:var(--font-mono);font-size:var(--fs-xs);display:flex;align-items:center;color:var(--fg)}
+.newmark{position:relative}
+.newmark::before{content:"";position:absolute;left:-12px;top:2px;bottom:2px;width:2px;border-radius:2px;background:var(--new-line)}
+
+/* 편집기 창 (EditorWindow.css 값, 문서는 paper 면) */
+.ew{border:1px solid var(--line-strong);border-radius:var(--r-md);overflow:hidden;background:var(--bg-chrome);box-shadow:var(--shadow-popover)}
+.ew-title{height:34px;display:flex;align-items:center;gap:4px;padding:0 6px 0 12px;background:var(--bg-chrome);border-bottom:1px solid var(--line);color:var(--fg-strong);font-size:var(--fs-xs)}
+.ew-title .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb{width:26px;height:26px;display:grid;place-items:center;border-radius:var(--r-sm);color:var(--fg-muted);border:0;background:transparent;padding:0;position:relative}
+.tb.pressed{background:var(--bg-active);color:var(--fg-strong)}
+.tb.dis{opacity:.4;cursor:default}
+.tb svg{width:16px;height:16px}
+.tabbar{display:flex;gap:2px;padding:4px 6px 0;background:var(--paper-raised);border-bottom:1px solid var(--paper-line-strong)}
+.etab{display:flex;align-items:center;gap:4px;max-width:200px;border:1px solid var(--paper-line-strong);border-bottom:none;border-radius:var(--r-sm) var(--r-sm) 0 0;background:var(--paper-line);padding:4px 4px 4px 8px;font-size:var(--fs-xs);color:var(--paper-strong);white-space:nowrap}
+.etab.on{background:var(--paper)}
+.etab svg{width:12px;height:12px;color:var(--paper-muted)}
+.etab .out{font-size:10px;color:var(--paper-muted)}
+.erow{display:flex;height:var(--eh,260px);background:var(--paper)}
+.tree{width:180px;flex:none;background:var(--paper-surface);border-right:1px solid var(--paper-line);padding:6px 0;color:var(--paper-fg);font-size:var(--fs-xs);overflow:hidden}
+.tree .root{padding:2px 10px 6px;font-size:var(--fs-2xs);color:var(--paper-muted);font-family:var(--font-mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tree .r{display:flex;align-items:center;gap:6px;height:24px;padding:0 10px;white-space:nowrap}
+.tree .r.in{padding-left:24px}
+.tree .r svg{width:14px;height:14px;color:var(--paper-muted)}
+.tree .r.sel{background:var(--paper-active);font-weight:600}
+.split{width:4px;flex:none;background:var(--paper-line)}
+.doc{flex:1;min-width:0;display:flex;flex-direction:column;color:var(--paper-fg)}
+.notice{flex:none;padding:6px 10px;border-bottom:1px solid var(--paper-line);background:var(--paper-raised);color:var(--paper-fg);font-size:var(--fs-xs);display:flex;gap:6px;align-items:flex-start;line-height:1.5}
+.notice svg{width:14px;height:14px;margin-top:2px;color:var(--paper-muted)}
+.notice code{font-size:11px;background:transparent;padding:0;color:var(--paper-strong)}
+.body{padding:12px 16px;font-size:var(--fs-sm);line-height:1.7;overflow:hidden}
+.body h5{margin:0 0 6px;font-size:16px;color:var(--paper-strong)}
+.body p{margin:0 0 6px;color:var(--paper-fg)}
+.code{font-family:var(--font-mono);font-size:11.5px;line-height:1.7;padding:10px 12px;color:var(--paper-fg);white-space:pre;overflow:hidden}
+.code .ln{display:inline-block;width:22px;color:var(--paper-faint);text-align:right;margin-right:10px}
+.code .kw{color:#0550ae}.code .cm{color:#6e7781}
+.tooltip{position:absolute;top:30px;left:-40px;z-index:3;width:210px;padding:6px 9px;border-radius:var(--r-sm);background:var(--bg-raised);border:1px solid var(--line-strong);color:var(--fg-strong);font-size:var(--fs-2xs);line-height:1.5;box-shadow:var(--shadow-popover);text-align:left;white-space:normal}
+.toast{margin:10px auto 0;max-width:330px;padding:8px 12px;border:1px solid var(--line-strong);border-radius:var(--r-lg);background:var(--bg-raised);color:var(--fg-strong);font-size:var(--fs-xs);line-height:1.55;box-shadow:var(--shadow-popover);display:flex;gap:8px;align-items:flex-start}
+.toast .act{margin-left:auto;flex:none;border:0;background:transparent;color:var(--accent-text);font-weight:600;font-size:var(--fs-xs);padding:0}
+.mobile-ew .ew{border-radius:12px}
+.mobile-ew .ew-title{height:44px}
+.mobile-ew .tb{width:44px;height:44px}
+.mobile-ew .tb svg{width:18px;height:18px}
+</style>
+</head>
+<body>
+<header class="page-head">
+  <div class="row">
+    <div>
+      <h1>모바일 헤더 간격 · 다시 그리기 단추 · 세션 폴더 밖 파일 열기</h1>
+      <p>#319 · #320 · #321 시안. 제품 코드는 아직 바꾸지 않았다. 수치는 Header.css 와 tokens.css 의 값으로 이 페이지가 직접 그려서 잰다.</p>
+    </div>
+    <div class="tools">
+      <label style="display:inline-flex;gap:6px;align-items:center;font-size:var(--fs-xs);color:var(--fg-muted)"><input type="checkbox" id="touchToggle"> 누르는 영역 보기</label>
+      <div class="seg" role="group" aria-label="테마">
+        <button type="button" data-theme-btn="dark" aria-pressed="true">어두운 테마</button>
+        <button type="button" data-theme-btn="light" aria-pressed="false">밝은 테마</button>
+      </div>
+    </div>
+  </div>
+  <nav class="nav" role="tablist">
+    <button role="tab" data-s="s-sum" aria-selected="true">요약과 결정</button>
+    <button role="tab" data-s="s-319" aria-selected="false">#319 헤더 간격</button>
+    <button role="tab" data-s="s-321" aria-selected="false">#321 다시 그리기 단추</button>
+    <button role="tab" data-s="s-320a" aria-selected="false">#320 설정</button>
+    <button role="tab" data-s="s-320b" aria-selected="false">#320 뷰어 화면</button>
+    <button role="tab" data-s="s-impl" aria-selected="false">구현 위치 · 문구</button>
+  </nav>
+</header>
+
+<main>
+<!-- =========================================================== 요약 -->
+<section class="screen" id="s-sum">
+  <h2>요약</h2>
+  <p class="note">세 이슈 모두 휴대폰에서 한 손으로 쓰기 편하게 만드는 일이다. 추천안은 "새 개념을 만들지 않고 이미 있는 규칙과 진입점을 다시 쓴다" 를 기준으로 골랐다.</p>
+  <div class="grid3">
+    <div class="cell rec">
+      <div class="cap">#319 헤더 아이콘 간격 <span class="pill rec">추천 안 B</span></div>
+      <p>지금 폰(터치)에서는 헤더 단추가 <b>44px 칸</b>이라 18px 아이콘 사이가 26px 비어 있다. 10월에 사용자가 "너무 벌어진다" 고 해서 36px 로 줄였는데, 12월 1일의 터치 영역 규칙(FR-UIDS-025 AC-3)이 44px 로 되돌렸다.</p>
+      <p>추천: 오른쪽 단추를 <b>가로 28px · 세로 44px 칸으로 맞닿게</b> 둔다. 아이콘 사이 10px. 빈틈이 없으니 빗나간 손가락은 옆 단추를 누른다. 360px 폰에서 Workspace 이름 칸이 42px 에서 122px 로 넓어진다.</p>
+    </div>
+    <div class="cell rec">
+      <div class="cap">#321 화면 다시 그리기 단추 <span class="pill rec">추천</span></div>
+      <p>모바일 헤더 오른쪽 묶음의 <b>맨 앞</b>(Workspace 이름 바로 옆)에 둔다. 그림은 우클릭 메뉴·설정 카드가 이미 쓰는 <b>refresh</b> 그림, 이름은 "화면 다시 그리기".</p>
+      <p>누르면 메뉴·Ctrl+Alt+R 과 같은 <code>redrawTerminal</code> 이 <b>보이는 터미널 하나</b>를 다시 그린다. 아이콘이 한 바퀴 돌고 페이지는 깜빡이지 않아 브라우저 새로고침과 구별된다.</p>
+    </div>
+    <div class="cell rec">
+      <div class="cap">#320 세션 폴더 밖 파일 <span class="pill rec">추천</span></div>
+      <p>설정 › 세션·파일 관리 맨 위에 <b>"세션 폴더 밖의 파일도 열기"</b>(기본 꺼짐). 켜면 터미널·에이전트가 알려 준 경로를 <b>읽기 전용</b>으로 연다. 차단 경로·확장자는 그대로다.</p>
+      <p>모순 해결: <b>앞에 있는 문서가 세션 폴더 밖이면</b> 그 동안 파일 탐색기(트리)를 그리지 않고 트리 단추를 끈다. 안쪽 문서 탭으로 돌아가면 트리가 돌아온다. 같은 저장소의 worktree 를 읽기 전용으로 여는 SEC-FOP-002 를 그대로 넓힌 모양이다.</p>
+    </div>
+  </div>
+
+  <h3>사용자에게 물을 결정</h3>
+  <div class="scroll-x"><table class="tbl">
+    <tr><th style="width:56px">이슈</th><th>질문</th><th>추천</th><th>다른 안</th></tr>
+    <tr><td>#319</td><td>오른쪽 단추 칸의 가로 폭</td><td><b>28px</b> (아이콘 사이 10px)</td><td>32px (14px) — 더 안전한 절충</td></tr>
+    <tr><td>#319</td><td>터치 영역 44×44 규칙(FR-UIDS-025 AC-3)을 헤더 오른쪽 단추에 한해 "세로 44 · 가로는 맞닿은 칸" 으로 바꿔도 되는가</td><td>바꾼다(사용자 요청 우선)</td><td>—</td></tr>
+    <tr><td>#321</td><td>다시 그리는 대상</td><td><b>보이는 터미널 하나</b></td><td>Workspace 의 모든 터미널</td></tr>
+    <tr><td>#321</td><td>단추 위치</td><td><b>오른쪽 묶음 맨 앞</b></td><td>오른쪽 끝(엄지에 가장 가까움)</td></tr>
+    <tr><td>#320</td><td>탐색기를 감추는 조건</td><td><b>앞에 있는 문서가 밖일 때만</b></td><td>옵션이 켜진 동안 모든 편집기 창에서</td></tr>
+    <tr><td>#320</td><td>같은 저장소의 다른 worktree 문서도 같은 규칙(탐색기 감춤)을 따르는가</td><td><b>따른다</b> — 둘 다 세션 폴더 밖이다</td><td>지금처럼 트리를 보인다</td></tr>
+    <tr><td>#320</td><td>밖 파일의 편집</td><td><b>읽기 전용</b></td><td>편집·저장 허용</td></tr>
+    <tr><td>#320</td><td>밖 HTML 의 렌더링 보기</td><td><b>허용, 자원 범위는 그 파일의 폴더</b></td><td>소스 보기만</td></tr>
+    <tr><td>#320</td><td>MCP open_* (에이전트가 파일을 여는 도구)도 같은 옵션을 따르는가</td><td><b>따른다</b></td><td>터미널 경로 열기만</td></tr>
+  </table></div>
+  <div class="callout warn"><svg class="i" width="14" height="14" data-i="alert"></svg><div><b>실측하지 않았다.</b> 코드로 계산하면 지금 헤더는 320px 이상에서 단추가 화면 밖으로 밀리지 않고, 대신 Workspace 이름이 먼저 눌린다. 사용자가 본 "다 보이지 않음" 이 단추인지 이름인지, 기기의 CSS 폭(안드로이드 "화면 크기 크게" 는 320px 아래로 줄인다)이 얼마인지는 실기기로 확인해야 한다. 또 <code>mobile-header-fit.spec.ts:28</code> 은 단추를 6개 이상 세라고 하는데, 지금 모바일 헤더는 많아야 4개라 현재 구성과 맞지 않아 보인다(실행하지 않음).</div></div>
+</section>
+
+<!-- =========================================================== #319 -->
+<section class="screen" id="s-319" hidden>
+  <h2>#319 모바일 상단 아이콘을 바짝 붙이기</h2>
+  <p class="note">아래 폰 헤더는 Header.css 의 실제 값(높이 58, 좌우 여백 8, 메뉴 44, 로고 28, 간격 10)으로 그렸다. 오른쪽 묶음은 #321 의 다시 그리기 단추를 더한 5개(다시 그리기 · 파일 탐색기 · 편집기 창 · 할 일 · 메신저)다. 각 폰 아래 숫자는 이 페이지가 그린 결과를 바로 잰 값이다. 위쪽 "누르는 영역 보기" 를 켜면 각 단추가 받는 터치 영역이 파란 칸으로 보인다.</p>
+
+  <h3>지금 (터치 폰: 모든 헤더 단추 44×44)</h3>
+  <div class="frames" data-variant="v-now"></div>
+  <div class="callout warn"><svg class="i" width="14" height="14" data-i="alert"></svg><div>폰은 모두 <code>pointer: coarse</code> 라서 Header.css:183-191 의 <code>min-width:44px</code> 가 폰 규칙(36px, :169-172)과 340px 규칙(32px, :176-180)을 이긴다. 그래서 아이콘 사이가 26px 비고, 단추를 하나 더하면 360px 폰에서 Workspace 이름 칸이 42px 로 줄어든다.</div></div>
+
+  <h3>안 A — 맞닿은 32px 칸 <span class="pill keep">절충</span></h3>
+  <div class="frames" data-variant="v-a"></div>
+
+  <h3>안 B — 맞닿은 28px 칸 <span class="pill rec">추천</span></h3>
+  <div class="frames" data-variant="v-b"></div>
+
+  <h3>안 C — 한 덩어리 도구 막대</h3>
+  <div class="frames" data-variant="v-c"></div>
+  <p class="note">막대로 묶으면 "모여 있음" 이 분명하지만 지금 헤더에 없는 시각 요소가 하나 생기고, 메뉴 단추·Workspace 이름과 생김새가 달라진다. 사용자 요청은 간격이지 모양이 아니므로 추천하지 않는다.</p>
+
+  <div class="legend"><span><i></i> 누르는 영역(맞닿음, 겹치지 않음)</span><span><u></u> #321 로 새로 생기는 단추</span></div>
+
+  <h3>추천안(안 B)의 칸 — 2배 확대</h3>
+  <div class="zoom">
+    <div>
+      <div class="zrow" id="zoomNow"></div>
+      <div class="dim" style="width:264px">지금: 44 + 44 + 44 = 132px, 아이콘 사이 26px</div>
+    </div>
+    <div>
+      <div class="zrow" id="zoomB"></div>
+      <div class="dim" style="width:168px">안 B: 28 + 28 + 28 = 84px, 아이콘 사이 10px</div>
+    </div>
+  </div>
+
+  <div class="specs">
+    <div class="spec"><h4>누르는 영역을 지키는 방법</h4><ul>
+      <li>칸을 <b>맞닿게</b> 둔다(간격 0, 겹침 없음). 오른쪽 묶음의 모든 점이 어느 한 단추에 속한다.</li>
+      <li>세로는 44px 그대로다. 헤더가 58px 라 위아래로는 넉넉하다.</li>
+      <li>메뉴(햄버거) 단추는 왼쪽 끝에 홀로 있으므로 44×44 를 유지한다.</li>
+      <li>Workspace 전환 단추(세로 44), 탭 막대, 입력창의 44px 는 그대로다.</li>
+    </ul></div>
+    <div class="spec"><h4>눌림·켜짐 표시</h4><ul>
+      <li>눌림 배경은 칸 전체가 아니라 아이콘 둘레 <b>28×28</b> 의 둥근 면에만 칠한다. 칸이 맞닿아도 배경이 서로 번지지 않는다.</li>
+      <li>할 일·메신저가 열려 있을 때의 켜짐 표시(<code>is-active</code>)도 같은 면을 쓴다.</li>
+    </ul></div>
+    <div class="spec"><h4>배지</h4><ul>
+      <li>지금은 칸의 오른쪽 위 모서리(top:0; right:0, Header.css:129-143)에 붙는다. 28px 칸에서는 옆 아이콘을 덮는다.</li>
+      <li>아이콘의 오른쪽 위 모서리 기준으로 옮긴다: <code>top:5px; left:calc(50% + 3px)</code>. iOS 앱 아이콘 배지와 같은 위치다.</li>
+    </ul></div>
+    <div class="spec"><h4>데스크톱·태블릿</h4><ul>
+      <li>바뀌지 않는다. 규칙은 모바일 레이아웃(767px 이하 또는 가로 폰)에서만 쓴다.</li>
+      <li>마우스로 좁힌 데스크톱 창은 지금처럼 36px(폰 규칙)이다. 터치 폰만 28px 가 된다.</li>
+    </ul></div>
+  </div>
+
+  <h3>폭별 계산 (단추 5개, Workspace 이름 칸 = 남는 폭)</h3>
+  <div class="scroll-x"><table class="tbl">
+    <tr><th>안</th><th>칸(가로×세로)</th><th>아이콘 사이</th><th>오른쪽 묶음</th><th>320px</th><th>360px</th><th>375px</th><th>390px</th></tr>
+    <tr><td>지금</td><td class="num">44×44</td><td class="num">26px</td><td class="num">220px</td><td class="num">2px</td><td class="num">42px</td><td class="num">57px</td><td class="num">72px</td></tr>
+    <tr><td>안 A</td><td class="num">32×44</td><td class="num">14px</td><td class="num">160px</td><td class="num">62px</td><td class="num">102px</td><td class="num">117px</td><td class="num">132px</td></tr>
+    <tr class="recrow"><td><b>안 B (추천)</b></td><td class="num">28×44</td><td class="num">10px</td><td class="num">140px</td><td class="num">82px</td><td class="num">122px</td><td class="num">137px</td><td class="num">152px</td></tr>
+    <tr><td>안 C</td><td class="num">30×44</td><td class="num">12px</td><td class="num">158px</td><td class="num">64px</td><td class="num">104px</td><td class="num">119px</td><td class="num">134px</td></tr>
+  </table></div>
+  <p class="note">고정 폭 = 좌우 여백 16 + 왼쪽 82(메뉴 44 + 간격 10 + 로고 28) + 오른쪽 묶음. 편집기 창이 하나도 없으면 트레이 단추가 빠져 한 칸만큼 더 넓어진다.</p>
+</section>
+
+<!-- =========================================================== #321 -->
+<section class="screen" id="s-321" hidden>
+  <h2>#321 모바일 헤더의 "화면 다시 그리기" 단추</h2>
+  <p class="note">새 기능이 아니라 이미 있는 기능의 새 입구다. 터미널 우클릭(길게 누르기) 메뉴의 "화면 다시 그리기"(contextMenuBuilder.ts:277-285)와 Ctrl+Alt+R(terminalShortcutBindings.ts:151-171)이 부르는 <code>redrawTerminal</code>(App.tsx:502-504)을 그대로 부른다. 폰은 항상 탭 보기로 판정하므로(App.tsx:494-501) 보이는 터미널 하나만 다시 그린다.</p>
+
+  <h3>위치</h3>
+  <div class="grid2">
+    <div class="cell rec"><div class="cap">오른쪽 묶음 맨 앞 <span class="pill rec">추천</span></div>
+      <div class="frames" data-variant="v-b" data-only="390" data-hl="0"></div>
+      <p>"지금 보이는 화면" 에 대한 동작이라 Workspace 이름 바로 옆이 뜻에 맞는다. 엄지가 가장 쉽게 닿는 오른쪽 끝은 자주 쓰는 메신저가 계속 갖는다.</p>
+    </div>
+    <div class="cell"><div class="cap">오른쪽 끝</div>
+      <div class="frames" data-variant="v-b" data-only="390" data-order="end" data-hl="4"></div>
+      <p>가장 누르기 쉽지만, 화면이 깨졌을 때만 쓰는 단추가 가장 좋은 곳을 차지한다. 메신저가 한 칸 안으로 들어간다.</p>
+    </div>
+  </div>
+
+  <h3>그림 — 브라우저 새로고침과 헷갈리지 않게</h3>
+  <div class="glyphs">
+    <div class="glyph rec"><div class="big"><svg class="i" viewBox="0 0 24 24" data-i="refresh"></svg></div><div class="t">refresh 그림 <span class="pill rec">추천</span></div><div class="d">우클릭 메뉴와 설정 카드가 이미 같은 기능에 쓰는 그림. 같은 기능, 같은 그림.</div></div>
+    <div class="glyph"><div class="big"><svg class="i" viewBox="0 0 24 24" data-i="redraw-screen"></svg></div><div class="t">화면 틀 + 화살표</div><div class="d">"화면" 이 보이지만 18px 에서 안쪽 네모가 뭉개진다. 메뉴·설정과 그림이 갈린다.</div></div>
+    <div class="glyph"><div class="big"><svg class="i" viewBox="0 0 24 24" data-i="redraw-prompt"></svg></div><div class="t">프롬프트 + 화살표</div><div class="d">터미널이라는 뜻은 분명하지만 새 그림이 늘고, 작으면 읽기 어렵다.</div></div>
+  </div>
+  <div class="specs">
+    <div class="spec"><h4>헷갈림은 그림이 아니라 동작으로 푼다</h4><ul>
+      <li>이름(aria-label·title): <b>화면 다시 그리기</b>. "새로고침" 이라는 낱말을 쓰지 않는다.</li>
+      <li>누르면 아이콘이 0.4초 동안 한 바퀴 돈다. 페이지는 깜빡이지 않으므로 "페이지를 다시 연 것이 아니라 그림만 다시 그렸다" 가 눈에 보인다.</li>
+      <li>움직임 줄이기 설정(prefers-reduced-motion)이면 돌지 않고 눌림 배경만 보인다.</li>
+      <li>알림 문구는 띄우지 않는다. 결과는 화면 자체다.</li>
+    </ul></div>
+    <div class="spec"><h4>눌러 보기</h4>
+      <div style="display:flex;align-items:center;gap:12px;margin-top:4px">
+        <div style="background:var(--bg-chrome);border-radius:var(--r-md);padding:7px 10px;display:flex;align-items:center" class="v-b"><div class="hr"><button type="button" class="hbtn" id="spinDemo" aria-label="화면 다시 그리기" title="화면 다시 그리기"><span class="face"></span><svg class="i" width="18" height="18" viewBox="0 0 24 24" data-i="refresh"></svg></button></div></div>
+        <span class="tip">화면 다시 그리기</span>
+      </div>
+      <ul style="margin-top:8px"><li>단추를 누르면 실제 회전 속도를 볼 수 있다.</li></ul>
+    </div>
+    <div class="spec"><h4>보이는 조건</h4><ul>
+      <li>모바일 레이아웃(<code>isMobile</code>, 가로 폰 포함)이고</li>
+      <li>활성 터미널 탭이 있을 때. 파일 탐색기 단추와 같은 조건이다(App.tsx:1278).</li>
+      <li>데스크톱 헤더에는 그리지 않는다(데스크톱은 Ctrl+Alt+R 과 메뉴가 있다).</li>
+    </ul></div>
+  </div>
+
+  <h3>대상 선택지</h3>
+  <div class="scroll-x"><table class="tbl">
+    <tr><th>안</th><th>다시 그리는 것</th><th>장점</th><th>단점</th></tr>
+    <tr class="recrow"><td><b>보이는 터미널 하나 (추천)</b></td><td><code>redrawTerminal(activeTab.id)</code></td><td>메뉴·단축키와 똑같다. 폰에는 터미널이 하나만 보인다.</td><td>—</td></tr>
+    <tr><td>Workspace 의 모든 터미널</td><td>탭마다 100ms 간격으로 차례대로</td><td>숨은 탭도 미리 고쳐 둔다</td><td>보이지 않는 프로그램까지 화면 전체를 다시 보내 폰의 데이터·전지를 쓴다. 숨은 탭은 보일 때 자동 다시 그리기 설정이 고친다.</td></tr>
+  </table></div>
+</section>
+
+<!-- =========================================================== #320 설정 -->
+<section class="screen" id="s-320a" hidden>
+  <h2>#320 설정 — "세션 폴더 밖의 파일도 열기"</h2>
+  <p class="note">서버가 경로 경계를 검사하므로(FileService.ts:401-415) 브라우저 로컬 값이 아니라 <b>서버 설정</b>이어야 한다. 기존 "세션·파일 관리" 카드(SettingsPage.tsx:756-782)의 맨 위에 체크 항목으로 넣는다. 수치 항목보다 정책 스위치가 먼저 읽혀야 하기 때문이다. 카드 짝(settingsCardLayout.ts: sessionFiles ↔ usage)은 바꾸지 않는다.</p>
+  <div class="grid2">
+    <div>
+      <div class="w" style="font-size:var(--fs-2xs);color:var(--fg-faint);margin-bottom:4px">켜짐</div>
+      <div class="settings-col"><div class="s-card">
+        <div class="s-head"><span class="s-icon"><svg class="i" width="18" height="18" viewBox="0 0 24 24" data-i="folder"></svg></span><div><h4>세션·파일 관리</h4></div></div>
+        <div class="s-body">
+          <div class="s-field newmark">
+            <div class="s-label"><button type="button" class="chk" role="checkbox" aria-checked="true" data-toggle-chk><span class="box"><svg class="i" viewBox="0 0 24 24" data-i="check"></svg></span>세션 폴더 밖의 파일도 열기</button><span class="chip ok">바로 적용</span><span class="pill new">NEW</span></div>
+            <div class="s-help">터미널과 에이전트가 알려 준 경로를 뷰어에서 읽기 전용으로 엽니다. 이때는 파일 탐색기가 보이지 않습니다. 차단할 경로와 확장자는 그대로 적용됩니다.</div>
+          </div>
+          <div class="s-field dim"><div class="s-label">유휴 판정 지연 <span class="chip accent">새 세션부터</span></div><div class="inp">1500 ms</div></div>
+          <div class="s-field dim"><div class="s-label">최대 파일 크기 <span class="chip ok">바로 적용</span></div><div class="inp">1048576 바이트</div></div>
+          <div class="s-field dim"><div class="s-label">차단할 경로 <span class="chip ok">바로 적용</span></div><div class="inp">.ssh  .gnupg  .aws</div></div>
+          <div class="s-help" style="opacity:.6">… 폴더당 최대 항목 수, 차단할 확장자, 작업 폴더 캐시 유지 시간, git 시간 제한(그대로)</div>
+        </div>
+      </div></div>
+    </div>
+    <div>
+      <div class="w" style="font-size:var(--fs-2xs);color:var(--fg-faint);margin-bottom:4px">꺼짐(기본값)에서 터미널 경로를 눌렀을 때</div>
+      <div class="phone" style="--w:390px">
+        <div class="term" style="height:150px">
+          <div class="tl"><span class="p">$</span> agent: 결과를 /home/me/notes/plan.md 에 썼습니다</div>
+          <div class="tl"><span class="g">(경로를 길게 눌러 "경로 열기")</span></div>
+        </div>
+        <div style="padding:0 10px 12px;background:var(--terminal-bg)">
+          <div class="toast"><svg class="i" width="14" height="14" viewBox="0 0 24 24" data-i="info" style="margin-top:2px;color:var(--fg-muted)"></svg><span>세션 폴더 밖의 파일입니다. 설정의 '세션 폴더 밖의 파일도 열기' 를 켜면 볼 수 있습니다.</span><button type="button" class="act">설정 열기</button></div>
+        </div>
+      </div>
+      <p class="note" style="margin-top:8px">지금은 "허용되지 않은 경로 이동입니다."(apiError.PATH_TRAVERSAL)만 보여 이유도 해결책도 알 수 없다. 꺼져 있을 때 <b>무엇을 켜면 되는지</b>를 알려 준다. "설정 열기" 는 설정 화면의 이 카드로 바로 이동한다(설정 검색의 카드 이동과 같은 동작).</p>
+    </div>
+  </div>
+
+  <h3>켜면 바뀌는 것, 바뀌지 않는 것</h3>
+  <div class="scroll-x"><table class="tbl">
+    <tr><th>항목</th><th>옵션 켜짐</th><th>근거·이유</th></tr>
+    <tr><td>파일 확인·읽기·이미지 읽기 (stat, read, read-image)</td><td><b>세션 폴더 밖도 허용</b></td><td>resolveReadable 의 세 번째 시도. 응답에 <code>outside: { folder }</code> 를 담는다(worktree 필드와 같은 모양)</td></tr>
+    <tr><td>MCP 기존 파일 열기 (open_markdown·open_code·open_image·open_html 의 filePath)</td><td><b>허용</b></td><td>inspectReadablePath(FileService.ts:714)가 같은 함수를 쓴다. 터미널과 에이전트가 같은 규칙이어야 한다</td></tr>
+    <tr><td>HTML 렌더링 보기</td><td><b>허용, 자원 범위는 그 파일의 폴더</b></td><td>SEC-FOP-002 AC-7 과 같은 방식. 디스크 루트를 주면 페이지 스크립트가 다른 파일을 읽는다</td></tr>
+    <tr><td>링크 실제 위치 · 차단 경로 · 차단 확장자 · 크기 한도</td><td>그대로 적용</td><td>pathValidator.ts:133-210</td></tr>
+    <tr><td>저장 · 새 파일 · 복사 · 이동 · 삭제 · 업로드 · 압축 풀기</td><td>세션 폴더 안만 (그대로)</td><td>뷰어로만 연다. 쓰기를 넓히면 실수 범위가 디스크 전체가 된다</td></tr>
+    <tr><td>폴더 나열 · 검색 · 다운로드</td><td>세션 폴더 안만 (그대로)</td><td>나열을 넓히면 그것이 곧 파일 탐색기가 되어 모순이 되돌아온다</td></tr>
+    <tr><td>이미지 뷰어의 앞뒤 이동</td><td>밖 이미지에서는 감춤</td><td>useImageSiblings.ts:22 가 폴더를 나열한다</td></tr>
+  </table></div>
+  <div class="callout info"><svg class="i" width="14" height="14" viewBox="0 0 24 24" data-i="lock"></svg><div><b>보안 판단.</b> SEC-FOP-002 의 근거 — "로그인한 사용자는 이미 터미널에서 같은 파일을 읽을 수 있으므로 읽기 전용 허용이 새로 드러내는 것이 없다" — 가 디스크 전체 읽기에도 그대로 성립한다. 그래서 위험은 "읽기 화면" 안에 머물게 하고(쓰기 금지, 차단 경로 유지, HTML 자원 범위 제한), 기본값은 꺼짐으로 둔다. localhostNoAuth 모드에도 예외를 두지 않는 SEC-FOP-002 의 결정을 따른다.</div></div>
+</section>
+
+<!-- =========================================================== #320 뷰어 -->
+<section class="screen" id="s-320b" hidden>
+  <h2>#320 뷰어 화면 — 탐색기가 있는 문서와 없는 문서</h2>
+  <p class="note">편집기 창은 Workspace 마다 하나이고 문서는 탭이다. 왼쪽 트리는 <b>창 전체</b>에 붙어 있고 루트는 앞 문서가 묶인 터미널의 세션 폴더다(EditorWindow.tsx:396-398, :836-853). 그래서 밖 문서가 앞에 오면 "트리에는 없는 파일을 보고 있는" 모순이 생긴다. 추천안은 <b>앞 문서가 밖일 때만</b> 트리와 폭 조절 막대를 그리지 않고, 제목줄의 트리 단추를 끈다. 아래 두 그림은 같은 창에서 탭만 바꾼 모습이다.</p>
+  <div class="grid2">
+    <div class="cell"><div class="cap">안쪽 문서가 앞에 있을 때 <span class="tag">— 지금과 같다</span></div>
+      <div class="ew">
+        <div class="ew-title"><span class="tt">README.md</span>
+          <button type="button" class="tb pressed" aria-label="파일 트리"><svg class="i" viewBox="0 0 24 24" data-i="sidebar"></svg></button>
+          <button type="button" class="tb" aria-label="최소화"><svg class="i" viewBox="0 0 24 24" data-i="minus"></svg></button>
+          <button type="button" class="tb" aria-label="최대화"><svg class="i" viewBox="0 0 24 24" data-i="maximize"></svg></button>
+          <button type="button" class="tb" aria-label="닫기"><svg class="i" viewBox="0 0 24 24" data-i="close"></svg></button>
+        </div>
+        <div class="erow">
+          <div class="tree">
+            <div class="root">~/work/git/BuilderGate</div>
+            <div class="r"><svg class="i" viewBox="0 0 24 24" data-i="folder"></svg>docs</div>
+            <div class="r"><svg class="i" viewBox="0 0 24 24" data-i="folder"></svg>frontend</div>
+            <div class="r"><svg class="i" viewBox="0 0 24 24" data-i="folder"></svg>server</div>
+            <div class="r"><svg class="i" viewBox="0 0 24 24" data-i="document"></svg>CLAUDE.md</div>
+            <div class="r"><svg class="i" viewBox="0 0 24 24" data-i="document"></svg>PRD.md</div>
+            <div class="r sel"><svg class="i" viewBox="0 0 24 24" data-i="document"></svg>README.md</div>
+          </div>
+          <div class="split"></div>
+          <div class="doc">
+            <div class="tabbar"><span class="etab on">README.md <svg class="i" viewBox="0 0 24 24" data-i="close"></svg></span><span class="etab">plan.md <span class="out">밖</span> <svg class="i" viewBox="0 0 24 24" data-i="close"></svg></span></div>
+            <div class="body"><h5>BuilderGate</h5><p>코딩 에이전트 병렬 운용을 위한 웹 기반 통합 개발 환경.</p><p>브라우저 하나로 다수의 셸 세션을 관리한다.</p></div>
+          </div>
+        </div>
+      </div>
+      <p>트리 단추가 켜져 있고(파란 배경), 트리는 세션 폴더를 보인다. 편집·저장이 된다.</p>
+    </div>
+    <div class="cell rec"><div class="cap">밖 문서가 앞에 있을 때 <span class="pill new">NEW</span></div>
+      <div class="ew">
+        <div class="ew-title"><span class="tt">plan.md</span>
+          <span style="position:relative;display:inline-flex"><button type="button" class="tb dis" aria-disabled="true" aria-label="세션 폴더 밖의 파일에는 파일 탐색기가 없습니다"><svg class="i" viewBox="0 0 24 24" data-i="sidebar"></svg></button><span class="tooltip">세션 폴더 밖의 파일에는 파일 탐색기가 없습니다</span></span>
+          <button type="button" class="tb" aria-label="최소화"><svg class="i" viewBox="0 0 24 24" data-i="minus"></svg></button>
+          <button type="button" class="tb" aria-label="최대화"><svg class="i" viewBox="0 0 24 24" data-i="maximize"></svg></button>
+          <button type="button" class="tb" aria-label="닫기"><svg class="i" viewBox="0 0 24 24" data-i="close"></svg></button>
+        </div>
+        <div class="erow">
+          <div class="doc">
+            <div class="tabbar"><span class="etab">README.md <svg class="i" viewBox="0 0 24 24" data-i="close"></svg></span><span class="etab on">plan.md <span class="out">밖</span> <svg class="i" viewBox="0 0 24 24" data-i="close"></svg></span></div>
+            <div class="notice"><svg class="i" viewBox="0 0 24 24" data-i="lock"></svg><span>세션 폴더 밖의 파일이라 읽기 전용으로 열었습니다. 위치: <code>/home/me/notes</code></span></div>
+            <div class="body"><h5>다음 주 계획</h5><p>1. 모바일 헤더 정리</p><p>2. 설정 화면 검색 다듬기</p><p style="color:var(--paper-faint)">(입력해도 글자가 들어가지 않는다. 저장 단추·Ctrl+S 가 동작하지 않는다)</p></div>
+          </div>
+        </div>
+      </div>
+      <p>트리와 폭 조절 막대를 그리지 않는다. 트리 단추는 지우지 않고 <b>끈다</b> — 세션이 없을 때 이미 쓰는 방식(EditorWindow.tsx:763-768)과 같고, 누르려는 사람에게 이유를 알려 준다. 문서 위 안내 줄은 worktree·UTF-8 안내와 같은 모양(EditorWindow.css:488-498)이다.</p>
+    </div>
+  </div>
+
+  <div class="specs">
+    <div class="spec"><h4>탭 표식 "밖"</h4><ul>
+      <li>밖 문서 탭 이름 뒤에 작은 회색 "밖" 표식을 둔다. 트리가 왜 사라졌는지 탭에서 미리 알 수 있다.</li>
+      <li>선택 사항이다. 빼도 안내 줄만으로 뜻은 전달된다.</li>
+    </ul></div>
+    <div class="spec"><h4>탭을 오갈 때</h4><ul>
+      <li>안쪽 문서로 돌아가면 트리가 <b>사용자가 두었던 접기 상태 그대로</b> 돌아온다. 밖 문서는 접기 상태를 바꾸지 않는다.</li>
+      <li>문서 폭이 트리 폭만큼 바뀌는 것은 지금 트리를 접을 때와 같은 움직임이다.</li>
+    </ul></div>
+    <div class="spec"><h4>같은 저장소의 다른 worktree</h4><ul>
+      <li>지금(SEC-FOP-002)은 읽기 전용이지만 트리가 보인다. 추천: 같은 규칙으로 트리를 감춘다.</li>
+      <li>안내 줄 문구는 지금의 <code>editor.access.otherWorktree</code> 를 그대로 쓴다.</li>
+    </ul></div>
+  </div>
+
+  <h3>폰 (편집기 창은 전체 화면, 트리는 처음부터 접혀 있다)</h3>
+  <div class="frames mobile-ew">
+    <div class="frame"><p class="w">390px · 안쪽 문서</p>
+      <div class="phone" style="--w:390px"><div class="ew" style="border:0;border-radius:0;box-shadow:none">
+        <div class="ew-title"><span class="tt">README.md</span>
+          <button type="button" class="tb" aria-label="파일 트리"><svg class="i" viewBox="0 0 24 24" data-i="sidebar"></svg></button>
+          <button type="button" class="tb" aria-label="닫기"><svg class="i" viewBox="0 0 24 24" data-i="close"></svg></button></div>
+        <div class="erow" style="--eh:250px"><div class="doc">
+          <div class="tabbar"><span class="etab on">README.md</span><span class="etab">plan.md <span class="out">밖</span></span></div>
+          <div class="body"><h5>BuilderGate</h5><p>코딩 에이전트 병렬 운용을 위한 웹 기반 통합 개발 환경.</p></div>
+        </div></div>
+      </div></div>
+    </div>
+    <div class="frame"><p class="w">390px · 밖 문서</p>
+      <div class="phone" style="--w:390px"><div class="ew" style="border:0;border-radius:0;box-shadow:none">
+        <div class="ew-title"><span class="tt">plan.md</span>
+          <button type="button" class="tb dis" aria-disabled="true" aria-label="세션 폴더 밖의 파일에는 파일 탐색기가 없습니다"><svg class="i" viewBox="0 0 24 24" data-i="sidebar"></svg></button>
+          <button type="button" class="tb" aria-label="닫기"><svg class="i" viewBox="0 0 24 24" data-i="close"></svg></button></div>
+        <div class="erow" style="--eh:250px"><div class="doc">
+          <div class="tabbar"><span class="etab">README.md</span><span class="etab on">plan.md <span class="out">밖</span></span></div>
+          <div class="notice"><svg class="i" viewBox="0 0 24 24" data-i="lock"></svg><span>세션 폴더 밖의 파일이라 읽기 전용으로 열었습니다. 위치: <code>/home/me/notes</code></span></div>
+          <div class="body"><h5>다음 주 계획</h5><p>1. 모바일 헤더 정리</p></div>
+        </div></div>
+      </div></div>
+    </div>
+  </div>
+
+  <h3>탐색기를 감추는 조건 — 선택지</h3>
+  <div class="scroll-x"><table class="tbl">
+    <tr><th>안</th><th>내용</th><th>장점</th><th>단점</th></tr>
+    <tr class="recrow"><td><b>안 1 (추천)</b></td><td>앞 문서가 세션 폴더 밖일 때만 트리를 그리지 않는다</td><td>사용자 문장("이 경우")에 가장 가깝다. 옵션을 켜도 평소 작업은 그대로다</td><td>탭을 오갈 때 문서 폭이 트리 폭만큼 바뀐다</td></tr>
+    <tr><td>안 2</td><td>옵션이 켜진 동안 모든 편집기 창에서 트리를 없앤다</td><td>규칙이 가장 단순하다</td><td>옵션 하나로 자주 쓰는 기능이 사라진다. 요청보다 넓다</td></tr>
+    <tr><td>안 3</td><td>밖 파일은 트리 없는 별도 "뷰어 창" 에 연다</td><td>탭 전환 때 레이아웃이 흔들리지 않는다</td><td>"Workspace 당 편집기 창 하나" 구조(useEditorWindows.ts:304-305)를 바꿔야 한다. 비용이 크다</td></tr>
+  </table></div>
+</section>
+
+<!-- =========================================================== 구현 위치 -->
+<section class="screen" id="s-impl" hidden>
+  <h2>구현 위치</h2>
+  <div class="scroll-x"><table class="tbl">
+    <tr><th>이슈</th><th>파일</th><th>위치</th><th>할 일</th></tr>
+    <tr><td>#319</td><td class="f">frontend/src/components/Header/Header.css</td><td class="num">:151-173, :175-181, :183-191</td><td>오른쪽 묶음 단추만 28×44 맞닿은 칸. 메뉴 단추 44 유지. 340px 규칙 정리</td></tr>
+    <tr><td>#319</td><td class="f">frontend/src/components/Header/Header.css</td><td class="num">:129-143</td><td>트레이·메신저 배지를 아이콘 모서리 기준으로</td></tr>
+    <tr><td>#319</td><td class="f">frontend/src/components/common/IconButton.css</td><td class="num">.icon-button:hover, .is-active</td><td>헤더 오른쪽에서는 눌림·켜짐 면을 28×28 로(헤더 CSS 에서 덮어씀)</td></tr>
+    <tr><td>#319</td><td class="f">frontend/tests/unit/headerPhoneFit.test.ts</td><td class="num">전체</td><td>새 값을 먼저 단언(빨강 확인 뒤 구현)</td></tr>
+    <tr><td>#319</td><td class="f">frontend/tests/unit/mobileTouchTargets.test.ts</td><td class="num">:146-147</td><td>헤더 오른쪽 단추의 가로 예외</td></tr>
+    <tr><td>#319</td><td class="f">frontend/tests/e2e/mobile-header-fit.spec.ts</td><td class="num">:28</td><td>"6개 이상" 단언을 지금 구성에 맞게, 이름 칸 최소 폭 단언 추가 검토</td></tr>
+    <tr><td>#319</td><td class="f">docs/spec/44.ui-design-system.srs.md</td><td class="num">FR-UIDS-011 :744, FR-UIDS-025 :1610</td><td>AC 승계(사용성 우선)</td></tr>
+    <tr><td>#321</td><td class="f">frontend/src/components/Header/Header.tsx</td><td class="num">:19-79, :206 앞</td><td><code>onRedrawScreen</code> prop. <code>isMobile &amp;&amp; onRedrawScreen</code> 일 때 IconButton icon="refresh"</td></tr>
+    <tr><td>#321</td><td class="f">frontend/src/App.tsx</td><td class="num">:1256-1286</td><td><code>onRedrawScreen={activeTab ? () =&gt; redrawTerminal(activeTab.id) : undefined}</code></td></tr>
+    <tr><td>#321</td><td class="f">frontend/src/components/Header/Header.css</td><td class="num">새 규칙</td><td>누를 때 한 바퀴 회전(움직임 줄이기면 생략)</td></tr>
+    <tr><td>#321</td><td class="f">docs/spec/44.ui-design-system.srs.md</td><td class="num">FR-UIDS-023 AC-2 :1496</td><td>모바일 헤더 구성 목록에 다시 그리기 추가(승계)</td></tr>
+    <tr><td>#320</td><td class="f">server/src/schemas/config.schema.ts</td><td class="num">:310-320</td><td><code>allowOutsideSessionFiles: z.boolean().default(false)</code></td></tr>
+    <tr><td>#320</td><td class="f">server/src/schemas/settingsInventory.json 외</td><td class="num">—</td><td>편집 가능 키 등록. <code>gitQuickTimeoutMs</code> 가 거치는 파일(SettingsService.ts, RuntimeConfigStore.ts, settings.types.ts, config.types.ts, configTemplate.ts, ConfigFileRepository.ts)과 같은 경로</td></tr>
+    <tr><td>#320</td><td class="f">server/src/services/FileService.ts</td><td class="num">:147-154, :401-415</td><td>ReadablePath 에 <code>outside</code>, resolveReadable 세 번째 시도</td></tr>
+    <tr><td>#320</td><td class="f">server/src/services/FileService.ts</td><td class="num">:588, :638, :760-773</td><td>stat·read 응답 필드, HTML 보기 자원 범위 = 파일의 폴더</td></tr>
+    <tr><td>#320</td><td class="f">frontend/src/components/Settings/SettingsPage.tsx</td><td class="num">:756 바로 아래</td><td>CheckField(scope 칩은 서버 스냅샷 값)</td></tr>
+    <tr><td>#320</td><td class="f">frontend/src/types/index.ts, types/settings.ts</td><td class="num">:147 부근</td><td>응답의 outside 필드, 설정 타입</td></tr>
+    <tr><td>#320</td><td class="f">frontend/src/components/editor/editorDocumentAccess.ts</td><td class="num">:30-39</td><td>세 번째 갈래: 밖 → 읽기 전용 + 안내 줄(새 함수를 만들지 않는다)</td></tr>
+    <tr><td>#320</td><td class="f">frontend/src/components/editor/EditorWindow.tsx</td><td class="num">:396-398, :763-768, :839-868</td><td>앞 문서가 밖이면 트리·막대를 그리지 않고 트리 단추 비활성</td></tr>
+    <tr><td>#320</td><td class="f">frontend/src/components/editor/useImageSiblings.ts</td><td class="num">:22</td><td>밖 이미지는 폴더를 나열하지 않음</td></tr>
+    <tr><td>#320</td><td class="f">frontend/src/utils/terminalPathOpen.ts</td><td class="num">:40-51</td><td>꺼져 있고 PATH_TRAVERSAL 이면 옵션 안내 문구</td></tr>
+    <tr><td>#320</td><td class="f">docs/spec/43.file-operations.srs.md</td><td class="num">SEC-FOP-002 :783</td><td>새 요구사항(또는 승계)으로 경계 확장과 탐색기 감춤 규칙 기록</td></tr>
+  </table></div>
+
+  <h2 style="margin-top:28px">i18n 키 제안</h2>
+  <p class="note">규칙: <code>{영역}.{대상}.{용도}</code> camelCase, en·ko 같은 키. 치환자 바로 뒤에 음운에 따라 바뀌는 조사를 두지 않는다. ko 에서 Workspace 를 음차하지 않는다.</p>
+  <div class="scroll-x"><table class="tbl">
+    <tr><th>키</th><th>en</th><th>ko</th><th>쓰는 곳</th></tr>
+    <tr><td class="k">header.redrawScreen <span class="pill new">NEW</span></td><td>Redraw screen</td><td>화면 다시 그리기</td><td>모바일 헤더 단추의 이름·툴팁. 기존 <code>contextMenu.redrawScreen</code> 을 재사용하는 안도 있다</td></tr>
+    <tr><td class="k">settings.sessionFiles.allowOutsideFiles <span class="pill new">NEW</span></td><td>Open files outside the session folder</td><td>세션 폴더 밖의 파일도 열기</td><td>설정 체크 항목</td></tr>
+    <tr><td class="k">settings.sessionFiles.allowOutsideFilesHelp <span class="pill new">NEW</span></td><td>Paths from the terminal and agents open read-only in the viewer, without the file tree. Blocked paths and extensions still apply.</td><td>터미널과 에이전트가 알려 준 경로를 뷰어에서 읽기 전용으로 엽니다. 이때는 파일 탐색기가 보이지 않습니다. 차단할 경로와 확장자는 그대로 적용됩니다.</td><td>설정 도움말</td></tr>
+    <tr><td class="k">editor.access.outsideSession <span class="pill new">NEW</span></td><td>Opened read-only because the file is outside the session folder. Location: {folder}</td><td>세션 폴더 밖의 파일이라 읽기 전용으로 열었습니다. 위치: {folder}</td><td>문서 위 안내 줄</td></tr>
+    <tr><td class="k">editor.fileTree.outsideSession <span class="pill new">NEW</span></td><td>No file tree for a file outside the session folder</td><td>세션 폴더 밖의 파일에는 파일 탐색기가 없습니다</td><td>꺼진 트리 단추의 이름·툴팁</td></tr>
+    <tr><td class="k">editor.tab.outsideMark <span class="pill new">NEW</span></td><td>Outside</td><td>밖</td><td>탭 표식(선택 사항)</td></tr>
+    <tr><td class="k">terminalPath.outsideSessionHint <span class="pill new">NEW</span></td><td>This file is outside the session folder. Turn on "Open files outside the session folder" in Settings to view it.</td><td>세션 폴더 밖의 파일입니다. 설정의 '세션 폴더 밖의 파일도 열기' 를 켜면 볼 수 있습니다.</td><td>옵션이 꺼져 있을 때 경로 열기 거절</td></tr>
+    <tr><td class="k">terminalPath.openSettings <span class="pill new">NEW</span></td><td>Open Settings</td><td>설정 열기</td><td>위 안내의 이동 단추</td></tr>
+  </table></div>
+</section>
+</main>
+
+<script>
+(function(){
+  /* iconGlyphs.ts 의 경로를 옮겼다. redraw-screen, redraw-prompt 는 시안용 후보, minus 는 최소화 표시용 */
+  var G={
+    menu:['M4 6h16','M4 12h16','M4 18h16'],
+    folder:['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
+    document:['M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z','M14 2v6h6','M9 13h6','M9 17h4'],
+    checklist:['M3 6l2 2l3 -3','M3 16l2 2l3 -3','M12 7h9','M12 12h9','M12 17h9'],
+    chat:['M4 5h16v11H9l-5 4z'],
+    refresh:['M20 11a8 8 0 1 0-2.3 5.7','M20 4v7h-7'],
+    'redraw-screen':['M20 11a8 8 0 1 0-2.3 5.7','M20 4v7h-7','M9 9h6v4.5H9z'],
+    'redraw-prompt':['M20 11a8 8 0 1 0-2.3 5.7','M20 4v7h-7','M9 9l2.5 2-2.5 2','M12.5 13.5h2'],
+    'chevron-down':['M6 9l6 6 6-6'],
+    alert:['M12 3L2 20h20L12 3z','M12 10v4','M11.5 17a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0'],
+    info:['M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0','M12 11v5','M11.5 8a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0'],
+    lock:['M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2z','M8 11V7a4 4 0 0 1 8 0v4'],
+    check:['M5 12l5 5L20 7'],
+    close:['M6 6l12 12','M18 6L6 18'],
+    sidebar:['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z','M9 3v18'],
+    maximize:['M8 3H5a2 2 0 0 0-2 2v3','M16 3h3a2 2 0 0 1 2 2v3','M21 16v3a2 2 0 0 1-2 2h-3','M3 16v3a2 2 0 0 0 2 2h3'],
+    minus:['M5 12h14']
+  };
+  function svg(name,size){
+    return '<svg class="i" width="'+size+'" height="'+size+'" viewBox="0 0 24 24">'+(G[name]||[]).map(function(d){return '<path d="'+d+'"/>';}).join('')+'</svg>';
+  }
+  var LOGO='<svg class="logo" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="#0078d4"/><path d="M8 9l5 5-5 5M15 19h6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  /* 헤더 단추: 다시 그리기 · 파일 탐색기 · 편집기 창(배지 2) · 할 일 · 메신저(배지 3, 나를 부름) */
+  var BTNS=[
+    {i:'refresh',label:'화면 다시 그리기',isNew:true},
+    {i:'folder',label:'파일 탐색기'},
+    {i:'document',label:'편집기 창',badge:'2'},
+    {i:'checklist',label:'할 일'},
+    {i:'chat',label:'메신저',badge:'3',danger:true}
+  ];
+  function header(width,opts){
+    var list=BTNS.slice();
+    if(opts.noRedraw)list=list.slice(1);
+    if(opts.order==='end'){list=list.slice(1).concat([list[0]]);}
+    var right=list.map(function(b,idx){
+      var hl=(opts.hl!==undefined&&String(idx)===String(opts.hl));
+      return '<button type="button" class="hbtn'+((b.isNew&&opts.markNew)||hl?' is-new':'')+'" aria-label="'+b.label+'" title="'+b.label+'"><span class="face"></span>'+svg(b.i,18)+(b.badge?'<span class="bdg'+(b.danger?' danger':'')+'">'+b.badge+'</span>':'')+'</button>';
+    }).join('');
+    return '<div class="phone" style="--w:'+width+'px"><div class="hdr">'+
+      '<div class="hl"><button type="button" class="hb" aria-label="메뉴 열기">'+svg('menu',20)+'</button>'+LOGO+'</div>'+
+      '<div class="hc"><button type="button" class="wsn"><span>BuilderGate 개발</span>'+svg('chevron-down',14)+'</button><span class="cwd">~/work/git/BuilderGate</span></div>'+
+      '<div class="hr">'+right+'</div></div>'+
+      '<div class="term"><div class="tl"><span class="p">$</span> npm run dev</div><div class="tl"><span class="g">vite v7 ready in 812 ms</span></div><div class="tl">  Local: https://localhost:2222/</div><div class="tl"><span class="p">$</span> _</div></div></div>';
+  }
+  function measure(frame){
+    var hr=frame.querySelector('.hr'),hc=frame.querySelector('.hc'),ws=frame.querySelector('.wsn');
+    var btns=frame.querySelectorAll('.hr .hbtn');
+    var first=btns[0].querySelector('svg').getBoundingClientRect(),second=btns[1].querySelector('svg').getBoundingClientRect();
+    var gap=Math.round(second.left-first.right);
+    var center=Math.round(hc.getBoundingClientRect().width);
+    var bw=Math.round(btns[0].getBoundingClientRect().width),bh=Math.round(btns[0].getBoundingClientRect().height);
+    var m=frame.querySelector('.meas');
+    m.innerHTML='<span>칸 <b>'+bw+'×'+bh+'</b></span><span>아이콘 사이 <b>'+gap+'px</b></span><span>오른쪽 묶음 <b>'+Math.round(hr.getBoundingClientRect().width)+'px</b></span><span class="'+(center<60?'bad':'good')+'">이름 칸 <b>'+center+'px</b></span>';
+  }
+  document.querySelectorAll('.frames[data-variant]').forEach(function(box){
+    var v=box.dataset.variant;
+    var widths=box.dataset.only?[Number(box.dataset.only)]:[360,390];
+    box.innerHTML=widths.map(function(w){
+      return '<div class="frame '+v+'"><p class="w">'+w+'px</p>'+header(w,{markNew:!box.dataset.hl,order:box.dataset.order,hl:box.dataset.hl})+'<div class="meas"></div></div>';
+    }).join('');
+  });
+  function measureAll(){document.querySelectorAll('.frame').forEach(function(f){if(f.querySelector('.meas')&&f.offsetParent)measure(f);});}
+
+  /* 확대 도면 */
+  function zoom(id,w){
+    document.getElementById(id).innerHTML=['refresh','folder','document'].map(function(n){
+      return '<div><div class="zbox" style="width:'+(w*2)+'px">'+svg(n,36)+'</div><div class="zcap">'+w+'×44</div></div>';
+    }).join('');
+  }
+  zoom('zoomNow',44);zoom('zoomB',28);
+
+  document.querySelectorAll('[data-i]').forEach(function(el){
+    var n=el.getAttribute('data-i');
+    if(el.tagName.toLowerCase()==='svg'){el.innerHTML=(G[n]||[]).map(function(d){return '<path d="'+d+'"/>';}).join('');if(!el.getAttribute('viewBox'))el.setAttribute('viewBox','0 0 24 24');}
+  });
+
+  var tabs=document.querySelectorAll('.nav [role="tab"]');
+  function show(id){
+    tabs.forEach(function(b){b.setAttribute('aria-selected',String(b.dataset.s===id));});
+    document.querySelectorAll('.screen').forEach(function(s){s.hidden=s.id!==id;});
+    if(history.replaceState)history.replaceState(null,'','#'+id);
+    measureAll();
+  }
+  tabs.forEach(function(b){b.addEventListener('click',function(){show(b.dataset.s);});});
+  var start=location.hash.slice(1);
+  if(start&&document.getElementById(start))show(start);else measureAll();
+  document.querySelectorAll('[data-theme-btn]').forEach(function(b){
+    b.addEventListener('click',function(){
+      if(b.dataset.themeBtn==='light')document.documentElement.setAttribute('data-theme','light');else document.documentElement.removeAttribute('data-theme');
+      document.querySelectorAll('[data-theme-btn]').forEach(function(o){o.setAttribute('aria-pressed',String(o===b));});
+    });
+  });
+  document.getElementById('touchToggle').addEventListener('change',function(e){document.body.classList.toggle('show-touch',e.target.checked);});
+  var demo=document.getElementById('spinDemo');
+  demo.addEventListener('click',function(){demo.classList.remove('spin');void demo.offsetWidth;demo.classList.add('spin');});
+  document.querySelectorAll('[data-toggle-chk]').forEach(function(c){c.addEventListener('click',function(){c.setAttribute('aria-checked',String(c.getAttribute('aria-checked')!=='true'));});});
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(measureAll);
+})();
+</script>
+</body>
+</html>

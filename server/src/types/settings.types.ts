@@ -38,6 +38,7 @@ export type EditableSettingsKey =
   | 'fileManager.cwdCacheTtlMs'
   | 'fileManager.gitQuickTimeoutMs'
   | 'fileManager.gitTimeoutMs'
+  | 'fileManager.allowOutsideSessionFiles'
   | 'resourceLimits.headless.pendingOutputMaxBytes'
   | 'resourceLimits.headless.pendingOutputMaxChunks'
   | 'resourceLimits.headless.writeLagWarnMs'
@@ -142,6 +143,8 @@ export interface EditableFileManagerSettings {
   cwdCacheTtlMs: number;
   gitQuickTimeoutMs: number;
   gitTimeoutMs: number;
+  /** SEC-FOP-003 AC-1 */
+  allowOutsideSessionFiles: boolean;
 }
 
 export interface EditableSettingsValues {

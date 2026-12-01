@@ -214,6 +214,8 @@ function applyEditableValues(
   if (shouldApply('fileManager.cwdCacheTtlMs')) setPath(rawConfig, ['fileManager', 'cwdCacheTtlMs'], values.fileManager.cwdCacheTtlMs);
   if (shouldApply('fileManager.gitQuickTimeoutMs')) setPath(rawConfig, ['fileManager', 'gitQuickTimeoutMs'], values.fileManager.gitQuickTimeoutMs);
   if (shouldApply('fileManager.gitTimeoutMs')) setPath(rawConfig, ['fileManager', 'gitTimeoutMs'], values.fileManager.gitTimeoutMs);
+  // SEC-FOP-003 AC-1
+  if (shouldApply('fileManager.allowOutsideSessionFiles')) setPath(rawConfig, ['fileManager', 'allowOutsideSessionFiles'], values.fileManager.allowOutsideSessionFiles);
   if (shouldApply('resourceLimits.headless.pendingOutputMaxBytes')) setPath(rawConfig, ['resourceLimits', 'headless', 'pendingOutputMaxBytes'], resourceLimits.headless.pendingOutputMaxBytes);
   if (shouldApply('resourceLimits.headless.pendingOutputMaxChunks')) setPath(rawConfig, ['resourceLimits', 'headless', 'pendingOutputMaxChunks'], resourceLimits.headless.pendingOutputMaxChunks);
   if (shouldApply('resourceLimits.headless.writeLagWarnMs')) setPath(rawConfig, ['resourceLimits', 'headless', 'writeLagWarnMs'], resourceLimits.headless.writeLagWarnMs);
@@ -313,6 +315,7 @@ function renderPatchedConfig(
   if (shouldRender('fileManager.cwdCacheTtlMs')) replacements.set('fileManager.cwdCacheTtlMs', renderJson5Value(config.fileManager?.cwdCacheTtlMs ?? 1000));
   if (shouldRender('fileManager.gitQuickTimeoutMs')) replacements.set('fileManager.gitQuickTimeoutMs', renderJson5Value(config.fileManager?.gitQuickTimeoutMs ?? GIT_QUICK_TIMEOUT_MS_DEFAULT));
   if (shouldRender('fileManager.gitTimeoutMs')) replacements.set('fileManager.gitTimeoutMs', renderJson5Value(config.fileManager?.gitTimeoutMs ?? GIT_TIMEOUT_MS_DEFAULT));
+  if (shouldRender('fileManager.allowOutsideSessionFiles')) replacements.set('fileManager.allowOutsideSessionFiles', renderJson5Value(config.fileManager?.allowOutsideSessionFiles ?? false));
   if (shouldRender('resourceLimits.headless.pendingOutputMaxBytes')) replacements.set('resourceLimits.headless.pendingOutputMaxBytes', renderJson5Value(resourceLimits.headless.pendingOutputMaxBytes));
   if (shouldRender('resourceLimits.headless.pendingOutputMaxChunks')) replacements.set('resourceLimits.headless.pendingOutputMaxChunks', renderJson5Value(resourceLimits.headless.pendingOutputMaxChunks));
   if (shouldRender('resourceLimits.headless.writeLagWarnMs')) replacements.set('resourceLimits.headless.writeLagWarnMs', renderJson5Value(resourceLimits.headless.writeLagWarnMs));
@@ -438,6 +441,14 @@ function renderPatchedConfig(
           parentPath: 'fileManager',
           key: 'gitTimeoutMs',
           value: renderJson5Value(config.fileManager?.gitTimeoutMs ?? GIT_TIMEOUT_MS_DEFAULT),
+        }] as const]
+      : []),
+    // SEC-FOP-003 AC-1: an older file has no allowOutsideSessionFiles line; it goes into its fileManager block.
+    ...(replacements.has('fileManager.allowOutsideSessionFiles')
+      ? [['fileManager.allowOutsideSessionFiles', {
+          parentPath: 'fileManager',
+          key: 'allowOutsideSessionFiles',
+          value: renderJson5Value(config.fileManager?.allowOutsideSessionFiles ?? false),
         }] as const]
       : []),
     ...(replacements.has('memory.enabled')
@@ -608,15 +619,18 @@ function renderPatchedConfig(
 
   // A file with no fileManager block at all gets one; a block that exists was filled above, so this
   // never makes a second one (JSON5 would keep only the last and drop the other file settings).
-  const gitTimeoutLines: Array<[path: string, line: string]> = [];
+  const fileManagerLines: Array<[path: string, line: string]> = [];
   if (replacements.has('fileManager.gitQuickTimeoutMs') && !replaced.has('fileManager.gitQuickTimeoutMs')) {
-    gitTimeoutLines.push(['fileManager.gitQuickTimeoutMs', `gitQuickTimeoutMs: ${renderJson5Value(config.fileManager?.gitQuickTimeoutMs ?? GIT_QUICK_TIMEOUT_MS_DEFAULT)},`]);
+    fileManagerLines.push(['fileManager.gitQuickTimeoutMs', `gitQuickTimeoutMs: ${renderJson5Value(config.fileManager?.gitQuickTimeoutMs ?? GIT_QUICK_TIMEOUT_MS_DEFAULT)},`]);
   }
   if (replacements.has('fileManager.gitTimeoutMs') && !replaced.has('fileManager.gitTimeoutMs')) {
-    gitTimeoutLines.push(['fileManager.gitTimeoutMs', `gitTimeoutMs: ${renderJson5Value(config.fileManager?.gitTimeoutMs ?? GIT_TIMEOUT_MS_DEFAULT)},`]);
+    fileManagerLines.push(['fileManager.gitTimeoutMs', `gitTimeoutMs: ${renderJson5Value(config.fileManager?.gitTimeoutMs ?? GIT_TIMEOUT_MS_DEFAULT)},`]);
   }
-  if (gitTimeoutLines.length > 0 && insertRootSection(renderedLines, 'fileManager', gitTimeoutLines.map(([, line]) => line))) {
-    for (const [path] of gitTimeoutLines) replaced.add(path);
+  if (replacements.has('fileManager.allowOutsideSessionFiles') && !replaced.has('fileManager.allowOutsideSessionFiles')) {
+    fileManagerLines.push(['fileManager.allowOutsideSessionFiles', `allowOutsideSessionFiles: ${renderJson5Value(config.fileManager?.allowOutsideSessionFiles ?? false)},`]);
+  }
+  if (fileManagerLines.length > 0 && insertRootSection(renderedLines, 'fileManager', fileManagerLines.map(([, line]) => line))) {
+    for (const [path] of fileManagerLines) replaced.add(path);
   }
 
   const stillMissingReplacements = [...replacements.keys()].filter((path) => !replaced.has(path));

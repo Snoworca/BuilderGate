@@ -56,6 +56,7 @@ import { CodeFileEditor } from './CodeFileEditor.tsx';
 import { ImageFileViewer, type ImageViewerNavigation } from './ImageFileViewer.tsx';
 import { imageNavigation, imageStepHandlers } from './imageSiblings.ts';
 import { useImageSiblings } from './useImageSiblings.ts';
+import { imageDirectoryOf } from './imageSiblings.ts';
 import { SvgFileTab } from './SvgFileTab.tsx';
 import { HtmlFileTab } from './HtmlFileTab.tsx';
 import { consumeHtmlViewHint, isHtmlFile } from './htmlTabModel.ts';
@@ -287,6 +288,12 @@ export interface EditorDocumentPanelProps {
    */
   worktree?: string;
   /**
+   * Read from outside the session folder, read once at mount; it makes the
+   * document read-only, names its folder and leaves out the image siblings.
+   * @req FR-MDE-035 AC-2 AC-4
+   */
+  outside?: true;
+  /**
    * An image tab's bytes or read failure, read at mount; null for text.
    * @req FR-MDE-018
    */
@@ -339,6 +346,7 @@ export function EditorDocumentPanel({
   bodyAtOpen,
   encoding,
   worktree,
+  outside,
   image = null,
   hidden,
   resolveTabSession,
@@ -382,7 +390,7 @@ export function EditorDocumentPanel({
   // @req FR-MDE-016
   const accessRef = useRef<ReturnType<typeof decideDocumentAccess> | null>(null);
   if (accessRef.current === null) {
-    accessRef.current = decideDocumentAccess(encoding, worktree);
+    accessRef.current = decideDocumentAccess(encoding, worktree, outside ? imageDirectoryOf(filePath) : undefined);
   }
   const access = accessRef.current;
 
@@ -441,7 +449,7 @@ export function EditorDocumentPanel({
       // An image tab is view-only: it never turns dirty and its save writes
       // nothing, through the same controller the title bar and Ctrl+S call.
       // @req FR-MDE-018
-      binding: documentSaveBinding({ tabId, filePath, kind: component === 'image' ? 'image' : 'text', encoding, worktree }),
+      binding: documentSaveBinding({ tabId, filePath, kind: component === 'image' ? 'image' : 'text', encoding, worktree, outside }),
       bodyAtOpen: encodeForSave(layout.body, layout),
       deps: {
         resolveTabSession: (id) => resolveTabSessionRef.current(id),
@@ -711,7 +719,8 @@ export function EditorDocumentPanel({
 
   // FR-MDE-027: previous/next over the images of this file's directory. An SVG whose source has
   // unsaved changes keeps its buttons disabled (AC-4), so a move never discards an edit.
-  const siblings = useImageSiblings(filePath, tabId, resolveTabSession, component === 'image' && onNavigateImage !== undefined);
+  // @req FR-MDE-035 AC-4: the server lists only the session folder, so an outside image has no siblings to ask for.
+  const siblings = useImageSiblings(filePath, tabId, resolveTabSession, component === 'image' && onNavigateImage !== undefined && outside !== true);
   const navigation = useMemo((): ImageViewerNavigation | undefined => {
     if (siblings === null || onNavigateImage === undefined) return undefined;
     const place = imageNavigation(siblings, filePath);

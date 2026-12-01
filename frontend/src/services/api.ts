@@ -479,12 +479,18 @@ export const fileApi = {
   // @req IR-MDE-003
   // Fetched with the Authorization header and handed back as a Blob for
   // URL.createObjectURL — never put the token in an <img src> query.
-  readImage: async (sessionId: string, path: string): Promise<Blob> => {
+  // @req FR-MDE-035 AC-3 AC-4: the bytes say nothing about where they came from, so the server marks an
+  // image read from outside the session folder (SEC-FOP-003 AC-2) or from another worktree
+  // (SEC-FOP-002 AC-13, the worktree's name URL-encoded) with a header.
+  readImage: async (sessionId: string, path: string): Promise<{ blob: Blob; outside?: true; worktree?: string }> => {
     const res = await authFetch(`${API_BASE}/sessions/${sessionId}/files/read-image?path=${encodeURIComponent(path)}`, {
       headers: getAuthHeaders(),
     });
     if (!res.ok) throw await parseError(res);
-    return res.blob();
+    const blob = await res.blob();
+    const worktree = res.headers.get('X-Worktree-Read');
+    if (worktree !== null) return { blob, worktree: decodeURIComponent(worktree) };
+    return res.headers.get('X-Outside-Session-Folder') === '1' ? { blob, outside: true } : { blob };
   },
 
   // FR-FEX-021: a single-use token for one file; the download itself is a plain link.

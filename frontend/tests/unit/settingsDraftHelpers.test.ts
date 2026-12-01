@@ -219,6 +219,7 @@ function createEditableValues(): EditableSettingsValues {
       cwdCacheTtlMs: 30_000,
       gitQuickTimeoutMs: 10_000,
       gitTimeoutMs: 20_000,
+      allowOutsideSessionFiles: false,
     },
     resourceLimits: {
       headless: {
@@ -311,6 +312,7 @@ const ALL_KEYS: EditableSettingsKey[] = [
   'fileManager.cwdCacheTtlMs',
   'fileManager.gitQuickTimeoutMs',
   'fileManager.gitTimeoutMs',
+  'fileManager.allowOutsideSessionFiles',
   'resourceLimits.headless.pendingOutputMaxBytes',
   'resourceLimits.headless.pendingOutputMaxChunks',
   'resourceLimits.headless.writeLagWarnMs',
@@ -346,6 +348,15 @@ const ALL_KEYS: EditableSettingsKey[] = [
   'stabilityModes.wsSendMode',
   'stabilityModes.frontendRuntimeResidency',
 ];
+
+// @req FR-MDE-035 AC-1
+test('FR-MDE-035 AC-1: turning on files outside the session folder goes into the fileManager patch', () => {
+  const initial = createEditableValues();
+  const draft = structuredClone(initial);
+  assert.equal(buildSettingsPatch(initial, draft, emptySecretsForSessionSave(), createCapabilities()).fileManager, undefined);
+  draft.fileManager.allowOutsideSessionFiles = true;
+  assert.equal(buildSettingsPatch(initial, draft, emptySecretsForSessionSave(), createCapabilities()).fileManager?.allowOutsideSessionFiles, true);
+});
 
 test('FR-AITUI-019 AC-3: a changed auto save switch, interval or retention goes into the session patch', () => {
   const initial = createEditableValues();

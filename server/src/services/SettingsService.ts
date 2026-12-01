@@ -142,6 +142,8 @@ const patchSchema: z.ZodType<SettingsPatchRequest> = z.object({
     cwdCacheTtlMs: z.number().int().min(100).max(60000).optional(),
     gitQuickTimeoutMs: z.number().int().min(GIT_TIMEOUT_MS_MIN).max(GIT_TIMEOUT_MS_MAX).optional(),
     gitTimeoutMs: z.number().int().min(GIT_TIMEOUT_MS_MIN).max(GIT_TIMEOUT_MS_MAX).optional(),
+    // SEC-FOP-003 AC-1
+    allowOutsideSessionFiles: z.boolean().optional(),
   }).strict().optional(),
   resourceLimits: resourceLimitsPatchSchema.optional(),
   stabilityModes: stabilityModesPatchSchema.optional(),
@@ -442,6 +444,7 @@ function extractPatchKeys(patch: SettingsPatchRequest): EditableSettingsKey[] {
   if (patch.fileManager?.cwdCacheTtlMs !== undefined) changed.add('fileManager.cwdCacheTtlMs');
   if (patch.fileManager?.gitQuickTimeoutMs !== undefined) changed.add('fileManager.gitQuickTimeoutMs');
   if (patch.fileManager?.gitTimeoutMs !== undefined) changed.add('fileManager.gitTimeoutMs');
+  if (patch.fileManager?.allowOutsideSessionFiles !== undefined) changed.add('fileManager.allowOutsideSessionFiles');
   addChangedNestedKeys(changed, 'resourceLimits.headless', patch.resourceLimits?.headless);
   addChangedNestedKeys(changed, 'resourceLimits.ws', patch.resourceLimits?.ws);
   addChangedNestedKeys(changed, 'resourceLimits.clientWs', patch.resourceLimits?.clientWs);
@@ -740,6 +743,8 @@ function getFileManagerConfig(config: Config): FileManagerConfig {
     maxUploadFileSize: config.fileManager?.maxUploadFileSize ?? 2147483648,
     maxExtractBytes: config.fileManager?.maxExtractBytes ?? 10737418240,
     maxExtractEntries: config.fileManager?.maxExtractEntries ?? 100000,
+    // @req SEC-FOP-003 AC-1
+    allowOutsideSessionFiles: config.fileManager?.allowOutsideSessionFiles ?? false,
   };
 }
 

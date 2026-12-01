@@ -407,5 +407,9 @@ test('OPS-BGSTAB-011 the configuration schema still has exactly 99 leaves', () =
   //
   // 99 -> 97 on 2026-12-01 (FR-MEM-026 AC-4): sessionRoles.approvalTimeoutSeconds and
   // sessionRoles.replacedLead removed with the lead replacement approval (#304).
-  assert.equal(listConfigSchemaLeafPaths(configSchema).length, 97);
+  //
+  // 97 -> 98 on 2026-12-01 (SEC-FOP-003 AC-1): fileManager.allowOutsideSessionFiles, the switch
+  // for reading files outside the session folder (#320), editable in Settings and classified
+  // user-visible.
+  assert.equal(listConfigSchemaLeafPaths(configSchema).length, 98);
 });

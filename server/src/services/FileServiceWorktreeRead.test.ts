@@ -100,8 +100,9 @@ test('SEC-FOP-002 AC-2: stat, read and read-image reach a sibling worktree; an u
   assert.equal((await service.readImageFile(SESSION_ID, path.join(f.sibling, 'pixel.png'))).mimeType, 'image/png');
   // Relative spelling from the session folder reaches it too.
   assert.equal((await service.readFile(SESSION_ID, '../d-1/notes.md')).content, '# notes\n');
-  await rejectsWith(service.statPath(SESSION_ID, path.join(f.other, 'x.md')), ErrorCode.PATH_TRAVERSAL);
-  await rejectsWith(service.readFile(SESSION_ID, path.join(f.other, 'x.md')), ErrorCode.PATH_TRAVERSAL);
+  // SEC-FOP-003 AC-4: outside every worktree with the setting off.
+  await rejectsWith(service.statPath(SESSION_ID, path.join(f.other, 'x.md')), ErrorCode.OUTSIDE_SESSION_FOLDER);
+  await rejectsWith(service.readFile(SESSION_ID, path.join(f.other, 'x.md')), ErrorCode.OUTSIDE_SESSION_FOLDER);
 });
 
 test('SEC-FOP-002 AC-2: a session standing in the linked worktree reads the main worktree', async (t) => {
@@ -134,7 +135,8 @@ test('SEC-FOP-002 AC-10: the MCP editor open check reaches a sibling worktree wi
   assert.equal((await service.inspectReadablePath(SESSION_ID, path.join(f.sibling, 'missing.md'))).exists, false);
   // Inside the session folder it answers as before.
   assert.equal((await service.inspectReadablePath(SESSION_ID, 'README.md')).isFile, true);
-  await rejectsWith(service.inspectReadablePath(SESSION_ID, path.join(f.other, 'x.md')), ErrorCode.PATH_TRAVERSAL);
+  // SEC-FOP-003 AC-4: outside every worktree with the setting off.
+  await rejectsWith(service.inspectReadablePath(SESSION_ID, path.join(f.other, 'x.md')), ErrorCode.OUTSIDE_SESSION_FOLDER);
   await rejectsWith(service.inspectReadablePath(SESSION_ID, path.join(f.sibling, '.ssh', 'key.md')), ErrorCode.PATH_BLOCKED);
   await rejectsWith(service.inspectReadablePath(SESSION_ID, path.join(f.sibling, 'tool.exe')), ErrorCode.PATH_BLOCKED);
   // The check used before saving content keeps the session folder boundary.
@@ -173,6 +175,18 @@ test('SEC-FOP-002 AC-5: a file in another worktree reports which worktree; a fil
   assert.equal((await service.statPath(SESSION_ID, 'README.md')).worktree, undefined);
 });
 
+// @req SEC-FOP-002 AC-13
+test('SEC-FOP-002 AC-13: an image read from another worktree reports which worktree; one from the session folder does not', async (t) => {
+  const f = await makeFixture(t);
+  const service = f.serviceAt(f.main);
+  await fs.writeFile(path.join(f.main, 'here.png'), PNG);
+  const image = await service.readImageFile(SESSION_ID, path.join(f.sibling, 'pixel.png'));
+  assert.equal(image.worktree?.name, 'd-1');
+  assert.equal(image.worktree?.root.toLowerCase(), f.sibling.toLowerCase());
+  assert.equal(image.outside, undefined, 'worktree and outside never come together');
+  assert.equal((await service.readImageFile(SESSION_ID, 'here.png')).worktree, undefined);
+});
+
 test('SEC-FOP-002 AC-7: an HTML view of a worktree file is scoped to that worktree, one in the session folder to the session folder', async (t) => {
   const f = await makeFixture(t);
   const service = f.serviceAt(f.main);
@@ -182,7 +196,8 @@ test('SEC-FOP-002 AC-7: an HTML view of a worktree file is scoped to that worktr
   await fs.writeFile(path.join(f.main, 'page.html'), '<p>main</p>');
   const local = await service.resolveHtmlViewSource(SESSION_ID, 'page.html');
   assert.equal(local.root.toLowerCase(), f.main.toLowerCase());
-  await rejectsWith(service.resolveHtmlViewSource(SESSION_ID, path.join(f.other, 'x.md')), ErrorCode.PATH_TRAVERSAL);
+  // SEC-FOP-003 AC-4: outside every worktree with the setting off.
+  await rejectsWith(service.resolveHtmlViewSource(SESSION_ID, path.join(f.other, 'x.md')), ErrorCode.OUTSIDE_SESSION_FOLDER);
 });
 
 test('SEC-FOP-002 AC-8: a path starting with ~ resolves against the home folder and still meets the boundary', async (t) => {
@@ -199,7 +214,8 @@ test('SEC-FOP-002 AC-8: a path starting with ~ resolves against the home folder 
   const service = f.serviceAt(f.main);
   assert.equal((await service.readFile(SESSION_ID, '~\\d-1\\notes.md')).content, '# notes\n');
   assert.equal((await service.statPath(SESSION_ID, '~/d/README.md')).kind, 'file');
-  await rejectsWith(service.readFile(SESSION_ID, '~/other/x.md'), ErrorCode.PATH_TRAVERSAL);
+  // SEC-FOP-003 AC-4: outside every worktree with the setting off.
+  await rejectsWith(service.readFile(SESSION_ID, '~/other/x.md'), ErrorCode.OUTSIDE_SESSION_FOLDER);
 });
 
 test('SEC-FOP-002 AC-9: the worktree list is cached per session for the cwd cache TTL', async (t) => {
@@ -210,6 +226,6 @@ test('SEC-FOP-002 AC-9: the worktree list is cached per session for the cwd cach
   // Unregister the worktree behind the service's back; inside the TTL the cached list still answers.
   await fs.rm(path.join(f.main, '.git', 'worktrees', 'd-1'), { recursive: true, force: true });
   assert.equal((await service.readFile(SESSION_ID, notes)).content, '# notes\n');
-  // A fresh service (no cache) reads the registry again and refuses.
-  await rejectsWith(f.serviceAt(f.main).readFile(SESSION_ID, notes), ErrorCode.PATH_TRAVERSAL);
+  // A fresh service (no cache) reads the registry again and refuses (SEC-FOP-003 AC-4: setting off).
+  await rejectsWith(f.serviceAt(f.main).readFile(SESSION_ID, notes), ErrorCode.OUTSIDE_SESSION_FOLDER);
 });

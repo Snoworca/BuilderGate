@@ -29,6 +29,7 @@ export type EditableSettingsKey =
   | 'fileManager.cwdCacheTtlMs'
   | 'fileManager.gitQuickTimeoutMs'
   | 'fileManager.gitTimeoutMs'
+  | 'fileManager.allowOutsideSessionFiles'
   | 'resourceLimits.headless.pendingOutputMaxBytes'
   | 'resourceLimits.headless.pendingOutputMaxChunks'
   | 'resourceLimits.headless.writeLagWarnMs'
@@ -189,6 +190,8 @@ export interface EditableSettingsValues {
     cwdCacheTtlMs: number;
     gitQuickTimeoutMs: number;
     gitTimeoutMs: number;
+    /** Read-only viewing of files outside the session folder (SEC-FOP-003). Absent on an older server. @req FR-MDE-035 AC-1 */
+    allowOutsideSessionFiles?: boolean;
   };
   resourceLimits: ResourceLimitsSettings;
   stabilityModes: StabilityModesSettings;
@@ -253,6 +256,7 @@ export interface SettingsPatchRequest {
     cwdCacheTtlMs?: number;
     gitQuickTimeoutMs?: number;
     gitTimeoutMs?: number;
+    allowOutsideSessionFiles?: boolean;
   };
   resourceLimits?: ResourceLimitsPatch;
   stabilityModes?: Partial<StabilityModesSettings>;

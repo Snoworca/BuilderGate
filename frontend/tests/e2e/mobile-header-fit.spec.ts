@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test';
 import { login } from './helpers';
 
 // FR-UIDS-011 (#148): every header button stays on screen at phone widths, with
-// a sixth button (the editor tray, shown while documents are open) as well.
+// the editor tray (shown while documents are open) as well. FR-UIDS-031 (#321): the phone header's
+// right-hand group is redraw (while a terminal shows), file explorer, editor tray, to-do and
+// messenger (FR-UIDS-023 AC-7); none of them shrinks, the workspace name does (AC-6).
 const ORIGIN = 'https://localhost:2222';
 const isPhoneProject = (project: { use: { isMobile?: boolean; hasTouch?: boolean } }) =>
   Boolean(project.use.isMobile || project.use.hasTouch);
@@ -10,7 +12,7 @@ const isPhoneProject = (project: { use: { isMobile?: boolean; hasTouch?: boolean
 test.describe('mobile header fit', () => {
   test.use({ baseURL: ORIGIN, ignoreHTTPSErrors: true });
 
-  test('FR-UIDS-011 AC-3: header buttons fit at 412, 375, 360 and 320 px', async ({ page }, testInfo) => {
+  test('FR-UIDS-011 AC-3, FR-UIDS-031 AC-6: header buttons fit at 412, 375, 360 and 320 px', async ({ page }, testInfo) => {
     test.skip(!isPhoneProject(testInfo.project), 'Phone projects only');
     await login(page);
     await page.waitForSelector('.header-right button', { timeout: 20000 });
@@ -29,8 +31,11 @@ test.describe('mobile header fit', () => {
         return { vw: window.innerWidth, maxRight: Math.max(...edges), count: edges.length, sizes };
       });
       console.log(`width ${width}: ${JSON.stringify(measured)}`);
-      expect(measured.count, 'six buttons measured').toBeGreaterThanOrEqual(6);
+      // Redraw, file explorer, the tray stand-in, to-do and messenger.
+      expect(measured.count, 'five buttons measured').toBeGreaterThanOrEqual(5);
       expect(measured.maxRight, `buttons end inside ${width} px`).toBeLessThanOrEqual(measured.vw);
+      // 32 px is the narrowest face (FR-UIDS-011 AC-2); smaller means the row squeezed a button.
+      expect(Math.min(...measured.sizes), `no button is squeezed at ${width} px`).toBeGreaterThanOrEqual(32);
     }
   });
 
