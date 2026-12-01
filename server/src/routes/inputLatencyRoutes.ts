@@ -10,10 +10,13 @@ import {
   formatInputLatencyLog,
   parseBrowserInputLatencyReport,
   summarizeBrowserInputLatencyReport,
+  browserReportCarriesInput,
 } from '../services/inputLatencyTelemetry.js';
 
 export interface InputLatencyRoutesOptions {
   log: (line: string) => void;
+  /** OBS-BGSTAB-012 AC-8: diagnostics.inputLatencyLog, read for every report so a change applies at once. */
+  logEnabled: () => boolean;
   now?: () => number;
   /** Process-wide: every browser together. One per tab per minute is the normal rate. */
   maxReportsPerMinute?: number;
@@ -36,6 +39,12 @@ export function createInputLatencyRoutes(options: InputLatencyRoutesOptions): Ro
   let acceptedInWindow = 0;
   let droppedSinceLastLine = 0;
   router.post('/', (req: Request, res: Response) => {
+    // @req OBS-BGSTAB-012 AC-8 — while the log is off a report is accepted and dropped, so a
+    // browser keeps no error state and the log gets nothing.
+    if (!options.logEnabled()) {
+      res.status(204).send();
+      return;
+    }
     // @req OBS-BGSTAB-012 AC-6 — a bound on how many lines browsers can add to the log.
     const at = now();
     if (at - rateWindowStartedAt >= RATE_WINDOW_MS) {
@@ -51,6 +60,11 @@ export function createInputLatencyRoutes(options: InputLatencyRoutesOptions): Ro
     const parsed = parseBrowserInputLatencyReport(req.body);
     if (!parsed.ok) {
       res.status(400).json({ error: { code: 'INVALID_INPUT_LATENCY_REPORT', reason: parsed.reason } });
+      return;
+    }
+    // @req OBS-BGSTAB-012 AC-9 — a window with no input and nothing an earlier input produced is not logged.
+    if (!browserReportCarriesInput(parsed.report)) {
+      res.status(204).send();
       return;
     }
     options.log(formatInputLatencyLog({

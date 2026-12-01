@@ -21,6 +21,7 @@ import {
   ptySchema,
   resourceLimitsSchema,
   memorySchema,
+  diagnosticsSchema,
   sessionSchema,
   stabilityModesSchema,
   twoFactorSchema,
@@ -146,6 +147,8 @@ const FIELD_SCOPES: Record<EditableSettingsKey, Omit<FieldCapability, 'available
   'stabilityModes.frontendRuntimeResidency': { applyScope: 'immediate', writeOnly: false },
   // FR-MEM-023 AC-1: the memory tools and the search worker follow it at once.
   'memory.enabled': { applyScope: 'immediate', writeOnly: false },
+  // OBS-BGSTAB-012 AC-8: the telemetry and the report route read it on every window and report.
+  'diagnostics.inputLatencyLog': { applyScope: 'immediate', writeOnly: false },
 };
 
 const RESERVED_WAVE6_SETTING_REASON = 'Reserved outside the selected Wave6 Settings field set';
@@ -1401,6 +1404,10 @@ export class RuntimeConfigStore {
       next.memory = memorySchema.parse({ ...next.memory, ...patch.memory });
     }
 
+    if (patch.diagnostics !== undefined) {
+      next.diagnostics = diagnosticsSchema.parse({ ...next.diagnostics, ...patch.diagnostics });
+    }
+
     return next;
   }
 
@@ -1489,6 +1496,7 @@ function buildEditableValues(source: Config, platform: NodeJS.Platform): Editabl
     resourceLimits,
     stabilityModes,
     memory: memorySchema.parse(source.memory),
+    diagnostics: diagnosticsSchema.parse(source.diagnostics),
   };
 }
 

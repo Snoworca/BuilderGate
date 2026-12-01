@@ -2287,5 +2287,9 @@
   "usage.compact.open": "사용량 한도 자세히 보기",
   "usage.compact.cellTitle": "{agent} · {window} {percent}% · {reset}",
   "usage.compact.unknownTitle": "{agent} · {reason}",
-  "usage.compact.noRecord": "아직 사용량 기록이 없습니다."
+  "usage.compact.noRecord": "아직 사용량 기록이 없습니다.",
+  "settings.diagnostics.title": "진단",
+  "settings.diagnostics.description": "문제의 원인을 찾을 때 쓰는 기록입니다.",
+  "settings.diagnostics.inputLatencyLog": "입력 지연 계측 로그",
+  "settings.diagnostics.inputLatencyLogHelp": "터미널에 입력하는 동안 1분에 한 번 입력 지연을 서버 로그에 남깁니다. 입력이 느린 원인을 찾을 때 켜세요."
 }

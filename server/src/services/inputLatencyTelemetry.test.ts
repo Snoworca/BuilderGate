@@ -19,12 +19,17 @@ function fakeClock(start = 1_000) {
   return { now: () => now, advance(ms: number) { now += ms; } };
 }
 
-/** A stand-in for perf_hooks' IntervalHistogram: nanoseconds, reset() empties it. */
-function fakeLoopDelay(): EventLoopDelaySource & { feed(ms: number): void; resets: number } {
+/** A stand-in for perf_hooks' IntervalHistogram: nanoseconds, reset() empties it, disable() stops it sampling. */
+function fakeLoopDelay(): EventLoopDelaySource & { feed(ms: number): void; resets: number; enables: number; disables: number } {
   let values: number[] = [];
+  let sampling = true;
   const source = {
     resets: 0,
-    feed(ms: number) { values.push(ms * 1e6); },
+    enables: 0,
+    disables: 0,
+    feed(ms: number) { if (sampling) values.push(ms * 1e6); },
+    enable() { sampling = true; source.enables += 1; return true; },
+    disable() { sampling = false; source.disables += 1; return true; },
     get count() { return values.length; },
     get max() { return values.length ? Math.max(...values) : 0; },
     percentile(p: number) {
@@ -83,7 +88,7 @@ test('OBS-BGSTAB-012 AC-7: summarizeBuckets is the same rule over bounds it is g
 test('OBS-BGSTAB-012 AC-1: the event loop delay is reported for the window only and then reset', () => {
   const clock = fakeClock();
   const loop = fakeLoopDelay();
-  const telemetry = new InputLatencyTelemetry({ now: clock.now, eventLoopDelay: loop });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: clock.now, eventLoopDelay: loop });
   loop.feed(10);
   loop.feed(900);
   clock.advance(60_000);
@@ -107,7 +112,7 @@ test('OBS-BGSTAB-012 AC-1: the sampling interval is taken off, so an idle loop r
   // perf_hooks records the whole gap between its timer ticks: an idle loop sampled every 10 ms
   // reads about 10 ms (measured 2026-12-01: p50 10.11 ms, idle).
   const loop = fakeLoopDelay();
-  const telemetry = new InputLatencyTelemetry({ now: fakeClock().now, eventLoopDelay: loop, eventLoopDelayResolutionMs: 10 });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: fakeClock().now, eventLoopDelay: loop, eventLoopDelayResolutionMs: 10 });
   loop.feed(10.1);
   loop.feed(10.1);
   loop.feed(9.9);
@@ -120,7 +125,7 @@ test('OBS-BGSTAB-012 AC-1: the sampling interval is taken off, so an idle loop r
 
 test('OBS-BGSTAB-012 AC-1: starting the monitor starts the first window, so boot time is not in it', () => {
   const clock = fakeClock();
-  const telemetry = new InputLatencyTelemetry({ now: clock.now, eventLoopDelay: fakeLoopDelay() });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: clock.now, eventLoopDelay: fakeLoopDelay() });
   clock.advance(45_000); // server boot
   telemetry.startEventLoopDelayMonitor();
   clock.advance(60_000);
@@ -128,13 +133,13 @@ test('OBS-BGSTAB-012 AC-1: starting the monitor starts the first window, so boot
 });
 
 test('OBS-BGSTAB-012 AC-1: without a delay source the field is an empty summary', () => {
-  const telemetry = new InputLatencyTelemetry({ now: fakeClock().now, eventLoopDelay: null });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: fakeClock().now, eventLoopDelay: null });
   assert.deepEqual(telemetry.drain().eventLoopDelayMs, { count: 0, p50: null, p99: null, max: null });
 });
 
 test('OBS-BGSTAB-012 AC-2: write time and the time to the next output are recorded, then reset', () => {
   const clock = fakeClock();
-  const telemetry = new InputLatencyTelemetry({ now: clock.now, eventLoopDelay: null });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: clock.now, eventLoopDelay: null });
   const tracker = createInputEchoTracker();
 
   const start = telemetry.now();
@@ -157,7 +162,7 @@ test('OBS-BGSTAB-012 AC-2: write time and the time to the next output are record
 
 test('OBS-BGSTAB-012 AC-2: inputs within a second of each other before the output are timed from the first', () => {
   const clock = fakeClock();
-  const telemetry = new InputLatencyTelemetry({ now: clock.now, eventLoopDelay: null });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: clock.now, eventLoopDelay: null });
   const tracker = createInputEchoTracker();
   telemetry.noteInputWritten(tracker, telemetry.now(), '\r');
   clock.advance(1_000);
@@ -176,7 +181,7 @@ test('OBS-BGSTAB-012 AC-2: an input left without output for over a second is cou
   // A password typed into sudo, a key vim swallows: no output, and the next output would
   // otherwise be charged to it as up to 30 s of latency.
   const clock = fakeClock();
-  const telemetry = new InputLatencyTelemetry({ now: clock.now, eventLoopDelay: null });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: clock.now, eventLoopDelay: null });
   const tracker = createInputEchoTracker();
   telemetry.noteInputWritten(tracker, telemetry.now(), 's');
   clock.advance(1_001);
@@ -192,7 +197,7 @@ test('OBS-BGSTAB-012 AC-2: an input left without output for over a second is cou
 test('OBS-BGSTAB-012 AC-2: output carrying the typed text is a matched echo, other output is only the next output', () => {
   // A TUI that repaints on its own answers every key at once; only the typed text is the echo.
   const clock = fakeClock();
-  const telemetry = new InputLatencyTelemetry({ now: clock.now, eventLoopDelay: null });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: clock.now, eventLoopDelay: null });
   const tracker = createInputEchoTracker();
   telemetry.noteInputWritten(tracker, telemetry.now(), '한');
   clock.advance(5);
@@ -207,7 +212,7 @@ test('OBS-BGSTAB-012 AC-2: output carrying the typed text is a matched echo, oth
 
 test('OBS-BGSTAB-012 AC-2: only short printable input is matched, and only near the start of a chunk', () => {
   const clock = fakeClock();
-  const telemetry = new InputLatencyTelemetry({ now: clock.now, eventLoopDelay: null });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: clock.now, eventLoopDelay: null });
   const tracker = createInputEchoTracker();
   telemetry.noteInputWritten(tracker, telemetry.now(), '\x1b[A'); // a control sequence is not echoed text
   telemetry.noteOutput(tracker, '\x1b[A');
@@ -221,7 +226,7 @@ test('OBS-BGSTAB-012 AC-2: only short printable input is matched, and only near 
 
 test('OBS-BGSTAB-012 AC-2: injected input (MCP, agents, restore) is counted apart and starts no wait', () => {
   const clock = fakeClock();
-  const telemetry = new InputLatencyTelemetry({ now: clock.now, eventLoopDelay: null });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: clock.now, eventLoopDelay: null });
   const tracker = createInputEchoTracker();
   telemetry.noteInjectedInput();
   clock.advance(10);
@@ -234,14 +239,14 @@ test('OBS-BGSTAB-012 AC-2: injected input (MCP, agents, restore) is counted apar
 
 test('OBS-BGSTAB-012 AC-2: output with no input pending records nothing', () => {
   const clock = fakeClock();
-  const telemetry = new InputLatencyTelemetry({ now: clock.now, eventLoopDelay: null });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: clock.now, eventLoopDelay: null });
   telemetry.noteOutput(createInputEchoTracker(), 'out');
   assert.equal(telemetry.drain().nextOutputMs.count, 0);
 });
 
 test('OBS-BGSTAB-012 AC-2: output more than 30 s after the input is counted apart', () => {
   const clock = fakeClock();
-  const telemetry = new InputLatencyTelemetry({ now: clock.now, eventLoopDelay: null });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: clock.now, eventLoopDelay: null });
   const tracker = createInputEchoTracker();
   telemetry.noteInputWritten(tracker, telemetry.now(), '\r');
   clock.advance(30_001);
@@ -257,7 +262,7 @@ test('OBS-BGSTAB-012 AC-2: output more than 30 s after the input is counted apar
 });
 
 test('OBS-BGSTAB-012 AC-3: flushed queued input waits are summarized once each', () => {
-  const telemetry = new InputLatencyTelemetry({ now: fakeClock().now, eventLoopDelay: null });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: fakeClock().now, eventLoopDelay: null });
   const events = [
     { eventId: 1, kind: 'input_queued', details: {} },
     { eventId: 2, kind: 'input_queued', details: {} },
@@ -283,7 +288,7 @@ test('OBS-BGSTAB-012 AC-3: flushed queued input waits are summarized once each',
 });
 
 test('OBS-BGSTAB-012 AC-3: a ring that dropped unseen events says so', () => {
-  const telemetry = new InputLatencyTelemetry({ now: fakeClock().now, eventLoopDelay: null });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: fakeClock().now, eventLoopDelay: null });
   telemetry.observeReplayEvents([{ eventId: 1, kind: 'input_queued' }]);
   telemetry.drain();
   telemetry.observeReplayEvents([{ eventId: 5, kind: 'input_queued' }, { eventId: 6, kind: 'input_queued' }]);
@@ -296,7 +301,7 @@ test('OBS-BGSTAB-012 AC-3: a ring that dropped unseen events says so', () => {
 });
 
 test('OBS-BGSTAB-012 AC-3: a gap inside the ring (events removed with a session) is possibly missed', () => {
-  const telemetry = new InputLatencyTelemetry({ now: fakeClock().now, eventLoopDelay: null });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: fakeClock().now, eventLoopDelay: null });
   telemetry.observeReplayEvents([{ eventId: 1, kind: 'input_queued' }]);
   telemetry.drain();
   telemetry.observeReplayEvents([{ eventId: 1, kind: 'input_queued' }, { eventId: 2, kind: 'input_queued' }, { eventId: 4, kind: 'input_queued' }]);
@@ -306,7 +311,7 @@ test('OBS-BGSTAB-012 AC-3: a gap inside the ring (events removed with a session)
 });
 
 test('OBS-BGSTAB-012 AC-1: the log line is the prefix and one line of JSON', () => {
-  const telemetry = new InputLatencyTelemetry({ now: fakeClock().now, eventLoopDelay: null });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: fakeClock().now, eventLoopDelay: null });
   const line = formatInputLatencyLog(telemetry.drain());
   assert.match(line, /^\[InputLatency\] \{/);
   assert.equal(line.includes('\n'), false);
@@ -315,6 +320,173 @@ test('OBS-BGSTAB-012 AC-1: the log line is the prefix and one line of JSON', () 
   for (const key of ['windowMs', 'eventLoopDelayMs', 'ptyWriteMs', 'nextOutputMs', 'matchedEchoMs', 'nextOutputLateOver30s', 'inputWithoutOutput', 'injectedInputs', 'replayQueuedInputWaitMs', 'replayInputQueued', 'replayInputOverflow', 'replayEventsPossiblyMissed']) {
     assert.ok(key in parsed, key);
   }
+});
+
+function parseLogLine(text: string | null): Record<string, any> {
+  assert.ok(text, 'a line was written');
+  assert.match(text, /^\[InputLatency\] \{/);
+  return JSON.parse(text.slice('[InputLatency] '.length));
+}
+
+// @req OBS-BGSTAB-012 AC-8
+test('OBS-BGSTAB-012 AC-8: off by default, nothing is recorded, no session state is touched and no line is written', () => {
+  const clock = fakeClock();
+  const telemetry = new InputLatencyTelemetry({ now: clock.now, eventLoopDelay: fakeLoopDelay() });
+  const tracker = createInputEchoTracker();
+  assert.equal(telemetry.isEnabled(), false);
+  telemetry.noteInputWritten(tracker, telemetry.now(), 'a');
+  telemetry.noteInjectedInput();
+  clock.advance(10);
+  telemetry.noteOutput(tracker, 'a');
+  assert.deepEqual(tracker, createInputEchoTracker(), 'the session tracker is left alone while off');
+  clock.advance(60_000);
+  assert.equal(telemetry.takeLogLine(), null);
+});
+
+// @req OBS-BGSTAB-012 AC-8
+test('OBS-BGSTAB-012 AC-8: turning the log off stops the event loop sampling; turning it on resumes it with a fresh window', () => {
+  const clock = fakeClock();
+  const loop = fakeLoopDelay();
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: clock.now, eventLoopDelay: loop });
+  const tracker = createInputEchoTracker();
+  telemetry.noteInputWritten(tracker, telemetry.now(), '\r');
+  telemetry.setEnabled(false);
+  assert.equal(telemetry.isEnabled(), false);
+  assert.equal(loop.disables, 1);
+  loop.feed(900); // not sampled while off
+  clock.advance(120_000);
+  assert.equal(telemetry.takeLogLine(), null);
+
+  telemetry.setEnabled(true);
+  assert.equal(loop.enables, 1);
+  loop.feed(12);
+  telemetry.noteInjectedInput();
+  // A user's key after the switch, so the window has a line (AC-9: injected input alone has none).
+  telemetry.noteInputWritten(createInputEchoTracker(), telemetry.now(), '\r');
+  clock.advance(60_000);
+  telemetry.noteOutput(tracker, 'out'); // answers the input written before the switch went off
+  const line = parseLogLine(telemetry.takeLogLine());
+  assert.equal(line.windowMs, 60_000, 'the window starts when the log is turned on');
+  assert.equal(line.eventLoopDelayMs.count, 1);
+  assert.equal(line.eventLoopDelayMs.max, 12);
+  assert.equal(line.ptyWriteMs.count, 1, 'only the key after the switch; what was recorded before it went off is gone');
+  assert.equal(line.nextOutputMs.count, 0, 'an input from before is not charged to output after');
+  assert.equal(line.nextOutputLateOver30s, 0);
+  assert.equal(line.injectedInputs, 1);
+
+  telemetry.setEnabled(true);
+  assert.equal(loop.enables, 1, 'setting the same value again does nothing');
+});
+
+// @req OBS-BGSTAB-012 AC-8
+test('OBS-BGSTAB-012 AC-8: replay events seen while off are not counted once the log is turned on', () => {
+  const telemetry = new InputLatencyTelemetry({ now: fakeClock().now, eventLoopDelay: null });
+  const earlier = [{ eventId: 1, kind: 'input_queued' }, { eventId: 2, kind: 'input_queue_overflow' }];
+  telemetry.observeReplayEvents(earlier);
+  telemetry.setEnabled(true);
+  telemetry.observeReplayEvents([...earlier, { eventId: 3, kind: 'input_queued' }]);
+  telemetry.noteInjectedInput();
+  const line = parseLogLine(telemetry.takeLogLine());
+  assert.equal(line.replayInputQueued, 1);
+  assert.equal(line.replayInputOverflow, 0);
+  assert.equal(line.replayEventsPossiblyMissed, false);
+});
+
+// @req OBS-BGSTAB-012 AC-9
+test('OBS-BGSTAB-012 AC-9: a window with no user input and nothing earlier input produced writes no line, even with output and loop stalls', () => {
+  const clock = fakeClock();
+  const loop = fakeLoopDelay();
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: clock.now, eventLoopDelay: loop });
+  loop.feed(900);
+  telemetry.noteOutput(createInputEchoTracker(), 'background output');
+  telemetry.observeReplayEvents([{ eventId: 1, kind: 'snapshot_sent' }]);
+  clock.advance(60_000);
+  assert.equal(telemetry.takeLogLine(), null);
+
+  // The skipped window still started over: its stall is not in the next line.
+  const tracker = createInputEchoTracker();
+  telemetry.noteInputWritten(tracker, telemetry.now(), 'a');
+  clock.advance(60_000);
+  const line = parseLogLine(telemetry.takeLogLine());
+  assert.equal(line.source, 'server');
+  assert.equal(line.windowMs, 60_000);
+  assert.equal(line.ptyWriteMs.count, 1);
+  assert.equal(line.eventLoopDelayMs.count, 0);
+});
+
+// @req OBS-BGSTAB-012 AC-9
+test('OBS-BGSTAB-012 AC-9: injected input (MCP, agents, restore) alone writes no line, and is reported with a line that has user input', () => {
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: fakeClock().now, eventLoopDelay: null });
+  telemetry.noteInjectedInput();
+  assert.equal(telemetry.takeLogLine(), null);
+  telemetry.noteInjectedInput();
+  telemetry.noteInputWritten(createInputEchoTracker(), telemetry.now(), 'a');
+  assert.equal(parseLogLine(telemetry.takeLogLine()).injectedInputs, 1);
+});
+
+// @req OBS-BGSTAB-012 AC-9
+test('OBS-BGSTAB-012 AC-9: output answering the previous window\'s input is logged in a window without new input', () => {
+  const clock = fakeClock();
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: clock.now, eventLoopDelay: null });
+  const tracker = createInputEchoTracker();
+  telemetry.noteInputWritten(tracker, telemetry.now(), 'a');
+  assert.ok(telemetry.takeLogLine());
+  clock.advance(30_001);
+  telemetry.noteOutput(tracker, 'a');
+  const late = parseLogLine(telemetry.takeLogLine());
+  assert.equal(late.ptyWriteMs.count, 0);
+  assert.equal(late.nextOutputLateOver30s, 1);
+
+  telemetry.noteInputWritten(tracker, telemetry.now(), 'b');
+  assert.ok(telemetry.takeLogLine());
+  clock.advance(40);
+  telemetry.noteOutput(tracker, 'b');
+  const answered = parseLogLine(telemetry.takeLogLine());
+  assert.equal(answered.nextOutputMs.count, 1);
+  assert.equal(answered.matchedEchoMs.count, 1);
+});
+
+// @req OBS-BGSTAB-012 AC-9
+test('OBS-BGSTAB-012 AC-9: replay queueing, overflow or a flushed wait alone is logged', () => {
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: fakeClock().now, eventLoopDelay: null });
+  telemetry.observeReplayEvents([{ eventId: 1, kind: 'input_queue_overflow' }]);
+  assert.equal(parseLogLine(telemetry.takeLogLine()).replayInputOverflow, 1);
+  telemetry.observeReplayEvents([{ eventId: 2, kind: 'input_queued' }]);
+  assert.equal(parseLogLine(telemetry.takeLogLine()).replayInputQueued, 1);
+  telemetry.observeReplayEvents([{ eventId: 3, kind: 'input_flushed', details: { ageMs: 40 } }]);
+  assert.equal(parseLogLine(telemetry.takeLogLine()).replayQueuedInputWaitMs.count, 1);
+  assert.equal(telemetry.takeLogLine(), null, 'the next window had nothing');
+});
+
+// @req OBS-BGSTAB-012 AC-8
+test('OBS-BGSTAB-012 AC-8: an input from before the log was turned off and on again is not counted as an input without output', () => {
+  const clock = fakeClock();
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: clock.now, eventLoopDelay: null });
+  const tracker = createInputEchoTracker();
+  telemetry.noteInputWritten(tracker, telemetry.now(), 'a');
+  telemetry.setEnabled(false);
+  clock.advance(5_000);
+  telemetry.setEnabled(true);
+  clock.advance(10);
+  telemetry.noteInputWritten(tracker, telemetry.now(), 'b');
+  clock.advance(20);
+  telemetry.noteOutput(tracker, 'b');
+  const line = parseLogLine(telemetry.takeLogLine());
+  assert.equal(line.inputWithoutOutput, 0);
+  assert.equal(line.nextOutputMs.max, 20, 'timed from the input after the switch');
+  assert.equal(line.matchedEchoMs.count, 1, 'the echo waited for is the new one');
+});
+
+// @req OBS-BGSTAB-012 AC-8
+test('OBS-BGSTAB-012 AC-8: replay events already in the ring when the log is turned on are not counted in its first window', () => {
+  const telemetry = new InputLatencyTelemetry({ now: fakeClock().now, eventLoopDelay: null });
+  const ring = [{ eventId: 1, kind: 'input_queued' }, { eventId: 2, kind: 'input_queue_overflow' }];
+  telemetry.setEnabled(true, ring);
+  telemetry.observeReplayEvents([...ring, { eventId: 3, kind: 'input_queued' }]);
+  const line = parseLogLine(telemetry.takeLogLine());
+  assert.equal(line.replayInputQueued, 1);
+  assert.equal(line.replayInputOverflow, 0);
+  assert.equal(line.replayEventsPossiblyMissed, false);
 });
 
 function validReport(overrides: Record<string, unknown> = {}) {

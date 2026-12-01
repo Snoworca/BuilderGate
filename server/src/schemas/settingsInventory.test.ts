@@ -411,5 +411,8 @@ test('OPS-BGSTAB-011 the configuration schema still has exactly 99 leaves', () =
   // 97 -> 98 on 2026-12-01 (SEC-FOP-003 AC-1): fileManager.allowOutsideSessionFiles, the switch
   // for reading files outside the session folder (#320), editable in Settings and classified
   // user-visible.
-  assert.equal(listConfigSchemaLeafPaths(configSchema).length, 98);
+  //
+  // 98 -> 99 on 2026-12-01 (OBS-BGSTAB-012 AC-8): diagnostics.inputLatencyLog, the switch for the
+  // [InputLatency] log lines (#330), editable in Settings and classified user-visible.
+  assert.equal(listConfigSchemaLeafPaths(configSchema).length, 99);
 });

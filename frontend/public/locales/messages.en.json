@@ -2359,5 +2359,9 @@
   "usage.compact.open": "Show usage limits in detail",
   "usage.compact.cellTitle": "{agent} · {window} {percent}% · {reset}",
   "usage.compact.unknownTitle": "{agent} · {reason}",
-  "usage.compact.noRecord": "No usage recorded yet."
+  "usage.compact.noRecord": "No usage recorded yet.",
+  "settings.diagnostics.title": "Diagnostics",
+  "settings.diagnostics.description": "Records for finding the cause of a problem.",
+  "settings.diagnostics.inputLatencyLog": "Input latency log",
+  "settings.diagnostics.inputLatencyLogHelp": "While you type in a terminal, writes the input latency to the server log once a minute. Turn it on to find out why input is slow."
 }

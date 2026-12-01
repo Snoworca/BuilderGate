@@ -2,8 +2,9 @@
 // The settings grid puts two cards on a row and stretches both to the taller one, so a short card
 // beside a long one leaves a large empty block. Cards are paired here by similar height and nearby
 // topic; the grid places them with CSS `order`, so the JSX keeps its own grouping. Resource limit
-// groups are named by their title key. With an odd number of cards the shortest one, memory, ends the
-// grid alone: a lone card leaves the empty half beside it, and the shortest card leaves the least.
+// groups are named by their title key. With an odd number of cards the shortest one ends the grid
+// alone: a lone card leaves the empty half beside it, and the shortest card leaves the least.
+// OBS-BGSTAB-012 AC-8: diagnostics, one check box like memory, ends the grid beside it.
 export const SETTINGS_CARD_PAIRS = [
   ['language', 'theme'],
   ['auth', 'twoFactor'],
@@ -14,7 +15,7 @@ export const SETTINGS_CARD_PAIRS = [
   ['settings.resourceGroup.serverOutput', 'settings.resourceGroup.browserQueue'],
   ['sessionSave', 'settings.resourceGroup.runtimeLimits'],
   ['sessionFiles', 'usage'],
-  ['memory'],
+  ['memory', 'diagnostics'],
 ] as const;
 
 const ORDER = new Map<string, number>(

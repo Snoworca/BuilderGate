@@ -1,5 +1,6 @@
 import type {
   CORSConfig,
+  DiagnosticsConfig,
   MemoryConfig,
   PTYConfig,
   ResourceLimitsConfig,
@@ -77,7 +78,8 @@ export type EditableSettingsKey =
   | 'stabilityModes.headlessQueueMode'
   | 'stabilityModes.wsSendMode'
   | 'stabilityModes.frontendRuntimeResidency'
-  | 'memory.enabled';
+  | 'memory.enabled'
+  | 'diagnostics.inputLatencyLog';
 
 export interface FieldCapabilityConstraints {
   min?: number;
@@ -158,6 +160,8 @@ export interface EditableSettingsValues {
   stabilityModes: StabilityModesConfig;
   /** FR-MEM-023 */
   memory: MemoryConfig;
+  /** OBS-BGSTAB-012 AC-8 */
+  diagnostics: DiagnosticsConfig;
 }
 
 export type ResourceLimitsPatch = {
@@ -181,6 +185,7 @@ export interface SettingsPatchRequest {
   resourceLimits?: ResourceLimitsPatch;
   stabilityModes?: Partial<StabilityModesConfig>;
   memory?: Partial<MemoryConfig>;
+  diagnostics?: Partial<DiagnosticsConfig>;
 }
 
 export interface SecretFieldState {

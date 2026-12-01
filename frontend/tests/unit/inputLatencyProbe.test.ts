@@ -146,10 +146,10 @@ test('OBS-BGSTAB-012 AC-6: a window longer than 24 hours is reported as 24 hours
 
 test('OBS-BGSTAB-012 AC-4: queued and rejected submits are counted', () => {
   const { probe, tracker } = setup();
-  probe.noteSubmitOutcome(tracker, 'sent');
-  probe.noteSubmitOutcome(tracker, 'queued');
-  probe.noteSubmitOutcome(tracker, 'queued');
-  probe.noteSubmitOutcome(tracker, 'rejected');
+  for (const outcome of ['sent', 'queued', 'queued', 'rejected'] as const) {
+    probe.noteInput(tracker, 'x');
+    probe.noteSubmitOutcome(tracker, outcome);
+  }
   const report = probe.takeReport();
   assert.ok(report);
   assert.equal(report.queuedLocally, 2);
@@ -391,4 +391,53 @@ test('OBS-BGSTAB-012 AC-6: a report is POSTed with the bearer token, and not at 
   await sendInputLatencyReport(report, { fetchFn: async () => { throw new Error('offline'); }, getToken: () => 'tok' });
   await sendInputLatencyReport(report, { fetchFn, getToken: () => { throw new Error('storage blocked'); } });
   assert.equal(calls.length, 1, 'a token store that throws sends nothing and throws nothing');
+});
+
+// @req OBS-BGSTAB-012 AC-9
+test('OBS-BGSTAB-012 AC-9: a window with no input, no composition and nothing an earlier input produced sends no report', () => {
+  const { probe, tracker, advance } = setup();
+  assert.equal(probe.takeReport(), null);
+  probe.noteOutputWritten(tracker, 'background output'); // output nobody waited for
+  advance(60_000);
+  assert.equal(probe.takeReport(), null);
+});
+
+// @req OBS-BGSTAB-012 AC-9
+test('OBS-BGSTAB-012 AC-9: what an earlier window\'s input produces in a window without input is still reported', () => {
+  const { probe, tracker, advance } = setup();
+  probe.noteInput(tracker, 'z');
+  assert.ok(probe.takeReport(), 'the window with the key is reported');
+  advance(20);
+  probe.noteOutputWritten(tracker, 'z'); // the echo of the previous window's key lands in this one
+  const echoed = probe.takeReport();
+  assert.ok(echoed, 'a round trip finished in this window');
+  assert.equal(echoed.inputs, 0);
+  assert.equal(echoed.counts.reduce((sum, value) => sum + value, 0), 1);
+  assert.equal(echoed.echoCounts.reduce((sum, value) => sum + value, 0), 1);
+
+  probe.noteSubmitOutcome(tracker, 'queued');
+  assert.equal(probe.takeReport()?.queuedLocally, 1, 'local queueing alone is reported');
+
+  probe.noteInput(tracker, 'x');
+  assert.ok(probe.takeReport());
+  advance(30_001);
+  probe.noteOutputWritten(tracker, 'late');
+  assert.equal(probe.takeReport()?.nextOutputLateOver30s, 1, 'late output alone is reported');
+
+  const unregister = probe.registerTracker(tracker);
+  probe.noteCompositionStart(tracker);
+  probe.noteCompositionEnd(tracker, '가');
+  assert.ok(probe.takeReport());
+  advance(5_001);
+  const missing = probe.takeReport();
+  assert.ok(missing, 'a commit found missing by the report is reported');
+  assert.equal(missing.compositionCommitMissing, 1);
+  assert.equal(missing.compositions, 0);
+  unregister();
+
+  probe.noteCompositionStart(tracker);
+  probe.noteCompositionEnd(tracker, '');
+  const composed = probe.takeReport();
+  assert.ok(composed, 'a composition alone is terminal input');
+  assert.equal(composed.compositions, 1);
 });

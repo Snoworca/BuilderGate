@@ -344,7 +344,8 @@ export function createInputLatencyProbe(options: InputLatencyProbeOptions): Inpu
       trackers.add(tracker);
       return () => { trackers.delete(tracker); };
     },
-    // @req OBS-BGSTAB-012 AC-5 AC-6
+    // @req OBS-BGSTAB-012 AC-5 AC-6 AC-9 — a window with no input and nothing an earlier input
+    // produced (an answered key, a late or missing output, a lost commit) sends nothing.
     takeReport() {
       const at = now();
       for (const tracker of trackers) expireCommits(tracker, at);

@@ -6,11 +6,13 @@ import { SETTINGS_CARD_PAIRS, settingsCardOrder } from '../../src/components/Set
 // FR-UIDS-021 AC-8: settings cards that share a row are of similar height and topic.
 // FR-MEM-026 AC-4: the lead and coordinator card is gone, so the memory card has no partner; with an
 // odd number of cards the shortest one ends the grid alone, where it leaves the smallest empty half.
+// OBS-BGSTAB-012 AC-8 (#330): the diagnostics card, one check box like memory, pairs with memory.
 
 test('FR-UIDS-021 AC-8: every card has one place and the rows pair cards of similar size', () => {
   const ids = SETTINGS_CARD_PAIRS.flat();
   assert.equal(new Set(ids).size, ids.length, 'a card appears twice');
-  assert.equal(ids.length, 19);
+  assert.equal(ids.length, 20);
+  assert.ok((ids as readonly string[]).includes('diagnostics'), 'OBS-BGSTAB-012 AC-8: the diagnostics card has a place');
   assert.equal((ids as readonly string[]).includes('sessionRoles'), false, 'FR-MEM-026 AC-4: no lead and coordinator card');
   // measured natural heights (px, 1268px window, ko) on 2026-11-30
   const measured: Record<string, number> = {
@@ -22,6 +24,9 @@ test('FR-UIDS-021 AC-8: every card has one place and the rows pair cards of simi
     // added at the #300 merge, measured the same way: the five cards also measured then (language,
     // auth, twoFactor, cors, pty) each read 58px above this table, so 58px is taken off.
     memory: 114,
+    // OBS-BGSTAB-012 AC-8: not measured in a browser. One check box with a one-line help, the same
+    // shape as the memory card, so it is taken to be the memory card's height.
+    diagnostics: 114,
   };
   const rows = SETTINGS_CARD_PAIRS as readonly (readonly string[])[];
   rows.forEach((row, index) => {

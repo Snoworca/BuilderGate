@@ -132,6 +132,9 @@ export interface EventLoopDelaySource {
   readonly max: number;
   percentile(percent: number): number;
   reset(): void;
+  /** perf_hooks' histogram samples only between enable() and disable(). */
+  enable?(): unknown;
+  disable?(): unknown;
 }
 
 export interface ReplayEventLike {
@@ -159,7 +162,10 @@ export interface ServerInputLatencyLine {
 }
 
 export interface InputLatencyTelemetryOptions {
+  /** OBS-BGSTAB-012 AC-8: diagnostics.inputLatencyLog; off records nothing and writes no line. */
+  enabled?: boolean;
   now?: () => number;
+  /** Omitted: perf_hooks' own monitor, created when the log is on. null: no event loop delay. */
   eventLoopDelay?: EventLoopDelaySource | null;
   /** The source's sampling interval; perf_hooks records it as part of every value. */
   eventLoopDelayResolutionMs?: number;
@@ -170,6 +176,10 @@ const EVENT_LOOP_DELAY_RESOLUTION_MS = 10;
 
 export class InputLatencyTelemetry {
   readonly now: () => number;
+  private enabled: boolean;
+  /** When the log was last turned on; Infinity while it is off. Older waits are not timed. */
+  private enabledSince: number;
+  private readonly ownsEventLoopDelay: boolean;
   private eventLoopDelay: EventLoopDelaySource | null;
   private eventLoopDelayResolutionMs: number;
   private windowStartedAt: number;
@@ -187,16 +197,49 @@ export class InputLatencyTelemetry {
 
   constructor(options: InputLatencyTelemetryOptions = {}) {
     this.now = options.now ?? (() => performance.now());
+    this.enabled = options.enabled ?? false;
+    this.ownsEventLoopDelay = options.eventLoopDelay === undefined;
     this.eventLoopDelay = options.eventLoopDelay ?? null;
     this.eventLoopDelayResolutionMs = options.eventLoopDelayResolutionMs ?? 0;
     this.windowStartedAt = this.now();
+    this.enabledSince = this.enabled ? this.windowStartedAt : Number.POSITIVE_INFINITY;
+  }
+
+  isEnabled(): boolean {
+    return this.enabled;
+  }
+
+  /**
+   * @req OBS-BGSTAB-012 AC-8 — diagnostics.inputLatencyLog, applied without a restart. Off stops the
+   * event loop sampling and drops what the window held; on starts a fresh window.
+   */
+  setEnabled(enabled: boolean, replayEventsSoFar: readonly ReplayEventLike[] = []): void {
+    if (enabled === this.enabled) return;
+    // Events already in the router's ring happened while the log was off: marked seen, not counted.
+    if (enabled) this.observeReplayEvents(replayEventsSoFar);
+    this.enabled = enabled;
+    this.resetWindow();
+    if (enabled) {
+      this.enabledSince = this.windowStartedAt;
+      this.startEventLoopDelayMonitor();
+    } else {
+      this.enabledSince = Number.POSITIVE_INFINITY;
+      this.eventLoopDelay?.disable?.();
+      this.eventLoopDelay?.reset();
+    }
   }
 
   /** @req OBS-BGSTAB-012 AC-1 — a delay histogram of its own, so OBS-BGSTAB-003's cumulative one stays as it is. */
   startEventLoopDelayMonitor(): void {
+    if (!this.enabled) return;
     // The first window starts now, not when this module was loaded during boot.
     this.windowStartedAt = this.now();
-    if (this.eventLoopDelay) return;
+    if (this.eventLoopDelay) {
+      this.eventLoopDelay.enable?.();
+      this.eventLoopDelay.reset();
+      return;
+    }
+    if (!this.ownsEventLoopDelay) return;
     const histogram = monitorEventLoopDelay({ resolution: EVENT_LOOP_DELAY_RESOLUTION_MS });
     histogram.enable();
     this.eventLoopDelay = histogram;
@@ -209,6 +252,8 @@ export class InputLatencyTelemetry {
    * without output and the wait starts again here.
    */
   noteInputWritten(tracker: InputEchoTracker, startMs: number, input: string): void {
+    if (!this.enabled) return;
+    this.dropWaitsFromBeforeEnabled(tracker);
     this.ptyWrite.record(this.now() - startMs);
     if (tracker.pendingSince < 0) {
       tracker.pendingSince = startMs;
@@ -222,8 +267,18 @@ export class InputLatencyTelemetry {
     }
   }
 
+  /** @req OBS-BGSTAB-012 AC-8 — an input from before the log was last turned on is neither timed nor counted. */
+  private dropWaitsFromBeforeEnabled(tracker: InputEchoTracker): void {
+    if (tracker.pendingSince < this.enabledSince) tracker.pendingSince = -1;
+    if (tracker.echoSince < this.enabledSince) {
+      tracker.echoSince = -1;
+      tracker.echoText = '';
+    }
+  }
+
   /** @req OBS-BGSTAB-012 AC-2 — input written by MCP, agents or restore: counted, never timed. */
   noteInjectedInput(): void {
+    if (!this.enabled) return;
     this.injectedInputs += 1;
   }
 
@@ -235,6 +290,8 @@ export class InputLatencyTelemetry {
    * letter can also be found in unrelated output (a spinner's words).
    */
   noteOutput(tracker: InputEchoTracker, chunk: string): void {
+    if (tracker.pendingSince < 0 && tracker.echoSince < 0) return;
+    this.dropWaitsFromBeforeEnabled(tracker);
     if (tracker.pendingSince < 0 && tracker.echoSince < 0) return;
     const now = this.now();
     if (tracker.pendingSince >= 0) {
@@ -269,6 +326,8 @@ export class InputLatencyTelemetry {
       if (event.eventId <= lastSeen) continue;
       seen += 1;
       if (event.eventId > newest) newest = event.eventId;
+      // @req OBS-BGSTAB-012 AC-8 — while off, events are only marked seen.
+      if (!this.enabled) continue;
       if (event.kind === 'input_queued') {
         this.replayQueued += 1;
       } else if (event.kind === 'input_queue_overflow') {
@@ -278,7 +337,7 @@ export class InputLatencyTelemetry {
         if (typeof ageMs === 'number' && Number.isFinite(ageMs) && ageMs >= 0) this.replayWait.record(ageMs);
       }
     }
-    if (newest - lastSeen > seen) this.replayMissed = true;
+    if (this.enabled && newest - lastSeen > seen) this.replayMissed = true;
     this.lastReplayEventId = newest;
   }
 
@@ -300,6 +359,31 @@ export class InputLatencyTelemetry {
       replayInputOverflow: this.replayOverflow,
       replayEventsPossiblyMissed: this.replayMissed,
     };
+    this.resetWindow(now);
+    return line;
+  }
+
+  /**
+   * @req OBS-BGSTAB-012 AC-8 AC-9 — the window's [InputLatency] line. null while the log is off, and
+   * for a window with no user input and nothing an earlier input produced in it (a sample, late or
+   * missing output, replay queueing). Event loop delay or injected input alone writes nothing, so
+   * an idle server stays silent. The window starts over either way.
+   */
+  takeLogLine(): string | null {
+    if (!this.enabled) return null;
+    const line = this.drain();
+    const carriesUserInput = line.ptyWriteMs.count > 0
+      || line.nextOutputMs.count > 0
+      || line.matchedEchoMs.count > 0
+      || line.replayQueuedInputWaitMs.count > 0
+      || line.nextOutputLateOver30s > 0
+      || line.inputWithoutOutput > 0
+      || line.replayInputQueued > 0
+      || line.replayInputOverflow > 0;
+    return carriesUserInput ? formatInputLatencyLog(line) : null;
+  }
+
+  private resetWindow(now: number = this.now()): void {
     this.windowStartedAt = now;
     this.ptyWrite.reset();
     this.nextOutput.reset();
@@ -311,7 +395,6 @@ export class InputLatencyTelemetry {
     this.replayQueued = 0;
     this.replayOverflow = 0;
     this.replayMissed = false;
-    return line;
   }
 
   private drainEventLoopDelay(): EventLoopDelaySummary {
@@ -430,6 +513,15 @@ export function parseBrowserInputLatencyReport(
   };
 }
 
+/**
+ * @req OBS-BGSTAB-012 AC-9 — whether a browser window held input or anything an earlier input
+ * produced: a sample or a non-zero counter. Every counter is one, so no new counter can be missed.
+ */
+export function browserReportCarriesInput(report: BrowserInputLatencyReport): boolean {
+  if (report.counts.some((count) => count > 0) || report.echoCounts.some((count) => count > 0)) return true;
+  return BROWSER_INPUT_LATENCY_COUNTERS.some((key) => report[key] > 0);
+}
+
 /** @req OBS-BGSTAB-012 AC-6 */
 export function summarizeBrowserInputLatencyReport(report: BrowserInputLatencyReport, remote: string) {
   const counters = {} as Record<BrowserCounter, number>;
@@ -445,5 +537,5 @@ export function summarizeBrowserInputLatencyReport(report: BrowserInputLatencyRe
   };
 }
 
-/** The process-wide instance SessionManager records into and index.ts drains. */
+/** The process-wide instance SessionManager records into and index.ts drains; off until the setting turns it on. */
 export const serverInputLatencyTelemetry = new InputLatencyTelemetry();

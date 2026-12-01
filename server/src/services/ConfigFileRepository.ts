@@ -10,7 +10,7 @@ import type { EditableSettingsKey, EditableSettingsValues } from '../types/setti
 import {
   configSchema,
   resourceLimitsSchema,
-  sessionSchema, memorySchema,
+  sessionSchema, memorySchema, diagnosticsSchema,
   stabilityModesSchema,
   GIT_QUICK_TIMEOUT_MS_DEFAULT,
   GIT_TIMEOUT_MS_DEFAULT,
@@ -256,6 +256,8 @@ function applyEditableValues(
   if (shouldApply('stabilityModes.frontendRuntimeResidency')) setPath(rawConfig, ['stabilityModes', 'frontendRuntimeResidency'], stabilityModes.frontendRuntimeResidency);
   // FR-MEM-023 AC-1
   if (shouldApply('memory.enabled')) setPath(rawConfig, ['memory', 'enabled'], values.memory.enabled);
+  // OBS-BGSTAB-012 AC-8
+  if (shouldApply('diagnostics.inputLatencyLog')) setPath(rawConfig, ['diagnostics', 'inputLatencyLog'], values.diagnostics.inputLatencyLog);
 
   if (secrets.authPassword !== undefined && shouldApply('auth.password')) {
     setPath(rawConfig, ['auth', 'password'], secrets.authPassword);
@@ -356,6 +358,8 @@ function renderPatchedConfig(
   if (shouldRender('stabilityModes.frontendRuntimeResidency')) replacements.set('stabilityModes.frontendRuntimeResidency', renderJson5Value(stabilityModes.frontendRuntimeResidency));
   const memory = memorySchema.parse(config.memory);
   if (shouldRender('memory.enabled')) replacements.set('memory.enabled', renderJson5Value(memory.enabled));
+  const diagnostics = diagnosticsSchema.parse(config.diagnostics);
+  if (shouldRender('diagnostics.inputLatencyLog')) replacements.set('diagnostics.inputLatencyLog', renderJson5Value(diagnostics.inputLatencyLog));
 
   if (secrets.authPassword !== undefined) {
     replacements.set('auth.password', renderJson5Value(secrets.authPassword));
@@ -456,6 +460,13 @@ function renderPatchedConfig(
           parentPath: 'memory',
           key: 'enabled',
           value: renderJson5Value(memory.enabled),
+        }] as const]
+      : []),
+    ...(replacements.has('diagnostics.inputLatencyLog')
+      ? [['diagnostics.inputLatencyLog', {
+          parentPath: 'diagnostics',
+          key: 'inputLatencyLog',
+          value: renderJson5Value(diagnostics.inputLatencyLog),
         }] as const]
       : []),
     ...(replacements.has('auth.jwtSecret')
@@ -597,6 +608,13 @@ function renderPatchedConfig(
   if (replacements.has('memory.enabled') && !replaced.has('memory.enabled') && missingReplacements.includes('memory.enabled')
     && insertRootSection(renderedLines, 'memory', [`enabled: ${renderJson5Value(memory.enabled)},`])) {
     replaced.add('memory.enabled');
+  }
+
+  // OBS-BGSTAB-012 AC-8: an older file has no diagnostics block; it is added.
+  if (replacements.has('diagnostics.inputLatencyLog') && !replaced.has('diagnostics.inputLatencyLog')
+    && missingReplacements.includes('diagnostics.inputLatencyLog')
+    && insertRootSection(renderedLines, 'diagnostics', [`inputLatencyLog: ${renderJson5Value(diagnostics.inputLatencyLog)},`])) {
+    replaced.add('diagnostics.inputLatencyLog');
   }
 
   // FR-AITUI-019: an older file has no session.autoSave block; it is added with both keys.

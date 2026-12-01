@@ -151,6 +151,10 @@ const patchSchema: z.ZodType<SettingsPatchRequest> = z.object({
   memory: z.object({
     enabled: z.boolean().optional(),
   }).strict().optional(),
+  // OBS-BGSTAB-012 AC-8
+  diagnostics: z.object({
+    inputLatencyLog: z.boolean().optional(),
+  }).strict().optional(),
 }).strict();
 
 interface SettingsServiceDeps {
@@ -166,6 +170,17 @@ interface SettingsServiceDeps {
   onSessionSaveSettings?: (settings: SessionSaveSettings) => void;
   /** FR-MEM-023 AC-1: the memory switch, called after a save that changed it. */
   onMemorySettings?: (settings: MemorySettings) => void;
+  /** OBS-BGSTAB-012 AC-8: the input latency log switch, called after a save that changed it. */
+  onDiagnosticsSettings?: (settings: DiagnosticsSettings) => void;
+}
+
+export interface DiagnosticsSettings {
+  inputLatencyLog: boolean;
+}
+
+/** OBS-BGSTAB-012 AC-8: the diagnostics switches in force. */
+export function diagnosticsSettingsOf(values: Pick<EditableSettingsValues, 'diagnostics'>): DiagnosticsSettings {
+  return { inputLatencyLog: values.diagnostics.inputLatencyLog };
 }
 
 export interface MemorySettings {
@@ -299,6 +314,8 @@ export class SettingsService {
       throw error;
     }
 
+    // @req OBS-BGSTAB-012 AC-8 — first, so a failing listener below cannot leave the log switch unapplied.
+    if (changedKeys.includes('diagnostics.inputLatencyLog')) this.deps.onDiagnosticsSettings?.(diagnosticsSettingsOf(this.deps.runtimeConfigStore.getEditableValues()));
     const runtimeWarnings = this.applyTwoFactorRuntime(persistResult.nextConfig, changedKeys);
     // @req FR-MEM-023 AC-1
     if (changedKeys.includes('memory.enabled')) this.deps.onMemorySettings?.(memorySettingsOf(this.deps.runtimeConfigStore.getEditableValues()));
@@ -454,6 +471,7 @@ function extractPatchKeys(patch: SettingsPatchRequest): EditableSettingsKey[] {
   addChangedNestedKeys(changed, 'resourceLimits.telemetry', patch.resourceLimits?.telemetry);
   addChangedNestedKeys(changed, 'stabilityModes', patch.stabilityModes);
   addChangedNestedKeys(changed, 'memory', patch.memory);
+  addChangedNestedKeys(changed, 'diagnostics', patch.diagnostics);
 
   return [...changed];
 }

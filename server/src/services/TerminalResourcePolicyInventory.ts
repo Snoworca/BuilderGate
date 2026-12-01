@@ -227,6 +227,10 @@ const CONSUMER_CATALOG: readonly CatalogEntry[] = [
 // 2026-12-01 (SEC-FOP-003, #320): moved again for the same reason -- fileManager.allowOutsideSessionFiles
 // was added to applyEditableValues and renderPatchedConfig; the diff adds no resourceLimits access.
 //
+// 2026-12-01 (OBS-BGSTAB-012 AC-8, #330): moved again for the same reason -- diagnostics.inputLatencyLog
+// was added to applyEditableValues and renderPatchedConfig, plus a diagnostics block for a file that
+// has none; the diff adds no resourceLimits access.
+//
 // 2026-11-01 (PERF-GIT-001 AC-11): moved again for the same reason -- fileManager.gitQuickTimeoutMs
 // and fileManager.gitTimeoutMs were added in the same three places, plus a fileManager block for a
 // file that has none; the diff adds no resourceLimits access.
@@ -235,7 +239,7 @@ const PATH_CLASSIFICATIONS: readonly TerminalResourcePathClassification[] = [
   { path: 'server/src/schemas/config.schema.ts', classification: 'schema-source', symbol: 'resourceLimitsSchema', evidenceSignature: 'export const resourceLimitsSchema', accessEvidenceSha256: '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945', reason: 'Validation/default source; it does not make runtime decisions.' },
   { path: 'server/src/services/RuntimeConfigStore.ts', classification: 'policy-projection', symbol: 'getTerminalResourcePolicyObservation', evidenceSignature: 'getTerminalResourcePolicyObservation', accessEvidenceSha256: '78427023d0a139495e813d8d5fdde67f468708854da8eb7e93b527763c48b69c', reason: 'Projects effective values and evidence without claiming consumer application.' },
   { path: 'server/src/services/SettingsService.ts', classification: 'settings-facade', symbol: 'mergeEditablePatch', evidenceSignature: 'mergeEditablePatch', accessEvidenceSha256: '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945', reason: 'Settings facade passes values to persistence/runtime boundaries.' },
-  { path: 'server/src/services/ConfigFileRepository.ts', classification: 'persistence-boundary', symbol: 'applyEditableValues', evidenceSignature: 'function applyEditableValues', accessEvidenceSha256: '6d0171f424f7e9379a0da549e46245d98bc81788a4ee9729c75e6397aefdab62', reason: 'Persists configuration; it is not a terminal runtime consumer.' },
+  { path: 'server/src/services/ConfigFileRepository.ts', classification: 'persistence-boundary', symbol: 'applyEditableValues', evidenceSignature: 'function applyEditableValues', accessEvidenceSha256: '7a107eedd257c72763942194f4b77162ce1f29516e83c4582098ed4e06821c6f', reason: 'Persists configuration; it is not a terminal runtime consumer.' },
   { path: 'frontend/src/utils/inputReliabilityMode.ts', classification: 'policy-projection', symbol: 'getTerminalResourceLimits', evidenceSignature: 'export function getTerminalResourceLimits', accessEvidenceSha256: '5c0e5934d04fe2a9efd6a69c26f23fc745c7e837b99305523ac7847c39ab6cb6', reason: 'Browser config projection plus tombstone cleanup consumer.' },
   { path: 'frontend/src/utils/terminalOutputHotPath.ts', classification: 'policy-projection', symbol: 'getTerminalOutputHotPathLimits', evidenceSignature: 'getTerminalResourceLimits()', accessEvidenceSha256: '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945', reason: 'Caches browser terminal limits for downstream runtime consumers.' },
   { path: 'frontend/src/components/Settings/settingsDraftHelpers.ts', classification: 'settings-facade', symbol: 'mergeSettingsDraft', evidenceSignature: 'resourceLimits.headless.pendingOutputMaxBytes', accessEvidenceSha256: '37e29d7a9b35d8580277ec9cad6dacad0975a3b6648e190eb6b9bcc979e5701a', reason: 'Settings draft projection; it does not apply terminal runtime decisions.' },

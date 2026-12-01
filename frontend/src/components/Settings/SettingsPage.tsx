@@ -451,6 +451,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
       'grid', 'usage', 'redraw', 'mobileScroll',
     ];
     if (snapshot.capabilities['memory.enabled']?.available && draft.memory) staticIds.push('memory');
+    if (snapshot.capabilities['diagnostics.inputLatencyLog']?.available && draft.diagnostics) staticIds.push('diagnostics');
     searchEntries.push(...staticIds.map((id) => settingsSearchEntry(id, t)));
     for (const group of WAVE6_RESOURCE_LIMIT_GROUPS) {
       const labels = group.fields.filter((field) => snapshot.capabilities[field.key]?.available).map((field) => t(field.labelKey));
@@ -841,6 +842,20 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
                   onChange={(checked) => updateDraft((next) => { if (next.memory) next.memory.enabled = checked; })}
                 />
                 <MemoryProblemLine store={memorySearch} />
+              </Card>
+            )}
+
+            {/* OBS-BGSTAB-012 AC-8: the [InputLatency] log switch, off by default. */}
+            {snapshot.capabilities['diagnostics.inputLatencyLog']?.available && draft.diagnostics && (
+              <Card cardId="diagnostics" order={settingsCardOrder('diagnostics')} title={t('settings.diagnostics.title')} icon="info" description={t('settings.diagnostics.description')}>
+                <CheckField
+                  label={t('settings.diagnostics.inputLatencyLog')}
+                  scope={scope(snapshot, 'diagnostics.inputLatencyLog')}
+                  help={t('settings.diagnostics.inputLatencyLogHelp')}
+                  checked={draft.diagnostics.inputLatencyLog}
+                  testId="settings-diagnostics-input-latency-log"
+                  onChange={(checked) => updateDraft((next) => { if (next.diagnostics) next.diagnostics.inputLatencyLog = checked; })}
+                />
               </Card>
             )}
 

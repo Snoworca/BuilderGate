@@ -211,6 +211,7 @@ function createEditableValues(): EditableSettingsValues {
       snapshotRetention: 10,
     },
     memory: { enabled: true },
+    diagnostics: { inputLatencyLog: false },
     fileManager: {
       maxFileSize: 10_485_760,
       maxDirectoryEntries: 1_000,
@@ -422,4 +423,16 @@ test('FR-MEM-023 AC-8: memory.enabled goes into the patch only when it changed, 
   const older = createEditableValues();
   delete older.memory;
   assert.equal(buildSettingsPatch(older, structuredClone(older), noSecrets(), createCapabilities()).memory, undefined);
+});
+
+// @req OBS-BGSTAB-012 AC-8
+test('OBS-BGSTAB-012 AC-8: diagnostics.inputLatencyLog goes into the patch only when it changed, and a server without it gets none', () => {
+  const initial = createEditableValues();
+  const draft = structuredClone(initial);
+  assert.equal(buildSettingsPatch(initial, draft, noSecrets(), createCapabilities()).diagnostics, undefined);
+  draft.diagnostics!.inputLatencyLog = true;
+  assert.deepEqual(buildSettingsPatch(initial, draft, noSecrets(), createCapabilities()).diagnostics, { inputLatencyLog: true });
+  const older = createEditableValues();
+  delete older.diagnostics;
+  assert.equal(buildSettingsPatch(older, structuredClone(older), noSecrets(), createCapabilities()).diagnostics, undefined);
 });

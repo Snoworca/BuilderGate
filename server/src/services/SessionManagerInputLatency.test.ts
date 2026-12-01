@@ -9,7 +9,7 @@ import { InputLatencyTelemetry } from './inputLatencyTelemetry.js';
 function createHarness() {
   let now = 5_000;
   let failNextWrite = false;
-  const telemetry = new InputLatencyTelemetry({ now: () => now, eventLoopDelay: null });
+  const telemetry = new InputLatencyTelemetry({ enabled: true, now: () => now, eventLoopDelay: null });
   let emitOutput: (data: string) => void = () => {};
   const manager = new SessionManager({
     pty: {

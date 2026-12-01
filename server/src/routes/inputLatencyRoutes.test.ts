@@ -34,11 +34,16 @@ function report(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function postAll(bodies: unknown[], options: { now?: () => number; maxReportsPerMinute?: number; headers?: Record<string, string>; auth?: boolean } = {}) {
+async function postAll(bodies: unknown[], options: { now?: () => number; maxReportsPerMinute?: number; headers?: Record<string, string>; auth?: boolean; logEnabled?: () => boolean } = {}) {
   const lines: string[] = [];
   const app = express();
   app.use(express.json());
-  const routes = createInputLatencyRoutes({ log: line => lines.push(line), now: options.now, maxReportsPerMinute: options.maxReportsPerMinute });
+  const routes = createInputLatencyRoutes({
+    log: line => lines.push(line),
+    logEnabled: options.logEnabled ?? (() => true),
+    now: options.now,
+    maxReportsPerMinute: options.maxReportsPerMinute,
+  });
   if (options.auth) {
     const authService = new AuthService({ password: 'unused-password', durationMs: 60000, jwtSecret: 'input-latency-routes-jwt-secret' }, new CryptoService('input-latency-routes-test'));
     app.use('/api/telemetry/input-latency', createAuthMiddleware(() => authService), routes);
@@ -104,7 +109,7 @@ test('OBS-BGSTAB-012 AC-6: the dropped count is carried by the next accepted rep
   const lines: string[] = [];
   const app = express();
   app.use(express.json());
-  app.use('/r', createInputLatencyRoutes({ log: line => lines.push(line), now: () => now, maxReportsPerMinute: 1 }));
+  app.use('/r', createInputLatencyRoutes({ log: line => lines.push(line), logEnabled: () => true, now: () => now, maxReportsPerMinute: 1 }));
   const statuses: number[] = [];
   await withLocalHttpServer(app, async (fixture) => {
     for (const at of [0, 10, 20, 60_000]) {
@@ -125,4 +130,62 @@ test('OBS-BGSTAB-012 AC-6: without a valid token the route answers 401 and logs 
   const forged = await postAll([report()], { auth: true, headers: { authorization: 'Bearer not-a-token' } });
   assert.equal(forged.statuses[0], 401);
   assert.deepEqual(forged.lines, []);
+});
+
+// @req OBS-BGSTAB-012 AC-8
+test('OBS-BGSTAB-012 AC-8: with diagnostics.inputLatencyLog off a valid report is answered 204 and nothing is logged', async () => {
+  const { statuses, lines } = await postAll([report(), report()], { logEnabled: () => false });
+  assert.deepEqual(statuses, [204, 204]);
+  assert.deepEqual(lines, []);
+});
+
+// @req OBS-BGSTAB-012 AC-8
+test('OBS-BGSTAB-012 AC-8: the setting is read for every report, so a change applies without a restart', async () => {
+  let enabled = false;
+  const lines: string[] = [];
+  const app = express();
+  app.use(express.json());
+  app.use('/r', createInputLatencyRoutes({ log: line => lines.push(line), logEnabled: () => enabled }));
+  const statuses: number[] = [];
+  await withLocalHttpServer(app, async (fixture) => {
+    for (const on of [false, true, false]) {
+      enabled = on;
+      const response = await fixture.request({ method: 'POST', path: '/r', headers: { 'content-type': 'application/json' }, body: JSON.stringify(report()) });
+      statuses.push(response.statusCode);
+    }
+  });
+  assert.deepEqual(statuses, [204, 204, 204]);
+  assert.equal(lines.length, 1, 'only the report sent while the log was on');
+});
+
+// @req OBS-BGSTAB-012 AC-9
+test('OBS-BGSTAB-012 AC-9: a report with no input, no sample and no anomaly is answered 204 and not logged', async () => {
+  const zeros = new Array(LATENCY_BUCKET_BOUNDS_MS.length + 1).fill(0);
+  const empty = report({ inputs: 0, compositions: 0, counts: zeros, max: 0 });
+  const { statuses, lines } = await postAll([empty]);
+  assert.deepEqual(statuses, [204]);
+  assert.deepEqual(lines, []);
+});
+
+// @req OBS-BGSTAB-012 AC-9
+test('OBS-BGSTAB-012 AC-9: a report without new input is logged when it carries a sample or an anomaly', async () => {
+  const zeros = () => new Array(LATENCY_BUCKET_BOUNDS_MS.length + 1).fill(0);
+  const quiet = { inputs: 0, compositions: 0, counts: zeros(), max: 0 };
+  const carrying: Array<[string, Record<string, unknown>]> = [
+    ['a composition', { compositions: 1 }],
+    ['a next-output sample', { counts: report().counts, max: 48 }],
+    ['a matched echo sample', { echoCounts: report().counts, echoMax: 48 }],
+    ['inputWithoutOutput', { inputWithoutOutput: 1 }],
+    ['nextOutputLateOver30s', { nextOutputLateOver30s: 1 }],
+    ['queuedLocally', { queuedLocally: 1 }],
+    ['submitRejected', { submitRejected: 1 }],
+    ['compositionStuck', { compositionStuck: 1 }],
+    ['compositionCommitMissing', { compositionCommitMissing: 1 }],
+    ['compositionCommitLate', { compositionCommitLate: 1 }],
+  ];
+  for (const [label, fields] of carrying) {
+    const { statuses, lines } = await postAll([report({ ...quiet, ...fields })]);
+    assert.deepEqual(statuses, [204], label);
+    assert.equal(lines.length, 1, label);
+  }
 });

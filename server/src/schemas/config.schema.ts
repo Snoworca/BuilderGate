@@ -348,6 +348,11 @@ export const memorySchema = defaultObject(z.object({
   enabled: z.boolean().default(true),
 }));
 
+// OBS-BGSTAB-012 AC-8 (#330): the [InputLatency] log lines; off unless the file says otherwise.
+export const diagnosticsSchema = defaultObject(z.object({
+  inputLatencyLog: z.boolean().default(false),
+}));
+
 export const configSchema = z.object({
   server: serverSchema,
   pty: ptySchema,
@@ -357,6 +362,7 @@ export const configSchema = z.object({
   stabilityModes: stabilityModesSchema,
   terminalAuthority: terminalAuthoritySchema,
   memory: memorySchema,
+  diagnostics: diagnosticsSchema,
   ssl: sslSchema.optional(),
   security: securitySchema.optional(),
   twoFactor: twoFactorSchema.optional(),

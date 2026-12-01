@@ -259,6 +259,11 @@ export interface MemoryConfig {
   enabled: boolean;
 }
 
+/** OBS-BGSTAB-012 AC-8 */
+export interface DiagnosticsConfig {
+  inputLatencyLog: boolean;
+}
+
 export interface Config {
   server: ServerConfig;
   pty: PTYConfig;
@@ -269,6 +274,8 @@ export interface Config {
   terminalAuthority?: TerminalAuthorityConfig;
   /** FR-MEM-023 */
   memory?: MemoryConfig;
+  /** OBS-BGSTAB-012 AC-8 */
+  diagnostics?: DiagnosticsConfig;
   ssl?: SSLConfig;
   security?: SecurityConfig;
   twoFactor?: TwoFactorConfig;

@@ -131,6 +131,7 @@ const settingsSnapshotCapabilities = {
   'stabilityModes.wsSendMode': defaultCapability,
   'stabilityModes.frontendRuntimeResidency': defaultCapability,
   'memory.enabled': defaultCapability,
+  'diagnostics.inputLatencyLog': defaultCapability,
 } satisfies Record<EditableSettingsKey, FieldCapability>;
 
 const settingsSnapshotWithWriteHiddenPolicy = {
@@ -230,6 +231,7 @@ const settingsSnapshotWithWriteHiddenPolicy = {
       frontendRuntimeResidency: 'legacy',
     },
     memory: { enabled: true },
+    diagnostics: { inputLatencyLog: false },
   },
   capabilities: settingsSnapshotCapabilities,
   secretState: {
