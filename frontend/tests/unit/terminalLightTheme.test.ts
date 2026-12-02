@@ -102,6 +102,16 @@ test('FR-UIDS-019 AC-1: the light foreground, cursor and selection read on the l
   assert.deepEqual(low, []);
 });
 
+test('FR-UIDS-019 AC-1: the light terminal background is tinted, not pure white', () => {
+  const theme = lightTheme();
+  // #337: a pure white terminal glares. The floor is the todo column beside it
+  // (--bg-panel, 1.07:1 against white); a lighter grey does not read as a tint.
+  const againstWhite = contrastRatio(theme.background, '#ffffff');
+  console.log(`FR-UIDS-019 AC-1 light terminal background ${theme.background} against #ffffff: ${againstWhite.toFixed(3)}:1`);
+  assert.ok(againstWhite >= 1.07, `${theme.background} is tinted at least as much as the todo column`);
+  assert.equal(theme.cursorAccent, theme.background, 'the character under the block cursor is drawn in the background colour');
+});
+
 // ---- AC-2: dark as it was, contrast help in light only -----------------------------
 
 test('FR-UIDS-019 AC-2: the dark terminal palette and its view attributes are the ones before FR-UIDS-019', () => {
