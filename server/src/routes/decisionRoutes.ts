@@ -2,7 +2,7 @@
 // reads the request and answers the service's outcome.
 import { Router, type Request, type Response } from 'express';
 import { DECISION_STORE_UNAVAILABLE } from '../services/decision/decisionDatabase.js';
-import type { DecisionFailure, DecisionOutcome, DecisionService } from '../services/decision/DecisionService.js';
+import type { DecisionDraftInput, DecisionFailure, DecisionOutcome, DecisionService } from '../services/decision/DecisionService.js';
 
 const FAILURE_STATUS = {
   DECISION_NOT_FOUND: 404,
@@ -19,6 +19,9 @@ const failureMessage = (failure: DecisionFailure): string => {
     case 'DECISION_STATE_CONFLICT': return `decision request ${failure.decision.id} is ${failure.decision.status}`;
   }
 };
+
+/** The draft fields of a draft or submit request body. */
+const draftOf = (req: Request): DecisionDraftInput => ({ answers: req.body?.answers, overallNote: req.body?.overallNote });
 
 // @req FR-DEC-001 AC-1 AC-10
 /** A refused change also carries the current state, so the screen can show it. */
@@ -55,11 +58,11 @@ export function createDecisionRoutes(service: () => DecisionService | undefined)
   router.get('/:id', using((decisions, req, res) => answer(res, decisions.get(req.params.id))));
 
   router.put('/:id/draft', using((decisions, req, res) => {
-    answer(res, decisions.saveDraft(req.params.id, { answers: req.body?.answers, overallNote: req.body?.overallNote }));
+    answer(res, decisions.saveDraft(req.params.id, draftOf(req)));
   }));
 
   router.post('/:id/submit', using((decisions, req, res) => {
-    answer(res, decisions.submit(req.params.id, { answers: req.body?.answers, overallNote: req.body?.overallNote }));
+    answer(res, decisions.submit(req.params.id, draftOf(req)));
   }));
 
   router.post('/:id/dismiss', using((decisions, req, res) => answer(res, decisions.dismiss(req.params.id))));

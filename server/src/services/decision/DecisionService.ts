@@ -158,10 +158,11 @@ export class DecisionService {
     const same = db.prepare(`SELECT id FROM decision_requests
       WHERE requester_session_key = ? AND doc_hash = ? AND status = 'pending' ORDER BY created_at, id LIMIT 1`)
       .get(input.requester.sessionKey, hash) as { id: string } | undefined;
-    if (same) {
-      const existing = this.outcome(same.id);
-      if (!existing.ok) return existing as DocumentUnavailable;
-      return { ok: true, decision: existing.decision, duplicateOf: same.id };
+    const duplicate = same ? getDecisionRequest(db, same.id) : undefined;
+    if (duplicate) {
+      const read = this.readDocument(duplicate.id);
+      if (!read.ok) return read;
+      return { ok: true, decision: this.record(duplicate, read), duplicateOf: duplicate.id };
     }
     const { requester } = input;
     const created = insertDecisionRequest(db, documents, {
@@ -176,8 +177,7 @@ export class DecisionService {
       createdAt: clock.now().toISOString(),
     });
     notifier.changed(created.id);
-    const decision = this.outcome(created.id, { ok: true, request: JSON.parse(input.body) });
-    return { ok: true, decision: (decision as { ok: true; decision: DecisionRecord }).decision, duplicateOf: null };
+    return { ok: true, decision: this.record(created, { ok: true, request: JSON.parse(input.body) }), duplicateOf: null };
   }
 
   // @req FR-DEC-001 AC-1
@@ -258,12 +258,12 @@ export class DecisionService {
   // @req FR-DEC-001 AC-1 AC-5 AC-10
   /** Closes a pending request without deciding. Nothing is typed; the agent sees the state through get and list. */
   dismiss(id: string): DecisionOutcome {
-    return this.transition(id, 'dismissed', { closesWithoutDocument: true }, () => this.supersedeWaitingQuestions(id));
+    return this.close(id, 'dismissed');
   }
 
   // @req FR-DEC-001 AC-1 AC-10
   cancel(id: string): DecisionOutcome {
-    return this.transition(id, 'cancelled', { closesWithoutDocument: true }, () => this.supersedeWaitingQuestions(id));
+    return this.close(id, 'cancelled');
   }
 
   // @req FR-DEC-001 AC-10
@@ -313,6 +313,12 @@ export class DecisionService {
     return won ? this.changed(id, document) : this.refusal(id, document);
   }
 
+  // @req FR-DEC-001 AC-5 AC-10
+  /** Closing without a decision needs no request content, and the questions still waiting are superseded. */
+  private close(id: string, to: 'dismissed' | 'cancelled'): DecisionOutcome {
+    return this.transition(id, to, { closesWithoutDocument: true }, () => this.supersedeWaitingQuestions(id));
+  }
+
   // @req FR-DEC-001 AC-5
   private supersedeWaitingQuestions(id: string): void {
     this.deps.db.prepare("UPDATE decision_explanations SET state = 'superseded' WHERE request_id = ? AND state = 'asked'").run(id);
@@ -332,22 +338,26 @@ export class DecisionService {
   // @req DR-DEC-001 AC-7
   /** The current state; document is the request read earlier, or read now. */
   private outcome(id: string, document?: RequestDocument): DecisionOutcome {
-    const { db, clock } = this.deps;
-    const row = getDecisionRequest(db, id);
+    const row = getDecisionRequest(this.deps.db, id);
     if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };
     const read = document ?? this.readDocument(id);
     if (!read.ok) return read;
+    return { ok: true, decision: this.record(row, read) };
+  }
+
+  // @req FR-DEC-001 AC-1
+  // @req DR-DEC-001 AC-7
+  /** The record of a row already read, with its request document. */
+  private record(row: DecisionRequestRecord, read: Extract<RequestDocument, { ok: true }>): DecisionRecord {
+    const { db, clock } = this.deps;
     return {
-      ok: true,
-      decision: {
-        ...row,
-        stale: this.isStale(row, clock.now().getTime()),
-        requesterAlive: this.requesterAlive(row),
-        request: read.request,
-        ...(read.unavailable === undefined ? {} : { documentUnavailable: read.unavailable }),
-        draft: listDecisionAnswers(db, id, 0),
-        answers: row.revision > 0 ? listDecisionAnswers(db, id, row.revision) : [],
-      },
+      ...row,
+      stale: this.isStale(row, clock.now().getTime()),
+      requesterAlive: this.requesterAlive(row),
+      request: read.request,
+      ...(read.unavailable === undefined ? {} : { documentUnavailable: read.unavailable }),
+      draft: listDecisionAnswers(db, row.id, 0),
+      answers: row.revision > 0 ? listDecisionAnswers(db, row.id, row.revision) : [],
     };
   }
 
@@ -361,7 +371,7 @@ export class DecisionService {
       return { ok: false, code: 'DECISION_DOCUMENT_UNAVAILABLE', id, reason: `the request document cannot be read: ${(error as Error).message}` };
     }
     const request = parseJson(text);
-    return typeof request === 'object' && request !== null
+    return isJsonObject(request)
       ? { ok: true, request }
       : { ok: false, code: 'DECISION_DOCUMENT_UNAVAILABLE', id, reason: 'the request document is not a JSON object' };
   }
@@ -440,11 +450,16 @@ function answerProblem(answer: unknown, formTypes: readonly DecisionFormType[]):
 function requestBodyProblem(body: string): string | undefined {
   if (!isWellFormedUnicode(body)) return 'the request is not well-formed Unicode';
   const parsed = parseJson(body);
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return 'the request must be a JSON object';
-  const { items } = parsed as { items?: unknown };
+  if (!isJsonObject(parsed)) return 'the request must be a JSON object';
+  const { items } = parsed;
   if (!Array.isArray(items)) return 'the request must have an items array';
   const unknownType = items.findIndex((item) => !DECISION_FORM_TYPES.includes((item as { type?: unknown } | null)?.type as DecisionFormType));
   return unknownType >= 0 ? `items[${unknownType}].type must be one of ${DECISION_FORM_TYPES.join(', ')}` : undefined;
+}
+
+/** A JSON object: not null and not an array. */
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function parseJson(text: string): unknown {

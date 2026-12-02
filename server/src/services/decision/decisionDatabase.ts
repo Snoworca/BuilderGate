@@ -348,9 +348,8 @@ export function writeDecisionAnswers(
   answers: readonly DecisionAnswerInput[],
   updatedAt: string,
 ): void {
-  const request = db.prepare('SELECT form_types FROM decision_requests WHERE id = ?').get(requestId) as { form_types: string } | undefined;
-  if (!request) throw new Error(`no decision request ${requestId}`);
-  const formTypes = JSON.parse(request.form_types) as DecisionFormType[];
+  const formTypes = getDecisionRequest(db, requestId)?.formTypes;
+  if (!formTypes) throw new Error(`no decision request ${requestId}`);
   const upsert = db.prepare(`INSERT INTO decision_answers (request_id, revision, item_no, item_key, form_type, selected_option_keys,
       other_text, text, note, via, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
