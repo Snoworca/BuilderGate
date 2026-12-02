@@ -1922,5 +1922,178 @@
       "warnings": 396,
       "new_on_FR_DEC_001": 0
     }
+  },
+  "iter7_stage2": {
+    "source": "stage-2 worker deltas (IR-DEC-001 AC-2, FR-DEC-006 AC-4/AC-5/AC-9)",
+    "mcp_calls": [
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "IR-DEC-001",
+          "reference": "AC-2"
+        },
+        "result_id": "IR-DEC-001",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "IR-DEC-001",
+          "reference": "rationale"
+        },
+        "result_id": "IR-DEC-001",
+        "ok": true
+      },
+      {
+        "tool": "add_change_note",
+        "args": {
+          "id": "IR-DEC-001",
+          "reference": "change note"
+        },
+        "result_id": "IR-DEC-001",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-006",
+          "reference": "AC-4"
+        },
+        "result_id": "FR-DEC-006",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-006",
+          "reference": "AC-5"
+        },
+        "result_id": "FR-DEC-006",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-006",
+          "reference": "AC-9"
+        },
+        "result_id": "FR-DEC-006",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "FR-DEC-006",
+          "reference": "rationale"
+        },
+        "result_id": "FR-DEC-006",
+        "ok": true
+      },
+      {
+        "tool": "add_change_note",
+        "args": {
+          "id": "FR-DEC-006",
+          "reference": "change note"
+        },
+        "result_id": "FR-DEC-006",
+        "ok": true
+      }
+    ],
+    "validate_spec_result": {
+      "errors": 0,
+      "warnings": 396,
+      "new_on_touched": 0
+    }
+  },
+  "iter8_actions": {
+    "source": "coordinator: align delivery action lists with decisionDelivery.ts decisionDeliveryActions()",
+    "mcp_calls": [
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-006",
+          "reference": "AC-4"
+        },
+        "result_id": "FR-DEC-006",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-006",
+          "reference": "AC-9"
+        },
+        "result_id": "FR-DEC-006",
+        "ok": true
+      },
+      {
+        "tool": "append_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-006",
+          "reference": "append unheld"
+        },
+        "result_id": "FR-DEC-006",
+        "ok": true
+      },
+      {
+        "tool": "append_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-006",
+          "reference": "append finished"
+        },
+        "result_id": "FR-DEC-006",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "FR-DEC-006",
+          "reference": "rationale"
+        },
+        "result_id": "FR-DEC-006",
+        "ok": true
+      },
+      {
+        "tool": "add_change_note",
+        "args": {
+          "id": "FR-DEC-006",
+          "reference": "change note"
+        },
+        "result_id": "FR-DEC-006",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-007",
+          "reference": "AC-4"
+        },
+        "result_id": "FR-DEC-007",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "FR-DEC-007",
+          "reference": "rationale"
+        },
+        "result_id": "FR-DEC-007",
+        "ok": true
+      },
+      {
+        "tool": "add_change_note",
+        "args": {
+          "id": "FR-DEC-007",
+          "reference": "change note"
+        },
+        "result_id": "FR-DEC-007",
+        "ok": true
+      }
+    ],
+    "contradiction": "failed delivery (SESSION_GONE from a gone requester) offers retry, choose-session, copy-text in code; §9 decision 9 / D-071 / PRD-35 require Record only in the picker; AC kept per the decision, code refuses record-only on failed",
+    "validate_spec_result": {
+      "errors": 0,
+      "warnings": 396
+    }
   }
 }
