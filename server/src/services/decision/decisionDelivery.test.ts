@@ -441,6 +441,70 @@ test('FR-DEC-006 AC-9 FR-DEC-007 AC-4 AC-5 a delivery that failed because the re
   assert.equal(!again.ok && again.code, 'DECISION_STATE_CONFLICT', 'a recorded delivery refuses Record only again');
 });
 
+const ENDPOINT_ACTIONS = ['insert-now', 'retry', 'choose-session', 'record-only'] as const;
+
+test('FR-DEC-006 AC-12 a waiting delivery that is not held offers only Cancel and edit and refuses every other action with DECISION_STATE_CONFLICT', { timeout: 10_000 }, async () => {
+  const opened = await openDecisionDatabase(':memory:');
+  assert.equal(opened.ok, true, JSON.stringify(opened));
+  const db = (opened as { ok: true; db: SqliteDatabase }).db;
+  const pasted: string[] = [];
+  // No terminal: nothing is typed and nothing holds the delivery, so it stays waiting and not held.
+  const service = new DecisionService({
+    db,
+    clock: { now: () => START },
+    paster: { paste: async (_key, text) => { pasted.push(text); return { ok: true }; } },
+    notifier: { changed: () => {} },
+    sessions: { isOpen: () => true },
+  });
+  const registered = service.register({ body, requester: requester('key-a') });
+  assert.equal(registered.ok, true, JSON.stringify(registered));
+  const id = (registered as { ok: true; decision: { id: string } }).decision.id;
+  assert.equal(service.submit(id, { answers }).ok, true);
+  await service.deliveriesSettled();
+  const view = service.deliveryView(id);
+  assert.equal(view.ok && view.delivery.state, 'waiting');
+  assert.deepEqual(view.ok && view.delivery.reasons, [], 'not held');
+  assert.deepEqual(view.ok && view.delivery.actions, ['cancel-and-edit']);
+  for (const action of ENDPOINT_ACTIONS) {
+    const refused = await service.deliveryAction(id, { action, sessionKey: 'key-b' });
+    assert.equal(!refused.ok && refused.code, 'DECISION_STATE_CONFLICT', action);
+    const after = service.deliveryView(id);
+    assert.equal(after.ok && after.delivery.state, 'waiting', action + ' changed nothing');
+    assert.equal(after.ok && after.delivery.targetSessionKey, 'key-a', action + ' changed nothing');
+  }
+  assert.deepEqual(pasted, [], 'nothing was typed');
+  const cancelled = service.cancelDelivery(id);
+  assert.equal(cancelled.ok && cancelled.decision.status, 'pending', 'Cancel and edit, the one action offered, is taken');
+});
+
+test('FR-DEC-006 AC-13 a delivered, a recorded and a request with no delivery offer no action and refuse every action with DECISION_STATE_CONFLICT', { timeout: 10_000 }, async () => {
+  const h = await harness();
+  const delivered = h.decide('key-a');
+  await h.service.deliveriesSettled();
+  h.set('key-b', { bracketedPaste: false });
+  const recorded = h.decide('key-b');
+  await h.service.deliveriesSettled();
+  assert.equal((await h.service.deliveryAction(recorded, { action: 'record-only' })).ok, true);
+  const registered = h.service.register({ body: body.replace('Login', 'Login none'), requester: requester('key-a') });
+  assert.equal(registered.ok, true, JSON.stringify(registered));
+  const none = (registered as { ok: true; decision: { id: string } }).decision.id;
+  const cases: Array<[string, string, string]> = [[delivered, 'delivered', 'decided'], [recorded, 'recorded', 'decided'], [none, 'none', 'pending']];
+  const pastedBefore = h.pasted.length;
+  for (const [id, state, status] of cases) {
+    assert.equal(h.view(id).state, state);
+    assert.deepEqual(h.view(id).actions, [], state + ' offers no action');
+    for (const action of ENDPOINT_ACTIONS) {
+      const refused = await h.service.deliveryAction(id, { action, sessionKey: 'key-b' });
+      assert.equal(!refused.ok && refused.code, 'DECISION_STATE_CONFLICT', state + ': ' + action);
+    }
+    const cancel = h.service.cancelDelivery(id);
+    assert.equal(!cancel.ok && cancel.code, 'DECISION_STATE_CONFLICT', state + ': cancel and edit');
+    assert.equal(h.row(id).delivery_state, state, state + ' changed nothing');
+    assert.equal(h.row(id).status, status, state + ' changed nothing');
+  }
+  assert.equal(h.pasted.length, pastedBefore, 'nothing more was typed');
+});
+
 test('FR-DEC-006 AC-10 Cancel and edit returns a waiting delivery to pending with its answers as the draft, and the queued delivery drops itself', { timeout: 10_000 }, async () => {
   const h = await harness();
   h.gate.on = true;
