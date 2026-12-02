@@ -258,12 +258,12 @@ export class DecisionService {
   // @req FR-DEC-001 AC-1 AC-5 AC-10
   /** Closes a pending request without deciding. Nothing is typed; the agent sees the state through get and list. */
   dismiss(id: string): DecisionOutcome {
-    return this.close(id, 'dismissed');
+    return this.closeUndecided(id, 'dismissed');
   }
 
   // @req FR-DEC-001 AC-1 AC-10
   cancel(id: string): DecisionOutcome {
-    return this.close(id, 'cancelled');
+    return this.closeUndecided(id, 'cancelled');
   }
 
   // @req FR-DEC-001 AC-10
@@ -315,7 +315,7 @@ export class DecisionService {
 
   // @req FR-DEC-001 AC-5 AC-10
   /** Closing without a decision needs no request content, and the questions still waiting are superseded. */
-  private close(id: string, to: 'dismissed' | 'cancelled'): DecisionOutcome {
+  private closeUndecided(id: string, to: 'dismissed' | 'cancelled'): DecisionOutcome {
     return this.transition(id, to, { closesWithoutDocument: true }, () => this.supersedeWaitingQuestions(id));
   }
 
