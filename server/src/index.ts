@@ -43,6 +43,8 @@ import { createInputLatencyRoutes } from './routes/inputLatencyRoutes.js';
 import { serverInputLatencyTelemetry } from './services/inputLatencyTelemetry.js';
 import { TodoService } from './services/todo/TodoService.js';
 import { startMemoryFeature, type MemoryFeature } from './services/memory/memoryFeature.js';
+import { startDecisionFeature, type DecisionFeature } from './services/decision/decisionFeature.js';
+import { createDecisionRoutes } from './routes/decisionRoutes.js';
 import { createRoleRoutes } from './routes/roleRoutes.js';
 import { createMemoryRoutes } from './routes/memoryRoutes.js';
 import { unavailableSearchStatus } from './services/memory/search/MemorySearch.js';
@@ -267,6 +269,8 @@ const inputLatencyLogSetting = (): boolean => diagnosticsSettingsOf(runtimeConfi
 
 /** #287: long-term memory and the lead/coordinator registry (data/memory.db); off when the file cannot be opened. */
 let memoryFeature: MemoryFeature | undefined;
+// FR-DEC-001: undefined until started; ok:false while decisions.db cannot be opened.
+let decisionFeature: DecisionFeature | undefined;
 /** FR-AITUI-019: the auto save switch, interval and manual save retention in force. */
 let sessionSaveSettings: SessionSaveSettings = sessionSaveSettingsOf(config);
 let mcpListenerControllerInstance: StringRecord | null = null;
@@ -460,6 +464,7 @@ async function performServerGracefulShutdown(reason: string) {
   }
   // #287: no MCP call reaches the memory after the listener stops; closing checkpoints the WAL.
   if (memoryFeature?.ok) memoryFeature.close();
+  if (decisionFeature?.ok) decisionFeature.close();
   const result = await performGracefulShutdown(reason, {
     sessionManager,
     workspaceService,
@@ -1042,6 +1047,8 @@ function setupRoutes(): void {
     ? memoryFeature.searchStatus()
     : unavailableSearchStatus(memoryFeature?.reason ?? 'memory.db has not been opened', new Date()))));
   app.use('/api/usage-limits', authMiddleware, createUsageLimitsRoutes(usageLimitsService));
+  // FR-DEC-001 AC-1 AC-9: the decision window, through DecisionService; 503 while decisions.db is off.
+  app.use('/api/decisions', authMiddleware, createDecisionRoutes(() => (decisionFeature?.ok ? decisionFeature.service : undefined)));
   if (messengerNetRef) app.use('/api/messenger', authMiddleware, createMessengerNetRoutes(messengerNetRef));
   if (messengerRoomsRef) {
     const net = messengerNetRef;
@@ -1705,6 +1712,14 @@ async function startServer(): Promise<void> {
     });
     if (memoryFeature.ok) console.log('[Memory] memory.db opened');
     else console.warn(`[Memory] memory and role tools are off: ${memoryFeature.reason}`);
+    // FR-DEC-001 AC-8 AC-9, DR-DEC-001 AC-1: data/decisions.db; a store that cannot open turns off only decisions.
+    decisionFeature = await startDecisionFeature({
+      cwd: process.cwd(),
+      workspaces: workspaceService,
+      broadcast: (type, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(type, data),
+    });
+    if (decisionFeature.ok) console.log('[Decision] decisions.db opened');
+    else console.warn(`[Decision] decision requests are off: ${decisionFeature.reason}`);
     // FR-USAGE-005: polls local usage files; FR-USAGE-006 AC-4: alert secrets go through the config cipher.
     const usageSources = createUsageSources();
     usageLimitsService = new UsageLimitsService({
