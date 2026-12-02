@@ -173,3 +173,34 @@ test('FR-DEC-001 AC-1 DR-DEC-001 AC-4 AC-7 a request whose request_json is NULL 
     assert.deepEqual(listed.decisions.map((row) => [row.id, row.status, row.revision]), [['DR-0001', 'pending', 0]]);
   });
 });
+
+test('FR-DEC-005 AC-2 AC-6 PUT draft answers previewText in the uiLang the client sent, the same text the submitted decision formats to', async () => {
+  await withFeature(async (service) => {
+    service.register({ body, requester });
+    await withRoutes(service, async (call) => {
+      const ko = await call('PUT', '/api/decisions/DR-0001/draft', { ...draft, uiLang: 'ko' });
+      assert.equal(ko.status, 200, JSON.stringify(ko.json));
+      assert.ok(String(ko.json.previewText).startsWith('[BuilderGate 결정 요청 DR-0001 답변] Login persistence'), ko.json.previewText);
+      const en = await call('PUT', '/api/decisions/DR-0001/draft', { ...draft, uiLang: 'en' });
+      assert.equal(en.status, 200, JSON.stringify(en.json));
+      assert.ok(String(en.json.previewText).startsWith('[BuilderGate decision request DR-0001 answer] Login persistence'), en.json.previewText);
+      assert.equal((await call('POST', '/api/decisions/DR-0001/submit', { uiLang: 'en' })).status, 200);
+      const typed = service.resultText('DR-0001');
+      assert.equal(typed.ok, true, JSON.stringify(typed));
+      assert.equal((typed as { ok: true; text: string }).text, en.json.previewText, 'the window preview is the text delivery types');
+    });
+  });
+});
+
+test('FR-DEC-005 AC-2 the uiLang sent with POST submit frames the result of a request without lang', async () => {
+  await withFeature(async (service) => {
+    service.register({ body, requester });
+    await withRoutes(service, async (call) => {
+      assert.equal((await call('PUT', '/api/decisions/DR-0001/draft', { ...draft, uiLang: 'en' })).status, 200);
+      assert.equal((await call('POST', '/api/decisions/DR-0001/submit', { uiLang: 'ko' })).status, 200);
+    });
+    const typed = service.resultText('DR-0001');
+    assert.equal(typed.ok, true, JSON.stringify(typed));
+    assert.ok((typed as { ok: true; text: string }).text.startsWith('[BuilderGate 결정 요청 DR-0001 답변] Login persistence'));
+  });
+});

@@ -4,6 +4,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { listDecisionAnswers, openDecisionDatabase } from './decisionDatabase.js';
+import { formatDecisionResult } from './decisionTerminalText.js';
 import {
   DECISION_STALE_AFTER_MS,
   DECISION_STATUS_TRANSITIONS,
@@ -656,4 +657,65 @@ test('FR-DEC-001 AC-3 AC-10 DR-DEC-001 AC-4 a submit answers the state it commit
   assert.equal(result.decision.revision, 1);
   assert.equal(statusOf(h.db, id), 'decided');
   assert.deepEqual(result.decision.request, JSON.parse(body()));
+});
+
+test('FR-DEC-005 AC-6 the preview of a draft and the text of the submitted decision are the same text from the one formatter', async () => {
+  const h = await harness();
+  const id = h.register();
+  const answers = [
+    { itemNo: 1, selectedOptionKeys: ['cookie'], note: 'safer' },
+    { itemNo: 2, selectedOptionKeys: ['linux', 'win'], via: 'recommended-fill' as const },
+    { itemNo: 3, selectedOptionKeys: [], via: 'deferred' as const },
+  ];
+  assert.equal(h.service.saveDraft(id, { answers, overallNote: 'thanks', uiLang: 'ko' }).ok, true);
+  const preview = h.service.resultText(id);
+  assert.equal(preview.ok, true, JSON.stringify(preview));
+  assert.equal(h.service.submit(id, { uiLang: 'ko' }).ok, true);
+  const delivered = h.service.resultText(id);
+  assert.equal(delivered.ok, true, JSON.stringify(delivered));
+  const text = (delivered as { ok: true; text: string }).text;
+  assert.equal(text, (preview as { ok: true; text: string }).text, 'what the window previewed is what delivery types');
+  assert.equal(text, formatDecisionResult({
+    id, request: JSON.parse(body()), answers: listDecisionAnswers(h.db, id, 1), overallNote: 'thanks', explanationItems: [], uiLang: 'ko',
+  }), 'built by decisionTerminalText.ts from the stored answers of the decided revision');
+  assert.ok(text.startsWith(`[BuilderGate decision request ${id} answer] Login persistence`), 'the request lang en wins over uiLang ko');
+});
+
+test('FR-DEC-005 AC-1 the result text counts the explanation requests stored for the request', async () => {
+  const h = await harness();
+  const id = h.register();
+  addExplanation(h.db, id, 'Q1', 'answered', 'delivered');
+  addExplanation(h.db, id, 'Q2', 'asked', 'waiting');
+  h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] });
+  const result = h.service.resultText(id);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const lines = (result as { ok: true; text: string }).text.split('\n');
+  assert.ok(lines.includes('Explanation requests before deciding: 2 (item 1) — the record is in decision.get'), lines.join('\n'));
+  assert.equal(lines.at(-1), `Original request and every option: MCP buildergate.decision.get {"id":"${id}"}`);
+});
+
+test('FR-DEC-005 AC-1 the result text of an unknown id or a lost request body is an answer, not an exception', async () => {
+  const h = await harness();
+  assert.deepEqual(h.service.resultText('DR-9999'), { ok: false, code: 'DECISION_NOT_FOUND', id: 'DR-9999' });
+  const id = h.register();
+  h.setBody(id, null);
+  const lost = h.service.resultText(id);
+  assert.equal(lost.ok, false);
+  assert.equal((lost as { code: string }).code, 'DECISION_DOCUMENT_UNAVAILABLE');
+});
+
+test('FR-DEC-005 AC-2 a request without lang is framed in the uiLang of the latest draft or submit call, kept for the delivery', async () => {
+  const h = await harness();
+  const noLang = JSON.stringify({ ...JSON.parse(body()), lang: undefined });
+  const id = h.register(requesterA, noLang);
+  const header = (text: string) => text.split('\n')[0];
+  h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }], uiLang: 'ko' });
+  assert.equal(header((h.service.resultText(id) as { ok: true; text: string }).text),
+    `[BuilderGate 결정 요청 ${id} 답변] Login persistence — 사용자가 3개 항목 중 1개를 결정했습니다.`);
+  h.service.saveDraft(id, { answers: [] });
+  assert.ok(header((h.service.resultText(id) as { ok: true; text: string }).text).startsWith('[BuilderGate 결정 요청'),
+    'a call without uiLang keeps the language sent before');
+  assert.equal(h.service.submit(id, { uiLang: 'en' }).ok, true);
+  assert.ok(header((h.service.resultText(id) as { ok: true; text: string }).text).startsWith(`[BuilderGate decision request ${id} answer]`),
+    'the uiLang of the submit call frames the text delivery types, with no uiLang passed again');
 });
