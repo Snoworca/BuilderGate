@@ -1,0 +1,60 @@
+{
+  "wave": "wave-1",
+  "round": 1,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "V1-001",
+      "reason": "FR-DEC-001 AC-5 \"drop its undelivered prompts\": after dismiss the explanation rows are state=superseded but keep delivery_state=waiting. The schema has no dropped delivery value and the prompt queue/hold (decisionDelivery.ts, I-002, #346) is not in this wave; a scratch probe showed status=dismissed, asked questions superseded and zero paster calls. No red test against the wave-1 surface."
+    },
+    {
+      "id": "V1-002",
+      "reason": "FR-DEC-001 AC-2 \"database as an interface the decision module defines\": deps.db is the structural interface SqliteDatabase from server/src/utils/nodeSqlite.ts, not one declared in the decision module. The stated purpose (in-memory DB, no network/fs/clock in service tests) holds and DecisionService.test.ts runs on :memory:. A wording gap with no behavioral failure; no red test possible."
+    },
+    {
+      "id": "V1-003",
+      "reason": "FR-DEC-001 AC-1/AC-9 MCP side (register/cancel through MCP, MCP_DECISION_STORE_UNAVAILABLE answers): the MCP tools belong to IR-DEC-001 (wave-2, successor). In this wave REST answers 503 DECISION_STORE_UNAVAILABLE and decisionFeature exports MCP_DECISION_STORE_UNAVAILABLE; a feature-off test passes. Nothing to fail yet."
+    },
+    {
+      "id": "V1-004",
+      "reason": "C-009 (no real filesystem in tests): decisionDatabase/decisionFeature/decisionRoutes tests use mkdtemp only for cases that need a real file (DR-DEC-001 AC-1 path, AC-2 newer file, AC-7 restart, feature open). The service rules run on :memory:. A test-style concern, not a product defect; no red test."
+    },
+    {
+      "id": "V1-005",
+      "reason": "FR-DEC-001 AC-4: a draft save replaces the whole item row, so a note-only save resets that item's selection. The AC says \"merged per item with last write wins\", which this per-item replacement matches; no assertion from the AC text fails."
+    },
+    {
+      "id": "V1-006",
+      "reason": "DR-DEC-001 AC-2: a newer-schema file left with a pending -wal could be checkpointed into the main file when the refused connection closes. Speculative: not reproduced, logical content would be unchanged, and the shipped test (byte-identical sha256 of a newer file) passes."
+    }
+  ],
+  "residual": [],
+  "probes": {
+    "scratch_test": "/tmp/claude-1000/-home-beom-work-git-BuilderGate/6ee42028-d6e3-4f3d-a6eb-5556efcaf9f6/scratchpad/probe-w1r1.test.ts",
+    "result": "7/7 pass: FR-DEC-001 AC-10 decided->cancel/dismiss/draft refused with current state, cancelDelivery->resubmit keeps answers, refused once delivered; AC-5 dismiss types nothing and supersedes asked questions; AC-6 duplicateOf is per requester and cleared after dismiss; AC-7 stale after 24h and nothing expires; DR-DEC-001 AC-4 verbatim body with whitespace/unicode; AC-1 file opens in wal with busy_timeout 2000",
+    "extra_commands": [
+      {
+        "command": "npm run check:consumer-manifest",
+        "exit_code": 0,
+        "note": "C-002/I-001 reseal after index.ts holds"
+      },
+      {
+        "command": "cd server && npx tsx --test src/services/TerminalResourcePolicy.test.ts",
+        "exit_code": 0,
+        "note": "C-011, 21/21 pass"
+      },
+      {
+        "command": "git check-ignore -v server/data/decisions.db{,-wal,-shm}",
+        "exit_code": 0,
+        "note": "DR-DEC-001 AC-8: all three ignored by .gitignore:71"
+      }
+    ],
+    "exclusions": "PRD-44: no DELETE/expiry of requests (the only DELETE removes the rolled-back revision answers in cancelDelivery); PRD-47: no data/decisions/<id>/ files, decisionDocuments.ts removed; PRD-43/45/46: no MCP tools in this wave. C-001: broadcast only via app.get(wsRouter).broadcastAll, no sealed file in the diff; C-003: no DecisionRequest type or decisionId field; C-008: no locks."
+  },
+  "regression": {
+    "command": "bash docs/research/decision-request/waves/verify.sh",
+    "exit_code": 0,
+    "notes": "server tsc clean, monolithic runner 533 passed, decision server suites 87/87, frontend tsc -b clean, i18nGuards + mobileDrawerMenu 16/16; log /tmp/claude-1000/-home-beom-work-git-BuilderGate/6ee42028-d6e3-4f3d-a6eb-5556efcaf9f6/scratchpad/verify-w1r1.log"
+  }
+}
