@@ -1,6 +1,9 @@
 // FR-DEC-001: the one owner of the decision request rules. REST routes and MCP tools call it and keep no
 // rule of their own, so the same input through either leaves the same stored state.
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
+import { formatDecisionResult, frameLangOf } from './decisionTerminalText.js';
+import { isLongerThan, textOf } from './decisionRequestText.js';
+import { DecisionDelivery, type DecisionDeliveryView, type DecisionPaster, type DecisionTerminal } from './decisionDelivery.js';
 import {
   DECISION_ANSWER_VIAS,
   DECISION_FORM_TYPES,
@@ -8,9 +11,11 @@ import {
   decisionBodyHash,
   getDecisionRequest,
   getDecisionRequestJson,
+  getDecisionUiLang,
   insertDecisionRequest,
   isWellFormedUnicode,
   listDecisionAnswers,
+  listDecisionExplanationItemNos,
   listDecisionRequests,
   writeDecisionAnswers,
   type DecisionAnswerInput,
@@ -28,10 +33,7 @@ export interface DecisionClock {
   now(): Date;
 }
 
-/** Types text into the agent terminal of a session. Results and explanation prompts are delivered through it. */
-export interface DecisionPaster {
-  paste(sessionKey: string, text: string): Promise<{ ok: true } | { ok: false; reason: string }>;
-}
+export type { DecisionPaster, DecisionTerminal } from './decisionDelivery.js';
 
 /** Hears every change of a request, to tell the screens. */
 export interface DecisionNotifier {
@@ -49,6 +51,8 @@ export interface DecisionServiceDeps {
   paster: DecisionPaster;
   notifier: DecisionNotifier;
   sessions: DecisionSessionDirectory;
+  /** What the target terminal shows (FR-DEC-006); without it nothing is typed and deliveries stay waiting. */
+  terminal?: DecisionTerminal;
 }
 
 /** Who asked: read from the caller's connection, never from the request body. */
@@ -72,7 +76,24 @@ export interface DecisionDraftInput {
   answers?: readonly DecisionAnswerInput[];
   /** Left as it is when undefined. */
   overallNote?: string | null;
+  /** The client's UI language; kept for the result text when it names a frame language, else ignored. */
+  uiLang?: unknown;
+  /** Submit only: Press Enter too, off unless true (FR-DEC-006 AC-2). */
+  pressEnter?: unknown;
 }
+
+/** A delivery action of the decision window; Cancel and edit is cancelDelivery, Copy text needs no server. */
+export interface DecisionDeliveryActionInput {
+  action?: unknown;
+  /** The session to type into, for choose-session. */
+  sessionKey?: unknown;
+}
+
+export type DecisionDeliveryOutcome = { ok: true; decision: DecisionRecord; delivery: DecisionDeliveryView } | DecisionFailure;
+
+// @req IR-DEC-001 AC-4
+/** Design D-117: the longest item note or overall note, in characters. */
+export const DECISION_NOTE_MAX_CHARS = 2000;
 
 // @req FR-DEC-001 AC-7
 export const DECISION_STALE_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -114,10 +135,16 @@ export interface DecisionRecord extends DecisionRequestRecord {
 export type DecisionFailure =
   | { ok: false; code: 'DECISION_NOT_FOUND'; id: string }
   | { ok: false; code: 'DECISION_INVALID'; reason: string }
+  /** An answer names an option its item lacks, or takes a form its item type does not (IR-DEC-001 AC-4). */
+  | { ok: false; code: 'DECISION_ANSWER_INVALID'; reason: string }
+  /** An item note or the overall note is longer than DECISION_NOTE_MAX_CHARS (IR-DEC-001 AC-4). */
+  | { ok: false; code: 'DECISION_NOTE_TOO_LONG'; reason: string }
   /** The request exists but its stored body (request_json) cannot be read; nothing was changed. */
   | { ok: false; code: 'DECISION_DOCUMENT_UNAVAILABLE'; id: string; reason: string }
   /** The change is not allowed from the state the request is in; decision is that state. */
-  | { ok: false; code: 'DECISION_STATE_CONFLICT'; decision: DecisionRecord };
+  | { ok: false; code: 'DECISION_STATE_CONFLICT'; decision: DecisionRecord }
+  /** Retry was offered, but the session the delivery types into is closed; nothing was changed (FR-DEC-006 AC-9). */
+  | { ok: false; code: 'DECISION_TARGET_GONE'; id: string };
 
 export type DecisionOutcome = { ok: true; decision: DecisionRecord } | DecisionFailure;
 
@@ -136,10 +163,12 @@ type RequestDocument = { ok: true; request: unknown; unavailable?: string } | Do
 /** closesWithoutDocument: the change needs no request content, so a lost document must not keep the request open. */
 type TransitionRule = { set?: string; setParams?: unknown[]; where?: string; closesWithoutDocument?: boolean };
 
-/** overall_note stays as it is unless the input names one; parameters from noteParams. */
-const KEEP_OR_SET_NOTE = 'overall_note = CASE WHEN ? THEN ? ELSE overall_note END';
-const noteParams = (input: DecisionDraftInput): [number, string | null] =>
-  (input.overallNote === undefined ? [0, null] : [1, input.overallNote]);
+/** overall_note stays as it is unless the input names one, ui_lang unless the input names a frame language; parameters from draftFieldParams. */
+const KEEP_OR_SET_DRAFT_FIELDS = `overall_note = CASE WHEN ? THEN ? ELSE overall_note END,
+  ui_lang = COALESCE(?, ui_lang)`;
+// @req FR-DEC-005 AC-2
+const draftFieldParams = (input: DecisionDraftInput): [number, string | null, string | null] =>
+  [...(input.overallNote === undefined ? [0, null] as const : [1, input.overallNote] as const), frameLangOf(input.uiLang) ?? null];
 
 /** WHERE condition of a change allowed only while the request is pending. */
 const PENDING_ONLY = "status = 'pending'";
@@ -147,9 +176,16 @@ const PENDING_ONLY = "status = 'pending'";
 const standIn = (read: DocumentUnavailable): RequestDocument => ({ ok: true, request: null, unavailable: read.reason });
 
 const invalid = (reason: string): Extract<DecisionFailure, { code: 'DECISION_INVALID' }> => ({ ok: false, code: 'DECISION_INVALID', reason });
+const answerInvalid = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_ANSWER_INVALID', reason });
+const noteTooLong = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_NOTE_TOO_LONG', reason });
 
 export class DecisionService {
-  constructor(private readonly deps: DecisionServiceDeps) {}
+  private readonly delivery: DecisionDelivery;
+
+  constructor(private readonly deps: DecisionServiceDeps) {
+    const { db, clock, paster, notifier, terminal } = deps;
+    this.delivery = new DecisionDelivery({ db, clock, paster, notifier, terminal, resultText: (id) => this.resultText(id) });
+  }
 
   // @req FR-DEC-001 AC-1 AC-6
   register(input: DecisionRegisterInput): DecisionRegistration {
@@ -223,8 +259,8 @@ export class DecisionService {
     const { db, clock } = this.deps;
     const at = clock.now().toISOString();
     const saved = inTransaction(db, () => {
-      const changes = db.prepare(`UPDATE decision_requests SET ${KEEP_OR_SET_NOTE} WHERE id = ? AND ${PENDING_ONLY}`)
-        .run(...noteParams(input), id).changes;
+      const changes = db.prepare(`UPDATE decision_requests SET ${KEEP_OR_SET_DRAFT_FIELDS} WHERE id = ? AND ${PENDING_ONLY}`)
+        .run(...draftFieldParams(input), id).changes;
       if (Number(changes) === 0) return false;
       writeDecisionAnswers(db, id, 0, checked.answers, at);
       return true;
@@ -237,15 +273,17 @@ export class DecisionService {
    * Of two submits for one pending request exactly one wins: the status changes through one conditional
    * update, and the answers are written in the same transaction. The loser gets the current state.
    */
+  // @req FR-DEC-006 AC-2
   submit(id: string, input: DecisionDraftInput = {}): DecisionOutcome {
     const checked = this.checkDraft(id, input);
     if (!checked.ok) return checked;
+    if (input.pressEnter !== undefined && typeof input.pressEnter !== 'boolean') return invalid('pressEnter must be true or false');
     const { db, clock } = this.deps;
     const at = clock.now().toISOString();
-    return this.transition(id, 'decided', {
+    const submitted = this.transition(id, 'decided', {
       set: `revision = revision + 1, decided_at = ?, delivery_state = 'waiting',
-        delivery_target_session_key = requester_session_key, ${KEEP_OR_SET_NOTE}`,
-      setParams: [at, ...noteParams(input)],
+        delivery_target_session_key = requester_session_key, delivery_enter = ?, ${KEEP_OR_SET_DRAFT_FIELDS}`,
+      setParams: [at, input.pressEnter === true ? 1 : 0, ...draftFieldParams(input)],
     }, () => {
       writeDecisionAnswers(db, id, 0, checked.answers, at);
       db.prepare(`INSERT INTO decision_answers (request_id, revision, item_no, item_key, form_type, selected_option_keys,
@@ -255,6 +293,9 @@ export class DecisionService {
         FROM decision_answers a JOIN decision_requests r ON r.id = a.request_id
         WHERE a.request_id = ? AND a.revision = 0`).run(id);
     });
+    // @req FR-DEC-006 AC-1
+    if (submitted.ok) void this.delivery.enqueue(id);
+    return submitted;
   }
 
   // @req FR-DEC-001 AC-1 AC-5 AC-10
@@ -268,11 +309,41 @@ export class DecisionService {
     return this.closeUndecided(id, 'cancelled');
   }
 
+  // @req FR-DEC-005 AC-1 AC-2 AC-6
+  /**
+   * The text typed into the agent terminal: the answers of the current revision, which is the draft while the
+   * request is pending, so the window preview of a draft and the delivery of the decision it becomes are one
+   * formatting of the same answers. Framed in the request lang, else the uiLang of the latest draft or submit call.
+   */
+  resultText(id: string): { ok: true; text: string } | Extract<DecisionFailure, { code: 'DECISION_NOT_FOUND' | 'DECISION_DOCUMENT_UNAVAILABLE' }> {
+    const { db } = this.deps;
+    const row = getDecisionRequest(db, id);
+    if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };
+    const read = this.readDocument(id);
+    if (!read.ok) return read;
+    return {
+      ok: true,
+      text: formatDecisionResult({
+        id: row.id,
+        request: read.request,
+        answers: listDecisionAnswers(db, id, row.revision),
+        overallNote: row.overallNote,
+        explanationItems: listDecisionExplanationItemNos(db, id),
+        uiLang: getDecisionUiLang(db, id),
+      }),
+    };
+  }
+
   // @req FR-DEC-001 AC-10
-  /** Cancel and edit: a decision whose result still waits goes back to pending, its answers kept as the draft. */
+  // @req FR-DEC-006 AC-10
+  /**
+   * Cancel and edit: a decision whose result still waits goes back to pending, its answers kept as the draft. A result
+   * being typed is no longer waiting for this, so the cancel loses and gets the current state.
+   */
   cancelDelivery(id: string): DecisionOutcome {
     const { db } = this.deps;
-    return this.transition(id, 'pending', {
+    if (this.delivery.isTyping(id)) return this.refusal(id);
+    const cancelled = this.transition(id, 'pending', {
       set: `revision = revision - 1, decided_at = NULL, delivery_state = 'none', delivery_failure_code = NULL,
         delivery_target_session_key = NULL, delivery_enter = NULL`,
       where: "delivery_state = 'waiting'",
@@ -280,6 +351,87 @@ export class DecisionService {
       db.prepare('DELETE FROM decision_answers WHERE request_id = ? AND revision = (SELECT revision + 1 FROM decision_requests WHERE id = ?)')
         .run(id, id);
     });
+    if (cancelled.ok) this.delivery.forget(id);
+    return cancelled;
+  }
+
+  // @req FR-DEC-006 AC-3 AC-4 AC-5 AC-9
+  /** The delivery of a request as the window shows it: state, hold reason, elapsed wait and the actions offered. */
+  deliveryView(id: string): DecisionDeliveryOutcome {
+    const current = this.outcome(id);
+    if (!current.ok) return current;
+    return { ok: true, decision: current.decision, delivery: this.delivery.view(current.decision) };
+  }
+
+  // @req FR-DEC-006 AC-4 AC-5 AC-9
+  /**
+   * Insert now, Retry, Choose another session and Record only. Each is offered only from the delivery state that
+   * allows it, and refused with the current state otherwise; the change itself is one conditional update.
+   */
+  async deliveryAction(id: string, input: DecisionDeliveryActionInput): Promise<DecisionDeliveryOutcome> {
+    const { action } = input;
+    if (action !== 'insert-now' && action !== 'retry' && action !== 'choose-session' && action !== 'record-only') {
+      return invalid('action must be one of insert-now, retry, choose-session, record-only');
+    }
+    const current = this.deliveryView(id);
+    if (!current.ok) return current;
+    if (this.delivery.isTyping(id) || !current.delivery.actions.includes(action)) return this.refusal(id);
+    if (action === 'insert-now') {
+      await this.delivery.enqueue(id, { force: true });
+      return this.deliveryView(id);
+    }
+    // The state the offered actions were read from; a delivery that changed meanwhile matches no row.
+    const unchanged = { where: "status = 'decided' AND delivery_state = ?", params: [current.delivery.state] };
+    if (action === 'record-only') {
+      if (!this.updateDelivery(id, `delivery_state = 'recorded', delivery_failure_code = NULL`, unchanged)) return this.refusal(id);
+      this.delivery.forget(id);
+      return this.deliveryView(id);
+    }
+    const sessionKey = action === 'choose-session' ? input.sessionKey : current.decision.deliveryTargetSessionKey;
+    if (typeof sessionKey !== 'string' || !this.deps.sessions.isOpen(sessionKey)) {
+      if (action === 'choose-session') return invalid('sessionKey must name an open session');
+      // @req FR-DEC-006 AC-9
+      // @req IR-DEC-001 AC-2
+      return { ok: false, code: 'DECISION_TARGET_GONE', id };
+    }
+    if (!this.updateDelivery(id, `delivery_state = 'waiting', delivery_failure_code = NULL, delivery_target_session_key = ?`, unchanged, [sessionKey])) {
+      return this.refusal(id);
+    }
+    this.delivery.restartWait(id);
+    await this.delivery.enqueue(id);
+    return this.deliveryView(id);
+  }
+
+  // @req FR-DEC-006 AC-8
+  /** awaitingInput of this session turned false: its held deliveries are tried again. */
+  sessionReady(sessionKey: string): void {
+    this.delivery.retryWaiting(sessionKey);
+  }
+
+  // @req FR-DEC-006 AC-7 AC-8
+  /** The backstop tick, and the resume after a restart: every delivery still waiting is tried again. */
+  retryHeldDeliveries(): void {
+    this.delivery.retryWaiting();
+  }
+
+  /** Resolves when every delivery attempt queued so far has run. */
+  deliveriesSettled(): Promise<void> {
+    return this.delivery.settled();
+  }
+
+  // @req FR-DEC-006 AC-7
+  /** Before the store closes: no new attempt, and the ones under way finish and are recorded. */
+  stopDeliveries(): Promise<void> {
+    return this.delivery.stop();
+  }
+
+  // @req FR-DEC-006 AC-9
+  /** One conditional update of the delivery columns, notified when it won. */
+  private updateDelivery(id: string, set: string, from: { where: string; params: readonly unknown[] }, setParams: readonly unknown[] = []): boolean {
+    const won = Number(this.deps.db.prepare(`UPDATE decision_requests SET ${set} WHERE id = ? AND ${from.where}`)
+      .run(...setParams, id, ...from.params).changes) > 0;
+    if (won) this.deps.notifier.changed(id);
+    return won;
   }
 
   // @req FR-DEC-001 AC-8
@@ -290,6 +442,8 @@ export class DecisionService {
       WHERE status IN ('pending', 'decided') AND requester_session_key IN (${sessionKeys.map(() => '?').join(', ')})
       ORDER BY created_at, id`).all(...sessionKeys) as Array<{ id: string }>;
     for (const row of rows) this.deps.notifier.changed(row.id);
+    // @req FR-DEC-006 AC-9
+    for (const sessionKey of sessionKeys) this.delivery.retryWaiting(sessionKey);
   }
 
   // @req FR-DEC-001 AC-3 AC-10
@@ -407,23 +561,33 @@ export class DecisionService {
   }
 
   // @req FR-DEC-001 AC-4
+  // @req IR-DEC-001 AC-4
   /**
    * The answers as the database takes them, or why not. A request that is no longer pending answers its state
-   * first; the conditional update stays the final judge.
+   * first; the conditional update stays the final judge. Each answer must fit the item of the stored request it
+   * names; while that request cannot be read only the form types are checked, and the change answers why it cannot.
    */
   private checkDraft(id: string, input: DecisionDraftInput): { ok: true; answers: DecisionAnswerInput[] } | DecisionFailure {
     const request = getDecisionRequest(this.deps.db, id);
     if (!request) return { ok: false, code: 'DECISION_NOT_FOUND', id };
     if (request.status !== 'pending') return this.refusal(id, this.documentOrUnavailable(id));
     if (!isOptionalText(input.overallNote)) return invalid('overallNote must be text');
+    if (isLongerThanNoteLimit(input.overallNote)) return noteTooLong(`overallNote is longer than ${DECISION_NOTE_MAX_CHARS} characters`);
     const { answers } = input;
     if (answers === undefined) return { ok: true, answers: [] };
     if (!Array.isArray(answers)) return invalid('answers must be an array');
+    const read = this.readDocument(id);
+    const items = read.ok ? (read.request as { items?: unknown }).items : undefined;
     const checked: DecisionAnswerInput[] = [];
     for (const [index, answer] of answers.entries()) {
       const problem = answerProblem(answer, request.formTypes);
       if (problem) return invalid(`answers[${index}]: ${problem}`);
-      checked.push({ ...(answer as DecisionAnswerInput), selectedOptionKeys: (answer as DecisionAnswerInput).selectedOptionKeys ?? [] });
+      const shaped = { ...(answer as DecisionAnswerInput), selectedOptionKeys: (answer as DecisionAnswerInput).selectedOptionKeys ?? [] };
+      if (isLongerThanNoteLimit(shaped.note)) return noteTooLong(`answers[${index}]: note is longer than ${DECISION_NOTE_MAX_CHARS} characters`);
+      const item = Array.isArray(items) ? items[shaped.itemNo - 1] : undefined;
+      const misfit = answerFormProblem(shaped, request.formTypes[shaped.itemNo - 1], isJsonObject(item) ? item : undefined);
+      if (misfit) return answerInvalid(`answers[${index}]: ${misfit}`);
+      checked.push(shaped);
     }
     return { ok: true, answers: checked };
   }
@@ -443,6 +607,38 @@ function answerProblem(answer: unknown, formTypes: readonly DecisionFormType[]):
   }
   if (![itemKey, otherText, text, note].every(isOptionalText)) return 'itemKey, otherText, text and note must be text';
   if (via !== undefined && !DECISION_ANSWER_VIAS.includes(via as DecisionAnswerVia)) return `via must be one of ${DECISION_ANSWER_VIAS.join(', ')}`;
+  return undefined;
+}
+
+// @req IR-DEC-001 AC-4
+function isLongerThanNoteLimit(note: unknown): boolean {
+  return typeof note === 'string' && isLongerThan(note, DECISION_NOTE_MAX_CHARS);
+}
+
+const hasText = (value: unknown): boolean => typeof value === 'string' && value !== '';
+
+// @req IR-DEC-001 AC-4
+/**
+ * Why an answer does not fit its item: option keys only on single and multiple items and only keys the item offers,
+ * each once, one choice at most on a single item and no more than max on a multiple one, own text (otherText) only
+ * where allowOther is not false, and free text only on text items. item is undefined while the request cannot be read.
+ */
+function answerFormProblem(answer: DecisionAnswerInput, formType: DecisionFormType, item: Record<string, unknown> | undefined): string | undefined {
+  const keys = answer.selectedOptionKeys;
+  const ownText = hasText(answer.otherText);
+  if (formType === 'text') {
+    if (keys.length > 0) return 'a text item takes no option keys';
+    return ownText ? 'a text item takes no own text' : undefined;
+  }
+  if (hasText(answer.text)) return `a ${formType} item takes option keys or own text, not free text`;
+  if (new Set(keys).size !== keys.length) return 'an option key is named twice';
+  const offered = Array.isArray(item?.options) ? item.options.map((option) => (isJsonObject(option) ? textOf(option.key) : undefined)) : undefined;
+  const unknown = offered ? keys.find((key) => !offered.includes(key)) : undefined;
+  if (unknown !== undefined) return `${unknown} is not an option of this item`;
+  if (ownText && item?.allowOther === false) return 'this item does not take own text';
+  if (formType === 'single' && keys.length + (ownText ? 1 : 0) > 1) return 'a single item takes one option or own text';
+  const max = item?.max;
+  if (formType === 'multiple' && Number.isInteger(max) && keys.length > (max as number)) return `this item takes at most ${max} options`;
   return undefined;
 }
 

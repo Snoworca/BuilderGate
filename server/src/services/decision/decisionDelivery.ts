@@ -1,0 +1,382 @@
+// FR-DEC-006: typing a decided result into the agent terminal. One queue per session key and one hold predicate,
+// shared by results and explanation prompts (I-002). The delivery columns of decision_requests are the record of
+// it, so a delivery left waiting survives a restart; why a delivery is held lives only in memory and is read again.
+import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
+import type { INPUT_GATEWAY_DENIAL_CODES } from '../SessionInputGateway.js';
+import { getDecisionRequest, type DecisionDeliveryState, type DecisionRequestRecord } from './decisionDatabase.js';
+
+// @req FR-DEC-006 AC-1
+/** The input gateway source of decision pastes, beside the messenger's own. */
+export const DECISION_PASTE_SOURCE = 'decision-request';
+
+// @req FR-DEC-006 AC-3
+/** In the order they are reported; the first is the reason shown. */
+export const DECISION_HOLD_REASONS = ['AGENT_NOT_FOREGROUND', 'BRACKETED_PASTE_OFF', 'AWAITING_INPUT', 'REPLAY_PENDING', 'SESSION_BUSY'] as const;
+export type DecisionHoldReason = (typeof DECISION_HOLD_REASONS)[number];
+
+// @req FR-DEC-006 AC-9
+export const DECISION_DELIVERY_FAILURES = ['SESSION_GONE', 'PASTE_NOT_ACCEPTED', 'INPUT_BUSY'] as const;
+export type DecisionDeliveryFailure = (typeof DECISION_DELIVERY_FAILURES)[number];
+
+// @req FR-DEC-006 AC-4
+export const DECISION_INSERT_NOW_EMPHASIS_MS = 60_000;
+
+// @req FR-DEC-006 AC-8
+/** The slow tick that retries every held delivery, for the signals that come with no tab event. */
+export const DECISION_DELIVERY_BACKSTOP_MS = 30_000;
+
+export const DECISION_DELIVERY_ACTIONS = ['insert-now', 'retry', 'choose-session', 'record-only', 'cancel-and-edit', 'copy-text'] as const;
+export type DecisionDeliveryAction = (typeof DECISION_DELIVERY_ACTIONS)[number];
+
+/** What the target terminal shows right now. open false means the session is gone; the rest is then not read. */
+export interface DecisionTerminalSignals {
+  open: boolean;
+  agentForeground: boolean;
+  bracketedPaste: boolean;
+  awaitingInput: boolean;
+  replayPending: boolean;
+  busy: boolean;
+}
+
+export interface DecisionTerminal {
+  read(sessionKey: string): DecisionTerminalSignals;
+}
+
+/** Types text into the agent terminal of a session. Results and explanation prompts are delivered through it. */
+export interface DecisionPaster {
+  paste(sessionKey: string, text: string, options?: { enter: boolean }): Promise<{ ok: true } | { ok: false; reason: string }>;
+}
+
+/** The trusted paster of index.ts: true when written, false when the text was written but its Enter was not, else the refusal. */
+export type TrustedPaste = (sessionKey: string, text: string, submit: boolean) => Promise<boolean | { ok: false; code: string }>;
+
+export interface DecisionScheduler {
+  every(ms: number, run: () => void): { stop(): void };
+}
+
+// @req FR-DEC-006 AC-3 AC-5
+/** The one hold predicate: every reason the agent is not ready for a paste, empty when it is. */
+export function decisionHoldReasons(signals: DecisionTerminalSignals): DecisionHoldReason[] {
+  const held: Record<DecisionHoldReason, boolean> = {
+    AGENT_NOT_FOREGROUND: !signals.agentForeground,
+    BRACKETED_PASTE_OFF: !signals.bracketedPaste,
+    AWAITING_INPUT: signals.awaitingInput,
+    REPLAY_PENDING: signals.replayPending,
+    SESSION_BUSY: signals.busy,
+  };
+  return DECISION_HOLD_REASONS.filter((reason) => held[reason]);
+}
+
+// @req FR-DEC-006 AC-3
+/** The facts index.ts reads about a target session; sessionId is null while the session is not live. */
+export interface DecisionTerminalFacts {
+  tabOpen: boolean;
+  sessionId: string | null;
+  /** The AI agent detected in the session (messengerAgentOf), or null. */
+  agent: { kind: string; status: string } | null;
+  bracketedPaste: boolean;
+  awaitingInput: boolean;
+  replay: { replayPending: boolean; screenRepairPending: boolean };
+  /** The session's activity: running while it prints. */
+  sessionStatus: string | undefined;
+}
+
+const BUSY_AGENT_STATUSES = new Set(['busy', 'running']);
+
+// @req FR-DEC-006 AC-3
+/** A tab still there whose session is not live (restarting) holds like an agent that is not up; a gone tab fails. */
+export function decisionTerminalSignals(facts: DecisionTerminalFacts): DecisionTerminalSignals {
+  const live = facts.sessionId !== null;
+  return {
+    open: facts.tabOpen,
+    agentForeground: live && facts.agent !== null,
+    bracketedPaste: live && facts.bracketedPaste,
+    awaitingInput: facts.awaitingInput,
+    replayPending: facts.replay.replayPending || facts.replay.screenRepairPending,
+    busy: live && (facts.sessionStatus === 'running' || BUSY_AGENT_STATUSES.has(facts.agent?.status ?? '')),
+  };
+}
+
+// @req FR-DEC-006 AC-8
+/** The session key of a tab whose awaitingInput just turned false, else null: the one tab event that retries. */
+export function sessionKeyReadyAfter(event: { tab: { sessionKey?: string }; changes: { awaitingInput?: boolean } }): string | null {
+  return event.changes.awaitingInput === false && event.tab.sessionKey ? event.tab.sessionKey : null;
+}
+
+// @req FR-DEC-006 AC-1 AC-2
+/** The decision paster over the trusted paster: the text goes unframed, Enter (submit) is asked for only when on. */
+export function createDecisionPaster(trustedPaste: TrustedPaste): DecisionPaster {
+  return {
+    paste: async (sessionKey, text, options) => {
+      const written = await trustedPaste(sessionKey, text, options?.enter === true);
+      // false: the text is in the input field and only its Enter was refused; typing it again would paste it twice.
+      if (typeof written === 'boolean') return { ok: true };
+      return { ok: false, reason: written.code };
+    },
+  };
+}
+
+// @req FR-DEC-006 AC-6
+/** First-in first-out per session key without locks: each key keeps the tail of its promise chain. */
+export class DecisionDeliveryQueue {
+  private tails = new Map<string, Promise<void>>();
+
+  run<T>(key: string, job: () => Promise<T>): Promise<T> {
+    const previous = this.tails.get(key) ?? Promise.resolve();
+    const result = previous.then(job);
+    const tail = result.then(() => undefined, () => undefined);
+    this.tails.set(key, tail);
+    void tail.then(() => {
+      if (this.tails.get(key) === tail) this.tails.delete(key);
+    });
+    return result;
+  }
+
+  /** Resolves when every job queued so far, and every job those queued, has run. */
+  async idle(): Promise<void> {
+    while (this.tails.size > 0) await Promise.all([...this.tails.values()]);
+  }
+}
+
+export interface DecisionDeliveryView {
+  id: string;
+  state: DecisionDeliveryState;
+  targetSessionKey: string | null;
+  enter: boolean;
+  /** The first hold reason, the one shown; null when not held. */
+  reason: DecisionHoldReason | null;
+  reasons: DecisionHoldReason[];
+  waitingSince: string | null;
+  elapsedMs: number | null;
+  insertNowEmphasised: boolean;
+  failure: string | null;
+  deliveredAt: string | null;
+  /** What Copy text copies: the typed text once delivered, else the text delivery would type. */
+  text: string | null;
+  actions: DecisionDeliveryAction[];
+}
+
+// @req FR-DEC-006 AC-4 AC-5 AC-9 AC-10
+export function decisionDeliveryActions(state: DecisionDeliveryState, reasons: readonly DecisionHoldReason[]): DecisionDeliveryAction[] {
+  if (state === 'failed') return ['retry', 'choose-session', 'copy-text'];
+  if (state !== 'waiting') return [];
+  if (reasons.length === 0) return ['cancel-and-edit'];
+  if (reasons.includes('BRACKETED_PASTE_OFF')) return ['copy-text', 'choose-session', 'record-only', 'cancel-and-edit'];
+  return ['insert-now', 'copy-text', 'choose-session', 'record-only', 'cancel-and-edit'];
+}
+
+// @req FR-DEC-006 AC-9
+/** Every input gateway refusal code must be classified here, so a new one cannot pass unnoticed. */
+const GATEWAY_FAILURES: Record<(typeof INPUT_GATEWAY_DENIAL_CODES)[number], DecisionDeliveryFailure> = {
+  INPUT_REJECTED_REPLAY_PENDING: 'INPUT_BUSY',
+  TARGET_SESSION_GONE: 'SESSION_GONE',
+  STALE_SESSION_ID: 'SESSION_GONE',
+  TARGET_NOT_LIVE: 'SESSION_GONE',
+  TARGET_NOT_FOUND: 'SESSION_GONE',
+  INPUT_REJECTED_ENTER_POLICY: 'PASTE_NOT_ACCEPTED',
+  TARGET_MUTATION_IDENTITY_STALE: 'PASTE_NOT_ACCEPTED',
+  AMBIGUOUS_TARGET: 'PASTE_NOT_ACCEPTED',
+  WEBHOOK_RATE_LIMITED: 'PASTE_NOT_ACCEPTED',
+  WEBHOOK_PROMPT_TOO_LARGE: 'PASTE_NOT_ACCEPTED',
+  WEBHOOK_KEY_REVOKED: 'PASTE_NOT_ACCEPTED',
+  WEBHOOK_HEADER_FORBIDDEN: 'PASTE_NOT_ACCEPTED',
+  WEBHOOK_KEY_INVALID: 'PASTE_NOT_ACCEPTED',
+  INVALID_AGENT_STATUS: 'PASTE_NOT_ACCEPTED',
+  INVALID_BINDING_LIFECYCLE: 'PASTE_NOT_ACCEPTED',
+  CLOSE_CONFIRMATION_REQUIRED: 'PASTE_NOT_ACCEPTED',
+  MCP_WHITELIST_EMPTY: 'PASTE_NOT_ACCEPTED',
+  MCP_WHITELIST_DENIED: 'PASTE_NOT_ACCEPTED',
+};
+
+const PASTER_FAILURES: ReadonlyMap<string, DecisionDeliveryFailure> = new Map<string, DecisionDeliveryFailure>([
+  ['SESSION_GONE', 'SESSION_GONE'],
+  ['INPUT_BUSY', 'INPUT_BUSY'],
+  ...Object.entries(GATEWAY_FAILURES),
+]);
+const NOT_READY_CODE = 'AGENT_NOT_READY';
+
+// @req FR-DEC-006 AC-9
+function failureOf(reason: string): DecisionDeliveryFailure {
+  return PASTER_FAILURES.get(reason) ?? 'PASTE_NOT_ACCEPTED';
+}
+
+export interface DecisionDeliveryDeps {
+  db: SqliteDatabase;
+  clock: { now(): Date };
+  paster: DecisionPaster;
+  notifier: { changed(id: string): void };
+  /** Without it nothing is typed: deliveries stay waiting. */
+  terminal?: DecisionTerminal;
+  /** The text to type, built by the service's one formatter (FR-DEC-005). */
+  resultText: (id: string) => { ok: true; text: string } | { ok: false };
+}
+
+/** WHERE condition of a delivery still to be typed. */
+const DELIVERY_STILL_WAITING = "status = 'decided' AND delivery_state = 'waiting'";
+
+export class DecisionDelivery {
+  private readonly queue = new DecisionDeliveryQueue();
+  /** Why each waiting delivery is held; replaced whole, never edited in place. */
+  private holds = new Map<string, readonly DecisionHoldReason[]>();
+  /** When the current wait began, for a delivery sent back to waiting after its decision (retry, another session). */
+  private waitStarts = new Map<string, string>();
+  private queued = new Set<string>();
+  private typing = new Set<string>();
+  private stopped = false;
+
+  constructor(private readonly deps: DecisionDeliveryDeps) {}
+
+  // @req FR-DEC-006 AC-6 AC-10
+  /** Queues an attempt on the target session. force is Insert now: it types past every hold but bracketed paste off. */
+  enqueue(id: string, options: { force?: boolean } = {}): Promise<void> {
+    const { terminal } = this.deps;
+    if (!terminal || this.stopped) return Promise.resolve();
+    const target = getDecisionRequest(this.deps.db, id)?.deliveryTargetSessionKey;
+    if (!target) return Promise.resolve();
+    const force = options.force === true;
+    const slot = `${id} ${target}`;
+    if (!force) {
+      if (this.queued.has(slot)) return Promise.resolve();
+      this.queued.add(slot);
+    }
+    return this.queue.run(target, async () => {
+      if (!force) this.queued.delete(slot);
+      await this.attempt(id, target, terminal, force);
+    }).catch((error: unknown) => {
+      console.warn('[Decision] delivery attempt failed', JSON.stringify({ id, error: error instanceof Error ? error.message : String(error) }));
+    });
+  }
+
+  // @req FR-DEC-006 AC-7 AC-8
+  /** Every delivery still waiting, or only those typing into one session; after a restart this is what resumes them. */
+  retryWaiting(sessionKey?: string): void {
+    const rows = this.deps.db.prepare(`SELECT id FROM decision_requests WHERE ${DELIVERY_STILL_WAITING}
+      ${sessionKey === undefined ? '' : 'AND delivery_target_session_key = ?'} ORDER BY decided_at, id`)
+      .all(...(sessionKey === undefined ? [] : [sessionKey])) as Array<{ id: string }>;
+    for (const row of rows) void this.enqueue(row.id);
+  }
+
+  /** Resolves when every queued attempt has run. */
+  settled(): Promise<void> {
+    return this.queue.idle();
+  }
+
+  // @req FR-DEC-006 AC-7
+  /**
+   * Takes no new attempt and resolves when the queued ones have run, so the store is closed only after a paste
+   * that reached the terminal is recorded as delivered; otherwise the restart would type it again.
+   */
+  stop(): Promise<void> {
+    this.stopped = true;
+    return this.queue.idle();
+  }
+
+  // @req FR-DEC-006 AC-10
+  isTyping(id: string): boolean {
+    return this.typing.has(id);
+  }
+
+  /** A new wait begins now (retry, another session); the elapsed wait counts from here. */
+  restartWait(id: string): void {
+    this.holds.delete(id);
+    this.waitStarts.set(id, this.deps.clock.now().toISOString());
+  }
+
+  /** The delivery left waiting other than by being typed (record only, cancel and edit). */
+  forget(id: string): void {
+    this.holds.delete(id);
+    this.waitStarts.delete(id);
+  }
+
+  // @req FR-DEC-006 AC-3 AC-4 AC-5 AC-9
+  view(row: DecisionRequestRecord): DecisionDeliveryView {
+    const waiting = row.deliveryState === 'waiting';
+    const reasons = waiting ? [...(this.holds.get(row.id) ?? [])] : [];
+    const waitingSince = waiting ? this.waitStarts.get(row.id) ?? row.decidedAt : null;
+    const elapsedMs = waitingSince === null ? null : this.deps.clock.now().getTime() - Date.parse(waitingSince);
+    const actions = decisionDeliveryActions(row.deliveryState, reasons);
+    const toType = waiting || row.deliveryState === 'failed' ? this.deps.resultText(row.id) : undefined;
+    return {
+      id: row.id,
+      state: row.deliveryState,
+      targetSessionKey: row.deliveryTargetSessionKey,
+      enter: row.deliveryEnter === true,
+      reason: reasons[0] ?? null,
+      reasons,
+      waitingSince,
+      elapsedMs,
+      insertNowEmphasised: actions.includes('insert-now') && elapsedMs !== null && elapsedMs >= DECISION_INSERT_NOW_EMPHASIS_MS,
+      failure: row.deliveryState === 'failed' ? row.deliveryFailureCode : null,
+      deliveredAt: row.deliveredAt,
+      text: row.deliveryState === 'delivered' ? row.deliveredText : toType?.ok ? toType.text : null,
+      actions,
+    };
+  }
+
+  // @req FR-DEC-006 AC-1 AC-2 AC-3 AC-4 AC-5 AC-9 AC-10
+  private async attempt(id: string, target: string, terminal: DecisionTerminal, force: boolean): Promise<void> {
+    const { db, clock, paster } = this.deps;
+    const row = getDecisionRequest(db, id);
+    // Read again just before typing: a cancel and edit or record only meanwhile drops this attempt.
+    if (!row || row.status !== 'decided' || row.deliveryState !== 'waiting') {
+      this.forget(id);
+      return;
+    }
+    // Another session was chosen meanwhile: the attempt queued on that session's chain types it.
+    if (row.deliveryTargetSessionKey !== target) return;
+    const signals = terminal.read(target);
+    if (!signals.open) {
+      this.fail(id, 'SESSION_GONE');
+      return;
+    }
+    const reasons = decisionHoldReasons(signals);
+    const insertNow = force && !reasons.includes('BRACKETED_PASTE_OFF');
+    if (reasons.length > 0 && !insertNow) {
+      this.hold(id, reasons);
+      return;
+    }
+    const text = this.deps.resultText(id);
+    if (!text.ok) {
+      this.fail(id, 'PASTE_NOT_ACCEPTED');
+      return;
+    }
+    this.typing.add(id);
+    let answer: Awaited<ReturnType<DecisionPaster['paste']>>;
+    try {
+      answer = await paster.paste(target, text.text, { enter: row.deliveryEnter === true });
+    } catch {
+      answer = { ok: false, reason: 'PASTE_FAILED' };
+    } finally {
+      this.typing.delete(id);
+    }
+    if (answer.ok) {
+      this.settle(id, db.prepare(`UPDATE decision_requests SET delivery_state = 'delivered', delivered_at = ?, delivered_text = ?,
+          delivery_failure_code = NULL WHERE id = ? AND ${DELIVERY_STILL_WAITING}`).run(clock.now().toISOString(), text.text, id).changes);
+      return;
+    }
+    if (answer.reason === NOT_READY_CODE) {
+      this.hold(id, ['BRACKETED_PASTE_OFF']);
+      return;
+    }
+    this.fail(id, failureOf(answer.reason));
+  }
+
+  // @req FR-DEC-006 AC-3
+  private hold(id: string, reasons: readonly DecisionHoldReason[]): void {
+    const before = this.holds.get(id) ?? [];
+    this.holds.set(id, [...reasons]);
+    if (before.join() !== reasons.join()) this.deps.notifier.changed(id);
+  }
+
+  // @req FR-DEC-006 AC-9
+  /** The decision stays decided and saved; only its delivery is marked failed. */
+  private fail(id: string, failure: DecisionDeliveryFailure): void {
+    this.settle(id, this.deps.db.prepare(`UPDATE decision_requests SET delivery_state = 'failed', delivery_failure_code = ?
+      WHERE id = ? AND ${DELIVERY_STILL_WAITING}`).run(failure, id).changes);
+  }
+
+  private settle(id: string, changes: number | bigint): void {
+    this.forget(id);
+    if (Number(changes) > 0) this.deps.notifier.changed(id);
+  }
+}

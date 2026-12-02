@@ -45,6 +45,10 @@ function serverCodes(): string[] {
   const gitRoutes = read('routes/gitRoutes.ts');
   const gitTable = gitRoutes.slice(gitRoutes.indexOf('GIT_ERROR_STATUS'), gitRoutes.indexOf('};', gitRoutes.indexOf('GIT_ERROR_STATUS')));
   for (const m of gitTable.matchAll(/^\s+([A-Z][A-Z0-9_]+):/gm)) codes.add(m[1]);
+  // FR-DEC-*: the decision routes answer the codes of their status table.
+  const decisionRoutes = read('routes/decisionRoutes.ts');
+  const decisionTable = decisionRoutes.slice(decisionRoutes.indexOf('FAILURE_STATUS'), decisionRoutes.indexOf('}', decisionRoutes.indexOf('FAILURE_STATUS')));
+  for (const m of decisionTable.matchAll(/^\s+([A-Z][A-Z0-9_]+):/gm)) codes.add(m[1]);
   for (const rel of BROWSER_FACING) {
     for (const m of read(rel).matchAll(/code:\s*'([A-Z][A-Z0-9_]+)'/g)) codes.add(m[1]);
   }

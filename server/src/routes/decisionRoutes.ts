@@ -2,12 +2,17 @@
 // reads the request and answers the service's outcome.
 import { Router, type Request, type Response } from 'express';
 import { DECISION_STORE_UNAVAILABLE } from '../services/decision/decisionDatabase.js';
-import type { DecisionDraftInput, DecisionFailure, DecisionOutcome, DecisionService } from '../services/decision/DecisionService.js';
+import type {
+  DecisionDeliveryOutcome, DecisionDraftInput, DecisionFailure, DecisionOutcome, DecisionService,
+} from '../services/decision/DecisionService.js';
 
 const FAILURE_STATUS = {
   DECISION_NOT_FOUND: 404,
   DECISION_INVALID: 400,
+  DECISION_ANSWER_INVALID: 400,
+  DECISION_NOTE_TOO_LONG: 400,
   DECISION_STATE_CONFLICT: 409,
+  DECISION_TARGET_GONE: 409,
   DECISION_DOCUMENT_UNAVAILABLE: 500,
 } satisfies Record<DecisionFailure['code'], number>;
 
@@ -15,13 +20,22 @@ const failureMessage = (failure: DecisionFailure): string => {
   switch (failure.code) {
     case 'DECISION_NOT_FOUND': return `decision request not found: ${failure.id}`;
     case 'DECISION_INVALID':
+    case 'DECISION_ANSWER_INVALID':
+    case 'DECISION_NOTE_TOO_LONG':
     case 'DECISION_DOCUMENT_UNAVAILABLE': return failure.reason;
     case 'DECISION_STATE_CONFLICT': return `decision request ${failure.decision.id} is ${failure.decision.status}`;
+    case 'DECISION_TARGET_GONE': return `the target session of decision request ${failure.id} is closed`;
   }
 };
 
-/** The draft fields of a draft or submit request body. */
-const draftOf = (req: Request): DecisionDraftInput => ({ answers: req.body?.answers, overallNote: req.body?.overallNote });
+// @req IR-DEC-001 AC-2
+/** Every error code a decision route answers; each has an apiError.<CODE> key in both catalogs. */
+export const DECISION_ROUTE_ERROR_CODES: readonly string[] = [...Object.keys(FAILURE_STATUS), DECISION_STORE_UNAVAILABLE, 'DECISION_DELIVERY_FAILED'];
+
+/** The draft fields of a draft or submit request body, with the client's UI language for the result text. */
+const draftOf = (req: Request): DecisionDraftInput => ({
+  answers: req.body?.answers, overallNote: req.body?.overallNote, uiLang: req.body?.uiLang, pressEnter: req.body?.pressEnter,
+});
 
 // @req FR-DEC-001 AC-1 AC-10
 /** A refused change also carries the current state, so the screen can show it. */
@@ -36,6 +50,13 @@ function answer(res: Response, outcome: DecisionOutcome): void {
   });
 }
 
+// @req FR-DEC-006 AC-3 AC-4 AC-5 AC-9
+/** The decision with its delivery as the window shows it. */
+function answerDelivery(res: Response, outcome: DecisionDeliveryOutcome): void {
+  if (outcome.ok) res.json({ decision: outcome.decision, delivery: outcome.delivery });
+  else answer(res, outcome);
+}
+
 // @req FR-DEC-001 AC-1 AC-9
 /** service() is undefined while decisions.db could not be opened; every route then answers 503. */
 export function createDecisionRoutes(service: () => DecisionService | undefined): Router {
@@ -43,7 +64,7 @@ export function createDecisionRoutes(service: () => DecisionService | undefined)
   const using = (handle: (decisions: DecisionService, req: Request, res: Response) => void) => (req: Request, res: Response) => {
     const decisions = service();
     if (!decisions) {
-      res.status(503).json({ error: { code: DECISION_STORE_UNAVAILABLE, message: 'The decision store could not be opened on this server.' } });
+      res.status(503).json({ error: { code: 'DECISION_STORE_UNAVAILABLE' satisfies typeof DECISION_STORE_UNAVAILABLE, message: 'The decision store could not be opened on this server.' } });
       return;
     }
     handle(decisions, req, res);
@@ -57,8 +78,16 @@ export function createDecisionRoutes(service: () => DecisionService | undefined)
 
   router.get('/:id', using((decisions, req, res) => answer(res, decisions.get(req.params.id))));
 
+  // @req FR-DEC-005 AC-6
+  /** previewText is the text delivery would type for these answers, built by the same formatter. */
   router.put('/:id/draft', using((decisions, req, res) => {
-    answer(res, decisions.saveDraft(req.params.id, draftOf(req)));
+    const saved = decisions.saveDraft(req.params.id, draftOf(req));
+    if (!saved.ok) {
+      answer(res, saved);
+      return;
+    }
+    const preview = decisions.resultText(req.params.id);
+    res.json({ decision: saved.decision, ...(preview.ok ? { previewText: preview.text } : {}) });
   }));
 
   router.post('/:id/submit', using((decisions, req, res) => {
@@ -66,6 +95,24 @@ export function createDecisionRoutes(service: () => DecisionService | undefined)
   }));
 
   router.post('/:id/dismiss', using((decisions, req, res) => answer(res, decisions.dismiss(req.params.id))));
+
+  // @req FR-DEC-006 AC-3 AC-4 AC-5 AC-9
+  router.get('/:id/delivery', using((decisions, req, res) => answerDelivery(res, decisions.deliveryView(req.params.id))));
+
+  // @req FR-DEC-006 AC-4 AC-5 AC-9
+  /** Insert now, Retry, Choose another session (sessionKey) and Record only; answered once the typing it starts is done. */
+  router.post('/:id/delivery', using((decisions, req, res) => {
+    decisions.deliveryAction(req.params.id, { action: req.body?.action, sessionKey: req.body?.sessionKey })
+      .then((outcome) => answerDelivery(res, outcome))
+      .catch((error: unknown) => {
+        console.warn('[Decision] delivery action failed', error instanceof Error ? error.message : String(error));
+        res.status(500).json({ error: { code: 'DECISION_DELIVERY_FAILED', message: 'The delivery action could not be completed.' } });
+      });
+  }));
+
+  // @req FR-DEC-006 AC-10
+  /** Cancel and edit: back to pending with the answers as the draft, or the current state when it lost. */
+  router.delete('/:id/delivery', using((decisions, req, res) => answer(res, decisions.cancelDelivery(req.params.id))));
 
   return router;
 }

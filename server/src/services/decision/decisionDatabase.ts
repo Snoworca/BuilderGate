@@ -32,7 +32,8 @@ const sqlList = (values: readonly string[]): string => values.map((value) => `'$
 // @req DR-DEC-001 AC-3 AC-6 AC-9
 // decision_requests keeps the uploaded body verbatim in request_json and the latest answer summary (revision,
 // overall_note, decided_at); the answers of every revision are rows of decision_answers, revision 0 being the
-// draft. Item and option text are read from request_json, never split into columns. request_json may be NULL
+// draft. ui_lang is the UI language the client sent with the latest draft or submit call, framing the result text
+// of a request without lang (FR-DEC-005). Item and option text are read from request_json, never split into columns. request_json may be NULL
 // so that a lost body can be represented and answered. decision_explanation_answers is created now so the
 // explanation phase needs no migration.
 const SCHEMA_V1 = `
@@ -54,6 +55,7 @@ CREATE TABLE decision_requests (
   url_path                    TEXT NOT NULL,
   replaces_id                 TEXT,
   overall_note                TEXT,
+  ui_lang                     TEXT,
   created_at                  TEXT NOT NULL,
   decided_at                  TEXT,
   delivery_state              TEXT NOT NULL DEFAULT 'none' CHECK (delivery_state IN (${sqlList(DECISION_DELIVERY_STATES)})),
@@ -382,6 +384,20 @@ export function writeDecisionAnswers(
       answer.otherText ?? null, answer.text ?? null, answer.note ?? null, answer.via ?? 'user', updatedAt,
     );
   }
+}
+
+// @req FR-DEC-005 AC-2
+/** The UI language the client sent with the latest draft or submit call, or null. */
+export function getDecisionUiLang(db: SqliteDatabase, id: string): string | null {
+  const row = db.prepare('SELECT ui_lang FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
+  return row ? textOrNull(row.ui_lang) : null;
+}
+
+// @req FR-DEC-005 AC-1
+/** The item number of every explanation request of a request. */
+export function listDecisionExplanationItemNos(db: SqliteDatabase, requestId: string): number[] {
+  const rows = db.prepare('SELECT item_no FROM decision_explanations WHERE request_id = ?').all(requestId) as Row[];
+  return rows.map((row) => Number(row.item_no));
 }
 
 // @req DR-DEC-001 AC-7 AC-9
