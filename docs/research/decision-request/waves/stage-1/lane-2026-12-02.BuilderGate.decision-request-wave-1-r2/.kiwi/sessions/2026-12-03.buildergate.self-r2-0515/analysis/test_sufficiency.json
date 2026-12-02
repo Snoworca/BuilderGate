@@ -1,0 +1,479 @@
+{
+  "scope": {
+    "target": null,
+    "ids": [
+      "DR-DEC-001",
+      "FR-DEC-001"
+    ],
+    "sds": null,
+    "testGlobs": [
+      "**/*.test.*",
+      "**/*.spec.*",
+      "**/test_*.py",
+      "**/*_test.py",
+      "**/*_test.go",
+      "**/*Test.java",
+      "**/*Tests.cs",
+      "**/test/**",
+      "**/tests/**",
+      "**/__tests__/**"
+    ]
+  },
+  "testFileCount": 1019,
+  "ignoredTestFileCount": 0,
+  "ignoreRules": "git",
+  "ignoreRulesReason": null,
+  "requirements": [
+    {
+      "requirementId": "DR-DEC-001",
+      "acs": [
+        {
+          "acId": "AC-1",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 102
+            },
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 113
+            },
+            {
+              "file": "server/src/services/decision/decisionFeature.test.ts",
+              "line": 1
+            },
+            {
+              "file": "server/src/services/decision/decisionFeature.test.ts",
+              "line": 52
+            }
+          ]
+        },
+        {
+          "acId": "AC-2",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 128
+            },
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 147
+            }
+          ]
+        },
+        {
+          "acId": "AC-3",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 158
+            },
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 171
+            },
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 182
+            }
+          ]
+        },
+        {
+          "acId": "AC-4",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 205
+            },
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 223
+            },
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 234
+            },
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 248
+            },
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 273
+            }
+          ]
+        },
+        {
+          "acId": "AC-5",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 260
+            },
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 296
+            },
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 312
+            }
+          ]
+        },
+        {
+          "acId": "AC-6",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 325
+            },
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 338
+            },
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 356
+            }
+          ]
+        },
+        {
+          "acId": "AC-7",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/routes/decisionRoutes.test.ts",
+              "line": 144
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 493
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 562
+            },
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 376
+            },
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 433
+            }
+          ]
+        },
+        {
+          "acId": "AC-8",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 450
+            }
+          ]
+        },
+        {
+          "acId": "AC-9",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 458
+            },
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 470
+            },
+            {
+              "file": "server/src/services/decision/decisionDatabase.test.ts",
+              "line": 489
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "requirementId": "FR-DEC-001",
+      "acs": [
+        {
+          "acId": "AC-1",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/routes/decisionRoutes.test.ts",
+              "line": 1
+            },
+            {
+              "file": "server/src/routes/decisionRoutes.test.ts",
+              "line": 69
+            },
+            {
+              "file": "server/src/routes/decisionRoutes.test.ts",
+              "line": 96
+            },
+            {
+              "file": "server/src/routes/decisionRoutes.test.ts",
+              "line": 115
+            },
+            {
+              "file": "server/src/routes/decisionRoutes.test.ts",
+              "line": 144
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 461
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 493
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 509
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 562
+            },
+            {
+              "file": "server/src/services/decision/decisionFeature.test.ts",
+              "line": 52
+            },
+            {
+              "file": "server/src/services/decision/decisionFeature.test.ts",
+              "line": 69
+            }
+          ]
+        },
+        {
+          "acId": "AC-2",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 131
+            }
+          ]
+        },
+        {
+          "acId": "AC-3",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 147
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 167
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 187
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 655
+            }
+          ]
+        },
+        {
+          "acId": "AC-4",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 213
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 239
+            }
+          ]
+        },
+        {
+          "acId": "AC-5",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 248
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 452
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 532
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 562
+            }
+          ]
+        },
+        {
+          "acId": "AC-6",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 263
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 275
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 288
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 470
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 509
+            }
+          ]
+        },
+        {
+          "acId": "AC-7",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 297
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 315
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 461
+            }
+          ]
+        },
+        {
+          "acId": "AC-8",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 333
+            },
+            {
+              "file": "server/src/services/decision/decisionFeature.test.ts",
+              "line": 1
+            },
+            {
+              "file": "server/src/services/decision/decisionFeature.test.ts",
+              "line": 87
+            }
+          ]
+        },
+        {
+          "acId": "AC-9",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/routes/decisionRoutes.test.ts",
+              "line": 134
+            },
+            {
+              "file": "server/src/services/decision/decisionFeature.test.ts",
+              "line": 1
+            },
+            {
+              "file": "server/src/services/decision/decisionFeature.test.ts",
+              "line": 107
+            },
+            {
+              "file": "server/src/services/decision/decisionFeature.test.ts",
+              "line": 121
+            }
+          ]
+        },
+        {
+          "acId": "AC-10",
+          "cited": true,
+          "citations": [
+            {
+              "file": "server/src/routes/decisionRoutes.test.ts",
+              "line": 115
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 346
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 356
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 386
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 407
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 425
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 437
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 452
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 479
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 509
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 532
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 579
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 613
+            },
+            {
+              "file": "server/src/services/decision/DecisionService.test.ts",
+              "line": 655
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "sdsContracts": [],
+  "expiredCitations": [],
+  "gaps": {
+    "requirements": [],
+    "sdsContracts": []
+  },
+  "passed": true
+}

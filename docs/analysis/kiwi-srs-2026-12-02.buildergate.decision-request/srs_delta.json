@@ -1885,5 +1885,42 @@
       "ungroundedCriteria": [],
       "notJudged": "Coverage reports only what string comparison decides: which items no requirement or criterion cites, which of those a requirement of another target cites with this PRD's path, which requirements cite no item, and which criteria carry neither a PRD citation nor a fills: basis of their own. Whether an addition stays within the item it cites, and whether the SRS contradicts an item, is left to the verifier."
     }
+  },
+  "iter6_stage1": {
+    "source": "stage-1 worker delta (FR-DEC-001 AC-2 document store)",
+    "mcp_calls": [
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-001",
+          "reference": "AC-2"
+        },
+        "result_id": "FR-DEC-001",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "FR-DEC-001",
+          "reference": "AC-2"
+        },
+        "result_id": "FR-DEC-001",
+        "ok": true
+      },
+      {
+        "tool": "add_change_note",
+        "args": {
+          "id": "FR-DEC-001",
+          "reference": "AC-2"
+        },
+        "result_id": "FR-DEC-001",
+        "ok": true
+      }
+    ],
+    "validate_spec_result": {
+      "errors": 0,
+      "warnings": 396,
+      "new_on_FR_DEC_001": 0
+    }
   }
 }

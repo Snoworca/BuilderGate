@@ -1,0 +1,29 @@
+{
+  "immediate_fix": [
+    {
+      "id": "R3-201",
+      "rationale": "FR-DEC-001 AC-10 requires any disallowed status change to be answered with the current state. DecisionService.cancelDelivery on a dismissed or cancelled request whose request.json is gone answers DECISION_DOCUMENT_UNAVAILABLE, while the same call with the document present answers DECISION_STATE_CONFLICT with the status. The cause is in transition() (DecisionService.ts:294-297): a rule without closesWithoutDocument calls readDocument() and returns its failure before the conditional UPDATE decides whether the transition is allowed. This is the last member of the R3-102 family (state-conflict-answer-consistency) that round 1 left open, and DecisionService is inside the guarantee scope. It violates an AC, so it is tier block even though cancelDelivery has no REST route yet. Fix: in transition() read documentOrUnavailable(id), run the conditional update, and return refusal(id, standIn) when it matches no row; require a real document only when the update can proceed (a pending/decided request that is allowed to move); add dismissed and cancelled x cancelDelivery with the document deleted to the existing AC-10 test.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": [
+        "FR-DEC-001",
+        "AC-10",
+        "incomplete-fix",
+        "R3-102-sibling"
+      ]
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    {
+      "id": "R3-201",
+      "tier": "block",
+      "family": "state-conflict-answer-consistency",
+      "introduced_by_round": null,
+      "family_action": "close the family: move the refusal decision ahead of the document requirement in transition() so draft, submit, dismiss, cancel and cancelDelivery answer a disallowed change the same way whether or not request.json exists"
+    }
+  ],
+  "discussion_needed": [],
+  "rejected": [],
+  "clean_code": []
+}

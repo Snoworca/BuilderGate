@@ -1,0 +1,2502 @@
+{
+  "evaluator": "verify-pass-1",
+  "iter": 4,
+  "findings": [
+    {
+      "id": "F-001",
+      "finding_hash": "9112265129aff49e",
+      "disposition": "drop",
+      "evidence": {
+        "kind": "code-check",
+        "detail": "Resolved. IR-DEC-005 Implementation Notes now read: \"the legacy initialize path (McpToolService.ts:2369) stays unchanged, while the 2026-07-28 server/discover handler inside handleModernMcpRequest (McpToolService.ts:2532, discover result at :2590-2598) is where AC-1 adds resources and extensions[\\\"io.modelcontextprotocol/skills\\\"]\". Code check: :2369 is `capabilities: { tools: { listChanged: false } }` in the initialize result of initializeMcpHttpSession (:2303); :2532 is `async function handleModernMcpRequest(`; :2590-2598 is the `if (method === 'server/discover') { ... capabilities: { tools: {} } ... }` block. The note now matches AC-1 (modern discover gains resources and the skills extension) and AC-2 (legacy initialize and its methods unchanged). The note's claim that design D-109 carries the same mistake is true: 00.design.body.json D-109 says \"legacy revisions staying unchanged (`McpToolService.ts:2369`, `:2590-2598`)\". A Change Note row (reason \"kiwi-srs verifier round 3 (F-001)\") records the edit, matching srs_delta.json iter4 (append_section_note + add_change_note). git diff is empty only because docs/spec/55.decision-request.srs.md is untracked."
+      },
+      "axis": "file-path",
+      "req_id": "IR-DEC-005",
+      "evidence_path": "docs/spec/55.decision-request.srs.md",
+      "description": "Round-3 F-001 (legacy/modern line mix-up in IR-DEC-005 Implementation Notes) is fixed; no new contradiction inside IR-DEC-005, its ACs AC-1..AC-7, Rationale or Trace Links (IR-MCP-006 extends row unchanged).",
+      "suggested_action": "none"
+    }
+  ],
+  "prd_items": [
+    {
+      "id": "PRD-1",
+      "kind": "intent",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-003#AC-1",
+        "FR-DEC-003#AC-2"
+      ],
+      "note": "Decision is shown in a BuilderGate-drawn window instead of terminal text."
+    },
+    {
+      "id": "PRD-2",
+      "kind": "intent",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-004#AC-1",
+        "FR-DEC-004#AC-2"
+      ],
+      "note": "Reference keys such as AC numbers expand to their meaning."
+    },
+    {
+      "id": "PRD-3",
+      "kind": "user",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-005#AC-1"
+      ],
+      "note": "Coding agents (Claude Code, Codex) are the readers of the result text; the user is the person answering."
+    },
+    {
+      "id": "PRD-4",
+      "kind": "in-scope",
+      "verdict": "accepted",
+      "refs": [
+        "IR-DEC-002#AC-1",
+        "IR-DEC-002#AC-3",
+        "IR-DEC-002#AC-12"
+      ],
+      "note": "Upload through BuilderGate MCP; the HTML form of U-1 is replaced by PRD-5/PRD-21."
+    },
+    {
+      "id": "PRD-5",
+      "kind": "in-scope",
+      "verdict": "accepted",
+      "refs": [
+        "IR-DEC-002#AC-3",
+        "SEC-DEC-002#AC-1",
+        "SEC-DEC-002#AC-4"
+      ],
+      "note": "JSON structure, markdown fields, mermaid drawn."
+    },
+    {
+      "id": "PRD-6",
+      "kind": "in-scope",
+      "verdict": "accepted",
+      "refs": [
+        "IR-DEC-002#AC-5",
+        "IR-DEC-002#AC-7",
+        "IR-DEC-001#AC-1"
+      ],
+      "note": "Malformed requests are refused and not shown; the address is the web server origin."
+    },
+    {
+      "id": "PRD-7",
+      "kind": "in-scope",
+      "verdict": "accepted",
+      "refs": [
+        "IR-DEC-002#AC-6",
+        "IR-DEC-002#AC-7"
+      ],
+      "note": ""
+    },
+    {
+      "id": "PRD-8",
+      "kind": "in-scope",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-003#AC-2",
+        "FR-DEC-003#AC-3"
+      ],
+      "note": "Background, items, pros, cons, recommendation."
+    },
+    {
+      "id": "PRD-9",
+      "kind": "in-scope",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-003#AC-3",
+        "FR-DEC-003#AC-15",
+        "IR-DEC-001#AC-4"
+      ],
+      "note": "Per-item note field."
+    },
+    {
+      "id": "PRD-10",
+      "kind": "in-scope",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-003#AC-4"
+      ],
+      "note": ""
+    },
+    {
+      "id": "PRD-11",
+      "kind": "in-scope",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-006#AC-1",
+        "FR-DEC-005#AC-1",
+        "FR-DEC-007#AC-1"
+      ],
+      "note": "Result is typed into the input field as text."
+    },
+    {
+      "id": "PRD-12",
+      "kind": "in-scope",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-005#AC-1",
+        "IR-DEC-003#AC-1",
+        "IR-DEC-002#AC-12"
+      ],
+      "note": "Result text carries a decision.get line and docPath."
+    },
+    {
+      "id": "PRD-13",
+      "kind": "in-scope",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-008#AC-1",
+        "FR-DEC-009#AC-3",
+        "IR-DEC-003#AC-2"
+      ],
+      "note": "Both a screen menu and an MCP tool."
+    },
+    {
+      "id": "PRD-14",
+      "kind": "in-scope",
+      "verdict": "accepted",
+      "refs": [
+        "DR-DEC-001#AC-3",
+        "DR-DEC-001#AC-5",
+        "DR-DEC-001#AC-6",
+        "DR-DEC-001#AC-9"
+      ],
+      "note": "id, form type and user choices in decisions.db."
+    },
+    {
+      "id": "PRD-15",
+      "kind": "in-scope",
+      "verdict": "accepted",
+      "refs": [
+        "DR-DEC-001#AC-4",
+        "DR-DEC-001#AC-1"
+      ],
+      "note": "doc_path in DB, document under data/decisions/."
+    },
+    {
+      "id": "PRD-16",
+      "kind": "goal",
+      "verdict": "accepted",
+      "refs": [
+        "DR-DEC-001#AC-7",
+        "FR-DEC-001#AC-8",
+        "FR-DEC-008#AC-3",
+        "FR-DEC-007#AC-4",
+        "FR-DEC-007#AC-7",
+        "IR-DEC-003#AC-1"
+      ],
+      "note": ""
+    },
+    {
+      "id": "PRD-17",
+      "kind": "in-scope",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-012#AC-1",
+        "FR-DEC-012#AC-2",
+        "IR-DEC-004#AC-2"
+      ],
+      "note": "Button with an input field beside it."
+    },
+    {
+      "id": "PRD-18",
+      "kind": "in-scope",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-002#AC-3",
+        "FR-DEC-002#AC-5",
+        "IR-DEC-005#AC-3"
+      ],
+      "note": "Skill provided with MCP (guide tool now, Skills over MCP later)."
+    },
+    {
+      "id": "PRD-19",
+      "kind": "in-scope",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-011#AC-1",
+        "FR-DEC-011#AC-2"
+      ],
+      "note": ""
+    },
+    {
+      "id": "PRD-20",
+      "kind": "in-scope",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-006#AC-2",
+        "FR-DEC-012#AC-3",
+        "FR-DEC-006#AC-3",
+        "FR-DEC-009#AC-8",
+        "FR-DEC-003#AC-6",
+        "FR-DEC-003#AC-7",
+        "FR-DEC-013#AC-1",
+        "FR-DEC-012#AC-11",
+        "FR-DEC-007#AC-4",
+        "FR-DEC-001#AC-7"
+      ],
+      "note": "The ten design §9 decisions are carried through PRD-27..PRD-36."
+    },
+    {
+      "id": "PRD-21",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-003#AC-1",
+        "SEC-DEC-002#AC-1",
+        "SEC-DEC-002#AC-4"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-22",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "IR-DEC-002#AC-3",
+        "FR-DEC-003#AC-4",
+        "FR-DEC-003#AC-6"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-23",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "IR-DEC-002#AC-3",
+        "FR-DEC-004#AC-1"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-24",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "IR-DEC-002#AC-1",
+        "IR-DEC-004#AC-1",
+        "SEC-DEC-001#AC-2",
+        "SEC-DEC-001#AC-3"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-25",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-002#AC-1",
+        "FR-DEC-002#AC-3",
+        "IR-DEC-002#AC-5"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-26",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "IR-DEC-005#AC-1",
+        "IR-DEC-005#AC-3"
+      ],
+      "note": "Effect in-scope; tagged phase:later."
+    },
+    {
+      "id": "PRD-27",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-006#AC-2",
+        "FR-DEC-007#AC-1"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-28",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-012#AC-3"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-29",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-006#AC-3",
+        "FR-DEC-006#AC-4"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-30",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-009#AC-8"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-31",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-003#AC-6",
+        "FR-DEC-003#AC-8"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-32",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-003#AC-7",
+        "FR-DEC-014#AC-1"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-33",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-013#AC-3",
+        "FR-DEC-013#AC-4"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-34",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-012#AC-11"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-35",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-007#AC-4",
+        "FR-DEC-007#AC-5"
+      ],
+      "note": "Effect in-scope; candidate order follows design §9 decision 9 (D-070)."
+    },
+    {
+      "id": "PRD-36",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-001#AC-7",
+        "FR-DEC-008#AC-4",
+        "FR-DEC-008#AC-5"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-37",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-009#AC-1",
+        "FR-DEC-009#AC-5",
+        "FR-DEC-009#AC-7",
+        "FR-DEC-008#AC-1"
+      ],
+      "note": "Effect in-scope; browser tab title (n) is in the design §3.2 that PRD-37 cites."
+    },
+    {
+      "id": "PRD-38",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-010#AC-1",
+        "FR-DEC-010#AC-4",
+        "FR-DEC-010#AC-5"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-39",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-001#AC-4",
+        "FR-DEC-003#AC-9"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-40",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-011#AC-2",
+        "FR-DEC-011#AC-3",
+        "FR-DEC-011#AC-10"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-41",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-014#AC-3",
+        "FR-DEC-014#AC-4"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-42",
+      "kind": "proposal",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-003#AC-13",
+        "FR-DEC-005#AC-2"
+      ],
+      "note": "Effect in-scope."
+    },
+    {
+      "id": "PRD-43",
+      "kind": "proposal",
+      "verdict": "respected",
+      "refs": [
+        "IR-DEC-002#AC-6",
+        "IR-DEC-002#AC-10"
+      ],
+      "note": "Effect exclusion; no waiting tool; Out of Scope lists it."
+    },
+    {
+      "id": "PRD-44",
+      "kind": "proposal",
+      "verdict": "respected",
+      "refs": [
+        "FR-DEC-001#AC-7"
+      ],
+      "note": "Effect exclusion; no auto delete or expiry."
+    },
+    {
+      "id": "PRD-45",
+      "kind": "proposal",
+      "verdict": "respected",
+      "refs": [
+        "IR-DEC-002#AC-10"
+      ],
+      "note": "Effect exclusion; no tool decides for the user or edits a request."
+    },
+    {
+      "id": "PRD-46",
+      "kind": "proposal",
+      "verdict": "respected",
+      "refs": [
+        "SEC-DEC-001#AC-2"
+      ],
+      "note": "Effect exclusion; no comparison table, grouping, browser notification or sound, list search (FR-DEC-008 AC-1 is a workspace filter, not search), spec reading, unbound callers (refused) or threat scan in any AC."
+    }
+  ],
+  "srs_items": [
+    {
+      "id": "DR-DEC-001",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-14",
+        "PRD-17",
+        "PRD-15",
+        "PRD-16"
+      ],
+      "note": "requirement statement; 9 AC cite PRD, 0 AC carry fills"
+    },
+    {
+      "id": "DR-DEC-001",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-14"
+      ],
+      "note": ""
+    },
+    {
+      "id": "DR-DEC-001",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-14"
+      ],
+      "note": ""
+    },
+    {
+      "id": "DR-DEC-001",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-14",
+        "PRD-17"
+      ],
+      "note": ""
+    },
+    {
+      "id": "DR-DEC-001",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-15"
+      ],
+      "note": ""
+    },
+    {
+      "id": "DR-DEC-001",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-14"
+      ],
+      "note": ""
+    },
+    {
+      "id": "DR-DEC-001",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-14"
+      ],
+      "note": ""
+    },
+    {
+      "id": "DR-DEC-001",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-16"
+      ],
+      "note": ""
+    },
+    {
+      "id": "DR-DEC-001",
+      "ac": "AC-8",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-15"
+      ],
+      "note": ""
+    },
+    {
+      "id": "DR-DEC-001",
+      "ac": "AC-9",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-14"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-001",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-14",
+        "PRD-16",
+        "PRD-39",
+        "PRD-36",
+        "PRD-44",
+        "PRD-20"
+      ],
+      "note": "requirement statement; 6 AC cite PRD, 4 AC carry fills"
+    },
+    {
+      "id": "FR-DEC-001",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-14",
+        "PRD-16"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-001",
+      "ac": "AC-2",
+      "verdict": "fills",
+      "refs": [
+        "PRD-14"
+      ],
+      "note": "fills: PRD-14 / hole / the repository rule that tests do not need network, filesystem or clock"
+    },
+    {
+      "id": "FR-DEC-001",
+      "ac": "AC-3",
+      "verdict": "fills",
+      "refs": [
+        "PRD-14"
+      ],
+      "note": "fills: PRD-14 / hole / two screens can decide one request at once (design §3.3, §6.2)"
+    },
+    {
+      "id": "FR-DEC-001",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-39"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-001",
+      "ac": "AC-5",
+      "verdict": "fills",
+      "refs": [
+        "PRD-36"
+      ],
+      "note": "fills: PRD-36 / hole / closing a request without deciding (intake A1)"
+    },
+    {
+      "id": "FR-DEC-001",
+      "ac": "AC-6",
+      "verdict": "fills",
+      "refs": [
+        "PRD-14"
+      ],
+      "note": "fills: PRD-14 / hole / an agent can upload the same request twice (design §5.2)"
+    },
+    {
+      "id": "FR-DEC-001",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-36",
+        "PRD-44",
+        "PRD-20"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-001",
+      "ac": "AC-8",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-16"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-001",
+      "ac": "AC-9",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-14"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-001",
+      "ac": "AC-10",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-14"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-001",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-6",
+        "PRD-16",
+        "PRD-11",
+        "PRD-9",
+        "PRD-13"
+      ],
+      "note": "requirement statement; 3 AC cite PRD, 2 AC carry fills"
+    },
+    {
+      "id": "IR-DEC-001",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-6",
+        "PRD-16"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-001",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-6"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-001",
+      "ac": "AC-3",
+      "verdict": "fills",
+      "refs": [
+        "PRD-11"
+      ],
+      "note": "fills: PRD-11 / hole / the window preview must be the text that will be typed"
+    },
+    {
+      "id": "IR-DEC-001",
+      "ac": "AC-4",
+      "verdict": "fills",
+      "refs": [
+        "PRD-9"
+      ],
+      "note": "fills: PRD-9 / hole / input limits of design §7"
+    },
+    {
+      "id": "IR-DEC-001",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-13"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-002",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-4",
+        "PRD-24",
+        "PRD-5",
+        "PRD-22",
+        "PRD-23",
+        "PRD-6",
+        "PRD-25",
+        "PRD-7",
+        "PRD-43",
+        "PRD-33",
+        "PRD-45",
+        "PRD-12"
+      ],
+      "note": "requirement statement; 8 AC cite PRD, 4 AC carry fills"
+    },
+    {
+      "id": "IR-DEC-002",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-4",
+        "PRD-24"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-002",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-24"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-002",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-5",
+        "PRD-22",
+        "PRD-23"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-002",
+      "ac": "AC-4",
+      "verdict": "fills",
+      "refs": [
+        "PRD-5"
+      ],
+      "note": "fills: PRD-5 / hole / size limits of intake A5"
+    },
+    {
+      "id": "IR-DEC-002",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-6",
+        "PRD-25"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-002",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-7",
+        "PRD-43"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-002",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-7"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-002",
+      "ac": "AC-8",
+      "verdict": "fills",
+      "refs": [
+        "PRD-33"
+      ],
+      "note": "fills: PRD-33 / hole / replaces is accepted from the first schema so the format does not change in phase 2 (intake A3)"
+    },
+    {
+      "id": "IR-DEC-002",
+      "ac": "AC-9",
+      "verdict": "fills",
+      "refs": [
+        "PRD-33"
+      ],
+      "note": "fills: PRD-33 / hole / replaces is accepted from the first schema so the format does not change in phase 2 (intake A3)"
+    },
+    {
+      "id": "IR-DEC-002",
+      "ac": "AC-10",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-43",
+        "PRD-45"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-002",
+      "ac": "AC-11",
+      "verdict": "fills",
+      "refs": [
+        "PRD-4"
+      ],
+      "note": "fills: PRD-4 / defect / the name clashes with the file-job decision prompt"
+    },
+    {
+      "id": "IR-DEC-002",
+      "ac": "AC-12",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-4",
+        "PRD-12"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-003",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-12",
+        "PRD-16",
+        "PRD-13",
+        "PRD-24"
+      ],
+      "note": "requirement statement; 4 AC cite PRD, 0 AC carry fills"
+    },
+    {
+      "id": "IR-DEC-003",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-12",
+        "PRD-16"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-003",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-13"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-003",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-24"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-003",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-24"
+      ],
+      "note": ""
+    },
+    {
+      "id": "SEC-DEC-001",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-24",
+        "PRD-46",
+        "PRD-14"
+      ],
+      "note": "requirement statement; 4 AC cite PRD, 1 AC carry fills"
+    },
+    {
+      "id": "SEC-DEC-001",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-24"
+      ],
+      "note": ""
+    },
+    {
+      "id": "SEC-DEC-001",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-24",
+        "PRD-46"
+      ],
+      "note": ""
+    },
+    {
+      "id": "SEC-DEC-001",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-24"
+      ],
+      "note": ""
+    },
+    {
+      "id": "SEC-DEC-001",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-24"
+      ],
+      "note": ""
+    },
+    {
+      "id": "SEC-DEC-001",
+      "ac": "AC-5",
+      "verdict": "fills",
+      "refs": [
+        "PRD-14"
+      ],
+      "note": "fills: PRD-14 / hole / the memory tools already keep user text out of audit records (McpToolService.ts:976-981)"
+    },
+    {
+      "id": "FR-DEC-002",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-25",
+        "PRD-26",
+        "PRD-18"
+      ],
+      "note": "requirement statement; 6 AC cite PRD, 0 AC carry fills"
+    },
+    {
+      "id": "FR-DEC-002",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-25"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-002",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-25",
+        "PRD-26"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-002",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-25"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-002",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-18",
+        "PRD-25"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-002",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-18"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-002",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-18",
+        "PRD-25"
+      ],
+      "note": ""
+    },
+    {
+      "id": "OPS-DEC-001",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-25"
+      ],
+      "note": "requirement statement; 2 AC cite PRD, 0 AC carry fills"
+    },
+    {
+      "id": "OPS-DEC-001",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-25"
+      ],
+      "note": ""
+    },
+    {
+      "id": "OPS-DEC-001",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-25"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-003",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-1",
+        "PRD-21",
+        "PRD-8",
+        "PRD-9",
+        "PRD-10",
+        "PRD-22",
+        "PRD-31",
+        "PRD-20",
+        "PRD-32",
+        "PRD-39",
+        "PRD-14",
+        "PRD-13",
+        "PRD-42",
+        "PRD-19",
+        "PRD-38"
+      ],
+      "note": "requirement statement; 14 AC cite PRD, 1 AC carry fills"
+    },
+    {
+      "id": "FR-DEC-003",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-1",
+        "PRD-21"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-003",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-8"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-003",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-8",
+        "PRD-9"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-003",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-10",
+        "PRD-22"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-003",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-22"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-003",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-31",
+        "PRD-20"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-003",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-32",
+        "PRD-20"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-003",
+      "ac": "AC-8",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-31"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-003",
+      "ac": "AC-9",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-39"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-003",
+      "ac": "AC-10",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-39"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-003",
+      "ac": "AC-11",
+      "verdict": "fills",
+      "refs": [
+        "PRD-14"
+      ],
+      "note": "fills: PRD-14 / hole / two screens can show one request (design §3.3)"
+    },
+    {
+      "id": "FR-DEC-003",
+      "ac": "AC-12",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-13"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-003",
+      "ac": "AC-13",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-42"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-003",
+      "ac": "AC-14",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-19",
+        "PRD-38"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-003",
+      "ac": "AC-15",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-9",
+        "PRD-10",
+        "PRD-14"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-004",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-2",
+        "PRD-23"
+      ],
+      "note": "requirement statement; 2 AC cite PRD, 0 AC carry fills"
+    },
+    {
+      "id": "FR-DEC-004",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-2",
+        "PRD-23"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-004",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-2",
+        "PRD-23"
+      ],
+      "note": ""
+    },
+    {
+      "id": "SEC-DEC-002",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-5",
+        "PRD-21"
+      ],
+      "note": "requirement statement; 5 AC cite PRD, 3 AC carry fills"
+    },
+    {
+      "id": "SEC-DEC-002",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-5",
+        "PRD-21"
+      ],
+      "note": ""
+    },
+    {
+      "id": "SEC-DEC-002",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-21"
+      ],
+      "note": ""
+    },
+    {
+      "id": "SEC-DEC-002",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-21"
+      ],
+      "note": ""
+    },
+    {
+      "id": "SEC-DEC-002",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-5",
+        "PRD-21"
+      ],
+      "note": ""
+    },
+    {
+      "id": "SEC-DEC-002",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-5"
+      ],
+      "note": ""
+    },
+    {
+      "id": "SEC-DEC-002",
+      "ac": "AC-6",
+      "verdict": "fills",
+      "refs": [
+        "PRD-5"
+      ],
+      "note": "fills: PRD-5 / defect / mermaid leaves its temporary elements when a render throws (mermaid.esm.mjs:1698-1758)"
+    },
+    {
+      "id": "SEC-DEC-002",
+      "ac": "AC-7",
+      "verdict": "fills",
+      "refs": [
+        "PRD-5"
+      ],
+      "note": "fills: PRD-5 / defect / the colour-literal guard would reject the copied mermaid palette"
+    },
+    {
+      "id": "SEC-DEC-002",
+      "ac": "AC-8",
+      "verdict": "fills",
+      "refs": [
+        "PRD-21"
+      ],
+      "note": "fills: PRD-21 / defect / the mermaid configuration is one module singleton shared with the editor (mermaid-render.ts:107-121)"
+    },
+    {
+      "id": "FR-DEC-005",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-3",
+        "PRD-11",
+        "PRD-12",
+        "PRD-42"
+      ],
+      "note": "requirement statement; 2 AC cite PRD, 4 AC carry fills"
+    },
+    {
+      "id": "FR-DEC-005",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-3",
+        "PRD-11",
+        "PRD-12"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-005",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-11",
+        "PRD-42"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-005",
+      "ac": "AC-3",
+      "verdict": "fills",
+      "refs": [
+        "PRD-11"
+      ],
+      "note": "fills: PRD-11 / hole / sanitising and length rules of design §3.5"
+    },
+    {
+      "id": "FR-DEC-005",
+      "ac": "AC-4",
+      "verdict": "fills",
+      "refs": [
+        "PRD-11"
+      ],
+      "note": "fills: PRD-11 / hole / sanitising and length rules of design §3.5"
+    },
+    {
+      "id": "FR-DEC-005",
+      "ac": "AC-5",
+      "verdict": "fills",
+      "refs": [
+        "PRD-11"
+      ],
+      "note": "fills: PRD-11 / hole / sanitising and length rules of design §3.5"
+    },
+    {
+      "id": "FR-DEC-005",
+      "ac": "AC-6",
+      "verdict": "fills",
+      "refs": [
+        "PRD-11"
+      ],
+      "note": "fills: PRD-11 / hole / the preview must be the text that will be typed"
+    },
+    {
+      "id": "FR-DEC-006",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-11",
+        "PRD-27",
+        "PRD-20",
+        "PRD-29",
+        "PRD-28",
+        "PRD-16"
+      ],
+      "note": "requirement statement; 8 AC cite PRD, 3 AC carry fills"
+    },
+    {
+      "id": "FR-DEC-006",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-11"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-006",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-27",
+        "PRD-20"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-006",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-29"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-006",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-29",
+        "PRD-20"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-006",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-29"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-006",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-28",
+        "PRD-29"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-006",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-16",
+        "PRD-29"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-006",
+      "ac": "AC-8",
+      "verdict": "fills",
+      "refs": [
+        "PRD-29"
+      ],
+      "note": "fills: PRD-29 / hole / the ready signals arrive through one single-slot callback (architecture B3)"
+    },
+    {
+      "id": "FR-DEC-006",
+      "ac": "AC-9",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-16"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-006",
+      "ac": "AC-10",
+      "verdict": "fills",
+      "refs": [
+        "PRD-29"
+      ],
+      "note": "fills: PRD-29 / hole / waiting returns to pending while the delivery queue may be typing (design §6.3)"
+    },
+    {
+      "id": "FR-DEC-006",
+      "ac": "AC-11",
+      "verdict": "fills",
+      "refs": [
+        "PRD-29"
+      ],
+      "note": "fills: PRD-29 / hole / the messenger queue is volatile and stays separate in this run (architecture D2)"
+    },
+    {
+      "id": "FR-DEC-007",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-11",
+        "PRD-27",
+        "PRD-20",
+        "PRD-29",
+        "PRD-35",
+        "PRD-16"
+      ],
+      "note": "requirement statement; 7 AC cite PRD, 0 AC carry fills"
+    },
+    {
+      "id": "FR-DEC-007",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-11",
+        "PRD-27"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-007",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-27",
+        "PRD-20"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-007",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-27",
+        "PRD-29"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-007",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-35",
+        "PRD-20"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-007",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-35"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-007",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-29",
+        "PRD-35"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-007",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-35",
+        "PRD-16"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-008",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-13",
+        "PRD-37",
+        "PRD-16",
+        "PRD-36"
+      ],
+      "note": "requirement statement; 7 AC cite PRD, 0 AC carry fills"
+    },
+    {
+      "id": "FR-DEC-008",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-13",
+        "PRD-37"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-008",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-13",
+        "PRD-37"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-008",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-16"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-008",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-36"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-008",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-36"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-008",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-13"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-008",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-13",
+        "PRD-37"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-009",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-37",
+        "PRD-20",
+        "PRD-13",
+        "PRD-42",
+        "PRD-30"
+      ],
+      "note": "requirement statement; 8 AC cite PRD, 0 AC carry fills"
+    },
+    {
+      "id": "FR-DEC-009",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-37",
+        "PRD-20"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-009",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-37"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-009",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-13"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-009",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-13",
+        "PRD-37"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-009",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-37"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-009",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-37"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-009",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-37",
+        "PRD-42"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-009",
+      "ac": "AC-8",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-30",
+        "PRD-20"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-010",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-38",
+        "PRD-7"
+      ],
+      "note": "requirement statement; 5 AC cite PRD, 1 AC carry fills"
+    },
+    {
+      "id": "FR-DEC-010",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-38"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-010",
+      "ac": "AC-2",
+      "verdict": "fills",
+      "refs": [
+        "PRD-38"
+      ],
+      "note": "fills: PRD-38 / contradiction / a parameter left in the address would reopen a mobile full-screen panel on refresh"
+    },
+    {
+      "id": "FR-DEC-010",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-38"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-010",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-38",
+        "PRD-7"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-010",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-38"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-010",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-38"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-011",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-19",
+        "PRD-40",
+        "PRD-42"
+      ],
+      "note": "requirement statement; 9 AC cite PRD, 1 AC carry fills"
+    },
+    {
+      "id": "FR-DEC-011",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-19"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-011",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-19",
+        "PRD-40"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-011",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-40"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-011",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-40"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-011",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-19"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-011",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-19"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-011",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-19"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-011",
+      "ac": "AC-8",
+      "verdict": "fills",
+      "refs": [
+        "PRD-19"
+      ],
+      "note": "fills: PRD-19 / defect / the dark block selector list is pinned by an exact-match test"
+    },
+    {
+      "id": "FR-DEC-011",
+      "ac": "AC-9",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-19",
+        "PRD-42"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-011",
+      "ac": "AC-10",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-40"
+      ],
+      "note": ""
+    },
+    {
+      "id": "NFR-DEC-001",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-19"
+      ],
+      "note": "requirement statement; 2 AC cite PRD, 0 AC carry fills"
+    },
+    {
+      "id": "NFR-DEC-001",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-19"
+      ],
+      "note": ""
+    },
+    {
+      "id": "NFR-DEC-001",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-19"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-012",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-17",
+        "PRD-28",
+        "PRD-20",
+        "PRD-29",
+        "PRD-34",
+        "PRD-35"
+      ],
+      "note": "requirement statement; 12 AC cite PRD, 1 AC carry fills"
+    },
+    {
+      "id": "FR-DEC-012",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-17"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-012",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-17"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-012",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-17",
+        "PRD-28",
+        "PRD-20"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-012",
+      "ac": "AC-4",
+      "verdict": "fills",
+      "refs": [
+        "PRD-17"
+      ],
+      "note": "fills: PRD-17 / hole / question length limit of design §7"
+    },
+    {
+      "id": "FR-DEC-012",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-29",
+        "PRD-34"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-012",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-29",
+        "PRD-28"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-012",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-17"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-012",
+      "ac": "AC-8",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-17"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-012",
+      "ac": "AC-9",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-17"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-012",
+      "ac": "AC-10",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-17"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-012",
+      "ac": "AC-11",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-34",
+        "PRD-20"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-012",
+      "ac": "AC-12",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-35",
+        "PRD-20"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-012",
+      "ac": "AC-13",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-34"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-004",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-24",
+        "PRD-17"
+      ],
+      "note": "requirement statement; 5 AC cite PRD, 1 AC carry fills"
+    },
+    {
+      "id": "IR-DEC-004",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-24"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-004",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-17",
+        "PRD-24"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-004",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-17",
+        "PRD-24"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-004",
+      "ac": "AC-4",
+      "verdict": "fills",
+      "refs": [
+        "PRD-17"
+      ],
+      "note": "fills: PRD-17 / hole / an agent can answer a question twice (intake A18)"
+    },
+    {
+      "id": "IR-DEC-004",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-24"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-004",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-17"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-013",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-33",
+        "PRD-20",
+        "PRD-32"
+      ],
+      "note": "requirement statement; 6 AC cite PRD, 0 AC carry fills"
+    },
+    {
+      "id": "FR-DEC-013",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-33",
+        "PRD-20"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-013",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-33"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-013",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-33"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-013",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-33"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-013",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-33"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-013",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-32"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-014",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-32",
+        "PRD-20",
+        "PRD-41"
+      ],
+      "note": "requirement statement; 5 AC cite PRD, 0 AC carry fills"
+    },
+    {
+      "id": "FR-DEC-014",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-32",
+        "PRD-20"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-014",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-32"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-014",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-41"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-014",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-41"
+      ],
+      "note": ""
+    },
+    {
+      "id": "FR-DEC-014",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-41"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-005",
+      "ac": null,
+      "verdict": "grounded",
+      "refs": [
+        "PRD-26",
+        "PRD-18",
+        "PRD-25"
+      ],
+      "note": "requirement statement; 6 AC cite PRD, 1 AC carry fills"
+    },
+    {
+      "id": "IR-DEC-005",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-26"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-005",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-26"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-005",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-18",
+        "PRD-26"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-005",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-26"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-005",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-18",
+        "PRD-26"
+      ],
+      "note": ""
+    },
+    {
+      "id": "IR-DEC-005",
+      "ac": "AC-6",
+      "verdict": "fills",
+      "refs": [
+        "PRD-26"
+      ],
+      "note": "fills: PRD-26 / hole / the trust rule of design §5A.8"
+    },
+    {
+      "id": "IR-DEC-005",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-25"
+      ],
+      "note": ""
+    },
+    {
+      "id": "SEC-MCP-004",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-24"
+      ],
+      "note": "appended (unchecked); implements SEC-DEC-001 AC-1 (← PRD-24) in the MCP scope; states it extends AC-2"
+    },
+    {
+      "id": "FR-MCP-022",
+      "ac": "AC-11",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-24"
+      ],
+      "note": "appended (unchecked); implements SEC-DEC-001 AC-4 (← PRD-24); states it is an exception to AC-6"
+    },
+    {
+      "id": "FR-MCP-002",
+      "ac": "AC-10",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-11",
+        "PRD-28"
+      ],
+      "note": "appended (unchecked); implements FR-DEC-006 AC-1 (← PRD-11) and FR-DEC-012 AC-3 (← PRD-28); messenger paster already goes through SessionInputGateway (server/src/index.ts createMessengerPaster)"
+    },
+    {
+      "id": "FR-UIDS-018",
+      "ac": "AC-9",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-19"
+      ],
+      "note": "appended (unchecked); implements FR-DEC-011 AC-1 (← PRD-19)"
+    },
+    {
+      "id": "FR-UIDS-018",
+      "ac": "AC-10",
+      "verdict": "fills",
+      "refs": [
+        "PRD-5"
+      ],
+      "note": "appended (unchecked); implements SEC-DEC-002 AC-7 (fills: PRD-5 / defect / colour-literal guard)"
+    },
+    {
+      "id": "FR-UIDS-018",
+      "ac": "AC-11",
+      "verdict": "fills",
+      "refs": [
+        "PRD-19"
+      ],
+      "note": "appended (unchecked); implements FR-DEC-011 AC-8 (fills: PRD-19 / defect / pinned selector list)"
+    },
+    {
+      "id": "FR-UIDS-020",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-19",
+        "PRD-40"
+      ],
+      "note": "appended (unchecked); implements FR-DEC-011 AC-2/AC-3 (← PRD-19, PRD-40)"
+    },
+    {
+      "id": "FR-UIDS-023",
+      "ac": "AC-8",
+      "verdict": "grounded",
+      "refs": [
+        "PRD-13",
+        "PRD-37"
+      ],
+      "note": "appended (unchecked); implements FR-DEC-009 AC-4 (← PRD-13, PRD-37); AC-7 mobile header list unchanged"
+    }
+  ],
+  "summary": {
+    "kept": 0,
+    "dropped": 1,
+    "prd_fail": 0,
+    "prd_violated": 0,
+    "drop_items": 0,
+    "residual": 0,
+    "notes": "Round 4 re-checked only IR-DEC-005, the single requirement changed since round 3 (Implementation Notes replaced, one Change Note added; Requirement, Rationale, AC-1..AC-7 and Trace Links unchanged, so the round-3 prd_items (46) and srs_items verdicts carry forward unchanged). F-001 resolved. speckiwi validate: 0 errors, 396 warnings, no diagnostic on any DEC requirement or on docs/spec/55.decision-request.srs.md. speckiwi prd coverage (docs/prd/2026-12-02.decision-request.prd.md, target decision-request): uncitedItems, missingItems, assignedToOtherTargets, uncitedRequirements and ungroundedCriteria all empty."
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "findings": [
+    {
+      "id": "R3-301",
+      "axis": "P4",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd server && npx tsx --test src/services/decision/__probe_r3.test.ts  (probe file created temporarily, deleted after the run)",
+        "output": "A saveDraft pending present {\"ok\":true,\"status\":\"pending\",\"req\":\"obj\"}\nA cancelDelivery pending present {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"pending\",\"req\":\"obj\"}\nA submit pending present {\"ok\":true,\"status\":\"decided\",\"req\":\"obj\"}\nA cancelDelivery decided-waiting present {\"ok\":true,\"status\":\"pending\",\"req\":\"obj\"}\nA cancelDelivery again (pending) present {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"pending\",\"req\":\"obj\"}\nB saveDraft pending gone {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\"}\nB submit pending gone {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\"}\nB status after pending\nC cancelDelivery dismissed corrupt {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"dismissed\",\"req\":\"null\",\"du\":\"the request document is not a JSON object\"}\nC get dismissed corrupt {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\"}\nD saveDraft superseded gone {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"superseded\",\"req\":\"null\",\"du\":\"the request document cannot be read: no doc DR-0004\"}\nD submit superseded gone {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"superseded\",\"req\":\"null\",\"du\":\"the request document cannot be read: no doc DR-0004\"}\nD dismiss superseded gone {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"superseded\",\"req\":\"null\",\"du\":\"the request document cannot be read: no doc DR-0004\"}\nD cancel superseded gone {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"superseded\",\"req\":\"null\",\"du\":\"the request document cannot be read: no doc DR-0004\"}\nD cancelDelivery superseded gone {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"superseded\",\"req\":\"null\",\"du\":\"the request document cannot be read: no doc DR-0004\"}\nE register dup gone {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\",\"id\":\"DR-0005\",\"reason\":\"the request document cannot be read: no doc DR-0005\"}\nF cancelDelivery unknown {\"ok\":false,\"code\":\"DECISION_NOT_FOUND\"}",
+        "intent_output": "decision.documentUnavailable is documented as set only on a dismiss/cancel answer; probe C/D show it now also on DECISION_STATE_CONFLICT answers of saveDraft/submit/cancelDelivery"
+      },
+      "drop_reason": "Comment text only (DecisionRecord.documentUnavailable doc comment at line 105 no longer matches the cases that set it); behaviour is correct and the field is useful. Comment/naming remarks are not findings, and clean_code is empty this round.",
+      "title": "documentUnavailable doc comment is stale after requireDocument",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "105-106"
+      },
+      "description": "The comment says documentUnavailable is set only on the answer of a dismiss or cancel that closed the request; requireDocument now sets it on every STATE_CONFLICT answer for a request whose document is unreadable.",
+      "suggested_fix": "Reword the comment: set whenever the answer was built without the request document.",
+      "is_behavioral": false,
+      "tags": [
+        "comment"
+      ]
+    },
+    {
+      "id": "R3-302",
+      "axis": "P2",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd server && npx tsx --test src/services/decision/__probe_r3.test.ts  (probe file created temporarily, deleted after the run)",
+        "output": "A saveDraft pending present {\"ok\":true,\"status\":\"pending\",\"req\":\"obj\"}\nA cancelDelivery pending present {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"pending\",\"req\":\"obj\"}\nA submit pending present {\"ok\":true,\"status\":\"decided\",\"req\":\"obj\"}\nA cancelDelivery decided-waiting present {\"ok\":true,\"status\":\"pending\",\"req\":\"obj\"}\nA cancelDelivery again (pending) present {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"pending\",\"req\":\"obj\"}\nB saveDraft pending gone {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\"}\nB submit pending gone {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\"}\nB status after pending\nC cancelDelivery dismissed corrupt {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"dismissed\",\"req\":\"null\",\"du\":\"the request document is not a JSON object\"}\nC get dismissed corrupt {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\"}\nD saveDraft superseded gone {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"superseded\",\"req\":\"null\",\"du\":\"the request document cannot be read: no doc DR-0004\"}\nD submit superseded gone {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"superseded\",\"req\":\"null\",\"du\":\"the request document cannot be read: no doc DR-0004\"}\nD dismiss superseded gone {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"superseded\",\"req\":\"null\",\"du\":\"the request document cannot be read: no doc DR-0004\"}\nD cancel superseded gone {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"superseded\",\"req\":\"null\",\"du\":\"the request document cannot be read: no doc DR-0004\"}\nD cancelDelivery superseded gone {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"superseded\",\"req\":\"null\",\"du\":\"the request document cannot be read: no doc DR-0004\"}\nE register dup gone {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\",\"id\":\"DR-0005\",\"reason\":\"the request document cannot be read: no doc DR-0005\"}\nF cancelDelivery unknown {\"ok\":false,\"code\":\"DECISION_NOT_FOUND\"}",
+        "intent_output": "A change allowed by state answers DECISION_DOCUMENT_UNAVAILABLE; a disallowed one answers the current state."
+      },
+      "drop_reason": "Speculative race not reproducible: readDocument (fs.readFileSync), the SELECT and the conditional UPDATE are all synchronous in one Node process (node:sqlite is synchronous), so no other service call can interleave between the SELECT in requireDocument and the UPDATE in transition/saveDraft. Even under interleaving the outcome would be harmless: the SELECT only picks between two non-mutating refusals, and the UPDATE stays the final judge.",
+      "title": "SELECT-then-UPDATE gap in requireDocument",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "382-388"
+      },
+      "description": "requireDocument judges allowedness with a separate SELECT before the conditional UPDATE. Checked parameter order (id first, then from statuses, matching the SQL placeholders) and the gap; no defect.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "concurrency"
+      ]
+    }
+  ],
+  "resolved_findings": [
+    {
+      "id": "R3-201",
+      "status": "resolved",
+      "evidence": "New test \"FR-DEC-001 AC-10 cancelDelivery on a request whose document is gone answers its current state unless the cancel itself would be allowed\" passes (29/29 in DecisionService.test.ts). Probe: C cancelDelivery on dismissed with corrupt document -> DECISION_STATE_CONFLICT status dismissed, request null, documentUnavailable \"the request document is not a JSON object\"; D cancelDelivery on superseded with document gone -> DECISION_STATE_CONFLICT status superseded."
+    },
+    {
+      "id": "R3-102",
+      "status": "still resolved",
+      "evidence": "Test \"a draft or submit on a closed request whose document is gone answers its current state\" passes; probe D saveDraft/submit on superseded with document gone -> DECISION_STATE_CONFLICT with current status (checkDraft path, unchanged in this range)."
+    }
+  ],
+  "unresolved_findings": [],
+  "regression_check": {
+    "command": "cd server && npx tsx --test src/services/decision/__probe_r3.test.ts  (probe file created temporarily, deleted after the run)",
+    "output": "A saveDraft pending present {\"ok\":true,\"status\":\"pending\",\"req\":\"obj\"}\nA cancelDelivery pending present {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"pending\",\"req\":\"obj\"}\nA submit pending present {\"ok\":true,\"status\":\"decided\",\"req\":\"obj\"}\nA cancelDelivery decided-waiting present {\"ok\":true,\"status\":\"pending\",\"req\":\"obj\"}\nA cancelDelivery again (pending) present {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"pending\",\"req\":\"obj\"}\nB saveDraft pending gone {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\"}\nB submit pending gone {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\"}\nB status after pending\nC cancelDelivery dismissed corrupt {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"dismissed\",\"req\":\"null\",\"du\":\"the request document is not a JSON object\"}\nC get dismissed corrupt {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\"}\nD saveDraft superseded gone {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"superseded\",\"req\":\"null\",\"du\":\"the request document cannot be read: no doc DR-0004\"}\nD submit superseded gone {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"superseded\",\"req\":\"null\",\"du\":\"the request document cannot be read: no doc DR-0004\"}\nD dismiss superseded gone {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"superseded\",\"req\":\"null\",\"du\":\"the request document cannot be read: no doc DR-0004\"}\nD cancel superseded gone {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"superseded\",\"req\":\"null\",\"du\":\"the request document cannot be read: no doc DR-0004\"}\nD cancelDelivery superseded gone {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"superseded\",\"req\":\"null\",\"du\":\"the request document cannot be read: no doc DR-0004\"}\nE register dup gone {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\",\"id\":\"DR-0005\",\"reason\":\"the request document cannot be read: no doc DR-0005\"}\nF cancelDelivery unknown {\"ok\":false,\"code\":\"DECISION_NOT_FOUND\"}",
+    "conclusion": "With the document present every operation answers as before: saveDraft pending ok, submit pending ok, cancelDelivery decided+waiting ok, cancelDelivery pending STATE_CONFLICT with request object and no documentUnavailable. With the document gone, saveDraft/submit on pending answer DECISION_DOCUMENT_UNAVAILABLE and leave the request pending; dismiss/cancel paths unchanged; unknown or malformed id answers DECISION_NOT_FOUND; register duplicate and get unchanged (not in this range)."
+  },
+  "clean_code": [],
+  "coverage_rows": [
+    {
+      "file": "server/src/services/decision/DecisionService.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "test('FR-DEC-001 AC-10 cancelDelivery on a request whose document is gone answers its current state unless the cancel itself would be allowed', async () => {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.ts",
+      "hunks_total": 7,
+      "anchors": [
+        "const PENDING_ONLY = \"status = 'pending'\";",
+        "    const document = this.requireDocument(id, PENDING_ONLY, []);",
+        "      const changes = db.prepare(`UPDATE decision_requests SET ${KEEP_OR_SET_NOTE} WHERE id = ? AND ${PENDING_ONLY}`)",
+        "    const document = rule.closesWithoutDocument ? this.documentOrUnavailable(id) : this.readDocument(id);",
+        "    const allowedFrom = `status IN (${from.map(() => '?').join(', ')})${rule.where ? ` AND ${rule.where}` : ''}`;",
+        "        WHERE id = ? AND ${allowedFrom}`)",
+        "  private requireDocument(id: string, allowedFrom: string, params: readonly unknown[]): Extract<RequestDocument, { ok: true }> | DecisionFailure {"
+      ],
+      "findings": [
+        "R3-301",
+        "R3-302"
+      ]
+    }
+  ],
+  "notes": "Full DecisionService.test.ts: 29 pass, 0 fail (cd server && npx tsx --test src/services/decision/DecisionService.test.ts). Probe file server/src/services/decision/__probe_r3.test.ts was deleted; git status unchanged (only untracked .kiwi/ session). Out of range, mention only: a requester re-uploading the body of its own pending request whose document is gone gets DECISION_DOCUMENT_UNAVAILABLE from register (duplicate path via outcome) and cannot open a new request until that one is dismissed or cancelled; get on a closed request whose document is gone answers DECISION_DOCUMENT_UNAVAILABLE while cancelDelivery/submit on the same request answer STATE_CONFLICT with request null (consistent with DR-DEC-001 AC-7 get rule, not a defect). Recorded items R1-001/003/005/006/007 not re-raised.",
+  "summary": {
+    "total": 2,
+    "by_verdict": {
+      "keep": 0,
+      "residual": 0,
+      "drop": 2
+    }
+  }
+}

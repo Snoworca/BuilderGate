@@ -1,0 +1,19 @@
+{
+  "immediate_fix": [],
+  "declared_limit": [],
+  "kept_tiers": [],
+  "discussion_needed": [],
+  "rejected": [
+    {
+      "id": "R3-301",
+      "rationale": "Comment text only (DecisionRecord.documentUnavailable doc comment at line 105 no longer matches the cases that set it); behaviour is correct and the field is useful. Comment/naming remarks are not findings, and clean_code is empty this round.",
+      "rejection_category": "dropped"
+    },
+    {
+      "id": "R3-302",
+      "rationale": "Speculative race not reproducible: readDocument (fs.readFileSync), the SELECT and the conditional UPDATE are all synchronous in one Node process (node:sqlite is synchronous), so no other service call can interleave between the SELECT in requireDocument and the UPDATE in transition/saveDraft. Even under interleaving the outcome would be harmless: the SELECT only picks between two non-mutating refusals, and the UPDATE stays the final judge.",
+      "rejection_category": "dropped"
+    }
+  ],
+  "clean_code": []
+}

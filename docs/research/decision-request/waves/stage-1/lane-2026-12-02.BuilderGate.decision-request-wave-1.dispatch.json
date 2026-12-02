@@ -1,0 +1,52 @@
+{
+ "run_id": "2026-12-02.BuilderGate.decision-request",
+ "wave": "wave-1",
+ "unit_id": "2026-12-02.BuilderGate.decision-request-wave-1",
+ "stage": 1,
+ "laneId": "lane-2026-12-02.BuilderGate.decision-request-wave-1",
+ "target": "decision-request",
+ "requirements": [
+  "DR-DEC-001",
+  "FR-DEC-001"
+ ],
+ "base_sha": "dd2b5534b1b83069168e636081f3289581b5984f",
+ "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-1",
+ "worktree": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1",
+ "write_set": [
+  ".gitignore",
+  "server/src/index.ts",
+  "server/src/routes/decisionRoutes.test.ts",
+  "server/src/routes/decisionRoutes.ts",
+  "server/src/services/decision/DecisionService.test.ts",
+  "server/src/services/decision/DecisionService.ts",
+  "server/src/services/decision/decisionDatabase.test.ts",
+  "server/src/services/decision/decisionDatabase.ts",
+  "server/src/services/decision/decisionDocuments.ts",
+  "server/src/services/decision/decisionFeature.test.ts",
+  "server/src/services/decision/decisionFeature.ts"
+ ],
+ "verification_cmd": "bash docs/research/decision-request/waves/verify.sh",
+ "regression_baseline_path": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/regression-baseline.json",
+ "queue": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/deferred-srs-mutations.jsonl",
+ "manifest": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/lane-manifest.json",
+ "lane_plan": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/stage-1/lanes.lock.json",
+ "design": "/home/beom/work/git/BuilderGate/docs/research/decision-request/design/00.design.md",
+ "constraints": "/home/beom/work/git/BuilderGate/docs/research/decision-request/design/constraints.json",
+ "prd": "/home/beom/work/git/BuilderGate/docs/prd/2026-12-02.decision-request.prd.md",
+ "flags": [
+  "--auto"
+ ],
+ "forbidden": [
+  "SRS mutation tools or any write under docs/spec/ or docs/sds/",
+  "writing kiwi/pipeline.jsonl or kiwi/waves.jsonl",
+  "merge, push, PR",
+  "weakening or deleting existing tests",
+  "git add -A / git commit -a (stage explicit pathspecs)",
+  "AI signatures or Co-Authored-By in commit messages; step markers in commit titles",
+  "stopping or killing processes on TCP 2001/2002/3333/3334 (production daemon); pkill pattern kills; taskkill /T",
+  "starting servers on 3333/3334; running Playwright while another playwright test process exists",
+  "writing BUILDERGATE_PASSWORD values or any secret to files",
+  "running the consumer manifest reseal (host does it: orchestrator-only)",
+  "editing sealed files server/src/ws/WsRouter.ts, wsSendPolicy.ts, TerminalResourcePolicy*.ts, fairSchedulerAuthorityLocator.ts, terminalFairnessCharacterization.ts"
+ ]
+}

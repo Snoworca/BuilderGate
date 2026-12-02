@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "1.2.0",
+  "requirementIds": [
+    "FR-BGSTAB-022",
+    "REL-BGSTAB-007",
+    "PERF-BGSTAB-010"
+  ],
+  "capturedAt": "2026-09-02T23:16:02.394Z",
+  "command": "npx playwright test tests/e2e/wave3-terminal-authority-fairness.spec.ts --project \"Desktop Chrome\"",
+  "cwd": "frontend",
+  "origin": "https://localhost:2222",
+  "project": "Desktop Chrome",
+  "inputHash": "a01ab480c8b6d9a490238cc78c9c29628a39d8c255647aebc33dacb919cb8f0e",
+  "cases": [
+    {
+      "title": "PERF-BGSTAB-010 fair delivery browser ACK follows a visible write and preserves idle",
+      "status": "failed",
+      "expectedStatus": "passed",
+      "durationMs": 2602,
+      "errors": [
+        "Error: page.goto: net::ERR_CONNECTION_REFUSED at https://localhost:2312/\nCall log:\n\u001b[2m  - navigating to \"https://localhost:2312/\", waiting until \"load\"\u001b[22m\n"
+      ],
+      "evidence": null
+    },
+    {
+      "title": "sole writer active checkpoint — mocked server ingress applies and ACKs before one input release",
+      "status": "failed",
+      "expectedStatus": "passed",
+      "durationMs": 2619,
+      "errors": [
+        "Error: page.goto: net::ERR_CONNECTION_REFUSED at https://localhost:2312/\nCall log:\n\u001b[2m  - navigating to \"https://localhost:2312/\", waiting until \"load\"\u001b[22m\n"
+      ],
+      "evidence": null
+    },
+    {
+      "title": "sole writer refresh — no-cache hard refresh restores the same live session",
+      "status": "failed",
+      "expectedStatus": "passed",
+      "durationMs": 2580,
+      "errors": [
+        "Error: page.goto: net::ERR_CONNECTION_REFUSED at https://localhost:2312/\nCall log:\n\u001b[2m  - navigating to \"https://localhost:2312/\", waiting until \"load\"\u001b[22m\n"
+      ],
+      "evidence": null
+    },
+    {
+      "title": "sole writer refresh remount faults — wire capability and coordinator faults fail closed",
+      "status": "failed",
+      "expectedStatus": "passed",
+      "durationMs": 2595,
+      "errors": [
+        "Error: page.goto: net::ERR_CONNECTION_REFUSED at https://localhost:2312/\nCall log:\n\u001b[2m  - navigating to \"https://localhost:2312/\", waiting until \"load\"\u001b[22m\n"
+      ],
+      "evidence": null
+    },
+    {
+      "title": "sole writer remount — stale snapshot and early-ready frames stay fenced after same-socket runtime eviction",
+      "status": "failed",
+      "expectedStatus": "passed",
+      "durationMs": 2633,
+      "errors": [
+        "Error: page.goto: net::ERR_CONNECTION_REFUSED at https://localhost:2312/\nCall log:\n\u001b[2m  - navigating to \"https://localhost:2312/\", waiting until \"load\"\u001b[22m\n"
+      ],
+      "evidence": null
+    },
+    {
+      "title": "sole writer rollback — passive capability restores a clean legacy snapshot generation",
+      "status": "failed",
+      "expectedStatus": "passed",
+      "durationMs": 2578,
+      "errors": [
+        "Error: page.goto: net::ERR_CONNECTION_REFUSED at https://localhost:2312/\nCall log:\n\u001b[2m  - navigating to \"https://localhost:2312/\", waiting until \"load\"\u001b[22m\n"
+      ],
+      "evidence": null
+    }
+  ]
+}

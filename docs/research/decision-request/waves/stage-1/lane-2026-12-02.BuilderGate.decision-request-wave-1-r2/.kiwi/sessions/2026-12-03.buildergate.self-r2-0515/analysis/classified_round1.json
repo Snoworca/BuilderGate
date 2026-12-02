@@ -1,0 +1,89 @@
+{
+  "immediate_fix": [
+    {
+      "id": "R3-102",
+      "rationale": "FR-DEC-001 AC-10 requires a refused change to be answered with the current state. On a closed request whose request.json is missing, submit and saveDraft go through checkDraft -> refusal(id) without a document, outcome() then fails to read the document and returns DECISION_DOCUMENT_UNAVAILABLE (REST 500) instead of DECISION_STATE_CONFLICT (409 with the state). dismiss and cancel on the same request already answer 409 via closesWithoutDocument. Real call path: PUT /api/decisions/:id/draft and POST /api/decisions/:id/submit. Re-verified with a temporary probe (deleted): {\"dismiss\":\"DECISION_STATE_CONFLICT\",\"submit\":\"DECISION_DOCUMENT_UNAVAILABLE\",\"draft\":\"DECISION_DOCUMENT_UNAVAILABLE\"}.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": [
+        "AC-10",
+        "consistency",
+        "rest-path"
+      ]
+    }
+  ],
+  "declared_limit": [
+    {
+      "id": "R3-101",
+      "rationale": "Real defect in insertDecisionRequest number allocation: hasRequest checks only <id>/request.json, so a stray non-folder entry named DR-<n> makes every later register throw EEXIST on the same number. But DecisionService.register has no production caller in this lane: decisionRoutes.ts exposes list/get/draft/submit/dismiss only, and registration arrives through the MCP tools of a later wave. The trigger also needs an entry the server never creates (a file placed at data/decisions/DR-<n>). The throw itself is R1-003 (register throws on a document write failure, IR-DEC-002, later wave); the non-advancing number is the distinct part and should be taken up with R1-003 when register gets its caller.",
+      "evidence": "review_round1.json R3-101 probe: outcomes [\"THREW:EEXIST\",\"THREW:EEXIST\",\"THREW:EEXIST\"]. grep of server/src (non-test) finds no caller of DecisionService.register; decisionRoutes.ts lines 49-65 have no register route.",
+      "limit_reason": "no_real_call_path"
+    }
+  ],
+  "kept_tiers": [
+    {
+      "id": "R3-102",
+      "tier": "block",
+      "family": "state-conflict-answer-consistency",
+      "introduced_by_round": null,
+      "family_action": null
+    },
+    {
+      "id": "R3-101",
+      "tier": "record",
+      "family": "decision-id-allocation-on-document-failure",
+      "introduced_by_round": null,
+      "family_action": null
+    }
+  ],
+  "discussion_needed": [],
+  "rejected": [
+    {
+      "id": "R3-103",
+      "rationale": "Reviewer drop accepted: the newer-schema refusal works and makes no schema write; the byte change is SQLite folding a leftover -wal into the main file on the last close, with logical content and user_version unchanged, so the intent of DR-DEC-001 AC-2 holds. Test-coverage note only.",
+      "rejection_category": "not_a_defect"
+    },
+    {
+      "id": "R3-104",
+      "rationale": "Reviewer drop accepted: the following test hooks the UPDATE and injects a competing commit, proving the conditional WHERE status=pending decides the race, so FR-DEC-001 AC-3 is covered.",
+      "rejection_category": "not_a_defect"
+    },
+    {
+      "id": "R3-105",
+      "rationale": "Reviewer drop accepted: replacing the whole item matches AC-4 \"merged per item, last write wins\"; whether the window sends whole items is a frontend-wave contract question.",
+      "rejection_category": "unproven"
+    },
+    {
+      "id": "R3-106",
+      "rationale": "Reviewer drop accepted: speculative; memory.db uses the same close order and SQLite rolls back any open transaction, so nothing is lost.",
+      "rejection_category": "speculative"
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "R3-1-CC01",
+      "decision": "fix",
+      "reason": "Valid one-owner violation with a silent failure mode: AC-6 duplicate detection depends on the service hash and the store doc_hash staying identical. Fix by exporting one body-hash helper from decisionDocuments.ts and using it in both the store and DecisionService.register; no public signature changes, no test changes needed."
+    },
+    {
+      "id": "R3-1-CC02",
+      "decision": "fix",
+      "reason": "Same well-formed-Unicode round trip written twice (DecisionService.requestBodyProblem and decisionDocuments.writeRequest). One small exported helper in decisionDocuments.ts used by both; behaviour unchanged."
+    },
+    {
+      "id": "R3-1-CC03",
+      "decision": "dismissed",
+      "reason": "The decisionDatabase checks are defensive invariant guards of the storage layer (they throw), while the service checks answer values to callers; merging them would move validation ownership or remove a guard for little gain. Low value under the repository speed policy."
+    },
+    {
+      "id": "R3-1-CC04",
+      "decision": "dismissed",
+      "reason": "Fixing means moving the service SQL into decisionDatabase.ts, a broad cross-file refactor beyond surgical change; the codebase follows the same pattern elsewhere (memory service). Not worth it in this lane."
+    },
+    {
+      "id": "R3-1-CC05",
+      "decision": "dismissed",
+      "reason": "Test-only duplication of a small fake; extracting a shared test helper adds a file for little benefit and is cosmetic under the repository speed policy."
+    }
+  ]
+}

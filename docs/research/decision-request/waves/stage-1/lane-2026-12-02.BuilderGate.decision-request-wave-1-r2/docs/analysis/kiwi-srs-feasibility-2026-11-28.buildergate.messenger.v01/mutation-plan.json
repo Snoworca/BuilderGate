@@ -1,0 +1,111 @@
+{
+  "run_id": "kiwi-srs-feasibility-2026-11-28.buildergate.messenger.v01",
+  "policy_source": ".kiwi/feasibility-policy.yaml",
+  "applied": false,
+  "plan": [
+    {
+      "req_id": "FR-MSG-017",
+      "current_stability": "draft",
+      "proposed_stability": "evolving",
+      "matched_rule_index": 2,
+      "requires_user_confirm": false,
+      "reason": "Feasibility=medium (score 71). No intrinsic blocker; sequence after FR-MSG-008 AC-9..AC-19 (#277). Run: kiwi-srs-feasibility-2026-11-28.buildergate.messenger.v01",
+      "dryrun_guard_verdict": "PASS",
+      "dryrun_detail": {
+        "ok": true,
+        "written": false,
+        "warnings": [],
+        "diagnostics_errors": 0,
+        "operations": [
+          {
+            "type": "replaceLine",
+            "line": 1049
+          },
+          {
+            "type": "replaceLine",
+            "line": 1059
+          },
+          {
+            "type": "insertLines",
+            "line": 1157
+          }
+        ]
+      },
+      "dryrun_command": "speckiwi update-stability FR-MSG-017 evolving --reason \"<reason>\" --dry-run --root /home/beom/work/git/BuilderGate --json",
+      "user_decision": null
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "current_stability": "draft",
+      "proposed_stability": "evolving",
+      "matched_rule_index": 2,
+      "requires_user_confirm": false,
+      "reason": "Feasibility=medium (score 60). Dependency blocker: FR-MSG-008 AC-10 path (#277) and FR-MSG-017 not implemented. Run: kiwi-srs-feasibility-2026-11-28.buildergate.messenger.v01",
+      "dryrun_guard_verdict": "PASS",
+      "dryrun_detail": {
+        "ok": true,
+        "written": false,
+        "warnings": [],
+        "diagnostics_errors": 0,
+        "operations": [
+          {
+            "type": "replaceLine",
+            "line": 1158
+          },
+          {
+            "type": "replaceLine",
+            "line": 1168
+          },
+          {
+            "type": "insertLines",
+            "line": 1249
+          }
+        ]
+      },
+      "dryrun_command": "speckiwi update-stability FR-MSG-018 evolving --reason \"<reason>\" --dry-run --root /home/beom/work/git/BuilderGate --json",
+      "user_decision": null
+    },
+    {
+      "req_id": "FR-MSG-019",
+      "current_stability": "draft",
+      "proposed_stability": "evolving",
+      "matched_rule_index": 1,
+      "requires_user_confirm": false,
+      "reason": "Feasibility=high (score 83). Sequence after FR-ARCH-001 (#275) for dimmed items. Run: kiwi-srs-feasibility-2026-11-28.buildergate.messenger.v01",
+      "dryrun_guard_verdict": "PASS",
+      "dryrun_detail": {
+        "ok": true,
+        "written": false,
+        "warnings": [],
+        "diagnostics_errors": 0,
+        "operations": [
+          {
+            "type": "replaceLine",
+            "line": 1250
+          },
+          {
+            "type": "replaceLine",
+            "line": 1260
+          },
+          {
+            "type": "insertLines",
+            "line": 1323
+          }
+        ]
+      },
+      "dryrun_command": "speckiwi update-stability FR-MSG-019 evolving --reason \"<reason>\" --dry-run --root /home/beom/work/git/BuilderGate --json",
+      "user_decision": null
+    }
+  ],
+  "summary": {
+    "total": 3,
+    "changes": 3,
+    "no_op": 0,
+    "requires_user_confirm": 0,
+    "dryrun_pass": 3,
+    "transitions": {
+      "draft->evolving": 3
+    },
+    "note": "Not applied. The dry-run also removes the \"[DRAFT — pending decision]\" heading marker and appends a Change Notes row."
+  }
+}

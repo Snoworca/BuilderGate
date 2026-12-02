@@ -1,0 +1,297 @@
+{
+  "findings": [
+    {
+      "id": "R3-101",
+      "axis": "P3",
+      "verdict": "keep",
+      "evidence": {
+        "command": "cd server && npx tsx --test src/services/decision/__probe_r3.test.ts (temporary probe, deleted after run) — test \"PROBE wedge\": data/decisions/DR-0001 exists as a stray file, then service.register() is called 3 times with different bodies",
+        "output": "PROBE wedge outcomes [\"THREW:EEXIST\",\"THREW:EEXIST\",\"THREW:EEXIST\"] ... AssertionError: 0 !== 3",
+        "intent_output": "Each registration should either take the next free number (DR-0002, ...) or answer a DecisionRegistration value; DecisionRegistration has no thrown path, and DR-DEC-001 AC-5 needs the next server-sequential id to be allocated."
+      },
+      "drop_reason": "",
+      "title": "A stray entry named DR-<n> in data/decisions stops every later register: the number never moves on and register throws",
+      "location": {
+        "file": "server/src/services/decision/decisionDocuments.ts",
+        "line_range": "33-35 (hasRequest); server/src/services/decision/decisionDatabase.ts 263-266 (number skip loop)"
+      },
+      "description": "insertDecisionRequest skips a number only when <id>/request.json exists (hasRequest uses existsSync on the file). When the <id> entry exists but cannot hold request.json (a stray file, an unwritable or foreign folder), hasRequest answers false, writeRequest throws (EEXIST/ENOTDIR/EACCES), the transaction rolls back, MAX(id) stays the same, and the next register picks the same number again. Every later register throws. The REST and MCP callers get an exception instead of a value. This differs from R1-003: the folder is writable and the feature works, but one bad entry stops all later registrations for good.",
+      "suggested_fix": "Make hasRequest true when the <id> entry exists in any form (existsSync(path.dirname(requestFile(id)))), so the loop skips that number. Optionally answer a write failure as a value (DECISION_STORE_UNAVAILABLE) instead of throwing from register.",
+      "is_behavioral": true,
+      "tags": [
+        "low",
+        "rare-trigger",
+        "availability",
+        "related:R1-003"
+      ]
+    },
+    {
+      "id": "R3-102",
+      "axis": "P1",
+      "verdict": "keep",
+      "evidence": {
+        "command": "cd server && npx tsx --test src/services/decision/__probe_r3b.test.ts (temporary probe, deleted after run) — register, dismiss, delete request.json, then dismiss/cancel/submit/saveDraft on the closed request",
+        "output": "PROBE closed+doc-gone {\"dismissAgain\":\"DECISION_STATE_CONFLICT:dismissed\",\"cancel\":\"DECISION_STATE_CONFLICT:dismissed\",\"submit\":\"DECISION_DOCUMENT_UNAVAILABLE\",\"saveDraft\":\"DECISION_DOCUMENT_UNAVAILABLE\"} ... AssertionError: submit: actual DECISION_DOCUMENT_UNAVAILABLE, expected DECISION_STATE_CONFLICT",
+        "intent_output": "FR-DEC-001 AC-10: any change that is not allowed is answered with the current state (409 DECISION_STATE_CONFLICT carrying status dismissed), as dismiss and cancel already do for the same request."
+      },
+      "drop_reason": "",
+      "title": "submit and draft on a closed request whose request.json is gone answer DECISION_DOCUMENT_UNAVAILABLE (HTTP 500) instead of the current state",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "382-385 (checkDraft -> refusal(id)), 324-327"
+      },
+      "description": "checkDraft calls refusal(id) without a document. outcome() then reads request.json, and the read fails, so the caller gets DECISION_DOCUMENT_UNAVAILABLE. The REST route maps this to 500, and the row state (dismissed, cancelled or decided) is not returned. For the same request, dismiss and cancel use closesWithoutDocument and answer 409 with the state. The screen cannot learn that the request is already closed, and the outcome depends on the operation.",
+      "suggested_fix": "On the non-pending path of checkDraft, refuse with the same fallback document that transition uses for closesWithoutDocument ({ok:true, request:null, unavailable: reason}). The answer is then DECISION_STATE_CONFLICT with the current state and documentUnavailable.",
+      "is_behavioral": true,
+      "tags": [
+        "low",
+        "consistency",
+        "AC-10"
+      ]
+    },
+    {
+      "id": "R3-103",
+      "axis": "P5",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd server && npx tsx --test src/services/decision/__probe_r3.test.ts (temporary probe, deleted after run) — test \"PROBE newer-schema WAL file\": a user_version=2 WAL db plus its -wal (a newer server that crashed) is opened with openDecisionDatabase",
+        "output": "PROBE wal opened {\"ok\":false,\"reason\":\"decisions.db schema 2 is newer than this server (1)\"} / PROBE wal main-file sha changed true wal left false",
+        "intent_output": "DR-DEC-001 AC-2: leave the file unchanged."
+      },
+      "drop_reason": "The refusal works. The byte change is the checkpoint that SQLite runs when the last connection closes, and the logical content and user_version stay the same. No schema write or migration happens, so the intent of AC-2 holds. memoryDatabase behaves the same way. The existing AC-2 test checks only a rollback-journal file, so it does not cover this case. Recorded as a test-coverage note only.",
+      "title": "Opening a newer-schema WAL database with a leftover -wal checkpoints it into decisions.db (bytes change, content does not)",
+      "location": {
+        "file": "server/src/services/decision/decisionDatabase.ts",
+        "line_range": "126-143"
+      },
+      "description": "See evidence. The refusal path closes the connection. Because this was the last connection, SQLite checkpointed and removed the -wal file.",
+      "suggested_fix": "Optionally open read-only for the version probe, or skip it.",
+      "is_behavioral": true,
+      "tags": [
+        "test-coverage"
+      ]
+    },
+    {
+      "id": "R3-104",
+      "axis": "P7",
+      "verdict": "drop",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "The Promise.all test runs two synchronous calls one after the other, so on its own it proves little. But the next test hooks the UPDATE, injects a competing commit, and shows that the conditional WHERE status=pending decides the race. So AC-3 is covered.",
+      "title": "FR-DEC-001 AC-3 \"concurrent submits\" test is sequential",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.test.ts",
+        "line_range": "147-165"
+      },
+      "description": "",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "test-strength"
+      ]
+    },
+    {
+      "id": "R3-105",
+      "axis": "P1",
+      "verdict": "drop",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "Unproven contract question. D-009/AC-4 say \"merged per item, last write wins\". Replacing the whole item is consistent with that. Whether the window sends whole items belongs to the frontend wave.",
+      "title": "A draft item without selectedOptionKeys clears the stored selection of that item",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "394"
+      },
+      "description": "checkDraft uses [] when selectedOptionKeys is omitted. A note-only update therefore wipes the selection of that item.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": []
+    },
+    {
+      "id": "R3-106",
+      "axis": "P3",
+      "verdict": "drop",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "Speculation. In-flight decision REST calls during graceful shutdown may hit a closed database and get a 500. memory.db uses the same close order, and nothing is lost because SQLite rolls back any open transaction.",
+      "title": "decisions.db is closed before the HTTP server stops",
+      "location": {
+        "file": "server/src/index.ts",
+        "line_range": "467"
+      },
+      "description": "",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": []
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "R3-1-CC01",
+      "principle": "Zero duplication of responsibility (one owner per rule)",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "153 (and decisionDocuments.ts 43)"
+      },
+      "description": "Two places compute the document hash: the service hashes the body for AC-6 duplicate detection, and the document store hashes the written bytes for doc_hash. Duplicate detection works only while the two agree. If one changes (for example the store normalizes the body), duplicate detection stops working and no error shows it."
+    },
+    {
+      "id": "R3-1-CC02",
+      "principle": "No duplicated code",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "419-420 (and decisionDocuments.ts 39-40)"
+      },
+      "description": "The well-formed-Unicode round-trip check (Buffer.from(body).toString() !== body) is written twice."
+    },
+    {
+      "id": "R3-1-CC03",
+      "principle": "No duplicated rule",
+      "location": {
+        "file": "server/src/services/decision/decisionDatabase.ts",
+        "line_range": "244-251, 361-362 (and DecisionService.ts 405-407, 418-427)"
+      },
+      "description": "Two places check \"every item type is one of single, multiple or text\" (summarizeBody and requestBodyProblem). Two places check \"itemNo names an existing item\" (writeDecisionAnswers and answerProblem)."
+    },
+    {
+      "id": "R3-1-CC04",
+      "principle": "Mixed responsibilities / layer boundary",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "154-156, 191-193, 207, 220, 245-250, 274, 283-285, 304-306, 316"
+      },
+      "description": "decisionDatabase.ts says it owns the row-level reads and writes, yet DecisionService writes raw SQL against decision_requests, decision_answers and decision_explanations. The INSERT...SELECT in submit repeats the decision_answers column list from the upsert in decisionDatabase.ts 354-359, so a column change has to be made in both places."
+    },
+    {
+      "id": "R3-1-CC05",
+      "principle": "No duplicated code (tests)",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.test.ts",
+        "line_range": "34-50 (and decisionDatabase.test.ts 52-71)"
+      },
+      "description": "The in-memory DecisionDocumentStore fake (memoryDocuments) is written twice with the same behaviour."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": ".gitignore",
+      "hunks_total": 1,
+      "anchors": [
+        "server/data/decisions.db*"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/index.ts",
+      "hunks_total": 5,
+      "anchors": [
+        "import { startDecisionFeature, type DecisionFeature } from './services/decision/decisionFeature.js';",
+        "let decisionFeature: DecisionFeature | undefined;",
+        "  if (decisionFeature?.ok) decisionFeature.close();",
+        "  app.use('/api/decisions', authMiddleware, createDecisionRoutes(() => (decisionFeature?.ok ? decisionFeature.service : undefined)));",
+        "    decisionFeature = await startDecisionFeature({"
+      ],
+      "findings": [
+        "R3-106"
+      ]
+    },
+    {
+      "file": "server/src/routes/decisionRoutes.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "test('FR-DEC-001 AC-9 the routes answer 503 DECISION_STORE_UNAVAILABLE while the decision store is off', async () => {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/routes/decisionRoutes.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "export function createDecisionRoutes(service: () => DecisionService | undefined): Router {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "async function harness() {"
+      ],
+      "findings": [
+        "R3-104"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "export class DecisionService {"
+      ],
+      "findings": [
+        "R3-102",
+        "R3-105"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionDatabase.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "const sha256File = (file: string): string => createHash('sha256').update(readFileSync(file)).digest('hex');"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionDatabase.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "export const DECISION_SCHEMA_VERSION = 1;"
+      ],
+      "findings": [
+        "R3-103"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionDocuments.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "const DECISION_ID_PATTERN = /^DR-\\d{4,}$/;"
+      ],
+      "findings": [
+        "R3-101"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionFeature.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "function fakeWorkspaces() {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionFeature.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "export const MCP_DECISION_STORE_UNAVAILABLE = 'MCP_DECISION_STORE_UNAVAILABLE';"
+      ],
+      "findings": []
+    }
+  ],
+  "notes": "Scope: DR-DEC-001 and FR-DEC-001, diff dd2b5534..HEAD. All 61 tests in the four decision suites pass. `tsc --noEmit -p server/tsconfig.json` is clean. Out-of-lane items were seen and not raised again. R1-003: register still throws when a document write fails; R3-101 is a separate trigger for the same throw. R1-005: answers are not validated against the options. R1-006: the file write happens inside BEGIN IMMEDIATE. R1-007: dismiss/cancel leaves the explanation delivery_state as waiting, and the decision_explanations.delivery_state CHECK has no value for a dropped prompt. R1-001: index.ts was edited, so a reseal is needed. Path traversal: every route id reaches the file system only through DECISION_ID_PATTERN, or after a row lookup. Probe files were created under server/src/services/decision/__probe_r3*.test.ts and deleted. git status is unchanged (only the untracked .kiwi session).",
+  "summary": {
+    "total": 6,
+    "by_verdict": {
+      "keep": 2,
+      "drop": 4
+    }
+  }
+}

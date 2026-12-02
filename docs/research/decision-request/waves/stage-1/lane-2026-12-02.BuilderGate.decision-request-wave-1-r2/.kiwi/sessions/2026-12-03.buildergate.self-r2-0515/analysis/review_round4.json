@@ -1,0 +1,167 @@
+{
+  "findings": [
+    {
+      "id": "R3-401",
+      "axis": "P7",
+      "verdict": "keep",
+      "evidence": {
+        "command": "cp server/src/services/decision/DecisionService.test.ts + B-tree decision modules to /tmp/claude-1000/-home-beom-work-git-BuilderGate/6ee42028-d6e3-4f3d-a6eb-5556efcaf9f6/scratchpad/probes-r4/mut/; replace in mut/services/decision/DecisionService.ts readDocument 'return isJsonObject(request)' with the pre-refactor predicate 'return (typeof request === 'object' && request !== null)'; cd server && npx tsx --test /tmp/claude-1000/-home-beom-work-git-BuilderGate/6ee42028-d6e3-4f3d-a6eb-5556efcaf9f6/scratchpad/probes-r4/mut/services/decision/DecisionService.test.ts | grep -E '^ℹ (tests|pass|fail)'  (control = same copy without the mutation). Also: grep -n \"not a JSON object\" src/routes/decisionRoutes.test.ts src/services/decision/decisionDatabase.test.ts src/services/decision/DecisionService.test.ts -> no hit.",
+        "output": "control: tests 29 / pass 29 / fail 0 ; mutant (array document accepted again on read): tests 29 / pass 29 / fail 0. Differential probe A vs B (diff-probe.mts) shows the change is real: getDoc_arr A={ok:true, request:[1]} B={ok:false, code:DECISION_DOCUMENT_UNAVAILABLE, reason:\"the request document is not a JSON object\"}; cancelDoc_arr A=DECISION_STATE_CONFLICT, B=cancelled with documentUnavailable.",
+        "intent_output": "CLAUDE.md TDD rule: every behaviour change has a test that is red before it and green after. The refactor deliberately changed DR-DEC-001 AC-7 read behaviour (a stored request.json that is a JSON array now answers DECISION_DOCUMENT_UNAVAILABLE, like upload refuses it), so a test should fail when that predicate is reverted."
+      },
+      "drop_reason": "",
+      "title": "The one behaviour change of the refactor (a stored array request.json is refused on read) is pinned by no test",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "366-377"
+      },
+      "description": "readDocument now uses isJsonObject, so a request.json holding a JSON array answers DECISION_DOCUMENT_UNAVAILABLE on get/saveDraft/submit/duplicate register and is closed with documentUnavailable on dismiss/cancel. Before the refactor the same document was served as request:[...] and submit/cancel behaved differently. Reverting the predicate leaves all 29 DecisionService tests green (and no route/database test names the reason), so the change is untested and can silently regress.",
+      "suggested_fix": "Add one DecisionService test: register, overwrite the fake store's document with '[1]', assert get answers DECISION_DOCUMENT_UNAVAILABLE with reason 'the request document is not a JSON object', and dismiss closes it with documentUnavailable set.",
+      "is_behavioral": false,
+      "tags": [
+        "test-gap",
+        "DR-DEC-001 AC-7",
+        "FR-DEC-001 AC-5"
+      ]
+    },
+    {
+      "id": "R3-402",
+      "axis": "P1",
+      "verdict": "drop",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "Unproven speculation. The register create path now builds the answer from the row read inside insertDecisionRequest, before notifier.changed, where it used to re-read after it. Only a notifier that mutates the row could tell the two apart; the production notifier (decisionFeature.ts:50) only broadcasts. The differential probe shows identical outputs.",
+      "title": "register answer no longer re-reads the row after notifier.changed",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "168-180"
+      },
+      "description": "Ordering change between notifier and the final read in register.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": []
+    },
+    {
+      "id": "R3-403",
+      "axis": "P3",
+      "verdict": "drop",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "Corrupt-data only: form_types is written by insertDecisionRequest as JSON.stringify(array) and is NOT NULL; a row whose form_types is the text \"null\" needs hand tampering. Both versions throw in that case (old: TypeError once an answer is given; new: \"no decision request\" even with no answers); inside the service the throw rolls the transaction back either way.",
+      "title": "writeDecisionAnswers reports \"no decision request\" for a row whose form_types is JSON null",
+      "location": {
+        "file": "server/src/services/decision/decisionDatabase.ts",
+        "line_range": "351-352"
+      },
+      "description": "getDecisionRequest(...)?.formTypes conflates a missing row with a null form_types.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": []
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "R3-4-CC01",
+      "principle": "같은 책임을 두 곳이 나눠 갖지 않는다 (§10.2) — the hash rule is named \"the one rule\" but its use is still split across the store boundary",
+      "location": {
+        "file": "server/src/services/decision/decisionDocuments.ts",
+        "line_range": "18, 22-25, 51 (with DecisionService.ts 157 and decisionDatabase.ts 274-275)"
+      },
+      "description": "decisionBodyHash is documented as \"the one rule for doc_hash and for duplicate detection\", and the service uses it for the duplicate lookup. But doc_hash is still whatever DecisionDocumentStore.writeRequest returns (decisionDatabase.ts 274-275), and the interface leaves each store free to compute it; the test fake (DecisionService.test.ts memoryDocuments) restates sha256 itself. The rule therefore has one helper but two owners. insertDecisionRequest could store decisionBodyHash(request.body) and drop hash from StoredDecisionDocument, which also makes the comment true by construction."
+    },
+    {
+      "id": "R3-4-CC02",
+      "principle": "이름이 곧 설명이어야 한다 (§10.1)",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "316-320"
+      },
+      "description": "The new private helper is named close(id, to), while 'close' already means closing decisions.db in the same feature (DecisionFeature.close in decisionFeature.ts). The doc comment has to explain that it closes a request without a decision and supersedes waiting questions; a name such as closeUndecided says that directly."
+    },
+    {
+      "id": "R3-4-CC03",
+      "principle": "Module cohesion — text validation helper placed in the document store module",
+      "location": {
+        "file": "server/src/services/decision/decisionDocuments.ts",
+        "line_range": "27-30"
+      },
+      "description": "isWellFormedUnicode is a request-body validation predicate used by DecisionService.requestBodyProblem (line 451); it now lives in the file-store module next to fs code, while the sibling body predicate isJsonObject stays at the bottom of DecisionService.ts (460-463). The body checks are split between two modules."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "server/src/routes/decisionRoutes.ts",
+      "hunks_total": 4,
+      "anchors": [
+        "import type { DecisionDraftInput, DecisionFailure, DecisionOutcome, DecisionService } from '../services/decision/DecisionService.js';",
+        "const draftOf = (req: Request): DecisionDraftInput => ({ answers: req.body?.answers, overallNote: req.body?.overallNote });",
+        "answer(res, decisions.saveDraft(req.params.id, { answers: req.body?.answers, overallNote: req.body?.overallNote }));",
+        "answer(res, decisions.submit(req.params.id, { answers: req.body?.answers, overallNote: req.body?.overallNote }));"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.ts",
+      "hunks_total": 16,
+      "anchors": [
+        "import { createHash } from 'node:crypto';",
+        "import { decisionBodyHash, isWellFormedUnicode, type DecisionDocumentStore } from './decisionDocuments.js';",
+        "/** Why the request document cannot be read; set on the answer of a dismiss or cancel that closed it anyway, and on the current state a DECISION_STATE_CONFLICT refusal carries. */",
+        "const hash = createHash('sha256').update(input.body, 'utf8').digest('hex');",
+        "return { ok: true, decision: this.record(duplicate, read), duplicateOf: duplicate.id };",
+        "return { ok: true, decision: this.record(created, { ok: true, request: JSON.parse(input.body) }), duplicateOf: null };",
+        "return this.transition(id, 'dismissed', { closesWithoutDocument: true }, () => this.supersedeWaitingQuestions(id));",
+        "return this.transition(id, 'cancelled', { closesWithoutDocument: true }, () => this.supersedeWaitingQuestions(id));",
+        "/** Closing without a decision needs no request content, and the questions still waiting are superseded. */",
+        "const row = getDecisionRequest(this.deps.db, id);",
+        "private record(row: DecisionRequestRecord, read: Extract<RequestDocument, { ok: true }>): DecisionRecord {",
+        "...(read.unavailable === undefined ? {} : { documentUnavailable: read.unavailable }),",
+        "return typeof request === 'object' && request !== null",
+        "if (Buffer.from(body, 'utf8').toString('utf8') !== body) return 'the request is not well-formed Unicode';",
+        "if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return 'the request must be a JSON object';",
+        "return typeof value === 'object' && value !== null && !Array.isArray(value);"
+      ],
+      "findings": [
+        "R3-401",
+        "R3-402"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionDatabase.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "const request = db.prepare('SELECT form_types FROM decision_requests WHERE id = ?').get(requestId) as { form_types: string } | undefined;"
+      ],
+      "findings": [
+        "R3-403"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionDocuments.ts",
+      "hunks_total": 3,
+      "anchors": [
+        "/** False when the body holds a lone surrogate, which becomes U+FFFD in UTF-8 and so could not be read back as uploaded. */",
+        "if (bytes.toString('utf8') !== body) throw new Error(`the body of ${id} is not well-formed Unicode`);",
+        "return { path: file, hash: createHash('sha256').update(bytes).digest('hex') };"
+      ],
+      "findings": []
+    }
+  ],
+  "resolved_findings": [],
+  "unresolved_findings": [],
+  "notes": "Differential execution A(983e5fb0) vs B(dbcbfaa9): /tmp/claude-1000/-home-beom-work-git-BuilderGate/6ee42028-d6e3-4f3d-a6eb-5556efcaf9f6/scratchpad/probes-r4/diff-probe.mts runs 56 scenarios (register new/duplicate/invalid bodies incl. lone surrogate, array, null, bad JSON, bad item type; get/saveDraft/submit/cancelDelivery/dismiss/cancel incl. conflicts; tampered request.json as [1], null, truncated, 3, object, missing; stale list; writeDecisionAnswers missing request/bad item; document store write/read/EEXIST/lone surrogate/bad id/empty body) against copies of both trees. Only differences: the array-document cases (accepted change) and their downstream effects, plus an EEXIST message differing only in the temp dir name. With the array case removed (diff-probe-noarr.mts) 53 scenarios are identical apart from that temp path. No other functional regression found. | Regression at HEAD 930f5c71 (= B tree for server/src): npx tsx --test DecisionService.test.ts decisionDatabase.test.ts decisionFeature.test.ts -> 58/58 pass; src/routes/decisionRoutes.test.ts -> 5/5 pass; npx tsc --noEmit -p tsconfig.json -> no output (clean). | Out-of-lane items seen but not re-raised: R1-005 (answers not validated against item options), R1-006 (no fsync / file I/O inside the write transaction, still at decisionDatabase.ts 274), R1-007. | Minor, not raised: writeDecisionAnswers now SELECT * and converts the whole row to read form types inside the submit/saveDraft transaction, a small over-fetch after checkDraft already read the row.",
+  "summary": {
+    "total": 3,
+    "by_verdict": {
+      "keep": 1,
+      "drop": 2,
+      "residual": 0
+    }
+  }
+}
