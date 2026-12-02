@@ -140,6 +140,11 @@ const KEEP_OR_SET_NOTE = 'overall_note = CASE WHEN ? THEN ? ELSE overall_note EN
 const noteParams = (input: DecisionDraftInput): [number, string | null] =>
   (input.overallNote === undefined ? [0, null] : [1, input.overallNote]);
 
+/** WHERE condition of a change allowed only while the request is pending. */
+const PENDING_ONLY = "status = 'pending'";
+
+const standIn = (read: DocumentUnavailable): RequestDocument => ({ ok: true, request: null, unavailable: read.reason });
+
 const invalid = (reason: string): Extract<DecisionFailure, { code: 'DECISION_INVALID' }> => ({ ok: false, code: 'DECISION_INVALID', reason });
 
 export class DecisionService {
@@ -212,12 +217,12 @@ export class DecisionService {
   saveDraft(id: string, input: DecisionDraftInput): DecisionOutcome {
     const checked = this.checkDraft(id, input);
     if (!checked.ok) return checked;
-    const document = this.readDocument(id);
-    if (!document.ok) return this.refusal(id, document);
+    const document = this.requireDocument(id, PENDING_ONLY, []);
+    if (!document.ok) return document;
     const { db, clock } = this.deps;
     const at = clock.now().toISOString();
     const saved = inTransaction(db, () => {
-      const changes = db.prepare(`UPDATE decision_requests SET ${KEEP_OR_SET_NOTE} WHERE id = ? AND status = 'pending'`)
+      const changes = db.prepare(`UPDATE decision_requests SET ${KEEP_OR_SET_NOTE} WHERE id = ? AND ${PENDING_ONLY}`)
         .run(...noteParams(input), id).changes;
       if (Number(changes) === 0) return false;
       writeDecisionAnswers(db, id, 0, checked.answers, at);
@@ -292,14 +297,15 @@ export class DecisionService {
    * writes share its transaction. No lock: a request that changed meanwhile simply matches no row.
    */
   private transition(id: string, to: DecisionStatus, rule: TransitionRule, alsoWrite: () => void): DecisionOutcome {
-    // @req FR-DEC-001 AC-5
-    const document = rule.closesWithoutDocument ? this.documentOrUnavailable(id) : this.readDocument(id);
-    if (!document.ok) return this.refusal(id, document);
     const { db } = this.deps;
     const from = DECISION_STATUSES.filter((status) => DECISION_STATUS_TRANSITIONS[status].includes(to));
+    const allowedFrom = `status IN (${from.map(() => '?').join(', ')})${rule.where ? ` AND ${rule.where}` : ''}`;
+    // @req FR-DEC-001 AC-5
+    const document = rule.closesWithoutDocument ? this.documentOrUnavailable(id) : this.requireDocument(id, allowedFrom, from);
+    if (!document.ok) return document;
     const won = inTransaction(db, () => {
       const changes = db.prepare(`UPDATE decision_requests SET status = ?${rule.set ? `, ${rule.set}` : ''}
-        WHERE id = ? AND status IN (${from.map(() => '?').join(', ')})${rule.where ? ` AND ${rule.where}` : ''}`)
+        WHERE id = ? AND ${allowedFrom}`)
         .run(to, ...(rule.setParams ?? []), id, ...from).changes;
       if (Number(changes) === 0) return false;
       alsoWrite();
@@ -365,7 +371,20 @@ export class DecisionService {
   /** The request, or a stand-in naming why it cannot be read: for answers that need no request content. */
   private documentOrUnavailable(id: string): RequestDocument {
     const read = this.readDocument(id);
-    return read.ok ? read : { ok: true, request: null, unavailable: read.reason };
+    return read.ok ? read : standIn(read);
+  }
+
+  // @req FR-DEC-001 AC-10
+  /**
+   * The request a change needs. When it cannot be read, a change the request's state allows (allowedFrom, a
+   * WHERE condition with its params) answers DECISION_DOCUMENT_UNAVAILABLE; any other change answers the current state.
+   */
+  private requireDocument(id: string, allowedFrom: string, params: readonly unknown[]): Extract<RequestDocument, { ok: true }> | DecisionFailure {
+    const read = this.readDocument(id);
+    if (read.ok) return read;
+    const allowed = this.deps.db.prepare(`SELECT 1 AS allowed FROM decision_requests WHERE id = ? AND ${allowedFrom}`)
+      .get(id, ...params) !== undefined;
+    return allowed ? read : this.refusal(id, standIn(read));
   }
 
   // @req FR-DEC-001 AC-7
