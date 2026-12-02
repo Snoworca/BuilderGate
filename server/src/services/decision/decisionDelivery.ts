@@ -166,6 +166,13 @@ export function decisionDeliveryActions(state: DecisionDeliveryState, reasons: r
 }
 
 // @req FR-DEC-006 AC-9
+// @req FR-DEC-007 AC-4 AC-5
+/** What the delivery action endpoint accepts: the offered actions, and Record only of the target picker wherever Choose another session opens it. */
+export function decisionDeliveryAccepts(actions: readonly DecisionDeliveryAction[], action: DecisionDeliveryAction): boolean {
+  return actions.includes(action) || (action === 'record-only' && actions.includes('choose-session'));
+}
+
+// @req FR-DEC-006 AC-9
 /** Every input gateway refusal code must be classified here, so a new one cannot pass unnoticed. */
 const GATEWAY_FAILURES: Record<(typeof INPUT_GATEWAY_DENIAL_CODES)[number], DecisionDeliveryFailure> = {
   INPUT_REJECTED_REPLAY_PENDING: 'INPUT_BUSY',

@@ -3,7 +3,7 @@
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { formatDecisionResult, frameLangOf } from './decisionTerminalText.js';
 import { isLongerThan, textOf } from './decisionRequestText.js';
-import { DecisionDelivery, type DecisionDeliveryView, type DecisionPaster, type DecisionTerminal } from './decisionDelivery.js';
+import { DecisionDelivery, decisionDeliveryAccepts, type DecisionDeliveryView, type DecisionPaster, type DecisionTerminal } from './decisionDelivery.js';
 import {
   DECISION_ANSWER_VIAS,
   DECISION_FORM_TYPES,
@@ -364,6 +364,7 @@ export class DecisionService {
   }
 
   // @req FR-DEC-006 AC-4 AC-5 AC-9
+  // @req FR-DEC-007 AC-4 AC-5
   /**
    * Insert now, Retry, Choose another session and Record only. Each is offered only from the delivery state that
    * allows it, and refused with the current state otherwise; the change itself is one conditional update.
@@ -375,7 +376,7 @@ export class DecisionService {
     }
     const current = this.deliveryView(id);
     if (!current.ok) return current;
-    if (this.delivery.isTyping(id) || !current.delivery.actions.includes(action)) return this.refusal(id);
+    if (this.delivery.isTyping(id) || !decisionDeliveryAccepts(current.delivery.actions, action)) return this.refusal(id);
     if (action === 'insert-now') {
       await this.delivery.enqueue(id, { force: true });
       return this.deliveryView(id);
