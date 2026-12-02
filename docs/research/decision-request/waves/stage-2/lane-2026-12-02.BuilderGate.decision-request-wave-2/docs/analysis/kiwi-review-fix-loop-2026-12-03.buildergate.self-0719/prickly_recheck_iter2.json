@@ -1,0 +1,233 @@
+{
+  "findings": [
+    {
+      "id": "FND-3-001",
+      "axis": "P1",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server && npx tsx --test src/services/decision/delivery.review-probe.test.ts",
+        "output": "✔ probe failed: record-only refused (not offered by AC-9), choose-session to an open session types it\n✔ probe held waiting: record-only and choose-session offered and work; bracketed paste off has no insert-now\n✔ probe retry from failed with the session reopened goes back to waiting and types\nℹ tests 10 ℹ pass 10 ℹ fail 0",
+        "intent_output": "AC-9: a failed delivery offers Retry, Choose another session and Copy text. AC-4/AC-5: a held delivery offers Record only and Choose another session, and offers no Insert now when bracketed paste is off.",
+        "probe_source": "(shared with FND-3-004; see that row) tests 'probe failed: record-only refused ...', 'probe held waiting: ...' and 'probe retry from failed ...' built on DecisionService with an in-memory openDecisionDatabase(':memory:'), a map of DecisionTerminalSignals for key-a/key-b and a paster that returns {ok:false, reason} for key-a and {ok:true} for key-b"
+      },
+      "drop_reason": "This is a behaviour change, but it now matches the AC. Before the refactor, deliveryAction checked offered actions only for insert-now. The SQL guard DELIVERY_OPEN (waiting or failed) then let record-only pass on a failed delivery, and let choose-session pass on a waiting delivery with no holds. Now every action must be in current.delivery.actions. The probe shows that record-only on a failed delivery is refused with DECISION_STATE_CONFLICT, which matches AC-9's offered set (Retry, Choose another session, Copy text). Choose-session from failed, record-only from held, retry from failed and the refusal of insert-now when bracketed paste is off all still work. This also matches the method's doc comment: 'Each is offered only from the delivery state that allows it, and refused with the current state otherwise'.",
+      "title": "Delivery actions are now refused when the current state does not offer them (record-only on failed; choose-session on unheld waiting)",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "378-401"
+      },
+      "description": "The action check moved before every action. The new behaviour narrows record-only and choose-session to the states where the window offers them.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [
+        "behaviour-change"
+      ],
+      "family": "delivery action gating"
+    },
+    {
+      "id": "FND-3-002",
+      "axis": "P3",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server && npx tsx --test src/services/decision/*.test.ts src/routes/decisionRoutes*.test.ts",
+        "output": "ℹ tests 119 ℹ pass 119 ℹ fail 0",
+        "intent_output": "AC-10: one conditional update; a request that changed meanwhile matches no row and the loser gets the current state.",
+        "probe_source": ""
+      },
+      "drop_reason": "The conditional update now requires the delivery_state that the offered actions were read from (compare-and-set). Before, it accepted any of IN ('waiting','failed'). This is stricter and still a single lock-free conditional UPDATE. The path from the isTyping/actions check to updateDelivery is synchronous, so no attempt can interleave in the same process. The existing AC-10 race tests and the full decision suite pass (119/119). The state is the persisted DB delivery_state (view() copies row.deliveryState), so the parameter always names a real column value.",
+      "title": "Delivery transitions compare-and-set on the read state instead of the waiting/failed set",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "383-397, 430-434"
+      },
+      "description": "`unchanged = { where: \"status = 'decided' AND delivery_state = ?\", params: [current.delivery.state] }` replaces DELIVERY_OPEN and the retry-only 'failed' condition.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [
+        "concurrency"
+      ],
+      "family": "conditional update"
+    },
+    {
+      "id": "FND-3-003",
+      "axis": "P6",
+      "verdict": "drop",
+      "evidence": {
+        "command": "grep -rn DECISION_TARGET_GONE server/src frontend/src frontend/public",
+        "output": "decisionRoutes.ts:15 (409), decisionRoutes.ts:27 message uses failure.id only; answer() sends {error:{code,message}} with no sessionKey; apiError.DECISION_TARGET_GONE present in messages.en.json and messages.ko.json",
+        "intent_output": "IR-DEC-001 AC-2: a failing route answers a code that maps to an apiError.<CODE> key in both catalogs.",
+        "probe_source": ""
+      },
+      "drop_reason": "The removed sessionKey field was never written to any HTTP response or read anywhere. tsc --noEmit exits 0. The error code, the HTTP status and the catalog keys are unchanged, and the test 'FR-DEC-006 AC-9 IR-DEC-001 AC-2 Retry ... answers DECISION_TARGET_GONE' passes.",
+      "title": "DECISION_TARGET_GONE no longer carries sessionKey",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "147, 395"
+      },
+      "description": "Contract-shape change of an internal failure type.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "api"
+      ],
+      "family": "error contract"
+    },
+    {
+      "id": "FND-3-004",
+      "axis": "P2",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server && npx tsx --test src/services/decision/delivery.review-probe.test.ts",
+        "output": "✔ probe failure mapping TARGET_NOT_LIVE\n✔ probe failure mapping INPUT_REJECTED_REPLAY_PENDING\n✔ probe failure mapping INPUT_BUSY\n✔ probe failure mapping SESSION_GONE\n✔ probe failure mapping WEBHOOK_RATE_LIMITED\n✔ probe failure mapping SOMETHING_NEW\n✔ probe failure mapping constructor\nℹ tests 10 ℹ pass 10 ℹ fail 0",
+        "intent_output": "AC-9: session closed -> SESSION_GONE, input path busy -> INPUT_BUSY, paste not accepted -> PASTE_NOT_ACCEPTED; failed offers Retry, Choose another session, Copy text.",
+        "probe_source": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport type { SqliteDatabase } from '../../utils/nodeSqlite.js';\nimport { openDecisionDatabase } from './decisionDatabase.js';\nimport type { DecisionTerminalSignals } from './decisionDelivery.js';\nimport { DecisionService } from './DecisionService.js';\nconst START = new Date('2026-12-02T00:00:00.000Z');\nconst body = JSON.stringify({ title: 'T', lang: 'en', items: [{ title: 'S', type: 'single', options: [{ key: 'cookie', label: 'Cookie' }] }] });\nconst requester = { sessionKey: 'key-a', alias: 'A', tabId: 'tab-a', agentKind: 'claude', workspaceId: 'ws', workspaceName: 'W', cwd: '/w' };\nconst ready: DecisionTerminalSignals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: false };\nasync function make(pasteReason: string | null, startSignals: DecisionTerminalSignals) {\n  const opened = await openDecisionDatabase(':memory:');\n  const db = (opened as { ok: true; db: SqliteDatabase }).db;\n  const signals = new Map<string, DecisionTerminalSignals>([['key-a', { ...startSignals }], ['key-b', { ...ready }]]);\n  const pasted: string[] = [];\n  const service = new DecisionService({ db, clock: { now: () => START },\n    paster: { paste: async (key: string) => { pasted.push(key); return pasteReason === null || key === 'key-b' ? { ok: true } : { ok: false, reason: pasteReason }; } },\n    notifier: { changed: () => {} }, sessions: { isOpen: (key) => signals.get(key)?.open === true },\n    terminal: { read: (key) => signals.get(key) ?? { ...ready, open: false } } } as never);\n  const r = service.register({ body, requester } as never) as { ok: true; decision: { id: string } };\n  const id = r.decision.id;\n  assert.equal(service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] } as never).ok, true);\n  await service.deliveriesSettled();\n  return { service, id, pasted };\n}\nfor (const [reason, expected] of [['TARGET_NOT_LIVE', 'SESSION_GONE'], ['INPUT_REJECTED_REPLAY_PENDING', 'INPUT_BUSY'], ['INPUT_BUSY', 'INPUT_BUSY'], ['SESSION_GONE', 'SESSION_GONE'], ['WEBHOOK_RATE_LIMITED', 'PASTE_NOT_ACCEPTED'], ['SOMETHING_NEW', 'PASTE_NOT_ACCEPTED'], ['constructor', 'PASTE_NOT_ACCEPTED']] as const) {\n  test('probe failure mapping ' + reason, async () => {\n    const { service, id } = await make(reason, ready);\n    const v = service.deliveryView(id) as { ok: true; delivery: { state: string; failure: string; actions: string[] } };\n    assert.equal(v.delivery.state, 'failed');\n    assert.equal(v.delivery.failure, expected);\n    assert.deepEqual(v.delivery.actions, ['retry', 'choose-session', 'copy-text']);\n  });\n}\ntest('probe failed: record-only refused (not offered by AC-9), choose-session to an open session types it', async () => {\n  const { service, id, pasted } = await make('WEBHOOK_RATE_LIMITED', ready);\n  const rec = await service.deliveryAction(id, { action: 'record-only' } as never);\n  assert.equal(rec.ok, false);\n  assert.equal((rec as { code: string }).code, 'DECISION_STATE_CONFLICT');\n  const moved = await service.deliveryAction(id, { action: 'choose-session', sessionKey: 'key-b' } as never) as { ok: true; delivery: { state: string } };\n  assert.equal(moved.ok, true);\n  assert.equal(moved.delivery.state, 'delivered');\n  assert.deepEqual(pasted, ['key-a', 'key-b']);\n});\ntest('probe held waiting: record-only and choose-session offered and work; bracketed paste off has no insert-now', async () => {\n  const { service, id } = await make(null, { ...ready, bracketedPaste: false });\n  const v = service.deliveryView(id) as { ok: true; delivery: { state: string; actions: string[] } };\n  assert.equal(v.delivery.state, 'waiting');\n  assert.deepEqual(v.delivery.actions, ['copy-text', 'choose-session', 'record-only', 'cancel-and-edit']);\n  const ins = await service.deliveryAction(id, { action: 'insert-now' } as never);\n  assert.equal(ins.ok, false);\n  const rec = await service.deliveryAction(id, { action: 'record-only' } as never) as { ok: true; delivery: { state: string } };\n  assert.equal(rec.ok, true);\n  assert.equal(rec.delivery.state, 'recorded');\n});\ntest('probe retry from failed with the session reopened goes back to waiting and types', async () => {\n  const { service, id, pasted } = await make('INPUT_BUSY', ready);\n  (service as never as { deps: { paster: { paste: unknown } } }).deps.paster.paste = async (key: string) => { pasted.push(key); return { ok: true }; };\n  const r = await service.deliveryAction(id, { action: 'retry' } as never) as { ok: true; delivery: { state: string } };\n  assert.equal(r.ok, true, JSON.stringify(r));\n  assert.equal(r.delivery.state, 'delivered');\n});"
+      },
+      "drop_reason": "The mapping behaves the same as before. The three groups (SESSION_GONE, INPUT_BUSY, everything else -> PASTE_NOT_ACCEPTED) give the same results. An unknown code and a prototype key ('constructor') both fall back to PASTE_NOT_ACCEPTED. The Record over INPUT_GATEWAY_DENIAL_CODES is exhaustive at compile time (tsc --noEmit exit 0). The probe file was deleted after the run.",
+      "title": "Paster/gateway failure classification moved to an exhaustive Record + Map",
+      "location": {
+        "file": "server/src/services/decision/decisionDelivery.ts",
+        "line_range": "168-201"
+      },
+      "description": "SESSION_GONE_CODES/INPUT_BUSY_CODES sets were replaced by GATEWAY_FAILURES (Record keyed by INPUT_GATEWAY_DENIAL_CODES) and PASTER_FAILURES Map.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "refactor-equivalence"
+      ],
+      "family": "failure mapping"
+    },
+    {
+      "id": "FND-3-005",
+      "axis": "P1",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server && npx tsx --test src/services/decision/*.test.ts src/routes/decisionRoutes*.test.ts",
+        "output": "ℹ tests 119 ℹ pass 119 ℹ fail 0 (includes 'IR-DEC-001 AC-4 an answer that does not fit its item form type or names an option key the item lacks is refused with DECISION_ANSWER_INVALID through draft and submit, and nothing is stored', the decisionRoutes draft/submit DECISION_ANSWER_INVALID rows, 'FR-DEC-005 AC-5 a result of exactly 4,000 characters keeps its notes, one of 4,001 characters cuts them', and the 2,000-character note limit test)",
+        "intent_output": "R1-005: answers are checked against the item form type and the option keys at draft and submit. IR-DEC-001 AC-4: notes over 2,000 characters are refused. FR-DEC-005 AC-5: the 4,000/300 character limits hold.",
+        "probe_source": ""
+      },
+      "drop_reason": "R1-005 still holds. answerProblem reads the option keys through the textOf that moved to decisionRequestText.ts, and the formatter uses the same function, so the keys checked are the keys shown. isLongerThan keeps the old count by code points, and its `text.length <= max` short-circuit is sound because the code-point count is never larger than text.length. cutNote and the 4,000-character check give the same results as the old `[...x].length > N`. getDecisionUiLang now goes through textOrNull, which returns the stored TEXT unchanged. A missing row now returns null where the old destructuring threw, but that path cannot be reached because getDecisionRequest already returned the row.",
+      "title": "R1-005 and the character limits still hold after textOf/isLongerThan moved to decisionRequestText.ts",
+      "location": {
+        "file": "server/src/services/decision/decisionRequestText.ts",
+        "line_range": "1-19"
+      },
+      "description": "Check of the carried user-decided finding R1-005, and check that the formatter helpers still behave the same.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "R1-005"
+      ],
+      "family": "answer validation"
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC-3-001",
+      "principle": "Principle of least astonishment / parameter order matches use",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "430-434"
+      },
+      "description": "updateDelivery(id, set, from, setParams = []) puts the SET parameters after the WHERE descriptor and makes them optional, but the SQL binds them first (`.run(...setParams, id, ...from.params)`). At the call site `updateDelivery(id, '... delivery_target_session_key = ?', unchanged, [sessionKey])`, the reader has to map the trailing array back to the `?` in the second argument. Pairing the set clause with its own params (e.g. `{ set, params }` like `from`) would keep each SQL fragment next to its bindings."
+    },
+    {
+      "id": "CC-3-002",
+      "principle": "Cohesion / Single Responsibility (module level)",
+      "location": {
+        "file": "server/src/services/decision/decisionRequestText.ts",
+        "line_range": "1-19"
+      },
+      "description": "The new module holds two unrelated helpers, as its own header says: textOf (reads a stored request field as text) and isLongerThan (a generic code-point length check used for note limits and result cuts). The name 'decisionRequestText' describes only the first. isLongerThan is a general character-count utility, and putting it here means the next unrelated text helper gets added here too."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "server/src/services/decision/DecisionService.ts",
+      "hunks_total": 16,
+      "anchors": [
+        "-import { formatDecisionResult, frameLangOf, textOf } from './decisionTerminalText.js';",
+        "+  getDecisionUiLang,",
+        "+  listDecisionExplanationItemNos,",
+        "+  | { ok: false; code: 'DECISION_TARGET_GONE'; id: string };",
+        "-const DELIVERY_OPEN = \"status = 'decided' AND delivery_state IN ('waiting', 'failed')\";",
+        "-const { ui_lang: uiLang } = db.prepare('SELECT ui_lang FROM decision_requests WHERE id = ?').get(id) as { ui_lang: string | null };",
+        "+explanationItems: listDecisionExplanationItemNos(db, id),",
+        "+if (this.delivery.isTyping(id) || !current.delivery.actions.includes(action)) return this.refusal(id);",
+        "-if (!current.delivery.actions.includes('insert-now')) return this.refusal(id);",
+        "+const unchanged = { where: \"status = 'decided' AND delivery_state = ?\", params: [current.delivery.state] };",
+        "+if (!this.updateDelivery(id, `delivery_state = 'recorded', delivery_failure_code = NULL`, unchanged)) return this.refusal(id);",
+        "+return { ok: false, code: 'DECISION_TARGET_GONE', id };",
+        "-const from = action === 'retry' ? \"status = 'decided' AND delivery_state = 'failed'\" : DELIVERY_OPEN;",
+        "+private updateDelivery(id: string, set: string, from: { where: string; params: readonly unknown[] }, setParams: readonly unknown[] = []): boolean {",
+        "-/** Counted in characters (code points), not UTF-16 code units. */",
+        "+return typeof note === 'string' && isLongerThan(note, DECISION_NOTE_MAX_CHARS);"
+      ],
+      "findings": [
+        "FND-3-001",
+        "FND-3-002",
+        "FND-3-003",
+        "FND-3-005"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionDatabase.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "+export function getDecisionUiLang(db: SqliteDatabase, id: string): string | null {"
+      ],
+      "findings": [
+        "FND-3-005"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionDelivery.ts",
+      "hunks_total": 3,
+      "anchors": [
+        "+import type { INPUT_GATEWAY_DENIAL_CODES } from '../SessionInputGateway.js';",
+        "+const GATEWAY_FAILURES: Record<(typeof INPUT_GATEWAY_DENIAL_CODES)[number], DecisionDeliveryFailure> = {",
+        "+return PASTER_FAILURES.get(reason) ?? 'PASTE_NOT_ACCEPTED';"
+      ],
+      "findings": [
+        "FND-3-004"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionRequestText.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "+export function isLongerThan(text: string, maxCharacters: number): boolean {"
+      ],
+      "findings": [
+        "FND-3-005"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionTerminalText.ts",
+      "hunks_total": 4,
+      "anchors": [
+        "+import { isLongerThan, textOf } from './decisionRequestText.js';",
+        "-export const textOf = (value: unknown): string => (typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value));",
+        "+return isLongerThan(note, DECISION_NOTE_CUT_CHARS) ? `${[...note].slice(0, DECISION_NOTE_CUT_CHARS).join('')}${frame.cut}` : note;",
+        "+return isLongerThan(whole, DECISION_RESULT_MAX_CHARS) ? build((text) => cutNote(text, frame)) : whole;"
+      ],
+      "findings": [
+        "FND-3-005"
+      ]
+    }
+  ],
+  "summary": {
+    "total": 5,
+    "by_verdict": {
+      "keep": 0,
+      "drop": 5,
+      "residual": 0
+    },
+    "by_axis": {
+      "P1": 2,
+      "P2": 1,
+      "P3": 1,
+      "P6": 1
+    }
+  }
+}

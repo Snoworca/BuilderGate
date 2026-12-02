@@ -1,0 +1,10 @@
+{
+  "iter": 2,
+  "F-001": "SEC-DEC-001 Trace Links hand-edited: SEC-MCP-004 AC-2 → AC-3 (extends the AC-2 list), FR-MCP-022 AC-6 → AC-11 (exception to AC-6); change note added.",
+  "F-002": "FR-DEC-006 Trace Link hand-edited: FR-MCP-002 AC-1, AC-3 → AC-10; change note added.",
+  "F-003": "SEC-DEC-002 Trace Link hand-edited: FR-UIDS-018 AC-4 → AC-10; change note added.",
+  "F-004": "FR-DEC-011 Trace Links hand-edited: FR-UIDS-018 AC-1, AC-7 → AC-9, AC-11 and FR-UIDS-020 AC-3 → AC-6; change note added.",
+  "F-005": "FR-DEC-009 Trace Link hand-edited: FR-UIDS-023 AC-1 → AC-8; change note added.",
+  "F-006": "SEC-MCP-004 AC-3 reworded to grant exactly the AC-2 scopes plus mcp:decisions.read and mcp:decisions.write once SEC-DEC-001 is built, stated as an extension of AC-2's exact list; AC-2 left as is; change note added.",
+  "F-007": "FR-MCP-022 AC-11 reworded to state it is an exception to AC-6; change note added."
+}

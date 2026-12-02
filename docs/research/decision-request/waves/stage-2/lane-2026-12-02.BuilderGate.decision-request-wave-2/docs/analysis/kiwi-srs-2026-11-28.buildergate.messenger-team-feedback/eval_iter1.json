@@ -1,0 +1,959 @@
+{
+  "evaluator": "verify-pass-1",
+  "iter": 1,
+  "findings": [
+    {
+      "id": "F-001",
+      "finding_hash": "8ab6d4b373da658f3a5966af00bae3b4e8a730ce",
+      "disposition": "keep",
+      "evidence": {
+        "kind": "tool_diagnostic",
+        "detail": "speckiwi prd coverage docs/prd/2026-11-28.messenger-team-feedback.prd.md --target messenger --root /home/beom/work/git/BuilderGate --json -> missingItems [PRD-1, PRD-6, PRD-8, PRD-11, PRD-12, PRD-14]; ungroundedCriteria include FR-MSG-004 AC-6..AC-12 (Rationale section at docs/spec/50.messenger.srs.md:235 is '-')"
+      },
+      "axis": "prd-traceability",
+      "req_id": "FR-MSG-004",
+      "evidence_path": "docs/spec/50.messenger.srs.md:290",
+      "description": "The PRD citations and fills: bases for the appended AC-6..AC-12 exist only in the Change Notes Reason cell ('AC-6 <- PRD-6; ... AC-12 <- PRD-2'). The coverage tool does not read them, so PRD-6 is reported uncited and all seven new ACs are reported ungrounded.",
+      "suggested_action": "Put the per-AC citations (AC-6 <- PRD-6 ... AC-12 <- PRD-2, with the same fills: lines) in the #### Rationale section of FR-MSG-004, as FR-MSG-017..019 do, and rerun prd coverage until PRD-6 is cited and AC-6..AC-12 are not in ungroundedCriteria."
+    },
+    {
+      "id": "F-002",
+      "finding_hash": "f2c9e1879048d2f5736ecf3d282393540f03dc84",
+      "disposition": "keep",
+      "evidence": {
+        "kind": "tool_diagnostic",
+        "detail": "speckiwi prd coverage docs/prd/2026-11-28.messenger-team-feedback.prd.md --target messenger --root /home/beom/work/git/BuilderGate --json -> PRD-12 and PRD-8 in missingItems; ungroundedCriteria include FR-MSG-008 AC-9..AC-19 (Rationale at docs/spec/50.messenger.srs.md:480 is '-')"
+      },
+      "axis": "prd-traceability",
+      "req_id": "FR-MSG-008",
+      "evidence_path": "docs/spec/50.messenger.srs.md:545",
+      "description": "The citations for the appended AC-9..AC-19 (PRD-15, PRD-12, PRD-9, PRD-8, PRD-2 and five fills: lines) exist only in the Change Notes. The coverage tool reports PRD-12 uncited and all eleven new ACs ungrounded.",
+      "suggested_action": "Move the per-AC citations into the #### Rationale section of FR-MSG-008 and rerun prd coverage."
+    },
+    {
+      "id": "F-003",
+      "finding_hash": "c8903ceb0f5b11b511cd7d5dc3aedb426babff35",
+      "disposition": "keep",
+      "evidence": {
+        "kind": "tool_diagnostic",
+        "detail": "speckiwi prd coverage docs/prd/2026-11-28.messenger-team-feedback.prd.md --target messenger --root /home/beom/work/git/BuilderGate --json -> ungroundedCriteria include FR-MSG-014 AC-7, AC-8, AC-9 (Rationale section of FR-MSG-014 is '-'); PRD-8 in missingItems"
+      },
+      "axis": "prd-traceability",
+      "req_id": "FR-MSG-014",
+      "evidence_path": "docs/spec/50.messenger.srs.md:914",
+      "description": "The citations for the appended AC-7 (PRD-9), AC-8 (PRD-8) and AC-9 (fills: PRD-9) exist only in the Change Notes; the coverage tool reports the three ACs ungrounded and, together with F-002/F-005, PRD-8 uncited.",
+      "suggested_action": "Move the per-AC citations into the #### Rationale section of FR-MSG-014 and rerun prd coverage."
+    },
+    {
+      "id": "F-004",
+      "finding_hash": "8cdcf87936acef8a5a17428825b2544f3dc17d74",
+      "disposition": "keep",
+      "evidence": {
+        "kind": "tool_diagnostic",
+        "detail": "speckiwi prd coverage docs/prd/2026-11-28.messenger-team-feedback.prd.md --target 0.5.3step1 --root /home/beom/work/git/BuilderGate --json -> PRD-11 in missingItems; ungroundedCriteria include FR-ARCH-001 AC-5, AC-6, AC-7"
+      },
+      "axis": "prd-traceability",
+      "req_id": "FR-ARCH-001",
+      "evidence_path": "docs/spec/10.product-architecture.srs.md:90",
+      "description": "The citations for the appended AC-5, AC-6 (PRD-11) and AC-7 (PRD-2) exist only in the Change Notes; the coverage tool reports PRD-11 uncited by any requirement in any target.",
+      "suggested_action": "Add the per-AC citations to the Rationale of FR-ARCH-001 (keep the existing rationale text) and rerun prd coverage for target 0.5.3step1."
+    },
+    {
+      "id": "F-005",
+      "finding_hash": "025ce49a3bcb7993fdb8d70456c8564a6842cf04",
+      "disposition": "keep",
+      "evidence": {
+        "kind": "tool_diagnostic",
+        "detail": "speckiwi prd coverage docs/prd/2026-11-28.messenger-team-feedback.prd.md --target mcp-management-tools --root /home/beom/work/git/BuilderGate --json -> ungroundedCriteria include FR-MCP-016 AC-8, AC-9; PRD-8 in missingItems"
+      },
+      "axis": "prd-traceability",
+      "req_id": "FR-MCP-016",
+      "evidence_path": "docs/spec/40.mcp-session-orchestration.srs.md:2016",
+      "description": "The citations for the appended AC-8 (fills: PRD-8 / contradiction) and AC-9 (PRD-8) exist only in the Change Notes; the coverage tool reports both ACs ungrounded.",
+      "suggested_action": "Append the per-AC citations to the Rationale of FR-MCP-016 (after the existing 2026-11-04 rationale) and rerun prd coverage for target mcp-management-tools."
+    },
+    {
+      "id": "F-006",
+      "finding_hash": "358c8d7bc1052c6e8c2d77768892dee03214d38c",
+      "disposition": "keep",
+      "evidence": {
+        "kind": "contradiction",
+        "detail": "FR-MCP-016 AC-4 (docs/spec/40.mcp-session-orchestration.srs.md:1977): '억셉터는 hello 의 인증키를 MCP 리스너와 같은 규칙(IP 허용 목록, 키 검증)으로 확인하고, 고정 인증키가 아니면 bye(PEER_AUTH_FAILED)를 보내고 닫는다' vs new AC-8 (line 1981): '이번 버전에서 MCP 리스너의 /mcp/peer 는 메신저 키를 계속 받되, 받을 때마다 그 연락처 이름을 담은 경고를 로그에 남기고'"
+      },
+      "axis": "consistency",
+      "req_id": "FR-MCP-016",
+      "evidence_path": "docs/spec/40.mcp-session-orchestration.srs.md:1981",
+      "description": "AC-8 requires the MCP listener to accept messenger keys, while unchanged AC-4 of the same requirement requires refusing any key that is not the fixed key. AC-8's own basis ('fills: PRD-8 / contradiction / for AC-8, AC-4 and contacts saved on the MCP port') names the conflict but AC-4 was not amended, so both sentences stand. The code already accepts messenger keys first (server/src/index.ts:1795 'messenger keys first ... then the fixed key').",
+      "suggested_action": "Amend FR-MCP-016 AC-4 so the refusal applies to keys that are neither the fixed key nor a messenger key accepted under AC-8 (or explicitly point to AC-8 as the exception)."
+    },
+    {
+      "id": "F-007",
+      "finding_hash": "15b9ff396ebbc1cdfc53f2c21075f84c1396456e",
+      "disposition": "keep",
+      "evidence": {
+        "kind": "contradiction",
+        "detail": "FR-MSG-014 Requirement (docs/spec/50.messenger.srs.md:861): 'When the user turns on accepting connections from the company network, the system shall bind the MCP listener so that other BuilderGate servers can open peer links and room connections.' vs new AC-8 (line 876): '메신저는 사내망 포트를 쓰고, MCP 포트는 이 PC 의 에이전트와 MCP 원격 링크가 쓴다.'"
+      },
+      "axis": "consistency",
+      "req_id": "FR-MSG-014",
+      "evidence_path": "docs/spec/50.messenger.srs.md:876",
+      "description": "The requirement statement says turning on company-network receiving binds the MCP listener for peer links and room connections; the new AC-8 (D-027, PRD-8 'mcp 포트의 관계와 대화방의 관계를 명확히') says the messenger uses the separate company-network port and the MCP port serves only local agents and MCP remote links. PRD-8 asks exactly for this relation to be clear, and the statement now says the opposite of its AC.",
+      "suggested_action": "Rewrite the FR-MSG-014 Requirement sentence to name the company-network listener (separate port), consistent with AC-8 and the 2026-11-08 change note keeping the separate listener."
+    },
+    {
+      "id": "F-008",
+      "finding_hash": "852cced8db315de6771127b0d8cd3897ce4979bd",
+      "disposition": "drop",
+      "evidence": {
+        "kind": "reasoning",
+        "detail": "FR-MCP-016 AC-6: '같은 이름의 이전 연결이 있으면 그것을 닫고 새 연결로 바꾼다' vs FR-MSG-008 AC-9: '들어오는 연결은 연결되어 있든 아니든 이 서버의 나가는 링크를 대신하지 않는다'"
+      },
+      "axis": "consistency",
+      "req_id": "FR-MSG-008",
+      "evidence_path": "docs/spec/50.messenger.srs.md:494",
+      "description": "Possible conflict between inbound replacement of a same-name connection and AC-9.",
+      "suggested_action": "Dropped: the existing tests labelled FR-MCP-016 AC-6 (server/src/services/peer/peerLinkManager.test.ts:628, 642) and the code (peerLinkManager.ts:510-512) read AC-6 as replacing only earlier inbound connections and refusing a hello whose name matches an outbound link; AC-9 states the same rule, so there is no contradiction in effect."
+    },
+    {
+      "id": "F-009",
+      "finding_hash": "cb0ebc007895e921fc27065b29c9ee4ecdb5a66b",
+      "disposition": "drop",
+      "evidence": {
+        "kind": "reasoning",
+        "detail": "FR-MSG-008 AC-8: '요청을 수락하는 쪽은 방 키만 가지므로 링크를 바꾸지 않고' vs AC-10: '받는 쪽은 ... 동의한 경우 ... 자기 메신저 나가는 링크(연락처 또는 방 종류)를 연락처 링크로 바꾸고'"
+      },
+      "axis": "consistency",
+      "req_id": "FR-MSG-008",
+      "evidence_path": "docs/spec/50.messenger.srs.md:495",
+      "description": "Possible conflict on whether the receiving side converts its link.",
+      "suggested_action": "Dropped: AC-8 covers the add-by-code/address path where the accepting side holds only a room key; AC-10 covers the path where a contact key is delivered over an existing inbound link, so the receiver then holds a contact key. Different preconditions."
+    },
+    {
+      "id": "F-010",
+      "finding_hash": "d7729b3376f7d9db783279bdae8b02163b343efa",
+      "disposition": "drop",
+      "evidence": {
+        "kind": "reasoning",
+        "detail": "FR-MSG-017 AC-25, FR-MSG-019 AC-9 (manifest reseal), FR-MSG-004 AC-11 (injected clock, no locks), FR-MSG-008 AC-18 (impostor tests green after every wave)"
+      },
+      "axis": "testability",
+      "req_id": "_",
+      "evidence_path": null,
+      "description": "These ACs state process or construction constraints rather than user-visible behaviour.",
+      "suggested_action": "Dropped: each has an objective check (release manifest seal check; FakeClock tests plus code inspection for locks; running peerLinkManager.test.ts), and no tool diagnostic flags them."
+    },
+    {
+      "id": "F-011",
+      "finding_hash": "d782ad81d4d98d3c0121f3dca0e493ca1db3c023",
+      "disposition": "drop",
+      "evidence": {
+        "kind": "tool_diagnostic",
+        "detail": "speckiwi validate --json: errors 0, warnings 396 (SRS-W080 313, W077 79, W081 3, W078 1), none on FR-ARCH-001, FR-MSG-004/008/014/017/018/019, FR-MCP-016; srs_delta baseline before = 0 errors / 396 warnings. speckiwi links check --json: 80 broken, only FR-MCP-016 '#233' (SRS-W004) among changed requirements"
+      },
+      "axis": "tool-diagnostics",
+      "req_id": "FR-MCP-016",
+      "evidence_path": "docs/spec/40.mcp-session-orchestration.srs.md:1961",
+      "description": "Only diagnostic touching a changed requirement is SRS-W004 for FR-MCP-016's GitHub Issue field '#233'.",
+      "suggested_action": "Dropped: the GitHub Issue field is not part of this diff (pre-existing since 2026-11-04); this diff introduces no validate or links-check diagnostics."
+    },
+    {
+      "id": "F-012",
+      "finding_hash": "683ba9154405ad4bd1f049ac4b41570c283c0fdf",
+      "disposition": "drop",
+      "evidence": {
+        "kind": "reasoning",
+        "detail": "FR-MSG-004 AC-6 '기존 밀린 메시지 한도인 30분', AC-10 '밀린 메시지 요약' rely on FR-MSG-006 (server/src/services/messenger/delivery.ts:7 BACKLOG_AGE_MS = 30 * 60_000)"
+      },
+      "axis": "prose-dependency",
+      "req_id": "FR-MSG-004",
+      "evidence_path": "docs/spec/50.messenger.srs.md:246",
+      "description": "Concept-level dependency on FR-MSG-006 without a depends_on trace link.",
+      "suggested_action": "Dropped: the ACs do not name a requirement ID, so FR-PARSE-045 does not apply and validate reports nothing; every requirement ID named in new prose (FR-MSG-009, FR-MSG-008, FR-MSG-012, FR-MCP-016, FR-GIT-003, FR-MSG-017) has a trace link."
+    },
+    {
+      "id": "F-013",
+      "finding_hash": "e59d48e62b85fe3da1f5db86fd8852890c9b60c6",
+      "disposition": "drop",
+      "evidence": {
+        "kind": "reasoning",
+        "detail": "Trace links checked: contextMenuModel.ts:54-57, roomService.ts:70-85/225/578-591/1586-1590/2100-2107, types.ts:34, index.ts:1793-1797/1095/1155, peerLinkManager.ts:510-514/574, contacts.ts:389, keys.ts:118-119, peerLinkManager.test.ts:628-655/657, lanListener.ts:246-249, RoomList.tsx:21, RoomFormDialog.tsx:34, JoinDialog.tsx:50, MembersPanel.tsx:30, RoomView.tsx:31, ContactsDialog.tsx:37, and the three repro test files"
+      },
+      "axis": "trace-links",
+      "req_id": "_",
+      "evidence_path": null,
+      "description": "Candidate: trace links to non-existent path:line.",
+      "suggested_action": "Dropped: every path exists, every line is within the file and lands on the described code (e.g. lanListener.ts:247-248 fallback receiving:false; peerLinkManager.ts:511-512 PEER_NAME_IN_USE; two FR-MCP-016 AC-6 tests at 628 and 642). No {{OQ-N}} placeholders in the changed files."
+    }
+  ],
+  "prd_items": [
+    {
+      "id": "PRD-1",
+      "verdict": "not-applicable",
+      "refs": [],
+      "note": "Run-level intent (finish every task); no product behaviour to encode. Its substance is PRD-2, which is fully cited. Coverage tool lists it as missing."
+    },
+    {
+      "id": "PRD-2",
+      "verdict": "accepted",
+      "refs": [
+        "FR-ARCH-001 AC-7",
+        "FR-MSG-004 AC-12",
+        "FR-MSG-008 AC-19",
+        "FR-MSG-017 AC-24",
+        "FR-MSG-017 AC-25",
+        "FR-MSG-018 AC-17",
+        "FR-MSG-019 AC-8",
+        "FR-MSG-019 AC-9"
+      ],
+      "note": "All seven issues are covered: #265 FR-MSG-017, #268 FR-MSG-004, #271 FR-MSG-018, #272 FR-MSG-014/FR-MCP-016/FR-MSG-008 AC-16-17/FR-MSG-017 AC-23, #273 FR-MSG-019, #275 FR-ARCH-001, #277 FR-MSG-008."
+    },
+    {
+      "id": "PRD-3",
+      "verdict": "accepted",
+      "refs": [
+        "FR-MSG-017 AC-7,8,10,11,14-16,18-22",
+        "FR-MSG-018 AC-1,3,4,6-11,14-16",
+        "FR-MSG-019 AC-2,5,7"
+      ],
+      "note": "Mockup recommendations encoded."
+    },
+    {
+      "id": "PRD-4",
+      "verdict": "accepted",
+      "refs": [
+        "FR-MSG-017 AC-4",
+        "FR-MSG-017 AC-5,6,9,12,13 (fills)"
+      ],
+      "note": ""
+    },
+    {
+      "id": "PRD-5",
+      "verdict": "accepted",
+      "refs": [
+        "FR-MSG-017 AC-1",
+        "FR-MSG-017 AC-2,3 (fills)"
+      ],
+      "note": ""
+    },
+    {
+      "id": "PRD-6",
+      "verdict": "accepted",
+      "refs": [
+        "FR-MSG-004 AC-6,7,8",
+        "FR-MSG-004 AC-9,10,11 (fills)"
+      ],
+      "note": "Citations only in Change Notes; coverage tool reports PRD-6 missing (F-001)."
+    },
+    {
+      "id": "PRD-7",
+      "verdict": "accepted",
+      "refs": [
+        "FR-MSG-018 AC-12,13 (fills)",
+        "FR-MSG-018 AC-1 (dialog with 연락처에 추가 / 방 나가기)"
+      ],
+      "note": ""
+    },
+    {
+      "id": "PRD-8",
+      "verdict": "accepted",
+      "refs": [
+        "FR-MSG-014 AC-8",
+        "FR-MCP-016 AC-9",
+        "FR-MCP-016 AC-8 (fills)",
+        "FR-MSG-008 AC-17 (fills)"
+      ],
+      "note": "Citations only in Change Notes; coverage tool reports PRD-8 missing (F-002, F-003, F-005). FR-MSG-014 statement contradicts AC-8 (F-007)."
+    },
+    {
+      "id": "PRD-9",
+      "verdict": "accepted",
+      "refs": [
+        "FR-MSG-014 AC-7",
+        "FR-MSG-008 AC-16",
+        "FR-MSG-017 AC-23",
+        "FR-MSG-014 AC-9 (fills)"
+      ],
+      "note": ""
+    },
+    {
+      "id": "PRD-10",
+      "verdict": "accepted",
+      "refs": [
+        "FR-MSG-019 AC-1",
+        "FR-MSG-019 AC-6",
+        "FR-MSG-019 AC-3 (fills)"
+      ],
+      "note": ""
+    },
+    {
+      "id": "PRD-11",
+      "verdict": "accepted",
+      "refs": [
+        "FR-ARCH-001 AC-5",
+        "FR-ARCH-001 AC-6"
+      ],
+      "note": "Citations only in Change Notes; coverage tool (target 0.5.3step1) reports PRD-11 missing (F-004)."
+    },
+    {
+      "id": "PRD-12",
+      "verdict": "accepted",
+      "refs": [
+        "FR-MSG-008 AC-10",
+        "FR-MSG-008 AC-12",
+        "FR-MSG-008 AC-11,13,14,15 (fills)"
+      ],
+      "note": "Citations only in Change Notes; coverage tool reports PRD-12 missing (F-002)."
+    },
+    {
+      "id": "PRD-13",
+      "verdict": "respected",
+      "refs": [
+        "design section 8 out-of-scope"
+      ],
+      "note": "No AC addresses #190, #243, #262, #263, #264, #266 or #267 step 4."
+    },
+    {
+      "id": "PRD-14",
+      "verdict": "not-applicable",
+      "refs": [],
+      "note": "Process mode (--auto); no product behaviour to encode. Coverage tool lists it as missing."
+    },
+    {
+      "id": "PRD-15",
+      "verdict": "respected",
+      "refs": [
+        "FR-MSG-008 AC-9",
+        "FR-MSG-008 AC-18"
+      ],
+      "note": "AC-12 removes only this server's own outbound link after its own dial was refused; no AC lets an inbound connection take over an outbound link."
+    },
+    {
+      "id": "PRD-16",
+      "verdict": "respected",
+      "refs": [
+        "FR-MSG-018 AC-2"
+      ],
+      "note": "Permission sentences describe the existing scope; no AC widens or narrows contact scope (directory exchange is PRD-4, not a contact-permission change)."
+    }
+  ],
+  "srs_items": [
+    {
+      "req_id": "FR-ARCH-001",
+      "ac": null,
+      "verdict": "grounded",
+      "cites": "PRD-11",
+      "note": "changed requirement; citation is in Change Notes only (see finding) F-004"
+    },
+    {
+      "req_id": "FR-ARCH-001",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "cites": "PRD-11",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-ARCH-001",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "cites": "PRD-11",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-ARCH-001",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "cites": "PRD-2",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-004",
+      "ac": null,
+      "verdict": "grounded",
+      "cites": "PRD-6",
+      "note": "changed requirement; citation is in Change Notes only (see finding) F-001"
+    },
+    {
+      "req_id": "FR-MSG-004",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "cites": "PRD-6",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-004",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "cites": "PRD-6",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-004",
+      "ac": "AC-8",
+      "verdict": "grounded",
+      "cites": "PRD-6",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-004",
+      "ac": "AC-9",
+      "verdict": "fills",
+      "cites": "fills: PRD-6 / hole / for AC-9",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-004",
+      "ac": "AC-10",
+      "verdict": "fills",
+      "cites": "fills: PRD-6 / hole / for AC-10",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-004",
+      "ac": "AC-11",
+      "verdict": "fills",
+      "cites": "fills: PRD-6 / hole / for AC-11",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-004",
+      "ac": "AC-12",
+      "verdict": "grounded",
+      "cites": "PRD-2",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-008",
+      "ac": null,
+      "verdict": "grounded",
+      "cites": "PRD-12, PRD-15, PRD-9, PRD-8",
+      "note": "changed requirement; citation is in Change Notes only (see finding) F-002"
+    },
+    {
+      "req_id": "FR-MSG-008",
+      "ac": "AC-9",
+      "verdict": "grounded",
+      "cites": "PRD-15",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-008",
+      "ac": "AC-10",
+      "verdict": "grounded",
+      "cites": "PRD-12",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-008",
+      "ac": "AC-11",
+      "verdict": "fills",
+      "cites": "fills: PRD-12 / defect / for AC-11",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-008",
+      "ac": "AC-12",
+      "verdict": "grounded",
+      "cites": "PRD-12",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-008",
+      "ac": "AC-13",
+      "verdict": "fills",
+      "cites": "fills: PRD-12 / defect / for AC-13",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-008",
+      "ac": "AC-14",
+      "verdict": "fills",
+      "cites": "fills: PRD-12 / hole / for AC-14",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-008",
+      "ac": "AC-15",
+      "verdict": "fills",
+      "cites": "fills: PRD-12 / hole / for AC-15",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-008",
+      "ac": "AC-16",
+      "verdict": "grounded",
+      "cites": "PRD-9",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-008",
+      "ac": "AC-17",
+      "verdict": "fills",
+      "cites": "fills: PRD-8 / hole / for AC-17",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-008",
+      "ac": "AC-18",
+      "verdict": "grounded",
+      "cites": "PRD-15",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-008",
+      "ac": "AC-19",
+      "verdict": "grounded",
+      "cites": "PRD-2",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-014",
+      "ac": null,
+      "verdict": "grounded",
+      "cites": "PRD-9, PRD-8",
+      "note": "changed requirement; citation is in Change Notes only (see finding) F-003; statement contradicts AC-8 (F-007)"
+    },
+    {
+      "req_id": "FR-MSG-014",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "cites": "PRD-9",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-014",
+      "ac": "AC-8",
+      "verdict": "grounded",
+      "cites": "PRD-8",
+      "note": "citation is in Change Notes only (see finding); contradicts the requirement statement (F-007)"
+    },
+    {
+      "req_id": "FR-MSG-014",
+      "ac": "AC-9",
+      "verdict": "fills",
+      "cites": "fills: PRD-9 / hole / for AC-9",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MCP-016",
+      "ac": null,
+      "verdict": "grounded",
+      "cites": "PRD-8",
+      "note": "changed requirement; citation is in Change Notes only (see finding) F-005"
+    },
+    {
+      "req_id": "FR-MCP-016",
+      "ac": "AC-8",
+      "verdict": "fills",
+      "cites": "fills: PRD-8 / contradiction / for AC-8",
+      "note": "citation is in Change Notes only (see finding); AC-4 left unamended (F-006)"
+    },
+    {
+      "req_id": "FR-MCP-016",
+      "ac": "AC-9",
+      "verdict": "grounded",
+      "cites": "PRD-8",
+      "note": "citation is in Change Notes only (see finding)"
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": null,
+      "verdict": "grounded",
+      "cites": "PRD-4, PRD-5",
+      "note": "new requirement, Rationale cites PRD items per AC"
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "cites": "PRD-5",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-2",
+      "verdict": "fills",
+      "cites": "fills: PRD-5 / hole / for AC-2",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-3",
+      "verdict": "fills",
+      "cites": "fills: PRD-5 / hole / for AC-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "cites": "PRD-4",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-5",
+      "verdict": "fills",
+      "cites": "fills: PRD-4 / hole / for AC-5",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-6",
+      "verdict": "fills",
+      "cites": "fills: PRD-4 / hole / for AC-6",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-8",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-9",
+      "verdict": "fills",
+      "cites": "fills: PRD-4 / contradiction / for AC-9",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-10",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-11",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-12",
+      "verdict": "fills",
+      "cites": "fills: PRD-4 / hole / for AC-12",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-13",
+      "verdict": "fills",
+      "cites": "fills: PRD-4 / hole / for AC-13",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-14",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-15",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-16",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-17",
+      "verdict": "fills",
+      "cites": "fills: PRD-3 / hole / for AC-17",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-18",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-19",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-20",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-21",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-22",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-23",
+      "verdict": "grounded",
+      "cites": "PRD-9",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-24",
+      "verdict": "fills",
+      "cites": "fills: PRD-2 / hole / for AC-24",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-017",
+      "ac": "AC-25",
+      "verdict": "fills",
+      "cites": "fills: PRD-2 / hole / for AC-25",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": null,
+      "verdict": "grounded",
+      "cites": "PRD-7, PRD-3",
+      "note": "new requirement, Rationale cites PRD items per AC"
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "cites": "PRD-16 (연락처 권한 범위는 바꾸지 않고 문장만 그 범위대로 쓴다)",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-5",
+      "verdict": "fills",
+      "cites": "fills: PRD-3 / hole / for AC-5",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-8",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-9",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-10",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-11",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-12",
+      "verdict": "fills",
+      "cites": "fills: PRD-7 / hole / for AC-12",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-13",
+      "verdict": "fills",
+      "cites": "fills: PRD-7 / hole / for AC-13",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-14",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-15",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-16",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-018",
+      "ac": "AC-17",
+      "verdict": "fills",
+      "cites": "fills: PRD-2 / hole / for AC-17",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-019",
+      "ac": null,
+      "verdict": "grounded",
+      "cites": "PRD-10",
+      "note": "new requirement, Rationale cites PRD items per AC"
+    },
+    {
+      "req_id": "FR-MSG-019",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "cites": "PRD-10",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-019",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-019",
+      "ac": "AC-3",
+      "verdict": "fills",
+      "cites": "fills: PRD-10 / hole / for AC-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-019",
+      "ac": "AC-4",
+      "verdict": "fills",
+      "cites": "fills: PRD-3 / hole / for AC-4",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-019",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-019",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "cites": "PRD-10",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-019",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "cites": "PRD-3",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-019",
+      "ac": "AC-8",
+      "verdict": "fills",
+      "cites": "fills: PRD-2 / hole / for AC-8",
+      "note": ""
+    },
+    {
+      "req_id": "FR-MSG-019",
+      "ac": "AC-9",
+      "verdict": "fills",
+      "cites": "fills: PRD-2 / hole / for AC-9",
+      "note": ""
+    }
+  ],
+  "design_coverage": {
+    "missing": [],
+    "changed": [
+      {
+        "design": "I-002",
+        "design_text": "The FR-MCP-016 AC-6 impostor tests MUST stay green after every wave.",
+        "ac": "FR-MSG-008 AC-18",
+        "ac_text": "FR-MCP-016 AC-6 의 사칭 테스트 두 건(server/src/services/peer/peerLinkManager.test.ts)은 이 요구의 변경이 들어가는 매 wave 뒤에도 통과한다.",
+        "change": "Narrowed: design requires green after every wave; the AC requires it only after waves that carry this requirement's changes."
+      },
+      {
+        "design": "D-013",
+        "design_text": "Only the room's creator MUST be able to change visibility, and making a public room hidden announces its removal.",
+        "ac": "FR-MSG-017 AC-3",
+        "ac_text": "공개 범위는 방을 만든 사람만 바꿀 수 있고, 공개 방을 숨김으로 바꾸면 그 방이 목록에서 빠진다고 알린다.",
+        "change": "Recipient dropped: 'announces its removal' (a directory removal announced to contacts, as in D-014/D-041) is rendered as 'tells that the room drops from the list' with no recipient, which also reads as a UI notice to the creator; compare AC-12 '그 방의 목록 제거를 알린다'."
+      }
+    ]
+  },
+  "summary": {
+    "kept": 7,
+    "dropped": 6
+  }
+}

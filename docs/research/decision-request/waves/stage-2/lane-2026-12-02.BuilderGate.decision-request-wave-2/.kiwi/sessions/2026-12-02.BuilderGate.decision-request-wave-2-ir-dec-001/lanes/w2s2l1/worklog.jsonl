@@ -1,0 +1,18 @@
+{"ts":"2026-12-02T22:02:41.935Z","event":"phase_start","run_id":"2026-12-02.BuilderGate.decision-request-wave-2-ir-dec-001","target":"decision-request","mode":"normal"}
+{"ts":"2026-12-02T22:02:41.935Z","event":"run_start","req_ids":["IR-DEC-001"]}
+{"ts":"2026-12-02T22:15:47.951Z","event":"tdd_review_done","iter":1,"finding_summary":{"kept":2,"dropped":6}}
+{"ts":"2026-12-02T22:15:47.951Z","event":"tdd_red_confirmed","exit_code":1}
+{"ts":"2026-12-02T22:15:47.951Z","event":"impl_done","iter":1,"files_changed":["server/src/services/decision/DecisionService.ts","server/src/routes/decisionRoutes.ts","server/src/services/decision/decisionTerminalText.ts","frontend/public/locales/messages.en.json","frontend/public/locales/messages.ko.json"]}
+{"ts":"2026-12-02T22:15:47.951Z","event":"prickly_review_done","iter":1,"finding_summary":{"kept":1,"dropped":8}}
+{"ts":"2026-12-02T22:15:47.951Z","event":"test_green","exit_code":0}
+{"ts":"2026-12-02T22:15:47.951Z","event":"need_user","reason":"write-set: frontend/src/services/apiErrorMessages.ts","options":["A","B","C"]}
+{"ts":"2026-12-02T22:18:19.588Z","event":"impl_done","iter":2,"files_changed":["frontend/src/services/apiErrorMessages.ts"]}
+{"ts":"2026-12-02T22:18:19.588Z","event":"regression_done","scope":"full","passed":"verify.sh exit 0","failed":0}
+{"ts":"2026-12-02T22:18:19.588Z","event":"mcp_call","tool":"add_verification_evidence","ok":null,"deferred":true}
+{"ts":"2026-12-02T22:18:19.588Z","event":"mcp_call","tool":"add_verification_evidence","ok":null,"deferred":true}
+{"ts":"2026-12-02T22:18:19.588Z","event":"mcp_call","tool":"add_verification_evidence","ok":null,"deferred":true}
+{"ts":"2026-12-02T22:18:19.588Z","event":"mcp_call","tool":"add_verification_evidence","ok":null,"deferred":true}
+{"ts":"2026-12-02T22:18:19.588Z","event":"mcp_call","tool":"add_verification_evidence","ok":null,"deferred":true}
+{"ts":"2026-12-02T22:18:19.588Z","event":"mcp_call","tool":"update_status","ok":null,"deferred":true}
+{"ts":"2026-12-02T22:18:19.588Z","event":"mcp_call","tool":"add_completed_work","ok":null,"deferred":true}
+{"ts":"2026-12-02T22:18:19.588Z","event":"run_done"}

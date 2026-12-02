@@ -1,0 +1,222 @@
+{
+  "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-2",
+  "head_sha": "60b66fd9fee3429dc26c02971b01a31bd628d551",
+  "commits": [
+    {
+      "sha": "8b41cd4eb1e8f10813cf41cb905ee20e989c34ad",
+      "subject": "test(decision): pin the result text formatter and the draft preview"
+    },
+    {
+      "sha": "c65a5f3fa718a40989a3aff690e7291b74149d1e",
+      "subject": "feat(decision): build the result text in one server-side formatter"
+    },
+    {
+      "sha": "84ef7ab8e8a6725af4b6b4c54a0b818a67dd69cf",
+      "subject": "test(decision): pin typing the result into the agent terminal"
+    },
+    {
+      "sha": "eed4d7e9d128807a69f924f8cef219b81878f077",
+      "subject": "feat(decision): type the decision result into the agent terminal as one paste"
+    },
+    {
+      "sha": "9d062f7724178d1d9f32ee6b09d8c5ad8e7e5d19",
+      "subject": "test(decision): pin the decision routes, their error codes and answer checks"
+    },
+    {
+      "sha": "1b8959febb50f563aa24f82ebb3e44abd650b973",
+      "subject": "feat(decision): check draft answers against their item and map decision errors"
+    },
+    {
+      "sha": "e7a1168c9f2aa39f87283c40508492b008f5fb57",
+      "subject": "test(decision): pin Retry on a closed target session and let the apiError guard see decision codes"
+    },
+    {
+      "sha": "e2bad49324abb1c35113c89dc1ca08edf2c7e139",
+      "subject": "fix(decision): answer DECISION_TARGET_GONE for a Retry whose target session closed"
+    },
+    {
+      "sha": "60b66fd9fee3429dc26c02971b01a31bd628d551",
+      "subject": "refactor(decision): accept only offered delivery actions and share the text helpers"
+    }
+  ],
+  "requirements": {
+    "landed": [
+      "FR-DEC-005",
+      "FR-DEC-006",
+      "IR-DEC-001"
+    ],
+    "failed": null,
+    "held": []
+  },
+  "deferred_queue": {
+    "path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/.kiwi/deferred-srs-mutations.jsonl",
+    "entries": 34,
+    "note": "kiwi-coder queued evidence, trace links and update_status implemented per requirement (FR-DEC-005 11, FR-DEC-006 16, IR-DEC-001 7); PM ran with --no-final so promotion is the host decision"
+  },
+  "reports": [
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/.kiwi/sessions/2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005/lanes/w2s2l1/reports/pm-2026-12-02T21-36-03-362Z.md",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/.kiwi/sessions/2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006/lanes/w2s2l1/reports/pm-2026-12-02T21-59-38-918Z.md",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/.kiwi/sessions/2026-12-02.BuilderGate.decision-request-wave-2-ir-dec-001/lanes/w2s2l1/reports/pm-2026-12-02T22-18-46-055Z.md",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/docs/analysis/kiwi-review-fix-loop-2026-12-03.buildergate.self-0719/review_inventory.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/docs/analysis/kiwi-review-fix-loop-2026-12-03.buildergate.self-0719/classified_findings.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/docs/analysis/kiwi-review-fix-loop-2026-12-03.buildergate.self-0719/fix_iter1.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/docs/analysis/kiwi-review-fix-loop-2026-12-03.buildergate.self-0719/fix_iter2_clean_code.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/docs/analysis/kiwi-review-fix-loop-2026-12-03.buildergate.self-0719/prickly_recheck_iter1.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/docs/analysis/kiwi-review-fix-loop-2026-12-03.buildergate.self-0719/prickly_recheck_iter2.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/docs/analysis/kiwi-review-fix-loop-2026-12-03.buildergate.self-0719/test_sufficiency.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/docs/analysis/kiwi-review-fix-loop-2026-12-03.buildergate.self-0719/verify.log",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/.kiwi/sessions/2026-12-03.buildergate.self-0719/state.json"
+  ],
+  "red_evidence": [
+    {
+      "test_id": "server/src/services/decision/decisionTerminalText.test.ts (FR-DEC-005 AC-1..AC-5)",
+      "failure": "module ./decisionTerminalText.js not found; the test file fails to load"
+    },
+    {
+      "test_id": "server/src/routes/decisionRoutes.test.ts :: FR-DEC-005 AC-2 AC-6 PUT draft answers previewText",
+      "failure": "previewText undefined"
+    },
+    {
+      "test_id": "server/src/routes/decisionRoutes.test.ts :: FR-DEC-005 AC-2 the uiLang sent with POST submit",
+      "failure": "service.resultText is not a function"
+    },
+    {
+      "test_id": "server/src/services/decision/decisionTerminalText.test.ts :: FR-DEC-005 AC-3 DEL, C1 controls",
+      "failure": "sanitizeTerminalText kept \\x7F"
+    },
+    {
+      "test_id": "server/src/services/decision/decisionDelivery.test.ts (FR-DEC-006 AC-1..AC-11)",
+      "failure": "ERR_MODULE_NOT_FOUND decisionDelivery.js"
+    },
+    {
+      "test_id": "server/src/routes/decisionRoutes.test.ts FR-DEC-006 AC-3 AC-4 AC-9 AC-10",
+      "failure": "ready.service.deliveriesSettled is not a function"
+    },
+    {
+      "test_id": "server/src/services/decision/decisionFeature.test.ts FR-DEC-006 AC-7 closing the feature while typing",
+      "failure": "typed twice: ['A','A']"
+    },
+    {
+      "test_id": "server/src/routes/decisionRoutes.test.ts (IR-DEC-001 AC-1/AC-2/AC-4)",
+      "failure": "no export DECISION_ROUTE_ERROR_CODES; then 'en lacks apiError keys' for 8 DECISION_* codes"
+    },
+    {
+      "test_id": "DecisionService.test.ts IR-DEC-001 AC-4 answer does not fit its item (R1-005)",
+      "failure": "a misfit answer was accepted"
+    },
+    {
+      "test_id": "DecisionService.test.ts IR-DEC-001 AC-4 note longer than 2,000 characters",
+      "failure": "a 2,001-character note was accepted"
+    },
+    {
+      "test_id": "DecisionService.test.ts IR-DEC-001 AC-4 numeric option keys",
+      "failure": "DECISION_ANSWER_INVALID for key '2'"
+    },
+    {
+      "test_id": "server/src/services/decision/DecisionService.test.ts FR-DEC-006 AC-9 IR-DEC-001 AC-2 Retry on a delivery that failed because its session closed answers DECISION_TARGET_GONE",
+      "failure": "actual 'DECISION_STATE_CONFLICT', expected 'DECISION_TARGET_GONE' (review fix FND-1-002)"
+    }
+  ],
+  "review_outcome": {
+    "status": "NEEDS_USER",
+    "check_review_round": {
+      "verdict": "NEEDS_USER",
+      "reasons": [
+        "residual"
+      ],
+      "round": 3
+    },
+    "blocking_kept": 0,
+    "kept_findings": [
+      {
+        "id": "FND-1-001",
+        "tier": "block",
+        "status": "fixed",
+        "summary": "FR-I18N-007 AC-1 guard could not see DECISION_* codes; scanner now reads decisionRoutes FAILURE_STATUS"
+      },
+      {
+        "id": "FND-1-002",
+        "tier": "block",
+        "status": "fixed",
+        "summary": "Retry on SESSION_GONE answered DECISION_STATE_CONFLICT; now DECISION_TARGET_GONE (409) with catalog keys"
+      },
+      {
+        "id": "FND-1-006",
+        "tier": "residual",
+        "status": "user-decision",
+        "summary": "busy/agentForeground hold signals unverified against a live agent TUI (status flapping could hold a delivery on SESSION_BUSY); needs a runtime check on the 2222 verification server",
+        "questions": [
+          "May we run an integration check against a real claude or codex session at idle on the 2222 verification server, with MCP on 23333, to see whether status flaps between running and idle while the TUI redraws?",
+          "If it flaps, may busy be based on the agent state from detectSessionAgent (or the awaitingInput signal) instead of raw output activity, accepting that a really busy agent with no status change may then get a paste?",
+          "Should a delivery held on SESSION_BUSY get an upper bound, so that after N minutes it moves to failed or Insert now is emphasised, so a misread signal can never hold it forever?"
+        ]
+      }
+    ],
+    "clean_code": {
+      "rounds": 2,
+      "fixed": [
+        "CC-1-001",
+        "CC-1-002",
+        "CC-1-004",
+        "CC-1-005",
+        "CC-1-006",
+        "CC-2-002"
+      ],
+      "dismissed": [
+        "CC-1-003",
+        "CC-2-001",
+        "CC-2-003",
+        "CC-2-004",
+        "CC-3-001",
+        "CC-3-002"
+      ],
+      "unresolved": []
+    },
+    "carried_finding_R1_005": "satisfied (DecisionService answer form/option-key validation at draft and submit; DECISION_ANSWER_INVALID, nothing stored)"
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "srs_deltas": [
+    {
+      "req": "IR-DEC-001",
+      "ac": "AC-2",
+      "delta": "new error code DECISION_TARGET_GONE (409) for a Retry whose target session is closed; apiError.DECISION_TARGET_GONE in both catalogs"
+    },
+    {
+      "req": "FR-DEC-006",
+      "ac": "AC-4/AC-5/AC-9",
+      "delta": "deliveryAction now accepts only actions the current delivery view offers (record-only on a failed delivery and choose-session/record-only on an unheld waiting delivery are refused with DECISION_STATE_CONFLICT)"
+    },
+    {
+      "req": "FR-DEC-006",
+      "ac": "AC-6",
+      "delta": "explanation prompts sharing the delivery queue are realised by #346 (declared by the coder)"
+    },
+    {
+      "req": "IR-DEC-001",
+      "ac": "AC-5",
+      "delta": "superseded broadcast not exercised; superseding arrives with FR-DEC-013"
+    }
+  ],
+  "out_of_lease_paths": [
+    "frontend/src/services/apiErrorMessages.ts",
+    "frontend/tests/unit/apiErrorMessages.test.ts",
+    "server/src/services/decision/decisionRequestText.ts"
+  ],
+  "host_actions_required": [
+    "reseal consumer manifest: server/src/index.ts changed (TerminalResourcePolicy.test.ts 19/21 only on manifest hash mismatch)"
+  ],
+  "test_sufficiency": {
+    "verdict": "pass",
+    "ids": [
+      "FR-DEC-005",
+      "FR-DEC-006",
+      "IR-DEC-001"
+    ],
+    "uncited_acs": 0
+  },
+  "verification": {
+    "cmd": "bash docs/research/decision-request/waves/verify.sh",
+    "exit": 0
+  }
+}

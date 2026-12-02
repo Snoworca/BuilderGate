@@ -1,0 +1,29 @@
+{
+  "verdict": "pass",
+  "scope": {
+    "target": null,
+    "ids": [
+      "FR-DEC-005",
+      "FR-DEC-006",
+      "IR-DEC-001"
+    ],
+    "sds": null,
+    "testGlobs": [
+      "**/*.test.*",
+      "**/*.spec.*",
+      "**/test_*.py",
+      "**/*_test.py",
+      "**/*_test.go",
+      "**/*Test.java",
+      "**/*Tests.cs",
+      "**/test/**",
+      "**/tests/**",
+      "**/__tests__/**"
+    ]
+  },
+  "gaps": {
+    "requirements": [],
+    "sdsContracts": []
+  },
+  "expiredCitations": []
+}

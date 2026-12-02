@@ -1,0 +1,91 @@
+{
+  "iter": 1,
+  "findings": [
+    {
+      "id": "E1-01",
+      "finding_hash": "5e92e92a0d6c2ac1321965902fbad80d394e1273",
+      "severity": "MEDIUM",
+      "axis": 2,
+      "req_id": "FR-MSG-018",
+      "evidence_path": "docs/spec/50.messenger.srs.md:1196-1212",
+      "description": "Spec line references are shifted. FR-MSG-018 scope_fit cites 1196-1212, but the ACs sit at 1199-1215: 1196-1198 is the PRD-trace list tail, a blank line and the AC heading, and AC-15..AC-17 (1213-1215) are left out. product_fit cites :1198, which is a blank line, not AC content. The path exists, so this is not CRITICAL, but the cited lines do not support the score.",
+      "suggested_action": "Point scope_fit at docs/spec/50.messenger.srs.md:1199-1215 and product_fit at the AC that carries the product value (for example :1199 AC-1 or :1206 AC-8)."
+    },
+    {
+      "id": "E1-02",
+      "finding_hash": "08b9946a6e9ada56f98d20828d8402e0a487e5ec",
+      "severity": "MEDIUM",
+      "axis": 2,
+      "req_id": "FR-MSG-019",
+      "evidence_path": "docs/spec/50.messenger.srs.md:1286-1294",
+      "description": "Spec line references are shifted by 3. FR-MSG-019 scope_fit cites 1286-1294, but the ACs are at 1283-1291. 1292-1294 is the Verification Evidence heading and table header, and AC-1..AC-3 (1283-1285) are left out. product_fit cites :1286, which is AC-4 (confirm before removing a session) and is not a product-fit statement.",
+      "suggested_action": "Point scope_fit at docs/spec/50.messenger.srs.md:1283-1291 and product_fit at :1283 (AC-1) or the requirement statement."
+    },
+    {
+      "id": "E1-03",
+      "finding_hash": "5201c388fb2e824777a1466521d6800176581004",
+      "severity": "MEDIUM",
+      "axis": 4,
+      "req_id": "FR-MSG-017",
+      "evidence_path": "docs/research/messenger-team-feedback/investigation/architecture.md:112",
+      "description": "The requirement graph has no cycle (FR-MSG-008 depends only on FR-MCP-016), but an AC-level ordering inversion was missed. synthesis.dependency_chains and suggested_order step 1 put all of FR-MSG-008 AC-9..AC-19 before FR-MSG-017. That range includes AC-17 (#272, MCP-port contacts). The research doc orders '#277 --> #265 --> #272' (wave W3 after W2): #272 comes after FR-MSG-017 (#265). Treating #272 as part of the FR-MSG-017 prerequisite therefore creates a latent cycle FR-MSG-017 -> FR-MSG-008 AC-17 (#272) -> FR-MSG-017 and contradicts the source order.",
+      "suggested_action": "Narrow the prerequisite to the #277 ACs (FR-MSG-008 AC-9..AC-16, AC-18, AC-19). Order AC-17 (#272) after FR-MSG-017 and record the AC-level edge in dependency_chains."
+    },
+    {
+      "id": "E1-04",
+      "finding_hash": "136f824ad07ae2c1f60a0d425a4d6760fb62d266",
+      "severity": "MEDIUM",
+      "axis": 9,
+      "req_id": "FR-MSG-018",
+      "evidence_path": "server/src/services/peer/peerLinkManager.ts:512",
+      "description": "The blocker and condition classification is inconsistent across the three judgements. The same unimplemented upstream (#277 mutual-link refusal, peerLinkManager.ts:512) is a blocker for FR-MSG-018 AC-4 but only a condition for FR-MSG-017 AC-4/AC-23. FR-MSG-019 AC-2 depends on unimplemented FR-ARCH-001 (contextMenuModel.ts:56-58, test.skip at contextMenuDisabledItems.test.ts:19), and AC-6 depends on unimplemented FR-MSG-017. Both appear only as conditions. The scores and mappings are not affected, but a reader cannot tell what makes a dependency a blocker.",
+      "suggested_action": "State one rule (for example: an AC that cannot pass until an unimplemented requirement lands is a dependency blocker) and apply it to all three. Either add FR-ARCH-001/FR-MSG-017 dependency blockers to FR-MSG-019 and #277 to FR-MSG-017, or demote FR-MSG-018's blockers to conditions."
+    },
+    {
+      "id": "E1-05",
+      "finding_hash": "1a68d55b59f1a2e861f17349b2594fc115b41723",
+      "severity": "MEDIUM",
+      "axis": 3,
+      "req_id": "FR-MSG-018",
+      "evidence_path": "frontend/src/components/Messenger/Messenger.css:371",
+      "description": "The ac_verifiability score of 10/15 is plausible, but its grounds cite only testHarness.ts and the jsdom gitWindow test. AC-9 (a bottom sheet at 640px or less, stacked buttons) depends on a CSS media query (Messenger.css:371) that jsdom does not evaluate. The repo has Playwright (frontend/package.json:17, @playwright/test) but no messenger e2e spec, and none is cited. AC-11 has no defined mechanism (the judgement's own condition says to define it before implementation), so it is not yet testable. AC-16 (dial from the reachable side) needs reachability simulation beyond the in-process fake transport. The evidence does not show how these ACs would be tested.",
+      "suggested_action": "List the per-AC test layer (harness / jsdom / Playwright / not yet testable), cite frontend/package.json:17 for the Playwright path, and record AC-11 as not testable until it is specified."
+    },
+    {
+      "id": "E1-06",
+      "finding_hash": "0c18ac0b1ae94955f70a861b54442f1f16364184",
+      "severity": "LOW",
+      "axis": 3,
+      "req_id": "FR-MSG-017",
+      "evidence_path": "docs/spec/50.messenger.srs.md:1118",
+      "description": "AC-21 (follow the adopted design's details: icons, collapsed state, 'show all' over 5, search, empty state) and AC-13 (hint wording) are partly visual conformance checks against docs/design/messenger-room-directory.html. ac_verifiability evidence does not say how they are checked automatically.",
+      "suggested_action": "Name the jsdom assertions or Playwright checks for AC-21 sub-items, or mark the visual parts as review-only."
+    },
+    {
+      "id": "E1-07",
+      "finding_hash": "0aa625fbc7e355a53146451b85e4f5fb6475da43",
+      "severity": "LOW",
+      "axis": 8,
+      "req_id": "_",
+      "evidence_path": "_",
+      "description": "Upstream status inconsistency is noted only in existing_srs_context notes. FR-MSG-008 is status implemented while AC-9..AC-19 are unchecked, and the #277 repro is still test.skip at peerLinkManager.test.ts:657. The run evaluates downstream requirements on this basis but does not raise it as a status conflict in synthesis or the mutation plan.",
+      "suggested_action": "Surface it in synthesis as an upstream status conflict (warn policy) so a reader does not take FR-MSG-008 'implemented' at face value."
+    },
+    {
+      "id": "E1-08",
+      "finding_hash": "119a155917b591da835dbf3763606bb1315153cc",
+      "severity": "LOW",
+      "axis": 2,
+      "req_id": "_",
+      "evidence_path": "tools/wave3/terminal-resource-consumer-manifest.test.mjs:9-11",
+      "description": "K-19 cites test-file lines 9-11 for the claim that the manifest lists server/src/index.ts and no messenger or ContextMenu sources. Those lines only declare manifest file paths. The claim itself is correct (checked in terminal-resource-consumer-manifest.current.json), but the cited line does not show it.",
+      "suggested_action": "Cite docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json instead."
+    }
+  ],
+  "summary": {
+    "critical": 0,
+    "high": 0,
+    "medium": 5,
+    "low": 3
+  }
+}
