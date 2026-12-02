@@ -19,7 +19,8 @@ import { findWorkspaceDropId, resolveTabBarDropPoint } from './workspaceMoveTarg
 import { tabDragStore } from './tabDragStore.ts';
 import { useSessionRole } from '../SessionRoles/sessionRolesContext.ts';
 import { SessionRoleIcon } from '../SessionRoles/SessionRoleIcon.tsx';
-import { revealScrollLeft, tabShortName } from './terminalListModel.ts';
+import { mobileTabLabel, revealScrollLeft } from './terminalListModel.ts';
+import { useMobileTabLabelMode } from './mobileTabLabelStore.ts';
 import { TerminalListSheet } from './TerminalListSheet.tsx';
 
 interface Props {
@@ -83,6 +84,8 @@ export function WorkspaceTabBar({
   const inputRef = useRef<HTMLInputElement>(null);
   const tabBarRef = useRef<HTMLDivElement>(null);
   const ctx = useContextMenu();
+  // @req FR-UIDS-024 AC-6
+  const tabLabelMode = useMobileTabLabelMode();
 
   useEffect(() => {
     if (editingTabId) inputRef.current?.focus();
@@ -197,7 +200,7 @@ export function WorkspaceTabBar({
     <div
       ref={tabBarRef}
       role="tablist"
-      className={compact ? 'workspace-tabbar is-compact' : 'workspace-tabbar'}
+      className={compact ? `workspace-tabbar is-compact${tabLabelMode === 'title' ? ' is-title-label' : ''}` : 'workspace-tabbar'}
     >
       {sorted.map((tab, index) => {
         const color = TAB_COLORS[tab.colorIndex] || TAB_COLORS[0];
@@ -274,7 +277,7 @@ export function WorkspaceTabBar({
               />
             ) : (
               <span className="workspace-tab-name">
-                {compact ? tabShortName(tab) : tab.name}
+                {compact ? mobileTabLabel(tab, tabLabelMode) : tab.name}
               </span>
             )}
             <IconButton
@@ -349,7 +352,7 @@ export function WorkspaceTabBar({
           position={ctx.position}
           onClose={ctx.close}
           // @req FR-UIDS-029 AC-7: the phone sheet says whose menu it is.
-          title={menuTab && (compact ? tabShortName(menuTab) : menuTab.name)}
+          title={menuTab && (compact ? mobileTabLabel(menuTab, tabLabelMode) : menuTab.name)}
           items={[
             { label: t('common.rename'), onClick: () => {
               const tab = sorted.find(t => t.id === ctx.targetId);

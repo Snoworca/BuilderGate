@@ -66,7 +66,7 @@ test('FR-UIDS-024 AC-3: the list status is awaiting input, running, idle or disc
 
 test('FR-UIDS-024 AC-1 AC-3: the tab bar shows the short name on mobile, keeps the title, and has the list button', () => {
   const src = read('../../src/components/Workspace/WorkspaceTabBar.tsx');
-  assert.match(src, /compact \? tabShortName\(tab\) : tab\.name/);
+  assert.match(src, /compact \? mobileTabLabel\(tab, tabLabelMode\) : tab\.name/);
   assert.match(src, /title=\{compact \? tab\.name : undefined\}/);
   assert.match(src, /aria-label=\{compact \? tab\.name : undefined\}/);
   assert.match(src, /className="workspace-tabbar-list"/);
