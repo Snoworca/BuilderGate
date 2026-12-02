@@ -101,7 +101,9 @@ export function sanitizeTerminalText(text: string): string {
 interface RequestOption { key: string; label: string }
 interface RequestItem { title: string; type: unknown; options: RequestOption[] }
 
-const textOf = (value: unknown): string => (typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value));
+// @req IR-DEC-001 AC-4
+/** A field of the stored request as text; DecisionService reads option keys through it too, so answers name the keys shown. */
+export const textOf = (value: unknown): string => (typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value));
 const recordOf = (value: unknown): Record<string, unknown> =>
   (typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {});
 

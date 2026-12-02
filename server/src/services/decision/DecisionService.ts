@@ -1,7 +1,7 @@
 // FR-DEC-001: the one owner of the decision request rules. REST routes and MCP tools call it and keep no
 // rule of their own, so the same input through either leaves the same stored state.
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
-import { formatDecisionResult, frameLangOf } from './decisionTerminalText.js';
+import { formatDecisionResult, frameLangOf, textOf } from './decisionTerminalText.js';
 import { DecisionDelivery, type DecisionDeliveryView, type DecisionPaster, type DecisionTerminal } from './decisionDelivery.js';
 import {
   DECISION_ANSWER_VIAS,
@@ -88,6 +88,10 @@ export interface DecisionDeliveryActionInput {
 
 export type DecisionDeliveryOutcome = { ok: true; decision: DecisionRecord; delivery: DecisionDeliveryView } | DecisionFailure;
 
+// @req IR-DEC-001 AC-4
+/** Design D-117: the longest item note or overall note, in characters. */
+export const DECISION_NOTE_MAX_CHARS = 2000;
+
 // @req FR-DEC-001 AC-7
 export const DECISION_STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 
@@ -128,6 +132,10 @@ export interface DecisionRecord extends DecisionRequestRecord {
 export type DecisionFailure =
   | { ok: false; code: 'DECISION_NOT_FOUND'; id: string }
   | { ok: false; code: 'DECISION_INVALID'; reason: string }
+  /** An answer names an option its item lacks, or takes a form its item type does not (IR-DEC-001 AC-4). */
+  | { ok: false; code: 'DECISION_ANSWER_INVALID'; reason: string }
+  /** An item note or the overall note is longer than DECISION_NOTE_MAX_CHARS (IR-DEC-001 AC-4). */
+  | { ok: false; code: 'DECISION_NOTE_TOO_LONG'; reason: string }
   /** The request exists but its stored body (request_json) cannot be read; nothing was changed. */
   | { ok: false; code: 'DECISION_DOCUMENT_UNAVAILABLE'; id: string; reason: string }
   /** The change is not allowed from the state the request is in; decision is that state. */
@@ -163,6 +171,8 @@ const PENDING_ONLY = "status = 'pending'";
 const standIn = (read: DocumentUnavailable): RequestDocument => ({ ok: true, request: null, unavailable: read.reason });
 
 const invalid = (reason: string): Extract<DecisionFailure, { code: 'DECISION_INVALID' }> => ({ ok: false, code: 'DECISION_INVALID', reason });
+const answerInvalid = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_ANSWER_INVALID', reason });
+const noteTooLong = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_NOTE_TOO_LONG', reason });
 
 /** WHERE condition of a delivery the window may still redirect or record: not typed yet. */
 const DELIVERY_OPEN = "status = 'decided' AND delivery_state IN ('waiting', 'failed')";
@@ -543,23 +553,33 @@ export class DecisionService {
   }
 
   // @req FR-DEC-001 AC-4
+  // @req IR-DEC-001 AC-4
   /**
    * The answers as the database takes them, or why not. A request that is no longer pending answers its state
-   * first; the conditional update stays the final judge.
+   * first; the conditional update stays the final judge. Each answer must fit the item of the stored request it
+   * names; while that request cannot be read only the form types are checked, and the change answers why it cannot.
    */
   private checkDraft(id: string, input: DecisionDraftInput): { ok: true; answers: DecisionAnswerInput[] } | DecisionFailure {
     const request = getDecisionRequest(this.deps.db, id);
     if (!request) return { ok: false, code: 'DECISION_NOT_FOUND', id };
     if (request.status !== 'pending') return this.refusal(id, this.documentOrUnavailable(id));
     if (!isOptionalText(input.overallNote)) return invalid('overallNote must be text');
+    if (isLongerThanNoteLimit(input.overallNote)) return noteTooLong(`overallNote is longer than ${DECISION_NOTE_MAX_CHARS} characters`);
     const { answers } = input;
     if (answers === undefined) return { ok: true, answers: [] };
     if (!Array.isArray(answers)) return invalid('answers must be an array');
+    const read = this.readDocument(id);
+    const items = read.ok ? (read.request as { items?: unknown }).items : undefined;
     const checked: DecisionAnswerInput[] = [];
     for (const [index, answer] of answers.entries()) {
       const problem = answerProblem(answer, request.formTypes);
       if (problem) return invalid(`answers[${index}]: ${problem}`);
-      checked.push({ ...(answer as DecisionAnswerInput), selectedOptionKeys: (answer as DecisionAnswerInput).selectedOptionKeys ?? [] });
+      const shaped = { ...(answer as DecisionAnswerInput), selectedOptionKeys: (answer as DecisionAnswerInput).selectedOptionKeys ?? [] };
+      if (isLongerThanNoteLimit(shaped.note)) return noteTooLong(`answers[${index}]: note is longer than ${DECISION_NOTE_MAX_CHARS} characters`);
+      const item = Array.isArray(items) ? items[shaped.itemNo - 1] : undefined;
+      const misfit = answerFormProblem(shaped, request.formTypes[shaped.itemNo - 1], isJsonObject(item) ? item : undefined);
+      if (misfit) return answerInvalid(`answers[${index}]: ${misfit}`);
+      checked.push(shaped);
     }
     return { ok: true, answers: checked };
   }
@@ -579,6 +599,45 @@ function answerProblem(answer: unknown, formTypes: readonly DecisionFormType[]):
   }
   if (![itemKey, otherText, text, note].every(isOptionalText)) return 'itemKey, otherText, text and note must be text';
   if (via !== undefined && !DECISION_ANSWER_VIAS.includes(via as DecisionAnswerVia)) return `via must be one of ${DECISION_ANSWER_VIAS.join(', ')}`;
+  return undefined;
+}
+
+// @req IR-DEC-001 AC-4
+/** Counted in characters (code points), not UTF-16 code units. */
+function isLongerThanNoteLimit(note: unknown): boolean {
+  if (typeof note !== 'string' || note.length <= DECISION_NOTE_MAX_CHARS) return false;
+  let characters = 0;
+  for (const _character of note) {
+    characters += 1;
+    if (characters > DECISION_NOTE_MAX_CHARS) return true;
+  }
+  return false;
+}
+
+const hasText = (value: unknown): boolean => typeof value === 'string' && value !== '';
+
+// @req IR-DEC-001 AC-4
+/**
+ * Why an answer does not fit its item: option keys only on single and multiple items and only keys the item offers,
+ * each once, one choice at most on a single item and no more than max on a multiple one, own text (otherText) only
+ * where allowOther is not false, and free text only on text items. item is undefined while the request cannot be read.
+ */
+function answerFormProblem(answer: DecisionAnswerInput, formType: DecisionFormType, item: Record<string, unknown> | undefined): string | undefined {
+  const keys = answer.selectedOptionKeys;
+  const ownText = hasText(answer.otherText);
+  if (formType === 'text') {
+    if (keys.length > 0) return 'a text item takes no option keys';
+    return ownText ? 'a text item takes no own text' : undefined;
+  }
+  if (hasText(answer.text)) return `a ${formType} item takes option keys or own text, not free text`;
+  if (new Set(keys).size !== keys.length) return 'an option key is named twice';
+  const offered = Array.isArray(item?.options) ? item.options.map((option) => (isJsonObject(option) ? textOf(option.key) : undefined)) : undefined;
+  const unknown = offered ? keys.find((key) => !offered.includes(key)) : undefined;
+  if (unknown !== undefined) return `${unknown} is not an option of this item`;
+  if (ownText && item?.allowOther === false) return 'this item does not take own text';
+  if (formType === 'single' && keys.length + (ownText ? 1 : 0) > 1) return 'a single item takes one option or own text';
+  const max = item?.max;
+  if (formType === 'multiple' && Number.isInteger(max) && keys.length > (max as number)) return `this item takes at most ${max} options`;
   return undefined;
 }
 

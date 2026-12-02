@@ -9,6 +9,8 @@ import type {
 const FAILURE_STATUS = {
   DECISION_NOT_FOUND: 404,
   DECISION_INVALID: 400,
+  DECISION_ANSWER_INVALID: 400,
+  DECISION_NOTE_TOO_LONG: 400,
   DECISION_STATE_CONFLICT: 409,
   DECISION_DOCUMENT_UNAVAILABLE: 500,
 } satisfies Record<DecisionFailure['code'], number>;
@@ -17,10 +19,16 @@ const failureMessage = (failure: DecisionFailure): string => {
   switch (failure.code) {
     case 'DECISION_NOT_FOUND': return `decision request not found: ${failure.id}`;
     case 'DECISION_INVALID':
+    case 'DECISION_ANSWER_INVALID':
+    case 'DECISION_NOTE_TOO_LONG':
     case 'DECISION_DOCUMENT_UNAVAILABLE': return failure.reason;
     case 'DECISION_STATE_CONFLICT': return `decision request ${failure.decision.id} is ${failure.decision.status}`;
   }
 };
+
+// @req IR-DEC-001 AC-2
+/** Every error code a decision route answers; each has an apiError.<CODE> key in both catalogs. */
+export const DECISION_ROUTE_ERROR_CODES: readonly string[] = [...Object.keys(FAILURE_STATUS), DECISION_STORE_UNAVAILABLE, 'DECISION_DELIVERY_FAILED'];
 
 /** The draft fields of a draft or submit request body, with the client's UI language for the result text. */
 const draftOf = (req: Request): DecisionDraftInput => ({
