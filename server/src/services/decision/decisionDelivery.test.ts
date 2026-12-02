@@ -413,6 +413,34 @@ test('FR-DEC-006 AC-9 Retry and Choose another session put a failed delivery bac
   assert.equal(!unknown.ok && unknown.code, 'DECISION_INVALID');
 });
 
+test('FR-DEC-006 AC-9 FR-DEC-007 AC-4 AC-5 a delivery that failed because the requester session is gone ends as recorded through Record only of the target picker', { timeout: 10_000 }, async () => {
+  const h = await harness();
+  h.set('key-a', { open: false });
+  const id = h.decide('key-a');
+  await h.service.deliveriesSettled();
+  const failed = h.view(id);
+  assert.equal(failed.state, 'failed');
+  assert.equal(failed.failure, 'SESSION_GONE');
+  assert.deepEqual([...failed.actions].sort(), ['choose-session', 'copy-text', 'retry'], 'the banner offers the picker, not a Record only of its own');
+
+  const insertNow = await h.service.deliveryAction(id, { action: 'insert-now' });
+  assert.equal(!insertNow.ok && insertNow.code, 'DECISION_STATE_CONFLICT', 'Insert now stays refused for a failed delivery');
+  const cancelAndEdit = h.service.cancelDelivery(id);
+  assert.equal(!cancelAndEdit.ok && cancelAndEdit.code, 'DECISION_STATE_CONFLICT', 'Cancel and edit stays refused for a failed delivery');
+
+  const recorded = await h.service.deliveryAction(id, { action: 'record-only' });
+  assert.equal(recorded.ok, true, JSON.stringify(recorded));
+  assert.equal(recorded.ok && recorded.delivery.state, 'recorded');
+  assert.deepEqual(recorded.ok && recorded.delivery.actions, [], 'a recorded delivery offers nothing more');
+  assert.equal(h.row(id).delivery_state, 'recorded');
+  assert.equal(h.row(id).delivery_failure_code, null);
+  assert.equal(h.row(id).status, 'decided', 'the decision stays saved');
+  assert.deepEqual(h.pasted, [], 'Record only types nothing');
+
+  const again = await h.service.deliveryAction(id, { action: 'record-only' });
+  assert.equal(!again.ok && again.code, 'DECISION_STATE_CONFLICT', 'a recorded delivery refuses Record only again');
+});
+
 test('FR-DEC-006 AC-10 Cancel and edit returns a waiting delivery to pending with its answers as the draft, and the queued delivery drops itself', { timeout: 10_000 }, async () => {
   const h = await harness();
   h.gate.on = true;
