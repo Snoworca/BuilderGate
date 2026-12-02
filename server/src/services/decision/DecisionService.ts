@@ -1,7 +1,8 @@
 // FR-DEC-001: the one owner of the decision request rules. REST routes and MCP tools call it and keep no
 // rule of their own, so the same input through either leaves the same stored state.
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
-import { formatDecisionResult, frameLangOf, textOf } from './decisionTerminalText.js';
+import { formatDecisionResult, frameLangOf } from './decisionTerminalText.js';
+import { isLongerThan, textOf } from './decisionRequestText.js';
 import { DecisionDelivery, type DecisionDeliveryView, type DecisionPaster, type DecisionTerminal } from './decisionDelivery.js';
 import {
   DECISION_ANSWER_VIAS,
@@ -10,9 +11,11 @@ import {
   decisionBodyHash,
   getDecisionRequest,
   getDecisionRequestJson,
+  getDecisionUiLang,
   insertDecisionRequest,
   isWellFormedUnicode,
   listDecisionAnswers,
+  listDecisionExplanationItemNos,
   listDecisionRequests,
   writeDecisionAnswers,
   type DecisionAnswerInput,
@@ -141,7 +144,7 @@ export type DecisionFailure =
   /** The change is not allowed from the state the request is in; decision is that state. */
   | { ok: false; code: 'DECISION_STATE_CONFLICT'; decision: DecisionRecord }
   /** Retry was offered, but the session the delivery types into is closed; nothing was changed (FR-DEC-006 AC-9). */
-  | { ok: false; code: 'DECISION_TARGET_GONE'; id: string; sessionKey: string | null };
+  | { ok: false; code: 'DECISION_TARGET_GONE'; id: string };
 
 export type DecisionOutcome = { ok: true; decision: DecisionRecord } | DecisionFailure;
 
@@ -175,9 +178,6 @@ const standIn = (read: DocumentUnavailable): RequestDocument => ({ ok: true, req
 const invalid = (reason: string): Extract<DecisionFailure, { code: 'DECISION_INVALID' }> => ({ ok: false, code: 'DECISION_INVALID', reason });
 const answerInvalid = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_ANSWER_INVALID', reason });
 const noteTooLong = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_NOTE_TOO_LONG', reason });
-
-/** WHERE condition of a delivery the window may still redirect or record: not typed yet. */
-const DELIVERY_OPEN = "status = 'decided' AND delivery_state IN ('waiting', 'failed')";
 
 export class DecisionService {
   private readonly delivery: DecisionDelivery;
@@ -321,13 +321,15 @@ export class DecisionService {
     if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };
     const read = this.readDocument(id);
     if (!read.ok) return read;
-    const { ui_lang: uiLang } = db.prepare('SELECT ui_lang FROM decision_requests WHERE id = ?').get(id) as { ui_lang: string | null };
-    const explanationItems = (db.prepare('SELECT item_no FROM decision_explanations WHERE request_id = ?').all(id) as Array<{ item_no: number }>)
-      .map((explanation) => Number(explanation.item_no));
     return {
       ok: true,
       text: formatDecisionResult({
-        id: row.id, request: read.request, answers: listDecisionAnswers(db, id, row.revision), overallNote: row.overallNote, explanationItems, uiLang,
+        id: row.id,
+        request: read.request,
+        answers: listDecisionAnswers(db, id, row.revision),
+        overallNote: row.overallNote,
+        explanationItems: listDecisionExplanationItemNos(db, id),
+        uiLang: getDecisionUiLang(db, id),
       }),
     };
   }
@@ -373,14 +375,15 @@ export class DecisionService {
     }
     const current = this.deliveryView(id);
     if (!current.ok) return current;
-    if (this.delivery.isTyping(id)) return this.refusal(id);
+    if (this.delivery.isTyping(id) || !current.delivery.actions.includes(action)) return this.refusal(id);
     if (action === 'insert-now') {
-      if (!current.delivery.actions.includes('insert-now')) return this.refusal(id);
       await this.delivery.enqueue(id, { force: true });
       return this.deliveryView(id);
     }
+    // The state the offered actions were read from; a delivery that changed meanwhile matches no row.
+    const unchanged = { where: "status = 'decided' AND delivery_state = ?", params: [current.delivery.state] };
     if (action === 'record-only') {
-      if (!this.updateDelivery(id, `delivery_state = 'recorded', delivery_failure_code = NULL`, [], DELIVERY_OPEN)) return this.refusal(id);
+      if (!this.updateDelivery(id, `delivery_state = 'recorded', delivery_failure_code = NULL`, unchanged)) return this.refusal(id);
       this.delivery.forget(id);
       return this.deliveryView(id);
     }
@@ -389,12 +392,9 @@ export class DecisionService {
       if (action === 'choose-session') return invalid('sessionKey must name an open session');
       // @req FR-DEC-006 AC-9
       // @req IR-DEC-001 AC-2
-      return current.delivery.actions.includes('retry')
-        ? { ok: false, code: 'DECISION_TARGET_GONE', id, sessionKey: typeof sessionKey === 'string' ? sessionKey : null }
-        : this.refusal(id);
+      return { ok: false, code: 'DECISION_TARGET_GONE', id };
     }
-    const from = action === 'retry' ? "status = 'decided' AND delivery_state = 'failed'" : DELIVERY_OPEN;
-    if (!this.updateDelivery(id, `delivery_state = 'waiting', delivery_failure_code = NULL, delivery_target_session_key = ?`, [sessionKey], from)) {
+    if (!this.updateDelivery(id, `delivery_state = 'waiting', delivery_failure_code = NULL, delivery_target_session_key = ?`, unchanged, [sessionKey])) {
       return this.refusal(id);
     }
     this.delivery.restartWait(id);
@@ -427,8 +427,9 @@ export class DecisionService {
 
   // @req FR-DEC-006 AC-9
   /** One conditional update of the delivery columns, notified when it won. */
-  private updateDelivery(id: string, set: string, params: readonly unknown[], where: string): boolean {
-    const won = Number(this.deps.db.prepare(`UPDATE decision_requests SET ${set} WHERE id = ? AND ${where}`).run(...params, id).changes) > 0;
+  private updateDelivery(id: string, set: string, from: { where: string; params: readonly unknown[] }, setParams: readonly unknown[] = []): boolean {
+    const won = Number(this.deps.db.prepare(`UPDATE decision_requests SET ${set} WHERE id = ? AND ${from.where}`)
+      .run(...setParams, id, ...from.params).changes) > 0;
     if (won) this.deps.notifier.changed(id);
     return won;
   }
@@ -610,15 +611,8 @@ function answerProblem(answer: unknown, formTypes: readonly DecisionFormType[]):
 }
 
 // @req IR-DEC-001 AC-4
-/** Counted in characters (code points), not UTF-16 code units. */
 function isLongerThanNoteLimit(note: unknown): boolean {
-  if (typeof note !== 'string' || note.length <= DECISION_NOTE_MAX_CHARS) return false;
-  let characters = 0;
-  for (const _character of note) {
-    characters += 1;
-    if (characters > DECISION_NOTE_MAX_CHARS) return true;
-  }
-  return false;
+  return typeof note === 'string' && isLongerThan(note, DECISION_NOTE_MAX_CHARS);
 }
 
 const hasText = (value: unknown): boolean => typeof value === 'string' && value !== '';

@@ -2,6 +2,7 @@
 // (PUT draft previewText) and the delivery both call it, so what the window shows is what the agent receives.
 // The frame strings live here, outside the frontend catalogs, because the server does not know the UI language.
 import type { DecisionAnswerRecord } from './decisionDatabase.js';
+import { isLongerThan, textOf } from './decisionRequestText.js';
 
 // @req FR-DEC-005 AC-5
 export const DECISION_RESULT_MAX_CHARS = 4000;
@@ -101,9 +102,6 @@ export function sanitizeTerminalText(text: string): string {
 interface RequestOption { key: string; label: string }
 interface RequestItem { title: string; type: unknown; options: RequestOption[] }
 
-// @req IR-DEC-001 AC-4
-/** A field of the stored request as text; DecisionService reads option keys through it too, so answers name the keys shown. */
-export const textOf = (value: unknown): string => (typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value));
 const recordOf = (value: unknown): Record<string, unknown> =>
   (typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {});
 
@@ -142,8 +140,7 @@ function answerText(item: RequestItem, answer: DecisionResultAnswer | undefined,
 // @req FR-DEC-005 AC-5
 /** At most DECISION_NOTE_CUT_CHARS characters (code points, so no surrogate pair is split) and the pointer. */
 function cutNote(note: string, frame: DecisionTerminalFrame): string {
-  const characters = [...note];
-  return characters.length > DECISION_NOTE_CUT_CHARS ? `${characters.slice(0, DECISION_NOTE_CUT_CHARS).join('')}${frame.cut}` : note;
+  return isLongerThan(note, DECISION_NOTE_CUT_CHARS) ? `${[...note].slice(0, DECISION_NOTE_CUT_CHARS).join('')}${frame.cut}` : note;
 }
 
 // @req FR-DEC-005 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6
@@ -178,5 +175,5 @@ export function formatDecisionResult(source: DecisionResultSource): string {
     frame.reread(id),
   ].join('\n');
   const whole = build((text) => text);
-  return [...whole].length > DECISION_RESULT_MAX_CHARS ? build((text) => cutNote(text, frame)) : whole;
+  return isLongerThan(whole, DECISION_RESULT_MAX_CHARS) ? build((text) => cutNote(text, frame)) : whole;
 }

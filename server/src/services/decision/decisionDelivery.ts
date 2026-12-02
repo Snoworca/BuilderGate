@@ -2,6 +2,7 @@
 // shared by results and explanation prompts (I-002). The delivery columns of decision_requests are the record of
 // it, so a delivery left waiting survives a restart; why a delivery is held lives only in memory and is read again.
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
+import type { INPUT_GATEWAY_DENIAL_CODES } from '../SessionInputGateway.js';
 import { getDecisionRequest, type DecisionDeliveryState, type DecisionRequestRecord } from './decisionDatabase.js';
 
 // @req FR-DEC-006 AC-1
@@ -164,15 +165,39 @@ export function decisionDeliveryActions(state: DecisionDeliveryState, reasons: r
   return ['insert-now', 'copy-text', 'choose-session', 'record-only', 'cancel-and-edit'];
 }
 
-const SESSION_GONE_CODES = new Set(['SESSION_GONE', 'TARGET_SESSION_GONE', 'STALE_SESSION_ID', 'TARGET_NOT_LIVE', 'TARGET_NOT_FOUND']);
-const INPUT_BUSY_CODES = new Set(['INPUT_BUSY', 'INPUT_REJECTED_REPLAY_PENDING']);
+// @req FR-DEC-006 AC-9
+/** Every input gateway refusal code must be classified here, so a new one cannot pass unnoticed. */
+const GATEWAY_FAILURES: Record<(typeof INPUT_GATEWAY_DENIAL_CODES)[number], DecisionDeliveryFailure> = {
+  INPUT_REJECTED_REPLAY_PENDING: 'INPUT_BUSY',
+  TARGET_SESSION_GONE: 'SESSION_GONE',
+  STALE_SESSION_ID: 'SESSION_GONE',
+  TARGET_NOT_LIVE: 'SESSION_GONE',
+  TARGET_NOT_FOUND: 'SESSION_GONE',
+  INPUT_REJECTED_ENTER_POLICY: 'PASTE_NOT_ACCEPTED',
+  TARGET_MUTATION_IDENTITY_STALE: 'PASTE_NOT_ACCEPTED',
+  AMBIGUOUS_TARGET: 'PASTE_NOT_ACCEPTED',
+  WEBHOOK_RATE_LIMITED: 'PASTE_NOT_ACCEPTED',
+  WEBHOOK_PROMPT_TOO_LARGE: 'PASTE_NOT_ACCEPTED',
+  WEBHOOK_KEY_REVOKED: 'PASTE_NOT_ACCEPTED',
+  WEBHOOK_HEADER_FORBIDDEN: 'PASTE_NOT_ACCEPTED',
+  WEBHOOK_KEY_INVALID: 'PASTE_NOT_ACCEPTED',
+  INVALID_AGENT_STATUS: 'PASTE_NOT_ACCEPTED',
+  INVALID_BINDING_LIFECYCLE: 'PASTE_NOT_ACCEPTED',
+  CLOSE_CONFIRMATION_REQUIRED: 'PASTE_NOT_ACCEPTED',
+  MCP_WHITELIST_EMPTY: 'PASTE_NOT_ACCEPTED',
+  MCP_WHITELIST_DENIED: 'PASTE_NOT_ACCEPTED',
+};
+
+const PASTER_FAILURES: ReadonlyMap<string, DecisionDeliveryFailure> = new Map<string, DecisionDeliveryFailure>([
+  ['SESSION_GONE', 'SESSION_GONE'],
+  ['INPUT_BUSY', 'INPUT_BUSY'],
+  ...Object.entries(GATEWAY_FAILURES),
+]);
 const NOT_READY_CODE = 'AGENT_NOT_READY';
 
 // @req FR-DEC-006 AC-9
 function failureOf(reason: string): DecisionDeliveryFailure {
-  if (SESSION_GONE_CODES.has(reason)) return 'SESSION_GONE';
-  if (INPUT_BUSY_CODES.has(reason)) return 'INPUT_BUSY';
-  return 'PASTE_NOT_ACCEPTED';
+  return PASTER_FAILURES.get(reason) ?? 'PASTE_NOT_ACCEPTED';
 }
 
 export interface DecisionDeliveryDeps {

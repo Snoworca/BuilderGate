@@ -386,6 +386,20 @@ export function writeDecisionAnswers(
   }
 }
 
+// @req FR-DEC-005 AC-2
+/** The UI language the client sent with the latest draft or submit call, or null. */
+export function getDecisionUiLang(db: SqliteDatabase, id: string): string | null {
+  const row = db.prepare('SELECT ui_lang FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
+  return row ? textOrNull(row.ui_lang) : null;
+}
+
+// @req FR-DEC-005 AC-1
+/** The item number of every explanation request of a request. */
+export function listDecisionExplanationItemNos(db: SqliteDatabase, requestId: string): number[] {
+  const rows = db.prepare('SELECT item_no FROM decision_explanations WHERE request_id = ?').all(requestId) as Row[];
+  return rows.map((row) => Number(row.item_no));
+}
+
 // @req DR-DEC-001 AC-7 AC-9
 export function listDecisionAnswers(db: SqliteDatabase, requestId: string, revision: number): DecisionAnswerRecord[] {
   const rows = db.prepare('SELECT * FROM decision_answers WHERE request_id = ? AND revision = ? ORDER BY item_no')
