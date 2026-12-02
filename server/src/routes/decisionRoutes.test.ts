@@ -1,0 +1,142 @@
+// FR-DEC-001 AC-1: the REST routes are thin callers of DecisionService. Served over withLocalHttpServer's
+// pipe/socket, so no TCP port is opened.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import express from 'express';
+import { withLocalHttpServer } from '../testing/localHttpTestServer.js';
+import { createDecisionRoutes } from './decisionRoutes.js';
+import { startDecisionFeature, type DecisionFeature } from '../services/decision/decisionFeature.js';
+import type { DecisionService } from '../services/decision/DecisionService.js';
+
+const body = JSON.stringify({
+  title: 'Login persistence',
+  items: [
+    { title: 'Store', type: 'single', options: [{ key: 'cookie', label: 'Cookie' }, { key: 'local', label: 'Local' }] },
+    { title: 'Notes', type: 'text' },
+  ],
+});
+const requester = { sessionKey: 'A', alias: 'Alpha', tabId: 't-a', agentKind: 'claude', workspaceId: 'w1', workspaceName: 'One', cwd: '/w' };
+const draft = { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'], note: 'safer' }, { itemNo: 2, selectedOptionKeys: [], text: 'go' }], overallNote: 'thanks' };
+
+type Call = (method: string, path: string, data?: unknown) => Promise<{ status: number; json: any }>;
+
+async function withFeature(run: (service: DecisionService, cwd: string) => Promise<void>): Promise<void> {
+  const cwd = mkdtempSync(path.join(os.tmpdir(), 'bg-decision-routes-'));
+  const feature = await startDecisionFeature({
+    cwd,
+    workspaces: { getState: () => ({ tabs: [{ sessionKey: 'A' }] }) as never, onTabsRemoved: () => undefined },
+    broadcast: () => undefined,
+    now: () => new Date('2026-12-02T00:00:00.000Z'),
+  });
+  assert.equal(feature.ok, true, JSON.stringify(feature));
+  const ready = feature as Extract<DecisionFeature, { ok: true }>;
+  try {
+    await run(ready.service, cwd);
+  } finally {
+    ready.close();
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}
+
+async function withRoutes(service: DecisionService | undefined, run: (call: Call) => Promise<void>): Promise<void> {
+  const app = express();
+  app.use(express.json());
+  app.use('/api/decisions', createDecisionRoutes(() => service));
+  await withLocalHttpServer(app, async (fixture) => {
+    await run(async (method, p, data) => {
+      const response = await fixture.request({
+        method,
+        path: p,
+        headers: data === undefined ? {} : { 'content-type': 'application/json' },
+        body: data === undefined ? undefined : JSON.stringify(data),
+      });
+      return { status: response.statusCode, json: response.body ? JSON.parse(response.body) : null };
+    });
+  });
+}
+
+/** What a request leaves stored, without the paths that name its own data folder. */
+function storedState(service: DecisionService, id: string) {
+  const got = service.get(id);
+  assert.equal(got.ok, true);
+  const { docPath: _docPath, ...rest } = (got as Extract<typeof got, { ok: true }>).decision;
+  return rest;
+}
+
+test('FR-DEC-001 AC-1 the same draft, submit and dismiss through REST and through DecisionService leave the same stored state', async () => {
+  await withFeature(async (viaRest) => {
+    await withFeature(async (direct) => {
+      for (const service of [viaRest, direct]) {
+        assert.equal(service.register({ body, requester }).ok, true);
+        assert.equal(service.register({ body: body.replace('Login', 'Logout'), requester }).ok, true);
+      }
+      await withRoutes(viaRest, async (call) => {
+        const drafted = await call('PUT', '/api/decisions/DR-0001/draft', draft);
+        assert.equal(drafted.status, 200, JSON.stringify(drafted.json));
+        assert.equal(drafted.json.decision.status, 'pending');
+        const submitted = await call('POST', '/api/decisions/DR-0001/submit', {});
+        assert.equal(submitted.status, 200, JSON.stringify(submitted.json));
+        assert.equal(submitted.json.decision.status, 'decided');
+        const dismissed = await call('POST', '/api/decisions/DR-0002/dismiss');
+        assert.equal(dismissed.status, 200);
+        assert.equal(dismissed.json.decision.status, 'dismissed');
+      });
+      assert.equal(direct.saveDraft('DR-0001', draft).ok, true);
+      assert.equal(direct.submit('DR-0001').ok, true);
+      assert.equal(direct.dismiss('DR-0002').ok, true);
+      assert.deepEqual(storedState(viaRest, 'DR-0001'), storedState(direct, 'DR-0001'));
+      assert.deepEqual(storedState(viaRest, 'DR-0002'), storedState(direct, 'DR-0002'));
+    });
+  });
+});
+
+test('FR-DEC-001 AC-1 GET lists and reads through DecisionService', async () => {
+  await withFeature(async (service) => {
+    service.register({ body, requester });
+    await withRoutes(service, async (call) => {
+      const listed = await call('GET', '/api/decisions');
+      assert.equal(listed.status, 200);
+      assert.deepEqual(listed.json.decisions, (service.list() as { ok: true; decisions: unknown }).decisions);
+      const all = await call('GET', '/api/decisions?status=all');
+      assert.deepEqual(all.json.decisions, (service.list('all') as { ok: true; decisions: unknown }).decisions);
+      const bogus = await call('GET', '/api/decisions?status=bogus');
+      assert.equal(bogus.status, 400);
+      assert.deepEqual(bogus.json.error.code, (service.list('bogus') as { code: string }).code);
+      const got = await call('GET', '/api/decisions/DR-0001');
+      assert.equal(got.status, 200);
+      assert.deepEqual(got.json.decision, (service.get('DR-0001') as { ok: true; decision: unknown }).decision);
+    });
+  });
+});
+
+test('FR-DEC-001 AC-1 AC-10 the routes answer the service outcome: 404 unknown, 409 with the current state, 400 invalid', async () => {
+  await withFeature(async (service) => {
+    service.register({ body, requester });
+    await withRoutes(service, async (call) => {
+      const missing = await call('GET', '/api/decisions/DR-0042');
+      assert.equal(missing.status, 404);
+      assert.equal(missing.json.error.code, 'DECISION_NOT_FOUND');
+      const invalid = await call('PUT', '/api/decisions/DR-0001/draft', { answers: [{ itemNo: 9, selectedOptionKeys: [] }] });
+      assert.equal(invalid.status, 400);
+      assert.equal(invalid.json.error.code, 'DECISION_INVALID');
+      assert.equal((await call('POST', '/api/decisions/DR-0001/dismiss')).status, 200);
+      const conflict = await call('POST', '/api/decisions/DR-0001/submit', {});
+      assert.equal(conflict.status, 409);
+      assert.equal(conflict.json.error.code, 'DECISION_STATE_CONFLICT');
+      assert.equal(conflict.json.decision.status, 'dismissed');
+    });
+  });
+});
+
+test('FR-DEC-001 AC-9 the routes answer 503 DECISION_STORE_UNAVAILABLE while the decision store is off', async () => {
+  await withRoutes(undefined, async (call) => {
+    for (const [method, p] of [['GET', '/api/decisions'], ['GET', '/api/decisions/DR-0001'], ['POST', '/api/decisions/DR-0001/dismiss']]) {
+      const answer = await call(method, p);
+      assert.equal(answer.status, 503, `${method} ${p}`);
+      assert.equal(answer.json.error.code, 'DECISION_STORE_UNAVAILABLE');
+    }
+  });
+});
