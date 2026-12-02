@@ -404,6 +404,24 @@ test('FR-DEC-001 AC-10 a decided request returns to pending only by cancel and e
   assert.deepEqual(got.decision.draft.map((answer) => [answer.itemNo, answer.selectedOptionKeys]), [[1, ['cookie']], [2, ['win']]]);
 });
 
+test('FR-DEC-001 AC-10 after cancel and edit the request is decided again: the edited answers become revision 1 and the cancelled ones are gone', async () => {
+  const h = await harness();
+  const id = h.register();
+  assert.equal(h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+  assert.equal(h.service.cancelDelivery(id).ok, true);
+  const again = h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }, { itemNo: 3, selectedOptionKeys: [], text: 'ship it' }] });
+  assert.equal(again.ok, true, JSON.stringify(again));
+  if (!again.ok) return;
+  assert.equal(again.decision.status, 'decided');
+  assert.equal(again.decision.revision, 1);
+  assert.equal(again.decision.deliveryState, 'waiting');
+  assert.deepEqual(again.decision.answers.map((answer) => [answer.itemNo, answer.selectedOptionKeys, answer.text]), [
+    [1, ['local'], null],
+    [3, [], 'ship it'],
+  ]);
+  assert.equal(listDecisionAnswers(h.db, id, 2).length, 0, 'no revision beyond the current one was written');
+});
+
 test('FR-DEC-001 AC-10 a decided request whose delivery is no longer waiting stays decided', async () => {
   const h = await harness();
   const id = h.register();
@@ -470,4 +488,63 @@ test('FR-DEC-001 AC-10 a change to a closed request answers its current state ev
     assert.equal((result as { code: string }).code, 'DECISION_STATE_CONFLICT');
     assert.equal((result as { decision: { status: string } }).decision.status, 'dismissed');
   }
+});
+
+test('FR-DEC-001 AC-1 DR-DEC-001 AC-7 a request whose document is missing or cut short answers DECISION_DOCUMENT_UNAVAILABLE from get instead of throwing, and stays in the list', async () => {
+  const h = await harness();
+  const missing = h.register();
+  const cut = h.register(requesterB);
+  h.documents.files.delete(missing);
+  h.documents.files.set(cut, body().slice(0, 40));
+  for (const id of [missing, cut]) {
+    const got = h.service.get(id);
+    assert.equal(got.ok, false, id);
+    assert.equal((got as { code: string }).code, 'DECISION_DOCUMENT_UNAVAILABLE', id);
+    assert.equal((got as { id: string }).id, id);
+    assert.equal(typeof (got as { reason: unknown }).reason, 'string');
+  }
+  assert.deepEqual(listRows(h.service).map((row) => row.id), [missing, cut]);
+});
+
+test('FR-DEC-001 AC-1 AC-6 AC-10 a change to a request whose document cannot be read is refused with DECISION_DOCUMENT_UNAVAILABLE and changes nothing', async () => {
+  const h = await harness();
+  const id = h.register();
+  h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] });
+  h.documents.files.delete(id);
+  h.changed.length = 0;
+  const attempts: Array<[string, () => unknown]> = [
+    ['draft', () => h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] })],
+    ['submit', () => h.service.submit(id, { answers: [{ itemNo: 2, selectedOptionKeys: ['win'] }] })],
+    ['dismiss', () => h.service.dismiss(id)],
+    ['cancel', () => h.service.cancel(id)],
+    ['register the same body again', () => h.service.register({ body: body(), requester: requesterA })],
+  ];
+  for (const [label, attempt] of attempts) {
+    const result = attempt() as { ok: boolean; code?: string };
+    assert.equal(result.ok, false, label);
+    assert.equal(result.code, 'DECISION_DOCUMENT_UNAVAILABLE', label);
+  }
+  assert.equal(statusOf(h.db, id), 'pending');
+  assert.deepEqual(listDecisionAnswers(h.db, id, 0).map((answer) => [answer.itemNo, answer.selectedOptionKeys]), [[1, ['cookie']]]);
+  assert.equal(listDecisionAnswers(h.db, id, 1).length, 0);
+  assert.equal((h.db.prepare('SELECT count(*) AS n FROM decision_requests').get() as { n: number }).n, 1);
+  assert.deepEqual(h.changed, [], 'no screen heard of a change');
+});
+
+test('FR-DEC-001 AC-3 AC-10 a submit answers the state it committed even when the document goes away during the commit', async () => {
+  const h = await harness();
+  const id = h.register();
+  let removed = false;
+  h.hook.current = {
+    match: /^\s*UPDATE\s+decision_requests\b/i,
+    before: () => { h.hook.current = undefined; removed = h.documents.files.delete(id); },
+  };
+  const result = h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] });
+  assert.equal(removed, true, 'the document went away inside the submit');
+  assert.equal(result.ok, true, JSON.stringify(result));
+  if (!result.ok) return;
+  assert.equal(result.decision.status, 'decided');
+  assert.equal(result.decision.revision, 1);
+  assert.equal(statusOf(h.db, id), 'decided');
+  assert.deepEqual(result.decision.request, JSON.parse(body()));
 });

@@ -2,7 +2,7 @@
 // pipe/socket, so no TCP port is opened.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, unlinkSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
@@ -138,5 +138,22 @@ test('FR-DEC-001 AC-9 the routes answer 503 DECISION_STORE_UNAVAILABLE while the
       assert.equal(answer.status, 503, `${method} ${p}`);
       assert.equal(answer.json.error.code, 'DECISION_STORE_UNAVAILABLE');
     }
+  });
+});
+
+test('FR-DEC-001 AC-1 DR-DEC-001 AC-7 a request whose request.json is gone answers DECISION_DOCUMENT_UNAVAILABLE as JSON, and a refused submit leaves it pending', async () => {
+  await withFeature(async (service, cwd) => {
+    service.register({ body, requester });
+    unlinkSync(path.join(cwd, 'data', 'decisions', 'DR-0001', 'request.json'));
+    await withRoutes(service, async (call) => {
+      const got = await call('GET', '/api/decisions/DR-0001');
+      assert.equal(got.status, 500);
+      assert.equal(got.json.error.code, 'DECISION_DOCUMENT_UNAVAILABLE');
+      const submitted = await call('POST', '/api/decisions/DR-0001/submit', draft);
+      assert.equal(submitted.status, 500);
+      assert.equal(submitted.json.error.code, 'DECISION_DOCUMENT_UNAVAILABLE');
+    });
+    const listed = service.list('all') as { ok: true; decisions: Array<{ id: string; status: string; revision: number }> };
+    assert.deepEqual(listed.decisions.map((row) => [row.id, row.status, row.revision]), [['DR-0001', 'pending', 0]]);
   });
 });
