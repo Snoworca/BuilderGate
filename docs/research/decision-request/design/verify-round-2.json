@@ -1,0 +1,684 @@
+{
+  "round": 2,
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "implementable",
+      "note": "Matches server/src/services/memory/memoryDatabase.ts:111-152 (busy_timeout 2000, user_version guard, WAL, {ok:false} on failure) and nodeSqlite.ts loadSqlite/inTransaction (:25,:35)."
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "note": "Columns given by design HTML §6.2; new tables, no existing schema touched."
+    },
+    {
+      "id": "D-003",
+      "verdict": "implementable",
+      "note": "New files under data/decisions/; no conflict."
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "note": "Server-side sequence; trivial."
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "note": "server/src/services/todo/TodoService.ts exists as the pattern."
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "note": "Satisfies C-009."
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "note": "Matches design §6.3."
+    },
+    {
+      "id": "D-008",
+      "verdict": "implementable",
+      "note": "inTransaction exported at server/src/utils/nodeSqlite.ts:35; conditional UPDATE satisfies C-008."
+    },
+    {
+      "id": "D-009",
+      "verdict": "implementable",
+      "note": "Matches A2."
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "note": "Matches A1."
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "note": "Consistent with PRD-44 exclusion."
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "note": "onTabsRemoved is a multi-listener push at server/src/services/WorkspaceService.ts:177-179, so adding a listener is safe."
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "note": "Pattern server/src/services/memory/memoryFeature.ts exists."
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "note": "apiError.DECISION_MISMATCH belongs to file jobs (frontend/public/locales/messages.en.json:19, frontend/src/services/apiErrorMessages.ts:25, server/src/routes/fileJobRoutes.ts:33); new decision codes must not reuse it — the item already says to check against it."
+    },
+    {
+      "id": "D-115",
+      "verdict": "implementable",
+      "note": "Server formatter shared with delivery; avoids duplicate formatting."
+    },
+    {
+      "id": "D-015",
+      "verdict": "implementable",
+      "note": "broadcastAll(event,data) is public at server/src/ws/WsRouter.ts:7721 and already called through app.get('wsRouter') at server/src/index.ts:528,1695,1702; WsRouter.ts stays unedited (C-001)."
+    },
+    {
+      "id": "D-016",
+      "verdict": "implementable",
+      "note": ".gitignore:68-70 lists server/data/memory.db*; add beside it."
+    },
+    {
+      "id": "D-017",
+      "verdict": "implementable",
+      "note": "McpTodoTools spread pattern at server/src/services/McpToolService.ts:54-58,274,443,971-972,3146."
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "note": "Tool list matches PRD-24."
+    },
+    {
+      "id": "D-019",
+      "verdict": "implementable",
+      "note": "DEFAULT_MCP_SCOPES at server/src/services/McpSecurityContract.ts:90-111, FIXED at :116-135; exact-list test at server/src/services/McpManagementTools.test.ts:296-322 must be updated."
+    },
+    {
+      "id": "D-020",
+      "verdict": "implementable",
+      "note": "LOCAL_ONLY_TOOLS at server/src/services/McpFederation.ts:29 already spreads MCP_MEMORY_TOOL_NAMES; same pattern."
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "note": "Consistent with code: a claimed fixed-key connection gets a session token minted with getDefaultMcpSessionScopes() (server/src/services/McpToolService.ts:1022-1059), so it carries sessionKey and the new decision scopes. Consistent with PRD-46."
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "note": "Requester read from actor.sessionKey like other session tools."
+    },
+    {
+      "id": "D-023",
+      "verdict": "implementable",
+      "note": "Schema per design §5.1."
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "note": "A5 limits; under the 1 MiB MCP body cap."
+    },
+    {
+      "id": "D-117",
+      "verdict": "implementable",
+      "note": "Design §7 limits; fine."
+    },
+    {
+      "id": "D-025",
+      "verdict": "implementable",
+      "note": "PRD-6, PRD-25 (points at guide tool)."
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "note": "openClients is obtainable without editing the sealed WsRouter: getObservabilitySnapshot().connectedClients (server/src/ws/WsRouter.ts:6646-6668). Inject it as a function (C-009)."
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "note": "PORT fallback at server/src/index.ts:227; MCP listener origin at server/src/services/McpToolService.ts:923 correctly avoided."
+    },
+    {
+      "id": "D-028",
+      "verdict": "implementable",
+      "note": "Simple hash lookup on pending rows."
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "note": "Matches A3."
+    },
+    {
+      "id": "D-030",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "note": "Matches A7."
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "note": "Matches A4."
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "note": "Respects PRD-43, PRD-45."
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "note": "Precedent OBS-MEM-001 at server/src/services/McpToolService.ts:975-978."
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "note": "Clash is real: decisionId/DECISION_MISMATCH used by file jobs (server/src/services/fileJobs/fileJobManager.ts:111,432). Satisfies C-003."
+    },
+    {
+      "id": "D-036",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-037",
+      "verdict": "implementable",
+      "note": "server/package.json:9 build has the shell-integration cpSync; tools/build-daemon-exe.js:172-182 has PKG_MEMORY_SEARCH_ASSET_GLOB in resolvePkgBuildConfig. Accurate."
+    },
+    {
+      "id": "D-038",
+      "verdict": "implementable",
+      "note": "Mirrors memorySearchAssetCandidates (server/src/services/memory/search/searchAssets.ts:31-37) and its __dirname guard (:41-44); the three relative paths resolve correctly from src/services/decision, dist/services/decision and server/dist-pkg. Tests should inject the text rather than read the file (C-009)."
+    },
+    {
+      "id": "D-039",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-040",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-041",
+      "verdict": "implementable",
+      "note": "MCP_SERVER_INSTRUCTIONS (server/src/services/McpToolService.ts:180-206) is about 2.3k characters plus the alias suffix built at :219-226; 4,096 leaves room. No existing length test; new test is additive."
+    },
+    {
+      "id": "D-042",
+      "verdict": "implementable",
+      "note": "popout prop at frontend/src/components/dialog/WindowDialog.tsx:73; WindowDialogProps at frontend/src/components/dialog/types.ts:23-40."
+    },
+    {
+      "id": "D-043",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-044",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-045",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-046",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-047",
+      "verdict": "implementable",
+      "note": "PRD-32."
+    },
+    {
+      "id": "D-048",
+      "verdict": "implementable",
+      "note": "Design §3.1."
+    },
+    {
+      "id": "D-049",
+      "verdict": "implementable",
+      "note": "A2."
+    },
+    {
+      "id": "D-050",
+      "verdict": "implementable",
+      "note": "react-markdown ^9.1.0 and remark-gfm ^4.0.1 already in frontend/package.json:78,82; raw HTML is off by default in react-markdown 9."
+    },
+    {
+      "id": "D-051",
+      "verdict": "implementable",
+      "note": "Implementable: frontmatter config is per-render in mermaid 11 (theme/themeVariables are not secure keys). paletteFor and isLightDocument are not exported (frontend/src/editor/core/mermaid-render.ts:59,70) and the editor tree must not change (C-005), so \"copied from paletteFor\" means duplicating the values in decisionMermaid.ts. securityLevel needs no initialize because strict is the default and the editor also sets strict. See F-2 about error rendering."
+    },
+    {
+      "id": "D-114",
+      "verdict": "contradicts-existing",
+      "note": "Calls the global mermaid.initialize, which C-005 forbids (\"does not change the global mermaid configuration the editor relies on\"); and paletteFor/isLightDocument are module-private (frontend/src/editor/core/mermaid-render.ts:59,70), so restoring \"paletteFor(isLightDocument())\" requires editing the vendored editor (C-005) or a copy. Also racy: mermaid.render is async, so an editor render between the two initialize calls would get the decision theme."
+    },
+    {
+      "id": "D-052",
+      "verdict": "contradicts-existing",
+      "note": "Without the editor's global initialize, suppressErrorRendering is false; it is a secure key (mermaid dist secure list: secure, securityLevel, startOnLoad, maxTextSize, suppressErrorRendering, maxEdges) so the per-diagram frontmatter of D-051 cannot set it. Then mermaid draws a \"Syntax error\" diagram into a temp element in document.body and throws before removeTempElements (frontend/node_modules/mermaid/dist/mermaid.esm.mjs:1698-1758); the editor documents exactly this leftover (frontend/src/editor/core/mermaid-render.ts:116-119, cleanup :127-132). \"Fall back to its source code alone\" is not achieved by the D-051 mechanism as written."
+    },
+    {
+      "id": "D-053",
+      "verdict": "implementable",
+      "note": "A8."
+    },
+    {
+      "id": "D-054",
+      "verdict": "implementable",
+      "note": "Design §3.3."
+    },
+    {
+      "id": "D-055",
+      "verdict": "implementable",
+      "note": "WebSocketContext dispatches any msg.type to registered handlers (frontend/src/contexts/WebSocketContext.tsx:1120,1562-1568); useServerFeed at frontend/src/hooks/useServerFeed.ts:20,38. No edit of the pinned context needed."
+    },
+    {
+      "id": "D-056",
+      "verdict": "implementable",
+      "note": "Satisfies C-007."
+    },
+    {
+      "id": "D-057",
+      "verdict": "implementable",
+      "note": "Server-side ko frame literals are allowed: the i18n guard scans only frontend/src (frontend/tests/unit/i18nGuards.test.ts:13) and server code already holds Korean text (server/src/services/usage/usageNotifier.ts:28). Note the explanation-ask route (D-099) also needs uiLang for the D-093 prompt frame."
+    },
+    {
+      "id": "D-058",
+      "verdict": "implementable",
+      "note": "Fine; buildRoomPaste already strips paste markers (server/src/services/messenger/pasteFrame.ts:21-22)."
+    },
+    {
+      "id": "D-059",
+      "verdict": "implementable",
+      "note": "createMessengerPaster at server/src/index.ts:681-715 passes source into the gateway as a free string; a decision source needs no gateway allowlist change. index.ts is pinned (I-001)."
+    },
+    {
+      "id": "D-060",
+      "verdict": "implementable",
+      "note": "submitWithSeparateEnter already sends Enter as its own write (server/src/index.ts:700-711)."
+    },
+    {
+      "id": "D-061",
+      "verdict": "implementable",
+      "note": "Uses D-115."
+    },
+    {
+      "id": "D-062",
+      "verdict": "implementable",
+      "note": "All signals are reachable without editing SessionManager.ts: getAgentRuntimeInfo().foregroundAppId (server/src/services/SessionManager.ts:4336-4365), getBracketedPasteMode (:5076), getSession().status running|idle (:2552, server/src/types/index.ts:89), tab.awaitingInput (WorkspaceService.ts:946-949), readMcpReplayState (index.ts:696). \"busy\" is only visible through status."
+    },
+    {
+      "id": "D-063",
+      "verdict": "implementable",
+      "note": "Scoped correctly against D-064."
+    },
+    {
+      "id": "D-064",
+      "verdict": "implementable",
+      "note": "Matches A10/C-004; buildRoomPaste returns AGENT_NOT_READY without bracketed paste (server/src/services/messenger/pasteFrame.ts:19-26). See conflict with D-068."
+    },
+    {
+      "id": "D-065",
+      "verdict": "implementable",
+      "note": "Satisfies C-008."
+    },
+    {
+      "id": "D-066",
+      "verdict": "implementable",
+      "note": "onTabUpdated is a single-slot setter (server/src/services/WorkspaceService.ts:938-940) registered at server/src/index.ts:2537-2543; editing that callback body touches pinned index.ts (I-001)."
+    },
+    {
+      "id": "D-067",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-068",
+      "verdict": "implementable",
+      "note": "See conflict with D-064."
+    },
+    {
+      "id": "D-069",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-070",
+      "verdict": "implementable",
+      "note": "Decision 9."
+    },
+    {
+      "id": "D-071",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-072",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-073",
+      "verdict": "implementable",
+      "note": "\"This workspace only\" filter is in design §9.2; it is not the excluded list search (PRD-46)."
+    },
+    {
+      "id": "D-074",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-075",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-076",
+      "verdict": "implementable",
+      "note": "todoButton/messengerButton props at frontend/src/components/Header/Header.tsx:72-74, rendered at :283-284 with no isMobile guard — accurate."
+    },
+    {
+      "id": "D-077",
+      "verdict": "implementable",
+      "note": "toolsMenuItems at frontend/src/components/Header/Header.tsx:159-182."
+    },
+    {
+      "id": "D-078",
+      "verdict": "implementable",
+      "note": "Files frontend/src/components/Workspace/mobileDrawerMenuModel.ts and MobileDrawerMenu.tsx exist; satisfies C-006."
+    },
+    {
+      "id": "D-079",
+      "verdict": "implementable",
+      "note": "tab.sessionKey is used in frontend/src/components/Workspace/WorkspaceTabBar.tsx:207,260 (optional in frontend/src/types/workspace.ts:18)."
+    },
+    {
+      "id": "D-080",
+      "verdict": "implementable",
+      "note": "Tab title is not a browser notification; listed in design §9.2."
+    },
+    {
+      "id": "D-081",
+      "verdict": "implementable",
+      "note": "C-007 particle rule stated."
+    },
+    {
+      "id": "D-082",
+      "verdict": "implementable",
+      "note": "A14."
+    },
+    {
+      "id": "D-083",
+      "verdict": "implementable",
+      "note": "A13 resolves FR-UIDS-026."
+    },
+    {
+      "id": "D-084",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-085",
+      "verdict": "implementable",
+      "note": "Shape of frontend/src/components/editor/editorTheme.ts:8-30; differs only in fallback (app theme instead of light)."
+    },
+    {
+      "id": "D-086",
+      "verdict": "implementable",
+      "note": "subscribeAppliedTheme at frontend/src/theme/appTheme.ts:102."
+    },
+    {
+      "id": "D-087",
+      "verdict": "implementable",
+      "note": "popoutDocument mirrors only data-theme and lang (frontend/src/components/popout/popoutDocument.ts:8)."
+    },
+    {
+      "id": "D-088",
+      "verdict": "implementable",
+      "note": "Same pattern as data-editor-theme at frontend/src/styles/tokens.css:26-27; light block at :405."
+    },
+    {
+      "id": "D-089",
+      "verdict": "implementable",
+      "note": "The shared set frontend/src/components/common/iconGlyphs.ts has no sun or moon glyph; sun/moon exist only as local SVGs in frontend/src/components/editor/EditorDocumentToolbar.tsx:25-40. Adding two glyphs to iconGlyphs.ts is needed and allowed."
+    },
+    {
+      "id": "D-090",
+      "verdict": "implementable",
+      "note": "Same mechanism as D-051."
+    },
+    {
+      "id": "D-091",
+      "verdict": "implementable",
+      "note": "frontend/tests/unit/lightThemeTokens.test.ts exists."
+    },
+    {
+      "id": "D-092",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-116",
+      "verdict": "implementable",
+      "note": "Design §6.4 hold rule."
+    },
+    {
+      "id": "D-093",
+      "verdict": "implementable",
+      "note": "Needs the UI language for the prompt frame (see D-057 note)."
+    },
+    {
+      "id": "D-094",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-095",
+      "verdict": "implementable",
+      "note": "A18."
+    },
+    {
+      "id": "D-096",
+      "verdict": "implementable",
+      "note": "Design §4.3."
+    },
+    {
+      "id": "D-097",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-098",
+      "verdict": "implementable",
+      "note": "A19."
+    },
+    {
+      "id": "D-099",
+      "verdict": "implementable",
+      "note": "Fine; carry uiLang as in D-057."
+    },
+    {
+      "id": "D-100",
+      "verdict": "implementable",
+      "note": "Uses superseded per design §6.3."
+    },
+    {
+      "id": "D-101",
+      "verdict": "implementable",
+      "note": "Decision 9."
+    },
+    {
+      "id": "D-102",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-103",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-104",
+      "verdict": "implementable",
+      "note": "A20."
+    },
+    {
+      "id": "D-105",
+      "verdict": "implementable",
+      "note": "A21."
+    },
+    {
+      "id": "D-106",
+      "verdict": "implementable",
+      "note": "Decision 6."
+    },
+    {
+      "id": "D-107",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-108",
+      "verdict": "implementable",
+      "note": "A22."
+    },
+    {
+      "id": "D-109",
+      "verdict": "implementable",
+      "note": "Legacy initialize at server/src/services/McpToolService.ts:2369; modern server/discover at :2590-2598 currently declares capabilities {tools:{}}."
+    },
+    {
+      "id": "D-110",
+      "verdict": "implementable",
+      "note": "New module; reads decisionSkill.ts."
+    },
+    {
+      "id": "D-111",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-112",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "D-113",
+      "verdict": "implementable",
+      "note": "A23."
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "note": "tools/wave3/terminal-resource-consumer-manifest-reseal.ts exists; npm run check:consumer-manifest at package.json:51; manifest pins server/src/index.ts and McpToolService.ts."
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "note": "MAY; architecture note."
+    },
+    {
+      "id": "I-004",
+      "verdict": "implementable",
+      "note": "Fine."
+    },
+    {
+      "id": "I-005",
+      "verdict": "implementable",
+      "note": "Highest scope is docs/spec/54.agent-memory.srs.md, so 55 is the next free number; no DEC prefix exists."
+    },
+    {
+      "id": "I-006",
+      "verdict": "implementable",
+      "note": "Fine."
+    }
+  ],
+  "open_questions_unresolved": [],
+  "constraint_violations": [
+    {
+      "constraint": "C-005",
+      "item": "D-114",
+      "why": "Authorises a global mermaid.initialize, changing the global configuration the editor relies on, and restoring the editor configuration needs paletteFor/isLightDocument, which are private to the vendored editor (frontend/src/editor/core/mermaid-render.ts:59,70)."
+    }
+  ],
+  "cross_item_conflicts": [
+    {
+      "ids": [
+        "D-064",
+        "D-068"
+      ],
+      "why": "D-064 says a delivery held for bracketed paste off offers \"only Copy text, Choose another session and Record only\"; D-068 says Cancel and edit on any waiting delivery returns the request to pending. As written, the bracketed-off waiting state excludes Cancel and edit.",
+      "fix": "D-064: \"... MUST stay waiting with that reason and offer Copy text, Choose another session, Record only and Cancel and edit, with no Insert now and no joined single line (A10, FR-MSG-004).\""
+    },
+    {
+      "ids": [
+        "D-114",
+        "D-051"
+      ],
+      "why": "D-051 forbids calling the global mermaid.initialize; D-114 authorises it conditionally, reopening the shared-singleton risk D-051 closes (and C-005 forbids).",
+      "fix": "Delete D-114. If D-051 proves impossible during implementation, stop and report instead of initialising globally."
+    }
+  ],
+  "uncovered_prd": [],
+  "findings": [
+    {
+      "id": "F-1",
+      "item": "D-114",
+      "kind": "constraint",
+      "evidence": "docs/research/decision-request/design/constraints.json C-005; frontend/src/editor/core/mermaid-render.ts:59,70,107-121",
+      "fix": "Remove D-114. Replace with: \"[D-114] The decision renderer MUST NOT call mermaid.initialize; if per-diagram configuration cannot render a diagram, that diagram falls back to source (D-052).\""
+    },
+    {
+      "id": "F-2",
+      "item": "D-052",
+      "kind": "contradicts-existing",
+      "evidence": "frontend/node_modules/mermaid/dist/mermaid.esm.mjs:1698-1758 (error diagram drawn and thrown before removeTempElements when suppressErrorRendering is false); suppressErrorRendering is a secure key (mermaid secure list), so D-051 frontmatter cannot set it; frontend/src/editor/core/mermaid-render.ts:116-119,127-132",
+      "fix": "D-052: \"A mermaid block MUST be checked with mermaid.parse(code, {suppressErrors:true}) before rendering; a block that fails parse or render MUST fall back to its source code alone without blocking the decision, and the renderer MUST remove mermaid's temporary element by id in a finally block, as mermaid-render.ts does.\""
+    },
+    {
+      "id": "F-3",
+      "item": "D-064",
+      "kind": "conflict",
+      "evidence": "docs/research/decision-request/design/00.design.md D-064 vs D-068",
+      "fix": "Add Cancel and edit to the D-064 offer list (see cross_item_conflicts)."
+    },
+    {
+      "id": "F-4",
+      "item": "D-089",
+      "kind": "uncovered",
+      "evidence": "frontend/src/components/common/iconGlyphs.ts (no sun or moon glyph); frontend/src/components/editor/EditorDocumentToolbar.tsx:25-40 (local SunIcon/MoonIcon)",
+      "fix": "Low, not a PRD gap; adding glyphs is allowed, so the item stays implementable. D-089: \"... one toggle using sun and moon glyphs added to the shared icon set (frontend/src/components/common/iconGlyphs.ts), labelled ...\""
+    },
+    {
+      "id": "F-5",
+      "item": "D-099",
+      "kind": "uncovered",
+      "evidence": "docs/research/decision-request/design/00.design.md D-057 (uiLang sent only with draft and submit) vs D-093 (prompt frame)",
+      "fix": "Low, not a PRD gap. D-099: \"... with POST /api/decisions/:id/items/:n/explanations for asking, carrying uiLang for the prompt frame as in D-057.\""
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "run_id": "2026-12-02.BuilderGate.decision-request",
+  "constraints": [
+    {
+      "id": "C-001",
+      "rule": "Do not edit sealed sources: server/src/ws/WsRouter.ts, server/src/ws/wsSendPolicy.ts, server/src/services/TerminalResourcePolicy.ts, server/src/services/TerminalResourcePolicyCanary.ts, server/src/benchmarks/terminalFairnessCharacterization.ts, server/src/benchmarks/fairSchedulerAuthorityLocator.ts. Broadcast only by calling broadcastAll on app.get('wsRouter').",
+      "applies_to": [
+        "#339",
+        "#342",
+        "#344",
+        "#346"
+      ]
+    },
+    {
+      "id": "C-002",
+      "rule": "server/src/index.ts and server/src/services/McpToolService.ts are hash-pinned by the consumer manifest (docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json). Reseal with tools/wave3/terminal-resource-consumer-manifest-reseal.ts as the last step before each commit that touches them, then run npm run check:consumer-manifest. Do not edit SessionManager.ts, WebSocketContext.tsx or TerminalView.tsx (also pinned).",
+      "applies_to": [
+        "#339",
+        "#340",
+        "#341",
+        "#343",
+        "#348"
+      ]
+    },
+    {
+      "id": "C-003",
+      "rule": "Naming (IR-FOP-002): no exported type named DecisionRequest and no field named decisionId in new code or WS payloads; use DecisionRecord / id with DR-<n> values.",
+      "applies_to": [
+        "all"
+      ]
+    },
+    {
+      "id": "C-004",
+      "rule": "FR-MSG-004 / A10: server/src/services/messenger/pasteFrame.ts behaviour stays unchanged; when bracketed paste is off the decision result is held, never joined into one line.",
+      "applies_to": [
+        "#343",
+        "#346"
+      ]
+    },
+    {
+      "id": "C-005",
+      "rule": "FR-MDE-005: do not modify the vendored frontend/src/editor/ tree; mermaid for decisions uses an app-side renderer under frontend/src/components/decision/ that passes its theme per diagram and does not change the global mermaid configuration the editor relies on (mermaid-render.ts:107-121).",
+      "applies_to": [
+        "#342",
+        "#345"
+      ]
+    },
+    {
+      "id": "C-006",
+      "rule": "FR-UIDS-023 AC-7: the mobile header button list is closed; the decision entry on mobile is a drawer item only.",
+      "applies_to": [
+        "#344"
+      ]
+    },
+    {
+      "id": "C-007",
+      "rule": "i18n: every UI string in both frontend/public/locales/messages.en.json and messages.ko.json with the same keys; no Korean literals in src; no t()/tn() at module load; no phonology-dependent particle right after a placeholder; agent-written text is not translated; run frontend/tests/unit/i18nGuards.test.ts.",
+      "applies_to": [
+        "#342",
+        "#343",
+        "#344",
+        "#345",
+        "#346",
+        "#347"
+      ]
+    },
+    {
+      "id": "C-008",
+      "rule": "Concurrency: no locks, mutexes or synchronized blocks; use conditional SQL updates, per-key promise chains in a Map and immutable state replacement.",
+      "applies_to": [
+        "#339",
+        "#343",
+        "#346"
+      ]
+    },
+    {
+      "id": "C-009",
+      "rule": "Tests do not need network, real filesystem or real clock: inject clock, scheduler, document store, paster and web origin; use an in-memory DB.",
+      "applies_to": [
+        "all"
+      ]
+    },
+    {
+      "id": "C-010",
+      "rule": "Verification server: https://localhost:2222 only; its MCP port is 23333 (LAN 23334), never 3333/3334; never stop the process on TCP 2001/2002; one Playwright run at a time host-wide.",
+      "applies_to": [
+        "all"
+      ]
+    },
+    {
+      "id": "C-011",
+      "rule": "New code does not read resourceLimits.*; run server/src/services/TerminalResourcePolicy.test.ts (cwd server/, npx tsx --test) after editing index.ts or frontend files.",
+      "applies_to": [
+        "#339",
+        "#340",
+        "#343",
+        "#344"
+      ]
+    },
+    {
+      "id": "C-012",
+      "rule": "New frontend unit tests are registered in frontend/tsconfig.test.json; DOM-rendering decision tests run through a dedicated npm script with the asset stub loader, not the plain strip-types runner.",
+      "applies_to": [
+        "#342",
+        "#343",
+        "#344",
+        "#345",
+        "#346",
+        "#347"
+      ]
+    }
+  ]
+}
