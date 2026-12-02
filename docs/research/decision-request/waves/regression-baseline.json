@@ -1,0 +1,15 @@
+{
+  "head_sha": "22289e7003d1241e619023f3df5d9364f5a63860",
+  "captured_at": "2026-12-02",
+  "commands": [
+    "bash docs/research/decision-request/waves/verify.sh",
+    "cd server && npx tsx src/test-runner.ts"
+  ],
+  "failing_tests": [
+    {
+      "test": "frontend/tests/unit/lightThemeTokens.test.ts :: FR-UIDS-018 AC-4: live stylesheets draw no colour of their own, outside a short list with reasons",
+      "cause": "components/UsageLimits/UsageLimits.css .usage-mark-claude { color: #d97757 }",
+      "measured_at": "22289e7003d1241e619023f3df5d9364f5a63860"
+    }
+  ]
+}
