@@ -37,15 +37,16 @@ export const TERMINAL_XTERM_THEME = Object.freeze({
 export type TerminalXtermTheme = Readonly<Record<keyof typeof TERMINAL_XTERM_THEME, string>>;
 
 // @req FR-UIDS-019 AC-1
-// The terminal under the light theme. The background is the light --bg-sunken, the
-// well the dark terminal also sits in (#1e1e1e there). Each of the 16 ANSI colours
+// The terminal under the light theme. The background is a light grey, not pure white,
+// which glares behind text (#337); it sits near the off-whites of common light
+// terminal palettes and the todo column beside it. Each of the 16 ANSI colours
 // keeps 4.5:1 on it (tests/unit/terminalLightTheme.test.ts prints the ratios); SGR 37
 // "white", PSReadLine's default input colour, becomes a dark grey so typed text reads.
 export const TERMINAL_XTERM_LIGHT_THEME: TerminalXtermTheme = Object.freeze({
-  background: '#ffffff',
+  background: '#f5f5f5',
   foreground: '#1f1f1f',
   cursor: '#1f1f1f',
-  cursorAccent: '#ffffff',
+  cursorAccent: '#f5f5f5',
   selectionBackground: '#add6ff',
   black: '#000000',
   red: '#cd3131',
@@ -57,8 +58,8 @@ export const TERMINAL_XTERM_LIGHT_THEME: TerminalXtermTheme = Object.freeze({
   white: '#3b3b3b',
   brightBlack: '#5f5f5f',
   brightRed: '#a31515',
-  brightGreen: '#14892c',
-  brightYellow: '#8a6d00',
+  brightGreen: '#137f29',
+  brightYellow: '#876b00',
   brightBlue: '#0451a5',
   brightMagenta: '#a21caf',
   brightCyan: '#0b6e85',
@@ -116,7 +117,7 @@ export const TERMINAL_AUTHORITY_LIGHT_VIEW_ATTRIBUTES: TerminalViewAttributes = 
 // @req FR-UIDS-019 AC-2
 // Dark sets exactly xterm's default (1, off), which is what ran before the option was
 // set at all. Light asks for 4.5:1 (WCAG AA): colours a program picks itself
-// (256-colour, truecolor, its own backgrounds) can be pale on a white terminal, and
+// (256-colour, truecolor, its own backgrounds) can be pale on a light terminal, and
 // xterm then shifts the text colour until it reads.
 const DARK_XTERM_THEME_OPTIONS = Object.freeze({
   theme: TERMINAL_XTERM_THEME,
