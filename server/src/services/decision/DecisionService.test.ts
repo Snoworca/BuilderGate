@@ -593,6 +593,48 @@ test('FR-DEC-001 AC-10 a draft or submit on a closed request whose document is g
   assert.deepEqual(h.pasted, []);
 });
 
+test('FR-DEC-001 AC-10 cancelDelivery on a request whose document is gone answers its current state unless the cancel itself would be allowed', async () => {
+  const h = await harness();
+  type Answer = { ok: boolean; code?: string; decision?: { status: string; deliveryState: string; request: unknown; documentUnavailable?: string } };
+  const refused: Array<[string, string, (id: string) => void]> = [
+    ['dismissed', 'dismissed', (id) => { h.service.dismiss(id); }],
+    ['cancelled', 'cancelled', (id) => { h.service.cancel(id); }],
+    ['pending', 'pending', () => {}],
+    ['decided, delivery no longer waiting', 'decided', (id) => {
+      h.service.submit(id);
+      h.db.prepare("UPDATE decision_requests SET delivery_state = 'delivered' WHERE id = ?").run(id);
+    }],
+  ];
+  for (const [label, status, prepare] of refused) {
+    const id = h.register(requesterA, body(label));
+    prepare(id);
+    assert.equal(statusOf(h.db, id), status, label);
+    h.documents.files.delete(id);
+    const rowBefore = JSON.stringify(h.db.prepare('SELECT * FROM decision_requests WHERE id = ?').get(id));
+    h.changed.length = 0;
+    const result = h.service.cancelDelivery(id) as Answer;
+    const where = `${label}: ${JSON.stringify(result)}`;
+    assert.equal(result.ok, false, where);
+    assert.equal(result.code, 'DECISION_STATE_CONFLICT', where);
+    assert.equal(result.decision?.status, status, where);
+    assert.equal(result.decision?.request, null, where);
+    assert.equal(typeof result.decision?.documentUnavailable, 'string', where);
+    assert.equal(JSON.stringify(h.db.prepare('SELECT * FROM decision_requests WHERE id = ?').get(id)), rowBefore, `${label}: nothing changed`);
+    assert.deepEqual(h.changed, [], `${label}: no screen heard of a change`);
+  }
+  const waiting = h.register(requesterA, body('waiting'));
+  assert.equal(h.service.submit(waiting, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+  h.documents.files.delete(waiting);
+  h.changed.length = 0;
+  const allowed = h.service.cancelDelivery(waiting) as Answer;
+  assert.equal(allowed.ok, false, JSON.stringify(allowed));
+  assert.equal(allowed.code, 'DECISION_DOCUMENT_UNAVAILABLE', 'a cancel that would be allowed needs the document');
+  assert.equal(statusOf(h.db, waiting), 'decided');
+  assert.equal(listDecisionAnswers(h.db, waiting, 1).length, 1, 'the decided answers stay');
+  assert.deepEqual(h.changed, []);
+  assert.deepEqual(h.pasted, []);
+});
+
 test('FR-DEC-001 AC-3 AC-10 a submit answers the state it committed even when the document goes away during the commit', async () => {
   const h = await harness();
   const id = h.register();
