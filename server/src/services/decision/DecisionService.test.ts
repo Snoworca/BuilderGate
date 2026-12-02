@@ -559,6 +559,40 @@ test('FR-DEC-001 AC-5 AC-10 a pending request whose document is missing or cut s
   assert.deepEqual(h.pasted, []);
 });
 
+test('FR-DEC-001 AC-10 a draft or submit on a closed request whose document is gone answers its current state, not DECISION_DOCUMENT_UNAVAILABLE', async () => {
+  const h = await harness();
+  const closers: Array<[string, (id: string) => unknown]> = [
+    ['dismissed', (id) => h.service.dismiss(id)],
+    ['cancelled', (id) => h.service.cancel(id)],
+    ['decided', (id) => h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] })],
+  ];
+  for (const [status, close] of closers) {
+    const id = h.register(requesterA, body(status));
+    close(id);
+    assert.equal(statusOf(h.db, id), status);
+    h.documents.files.delete(id);
+    const answersBefore = JSON.stringify([listDecisionAnswers(h.db, id, 0), listDecisionAnswers(h.db, id, 1)]);
+    h.changed.length = 0;
+    const attempts: Array<[string, () => unknown]> = [
+      ['draft', () => h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] })],
+      ['submit', () => h.service.submit(id, { answers: [{ itemNo: 2, selectedOptionKeys: ['win'] }] })],
+    ];
+    for (const [label, attempt] of attempts) {
+      const result = attempt() as { ok: boolean; code?: string; decision?: { status: string; request: unknown; documentUnavailable?: string } };
+      const where = `${status} ${label}: ${JSON.stringify(result)}`;
+      assert.equal(result.ok, false, where);
+      assert.equal(result.code, 'DECISION_STATE_CONFLICT', where);
+      assert.equal(result.decision?.status, status, where);
+      assert.equal(result.decision?.request, null, where);
+      assert.equal(typeof result.decision?.documentUnavailable, 'string', where);
+    }
+    assert.equal(statusOf(h.db, id), status);
+    assert.equal(JSON.stringify([listDecisionAnswers(h.db, id, 0), listDecisionAnswers(h.db, id, 1)]), answersBefore, status);
+    assert.deepEqual(h.changed, [], `${status}: no screen heard of a change`);
+  }
+  assert.deepEqual(h.pasted, []);
+});
+
 test('FR-DEC-001 AC-3 AC-10 a submit answers the state it committed even when the document goes away during the commit', async () => {
   const h = await harness();
   const id = h.register();
