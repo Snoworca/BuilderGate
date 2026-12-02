@@ -292,11 +292,8 @@ export class DecisionService {
    * writes share its transaction. No lock: a request that changed meanwhile simply matches no row.
    */
   private transition(id: string, to: DecisionStatus, rule: TransitionRule, alsoWrite: () => void): DecisionOutcome {
-    const read = this.readDocument(id);
     // @req FR-DEC-001 AC-5
-    const document: RequestDocument = !read.ok && rule.closesWithoutDocument
-      ? { ok: true, request: null, unavailable: read.reason }
-      : read;
+    const document = rule.closesWithoutDocument ? this.documentOrUnavailable(id) : this.readDocument(id);
     if (!document.ok) return this.refusal(id, document);
     const { db } = this.deps;
     const from = DECISION_STATUSES.filter((status) => DECISION_STATUS_TRANSITIONS[status].includes(to));
@@ -364,6 +361,13 @@ export class DecisionService {
       : { ok: false, code: 'DECISION_DOCUMENT_UNAVAILABLE', id, reason: 'the request document is not a JSON object' };
   }
 
+  // @req FR-DEC-001 AC-5 AC-10
+  /** The request, or a stand-in naming why it cannot be read: for answers that need no request content. */
+  private documentOrUnavailable(id: string): RequestDocument {
+    const read = this.readDocument(id);
+    return read.ok ? read : { ok: true, request: null, unavailable: read.reason };
+  }
+
   // @req FR-DEC-001 AC-7
   private isStale(row: Pick<DecisionRequestRecord, 'status' | 'createdAt'>, nowMs: number): boolean {
     return row.status === 'pending' && nowMs - Date.parse(row.createdAt) > DECISION_STALE_AFTER_MS;
@@ -382,7 +386,7 @@ export class DecisionService {
   private checkDraft(id: string, input: DecisionDraftInput): { ok: true; answers: DecisionAnswerInput[] } | DecisionFailure {
     const request = getDecisionRequest(this.deps.db, id);
     if (!request) return { ok: false, code: 'DECISION_NOT_FOUND', id };
-    if (request.status !== 'pending') return this.refusal(id);
+    if (request.status !== 'pending') return this.refusal(id, this.documentOrUnavailable(id));
     if (!isOptionalText(input.overallNote)) return invalid('overallNote must be text');
     const { answers } = input;
     if (answers === undefined) return { ok: true, answers: [] };
