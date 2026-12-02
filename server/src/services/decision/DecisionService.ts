@@ -1,6 +1,7 @@
 // FR-DEC-001: the one owner of the decision request rules. REST routes and MCP tools call it and keep no
 // rule of their own, so the same input through either leaves the same stored state.
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
+import { formatDecisionResult, frameLangOf } from './decisionTerminalText.js';
 import {
   DECISION_ANSWER_VIAS,
   DECISION_FORM_TYPES,
@@ -72,6 +73,8 @@ export interface DecisionDraftInput {
   answers?: readonly DecisionAnswerInput[];
   /** Left as it is when undefined. */
   overallNote?: string | null;
+  /** The client's UI language; kept for the result text when it names a frame language, else ignored. */
+  uiLang?: unknown;
 }
 
 // @req FR-DEC-001 AC-7
@@ -136,10 +139,12 @@ type RequestDocument = { ok: true; request: unknown; unavailable?: string } | Do
 /** closesWithoutDocument: the change needs no request content, so a lost document must not keep the request open. */
 type TransitionRule = { set?: string; setParams?: unknown[]; where?: string; closesWithoutDocument?: boolean };
 
-/** overall_note stays as it is unless the input names one; parameters from noteParams. */
-const KEEP_OR_SET_NOTE = 'overall_note = CASE WHEN ? THEN ? ELSE overall_note END';
-const noteParams = (input: DecisionDraftInput): [number, string | null] =>
-  (input.overallNote === undefined ? [0, null] : [1, input.overallNote]);
+/** overall_note stays as it is unless the input names one, ui_lang unless the input names a frame language; parameters from draftFieldParams. */
+const KEEP_OR_SET_DRAFT_FIELDS = `overall_note = CASE WHEN ? THEN ? ELSE overall_note END,
+  ui_lang = COALESCE(?, ui_lang)`;
+// @req FR-DEC-005 AC-2
+const draftFieldParams = (input: DecisionDraftInput): [number, string | null, string | null] =>
+  [...(input.overallNote === undefined ? [0, null] as const : [1, input.overallNote] as const), frameLangOf(input.uiLang) ?? null];
 
 /** WHERE condition of a change allowed only while the request is pending. */
 const PENDING_ONLY = "status = 'pending'";
@@ -223,8 +228,8 @@ export class DecisionService {
     const { db, clock } = this.deps;
     const at = clock.now().toISOString();
     const saved = inTransaction(db, () => {
-      const changes = db.prepare(`UPDATE decision_requests SET ${KEEP_OR_SET_NOTE} WHERE id = ? AND ${PENDING_ONLY}`)
-        .run(...noteParams(input), id).changes;
+      const changes = db.prepare(`UPDATE decision_requests SET ${KEEP_OR_SET_DRAFT_FIELDS} WHERE id = ? AND ${PENDING_ONLY}`)
+        .run(...draftFieldParams(input), id).changes;
       if (Number(changes) === 0) return false;
       writeDecisionAnswers(db, id, 0, checked.answers, at);
       return true;
@@ -244,8 +249,8 @@ export class DecisionService {
     const at = clock.now().toISOString();
     return this.transition(id, 'decided', {
       set: `revision = revision + 1, decided_at = ?, delivery_state = 'waiting',
-        delivery_target_session_key = requester_session_key, ${KEEP_OR_SET_NOTE}`,
-      setParams: [at, ...noteParams(input)],
+        delivery_target_session_key = requester_session_key, ${KEEP_OR_SET_DRAFT_FIELDS}`,
+      setParams: [at, ...draftFieldParams(input)],
     }, () => {
       writeDecisionAnswers(db, id, 0, checked.answers, at);
       db.prepare(`INSERT INTO decision_answers (request_id, revision, item_no, item_key, form_type, selected_option_keys,
@@ -266,6 +271,29 @@ export class DecisionService {
   // @req FR-DEC-001 AC-1 AC-10
   cancel(id: string): DecisionOutcome {
     return this.closeUndecided(id, 'cancelled');
+  }
+
+  // @req FR-DEC-005 AC-1 AC-2 AC-6
+  /**
+   * The text typed into the agent terminal: the answers of the current revision, which is the draft while the
+   * request is pending, so the window preview of a draft and the delivery of the decision it becomes are one
+   * formatting of the same answers. Framed in the request lang, else the uiLang of the latest draft or submit call.
+   */
+  resultText(id: string): { ok: true; text: string } | Extract<DecisionFailure, { code: 'DECISION_NOT_FOUND' | 'DECISION_DOCUMENT_UNAVAILABLE' }> {
+    const { db } = this.deps;
+    const row = getDecisionRequest(db, id);
+    if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };
+    const read = this.readDocument(id);
+    if (!read.ok) return read;
+    const { ui_lang: uiLang } = db.prepare('SELECT ui_lang FROM decision_requests WHERE id = ?').get(id) as { ui_lang: string | null };
+    const explanationItems = (db.prepare('SELECT item_no FROM decision_explanations WHERE request_id = ?').all(id) as Array<{ item_no: number }>)
+      .map((explanation) => Number(explanation.item_no));
+    return {
+      ok: true,
+      text: formatDecisionResult({
+        id: row.id, request: read.request, answers: listDecisionAnswers(db, id, row.revision), overallNote: row.overallNote, explanationItems, uiLang,
+      }),
+    };
   }
 
   // @req FR-DEC-001 AC-10

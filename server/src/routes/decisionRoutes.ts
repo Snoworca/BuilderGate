@@ -20,8 +20,8 @@ const failureMessage = (failure: DecisionFailure): string => {
   }
 };
 
-/** The draft fields of a draft or submit request body. */
-const draftOf = (req: Request): DecisionDraftInput => ({ answers: req.body?.answers, overallNote: req.body?.overallNote });
+/** The draft fields of a draft or submit request body, with the client's UI language for the result text. */
+const draftOf = (req: Request): DecisionDraftInput => ({ answers: req.body?.answers, overallNote: req.body?.overallNote, uiLang: req.body?.uiLang });
 
 // @req FR-DEC-001 AC-1 AC-10
 /** A refused change also carries the current state, so the screen can show it. */
@@ -57,8 +57,16 @@ export function createDecisionRoutes(service: () => DecisionService | undefined)
 
   router.get('/:id', using((decisions, req, res) => answer(res, decisions.get(req.params.id))));
 
+  // @req FR-DEC-005 AC-6
+  /** previewText is the text delivery would type for these answers, built by the same formatter. */
   router.put('/:id/draft', using((decisions, req, res) => {
-    answer(res, decisions.saveDraft(req.params.id, draftOf(req)));
+    const saved = decisions.saveDraft(req.params.id, draftOf(req));
+    if (!saved.ok) {
+      answer(res, saved);
+      return;
+    }
+    const preview = decisions.resultText(req.params.id);
+    res.json({ decision: saved.decision, ...(preview.ok ? { previewText: preview.text } : {}) });
   }));
 
   router.post('/:id/submit', using((decisions, req, res) => {

@@ -32,7 +32,8 @@ const sqlList = (values: readonly string[]): string => values.map((value) => `'$
 // @req DR-DEC-001 AC-3 AC-6 AC-9
 // decision_requests keeps the uploaded body verbatim in request_json and the latest answer summary (revision,
 // overall_note, decided_at); the answers of every revision are rows of decision_answers, revision 0 being the
-// draft. Item and option text are read from request_json, never split into columns. request_json may be NULL
+// draft. ui_lang is the UI language the client sent with the latest draft or submit call, framing the result text
+// of a request without lang (FR-DEC-005). Item and option text are read from request_json, never split into columns. request_json may be NULL
 // so that a lost body can be represented and answered. decision_explanation_answers is created now so the
 // explanation phase needs no migration.
 const SCHEMA_V1 = `
@@ -54,6 +55,7 @@ CREATE TABLE decision_requests (
   url_path                    TEXT NOT NULL,
   replaces_id                 TEXT,
   overall_note                TEXT,
+  ui_lang                     TEXT,
   created_at                  TEXT NOT NULL,
   decided_at                  TEXT,
   delivery_state              TEXT NOT NULL DEFAULT 'none' CHECK (delivery_state IN (${sqlList(DECISION_DELIVERY_STATES)})),
