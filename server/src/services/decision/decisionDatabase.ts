@@ -1,9 +1,9 @@
 // DR-DEC-001: decisions.db, a node:sqlite file of its own (not memory.db), and the row-level reads and
-// writes of decision requests and their answers. The rules about when to write belong to FR-DEC-001.
+// writes of decision requests, their bodies and their answers. The rules about when to write belong to FR-DEC-001.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { inTransaction, loadSqlite, type SqliteDatabase } from '../../utils/nodeSqlite.js';
-import type { DecisionDocumentStore } from './decisionDocuments.js';
 
 // @req DR-DEC-001 AC-2 AC-3
 export const DECISION_SCHEMA_VERSION = 1;
@@ -30,9 +30,11 @@ export type DecisionDatabaseOpenResult =
 const sqlList = (values: readonly string[]): string => values.map((value) => `'${value}'`).join(', ');
 
 // @req DR-DEC-001 AC-3 AC-6 AC-9
-// decision_requests keeps the latest answer summary (revision, overall_note, decided_at); the answers of
-// every revision are rows of decision_answers, revision 0 being the draft. Item and option text stay in
-// request.json. decision_explanation_answers is created now so the explanation phase needs no migration.
+// decision_requests keeps the uploaded body verbatim in request_json and the latest answer summary (revision,
+// overall_note, decided_at); the answers of every revision are rows of decision_answers, revision 0 being the
+// draft. Item and option text are read from request_json, never split into columns. request_json may be NULL
+// so that a lost body can be represented and answered. decision_explanation_answers is created now so the
+// explanation phase needs no migration.
 const SCHEMA_V1 = `
 CREATE TABLE decision_requests (
   id                          TEXT PRIMARY KEY CHECK (id GLOB 'DR-[0-9][0-9][0-9][0-9]*'),
@@ -47,7 +49,7 @@ CREATE TABLE decision_requests (
   workspace_id                TEXT,
   workspace_name              TEXT,
   cwd                         TEXT,
-  doc_path                    TEXT NOT NULL,
+  request_json                TEXT,
   doc_hash                    TEXT NOT NULL,
   url_path                    TEXT NOT NULL,
   replaces_id                 TEXT,
@@ -88,7 +90,6 @@ CREATE TABLE decision_explanations (
   delivered_at            TEXT,
   delivered_session_key   TEXT,
   delivered_text          TEXT,
-  answer_path             TEXT,
   answered_at             TEXT,
   answered_by_session_key TEXT,
   answered_by_alias       TEXT,
@@ -99,7 +100,7 @@ CREATE TABLE decision_explanation_answers (
   request_id              TEXT NOT NULL,
   question_id             TEXT NOT NULL,
   seq                     INTEGER NOT NULL CHECK (seq >= 1),
-  answer_path             TEXT NOT NULL,
+  body                    TEXT NOT NULL,
   answered_at             TEXT NOT NULL,
   answered_by_session_key TEXT,
   answered_by_alias       TEXT,
@@ -111,11 +112,22 @@ const SCHEMA_TABLES = ['decision_requests', 'decision_answers', 'decision_explan
 
 const unavailable = (reason: string): DecisionDatabaseOpenResult => ({ ok: false, code: DECISION_STORE_UNAVAILABLE, reason });
 
-// @req DR-DEC-001 AC-1
-/** data/decisions.db and data/decisions/ under the server working directory, as absolute paths. */
-export function decisionDataPaths(cwd: string): { database: string; documents: string } {
-  const data = path.resolve(cwd, 'data');
-  return { database: path.join(data, 'decisions.db'), documents: path.join(data, 'decisions') };
+// @req DR-DEC-001 AC-1 AC-4
+/** data/decisions.db under the server working directory, as an absolute path; it is the only file the feature writes. */
+export function decisionDataPaths(cwd: string): { database: string } {
+  return { database: path.join(path.resolve(cwd, 'data'), 'decisions.db') };
+}
+
+// @req DR-DEC-001 AC-4
+/** sha256 (hex) of the body's UTF-8 bytes: the one rule for doc_hash and for duplicate detection (FR-DEC-001 AC-6). */
+export function decisionBodyHash(body: string): string {
+  return createHash('sha256').update(body, 'utf8').digest('hex');
+}
+
+// @req DR-DEC-001 AC-4
+/** False when the body holds a lone surrogate, which could not be read back as uploaded. */
+export function isWellFormedUnicode(body: string): boolean {
+  return Buffer.from(body, 'utf8').toString('utf8') === body;
 }
 
 // @req DR-DEC-001 AC-1 AC-2
@@ -168,7 +180,7 @@ export function formatDecisionId(n: number): string {
   return `DR-${String(n).padStart(4, '0')}`;
 }
 
-/** A validated request: body is the uploaded JSON text, stored verbatim. */
+/** A validated request: body is the uploaded JSON text, stored verbatim in request_json. */
 export interface NewDecisionRequest {
   body: string;
   requesterSessionKey: string | null;
@@ -195,7 +207,6 @@ export interface DecisionRequestRecord {
   workspaceId: string | null;
   workspaceName: string | null;
   cwd: string | null;
-  docPath: string;
   docHash: string;
   urlPath: string;
   replacesId: string | null;
@@ -252,44 +263,52 @@ function summarizeBody(body: string): { title: string; formTypes: DecisionFormTy
 
 // @req DR-DEC-001 AC-4 AC-5 AC-6 AC-9
 /**
- * Gives the request the next DR-<n>, inserts its row and then writes its body, all inside one write
- * transaction: a row that cannot be written leaves no document, a failed document write leaves no row, and
- * the number is taken under the write lock. A number whose document already exists (left by an earlier
- * decisions.db) is skipped, so no document is ever overwritten.
+ * Gives the request the next DR-<n> and inserts its row with the body and its hash in one statement, inside a
+ * write transaction, so the number is taken under the write lock and no row ever exists without its body.
+ * A body that is not well-formed Unicode is refused, since it could not be read back as uploaded.
  */
-export function insertDecisionRequest(db: SqliteDatabase, documents: DecisionDocumentStore, request: NewDecisionRequest): DecisionRequestRecord {
+export function insertDecisionRequest(db: SqliteDatabase, request: NewDecisionRequest): DecisionRequestRecord {
+  if (!isWellFormedUnicode(request.body)) throw new Error('the request body is not well-formed Unicode');
   const { title, formTypes } = summarizeBody(request.body);
   const id = inTransaction(db, () => {
     const last = db.prepare("SELECT COALESCE(MAX(CAST(substr(id, 4) AS INTEGER)), 0) AS n FROM decision_requests").get() as { n: number };
-    let n = Number(last.n) + 1;
-    while (documents.hasRequest(formatDecisionId(n))) n += 1;
-    const next = formatDecisionId(n);
+    const next = formatDecisionId(Number(last.n) + 1);
     db.prepare(`INSERT INTO decision_requests (id, title, form_types, requester_session_key, requester_alias, requester_tab_id,
-        agent_kind, workspace_id, workspace_name, cwd, doc_path, doc_hash, url_path, replaces_id, created_at)
+        agent_kind, workspace_id, workspace_name, cwd, request_json, doc_hash, url_path, replaces_id, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       next, title, JSON.stringify(formTypes), request.requesterSessionKey, request.requesterAlias, request.requesterTabId ?? null,
       request.agentKind ?? null, request.workspaceId ?? null, request.workspaceName ?? null, request.cwd ?? null,
-      '', '', `/?decision=${next}`, request.replacesId ?? null, request.createdAt,
+      request.body, decisionBodyHash(request.body), `/?decision=${next}`, request.replacesId ?? null, request.createdAt,
     );
-    const document = documents.writeRequest(next, request.body);
-    db.prepare('UPDATE decision_requests SET doc_path = ?, doc_hash = ? WHERE id = ?').run(document.path, document.hash, next);
     return next;
   });
   return getDecisionRequest(db, id) as DecisionRequestRecord;
 }
 
+// @req DR-DEC-001 AC-4 AC-7
+/** The stored body of a request as uploaded; null when it is lost, undefined when there is no such request. */
+export function getDecisionRequestJson(db: SqliteDatabase, id: string): string | null | undefined {
+  const row = db.prepare('SELECT request_json FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
+  return row ? textOrNull(row.request_json) : undefined;
+}
+
+/** Every column of a request row but its body; a record carries no request body, so a list row cannot either. */
+const RECORD_COLUMNS = `id, title, status, revision, form_types, requester_session_key, requester_alias, requester_tab_id,
+  agent_kind, workspace_id, workspace_name, cwd, doc_hash, url_path, replaces_id, overall_note, created_at, decided_at,
+  delivery_state, delivery_failure_code, delivery_target_session_key, delivery_enter, delivered_at, delivered_text`;
+
 // @req DR-DEC-001 AC-7
 export function getDecisionRequest(db: SqliteDatabase, id: string): DecisionRequestRecord | undefined {
-  const row = db.prepare('SELECT * FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
+  const row = db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests WHERE id = ?`).get(id) as Row | undefined;
   return row ? toDecisionRequestRecord(row) : undefined;
 }
 
 // @req FR-DEC-001 AC-7
-/** The requests in one status, or all of them, oldest first. */
+/** The requests in one status, or all of them, oldest first, without their bodies. */
 export function listDecisionRequests(db: SqliteDatabase, status?: DecisionStatus): DecisionRequestRecord[] {
   const rows = status === undefined
-    ? db.prepare('SELECT * FROM decision_requests ORDER BY created_at, id').all()
-    : db.prepare('SELECT * FROM decision_requests WHERE status = ? ORDER BY created_at, id').all(status);
+    ? db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests ORDER BY created_at, id`).all()
+    : db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests WHERE status = ? ORDER BY created_at, id`).all(status);
   return (rows as Row[]).map(toDecisionRequestRecord);
 }
 
@@ -307,7 +326,6 @@ function toDecisionRequestRecord(row: Row): DecisionRequestRecord {
     workspaceId: textOrNull(row.workspace_id),
     workspaceName: textOrNull(row.workspace_name),
     cwd: textOrNull(row.cwd),
-    docPath: String(row.doc_path),
     docHash: String(row.doc_hash),
     urlPath: String(row.url_path),
     replacesId: textOrNull(row.replaces_id),

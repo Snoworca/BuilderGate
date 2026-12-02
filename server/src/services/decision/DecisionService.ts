@@ -5,8 +5,11 @@ import {
   DECISION_ANSWER_VIAS,
   DECISION_FORM_TYPES,
   DECISION_STATUSES,
+  decisionBodyHash,
   getDecisionRequest,
+  getDecisionRequestJson,
   insertDecisionRequest,
+  isWellFormedUnicode,
   listDecisionAnswers,
   listDecisionRequests,
   writeDecisionAnswers,
@@ -17,9 +20,9 @@ import {
   type DecisionRequestRecord,
   type DecisionStatus,
 } from './decisionDatabase.js';
-import { decisionBodyHash, isWellFormedUnicode, type DecisionDocumentStore } from './decisionDocuments.js';
 
-// The boundaries the service owns (AC-2): the feature passes the real ones, tests pass their own.
+// The boundaries the service owns (AC-2): the feature passes the real ones, tests pass their own. The database,
+// in memory for tests, is also the store of the request bodies (DR-DEC-001 AC-4).
 
 export interface DecisionClock {
   now(): Date;
@@ -42,7 +45,6 @@ export interface DecisionSessionDirectory {
 
 export interface DecisionServiceDeps {
   db: SqliteDatabase;
-  documents: DecisionDocumentStore;
   clock: DecisionClock;
   paster: DecisionPaster;
   notifier: DecisionNotifier;
@@ -101,7 +103,7 @@ export interface DecisionRecord extends DecisionRequestRecord {
   requesterAlive: boolean;
   /** The original request as uploaded; null when it cannot be read. */
   request: unknown;
-  /** Why the request document cannot be read; set on the answer of a dismiss or cancel that closed it anyway, and on the current state a DECISION_STATE_CONFLICT refusal carries. */
+  /** Why the stored request body cannot be read; set on the answer of a dismiss or cancel that closed it anyway, and on the current state a DECISION_STATE_CONFLICT refusal carries. */
   documentUnavailable?: string;
   /** Revision 0. */
   draft: DecisionAnswerRecord[];
@@ -112,7 +114,7 @@ export interface DecisionRecord extends DecisionRequestRecord {
 export type DecisionFailure =
   | { ok: false; code: 'DECISION_NOT_FOUND'; id: string }
   | { ok: false; code: 'DECISION_INVALID'; reason: string }
-  /** The request exists but its request.json cannot be read; nothing was changed. */
+  /** The request exists but its stored body (request_json) cannot be read; nothing was changed. */
   | { ok: false; code: 'DECISION_DOCUMENT_UNAVAILABLE'; id: string; reason: string }
   /** The change is not allowed from the state the request is in; decision is that state. */
   | { ok: false; code: 'DECISION_STATE_CONFLICT'; decision: DecisionRecord };
@@ -151,7 +153,7 @@ export class DecisionService {
 
   // @req FR-DEC-001 AC-1 AC-6
   register(input: DecisionRegisterInput): DecisionRegistration {
-    const { db, documents, clock, notifier } = this.deps;
+    const { db, clock, notifier } = this.deps;
     const problem = requestBodyProblem(input.body);
     if (problem) return invalid(problem);
     const hash = decisionBodyHash(input.body);
@@ -165,7 +167,7 @@ export class DecisionService {
       return { ok: true, decision: this.record(duplicate, read), duplicateOf: duplicate.id };
     }
     const { requester } = input;
-    const created = insertDecisionRequest(db, documents, {
+    const created = insertDecisionRequest(db, {
       body: input.body,
       requesterSessionKey: requester.sessionKey,
       requesterAlias: requester.alias,
@@ -361,19 +363,17 @@ export class DecisionService {
     };
   }
 
-  // @req DR-DEC-001 AC-7
-  /** A missing, unreadable or cut-short request.json is an answer, not an exception. */
+  // @req DR-DEC-001 AC-4 AC-7
+  /** A missing or cut-short request_json is an answer, not an exception. */
   private readDocument(id: string): RequestDocument {
-    let text: string;
-    try {
-      text = this.deps.documents.readRequest(id);
-    } catch (error) {
-      return { ok: false, code: 'DECISION_DOCUMENT_UNAVAILABLE', id, reason: `the request document cannot be read: ${(error as Error).message}` };
+    const text = getDecisionRequestJson(this.deps.db, id);
+    if (typeof text !== 'string') {
+      return { ok: false, code: 'DECISION_DOCUMENT_UNAVAILABLE', id, reason: 'the request body is missing' };
     }
     const request = parseJson(text);
     return isJsonObject(request)
       ? { ok: true, request }
-      : { ok: false, code: 'DECISION_DOCUMENT_UNAVAILABLE', id, reason: 'the request document is not a JSON object' };
+      : { ok: false, code: 'DECISION_DOCUMENT_UNAVAILABLE', id, reason: 'the stored request body is not a JSON object' };
   }
 
   // @req FR-DEC-001 AC-5 AC-10

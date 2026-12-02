@@ -69,7 +69,6 @@ server/data/memory.db
 server/data/memory.db-wal
 server/data/memory.db-shm
 server/data/decisions.db*
-server/data/decisions/
 server/data/snapshots/
 server/data/buffer-dump/
 server/data/*.log
