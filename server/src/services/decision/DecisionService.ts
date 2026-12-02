@@ -111,6 +111,8 @@ export interface DecisionRecord extends DecisionRequestRecord {
 export type DecisionFailure =
   | { ok: false; code: 'DECISION_NOT_FOUND'; id: string }
   | { ok: false; code: 'DECISION_INVALID'; reason: string }
+  /** The request exists but its request.json cannot be read; nothing was changed. */
+  | { ok: false; code: 'DECISION_DOCUMENT_UNAVAILABLE'; id: string; reason: string }
   /** The change is not allowed from the state the request is in; decision is that state. */
   | { ok: false; code: 'DECISION_STATE_CONFLICT'; decision: DecisionRecord };
 
@@ -122,7 +124,11 @@ export type DecisionListing =
 
 export type DecisionRegistration =
   | { ok: true; decision: DecisionRecord; duplicateOf: string | null }
-  | Extract<DecisionFailure, { code: 'DECISION_INVALID' }>;
+  | Extract<DecisionFailure, { code: 'DECISION_INVALID' | 'DECISION_DOCUMENT_UNAVAILABLE' }>;
+
+type DocumentUnavailable = Extract<DecisionFailure, { code: 'DECISION_DOCUMENT_UNAVAILABLE' }>;
+/** The parsed request document, read before a change so the answer matches what the change committed. */
+type RequestDocument = { ok: true; request: unknown } | DocumentUnavailable;
 
 type TransitionRule = { set?: string; setParams?: unknown[]; where?: string };
 
@@ -145,7 +151,11 @@ export class DecisionService {
     const same = db.prepare(`SELECT id FROM decision_requests
       WHERE requester_session_key = ? AND doc_hash = ? AND status = 'pending' ORDER BY created_at, id LIMIT 1`)
       .get(input.requester.sessionKey, hash) as { id: string } | undefined;
-    if (same) return { ok: true, decision: this.record(same.id) as DecisionRecord, duplicateOf: same.id };
+    if (same) {
+      const existing = this.outcome(same.id);
+      if (!existing.ok) return existing as DocumentUnavailable;
+      return { ok: true, decision: existing.decision, duplicateOf: same.id };
+    }
     const { requester } = input;
     const created = insertDecisionRequest(db, documents, {
       body: input.body,
@@ -159,13 +169,13 @@ export class DecisionService {
       createdAt: clock.now().toISOString(),
     });
     notifier.changed(created.id);
-    return { ok: true, decision: this.record(created.id) as DecisionRecord, duplicateOf: null };
+    const decision = this.outcome(created.id, { ok: true, request: JSON.parse(input.body) });
+    return { ok: true, decision: (decision as { ok: true; decision: DecisionRecord }).decision, duplicateOf: null };
   }
 
   // @req FR-DEC-001 AC-1
   get(id: string): DecisionOutcome {
-    const decision = this.record(id);
-    return decision ? { ok: true, decision } : { ok: false, code: 'DECISION_NOT_FOUND', id };
+    return this.outcome(id);
   }
 
   // @req FR-DEC-001 AC-1 AC-7 AC-8
@@ -199,6 +209,8 @@ export class DecisionService {
   saveDraft(id: string, input: DecisionDraftInput): DecisionOutcome {
     const checked = this.checkDraft(id, input);
     if (!checked.ok) return checked;
+    const document = this.readDocument(id);
+    if (!document.ok) return this.refusal(id, document);
     const { db, clock } = this.deps;
     const at = clock.now().toISOString();
     const saved = inTransaction(db, () => {
@@ -208,7 +220,7 @@ export class DecisionService {
       writeDecisionAnswers(db, id, 0, checked.answers, at);
       return true;
     });
-    return saved ? this.changed(id) : this.refusal(id);
+    return saved ? this.changed(id, document) : this.refusal(id, document);
   }
 
   // @req FR-DEC-001 AC-1 AC-3 AC-10
@@ -277,6 +289,8 @@ export class DecisionService {
    * writes share its transaction. No lock: a request that changed meanwhile simply matches no row.
    */
   private transition(id: string, to: DecisionStatus, rule: TransitionRule, alsoWrite: () => void): DecisionOutcome {
+    const document = this.readDocument(id);
+    if (!document.ok) return this.refusal(id, document);
     const { db } = this.deps;
     const from = DECISION_STATUSES.filter((status) => DECISION_STATUS_TRANSITIONS[status].includes(to));
     const won = inTransaction(db, () => {
@@ -287,7 +301,7 @@ export class DecisionService {
       alsoWrite();
       return true;
     });
-    return won ? this.changed(id) : this.refusal(id);
+    return won ? this.changed(id, document) : this.refusal(id, document);
   }
 
   // @req FR-DEC-001 AC-5
@@ -295,28 +309,51 @@ export class DecisionService {
     this.deps.db.prepare("UPDATE decision_explanations SET state = 'superseded' WHERE request_id = ? AND state = 'asked'").run(id);
   }
 
-  private changed(id: string): DecisionOutcome {
+  private changed(id: string, document: RequestDocument): DecisionOutcome {
     this.deps.notifier.changed(id);
-    return this.get(id);
+    return this.outcome(id, document);
   }
 
-  private refusal(id: string): DecisionFailure {
-    const decision = this.record(id);
-    return decision ? { ok: false, code: 'DECISION_STATE_CONFLICT', decision } : { ok: false, code: 'DECISION_NOT_FOUND', id };
+  private refusal(id: string, document?: RequestDocument): DecisionFailure {
+    const current = this.outcome(id, document);
+    return current.ok ? { ok: false, code: 'DECISION_STATE_CONFLICT', decision: current.decision } : current;
   }
 
-  private record(id: string): DecisionRecord | undefined {
-    const { db, documents, clock } = this.deps;
+  // @req FR-DEC-001 AC-1
+  // @req DR-DEC-001 AC-7
+  /** The current state; document is the request read earlier, or read now. */
+  private outcome(id: string, document?: RequestDocument): DecisionOutcome {
+    const { db, clock } = this.deps;
     const row = getDecisionRequest(db, id);
-    if (!row) return undefined;
+    if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };
+    const read = document ?? this.readDocument(id);
+    if (!read.ok) return read;
     return {
-      ...row,
-      stale: this.isStale(row, clock.now().getTime()),
-      requesterAlive: this.requesterAlive(row),
-      request: JSON.parse(documents.readRequest(id)),
-      draft: listDecisionAnswers(db, id, 0),
-      answers: row.revision > 0 ? listDecisionAnswers(db, id, row.revision) : [],
+      ok: true,
+      decision: {
+        ...row,
+        stale: this.isStale(row, clock.now().getTime()),
+        requesterAlive: this.requesterAlive(row),
+        request: read.request,
+        draft: listDecisionAnswers(db, id, 0),
+        answers: row.revision > 0 ? listDecisionAnswers(db, id, row.revision) : [],
+      },
     };
+  }
+
+  // @req DR-DEC-001 AC-7
+  /** A missing, unreadable or cut-short request.json is an answer, not an exception. */
+  private readDocument(id: string): RequestDocument {
+    let text: string;
+    try {
+      text = this.deps.documents.readRequest(id);
+    } catch (error) {
+      return { ok: false, code: 'DECISION_DOCUMENT_UNAVAILABLE', id, reason: `the request document cannot be read: ${(error as Error).message}` };
+    }
+    const request = parseJson(text);
+    return typeof request === 'object' && request !== null
+      ? { ok: true, request }
+      : { ok: false, code: 'DECISION_DOCUMENT_UNAVAILABLE', id, reason: 'the request document is not a JSON object' };
   }
 
   // @req FR-DEC-001 AC-7

@@ -8,12 +8,14 @@ const FAILURE_STATUS = {
   DECISION_NOT_FOUND: 404,
   DECISION_INVALID: 400,
   DECISION_STATE_CONFLICT: 409,
+  DECISION_DOCUMENT_UNAVAILABLE: 500,
 } satisfies Record<DecisionFailure['code'], number>;
 
 const failureMessage = (failure: DecisionFailure): string => {
   switch (failure.code) {
     case 'DECISION_NOT_FOUND': return `decision request not found: ${failure.id}`;
-    case 'DECISION_INVALID': return failure.reason;
+    case 'DECISION_INVALID':
+    case 'DECISION_DOCUMENT_UNAVAILABLE': return failure.reason;
     case 'DECISION_STATE_CONFLICT': return `decision request ${failure.decision.id} is ${failure.decision.status}`;
   }
 };
