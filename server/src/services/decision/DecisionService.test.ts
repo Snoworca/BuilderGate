@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { listDecisionAnswers, openDecisionDatabase } from './decisionDatabase.js';
 import { formatDecisionResult } from './decisionTerminalText.js';
+import type { DecisionTerminalSignals } from './decisionDelivery.js';
 import {
   DECISION_STALE_AFTER_MS,
   DECISION_STATUS_TRANSITIONS,
@@ -814,4 +815,36 @@ test('IR-DEC-001 AC-4 notes of exactly 2,000 characters are kept, counted as cha
   const saved = h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'], note: atLimit }], overallNote: 'n'.repeat(2000) });
   assert.equal(saved.ok, true, JSON.stringify(saved).slice(0, 300));
   assert.equal(listDecisionAnswers(h.db, id, 0)[0].note, atLimit);
+});
+
+test('FR-DEC-006 AC-9 IR-DEC-001 AC-2 Retry on a delivery that failed because its session closed answers DECISION_TARGET_GONE, not DECISION_STATE_CONFLICT, and changes nothing', async () => {
+  const opened = await openDecisionDatabase(':memory:');
+  assert.equal(opened.ok, true, JSON.stringify(opened));
+  const db = (opened as { ok: true; db: SqliteDatabase }).db;
+  const ready: DecisionTerminalSignals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: false };
+  const signals = new Map<string, DecisionTerminalSignals>([['key-a', { ...ready }]]);
+  const service = new DecisionService({
+    db, clock: { now: () => START },
+    paster: { paste: async () => ({ ok: true }) },
+    notifier: { changed: () => {} },
+    sessions: { isOpen: (key) => signals.get(key)?.open === true },
+    terminal: { read: (key) => signals.get(key) ?? { ...ready, open: false } },
+  });
+  const registered = service.register({ body: body(), requester: requesterA });
+  assert.equal(registered.ok, true, JSON.stringify(registered));
+  const id = (registered as { ok: true; decision: { id: string } }).decision.id;
+  signals.set('key-a', { ...ready, open: false });
+  assert.equal(service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+  await service.deliveriesSettled();
+  const view = service.deliveryView(id) as { ok: true; delivery: { state: string; failure: string; actions: string[] } };
+  assert.equal(view.delivery.state, 'failed');
+  assert.equal(view.delivery.failure, 'SESSION_GONE');
+  assert.ok(view.delivery.actions.includes('retry'), 'Retry stays offered for a session-closed failure');
+  const retried = await service.deliveryAction(id, { action: 'retry' });
+  assert.equal(retried.ok, false);
+  assert.equal((retried as { code?: string }).code, 'DECISION_TARGET_GONE',
+    'nothing changed the request; "already changed" (DECISION_STATE_CONFLICT) would misreport a Retry the window itself offered');
+  const unchanged = service.deliveryView(id) as { ok: true; delivery: { state: string; failure: string } };
+  assert.equal(unchanged.delivery.state, 'failed', 'the refused Retry left the delivery as it was');
+  assert.equal(unchanged.delivery.failure, 'SESSION_GONE');
 });
