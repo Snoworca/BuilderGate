@@ -113,6 +113,8 @@ export const sessionSchema = z.object({
   processCleanup: sessionProcessCleanupSchema,
   // FR-BGSTAB-020: Codex 감지 세션에 tui 억제 -c 설정 주입 여부 (기본 off — 감지 오탐 위험 완화).
   codexTuiSuppression: z.boolean().default(false),
+  // FR-BGSTAB-043: new terminals carry CLAUDE_CODE_NO_FLICKER=1, so Claude Code starts in its fullscreen renderer.
+  claudeFullscreenTui: z.boolean().default(true),
   // FR-AITUI-019 AC-1: the session auto save (FR-AITUI-016), on every 5 minutes by default.
   autoSave: defaultObject(z.object({
     enabled: z.boolean().default(true),

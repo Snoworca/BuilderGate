@@ -1248,6 +1248,19 @@
       ]
     },
     {
+      "path": "session.claudeFullscreenTui",
+      "classification": "reserved",
+      "reason": "Has a runtime consumer but is deliberately absent from the Settings surface; it is operator-file configuration rather than a user-tunable value.",
+      "editableInSettings": false,
+      "consumers": [
+        {
+          "module": "server/src/services/SessionManager.ts",
+          "symbol": "initialStabilityModes",
+          "match": "dotted-path"
+        }
+      ]
+    },
+    {
       "path": "session.codexTuiSuppression",
       "classification": "reserved",
       "reason": "Has a runtime consumer but is deliberately absent from the Settings surface; it is operator-file configuration rather than a user-tunable value.",

@@ -70,6 +70,8 @@ const REAL_KEEPERS = ['PATH', 'HOME', 'USERPROFILE', 'SystemRoot', 'TEMP'];
  */
 function isHostAgentName(key: string): boolean {
   if (key === CODE_MODE_SETTING) return false;
+  // FR-BGSTAB-043: the server writes its own value under this name, so it is never absent.
+  if (key === 'CLAUDE_CODE_NO_FLICKER') return false;
   return key.startsWith('CLAUDE') || key === 'AI_AGENT';
 }
 
@@ -235,7 +237,9 @@ test('SEC-MCP-003 every variable in the vendor namespace is dropped, by prefix a
         assert.equal(process.env[key], HOST_MARKERS[key as keyof typeof HOST_MARKERS]);
       }
       assert.deepEqual(
-        Object.keys(env).filter(key => key.startsWith('CLAUDE_CODE_') && key !== CODE_MODE_SETTING),
+        // FR-BGSTAB-043: CLAUDE_CODE_NO_FLICKER is put there by the server itself, with its own value;
+        // nothing of the host's arrives under that name.
+        Object.keys(env).filter(key => key.startsWith('CLAUDE_CODE_') && key !== CODE_MODE_SETTING && key !== 'CLAUDE_CODE_NO_FLICKER'),
         [],
         'a variable in the filtered namespace survived',
       );

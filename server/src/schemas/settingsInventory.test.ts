@@ -356,7 +356,7 @@ test('OPS-BGSTAB-011 the schema walk refuses shapes it would silently mis-count'
 });
 
 // @req OPS-BGSTAB-011 AC-1
-test('OPS-BGSTAB-011 the configuration schema still has exactly 99 leaves', () => {
+test('OPS-BGSTAB-011 the configuration schema still has exactly 100 leaves', () => {
   // The pin the inventory is sized against. It is asserted separately from the
   // coverage test so that a change in the schema's shape is distinguishable
   // from a change in the inventory.
@@ -414,5 +414,7 @@ test('OPS-BGSTAB-011 the configuration schema still has exactly 99 leaves', () =
   //
   // 98 -> 99 on 2026-12-01 (OBS-BGSTAB-012 AC-8): diagnostics.inputLatencyLog, the switch for the
   // [InputLatency] log lines (#330), editable in Settings and classified user-visible.
-  assert.equal(listConfigSchemaLeafPaths(configSchema).length, 99);
+  // 99 -> 100 on 2026-12-02 (FR-BGSTAB-043): session.claudeFullscreenTui, operator-file only, like
+  // session.codexTuiSuppression.
+  assert.equal(listConfigSchemaLeafPaths(configSchema).length, 100);
 });

@@ -1327,6 +1327,14 @@ const HOST_AGENT_ENV_NAMES: readonly string[] = ['AI_AGENT'];
 const HOST_AGENT_ENV_KEPT_NAMES: readonly string[] = ['CLAUDE_CODE_EXPERIMENTAL_CODE_MODE'];
 
 /**
+ * Claude Code reads this as `/tui fullscreen`, and reads it ahead of its own reasons for leaving
+ * the fullscreen renderer off (a recorded failed start, Windows under SSH) and of the `tui`
+ * setting. The server's own value never arrives: it is under the host-agent prefix above.
+ * @req FR-BGSTAB-043
+ */
+const CLAUDE_FULLSCREEN_TUI_ENV = 'CLAUDE_CODE_NO_FLICKER';
+
+/**
  * Copies an environment, leaving behind the host process's coding-agent
  * identity.
  *
@@ -1409,6 +1417,7 @@ export class SessionManager {
     runningDelayMs: number;
     processCleanup: SessionProcessCleanupConfig;
     codexTuiSuppression: boolean;
+    claudeFullscreenTui: boolean;
   };
   private runtimeHeadlessQueueConfig: RuntimeHeadlessQueueConfig;
   private readonly execFileFn: typeof execFile;
@@ -1523,6 +1532,7 @@ export class SessionManager {
       runningDelayMs: initialConfig.session.runningDelayMs ?? DEFAULT_RUNNING_DELAY_MS,
       processCleanup: normalizeSessionProcessCleanupConfig(initialConfig.session.processCleanup),
       codexTuiSuppression: (initialConfig.session as { codexTuiSuppression?: boolean }).codexTuiSuppression ?? false,
+      claudeFullscreenTui: (initialConfig.session as { claudeFullscreenTui?: boolean }).claudeFullscreenTui ?? true,
     };
     this.runtimeHeadlessQueueConfig = {
       mode: initialStabilityModes.headlessQueueMode,
@@ -4784,10 +4794,17 @@ export class SessionManager {
     if (this.platform !== 'win32' && !baseEnv['LC_ALL'] && !baseEnv['LC_CTYPE'] && !baseEnv['LANG']) {
       baseEnv['LANG'] = this.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8';
     }
+    // @req FR-BGSTAB-043 AC-1 AC-2 AC-4
+    const forwardedToWsl = ['COLORTERM'];
+    if (this.runtimeSessionConfig.claudeFullscreenTui) {
+      baseEnv[CLAUDE_FULLSCREEN_TUI_ENV] = '1';
+      forwardedToWsl.push(CLAUDE_FULLSCREEN_TUI_ENV);
+    }
     if (this.platform === 'win32') {
       const wslEnv = (baseEnv['WSLENV'] ?? '').split(':').filter(Boolean);
-      if (!wslEnv.some((entry) => entry.split('/')[0] === 'COLORTERM')) {
-        baseEnv['WSLENV'] = [...wslEnv, 'COLORTERM'].join(':');
+      const missing = forwardedToWsl.filter((name) => !wslEnv.some((entry) => entry.split('/')[0] === name));
+      if (missing.length > 0) {
+        baseEnv['WSLENV'] = [...wslEnv, ...missing].join(':');
       }
     }
 

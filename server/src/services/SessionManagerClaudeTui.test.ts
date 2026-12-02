@@ -13,6 +13,9 @@ function spawnEnv(
   options: { hostValue?: string; envPatch?: Record<string, string> } = {},
 ) {
   const saved = process.env[NAME];
+  // A BuilderGate terminal hands its own WSLENV down; the cases below start from none.
+  const savedWslEnv = process.env.WSLENV;
+  delete process.env.WSLENV;
   if (options.hostValue === undefined) delete process.env[NAME];
   else process.env[NAME] = options.hostValue;
   let env: Record<string, string> = {};
@@ -34,6 +37,7 @@ function spawnEnv(
   } finally {
     if (saved === undefined) delete process.env[NAME];
     else process.env[NAME] = saved;
+    if (savedWslEnv !== undefined) process.env.WSLENV = savedWslEnv;
   }
   return env;
 }
