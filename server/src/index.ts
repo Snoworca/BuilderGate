@@ -44,6 +44,13 @@ import { serverInputLatencyTelemetry } from './services/inputLatencyTelemetry.js
 import { TodoService } from './services/todo/TodoService.js';
 import { startMemoryFeature, type MemoryFeature } from './services/memory/memoryFeature.js';
 import { startDecisionFeature, type DecisionFeature } from './services/decision/decisionFeature.js';
+import {
+  createDecisionPaster,
+  DECISION_PASTE_SOURCE,
+  decisionTerminalSignals,
+  sessionKeyReadyAfter,
+  type DecisionTerminalSignals,
+} from './services/decision/decisionDelivery.js';
 import { createDecisionRoutes } from './routes/decisionRoutes.js';
 import { createRoleRoutes } from './routes/roleRoutes.js';
 import { createMemoryRoutes } from './routes/memoryRoutes.js';
@@ -464,7 +471,13 @@ async function performServerGracefulShutdown(reason: string) {
   }
   // #287: no MCP call reaches the memory after the listener stops; closing checkpoints the WAL.
   if (memoryFeature?.ok) memoryFeature.close();
-  if (decisionFeature?.ok) decisionFeature.close();
+  // FR-DEC-006 AC-7: a result being typed is recorded before decisions.db closes, so the next start does not type it again.
+  if (decisionFeature?.ok) {
+    await Promise.race([
+      decisionFeature.close(),
+      new Promise<void>((resolve) => setTimeout(resolve, FILE_JOB_SHUTDOWN_WAIT_MS).unref()),
+    ]);
+  }
   const result = await performGracefulShutdown(reason, {
     sessionManager,
     workspaceService,
@@ -680,10 +693,14 @@ function messengerAgentOf(session: StringRecord): { kind: string; status: string
   );
 }
 
-// FR-MSG-004 AC-2 (contract §6): room pastes. The messenger is a trusted local caller with its own
-// gateway source — the MCP Enter policy is for agents — and multi-line text goes as a bracketed
-// paste, so line breaks never act as Enter. Enter is its own write, only when the member wants it.
-function createMessengerPaster(): (sessionKey: string, text: string, submit: boolean) => Promise<boolean | { ok: false; code: string }> {
+// FR-MSG-004 AC-2 (contract §6), FR-DEC-006 AC-1: pastes of a trusted local caller, the messenger or decision
+// delivery, each with its own gateway source — the MCP Enter policy is for agents — and multi-line text goes as a
+// bracketed paste, so line breaks never act as Enter. Enter is its own write, only when the caller asks for it.
+function createTrustedPaster(
+  source: string,
+  actorType: string,
+  label: string,
+): (sessionKey: string, text: string, submit: boolean) => Promise<boolean | { ok: false; code: string }> {
   return async (sessionKey, text, submit) => {
     const targetBinding = resolveMcpGatewayTarget(sessionKey, '0');
     const targetRefusal = pasterTargetAnswer(targetBinding);
@@ -691,12 +708,12 @@ function createMessengerPaster(): (sessionKey: string, text: string, submit: boo
     const sessionId = asString(asRecord(targetBinding.binding).currentSessionId) ?? '';
     const framed = buildRoomPaste(text, { bracketed: sessionManager.getBracketedPasteMode(sessionId), submit });
     if (!framed.ok) {
-      console.warn('[Messenger] Paste refused', JSON.stringify({ sessionKey, code: framed.code }));
+      console.warn(`[${label}] Paste refused`, JSON.stringify({ sessionKey, code: framed.code }));
       return { ok: false, code: framed.code };
     }
     const gateway = createSessionInputGateway({
       writeInput: (write) => sessionManager.writeInput(String(write.sessionId ?? ''), String(write.data ?? ''), write.metadata as never),
-      auditInput: (event) => console.info('[Messenger Input Audit]', JSON.stringify(event)),
+      auditInput: (event) => console.info(`[${label} Input Audit]`, JSON.stringify(event)),
       resolveTarget: () => targetBinding,
       readReplayState: () => readMcpReplayState(targetBinding),
       evaluateInputPolicy: () => ({ ok: true }),
@@ -709,14 +726,35 @@ function createMessengerPaster(): (sessionKey: string, text: string, submit: boo
     }, {
       target: { sessionKey },
       data: framed.body,
-      actor: { type: 'messenger', sessionKey: '0', scopes: ['mcp:message.paste', 'mcp:message.submit'] },
+      actor: { type: actorType, sessionKey: '0', scopes: ['mcp:message.paste', 'mcp:message.submit'] },
       delivery: { mode: framed.enter ? 'submit' : 'paste', submit: framed.enter },
       replayPolicy: 'reject',
-      source: ROOM_PASTE_SOURCE,
+      source,
     }, { delay: currentSubmitEnterDelay() });
     // FR-MSG-004 AC-6/AC-8: the gateway's refusal code (e.g. INPUT_REJECTED_REPLAY_PENDING) decides retry and receipt reason.
     return pasterAnswer({ accepted: isAccepted(result), code: result.code, textWritten });
   };
+}
+
+function createMessengerPaster(): (sessionKey: string, text: string, submit: boolean) => Promise<boolean | { ok: false; code: string }> {
+  return createTrustedPaster(ROOM_PASTE_SOURCE, 'messenger', 'Messenger');
+}
+
+// FR-DEC-006 AC-3: what decision delivery holds on, read at every attempt.
+function readDecisionTerminal(sessionKey: string): DecisionTerminalSignals {
+  const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
+  const target = resolveMcpGatewayTarget(sessionKey, '0');
+  const sessionId = target.ok === false ? null : asString(asRecord(target.binding).currentSessionId) ?? null;
+  const session = sessionId === null ? undefined : workspaceService.listMcpSessions('0', true).find((entry) => entry.sessionKey === sessionKey);
+  return decisionTerminalSignals({
+    tabOpen: tab !== undefined,
+    sessionId,
+    agent: session ? messengerAgentOf(session as StringRecord) : null,
+    bracketedPaste: sessionId !== null && sessionManager.getBracketedPasteMode(sessionId),
+    awaitingInput: tab?.awaitingInput === true,
+    replay: sessionId === null ? { replayPending: false, screenRepairPending: false } : readMcpReplayState(target),
+    sessionStatus: sessionId === null ? undefined : sessionManager.getSession(sessionId)?.status,
+  });
 }
 
 function createMcpAgentInputGateway(): { submitInput: (request: unknown) => Promise<StringRecord> } {
@@ -1717,6 +1755,9 @@ async function startServer(): Promise<void> {
       cwd: process.cwd(),
       workspaces: workspaceService,
       broadcast: (type, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(type, data),
+      // FR-DEC-006 AC-1 AC-3: decisions paste through the messenger's trusted paster with a source of their own.
+      paster: createDecisionPaster(createTrustedPaster(DECISION_PASTE_SOURCE, 'decision', 'Decision')),
+      terminal: { read: readDecisionTerminal },
     });
     if (decisionFeature.ok) console.log('[Decision] decisions.db opened');
     else console.warn(`[Decision] decision requests are off: ${decisionFeature.reason}`);
@@ -2555,6 +2596,9 @@ async function startServer(): Promise<void> {
         workspaceId: event.tab.workspaceId,
         changes: event.changes,
       });
+      // FR-DEC-006 AC-8: the one tab listener; an agent that stopped waiting on input gets its held decisions now.
+      const readyKey = sessionKeyReadyAfter(event);
+      if (readyKey && decisionFeature?.ok) decisionFeature.service.sessionReady(readyKey);
     });
     // Make wsRouter accessible to workspace routes via Express app
     app.set('wsRouter', wsRouter);

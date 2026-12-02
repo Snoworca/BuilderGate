@@ -2,6 +2,7 @@
 // rule of their own, so the same input through either leaves the same stored state.
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { formatDecisionResult, frameLangOf } from './decisionTerminalText.js';
+import { DecisionDelivery, type DecisionDeliveryView, type DecisionPaster, type DecisionTerminal } from './decisionDelivery.js';
 import {
   DECISION_ANSWER_VIAS,
   DECISION_FORM_TYPES,
@@ -29,10 +30,7 @@ export interface DecisionClock {
   now(): Date;
 }
 
-/** Types text into the agent terminal of a session. Results and explanation prompts are delivered through it. */
-export interface DecisionPaster {
-  paste(sessionKey: string, text: string): Promise<{ ok: true } | { ok: false; reason: string }>;
-}
+export type { DecisionPaster, DecisionTerminal } from './decisionDelivery.js';
 
 /** Hears every change of a request, to tell the screens. */
 export interface DecisionNotifier {
@@ -50,6 +48,8 @@ export interface DecisionServiceDeps {
   paster: DecisionPaster;
   notifier: DecisionNotifier;
   sessions: DecisionSessionDirectory;
+  /** What the target terminal shows (FR-DEC-006); without it nothing is typed and deliveries stay waiting. */
+  terminal?: DecisionTerminal;
 }
 
 /** Who asked: read from the caller's connection, never from the request body. */
@@ -75,7 +75,18 @@ export interface DecisionDraftInput {
   overallNote?: string | null;
   /** The client's UI language; kept for the result text when it names a frame language, else ignored. */
   uiLang?: unknown;
+  /** Submit only: Press Enter too, off unless true (FR-DEC-006 AC-2). */
+  pressEnter?: unknown;
 }
+
+/** A delivery action of the decision window; Cancel and edit is cancelDelivery, Copy text needs no server. */
+export interface DecisionDeliveryActionInput {
+  action?: unknown;
+  /** The session to type into, for choose-session. */
+  sessionKey?: unknown;
+}
+
+export type DecisionDeliveryOutcome = { ok: true; decision: DecisionRecord; delivery: DecisionDeliveryView } | DecisionFailure;
 
 // @req FR-DEC-001 AC-7
 export const DECISION_STALE_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -153,8 +164,16 @@ const standIn = (read: DocumentUnavailable): RequestDocument => ({ ok: true, req
 
 const invalid = (reason: string): Extract<DecisionFailure, { code: 'DECISION_INVALID' }> => ({ ok: false, code: 'DECISION_INVALID', reason });
 
+/** WHERE condition of a delivery the window may still redirect or record: not typed yet. */
+const DELIVERY_OPEN = "status = 'decided' AND delivery_state IN ('waiting', 'failed')";
+
 export class DecisionService {
-  constructor(private readonly deps: DecisionServiceDeps) {}
+  private readonly delivery: DecisionDelivery;
+
+  constructor(private readonly deps: DecisionServiceDeps) {
+    const { db, clock, paster, notifier, terminal } = deps;
+    this.delivery = new DecisionDelivery({ db, clock, paster, notifier, terminal, resultText: (id) => this.resultText(id) });
+  }
 
   // @req FR-DEC-001 AC-1 AC-6
   register(input: DecisionRegisterInput): DecisionRegistration {
@@ -242,15 +261,17 @@ export class DecisionService {
    * Of two submits for one pending request exactly one wins: the status changes through one conditional
    * update, and the answers are written in the same transaction. The loser gets the current state.
    */
+  // @req FR-DEC-006 AC-2
   submit(id: string, input: DecisionDraftInput = {}): DecisionOutcome {
     const checked = this.checkDraft(id, input);
     if (!checked.ok) return checked;
+    if (input.pressEnter !== undefined && typeof input.pressEnter !== 'boolean') return invalid('pressEnter must be true or false');
     const { db, clock } = this.deps;
     const at = clock.now().toISOString();
-    return this.transition(id, 'decided', {
+    const submitted = this.transition(id, 'decided', {
       set: `revision = revision + 1, decided_at = ?, delivery_state = 'waiting',
-        delivery_target_session_key = requester_session_key, ${KEEP_OR_SET_DRAFT_FIELDS}`,
-      setParams: [at, ...draftFieldParams(input)],
+        delivery_target_session_key = requester_session_key, delivery_enter = ?, ${KEEP_OR_SET_DRAFT_FIELDS}`,
+      setParams: [at, input.pressEnter === true ? 1 : 0, ...draftFieldParams(input)],
     }, () => {
       writeDecisionAnswers(db, id, 0, checked.answers, at);
       db.prepare(`INSERT INTO decision_answers (request_id, revision, item_no, item_key, form_type, selected_option_keys,
@@ -260,6 +281,9 @@ export class DecisionService {
         FROM decision_answers a JOIN decision_requests r ON r.id = a.request_id
         WHERE a.request_id = ? AND a.revision = 0`).run(id);
     });
+    // @req FR-DEC-006 AC-1
+    if (submitted.ok) void this.delivery.enqueue(id);
+    return submitted;
   }
 
   // @req FR-DEC-001 AC-1 AC-5 AC-10
@@ -297,10 +321,15 @@ export class DecisionService {
   }
 
   // @req FR-DEC-001 AC-10
-  /** Cancel and edit: a decision whose result still waits goes back to pending, its answers kept as the draft. */
+  // @req FR-DEC-006 AC-10
+  /**
+   * Cancel and edit: a decision whose result still waits goes back to pending, its answers kept as the draft. A result
+   * being typed is no longer waiting for this, so the cancel loses and gets the current state.
+   */
   cancelDelivery(id: string): DecisionOutcome {
     const { db } = this.deps;
-    return this.transition(id, 'pending', {
+    if (this.delivery.isTyping(id)) return this.refusal(id);
+    const cancelled = this.transition(id, 'pending', {
       set: `revision = revision - 1, decided_at = NULL, delivery_state = 'none', delivery_failure_code = NULL,
         delivery_target_session_key = NULL, delivery_enter = NULL`,
       where: "delivery_state = 'waiting'",
@@ -308,6 +337,83 @@ export class DecisionService {
       db.prepare('DELETE FROM decision_answers WHERE request_id = ? AND revision = (SELECT revision + 1 FROM decision_requests WHERE id = ?)')
         .run(id, id);
     });
+    if (cancelled.ok) this.delivery.forget(id);
+    return cancelled;
+  }
+
+  // @req FR-DEC-006 AC-3 AC-4 AC-5 AC-9
+  /** The delivery of a request as the window shows it: state, hold reason, elapsed wait and the actions offered. */
+  deliveryView(id: string): DecisionDeliveryOutcome {
+    const current = this.outcome(id);
+    if (!current.ok) return current;
+    return { ok: true, decision: current.decision, delivery: this.delivery.view(current.decision) };
+  }
+
+  // @req FR-DEC-006 AC-4 AC-5 AC-9
+  /**
+   * Insert now, Retry, Choose another session and Record only. Each is offered only from the delivery state that
+   * allows it, and refused with the current state otherwise; the change itself is one conditional update.
+   */
+  async deliveryAction(id: string, input: DecisionDeliveryActionInput): Promise<DecisionDeliveryOutcome> {
+    const { action } = input;
+    if (action !== 'insert-now' && action !== 'retry' && action !== 'choose-session' && action !== 'record-only') {
+      return invalid('action must be one of insert-now, retry, choose-session, record-only');
+    }
+    const current = this.deliveryView(id);
+    if (!current.ok) return current;
+    if (this.delivery.isTyping(id)) return this.refusal(id);
+    if (action === 'insert-now') {
+      if (!current.delivery.actions.includes('insert-now')) return this.refusal(id);
+      await this.delivery.enqueue(id, { force: true });
+      return this.deliveryView(id);
+    }
+    if (action === 'record-only') {
+      if (!this.updateDelivery(id, `delivery_state = 'recorded', delivery_failure_code = NULL`, [], DELIVERY_OPEN)) return this.refusal(id);
+      this.delivery.forget(id);
+      return this.deliveryView(id);
+    }
+    const sessionKey = action === 'choose-session' ? input.sessionKey : current.decision.deliveryTargetSessionKey;
+    if (typeof sessionKey !== 'string' || !this.deps.sessions.isOpen(sessionKey)) {
+      return action === 'choose-session' ? invalid('sessionKey must name an open session') : this.refusal(id);
+    }
+    const from = action === 'retry' ? "status = 'decided' AND delivery_state = 'failed'" : DELIVERY_OPEN;
+    if (!this.updateDelivery(id, `delivery_state = 'waiting', delivery_failure_code = NULL, delivery_target_session_key = ?`, [sessionKey], from)) {
+      return this.refusal(id);
+    }
+    this.delivery.restartWait(id);
+    await this.delivery.enqueue(id);
+    return this.deliveryView(id);
+  }
+
+  // @req FR-DEC-006 AC-8
+  /** awaitingInput of this session turned false: its held deliveries are tried again. */
+  sessionReady(sessionKey: string): void {
+    this.delivery.retryWaiting(sessionKey);
+  }
+
+  // @req FR-DEC-006 AC-7 AC-8
+  /** The backstop tick, and the resume after a restart: every delivery still waiting is tried again. */
+  retryHeldDeliveries(): void {
+    this.delivery.retryWaiting();
+  }
+
+  /** Resolves when every delivery attempt queued so far has run. */
+  deliveriesSettled(): Promise<void> {
+    return this.delivery.settled();
+  }
+
+  // @req FR-DEC-006 AC-7
+  /** Before the store closes: no new attempt, and the ones under way finish and are recorded. */
+  stopDeliveries(): Promise<void> {
+    return this.delivery.stop();
+  }
+
+  // @req FR-DEC-006 AC-9
+  /** One conditional update of the delivery columns, notified when it won. */
+  private updateDelivery(id: string, set: string, params: readonly unknown[], where: string): boolean {
+    const won = Number(this.deps.db.prepare(`UPDATE decision_requests SET ${set} WHERE id = ? AND ${where}`).run(...params, id).changes) > 0;
+    if (won) this.deps.notifier.changed(id);
+    return won;
   }
 
   // @req FR-DEC-001 AC-8
@@ -318,6 +424,8 @@ export class DecisionService {
       WHERE status IN ('pending', 'decided') AND requester_session_key IN (${sessionKeys.map(() => '?').join(', ')})
       ORDER BY created_at, id`).all(...sessionKeys) as Array<{ id: string }>;
     for (const row of rows) this.deps.notifier.changed(row.id);
+    // @req FR-DEC-006 AC-9
+    for (const sessionKey of sessionKeys) this.delivery.retryWaiting(sessionKey);
   }
 
   // @req FR-DEC-001 AC-3 AC-10

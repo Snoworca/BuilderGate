@@ -3,6 +3,7 @@
 // (decisions:changed). A store that cannot be opened turns off only this feature.
 import type { WorkspaceState } from '../../types/workspace.types.js';
 import { decisionDataPaths, openDecisionDatabase } from './decisionDatabase.js';
+import { DECISION_DELIVERY_BACKSTOP_MS, type DecisionScheduler, type DecisionTerminal } from './decisionDelivery.js';
 import { DecisionService, type DecisionPaster } from './DecisionService.js';
 
 /** The WebSocket event every decision change sends: the id and the number of pending requests. */
@@ -24,17 +25,31 @@ export interface DecisionFeatureDeps {
   now?: () => Date;
   /** Typing into agent terminals; refuses until terminal delivery is connected. */
   paster?: DecisionPaster;
+  /** What a target terminal shows; without it no result is typed and deliveries stay waiting (FR-DEC-006). */
+  terminal?: DecisionTerminal;
+  /** Runs the backstop tick; setInterval when not given. */
+  scheduler?: DecisionScheduler;
 }
 
 export type DecisionFeature =
-  | { ok: true; service: DecisionService; close: () => void }
+  /** close resolves once the deliveries under way are recorded and decisions.db is closed. */
+  | { ok: true; service: DecisionService; close: () => Promise<void> }
   | { ok: false; code: typeof MCP_DECISION_STORE_UNAVAILABLE; reason: string };
+
+const INTERVAL_SCHEDULER: DecisionScheduler = {
+  every: (ms, run) => {
+    const timer = setInterval(run, ms);
+    timer.unref?.();
+    return { stop: () => clearInterval(timer) };
+  },
+};
 
 const NO_TERMINAL_DELIVERY: DecisionPaster = {
   paste: async () => ({ ok: false, reason: 'terminal delivery of decisions is not connected on this server' }),
 };
 
 // @req FR-DEC-001 AC-1 AC-8 AC-9 DR-DEC-001 AC-1 AC-4
+// @req FR-DEC-006 AC-7 AC-8
 export async function startDecisionFeature(deps: DecisionFeatureDeps): Promise<DecisionFeature> {
   const opened = await openDecisionDatabase(decisionDataPaths(deps.cwd).database);
   if (!opened.ok) return { ok: false, code: MCP_DECISION_STORE_UNAVAILABLE, reason: opened.reason };
@@ -46,7 +61,19 @@ export async function startDecisionFeature(deps: DecisionFeatureDeps): Promise<D
     paster: deps.paster ?? NO_TERMINAL_DELIVERY,
     notifier: { changed: (id) => deps.broadcast(DECISIONS_CHANGED_EVENT, { id, pending: service.pendingCount() }) },
     sessions: { isOpen: (sessionKey) => deps.workspaces.getState().tabs.some((tab) => tab.sessionKey === sessionKey) },
+    terminal: deps.terminal,
   });
   deps.workspaces.onTabsRemoved((sessionKeys) => service.requestersGone(sessionKeys));
-  return { ok: true, service, close: () => db.close() };
+  // Deliveries left waiting by the last run resume from their stored columns, and a slow tick retries held ones.
+  const backstop = deps.terminal ? (deps.scheduler ?? INTERVAL_SCHEDULER).every(DECISION_DELIVERY_BACKSTOP_MS, () => service.retryHeldDeliveries()) : undefined;
+  if (deps.terminal) service.retryHeldDeliveries();
+  return {
+    ok: true,
+    service,
+    close: async () => {
+      backstop?.stop();
+      await service.stopDeliveries();
+      db.close();
+    },
+  };
 }
