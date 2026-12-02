@@ -93,7 +93,9 @@
     "IR-DEC-001 AC-2",
     "IR-DEC-001 AC-3",
     "IR-DEC-001 AC-4",
-    "IR-DEC-001 AC-5"
+    "IR-DEC-001 AC-5",
+    "FR-DEC-006 AC-12",
+    "FR-DEC-006 AC-13"
    ],
    "done_when": [
     {
