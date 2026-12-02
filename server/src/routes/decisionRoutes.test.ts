@@ -2,13 +2,15 @@
 // pipe/socket, so no TCP port is opened.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, unlinkSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import { withLocalHttpServer } from '../testing/localHttpTestServer.js';
 import { createDecisionRoutes } from './decisionRoutes.js';
 import { startDecisionFeature, type DecisionFeature } from '../services/decision/decisionFeature.js';
+import { decisionDataPaths, openDecisionDatabase } from '../services/decision/decisionDatabase.js';
+import type { SqliteDatabase } from '../utils/nodeSqlite.js';
 import type { DecisionService } from '../services/decision/DecisionService.js';
 
 const body = JSON.stringify({
@@ -58,15 +60,26 @@ async function withRoutes(service: DecisionService | undefined, run: (call: Call
   });
 }
 
-/** What a request leaves stored, without the paths that name its own data folder. */
+/** What a request leaves stored. */
 function storedState(service: DecisionService, id: string) {
   const got = service.get(id);
   assert.equal(got.ok, true);
-  const { docPath: _docPath, ...rest } = (got as Extract<typeof got, { ok: true }>).decision;
-  return rest;
+  return (got as Extract<typeof got, { ok: true }>).decision;
 }
 
-test('FR-DEC-001 AC-1 the same draft, submit and dismiss through REST and through DecisionService leave the same stored state', async () => {
+/** Loses the stored body of a request, through a second connection to the feature's decisions.db. */
+async function loseBody(cwd: string, id: string): Promise<void> {
+  const opened = await openDecisionDatabase(decisionDataPaths(cwd).database);
+  assert.equal(opened.ok, true, JSON.stringify(opened));
+  const db = (opened as { ok: true; db: SqliteDatabase }).db;
+  try {
+    assert.equal(Number(db.prepare('UPDATE decision_requests SET request_json = NULL WHERE id = ?').run(id).changes), 1);
+  } finally {
+    db.close();
+  }
+}
+
+test('FR-DEC-001 AC-1 DR-DEC-001 AC-4 the same draft, submit and dismiss through REST and through DecisionService leave the same stored state, with no docPath', async () => {
   await withFeature(async (viaRest) => {
     await withFeature(async (direct) => {
       for (const service of [viaRest, direct]) {
@@ -77,6 +90,7 @@ test('FR-DEC-001 AC-1 the same draft, submit and dismiss through REST and throug
         const drafted = await call('PUT', '/api/decisions/DR-0001/draft', draft);
         assert.equal(drafted.status, 200, JSON.stringify(drafted.json));
         assert.equal(drafted.json.decision.status, 'pending');
+        assert.equal('docPath' in drafted.json.decision, false, 'no file path in a REST answer');
         const submitted = await call('POST', '/api/decisions/DR-0001/submit', {});
         assert.equal(submitted.status, 200, JSON.stringify(submitted.json));
         assert.equal(submitted.json.decision.status, 'decided');
@@ -93,7 +107,7 @@ test('FR-DEC-001 AC-1 the same draft, submit and dismiss through REST and throug
   });
 });
 
-test('FR-DEC-001 AC-1 GET lists and reads through DecisionService', async () => {
+test('FR-DEC-001 AC-1 DR-DEC-001 AC-4 GET lists and reads through DecisionService, with no docPath', async () => {
   await withFeature(async (service) => {
     service.register({ body, requester });
     await withRoutes(service, async (call) => {
@@ -107,6 +121,8 @@ test('FR-DEC-001 AC-1 GET lists and reads through DecisionService', async () => 
       assert.deepEqual(bogus.json.error.code, (service.list('bogus') as { code: string }).code);
       const got = await call('GET', '/api/decisions/DR-0001');
       assert.equal(got.status, 200);
+      assert.equal('docPath' in got.json.decision, false, 'no file path in a REST answer');
+      assert.deepEqual(got.json.decision.request, JSON.parse(body), 'the original request read from decisions.db');
       assert.deepEqual(got.json.decision, (service.get('DR-0001') as { ok: true; decision: unknown }).decision);
     });
   });
@@ -141,10 +157,10 @@ test('FR-DEC-001 AC-9 the routes answer 503 DECISION_STORE_UNAVAILABLE while the
   });
 });
 
-test('FR-DEC-001 AC-1 DR-DEC-001 AC-7 a request whose request.json is gone answers DECISION_DOCUMENT_UNAVAILABLE as JSON, and a refused submit leaves it pending', async () => {
+test('FR-DEC-001 AC-1 DR-DEC-001 AC-4 AC-7 a request whose request_json is NULL answers DECISION_DOCUMENT_UNAVAILABLE as JSON, and a refused submit leaves it pending', async () => {
   await withFeature(async (service, cwd) => {
     service.register({ body, requester });
-    unlinkSync(path.join(cwd, 'data', 'decisions', 'DR-0001', 'request.json'));
+    await loseBody(cwd, 'DR-0001');
     await withRoutes(service, async (call) => {
       const got = await call('GET', '/api/decisions/DR-0001');
       assert.equal(got.status, 500);

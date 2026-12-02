@@ -1,11 +1,9 @@
-// FR-DEC-001: DecisionService owns every decision request rule. In-memory database, documents in a Map,
-// a hand-set clock and recording paster, notifier and session directory (C-009: no network, file system or clock).
+// FR-DEC-001: DecisionService owns every decision request rule. In-memory database (which also holds the request
+// bodies), a hand-set clock and recording paster, notifier and session directory (C-009: no network, file system or clock).
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { listDecisionAnswers, openDecisionDatabase } from './decisionDatabase.js';
-import type { DecisionDocumentStore } from './decisionDocuments.js';
 import {
   DECISION_STALE_AFTER_MS,
   DECISION_STATUS_TRANSITIONS,
@@ -30,24 +28,6 @@ const requesterA: DecisionRequester = {
   sessionKey: 'key-a', alias: 'Agent A', tabId: 'tab-a', agentKind: 'claude', workspaceId: 'ws-1', workspaceName: 'One', cwd: '/work/a',
 };
 const requesterB: DecisionRequester = { ...requesterA, sessionKey: 'key-b', alias: 'Agent B', tabId: 'tab-b' };
-
-function memoryDocuments(): DecisionDocumentStore & { files: Map<string, string> } {
-  const files = new Map<string, string>();
-  return {
-    files,
-    hasRequest: (id) => files.has(id),
-    writeRequest(id, text) {
-      if (files.has(id)) throw new Error(`${id} already has a document`);
-      files.set(id, text);
-      return { path: `/data/decisions/${id}/request.json`, hash: createHash('sha256').update(text, 'utf8').digest('hex') };
-    },
-    readRequest(id) {
-      const text = files.get(id);
-      if (text === undefined) throw new Error(`no document for ${id}`);
-      return text;
-    },
-  };
-}
 
 const everPasted: Array<{ sessionKey: string; text: string }> = [];
 after(() => {
@@ -89,17 +69,20 @@ async function harness() {
   };
   const changed: string[] = [];
   const open = new Set(['key-a', 'key-b']);
-  const documents = memoryDocuments();
   const service = new DecisionService({
     db,
-    documents,
     clock: { now: () => new Date(now) },
     paster,
     notifier: { changed: (id) => { changed.push(id); } },
     sessions: { isOpen: (key) => open.has(key) },
   });
   return {
-    db, realPrepare, hook, service, documents, pasted, changed, open,
+    db, realPrepare, hook, service, pasted, changed, open,
+    /** Replaces the stored body of a request, null for a lost one; through the real statement, so no hook fires. */
+    setBody: (id: string, text: string | null) => {
+      realPrepare('UPDATE decision_requests SET request_json = ? WHERE id = ?').run(text, id);
+    },
+    requestCount: () => Number((realPrepare('SELECT count(*) AS n FROM decision_requests').get() as { n: number }).n),
     advance: (ms: number) => { now += ms; },
     register: (requester = requesterA, text = body()) => {
       const result = service.register({ body: text, requester });
@@ -128,16 +111,20 @@ const explanationStates = (db: SqliteDatabase, requestId: string) =>
   Object.fromEntries((db.prepare('SELECT id, state FROM decision_explanations WHERE request_id = ? ORDER BY id').all(requestId) as Array<{ id: string; state: string }>)
     .map((row) => [row.id, row.state]));
 
-test('FR-DEC-001 AC-2 DecisionService runs on an in-memory database through the clock, documents, paster, notifier and session directory it is given', async () => {
+test('FR-DEC-001 AC-2 DecisionService runs on an in-memory database, which is also its body store, through the clock, paster, notifier and session directory it is given', async () => {
   const h = await harness();
   const id = h.register();
   const got = h.service.get(id);
   assert.equal(got.ok, true);
   if (!got.ok) return;
   assert.equal(got.decision.createdAt, START.toISOString(), 'the creation time comes from the injected clock');
-  assert.equal(got.decision.docPath, `/data/decisions/${id}/request.json`, 'the document went to the injected store');
-  assert.equal(h.documents.files.get(id), body());
+  assert.equal('docPath' in got.decision, false, 'no file path');
+  assert.equal((h.db.prepare('SELECT request_json FROM decision_requests WHERE id = ?').get(id) as { request_json: string }).request_json, body(),
+    'the body went to the in-memory database');
   assert.deepEqual(got.decision.request, JSON.parse(body()));
+  h.setBody(id, body('Read from the database'));
+  assert.equal((h.service.get(id) as { ok: true; decision: { request: { title: string } } }).decision.request.title, 'Read from the database',
+    'the service reads the body from the database it was given, not from a store of its own');
   assert.equal(got.decision.requesterAlive, true, 'the session directory answered for the requester');
   assert.deepEqual(h.changed, [id], 'the notifier heard of the new request');
   h.open.delete('key-a');
@@ -268,8 +255,7 @@ test('FR-DEC-001 AC-6 a requester uploading the body of its own pending request 
   if (!again.ok) return;
   assert.equal(again.duplicateOf, id);
   assert.equal(again.decision.id, id);
-  assert.equal(h.documents.files.size, 1);
-  assert.equal((h.db.prepare('SELECT count(*) AS n FROM decision_requests').get() as { n: number }).n, 1);
+  assert.equal(h.requestCount(), 1);
 });
 
 test('FR-DEC-001 AC-6 another requester, another body or a request no longer pending makes a new request', async () => {
@@ -282,7 +268,7 @@ test('FR-DEC-001 AC-6 another requester, another body or a request no longer pen
   h.service.dismiss(id);
   const afterClose = h.service.register({ body: body(), requester: requesterA });
   assert.equal(afterClose.ok && afterClose.duplicateOf, null);
-  assert.equal(h.documents.files.size, 4);
+  assert.equal(h.requestCount(), 4);
 });
 
 test('FR-DEC-001 AC-6 a body that is not a JSON request is refused with DECISION_INVALID and stores nothing', async () => {
@@ -290,7 +276,7 @@ test('FR-DEC-001 AC-6 a body that is not a JSON request is refused with DECISION
   const result = h.service.register({ body: '{not json', requester: requesterA });
   assert.equal(result.ok, false);
   assert.equal((result as { code: string }).code, 'DECISION_INVALID');
-  assert.equal(h.documents.files.size, 0);
+  assert.equal(h.requestCount(), 0);
   assert.deepEqual(h.changed, []);
 });
 
@@ -326,6 +312,8 @@ test('FR-DEC-001 AC-7 the list filters by state, pending by default, longest wai
   const row = listRows(h.service)[0] as unknown as Record<string, unknown>;
   assert.equal(row.request, undefined);
   assert.equal(row.draft, undefined);
+  assert.equal(Object.values(row).includes(body()), false, 'no request body in a list row');
+  assert.equal('docPath' in row, false);
   assert.equal(row.itemCount, 3);
   assert.equal(row.pendingQuestions, 0);
 });
@@ -473,7 +461,7 @@ test('FR-DEC-001 AC-6 a body that cannot be stored as written (a lone surrogate)
   const result = h.service.register({ body: text, requester: requesterA });
   assert.equal(result.ok, false);
   assert.equal((result as { code: string }).code, 'DECISION_INVALID');
-  assert.equal(h.documents.files.size, 0);
+  assert.equal(h.requestCount(), 0);
 });
 
 test('FR-DEC-001 AC-10 a change to a closed request answers its current state even when the change itself is malformed', async () => {
@@ -490,12 +478,12 @@ test('FR-DEC-001 AC-10 a change to a closed request answers its current state ev
   }
 });
 
-test('FR-DEC-001 AC-1 DR-DEC-001 AC-7 a request whose document is missing or cut short answers DECISION_DOCUMENT_UNAVAILABLE from get instead of throwing, and stays in the list', async () => {
+test('FR-DEC-001 AC-1 DR-DEC-001 AC-4 AC-7 a request whose request_json is NULL or cut short answers DECISION_DOCUMENT_UNAVAILABLE from get instead of throwing, and stays in the list', async () => {
   const h = await harness();
   const missing = h.register();
   const cut = h.register(requesterB);
-  h.documents.files.delete(missing);
-  h.documents.files.set(cut, body().slice(0, 40));
+  h.setBody(missing, null);
+  h.setBody(cut, body().slice(0, 40));
   for (const id of [missing, cut]) {
     const got = h.service.get(id);
     assert.equal(got.ok, false, id);
@@ -506,11 +494,11 @@ test('FR-DEC-001 AC-1 DR-DEC-001 AC-7 a request whose document is missing or cut
   assert.deepEqual(listRows(h.service).map((row) => row.id), [missing, cut]);
 });
 
-test('FR-DEC-001 AC-1 AC-6 AC-10 a change to a request whose document cannot be read is refused with DECISION_DOCUMENT_UNAVAILABLE and changes nothing', async () => {
+test('FR-DEC-001 AC-1 AC-6 AC-10 DR-DEC-001 AC-4 a change to a request whose request_json is NULL is refused with DECISION_DOCUMENT_UNAVAILABLE and changes nothing', async () => {
   const h = await harness();
   const id = h.register();
   h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] });
-  h.documents.files.delete(id);
+  h.setBody(id, null);
   h.changed.length = 0;
   const attempts: Array<[string, () => unknown]> = [
     ['draft', () => h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] })],
@@ -529,12 +517,12 @@ test('FR-DEC-001 AC-1 AC-6 AC-10 a change to a request whose document cannot be 
   assert.deepEqual(h.changed, [], 'no screen heard of a change');
 });
 
-test('FR-DEC-001 AC-5 AC-10 a pending request whose document is missing or cut short can still be dismissed or cancelled, and the answer reports the document', async () => {
+test('FR-DEC-001 AC-5 AC-10 DR-DEC-001 AC-4 a pending request whose request_json is NULL or cut short can still be dismissed or cancelled, and the answer reports the body', async () => {
   const h = await harness();
   const cases: Array<[string, 'dismissed' | 'cancelled', (id: string) => void, (id: string) => ReturnType<DecisionService['dismiss']>]> = [
-    ['dismiss, document missing', 'dismissed', (id) => { h.documents.files.delete(id); }, (id) => h.service.dismiss(id)],
-    ['cancel, document missing', 'cancelled', (id) => { h.documents.files.delete(id); }, (id) => h.service.cancel(id)],
-    ['dismiss, document cut short', 'dismissed', (id) => { h.documents.files.set(id, body().slice(0, 40)); }, (id) => h.service.dismiss(id)],
+    ['dismiss, body missing', 'dismissed', (id) => { h.setBody(id, null); }, (id) => h.service.dismiss(id)],
+    ['cancel, body missing', 'cancelled', (id) => { h.setBody(id, null); }, (id) => h.service.cancel(id)],
+    ['dismiss, body cut short', 'dismissed', (id) => { h.setBody(id, body().slice(0, 40)); }, (id) => h.service.dismiss(id)],
   ];
   for (const [label, status, breakDocument, close] of cases) {
     const id = h.register(requesterA, body(label));
@@ -559,10 +547,10 @@ test('FR-DEC-001 AC-5 AC-10 a pending request whose document is missing or cut s
   assert.deepEqual(h.pasted, []);
 });
 
-test('FR-DEC-001 AC-1 AC-5 DR-DEC-001 AC-7 a stored request document that is a JSON array is unavailable on get, and dismiss still closes it', async () => {
+test('FR-DEC-001 AC-1 AC-5 DR-DEC-001 AC-4 AC-7 a stored request_json that is a JSON array is unavailable on get, and dismiss still closes it', async () => {
   const h = await harness();
   const id = h.register();
-  h.documents.files.set(id, '[1]');
+  h.setBody(id, '[1]');
   const got = h.service.get(id) as { ok: boolean; code?: string; reason?: string };
   assert.equal(got.ok, false, JSON.stringify(got));
   assert.equal(got.code, 'DECISION_DOCUMENT_UNAVAILABLE');
@@ -576,7 +564,7 @@ test('FR-DEC-001 AC-1 AC-5 DR-DEC-001 AC-7 a stored request document that is a J
   assert.equal(statusOf(h.db, id), 'dismissed');
 });
 
-test('FR-DEC-001 AC-10 a draft or submit on a closed request whose document is gone answers its current state, not DECISION_DOCUMENT_UNAVAILABLE', async () => {
+test('FR-DEC-001 AC-10 DR-DEC-001 AC-4 a draft or submit on a closed request whose request_json is NULL answers its current state, not DECISION_DOCUMENT_UNAVAILABLE', async () => {
   const h = await harness();
   const closers: Array<[string, (id: string) => unknown]> = [
     ['dismissed', (id) => h.service.dismiss(id)],
@@ -587,7 +575,7 @@ test('FR-DEC-001 AC-10 a draft or submit on a closed request whose document is g
     const id = h.register(requesterA, body(status));
     close(id);
     assert.equal(statusOf(h.db, id), status);
-    h.documents.files.delete(id);
+    h.setBody(id, null);
     const answersBefore = JSON.stringify([listDecisionAnswers(h.db, id, 0), listDecisionAnswers(h.db, id, 1)]);
     h.changed.length = 0;
     const attempts: Array<[string, () => unknown]> = [
@@ -610,7 +598,7 @@ test('FR-DEC-001 AC-10 a draft or submit on a closed request whose document is g
   assert.deepEqual(h.pasted, []);
 });
 
-test('FR-DEC-001 AC-10 cancelDelivery on a request whose document is gone answers its current state unless the cancel itself would be allowed', async () => {
+test('FR-DEC-001 AC-10 DR-DEC-001 AC-4 cancelDelivery on a request whose request_json is NULL answers its current state unless the cancel itself would be allowed', async () => {
   const h = await harness();
   type Answer = { ok: boolean; code?: string; decision?: { status: string; deliveryState: string; request: unknown; documentUnavailable?: string } };
   const refused: Array<[string, string, (id: string) => void]> = [
@@ -626,7 +614,7 @@ test('FR-DEC-001 AC-10 cancelDelivery on a request whose document is gone answer
     const id = h.register(requesterA, body(label));
     prepare(id);
     assert.equal(statusOf(h.db, id), status, label);
-    h.documents.files.delete(id);
+    h.setBody(id, null);
     const rowBefore = JSON.stringify(h.db.prepare('SELECT * FROM decision_requests WHERE id = ?').get(id));
     h.changed.length = 0;
     const result = h.service.cancelDelivery(id) as Answer;
@@ -641,7 +629,7 @@ test('FR-DEC-001 AC-10 cancelDelivery on a request whose document is gone answer
   }
   const waiting = h.register(requesterA, body('waiting'));
   assert.equal(h.service.submit(waiting, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
-  h.documents.files.delete(waiting);
+  h.setBody(waiting, null);
   h.changed.length = 0;
   const allowed = h.service.cancelDelivery(waiting) as Answer;
   assert.equal(allowed.ok, false, JSON.stringify(allowed));
@@ -652,16 +640,16 @@ test('FR-DEC-001 AC-10 cancelDelivery on a request whose document is gone answer
   assert.deepEqual(h.pasted, []);
 });
 
-test('FR-DEC-001 AC-3 AC-10 a submit answers the state it committed even when the document goes away during the commit', async () => {
+test('FR-DEC-001 AC-3 AC-10 DR-DEC-001 AC-4 a submit answers the state it committed even when request_json is lost during the commit', async () => {
   const h = await harness();
   const id = h.register();
   let removed = false;
   h.hook.current = {
     match: /^\s*UPDATE\s+decision_requests\b/i,
-    before: () => { h.hook.current = undefined; removed = h.documents.files.delete(id); },
+    before: () => { h.hook.current = undefined; h.setBody(id, null); removed = true; },
   };
   const result = h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] });
-  assert.equal(removed, true, 'the document went away inside the submit');
+  assert.equal(removed, true, 'the body went away inside the submit');
   assert.equal(result.ok, true, JSON.stringify(result));
   if (!result.ok) return;
   assert.equal(result.decision.status, 'decided');

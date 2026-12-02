@@ -2,9 +2,11 @@
 // directory, links the service to the workspaces and the browsers, and turns only itself off when the store fails.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
+import { openDecisionDatabase } from './decisionDatabase.js';
 import { DECISIONS_CHANGED_EVENT, MCP_DECISION_STORE_UNAVAILABLE, startDecisionFeature, type DecisionFeature } from './decisionFeature.js';
 
 const body = JSON.stringify({ title: 'Pick one', items: [{ title: 'Which?', type: 'single', options: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }] }] });
@@ -49,17 +51,30 @@ const opened = (feature: DecisionFeature) => {
   return feature as Extract<DecisionFeature, { ok: true }>;
 };
 
-test('DR-DEC-001 AC-1 FR-DEC-001 AC-1 the feature opens data/decisions.db and data/decisions/ under the server working directory', async () => {
+test('DR-DEC-001 AC-1 AC-4 FR-DEC-001 AC-1 the feature opens data/decisions.db under the server working directory and keeps the body in it, writing no data/decisions/ file', async () => {
   await withCwd(async (cwd) => {
     const { feature } = await start(cwd);
     const ready = opened(feature);
     try {
       const registered = ready.service.register({ body, requester });
       assert.equal(registered.ok, true, JSON.stringify(registered));
-      assert.equal(existsSync(path.join(cwd, 'data', 'decisions.db')), true);
-      const document = path.join(cwd, 'data', 'decisions', 'DR-0001', 'request.json');
-      assert.equal(readFileSync(document, 'utf8'), body);
-      assert.equal(registered.ok && registered.decision.docPath, document);
+      if (!registered.ok) return;
+      assert.equal('docPath' in registered.decision, false, 'no file path in the answer');
+      assert.deepEqual(registered.decision.request, JSON.parse(body));
+      const database = path.join(cwd, 'data', 'decisions.db');
+      assert.equal(existsSync(database), true);
+      assert.equal(existsSync(path.join(cwd, 'data', 'decisions')), false, 'no per-request folder');
+      const data = readdirSync(path.join(cwd, 'data'));
+      assert.deepEqual(data.filter((name) => !/^decisions\.db(-wal|-shm|-journal)?$/.test(name)), [], data.join(', '));
+      const second = await openDecisionDatabase(database);
+      assert.equal(second.ok, true, JSON.stringify(second));
+      const db = (second as { ok: true; db: SqliteDatabase }).db;
+      try {
+        const row = db.prepare('SELECT request_json FROM decision_requests WHERE id = ?').get(registered.decision.id) as { request_json: string };
+        assert.equal(row.request_json, body, 'the body is in the request row, verbatim');
+      } finally {
+        db.close();
+      }
     } finally {
       ready.close();
     }

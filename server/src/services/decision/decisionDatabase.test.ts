@@ -1,4 +1,4 @@
-// DR-DEC-001: decisions.db, its schema, the request documents and the .gitignore entries.
+// DR-DEC-001: decisions.db, its schema, the request bodies it holds and the .gitignore entries.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -15,13 +15,13 @@ import {
   decisionDataPaths,
   formatDecisionId,
   getDecisionRequest,
+  getDecisionRequestJson,
   insertDecisionRequest,
   listDecisionAnswers,
   openDecisionDatabase,
   saveDecisionAnswers,
   type NewDecisionRequest,
 } from './decisionDatabase.js';
-import { createDecisionDocumentStore, type DecisionDocumentStore } from './decisionDocuments.js';
 
 type Row = Record<string, unknown>;
 
@@ -48,28 +48,6 @@ const newRequest = (body = requestBody()): NewDecisionRequest => ({
   createdAt: NOW,
 });
 
-/** Request documents kept in a Map, so the database tests touch no file system. */
-function memoryDocuments(): DecisionDocumentStore & { files: Map<string, string> } {
-  const files = new Map<string, string>();
-  return {
-    files,
-    hasRequest(id) {
-      return files.has(id);
-    },
-    writeRequest(id, body) {
-      const file = `/data/decisions/${id}/request.json`;
-      if (files.has(id)) throw new Error(`${id} already has a document`);
-      files.set(id, body);
-      return { path: file, hash: createHash('sha256').update(body, 'utf8').digest('hex') };
-    },
-    readRequest(id) {
-      const body = files.get(id);
-      if (body === undefined) throw new Error(`no document for ${id}`);
-      return body;
-    },
-  };
-}
-
 async function openOrFail(file: string): Promise<SqliteDatabase> {
   const opened = await openDecisionDatabase(file);
   assert.equal(opened.ok, true, JSON.stringify(opened));
@@ -90,24 +68,25 @@ const columns = (db: SqliteDatabase, table: string): string[] =>
 
 const sha256File = (file: string): string => createHash('sha256').update(readFileSync(file)).digest('hex');
 
-/** Every stored cell as text, blobs included. */
-const storedText = (db: SqliteDatabase): string => {
+const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
+
+/** The files a decisions.db may leave beside itself; anything else under data/ is a per-request file. */
+const DATABASE_FILES = /^decisions\.db(-wal|-shm|-journal)?$/;
+
+/** Every stored cell as text, blobs included, except the request body column decision_requests.request_json. */
+const storedTextBesideBody = (db: SqliteDatabase): string => {
   const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Row[]).map((r) => String(r.name));
-  return tables.flatMap((table) => db.prepare(`SELECT * FROM ${table}`).all() as Row[])
-    .flatMap((r) => Object.values(r))
+  return tables.flatMap((table) => (db.prepare(`SELECT * FROM ${table}`).all() as Row[])
+    .map((r) => Object.entries(r).filter(([column]) => !(table === 'decision_requests' && column === 'request_json')).map(([, value]) => value)))
+    .flat()
     .map((value) => (value instanceof Uint8Array ? Buffer.from(value).toString('utf8') : String(value)))
     .join('\n');
 };
 
-test('DR-DEC-001 AC-1: the database and the documents live under data/ of the server working directory', () => {
+test('DR-DEC-001 AC-1 AC-4: the database lives under data/ of the server working directory and no documents folder is named', () => {
   const cwd = path.resolve('/srv/buildergate/server');
-  assert.deepEqual(decisionDataPaths(cwd), {
-    database: path.join(cwd, 'data', 'decisions.db'),
-    documents: path.join(cwd, 'data', 'decisions'),
-  });
-  const relative = decisionDataPaths('.');
-  assert.equal(relative.database, path.resolve('data', 'decisions.db'));
-  assert.equal(relative.documents, path.resolve('data', 'decisions'));
+  assert.deepEqual(decisionDataPaths(cwd), { database: path.join(cwd, 'data', 'decisions.db') });
+  assert.deepEqual(decisionDataPaths('.'), { database: path.resolve('data', 'decisions.db') });
 });
 
 test('DR-DEC-001 AC-1: a new decisions.db is created in WAL mode with busy_timeout 2000 and the schema', async () => {
@@ -168,123 +147,74 @@ test('DR-DEC-001 AC-3: schema version 1 creates the four decision tables', async
   }
 });
 
-test('DR-DEC-001 AC-3: decision_explanation_answers has the columns of the explanation answer history', async () => {
+test('DR-DEC-001 AC-3: decision_explanation_answers has exactly request_id, question_id, seq, body TEXT, answered_at, answered_by_session_key and answered_by_alias', async () => {
   const db = await openOrFail(':memory:');
   try {
     assert.deepEqual(columns(db, 'decision_explanation_answers').sort(), [
-      'answer_path', 'answered_at', 'answered_by_alias', 'answered_by_session_key', 'question_id', 'request_id', 'seq',
+      'answered_at', 'answered_by_alias', 'answered_by_session_key', 'body', 'question_id', 'request_id', 'seq',
     ]);
+    const body = (db.prepare('PRAGMA table_info(decision_explanation_answers)').all() as Row[]).find((row) => row.name === 'body') as Row;
+    assert.equal(body.type, 'TEXT');
+    assert.equal(Number(body.notnull), 1, 'an explanation answer always has a body');
   } finally {
     db.close();
   }
 });
 
-test('DR-DEC-001 AC-3: the request, answer and explanation tables carry the columns of design section 6.2', async () => {
+test('DR-DEC-001 AC-3: the request, answer and explanation tables carry the columns of design section 6.2, request_json instead of doc_path and no answer_path', async () => {
   const db = await openOrFail(':memory:');
   try {
     const expected: Record<string, string[]> = {
       decision_requests: ['id', 'title', 'status', 'revision', 'form_types', 'requester_session_key', 'requester_alias',
-        'requester_tab_id', 'agent_kind', 'workspace_id', 'workspace_name', 'cwd', 'doc_path', 'doc_hash', 'url_path',
+        'requester_tab_id', 'agent_kind', 'workspace_id', 'workspace_name', 'cwd', 'request_json', 'doc_hash', 'url_path',
         'replaces_id', 'overall_note', 'created_at', 'decided_at', 'delivery_state', 'delivery_failure_code',
         'delivery_target_session_key', 'delivery_enter', 'delivered_at', 'delivered_text'],
       decision_answers: ['request_id', 'revision', 'item_no', 'item_key', 'form_type', 'selected_option_keys', 'other_text',
         'text', 'note', 'via', 'updated_at'],
       decision_explanations: ['id', 'request_id', 'item_no', 'question', 'asked_at', 'state', 'delivery_state', 'delivered_at',
-        'delivered_session_key', 'delivered_text', 'answer_path', 'answered_at', 'answered_by_session_key', 'answered_by_alias',
+        'delivered_session_key', 'delivered_text', 'answered_at', 'answered_by_session_key', 'answered_by_alias',
         'read_at'],
     };
     for (const [table, names] of Object.entries(expected)) {
       const present = columns(db, table);
       assert.deepEqual(names.filter((name) => !present.includes(name)), [], table);
     }
+    assert.equal(columns(db, 'decision_requests').includes('doc_path'), false, 'no doc_path: the body is in the row');
+    assert.equal(columns(db, 'decision_explanations').includes('answer_path'), false, 'no answer_path: answers are rows');
+    const requestJson = (db.prepare('PRAGMA table_info(decision_requests)').all() as Row[]).find((row) => row.name === 'request_json') as Row;
+    assert.equal(requestJson.type, 'TEXT');
   } finally {
     db.close();
   }
 });
 
-test('DR-DEC-001 AC-4: the document store writes the body verbatim to <id>/request.json and answers its absolute path and sha256', async () => {
-  await withDir(async (dir) => {
-    const documentsDir = decisionDataPaths(dir).documents;
-    const store = createDecisionDocumentStore(documentsDir);
-    const body = requestBody();
-
-    const stored = store.writeRequest('DR-0007', body);
-
-    const expectedPath = path.join(documentsDir, 'DR-0007', 'request.json');
-    assert.equal(stored.path, expectedPath);
-    assert.equal(path.isAbsolute(stored.path), true);
-    assert.deepEqual(readFileSync(expectedPath), Buffer.from(body, 'utf8'));
-    assert.equal(stored.hash, createHash('sha256').update(Buffer.from(body, 'utf8')).digest('hex'));
-    assert.equal(stored.hash, sha256File(expectedPath));
-    assert.equal(store.readRequest('DR-0007'), body);
-  });
-});
-
-test('DR-DEC-001 AC-4: the document store refuses an id that is not DR-<n>, so no path leaves the documents folder', async () => {
-  await withDir(async (dir) => {
-    const store = createDecisionDocumentStore(path.join(dir, 'decisions'));
-    for (const id of ['../escape', 'DR-12', 'DR-0001/../../x', '']) {
-      assert.throws(() => store.writeRequest(id, '{}'), Error, id);
-    }
-    assert.deepEqual(readdirSync(dir).filter((name) => name !== 'decisions'), []);
-    assert.deepEqual(existsSync(path.join(dir, 'decisions')) ? readdirSync(path.join(dir, 'decisions')) : [], []);
-  });
-});
-
-test('DR-DEC-001 AC-4: the document store never overwrites a request document and refuses a body it cannot keep verbatim', async () => {
-  await withDir(async (dir) => {
-    const store = createDecisionDocumentStore(path.join(dir, 'decisions'));
-    assert.equal(store.hasRequest('DR-0001'), false);
-    store.writeRequest('DR-0001', '{"title":"first"}');
-    assert.equal(store.hasRequest('DR-0001'), true);
-    assert.throws(() => store.writeRequest('DR-0001', '{"title":"second"}'), Error);
-    assert.equal(store.readRequest('DR-0001'), '{"title":"first"}');
-
-    assert.throws(() => store.writeRequest('DR-0002', '{"title":"x\uD800y"}'), Error);
-    assert.equal(store.hasRequest('DR-0002'), false);
-  });
-});
-
-test('DR-DEC-001 AC-4: a registration whose row cannot be written leaves no request document', async () => {
+test('DR-DEC-001 AC-4: a registration whose row cannot be written stores no row and no body', async () => {
   const db = await openOrFail(':memory:');
   try {
-    const documents = memoryDocuments();
-    assert.throws(() => insertDecisionRequest(db, documents, { ...newRequest(), requesterAlias: null as unknown as string }), /constraint/);
-    assert.deepEqual([...documents.files.keys()], []);
+    assert.throws(() => insertDecisionRequest(db, { ...newRequest(), requesterAlias: null as unknown as string }), /constraint/);
     assert.equal((db.prepare('SELECT COUNT(*) AS n FROM decision_requests').get() as Row).n, 0);
+    assert.equal(insertDecisionRequest(db, newRequest()).id, 'DR-0001', 'the refused registration took no number');
   } finally {
     db.close();
   }
 });
 
-test('DR-DEC-001 AC-5: a number whose document is already on disk is skipped, so an older document is never overwritten', async () => {
+test('DR-DEC-001 AC-4: registering stores the body verbatim in request_json with its sha256 in doc_hash, and item text in no other column', async () => {
   const db = await openOrFail(':memory:');
-  try {
-    const documents = memoryDocuments();
-    documents.files.set('DR-0001', 'left from an earlier decisions.db');
-    const row = insertDecisionRequest(db, documents, newRequest());
-    assert.equal(row.id, 'DR-0002');
-    assert.equal(documents.files.get('DR-0001'), 'left from an earlier decisions.db');
-  } finally {
-    db.close();
-  }
-});
-
-test('DR-DEC-001 AC-4: registering stores doc_path and doc_hash and keeps question and option text out of the database', async () => {
-  const db = await openOrFail(':memory:');
-  const documents = memoryDocuments();
   try {
     const body = requestBody();
-    const row = insertDecisionRequest(db, documents, newRequest(body));
+    const row = insertDecisionRequest(db, newRequest(body));
 
-    assert.equal(documents.files.get(row.id), body);
-    assert.equal(row.docPath, `/data/decisions/${row.id}/request.json`);
-    assert.equal(row.docHash, createHash('sha256').update(body, 'utf8').digest('hex'));
-    const raw = db.prepare('SELECT doc_path, doc_hash FROM decision_requests WHERE id = ?').get(row.id) as Row;
-    assert.deepEqual({ ...raw }, { doc_path: row.docPath, doc_hash: row.docHash });
+    const raw = db.prepare('SELECT request_json, doc_hash FROM decision_requests WHERE id = ?').get(row.id) as Row;
+    assert.equal(raw.request_json, body, 'byte for byte as uploaded: key order, spacing, CRLF and escapes kept');
+    assert.equal(raw.doc_hash, sha256(body));
+    assert.equal(row.docHash, sha256(body));
+    assert.equal(getDecisionRequestJson(db, row.id), body);
+    assert.equal('docPath' in row, false, 'no file path');
+    assert.equal(Object.values(row).includes(body), false, 'the record of a row carries no request body');
 
     saveDecisionAnswers(db, row.id, 0, [{ itemNo: 1, selectedOptionKeys: ['wal'] }], NOW);
-    const stored = storedText(db);
+    const stored = storedTextBesideBody(db);
     for (const text of [QUESTION, OPTION_LABEL, OPTION_DESCRIPTION, 'Which platforms?', 'Rollback journal']) {
       assert.equal(stored.includes(text), false, text);
     }
@@ -293,11 +223,104 @@ test('DR-DEC-001 AC-4: registering stores doc_path and doc_hash and keeps questi
   }
 });
 
+test('DR-DEC-001 AC-4: the row and its body are written by one INSERT, so no moment holds a row without its body', async () => {
+  const db = await openOrFail(':memory:');
+  try {
+    const realPrepare = db.prepare.bind(db);
+    const writes: Array<{ sql: string; params: unknown[] }> = [];
+    (db as { prepare: SqliteDatabase['prepare'] }).prepare = (sql: string) => {
+      const statement = realPrepare(sql);
+      return {
+        get: statement.get.bind(statement),
+        all: statement.all.bind(statement),
+        run: (...params: unknown[]) => {
+          if (/\bdecision_requests\b/i.test(sql)) writes.push({ sql, params });
+          return statement.run(...params);
+        },
+      };
+    };
+    const body = requestBody();
+    insertDecisionRequest(db, newRequest(body));
+    assert.equal(writes.length, 1, writes.map((write) => write.sql).join('\n'));
+    assert.match(writes[0].sql, /^\s*INSERT\s+INTO\s+decision_requests\b/i);
+    assert.match(writes[0].sql, /\brequest_json\b/);
+    assert.equal(writes[0].params.includes(body), true, 'the INSERT carries the body');
+    assert.equal(writes[0].params.includes(sha256(body)), true, 'the INSERT carries its hash');
+  } finally {
+    db.close();
+  }
+});
+
+test('DR-DEC-001 AC-4: a failure after the row is inserted rolls the row and its body back together', async () => {
+  const db = await openOrFail(':memory:');
+  try {
+    const realPrepare = db.prepare.bind(db);
+    (db as { prepare: SqliteDatabase['prepare'] }).prepare = (sql: string) => {
+      const statement = realPrepare(sql);
+      return {
+        get: statement.get.bind(statement),
+        all: statement.all.bind(statement),
+        run: (...params: unknown[]) => {
+          const result = statement.run(...params);
+          if (/^\s*INSERT\s+INTO\s+decision_requests\b/i.test(sql)) throw new Error('disk full after the insert');
+          return result;
+        },
+      };
+    };
+    assert.throws(() => insertDecisionRequest(db, newRequest()), /disk full/);
+    assert.equal((realPrepare('SELECT COUNT(*) AS n FROM decision_requests').get() as Row).n, 0);
+  } finally {
+    db.close();
+  }
+});
+
+test('DR-DEC-001 AC-4: a body that is not well-formed Unicode is refused and nothing is stored', async () => {
+  const db = await openOrFail(':memory:');
+  try {
+    const body = '{"title":"x' + String.fromCharCode(0xd800) + 'y","items":[{"type":"text"}]}';
+    assert.equal(body.includes(String.fromCharCode(0xd800)), true, 'the body holds a lone surrogate');
+    assert.throws(() => insertDecisionRequest(db, newRequest(body)), Error);
+    assert.equal((db.prepare('SELECT COUNT(*) AS n FROM decision_requests').get() as Row).n, 0);
+  } finally {
+    db.close();
+  }
+});
+
+test('DR-DEC-001 AC-4: the body reader answers the column, null for a lost body and undefined for an unknown id', async () => {
+  const db = await openOrFail(':memory:');
+  try {
+    const { id } = insertDecisionRequest(db, newRequest());
+    assert.equal(getDecisionRequestJson(db, id), requestBody());
+    db.prepare('UPDATE decision_requests SET request_json = NULL WHERE id = ?').run(id);
+    assert.equal(getDecisionRequestJson(db, id), null);
+    assert.equal(getDecisionRequestJson(db, 'DR-0999'), undefined);
+  } finally {
+    db.close();
+  }
+});
+
+test('DR-DEC-001 AC-4: registering in a real data folder writes decisions.db only, no data/decisions/<id>/ file', async () => {
+  await withDir(async (dir) => {
+    const file = decisionDataPaths(dir).database;
+    const db = await openOrFail(file);
+    try {
+      const body = requestBody();
+      const { id } = insertDecisionRequest(db, newRequest(body));
+      const raw = db.prepare('SELECT request_json, doc_hash FROM decision_requests WHERE id = ?').get(id) as Row;
+      assert.deepEqual({ ...raw }, { request_json: body, doc_hash: sha256(body) });
+      const data = readdirSync(path.dirname(file));
+      assert.deepEqual(data.filter((name) => !DATABASE_FILES.test(name)), [], data.join(', '));
+      assert.equal(existsSync(path.join(dir, 'data', 'decisions')), false);
+    } finally {
+      db.close();
+    }
+  });
+});
+
 test('DR-DEC-001 AC-5: ids are server-sequential DR-<n> padded to at least four digits, so the 42nd is DR-0042', async () => {
   const db = await openOrFail(':memory:');
   try {
-    const documents = memoryDocuments();
-    const ids = Array.from({ length: 42 }, (_, index) => insertDecisionRequest(db, documents, newRequest(requestBody(`Request ${index + 1}`))).id);
+    const ids = Array.from({ length: 42 }, (_, index) => insertDecisionRequest(db, newRequest(requestBody(`Request ${index + 1}`))).id);
     assert.equal(ids[0], 'DR-0001');
     assert.equal(ids[9], 'DR-0010');
     assert.equal(ids[41], 'DR-0042');
@@ -312,11 +335,10 @@ test('DR-DEC-001 AC-5: ids are server-sequential DR-<n> padded to at least four 
 test('DR-DEC-001 AC-5: numbering goes on by number past DR-9999, not by the text order of the ids', async () => {
   const db = await openOrFail(':memory:');
   try {
-    const documents = memoryDocuments();
-    const { id } = insertDecisionRequest(db, documents, newRequest());
+    const { id } = insertDecisionRequest(db, newRequest());
     db.prepare("UPDATE decision_requests SET id = 'DR-9999' WHERE id = ?").run(id);
-    assert.equal(insertDecisionRequest(db, documents, newRequest(requestBody('A'))).id, 'DR-10000');
-    assert.equal(insertDecisionRequest(db, documents, newRequest(requestBody('B'))).id, 'DR-10001');
+    assert.equal(insertDecisionRequest(db, newRequest(requestBody('A'))).id, 'DR-10000');
+    assert.equal(insertDecisionRequest(db, newRequest(requestBody('B'))).id, 'DR-10001');
   } finally {
     db.close();
   }
@@ -325,7 +347,7 @@ test('DR-DEC-001 AC-5: numbering goes on by number past DR-9999, not by the text
 test('DR-DEC-001 AC-6: a new row is pending with delivery state none, held in separate columns', async () => {
   const db = await openOrFail(':memory:');
   try {
-    const row = insertDecisionRequest(db, memoryDocuments(), newRequest());
+    const row = insertDecisionRequest(db, newRequest());
     assert.equal(row.status, 'pending');
     assert.equal(row.deliveryState, 'none');
     const raw = db.prepare('SELECT status, delivery_state FROM decision_requests WHERE id = ?').get(row.id) as Row;
@@ -339,7 +361,7 @@ test('DR-DEC-001 AC-6: status takes only pending, decided, cancelled, dismissed 
   const db = await openOrFail(':memory:');
   try {
     assert.deepEqual([...DECISION_STATUSES], ['pending', 'decided', 'cancelled', 'dismissed', 'superseded']);
-    const { id } = insertDecisionRequest(db, memoryDocuments(), newRequest());
+    const { id } = insertDecisionRequest(db, newRequest());
     const setStatus = db.prepare('UPDATE decision_requests SET status = ? WHERE id = ?');
     for (const status of DECISION_STATUSES) {
       setStatus.run(status, id);
@@ -357,7 +379,7 @@ test('DR-DEC-001 AC-6: delivery state takes only none, waiting, delivered, faile
   const db = await openOrFail(':memory:');
   try {
     assert.deepEqual([...DECISION_DELIVERY_STATES], ['none', 'waiting', 'delivered', 'failed', 'recorded']);
-    const { id } = insertDecisionRequest(db, memoryDocuments(), newRequest());
+    const { id } = insertDecisionRequest(db, newRequest());
     const setDelivery = db.prepare('UPDATE decision_requests SET delivery_state = ? WHERE id = ?');
     for (const state of DECISION_DELIVERY_STATES) {
       setDelivery.run(state, id);
@@ -373,7 +395,7 @@ test('DR-DEC-001 AC-6: delivery state takes only none, waiting, delivered, faile
   }
 });
 
-test('DR-DEC-001 AC-7: a registered request, its status and its answers read back the same after a restart', async () => {
+test('DR-DEC-001 AC-7: a registered request, its body read back from request_json, its status and its answers are the same after a restart', async () => {
   await withDir(async (dir) => {
     const paths = decisionDataPaths(dir);
     const body = requestBody();
@@ -381,8 +403,7 @@ test('DR-DEC-001 AC-7: a registered request, its status and its answers read bac
     let id: string;
     {
       const db = await openOrFail(paths.database);
-      const documents = createDecisionDocumentStore(paths.documents);
-      id = insertDecisionRequest(db, documents, newRequest(body)).id;
+      id = insertDecisionRequest(db, newRequest(body)).id;
       saveDecisionAnswers(db, id, 0, [{ itemNo: 1, selectedOptionKeys: ['rollback'], note: 'draft note' }], NOW);
       saveDecisionAnswers(db, id, 1, [
         { itemNo: 1, itemKey: 'engine', selectedOptionKeys: ['wal'], otherText: 'or both', note: 'keeps readers going' },
@@ -396,16 +417,15 @@ test('DR-DEC-001 AC-7: a registered request, its status and its answers read bac
 
     const db = await openOrFail(paths.database);
     try {
-      const documents = createDecisionDocumentStore(paths.documents);
       const after = { request: getDecisionRequest(db, id), draft: listDecisionAnswers(db, id, 0), submitted: listDecisionAnswers(db, id, 1) };
       assert.deepEqual(after, before);
       const request = after.request as unknown as Record<string, unknown>;
       assert.deepEqual(
         [request.id, request.status, request.revision, request.requesterSessionKey, request.requesterAlias, request.requesterTabId,
           request.agentKind, request.workspaceId, request.workspaceName, request.cwd, request.createdAt, request.decidedAt,
-          request.docPath, request.docHash, request.urlPath, request.formTypes, request.deliveryState],
+          request.docHash, request.urlPath, request.formTypes, request.deliveryState],
         [id, 'decided', 1, 'key-a', 'Agent A', 'tab-1', 'claude', 'ws-1', 'Workspace one', '/work/project', NOW, NOW,
-          path.join(paths.documents, id, 'request.json'), createHash('sha256').update(body, 'utf8').digest('hex'),
+          sha256(body),
           `/?decision=${id}`, ['single', 'multiple', 'text'], 'none'],
       );
       assert.deepEqual(after.draft, [{
@@ -422,8 +442,9 @@ test('DR-DEC-001 AC-7: a registered request, its status and its answers read bac
       ]);
       const draftRows = db.prepare('SELECT item_no, note FROM decision_answers WHERE request_id = ? AND revision = 0').all(id) as Row[];
       assert.deepEqual(draftRows.map((row) => [Number(row.item_no), row.note]), [[1, 'draft note']]);
-      assert.equal(documents.readRequest(id), body);
-      assert.equal(insertDecisionRequest(db, documents, newRequest(requestBody('Next'))).id, 'DR-0002');
+      assert.equal(getDecisionRequestJson(db, id), body, 'the body read back from the column, verbatim');
+      assert.deepEqual(readdirSync(path.join(dir, 'data')).filter((name) => !DATABASE_FILES.test(name)), []);
+      assert.equal(insertDecisionRequest(db, newRequest(requestBody('Next'))).id, 'DR-0002');
     } finally {
       db.close();
     }
@@ -433,7 +454,7 @@ test('DR-DEC-001 AC-7: a registered request, its status and its answers read bac
 test('DR-DEC-001 AC-7: saving an item again in the same revision replaces that item only', async () => {
   const db = await openOrFail(':memory:');
   try {
-    const { id } = insertDecisionRequest(db, memoryDocuments(), newRequest());
+    const { id } = insertDecisionRequest(db, newRequest());
     saveDecisionAnswers(db, id, 0, [{ itemNo: 1, selectedOptionKeys: ['wal'] }, { itemNo: 3, selectedOptionKeys: [], text: 'first' }], NOW);
     saveDecisionAnswers(db, id, 0, [{ itemNo: 3, selectedOptionKeys: [], text: 'second' }], '2026-12-02T00:01:00.000Z');
     const answers = listDecisionAnswers(db, id, 0);
@@ -447,18 +468,19 @@ test('DR-DEC-001 AC-7: saving an item again in the same revision replaces that i
   }
 });
 
-test('DR-DEC-001 AC-8: .gitignore lists decisions.db* and decisions/ beside the memory.db entries', () => {
+test('DR-DEC-001 AC-8: .gitignore lists decisions.db* beside the memory.db entries and no server/data/decisions/ folder', () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
   const lines = readFileSync(path.join(root, '.gitignore'), 'utf8').split(/\r?\n/).map((line) => line.trim());
   const lastMemory = lines.lastIndexOf('server/data/memory.db-shm');
   assert.ok(lastMemory >= 0, 'memory.db entries');
-  assert.deepEqual(lines.slice(lastMemory + 1, lastMemory + 3), ['server/data/decisions.db*', 'server/data/decisions/']);
+  assert.equal(lines[lastMemory + 1], 'server/data/decisions.db*');
+  assert.deepEqual(lines.filter((line) => /^\/?server\/data\/decisions\/?(\*\*?)?$/.test(line)), [], 'no entry for a decisions folder, since none is created');
 });
 
 test('DR-DEC-001 AC-9: the form type of every item is stored as the form_types summary of the request', async () => {
   const db = await openOrFail(':memory:');
   try {
-    const row = insertDecisionRequest(db, memoryDocuments(), newRequest());
+    const row = insertDecisionRequest(db, newRequest());
     assert.deepEqual(row.formTypes, ['single', 'multiple', 'text']);
     const raw = db.prepare('SELECT form_types FROM decision_requests WHERE id = ?').get(row.id) as Row;
     assert.deepEqual(JSON.parse(String(raw.form_types)), ['single', 'multiple', 'text']);
@@ -470,7 +492,7 @@ test('DR-DEC-001 AC-9: the form type of every item is stored as the form_types s
 test('DR-DEC-001 AC-9: each answered item is stored with its form_type', async () => {
   const db = await openOrFail(':memory:');
   try {
-    const { id } = insertDecisionRequest(db, memoryDocuments(), newRequest());
+    const { id } = insertDecisionRequest(db, newRequest());
     saveDecisionAnswers(db, id, 1, [
       { itemNo: 3, selectedOptionKeys: [], text: 'free text' },
       { itemNo: 2, selectedOptionKeys: ['linux'] },
@@ -489,7 +511,7 @@ test('DR-DEC-001 AC-9: each answered item is stored with its form_type', async (
 test('DR-DEC-001 AC-9: an answer for an item the request does not have is refused and nothing is stored', async () => {
   const db = await openOrFail(':memory:');
   try {
-    const { id } = insertDecisionRequest(db, memoryDocuments(), newRequest());
+    const { id } = insertDecisionRequest(db, newRequest());
     for (const itemNo of [4, 0, -1, 1.5]) {
       assert.throws(() => saveDecisionAnswers(db, id, 0, [
         { itemNo: 1, selectedOptionKeys: ['wal'] },
