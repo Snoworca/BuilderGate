@@ -559,6 +559,23 @@ test('FR-DEC-001 AC-5 AC-10 a pending request whose document is missing or cut s
   assert.deepEqual(h.pasted, []);
 });
 
+test('FR-DEC-001 AC-1 AC-5 DR-DEC-001 AC-7 a stored request document that is a JSON array is unavailable on get, and dismiss still closes it', async () => {
+  const h = await harness();
+  const id = h.register();
+  h.documents.files.set(id, '[1]');
+  const got = h.service.get(id) as { ok: boolean; code?: string; reason?: string };
+  assert.equal(got.ok, false, JSON.stringify(got));
+  assert.equal(got.code, 'DECISION_DOCUMENT_UNAVAILABLE');
+  assert.match(got.reason ?? '', /not a JSON object/);
+  const dismissed = h.service.dismiss(id);
+  assert.equal(dismissed.ok, true, JSON.stringify(dismissed));
+  if (!dismissed.ok) return;
+  assert.equal(dismissed.decision.status, 'dismissed');
+  assert.equal(dismissed.decision.request, null);
+  assert.equal(typeof dismissed.decision.documentUnavailable, 'string');
+  assert.equal(statusOf(h.db, id), 'dismissed');
+});
+
 test('FR-DEC-001 AC-10 a draft or submit on a closed request whose document is gone answers its current state, not DECISION_DOCUMENT_UNAVAILABLE', async () => {
   const h = await harness();
   const closers: Array<[string, (id: string) => unknown]> = [
