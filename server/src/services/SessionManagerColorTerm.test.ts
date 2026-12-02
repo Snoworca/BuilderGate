@@ -50,7 +50,8 @@ test('REL-BGSTAB-034 AC-2 an inherited COLORTERM is kept', () => {
 
 test('REL-BGSTAB-034 AC-3 on Windows COLORTERM is forwarded into WSL without dropping WSLENV entries', () => {
   const env = spawnEnv({ COLORTERM: undefined, WSLENV: 'FOO/u' });
-  assert.deepEqual(env.WSLENV.split(':').sort(), ['COLORTERM', 'FOO/u']);
+  // FR-BGSTAB-043 AC-4 forwards the fullscreen renderer variable the same way.
+  assert.deepEqual(env.WSLENV.split(':').sort(), ['CLAUDE_CODE_NO_FLICKER', 'COLORTERM', 'FOO/u']);
 });
 
 for (const platform of ['linux', 'darwin'] as const) {
