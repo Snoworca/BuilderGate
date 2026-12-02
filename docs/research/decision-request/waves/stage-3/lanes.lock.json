@@ -1,0 +1,70 @@
+{
+  "lane_cap": 4,
+  "depends": {
+    "2026-12-02.BuilderGate.decision-request-wave-3": [],
+    "2026-12-02.BuilderGate.decision-request-wave-5": []
+  },
+  "declaration": "docs/research/decision-request/waves/waves.json",
+  "declaration_digests": {
+    "2026-12-02.BuilderGate.decision-request-wave-3": "594e8588570d8d78599699e882df3f6a8b2acb17c6bddc598ff99ae4f7e43e74",
+    "2026-12-02.BuilderGate.decision-request-wave-5": "7a589385fffffd3ce5913dc6b1f544255a136cb8a5781a538c8112c85294e571"
+  },
+  "sds_digests": {},
+  "lane_count": 2,
+  "stage_count": 1,
+  "lanes": [
+    {
+      "laneId": "lane-2026-12-02.BuilderGate.decision-request-wave-3",
+      "stage": 1,
+      "wave": "2026-12-02.BuilderGate.decision-request-wave-3",
+      "sds": null,
+      "writeSet": [
+        "server/src/index.ts",
+        "server/src/services/McpDecisionTools.test.ts",
+        "server/src/services/McpDecisionTools.ts",
+        "server/src/services/McpFederation.ts",
+        "server/src/services/McpManagementTools.test.ts",
+        "server/src/services/McpSecurityContract.ts",
+        "server/src/services/McpToolService.ts",
+        "server/src/services/decision/DecisionService.ts",
+        "server/src/services/decision/decisionRequestValidation.ts"
+      ]
+    },
+    {
+      "laneId": "lane-2026-12-02.BuilderGate.decision-request-wave-5",
+      "stage": 1,
+      "wave": "2026-12-02.BuilderGate.decision-request-wave-5",
+      "sds": null,
+      "writeSet": [
+        "frontend/package.json",
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/App.tsx",
+        "frontend/src/components/decision/DecisionItemCard.tsx",
+        "frontend/src/components/decision/DecisionMarkdown.tsx",
+        "frontend/src/components/decision/DecisionSummary.tsx",
+        "frontend/src/components/decision/DecisionWindow.css",
+        "frontend/src/components/decision/DecisionWindow.tsx",
+        "frontend/src/components/decision/decisionModel.ts",
+        "frontend/src/components/decision/decisionReferences.ts",
+        "frontend/src/components/decision/decisionWindowStore.ts",
+        "frontend/src/components/decision/useDecisions.ts",
+        "frontend/src/services/api.ts",
+        "frontend/tests/e2e/decision-request.spec.ts",
+        "frontend/tests/unit/decisionMarkdown.test.ts",
+        "frontend/tests/unit/decisionModel.test.ts",
+        "frontend/tsconfig.test.json"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "index": 1,
+      "laneIds": [
+        "lane-2026-12-02.BuilderGate.decision-request-wave-3",
+        "lane-2026-12-02.BuilderGate.decision-request-wave-5"
+      ]
+    }
+  ],
+  "conflicts": []
+}
