@@ -515,8 +515,6 @@ test('FR-DEC-001 AC-1 AC-6 AC-10 a change to a request whose document cannot be 
   const attempts: Array<[string, () => unknown]> = [
     ['draft', () => h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] })],
     ['submit', () => h.service.submit(id, { answers: [{ itemNo: 2, selectedOptionKeys: ['win'] }] })],
-    ['dismiss', () => h.service.dismiss(id)],
-    ['cancel', () => h.service.cancel(id)],
     ['register the same body again', () => h.service.register({ body: body(), requester: requesterA })],
   ];
   for (const [label, attempt] of attempts) {
@@ -529,6 +527,36 @@ test('FR-DEC-001 AC-1 AC-6 AC-10 a change to a request whose document cannot be 
   assert.equal(listDecisionAnswers(h.db, id, 1).length, 0);
   assert.equal((h.db.prepare('SELECT count(*) AS n FROM decision_requests').get() as { n: number }).n, 1);
   assert.deepEqual(h.changed, [], 'no screen heard of a change');
+});
+
+test('FR-DEC-001 AC-5 AC-10 a pending request whose document is missing or cut short can still be dismissed or cancelled, and the answer reports the document', async () => {
+  const h = await harness();
+  const cases: Array<[string, 'dismissed' | 'cancelled', (id: string) => void, (id: string) => ReturnType<DecisionService['dismiss']>]> = [
+    ['dismiss, document missing', 'dismissed', (id) => { h.documents.files.delete(id); }, (id) => h.service.dismiss(id)],
+    ['cancel, document missing', 'cancelled', (id) => { h.documents.files.delete(id); }, (id) => h.service.cancel(id)],
+    ['dismiss, document cut short', 'dismissed', (id) => { h.documents.files.set(id, body().slice(0, 40)); }, (id) => h.service.dismiss(id)],
+  ];
+  for (const [label, status, breakDocument, close] of cases) {
+    const id = h.register(requesterA, body(label));
+    addExplanation(h.db, id, `${id}-Q1`, 'asked', 'waiting');
+    breakDocument(id);
+    h.changed.length = 0;
+    const result = close(id);
+    assert.equal(result.ok, true, `${label}: ${JSON.stringify(result)}`);
+    if (!result.ok) continue;
+    assert.equal(result.decision.status, status, label);
+    assert.equal(result.decision.request, null, label);
+    assert.equal(typeof result.decision.documentUnavailable, 'string', label);
+    assert.equal(statusOf(h.db, id), status, label);
+    assert.deepEqual(explanationStates(h.db, id), { [`${id}-Q1`]: 'superseded' }, label);
+    assert.deepEqual(h.changed, [id], label);
+    const again = close(id) as { ok: boolean; code?: string; decision?: { status: string; documentUnavailable?: string } };
+    assert.equal(again.ok, false, label);
+    assert.equal(again.code, 'DECISION_STATE_CONFLICT', label);
+    assert.equal(again.decision?.status, status, label);
+    assert.equal(typeof again.decision?.documentUnavailable, 'string', label);
+  }
+  assert.deepEqual(h.pasted, []);
 });
 
 test('FR-DEC-001 AC-3 AC-10 a submit answers the state it committed even when the document goes away during the commit', async () => {
