@@ -38,7 +38,7 @@ async function withFeature(run: (service: DecisionService, cwd: string) => Promi
   try {
     await run(ready.service, cwd);
   } finally {
-    ready.close();
+    await ready.close();
     rmSync(cwd, { recursive: true, force: true });
   }
 }
@@ -203,4 +203,68 @@ test('FR-DEC-005 AC-2 the uiLang sent with POST submit frames the result of a re
     assert.equal(typed.ok, true, JSON.stringify(typed));
     assert.ok((typed as { ok: true; text: string }).text.startsWith('[BuilderGate 결정 요청 DR-0001 답변] Login persistence'));
   });
+});
+
+test('FR-DEC-006 AC-3 AC-4 AC-9 AC-10 the delivery routes report the delivery and drive Insert now, Retry, Choose another session, Record only and Cancel and edit', async () => {
+  const cwd = mkdtempSync(path.join(os.tmpdir(), 'bg-decision-delivery-routes-'));
+  const signals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: true };
+  const pasted: string[] = [];
+  const feature = await startDecisionFeature({
+    cwd,
+    workspaces: { getState: () => ({ tabs: [{ sessionKey: 'A' }, { sessionKey: 'B' }] }) as never, onTabsRemoved: () => undefined },
+    broadcast: () => undefined,
+    now: () => new Date('2026-12-02T00:00:00.000Z'),
+    paster: { paste: async (sessionKey) => { pasted.push(sessionKey); return { ok: true }; } },
+    terminal: { read: (sessionKey) => (sessionKey === 'A' || sessionKey === 'B' ? signals : { ...signals, open: false }) },
+    scheduler: { every: () => ({ stop: () => undefined }) },
+  });
+  assert.equal(feature.ok, true, JSON.stringify(feature));
+  const ready = feature as Extract<DecisionFeature, { ok: true }>;
+  try {
+    assert.equal(ready.service.register({ body, requester }).ok, true);
+    assert.equal(ready.service.register({ body: body.replace('Login', 'Logout'), requester }).ok, true);
+    await withRoutes(ready.service, async (call) => {
+      for (const id of ['DR-0001', 'DR-0002']) {
+        const submitted = await call('POST', '/api/decisions/' + id + '/submit', { ...draft, pressEnter: false });
+        assert.equal(submitted.status, 200, JSON.stringify(submitted.json));
+      }
+      await ready.service.deliveriesSettled();
+      const held = await call('GET', '/api/decisions/DR-0001/delivery');
+      assert.equal(held.status, 200, JSON.stringify(held.json));
+      assert.equal(held.json.delivery.state, 'waiting');
+      assert.equal(held.json.delivery.reason, 'SESSION_BUSY');
+      assert.equal(typeof held.json.delivery.elapsedMs, 'number');
+      assert.ok(held.json.delivery.actions.includes('insert-now'));
+      assert.equal(held.json.decision.id, 'DR-0001');
+      const inserted = await call('POST', '/api/decisions/DR-0001/delivery', { action: 'insert-now' });
+      assert.equal(inserted.status, 200, JSON.stringify(inserted.json));
+      assert.equal(inserted.json.delivery.state, 'delivered');
+      assert.deepEqual(pasted, ['A']);
+      const moved = await call('POST', '/api/decisions/DR-0002/delivery', { action: 'choose-session', sessionKey: 'nowhere' });
+      assert.equal(moved.status, 400, JSON.stringify(moved.json));
+      const recorded = await call('POST', '/api/decisions/DR-0002/delivery', { action: 'record-only' });
+      assert.equal(recorded.status, 200, JSON.stringify(recorded.json));
+      assert.equal(recorded.json.delivery.state, 'recorded');
+      const retry = await call('POST', '/api/decisions/DR-0002/delivery', { action: 'retry' });
+      assert.equal(retry.status, 409, 'nothing to retry');
+      assert.equal(retry.json.decision.deliveryState, 'recorded');
+      const losing = await call('DELETE', '/api/decisions/DR-0001/delivery');
+      assert.equal(losing.status, 409, 'a delivered result cannot be cancelled');
+      assert.equal(losing.json.decision.deliveryState, 'delivered', 'the losing cancel receives the current state');
+      assert.equal((await call('GET', '/api/decisions/DR-0404/delivery')).status, 404);
+      assert.equal((await call('POST', '/api/decisions/DR-0001/delivery', { action: 'explode' })).status, 400);
+    });
+    assert.equal(ready.service.register({ body: body.replace('Login', 'Relogin'), requester }).ok, true);
+    assert.equal(ready.service.submit('DR-0003', draft).ok, true);
+    await ready.service.deliveriesSettled();
+    await withRoutes(ready.service, async (call) => {
+      const cancelled = await call('DELETE', '/api/decisions/DR-0003/delivery');
+      assert.equal(cancelled.status, 200, JSON.stringify(cancelled.json));
+      assert.equal(cancelled.json.decision.status, 'pending');
+      assert.equal(cancelled.json.decision.draft.length, 2, 'the answers are kept as the draft');
+    });
+  } finally {
+    await ready.close();
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });

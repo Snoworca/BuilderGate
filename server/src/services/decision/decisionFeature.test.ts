@@ -8,6 +8,7 @@ import path from 'node:path';
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { openDecisionDatabase } from './decisionDatabase.js';
 import { DECISIONS_CHANGED_EVENT, MCP_DECISION_STORE_UNAVAILABLE, startDecisionFeature, type DecisionFeature } from './decisionFeature.js';
+import { DECISION_DELIVERY_BACKSTOP_MS } from './decisionDelivery.js';
 
 const body = JSON.stringify({ title: 'Pick one', items: [{ title: 'Which?', type: 'single', options: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }] }] });
 const requester = { sessionKey: 'A', alias: 'Alpha', tabId: 't-a', agentKind: 'claude', workspaceId: 'w1', workspaceName: 'One', cwd: '/w' };
@@ -76,7 +77,7 @@ test('DR-DEC-001 AC-1 AC-4 FR-DEC-001 AC-1 the feature opens data/decisions.db u
         db.close();
       }
     } finally {
-      ready.close();
+      await ready.close();
     }
   });
 });
@@ -94,7 +95,7 @@ test('FR-DEC-001 AC-1 every change is announced to the browsers as decisions:cha
         { type: DECISIONS_CHANGED_EVENT, data: { id, pending: 0 } },
       ]);
     } finally {
-      ready.close();
+      await ready.close();
     }
   });
 });
@@ -114,7 +115,7 @@ test('FR-DEC-001 AC-8 closing the requester tab keeps its request and reports re
       assert.deepEqual(rows.map((row) => [row.id, row.status, row.requesterAlive]), [[id, 'pending', false]]);
       assert.deepEqual(broadcasts, [{ type: DECISIONS_CHANGED_EVENT, data: { id, pending: 1 } }]);
     } finally {
-      ready.close();
+      await ready.close();
     }
   });
 });
@@ -140,5 +141,99 @@ test('FR-DEC-001 AC-9 a decisions.db that is not a database turns the feature of
     const { feature } = await start(cwd);
     assert.equal(feature.ok, false);
     assert.equal(!feature.ok && feature.code, MCP_DECISION_STORE_UNAVAILABLE);
+  });
+});
+
+test('FR-DEC-006 AC-7 AC-8 the feature resumes the deliveries left waiting when it starts and retries held ones on a slow backstop tick', async () => {
+  await withCwd(async (cwd) => {
+    const signals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: true };
+    const pasted: string[] = [];
+    const ticks: Array<{ ms: number; run: () => void; stopped: boolean }> = [];
+    const startWithTerminal = () => startDecisionFeature({
+      cwd,
+      workspaces: fakeWorkspaces(),
+      broadcast: () => undefined,
+      now: () => new Date('2026-12-02T00:00:00.000Z'),
+      paster: { paste: async (sessionKey) => { pasted.push(sessionKey); return { ok: true }; } },
+      terminal: { read: () => signals },
+      scheduler: {
+        every: (ms, run) => {
+          const tick = { ms, run, stopped: false };
+          ticks.push(tick);
+          return { stop: () => { tick.stopped = true; } };
+        },
+      },
+    });
+    const ready = opened(await startWithTerminal());
+    const first = ready.service.register({ body, requester });
+    const firstId = first.ok ? first.decision.id : '';
+    assert.equal(ready.service.submit(firstId, { answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] }).ok, true);
+    await ready.service.deliveriesSettled();
+    assert.deepEqual(pasted, [], 'held while the session is busy');
+    assert.equal(ticks.length, 1, 'one backstop tick');
+    assert.equal(ticks[0].ms, DECISION_DELIVERY_BACKSTOP_MS);
+    signals.busy = false;
+    ticks[0].run();
+    await ready.service.deliveriesSettled();
+    assert.deepEqual(pasted, ['A'], 'the tick typed it once the session was free');
+
+    signals.busy = true;
+    const second = ready.service.register({ body: body.replace('Pick', 'Choose'), requester });
+    const secondId = second.ok ? second.decision.id : '';
+    assert.equal(ready.service.submit(secondId, { answers: [{ itemNo: 1, selectedOptionKeys: ['b'] }] }).ok, true);
+    await ready.service.deliveriesSettled();
+    await ready.close();
+    assert.equal(ticks[0].stopped, true, 'closing the feature stops its tick');
+    signals.busy = false;
+    const restarted = opened(await startWithTerminal());
+    try {
+      await restarted.service.deliveriesSettled();
+      assert.deepEqual(pasted, ['A', 'A'], 'the delivery left waiting is typed after the restart');
+      const got = restarted.service.get(secondId);
+      assert.equal(got.ok && got.decision.deliveryState, 'delivered');
+    } finally {
+      await restarted.close();
+    }
+  });
+});
+
+test('FR-DEC-006 AC-7 closing the feature while a result is being typed waits for it, so the restart does not type it a second time', async () => {
+  await withCwd(async (cwd) => {
+    const ready = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: false };
+    const pasted: string[] = [];
+    let release: (() => void) | undefined;
+    const startWithTerminal = (gated: boolean) => startDecisionFeature({
+      cwd,
+      workspaces: fakeWorkspaces(),
+      broadcast: () => undefined,
+      now: () => new Date('2026-12-02T00:00:00.000Z'),
+      paster: {
+        paste: async (sessionKey) => {
+          pasted.push(sessionKey);
+          if (gated) await new Promise<void>((resolve) => { release = resolve; });
+          return { ok: true };
+        },
+      },
+      terminal: { read: () => ready },
+      scheduler: { every: () => ({ stop: () => undefined }) },
+    });
+    const first = opened(await startWithTerminal(true));
+    const registered = first.service.register({ body, requester });
+    const id = registered.ok ? registered.decision.id : '';
+    assert.equal(first.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] }).ok, true);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(pasted, ['A'], 'typing has started');
+    const closing = first.close();
+    release?.();
+    await closing;
+    const restarted = opened(await startWithTerminal(false));
+    try {
+      await restarted.service.deliveriesSettled();
+      assert.deepEqual(pasted, ['A'], 'typed once');
+      const got = restarted.service.get(id);
+      assert.equal(got.ok && got.decision.deliveryState, 'delivered');
+    } finally {
+      await restarted.close();
+    }
   });
 });
