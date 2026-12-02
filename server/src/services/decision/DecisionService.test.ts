@@ -719,3 +719,99 @@ test('FR-DEC-005 AC-2 a request without lang is framed in the uiLang of the late
   assert.ok(header((h.service.resultText(id) as { ok: true; text: string }).text).startsWith(`[BuilderGate decision request ${id} answer]`),
     'the uiLang of the submit call frames the text delivery types, with no uiLang passed again');
 });
+
+/** The stored traces of a refused draft or submit: the draft, the revision and the overall note stay as they were. */
+const untouched = (h: Awaited<ReturnType<typeof harness>>, id: string) => ({
+  draft: listDecisionAnswers(h.db, id, 0).length,
+  row: h.db.prepare('SELECT status, revision, overall_note FROM decision_requests WHERE id = ?').get(id),
+});
+
+const formBody = JSON.stringify({
+  title: 'Form check',
+  items: [
+    { title: 'Token store', type: 'single', options: [{ key: 'cookie', label: 'Cookie' }, { key: 'local', label: 'Local storage' }] },
+    { title: 'Platforms', type: 'multiple', max: 2, options: [{ key: 'linux', label: 'Linux' }, { key: 'win', label: 'Windows' }, { key: 'mac', label: 'macOS' }] },
+    { title: 'Anything else?', type: 'text' },
+    { title: 'Closed list', type: 'single', allowOther: false, options: [{ key: 'yes', label: 'Yes' }, { key: 'no', label: 'No' }] },
+  ],
+});
+
+test('IR-DEC-001 AC-4 an answer that does not fit its item form type or names an option key the item lacks is refused with DECISION_ANSWER_INVALID through draft and submit, and nothing is stored', async () => {
+  const h = await harness();
+  const id = h.register(requesterA, formBody);
+  const misfits: Array<[string, Record<string, unknown>]> = [
+    ['an unknown option key on a single item', { itemNo: 1, selectedOptionKeys: ['session'] }],
+    ['two options on a single item', { itemNo: 1, selectedOptionKeys: ['cookie', 'local'] }],
+    ['an option and own text on a single item', { itemNo: 1, selectedOptionKeys: ['cookie'], otherText: 'both' }],
+    ['an unknown option key on a multiple item', { itemNo: 2, selectedOptionKeys: ['linux', 'bsd'] }],
+    ['the same option twice on a multiple item', { itemNo: 2, selectedOptionKeys: ['linux', 'linux'] }],
+    ['more options than max on a multiple item', { itemNo: 2, selectedOptionKeys: ['linux', 'win', 'mac'] }],
+    ['an option on a text item', { itemNo: 3, selectedOptionKeys: ['cookie'] }],
+    ['own text on a text item', { itemNo: 3, selectedOptionKeys: [], otherText: 'more' }],
+    ['a free text answer on a choice item', { itemNo: 1, selectedOptionKeys: ['cookie'], text: 'free' }],
+    ['own text on an item with allowOther false', { itemNo: 4, selectedOptionKeys: [], otherText: 'maybe' }],
+  ];
+  const before = untouched(h, id);
+  for (const [label, answer] of misfits) {
+    for (const [route, call] of [
+      ['draft', () => h.service.saveDraft(id, { answers: [{ itemNo: 3, selectedOptionKeys: [], text: 'fine' }, answer as never], overallNote: 'changed' })],
+      ['submit', () => h.service.submit(id, { answers: [answer as never], overallNote: 'changed' })],
+    ] as const) {
+      const result = call();
+      assert.equal(result.ok, false, `${route}: ${label}`);
+      assert.equal((result as { code: string }).code, 'DECISION_ANSWER_INVALID', `${route}: ${label}`);
+      assert.deepEqual(untouched(h, id), before, `${route}: ${label} stores nothing`);
+    }
+  }
+});
+
+test('IR-DEC-001 AC-4 answers that fit their items are kept: an option, own text where allowed, up to max options, free text and a deferred empty answer', async () => {
+  const h = await harness();
+  const id = h.register(requesterA, formBody);
+  const saved = h.service.saveDraft(id, { answers: [
+    { itemNo: 1, selectedOptionKeys: [], otherText: 'a vault' },
+    { itemNo: 2, selectedOptionKeys: ['linux', 'mac'], otherText: 'BSD' },
+    { itemNo: 3, selectedOptionKeys: [], text: 'ship it' },
+    { itemNo: 4, selectedOptionKeys: [], via: 'deferred' },
+  ] });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  assert.equal(h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }, { itemNo: 4, selectedOptionKeys: ['no'] }] }).ok, true);
+});
+
+test('IR-DEC-001 AC-4 an item note or the overall note longer than 2,000 characters is refused with DECISION_NOTE_TOO_LONG through draft and submit, and nothing is stored', async () => {
+  const h = await harness();
+  const id = h.register();
+  const long = 'n'.repeat(2001);
+  const before = untouched(h, id);
+  for (const input of [
+    { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'], note: long }] },
+    { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }], overallNote: long },
+  ]) {
+    for (const [route, result] of [['draft', h.service.saveDraft(id, input)], ['submit', h.service.submit(id, input)]] as const) {
+      assert.equal(result.ok, false, route);
+      assert.equal((result as { code: string }).code, 'DECISION_NOTE_TOO_LONG', route);
+      assert.deepEqual(untouched(h, id), before, `${route} stores nothing`);
+    }
+  }
+});
+
+test('IR-DEC-001 AC-4 an option key stored as a number is answered by its text, the key the result text names', async () => {
+  const h = await harness();
+  const id = h.register(requesterA, JSON.stringify({ title: 'Numbered', items: [{ title: 'Pick', type: 'single', options: [{ key: 1, label: 'One' }, { key: 2, label: 'Two' }] }] }));
+  const saved = h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['2'] }] });
+  assert.equal(saved.ok, true, JSON.stringify(saved).slice(0, 300));
+  const missing = h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['3'] }] });
+  assert.equal((missing as { code: string }).code, 'DECISION_ANSWER_INVALID');
+  const preview = h.service.resultText(id);
+  assert.equal(preview.ok, true);
+  assert.match((preview as { ok: true; text: string }).text, /Two/);
+});
+
+test('IR-DEC-001 AC-4 notes of exactly 2,000 characters are kept, counted as characters and not UTF-16 code units', async () => {
+  const h = await harness();
+  const id = h.register();
+  const atLimit = '😀'.repeat(2000);
+  const saved = h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'], note: atLimit }], overallNote: 'n'.repeat(2000) });
+  assert.equal(saved.ok, true, JSON.stringify(saved).slice(0, 300));
+  assert.equal(listDecisionAnswers(h.db, id, 0)[0].note, atLimit);
+});

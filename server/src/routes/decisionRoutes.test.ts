@@ -2,12 +2,15 @@
 // pipe/socket, so no TCP port is opened.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import { withLocalHttpServer } from '../testing/localHttpTestServer.js';
-import { createDecisionRoutes } from './decisionRoutes.js';
+import { createDecisionRoutes, DECISION_ROUTE_ERROR_CODES } from './decisionRoutes.js';
+import { createAuthMiddleware } from '../middleware/authMiddleware.js';
+import { AuthService } from '../services/AuthService.js';
+import { CryptoService } from '../services/CryptoService.js';
 import { startDecisionFeature, type DecisionFeature } from '../services/decision/decisionFeature.js';
 import { decisionDataPaths, openDecisionDatabase } from '../services/decision/decisionDatabase.js';
 import type { SqliteDatabase } from '../utils/nodeSqlite.js';
@@ -174,7 +177,7 @@ test('FR-DEC-001 AC-1 DR-DEC-001 AC-4 AC-7 a request whose request_json is NULL 
   });
 });
 
-test('FR-DEC-005 AC-2 AC-6 PUT draft answers previewText in the uiLang the client sent, the same text the submitted decision formats to', async () => {
+test('FR-DEC-005 AC-2 AC-6 IR-DEC-001 AC-3 PUT draft answers previewText in the uiLang the client sent, the same text the submitted decision formats to', async () => {
   await withFeature(async (service) => {
     service.register({ body, requester });
     await withRoutes(service, async (call) => {
@@ -267,4 +270,102 @@ test('FR-DEC-006 AC-3 AC-4 AC-9 AC-10 the delivery routes report the delivery an
     await ready.close();
     rmSync(cwd, { recursive: true, force: true });
   }
+});
+
+test('IR-DEC-001 AC-1 behind the real authMiddleware the five decision routes answer 401 without a valid token and are served with one', async () => {
+  await withFeature(async (service) => {
+    service.register({ body, requester });
+    service.register({ body: body.replace('Login', 'Logout'), requester });
+    const authService = new AuthService({ password: 'unused-password', durationMs: 60000, jwtSecret: 'decision-routes-auth-jwt-secret' }, new CryptoService('decision-routes-auth-test'));
+    const app = express();
+    app.use(express.json());
+    app.use('/api/decisions', createAuthMiddleware(() => authService), createDecisionRoutes(() => service));
+    const { token } = authService.issueToken();
+    const routes: Array<[string, string, unknown]> = [
+      ['GET', '/api/decisions', undefined],
+      ['GET', '/api/decisions/DR-0001', undefined],
+      ['PUT', '/api/decisions/DR-0001/draft', draft],
+      ['POST', '/api/decisions/DR-0001/submit', {}],
+      ['POST', '/api/decisions/DR-0002/dismiss', undefined],
+    ];
+    await withLocalHttpServer(app, async (fixture) => {
+      const call = async (method: string, p: string, data: unknown, authorization?: string) => (await fixture.request({
+        method, path: p,
+        headers: { ...(authorization ? { authorization } : {}), ...(data === undefined ? {} : { 'content-type': 'application/json' }) },
+        body: data === undefined ? undefined : JSON.stringify(data),
+      })).statusCode;
+      for (const [method, p, data] of routes) {
+        for (const authorization of [undefined, 'Bearer not-a-jwt', 'Bearer bg_mcp_fixed_access_key']) {
+          assert.equal(await call(method, p, data, authorization), 401, `${method} ${p} with ${String(authorization)}`);
+        }
+      }
+      assert.equal(storedState(service, 'DR-0001').status, 'pending', 'nothing changed without a token');
+      assert.equal(storedState(service, 'DR-0001').draft.length, 0, 'no draft stored without a token');
+      for (const [method, p, data] of routes) {
+        assert.equal(await call(method, p, data, `Bearer ${token}`), 200, `${method} ${p} with a token`);
+      }
+    });
+  });
+  const index = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+  assert.match(index, /app\.use\('\/api\/decisions', authMiddleware, createDecisionRoutes\(/, 'index.ts mounts the decision routes behind the JWT middleware');
+});
+
+test('IR-DEC-001 AC-2 every error code a decision route answers has an apiError key in both catalogs, and none is DECISION_MISMATCH', async () => {
+  const catalog = (lang: string) => JSON.parse(readFileSync(new URL(`../../../frontend/public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
+  for (const lang of ['en', 'ko']) {
+    const messages = catalog(lang);
+    assert.deepEqual(DECISION_ROUTE_ERROR_CODES.filter((code) => typeof messages[`apiError.${code}`] !== 'string'), [], `${lang} lacks apiError keys`);
+  }
+  assert.equal(DECISION_ROUTE_ERROR_CODES.includes('DECISION_MISMATCH' as never), false, 'apiError.DECISION_MISMATCH keeps its own meaning');
+  const literalCodes = (relative: string) => [...readFileSync(new URL(relative, import.meta.url), 'utf8').matchAll(/code:\s*'([A-Z][A-Z0-9_]+)'/g)].map((m) => m[1]);
+  const written = new Set([...literalCodes('./decisionRoutes.ts'), ...literalCodes('../services/decision/DecisionService.ts')]);
+  assert.ok(written.size > 0, 'the code literals were found');
+  assert.deepEqual([...written].filter((code) => !DECISION_ROUTE_ERROR_CODES.includes(code as never)), [], 'every code the routes or the service can answer is listed');
+  const answered = new Set<string>();
+  await withFeature(async (service, cwd) => {
+    service.register({ body, requester });
+    service.register({ body: body.replace('Login', 'Logout'), requester });
+    await withRoutes(service, async (call) => {
+      for (const [method, p, data] of [
+        ['GET', '/api/decisions/DR-0042', undefined],
+        ['GET', '/api/decisions?status=bogus', undefined],
+        ['PUT', '/api/decisions/DR-0001/draft', { answers: [{ itemNo: 1, selectedOptionKeys: ['nope'] }] }],
+        ['PUT', '/api/decisions/DR-0001/draft', { overallNote: 'n'.repeat(2001) }],
+        ['POST', '/api/decisions/DR-0001/delivery', { action: 'explode' }],
+      ] as const) {
+        const failed = await call(method, p, data);
+        assert.ok(failed.status >= 400, `${method} ${p}`);
+        answered.add(failed.json.error.code);
+      }
+      assert.equal((await call('POST', '/api/decisions/DR-0002/dismiss')).status, 200);
+      answered.add((await call('POST', '/api/decisions/DR-0002/submit', {})).json.error.code);
+    });
+    await loseBody(cwd, 'DR-0001');
+    await withRoutes(service, async (call) => { answered.add((await call('GET', '/api/decisions/DR-0001')).json.error.code); });
+  });
+  await withRoutes(undefined, async (call) => { answered.add((await call('GET', '/api/decisions')).json.error.code); });
+  assert.deepEqual([...answered].filter((code) => !DECISION_ROUTE_ERROR_CODES.includes(code as never)), [], 'every answered code is listed');
+});
+
+test('IR-DEC-001 AC-4 PUT draft and POST submit refuse a note longer than 2,000 characters and an answer that does not fit its item, and store nothing', async () => {
+  await withFeature(async (service) => {
+    service.register({ body, requester });
+    await withRoutes(service, async (call) => {
+      for (const [p, data, code] of [
+        ['/api/decisions/DR-0001/draft', { ...draft, overallNote: 'n'.repeat(2001) }, 'DECISION_NOTE_TOO_LONG'],
+        ['/api/decisions/DR-0001/submit', { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'], note: 'n'.repeat(2001) }] }, 'DECISION_NOTE_TOO_LONG'],
+        ['/api/decisions/DR-0001/draft', { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie', 'local'] }] }, 'DECISION_ANSWER_INVALID'],
+        ['/api/decisions/DR-0001/submit', { answers: [{ itemNo: 2, selectedOptionKeys: ['cookie'] }] }, 'DECISION_ANSWER_INVALID'],
+      ] as const) {
+        const refused = await call(p.endsWith('draft') ? 'PUT' : 'POST', p, data);
+        assert.equal(refused.status, 400, `${p} ${JSON.stringify(refused.json)}`);
+        assert.equal(refused.json.error.code, code, p);
+      }
+      const kept = await call('PUT', '/api/decisions/DR-0001/draft', { ...draft, overallNote: 'n'.repeat(2000) });
+      assert.equal(kept.status, 200, JSON.stringify(kept.json).slice(0, 300));
+    });
+    const stored = storedState(service, 'DR-0001');
+    assert.equal(stored.status, 'pending');
+    assert.equal(stored.overallNote, 'n'.repeat(2000), 'only the draft within the limits was stored');
+  });
 });

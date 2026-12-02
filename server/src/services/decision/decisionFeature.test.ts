@@ -2,7 +2,7 @@
 // directory, links the service to the workspaces and the browsers, and turns only itself off when the store fails.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
@@ -236,4 +236,70 @@ test('FR-DEC-006 AC-7 closing the feature while a result is being typed waits fo
       await restarted.close();
     }
   });
+});
+
+test('IR-DEC-001 AC-5 registering, drafting, submitting, cancelling, dismissing and each delivery state change broadcast decisions:changed with the id and the pending count', async () => {
+  await withCwd(async (cwd) => {
+    const signals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: true };
+    const broadcasts: Array<{ type: string; data: Record<string, unknown> }> = [];
+    const ready = opened(await startDecisionFeature({
+      cwd,
+      workspaces: fakeWorkspaces(),
+      broadcast: (type, data) => { broadcasts.push({ type, data: data as Record<string, unknown> }); },
+      now: () => new Date('2026-12-02T00:00:00.000Z'),
+      paster: { paste: async () => ({ ok: true }) },
+      terminal: { read: () => signals },
+      scheduler: { every: () => ({ stop: () => undefined }) },
+    }));
+    try {
+      const seen = (from: number) => broadcasts.slice(from);
+      const idOf = (result: ReturnType<typeof ready.service.register>) => (result.ok ? result.decision.id : '');
+      let mark = broadcasts.length;
+      const first = idOf(ready.service.register({ body, requester }));
+      assert.deepEqual(seen(mark), [{ type: DECISIONS_CHANGED_EVENT, data: { id: first, pending: 1 } }], 'registered');
+      mark = broadcasts.length;
+      assert.equal(ready.service.saveDraft(first, { answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] }).ok, true);
+      assert.deepEqual(seen(mark), [{ type: DECISIONS_CHANGED_EVENT, data: { id: first, pending: 1 } }], 'drafted');
+      mark = broadcasts.length;
+      assert.equal(ready.service.submit(first).ok, true);
+      await ready.service.deliveriesSettled();
+      assert.deepEqual(seen(mark), [
+        { type: DECISIONS_CHANGED_EVENT, data: { id: first, pending: 0 } },
+        { type: DECISIONS_CHANGED_EVENT, data: { id: first, pending: 0 } },
+      ], 'submitted, then the delivery held on the busy session');
+      mark = broadcasts.length;
+      assert.equal(ready.service.cancelDelivery(first).ok, true);
+      assert.deepEqual(seen(mark), [{ type: DECISIONS_CHANGED_EVENT, data: { id: first, pending: 1 } }], 'cancel and edit');
+      assert.equal(ready.service.submit(first).ok, true);
+      await ready.service.deliveriesSettled();
+      mark = broadcasts.length;
+      assert.equal((await ready.service.deliveryAction(first, { action: 'record-only' })).ok, true);
+      assert.deepEqual(seen(mark), [{ type: DECISIONS_CHANGED_EVENT, data: { id: first, pending: 0 } }], 'delivery state recorded');
+      const second = idOf(ready.service.register({ body: body.replace('Pick', 'Choose'), requester }));
+      mark = broadcasts.length;
+      assert.equal(ready.service.cancel(second).ok, true);
+      assert.deepEqual(seen(mark), [{ type: DECISIONS_CHANGED_EVENT, data: { id: second, pending: 0 } }], 'cancelled');
+      const third = idOf(ready.service.register({ body: body.replace('Pick', 'Drop'), requester }));
+      mark = broadcasts.length;
+      assert.equal(ready.service.dismiss(third).ok, true);
+      assert.deepEqual(seen(mark), [{ type: DECISIONS_CHANGED_EVENT, data: { id: third, pending: 0 } }], 'dismissed');
+      const fourth = idOf(ready.service.register({ body: body.replace('Pick', 'Type'), requester }));
+      assert.equal(ready.service.submit(fourth, { answers: [{ itemNo: 1, selectedOptionKeys: ['b'] }] }).ok, true);
+      await ready.service.deliveriesSettled();
+      signals.busy = false;
+      mark = broadcasts.length;
+      assert.equal((await ready.service.deliveryAction(fourth, { action: 'insert-now' })).ok, true);
+      assert.ok(seen(mark).length > 0, 'delivered');
+      assert.deepEqual(seen(mark).filter((event) => event.data.id !== fourth || event.data.pending !== 0), [], 'the delivery announces its own id and the pending count');
+      assert.equal(ready.service.get(fourth).ok && (ready.service.get(fourth) as { ok: true; decision: { deliveryState: string } }).decision.deliveryState, 'delivered');
+      assert.ok(broadcasts.every((event) => event.type === DECISIONS_CHANGED_EVENT && Object.keys(event.data).sort().join() === 'id,pending'),
+        'every broadcast is decisions:changed with the id and the pending count only');
+    } finally {
+      await ready.close();
+    }
+  });
+  const index = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');
+  const wiring = index.slice(index.indexOf('decisionFeature = await startDecisionFeature('), index.indexOf("console.log('[Decision] decisions.db opened')"));
+  assert.match(wiring, /broadcast: \(type, data\) => \(app\.get\('wsRouter'\) as WsRouter \| undefined\)\?\.broadcastAll\(type, data\)/,
+    'index.ts sends the decision broadcasts through broadcastAll on app.get(\'wsRouter\')');
 });
