@@ -165,7 +165,7 @@ export function decisionDeliveryActions(state: DecisionDeliveryState, reasons: r
   return ['insert-now', 'copy-text', 'choose-session', 'record-only', 'cancel-and-edit'];
 }
 
-// @req FR-DEC-006 AC-9
+// @req FR-DEC-006 AC-4 AC-5 AC-9 AC-12 AC-13
 // @req FR-DEC-007 AC-4 AC-5
 /** What the delivery action endpoint accepts: the offered actions, and Record only of the target picker wherever Choose another session opens it. */
 export function decisionDeliveryAccepts(actions: readonly DecisionDeliveryAction[], action: DecisionDeliveryAction): boolean {
