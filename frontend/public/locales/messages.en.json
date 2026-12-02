@@ -25,6 +25,7 @@
   "apiError.DECISION_NOT_FOUND": "Decision request not found.",
   "apiError.DECISION_STATE_CONFLICT": "The decision request has already changed. Its current state is shown.",
   "apiError.DECISION_STORE_UNAVAILABLE": "The decision store could not be opened on this server.",
+  "apiError.DECISION_TARGET_GONE": "The target session is closed. Choose another session or copy the text.",
   "apiError.DECRYPTION_ERROR": "Decryption failed.",
   "apiError.DIRECTORY_TOO_LARGE": "Directory has too many entries.",
   "apiError.DOWNLOAD_TOKEN_INVALID": "The download link is invalid, used or expired.",

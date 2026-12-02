@@ -12,6 +12,7 @@ const FAILURE_STATUS = {
   DECISION_ANSWER_INVALID: 400,
   DECISION_NOTE_TOO_LONG: 400,
   DECISION_STATE_CONFLICT: 409,
+  DECISION_TARGET_GONE: 409,
   DECISION_DOCUMENT_UNAVAILABLE: 500,
 } satisfies Record<DecisionFailure['code'], number>;
 
@@ -23,6 +24,7 @@ const failureMessage = (failure: DecisionFailure): string => {
     case 'DECISION_NOTE_TOO_LONG':
     case 'DECISION_DOCUMENT_UNAVAILABLE': return failure.reason;
     case 'DECISION_STATE_CONFLICT': return `decision request ${failure.decision.id} is ${failure.decision.status}`;
+    case 'DECISION_TARGET_GONE': return `the target session of decision request ${failure.id} is closed`;
   }
 };
 
@@ -62,7 +64,7 @@ export function createDecisionRoutes(service: () => DecisionService | undefined)
   const using = (handle: (decisions: DecisionService, req: Request, res: Response) => void) => (req: Request, res: Response) => {
     const decisions = service();
     if (!decisions) {
-      res.status(503).json({ error: { code: DECISION_STORE_UNAVAILABLE, message: 'The decision store could not be opened on this server.' } });
+      res.status(503).json({ error: { code: 'DECISION_STORE_UNAVAILABLE' satisfies typeof DECISION_STORE_UNAVAILABLE, message: 'The decision store could not be opened on this server.' } });
       return;
     }
     handle(decisions, req, res);

@@ -139,7 +139,9 @@ export type DecisionFailure =
   /** The request exists but its stored body (request_json) cannot be read; nothing was changed. */
   | { ok: false; code: 'DECISION_DOCUMENT_UNAVAILABLE'; id: string; reason: string }
   /** The change is not allowed from the state the request is in; decision is that state. */
-  | { ok: false; code: 'DECISION_STATE_CONFLICT'; decision: DecisionRecord };
+  | { ok: false; code: 'DECISION_STATE_CONFLICT'; decision: DecisionRecord }
+  /** Retry was offered, but the session the delivery types into is closed; nothing was changed (FR-DEC-006 AC-9). */
+  | { ok: false; code: 'DECISION_TARGET_GONE'; id: string; sessionKey: string | null };
 
 export type DecisionOutcome = { ok: true; decision: DecisionRecord } | DecisionFailure;
 
@@ -384,7 +386,12 @@ export class DecisionService {
     }
     const sessionKey = action === 'choose-session' ? input.sessionKey : current.decision.deliveryTargetSessionKey;
     if (typeof sessionKey !== 'string' || !this.deps.sessions.isOpen(sessionKey)) {
-      return action === 'choose-session' ? invalid('sessionKey must name an open session') : this.refusal(id);
+      if (action === 'choose-session') return invalid('sessionKey must name an open session');
+      // @req FR-DEC-006 AC-9
+      // @req IR-DEC-001 AC-2
+      return current.delivery.actions.includes('retry')
+        ? { ok: false, code: 'DECISION_TARGET_GONE', id, sessionKey: typeof sessionKey === 'string' ? sessionKey : null }
+        : this.refusal(id);
     }
     const from = action === 'retry' ? "status = 'decided' AND delivery_state = 'failed'" : DELIVERY_OPEN;
     if (!this.updateDelivery(id, `delivery_state = 'waiting', delivery_failure_code = NULL, delivery_target_session_key = ?`, [sessionKey], from)) {
