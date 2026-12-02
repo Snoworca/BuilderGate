@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-02T03:59:40.396Z",
+  "generatedAt": "2026-12-02T06:19:26.183Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "7365dd959bcaf7b64e77307932bce0c8e30d20ae9ce893530b69d0e051f90d5d",
+    "value": "a7d981dba1be97897f5a20dbb464b82d8f103ed1cbc619d3fd9bdf9296b9e3aa",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -28,13 +28,13 @@
         "path": "docs/spec/30.buildergate-stability.srs.md",
         "sha256": "80bd11e88adb319a95757b450854b6e1fda549f06d4e8ba6bc3327bf53a4684b",
         "size": 1641171,
-        "mtimeMs": 1796183978053.8767
+        "mtimeMs": 1796184893839.901
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
         "sha256": "6b64fa6d9d5d8701bf559d72254239eba3d831a0ce865600dfd3fdc011fcbf10",
         "size": 245415,
-        "mtimeMs": 1796183975632.67
+        "mtimeMs": 1796184893842.901
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
@@ -56,9 +56,9 @@
       },
       {
         "path": "docs/spec/44.ui-design-system.srs.md",
-        "sha256": "a0421237839d85b6d505ca99e12ba65f24876a66ae66fd0a03e98e41e4ded8cb",
-        "size": 118714,
-        "mtimeMs": 1796123523295.4067
+        "sha256": "b555e0ea625eb82e298de44ec67ebfa9a65bd4e468127d28b2e92e03c3a33464",
+        "size": 119393,
+        "mtimeMs": 1796192363858.5625
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
