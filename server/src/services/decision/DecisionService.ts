@@ -100,8 +100,10 @@ export interface DecisionListRow extends Omit<DecisionRequestRecord, 'deliveredT
 export interface DecisionRecord extends DecisionRequestRecord {
   stale: boolean;
   requesterAlive: boolean;
-  /** The original request as uploaded. */
+  /** The original request as uploaded; null when it cannot be read. */
   request: unknown;
+  /** Why the request document cannot be read; set only on the answer of a dismiss or cancel that closed it anyway. */
+  documentUnavailable?: string;
   /** Revision 0. */
   draft: DecisionAnswerRecord[];
   /** The answers of the current revision; empty while nothing is decided. */
@@ -128,9 +130,10 @@ export type DecisionRegistration =
 
 type DocumentUnavailable = Extract<DecisionFailure, { code: 'DECISION_DOCUMENT_UNAVAILABLE' }>;
 /** The parsed request document, read before a change so the answer matches what the change committed. */
-type RequestDocument = { ok: true; request: unknown } | DocumentUnavailable;
+type RequestDocument = { ok: true; request: unknown; unavailable?: string } | DocumentUnavailable;
 
-type TransitionRule = { set?: string; setParams?: unknown[]; where?: string };
+/** closesWithoutDocument: the change needs no request content, so a lost document must not keep the request open. */
+type TransitionRule = { set?: string; setParams?: unknown[]; where?: string; closesWithoutDocument?: boolean };
 
 /** overall_note stays as it is unless the input names one; parameters from noteParams. */
 const KEEP_OR_SET_NOTE = 'overall_note = CASE WHEN ? THEN ? ELSE overall_note END';
@@ -251,12 +254,12 @@ export class DecisionService {
   // @req FR-DEC-001 AC-1 AC-5 AC-10
   /** Closes a pending request without deciding. Nothing is typed; the agent sees the state through get and list. */
   dismiss(id: string): DecisionOutcome {
-    return this.transition(id, 'dismissed', {}, () => this.supersedeWaitingQuestions(id));
+    return this.transition(id, 'dismissed', { closesWithoutDocument: true }, () => this.supersedeWaitingQuestions(id));
   }
 
   // @req FR-DEC-001 AC-1 AC-10
   cancel(id: string): DecisionOutcome {
-    return this.transition(id, 'cancelled', {}, () => this.supersedeWaitingQuestions(id));
+    return this.transition(id, 'cancelled', { closesWithoutDocument: true }, () => this.supersedeWaitingQuestions(id));
   }
 
   // @req FR-DEC-001 AC-10
@@ -289,7 +292,11 @@ export class DecisionService {
    * writes share its transaction. No lock: a request that changed meanwhile simply matches no row.
    */
   private transition(id: string, to: DecisionStatus, rule: TransitionRule, alsoWrite: () => void): DecisionOutcome {
-    const document = this.readDocument(id);
+    const read = this.readDocument(id);
+    // @req FR-DEC-001 AC-5
+    const document: RequestDocument = !read.ok && rule.closesWithoutDocument
+      ? { ok: true, request: null, unavailable: read.reason }
+      : read;
     if (!document.ok) return this.refusal(id, document);
     const { db } = this.deps;
     const from = DECISION_STATUSES.filter((status) => DECISION_STATUS_TRANSITIONS[status].includes(to));
@@ -335,6 +342,7 @@ export class DecisionService {
         stale: this.isStale(row, clock.now().getTime()),
         requesterAlive: this.requesterAlive(row),
         request: read.request,
+        ...(read.unavailable === undefined ? {} : { documentUnavailable: read.unavailable }),
         draft: listDecisionAnswers(db, id, 0),
         answers: row.revision > 0 ? listDecisionAnswers(db, id, row.revision) : [],
       },
