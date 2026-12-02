@@ -70,6 +70,8 @@ export interface DecisionRegisterInput {
   /** The uploaded request JSON, stored verbatim. */
   body: string;
   requester: DecisionRequester;
+  /** The earlier request this one replaces (replaces_id); it must exist. */
+  replacesId?: string | null;
 }
 
 export interface DecisionDraftInput {
@@ -154,7 +156,7 @@ export type DecisionListing =
 
 export type DecisionRegistration =
   | { ok: true; decision: DecisionRecord; duplicateOf: string | null }
-  | Extract<DecisionFailure, { code: 'DECISION_INVALID' | 'DECISION_DOCUMENT_UNAVAILABLE' }>;
+  | Extract<DecisionFailure, { code: 'DECISION_INVALID' | 'DECISION_DOCUMENT_UNAVAILABLE' | 'DECISION_NOT_FOUND' }>;
 
 type DocumentUnavailable = Extract<DecisionFailure, { code: 'DECISION_DOCUMENT_UNAVAILABLE' }>;
 /** The parsed request document, read before a change so the answer matches what the change committed. */
@@ -188,10 +190,13 @@ export class DecisionService {
   }
 
   // @req FR-DEC-001 AC-1 AC-6
+  // @req IR-DEC-002 AC-8 AC-9
   register(input: DecisionRegisterInput): DecisionRegistration {
     const { db, clock, notifier } = this.deps;
     const problem = requestBodyProblem(input.body);
     if (problem) return invalid(problem);
+    const replacesId = input.replacesId ?? null;
+    if (replacesId !== null && !getDecisionRequest(db, replacesId)) return { ok: false, code: 'DECISION_NOT_FOUND', id: replacesId };
     const hash = decisionBodyHash(input.body);
     const same = db.prepare(`SELECT id FROM decision_requests
       WHERE requester_session_key = ? AND doc_hash = ? AND status = 'pending' ORDER BY created_at, id LIMIT 1`)
@@ -212,6 +217,7 @@ export class DecisionService {
       workspaceId: requester.workspaceId,
       workspaceName: requester.workspaceName,
       cwd: requester.cwd,
+      replacesId,
       createdAt: clock.now().toISOString(),
     });
     notifier.changed(created.id);

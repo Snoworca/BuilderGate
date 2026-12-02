@@ -52,6 +52,7 @@ import {
   type DecisionTerminalSignals,
 } from './services/decision/decisionDelivery.js';
 import { createDecisionRoutes } from './routes/decisionRoutes.js';
+import { connectedScreenCount, createDecisionWebOrigin, rememberAuthenticatedOrigin } from './services/McpDecisionTools.js';
 import { createRoleRoutes } from './routes/roleRoutes.js';
 import { createMemoryRoutes } from './routes/memoryRoutes.js';
 import { unavailableSearchStatus } from './services/memory/search/MemorySearch.js';
@@ -235,6 +236,8 @@ type TerminalAuthorityDebugHandlerName =
 const app = express();
 const PORT = process.env.PORT || config.server.port;
 const HTTP_PORT = Number(PORT) - 1; // HTTP redirect port
+// IR-DEC-002 AC-7: the address decision.request hands back points at the web server, never at the MCP listener.
+const decisionWebOrigin = createDecisionWebOrigin(PORT);
 const DAEMON_START_ATTEMPT_ID = process.env.BUILDERGATE_DAEMON_START_ID ?? null;
 const DAEMON_STATE_GENERATION = Number.parseInt(process.env.BUILDERGATE_DAEMON_STATE_GENERATION ?? '', 10);
 const TOTP_SECRET_FILE_PATH = process.env.BUILDERGATE_TOTP_SECRET_PATH;
@@ -1069,7 +1072,7 @@ function setupRoutes(): void {
   app.use('/api/auth', authRoutes);
 
   // Protected session routes (auth required)
-  const authMiddleware = createAuthMiddleware(() => authService);
+  const authMiddleware: express.RequestHandler = rememberAuthenticatedOrigin(createAuthMiddleware(() => authService), decisionWebOrigin);
   const settingsRoutes = createSettingsRoutes(settingsService);
   app.use('/api/settings', authMiddleware, settingsRoutes);
   const commandPresetRoutes = createCommandPresetRoutes(commandPresetService);
@@ -2199,6 +2202,12 @@ async function startServer(): Promise<void> {
       loopControl: loopService,
       // FR-TODO-005: buildergate.todo.* go through the same list as the panel.
       todoControl: todoService,
+      // IR-DEC-002: buildergate.decision.* go through DecisionService; off while decisions.db cannot be opened.
+      decisionControl: {
+        service: () => (decisionFeature?.ok ? decisionFeature.service : undefined),
+        webOrigin: () => decisionWebOrigin.origin(),
+        openClients: () => connectedScreenCount(app.get('wsRouter') as WsRouter | undefined),
+      },
       // FR-MSG-007: buildergate.room.* for session agents.
       roomControl: messengerRooms,
       // #287: buildergate.memory.* and buildergate.roles.*; SEC-MEM-003 guards the lead's tab.

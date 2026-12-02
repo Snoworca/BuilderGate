@@ -60,6 +60,15 @@ import {
 } from './McpTodoTools.js';
 import type { TodoAuthor } from './todo/TodoService.js';
 import {
+  MCP_DECISION_TOOL_DESCRIPTIONS,
+  MCP_DECISION_TOOL_NAMES,
+  MCP_DECISION_TOOL_SCHEMAS,
+  callMcpDecisionTool,
+  isMcpDecisionTool,
+  type McpDecisionControl,
+} from './McpDecisionTools.js';
+import type { DecisionRequester } from './decision/DecisionService.js';
+import {
   MCP_ROOM_TOOL_DESCRIPTIONS,
   MCP_ROOM_TOOL_NAMES,
   MCP_ROOM_TOOL_SCHEMAS,
@@ -114,6 +123,8 @@ type McpToolServiceDeps = {
   loopControl?: McpLoopControl;
   /** FR-TODO-005: the to-do list (buildergate.todo.*). */
   todoControl?: McpTodoControl;
+  /** IR-DEC-002: decision requests (buildergate.decision.*). */
+  decisionControl?: McpDecisionControl;
   /** FR-MSG-007: messenger rooms (buildergate.room.*). */
   roomControl?: McpRoomControl;
   /** #287: long-term memory and the lead/coordinator registry; absent when memory.db could not be opened. */
@@ -272,6 +283,7 @@ export const BUILDERGATE_MCP_TOOL_NAMES = [
   ...MCP_MANAGEMENT_TOOL_NAMES,
   ...MCP_LOOP_TOOL_NAMES,
   ...MCP_TODO_TOOL_NAMES,
+  ...MCP_DECISION_TOOL_NAMES,
   ...MCP_ROOM_TOOL_NAMES,
   ...MCP_MEMORY_TOOL_NAMES,
   ...MCP_PEER_TOOL_NAMES,
@@ -441,6 +453,7 @@ const TOOL_SCHEMAS: Record<string, StringRecord> = {
   ...MCP_MANAGEMENT_TOOL_SCHEMAS,
   ...MCP_LOOP_TOOL_SCHEMAS,
   ...MCP_TODO_TOOL_SCHEMAS,
+  ...MCP_DECISION_TOOL_SCHEMAS,
   ...MCP_ROOM_TOOL_SCHEMAS,
   ...MCP_MEMORY_TOOL_SCHEMAS,
   ...MCP_PEER_TOOL_SCHEMAS,
@@ -970,6 +983,9 @@ async function callLocalTool(
       }
       if (isMcpTodoTool(name)) {
         return withAudit(deps, state, name, actor, context, {}, await callMcpTodoTool(deps.todoControl, name, actor, args, await todoAuthorOf(deps, actor)));
+      }
+      if (isMcpDecisionTool(name)) {
+        return withAudit(deps, state, name, actor, context, {}, await callMcpDecisionTool(deps.decisionControl, name, args, await decisionRequesterOf(deps, actor)));
       }
       if (isMcpRoomTool(name)) {
         return withAudit(deps, state, name, actor, context, {}, await callMcpRoomTool(deps.roomControl, name, actor, args));
@@ -1689,6 +1705,15 @@ async function todoAuthorOf(deps: McpToolServiceDeps, actor: StringRecord): Prom
   if (!sessionKey) return { kind: 'session', sessionKey: null, name: 'MCP' };
   const session = await findLiveSession(deps, (entry) => asString(entry.sessionKey) === sessionKey);
   return { kind: 'session', sessionKey, name: asString(session?.alias) ?? sessionKey };
+}
+
+// @req IR-DEC-002 AC-6
+/** The session a decision request comes from: the connection's own, never one named in the arguments. */
+async function decisionRequesterOf(deps: McpToolServiceDeps, actor: StringRecord): Promise<DecisionRequester | undefined> {
+  const sessionKey = asString(actor.sessionKey);
+  if (!sessionKey) return undefined;
+  const session = await findLiveSession(deps, (entry) => asString(entry.sessionKey) === sessionKey);
+  return { sessionKey, alias: asString(session?.alias) ?? sessionKey };
 }
 
 async function findLiveSession(deps: McpToolServiceDeps, match: (session: StringRecord) => boolean): Promise<StringRecord | undefined> {
@@ -3144,6 +3169,7 @@ function toolDescription(name: string): string {
     ...MCP_MANAGEMENT_TOOL_DESCRIPTIONS,
     ...MCP_LOOP_TOOL_DESCRIPTIONS,
     ...MCP_TODO_TOOL_DESCRIPTIONS,
+    ...MCP_DECISION_TOOL_DESCRIPTIONS,
     ...MCP_ROOM_TOOL_DESCRIPTIONS,
     ...MCP_MEMORY_TOOL_DESCRIPTIONS,
     ...MCP_PEER_TOOL_DESCRIPTIONS,
