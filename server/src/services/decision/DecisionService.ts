@@ -1,6 +1,5 @@
 // FR-DEC-001: the one owner of the decision request rules. REST routes and MCP tools call it and keep no
 // rule of their own, so the same input through either leaves the same stored state.
-import { createHash } from 'node:crypto';
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
 import {
   DECISION_ANSWER_VIAS,
@@ -18,7 +17,7 @@ import {
   type DecisionRequestRecord,
   type DecisionStatus,
 } from './decisionDatabase.js';
-import type { DecisionDocumentStore } from './decisionDocuments.js';
+import { decisionBodyHash, isWellFormedUnicode, type DecisionDocumentStore } from './decisionDocuments.js';
 
 // The boundaries the service owns (AC-2): the feature passes the real ones, tests pass their own.
 
@@ -102,7 +101,7 @@ export interface DecisionRecord extends DecisionRequestRecord {
   requesterAlive: boolean;
   /** The original request as uploaded; null when it cannot be read. */
   request: unknown;
-  /** Why the request document cannot be read; set only on the answer of a dismiss or cancel that closed it anyway. */
+  /** Why the request document cannot be read; set on the answer of a dismiss or cancel that closed it anyway, and on the current state a DECISION_STATE_CONFLICT refusal carries. */
   documentUnavailable?: string;
   /** Revision 0. */
   draft: DecisionAnswerRecord[];
@@ -155,7 +154,7 @@ export class DecisionService {
     const { db, documents, clock, notifier } = this.deps;
     const problem = requestBodyProblem(input.body);
     if (problem) return invalid(problem);
-    const hash = createHash('sha256').update(input.body, 'utf8').digest('hex');
+    const hash = decisionBodyHash(input.body);
     const same = db.prepare(`SELECT id FROM decision_requests
       WHERE requester_session_key = ? AND doc_hash = ? AND status = 'pending' ORDER BY created_at, id LIMIT 1`)
       .get(input.requester.sessionKey, hash) as { id: string } | undefined;
@@ -439,8 +438,7 @@ function answerProblem(answer: unknown, formTypes: readonly DecisionFormType[]):
 
 /** Enough of the request for the database to store it; the full schema check belongs to the request validation. */
 function requestBodyProblem(body: string): string | undefined {
-  // A lone surrogate would not survive the UTF-8 document as uploaded.
-  if (Buffer.from(body, 'utf8').toString('utf8') !== body) return 'the request is not well-formed Unicode';
+  if (!isWellFormedUnicode(body)) return 'the request is not well-formed Unicode';
   const parsed = parseJson(body);
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return 'the request must be a JSON object';
   const { items } = parsed as { items?: unknown };

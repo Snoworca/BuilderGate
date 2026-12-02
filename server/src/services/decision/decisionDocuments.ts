@@ -19,6 +19,16 @@ export interface DecisionDocumentStore {
   readRequest(id: string): string;
 }
 
+/** sha256 (hex) of the body's UTF-8 bytes: the one rule for doc_hash and for duplicate detection (FR-DEC-001 AC-6). */
+export function decisionBodyHash(body: string): string {
+  return createHash('sha256').update(body, 'utf8').digest('hex');
+}
+
+/** False when the body holds a lone surrogate, which becomes U+FFFD in UTF-8 and so could not be read back as uploaded. */
+export function isWellFormedUnicode(body: string): boolean {
+  return Buffer.from(body, 'utf8').toString('utf8') === body;
+}
+
 // Only server-made ids reach the file system, so no id can name a path outside the documents folder.
 const DECISION_ID_PATTERN = /^DR-\d{4,}$/;
 
@@ -35,12 +45,10 @@ export function createDecisionDocumentStore(directory: string): DecisionDocument
     },
     writeRequest(id, body) {
       const file = requestFile(id);
-      const bytes = Buffer.from(body, 'utf8');
-      // A lone surrogate becomes U+FFFD in UTF-8, so such a body could not be read back as uploaded.
-      if (bytes.toString('utf8') !== body) throw new Error(`the body of ${id} is not well-formed Unicode`);
+      if (!isWellFormedUnicode(body)) throw new Error(`the body of ${id} is not well-formed Unicode`);
       fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, bytes, { flag: 'wx' });
-      return { path: file, hash: createHash('sha256').update(bytes).digest('hex') };
+      fs.writeFileSync(file, body, { encoding: 'utf8', flag: 'wx' });
+      return { path: file, hash: decisionBodyHash(body) };
     },
     readRequest(id) {
       return fs.readFileSync(requestFile(id), 'utf8');
