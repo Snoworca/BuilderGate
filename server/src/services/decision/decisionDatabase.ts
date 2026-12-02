@@ -281,7 +281,19 @@ export function insertDecisionRequest(db: SqliteDatabase, documents: DecisionDoc
 // @req DR-DEC-001 AC-7
 export function getDecisionRequest(db: SqliteDatabase, id: string): DecisionRequestRecord | undefined {
   const row = db.prepare('SELECT * FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
-  if (!row) return undefined;
+  return row ? toDecisionRequestRecord(row) : undefined;
+}
+
+// @req FR-DEC-001 AC-7
+/** The requests in one status, or all of them, oldest first. */
+export function listDecisionRequests(db: SqliteDatabase, status?: DecisionStatus): DecisionRequestRecord[] {
+  const rows = status === undefined
+    ? db.prepare('SELECT * FROM decision_requests ORDER BY created_at, id').all()
+    : db.prepare('SELECT * FROM decision_requests WHERE status = ? ORDER BY created_at, id').all(status);
+  return (rows as Row[]).map(toDecisionRequestRecord);
+}
+
+function toDecisionRequestRecord(row: Row): DecisionRequestRecord {
   return {
     id: String(row.id),
     title: String(row.title),
@@ -324,25 +336,35 @@ export function saveDecisionAnswers(
   answers: readonly DecisionAnswerInput[],
   updatedAt: string,
 ): void {
-  inTransaction(db, () => {
-    const request = db.prepare('SELECT form_types FROM decision_requests WHERE id = ?').get(requestId) as { form_types: string } | undefined;
-    if (!request) throw new Error(`no decision request ${requestId}`);
-    const formTypes = JSON.parse(request.form_types) as DecisionFormType[];
-    const upsert = db.prepare(`INSERT INTO decision_answers (request_id, revision, item_no, item_key, form_type, selected_option_keys,
-        other_text, text, note, via, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (request_id, revision, item_no) DO UPDATE SET item_key = excluded.item_key, form_type = excluded.form_type,
-        selected_option_keys = excluded.selected_option_keys, other_text = excluded.other_text, text = excluded.text,
-        note = excluded.note, via = excluded.via, updated_at = excluded.updated_at`);
-    for (const answer of answers) {
-      const formType = Number.isInteger(answer.itemNo) && answer.itemNo >= 1 ? formTypes[answer.itemNo - 1] : undefined;
-      if (!formType) throw new Error(`decision request ${requestId} has no item ${answer.itemNo}`);
-      upsert.run(
-        requestId, revision, answer.itemNo, answer.itemKey ?? null, formType, JSON.stringify(answer.selectedOptionKeys),
-        answer.otherText ?? null, answer.text ?? null, answer.note ?? null, answer.via ?? 'user', updatedAt,
-      );
-    }
-  });
+  inTransaction(db, () => writeDecisionAnswers(db, requestId, revision, answers, updatedAt));
+}
+
+// @req FR-DEC-001 AC-3 AC-4
+/** saveDecisionAnswers inside a transaction the caller already holds. */
+export function writeDecisionAnswers(
+  db: SqliteDatabase,
+  requestId: string,
+  revision: number,
+  answers: readonly DecisionAnswerInput[],
+  updatedAt: string,
+): void {
+  const request = db.prepare('SELECT form_types FROM decision_requests WHERE id = ?').get(requestId) as { form_types: string } | undefined;
+  if (!request) throw new Error(`no decision request ${requestId}`);
+  const formTypes = JSON.parse(request.form_types) as DecisionFormType[];
+  const upsert = db.prepare(`INSERT INTO decision_answers (request_id, revision, item_no, item_key, form_type, selected_option_keys,
+      other_text, text, note, via, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (request_id, revision, item_no) DO UPDATE SET item_key = excluded.item_key, form_type = excluded.form_type,
+      selected_option_keys = excluded.selected_option_keys, other_text = excluded.other_text, text = excluded.text,
+      note = excluded.note, via = excluded.via, updated_at = excluded.updated_at`);
+  for (const answer of answers) {
+    const formType = Number.isInteger(answer.itemNo) && answer.itemNo >= 1 ? formTypes[answer.itemNo - 1] : undefined;
+    if (!formType) throw new Error(`decision request ${requestId} has no item ${answer.itemNo}`);
+    upsert.run(
+      requestId, revision, answer.itemNo, answer.itemKey ?? null, formType, JSON.stringify(answer.selectedOptionKeys),
+      answer.otherText ?? null, answer.text ?? null, answer.note ?? null, answer.via ?? 'user', updatedAt,
+    );
+  }
 }
 
 // @req DR-DEC-001 AC-7 AC-9

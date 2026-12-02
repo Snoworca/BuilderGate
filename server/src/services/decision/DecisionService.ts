@@ -1,0 +1,390 @@
+// FR-DEC-001: the one owner of the decision request rules. REST routes and MCP tools call it and keep no
+// rule of their own, so the same input through either leaves the same stored state.
+import { createHash } from 'node:crypto';
+import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
+import {
+  DECISION_ANSWER_VIAS,
+  DECISION_FORM_TYPES,
+  DECISION_STATUSES,
+  getDecisionRequest,
+  insertDecisionRequest,
+  listDecisionAnswers,
+  listDecisionRequests,
+  writeDecisionAnswers,
+  type DecisionAnswerInput,
+  type DecisionAnswerRecord,
+  type DecisionAnswerVia,
+  type DecisionFormType,
+  type DecisionRequestRecord,
+  type DecisionStatus,
+} from './decisionDatabase.js';
+import type { DecisionDocumentStore } from './decisionDocuments.js';
+
+// The boundaries the service owns (AC-2): the feature passes the real ones, tests pass their own.
+
+export interface DecisionClock {
+  now(): Date;
+}
+
+/** Types text into the agent terminal of a session. Results and explanation prompts are delivered through it. */
+export interface DecisionPaster {
+  paste(sessionKey: string, text: string): Promise<{ ok: true } | { ok: false; reason: string }>;
+}
+
+/** Hears every change of a request, to tell the screens. */
+export interface DecisionNotifier {
+  changed(id: string): void;
+}
+
+/** Answers whether the tab of a session key is still open. */
+export interface DecisionSessionDirectory {
+  isOpen(sessionKey: string): boolean;
+}
+
+export interface DecisionServiceDeps {
+  db: SqliteDatabase;
+  documents: DecisionDocumentStore;
+  clock: DecisionClock;
+  paster: DecisionPaster;
+  notifier: DecisionNotifier;
+  sessions: DecisionSessionDirectory;
+}
+
+/** Who asked: read from the caller's connection, never from the request body. */
+export interface DecisionRequester {
+  sessionKey: string;
+  alias: string;
+  tabId?: string | null;
+  agentKind?: string | null;
+  workspaceId?: string | null;
+  workspaceName?: string | null;
+  cwd?: string | null;
+}
+
+export interface DecisionRegisterInput {
+  /** The uploaded request JSON, stored verbatim. */
+  body: string;
+  requester: DecisionRequester;
+}
+
+export interface DecisionDraftInput {
+  answers?: readonly DecisionAnswerInput[];
+  /** Left as it is when undefined. */
+  overallNote?: string | null;
+}
+
+// @req FR-DEC-001 AC-7
+export const DECISION_STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+
+// @req FR-DEC-001 AC-10
+/** Design §6.3. decided goes back to pending only by cancel and edit of a waiting delivery (cancelDelivery). */
+export const DECISION_STATUS_TRANSITIONS: Readonly<Record<DecisionStatus, readonly DecisionStatus[]>> = {
+  pending: ['decided', 'cancelled', 'dismissed', 'superseded'],
+  decided: ['pending'],
+  cancelled: [],
+  dismissed: [],
+  superseded: [],
+};
+
+export const DECISION_LIST_FILTERS = [...DECISION_STATUSES, 'all'] as const;
+export type DecisionListFilter = (typeof DECISION_LIST_FILTERS)[number];
+
+/** A list row: no request body, no answers, no typed text. */
+export interface DecisionListRow extends Omit<DecisionRequestRecord, 'deliveredText'> {
+  itemCount: number;
+  stale: boolean;
+  requesterAlive: boolean;
+  pendingQuestions: number;
+}
+
+export interface DecisionRecord extends DecisionRequestRecord {
+  stale: boolean;
+  requesterAlive: boolean;
+  /** The original request as uploaded. */
+  request: unknown;
+  /** Revision 0. */
+  draft: DecisionAnswerRecord[];
+  /** The answers of the current revision; empty while nothing is decided. */
+  answers: DecisionAnswerRecord[];
+}
+
+export type DecisionFailure =
+  | { ok: false; code: 'DECISION_NOT_FOUND'; id: string }
+  | { ok: false; code: 'DECISION_INVALID'; reason: string }
+  /** The change is not allowed from the state the request is in; decision is that state. */
+  | { ok: false; code: 'DECISION_STATE_CONFLICT'; decision: DecisionRecord };
+
+export type DecisionOutcome = { ok: true; decision: DecisionRecord } | DecisionFailure;
+
+export type DecisionListing =
+  | { ok: true; decisions: DecisionListRow[] }
+  | Extract<DecisionFailure, { code: 'DECISION_INVALID' }>;
+
+export type DecisionRegistration =
+  | { ok: true; decision: DecisionRecord; duplicateOf: string | null }
+  | Extract<DecisionFailure, { code: 'DECISION_INVALID' }>;
+
+type TransitionRule = { set?: string; setParams?: unknown[]; where?: string };
+
+/** overall_note stays as it is unless the input names one; parameters from noteParams. */
+const KEEP_OR_SET_NOTE = 'overall_note = CASE WHEN ? THEN ? ELSE overall_note END';
+const noteParams = (input: DecisionDraftInput): [number, string | null] =>
+  (input.overallNote === undefined ? [0, null] : [1, input.overallNote]);
+
+const invalid = (reason: string): Extract<DecisionFailure, { code: 'DECISION_INVALID' }> => ({ ok: false, code: 'DECISION_INVALID', reason });
+
+export class DecisionService {
+  constructor(private readonly deps: DecisionServiceDeps) {}
+
+  // @req FR-DEC-001 AC-1 AC-6
+  register(input: DecisionRegisterInput): DecisionRegistration {
+    const { db, documents, clock, notifier } = this.deps;
+    const problem = requestBodyProblem(input.body);
+    if (problem) return invalid(problem);
+    const hash = createHash('sha256').update(input.body, 'utf8').digest('hex');
+    const same = db.prepare(`SELECT id FROM decision_requests
+      WHERE requester_session_key = ? AND doc_hash = ? AND status = 'pending' ORDER BY created_at, id LIMIT 1`)
+      .get(input.requester.sessionKey, hash) as { id: string } | undefined;
+    if (same) return { ok: true, decision: this.record(same.id) as DecisionRecord, duplicateOf: same.id };
+    const { requester } = input;
+    const created = insertDecisionRequest(db, documents, {
+      body: input.body,
+      requesterSessionKey: requester.sessionKey,
+      requesterAlias: requester.alias,
+      requesterTabId: requester.tabId,
+      agentKind: requester.agentKind,
+      workspaceId: requester.workspaceId,
+      workspaceName: requester.workspaceName,
+      cwd: requester.cwd,
+      createdAt: clock.now().toISOString(),
+    });
+    notifier.changed(created.id);
+    return { ok: true, decision: this.record(created.id) as DecisionRecord, duplicateOf: null };
+  }
+
+  // @req FR-DEC-001 AC-1
+  get(id: string): DecisionOutcome {
+    const decision = this.record(id);
+    return decision ? { ok: true, decision } : { ok: false, code: 'DECISION_NOT_FOUND', id };
+  }
+
+  // @req FR-DEC-001 AC-1 AC-7 AC-8
+  /** Longest wait first. Nothing is ever removed: a pending request older than a day is only marked stale. */
+  list(filter: unknown = 'pending'): DecisionListing {
+    if (!DECISION_LIST_FILTERS.includes(filter as DecisionListFilter)) {
+      return invalid(`status must be one of ${DECISION_LIST_FILTERS.join(', ')}`);
+    }
+    const { db } = this.deps;
+    const asked = new Map((db.prepare(`SELECT request_id, count(*) AS n FROM decision_explanations
+      WHERE state = 'asked' GROUP BY request_id`).all() as Array<{ request_id: string; n: number }>)
+      .map((row) => [row.request_id, Number(row.n)]));
+    const nowMs = this.deps.clock.now().getTime();
+    const decisions = listDecisionRequests(db, filter === 'all' ? undefined : filter as DecisionStatus)
+      .map(({ deliveredText: _typed, ...row }) => ({
+        ...row,
+        itemCount: row.formTypes.length,
+        stale: this.isStale(row, nowMs),
+        requesterAlive: this.requesterAlive(row),
+        pendingQuestions: asked.get(row.id) ?? 0,
+      }));
+    return { ok: true, decisions };
+  }
+
+  pendingCount(): number {
+    return Number((this.deps.db.prepare("SELECT count(*) AS n FROM decision_requests WHERE status = 'pending'").get() as { n: number }).n);
+  }
+
+  // @req FR-DEC-001 AC-1 AC-4
+  /** Each item replaces the same item of the draft (revision 0); items not named keep their draft. */
+  saveDraft(id: string, input: DecisionDraftInput): DecisionOutcome {
+    const checked = this.checkDraft(id, input);
+    if (!checked.ok) return checked;
+    const { db, clock } = this.deps;
+    const at = clock.now().toISOString();
+    const saved = inTransaction(db, () => {
+      const changes = db.prepare(`UPDATE decision_requests SET ${KEEP_OR_SET_NOTE} WHERE id = ? AND status = 'pending'`)
+        .run(...noteParams(input), id).changes;
+      if (Number(changes) === 0) return false;
+      writeDecisionAnswers(db, id, 0, checked.answers, at);
+      return true;
+    });
+    return saved ? this.changed(id) : this.refusal(id);
+  }
+
+  // @req FR-DEC-001 AC-1 AC-3 AC-10
+  /**
+   * Of two submits for one pending request exactly one wins: the status changes through one conditional
+   * update, and the answers are written in the same transaction. The loser gets the current state.
+   */
+  submit(id: string, input: DecisionDraftInput = {}): DecisionOutcome {
+    const checked = this.checkDraft(id, input);
+    if (!checked.ok) return checked;
+    const { db, clock } = this.deps;
+    const at = clock.now().toISOString();
+    return this.transition(id, 'decided', {
+      set: `revision = revision + 1, decided_at = ?, delivery_state = 'waiting',
+        delivery_target_session_key = requester_session_key, ${KEEP_OR_SET_NOTE}`,
+      setParams: [at, ...noteParams(input)],
+    }, () => {
+      writeDecisionAnswers(db, id, 0, checked.answers, at);
+      db.prepare(`INSERT INTO decision_answers (request_id, revision, item_no, item_key, form_type, selected_option_keys,
+          other_text, text, note, via, updated_at)
+        SELECT a.request_id, r.revision, a.item_no, a.item_key, a.form_type, a.selected_option_keys, a.other_text, a.text,
+          a.note, a.via, a.updated_at
+        FROM decision_answers a JOIN decision_requests r ON r.id = a.request_id
+        WHERE a.request_id = ? AND a.revision = 0`).run(id);
+    });
+  }
+
+  // @req FR-DEC-001 AC-1 AC-5 AC-10
+  /** Closes a pending request without deciding. Nothing is typed; the agent sees the state through get and list. */
+  dismiss(id: string): DecisionOutcome {
+    return this.transition(id, 'dismissed', {}, () => this.supersedeWaitingQuestions(id));
+  }
+
+  // @req FR-DEC-001 AC-1 AC-10
+  cancel(id: string): DecisionOutcome {
+    return this.transition(id, 'cancelled', {}, () => this.supersedeWaitingQuestions(id));
+  }
+
+  // @req FR-DEC-001 AC-10
+  /** Cancel and edit: a decision whose result still waits goes back to pending, its answers kept as the draft. */
+  cancelDelivery(id: string): DecisionOutcome {
+    const { db } = this.deps;
+    return this.transition(id, 'pending', {
+      set: `revision = revision - 1, decided_at = NULL, delivery_state = 'none', delivery_failure_code = NULL,
+        delivery_target_session_key = NULL, delivery_enter = NULL`,
+      where: "delivery_state = 'waiting'",
+    }, () => {
+      db.prepare('DELETE FROM decision_answers WHERE request_id = ? AND revision = (SELECT revision + 1 FROM decision_requests WHERE id = ?)')
+        .run(id, id);
+    });
+  }
+
+  // @req FR-DEC-001 AC-8
+  /** The tabs of these session keys closed: their requests stay, now with requesterAlive false. */
+  requestersGone(sessionKeys: readonly string[]): void {
+    if (sessionKeys.length === 0) return;
+    const rows = this.deps.db.prepare(`SELECT id FROM decision_requests
+      WHERE status IN ('pending', 'decided') AND requester_session_key IN (${sessionKeys.map(() => '?').join(', ')})
+      ORDER BY created_at, id`).all(...sessionKeys) as Array<{ id: string }>;
+    for (const row of rows) this.deps.notifier.changed(row.id);
+  }
+
+  // @req FR-DEC-001 AC-3 AC-10
+  /**
+   * One conditional update from every status that DECISION_STATUS_TRANSITIONS lets reach the new one; the follow-up
+   * writes share its transaction. No lock: a request that changed meanwhile simply matches no row.
+   */
+  private transition(id: string, to: DecisionStatus, rule: TransitionRule, alsoWrite: () => void): DecisionOutcome {
+    const { db } = this.deps;
+    const from = DECISION_STATUSES.filter((status) => DECISION_STATUS_TRANSITIONS[status].includes(to));
+    const won = inTransaction(db, () => {
+      const changes = db.prepare(`UPDATE decision_requests SET status = ?${rule.set ? `, ${rule.set}` : ''}
+        WHERE id = ? AND status IN (${from.map(() => '?').join(', ')})${rule.where ? ` AND ${rule.where}` : ''}`)
+        .run(to, ...(rule.setParams ?? []), id, ...from).changes;
+      if (Number(changes) === 0) return false;
+      alsoWrite();
+      return true;
+    });
+    return won ? this.changed(id) : this.refusal(id);
+  }
+
+  // @req FR-DEC-001 AC-5
+  private supersedeWaitingQuestions(id: string): void {
+    this.deps.db.prepare("UPDATE decision_explanations SET state = 'superseded' WHERE request_id = ? AND state = 'asked'").run(id);
+  }
+
+  private changed(id: string): DecisionOutcome {
+    this.deps.notifier.changed(id);
+    return this.get(id);
+  }
+
+  private refusal(id: string): DecisionFailure {
+    const decision = this.record(id);
+    return decision ? { ok: false, code: 'DECISION_STATE_CONFLICT', decision } : { ok: false, code: 'DECISION_NOT_FOUND', id };
+  }
+
+  private record(id: string): DecisionRecord | undefined {
+    const { db, documents, clock } = this.deps;
+    const row = getDecisionRequest(db, id);
+    if (!row) return undefined;
+    return {
+      ...row,
+      stale: this.isStale(row, clock.now().getTime()),
+      requesterAlive: this.requesterAlive(row),
+      request: JSON.parse(documents.readRequest(id)),
+      draft: listDecisionAnswers(db, id, 0),
+      answers: row.revision > 0 ? listDecisionAnswers(db, id, row.revision) : [],
+    };
+  }
+
+  // @req FR-DEC-001 AC-7
+  private isStale(row: Pick<DecisionRequestRecord, 'status' | 'createdAt'>, nowMs: number): boolean {
+    return row.status === 'pending' && nowMs - Date.parse(row.createdAt) > DECISION_STALE_AFTER_MS;
+  }
+
+  // @req FR-DEC-001 AC-8
+  private requesterAlive(row: Pick<DecisionRequestRecord, 'requesterSessionKey'>): boolean {
+    return row.requesterSessionKey !== null && this.deps.sessions.isOpen(row.requesterSessionKey);
+  }
+
+  // @req FR-DEC-001 AC-4
+  /**
+   * The answers as the database takes them, or why not. A request that is no longer pending answers its state
+   * first; the conditional update stays the final judge.
+   */
+  private checkDraft(id: string, input: DecisionDraftInput): { ok: true; answers: DecisionAnswerInput[] } | DecisionFailure {
+    const request = getDecisionRequest(this.deps.db, id);
+    if (!request) return { ok: false, code: 'DECISION_NOT_FOUND', id };
+    if (request.status !== 'pending') return this.refusal(id);
+    if (!isOptionalText(input.overallNote)) return invalid('overallNote must be text');
+    const { answers } = input;
+    if (answers === undefined) return { ok: true, answers: [] };
+    if (!Array.isArray(answers)) return invalid('answers must be an array');
+    const checked: DecisionAnswerInput[] = [];
+    for (const [index, answer] of answers.entries()) {
+      const problem = answerProblem(answer, request.formTypes);
+      if (problem) return invalid(`answers[${index}]: ${problem}`);
+      checked.push({ ...(answer as DecisionAnswerInput), selectedOptionKeys: (answer as DecisionAnswerInput).selectedOptionKeys ?? [] });
+    }
+    return { ok: true, answers: checked };
+  }
+}
+
+const isOptionalText = (value: unknown): boolean => value === undefined || value === null || typeof value === 'string';
+
+function answerProblem(answer: unknown, formTypes: readonly DecisionFormType[]): string | undefined {
+  if (typeof answer !== 'object' || answer === null) return 'not an object';
+  const { itemNo, itemKey, selectedOptionKeys, otherText, text, note, via } = answer as Record<string, unknown>;
+  if (!Number.isInteger(itemNo) || (itemNo as number) < 1 || (itemNo as number) > formTypes.length) {
+    return `itemNo must name one of the ${formTypes.length} items`;
+  }
+  if (selectedOptionKeys !== undefined
+    && (!Array.isArray(selectedOptionKeys) || !selectedOptionKeys.every((key) => typeof key === 'string'))) {
+    return 'selectedOptionKeys must be an array of option keys';
+  }
+  if (![itemKey, otherText, text, note].every(isOptionalText)) return 'itemKey, otherText, text and note must be text';
+  if (via !== undefined && !DECISION_ANSWER_VIAS.includes(via as DecisionAnswerVia)) return `via must be one of ${DECISION_ANSWER_VIAS.join(', ')}`;
+  return undefined;
+}
+
+/** Enough of the request for the database to store it; the full schema check belongs to the request validation. */
+function requestBodyProblem(body: string): string | undefined {
+  // A lone surrogate would not survive the UTF-8 document as uploaded.
+  if (Buffer.from(body, 'utf8').toString('utf8') !== body) return 'the request is not well-formed Unicode';
+  const parsed = parseJson(body);
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return 'the request must be a JSON object';
+  const { items } = parsed as { items?: unknown };
+  if (!Array.isArray(items)) return 'the request must have an items array';
+  const unknownType = items.findIndex((item) => !DECISION_FORM_TYPES.includes((item as { type?: unknown } | null)?.type as DecisionFormType));
+  return unknownType >= 0 ? `items[${unknownType}].type must be one of ${DECISION_FORM_TYPES.join(', ')}` : undefined;
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
