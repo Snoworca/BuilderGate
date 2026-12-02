@@ -1544,5 +1544,346 @@
       "warnings": 396,
       "new_diagnostics_on_touched": 0
     }
+  },
+  "iter5_prd47": {
+    "source": "PRD-47 (U-9) and design amendment 00.design.1.md (D-001, D-002, D-003, D-016, D-026, D-030, D-057, D-093, D-094, D-095)",
+    "mcp_calls": [
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "DR-DEC-001",
+          "reference": "AC-3"
+        },
+        "result_id": "DR-DEC-001",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "DR-DEC-001",
+          "reference": "AC-4"
+        },
+        "result_id": "DR-DEC-001",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "DR-DEC-001",
+          "reference": "AC-8"
+        },
+        "result_id": "DR-DEC-001",
+        "ok": true
+      },
+      {
+        "tool": "edit_requirement_fields",
+        "args": {
+          "id": "DR-DEC-001",
+          "reference": "fields/relatedDocs"
+        },
+        "result_id": "DR-DEC-001",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "DR-DEC-001",
+          "reference": "rationale"
+        },
+        "result_id": "DR-DEC-001",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "DR-DEC-001",
+          "reference": "impl note"
+        },
+        "result_id": "DR-DEC-001",
+        "ok": true
+      },
+      {
+        "tool": "add_change_note",
+        "args": {
+          "id": "DR-DEC-001",
+          "reference": "change note"
+        },
+        "result_id": "DR-DEC-001",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "IR-DEC-002",
+          "reference": "AC-6"
+        },
+        "result_id": "IR-DEC-002",
+        "ok": true
+      },
+      {
+        "tool": "edit_requirement_fields",
+        "args": {
+          "id": "IR-DEC-002",
+          "reference": "fields/relatedDocs"
+        },
+        "result_id": "IR-DEC-002",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "IR-DEC-002",
+          "reference": "rationale"
+        },
+        "result_id": "IR-DEC-002",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "IR-DEC-002",
+          "reference": "impl note"
+        },
+        "result_id": "IR-DEC-002",
+        "ok": true
+      },
+      {
+        "tool": "add_change_note",
+        "args": {
+          "id": "IR-DEC-002",
+          "reference": "change note"
+        },
+        "result_id": "IR-DEC-002",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "IR-DEC-003",
+          "reference": "AC-1"
+        },
+        "result_id": "IR-DEC-003",
+        "ok": true
+      },
+      {
+        "tool": "edit_requirement_fields",
+        "args": {
+          "id": "IR-DEC-003",
+          "reference": "fields/relatedDocs"
+        },
+        "result_id": "IR-DEC-003",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "IR-DEC-003",
+          "reference": "rationale"
+        },
+        "result_id": "IR-DEC-003",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "IR-DEC-003",
+          "reference": "impl note"
+        },
+        "result_id": "IR-DEC-003",
+        "ok": true
+      },
+      {
+        "tool": "add_change_note",
+        "args": {
+          "id": "IR-DEC-003",
+          "reference": "change note"
+        },
+        "result_id": "IR-DEC-003",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "IR-DEC-004",
+          "reference": "AC-2"
+        },
+        "result_id": "IR-DEC-004",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "IR-DEC-004",
+          "reference": "AC-4"
+        },
+        "result_id": "IR-DEC-004",
+        "ok": true
+      },
+      {
+        "tool": "edit_requirement_fields",
+        "args": {
+          "id": "IR-DEC-004",
+          "reference": "fields/relatedDocs"
+        },
+        "result_id": "IR-DEC-004",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "IR-DEC-004",
+          "reference": "rationale"
+        },
+        "result_id": "IR-DEC-004",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "IR-DEC-004",
+          "reference": "impl note"
+        },
+        "result_id": "IR-DEC-004",
+        "ok": true
+      },
+      {
+        "tool": "add_change_note",
+        "args": {
+          "id": "IR-DEC-004",
+          "reference": "change note"
+        },
+        "result_id": "IR-DEC-004",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-005",
+          "reference": "AC-1"
+        },
+        "result_id": "FR-DEC-005",
+        "ok": true
+      },
+      {
+        "tool": "edit_requirement_fields",
+        "args": {
+          "id": "FR-DEC-005",
+          "reference": "fields/relatedDocs"
+        },
+        "result_id": "FR-DEC-005",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "FR-DEC-005",
+          "reference": "rationale"
+        },
+        "result_id": "FR-DEC-005",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "FR-DEC-005",
+          "reference": "impl note"
+        },
+        "result_id": "FR-DEC-005",
+        "ok": true
+      },
+      {
+        "tool": "add_change_note",
+        "args": {
+          "id": "FR-DEC-005",
+          "reference": "change note"
+        },
+        "result_id": "FR-DEC-005",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-012",
+          "reference": "AC-3"
+        },
+        "result_id": "FR-DEC-012",
+        "ok": true
+      },
+      {
+        "tool": "edit_requirement_fields",
+        "args": {
+          "id": "FR-DEC-012",
+          "reference": "fields/relatedDocs"
+        },
+        "result_id": "FR-DEC-012",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "FR-DEC-012",
+          "reference": "rationale"
+        },
+        "result_id": "FR-DEC-012",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "FR-DEC-012",
+          "reference": "impl note"
+        },
+        "result_id": "FR-DEC-012",
+        "ok": true
+      },
+      {
+        "tool": "add_change_note",
+        "args": {
+          "id": "FR-DEC-012",
+          "reference": "change note"
+        },
+        "result_id": "FR-DEC-012",
+        "ok": true
+      }
+    ],
+    "scope_doc_edits": [
+      {
+        "file": "docs/spec/55.decision-request.srs.md",
+        "section": "§1 Scope Overview (storage bullet)",
+        "op": "manual edit: no MCP tool addresses scope prose sections"
+      }
+    ],
+    "changed_acs": [
+      "DR-DEC-001 AC-3",
+      "DR-DEC-001 AC-4",
+      "DR-DEC-001 AC-8",
+      "IR-DEC-002 AC-6",
+      "IR-DEC-003 AC-1",
+      "IR-DEC-004 AC-2",
+      "IR-DEC-004 AC-4",
+      "FR-DEC-005 AC-1",
+      "FR-DEC-012 AC-3"
+    ],
+    "validate_spec_result": {
+      "errors": 0,
+      "warnings": 396,
+      "byCode": {
+        "SRS-W080:warning": 313,
+        "SRS-W077:warning": 79,
+        "SRS-W081:warning": 3,
+        "SRS-W078:warning": 1
+      },
+      "new_diagnostics_on_dec": 0
+    },
+    "prd_coverage_result": {
+      "prd": "docs/prd/2026-12-02.decision-request.prd.md@sha256:d1de7df2e1da5ee47cfba742fbd9a1e4931645a2f49cf66b13df3aec5d8a20bc",
+      "target": "decision-request",
+      "uncitedItems": [],
+      "assignedToOtherTargets": [],
+      "missingItems": [],
+      "uncitedRequirements": [],
+      "ungroundedCriteria": [],
+      "notJudged": "Coverage reports only what string comparison decides: which items no requirement or criterion cites, which of those a requirement of another target cites with this PRD's path, which requirements cite no item, and which criteria carry neither a PRD citation nor a fills: basis of their own. Whether an addition stays within the item it cites, and whether the SRS contradicts an item, is left to the verifier."
+    }
   }
 }
