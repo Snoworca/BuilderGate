@@ -3,7 +3,7 @@
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { formatDecisionResult, frameLangOf } from './decisionTerminalText.js';
 import { isLongerThan, textOf } from './decisionRequestText.js';
-import { DecisionDelivery, type DecisionDeliveryView, type DecisionPaster, type DecisionTerminal } from './decisionDelivery.js';
+import { DecisionDelivery, decisionDeliveryAccepts, type DecisionDeliveryView, type DecisionPaster, type DecisionTerminal } from './decisionDelivery.js';
 import {
   DECISION_ANSWER_VIAS,
   DECISION_FORM_TYPES,
@@ -363,10 +363,13 @@ export class DecisionService {
     return { ok: true, decision: current.decision, delivery: this.delivery.view(current.decision) };
   }
 
-  // @req FR-DEC-006 AC-4 AC-5 AC-9
+  // @req FR-DEC-006 AC-4 AC-5 AC-9 AC-12 AC-13
+  // @req FR-DEC-007 AC-4 AC-5
   /**
-   * Insert now, Retry, Choose another session and Record only. Each is offered only from the delivery state that
-   * allows it, and refused with the current state otherwise; the change itself is one conditional update.
+   * Insert now, Retry, Choose another session or Record only; any other value is DECISION_INVALID. An action is accepted
+   * when the delivery view offers it, and Record only also wherever Choose another session is, because the target picker
+   * carries it. An action not accepted, or any action while the result is being typed, is refused with the current state.
+   * Insert now only queues a forced attempt; the others change the delivery through one conditional update.
    */
   async deliveryAction(id: string, input: DecisionDeliveryActionInput): Promise<DecisionDeliveryOutcome> {
     const { action } = input;
@@ -375,7 +378,7 @@ export class DecisionService {
     }
     const current = this.deliveryView(id);
     if (!current.ok) return current;
-    if (this.delivery.isTyping(id) || !current.delivery.actions.includes(action)) return this.refusal(id);
+    if (this.delivery.isTyping(id) || !decisionDeliveryAccepts(current.delivery.actions, action)) return this.refusal(id);
     if (action === 'insert-now') {
       await this.delivery.enqueue(id, { force: true });
       return this.deliveryView(id);
