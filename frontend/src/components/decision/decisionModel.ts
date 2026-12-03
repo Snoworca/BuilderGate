@@ -1,0 +1,335 @@
+// FR-DEC-003: what the decision window knows about a request and the user's choices, without React.
+// The window reads the request document an agent uploaded, keeps the user's in-progress choices
+// apart from the server record, and turns each choice into the answer the server stores.
+
+export type DecisionStatus = 'pending' | 'decided' | 'cancelled' | 'dismissed' | 'superseded';
+export type DecisionFormType = 'single' | 'multiple' | 'text';
+export type DecisionAnswerVia = 'user' | 'recommended-fill' | 'deferred';
+
+/** One stored answer, as GET /api/decisions/:id returns it in draft and answers. */
+export interface DecisionAnswerRecord {
+  requestId: string;
+  revision: number;
+  itemNo: number;
+  itemKey: string | null;
+  formType: DecisionFormType;
+  selectedOptionKeys: string[];
+  otherText: string | null;
+  text: string | null;
+  note: string | null;
+  via: DecisionAnswerVia;
+  updatedAt: string;
+}
+
+/** A request with its state, as GET /api/decisions/:id returns it. */
+export interface DecisionRecord {
+  id: string;
+  title: string;
+  status: DecisionStatus;
+  revision: number;
+  formTypes: DecisionFormType[];
+  requesterSessionKey: string | null;
+  requesterAlias: string;
+  requesterTabId: string | null;
+  agentKind: string | null;
+  workspaceId: string | null;
+  workspaceName: string | null;
+  cwd: string | null;
+  docHash: string;
+  urlPath: string;
+  replacesId: string | null;
+  overallNote: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  deliveryState: string;
+  deliveryFailureCode: string | null;
+  deliveryTargetSessionKey: string | null;
+  deliveryEnter: boolean | null;
+  deliveredAt: string | null;
+  deliveredText: string | null;
+  stale: boolean;
+  requesterAlive: boolean;
+  /** The request document as the agent uploaded it; null when the server cannot read it. */
+  request: unknown;
+  draft: DecisionAnswerRecord[];
+  answers: DecisionAnswerRecord[];
+}
+
+/** A list row of GET /api/decisions: no request body and no answers. */
+export interface DecisionListRow {
+  id: string;
+  title: string;
+  status: DecisionStatus;
+  requesterAlias?: string;
+  createdAt?: string;
+  itemCount?: number;
+  stale?: boolean;
+  requesterAlive?: boolean;
+  pendingQuestions?: number;
+  urlPath?: string;
+}
+
+/** One answer of a draft or submit body. */
+export interface DecisionAnswerInput {
+  itemNo: number;
+  itemKey: string | null;
+  selectedOptionKeys: string[];
+  otherText: string | null;
+  text: string | null;
+  note: string | null;
+  via: DecisionAnswerVia;
+}
+
+export interface DecisionDraftBody {
+  answers: DecisionAnswerInput[];
+  /** The UI language, which frames the result text when the request names none. */
+  uiLang: string;
+}
+
+/** The server's answer to a read or a change; a refusal is an answer, and a refused change carries the current state. */
+export type DecisionCallResult =
+  | { ok: true; decision: DecisionRecord }
+  | { ok: false; code: string; message: string; decision?: DecisionRecord };
+
+/** The REST calls the window and useDecisions make; services/api.ts provides the real one. */
+export interface DecisionClient {
+  /** Null when the server has no decision store. */
+  list(): Promise<DecisionListRow[] | null>;
+  get(id: string): Promise<DecisionCallResult>;
+  saveDraft(id: string, body: DecisionDraftBody): Promise<DecisionCallResult>;
+  submit(id: string, body: DecisionDraftBody): Promise<DecisionCallResult>;
+}
+
+export interface DecisionDocOption {
+  key: string;
+  label: string;
+  description: string | null;
+  pros: string[];
+  cons: string[];
+  recommended: boolean;
+  recommendReason: string | null;
+  /** An agent option of kind "decline"; it looks like any other option. */
+  decline: boolean;
+}
+
+export interface DecisionDocItem {
+  /** 1-based position, the itemNo of its answer. */
+  no: number;
+  key: string | null;
+  type: DecisionFormType;
+  /** The question. */
+  title: string;
+  detail: string | null;
+  min: number | null;
+  max: number | null;
+  placeholder: string | null;
+  maxLength: number | null;
+  /** Whether Write my own is offered: never on a text item, otherwise unless the agent wrote allowOther:false. */
+  allowOther: boolean;
+  options: DecisionDocOption[];
+}
+
+export interface DecisionDocument {
+  title: string;
+  background: string | null;
+  items: DecisionDocItem[];
+}
+
+/** The user's in-progress answer to one item. */
+export interface DecisionChoice {
+  readonly selected: readonly string[];
+  /** Write my own is chosen. */
+  readonly other: boolean;
+  readonly otherText: string;
+  /** The answer of a text item. */
+  readonly text: string;
+  readonly note: string;
+  /** Decide later is chosen. */
+  readonly later: boolean;
+}
+
+export const EMPTY_CHOICE: DecisionChoice = Object.freeze({ selected: Object.freeze([]) as readonly string[], other: false, otherText: '', text: '', note: '', later: false });
+
+const FORM_TYPES: readonly DecisionFormType[] = ['single', 'multiple', 'text'];
+
+const recordOf = (value: unknown): Record<string, unknown> =>
+  (typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {});
+const textOrNull = (value: unknown): string | null => (value === undefined || value === null ? null : String(value));
+const wholeOrNull = (value: unknown): number | null => (Number.isInteger(value) ? value as number : null);
+const texts = (value: unknown): string[] => (Array.isArray(value) ? value.map((entry) => String(entry)) : []);
+
+// @req FR-DEC-003 AC-3 AC-5 AC-6
+/** The uploaded document as the window draws it; anything unreadable reads as absent rather than failing the window. */
+export function readDecisionDocument(request: unknown): DecisionDocument {
+  const fields = recordOf(request);
+  const items = Array.isArray(fields.items) ? fields.items : [];
+  return {
+    title: String(fields.title ?? ''),
+    background: textOrNull(fields.background),
+    items: items.map((raw, index): DecisionDocItem => {
+      const item = recordOf(raw);
+      const type = FORM_TYPES.includes(item.type as DecisionFormType) ? item.type as DecisionFormType : 'single';
+      const options = type === 'text' || !Array.isArray(item.options) ? [] : item.options.map((rawOption): DecisionDocOption => {
+        const option = recordOf(rawOption);
+        return {
+          key: String(option.key ?? ''),
+          label: String(option.label ?? option.key ?? ''),
+          description: textOrNull(option.description),
+          pros: texts(option.pros),
+          cons: texts(option.cons),
+          recommended: option.recommended === true,
+          recommendReason: textOrNull(option.recommendReason),
+          decline: option.kind === 'decline',
+        };
+      });
+      return {
+        no: index + 1,
+        key: textOrNull(item.key),
+        type,
+        title: String(item.title ?? item.question ?? item.key ?? ''),
+        detail: textOrNull(item.detail),
+        min: wholeOrNull(item.min),
+        max: wholeOrNull(item.max),
+        placeholder: textOrNull(item.placeholder),
+        maxLength: wholeOrNull(item.maxLength),
+        allowOther: type !== 'text' && item.allowOther !== false,
+        options,
+      };
+    }),
+  };
+}
+
+// @req FR-DEC-003 AC-7 AC-9
+/** The choices stored answers stand for; an item with no answer starts empty, the recommendation not chosen. */
+export function choicesFromAnswers(doc: DecisionDocument, answers: readonly DecisionAnswerRecord[]): DecisionChoice[] {
+  return doc.items.map((item) => {
+    const answer = answers.find((candidate) => candidate.itemNo === item.no);
+    if (!answer) return EMPTY_CHOICE;
+    return {
+      selected: [...answer.selectedOptionKeys],
+      other: answer.otherText !== null,
+      otherText: answer.otherText ?? '',
+      text: answer.text ?? '',
+      note: answer.note ?? '',
+      later: answer.via === 'deferred',
+    };
+  });
+}
+
+/** Options chosen, Write my own counting once it is chosen. */
+export const chosenCount = (choice: DecisionChoice): number => choice.selected.length + (choice.other ? 1 : 0);
+
+/** Options chosen, Write my own counting only once something is written in it. */
+export const answeredCount = (choice: DecisionChoice): number =>
+  choice.selected.length + (choice.other && choice.otherText.trim() !== '' ? 1 : 0);
+
+// @req FR-DEC-003 AC-4
+/** Whether option key can be chosen now: a multiple item at its max takes no further option, a chosen one can always be cleared. */
+export function canPick(item: DecisionDocItem, choice: DecisionChoice, key: string): boolean {
+  if (item.type !== 'multiple' || choice.selected.includes(key)) return true;
+  return item.max === null || chosenCount(choice) < item.max;
+}
+
+// @req FR-DEC-003 AC-4
+/** A single item replaces its choice; a multiple item toggles the option within max. Either clears Decide later. */
+export function pickOption(item: DecisionDocItem, choice: DecisionChoice, key: string): DecisionChoice {
+  if (item.type === 'single') return { ...choice, selected: [key], other: false, later: false };
+  if (!canPick(item, choice, key)) return choice;
+  const selected = choice.selected.includes(key) ? choice.selected.filter((chosen) => chosen !== key) : [...choice.selected, key];
+  return { ...choice, selected, later: false };
+}
+
+// @req FR-DEC-003 AC-4 AC-5
+/** Write my own: the only choice on a single item, toggled within max on a multiple one. */
+export function pickOther(item: DecisionDocItem, choice: DecisionChoice): DecisionChoice {
+  if (item.type === 'single') return { ...choice, selected: [], other: true, later: false };
+  if (!choice.other && item.max !== null && chosenCount(choice) >= item.max) return choice;
+  return { ...choice, other: !choice.other, later: false };
+}
+
+// @req FR-DEC-003 AC-6
+/** Decide later replaces every other answer of the item; the note stays. */
+export function pickLater(choice: DecisionChoice): DecisionChoice {
+  return { ...choice, selected: [], other: false, later: true };
+}
+
+// @req FR-DEC-003 AC-8
+/** Nothing chosen, own text chosen but not written, blank text, or fewer than min on a multiple item. */
+export function isUnanswered(item: DecisionDocItem, choice: DecisionChoice): boolean {
+  if (choice.later) return false;
+  if (item.type === 'text') return choice.text.trim() === '';
+  const count = answeredCount(choice);
+  if (count === 0) return true;
+  return item.type === 'multiple' && item.min !== null && count < item.min;
+}
+
+// @req FR-DEC-003 AC-8
+/** The item number of the first unanswered item, or null when every item has an answer. */
+export function firstUnanswered(doc: DecisionDocument, choices: readonly DecisionChoice[]): number | null {
+  return doc.items.find((item, index) => isUnanswered(item, choices[index] ?? EMPTY_CHOICE))?.no ?? null;
+}
+
+// @req FR-DEC-003 AC-9 AC-15
+/** The answer the server stores for a choice, with the text as entered; an empty note is no note. */
+export function answerOf(item: DecisionDocItem, choice: DecisionChoice): DecisionAnswerInput {
+  const base = { itemNo: item.no, itemKey: item.key, note: choice.note === '' ? null : choice.note };
+  if (choice.later) return { ...base, selectedOptionKeys: [], otherText: null, text: null, via: 'deferred' };
+  if (item.type === 'text') return { ...base, selectedOptionKeys: [], otherText: null, text: choice.text, via: 'user' };
+  return { ...base, selectedOptionKeys: [...choice.selected], otherText: choice.other ? choice.otherText : null, text: null, via: 'user' };
+}
+
+export interface DraftSaver {
+  /** Resolves once this answer has been sent with the next request, or that request failed. */
+  save(answer: DecisionAnswerInput): Promise<void>;
+}
+
+// @req FR-DEC-003 AC-9
+/**
+ * One draft request at a time. Answers changed while one is in flight wait, merged per item so the
+ * latest answer of each item goes with the next request; the server merges per item too.
+ */
+export function createDraftSaver(send: (answers: DecisionAnswerInput[]) => Promise<void>, onError?: (error: unknown) => void): DraftSaver {
+  let waiting = new Map<number, DecisionAnswerInput>();
+  let waiters: Array<() => void> = [];
+  let inFlight = false;
+
+  const flush = (): void => {
+    if (inFlight || waiting.size === 0) return;
+    const answers = [...waiting.values()].sort((a, b) => a.itemNo - b.itemNo);
+    const settled = waiters;
+    waiting = new Map();
+    waiters = [];
+    inFlight = true;
+    send(answers)
+      .catch((error: unknown) => { onError?.(error); })
+      .finally(() => {
+        inFlight = false;
+        for (const done of settled) done();
+        flush();
+      });
+  };
+
+  return {
+    save(answer) {
+      waiting.set(answer.itemNo, answer);
+      const done = new Promise<void>((resolve) => { waiters.push(resolve); });
+      flush();
+      return done;
+    },
+  };
+}
+
+// @req FR-DEC-003 AC-11
+/** The server's answer as a result: the decision, or the refusal with its code and the current state it carries. */
+export function readDecisionAnswer(status: number, data: unknown, message: string): DecisionCallResult {
+  const body = recordOf(data);
+  const decision = recordOf(body.decision).id === undefined ? undefined : body.decision as DecisionRecord;
+  if (status >= 200 && status < 300 && decision) return { ok: true, decision };
+  const code = recordOf(body.error).code;
+  return {
+    ok: false,
+    code: typeof code === 'string' ? code : `HTTP_${status}`,
+    message,
+    ...(decision ? { decision } : {}),
+  };
+}

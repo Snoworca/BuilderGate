@@ -1,0 +1,201 @@
+// FR-DEC-003: one item card of the decision window — the question, its detail, the options as the
+// agent wrote them, Write my own, Decide later below a divider, and the note to the agent.
+import { useEffect, useId, useRef } from 'react';
+import type { Ref } from 'react';
+import { t } from '../../i18n/i18n.ts';
+import { Chip } from '../ui';
+import {
+  canPick,
+  chosenCount,
+  pickLater,
+  pickOption,
+  pickOther,
+  type DecisionChoice,
+  type DecisionDocItem,
+  type DecisionDocOption,
+} from './decisionModel.ts';
+
+/** Design D-117: the longest note the server takes. */
+const NOTE_MAX_CHARS = 2000;
+
+export interface DecisionItemCardProps {
+  item: DecisionDocItem;
+  choice: DecisionChoice;
+  readOnly: boolean;
+  /** Shown on the card after Decide found it unanswered. */
+  hint: string | null;
+  onChange: (next: DecisionChoice) => void;
+  cardRef: Ref<HTMLElement>;
+}
+
+// @req FR-DEC-003 AC-3 AC-4
+/** What kind of answer the item takes, drawn beside the question. */
+function kindLabel(item: DecisionDocItem): string {
+  if (item.type === 'text') return t('decision.item.kindText');
+  if (item.type === 'single') return t('decision.item.kindSingle');
+  return item.max === null ? t('decision.item.kindMultiple') : t('decision.item.kindMultipleMax', { max: item.max });
+}
+
+// @req FR-DEC-003 AC-3 AC-4 AC-6
+/** One agent option: the whole row is the click target, a decline option looks like any other. */
+function OptionRow({ item, option, choice, readOnly, name, onChange }: {
+  item: DecisionDocItem;
+  option: DecisionDocOption;
+  choice: DecisionChoice;
+  readOnly: boolean;
+  name: string;
+  onChange: (next: DecisionChoice) => void;
+}) {
+  const chosen = choice.selected.includes(option.key);
+  return (
+    <div className="decision-option" data-option-key={option.key} data-chosen={chosen ? 'true' : undefined}>
+      <label className="decision-option-row">
+        <input
+          type={item.type === 'single' ? 'radio' : 'checkbox'}
+          name={name}
+          checked={chosen}
+          disabled={readOnly || !canPick(item, choice, option.key)}
+          onChange={() => onChange(pickOption(item, choice, option.key))}
+        />
+        <span className="decision-option-body">
+          <span className="decision-option-title">
+            <span className="decision-option-key">{option.key}</span>
+            <span className="decision-option-label">{option.label}</span>
+            {option.recommended && (
+              <span className="decision-option-recommended">
+                <Chip tone="accent">{t('decision.option.recommended')}</Chip>
+                {option.recommendReason !== null && (
+                  <span className="decision-option-reason">{t('decision.option.reason', { reason: option.recommendReason })}</span>
+                )}
+              </span>
+            )}
+          </span>
+          {option.description !== null && <span className="decision-option-description">{option.description}</span>}
+          {option.pros.length > 0 && (
+            <span className="decision-option-pros">
+              {option.pros.map((pro, index) => <span key={index} className="decision-option-pro">{`+ ${pro}`}</span>)}
+            </span>
+          )}
+          {option.cons.length > 0 && (
+            <span className="decision-option-cons">
+              {option.cons.map((con, index) => <span key={index} className="decision-option-con">{`\u2212 ${con}`}</span>)}
+            </span>
+          )}
+        </span>
+      </label>
+    </div>
+  );
+}
+
+// @req FR-DEC-003 AC-3 AC-4 AC-5 AC-6
+export function DecisionItemCard({ item, choice, readOnly, hint, onChange, cardRef }: DecisionItemCardProps) {
+  const id = useId();
+  const name = `decision-${id}`;
+  const questionId = `${name}-question`;
+  const otherInput = useRef<HTMLInputElement>(null);
+  const otherWas = useRef(choice.other);
+
+  // @req FR-DEC-003 AC-5: choosing Write my own opens its field and moves there.
+  useEffect(() => {
+    if (choice.other && !otherWas.current) otherInput.current?.focus();
+    otherWas.current = choice.other;
+  }, [choice.other]);
+
+  const atMax = item.type === 'multiple' && item.max !== null && chosenCount(choice) >= item.max;
+  const laterIsRadio = item.type === 'single';
+
+  return (
+    <article className="decision-item" data-decision-item={item.no} tabIndex={-1} ref={cardRef} aria-labelledby={questionId}>
+      <header className="decision-item-head">
+        <span className="decision-item-no">{item.no}</span>
+        <h3 className="decision-item-question" id={questionId}>{item.title}</h3>
+        <span className="decision-item-kind">{kindLabel(item)}</span>
+      </header>
+      {hint !== null && <p className="decision-item-hint" role="alert">{hint}</p>}
+      {item.detail !== null && (
+        <details className="decision-item-detail">
+          <summary>{t('decision.item.detail')}</summary>
+          <div className="decision-item-detail-text">{item.detail}</div>
+        </details>
+      )}
+      {item.type === 'text' ? (
+        <div className="decision-item-textbox">
+          <textarea
+            className="decision-item-text"
+            aria-labelledby={questionId}
+            value={choice.text}
+            placeholder={item.placeholder ?? undefined}
+            maxLength={item.maxLength ?? undefined}
+            readOnly={readOnly}
+            rows={3}
+            onChange={(event) => onChange({ ...choice, text: event.target.value, later: false })}
+          />
+          {item.maxLength !== null && (
+            <span className="decision-item-count">{t('decision.item.textCount', { count: choice.text.length, max: item.maxLength })}</span>
+          )}
+        </div>
+      ) : (
+        <div className="decision-options" role={item.type === 'single' ? 'radiogroup' : 'group'} aria-labelledby={questionId}>
+          {item.options.map((option) => (
+            <OptionRow key={option.key} item={item} option={option} choice={choice} readOnly={readOnly} name={name} onChange={onChange} />
+          ))}
+          {item.allowOther && (
+            <div className="decision-option decision-other" data-option-key="other" data-chosen={choice.other ? 'true' : undefined}>
+              <label className="decision-option-row">
+                <input
+                  type={item.type === 'single' ? 'radio' : 'checkbox'}
+                  name={name}
+                  checked={choice.other}
+                  disabled={readOnly || (!choice.other && atMax)}
+                  onChange={() => onChange(pickOther(item, choice))}
+                />
+                <span className="decision-option-body">
+                  <span className="decision-option-label">{t('decision.option.writeOwn')}</span>
+                </span>
+              </label>
+              {choice.other && (
+                <input
+                  ref={otherInput}
+                  type="text"
+                  className="decision-option-other-text"
+                  aria-label={t('decision.option.writeOwn')}
+                  placeholder={t('decision.option.writeOwnPlaceholder')}
+                  value={choice.otherText}
+                  readOnly={readOnly}
+                  onChange={(event) => onChange({ ...choice, otherText: event.target.value })}
+                />
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      <hr className="decision-divider" />
+      <div className="decision-option decision-later" data-option-key="later" data-chosen={choice.later ? 'true' : undefined}>
+        <label className="decision-option-row">
+          <input
+            type={laterIsRadio ? 'radio' : 'checkbox'}
+            name={laterIsRadio ? name : undefined}
+            checked={choice.later}
+            disabled={readOnly}
+            onChange={() => onChange(choice.later ? { ...choice, later: false } : pickLater(choice))}
+          />
+          <span className="decision-option-body">
+            <span className="decision-option-label">{t('decision.option.decideLater')}</span>
+          </span>
+        </label>
+      </div>
+      <label className="decision-item-note-field">
+        <span className="decision-item-note-label">{t('decision.item.note')}</span>
+        <textarea
+          className="decision-item-note"
+          value={choice.note}
+          placeholder={t('decision.item.notePlaceholder')}
+          maxLength={NOTE_MAX_CHARS}
+          readOnly={readOnly}
+          rows={1}
+          onChange={(event) => onChange({ ...choice, note: event.target.value })}
+        />
+      </label>
+    </article>
+  );
+}
