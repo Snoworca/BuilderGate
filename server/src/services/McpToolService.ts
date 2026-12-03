@@ -988,7 +988,7 @@ async function callLocalTool(
       }
       // @req IR-DEC-003 AC-3
       if (isMcpDecisionTool(name)) {
-        const result = await callMcpDecisionTool(deps.decisionControl, name, actor, args, await decisionRequesterOf(deps, actor));
+        const result = await callMcpDecisionTool(deps.decisionControl, name, actor, args, await decisionRequesterOf(deps, actor, name));
         return withAudit(deps, state, name, actor, context, decisionAuditExtras(name, result), result);
       }
       if (isMcpRoomTool(name)) {
@@ -1717,11 +1717,15 @@ async function todoAuthorOf(deps: McpToolServiceDeps, actor: StringRecord): Prom
 
 // @req IR-DEC-002 AC-6
 // @req SEC-DEC-001 AC-3
-/** The session a decision request comes from: the connection's own, never one named in the arguments. */
-async function decisionRequesterOf(deps: McpToolServiceDeps, actor: StringRecord): Promise<DecisionRequester | undefined> {
+/**
+ * The session a decision request comes from: the connection's own, never one named in the arguments. A request
+ * needs that session live, since its answer is typed into the session's terminal; none means no requester.
+ */
+async function decisionRequesterOf(deps: McpToolServiceDeps, actor: StringRecord, tool: string): Promise<DecisionRequester | undefined> {
   const sessionKey = asString(actor.sessionKey);
   if (!sessionKey) return undefined;
   const session = await findLiveSession(deps, (entry) => asString(entry.sessionKey) === sessionKey);
+  if (!session && tool === 'buildergate.decision.request') return undefined;
   const workspaceId = asString(session?.workspaceId) ?? null;
   return {
     sessionKey,
