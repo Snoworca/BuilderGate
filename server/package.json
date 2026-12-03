@@ -31,6 +31,8 @@
     "json5": "^2.2.3",
     "jsonwebtoken": "^9.0.3",
     "kiwi-nlp": "0.25.0",
+    "mdast-util-from-markdown": "^2.1.0",
+    "micromark": "^4.0.3",
     "node-pty": "^1.0.0",
     "nodemailer": "^7.0.12",
     "otplib": "^13.4.0",

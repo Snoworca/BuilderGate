@@ -1,5 +1,7 @@
 // IR-DEC-002: the format and the size limits of a decision request, checked before anything is stored (design D-023,
 // D-024, D-025). A failure names where the request went wrong, so the agent can fix it without the user seeing anything.
+import { fromMarkdown } from 'mdast-util-from-markdown';
+import { parse, preprocess } from 'micromark';
 import { isLongerThan } from './decisionRequestText.js';
 
 /** The tool that teaches the request format; every DECISION_INVALID answer names it. */
@@ -41,86 +43,64 @@ const TYPE_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = {
   maxLength: ['text'],
 };
 
-const QUOTE_MARKER = /^ {0,3}>[ \t]?/;
-const LIST_MARKER = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/;
-const OPENING_FENCE = /^([ \t]*)(`{3,}|~{3,})(.*)$/;
-const CLOSING_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+/**
+ * Turns off the inline constructs. Code blocks are block structure, which CommonMark settles before it reads any inline
+ * text, and some inline constructs (emphasis, links) cost time that grows faster than the text.
+ */
+const BLOCKS_ONLY = { disable: { null: ['attention', 'autolink', 'codeText', 'htmlText', 'labelStartImage', 'labelStartLink', 'labelEnd'] } };
 
-/** A line with the quote markers in front of it removed, up to max of them, and how many there were. */
-function unquote(line: string, max = Infinity): { quotes: number; rest: string } {
-  let quotes = 0;
-  let rest = line;
-  for (let marker = QUOTE_MARKER.exec(rest); marker && quotes < max; marker = QUOTE_MARKER.exec(rest)) {
-    quotes += 1;
-    rest = rest.slice(marker[0].length);
-  }
-  return { quotes, rest };
-}
+/**
+ * How long one request may spend parsing its markdown. On some shapes (containers reopened on every line, long lazy
+ * paragraphs, many setext headings, deep nesting) the parser takes time that grows faster than the text; markdown that
+ * does not parse within the budget is measured without parsing.
+ */
+const PARSE_BUDGET_MS = 200;
+/** Characters fed to the parser between two looks at the clock. */
+const PARSE_STEP = 256;
+/**
+ * A line starting with more than 500 characters of quote markers, list markers and white space, which may nest containers
+ * over 1,000 deep (a tab can stand for two list levels); the parser closes such nesting at the end of the text in one
+ * step whose time grows with the square of the depth, so it is not parsed.
+ */
+const DEEP_NESTING = /^(?:[ \t>]|(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$)){501}/m;
+/** A run of fence characters; every fenced code block opens on a line that holds one. */
+const FENCE_RUN = /`{3,}|~{3,}/g;
 
-const indentOf = (text: string): number => /^[ \t]*/.exec(text)![0].length;
-
-/** The first word of a fence info string with backslash escapes and numeric character references read, lower case. */
-function infoWord(info: string): string {
-  const word = info.trim().split(/[ \t]/)[0] ?? '';
-  return word
-    .replace(/&#[xX]([0-9a-fA-F]{1,6});|&#(\d{1,7});/g, (_whole, hex: string | undefined, dec: string | undefined) => {
-      const code = hex !== undefined ? parseInt(hex, 16) : Number(dec);
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd';
-    })
-    .replace(/\\([!-/:-@[-`{-~])/g, '$1')
-    .toLowerCase();
-}
-
-type OpenFence = { marker: string; mermaid: boolean; quotes: number; column: number; lines: string[] };
+/** The part of an mdast node the mermaid count reads. */
+type MarkdownNode = { type: string; lang?: string | null; value?: string; children?: MarkdownNode[] };
 
 // @req IR-DEC-002 AC-4
 /**
- * The mermaid diagrams of a markdown text, one string each, as CommonMark would find them closely enough to keep the
- * limits: a fence may sit in quotes and list items; it ends at a fence of the same character at least as long, at the
- * end of its quote or list item, or at the end of the text; a fence inside another code block is text of that block.
- * Where the column of a list item cannot be known, the measure errs on the larger side.
+ * The mermaid diagrams of a markdown text, one string each, as a CommonMark parser finds them: every code block whose
+ * info word, after CommonMark decoding, reads `mermaid` in any letter case. Without parsing, every fence run counts as a
+ * diagram as large as the whole text with each tab widened to four spaces, which no diagram in it can outgrow.
  */
-function mermaidDiagrams(markdown: string): string[] {
-  const diagrams: string[] = [];
-  let open: OpenFence | undefined;
-  const close = () => {
-    if (open?.mermaid) diagrams.push(open.lines.join('\n'));
-    open = undefined;
-  };
-  for (const line of markdown.split(/\r\n|\r|\n/)) {
-    if (open) {
-      const { quotes, rest } = unquote(line, open.quotes);
-      const blank = rest.trim() === '';
-      const leftContainer = quotes < open.quotes || (!blank && indentOf(rest) < open.column);
-      if (!leftContainer) {
-        const content = rest.slice(Math.min(open.column, indentOf(rest)));
-        const fence = CLOSING_FENCE.exec(content);
-        if (fence && fence[1][0] === open.marker[0] && fence[1].length >= open.marker.length) close();
-        else open.lines.push(content);
-        continue;
-      }
-      close();
-    }
-    const { quotes, rest } = unquote(line);
-    let column = 0;
-    let body = rest;
-    for (let marker = LIST_MARKER.exec(body); marker; marker = LIST_MARKER.exec(body)) {
-      column += marker[0].length;
-      body = body.slice(marker[0].length);
-    }
-    const fence = OPENING_FENCE.exec(body);
-    if (!fence || (fence[2][0] === '`' && fence[3].includes('`'))) continue;
-    const indent = fence[1].length;
-    open = {
-      marker: fence[2],
-      mermaid: infoWord(fence[3]) === 'mermaid',
-      quotes,
-      column: column > 0 ? column + indent : Math.max(0, indent - 3),
-      lines: [],
-    };
+function mermaidDiagrams(markdown: string, deadline: number): string[] {
+  const fences = markdown.match(FENCE_RUN)?.length ?? 0;
+  if (fences === 0) return [];
+  if (DEEP_NESTING.test(markdown) || !parsesBefore(markdown, deadline)) {
+    const widest = markdown.replaceAll('\t', '    ');
+    return Array.from({ length: fences }, () => widest);
   }
-  close();
+  const diagrams: string[] = [];
+  const pending: MarkdownNode[] = [fromMarkdown(markdown, { extensions: [BLOCKS_ONLY] })];
+  for (let node = pending.pop(); node; node = pending.pop()) {
+    if (node.type === 'code' && node.lang?.toLowerCase() === 'mermaid') diagrams.push(node.value ?? '');
+    if (node.children) pending.push(...node.children.slice().reverse());
+  }
   return diagrams;
+}
+
+/** Whether the markdown parses before the deadline; the parse is fed in steps, so a slow one stops soon after it. */
+function parsesBefore(markdown: string, deadline: number): boolean {
+  const tokenizer = parse({ extensions: [BLOCKS_ONLY] }).document();
+  const toChunks = preprocess();
+  for (let at = 0; at < markdown.length; at += PARSE_STEP) {
+    if (performance.now() > deadline) return false;
+    const step = markdown.slice(at, at + PARSE_STEP);
+    tokenizer.write(toChunks(step, undefined, at + PARSE_STEP >= markdown.length));
+  }
+  return performance.now() <= deadline;
 }
 
 type Refusal = DecisionRequestInvalid | DecisionRequestTooLarge;
@@ -150,6 +130,7 @@ export function checkDecisionRequest(request: unknown): DecisionRequestCheck {
 /** One pass over a request; the first problem found stops it. */
 class RequestWalk {
   private mermaidBlocks = 0;
+  private readonly parseDeadline = performance.now() + PARSE_BUDGET_MS;
 
   request(request: Rec): Refusal | undefined {
     return this.fields(request, REQUEST_FIELDS, '')
@@ -274,7 +255,7 @@ class RequestWalk {
     if (!isText(text)) return invalid(at, `${field} must be markdown text`);
     const { markdownCharacters, mermaidBlockBytes, mermaidBlocks } = DECISION_REQUEST_LIMITS;
     if (isLongerThan(text, markdownCharacters)) return tooLarge(at, markdownCharacters, `at most ${markdownCharacters} characters`);
-    for (const diagram of mermaidDiagrams(text)) {
+    for (const diagram of mermaidDiagrams(text, this.parseDeadline)) {
       if (Buffer.byteLength(diagram, 'utf8') > mermaidBlockBytes) {
         return tooLarge(at, mermaidBlockBytes, `a mermaid block is larger than ${mermaidBlockBytes} bytes`);
       }
