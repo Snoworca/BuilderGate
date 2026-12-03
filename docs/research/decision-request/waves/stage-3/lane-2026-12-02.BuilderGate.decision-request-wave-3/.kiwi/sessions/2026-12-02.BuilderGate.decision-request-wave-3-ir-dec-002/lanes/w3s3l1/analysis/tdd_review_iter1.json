@@ -1,0 +1,7 @@
+{
+  "pass": "tdd-review",
+  "req": "IR-DEC-002",
+  "kept": 7,
+  "dropped": 8,
+  "resolution": "all 7 kept findings addressed by strengthening tests (UTF-8 total case, emoji boundary, references body case, exact 20480-byte block, AC-10 schema property check, AC-7 authenticated-only wrapper test, AC-11 re-export regex, AC-6 connectedScreenCount)"
+}

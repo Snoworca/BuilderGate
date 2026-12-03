@@ -2095,5 +2095,86 @@
       "errors": 0,
       "warnings": 396
     }
+  },
+  "iter9_stage3": {
+    "source": "stage-3 wave-3 worker deltas (IR-DEC-002 AC-4, SEC-DEC-001)",
+    "mcp_calls": [
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "IR-DEC-002",
+          "reference": "AC-4"
+        },
+        "result_id": "IR-DEC-002",
+        "ok": true
+      },
+      {
+        "tool": "append_acceptance_criterion",
+        "args": {
+          "id": "IR-DEC-002",
+          "reference": "append structural caps"
+        },
+        "result_id": "IR-DEC-002",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "IR-DEC-002",
+          "reference": "rationale"
+        },
+        "result_id": "IR-DEC-002",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "IR-DEC-002",
+          "reference": "impl note"
+        },
+        "result_id": "IR-DEC-002",
+        "ok": true
+      },
+      {
+        "tool": "add_change_note",
+        "args": {
+          "id": "IR-DEC-002",
+          "reference": "change note"
+        },
+        "result_id": "IR-DEC-002",
+        "ok": true
+      },
+      {
+        "tool": "append_acceptance_criterion",
+        "args": {
+          "id": "SEC-DEC-001",
+          "reference": "append dead session"
+        },
+        "result_id": "SEC-DEC-001",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "SEC-DEC-001",
+          "reference": "rationale"
+        },
+        "result_id": "SEC-DEC-001",
+        "ok": true
+      },
+      {
+        "tool": "add_change_note",
+        "args": {
+          "id": "SEC-DEC-001",
+          "reference": "change note"
+        },
+        "result_id": "SEC-DEC-001",
+        "ok": true
+      }
+    ],
+    "validate_spec_result": {
+      "errors": 0,
+      "warnings": 396
+    }
   }
 }

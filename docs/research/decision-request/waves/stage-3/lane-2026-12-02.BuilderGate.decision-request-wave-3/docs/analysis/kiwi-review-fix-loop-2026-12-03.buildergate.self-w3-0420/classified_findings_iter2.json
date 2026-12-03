@@ -1,0 +1,47 @@
+{
+  "immediate_fix": [],
+  "declared_limit": [
+    {
+      "id": "FND-201",
+      "rationale": "The fix works: a probe of the real code shows next(err) is passed on and the origin is not recorded. What is missing is a test. A reverted wrapper still passes all 44 tests. No AC is broken: IR-DEC-002 AC-7 is about which origin the url uses, and the two existing cases cover it.",
+      "evidence": "Mutant run (old body `origin.remember(...); next();`) with cwd=server: npx tsx --test src/services/McpDecisionTools.test.ts gave pass 44, fail 0. The probe rememberAuthenticatedOrigin((_r,_s,next)=>next(new Error('denied')), o) gave 'err forwarded: true origin: https://localhost:2222'.",
+      "limit_reason": "No real call path. createAuthMiddleware (server/src/middleware/authMiddleware.ts:77) calls only next(), so production never reaches next(err) or next('route') through this wrapper. Recorded as a test gap. If a later auth check starts calling next(err), add the next(err) case to the AC-7 test then."
+    },
+    {
+      "id": "FND-202",
+      "rationale": "The refusal is correct. The code DECISION_REQUESTER_REQUIRED matches the user's option-A decision and SEC-DEC-001 AC-2/AC-3. Nothing is stored and no identity is taken from the arguments. Only the message text is wrong for the stale-key case. No AC fixes the message text.",
+      "evidence": "McpToolService.ts:1728 returns undefined for a non-live session key on decision.request. McpDecisionTools.ts:137 REQUESTER_REQUIRED then gives the 'not tied to a BuilderGate session' message. The new SEC-DEC-001 AC-3 test asserts deepEqual(refused, unbound).",
+      "limit_reason": "The behaviour (code, refusal, nothing stored) meets the contract. The mismatch is in wording only. It is reached only when an agent still runs after its own session has stopped being live, or when listSessions returns a failure record (resolveSessions). Both are rare. This is outside the block criteria. Later improvement: give the stale-key case its own message, keep the code, and narrow the test to ok and code."
+    }
+  ],
+  "kept_tiers": [
+    {
+      "id": "FND-201",
+      "tier": "low",
+      "family": "untested-branch",
+      "introduced_by_round": 1,
+      "family_action": null
+    },
+    {
+      "id": "FND-202",
+      "tier": "low",
+      "family": "error-message-accuracy",
+      "introduced_by_round": 1,
+      "family_action": null
+    }
+  ],
+  "discussion_needed": [],
+  "rejected": [],
+  "clean_code": [
+    {
+      "id": "CC-201",
+      "decision": "fix",
+      "reason": "The literal 'buildergate.decision.request' is repeated in McpToolService.ts:1728 and McpDecisionTools.ts. A rename would make the live-session check pass silently without matching (zero-duplication rule). Do the smallest change, option 2: export a named constant (for example DECISION_REQUEST_TOOL) from McpDecisionTools.ts and use it in decisionRequesterOf. Option 1 moves the policy across files; it is outside this round's scope, so leave it as a note."
+    },
+    {
+      "id": "CC-202",
+      "decision": "dismissed",
+      "reason": "Behaviour does not change. The explicit `case DECISION_GUIDE_TOOL:` label shows that the guide tool is a known member of the union that this wave answers on purpose with DECISION_TOOL_NOT_READY. It is not an unknown name falling to default. A later wave owns the guide tool and will replace the label with a real handler. Removing it now hides that signal."
+    }
+  ]
+}

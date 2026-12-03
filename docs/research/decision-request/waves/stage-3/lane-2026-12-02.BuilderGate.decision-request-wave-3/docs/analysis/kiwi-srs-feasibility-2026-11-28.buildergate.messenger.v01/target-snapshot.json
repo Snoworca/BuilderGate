@@ -1,0 +1,344 @@
+{
+  "run_id": "kiwi-srs-feasibility-2026-11-28.buildergate.messenger.v01",
+  "generated_at": "2026-11-28",
+  "repo": "/home/beom/work/git/BuilderGate",
+  "git_head": "1fa233d0ce360b126d9e68dd27569b66fa8cdf0e",
+  "target": "messenger",
+  "source": "speckiwi list --target messenger / speckiwi show <ID> (CLI, read-only)",
+  "evaluation_scope": [
+    "FR-MSG-017",
+    "FR-MSG-018",
+    "FR-MSG-019"
+  ],
+  "target_records": [
+    {
+      "id": "FR-CMP-001",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-CMP-002",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-CMP-003",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-MSG-001",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-MSG-002",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-MSG-003",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-MSG-004",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-MSG-005",
+      "status": "discarded"
+    },
+    {
+      "id": "FR-MSG-006",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-MSG-007",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-MSG-008",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-MSG-009",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-MSG-010",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-MSG-011",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-MSG-012",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-MSG-013",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-MSG-014",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-MSG-015",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-MSG-016",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-MSG-017",
+      "status": "planned"
+    },
+    {
+      "id": "FR-MSG-018",
+      "status": "planned"
+    },
+    {
+      "id": "FR-MSG-019",
+      "status": "planned"
+    },
+    {
+      "id": "FR-TODO-001",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-TODO-002",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-TODO-003",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-TODO-004",
+      "status": "discarded"
+    },
+    {
+      "id": "FR-TODO-005",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-TODO-006",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-TODO-007",
+      "status": "implemented"
+    },
+    {
+      "id": "FR-TODO-008",
+      "status": "implemented"
+    }
+  ],
+  "evaluated": [
+    {
+      "id": "FR-MSG-017",
+      "title": "공개 방을 연락처에게 알리고 방 목록에서 바로 참여한다",
+      "status": "planned",
+      "stability": "draft",
+      "priority": "high",
+      "risk": "medium",
+      "tags": "messenger, feasibility:medium",
+      "github_issue": "https://github.com/Snoworca/BuilderGate/issues/265",
+      "related_docs": "[messenger-room-directory.html](../design/messenger-room-directory.html)",
+      "file": "docs/spec/50.messenger.srs.md",
+      "heading_line": 1049,
+      "ac_count": 25,
+      "verification_evidence_count": 0,
+      "trace_links": [
+        {
+          "type": "Requirement",
+          "reference": "FR-MSG-001",
+          "relation": "depends_on",
+          "notes": "-"
+        },
+        {
+          "type": "Requirement",
+          "reference": "FR-MSG-008",
+          "relation": "depends_on",
+          "notes": "-"
+        },
+        {
+          "type": "Requirement",
+          "reference": "FR-MSG-009",
+          "relation": "depends_on",
+          "notes": "-"
+        },
+        {
+          "type": "Requirement",
+          "reference": "FR-MSG-012",
+          "relation": "depends_on",
+          "notes": "-"
+        },
+        {
+          "type": "Code",
+          "reference": "server/src/services/messenger/roomService.ts:70-85",
+          "relation": "implements",
+          "notes": "trace_intent=addition_site; ROOM_PEER tools, new directory announce/exchange tool"
+        },
+        {
+          "type": "Code",
+          "reference": "server/src/services/messenger/roomService.ts:225",
+          "relation": "implements",
+          "notes": "trace_intent=addition_site; onLinkConnected, directory exchange on contact link connect"
+        },
+        {
+          "type": "Code",
+          "reference": "server/src/services/messenger/roomService.ts:578-591",
+          "relation": "implements",
+          "notes": "trace_intent=addition_site; continueRoom inherits visibility"
+        },
+        {
+          "type": "Code",
+          "reference": "server/src/services/messenger/types.ts:34",
+          "relation": "implements",
+          "notes": "trace_intent=addition_site; RoomSettings visibility"
+        },
+        {
+          "type": "Code",
+          "reference": "frontend/src/components/Messenger/RoomList.tsx:21",
+          "relation": "implements",
+          "notes": "trace_intent=addition_site; joined and public-room groups"
+        },
+        {
+          "type": "Code",
+          "reference": "frontend/src/components/Messenger/RoomFormDialog.tsx:34",
+          "relation": "implements",
+          "notes": "trace_intent=addition_site; public or hidden choice and hint"
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-018",
+      "title": "방에 들어갈 때 연락처가 아닌 참여자를 연락처로 추가한다",
+      "status": "planned",
+      "stability": "draft",
+      "priority": "high",
+      "risk": "medium",
+      "tags": "messenger, feasibility:medium",
+      "github_issue": "https://github.com/Snoworca/BuilderGate/issues/271",
+      "related_docs": "[messenger-join-contacts.html](../design/messenger-join-contacts.html)",
+      "file": "docs/spec/50.messenger.srs.md",
+      "heading_line": 1158,
+      "ac_count": 17,
+      "verification_evidence_count": 0,
+      "trace_links": [
+        {
+          "type": "Requirement",
+          "reference": "FR-MSG-008",
+          "relation": "depends_on",
+          "notes": "-"
+        },
+        {
+          "type": "Requirement",
+          "reference": "FR-MSG-009",
+          "relation": "depends_on",
+          "notes": "-"
+        },
+        {
+          "type": "Requirement",
+          "reference": "FR-MSG-010",
+          "relation": "depends_on",
+          "notes": "-"
+        },
+        {
+          "type": "Requirement",
+          "reference": "FR-MSG-014",
+          "relation": "depends_on",
+          "notes": "-"
+        },
+        {
+          "type": "Requirement",
+          "reference": "FR-MSG-017",
+          "relation": "depends_on",
+          "notes": "-"
+        },
+        {
+          "type": "Code",
+          "reference": "frontend/src/components/Messenger/JoinDialog.tsx:50",
+          "relation": "implements",
+          "notes": "trace_intent=addition_site; join flow gains the contacts dialog"
+        },
+        {
+          "type": "Code",
+          "reference": "frontend/src/components/Messenger/MembersPanel.tsx:30",
+          "relation": "implements",
+          "notes": "trace_intent=addition_site; per-person reason and Retry"
+        },
+        {
+          "type": "Code",
+          "reference": "server/src/services/messenger/contacts.ts:389",
+          "relation": "implements",
+          "notes": "trace_intent=addition_site; redeemContactCode for relayed codes"
+        },
+        {
+          "type": "Code",
+          "reference": "server/src/services/messenger/roomService.ts:70-85",
+          "relation": "implements",
+          "notes": "trace_intent=addition_site; ROOM_PEER relay and acceptance tools"
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-019",
+      "title": "메신저에서 오른쪽 클릭으로 컨텍스트 메뉴를 연다",
+      "status": "planned",
+      "stability": "draft",
+      "priority": "high",
+      "risk": "medium",
+      "tags": "messenger, context-menu, feasibility:high",
+      "github_issue": "https://github.com/Snoworca/BuilderGate/issues/273",
+      "related_docs": "[messenger-context-menu.html](../design/messenger-context-menu.html)",
+      "file": "docs/spec/50.messenger.srs.md",
+      "heading_line": 1250,
+      "ac_count": 9,
+      "verification_evidence_count": 0,
+      "trace_links": [
+        {
+          "type": "Requirement",
+          "reference": "FR-ARCH-001",
+          "relation": "depends_on",
+          "notes": "-"
+        },
+        {
+          "type": "Requirement",
+          "reference": "FR-MSG-001",
+          "relation": "depends_on",
+          "notes": "-"
+        },
+        {
+          "type": "Requirement",
+          "reference": "FR-MSG-017",
+          "relation": "depends_on",
+          "notes": "-"
+        },
+        {
+          "type": "Code",
+          "reference": "frontend/src/components/Messenger/RoomList.tsx:21",
+          "relation": "implements",
+          "notes": "trace_intent=addition_site; room and public-room row menus"
+        },
+        {
+          "type": "Code",
+          "reference": "frontend/src/components/Messenger/RoomView.tsx:31",
+          "relation": "implements",
+          "notes": "trace_intent=addition_site; message menu and Up/Down navigation"
+        },
+        {
+          "type": "Code",
+          "reference": "frontend/src/components/Messenger/MembersPanel.tsx:30",
+          "relation": "implements",
+          "notes": "trace_intent=addition_site; participant menu sharing panel actions"
+        },
+        {
+          "type": "Code",
+          "reference": "frontend/src/components/Messenger/ContactsDialog.tsx:37",
+          "relation": "implements",
+          "notes": "trace_intent=addition_site; contact menu"
+        }
+      ]
+    }
+  ]
+}

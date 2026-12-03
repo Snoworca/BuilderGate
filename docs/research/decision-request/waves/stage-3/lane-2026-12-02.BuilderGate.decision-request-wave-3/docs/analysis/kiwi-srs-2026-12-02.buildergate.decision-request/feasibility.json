@@ -1,0 +1,16 @@
+{
+  "implementability": "high",
+  "product_fit": "core",
+  "rationale": "Design frozen after 8 verification rounds; all 128 items implementable with file:line grounding (docs/research/decision-request/design/verify-round-8.json).",
+  "code_evidence": [
+    "server/src/services/McpTodoTools.ts",
+    "server/src/services/memory/memoryDatabase.ts:111-152",
+    "server/src/index.ts:681-715",
+    "frontend/src/components/dialog/WindowDialog.tsx:73"
+  ],
+  "blockers": [],
+  "conditions": [
+    "reseal consumer manifest after editing server/src/index.ts or McpToolService.ts"
+  ],
+  "external_module_required": false
+}

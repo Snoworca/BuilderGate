@@ -1,0 +1,616 @@
+{
+ "findings": [
+  {
+   "id": "FE-1",
+   "verdict": "keep",
+   "title": "Moving a public room from the room context menu (or the participant menu) never tells the mover it will be listed to the new storage PC's contacts",
+   "location": {
+    "file": "frontend/src/components/Messenger/messengerActions.ts",
+    "line_range": "49-51"
+   },
+   "description": "FR-MSG-017 AC-13 requires that moving a public room to another storage PC tells the mover that from then on the room is listed to the new storage PC's contacts. The members panel shows messenger.settings.transferPublicHint only while its own <Select> has a target (MembersPanel.tsx transferHint). The new FR-MSG-019 paths call messengerActions.transferRoom directly: the room menu's 'Move the storage PC > <PC>' (RoomList.tsx roomMenu -> transfer) and the participant menu's 'Move the storage PC to this PC' (MembersPanel personActions.transfer, which leaves moveTo empty so the panel hint is hidden). transferRoom's confirmation is the generic messenger.menu.transferConfirm and transferRoom does not know the room's visibility, so a public room moves with no word about who will see it in the list.",
+   "evidence": {
+    "command": "cd /home/beom/work/git/BuilderGate/frontend && NODE_OPTIONS=--max-old-space-size=3072 flock /tmp/claude-1000/-home-beom-work-git-BuilderGate/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/rev-frontend/../test.lock ~/.cache/kiwi-orch/guard.sh 4000 300 npx tsx --tsconfig tsconfig.test.json --experimental-test-module-mocks --import ./tests/unit/assetStubLoader-register.mjs --test /tmp/claude-1000/-home-beom-work-git-BuilderGate/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/rev-frontend/probeTransferHint.test.mts",
+    "output": "CONFIRM_TEXTS=[\"Move this room to kim's PC? The history and the last sequence number go with it.\"]\nAssertionError: mover not told about the public listing; confirm said: [\"Move this room to kim's PC? The history and the last sequence number go with it.\"]\n[guard] exit=1",
+    "intent_output": "The confirmation (or a notice shown before the move) for a public room includes \"This room is public. Once moved, it is listed to the contacts of kim's PC.\" (messenger.settings.transferPublicHint), as the panel shows.",
+    "probe_file": "/tmp/claude-1000/-home-beom-work-git-BuilderGate/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/rev-frontend/probeTransferHint.test.mts"
+   },
+   "is_behavioral": true,
+   "tags": [
+    "FR-MSG-017 AC-13",
+    "FR-MSG-019 AC-3",
+    "context-menu",
+    "AC-violation"
+   ],
+   "suggested_fix": "Let transferRoom take the room's visibility (or the RoomSummary/Room) and, for a public room, append t('messenger.settings.transferPublicHint', { host: node }) to the confirmation; pass it from RoomList (detail.room.settings) and MembersPanel (visibility).",
+   "drop_reason": null
+  },
+  {
+   "id": "FE-2",
+   "verdict": "residual",
+   "title": "A pending public-room join request offers an enabled 'Cancel request' while its storage PC is off; the server then refuses with HOST_OFFLINE",
+   "location": {
+    "file": "frontend/src/components/Messenger/messengerWindowModel.ts",
+    "line_range": "269-274"
+   },
+   "description": "publicRowAction lets 'waiting' win over 'hostOff', so the row button and buildPublicRoomMenu offer an enabled Cancel request while the storage PC is offline. RoomService.cancelJoinRequest calls the storage PC and answers HOST_OFFLINE, so the cancel cannot succeed in that state. FR-MSG-019 AC-2 says state-blocked items are dimmed with a reason. The frontend half is proven by the probe; the server refusal is from reading roomService.ts cancelJoinRequest (OFFLINE_CODES -> HOST_OFFLINE), not executed.",
+   "evidence": {
+    "command": "cd /home/beom/work/git/BuilderGate/frontend && NODE_OPTIONS=--max-old-space-size=3072 flock /tmp/claude-1000/-home-beom-work-git-BuilderGate/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/rev-frontend/../test.lock ~/.cache/kiwi-orch/guard.sh 4000 300 npx tsx --tsconfig tsconfig.test.json --test /tmp/claude-1000/-home-beom-work-git-BuilderGate/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/rev-frontend/probeCancelHostOff.test.mts",
+    "output": "ACTION=waiting ITEM={\"label\":\"Cancel request\",\"disabled\":false}\n[guard] exit=1",
+    "intent_output": "Cancel request dimmed with a host-offline reason (or cancel that works while the storage PC is off).",
+    "probe_file": "/tmp/claude-1000/-home-beom-work-git-BuilderGate/b72c143f-10c4-4318-bee4-b23096fdcf41/scratchpad/rev-frontend/probeCancelHostOff.test.mts"
+   },
+   "is_behavioral": true,
+   "tags": [
+    "FR-MSG-019 AC-2",
+    "FR-MSG-017 AC-15",
+    "residual"
+   ],
+   "suggested_fix": "When request==='pending' and !hostOnline, show Cancel disabled with messenger.menu.hostOffForJoin-style reason, or let the server drop the local pending mark when the host is unreachable.",
+   "drop_reason": null
+  }
+ ],
+ "coverage_rows": [
+  {
+   "file": "frontend/package.json",
+   "hunks_total": 1,
+   "anchors": [
+    "\"test:unit:mobile-keyboard\": \"node --experimental-strip-types --test tests/unit/mobileKeyEncoder.test.ts tests/unit/mobileModifierLatch.test.ts tests/unit/mobileKeySend.test.ts tests/unit/visualViewportInset.test.ts tests/unit/mobileKeyboardModel.test.ts tests/unit/mobileKeyBarKeyboardGate.test.ts tests/unit/iosHangulInput.test.ts tests/unit/macSafariHangulInput.test.ts tests/unit/dictationInput.test.ts tests/unit/tabletTouchInput.test.ts\""
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/public/locales/messages.en.json",
+   "hunks_total": 9,
+   "anchors": [
+    "\"mcp.peers.portPurpose\": \"The MCP port is used by this PC's agents and MCP remote links. The messenger does not use the MCP port; it uses the company-network port, shown in the messenger's contacts dialog.\",",
+    "\"messenger.contact.awaitingAcceptance\": \"Waiting for them to accept your contact request\",",
+    "\"messenger.connect.error.unreachable\": \"Cannot connect to {name}'s PC. Check that you are on the same company network and that they turned on Accept company-network connections.\",",
+    "\"messenger.request.mcpLinkFirst\": \"To accept {name} as a contact, remove your MCP remote link to {name} first.\",",
+    "\"messenger.settings.invitedByOthers\": \"People other members invite\",",
+    "\"messenger.settings.leaveConfirm\": \"Leave {room}?\",",
+    "\"messenger.lan.defaultOnFirewall\": \"Accepting company-network connections is on by default. Windows may ask whether to allow it through the firewall; if it does, allow it.\",",
+    "\"messenger.error.REQUEST_GONE\": \"This contact request is no longer open. The sender withdrew it, or it expired. Ask them to send it again.\",",
+    "\"messenger.delivery.skippedInputBusy.one\": \"{count} session was busy restoring its screen and took no input\","
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/public/locales/messages.ko.json",
+   "hunks_total": 9,
+   "anchors": [
+    "\"mcp.peers.portPurpose\": \"MCP 포트는 이 PC 의 에이전트와 MCP 원격 연결이 씁니다. 메신저는 MCP 포트가 아니라 사내망 포트를 쓰며, 사내망 포트는 메신저의 연락처 창에서 확인할 수 있습니다.\",",
+    "\"messenger.contact.awaitingAcceptance\": \"상대가 연락처 요청을 수락하기를 기다리는 중\",",
+    "\"messenger.connect.error.unreachable\": \"{name} 님의 PC에 연결할 수 없습니다. 같은 사내망에 있는지, 상대가 「사내망 연결 받기」를 켰는지 확인해 주세요.\",",
+    "\"messenger.request.mcpLinkFirst\": \"{name} 님을 연락처로 받으려면 {name} 님으로 가는 MCP 원격 링크를 먼저 지워야 합니다.\",",
+    "\"messenger.settings.invitedByOthers\": \"다른 참여자가 초대한 사람\",",
+    "\"messenger.settings.leaveConfirm\": \"「{room}」에서 나갈까요?\",",
+    "\"messenger.lan.defaultOnFirewall\": \"사내망 연결 받기가 기본으로 켜져 있습니다. Windows 가 방화벽 허용을 물을 수 있으니, 물으면 허용하세요.\",",
+    "\"messenger.error.REQUEST_GONE\": \"이 연락처 요청은 이제 유효하지 않습니다. 보낸 사람이 요청을 취소했거나 기한이 지났습니다. 다시 보내 달라고 요청하세요.\",",
+    "\"messenger.delivery.skippedInputBusy.other\": \"{count}개 세션은 화면을 복구하는 중이라 입력을 받지 않음\","
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/ContextMenu/contextMenuModel.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "if (!hasAction && normalizedChildren.length === 0) {",
+    "// @req FR-MSG-019 AC-1 AC-7"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/McpControlManager/McpControlDialog.tsx",
+   "hunks_total": 1,
+   "anchors": [
+    "<Field label={t('mcp.security.port')} htmlFor=\"mcp-security-port\" className=\"mcp-control-field\">"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/McpControlManager/PeerLinksPanel.tsx",
+   "hunks_total": 1,
+   "anchors": [
+    "<p className=\"mcp-peers-intro\">{t('mcp.peers.portPurpose')}</p>"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/Composer.tsx",
+   "hunks_total": 5,
+   "anchors": [
+    "// @req FR-MSG-002 FR-MSG-003",
+    "import { prependMention } from './messengerContextMenu.ts';",
+    "/** FR-MSG-019: a mention a menu asked for; each new id puts it in front of the text once. */",
+    "export function Composer({ room, picker, onSend, notice }: ComposerProps) {",
+    "// A request made before this composer existed (another room) is not applied to it."
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/ContactsDialog.tsx",
+   "hunks_total": 17,
+   "anchors": [
+    "// @req FR-MSG-008 FR-MSG-014",
+    "import { messengerActions } from './messengerActions.ts';",
+    "import { classifyContactInput, connectFailureKey, validatePersonName } from './messengerModel.ts';",
+    "/** FR-MSG-019: opened from 「연락처 추가…」 or 「코드 붙여넣기…」; the address-or-code box takes the keyboard. */",
+    "export function ContactsDialog({ state, initialName, onInvite, onClose, onChanged }: ContactsDialogProps) {",
+    "const guard = async (action: () => Promise<void>) => {",
+    "} finally {",
+    "const runAction = (action: (begin: () => void) => Promise<boolean | void>) => runDialogAction(action, dialogUi);",
+    "const firewallNote = lanFirewallNoteKey(lan);",
+    "const lanPort = knownLanPort(lan);",
+    "// FR-MSG-008 AC-17: a code for that contact only; the person hands it over, nothing redeems it by itself.",
+    "if (!window.confirm(t('messenger.contacts.removeConfirm', { name: contactName }))) return;",
+    "{mode === 'receiving' && <><b>{t('messenger.lan.onTitle', { port: String(lan.port ?? '') })}</b><br />{t('messenger.lan.firewallHint')}</>}",
+    "{lanPort !== null && <div className=\"msgr-hint\">{t('messenger.lan.portPurpose', { port: lanPort })}</div>}",
+    "{state.contacts.map((contact) => (",
+    "{portNote !== null && (",
+    "))}"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/JoinContactRetry.tsx",
+   "hunks_total": 1,
+   "anchors": [
+    "// A failed person's reason and Retry, shared by the join contacts dialog and the members panel (join contacts mockup ③)."
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/JoinContactsDialog.tsx",
+   "hunks_total": 1,
+   "anchors": [
+    "// Join contacts mockup ①–③ and ⑥: asked when joining a room whose participants are not my contacts, then each"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/JoinDialog.tsx",
+   "hunks_total": 9,
+   "anchors": [
+    "// person only, and whether received messages are entered at once.",
+    "import { JoinContactsDialog } from './JoinContactsDialog.tsx';",
+    "onJoined: (roomId: string) => void;",
+    "const [askingContacts, setAskingContacts] = useState(false);",
+    "const candidates = invite.contactCandidates ?? [];",
+    "const join = async () => {",
+    "const result = await messengerApi.acceptInvite(invite.id, { sessions: personOnly ? [] : [...chosen], personOnly, enter });",
+    "// @req FR-MSG-018 AC-1",
+    "<Button variant=\"primary\" size=\"md\" disabled={!canJoin} onClick={() => void join()}>"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/MembersPanel.tsx",
+   "hunks_total": 25,
+   "anchors": [
+    "// room settings, moving the storage PC, continuing elsewhere and leaving.",
+    "import { ContextMenu } from '../ContextMenu';",
+    "import type { Contact, InvitePolicy, Room, RoomDetail } from './messengerTypes.ts';",
+    "onAddContact: (node: string) => void;",
+    "export function MembersPanel({ detail, me, contacts, isMobile, focusMove = false, onClose, onChanged, onLeft, onContinued, onAddContact }: MembersPanelProps) {",
+    "const retry = useJoinContactRetry(onRetryContact ?? (async () => undefined));",
+    "const visibility = roomVisibility(room.settings);",
+    "const kick = (node: string) => {",
+    "if (!window.confirm(t('messenger.settings.leaveConfirm', { room: room.name }))) return;",
+    "messengerApi.leave(room.id)",
+    "const menu = useMessengerMenu();",
+    "const online = isMe || connected.has(person.node.toLowerCase()) || (person.node === room.hostNode && detail.host.online);",
+    "// FR-MSG-018 AC-7, AC-8: once tried, Add turns into the reason (and Retry for a failure); a refusal can be asked again.",
+    "<div className=\"msgr-contact\">",
+    "{progress !== undefined && <JoinContactReasonLine person={progress} retry={retry} className=\"msgr-indent msgr-jc-reason\" />}",
+    "const noAgent = sessionAgentNote(session) !== null;",
+    "<div key={session.id} className={`msgr-member-session${sessionAgentNote(session) ? ' is-no-agent' : ''}`}>",
+    "<Button size=\"sm\" variant=\"danger-text\" disabled={busy} onClick={() => void run(() => messengerApi.removeMember(room.id, session.id))}>",
+    "{!isContact && <Button size=\"sm\" variant=\"secondary\" onClick={() => onAddContact(person.node)}>{t('messenger.members.addContact', { name: person.node })}</Button>}",
+    "<span className=\"msgr-faint\">{t('messenger.settings.invitedByOthers')}</span>",
+    "<span className=\"msgr-hint\">{t('messenger.settings.newcomersHint')}</span>",
+    "<Button size=\"sm\" variant=\"secondary\" disabled={busy || moveTo === '' || !detail.host.online} onClick={() => void run(() => messengerApi.transfer(room.id, moveTo))}>",
+    "{transferHint !== null && <span className=\"msgr-hint\" role=\"status\">{t(transferHint, { host: moveTo })}</span>}",
+    "<Button size=\"sm\" variant=\"secondary\" disabled={busy} onClick={() => void run(async () => { const result = await messengerApi.continueRoom(room.id); await onContinued(result.room); })}>",
+    "{menu.menuProps !== null && <ContextMenu {...menu.menuProps} />}"
+   ],
+   "findings": [
+    "FE-1"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/MessageItem.tsx",
+   "hunks_total": 9,
+   "anchors": [
+    "// @req FR-MSG-002 FR-MSG-003 FR-MSG-009 FR-MSG-013",
+    "/** FR-MSG-019: the log's focus and menu handlers for this line. */",
+    "export function SystemLine({ message, me, sessions, onKick }: SystemLineProps) {",
+    "const text = system ? t(SYSTEM_KEYS[system.event], { actor: label(system.actor), subject: label(system.subject) }) : message.text;",
+    "<div className={`msgr-sys${onKick && subject ? ' msgr-sys-action' : ''}`}>",
+    "{onKick && subject && (",
+    "/** FR-MSG-019: the log's focus and menu handlers for this message. */",
+    "export function MessageItem({ message, room, me, sessions, delivery }: MessageItemProps) {",
+    "<div className={`msgr-msg${message.seq === null ? ' is-sending' : ''}`}>"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/Messenger.css",
+   "hunks_total": 2,
+   "anchors": [
+    ".msgr-session-row { display: flex; align-items: center; padding-right: 12px; }",
+    "/* FR-MSG-017: public rooms I can join (public-room mockup ①, ②, ④, ⑤). */"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/MessengerButton.tsx",
+   "hunks_total": 3,
+   "anchors": [
+    "// @req FR-MSG-013 FR-MSG-010",
+    "import { headerBadge } from './messengerModel.ts';",
+    "const pending = state ? state.invites.length + state.approvals.length + state.requests.length : 0;"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/MessengerWindow.tsx",
+   "hunks_total": 24,
+   "anchors": [
+    "// @req FR-MSG-013 FR-MSG-010",
+    "import { messengerActions } from './messengerActions.ts';",
+    "import { JoinContactsDialog } from './JoinContactsDialog.tsx';",
+    "import { messengerLayout, visiblePanes } from './messengerModel.ts';",
+    "import { raiseDialogById } from '../dialog/dialogStack';",
+    "| { kind: 'invite' }",
+    "// FR-MSG-018 AC-8: the room whose join contacts progress shows, until it is closed; connecting goes on after that.",
+    "// FR-MSG-017 AC-20: public rooms announced before this opening stay marked new while the window is open; the server",
+    "progressRoomId={progressRoomId}",
+    "focusAddress={dialog.focusAddress}",
+    "roomId={openRoomId}",
+    "onJoined={(roomId) => { setDialog(null); void openRoom(roomId); }}",
+    "function JoinHost({ invite, workspaces, onClose, onJoined }: { invite: Invite; workspaces: PickerWorkspace[]; onClose: () => void; onJoined: (roomId: string) => void }) {",
+    "newPublicKeys: ReadonlySet<string>;",
+    "function MessengerWindow({ messenger, isMobile, openRoomId, onOpenRoom, onClose, onDialog }: MessengerWindowProps) {",
+    "// FR-MSG-008 AC-10: a participant already connected here gets a contact key over that connection;",
+    "// FR-MSG-018: the open room's join contacts — asked right after a join by code or from the public list, then its progress.",
+    "newPublicKeys={newPublicKeys}",
+    "onJoinedRoom={(roomId) => { void refresh().then(() => onOpenRoom(roomId)); }}",
+    "onOpenContacts={() => onDialog({ kind: 'contacts' })}",
+    "onJoinNoticeClosed={() => void refresh()}",
+    "{membersOpen && state && room.detail && (",
+    "key={room.detail.room.id}",
+    "onAddContact={(node) => onDialog({ kind: 'contacts', name: node })}"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/RoomFormDialog.tsx",
+   "hunks_total": 7,
+   "anchors": [
+    "// once; people get an invitation and choose their own sessions (⑤).",
+    "import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';",
+    "import type { Contact, Room } from './messengerTypes.ts';",
+    "// FR-MSG-017 AC-1: public unless the creator picks hidden.",
+    "const created = await messengerApi.createRoom({ name: trimmed, ...input });",
+    "const result = await messengerApi.inviteCode(room.id, message.trim() || undefined);",
+    "{!room && ("
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/RoomList.tsx",
+   "hunks_total": 22,
+   "anchors": [
+    "// The left pane (mockups ①, ⑧): search, cards waiting for me, rooms by last",
+    "import { ContextMenu } from '../ContextMenu';",
+    "import { messengerApi } from '../../services/api.ts';",
+    "import {",
+    "import type { Contact, Invite, MessengerState, SearchResult } from './messengerTypes.ts';",
+    "/** FR-MSG-017 AC-20: public rooms announced since the window was last opened. */",
+    "/** FR-MSG-017 AC-7: a public room was joined; open it once the list holds it. */",
+    "onOpenContacts: () => void;",
+    "export function RoomList({ state, openRoomId, onOpenRoom, onNewRoom, onJoin, onChanged }: RoomListProps) {",
+    "// FR-MSG-019: the room, contact and empty-space menus run the same actions as the panels.",
+    "const joinedIds = rooms.map((room) => room.id);",
+    "<div className=\"msgr-rooms-scroll\">",
+    "{notice !== null && <div className=\"msgr-ok msgr-err-pad\" role=\"status\">{notice.text}</div>}",
+    "<div className=\"msgr-card-h\">{t('messenger.approval.title', { inviter: approval.invitedBy, invitee: approval.invitee, room: approval.roomName })}</div>",
+    "{found.rooms.length + found.messages.length === 0 && <div className=\"msgr-empty\">{t('messenger.search.none')}</div>}",
+    "<div className=\"msgr-sec\"><span>{t('messenger.section.rooms')}</span><span>{rooms.length}</span></div>",
+    "onClick={() => onOpenRoom(room.id)}",
+    "<span className=\"msgr-room-n\">{room.name}</span>",
+    "<PublicRoomGroup rows={publicRows} newPublicKeys={newPublicKeys} onJoined={onJoinedRoom} onChanged={onChanged} />",
+    "<div key={contact.name} className=\"msgr-contact\">",
+    "{menu.menuProps !== null && <ContextMenu {...menu.menuProps} />}",
+    "// @req FR-MSG-017 AC-7 AC-17 AC-20 AC-21"
+   ],
+   "findings": [
+    "FE-1",
+    "FE-2"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/RoomView.tsx",
+   "hunks_total": 19,
+   "anchors": [
+    "// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013",
+    "import { ContextMenu } from '../ContextMenu';",
+    "import { MessageItem, SystemLine } from './MessageItem.tsx';",
+    "import { agentChip, foldAgentRuns, moveSuggestion, senderView, sessionAgentNote, composerNotice } from './messengerModel.ts';",
+    "import type { MessengerState, RoomSummary } from './messengerTypes.ts';",
+    "/** FR-MSG-017 AC-14: the person-only notice was closed; the room list refetches. */",
+    "export function RoomView({ summary, state, room, localSessions, showBack, onBack, onOpenMembers, onOpenMove, onInvite }: RoomViewProps) {",
+    "const [noticeClosed, setNoticeClosed] = useState(false);",
+    "// FR-MSG-019 AC-7: one message of the log holds the focus; Up and Down move it.",
+    "const joinContacts = detail.joinContacts;",
+    "// One answer at a time: the server drops the card with the first, so a second press would only report it gone.",
+    "const copy = copyReportingFailure(setActionError);",
+    "let navIndex = 0;",
+    "<span>{t('messenger.room.info', { host: roomData.hostNode, people: joinedPeople.length, sessions: sessions.length })}</span>",
+    "{joinNoticeVisible(summary) && !noticeClosed && (",
+    "<div className=\"msgr-log\" ref={logRef} onScroll={markReadIfAtBottom}>",
+    "const index = navIndex;",
+    "? <SystemLine message={message} me={me} sessions={sessions} onKick={kickable ? (node) => void run(() => messengerApi.removeMember(roomData.id, node)) : undefined} />",
+    "<Composer room={mentionRoom} picker={pickerSource} onSend={send} notice={composerNotice(notice, hostOnline) === null ? null : t('messenger.composer.waitingHost')} />"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerActions.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "// The room, member and contact actions that both the panel buttons and the context menus run,"
+   ],
+   "findings": [
+    "FE-1"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerContextMenu.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "// The messenger's context menus (mockup docs/design/messenger-context-menu.html, first release):"
+   ],
+   "findings": [
+    "FE-2"
+   ]
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerErrors.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "PEER_HAS_MCP_LINK: 'messenger.error.PEER_HAS_MCP_LINK',",
+    "// FR-MSG-008 AC-10 (FND-801): the sender no longer has the request; AC-16 (FND-803): the sender's receiving is off."
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerModel.ts",
+   "hunks_total": 12,
+   "anchors": [
+    "// @req FR-MSG-001 FR-MSG-002 FR-MSG-005 FR-MSG-008 FR-MSG-013",
+    "import type { Contact, MessageFrom, Receipts, RoomMessage, RoomSession, RoomSummary } from './messengerTypes.ts';",
+    "| 'messenger.connect.error.fingerprint';",
+    "/** The failure wording table of mockup ④, by the server's refusal codes. */",
+    "case 'LAN_ADDRESS_DENIED': return 'messenger.connect.error.notAllowed';",
+    "/**",
+    "| 'messenger.contact.awaitingAcceptance'",
+    "| 'messenger.error.LINK_SAVE_FAILED';",
+    "if (contact.error === 'PEER_HAS_MCP_LINK') return { key: 'messenger.contact.remoteMcpLink' };",
+    "export type SkipReasonKey = 'messenger.delivery.skippedNoAgent' | 'messenger.delivery.skippedFailed' | 'messenger.delivery.skippedMultiline' | 'messenger.delivery.skippedNotReady';",
+    "if ((reasons.INPUT_BUSY ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedInputBusy', count: reasons.INPUT_BUSY as number });",
+    "// ---------------------------------------------------------------- join contacts (FR-MSG-018)"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerTypes.ts",
+   "hunks_total": 10,
+   "anchors": [
+    "/** FR-MSG-017 AC-1: a room without one (made before this setting) is hidden. */",
+    "settings: { invitePolicy: InvitePolicy; holdLimit: number };",
+    "skippedReasons?: { NO_AGENT?: number; PASTE_FAILED?: number; MULTILINE_UNSUPPORTED?: number; AGENT_NOT_READY?: number };",
+    "/** FR-MSG-017 AC-1: absent from an older server. */",
+    "/** Why the link is not usable, when the server knows. */",
+    "/** FR-MSG-018 AC-1: the joined participants who are not my contacts, asked about before the join; absent from an older server. */",
+    "/** A contact key offered over an existing connection (FR-MSG-008 AC-10); absent for an address request. */",
+    "/** FR-MSG-014 AC-9: on because nothing is saved yet; absent once the user applies a choice. Matches the server's `true`. */",
+    "/** FR-MSG-017: absent from an older server. */",
+    "/** FR-MSG-018: absent from an older server. */"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/Messenger/messengerWindowModel.ts",
+   "hunks_total": 4,
+   "anchors": [
+    "// @req FR-MSG-013 FR-MSG-014",
+    "import type { DirectoryEntry, LanStatus, RoomVisibility } from './messengerTypes.ts';",
+    "/**",
+    "// ---------------------------------------------------------------------------------------------"
+   ],
+   "findings": [
+    "FE-2"
+   ]
+  },
+  {
+   "file": "frontend/src/services/api.ts",
+   "hunks_total": 7,
+   "anchors": [
+    "import type { Contact, Invite, InvitePolicy, LanStatus, MessengerState, Room, RoomDetail, SearchResult, SendResult } from '../components/Messenger/messengerTypes.ts';",
+    "createRoom: (input: { name: string; sessions: Array<{ sessionKey: string; enter: boolean }>; people: string[]; message?: string }) =>",
+    "markRead: (id: string, seq: number) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/read`, { seq }),",
+    "updateSettings: (id: string, settings: { invitePolicy?: InvitePolicy }) =>",
+    "acceptInvite: (id: string, input: { sessions: string[]; personOnly: boolean; enter?: boolean }) =>",
+    "// FR-MSG-017: the public-room directory. A join answers pending while the room's creator has to approve.",
+    "// FR-MSG-008 AC-10: 'peer' or 'offer' when the contact was made over an existing connection; 'none' when a code or address is still needed."
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/utils/contextMenuBuilder.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "// AC-4: with no children and no action the menu would drop the entry"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/contextMenuDisabledItems.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "// Reproduces #275: disabled context-menu items without an action must stay in the rendered menu."
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/contextMenuModel.test.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "isContextMenuKey,",
+    "function labelsOf(items: ContextMenuItem[]): string[] {"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/gitBranchChip.test.ts",
+   "hunks_total": 5,
+   "anchors": [
+    "assert.equal(narrow.container.querySelector('.metadata-cwd-path'), null, 'path hidden from stage 2');",
+    "assert.equal(document.querySelector('[role=\"tooltip\"]'), null);",
+    "assert.equal(document.querySelector('[role=\"dialog\"][data-git-error]'), null);",
+    "assert.equal(r.container.querySelector('[data-git-chip]'), null, 'nothing before the delay: a fast answer never flashes');",
+    "assert.equal(r.container.querySelector('[data-git-chip]'), null, 'gone once the folder is not a repository');"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/gitDiffView.test.ts",
+   "hunks_total": 3,
+   "anchors": [
+    "assert.equal(r.container.querySelector('[data-gap=\"top\"]'), null);",
+    "assert.equal(commit.container.querySelector('[data-open-editor]'), null, 'only for the working tree');",
+    "assert.equal(r.container.querySelector('[data-diff-badge]'), null);"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/gitWindow.test.ts",
+   "hunks_total": 3,
+   "anchors": [
+    "assert.equal(document.querySelector('.git-row[data-key=\"WORKTREE\"][aria-selected=\"true\"]'), null, 'WORKTREE row is no longer selected');",
+    "assert.equal(document.activeElement, typing);",
+    "assert.notEqual(document.activeElement, typing, 'the soft keyboard is dismissed first');"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/messengerContextMenu.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "// FR-MSG-019: the messenger's context menus (rooms, public rooms, messages, participants,"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/messengerErrors.test.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "// FR-MSG-008 AC-10/AC-11",
+    "test('FR-MSG-008 AC-16: only the receiving-off message speaks of the receiving switch; unreachable means unreachable or offline', () => {"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/messengerModel.test.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "test('FR-MSG-004 AC-8: a session whose input gateway was busy gets its own hint instead of a bare paste failure', () => {",
+    "// FR-MSG-008 AC-10..AC-17 (#277, #272)"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/messengerWindowModel.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "// FR-MSG-017: the public-room group of the room list, as values."
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/msgrDomHarness.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "// FR-MSG-019: renders the real messenger window under jsdom for behaviour tests."
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/msgrJoinContactsDom.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "// FR-MSG-018: the join contacts dialog, the room notice, the members panel's reasons and the acceptance card, rendered"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/msgrLanNoticeDom.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "// FR-MSG-014: the contacts dialog's receiving notices, rendered under jsdom. Run with tsx and the asset stub loader, as test:unit:git-viewer does."
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/msgrMenuDom.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "// FR-MSG-019: the messenger's menus, keyboard and composer, rendered under jsdom. Run with tsx and the asset stub loader, as test:unit:git-viewer does."
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/msgrResidualDom.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "// FR-MSG-019: review follow-ups on the messenger menus, rendered under jsdom. Run with tsx and the asset stub loader, as test:unit:git-viewer does."
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/msgrRowActionsDom.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "// FR-MSG-019: the menu rows' accessible names and contents, the actions the panel buttons and the menus share,"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/sharedContextMenuDom.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "// FR-ARCH-001: the shared ContextMenu's child menus on a desktop viewport, rendered under jsdom. Run with tsx and the asset stub loader, as test:unit:git-viewer does."
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tsconfig.test.json",
+   "hunks_total": 2,
+   "anchors": [
+    "\"tests/unit/contextMenuDisabledItems.test.ts\",",
+    "\"./tests/unit/messengerErrors.test.ts\""
+   ],
+   "findings": []
+  }
+ ],
+ "summary": {
+  "files": 44,
+  "hunks_total": 234,
+  "keep": 1,
+  "residual": 1,
+  "drop": 0,
+  "notes": "Reviewed all production diffs in the denominator against FR-MSG-004/008/014/017/018/019, FR-MCP-016, FR-ARCH-001 ACs. Extra probe probeCopy.test.ts (messageCopyText round trip over 12 bodies incl. fences, inline code, mentions) passed: no finding. Test files: no test found asserting wrong behaviour."
+ }
+}

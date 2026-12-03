@@ -174,7 +174,9 @@
     "SEC-DEC-001 AC-2",
     "SEC-DEC-001 AC-3",
     "SEC-DEC-001 AC-4",
-    "SEC-DEC-001 AC-5"
+    "SEC-DEC-001 AC-5",
+    "IR-DEC-002 AC-13",
+    "SEC-DEC-001 AC-6"
    ],
    "done_when": [
     {

@@ -1,0 +1,11 @@
+{"ts":"2026-12-03T01:11:59.154Z","event":"phase_start","run_id":"2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001","target":"decision-request","mode":"normal"}
+{"ts":"2026-12-03T01:11:59.154Z","event":"run_start","sds_id":null,"req_ids":["SEC-DEC-001"]}
+{"ts":"2026-12-03T01:13:22.496Z","event":"tdd_draft_done","iter":1,"file_paths":["server/src/services/McpDecisionTools.test.ts","server/src/services/McpManagementTools.test.ts","server/src/test-runner.ts"]}
+{"ts":"2026-12-03T01:23:07.612Z","event":"tdd_review_done","iter":1,"finding_summary":{"kept":4,"dropped":6}}
+{"ts":"2026-12-03T01:23:07.612Z","event":"tdd_red_confirmed","exit_code":1,"test_names":["SEC-DEC-001 AC-1 x2","AC-2","AC-3","AC-4","AC-5"]}
+{"ts":"2026-12-03T01:23:07.612Z","event":"impl_done","iter":1,"files_changed":["server/src/services/McpDecisionTools.ts","server/src/services/McpFederation.ts","server/src/services/McpSecurityContract.ts","server/src/services/McpToolService.ts"]}
+{"ts":"2026-12-03T01:23:07.612Z","event":"formal_review_done","iter":1,"finding_summary":{"kept":0,"dropped":0},"notes":"tsc --noEmit exit 0; no mock regex hits; coverage --tests passed"}
+{"ts":"2026-12-03T01:23:07.612Z","event":"prickly_review_done","iter":1,"finding_summary":{"kept":0,"dropped":9}}
+{"ts":"2026-12-03T01:23:07.612Z","event":"test_green","exit_code":0}
+{"ts":"2026-12-03T01:23:07.612Z","event":"regression_done","scope":"impacted+test-runner","passed":887,"failed":0}
+{"ts":"2026-12-03T01:23:07.612Z","event":"run_done","mutations_deferred":11}
