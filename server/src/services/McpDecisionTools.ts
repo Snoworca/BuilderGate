@@ -20,8 +20,10 @@ export interface McpDecisionControl {
 
 // @req IR-DEC-002 AC-1 AC-10
 /** No tool waits for the user's answer, decides for the user or edits a request (design D-033). */
+export const DECISION_REQUEST_TOOL = 'buildergate.decision.request';
+
 export const MCP_DECISION_TOOL_NAMES = [
-  'buildergate.decision.request',
+  DECISION_REQUEST_TOOL,
   'buildergate.decision.get',
   'buildergate.decision.list',
   'buildergate.decision.cancel',
@@ -71,7 +73,7 @@ const itemSchema = {
 };
 
 export const MCP_DECISION_TOOL_SCHEMAS: Record<McpDecisionToolName, Rec> = {
-  'buildergate.decision.request': {
+  [DECISION_REQUEST_TOOL]: {
     type: 'object',
     properties: {
       title: text,
@@ -117,7 +119,7 @@ export const MCP_DECISION_TOOL_SCHEMAS: Record<McpDecisionToolName, Rec> = {
 };
 
 export const MCP_DECISION_TOOL_DESCRIPTIONS: Record<McpDecisionToolName, string> = {
-  'buildergate.decision.request': 'Ask the user to decide in the BuilderGate decision window instead of asking in the terminal; '
+  [DECISION_REQUEST_TOOL]: 'Ask the user to decide in the BuilderGate decision window instead of asking in the terminal; '
     + 'it returns at once with the request id and its address and does not wait. In a new session read buildergate.decision.guide first. '
     + 'The user\'s answer arrives later as input typed into this session\'s terminal.',
   'buildergate.decision.get': 'Read a decision request by id: the original request as sent, its status and the user\'s answers. '
@@ -139,7 +141,7 @@ const REQUESTER_REQUIRED: Rec = Object.freeze({
 
 // @req SEC-DEC-001 AC-1
 const REQUIRED_SCOPE: Record<McpDecisionToolName, string> = {
-  'buildergate.decision.request': 'mcp:decisions.write',
+  [DECISION_REQUEST_TOOL]: 'mcp:decisions.write',
   'buildergate.decision.get': 'mcp:decisions.read',
   'buildergate.decision.list': 'mcp:decisions.read',
   'buildergate.decision.cancel': 'mcp:decisions.write',
@@ -185,7 +187,7 @@ export async function callMcpDecisionTool(
 
 function dispatch(control: McpDecisionControl, service: McpDecisionService, name: McpDecisionToolName, args: Rec, requester: DecisionRequester): Rec {
   switch (name) {
-    case 'buildergate.decision.request':
+    case DECISION_REQUEST_TOOL:
       return request(control, service, args, requester);
     case 'buildergate.decision.get':
       return get(service, args);
@@ -321,7 +323,7 @@ const stateOf = (decision: DecisionRecord): Rec => ({
   urlPath: decision.urlPath,
 });
 
-const AUDITED_BY_ID: ReadonlySet<McpDecisionToolName> = new Set(['buildergate.decision.request', 'buildergate.decision.get', 'buildergate.decision.cancel']);
+const AUDITED_BY_ID: ReadonlySet<McpDecisionToolName> = new Set([DECISION_REQUEST_TOOL, 'buildergate.decision.get', 'buildergate.decision.cancel']);
 
 // @req IR-DEC-003 AC-3
 // @req SEC-DEC-001 AC-5

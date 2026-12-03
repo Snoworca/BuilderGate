@@ -64,6 +64,7 @@ import {
   MCP_DECISION_TOOL_NAMES,
   MCP_DECISION_TOOL_SCHEMAS,
   DECISION_PEER_RELAY_REFUSED,
+  DECISION_REQUEST_TOOL,
   callMcpDecisionTool,
   decisionAuditExtras,
   isMcpDecisionTool,
@@ -1725,7 +1726,7 @@ async function decisionRequesterOf(deps: McpToolServiceDeps, actor: StringRecord
   const sessionKey = asString(actor.sessionKey);
   if (!sessionKey) return undefined;
   const session = await findLiveSession(deps, (entry) => asString(entry.sessionKey) === sessionKey);
-  if (!session && tool === 'buildergate.decision.request') return undefined;
+  if (!session && tool === DECISION_REQUEST_TOOL) return undefined;
   const workspaceId = asString(session?.workspaceId) ?? null;
   return {
     sessionKey,
