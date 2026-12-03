@@ -1,0 +1,74 @@
+{
+  "wave": "wave-3",
+  "round": 1,
+  "verdict": "fail",
+  "kept": [
+    {
+      "id": "V3R1-001",
+      "ac": "IR-DEC-002 AC-13",
+      "evidence": {
+        "kind": "failing-command",
+        "detail": "grep -rn \"IR-DEC-002 AC-13\" server/src frontend/src frontend/tests -> exit 1 (no citation). MCP check_test_sufficiency {ids:[IR-DEC-002,IR-DEC-003,SEC-DEC-001]} -> passed:false, gaps [{IR-DEC-002:[AC-13]},{SEC-DEC-001:[AC-6]}]. wave-3.show.json also reports cited_count 0. The behaviour itself holds (shape-limit tests at server/src/services/McpDecisionTools.test.ts:513-598 cite only \"IR-DEC-002 AC-4\", and a scratch probe confirmed depth 9 -> {DECISION_TOO_LARGE, items[0].detail, 8}, depth 8 accepted, 3,001 lines -> {background, 3000}), but done_when DW-1 (\"every AC ... has a test citing <REQ-ID> AC-<n>\") fails, so the requirement cannot be promoted."
+      },
+      "fix_hint": "Add \"IR-DEC-002 AC-13\" to the titles of the shape-limit tests (McpDecisionTools.test.ts:513, 537, 551, 564, 581, 598), which now carry the AC-13 limits that the 32472f77 SRS commit moved out of AC-4."
+    },
+    {
+      "id": "V3R1-002",
+      "ac": "SEC-DEC-001 AC-6",
+      "evidence": {
+        "kind": "failing-command",
+        "detail": "grep -rn \"SEC-DEC-001 AC-6\" server/src frontend/src frontend/tests -> exit 1; check_test_sufficiency gap SEC-DEC-001 [AC-6]. The refusal half is tested under the label \"SEC-DEC-001 AC-3\" (McpDecisionTools.test.ts:1198); no repository test covers the other half (decision.get, decision.list and decision.cancel keep accepting a caller whose sessionKey matches no live session). Behaviour verified by a scratch probe that passes against HEAD 32472f77 (code below), so this is a missing cited test, not a code defect. Probe (scratch, not committed): test('probe SEC-DEC-001 AC-6: dead-session caller keeps get, list, cancel', async () => {\n  const { call } = await h();\n  const r = await call('buildergate.decision.request', req());\n  assert.equal(r.ok, true, JSON.stringify(r));\n  const dead = actor('key-gone');\n  assert.equal((await call('buildergate.decision.get', { id: r.id }, dead)).ok, true);\n  assert.equal((await call('buildergate.decision.list', {}, dead)).ok, true);\n  const c = await call('buildergate.decision.cancel', { id: r.id }, dead);\n  assert.equal(c.ok, true, JSON.stringify(c));\n  const again = await call('buildergate.decision.request', req({ title: 'u' }), dead);\n  assert.equal(again.code, 'DECISION_REQUESTER_REQUIRED');\n});\n"
+      },
+      "fix_hint": "Retitle the test at McpDecisionTools.test.ts:1198 to cite \"SEC-DEC-001 AC-6\" and add a test like the probe: request from a live session, then get/list/cancel with sessionActor('key-gone') return ok:true while a new request from it returns DECISION_REQUESTER_REQUIRED and stores nothing."
+    }
+  ],
+  "dropped": [
+    {
+      "id": "D-01",
+      "reason": "buildergate.decision.guide answers DECISION_TOOL_NOT_READY. IR-DEC-002 AC-1 only requires it to be listed with a closed schema (it is) and SEC-DEC-001 AC-1 only its scope (mcp:decisions.read, enforced); the guide content is not an AC of this node."
+    },
+    {
+      "id": "D-02",
+      "reason": "IR-DEC-003 AC-3 \"record the cancelling session\": decisions.db has no column for it, but the audit event keeps actorSessionKey with targetBinding {id} (asserted at McpDecisionTools.test.ts:1024-1029). The AC does not name a store; no red test possible without inventing one."
+    },
+    {
+      "id": "D-03",
+      "reason": "IR-DEC-002 AC-13 weight formula: the implementation weights setext and lazy lines and counts markers in \"before\", which is stricter than or equal to the literal reading for list/quote lines; whether \"lines before\" is per field or per request is ambiguous. No input found that the AC requires refused but the code accepts."
+    },
+    {
+      "id": "D-04",
+      "reason": "Precedence between simultaneous violations (a DECISION_INVALID field or a mermaid DECISION_TOO_LARGE reported before a shape-limit refusal): neither AC-4, AC-5 nor AC-13 fixes an order; every case still stores nothing."
+    },
+    {
+      "id": "D-05",
+      "reason": "decisionRequesterOf runs outside the try/catch of callMcpDecisionTool, so a throwing listSessions would throw. Same pattern as todo/room tools; the injected listSessions in index.ts has no throwing path; no red test."
+    },
+    {
+      "id": "D-06",
+      "reason": "Fixed-key connection that claimed a session (SEC-DEC-001 AC-2): the test uses a synthetic actor, but handleClaim mints a session actor token (McpToolService.ts:1047-1068) and the transport adds the key scopes (2228-2272), so the real path carries mcp:decisions.*. No failing case."
+    },
+    {
+      "id": "D-07",
+      "reason": "Scratch probes that passed against HEAD (no finding): mermaid blocks counted across background, references[].body and items[].detail (10 accepted, 11 refused with limit 10, nothing stored); 20,000 astral characters accepted and 20,001 refused {background, 20000}; a mermaid block of 21,000 UTF-8 bytes under 20,000 characters refused with limit 20480; a multiple item with one option -> DECISION_INVALID path items[0].options with guide; inbound peer actors have no sessionKey so every decision tool refuses them."
+    },
+    {
+      "id": "D-08",
+      "reason": "C-009: the AC-11 test reads source files; a source scan is what AC-11 asks for. All other tests use an in-memory DB and injected clock/origin/screen count."
+    },
+    {
+      "id": "D-09",
+      "reason": "npm run test:docs exits 1 (\"at least one packaged README.md must exist after daemon exe build\"): needs a daemon exe build in this checkout; unrelated to the diff."
+    },
+    {
+      "id": "D-10",
+      "reason": "Constraints checked without a failing case: C-001 (no sealed source in the diff), C-002 (consumer manifest resealed in 7b58379b; check:consumer-manifest exit 0), C-003 (no DecisionRequest type or decisionId in new code; existing decisionId hits are file-job code), C-008 (no locks), C-011 (no resourceLimits reads; TerminalResourcePolicy.test.ts 21/21). Exclusions PRD-43/45 (no wait, decide or update tool; AC-10 test), PRD-46 (unbound callers refused), PRD-47 (no docPath, body only in request_json; no file writes in McpDecisionTools.ts or decisionRequestValidation.ts)."
+    }
+  ],
+  "residual": [
+    "Commit 32472f77 adds 3,518 tracked files (about 664,000 lines) under docs/research/decision-request/waves/stage-3/lane-2026-12-02.BuilderGate.decision-request-wave-3/: 3,304 copies of docs/analysis/** and 212 of .kiwi/sessions/**, besides lane-manifest.json and deferred-srs-mutations.jsonl. The stage-1 wave-1-r2 (3,520) and stage-2 wave-2 (3,517) lane directories have the same shape, so it is the host collect step, not the wave-3 code. No check fails because of it (kept out of findings for lack of a failing command), but it duplicates evidence trees, including *.test.* logs that a citation scan globbing **/*.test.* can read."
+  ],
+  "regression": {
+    "command": "bash docs/research/decision-request/waves/verify.sh",
+    "exit_code": 0
+  }
+}
