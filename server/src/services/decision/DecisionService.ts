@@ -70,6 +70,8 @@ export interface DecisionRegisterInput {
   /** The uploaded request JSON, stored verbatim. */
   body: string;
   requester: DecisionRequester;
+  /** The earlier request this one replaces (replaces_id); it must exist. */
+  replacesId?: string | null;
 }
 
 export interface DecisionDraftInput {
@@ -148,13 +150,33 @@ export type DecisionFailure =
 
 export type DecisionOutcome = { ok: true; decision: DecisionRecord } | DecisionFailure;
 
+/** One answer to an explanation question; a further answer is the next seq, the earlier ones kept. */
+export interface DecisionExplanationAnswerRecord {
+  seq: number;
+  body: string;
+  answeredAt: string;
+  answeredBySessionKey: string | null;
+  answeredByAlias: string | null;
+}
+
+/** An explanation question of one item, with every answer body given to it. */
+export interface DecisionExplanationRecord {
+  id: string;
+  itemNo: number;
+  question: string;
+  state: string;
+  askedAt: string | null;
+  deliveryState: string;
+  answers: DecisionExplanationAnswerRecord[];
+}
+
 export type DecisionListing =
   | { ok: true; decisions: DecisionListRow[] }
   | Extract<DecisionFailure, { code: 'DECISION_INVALID' }>;
 
 export type DecisionRegistration =
   | { ok: true; decision: DecisionRecord; duplicateOf: string | null }
-  | Extract<DecisionFailure, { code: 'DECISION_INVALID' | 'DECISION_DOCUMENT_UNAVAILABLE' }>;
+  | Extract<DecisionFailure, { code: 'DECISION_INVALID' | 'DECISION_DOCUMENT_UNAVAILABLE' | 'DECISION_NOT_FOUND' }>;
 
 type DocumentUnavailable = Extract<DecisionFailure, { code: 'DECISION_DOCUMENT_UNAVAILABLE' }>;
 /** The parsed request document, read before a change so the answer matches what the change committed. */
@@ -188,10 +210,13 @@ export class DecisionService {
   }
 
   // @req FR-DEC-001 AC-1 AC-6
+  // @req IR-DEC-002 AC-8 AC-9
   register(input: DecisionRegisterInput): DecisionRegistration {
     const { db, clock, notifier } = this.deps;
     const problem = requestBodyProblem(input.body);
     if (problem) return invalid(problem);
+    const replacesId = input.replacesId ?? null;
+    if (replacesId !== null && !getDecisionRequest(db, replacesId)) return { ok: false, code: 'DECISION_NOT_FOUND', id: replacesId };
     const hash = decisionBodyHash(input.body);
     const same = db.prepare(`SELECT id FROM decision_requests
       WHERE requester_session_key = ? AND doc_hash = ? AND status = 'pending' ORDER BY created_at, id LIMIT 1`)
@@ -212,6 +237,7 @@ export class DecisionService {
       workspaceId: requester.workspaceId,
       workspaceName: requester.workspaceName,
       cwd: requester.cwd,
+      replacesId,
       createdAt: clock.now().toISOString(),
     });
     notifier.changed(created.id);
@@ -243,6 +269,37 @@ export class DecisionService {
         pendingQuestions: asked.get(row.id) ?? 0,
       }));
     return { ok: true, decisions };
+  }
+
+  // @req IR-DEC-003 AC-1
+  /** The explanation questions of a request in the order they were asked, each with its answer bodies by seq. */
+  explanations(id: string): DecisionExplanationRecord[] {
+    const { db } = this.deps;
+    const answers = db.prepare(`SELECT question_id, seq, body, answered_at, answered_by_session_key, answered_by_alias
+      FROM decision_explanation_answers WHERE request_id = ? ORDER BY question_id, seq`).all(id) as Array<Record<string, unknown>>;
+    const questions = db.prepare(`SELECT id, item_no, question, state, asked_at, delivery_state FROM decision_explanations
+      WHERE request_id = ? ORDER BY asked_at, length(id), id`).all(id) as Array<Record<string, unknown>>;
+    const answersByQuestion = new Map<unknown, Array<Record<string, unknown>>>();
+    for (const answer of answers) {
+      const group = answersByQuestion.get(answer.question_id);
+      if (group) group.push(answer);
+      else answersByQuestion.set(answer.question_id, [answer]);
+    }
+    return questions.map((row) => ({
+      id: String(row.id),
+      itemNo: Number(row.item_no),
+      question: String(row.question),
+      state: String(row.state),
+      askedAt: textOrNull(row.asked_at),
+      deliveryState: String(row.delivery_state),
+      answers: (answersByQuestion.get(row.id) ?? []).map((answer) => ({
+        seq: Number(answer.seq),
+        body: String(answer.body),
+        answeredAt: String(answer.answered_at),
+        answeredBySessionKey: textOrNull(answer.answered_by_session_key),
+        answeredByAlias: textOrNull(answer.answered_by_alias),
+      })),
+    }));
   }
 
   pendingCount(): number {
@@ -595,6 +652,8 @@ export class DecisionService {
     return { ok: true, answers: checked };
   }
 }
+
+const textOrNull = (value: unknown): string | null => (value === null || value === undefined ? null : String(value));
 
 const isOptionalText = (value: unknown): boolean => value === undefined || value === null || typeof value === 'string';
 

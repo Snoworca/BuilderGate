@@ -1,0 +1,414 @@
+// IR-DEC-002: the format and the size limits of a decision request, checked before anything is stored (design D-023,
+// D-024, D-025). A failure names where the request went wrong, so the agent can fix it without the user seeing anything.
+import { fromMarkdown } from 'mdast-util-from-markdown';
+import { isLongerThan } from './decisionRequestText.js';
+
+/** The tool that teaches the request format; every DECISION_INVALID answer names it. */
+export const DECISION_GUIDE_TOOL = 'buildergate.decision.guide';
+
+// @req IR-DEC-002 AC-4 AC-5
+export const DECISION_REQUEST_LIMITS = {
+  items: 20,
+  optionsPerItem: 10,
+  minOptions: 2,
+  markdownCharacters: 20_000,
+  totalBytes: 256 * 1024,
+  mermaidBlockBytes: 20 * 1024,
+  mermaidBlocks: 10,
+} as const;
+
+export const DECISION_ITEM_TYPES = ['single', 'multiple', 'text'] as const;
+
+export type DecisionRequestInvalid = { ok: false; code: 'DECISION_INVALID'; path: string; reason: string; guide: typeof DECISION_GUIDE_TOOL };
+export type DecisionRequestTooLarge = { ok: false; code: 'DECISION_TOO_LARGE'; field: string; limit: number; reason: string };
+export type DecisionRequestCheck =
+  | { ok: true; body: string; replaces: string | null }
+  | DecisionRequestInvalid
+  | DecisionRequestTooLarge;
+
+type Rec = Record<string, unknown>;
+
+const REQUEST_FIELDS = ['title', 'lang', 'background', 'references', 'items', 'replaces'];
+const REFERENCE_FIELDS = ['key', 'title', 'body', 'source'];
+const ITEM_FIELDS = ['key', 'type', 'title', 'question', 'detail', 'min', 'max', 'placeholder', 'maxLength', 'allowOther', 'options'];
+const OPTION_FIELDS = ['key', 'label', 'description', 'pros', 'cons', 'recommended', 'recommendReason', 'kind'];
+/** Item fields that belong to some item types only. */
+const TYPE_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  options: ['single', 'multiple'],
+  allowOther: ['single', 'multiple'],
+  min: ['multiple'],
+  max: ['multiple'],
+  placeholder: ['text'],
+  maxLength: ['text'],
+};
+
+/**
+ * Turns off the inline constructs. Code blocks are block structure, which CommonMark settles before it reads any inline
+ * text, and some inline constructs (emphasis, links) cost time that grows faster than the text.
+ */
+const BLOCKS_ONLY = { disable: { null: ['attention', 'autolink', 'codeText', 'htmlText', 'labelStartImage', 'labelStartLink', 'labelEnd'] } };
+
+/** A run of fence characters; every fenced code block opens on a line that holds one. */
+const FENCE_RUN = /`{3,}|~{3,}/;
+
+// @req IR-DEC-002 AC-4
+/**
+ * Limits on the shape of markdown, counted in one pass over its text before it is parsed, so the time a request takes
+ * to check is bounded by its text and not by the clock. On some shapes the parser takes time that grows faster than
+ * the text: a list item after another, a quote that opens, a setext underline or a lazy line each makes it go back over
+ * what it holds of the field. The weight of a line is that work: the lines and markers before it in its field (times
+ * its depth for a list or quote line), or before it in its paragraph for a lazy line. Ordinary documents (2,750 slices of
+ * 20,000 characters from READMEs and design documents) have at most 1,044 lines, 4 levels and a weight of 239,338 a
+ * field, and the 13 heaviest weigh 1,692,252 together; 12 fields of 19,000 characters of headings, short lists and code
+ * blocks have 20,808 lines and a weight of 2,356,200 together.
+ */
+const MARKDOWN_SHAPE_LIMITS = {
+  /** List and quote levels open on one line, counting the list items its indentation puts it in. */
+  depth: 8,
+  linesPerField: 3_000,
+  linesPerRequest: 25_000,
+  weightPerRequest: 3_000_000,
+} as const;
+
+const TAB = 9;
+const LINE_FEED = 10;
+const CARRIAGE_RETURN = 13;
+const SPACE = 32;
+const RIGHT_PAREN = 41;
+const ASTERISK = 42;
+const PLUS = 43;
+const DASH = 45;
+const DOT = 46;
+const EQUALS = 61;
+const GREATER_THAN = 62;
+const DIGIT_0 = 48;
+const DIGIT_9 = 57;
+
+const isGap = (code: number): boolean => code === SPACE || code === TAB;
+const isDigit = (code: number): boolean => code >= DIGIT_0 && code <= DIGIT_9;
+
+/** The quote and list markers that start a line, read with tabs widened to the next multiple of four columns. */
+interface ContainerPrefix {
+  quotes: number;
+  /** The column each list item opened on the line puts its content at, at the least. */
+  listContent: number[];
+  /** The column of the first list marker, or of the first quote marker when the line has no list marker; -1 for none. */
+  nestColumn: number;
+  /** The column of the first character that is not white space; -1 for a line of white space. */
+  textColumn: number;
+  /** Where the text after the markers starts. */
+  rest: number;
+}
+
+function containerPrefix(markdown: string, start: number, end: number): ContainerPrefix {
+  const prefix: ContainerPrefix = { quotes: 0, listContent: [], nestColumn: -1, textColumn: -1, rest: start };
+  let column = 0;
+  let quoteColumn = -1;
+  let at = start;
+  while (at < end) {
+    const code = markdown.charCodeAt(at);
+    if (code === SPACE || code === TAB) {
+      column = code === TAB ? column + 4 - (column % 4) : column + 1;
+      at += 1;
+      continue;
+    }
+    if (prefix.textColumn < 0) prefix.textColumn = column;
+    if (code === GREATER_THAN) {
+      if (quoteColumn < 0) quoteColumn = column;
+      prefix.quotes += 1;
+      column += 1;
+      at += 1;
+      continue;
+    }
+    const width = listMarkerWidth(markdown, at, end);
+    if (width === 0) break;
+    if (prefix.listContent.length === 0) prefix.nestColumn = column;
+    prefix.listContent.push(column + width + 1);
+    column += width;
+    at += width;
+  }
+  if (prefix.nestColumn < 0) prefix.nestColumn = quoteColumn;
+  prefix.rest = at;
+  return prefix;
+}
+
+/** The length of the list marker at a position (-, *, + or up to nine digits and . or ) before white space or the line end), or 0. */
+function listMarkerWidth(markdown: string, at: number, end: number): number {
+  const code = markdown.charCodeAt(at);
+  let width = 0;
+  if (code === DASH || code === ASTERISK || code === PLUS) width = 1;
+  else if (isDigit(code)) {
+    let digits = 1;
+    while (digits < 9 && at + digits < end && isDigit(markdown.charCodeAt(at + digits))) digits += 1;
+    const after = markdown.charCodeAt(at + digits);
+    if (at + digits < end && (after === DOT || after === RIGHT_PAREN)) width = digits + 1;
+  }
+  return width > 0 && (at + width >= end || isGap(markdown.charCodeAt(at + width))) ? width : 0;
+}
+
+/** Whether the text from a position to the line end is a setext underline: a run of = or of - and white space. */
+function isUnderline(markdown: string, at: number, end: number): boolean {
+  const mark = markdown.charCodeAt(at);
+  if (at >= end || (mark !== EQUALS && mark !== DASH)) return false;
+  let next = at;
+  while (next < end && markdown.charCodeAt(next) === mark) next += 1;
+  while (next < end && isGap(markdown.charCodeAt(next))) next += 1;
+  return next >= end;
+}
+
+/** What the shape limits have counted of a request so far, across its markdown fields. */
+interface MarkdownTally { lines: number; weight: number }
+
+// @req IR-DEC-002 AC-4
+/**
+ * How much of the markdown, from its start, keeps within the shape limits with the request's tally so far, and the
+ * refusal for the first line that does not. Adds what fits to the tally.
+ */
+function fitMarkdownShape(markdown: string, field: string, tally: MarkdownTally): { fits: number; refusal?: DecisionRequestTooLarge } {
+  const { depth: maxDepth, linesPerField, linesPerRequest, weightPerRequest } = MARKDOWN_SHAPE_LIMITS;
+  /** The content columns of the list items the lines so far leave open, as their indentation reads them. */
+  const openItems: number[] = [];
+  let lines = 0;
+  let weight = 0;
+  let before = 0;
+  let paragraph = 0;
+  let inContainer = false;
+  for (let start = 0; start < markdown.length;) {
+    let end = start;
+    while (end < markdown.length && markdown.charCodeAt(end) !== LINE_FEED && markdown.charCodeAt(end) !== CARRIAGE_RETURN) end += 1;
+    lines += 1;
+    const prefix = containerPrefix(markdown, start, end);
+    const markers = prefix.quotes + prefix.listContent.length;
+    const blank = prefix.rest >= end;
+    let depth = 0;
+    if (markers > 0) {
+      if (prefix.listContent.length > 0) {
+        while (openItems.length > 0 && openItems[openItems.length - 1] > prefix.nestColumn) openItems.pop();
+      }
+      depth = openItems.filter((column) => column <= prefix.nestColumn).length + markers;
+      openItems.push(...prefix.listContent);
+    }
+    const lazy = !blank && markers === 0 && inContainer;
+    const lineWeight = depth * before + (!blank && isUnderline(markdown, prefix.rest, end) ? before : 0) + (lazy ? paragraph : 0);
+    let refusal;
+    if (depth > maxDepth) refusal = tooLarge(field, maxDepth, `markdown nests deeper than ${maxDepth} levels of lists and quotes`);
+    else if (lines > linesPerField) refusal = tooLarge(field, linesPerField, `markdown of more than ${linesPerField} lines`);
+    else if (tally.lines + lines > linesPerRequest) refusal = tooLarge('request', linesPerRequest, `more than ${linesPerRequest} lines of markdown in a request`);
+    else if (tally.weight + weight + lineWeight > weightPerRequest) {
+      refusal = tooLarge('request', weightPerRequest, `list and quote lines, setext underlines and lazy lines weigh more than ${weightPerRequest} in a request (a line weighs the lines and markers before it in its field, times its depth for a list or quote line)`);
+    }
+    if (refusal) {
+      tally.lines += lines - 1;
+      tally.weight += weight;
+      return { fits: start, refusal };
+    }
+    weight += lineWeight;
+    before += 1 + markers;
+    if (blank) {
+      paragraph = 0;
+      inContainer = false;
+    } else {
+      paragraph += 1 + markers;
+      inContainer ||= markers > 0 || prefix.textColumn >= 2;
+    }
+    start = markdown.charCodeAt(end) === CARRIAGE_RETURN && markdown.charCodeAt(end + 1) === LINE_FEED ? end + 2 : end + 1;
+  }
+  tally.lines += lines;
+  tally.weight += weight;
+  return { fits: markdown.length };
+}
+
+/** The part of an mdast node the mermaid count reads. */
+type MarkdownNode = { type: string; lang?: string | null; value?: string; children?: MarkdownNode[] };
+
+// @req IR-DEC-002 AC-4
+/**
+ * The mermaid diagrams of a markdown text, one string each, as a CommonMark parser finds them: every code block whose
+ * info word, after CommonMark decoding, reads `mermaid` in any letter case. Text without a fence run holds no code block
+ * that a fence opens, so it is not parsed. The caller holds the text to the markdown and shape limits, which bound the
+ * time the parse takes.
+ */
+function mermaidDiagrams(markdown: string): string[] {
+  if (!FENCE_RUN.test(markdown)) return [];
+  const diagrams: string[] = [];
+  const pending: MarkdownNode[] = [fromMarkdown(markdown, { extensions: [BLOCKS_ONLY] })];
+  for (let node = pending.pop(); node; node = pending.pop()) {
+    if (node.type === 'code' && node.lang?.toLowerCase() === 'mermaid') diagrams.push(node.value ?? '');
+    if (node.children) pending.push(...node.children.slice().reverse());
+  }
+  return diagrams;
+}
+
+type Refusal = DecisionRequestInvalid | DecisionRequestTooLarge;
+
+const invalid = (path: string, reason: string): DecisionRequestInvalid => ({ ok: false, code: 'DECISION_INVALID', path, reason, guide: DECISION_GUIDE_TOOL });
+const tooLarge = (field: string, limit: number, reason: string): DecisionRequestTooLarge => ({ ok: false, code: 'DECISION_TOO_LARGE', field, limit, reason });
+
+const isRecord = (value: unknown): value is Rec => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isText = (value: unknown): value is string => typeof value === 'string';
+const isFilledText = (value: unknown): value is string => isText(value) && value.trim() !== '';
+const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
+
+// @req IR-DEC-002 AC-3 AC-4 AC-5 AC-8 AC-9
+/** The request as it will be stored (its JSON text) and the id it replaces, or the first thing wrong with it. */
+export function checkDecisionRequest(request: unknown): DecisionRequestCheck {
+  if (!isRecord(request)) return invalid('$', 'the request must be a JSON object');
+  const body = JSON.stringify(request);
+  const { totalBytes } = DECISION_REQUEST_LIMITS;
+  if (Buffer.byteLength(body, 'utf8') > totalBytes) {
+    return tooLarge('request', totalBytes, `the request is larger than ${totalBytes} bytes`);
+  }
+  const walk = new RequestWalk();
+  const problem = walk.request(request) ?? walk.shapeRefusal;
+  if (problem) return problem;
+  return { ok: true, body, replaces: isText(request.replaces) ? request.replaces : null };
+}
+
+/** One pass over a request; the first problem found stops it, and a shape limit is reported when it finds nothing else. */
+class RequestWalk {
+  private mermaidBlocks = 0;
+  private readonly markdownRead: MarkdownTally = { lines: 0, weight: 0 };
+  /**
+   * The first shape limit the markdown went over. The walk goes on and reports anything else it finds first: the part
+   * of each field within the limits is still parsed, and a mermaid limit that part breaks holds for the whole text,
+   * since CommonMark settles a block from the lines up to it.
+   */
+  shapeRefusal: DecisionRequestTooLarge | undefined;
+
+  request(request: Rec): Refusal | undefined {
+    return this.fields(request, REQUEST_FIELDS, '')
+      ?? (isFilledText(request.title) ? undefined : invalid('title', 'title is required text'))
+      ?? this.optionalText(request, 'lang', '')
+      ?? this.markdown(request, 'background', '')
+      ?? this.references(request.references)
+      ?? this.items(request.items)
+      ?? (request.replaces === undefined || isFilledText(request.replaces) ? undefined : invalid('replaces', 'replaces must be the id of an earlier request, like DR-0040'));
+  }
+
+  private references(references: unknown): Refusal | undefined {
+    if (references === undefined) return undefined;
+    if (!Array.isArray(references)) return invalid('references', 'references must be an array');
+    for (const [index, reference] of references.entries()) {
+      const path = `references[${index}]`;
+      if (!isRecord(reference)) return invalid(path, 'a reference must be an object');
+      const problem = this.fields(reference, REFERENCE_FIELDS, path)
+        ?? (isFilledText(reference.key) ? undefined : invalid(`${path}.key`, 'key is required text'))
+        ?? this.optionalText(reference, 'title', path)
+        ?? this.optionalText(reference, 'source', path)
+        ?? this.markdown(reference, 'body', path);
+      if (problem) return problem;
+    }
+    return undefined;
+  }
+
+  private items(items: unknown): Refusal | undefined {
+    if (!Array.isArray(items)) return invalid('items', 'items must be an array');
+    if (items.length === 0) return invalid('items', 'at least 1 item required');
+    const { items: maxItems } = DECISION_REQUEST_LIMITS;
+    if (items.length > maxItems) return tooLarge('items', maxItems, `at most ${maxItems} items`);
+    const keys = new Set<string>();
+    for (const [index, item] of items.entries()) {
+      const path = `items[${index}]`;
+      if (!isRecord(item)) return invalid(path, 'an item must be an object');
+      const problem = this.item(item, path);
+      if (problem) return problem;
+      if (isText(item.key)) {
+        if (keys.has(item.key)) return invalid(`${path}.key`, `the item key ${item.key} is used twice`);
+        keys.add(item.key);
+      }
+    }
+    return undefined;
+  }
+
+  private item(item: Rec, path: string): Refusal | undefined {
+    const type = item.type;
+    if (!DECISION_ITEM_TYPES.includes(type as (typeof DECISION_ITEM_TYPES)[number])) {
+      return this.fields(item, ITEM_FIELDS, path) ?? invalid(`${path}.type`, `type must be one of ${DECISION_ITEM_TYPES.join(', ')}`);
+    }
+    const misplaced = Object.keys(TYPE_ONLY_FIELDS).find((field) => item[field] !== undefined && !TYPE_ONLY_FIELDS[field].includes(type as string));
+    return this.fields(item, ITEM_FIELDS, path)
+      ?? (misplaced ? invalid(`${path}.${misplaced}`, `${misplaced} does not apply to a ${type as string} item`) : undefined)
+      ?? this.optionalText(item, 'key', path)
+      ?? this.optionalText(item, 'title', path)
+      ?? this.optionalText(item, 'question', path)
+      ?? (isFilledText(item.title) || isFilledText(item.question) ? undefined : invalid(`${path}.title`, 'an item needs a title or a question'))
+      ?? this.markdown(item, 'detail', path)
+      ?? this.optionalText(item, 'placeholder', path)
+      ?? (item.maxLength === undefined || (isCount(item.maxLength) && item.maxLength > 0) ? undefined : invalid(`${path}.maxLength`, 'maxLength must be a positive integer'))
+      ?? (item.allowOther === undefined || typeof item.allowOther === 'boolean' ? undefined : invalid(`${path}.allowOther`, 'allowOther must be true or false'))
+      ?? (type === 'text' ? undefined : this.options(item, path));
+  }
+
+  private options(item: Rec, path: string): Refusal | undefined {
+    const { options } = item;
+    const { minOptions, optionsPerItem } = DECISION_REQUEST_LIMITS;
+    if (!Array.isArray(options)) return invalid(`${path}.options`, `options must be an array; at least ${minOptions} required`);
+    if (options.length < minOptions) return invalid(`${path}.options`, `at least ${minOptions} required`);
+    if (options.length > optionsPerItem) return tooLarge(`${path}.options`, optionsPerItem, `at most ${optionsPerItem} options per item`);
+    const keys = new Set<string>();
+    for (const [index, option] of options.entries()) {
+      const at = `${path}.options[${index}]`;
+      if (!isRecord(option)) return invalid(at, 'an option must be an object');
+      const problem = this.option(option, at);
+      if (problem) return problem;
+      const key = option.key as string;
+      if (keys.has(key)) return invalid(`${at}.key`, `the option key ${key} is used twice in this item`);
+      keys.add(key);
+    }
+    const { min, max } = item;
+    if (min !== undefined && !isCount(min)) return invalid(`${path}.min`, 'min must be a whole number');
+    if (max !== undefined && !(isCount(max) && max > 0)) return invalid(`${path}.max`, 'max must be a positive whole number');
+    if (isCount(min) && min > options.length) return invalid(`${path}.min`, 'min is more than the number of options');
+    if (isCount(min) && isCount(max) && min > max) return invalid(`${path}.min`, 'min is more than max');
+    return undefined;
+  }
+
+  private option(option: Rec, path: string): Refusal | undefined {
+    return this.fields(option, OPTION_FIELDS, path)
+      ?? (isFilledText(option.key) ? undefined : invalid(`${path}.key`, 'key is required text'))
+      ?? (isFilledText(option.label) ? undefined : invalid(`${path}.label`, 'label is required text'))
+      ?? this.optionalText(option, 'description', path)
+      ?? this.textList(option, 'pros', path)
+      ?? this.textList(option, 'cons', path)
+      ?? (option.recommended === undefined || typeof option.recommended === 'boolean' ? undefined : invalid(`${path}.recommended`, 'recommended must be true or false'))
+      ?? this.optionalText(option, 'recommendReason', path)
+      ?? (option.kind === undefined || option.kind === 'decline' ? undefined : invalid(`${path}.kind`, 'kind can only be "decline"'));
+  }
+
+  /** additionalProperties false: a field the format does not have is a mistake, not something to ignore. */
+  private fields(value: Rec, known: readonly string[], path: string): Refusal | undefined {
+    const unknown = Object.keys(value).find((field) => !known.includes(field));
+    return unknown === undefined ? undefined : invalid(join(path, unknown), `${unknown} is not a field of the request format`);
+  }
+
+  private optionalText(value: Rec, field: string, path: string): Refusal | undefined {
+    return value[field] === undefined || isText(value[field]) ? undefined : invalid(join(path, field), `${field} must be text`);
+  }
+
+  private textList(value: Rec, field: string, path: string): Refusal | undefined {
+    const list = value[field];
+    return list === undefined || (Array.isArray(list) && list.every(isText)) ? undefined : invalid(join(path, field), `${field} must be an array of text`);
+  }
+
+  // @req IR-DEC-002 AC-4
+  private markdown(value: Rec, field: string, path: string): Refusal | undefined {
+    const text = value[field];
+    const at = join(path, field);
+    if (text === undefined) return undefined;
+    if (!isText(text)) return invalid(at, `${field} must be markdown text`);
+    const { markdownCharacters, mermaidBlockBytes, mermaidBlocks } = DECISION_REQUEST_LIMITS;
+    if (isLongerThan(text, markdownCharacters)) return tooLarge(at, markdownCharacters, `at most ${markdownCharacters} characters`);
+    const shape = fitMarkdownShape(text, at, this.markdownRead);
+    this.shapeRefusal ??= shape.refusal;
+    for (const diagram of mermaidDiagrams(text.slice(0, shape.fits))) {
+      if (Buffer.byteLength(diagram, 'utf8') > mermaidBlockBytes) {
+        return tooLarge(at, mermaidBlockBytes, `a mermaid block is larger than ${mermaidBlockBytes} bytes`);
+      }
+      this.mermaidBlocks += 1;
+      if (this.mermaidBlocks > mermaidBlocks) return tooLarge('mermaid', mermaidBlocks, `at most ${mermaidBlocks} mermaid blocks in a request`);
+    }
+    return undefined;
+  }
+}
+
+const join = (path: string, field: string): string => (path === '' ? field : `${path}.${field}`);

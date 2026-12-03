@@ -6359,6 +6359,9 @@ const expectedDefaultMcpScopes = [
   'mcp:roles.write',
   // FR-MCP-023 AC-2 (user decision 2026-11-09): commands and Enter through terminal.input only.
   'mcp:terminal.input',
+  // SEC-DEC-001 AC-1: decision requests, session agents only (not the fixed key).
+  'mcp:decisions.read',
+  'mcp:decisions.write',
 ];
 
 const requiredMcpDenialCodes = [

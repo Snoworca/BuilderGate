@@ -1,0 +1,1271 @@
+// IR-DEC-002: buildergate.decision.request over MCP, against a real DecisionService on an in-memory database and an
+// injected web origin and screen count (C-009: the calls need no network or clock; only the AC-11 scan reads source files).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { createMcpToolService } from './McpToolService.js';
+import { getDefaultMcpSessionScopes, getFixedMcpAccessKeyScopes } from './McpSecurityContract.js';
+import { takesServerArgument } from './McpFederation.js';
+import type { McpPeerLinks } from './McpPeerTools.js';
+import {
+  MCP_DECISION_TOOL_NAMES,
+  connectedScreenCount,
+  createDecisionWebOrigin,
+  rememberAuthenticatedOrigin,
+  type McpDecisionControl,
+} from './McpDecisionTools.js';
+import { openDecisionDatabase } from './decision/decisionDatabase.js';
+import { DecisionService } from './decision/DecisionService.js';
+import type { SqliteDatabase } from '../utils/nodeSqlite.js';
+
+type Rec = Record<string, unknown>;
+
+const START = new Date('2026-12-02T00:00:00.000Z');
+const GUIDE = 'buildergate.decision.guide';
+const WEB_ORIGIN = 'https://bg.example:2002';
+const MCP_LISTENER_ORIGIN = 'http://127.0.0.1:23333';
+
+const sessionActor = (sessionKey = 'key-a'): Rec => ({ type: 'mcp-session', sessionKey, scopes: getDefaultMcpSessionScopes() });
+
+interface Harness {
+  call: (name: string, args?: Rec, actor?: Rec) => Promise<Rec>;
+  listTools: () => Rec;
+  service: DecisionService;
+  changed: string[];
+  storeOff: () => void;
+  db: SqliteDatabase;
+  audits: Rec[];
+  setNow: (at: Date) => void;
+  closeSession: (sessionKey: string) => void;
+}
+
+async function harness(control: Partial<McpDecisionControl> = {}, deps: Rec = {}): Promise<Harness> {
+  const opened = await openDecisionDatabase(':memory:');
+  assert.equal(opened.ok, true, JSON.stringify(opened));
+  const db = (opened as { ok: true; db: SqliteDatabase }).db;
+  const changed: string[] = [];
+  const audits: Rec[] = [];
+  let now = START;
+  const closed = new Set<string>();
+  const service = new DecisionService({
+    db,
+    clock: { now: () => now },
+    paster: { paste: async () => ({ ok: false, reason: 'no terminal in this test' }) },
+    notifier: { changed: (id) => changed.push(id) },
+    sessions: { isOpen: (sessionKey) => !closed.has(sessionKey) },
+  });
+  let on = true;
+  const tools = createMcpToolService({
+    decisionControl: {
+      service: () => (on ? service : undefined),
+      webOrigin: () => WEB_ORIGIN,
+      openClients: () => 3,
+      ...control,
+    },
+    listSessions: () => [{ sessionKey: 'key-a', alias: 'Agent A', tabId: 'tab-a', agentKind: 'claude', workspaceId: 'ws-1', cwd: '/work/a' }],
+    mcpOrigin: () => MCP_LISTENER_ORIGIN,
+    audit: (event: Rec) => { audits.push(event); },
+    ...deps,
+  } as Parameters<typeof createMcpToolService>[0]) as { callTool: (request: unknown) => Promise<Rec>; listTools: () => Rec };
+  return {
+    call: (name, args = {}, actor = sessionActor()) => tools.callTool({ name, arguments: args, actor, origin: MCP_LISTENER_ORIGIN }),
+    listTools: () => tools.listTools(),
+    service,
+    changed,
+    storeOff: () => { on = false; },
+    db,
+    audits,
+    setNow: (at) => { now = at; },
+    closeSession: (sessionKey) => { closed.add(sessionKey); },
+  };
+}
+
+const option = (key: string, label = key): Rec => ({ key, label });
+
+const minimal = (title = 'Login persistence'): Rec => ({
+  title,
+  items: [{ title: 'Token store', type: 'single', options: [option('cookie', 'Cookie'), option('local', 'Local storage')] }],
+});
+
+function storedCount(service: DecisionService): number {
+  const listed = service.list('all');
+  assert.equal(listed.ok, true);
+  return (listed as { decisions: unknown[] }).decisions.length;
+}
+
+/** The example request of design §5.1 (docs/design/2026-12-02.decision-request.html), verbatim. */
+const DESIGN_EXAMPLE: Rec = {
+  title: '로그인 유지 방식',
+  lang: 'ko',
+  background: '새로고침하면 로그인이 풀린다는 이슈 #212 를 고치는 중입니다.\n\n| 방식 | 새로고침 뒤 유지 | 고칠 곳 |\n|---|---|---|\n| httpOnly 쿠키 | 예 | 서버 3곳, 프런트 1곳 |\n| localStorage | 예 | 프런트 1곳 |\n\n```mermaid\nflowchart LR\n  A[브라우저 새로고침] -->|쿠키가 함께 감| B[서버: 쿠키 확인] -->|세션 유효| C[로그인 유지]\n```',
+  references: [
+    {
+      key: 'FR-AUTH-012 AC-2',
+      title: '새로고침해도 로그인이 유지된다',
+      body: 'WHEN 사용자가 페이지를 새로고침하면 THE SYSTEM SHALL 다시 로그인을 요구하지 않는다.',
+      source: 'docs/spec/12.auth.srs.md',
+    },
+  ],
+  items: [
+    {
+      key: 'token-store', type: 'single',
+      title: '토큰 보관 위치',
+      question: '로그인 토큰을 브라우저 어디에 둘까요?',
+      detail: '(선택) 접어 두는 상세 마크다운. 표와 mermaid 가능',
+      options: [
+        {
+          key: '가', label: 'httpOnly 쿠키',
+          description: '서버가 Set-Cookie 로 내려 주고 스크립트는 읽지 못합니다.',
+          pros: ['스크립트가 토큰을 읽지 못함', '새로고침 뒤에도 유지'],
+          cons: ['CSRF 방어 추가 필요(서버 3곳)'],
+          recommended: true,
+          recommendReason: '토큰을 훔칠 수 없고 AC-2·AC-3 을 함께 닫을 수 있음',
+        },
+        { key: '나', label: 'localStorage', pros: ['수정 1곳'], cons: ['XSS 에 약함'] },
+        { key: '다', label: '하지 않는다', kind: 'decline' },
+      ],
+      allowOther: true,
+    },
+    {
+      key: 'ac-scope', type: 'multiple', min: 1,
+      title: '이번에 함께 넣을 AC',
+      question: '어느 AC 까지 이번 변경에 넣을까요?',
+      options: [
+        { key: 'AC-2', label: '새로고침해도 로그인이 유지된다', recommended: true },
+        { key: 'AC-5', label: '다른 기기에서 로그아웃시킬 수 있다', cons: ['세션 표 필요(2일)'] },
+      ],
+    },
+    {
+      key: 'expire-copy', type: 'text',
+      title: '만료 안내 문구',
+      question: '7일 만료로 로그인이 풀렸을 때 보일 문구를 적어 주세요.',
+      placeholder: '오랫동안 사용하지 않아 로그아웃되었습니다.',
+      maxLength: 80,
+    },
+  ],
+  replaces: 'DR-0040',
+};
+
+test('IR-DEC-002 AC-1: tools/list lists the five decision tools, each input schema closed with additionalProperties false', async () => {
+  const { listTools } = await harness();
+  const tools = listTools().tools as Rec[];
+  const expected = [
+    'buildergate.decision.request',
+    'buildergate.decision.get',
+    'buildergate.decision.list',
+    'buildergate.decision.cancel',
+    'buildergate.decision.guide',
+  ];
+  assert.deepEqual([...MCP_DECISION_TOOL_NAMES].sort(), [...expected].sort());
+  for (const name of expected) {
+    const tool = tools.find((entry) => entry.name === name);
+    assert.ok(tool, name + ' is listed');
+    const schema = tool.inputSchema as Rec;
+    assert.equal(schema.type, 'object', name);
+    assert.equal(schema.additionalProperties, false, name);
+    assert.equal(typeof tool.description, 'string', name);
+    assert.notEqual(tool.description, name, name + ' has a description of its own');
+  }
+});
+
+test('IR-DEC-002 AC-10: the tool list has no tool that waits for the answer, decides for the user or edits a request', async () => {
+  const { listTools } = await harness();
+  const tools = listTools().tools as Rec[];
+  const names = tools.map((tool) => String(tool.name)).filter((name) => /decision|decide/i.test(name));
+  assert.ok(names.length > 0, 'the decision tools are listed, so the check below is not vacuous');
+  assert.deepEqual(names.sort(), [...MCP_DECISION_TOOL_NAMES].sort());
+  for (const name of names) {
+    assert.doesNotMatch(name, /update|edit|wait|await|answer|submit|decide|choose|select/, name);
+  }
+  // No argument turns a tool into one that waits or decides. The peer-link argument server is SEC-DEC-001 AC-4's concern.
+  const expectedArguments: Record<string, string[]> = {
+    'buildergate.decision.request': ['background', 'items', 'lang', 'references', 'replaces', 'title'],
+    'buildergate.decision.get': ['id'],
+    'buildergate.decision.list': ['status'],
+    'buildergate.decision.cancel': ['id', 'reason'],
+    'buildergate.decision.guide': [],
+  };
+  for (const name of names) {
+    const properties = Object.keys(((tools.find((tool) => tool.name === name) as Rec).inputSchema as Rec).properties as Rec)
+      .filter((property) => property !== 'server');
+    assert.deepEqual(properties.sort(), expectedArguments[name], name);
+  }
+});
+
+test('IR-DEC-002 AC-2: a failing decision tool returns {ok:false, code} as the result instead of throwing', async () => {
+  const off = await harness();
+  off.storeOff();
+  const unavailable = await off.call('buildergate.decision.request', minimal());
+  assert.equal(unavailable.ok, false);
+  assert.equal(unavailable.code, 'MCP_DECISION_STORE_UNAVAILABLE');
+
+  const throwing = await harness({
+    service: () => ({ register: () => { throw new Error('disk on fire'); } }) as unknown as DecisionService,
+  });
+  const thrown = await throwing.call('buildergate.decision.request', minimal());
+  assert.equal(thrown.ok, false);
+  assert.equal(typeof thrown.code, 'string');
+
+  const { call } = await harness();
+  const missing = await call('buildergate.decision.get', { id: 'DR-0999' });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.code, 'DECISION_NOT_FOUND');
+});
+
+test('IR-DEC-002 AC-3: decision.request accepts every field of the request format', async () => {
+  const { call, service } = await harness();
+  const first = await call('buildergate.decision.request', minimal('Earlier'));
+  assert.equal(first.ok, true, JSON.stringify(first));
+  const full: Rec = {
+    title: 'Every field',
+    lang: 'en',
+    background: 'Some **markdown**.',
+    references: [{ key: 'AC-2', title: 'Stays signed in', body: 'WHEN reloaded THE SYSTEM SHALL keep the login.', source: 'docs/spec/12.auth.srs.md' }],
+    items: [
+      {
+        key: 'store', type: 'single', title: 'Store', question: 'Where?', detail: 'More _detail_.', allowOther: false,
+        options: [
+          { key: 'a', label: 'Cookie', description: 'Set by the server.', pros: ['safe'], cons: ['CSRF'], recommended: true, recommendReason: 'Safest.' },
+          { key: 'b', label: 'Do nothing', kind: 'decline' },
+        ],
+      },
+      { key: 'scope', type: 'multiple', title: 'Scope', min: 1, max: 2, options: [option('x'), option('y'), option('z')] },
+      { key: 'copy', type: 'text', title: 'Copy', placeholder: 'Type here', maxLength: 80 },
+    ],
+    replaces: first.id,
+  };
+  const answer = await call('buildergate.decision.request', full);
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  const stored = service.get(String(answer.id));
+  assert.equal(stored.ok, true);
+  assert.deepEqual((stored as { decision: { request: unknown } }).decision.request, full);
+
+  const noAllowOther = await call('buildergate.decision.request', minimal('allowOther left out'));
+  assert.equal(noAllowOther.ok, true, 'allowOther is optional (default true)');
+});
+
+test('IR-DEC-002 AC-4: a request over a size limit answers DECISION_TOO_LARGE with the field and the limit and stores nothing', async () => {
+  const fence = (body: string) => '```mermaid\n' + body + '\n```';
+  const manyOptions = Array.from({ length: 11 }, (_, n) => option('o' + n));
+  const cases: Array<{ name: string; request: Rec; field: string; limit: number }> = [
+    {
+      name: '21 items',
+      request: { title: 't', items: Array.from({ length: 21 }, (_, n) => ({ title: 'i' + n, type: 'text' })) },
+      field: 'items', limit: 20,
+    },
+    {
+      name: '11 options',
+      request: { title: 't', items: [{ title: 'i', type: 'single', options: manyOptions }] },
+      field: 'items[0].options', limit: 10,
+    },
+    {
+      name: 'a markdown field of 20,001 characters',
+      request: { ...minimal(), background: 'x'.repeat(20_001) },
+      field: 'background', limit: 20_000,
+    },
+    {
+      name: 'a markdown field counted in characters, not code units',
+      request: { ...minimal(), items: [{ title: 'i', type: 'text', detail: '😀'.repeat(20_001) }] },
+      field: 'items[0].detail', limit: 20_000,
+    },
+    {
+      name: 'more than 256 KB in total',
+      request: { title: 't', items: Array.from({ length: 14 }, (_, n) => ({ title: 'i' + n, type: 'text', detail: 'y'.repeat(19_000) })) },
+      field: 'request', limit: 256 * 1024,
+    },
+    {
+      name: 'more than 256 KB in total counted in UTF-8 bytes, not characters',
+      request: { title: 't', items: Array.from({ length: 6 }, (_, n) => ({ title: 'i' + n, type: 'text', detail: '가'.repeat(19_000) })) },
+      field: 'request', limit: 256 * 1024,
+    },
+    {
+      name: 'a reference body of 20,001 characters',
+      request: { ...minimal(), references: [{ key: 'R', body: 'x'.repeat(20_001) }] },
+      field: 'references[0].body', limit: 20_000,
+    },
+    {
+      name: 'a mermaid block over 20 KB',
+      request: { ...minimal(), background: fence('가'.repeat(7_000)) },
+      field: 'background', limit: 20 * 1024,
+    },
+    {
+      name: 'a mermaid block over 20 KB indented by one space',
+      request: { ...minimal(), background: ' ```mermaid\n' + '가'.repeat(7_000) + '\n ```' },
+      field: 'background', limit: 20 * 1024,
+    },
+    {
+      name: 'more than 10 mermaid blocks closed by a longer fence',
+      request: { ...minimal(), background: Array.from({ length: 11 }, () => '```mermaid\nflowchart LR\n  A --> B\n````').join('\n\n') },
+      field: 'mermaid', limit: 10,
+    },
+    {
+      name: 'more than 10 mermaid blocks indented by up to three spaces',
+      request: { ...minimal(), background: Array.from({ length: 11 }, (_, n) => ' '.repeat(n % 4) + '```mermaid\nA --> B\n```').join('\n\n') },
+      field: 'mermaid', limit: 10,
+    },
+    {
+      name: 'more than 10 mermaid blocks inside quotes and list items',
+      request: {
+        ...minimal(),
+        background: [
+          ...Array.from({ length: 6 }, () => '> ```mermaid\n> A --> B\n> ```'),
+          ...Array.from({ length: 5 }, () => '- ```mermaid\n  A --> B\n  ```'),
+        ].join('\n\n'),
+      },
+      field: 'mermaid', limit: 10,
+    },
+    {
+      name: 'more than 10 mermaid blocks after a fence its list item closed',
+      request: { ...minimal(), background: '- ~~~mermaid\n  flowchart LR\n  A --> B\n\nend of list\n\n' + Array.from({ length: 10 }, () => '```mermaid\nflowchart LR\n  A --> B\n```').join('\n\n') },
+      field: 'mermaid', limit: 10,
+    },
+    {
+      name: 'more than 10 mermaid blocks after a fence its quote closed',
+      request: { ...minimal(), background: '> ````mermaid\n> flowchart LR\n\n' + Array.from({ length: 10 }, () => '```mermaid\nflowchart LR\n  A --> B\n```').join('\n\n') },
+      field: 'mermaid', limit: 10,
+    },
+    {
+      name: 'more than 10 mermaid blocks with carriage-return line ends',
+      request: { ...minimal(), background: Array.from({ length: 11 }, () => '```mermaid\rflowchart LR\r  A --> B\r```').join('\r\r') },
+      field: 'mermaid', limit: 10,
+    },
+    {
+      name: 'more than 10 mermaid blocks whose info word is written with a character reference',
+      request: { ...minimal(), background: Array.from({ length: 11 }, () => '```mer&#109;aid\nflowchart LR\n  A --> B\n```').join('\n\n') },
+      field: 'mermaid', limit: 10,
+    },
+    {
+      name: 'a mermaid block over 20 KB whose lines are indented',
+      request: { ...minimal(), background: '```mermaid\nflowchart LR\n' + (' '.repeat(40) + 'A' + '가'.repeat(20) + ' --> B\n').repeat(290) + '```' },
+      field: 'background', limit: 20 * 1024,
+    },
+    {
+      name: 'a mermaid block over 20 KB holding an indented fence-like line',
+      request: { ...minimal(), background: '```mermaid\nflowchart LR\n    ```\n' + '  가나다 --> 라마바\n'.repeat(1_400) + '```' },
+      field: 'background', limit: 20 * 1024,
+    },
+    {
+      name: 'more than 10 mermaid blocks',
+      request: {
+        ...minimal(),
+        background: Array.from({ length: 6 }, () => fence('flowchart LR\n  A --> B')).join('\n\n'),
+        references: [{ key: 'R', body: Array.from({ length: 5 }, () => fence('flowchart LR\n  C --> D')).join('\n\n') }],
+      },
+      field: 'mermaid', limit: 10,
+    },
+  ];
+  for (const sample of cases) {
+    const { call, service, changed } = await harness();
+    const answer = await call('buildergate.decision.request', sample.request);
+    assert.equal(answer.ok, false, sample.name);
+    assert.equal(answer.code, 'DECISION_TOO_LARGE', sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
+    assert.equal(answer.field, sample.field, sample.name);
+    assert.equal(answer.limit, sample.limit, sample.name);
+    assert.equal(storedCount(service), 0, sample.name + ' stores nothing');
+    assert.deepEqual(changed, [], sample.name + ' tells no screen');
+  }
+});
+
+test('IR-DEC-002 AC-4: tab-indented markdown is measured in CommonMark tab-stop columns, so it gets past neither mermaid limit', async () => {
+  const tildeBlocks = (count: number) => Array.from({ length: count }, () => '~~~mermaid\nA --> B\n~~~').join('\n\n');
+  const cases: Array<{ name: string; request: Rec; field: string; limit: number }> = [
+    {
+      name: 'a mermaid block over 20 KB in a list item whose lines are tab-indented',
+      request: { ...minimal(), background: '- ```mermaid\n' + '\t가나다 --> 라마바\n'.repeat(820) + '\t```' },
+      field: 'background', limit: 20 * 1024,
+    },
+    {
+      name: 'more than 10 mermaid blocks after a list fence closed by a tab-indented fence',
+      request: { ...minimal(), background: '- ```mermaid\n\tA --> B\n\t```\n\n' + tildeBlocks(10) },
+      field: 'mermaid', limit: 10,
+    },
+    {
+      name: 'a mermaid block over 20 KB in a quote whose lines keep part of a tab after the quote marker',
+      request: { ...minimal(), background: '> ```mermaid\n' + '>\t가나다 --> 라마바\n'.repeat(800) + '> ```' },
+      field: 'background', limit: 20 * 1024,
+    },
+    {
+      name: 'more than 10 mermaid blocks after a tab-indented fence-like line that CommonMark reads as indented code',
+      request: { ...minimal(), background: '\t```\n\n' + tildeBlocks(11) },
+      field: 'mermaid', limit: 10,
+    },
+  ];
+  for (const sample of cases) {
+    const { call, service } = await harness();
+    const answer = await call('buildergate.decision.request', sample.request);
+    assert.equal(answer.code, 'DECISION_TOO_LARGE', sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
+    assert.equal(answer.field, sample.field, sample.name);
+    assert.equal(answer.limit, sample.limit, sample.name);
+    assert.equal(storedCount(service), 0, sample.name + ' stores nothing');
+  }
+});
+
+test('IR-DEC-002 AC-4: mermaid blocks are counted as CommonMark parses the markdown, so no other block hides them from the limit', async () => {
+  const blocks = (count: number, block: string) => Array.from({ length: count }, () => block).join('\n\n');
+  const cases: Array<{ name: string; background: string }> = [
+    {
+      name: 'a top-level fence-like line indented four spaces, which CommonMark reads as indented code, before fences indented one space',
+      background: '    ```\n\n' + blocks(11, ' ```mermaid\nA --> B\n ```'),
+    },
+    {
+      name: 'a fence inside a list item, which the next unindented line closes, before unindented tilde fences',
+      background: '- x\n\n  ```\n' + blocks(11, '~~~mermaid\nA --> B\n~~~'),
+    },
+    {
+      name: 'a fence-like line inside an HTML block, which CommonMark reads as HTML, before mermaid fences',
+      background: '<div>\n```\n</div>\n\n' + blocks(11, '```mermaid\nA --> B\n```'),
+    },
+    {
+      name: 'an ordered marker other than 1 that cannot interrupt a paragraph, before fences indented three spaces',
+      background: 'a\n2. ```\n' + blocks(11, '   ```mermaid\nA --> B\n   ```'),
+    },
+  ];
+  for (const sample of cases) {
+    const { call, service } = await harness();
+    const answer = await call('buildergate.decision.request', { ...minimal(), background: sample.background });
+    assert.equal(answer.code, 'DECISION_TOO_LARGE', sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
+    assert.equal(answer.field, 'mermaid', sample.name);
+    assert.equal(answer.limit, 10, sample.name);
+    assert.equal(storedCount(service), 0, sample.name + ' stores nothing');
+  }
+});
+
+test('IR-DEC-002 AC-4: mermaid text shown inside a non-mermaid code block is not a mermaid block', async () => {
+  const { call } = await harness();
+  const answer = await call('buildergate.decision.request', {
+    ...minimal(),
+    background: [
+      ...Array.from({ length: 10 }, () => '```mermaid\nA --> B\n```'),
+      '````markdown\n```mermaid\nA --> B\n```\n````',
+      'An example:\n\n    ```mermaid\n    A --> B\n    ```',
+    ].join('\n\n'),
+  });
+  assert.equal(answer.ok, true, JSON.stringify(answer).slice(0, 300));
+});
+
+test('IR-DEC-002 AC-4: a request of markdown that is slow to parse is still answered within a few seconds', async () => {
+  // Each field reopens nested quotes and list items on every line, a shape CommonMark parsers take long on.
+  const slow = '```mermaid\nA --> B\n```\n' + ('> - > - > - > ' + 'y'.repeat(17) + '\n').repeat(600);
+  const { call, service } = await harness();
+  const started = performance.now();
+  const answer = await call('buildergate.decision.request', {
+    title: 't',
+    items: Array.from({ length: 12 }, (_, n) => ({ title: 'i' + n, type: 'text', detail: slow })),
+  });
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 3_000, `answered after ${Math.round(elapsed)} ms`);
+  assert.equal(answer.code, 'DECISION_TOO_LARGE', JSON.stringify(answer).slice(0, 300));
+  assert.equal(answer.field, 'mermaid');
+  assert.equal(storedCount(service), 0);
+});
+
+/** Runs fn while both clocks jump an hour ahead at every reading, so no answer can depend on how long anything took. */
+async function withRunawayClocks<T>(fn: () => Promise<T>): Promise<T> {
+  const ownNow = Object.getOwnPropertyDescriptor(performance, 'now');
+  const readPerformance = performance.now.bind(performance);
+  const readDate = Date.now;
+  let ahead = 0;
+  Object.defineProperty(performance, 'now', { configurable: true, writable: true, value: () => readPerformance() + (ahead += 3_600_000) });
+  Date.now = () => readDate() + (ahead += 3_600_000);
+  try {
+    return await fn();
+  } finally {
+    if (ownNow) Object.defineProperty(performance, 'now', ownNow);
+    else delete (performance as { now?: unknown }).now;
+    Date.now = readDate;
+  }
+}
+
+/** Markdown of about the given length: headings, lists, paragraphs and two `ts` code blocks per part, no mermaid. */
+function fencedMarkdown(length: number, paragraph = 'Some words about the code below.'): string {
+  let text = '';
+  for (let n = 0; text.length < length; n += 1) {
+    text += `## Part ${n}\n\n- one\n- two\n\n${paragraph}\n\n\`\`\`ts\nconst value${n} = ${n};\n\`\`\`\n\n${paragraph}\n\n\`\`\`ts\nexport function part${n}(): number { return value${n}; }\n\`\`\`\n\n`;
+  }
+  return text;
+}
+
+test('IR-DEC-002 AC-4 AC-5: a large mermaid-free request full of code fences is accepted every time, however long parsing takes', async () => {
+  const detail = fencedMarkdown(19_000);
+  const request = { title: 't', items: Array.from({ length: 12 }, (_, n) => ({ title: 'i' + n, type: 'text', detail })) };
+  assert.ok(Buffer.byteLength(JSON.stringify(request), 'utf8') <= 256 * 1024, 'the request is within the total size limit');
+  const { call, service } = await harness();
+  for (let run = 0; run < 3; run += 1) {
+    const answer = await withRunawayClocks(() => call('buildergate.decision.request', { ...request, title: 'run ' + run }));
+    assert.equal(answer.ok, true, `run ${run}: ` + JSON.stringify(answer).slice(0, 300));
+  }
+  assert.equal(storedCount(service), 3);
+});
+
+test('IR-DEC-002 AC-4: a field of code fences over 20 KB holding one small mermaid diagram is accepted, however long parsing takes', async () => {
+  const half = fencedMarkdown(9_000, '아래 코드는 로그인 유지 방식을 비교하려고 붙인 예시입니다.');
+  const background = half + '```mermaid\nflowchart LR\n  A --> B\n```\n\n' + half;
+  assert.ok(Buffer.byteLength(background, 'utf8') > 20 * 1024, 'the field as a whole is larger than one mermaid block may be');
+  assert.ok([...background].length <= 20_000, 'the field is within the markdown limit');
+  const { call } = await harness();
+  const answer = await withRunawayClocks(() => call('buildergate.decision.request', { ...minimal(), background }));
+  assert.equal(answer.ok, true, JSON.stringify(answer).slice(0, 300));
+});
+
+/** Lines that each open one more list level by indentation, the first at the given prefix. */
+const nestedList = (levels: number, indent: (level: number) => string): string => Array.from({ length: levels }, (_, n) => indent(n) + '- x').join('\n');
+
+test('IR-DEC-002 AC-4: markdown nested deeper than 8 levels of lists and quotes answers DECISION_TOO_LARGE with the field and the limit and stores nothing', async () => {
+  const cases: Array<{ name: string; request: Rec; field: string }> = [
+    { name: 'nine quote and list markers on one line', request: { ...minimal(), background: 'intro\n\n> - > - > - > - > x' }, field: 'background' },
+    { name: 'nine list levels opened by indentation', request: { ...minimal(), items: [{ title: 'i', type: 'text', detail: nestedList(9, (n) => '  '.repeat(n)) }] }, field: 'items[0].detail' },
+    { name: 'nine list levels opened by tabs', request: { ...minimal(), references: [{ key: 'R', body: nestedList(9, (n) => '\t'.repeat(n)) }] }, field: 'references[0].body' },
+    { name: 'a quote holding eight list levels', request: { ...minimal(), background: nestedList(8, (n) => '> ' + '  '.repeat(n)) }, field: 'background' },
+  ];
+  for (const sample of cases) {
+    const { call, service, changed } = await harness();
+    const answer = await call('buildergate.decision.request', sample.request);
+    assert.equal(answer.code, 'DECISION_TOO_LARGE', sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
+    assert.equal(answer.field, sample.field, sample.name);
+    assert.equal(answer.limit, 8, sample.name);
+    assert.match(String(answer.reason), /deeper than 8 levels/, sample.name);
+    assert.equal(storedCount(service), 0, sample.name + ' stores nothing');
+    assert.deepEqual(changed, [], sample.name + ' tells no screen');
+  }
+  const { call } = await harness();
+  for (const background of ['> - > - > - > - x', nestedList(8, (n) => '  '.repeat(n)), nestedList(7, (n) => '> ' + '  '.repeat(n))]) {
+    const answer = await call('buildergate.decision.request', { ...minimal(), background });
+    assert.equal(answer.ok, true, 'eight levels are accepted: ' + JSON.stringify(answer).slice(0, 300));
+  }
+});
+
+test('IR-DEC-002 AC-4: a markdown field over 3,000 lines answers DECISION_TOO_LARGE with the field and the limit; 3,000 lines are accepted', async () => {
+  const { call, service } = await harness();
+  const over = await call('buildergate.decision.request', { ...minimal(), background: 'a\n'.repeat(3_000) + 'a' });
+  assert.equal(over.code, 'DECISION_TOO_LARGE', JSON.stringify(over).slice(0, 300));
+  assert.equal(over.field, 'background');
+  assert.equal(over.limit, 3_000);
+  assert.match(String(over.reason), /more than 3000 lines/);
+  assert.equal(storedCount(service), 0);
+  for (const background of ['a\n'.repeat(2_999) + 'a', 'a\n'.repeat(3_000), 'a\r\n'.repeat(3_000)]) {
+    const answer = await call('buildergate.decision.request', { ...minimal(), background });
+    assert.equal(answer.ok, true, JSON.stringify(answer).slice(0, 300));
+  }
+});
+
+test('IR-DEC-002 AC-4: the markdown fields of a request over 25,000 lines together answer DECISION_TOO_LARGE for the request', async () => {
+  const lines = (count: number) => 'x\n'.repeat(count);
+  const { call, service } = await harness();
+  const over = await call('buildergate.decision.request', { title: 't', items: Array.from({ length: 9 }, (_, n) => ({ title: 'i' + n, type: 'text', detail: lines(2_800) })) });
+  assert.equal(over.code, 'DECISION_TOO_LARGE', JSON.stringify(over).slice(0, 300));
+  assert.equal(over.field, 'request');
+  assert.equal(over.limit, 25_000);
+  assert.match(String(over.reason), /more than 25000 lines of markdown/);
+  assert.equal(storedCount(service), 0);
+  const within = await call('buildergate.decision.request', { title: 't', background: lines(2_600), items: Array.from({ length: 8 }, (_, n) => ({ title: 'i' + n, type: 'text', detail: lines(2_800) })) });
+  assert.equal(within.ok, true, '25,000 lines together are accepted: ' + JSON.stringify(within).slice(0, 300));
+});
+
+test('IR-DEC-002 AC-4: markdown whose list, quote and heading structure weighs over 3,000,000 in a request answers DECISION_TOO_LARGE for the request', async () => {
+  // Each list item weighs the lines and markers before it in its field: 500 items after 2,000 blank lines weigh 1,249,500.
+  const body = '\n'.repeat(2_000) + '- a\n'.repeat(500);
+  const { call, service } = await harness();
+  const over = await call('buildergate.decision.request', { ...minimal(), references: [0, 1, 2].map((n) => ({ key: 'R' + n, body })) });
+  assert.equal(over.code, 'DECISION_TOO_LARGE', JSON.stringify(over).slice(0, 300));
+  assert.equal(over.field, 'request');
+  assert.equal(over.limit, 3_000_000);
+  assert.match(String(over.reason), /weigh more than 3000000/);
+  assert.equal(storedCount(service), 0);
+  const within = await call('buildergate.decision.request', { ...minimal(), references: [0, 1].map((n) => ({ key: 'R' + n, body })) });
+  assert.equal(within.ok, true, JSON.stringify(within).slice(0, 300));
+});
+
+const shapeFence = '```ts\nA\n```\n';
+const referencesOf = (body: string, count: number): Rec[] => Array.from({ length: count }, (_, n) => ({ key: 'R' + n, body }));
+
+test('IR-DEC-002 AC-4: a field at the markdown shape limits in its costliest forms is accepted within 5 s', async () => {
+  const samples: Array<{ name: string; background: string }> = [
+    { name: '3,000 lines of link reference definitions, the slowest lines to parse', background: '[a]:b\n'.repeat(2_996) + shapeFence },
+    { name: '3,000 lines of setext headings', background: shapeFence + 'a\n=\n'.repeat(1_498) + 'a' },
+    // 288 lines of eight quote and list levels weigh just under 3,000,000; one more line goes over.
+    { name: 'eight quote and list levels reopened on every line', background: shapeFence + '> - > - > - > - x\n'.repeat(288) },
+  ];
+  const { call } = await harness();
+  for (const sample of samples) {
+    const started = performance.now();
+    const answer = await call('buildergate.decision.request', { ...minimal(), background: sample.background });
+    const elapsed = performance.now() - started;
+    assert.equal(answer.ok, true, sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
+    assert.ok(elapsed < 5_000, `${sample.name} answered after ${Math.round(elapsed)} ms`);
+  }
+});
+
+test('IR-DEC-002 AC-4: a request at the markdown shape limits in its costliest forms is accepted within 10 s', async () => {
+  const saw = shapeFence + Array.from({ length: 100 }, (_, n) => '  '.repeat(n % 8) + '- x\n').join('');
+  const samples: Array<{ name: string; body: string; count: number; overByOne: boolean }> = [
+    // 12 x 2,004 lines: the line limit of the request in the slowest lines to parse.
+    { name: 'link reference definitions', body: shapeFence + '[a]:b\n'.repeat(2_000), count: 12, overByOne: false },
+    // 47 x 503 lines of setext headings, and 66 x 103 lines of list items reopened at up to eight indentation levels,
+    // weigh just under the weight limit of the request; one more field goes over it.
+    { name: 'setext headings', body: shapeFence + 'a\n=\n'.repeat(250), count: 47, overByOne: true },
+    { name: 'list items at up to eight levels', body: saw, count: 66, overByOne: true },
+  ];
+  const { call } = await harness();
+  for (const sample of samples) {
+    const request = { ...minimal(), references: referencesOf(sample.body, sample.count) };
+    assert.ok(Buffer.byteLength(JSON.stringify(request), 'utf8') <= 256 * 1024, sample.name + ' is within the total size limit');
+    const started = performance.now();
+    const answer = await call('buildergate.decision.request', request);
+    const elapsed = performance.now() - started;
+    assert.equal(answer.ok, true, sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
+    assert.ok(elapsed < 10_000, `${sample.name} (${sample.count} fields) answered after ${Math.round(elapsed)} ms`);
+    if (sample.overByOne) {
+      const over = await call('buildergate.decision.request', { ...minimal(), references: referencesOf(sample.body, sample.count + 1) });
+      assert.equal(over.code, 'DECISION_TOO_LARGE', sample.name + ' + 1: ' + JSON.stringify(over).slice(0, 300));
+      assert.equal(over.field, 'request', sample.name + ' + 1');
+      assert.equal(over.limit, 3_000_000, sample.name + ' + 1');
+    }
+  }
+});
+
+test('IR-DEC-002 AC-4: a request just at every limit is accepted', async () => {
+  const { call } = await harness();
+  const fence = '```mermaid\nflowchart LR\n  A --> B\n```';
+  // 6,826 three-byte characters and two one-byte ones: a mermaid block of exactly 20,480 bytes.
+  const fullBlock = '```mermaid\n' + '가'.repeat(6_826) + 'xx' + '\n```';
+  const answer = await call('buildergate.decision.request', {
+    title: 't',
+    background: Array.from({ length: 9 }, () => fence).join('\n\n'),
+    items: [
+      { title: 'i', type: 'single', options: Array.from({ length: 10 }, (_, n) => option('o' + n)) },
+      { title: 'block', type: 'text', detail: fullBlock },
+      { title: 'emoji', type: 'text', detail: '😀'.repeat(20_000) },
+      ...Array.from({ length: 17 }, (_, n) => ({ title: 'i' + n, type: 'text' })),
+    ],
+    references: [{ key: 'R', body: 'z'.repeat(20_000) }],
+  });
+  assert.equal(answer.ok, true, JSON.stringify(answer).slice(0, 300));
+});
+
+test('IR-DEC-002 AC-4: code blocks that are not mermaid diagrams do not count as mermaid blocks', async () => {
+  const { call } = await harness();
+  const answer = await call('buildergate.decision.request', {
+    ...minimal(),
+    background: [
+      ...Array.from({ length: 6 }, () => '```mermaidish\nx\n```'),
+      ...Array.from({ length: 6 }, () => '~~~markdown\n```mermaid\nA --> B\n```\n~~~'),
+    ].join('\n\n'),
+  });
+  assert.equal(answer.ok, true, JSON.stringify(answer).slice(0, 300));
+});
+
+test('IR-DEC-002 AC-5: a malformed request answers DECISION_INVALID with the JSON path, the reason and the guide tool, and stores nothing', async () => {
+  const cases: Array<{ name: string; request: Rec; path: string }> = [
+    { name: 'a single item with one option', request: { title: 't', items: [{ title: 'i', type: 'single', options: [option('a')] }] }, path: 'items[0].options' },
+    {
+      name: 'a multiple item with one option (second item)',
+      request: { title: 't', items: [{ title: 'i', type: 'text' }, { title: 'j', type: 'multiple', options: [option('a')] }] },
+      path: 'items[1].options',
+    },
+    { name: 'a single item without options', request: { title: 't', items: [{ title: 'i', type: 'single' }] }, path: 'items[0].options' },
+    { name: 'no title', request: { items: minimal().items }, path: 'title' },
+    { name: 'items not an array', request: { title: 't', items: 'many' }, path: 'items' },
+    { name: 'no items', request: { title: 't', items: [] }, path: 'items' },
+    { name: 'an unknown item type', request: { title: 't', items: [{ title: 'i', type: 'dropdown' }] }, path: 'items[0].type' },
+    {
+      name: 'an option without a key',
+      request: { title: 't', items: [{ title: 'i', type: 'single', options: [{ label: 'A' }, option('b')] }] },
+      path: 'items[0].options[0].key',
+    },
+    {
+      name: 'two options with one key',
+      request: { title: 't', items: [{ title: 'i', type: 'single', options: [option('a'), option('a')] }] },
+      path: 'items[0].options[1].key',
+    },
+    {
+      name: 'a kind other than decline',
+      request: { title: 't', items: [{ title: 'i', type: 'single', options: [{ ...option('a'), kind: 'maybe' }, option('b')] }] },
+      path: 'items[0].options[0].kind',
+    },
+    { name: 'an unknown top-level field', request: { ...minimal(), docPath: '/tmp/x' }, path: 'docPath' },
+    { name: 'a reference without a key', request: { ...minimal(), references: [{ title: 'x' }] }, path: 'references[0].key' },
+    { name: 'allowOther that is not a boolean', request: { title: 't', items: [{ ...(minimal().items as Rec[])[0], allowOther: 'yes' }] }, path: 'items[0].allowOther' },
+    { name: 'a replaces that is not text', request: { ...minimal(), replaces: 42 }, path: 'replaces' },
+  ];
+  for (const sample of cases) {
+    const { call, service, changed } = await harness();
+    const answer = await call('buildergate.decision.request', sample.request);
+    assert.equal(answer.ok, false, sample.name);
+    assert.equal(answer.code, 'DECISION_INVALID', sample.name + ': ' + JSON.stringify(answer));
+    assert.equal(answer.path, sample.path, sample.name);
+    assert.equal(typeof answer.reason, 'string', sample.name);
+    assert.ok(String(answer.reason).length > 0, sample.name);
+    assert.equal(answer.guide, GUIDE, sample.name);
+    assert.equal(storedCount(service), 0, sample.name + ' stores nothing');
+    assert.deepEqual(changed, [], sample.name + ' shows nothing to the user');
+  }
+  const { call } = await harness();
+  const fewer = await call('buildergate.decision.request', cases[0].request);
+  assert.match(String(fewer.reason), /at least 2/);
+});
+
+test('IR-DEC-002 AC-6: a valid request answers at once with id, status, urlPath, url, openClients, duplicateOf and a hint, without docPath', async () => {
+  const { call, changed } = await harness();
+  const answer = await call('buildergate.decision.request', minimal());
+  assert.deepEqual(Object.keys(answer).sort(), ['duplicateOf', 'hint', 'id', 'ok', 'openClients', 'status', 'url', 'urlPath']);
+  assert.equal(answer.ok, true);
+  assert.equal(answer.id, 'DR-0001');
+  assert.equal(answer.status, 'pending');
+  assert.equal(answer.urlPath, '/?decision=DR-0001');
+  assert.equal(answer.url, WEB_ORIGIN + '/?decision=DR-0001');
+  assert.equal(answer.openClients, 3);
+  assert.equal(answer.duplicateOf, null);
+  assert.match(String(answer.hint), /buildergate\.decision\.get/);
+  assert.equal('docPath' in answer, false);
+  assert.deepEqual(changed, ['DR-0001']);
+
+  const again = await call('buildergate.decision.request', minimal());
+  assert.equal(again.ok, true);
+  assert.equal(again.id, 'DR-0001');
+  assert.equal(again.duplicateOf, 'DR-0001');
+});
+
+test('IR-DEC-002 AC-6: openClients counts the browser screens the WebSocket router has connected', () => {
+  assert.equal(connectedScreenCount(undefined), 0);
+  assert.equal(connectedScreenCount({ getObservabilitySnapshot: () => ({ connectedClients: 4 }) }), 4);
+});
+
+test('IR-DEC-002 AC-6: openClients is read at the moment of the call', async () => {
+  let screens = 0;
+  const { call } = await harness({ openClients: () => screens });
+  assert.equal((await call('buildergate.decision.request', minimal('first'))).openClients, 0);
+  screens = 2;
+  assert.equal((await call('buildergate.decision.request', minimal('second'))).openClients, 2);
+});
+
+test('IR-DEC-002 AC-7: url uses the latest authenticated web origin, else https://localhost:<PORT>, never the MCP listener', async () => {
+  const origin = createDecisionWebOrigin(2222);
+  assert.equal(origin.origin(), 'https://localhost:2222');
+  origin.remember({ protocol: 'https', host: 'bg.lan:2002' });
+  assert.equal(origin.origin(), 'https://bg.lan:2002');
+  origin.remember({ protocol: 'https', host: undefined });
+  assert.equal(origin.origin(), 'https://bg.lan:2002', 'a request without a host keeps the last origin');
+  origin.remember({ protocol: 'https', host: '192.168.0.7:2222' });
+  assert.equal(origin.origin(), 'https://192.168.0.7:2222');
+
+  // Only a request the auth check let through moves the origin.
+  const tracked = createDecisionWebOrigin(2222);
+  const pass = (_req: unknown, _res: unknown, next: () => void) => next();
+  const refuse = () => undefined;
+  const request = (host: string) => ({ protocol: 'https', get: (header: string) => (header.toLowerCase() === 'host' ? host : undefined) });
+  let passedOn = 0;
+  rememberAuthenticatedOrigin(refuse, tracked)(request('evil.example:2222'), {}, () => { passedOn += 1; });
+  assert.equal(tracked.origin(), 'https://localhost:2222', 'a refused request leaves the origin as it was');
+  assert.equal(passedOn, 0);
+  rememberAuthenticatedOrigin(pass, tracked)(request('bg.lan:2002'), {}, () => { passedOn += 1; });
+  assert.equal(tracked.origin(), 'https://bg.lan:2002');
+  assert.equal(passedOn, 1, 'an authenticated request goes on to the route');
+
+  const fallback = createDecisionWebOrigin('2002');
+  const { call } = await harness({ webOrigin: () => fallback.origin() });
+  const answer = await call('buildergate.decision.request', minimal());
+  assert.equal(answer.url, 'https://localhost:2002/?decision=DR-0001');
+  assert.ok(!String(answer.url).startsWith(MCP_LISTENER_ORIGIN));
+});
+
+test('IR-DEC-002 AC-8: replaces naming an existing request is stored as replaces_id of the new one', async () => {
+  const { call, service } = await harness();
+  const first = await call('buildergate.decision.request', minimal('first'));
+  const second = await call('buildergate.decision.request', { ...minimal('second'), replaces: first.id });
+  assert.equal(second.ok, true, JSON.stringify(second));
+  const stored = service.get(String(second.id));
+  assert.equal(stored.ok, true);
+  assert.equal((stored as { decision: { replacesId: string | null } }).decision.replacesId, first.id);
+  const plain = service.get(String(first.id));
+  assert.equal((plain as { decision: { replacesId: string | null } }).decision.replacesId, null);
+});
+
+test('IR-DEC-002 AC-9: replaces naming an unknown id answers DECISION_NOT_FOUND and stores nothing', async () => {
+  const { call, service, changed } = await harness();
+  const answer = await call('buildergate.decision.request', { ...minimal(), replaces: 'DR-0999' });
+  assert.equal(answer.ok, false);
+  assert.equal(answer.code, 'DECISION_NOT_FOUND');
+  assert.equal(storedCount(service), 0);
+  assert.deepEqual(changed, []);
+});
+
+test('IR-DEC-002 AC-11: the decision code exports no type DecisionRequest and uses no field decisionId', () => {
+  const services = new URL('./', import.meta.url);
+  const decisionDir = new URL('./decision/', import.meta.url);
+  const sources = [
+    new URL('McpDecisionTools.ts', services),
+    ...readdirSync(decisionDir).filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts')).map((file) => new URL(file, decisionDir)),
+    new URL('../routes/decisionRoutes.ts', import.meta.url),
+  ];
+  for (const source of sources) {
+    const text = readFileSync(source, 'utf8');
+    assert.doesNotMatch(text, /\bexport\b[^;]*\bDecisionRequest\b/, source.pathname);
+    assert.doesNotMatch(text, /\bdecisionId\b/, source.pathname);
+  }
+});
+
+test('IR-DEC-002 AC-12: the example request of design §5.1 gets an id and a url, and decision.get returns it as sent', async () => {
+  const { call } = await harness();
+  // The example replaces DR-0040, so forty requests come first.
+  for (let n = 1; n <= 40; n += 1) {
+    const earlier = await call('buildergate.decision.request', minimal('earlier ' + n));
+    assert.equal(earlier.ok, true);
+  }
+  const answer = await call('buildergate.decision.request', DESIGN_EXAMPLE);
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.id, 'DR-0041');
+  assert.equal(answer.url, WEB_ORIGIN + '/?decision=DR-0041');
+  const read = await call('buildergate.decision.get', { id: answer.id });
+  assert.equal(read.ok, true, JSON.stringify(read).slice(0, 300));
+  assert.deepEqual(read.request, DESIGN_EXAMPLE);
+});
+
+/** The design example without replaces, for tests that register it on an empty store. */
+const DESIGN_EXAMPLE_WITHOUT_REPLACES: Rec = Object.fromEntries(Object.entries(DESIGN_EXAMPLE).filter(([key]) => key !== 'replaces'));
+
+
+// IR-DEC-003: decision.get, decision.list and decision.cancel. The explanation tool arrives in #346, so the tests write
+// its rows the way the schema of DR-DEC-001 holds them.
+
+const statusOf = (db: SqliteDatabase, id: string): string =>
+  String((db.prepare('SELECT status FROM decision_requests WHERE id = ?').get(id) as Rec).status);
+
+function askQuestion(db: SqliteDatabase, requestId: string, question: { id: string; itemNo: number; text: string; delivered: boolean }): void {
+  db.prepare(`INSERT INTO decision_explanations (id, request_id, item_no, question, asked_at, state, delivery_state, delivered_at, delivered_session_key)
+    VALUES (?, ?, ?, ?, ?, 'asked', ?, ?, ?)`).run(
+    question.id, requestId, question.itemNo, question.text, START.toISOString(),
+    question.delivered ? 'delivered' : 'waiting', question.delivered ? START.toISOString() : null, question.delivered ? 'key-a' : null,
+  );
+}
+
+function answerQuestion(db: SqliteDatabase, requestId: string, questionId: string, seq: number, body: string): void {
+  db.prepare(`INSERT INTO decision_explanation_answers (request_id, question_id, seq, body, answered_at, answered_by_session_key, answered_by_alias)
+    VALUES (?, ?, ?, ?, ?, 'key-a', 'Agent A')`).run(requestId, questionId, seq, body, START.toISOString());
+  db.prepare(`UPDATE decision_explanations SET state = 'answered', answered_at = ?, answered_by_session_key = 'key-a', answered_by_alias = 'Agent A'
+    WHERE request_id = ? AND id = ?`).run(START.toISOString(), requestId, questionId);
+}
+
+function setQuestionState(db: SqliteDatabase, requestId: string, questionId: string, state: 'withdrawn' | 'superseded'): void {
+  db.prepare('UPDATE decision_explanations SET state = ? WHERE request_id = ? AND id = ?').run(state, requestId, questionId);
+}
+
+const questionStates = (db: SqliteDatabase, requestId: string): Record<string, string> => Object.fromEntries(
+  (db.prepare('SELECT id, state FROM decision_explanations WHERE request_id = ? ORDER BY id').all(requestId) as Rec[])
+    .map((row) => [String(row.id), String(row.state)]),
+);
+
+test('IR-DEC-003 AC-1: decision.get returns the original request, status, revision, answers with via, the overall note, explanations with their answer bodies, the delivery state, the delivered text and urlPath to a session that did not register it', async () => {
+  const { call, service, db } = await harness();
+  const registered = await call('buildergate.decision.request', DESIGN_EXAMPLE_WITHOUT_REPLACES);
+  assert.equal(registered.ok, true, JSON.stringify(registered));
+  const id = String(registered.id);
+  askQuestion(db, id, { id: 'Q1', itemNo: 2, text: 'What do we lose without AC-5?', delivered: true });
+  answerQuestion(db, id, 'Q1', 1, 'Two tests leave the scope:\n\n| test | effect |\n|---|---|\n| a | b |');
+  answerQuestion(db, id, 'Q1', 2, 'A further **note**.');
+  const submitted = service.submit(id, {
+    answers: [
+      { itemNo: 1, itemKey: 'token-store', selectedOptionKeys: ['가'], note: 'SameSite=Strict, please.', via: 'user' },
+      { itemNo: 2, itemKey: 'ac-scope', selectedOptionKeys: ['AC-2'], via: 'recommended-fill' },
+      { itemNo: 3, itemKey: 'expire-copy', selectedOptionKeys: [], text: 'Signed out after a long time away.', via: 'user' },
+    ],
+    overallNote: 'Split the commits by item.',
+  });
+  assert.equal(submitted.ok, true, JSON.stringify(submitted).slice(0, 300));
+  db.prepare(`UPDATE decision_requests SET delivery_state = 'delivered', delivered_at = ?, delivered_text = ? WHERE id = ?`)
+    .run('2026-12-02T05:03:10.000Z', '[BuilderGate decision request DR-0001 answer] ...', id);
+
+  const read = await call('buildergate.decision.get', { id }, sessionActor('key-b'));
+  assert.equal(read.ok, true, JSON.stringify(read).slice(0, 300));
+  assert.equal(read.id, id);
+  assert.deepEqual(read.request, DESIGN_EXAMPLE_WITHOUT_REPLACES, 'the original, parsed from request_json');
+  assert.equal(read.status, 'decided');
+  assert.equal(read.revision, 1);
+  assert.equal(read.urlPath, '/?decision=' + id);
+  assert.equal(read.overallNote, 'Split the commits by item.');
+  assert.equal(read.deliveredText, '[BuilderGate decision request DR-0001 answer] ...');
+  const delivery = read.delivery as Rec;
+  assert.equal(delivery.state, 'delivered');
+  assert.equal(delivery.at, '2026-12-02T05:03:10.000Z');
+  const answers = read.answers as Rec[];
+  assert.deepEqual(answers.map((answer) => answer.via), ['user', 'recommended-fill', 'user']);
+  assert.deepEqual(answers[0].selected, ['가']);
+  assert.equal(answers[0].note, 'SameSite=Strict, please.');
+  assert.equal(answers[2].text, 'Signed out after a long time away.');
+  const explanations = read.explanations as Rec[];
+  assert.equal(explanations.length, 1);
+  assert.equal(explanations[0].question, 'Q1');
+  assert.equal(explanations[0].item, 2);
+  assert.equal(explanations[0].text, 'What do we lose without AC-5?');
+  assert.equal(explanations[0].state, 'answered');
+  assert.deepEqual((explanations[0].answers as Rec[]).map((answer) => answer.body), [
+    'Two tests leave the scope:\n\n| test | effect |\n|---|---|\n| a | b |',
+    'A further **note**.',
+  ]);
+  assert.equal('docPath' in read, false, 'no file path: decision.get is the only route back to the original');
+});
+
+test('IR-DEC-003 AC-1: decision.get of a pending request has no answers and no explanations yet', async () => {
+  const { call, service } = await harness();
+  const registered = await call('buildergate.decision.request', minimal());
+  assert.equal(service.saveDraft(String(registered.id), { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+  const read = await call('buildergate.decision.get', { id: registered.id }, sessionActor('key-b'));
+  assert.equal(read.ok, true, JSON.stringify(read));
+  assert.equal(read.status, 'pending');
+  assert.equal(read.revision, 0);
+  assert.deepEqual(read.answers, [], 'a saved draft is not an answer');
+  assert.deepEqual(read.explanations, []);
+  assert.equal(read.overallNote, null);
+  assert.equal(read.deliveredText, null);
+  assert.equal((read.delivery as Rec).state, 'none');
+});
+
+test('IR-DEC-003 AC-2: decision.list filters by pending (default), decided, cancelled, dismissed, superseded or all, longest wait first', async () => {
+  const { call, service, db, setNow } = await harness();
+  const at = (hours: number) => new Date(START.getTime() + hours * 3_600_000);
+  const register = async (title: string, hours: number): Promise<string> => {
+    setNow(at(hours));
+    const answer = await call('buildergate.decision.request', minimal(title));
+    assert.equal(answer.ok, true, JSON.stringify(answer));
+    return String(answer.id);
+  };
+  const newest = await register('newest pending', 5);
+  const oldest = await register('oldest pending', 0);
+  const middle = await register('middle pending', 2);
+  const decided = await register('decided', 1);
+  const cancelled = await register('cancelled', 3);
+  const dismissed = await register('dismissed', 4);
+  const superseded = await register('superseded', 6);
+  setNow(at(7));
+  assert.equal(service.submit(decided).ok, true);
+  assert.equal(service.cancel(cancelled).ok, true);
+  assert.equal(service.dismiss(dismissed).ok, true);
+  db.prepare("UPDATE decision_requests SET status = 'superseded' WHERE id = ?").run(superseded);
+
+  const ids = (listed: Rec) => {
+    assert.equal(listed.ok, true, JSON.stringify(listed));
+    return (listed.decisions as Rec[]).map((row) => row.id);
+  };
+  assert.deepEqual(ids(await call('buildergate.decision.list', {}, sessionActor('key-b'))), [oldest, middle, newest], 'pending by default, longest wait first');
+  assert.deepEqual(ids(await call('buildergate.decision.list', { status: 'pending' })), [oldest, middle, newest]);
+  assert.deepEqual(ids(await call('buildergate.decision.list', { status: 'decided' })), [decided]);
+  assert.deepEqual(ids(await call('buildergate.decision.list', { status: 'cancelled' })), [cancelled]);
+  assert.deepEqual(ids(await call('buildergate.decision.list', { status: 'dismissed' })), [dismissed]);
+  assert.deepEqual(ids(await call('buildergate.decision.list', { status: 'superseded' })), [superseded]);
+  assert.deepEqual(ids(await call('buildergate.decision.list', { status: 'all' })), [oldest, decided, middle, cancelled, dismissed, newest, superseded]);
+
+  const unknown = await call('buildergate.decision.list', { status: 'open' });
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.code, 'DECISION_INVALID');
+});
+
+test('IR-DEC-003 AC-2: list rows carry requesterAlive, pendingQuestions and urlPath and no request body', async () => {
+  const listSessions = () => [
+    { sessionKey: 'key-a', alias: 'Agent A', tabId: 'tab-a', agentKind: 'claude', workspaceId: 'ws-1', cwd: '/work/a' },
+    { sessionKey: 'key-b', alias: 'Agent B', tabId: 'tab-b', agentKind: 'codex', workspaceId: 'ws-0', cwd: '/work/b' },
+  ];
+  const { call, db, closeSession } = await harness({}, { listSessions });
+  const marker = 'BODY-MARKER-only-in-the-request-body';
+  const registered = await call('buildergate.decision.request', { ...minimal(), background: marker, references: [{ key: 'R', body: marker }] });
+  const id = String(registered.id);
+  askQuestion(db, id, { id: 'Q1', itemNo: 1, text: 'Why the cookie?', delivered: true });
+  askQuestion(db, id, { id: 'Q2', itemNo: 1, text: 'And the expiry?', delivered: false });
+  askQuestion(db, id, { id: 'Q3', itemNo: 1, text: 'Typed in, not answered yet', delivered: true });
+  askQuestion(db, id, { id: 'Q4', itemNo: 1, text: 'Withdrawn by the user', delivered: true });
+  askQuestion(db, id, { id: 'Q5', itemNo: 1, text: 'Superseded', delivered: false });
+  answerQuestion(db, id, 'Q1', 1, 'Because it is safer.');
+  setQuestionState(db, id, 'Q4', 'withdrawn');
+  setQuestionState(db, id, 'Q5', 'superseded');
+  const other = await call('buildergate.decision.request', minimal('another request'), sessionActor('key-b'));
+  askQuestion(db, String(other.id), { id: 'Q1', itemNo: 1, text: 'A question on another request', delivered: false });
+
+  const listed = await call('buildergate.decision.list', {});
+  assert.equal(listed.ok, true, JSON.stringify(listed));
+  const rows = listed.decisions as Rec[];
+  const row = rows.find((entry) => entry.id === id) as Rec;
+  assert.ok(row, JSON.stringify(rows));
+  assert.equal(row.requesterAlive, true);
+  assert.equal(row.pendingQuestions, 2, 'Q2 and Q3 still wait; Q1 is answered, Q4 withdrawn, Q5 superseded');
+  assert.equal((rows.find((entry) => entry.id === other.id) as Rec).pendingQuestions, 1, 'counted per request');
+  closeSession('key-a');
+  const afterClose = (await call('buildergate.decision.list', {})).decisions as Rec[];
+  assert.equal((afterClose.find((entry) => entry.id === id) as Rec).requesterAlive, false, 'the tab of the requester closed');
+  assert.equal((afterClose.find((entry) => entry.id === other.id) as Rec).requesterAlive, true);
+  assert.equal(row.urlPath, '/?decision=' + id);
+  assert.equal(row.title, 'Login persistence');
+  for (const field of ['request', 'answers', 'draft', 'deliveredText', 'background', 'items', 'references']) {
+    assert.equal(field in row, false, field + ' is not part of a list row');
+  }
+  assert.doesNotMatch(JSON.stringify(listed), new RegExp(marker), 'no request body in the list');
+});
+
+test('IR-DEC-003 AC-3: a session-bound caller cancels a pending request it did not register; it turns cancelled, the cancelling session is recorded and its waiting questions and undelivered input close', async () => {
+  const { call, db, audits, changed } = await harness();
+  const registered = await call('buildergate.decision.request', minimal());
+  const id = String(registered.id);
+  askQuestion(db, id, { id: 'Q1', itemNo: 1, text: 'Delivered and waiting for an answer', delivered: true });
+  askQuestion(db, id, { id: 'Q2', itemNo: 1, text: 'Not typed in yet', delivered: false });
+  askQuestion(db, id, { id: 'Q3', itemNo: 1, text: 'Already answered', delivered: true });
+  answerQuestion(db, id, 'Q3', 1, 'The answer stays on record.');
+  const other = await call('buildergate.decision.request', minimal('another request'));
+  askQuestion(db, String(other.id), { id: 'Q1', itemNo: 1, text: 'Waits on another request', delivered: false });
+  changed.length = 0;
+  audits.length = 0;
+
+  const cancelled = await call('buildergate.decision.cancel', { id, reason: 'The direction changed; I will ask again.' }, sessionActor('key-b'));
+  assert.equal(cancelled.ok, true, JSON.stringify(cancelled));
+  assert.equal(cancelled.id, id);
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(statusOf(db, id), 'cancelled');
+  assert.deepEqual(questionStates(db, id), { Q1: 'superseded', Q2: 'superseded', Q3: 'answered' }, 'waiting questions and the undelivered prompt are closed; an answered one is kept');
+  assert.deepEqual(questionStates(db, String(other.id)), { Q1: 'asked' }, 'another request keeps its questions');
+  assert.equal(statusOf(db, String(other.id)), 'pending');
+  assert.deepEqual(changed, [id], 'the screens hear of it');
+
+  const record = audits.find((event) => event.action === 'buildergate.decision.cancel');
+  assert.ok(record, 'the cancel is recorded: ' + JSON.stringify(audits));
+  assert.equal(record.actorSessionKey, 'key-b', 'the cancelling session');
+  assert.deepEqual(record.targetBinding, { id });
+  assert.equal(record.result, 'ok');
+  assert.doesNotMatch(JSON.stringify(record), /direction changed/, 'no user text in the audit record');
+});
+
+test('IR-DEC-003 AC-3: a cancel from a connection tied to no session is refused and leaves the request pending', async () => {
+  const { call, db } = await harness();
+  const registered = await call('buildergate.decision.request', minimal());
+  const id = String(registered.id);
+  const refused = await call('buildergate.decision.cancel', { id }, { type: 'mcp-session', scopes: getDefaultMcpSessionScopes() });
+  assert.equal(refused.ok, false);
+  assert.equal(refused.code, 'DECISION_REQUESTER_REQUIRED');
+  assert.equal(statusOf(db, id), 'pending');
+});
+
+test('IR-DEC-003 AC-4: decision.cancel of a decided request is refused with the current state and changes nothing', async () => {
+  const { call, service, db, audits } = await harness();
+  const registered = await call('buildergate.decision.request', minimal());
+  const id = String(registered.id);
+  assert.equal(service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+  audits.length = 0;
+
+  const refused = await call('buildergate.decision.cancel', { id }, sessionActor('key-b'));
+  assert.equal(refused.ok, false, JSON.stringify(refused));
+  assert.equal(refused.code, 'DECISION_STATE_CONFLICT');
+  assert.equal(refused.id, id);
+  assert.equal(refused.status, 'decided', 'the current state');
+  assert.equal(refused.revision, 1);
+  assert.equal(refused.urlPath, '/?decision=' + id);
+  assert.equal(statusOf(db, id), 'decided');
+  assert.equal(audits.find((event) => event.action === 'buildergate.decision.cancel')?.result, 'denied');
+
+  const missing = await call('buildergate.decision.cancel', { id: 'DR-0999' });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.code, 'DECISION_NOT_FOUND');
+});
+
+
+// SEC-DEC-001: who may call the decision tools, where they run and what the audit keeps.
+const READ_TOOLS = ['buildergate.decision.get', 'buildergate.decision.list', GUIDE];
+const WRITE_TOOLS = ['buildergate.decision.request', 'buildergate.decision.cancel'];
+const DECISION_SCOPES = ['mcp:decisions.read', 'mcp:decisions.write'];
+
+const argsFor = (name: string, id = 'DR-0001'): Rec => {
+  if (name === 'buildergate.decision.request') return minimal();
+  if (name === 'buildergate.decision.get' || name === 'buildergate.decision.cancel') return { id };
+  return {};
+};
+
+test('SEC-DEC-001 AC-1: a session-bound actor gets mcp:decisions.read and mcp:decisions.write; the fixed MCP access key gets neither', () => {
+  const session = getDefaultMcpSessionScopes();
+  const fixed = getFixedMcpAccessKeyScopes();
+  for (const scope of DECISION_SCOPES) {
+    assert.equal(session.includes(scope), true, 'session default scopes hold ' + scope);
+    assert.equal(fixed.includes(scope), false, 'fixed key scopes do not hold ' + scope);
+  }
+});
+
+test('SEC-DEC-001 AC-1: get, list and guide need mcp:decisions.read; request and cancel need mcp:decisions.write', async () => {
+  const { call } = await harness();
+  const registered = await call('buildergate.decision.request', minimal());
+  assert.equal(registered.ok, true, JSON.stringify(registered));
+  const id = String(registered.id);
+  const withoutDecisionScopes = getDefaultMcpSessionScopes().filter((scope) => !DECISION_SCOPES.includes(scope));
+  const only = (scope?: string): Rec => ({ type: 'mcp-session', sessionKey: 'key-a', scopes: scope ? [...withoutDecisionScopes, scope] : withoutDecisionScopes });
+  assert.deepEqual([...READ_TOOLS, ...WRITE_TOOLS].sort(), [...MCP_DECISION_TOOL_NAMES].sort(), 'every decision tool has a scope');
+  for (const name of READ_TOOLS) {
+    assert.equal((await call(name, argsFor(name, id), only())).code, 'INVALID_SCOPE', name + ' without a decision scope');
+    assert.equal((await call(name, argsFor(name, id), only('mcp:decisions.write'))).code, 'INVALID_SCOPE', name + ' with write only');
+    const read = await call(name, argsFor(name, id), only('mcp:decisions.read'));
+    // The guide itself is FR-DEC-002's; until it lands, read only has to get past the scope check.
+    if (name === GUIDE) assert.notEqual(read.code, 'INVALID_SCOPE', name + ' with read');
+    else assert.equal(read.ok, true, name + ' with read: ' + JSON.stringify(read));
+  }
+  for (const name of WRITE_TOOLS) {
+    assert.equal((await call(name, argsFor(name, id), only())).code, 'INVALID_SCOPE', name + ' without a decision scope');
+    assert.equal((await call(name, argsFor(name, id), only('mcp:decisions.read'))).code, 'INVALID_SCOPE', name + ' with read only');
+  }
+  const written = await call('buildergate.decision.request', minimal('With write'), only('mcp:decisions.write'));
+  assert.equal(written.ok, true, JSON.stringify(written));
+  const cancelled = await call('buildergate.decision.cancel', { id: String(written.id) }, only('mcp:decisions.write'));
+  assert.equal(cancelled.ok, true, JSON.stringify(cancelled));
+});
+
+test('SEC-DEC-001 AC-2: every decision tool refuses an actor without a session key with DECISION_REQUESTER_REQUIRED, before the scope check', async () => {
+  const { call, db } = await harness();
+  const registered = await call('buildergate.decision.request', minimal());
+  const id = String(registered.id);
+  const fixedKey: Rec = { type: 'mcp-fixed-access-key', scopes: getFixedMcpAccessKeyScopes() };
+  const noScopes: Rec = { type: 'mcp-session', scopes: [] };
+  const allScopes: Rec = { type: 'mcp-session', scopes: getDefaultMcpSessionScopes() };
+  for (const name of MCP_DECISION_TOOL_NAMES) {
+    for (const [label, actor] of [['fixed key', fixedKey], ['no scopes', noScopes], ['all session scopes', allScopes]] as const) {
+      const refused = await call(name, argsFor(name, id), actor);
+      assert.equal(refused.ok, false, name + ' / ' + label);
+      assert.equal(refused.code, 'DECISION_REQUESTER_REQUIRED', name + ' / ' + label + ': ' + JSON.stringify(refused));
+    }
+  }
+  assert.equal(statusOf(db, id), 'pending', 'the refused cancel left the request pending');
+});
+
+test('SEC-DEC-001 AC-2: a fixed-key connection that claimed a session is accepted', async () => {
+  const { call } = await harness();
+  const claimed: Rec = {
+    type: 'mcp-fixed-access-key',
+    viaFixedKey: true,
+    sessionKey: 'key-a',
+    scopes: [...new Set([...getDefaultMcpSessionScopes(), ...getFixedMcpAccessKeyScopes()])],
+  };
+  const registered = await call('buildergate.decision.request', minimal(), claimed);
+  assert.equal(registered.ok, true, JSON.stringify(registered));
+  const read = await call('buildergate.decision.get', { id: String(registered.id) }, claimed);
+  assert.equal(read.ok, true, JSON.stringify(read));
+  const listed = await call('buildergate.decision.list', {}, claimed);
+  assert.equal(listed.ok, true, JSON.stringify(listed));
+});
+
+const requesterRow = (db: SqliteDatabase, id: string): Rec => ({
+  ...(db.prepare(`SELECT requester_session_key, requester_alias, requester_tab_id, agent_kind, workspace_id, workspace_name, cwd
+    FROM decision_requests WHERE id = ?`).get(id) as Rec),
+});
+
+test('SEC-DEC-001 AC-3: decision.request reads the requester (session key, alias, tab id, agent kind, workspace id and name, cwd) from the connection', async () => {
+  const workspaceControl = { listWorkspaces: () => [{ id: 'ws-0', name: 'Other' }, { id: 'ws-1', name: 'Main' }] };
+  const listSessions = () => [
+    { sessionKey: 'key-b', alias: 'Agent B', tabId: 'tab-b', agentKind: 'codex', workspaceId: 'ws-0', cwd: '/work/b' },
+    { sessionKey: 'key-a', alias: 'Agent A', tabId: 'tab-a', agentKind: 'claude', workspaceId: 'ws-1', cwd: '/work/a' },
+  ];
+  const { call, db } = await harness({}, { workspaceControl, listSessions });
+  const fromA = await call('buildergate.decision.request', minimal('From A'), sessionActor('key-a'));
+  assert.equal(fromA.ok, true, JSON.stringify(fromA));
+  assert.deepEqual(requesterRow(db, String(fromA.id)), {
+    requester_session_key: 'key-a',
+    requester_alias: 'Agent A',
+    requester_tab_id: 'tab-a',
+    agent_kind: 'claude',
+    workspace_id: 'ws-1',
+    workspace_name: 'Main',
+    cwd: '/work/a',
+  });
+  const fromB = await call('buildergate.decision.request', minimal('From B'), sessionActor('key-b'));
+  assert.equal(fromB.ok, true, JSON.stringify(fromB));
+  assert.deepEqual(requesterRow(db, String(fromB.id)), {
+    requester_session_key: 'key-b',
+    requester_alias: 'Agent B',
+    requester_tab_id: 'tab-b',
+    agent_kind: 'codex',
+    workspace_id: 'ws-0',
+    workspace_name: 'Other',
+    cwd: '/work/b',
+  });
+});
+
+test('SEC-DEC-001 AC-3: requester fields in the arguments are refused and never stored', async () => {
+  const { call, db, service } = await harness();
+  const forged: Rec = {
+    sessionKey: 'key-z', alias: 'Forged', tabId: 'tab-z', agentKind: 'codex', workspaceId: 'ws-z', workspaceName: 'Forged WS', cwd: '/forged',
+  };
+  for (const [field, value] of Object.entries(forged)) {
+    const refused = await call('buildergate.decision.request', { ...minimal(), [field]: value });
+    assert.equal(refused.ok, false, field);
+    assert.equal(refused.code, 'DECISION_INVALID', field + ': ' + JSON.stringify(refused));
+  }
+  const requester = await call('buildergate.decision.request', { ...minimal(), requester: forged });
+  assert.equal(requester.code, 'DECISION_INVALID');
+  assert.equal(storedCount(service), 0, 'nothing was stored');
+  const ok = await call('buildergate.decision.request', minimal(), sessionActor('key-a'));
+  const row = requesterRow(db, String(ok.id));
+  assert.doesNotMatch(JSON.stringify(row), /key-z|Forged|tab-z|codex|ws-z|forged/);
+});
+
+test('SEC-DEC-001 AC-3: decision.request from a session key that matches no live session is refused with DECISION_REQUESTER_REQUIRED and stores nothing', async () => {
+  const { call, service } = await harness();
+  const unbound = await call('buildergate.decision.request', minimal(), { type: 'mcp-session', scopes: getDefaultMcpSessionScopes() });
+  const refused = await call('buildergate.decision.request', minimal(), sessionActor('key-gone'));
+  assert.equal(refused.ok, false, JSON.stringify(refused));
+  assert.equal(refused.code, 'DECISION_REQUESTER_REQUIRED', JSON.stringify(refused));
+  assert.deepEqual(refused, unbound, 'the same refusal as a connection tied to no session');
+  assert.equal(storedCount(service), 0, 'nothing was stored');
+});
+
+function peerLinksStub(relayed: Rec[]): McpPeerLinks {
+  return {
+    nodeName: () => 'self',
+    hasPeer: () => true,
+    call: async (request: Rec) => { relayed.push(request); return { ok: true, relayed: true }; },
+  } as unknown as McpPeerLinks;
+}
+
+test('SEC-DEC-001 AC-4: every decision tool is local only: no server property in its schema and no peer relay', async () => {
+  const relayed: Rec[] = [];
+  const { call, listTools } = await harness({}, { peerLinks: peerLinksStub(relayed) });
+  const tools = listTools().tools as Rec[];
+  const registered = await call('buildergate.decision.request', { ...minimal(), server: 'other' });
+  assert.equal(registered.ok, true, 'a server argument is dropped, the request runs here: ' + JSON.stringify(registered));
+  const id = String(registered.id);
+  for (const name of MCP_DECISION_TOOL_NAMES) {
+    assert.equal(takesServerArgument(name), false, name + ' takes no server argument');
+    const tool = tools.find((entry) => entry.name === name) as Rec;
+    assert.ok(tool, name + ' is listed');
+    assert.equal(Object.hasOwn((tool.inputSchema as Rec).properties as Rec, 'server'), false, name + ' schema has no server property');
+    await call(name, { ...argsFor(name, id), server: 'other' });
+    const viaPeerCall = await call('buildergate.peer.call', { peer: 'other', tool: name, arguments: argsFor(name, id) });
+    assert.equal(viaPeerCall.ok, false, name + ' through buildergate.peer.call');
+    assert.equal(viaPeerCall.code, 'PEER_RELAY_REFUSED', name + ': ' + JSON.stringify(viaPeerCall));
+  }
+  assert.deepEqual(relayed, [], 'no decision call went over the peer link');
+});
+
+test('SEC-DEC-001 AC-5: decision tool audit records hold ids and status only, never markdown or user text', async () => {
+  const { call, audits } = await harness();
+  const secret = 'USER-TEXT-7f3a';
+  const request: Rec = {
+    title: 'Title ' + secret,
+    background: '**ONLY-MD** ' + secret,
+    references: [{ key: 'R1', title: 'Ref ' + secret, body: 'Body ' + secret, source: 'src ' + secret }],
+    items: [{ key: 'k', type: 'single', title: 'Item ' + secret, question: 'Q ' + secret, detail: 'D ' + secret,
+      options: [option('a', 'A ' + secret), option('b', 'B ' + secret)] }],
+  };
+  const registered = await call('buildergate.decision.request', request);
+  assert.equal(registered.ok, true, JSON.stringify(registered));
+  const id = String(registered.id);
+  await call('buildergate.decision.request', { ...request, title: 123 });
+  await call('buildergate.decision.get', { id });
+  await call('buildergate.decision.list', { status: 'all' });
+  await call('buildergate.decision.cancel', { id, reason: 'Reason ' + secret });
+  await call(GUIDE, {});
+  const decisionAudits = audits.filter((event) => String(event.action).startsWith('buildergate.decision.'));
+  assert.equal(decisionAudits.length, 6, JSON.stringify(decisionAudits));
+  for (const event of decisionAudits) {
+    const label = String(event.action);
+    assert.doesNotMatch(JSON.stringify(event), new RegExp(secret + '|ONLY-MD|Reason '), label + ' keeps no user text');
+    assert.ok(event.targetBinding === undefined || (Object.keys(event.targetBinding as Rec).join() === 'id' && /^DR-\d{4,}$/.test(String((event.targetBinding as Rec).id))),
+      label + ' names at most the request id: ' + JSON.stringify(event.targetBinding));
+    for (const field of ['reason', 'code'] as const) {
+      assert.ok(event[field] === undefined || /^[A-Z_]+$/.test(String(event[field])), label + ' ' + field + ' is a status code: ' + String(event[field]));
+    }
+  }
+  const byAction = (action: string) => decisionAudits.filter((event) => event.action === action);
+  assert.deepEqual(byAction('buildergate.decision.request')[0]?.targetBinding, { id }, 'the request names the id it created');
+  assert.equal(byAction('buildergate.decision.request')[1]?.result, 'denied');
+  assert.equal(byAction('buildergate.decision.request')[1]?.reason, 'DECISION_INVALID');
+  assert.deepEqual(byAction('buildergate.decision.get')[0]?.targetBinding, { id }, 'get names the id it read');
+  assert.deepEqual(byAction('buildergate.decision.cancel')[0]?.targetBinding, { id });
+});

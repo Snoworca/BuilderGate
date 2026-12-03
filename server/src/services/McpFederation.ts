@@ -4,6 +4,7 @@
 // A request that arrived over a link is answered by this server alone (no relay, FR-MCP-019 AC-6).
 import { isMcpPeerTool, isMcpQueuedTool, isPeerRelay, PEER_RELAY_REFUSED, type McpPeerLinks } from './McpPeerTools.js';
 import { MCP_MEMORY_TOOL_NAMES } from './McpMemoryTools.js';
+import { MCP_DECISION_TOOL_NAMES } from './McpDecisionTools.js';
 
 type Rec = Record<string, unknown>;
 
@@ -38,6 +39,8 @@ const LOCAL_ONLY_TOOLS = new Set([
   'buildergate.room.history',
   // SEC-MEM-002 AC-8: memories and roles stay on this server.
   ...MCP_MEMORY_TOOL_NAMES,
+  // SEC-DEC-001 AC-4: a decision is typed back into a session of this server.
+  ...MCP_DECISION_TOOL_NAMES,
 ]);
 
 export function takesServerArgument(name: string): boolean {

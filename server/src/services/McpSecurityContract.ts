@@ -112,6 +112,9 @@ const DEFAULT_MCP_SCOPES = [
   // FR-MCP-023 AC-2 (user decision 2026-11-09): a session agent may type commands and Enter with
   // buildergate.terminal.input. message.send submit still needs mcp:message.submit.
   MCP_TERMINAL_INPUT_SCOPE,
+  // SEC-DEC-001 AC-1: session agents only, never the fixed key (a decision is typed back into a session).
+  'mcp:decisions.read',
+  'mcp:decisions.write',
 ] as const;
 const FIXED_MCP_ACCESS_KEY_SCOPES = [
   'mcp:sessions.list',
