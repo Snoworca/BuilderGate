@@ -137,18 +137,43 @@ const REQUESTER_REQUIRED: Rec = Object.freeze({
   message: 'This MCP connection is not tied to a BuilderGate session, so there is no terminal to type the answer into.',
 });
 
+// @req SEC-DEC-001 AC-1
+const REQUIRED_SCOPE: Record<McpDecisionToolName, string> = {
+  'buildergate.decision.request': 'mcp:decisions.write',
+  'buildergate.decision.get': 'mcp:decisions.read',
+  'buildergate.decision.list': 'mcp:decisions.read',
+  'buildergate.decision.cancel': 'mcp:decisions.write',
+  [DECISION_GUIDE_TOOL]: 'mcp:decisions.read',
+};
+
+// @req SEC-DEC-001 AC-4
+/** buildergate.peer.call of a decision tool: the request would carry the user's text to a server it is not for. */
+export const DECISION_PEER_RELAY_REFUSED: Rec = Object.freeze({
+  ok: false,
+  code: 'PEER_RELAY_REFUSED',
+  message: 'Decision tools run only on the server of the calling session; they are never relayed over a peer link.',
+});
+
 export function isMcpDecisionTool(name: string): name is McpDecisionToolName {
   return (MCP_DECISION_TOOL_NAMES as readonly string[]).includes(name);
 }
 
 // @req IR-DEC-002 AC-2
-/** requester: the session the connection is bound to, resolved by the caller; never taken from the arguments. */
+// @req SEC-DEC-001 AC-1 AC-2
+/**
+ * requester: the session the connection is bound to, resolved by the caller; never taken from the arguments. A call
+ * without one is refused before the scope check, so a fixed-key caller learns that it has to claim a session.
+ */
 export async function callMcpDecisionTool(
   control: McpDecisionControl | undefined,
   name: McpDecisionToolName,
+  actor: Rec,
   args: Rec,
   requester: DecisionRequester | undefined,
 ): Promise<Rec> {
+  if (!requester) return REQUESTER_REQUIRED;
+  const scopes = Array.isArray(actor.scopes) ? actor.scopes.map(String) : [];
+  if (!scopes.includes(REQUIRED_SCOPE[name])) return { ok: false, code: 'INVALID_SCOPE' };
   const service = control?.service();
   if (!control || !service) return { ok: false, code: MCP_DECISION_STORE_UNAVAILABLE };
   try {
@@ -158,7 +183,7 @@ export async function callMcpDecisionTool(
   }
 }
 
-function dispatch(control: McpDecisionControl, service: McpDecisionService, name: McpDecisionToolName, args: Rec, requester: DecisionRequester | undefined): Rec {
+function dispatch(control: McpDecisionControl, service: McpDecisionService, name: McpDecisionToolName, args: Rec, requester: DecisionRequester): Rec {
   switch (name) {
     case 'buildergate.decision.request':
       return request(control, service, args, requester);
@@ -167,15 +192,14 @@ function dispatch(control: McpDecisionControl, service: McpDecisionService, name
     case 'buildergate.decision.list':
       return list(service, args);
     case 'buildergate.decision.cancel':
-      return cancel(service, args, requester);
+      return cancel(service, args);
     default:
       return { ok: false, code: 'DECISION_TOOL_NOT_READY', message: `${name} is not available on this server yet.` };
   }
 }
 
 // @req IR-DEC-002 AC-3 AC-4 AC-5 AC-6 AC-7 AC-8 AC-9
-function request(control: McpDecisionControl, service: McpDecisionService, args: Rec, requester: DecisionRequester | undefined): Rec {
-  if (!requester) return REQUESTER_REQUIRED;
+function request(control: McpDecisionControl, service: McpDecisionService, args: Rec, requester: DecisionRequester): Rec {
   const checked = checkDecisionRequest(args);
   if (!checked.ok) return checked;
   const registered = service.register({ body: checked.body, requester, replacesId: checked.replaces });
@@ -275,8 +299,7 @@ function list(service: McpDecisionService, args: Rec): Rec {
  * request id; decisions.db has no column for it, so it is kept only in the audit ring and log. A request that is no
  * longer pending is refused with its current state. The reason argument is not stored.
  */
-function cancel(service: McpDecisionService, args: Rec, requester: DecisionRequester | undefined): Rec {
-  if (!requester) return REQUESTER_REQUIRED;
+function cancel(service: McpDecisionService, args: Rec): Rec {
   if (!isId(args.id)) return idRequired();
   const outcome = service.cancel(args.id);
   if (outcome.ok) return { ok: true, ...stateOf(outcome.decision) };
@@ -297,10 +320,16 @@ const stateOf = (decision: DecisionRecord): Rec => ({
   urlPath: decision.urlPath,
 });
 
+const AUDITED_BY_ID: ReadonlySet<McpDecisionToolName> = new Set(['buildergate.decision.request', 'buildergate.decision.get', 'buildergate.decision.cancel']);
+
 // @req IR-DEC-003 AC-3
-/** The audit fields of a decision call: a cancel names the request it closed or refused, by id only. */
+// @req SEC-DEC-001 AC-5
+/**
+ * The audit fields of a decision call, by id only: the request it created, read, closed or refused in its current
+ * state. A result without a status (an unknown id) names nothing, so no text the caller typed reaches the audit.
+ */
 export function decisionAuditExtras(name: McpDecisionToolName, result: Rec): Rec {
-  if (name !== 'buildergate.decision.cancel' || typeof result.id !== 'string' || typeof result.status !== 'string') return {};
+  if (!AUDITED_BY_ID.has(name) || typeof result.id !== 'string' || typeof result.status !== 'string') return {};
   return { targetBinding: { id: result.id } };
 }
 

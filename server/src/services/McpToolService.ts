@@ -63,6 +63,7 @@ import {
   MCP_DECISION_TOOL_DESCRIPTIONS,
   MCP_DECISION_TOOL_NAMES,
   MCP_DECISION_TOOL_SCHEMAS,
+  DECISION_PEER_RELAY_REFUSED,
   callMcpDecisionTool,
   decisionAuditExtras,
   isMcpDecisionTool,
@@ -987,7 +988,7 @@ async function callLocalTool(
       }
       // @req IR-DEC-003 AC-3
       if (isMcpDecisionTool(name)) {
-        const result = await callMcpDecisionTool(deps.decisionControl, name, args, await decisionRequesterOf(deps, actor));
+        const result = await callMcpDecisionTool(deps.decisionControl, name, actor, args, await decisionRequesterOf(deps, actor));
         return withAudit(deps, state, name, actor, context, decisionAuditExtras(name, result), result);
       }
       if (isMcpRoomTool(name)) {
@@ -1002,6 +1003,10 @@ async function callLocalTool(
         return withAudit(deps, state, name, actor, context, {}, await callMcpFileUploadTool(deps.fileUploads, actor, args, origin));
       }
       if (isMcpPeerTool(name)) {
+        // @req SEC-DEC-001 AC-4
+        if (name === 'buildergate.peer.call' && isMcpDecisionTool(asString(args.tool) ?? '')) {
+          return withAudit(deps, state, name, actor, context, {}, { ...DECISION_PEER_RELAY_REFUSED });
+        }
         return withAudit(deps, state, name, actor, context, {}, await callMcpPeerTool(deps.peerLinks, name, actor, args));
       }
       return {
@@ -1711,12 +1716,22 @@ async function todoAuthorOf(deps: McpToolServiceDeps, actor: StringRecord): Prom
 }
 
 // @req IR-DEC-002 AC-6
+// @req SEC-DEC-001 AC-3
 /** The session a decision request comes from: the connection's own, never one named in the arguments. */
 async function decisionRequesterOf(deps: McpToolServiceDeps, actor: StringRecord): Promise<DecisionRequester | undefined> {
   const sessionKey = asString(actor.sessionKey);
   if (!sessionKey) return undefined;
   const session = await findLiveSession(deps, (entry) => asString(entry.sessionKey) === sessionKey);
-  return { sessionKey, alias: asString(session?.alias) ?? sessionKey };
+  const workspaceId = asString(session?.workspaceId) ?? null;
+  return {
+    sessionKey,
+    alias: asString(session?.alias) ?? sessionKey,
+    tabId: asString(session?.tabId) ?? null,
+    agentKind: asString(session?.agentKind) ?? null,
+    workspaceId,
+    workspaceName: workspaceId ? deps.workspaceControl?.listWorkspaces().find((workspace) => workspace.id === workspaceId)?.name ?? null : null,
+    cwd: asString(session?.cwd) ?? null,
+  };
 }
 
 async function findLiveSession(deps: McpToolServiceDeps, match: (session: StringRecord) => boolean): Promise<StringRecord | undefined> {
