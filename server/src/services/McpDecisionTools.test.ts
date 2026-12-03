@@ -459,6 +459,170 @@ test('IR-DEC-002 AC-4: a request of markdown that is slow to parse is still answ
   assert.equal(storedCount(service), 0);
 });
 
+/** Runs fn while both clocks jump an hour ahead at every reading, so no answer can depend on how long anything took. */
+async function withRunawayClocks<T>(fn: () => Promise<T>): Promise<T> {
+  const ownNow = Object.getOwnPropertyDescriptor(performance, 'now');
+  const readPerformance = performance.now.bind(performance);
+  const readDate = Date.now;
+  let ahead = 0;
+  Object.defineProperty(performance, 'now', { configurable: true, writable: true, value: () => readPerformance() + (ahead += 3_600_000) });
+  Date.now = () => readDate() + (ahead += 3_600_000);
+  try {
+    return await fn();
+  } finally {
+    if (ownNow) Object.defineProperty(performance, 'now', ownNow);
+    else delete (performance as { now?: unknown }).now;
+    Date.now = readDate;
+  }
+}
+
+/** Markdown of about the given length: headings, lists, paragraphs and two `ts` code blocks per part, no mermaid. */
+function fencedMarkdown(length: number, paragraph = 'Some words about the code below.'): string {
+  let text = '';
+  for (let n = 0; text.length < length; n += 1) {
+    text += `## Part ${n}\n\n- one\n- two\n\n${paragraph}\n\n\`\`\`ts\nconst value${n} = ${n};\n\`\`\`\n\n${paragraph}\n\n\`\`\`ts\nexport function part${n}(): number { return value${n}; }\n\`\`\`\n\n`;
+  }
+  return text;
+}
+
+test('IR-DEC-002 AC-4 AC-5: a large mermaid-free request full of code fences is accepted every time, however long parsing takes', async () => {
+  const detail = fencedMarkdown(19_000);
+  const request = { title: 't', items: Array.from({ length: 12 }, (_, n) => ({ title: 'i' + n, type: 'text', detail })) };
+  assert.ok(Buffer.byteLength(JSON.stringify(request), 'utf8') <= 256 * 1024, 'the request is within the total size limit');
+  const { call, service } = await harness();
+  for (let run = 0; run < 3; run += 1) {
+    const answer = await withRunawayClocks(() => call('buildergate.decision.request', { ...request, title: 'run ' + run }));
+    assert.equal(answer.ok, true, `run ${run}: ` + JSON.stringify(answer).slice(0, 300));
+  }
+  assert.equal(storedCount(service), 3);
+});
+
+test('IR-DEC-002 AC-4: a field of code fences over 20 KB holding one small mermaid diagram is accepted, however long parsing takes', async () => {
+  const half = fencedMarkdown(9_000, '아래 코드는 로그인 유지 방식을 비교하려고 붙인 예시입니다.');
+  const background = half + '```mermaid\nflowchart LR\n  A --> B\n```\n\n' + half;
+  assert.ok(Buffer.byteLength(background, 'utf8') > 20 * 1024, 'the field as a whole is larger than one mermaid block may be');
+  assert.ok([...background].length <= 20_000, 'the field is within the markdown limit');
+  const { call } = await harness();
+  const answer = await withRunawayClocks(() => call('buildergate.decision.request', { ...minimal(), background }));
+  assert.equal(answer.ok, true, JSON.stringify(answer).slice(0, 300));
+});
+
+/** Lines that each open one more list level by indentation, the first at the given prefix. */
+const nestedList = (levels: number, indent: (level: number) => string): string => Array.from({ length: levels }, (_, n) => indent(n) + '- x').join('\n');
+
+test('IR-DEC-002 AC-4: markdown nested deeper than 8 levels of lists and quotes answers DECISION_TOO_LARGE with the field and the limit and stores nothing', async () => {
+  const cases: Array<{ name: string; request: Rec; field: string }> = [
+    { name: 'nine quote and list markers on one line', request: { ...minimal(), background: 'intro\n\n> - > - > - > - > x' }, field: 'background' },
+    { name: 'nine list levels opened by indentation', request: { ...minimal(), items: [{ title: 'i', type: 'text', detail: nestedList(9, (n) => '  '.repeat(n)) }] }, field: 'items[0].detail' },
+    { name: 'nine list levels opened by tabs', request: { ...minimal(), references: [{ key: 'R', body: nestedList(9, (n) => '\t'.repeat(n)) }] }, field: 'references[0].body' },
+    { name: 'a quote holding eight list levels', request: { ...minimal(), background: nestedList(8, (n) => '> ' + '  '.repeat(n)) }, field: 'background' },
+  ];
+  for (const sample of cases) {
+    const { call, service, changed } = await harness();
+    const answer = await call('buildergate.decision.request', sample.request);
+    assert.equal(answer.code, 'DECISION_TOO_LARGE', sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
+    assert.equal(answer.field, sample.field, sample.name);
+    assert.equal(answer.limit, 8, sample.name);
+    assert.match(String(answer.reason), /deeper than 8 levels/, sample.name);
+    assert.equal(storedCount(service), 0, sample.name + ' stores nothing');
+    assert.deepEqual(changed, [], sample.name + ' tells no screen');
+  }
+  const { call } = await harness();
+  for (const background of ['> - > - > - > - x', nestedList(8, (n) => '  '.repeat(n)), nestedList(7, (n) => '> ' + '  '.repeat(n))]) {
+    const answer = await call('buildergate.decision.request', { ...minimal(), background });
+    assert.equal(answer.ok, true, 'eight levels are accepted: ' + JSON.stringify(answer).slice(0, 300));
+  }
+});
+
+test('IR-DEC-002 AC-4: a markdown field over 3,000 lines answers DECISION_TOO_LARGE with the field and the limit; 3,000 lines are accepted', async () => {
+  const { call, service } = await harness();
+  const over = await call('buildergate.decision.request', { ...minimal(), background: 'a\n'.repeat(3_000) + 'a' });
+  assert.equal(over.code, 'DECISION_TOO_LARGE', JSON.stringify(over).slice(0, 300));
+  assert.equal(over.field, 'background');
+  assert.equal(over.limit, 3_000);
+  assert.match(String(over.reason), /more than 3000 lines/);
+  assert.equal(storedCount(service), 0);
+  for (const background of ['a\n'.repeat(2_999) + 'a', 'a\n'.repeat(3_000), 'a\r\n'.repeat(3_000)]) {
+    const answer = await call('buildergate.decision.request', { ...minimal(), background });
+    assert.equal(answer.ok, true, JSON.stringify(answer).slice(0, 300));
+  }
+});
+
+test('IR-DEC-002 AC-4: the markdown fields of a request over 25,000 lines together answer DECISION_TOO_LARGE for the request', async () => {
+  const lines = (count: number) => 'x\n'.repeat(count);
+  const { call, service } = await harness();
+  const over = await call('buildergate.decision.request', { title: 't', items: Array.from({ length: 9 }, (_, n) => ({ title: 'i' + n, type: 'text', detail: lines(2_800) })) });
+  assert.equal(over.code, 'DECISION_TOO_LARGE', JSON.stringify(over).slice(0, 300));
+  assert.equal(over.field, 'request');
+  assert.equal(over.limit, 25_000);
+  assert.match(String(over.reason), /more than 25000 lines of markdown/);
+  assert.equal(storedCount(service), 0);
+  const within = await call('buildergate.decision.request', { title: 't', background: lines(2_600), items: Array.from({ length: 8 }, (_, n) => ({ title: 'i' + n, type: 'text', detail: lines(2_800) })) });
+  assert.equal(within.ok, true, '25,000 lines together are accepted: ' + JSON.stringify(within).slice(0, 300));
+});
+
+test('IR-DEC-002 AC-4: markdown whose list, quote and heading structure weighs over 3,000,000 in a request answers DECISION_TOO_LARGE for the request', async () => {
+  // Each list item weighs the lines and markers before it in its field: 500 items after 2,000 blank lines weigh 1,249,500.
+  const body = '\n'.repeat(2_000) + '- a\n'.repeat(500);
+  const { call, service } = await harness();
+  const over = await call('buildergate.decision.request', { ...minimal(), references: [0, 1, 2].map((n) => ({ key: 'R' + n, body })) });
+  assert.equal(over.code, 'DECISION_TOO_LARGE', JSON.stringify(over).slice(0, 300));
+  assert.equal(over.field, 'request');
+  assert.equal(over.limit, 3_000_000);
+  assert.match(String(over.reason), /weigh more than 3000000/);
+  assert.equal(storedCount(service), 0);
+  const within = await call('buildergate.decision.request', { ...minimal(), references: [0, 1].map((n) => ({ key: 'R' + n, body })) });
+  assert.equal(within.ok, true, JSON.stringify(within).slice(0, 300));
+});
+
+const shapeFence = '```ts\nA\n```\n';
+const referencesOf = (body: string, count: number): Rec[] => Array.from({ length: count }, (_, n) => ({ key: 'R' + n, body }));
+
+test('IR-DEC-002 AC-4: a field at the markdown shape limits in its costliest forms is accepted within 1.5 s', async () => {
+  const samples: Array<{ name: string; background: string }> = [
+    { name: '3,000 lines of link reference definitions, the slowest lines to parse', background: '[a]:b\n'.repeat(2_996) + shapeFence },
+    { name: '3,000 lines of setext headings', background: shapeFence + 'a\n=\n'.repeat(1_498) + 'a' },
+    // 288 lines of eight quote and list levels weigh just under 3,000,000; one more line goes over.
+    { name: 'eight quote and list levels reopened on every line', background: shapeFence + '> - > - > - > - x\n'.repeat(288) },
+  ];
+  const { call } = await harness();
+  for (const sample of samples) {
+    const started = performance.now();
+    const answer = await call('buildergate.decision.request', { ...minimal(), background: sample.background });
+    const elapsed = performance.now() - started;
+    assert.equal(answer.ok, true, sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
+    assert.ok(elapsed < 1_500, `${sample.name} answered after ${Math.round(elapsed)} ms`);
+  }
+});
+
+test('IR-DEC-002 AC-4: a request at the markdown shape limits in its costliest forms is accepted within 3 s', async () => {
+  const saw = shapeFence + Array.from({ length: 100 }, (_, n) => '  '.repeat(n % 8) + '- x\n').join('');
+  const samples: Array<{ name: string; body: string; count: number; overByOne: boolean }> = [
+    // 12 x 2,004 lines: the line limit of the request in the slowest lines to parse.
+    { name: 'link reference definitions', body: shapeFence + '[a]:b\n'.repeat(2_000), count: 12, overByOne: false },
+    // 47 x 503 lines of setext headings, and 66 x 103 lines of list items reopened at up to eight indentation levels,
+    // weigh just under the weight limit of the request; one more field goes over it.
+    { name: 'setext headings', body: shapeFence + 'a\n=\n'.repeat(250), count: 47, overByOne: true },
+    { name: 'list items at up to eight levels', body: saw, count: 66, overByOne: true },
+  ];
+  const { call } = await harness();
+  for (const sample of samples) {
+    const request = { ...minimal(), references: referencesOf(sample.body, sample.count) };
+    assert.ok(Buffer.byteLength(JSON.stringify(request), 'utf8') <= 256 * 1024, sample.name + ' is within the total size limit');
+    const started = performance.now();
+    const answer = await call('buildergate.decision.request', request);
+    const elapsed = performance.now() - started;
+    assert.equal(answer.ok, true, sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
+    assert.ok(elapsed < 3_000, `${sample.name} (${sample.count} fields) answered after ${Math.round(elapsed)} ms`);
+    if (sample.overByOne) {
+      const over = await call('buildergate.decision.request', { ...minimal(), references: referencesOf(sample.body, sample.count + 1) });
+      assert.equal(over.code, 'DECISION_TOO_LARGE', sample.name + ' + 1: ' + JSON.stringify(over).slice(0, 300));
+      assert.equal(over.field, 'request', sample.name + ' + 1');
+      assert.equal(over.limit, 3_000_000, sample.name + ' + 1');
+    }
+  }
+});
+
 test('IR-DEC-002 AC-4: a request just at every limit is accepted', async () => {
   const { call } = await harness();
   const fence = '```mermaid\nflowchart LR\n  A --> B\n```';
