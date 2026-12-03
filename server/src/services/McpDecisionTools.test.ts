@@ -510,7 +510,7 @@ test('IR-DEC-002 AC-4: a field of code fences over 20 KB holding one small merma
 /** Lines that each open one more list level by indentation, the first at the given prefix. */
 const nestedList = (levels: number, indent: (level: number) => string): string => Array.from({ length: levels }, (_, n) => indent(n) + '- x').join('\n');
 
-test('IR-DEC-002 AC-4: markdown nested deeper than 8 levels of lists and quotes answers DECISION_TOO_LARGE with the field and the limit and stores nothing', async () => {
+test('IR-DEC-002 AC-4 AC-13: markdown nested deeper than 8 levels of lists and quotes answers DECISION_TOO_LARGE with the field and the limit and stores nothing', async () => {
   const cases: Array<{ name: string; request: Rec; field: string }> = [
     { name: 'nine quote and list markers on one line', request: { ...minimal(), background: 'intro\n\n> - > - > - > - > x' }, field: 'background' },
     { name: 'nine list levels opened by indentation', request: { ...minimal(), items: [{ title: 'i', type: 'text', detail: nestedList(9, (n) => '  '.repeat(n)) }] }, field: 'items[0].detail' },
@@ -534,7 +534,7 @@ test('IR-DEC-002 AC-4: markdown nested deeper than 8 levels of lists and quotes 
   }
 });
 
-test('IR-DEC-002 AC-4: a markdown field over 3,000 lines answers DECISION_TOO_LARGE with the field and the limit; 3,000 lines are accepted', async () => {
+test('IR-DEC-002 AC-4 AC-13: a markdown field over 3,000 lines answers DECISION_TOO_LARGE with the field and the limit; 3,000 lines are accepted', async () => {
   const { call, service } = await harness();
   const over = await call('buildergate.decision.request', { ...minimal(), background: 'a\n'.repeat(3_000) + 'a' });
   assert.equal(over.code, 'DECISION_TOO_LARGE', JSON.stringify(over).slice(0, 300));
@@ -548,7 +548,7 @@ test('IR-DEC-002 AC-4: a markdown field over 3,000 lines answers DECISION_TOO_LA
   }
 });
 
-test('IR-DEC-002 AC-4: the markdown fields of a request over 25,000 lines together answer DECISION_TOO_LARGE for the request', async () => {
+test('IR-DEC-002 AC-4 AC-13: the markdown fields of a request over 25,000 lines together answer DECISION_TOO_LARGE for the request', async () => {
   const lines = (count: number) => 'x\n'.repeat(count);
   const { call, service } = await harness();
   const over = await call('buildergate.decision.request', { title: 't', items: Array.from({ length: 9 }, (_, n) => ({ title: 'i' + n, type: 'text', detail: lines(2_800) })) });
@@ -561,7 +561,7 @@ test('IR-DEC-002 AC-4: the markdown fields of a request over 25,000 lines togeth
   assert.equal(within.ok, true, '25,000 lines together are accepted: ' + JSON.stringify(within).slice(0, 300));
 });
 
-test('IR-DEC-002 AC-4: markdown whose list, quote and heading structure weighs over 3,000,000 in a request answers DECISION_TOO_LARGE for the request', async () => {
+test('IR-DEC-002 AC-4 AC-13: markdown whose list, quote and heading structure weighs over 3,000,000 in a request answers DECISION_TOO_LARGE for the request', async () => {
   // Each list item weighs the lines and markers before it in its field: 500 items after 2,000 blank lines weigh 1,249,500.
   const body = '\n'.repeat(2_000) + '- a\n'.repeat(500);
   const { call, service } = await harness();
@@ -578,7 +578,7 @@ test('IR-DEC-002 AC-4: markdown whose list, quote and heading structure weighs o
 const shapeFence = '```ts\nA\n```\n';
 const referencesOf = (body: string, count: number): Rec[] => Array.from({ length: count }, (_, n) => ({ key: 'R' + n, body }));
 
-test('IR-DEC-002 AC-4: a field at the markdown shape limits in its costliest forms is accepted within 5 s', async () => {
+test('IR-DEC-002 AC-4 AC-13: a field at the markdown shape limits in its costliest forms is accepted within 5 s', async () => {
   const samples: Array<{ name: string; background: string }> = [
     { name: '3,000 lines of link reference definitions, the slowest lines to parse', background: '[a]:b\n'.repeat(2_996) + shapeFence },
     { name: '3,000 lines of setext headings', background: shapeFence + 'a\n=\n'.repeat(1_498) + 'a' },
@@ -595,7 +595,7 @@ test('IR-DEC-002 AC-4: a field at the markdown shape limits in its costliest for
   }
 });
 
-test('IR-DEC-002 AC-4: a request at the markdown shape limits in its costliest forms is accepted within 10 s', async () => {
+test('IR-DEC-002 AC-4 AC-13: a request at the markdown shape limits in its costliest forms is accepted within 10 s', async () => {
   const saw = shapeFence + Array.from({ length: 100 }, (_, n) => '  '.repeat(n % 8) + '- x\n').join('');
   const samples: Array<{ name: string; body: string; count: number; overByOne: boolean }> = [
     // 12 x 2,004 lines: the line limit of the request in the slowest lines to parse.
@@ -1195,7 +1195,7 @@ test('SEC-DEC-001 AC-3: requester fields in the arguments are refused and never 
   assert.doesNotMatch(JSON.stringify(row), /key-z|Forged|tab-z|codex|ws-z|forged/);
 });
 
-test('SEC-DEC-001 AC-3: decision.request from a session key that matches no live session is refused with DECISION_REQUESTER_REQUIRED and stores nothing', async () => {
+test('SEC-DEC-001 AC-3 AC-6: decision.request from a session key that matches no live session is refused with DECISION_REQUESTER_REQUIRED and stores nothing', async () => {
   const { call, service } = await harness();
   const unbound = await call('buildergate.decision.request', minimal(), { type: 'mcp-session', scopes: getDefaultMcpSessionScopes() });
   const refused = await call('buildergate.decision.request', minimal(), sessionActor('key-gone'));
@@ -1203,6 +1203,24 @@ test('SEC-DEC-001 AC-3: decision.request from a session key that matches no live
   assert.equal(refused.code, 'DECISION_REQUESTER_REQUIRED', JSON.stringify(refused));
   assert.deepEqual(refused, unbound, 'the same refusal as a connection tied to no session');
   assert.equal(storedCount(service), 0, 'nothing was stored');
+});
+
+test('SEC-DEC-001 AC-6: a caller whose session is gone can still use decision.get, decision.list and decision.cancel', async () => {
+  const { call, service, db } = await harness();
+  const registered = await call('buildergate.decision.request', minimal());
+  assert.equal(registered.ok, true, JSON.stringify(registered));
+  const id = String(registered.id);
+  const gone = sessionActor('key-gone');
+  const read = await call('buildergate.decision.get', { id }, gone);
+  assert.equal(read.ok, true, JSON.stringify(read));
+  const listed = await call('buildergate.decision.list', {}, gone);
+  assert.equal(listed.ok, true, JSON.stringify(listed));
+  const cancelled = await call('buildergate.decision.cancel', { id }, gone);
+  assert.equal(cancelled.ok, true, JSON.stringify(cancelled));
+  assert.equal(statusOf(db, id), 'cancelled');
+  const again = await call('buildergate.decision.request', minimal('Another'), gone);
+  assert.equal(again.code, 'DECISION_REQUESTER_REQUIRED', JSON.stringify(again));
+  assert.equal(storedCount(service), 1, 'the refused request stored nothing');
 });
 
 function peerLinksStub(relayed: Rec[]): McpPeerLinks {
