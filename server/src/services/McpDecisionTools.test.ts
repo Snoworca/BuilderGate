@@ -366,6 +366,99 @@ test('IR-DEC-002 AC-4: a request over a size limit answers DECISION_TOO_LARGE wi
   }
 });
 
+test('IR-DEC-002 AC-4: tab-indented markdown is measured in CommonMark tab-stop columns, so it gets past neither mermaid limit', async () => {
+  const tildeBlocks = (count: number) => Array.from({ length: count }, () => '~~~mermaid\nA --> B\n~~~').join('\n\n');
+  const cases: Array<{ name: string; request: Rec; field: string; limit: number }> = [
+    {
+      name: 'a mermaid block over 20 KB in a list item whose lines are tab-indented',
+      request: { ...minimal(), background: '- ```mermaid\n' + '\t가나다 --> 라마바\n'.repeat(820) + '\t```' },
+      field: 'background', limit: 20 * 1024,
+    },
+    {
+      name: 'more than 10 mermaid blocks after a list fence closed by a tab-indented fence',
+      request: { ...minimal(), background: '- ```mermaid\n\tA --> B\n\t```\n\n' + tildeBlocks(10) },
+      field: 'mermaid', limit: 10,
+    },
+    {
+      name: 'a mermaid block over 20 KB in a quote whose lines keep part of a tab after the quote marker',
+      request: { ...minimal(), background: '> ```mermaid\n' + '>\t가나다 --> 라마바\n'.repeat(800) + '> ```' },
+      field: 'background', limit: 20 * 1024,
+    },
+    {
+      name: 'more than 10 mermaid blocks after a tab-indented fence-like line that CommonMark reads as indented code',
+      request: { ...minimal(), background: '\t```\n\n' + tildeBlocks(11) },
+      field: 'mermaid', limit: 10,
+    },
+  ];
+  for (const sample of cases) {
+    const { call, service } = await harness();
+    const answer = await call('buildergate.decision.request', sample.request);
+    assert.equal(answer.code, 'DECISION_TOO_LARGE', sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
+    assert.equal(answer.field, sample.field, sample.name);
+    assert.equal(answer.limit, sample.limit, sample.name);
+    assert.equal(storedCount(service), 0, sample.name + ' stores nothing');
+  }
+});
+
+test('IR-DEC-002 AC-4: mermaid blocks are counted as CommonMark parses the markdown, so no other block hides them from the limit', async () => {
+  const blocks = (count: number, block: string) => Array.from({ length: count }, () => block).join('\n\n');
+  const cases: Array<{ name: string; background: string }> = [
+    {
+      name: 'a top-level fence-like line indented four spaces, which CommonMark reads as indented code, before fences indented one space',
+      background: '    ```\n\n' + blocks(11, ' ```mermaid\nA --> B\n ```'),
+    },
+    {
+      name: 'a fence inside a list item, which the next unindented line closes, before unindented tilde fences',
+      background: '- x\n\n  ```\n' + blocks(11, '~~~mermaid\nA --> B\n~~~'),
+    },
+    {
+      name: 'a fence-like line inside an HTML block, which CommonMark reads as HTML, before mermaid fences',
+      background: '<div>\n```\n</div>\n\n' + blocks(11, '```mermaid\nA --> B\n```'),
+    },
+    {
+      name: 'an ordered marker other than 1 that cannot interrupt a paragraph, before fences indented three spaces',
+      background: 'a\n2. ```\n' + blocks(11, '   ```mermaid\nA --> B\n   ```'),
+    },
+  ];
+  for (const sample of cases) {
+    const { call, service } = await harness();
+    const answer = await call('buildergate.decision.request', { ...minimal(), background: sample.background });
+    assert.equal(answer.code, 'DECISION_TOO_LARGE', sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
+    assert.equal(answer.field, 'mermaid', sample.name);
+    assert.equal(answer.limit, 10, sample.name);
+    assert.equal(storedCount(service), 0, sample.name + ' stores nothing');
+  }
+});
+
+test('IR-DEC-002 AC-4: mermaid text shown inside a non-mermaid code block is not a mermaid block', async () => {
+  const { call } = await harness();
+  const answer = await call('buildergate.decision.request', {
+    ...minimal(),
+    background: [
+      ...Array.from({ length: 10 }, () => '```mermaid\nA --> B\n```'),
+      '````markdown\n```mermaid\nA --> B\n```\n````',
+      'An example:\n\n    ```mermaid\n    A --> B\n    ```',
+    ].join('\n\n'),
+  });
+  assert.equal(answer.ok, true, JSON.stringify(answer).slice(0, 300));
+});
+
+test('IR-DEC-002 AC-4: a request of markdown that is slow to parse is still answered within a few seconds', async () => {
+  // Each field reopens nested quotes and list items on every line, a shape CommonMark parsers take long on.
+  const slow = '```mermaid\nA --> B\n```\n' + ('> - > - > - > ' + 'y'.repeat(17) + '\n').repeat(600);
+  const { call, service } = await harness();
+  const started = performance.now();
+  const answer = await call('buildergate.decision.request', {
+    title: 't',
+    items: Array.from({ length: 12 }, (_, n) => ({ title: 'i' + n, type: 'text', detail: slow })),
+  });
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 3_000, `answered after ${Math.round(elapsed)} ms`);
+  assert.equal(answer.code, 'DECISION_TOO_LARGE', JSON.stringify(answer).slice(0, 300));
+  assert.equal(answer.field, 'mermaid');
+  assert.equal(storedCount(service), 0);
+});
+
 test('IR-DEC-002 AC-4: a request just at every limit is accepted', async () => {
   const { call } = await harness();
   const fence = '```mermaid\nflowchart LR\n  A --> B\n```';
