@@ -1052,6 +1052,10 @@ interface SessionData {
   /** FR-AITUI-011 AC-4: the command line the running agent was launched with. */
   agentLaunchCommand?: string;
   startupReady: boolean;
+  /** @req FR-AITUI-014 AC-10 */
+  shellPromptSeen?: boolean;
+  /** @req FR-AITUI-014 AC-10 */
+  typedAheadRestoreCommand?: string;
   startupReadyTimer: NodeJS.Timeout | null;
   pendingRestoreInputs: PendingRestoreInput[];
 
@@ -2392,6 +2396,34 @@ export class SessionManager {
       delete state.detectorId;
     });
     this.scheduleIdleTransition(id);
+  }
+
+  private armForegroundAppHint(data: SessionData, submittedCommand: string, hintedAppId: ForegroundAppId | null): void {
+    if (hintedAppId) {
+      data.pendingForegroundAppHint = hintedAppId;
+      data.agentLaunchCommand = submittedCommand;
+      data.aiTuiLaunchAttempt = {
+        appId: hintedAppId,
+        command: submittedCommand,
+        executable: getCommandExecutableToken(submittedCommand) ?? hintedAppId,
+        startedAt: Date.now(),
+      };
+    } else {
+      delete data.pendingForegroundAppHint;
+      delete data.aiTuiLaunchAttempt;
+    }
+  }
+
+  // @req FR-AITUI-014 AC-10
+  private rearmTypedAheadRestoreCommand(id: string, data: SessionData): void {
+    const command = data.typedAheadRestoreCommand;
+    delete data.typedAheadRestoreCommand;
+    if (!command) return;
+    const hintedAppId = detectForegroundAppHint(command, this.agentAliasResolver);
+    if (!isInteractiveAiAppId(hintedAppId)) return;
+    data.lastSubmittedCommand = command;
+    this.armForegroundAppHint(data, command, hintedAppId);
+    this.beginForegroundActivity(id, 'waiting_input', `typed_ahead_restore_${hintedAppId}`);
   }
 
   private markAiTuiLaunchSucceeded(data: SessionData): void {
@@ -3956,19 +3988,7 @@ export class SessionManager {
     if (submittedCommand) {
       data.lastSubmittedCommand = submittedCommand;
       if (!isAiForeground) {
-        if (hintedAppId) {
-          data.pendingForegroundAppHint = hintedAppId;
-          data.agentLaunchCommand = submittedCommand;
-          data.aiTuiLaunchAttempt = {
-            appId: hintedAppId,
-            command: submittedCommand,
-            executable: getCommandExecutableToken(submittedCommand) ?? hintedAppId,
-            startedAt: Date.now(),
-          };
-        } else {
-          delete data.pendingForegroundAppHint;
-          delete data.aiTuiLaunchAttempt;
-        }
+        this.armForegroundAppHint(data, submittedCommand, hintedAppId);
       }
     }
     const inputAt = Date.now();
@@ -4569,6 +4589,10 @@ export class SessionManager {
     if (!written) {
       this.recordRestoreInputFailure(sessionId, 'restore_write_failed', data);
       return;
+    }
+    // @req FR-AITUI-014 AC-10
+    if (!data.shellPromptSeen && data.lastSubmittedCommand && /[\r\n]/.test(pending.input)) {
+      data.typedAheadRestoreCommand = data.lastSubmittedCommand;
     }
     this.captureDebugEvent(sessionId, 'pty', 'restore_input_written', {
       queuedMs: Date.now() - pending.queuedAt,
@@ -5733,6 +5757,28 @@ export class SessionManager {
     ].join('');
   }
 
+  private handleCwdFilePrompt(id: string, fileMtime: number): void {
+    const data = this.sessions.get(id);
+    const derivedState = data ? this.ensureDerivedState(data) : null;
+    const ignoreStaleForegroundPrompt = Boolean(
+      data &&
+      derivedState?.ownership === 'foreground_app' &&
+      data.foregroundStartedAt !== undefined &&
+      fileMtime <= (data.foregroundStartedAt + 5),
+    );
+    if (!ignoreStaleForegroundPrompt) {
+      this.transitionToShellPrompt(id, 'cwd_prompt_refresh');
+    }
+    if (data && !data.shellPromptSeen) {
+      data.shellPromptSeen = true;
+      if (ignoreStaleForegroundPrompt) {
+        delete data.typedAheadRestoreCommand;
+      } else {
+        this.rearmTypedAheadRestoreCommand(id, data);
+      }
+    }
+  }
+
   /**
    * Inject CWD tracking hook into the shell session.
    * - PowerShell / cmd: override prompt function to write $PWD to temp file
@@ -5793,17 +5839,8 @@ export class SessionManager {
         const raw = await readFile(cwdFile, 'utf8');
         const cwd = sanitizeCwd(raw);
         const currentData = this.sessions.get(id);
-        const derivedState = currentData ? this.ensureDerivedState(currentData) : null;
         const fileMtime = (await stat(cwdFile)).mtimeMs;
-        const ignoreStaleForegroundPrompt = Boolean(
-          currentData &&
-          derivedState?.ownership === 'foreground_app' &&
-          currentData.foregroundStartedAt !== undefined &&
-          fileMtime <= (currentData.foregroundStartedAt + 5),
-        );
-        if (!ignoreStaleForegroundPrompt) {
-          this.transitionToShellPrompt(id, 'cwd_prompt_refresh');
-        }
+        this.handleCwdFilePrompt(id, fileMtime);
         if (cwd && currentData) {
           this.markSessionStartupReady(id, currentData, 'cwd_file_ready');
         }
