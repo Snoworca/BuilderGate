@@ -277,6 +277,11 @@
   text-overflow: ellipsis;
 }
 
+/* FR-UIDS-024 AC-6: session titles are longer than folder names, so they get a little more room. */
+.workspace-tabbar.is-compact.is-title-label .workspace-tab-name {
+  max-width: 160px;
+}
+
 .workspace-tabbar .workspace-tabbar-list {
   position: sticky;
   right: 0;

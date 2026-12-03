@@ -55,6 +55,7 @@ import { availableLanguages, readLanguagePreference, t, writeLanguagePreference 
 import type { MessageKey } from '../../i18n/i18n.ts';
 import { currentThemePreference, isThemePreference, setThemePreference, type ThemePreference } from '../../theme/appTheme';
 import { useWorkspaceSidebarFoldedStyle, workspaceSidebarFoldedStyleStore } from '../Workspace/workspaceSidebarStore.ts';
+import { mobileTabLabelStore, useMobileTabLabelMode } from '../Workspace/mobileTabLabelStore.ts';
 import { APP_VERSION } from '../../utils/appVersion.ts';
 import './SettingsPage.css';
 import { UsageLimitsForm } from '../UsageLimits/UsageLimitsForm';
@@ -166,6 +167,8 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
   const [themeChoice, setThemeChoice] = useState<ThemePreference>(currentThemePreference);
   // FR-UIDS-016 AC-9: per-browser, applied to the sidebar at once through its store.
   const foldedStyle = useWorkspaceSidebarFoldedStyle();
+  // @req FR-UIDS-024 AC-6: per-browser, applied to the mobile tabs at once through its store.
+  const tabLabelMode = useMobileTabLabelMode();
   const chooseTheme = (value: string) => {
     if (!isThemePreference(value)) return;
     setThemeChoice(value);
@@ -992,6 +995,17 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
                         : t('settings.mobileScroll.option', { speed })}
                     </option>
                   ))}
+                </Select>
+              </SettingField>
+              <SettingField htmlFor="settings-mobile-tab-label" label={t('settings.mobileScroll.tabLabel')} local help={t('settings.mobileScroll.tabLabelHelp')}>
+                <Select
+                  id="settings-mobile-tab-label"
+                  data-testid="settings-mobile-tab-label"
+                  value={tabLabelMode}
+                  onChange={(e) => mobileTabLabelStore.setMode(e.target.value === 'title' ? 'title' : 'folder')}
+                >
+                  <option value="folder">{t('settings.mobileScroll.tabLabelFolder')}</option>
+                  <option value="title">{t('settings.mobileScroll.tabLabelTitle')}</option>
                 </Select>
               </SettingField>
             </Card>

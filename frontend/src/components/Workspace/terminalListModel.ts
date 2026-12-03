@@ -19,6 +19,14 @@ export function tabShortName(tab: { name: string; cwd?: string }): string {
   return lastSegment(tab.name) || tab.name;
 }
 
+/** What a mobile tab shows: the folder name (the default) or the session title. */
+export type MobileTabLabelMode = 'folder' | 'title';
+
+// @req FR-UIDS-024 AC-1 AC-6
+export function mobileTabLabel(tab: { name: string; cwd?: string }, mode: MobileTabLabelMode): string {
+  return mode === 'title' ? tab.name : tabShortName(tab);
+}
+
 // @req FR-UIDS-024 AC-4
 export function filterTerminalList<T extends { name: string; cwd?: string }>(tabs: readonly T[], query: string): T[] {
   const needle = query.trim().toLowerCase();

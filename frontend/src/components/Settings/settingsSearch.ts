@@ -74,7 +74,7 @@ export const SETTINGS_CARD_SEARCH_KEYS = {
     title: 'settings.redraw.title',
     labels: ['settings.redraw.onWorkspaceSwitch', 'settings.redraw.onTabSwitch', 'settings.redraw.delay'],
   },
-  mobileScroll: { title: 'settings.mobileScroll.title', labels: ['settings.mobileScroll.speed'] },
+  mobileScroll: { title: 'settings.mobileScroll.title', labels: ['settings.mobileScroll.speed', 'settings.mobileScroll.tabLabel'] },
 } as const satisfies Record<string, CardSearchKeys>;
 
 export type SettingsSearchCardId = keyof typeof SETTINGS_CARD_SEARCH_KEYS;
