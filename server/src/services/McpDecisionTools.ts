@@ -193,6 +193,7 @@ function dispatch(control: McpDecisionControl, service: McpDecisionService, name
       return list(service, args);
     case 'buildergate.decision.cancel':
       return cancel(service, args);
+    case DECISION_GUIDE_TOOL:
     default:
       return { ok: false, code: 'DECISION_TOOL_NOT_READY', message: `${name} is not available on this server yet.` };
   }
@@ -351,16 +352,18 @@ export function createDecisionWebOrigin(port: string | number): { remember(reque
 }
 
 type WebRequest = { protocol: string; get(header: string): string | undefined };
+/** Express's next: next() passes the request on; next(err) and next('route') are forwarded unchanged. */
+type Next = (arg?: unknown) => void;
 
 // @req IR-DEC-002 AC-7
 /** Wraps the web auth check so that only a request it lets through moves the remembered origin. */
 export function rememberAuthenticatedOrigin<Req extends WebRequest, Res>(
-  check: (req: Req, res: Res, next: () => void) => void,
+  check: (req: Req, res: Res, next: Next) => void,
   origin: { remember(request: { protocol: string; host?: string }): void },
-): (req: Req, res: Res, next: () => void) => void {
-  return (req, res, next) => check(req, res, () => {
-    origin.remember({ protocol: req.protocol, host: req.get('host') });
-    next();
+): (req: Req, res: Res, next: Next) => void {
+  return (req, res, next) => check(req, res, (...args: [unknown?]) => {
+    if (args.length === 0) origin.remember({ protocol: req.protocol, host: req.get('host') });
+    next(...args);
   });
 }
 

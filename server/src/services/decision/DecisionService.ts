@@ -279,6 +279,12 @@ export class DecisionService {
       FROM decision_explanation_answers WHERE request_id = ? ORDER BY question_id, seq`).all(id) as Array<Record<string, unknown>>;
     const questions = db.prepare(`SELECT id, item_no, question, state, asked_at, delivery_state FROM decision_explanations
       WHERE request_id = ? ORDER BY asked_at, length(id), id`).all(id) as Array<Record<string, unknown>>;
+    const answersByQuestion = new Map<unknown, Array<Record<string, unknown>>>();
+    for (const answer of answers) {
+      const group = answersByQuestion.get(answer.question_id);
+      if (group) group.push(answer);
+      else answersByQuestion.set(answer.question_id, [answer]);
+    }
     return questions.map((row) => ({
       id: String(row.id),
       itemNo: Number(row.item_no),
@@ -286,7 +292,7 @@ export class DecisionService {
       state: String(row.state),
       askedAt: textOrNull(row.asked_at),
       deliveryState: String(row.delivery_state),
-      answers: answers.filter((answer) => answer.question_id === row.id).map((answer) => ({
+      answers: (answersByQuestion.get(row.id) ?? []).map((answer) => ({
         seq: Number(answer.seq),
         body: String(answer.body),
         answeredAt: String(answer.answered_at),

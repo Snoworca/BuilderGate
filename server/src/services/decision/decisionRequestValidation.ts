@@ -190,12 +190,13 @@ function fitMarkdownShape(markdown: string, field: string, tally: MarkdownTally)
     }
     const lazy = !blank && markers === 0 && inContainer;
     const lineWeight = depth * before + (!blank && isUnderline(markdown, prefix.rest, end) ? before : 0) + (lazy ? paragraph : 0);
-    const refusal = depth > maxDepth ? tooLarge(field, maxDepth, `markdown nests deeper than ${maxDepth} levels of lists and quotes`)
-      : lines > linesPerField ? tooLarge(field, linesPerField, `markdown of more than ${linesPerField} lines`)
-        : tally.lines + lines > linesPerRequest ? tooLarge('request', linesPerRequest, `more than ${linesPerRequest} lines of markdown in a request`)
-          : tally.weight + weight + lineWeight > weightPerRequest
-            ? tooLarge('request', weightPerRequest, `list and quote lines, setext underlines and lazy lines weigh more than ${weightPerRequest} in a request (a line weighs the lines and markers before it in its field, times its depth for a list or quote line)`)
-            : undefined;
+    let refusal;
+    if (depth > maxDepth) refusal = tooLarge(field, maxDepth, `markdown nests deeper than ${maxDepth} levels of lists and quotes`);
+    else if (lines > linesPerField) refusal = tooLarge(field, linesPerField, `markdown of more than ${linesPerField} lines`);
+    else if (tally.lines + lines > linesPerRequest) refusal = tooLarge('request', linesPerRequest, `more than ${linesPerRequest} lines of markdown in a request`);
+    else if (tally.weight + weight + lineWeight > weightPerRequest) {
+      refusal = tooLarge('request', weightPerRequest, `list and quote lines, setext underlines and lazy lines weigh more than ${weightPerRequest} in a request (a line weighs the lines and markers before it in its field, times its depth for a list or quote line)`);
+    }
     if (refusal) {
       tally.lines += lines - 1;
       tally.weight += weight;
