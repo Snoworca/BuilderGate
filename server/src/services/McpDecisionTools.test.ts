@@ -4,7 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createMcpToolService } from './McpToolService.js';
-import { getDefaultMcpSessionScopes } from './McpSecurityContract.js';
+import { getDefaultMcpSessionScopes, getFixedMcpAccessKeyScopes } from './McpSecurityContract.js';
+import { takesServerArgument } from './McpFederation.js';
+import type { McpPeerLinks } from './McpPeerTools.js';
 import {
   MCP_DECISION_TOOL_NAMES,
   connectedScreenCount,
@@ -37,7 +39,7 @@ interface Harness {
   closeSession: (sessionKey: string) => void;
 }
 
-async function harness(control: Partial<McpDecisionControl> = {}): Promise<Harness> {
+async function harness(control: Partial<McpDecisionControl> = {}, deps: Rec = {}): Promise<Harness> {
   const opened = await openDecisionDatabase(':memory:');
   assert.equal(opened.ok, true, JSON.stringify(opened));
   const db = (opened as { ok: true; db: SqliteDatabase }).db;
@@ -62,8 +64,9 @@ async function harness(control: Partial<McpDecisionControl> = {}): Promise<Harne
     },
     listSessions: () => [{ sessionKey: 'key-a', alias: 'Agent A', tabId: 'tab-a', agentKind: 'claude', workspaceId: 'ws-1', cwd: '/work/a' }],
     mcpOrigin: () => MCP_LISTENER_ORIGIN,
-    audit: (event) => { audits.push(event); },
-  }) as { callTool: (request: unknown) => Promise<Rec>; listTools: () => Rec };
+    audit: (event: Rec) => { audits.push(event); },
+    ...deps,
+  } as Parameters<typeof createMcpToolService>[0]) as { callTool: (request: unknown) => Promise<Rec>; listTools: () => Rec };
   return {
     call: (name, args = {}, actor = sessionActor()) => tools.callTool({ name, arguments: args, actor, origin: MCP_LISTENER_ORIGIN }),
     listTools: () => tools.listTools(),
@@ -795,4 +798,203 @@ test('IR-DEC-003 AC-4: decision.cancel of a decided request is refused with the 
   const missing = await call('buildergate.decision.cancel', { id: 'DR-0999' });
   assert.equal(missing.ok, false);
   assert.equal(missing.code, 'DECISION_NOT_FOUND');
+});
+
+
+// SEC-DEC-001: who may call the decision tools, where they run and what the audit keeps.
+const READ_TOOLS = ['buildergate.decision.get', 'buildergate.decision.list', GUIDE];
+const WRITE_TOOLS = ['buildergate.decision.request', 'buildergate.decision.cancel'];
+const DECISION_SCOPES = ['mcp:decisions.read', 'mcp:decisions.write'];
+
+const argsFor = (name: string, id = 'DR-0001'): Rec => {
+  if (name === 'buildergate.decision.request') return minimal();
+  if (name === 'buildergate.decision.get' || name === 'buildergate.decision.cancel') return { id };
+  return {};
+};
+
+test('SEC-DEC-001 AC-1: a session-bound actor gets mcp:decisions.read and mcp:decisions.write; the fixed MCP access key gets neither', () => {
+  const session = getDefaultMcpSessionScopes();
+  const fixed = getFixedMcpAccessKeyScopes();
+  for (const scope of DECISION_SCOPES) {
+    assert.equal(session.includes(scope), true, 'session default scopes hold ' + scope);
+    assert.equal(fixed.includes(scope), false, 'fixed key scopes do not hold ' + scope);
+  }
+});
+
+test('SEC-DEC-001 AC-1: get, list and guide need mcp:decisions.read; request and cancel need mcp:decisions.write', async () => {
+  const { call } = await harness();
+  const registered = await call('buildergate.decision.request', minimal());
+  assert.equal(registered.ok, true, JSON.stringify(registered));
+  const id = String(registered.id);
+  const withoutDecisionScopes = getDefaultMcpSessionScopes().filter((scope) => !DECISION_SCOPES.includes(scope));
+  const only = (scope?: string): Rec => ({ type: 'mcp-session', sessionKey: 'key-a', scopes: scope ? [...withoutDecisionScopes, scope] : withoutDecisionScopes });
+  assert.deepEqual([...READ_TOOLS, ...WRITE_TOOLS].sort(), [...MCP_DECISION_TOOL_NAMES].sort(), 'every decision tool has a scope');
+  for (const name of READ_TOOLS) {
+    assert.equal((await call(name, argsFor(name, id), only())).code, 'INVALID_SCOPE', name + ' without a decision scope');
+    assert.equal((await call(name, argsFor(name, id), only('mcp:decisions.write'))).code, 'INVALID_SCOPE', name + ' with write only');
+    const read = await call(name, argsFor(name, id), only('mcp:decisions.read'));
+    // The guide itself is FR-DEC-002's; until it lands, read only has to get past the scope check.
+    if (name === GUIDE) assert.notEqual(read.code, 'INVALID_SCOPE', name + ' with read');
+    else assert.equal(read.ok, true, name + ' with read: ' + JSON.stringify(read));
+  }
+  for (const name of WRITE_TOOLS) {
+    assert.equal((await call(name, argsFor(name, id), only())).code, 'INVALID_SCOPE', name + ' without a decision scope');
+    assert.equal((await call(name, argsFor(name, id), only('mcp:decisions.read'))).code, 'INVALID_SCOPE', name + ' with read only');
+  }
+  const written = await call('buildergate.decision.request', minimal('With write'), only('mcp:decisions.write'));
+  assert.equal(written.ok, true, JSON.stringify(written));
+  const cancelled = await call('buildergate.decision.cancel', { id: String(written.id) }, only('mcp:decisions.write'));
+  assert.equal(cancelled.ok, true, JSON.stringify(cancelled));
+});
+
+test('SEC-DEC-001 AC-2: every decision tool refuses an actor without a session key with DECISION_REQUESTER_REQUIRED, before the scope check', async () => {
+  const { call, db } = await harness();
+  const registered = await call('buildergate.decision.request', minimal());
+  const id = String(registered.id);
+  const fixedKey: Rec = { type: 'mcp-fixed-access-key', scopes: getFixedMcpAccessKeyScopes() };
+  const noScopes: Rec = { type: 'mcp-session', scopes: [] };
+  const allScopes: Rec = { type: 'mcp-session', scopes: getDefaultMcpSessionScopes() };
+  for (const name of MCP_DECISION_TOOL_NAMES) {
+    for (const [label, actor] of [['fixed key', fixedKey], ['no scopes', noScopes], ['all session scopes', allScopes]] as const) {
+      const refused = await call(name, argsFor(name, id), actor);
+      assert.equal(refused.ok, false, name + ' / ' + label);
+      assert.equal(refused.code, 'DECISION_REQUESTER_REQUIRED', name + ' / ' + label + ': ' + JSON.stringify(refused));
+    }
+  }
+  assert.equal(statusOf(db, id), 'pending', 'the refused cancel left the request pending');
+});
+
+test('SEC-DEC-001 AC-2: a fixed-key connection that claimed a session is accepted', async () => {
+  const { call } = await harness();
+  const claimed: Rec = {
+    type: 'mcp-fixed-access-key',
+    viaFixedKey: true,
+    sessionKey: 'key-a',
+    scopes: [...new Set([...getDefaultMcpSessionScopes(), ...getFixedMcpAccessKeyScopes()])],
+  };
+  const registered = await call('buildergate.decision.request', minimal(), claimed);
+  assert.equal(registered.ok, true, JSON.stringify(registered));
+  const read = await call('buildergate.decision.get', { id: String(registered.id) }, claimed);
+  assert.equal(read.ok, true, JSON.stringify(read));
+  const listed = await call('buildergate.decision.list', {}, claimed);
+  assert.equal(listed.ok, true, JSON.stringify(listed));
+});
+
+const requesterRow = (db: SqliteDatabase, id: string): Rec => ({
+  ...(db.prepare(`SELECT requester_session_key, requester_alias, requester_tab_id, agent_kind, workspace_id, workspace_name, cwd
+    FROM decision_requests WHERE id = ?`).get(id) as Rec),
+});
+
+test('SEC-DEC-001 AC-3: decision.request reads the requester (session key, alias, tab id, agent kind, workspace id and name, cwd) from the connection', async () => {
+  const workspaceControl = { listWorkspaces: () => [{ id: 'ws-0', name: 'Other' }, { id: 'ws-1', name: 'Main' }] };
+  const listSessions = () => [
+    { sessionKey: 'key-b', alias: 'Agent B', tabId: 'tab-b', agentKind: 'codex', workspaceId: 'ws-0', cwd: '/work/b' },
+    { sessionKey: 'key-a', alias: 'Agent A', tabId: 'tab-a', agentKind: 'claude', workspaceId: 'ws-1', cwd: '/work/a' },
+  ];
+  const { call, db } = await harness({}, { workspaceControl, listSessions });
+  const fromA = await call('buildergate.decision.request', minimal('From A'), sessionActor('key-a'));
+  assert.equal(fromA.ok, true, JSON.stringify(fromA));
+  assert.deepEqual(requesterRow(db, String(fromA.id)), {
+    requester_session_key: 'key-a',
+    requester_alias: 'Agent A',
+    requester_tab_id: 'tab-a',
+    agent_kind: 'claude',
+    workspace_id: 'ws-1',
+    workspace_name: 'Main',
+    cwd: '/work/a',
+  });
+  const fromB = await call('buildergate.decision.request', minimal('From B'), sessionActor('key-b'));
+  assert.equal(fromB.ok, true, JSON.stringify(fromB));
+  assert.deepEqual(requesterRow(db, String(fromB.id)), {
+    requester_session_key: 'key-b',
+    requester_alias: 'Agent B',
+    requester_tab_id: 'tab-b',
+    agent_kind: 'codex',
+    workspace_id: 'ws-0',
+    workspace_name: 'Other',
+    cwd: '/work/b',
+  });
+});
+
+test('SEC-DEC-001 AC-3: requester fields in the arguments are refused and never stored', async () => {
+  const { call, db, service } = await harness();
+  const forged: Rec = {
+    sessionKey: 'key-z', alias: 'Forged', tabId: 'tab-z', agentKind: 'codex', workspaceId: 'ws-z', workspaceName: 'Forged WS', cwd: '/forged',
+  };
+  for (const [field, value] of Object.entries(forged)) {
+    const refused = await call('buildergate.decision.request', { ...minimal(), [field]: value });
+    assert.equal(refused.ok, false, field);
+    assert.equal(refused.code, 'DECISION_INVALID', field + ': ' + JSON.stringify(refused));
+  }
+  const requester = await call('buildergate.decision.request', { ...minimal(), requester: forged });
+  assert.equal(requester.code, 'DECISION_INVALID');
+  assert.equal(storedCount(service), 0, 'nothing was stored');
+  const ok = await call('buildergate.decision.request', minimal(), sessionActor('key-a'));
+  const row = requesterRow(db, String(ok.id));
+  assert.doesNotMatch(JSON.stringify(row), /key-z|Forged|tab-z|codex|ws-z|forged/);
+});
+
+function peerLinksStub(relayed: Rec[]): McpPeerLinks {
+  return {
+    nodeName: () => 'self',
+    hasPeer: () => true,
+    call: async (request: Rec) => { relayed.push(request); return { ok: true, relayed: true }; },
+  } as unknown as McpPeerLinks;
+}
+
+test('SEC-DEC-001 AC-4: every decision tool is local only: no server property in its schema and no peer relay', async () => {
+  const relayed: Rec[] = [];
+  const { call, listTools } = await harness({}, { peerLinks: peerLinksStub(relayed) });
+  const tools = listTools().tools as Rec[];
+  const registered = await call('buildergate.decision.request', { ...minimal(), server: 'other' });
+  assert.equal(registered.ok, true, 'a server argument is dropped, the request runs here: ' + JSON.stringify(registered));
+  const id = String(registered.id);
+  for (const name of MCP_DECISION_TOOL_NAMES) {
+    assert.equal(takesServerArgument(name), false, name + ' takes no server argument');
+    const tool = tools.find((entry) => entry.name === name) as Rec;
+    assert.ok(tool, name + ' is listed');
+    assert.equal(Object.hasOwn((tool.inputSchema as Rec).properties as Rec, 'server'), false, name + ' schema has no server property');
+    await call(name, { ...argsFor(name, id), server: 'other' });
+    const viaPeerCall = await call('buildergate.peer.call', { peer: 'other', tool: name, arguments: argsFor(name, id) });
+    assert.equal(viaPeerCall.ok, false, name + ' through buildergate.peer.call');
+    assert.equal(viaPeerCall.code, 'PEER_RELAY_REFUSED', name + ': ' + JSON.stringify(viaPeerCall));
+  }
+  assert.deepEqual(relayed, [], 'no decision call went over the peer link');
+});
+
+test('SEC-DEC-001 AC-5: decision tool audit records hold ids and status only, never markdown or user text', async () => {
+  const { call, audits } = await harness();
+  const secret = 'USER-TEXT-7f3a';
+  const request: Rec = {
+    title: 'Title ' + secret,
+    background: '**ONLY-MD** ' + secret,
+    references: [{ key: 'R1', title: 'Ref ' + secret, body: 'Body ' + secret, source: 'src ' + secret }],
+    items: [{ key: 'k', type: 'single', title: 'Item ' + secret, question: 'Q ' + secret, detail: 'D ' + secret,
+      options: [option('a', 'A ' + secret), option('b', 'B ' + secret)] }],
+  };
+  const registered = await call('buildergate.decision.request', request);
+  assert.equal(registered.ok, true, JSON.stringify(registered));
+  const id = String(registered.id);
+  await call('buildergate.decision.request', { ...request, title: 123 });
+  await call('buildergate.decision.get', { id });
+  await call('buildergate.decision.list', { status: 'all' });
+  await call('buildergate.decision.cancel', { id, reason: 'Reason ' + secret });
+  await call(GUIDE, {});
+  const decisionAudits = audits.filter((event) => String(event.action).startsWith('buildergate.decision.'));
+  assert.equal(decisionAudits.length, 6, JSON.stringify(decisionAudits));
+  for (const event of decisionAudits) {
+    const label = String(event.action);
+    assert.doesNotMatch(JSON.stringify(event), new RegExp(secret + '|ONLY-MD|Reason '), label + ' keeps no user text');
+    assert.ok(event.targetBinding === undefined || (Object.keys(event.targetBinding as Rec).join() === 'id' && /^DR-\d{4,}$/.test(String((event.targetBinding as Rec).id))),
+      label + ' names at most the request id: ' + JSON.stringify(event.targetBinding));
+    for (const field of ['reason', 'code'] as const) {
+      assert.ok(event[field] === undefined || /^[A-Z_]+$/.test(String(event[field])), label + ' ' + field + ' is a status code: ' + String(event[field]));
+    }
+  }
+  const byAction = (action: string) => decisionAudits.filter((event) => event.action === action);
+  assert.deepEqual(byAction('buildergate.decision.request')[0]?.targetBinding, { id }, 'the request names the id it created');
+  assert.equal(byAction('buildergate.decision.request')[1]?.result, 'denied');
+  assert.equal(byAction('buildergate.decision.request')[1]?.reason, 'DECISION_INVALID');
+  assert.deepEqual(byAction('buildergate.decision.get')[0]?.targetBinding, { id }, 'get names the id it read');
+  assert.deepEqual(byAction('buildergate.decision.cancel')[0]?.targetBinding, { id });
 });
