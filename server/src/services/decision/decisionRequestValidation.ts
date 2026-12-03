@@ -1,7 +1,6 @@
 // IR-DEC-002: the format and the size limits of a decision request, checked before anything is stored (design D-023,
 // D-024, D-025). A failure names where the request went wrong, so the agent can fix it without the user seeing anything.
 import { fromMarkdown } from 'mdast-util-from-markdown';
-import { parse, preprocess } from 'micromark';
 import { isLongerThan } from './decisionRequestText.js';
 
 /** The tool that teaches the request format; every DECISION_INVALID answer names it. */
@@ -49,22 +48,174 @@ const TYPE_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = {
  */
 const BLOCKS_ONLY = { disable: { null: ['attention', 'autolink', 'codeText', 'htmlText', 'labelStartImage', 'labelStartLink', 'labelEnd'] } };
 
-/**
- * How long one request may spend parsing its markdown. On some shapes (containers reopened on every line, long lazy
- * paragraphs, many setext headings, deep nesting) the parser takes time that grows faster than the text; markdown that
- * does not parse within the budget is measured without parsing.
- */
-const PARSE_BUDGET_MS = 200;
-/** Characters fed to the parser between two looks at the clock. */
-const PARSE_STEP = 256;
-/**
- * A line starting with more than 500 characters of quote markers, list markers and white space, which may nest containers
- * over 1,000 deep (a tab can stand for two list levels); the parser closes such nesting at the end of the text in one
- * step whose time grows with the square of the depth, so it is not parsed.
- */
-const DEEP_NESTING = /^(?:[ \t>]|(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$)){501}/m;
 /** A run of fence characters; every fenced code block opens on a line that holds one. */
-const FENCE_RUN = /`{3,}|~{3,}/g;
+const FENCE_RUN = /`{3,}|~{3,}/;
+
+// @req IR-DEC-002 AC-4
+/**
+ * Limits on the shape of markdown, counted in one pass over its text before it is parsed, so the time a request takes
+ * to check is bounded by its text and not by the clock. On some shapes the parser takes time that grows faster than
+ * the text: a list item after another, a quote that opens, a setext underline or a lazy line each makes it go back over
+ * what it holds of the field. The weight of a line is that work: the lines and markers before it in its field (times
+ * its depth for a list or quote line), or before it in its paragraph for a lazy line. Ordinary documents (2,750 slices of
+ * 20,000 characters from READMEs and design documents) have at most 1,044 lines, 4 levels and a weight of 239,338 a
+ * field, and the 13 heaviest weigh 1,692,252 together; 12 fields of 19,000 characters of headings, short lists and code
+ * blocks have 20,808 lines and a weight of 2,356,200 together.
+ */
+const MARKDOWN_SHAPE_LIMITS = {
+  /** List and quote levels open on one line, counting the list items its indentation puts it in. */
+  depth: 8,
+  linesPerField: 3_000,
+  linesPerRequest: 25_000,
+  weightPerRequest: 3_000_000,
+} as const;
+
+const TAB = 9;
+const LINE_FEED = 10;
+const CARRIAGE_RETURN = 13;
+const SPACE = 32;
+const RIGHT_PAREN = 41;
+const ASTERISK = 42;
+const PLUS = 43;
+const DASH = 45;
+const DOT = 46;
+const EQUALS = 61;
+const GREATER_THAN = 62;
+const DIGIT_0 = 48;
+const DIGIT_9 = 57;
+
+const isGap = (code: number): boolean => code === SPACE || code === TAB;
+const isDigit = (code: number): boolean => code >= DIGIT_0 && code <= DIGIT_9;
+
+/** The quote and list markers that start a line, read with tabs widened to the next multiple of four columns. */
+interface ContainerPrefix {
+  quotes: number;
+  /** The column each list item opened on the line puts its content at, at the least. */
+  listContent: number[];
+  /** The column of the first list marker, or of the first quote marker when the line has no list marker; -1 for none. */
+  nestColumn: number;
+  /** The column of the first character that is not white space; -1 for a line of white space. */
+  textColumn: number;
+  /** Where the text after the markers starts. */
+  rest: number;
+}
+
+function containerPrefix(markdown: string, start: number, end: number): ContainerPrefix {
+  const prefix: ContainerPrefix = { quotes: 0, listContent: [], nestColumn: -1, textColumn: -1, rest: start };
+  let column = 0;
+  let quoteColumn = -1;
+  let at = start;
+  while (at < end) {
+    const code = markdown.charCodeAt(at);
+    if (code === SPACE || code === TAB) {
+      column = code === TAB ? column + 4 - (column % 4) : column + 1;
+      at += 1;
+      continue;
+    }
+    if (prefix.textColumn < 0) prefix.textColumn = column;
+    if (code === GREATER_THAN) {
+      if (quoteColumn < 0) quoteColumn = column;
+      prefix.quotes += 1;
+      column += 1;
+      at += 1;
+      continue;
+    }
+    const width = listMarkerWidth(markdown, at, end);
+    if (width === 0) break;
+    if (prefix.listContent.length === 0) prefix.nestColumn = column;
+    prefix.listContent.push(column + width + 1);
+    column += width;
+    at += width;
+  }
+  if (prefix.nestColumn < 0) prefix.nestColumn = quoteColumn;
+  prefix.rest = at;
+  return prefix;
+}
+
+/** The length of the list marker at a position (-, *, + or up to nine digits and . or ) before white space or the line end), or 0. */
+function listMarkerWidth(markdown: string, at: number, end: number): number {
+  const code = markdown.charCodeAt(at);
+  let width = 0;
+  if (code === DASH || code === ASTERISK || code === PLUS) width = 1;
+  else if (isDigit(code)) {
+    let digits = 1;
+    while (digits < 9 && at + digits < end && isDigit(markdown.charCodeAt(at + digits))) digits += 1;
+    const after = markdown.charCodeAt(at + digits);
+    if (at + digits < end && (after === DOT || after === RIGHT_PAREN)) width = digits + 1;
+  }
+  return width > 0 && (at + width >= end || isGap(markdown.charCodeAt(at + width))) ? width : 0;
+}
+
+/** Whether the text from a position to the line end is a setext underline: a run of = or of - and white space. */
+function isUnderline(markdown: string, at: number, end: number): boolean {
+  const mark = markdown.charCodeAt(at);
+  if (at >= end || (mark !== EQUALS && mark !== DASH)) return false;
+  let next = at;
+  while (next < end && markdown.charCodeAt(next) === mark) next += 1;
+  while (next < end && isGap(markdown.charCodeAt(next))) next += 1;
+  return next >= end;
+}
+
+/** What the shape limits have counted of a request so far, across its markdown fields. */
+interface MarkdownTally { lines: number; weight: number }
+
+// @req IR-DEC-002 AC-4
+/**
+ * How much of the markdown, from its start, keeps within the shape limits with the request's tally so far, and the
+ * refusal for the first line that does not. Adds what fits to the tally.
+ */
+function fitMarkdownShape(markdown: string, field: string, tally: MarkdownTally): { fits: number; refusal?: DecisionRequestTooLarge } {
+  const { depth: maxDepth, linesPerField, linesPerRequest, weightPerRequest } = MARKDOWN_SHAPE_LIMITS;
+  /** The content columns of the list items the lines so far leave open, as their indentation reads them. */
+  const openItems: number[] = [];
+  let lines = 0;
+  let weight = 0;
+  let before = 0;
+  let paragraph = 0;
+  let inContainer = false;
+  for (let start = 0; start < markdown.length;) {
+    let end = start;
+    while (end < markdown.length && markdown.charCodeAt(end) !== LINE_FEED && markdown.charCodeAt(end) !== CARRIAGE_RETURN) end += 1;
+    lines += 1;
+    const prefix = containerPrefix(markdown, start, end);
+    const markers = prefix.quotes + prefix.listContent.length;
+    const blank = prefix.rest >= end;
+    let depth = 0;
+    if (markers > 0) {
+      if (prefix.listContent.length > 0) {
+        while (openItems.length > 0 && openItems[openItems.length - 1] > prefix.nestColumn) openItems.pop();
+      }
+      depth = openItems.filter((column) => column <= prefix.nestColumn).length + markers;
+      openItems.push(...prefix.listContent);
+    }
+    const lazy = !blank && markers === 0 && inContainer;
+    const lineWeight = depth * before + (!blank && isUnderline(markdown, prefix.rest, end) ? before : 0) + (lazy ? paragraph : 0);
+    const refusal = depth > maxDepth ? tooLarge(field, maxDepth, `markdown nests deeper than ${maxDepth} levels of lists and quotes`)
+      : lines > linesPerField ? tooLarge(field, linesPerField, `markdown of more than ${linesPerField} lines`)
+        : tally.lines + lines > linesPerRequest ? tooLarge('request', linesPerRequest, `more than ${linesPerRequest} lines of markdown in a request`)
+          : tally.weight + weight + lineWeight > weightPerRequest
+            ? tooLarge('request', weightPerRequest, `list and quote lines, setext underlines and lazy lines weigh more than ${weightPerRequest} in a request (a line weighs the lines and markers before it in its field, times its depth for a list or quote line)`)
+            : undefined;
+    if (refusal) {
+      tally.lines += lines - 1;
+      tally.weight += weight;
+      return { fits: start, refusal };
+    }
+    weight += lineWeight;
+    before += 1 + markers;
+    if (blank) {
+      paragraph = 0;
+      inContainer = false;
+    } else {
+      paragraph += 1 + markers;
+      inContainer ||= markers > 0 || prefix.textColumn >= 2;
+    }
+    start = markdown.charCodeAt(end) === CARRIAGE_RETURN && markdown.charCodeAt(end + 1) === LINE_FEED ? end + 2 : end + 1;
+  }
+  tally.lines += lines;
+  tally.weight += weight;
+  return { fits: markdown.length };
+}
 
 /** The part of an mdast node the mermaid count reads. */
 type MarkdownNode = { type: string; lang?: string | null; value?: string; children?: MarkdownNode[] };
@@ -72,16 +223,12 @@ type MarkdownNode = { type: string; lang?: string | null; value?: string; childr
 // @req IR-DEC-002 AC-4
 /**
  * The mermaid diagrams of a markdown text, one string each, as a CommonMark parser finds them: every code block whose
- * info word, after CommonMark decoding, reads `mermaid` in any letter case. Without parsing, every fence run counts as a
- * diagram as large as the whole text with each tab widened to four spaces, which no diagram in it can outgrow.
+ * info word, after CommonMark decoding, reads `mermaid` in any letter case. Text without a fence run holds no code block
+ * that a fence opens, so it is not parsed. The caller holds the text to the markdown and shape limits, which bound the
+ * time the parse takes.
  */
-function mermaidDiagrams(markdown: string, deadline: number): string[] {
-  const fences = markdown.match(FENCE_RUN)?.length ?? 0;
-  if (fences === 0) return [];
-  if (DEEP_NESTING.test(markdown) || !parsesBefore(markdown, deadline)) {
-    const widest = markdown.replaceAll('\t', '    ');
-    return Array.from({ length: fences }, () => widest);
-  }
+function mermaidDiagrams(markdown: string): string[] {
+  if (!FENCE_RUN.test(markdown)) return [];
   const diagrams: string[] = [];
   const pending: MarkdownNode[] = [fromMarkdown(markdown, { extensions: [BLOCKS_ONLY] })];
   for (let node = pending.pop(); node; node = pending.pop()) {
@@ -89,18 +236,6 @@ function mermaidDiagrams(markdown: string, deadline: number): string[] {
     if (node.children) pending.push(...node.children.slice().reverse());
   }
   return diagrams;
-}
-
-/** Whether the markdown parses before the deadline; the parse is fed in steps, so a slow one stops soon after it. */
-function parsesBefore(markdown: string, deadline: number): boolean {
-  const tokenizer = parse({ extensions: [BLOCKS_ONLY] }).document();
-  const toChunks = preprocess();
-  for (let at = 0; at < markdown.length; at += PARSE_STEP) {
-    if (performance.now() > deadline) return false;
-    const step = markdown.slice(at, at + PARSE_STEP);
-    tokenizer.write(toChunks(step, undefined, at + PARSE_STEP >= markdown.length));
-  }
-  return performance.now() <= deadline;
 }
 
 type Refusal = DecisionRequestInvalid | DecisionRequestTooLarge;
@@ -122,15 +257,22 @@ export function checkDecisionRequest(request: unknown): DecisionRequestCheck {
   if (Buffer.byteLength(body, 'utf8') > totalBytes) {
     return tooLarge('request', totalBytes, `the request is larger than ${totalBytes} bytes`);
   }
-  const problem = new RequestWalk().request(request);
+  const walk = new RequestWalk();
+  const problem = walk.request(request) ?? walk.shapeRefusal;
   if (problem) return problem;
   return { ok: true, body, replaces: isText(request.replaces) ? request.replaces : null };
 }
 
-/** One pass over a request; the first problem found stops it. */
+/** One pass over a request; the first problem found stops it, and a shape limit is reported when it finds nothing else. */
 class RequestWalk {
   private mermaidBlocks = 0;
-  private readonly parseDeadline = performance.now() + PARSE_BUDGET_MS;
+  private readonly markdownRead: MarkdownTally = { lines: 0, weight: 0 };
+  /**
+   * The first shape limit the markdown went over. The walk goes on and reports anything else it finds first: the part
+   * of each field within the limits is still parsed, and a mermaid limit that part breaks holds for the whole text,
+   * since CommonMark settles a block from the lines up to it.
+   */
+  shapeRefusal: DecisionRequestTooLarge | undefined;
 
   request(request: Rec): Refusal | undefined {
     return this.fields(request, REQUEST_FIELDS, '')
@@ -255,7 +397,9 @@ class RequestWalk {
     if (!isText(text)) return invalid(at, `${field} must be markdown text`);
     const { markdownCharacters, mermaidBlockBytes, mermaidBlocks } = DECISION_REQUEST_LIMITS;
     if (isLongerThan(text, markdownCharacters)) return tooLarge(at, markdownCharacters, `at most ${markdownCharacters} characters`);
-    for (const diagram of mermaidDiagrams(text, this.parseDeadline)) {
+    const shape = fitMarkdownShape(text, at, this.markdownRead);
+    this.shapeRefusal ??= shape.refusal;
+    for (const diagram of mermaidDiagrams(text.slice(0, shape.fits))) {
       if (Buffer.byteLength(diagram, 'utf8') > mermaidBlockBytes) {
         return tooLarge(at, mermaidBlockBytes, `a mermaid block is larger than ${mermaidBlockBytes} bytes`);
       }
