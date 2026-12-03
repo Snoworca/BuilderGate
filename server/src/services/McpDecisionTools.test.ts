@@ -31,6 +31,10 @@ interface Harness {
   service: DecisionService;
   changed: string[];
   storeOff: () => void;
+  db: SqliteDatabase;
+  audits: Rec[];
+  setNow: (at: Date) => void;
+  closeSession: (sessionKey: string) => void;
 }
 
 async function harness(control: Partial<McpDecisionControl> = {}): Promise<Harness> {
@@ -38,12 +42,15 @@ async function harness(control: Partial<McpDecisionControl> = {}): Promise<Harne
   assert.equal(opened.ok, true, JSON.stringify(opened));
   const db = (opened as { ok: true; db: SqliteDatabase }).db;
   const changed: string[] = [];
+  const audits: Rec[] = [];
+  let now = START;
+  const closed = new Set<string>();
   const service = new DecisionService({
     db,
-    clock: { now: () => START },
+    clock: { now: () => now },
     paster: { paste: async () => ({ ok: false, reason: 'no terminal in this test' }) },
     notifier: { changed: (id) => changed.push(id) },
-    sessions: { isOpen: () => true },
+    sessions: { isOpen: (sessionKey) => !closed.has(sessionKey) },
   });
   let on = true;
   const tools = createMcpToolService({
@@ -55,6 +62,7 @@ async function harness(control: Partial<McpDecisionControl> = {}): Promise<Harne
     },
     listSessions: () => [{ sessionKey: 'key-a', alias: 'Agent A', tabId: 'tab-a', agentKind: 'claude', workspaceId: 'ws-1', cwd: '/work/a' }],
     mcpOrigin: () => MCP_LISTENER_ORIGIN,
+    audit: (event) => { audits.push(event); },
   }) as { callTool: (request: unknown) => Promise<Rec>; listTools: () => Rec };
   return {
     call: (name, args = {}, actor = sessionActor()) => tools.callTool({ name, arguments: args, actor, origin: MCP_LISTENER_ORIGIN }),
@@ -62,6 +70,10 @@ async function harness(control: Partial<McpDecisionControl> = {}): Promise<Harne
     service,
     changed,
     storeOff: () => { on = false; },
+    db,
+    audits,
+    setNow: (at) => { now = at; },
+    closeSession: (sessionKey) => { closed.add(sessionKey); },
   };
 }
 
@@ -546,4 +558,241 @@ test('IR-DEC-002 AC-12: the example request of design §5.1 gets an id and a url
   const read = await call('buildergate.decision.get', { id: answer.id });
   assert.equal(read.ok, true, JSON.stringify(read).slice(0, 300));
   assert.deepEqual(read.request, DESIGN_EXAMPLE);
+});
+
+/** The design example without replaces, for tests that register it on an empty store. */
+const DESIGN_EXAMPLE_WITHOUT_REPLACES: Rec = Object.fromEntries(Object.entries(DESIGN_EXAMPLE).filter(([key]) => key !== 'replaces'));
+
+
+// IR-DEC-003: decision.get, decision.list and decision.cancel. The explanation tool arrives in #346, so the tests write
+// its rows the way the schema of DR-DEC-001 holds them.
+
+const statusOf = (db: SqliteDatabase, id: string): string =>
+  String((db.prepare('SELECT status FROM decision_requests WHERE id = ?').get(id) as Rec).status);
+
+function askQuestion(db: SqliteDatabase, requestId: string, question: { id: string; itemNo: number; text: string; delivered: boolean }): void {
+  db.prepare(`INSERT INTO decision_explanations (id, request_id, item_no, question, asked_at, state, delivery_state, delivered_at, delivered_session_key)
+    VALUES (?, ?, ?, ?, ?, 'asked', ?, ?, ?)`).run(
+    question.id, requestId, question.itemNo, question.text, START.toISOString(),
+    question.delivered ? 'delivered' : 'waiting', question.delivered ? START.toISOString() : null, question.delivered ? 'key-a' : null,
+  );
+}
+
+function answerQuestion(db: SqliteDatabase, requestId: string, questionId: string, seq: number, body: string): void {
+  db.prepare(`INSERT INTO decision_explanation_answers (request_id, question_id, seq, body, answered_at, answered_by_session_key, answered_by_alias)
+    VALUES (?, ?, ?, ?, ?, 'key-a', 'Agent A')`).run(requestId, questionId, seq, body, START.toISOString());
+  db.prepare(`UPDATE decision_explanations SET state = 'answered', answered_at = ?, answered_by_session_key = 'key-a', answered_by_alias = 'Agent A'
+    WHERE request_id = ? AND id = ?`).run(START.toISOString(), requestId, questionId);
+}
+
+function setQuestionState(db: SqliteDatabase, requestId: string, questionId: string, state: 'withdrawn' | 'superseded'): void {
+  db.prepare('UPDATE decision_explanations SET state = ? WHERE request_id = ? AND id = ?').run(state, requestId, questionId);
+}
+
+const questionStates = (db: SqliteDatabase, requestId: string): Record<string, string> => Object.fromEntries(
+  (db.prepare('SELECT id, state FROM decision_explanations WHERE request_id = ? ORDER BY id').all(requestId) as Rec[])
+    .map((row) => [String(row.id), String(row.state)]),
+);
+
+test('IR-DEC-003 AC-1: decision.get returns the original request, status, revision, answers with via, the overall note, explanations with their answer bodies, the delivery state, the delivered text and urlPath to a session that did not register it', async () => {
+  const { call, service, db } = await harness();
+  const registered = await call('buildergate.decision.request', DESIGN_EXAMPLE_WITHOUT_REPLACES);
+  assert.equal(registered.ok, true, JSON.stringify(registered));
+  const id = String(registered.id);
+  askQuestion(db, id, { id: 'Q1', itemNo: 2, text: 'What do we lose without AC-5?', delivered: true });
+  answerQuestion(db, id, 'Q1', 1, 'Two tests leave the scope:\n\n| test | effect |\n|---|---|\n| a | b |');
+  answerQuestion(db, id, 'Q1', 2, 'A further **note**.');
+  const submitted = service.submit(id, {
+    answers: [
+      { itemNo: 1, itemKey: 'token-store', selectedOptionKeys: ['가'], note: 'SameSite=Strict, please.', via: 'user' },
+      { itemNo: 2, itemKey: 'ac-scope', selectedOptionKeys: ['AC-2'], via: 'recommended-fill' },
+      { itemNo: 3, itemKey: 'expire-copy', selectedOptionKeys: [], text: 'Signed out after a long time away.', via: 'user' },
+    ],
+    overallNote: 'Split the commits by item.',
+  });
+  assert.equal(submitted.ok, true, JSON.stringify(submitted).slice(0, 300));
+  db.prepare(`UPDATE decision_requests SET delivery_state = 'delivered', delivered_at = ?, delivered_text = ? WHERE id = ?`)
+    .run('2026-12-02T05:03:10.000Z', '[BuilderGate decision request DR-0001 answer] ...', id);
+
+  const read = await call('buildergate.decision.get', { id }, sessionActor('key-b'));
+  assert.equal(read.ok, true, JSON.stringify(read).slice(0, 300));
+  assert.equal(read.id, id);
+  assert.deepEqual(read.request, DESIGN_EXAMPLE_WITHOUT_REPLACES, 'the original, parsed from request_json');
+  assert.equal(read.status, 'decided');
+  assert.equal(read.revision, 1);
+  assert.equal(read.urlPath, '/?decision=' + id);
+  assert.equal(read.overallNote, 'Split the commits by item.');
+  assert.equal(read.deliveredText, '[BuilderGate decision request DR-0001 answer] ...');
+  const delivery = read.delivery as Rec;
+  assert.equal(delivery.state, 'delivered');
+  assert.equal(delivery.at, '2026-12-02T05:03:10.000Z');
+  const answers = read.answers as Rec[];
+  assert.deepEqual(answers.map((answer) => answer.via), ['user', 'recommended-fill', 'user']);
+  assert.deepEqual(answers[0].selected, ['가']);
+  assert.equal(answers[0].note, 'SameSite=Strict, please.');
+  assert.equal(answers[2].text, 'Signed out after a long time away.');
+  const explanations = read.explanations as Rec[];
+  assert.equal(explanations.length, 1);
+  assert.equal(explanations[0].question, 'Q1');
+  assert.equal(explanations[0].item, 2);
+  assert.equal(explanations[0].text, 'What do we lose without AC-5?');
+  assert.equal(explanations[0].state, 'answered');
+  assert.deepEqual((explanations[0].answers as Rec[]).map((answer) => answer.body), [
+    'Two tests leave the scope:\n\n| test | effect |\n|---|---|\n| a | b |',
+    'A further **note**.',
+  ]);
+  assert.equal('docPath' in read, false, 'no file path: decision.get is the only route back to the original');
+});
+
+test('IR-DEC-003 AC-1: decision.get of a pending request has no answers and no explanations yet', async () => {
+  const { call, service } = await harness();
+  const registered = await call('buildergate.decision.request', minimal());
+  assert.equal(service.saveDraft(String(registered.id), { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+  const read = await call('buildergate.decision.get', { id: registered.id }, sessionActor('key-b'));
+  assert.equal(read.ok, true, JSON.stringify(read));
+  assert.equal(read.status, 'pending');
+  assert.equal(read.revision, 0);
+  assert.deepEqual(read.answers, [], 'a saved draft is not an answer');
+  assert.deepEqual(read.explanations, []);
+  assert.equal(read.overallNote, null);
+  assert.equal(read.deliveredText, null);
+  assert.equal((read.delivery as Rec).state, 'none');
+});
+
+test('IR-DEC-003 AC-2: decision.list filters by pending (default), decided, cancelled, dismissed, superseded or all, longest wait first', async () => {
+  const { call, service, db, setNow } = await harness();
+  const at = (hours: number) => new Date(START.getTime() + hours * 3_600_000);
+  const register = async (title: string, hours: number): Promise<string> => {
+    setNow(at(hours));
+    const answer = await call('buildergate.decision.request', minimal(title));
+    assert.equal(answer.ok, true, JSON.stringify(answer));
+    return String(answer.id);
+  };
+  const newest = await register('newest pending', 5);
+  const oldest = await register('oldest pending', 0);
+  const middle = await register('middle pending', 2);
+  const decided = await register('decided', 1);
+  const cancelled = await register('cancelled', 3);
+  const dismissed = await register('dismissed', 4);
+  const superseded = await register('superseded', 6);
+  setNow(at(7));
+  assert.equal(service.submit(decided).ok, true);
+  assert.equal(service.cancel(cancelled).ok, true);
+  assert.equal(service.dismiss(dismissed).ok, true);
+  db.prepare("UPDATE decision_requests SET status = 'superseded' WHERE id = ?").run(superseded);
+
+  const ids = (listed: Rec) => {
+    assert.equal(listed.ok, true, JSON.stringify(listed));
+    return (listed.decisions as Rec[]).map((row) => row.id);
+  };
+  assert.deepEqual(ids(await call('buildergate.decision.list', {}, sessionActor('key-b'))), [oldest, middle, newest], 'pending by default, longest wait first');
+  assert.deepEqual(ids(await call('buildergate.decision.list', { status: 'pending' })), [oldest, middle, newest]);
+  assert.deepEqual(ids(await call('buildergate.decision.list', { status: 'decided' })), [decided]);
+  assert.deepEqual(ids(await call('buildergate.decision.list', { status: 'cancelled' })), [cancelled]);
+  assert.deepEqual(ids(await call('buildergate.decision.list', { status: 'dismissed' })), [dismissed]);
+  assert.deepEqual(ids(await call('buildergate.decision.list', { status: 'superseded' })), [superseded]);
+  assert.deepEqual(ids(await call('buildergate.decision.list', { status: 'all' })), [oldest, decided, middle, cancelled, dismissed, newest, superseded]);
+
+  const unknown = await call('buildergate.decision.list', { status: 'open' });
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.code, 'DECISION_INVALID');
+});
+
+test('IR-DEC-003 AC-2: list rows carry requesterAlive, pendingQuestions and urlPath and no request body', async () => {
+  const { call, db, closeSession } = await harness();
+  const marker = 'BODY-MARKER-only-in-the-request-body';
+  const registered = await call('buildergate.decision.request', { ...minimal(), background: marker, references: [{ key: 'R', body: marker }] });
+  const id = String(registered.id);
+  askQuestion(db, id, { id: 'Q1', itemNo: 1, text: 'Why the cookie?', delivered: true });
+  askQuestion(db, id, { id: 'Q2', itemNo: 1, text: 'And the expiry?', delivered: false });
+  askQuestion(db, id, { id: 'Q3', itemNo: 1, text: 'Typed in, not answered yet', delivered: true });
+  askQuestion(db, id, { id: 'Q4', itemNo: 1, text: 'Withdrawn by the user', delivered: true });
+  askQuestion(db, id, { id: 'Q5', itemNo: 1, text: 'Superseded', delivered: false });
+  answerQuestion(db, id, 'Q1', 1, 'Because it is safer.');
+  setQuestionState(db, id, 'Q4', 'withdrawn');
+  setQuestionState(db, id, 'Q5', 'superseded');
+  const other = await call('buildergate.decision.request', minimal('another request'), sessionActor('key-b'));
+  askQuestion(db, String(other.id), { id: 'Q1', itemNo: 1, text: 'A question on another request', delivered: false });
+
+  const listed = await call('buildergate.decision.list', {});
+  assert.equal(listed.ok, true, JSON.stringify(listed));
+  const rows = listed.decisions as Rec[];
+  const row = rows.find((entry) => entry.id === id) as Rec;
+  assert.ok(row, JSON.stringify(rows));
+  assert.equal(row.requesterAlive, true);
+  assert.equal(row.pendingQuestions, 2, 'Q2 and Q3 still wait; Q1 is answered, Q4 withdrawn, Q5 superseded');
+  assert.equal((rows.find((entry) => entry.id === other.id) as Rec).pendingQuestions, 1, 'counted per request');
+  closeSession('key-a');
+  const afterClose = (await call('buildergate.decision.list', {})).decisions as Rec[];
+  assert.equal((afterClose.find((entry) => entry.id === id) as Rec).requesterAlive, false, 'the tab of the requester closed');
+  assert.equal((afterClose.find((entry) => entry.id === other.id) as Rec).requesterAlive, true);
+  assert.equal(row.urlPath, '/?decision=' + id);
+  assert.equal(row.title, 'Login persistence');
+  for (const field of ['request', 'answers', 'draft', 'deliveredText', 'background', 'items', 'references']) {
+    assert.equal(field in row, false, field + ' is not part of a list row');
+  }
+  assert.doesNotMatch(JSON.stringify(listed), new RegExp(marker), 'no request body in the list');
+});
+
+test('IR-DEC-003 AC-3: a session-bound caller cancels a pending request it did not register; it turns cancelled, the cancelling session is recorded and its waiting questions and undelivered input close', async () => {
+  const { call, db, audits, changed } = await harness();
+  const registered = await call('buildergate.decision.request', minimal());
+  const id = String(registered.id);
+  askQuestion(db, id, { id: 'Q1', itemNo: 1, text: 'Delivered and waiting for an answer', delivered: true });
+  askQuestion(db, id, { id: 'Q2', itemNo: 1, text: 'Not typed in yet', delivered: false });
+  askQuestion(db, id, { id: 'Q3', itemNo: 1, text: 'Already answered', delivered: true });
+  answerQuestion(db, id, 'Q3', 1, 'The answer stays on record.');
+  const other = await call('buildergate.decision.request', minimal('another request'));
+  askQuestion(db, String(other.id), { id: 'Q1', itemNo: 1, text: 'Waits on another request', delivered: false });
+  changed.length = 0;
+  audits.length = 0;
+
+  const cancelled = await call('buildergate.decision.cancel', { id, reason: 'The direction changed; I will ask again.' }, sessionActor('key-b'));
+  assert.equal(cancelled.ok, true, JSON.stringify(cancelled));
+  assert.equal(cancelled.id, id);
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(statusOf(db, id), 'cancelled');
+  assert.deepEqual(questionStates(db, id), { Q1: 'superseded', Q2: 'superseded', Q3: 'answered' }, 'waiting questions and the undelivered prompt are closed; an answered one is kept');
+  assert.deepEqual(questionStates(db, String(other.id)), { Q1: 'asked' }, 'another request keeps its questions');
+  assert.equal(statusOf(db, String(other.id)), 'pending');
+  assert.deepEqual(changed, [id], 'the screens hear of it');
+
+  const record = audits.find((event) => event.action === 'buildergate.decision.cancel');
+  assert.ok(record, 'the cancel is recorded: ' + JSON.stringify(audits));
+  assert.equal(record.actorSessionKey, 'key-b', 'the cancelling session');
+  assert.deepEqual(record.targetBinding, { id });
+  assert.equal(record.result, 'ok');
+  assert.doesNotMatch(JSON.stringify(record), /direction changed/, 'no user text in the audit record');
+});
+
+test('IR-DEC-003 AC-3: a cancel from a connection tied to no session is refused and leaves the request pending', async () => {
+  const { call, db } = await harness();
+  const registered = await call('buildergate.decision.request', minimal());
+  const id = String(registered.id);
+  const refused = await call('buildergate.decision.cancel', { id }, { type: 'mcp-session', scopes: getDefaultMcpSessionScopes() });
+  assert.equal(refused.ok, false);
+  assert.equal(refused.code, 'DECISION_REQUESTER_REQUIRED');
+  assert.equal(statusOf(db, id), 'pending');
+});
+
+test('IR-DEC-003 AC-4: decision.cancel of a decided request is refused with the current state and changes nothing', async () => {
+  const { call, service, db, audits } = await harness();
+  const registered = await call('buildergate.decision.request', minimal());
+  const id = String(registered.id);
+  assert.equal(service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+  audits.length = 0;
+
+  const refused = await call('buildergate.decision.cancel', { id }, sessionActor('key-b'));
+  assert.equal(refused.ok, false, JSON.stringify(refused));
+  assert.equal(refused.code, 'DECISION_STATE_CONFLICT');
+  assert.equal(refused.id, id);
+  assert.equal(refused.status, 'decided', 'the current state');
+  assert.equal(refused.revision, 1);
+  assert.equal(refused.urlPath, '/?decision=' + id);
+  assert.equal(statusOf(db, id), 'decided');
+  assert.equal(audits.find((event) => event.action === 'buildergate.decision.cancel')?.result, 'denied');
+
+  const missing = await call('buildergate.decision.cancel', { id: 'DR-0999' });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.code, 'DECISION_NOT_FOUND');
 });
