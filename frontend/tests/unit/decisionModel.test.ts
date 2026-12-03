@@ -1,0 +1,890 @@
+// FR-DEC-003: the decision window. The pure model (decisionModel.ts) and the window rendered under
+// jsdom with a fake decision client and a faked socket. Runs in verify.sh and through
+// test:unit:decision (tsx + module mocks + the asset stub loader).
+import test, { mock } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { installJsdomEnvironment } from './jsdomEnvironment.ts';
+
+installJsdomEnvironment();
+
+const confirms: string[] = [];
+const scrolled: Element[] = [];
+(globalThis as Record<string, unknown>).confirm = (message: string) => { confirms.push(message); return true; };
+(document.defaultView as unknown as Record<string, unknown>).confirm = (globalThis as Record<string, unknown>).confirm;
+(document.defaultView as unknown as { Element: typeof Element }).Element.prototype.scrollIntoView = function scrollIntoView(this: Element) { scrolled.push(this); };
+
+type Handler = (data: unknown) => void;
+const handlers = new Map<string, Set<Handler>>();
+let socketStatus = 'connected';
+const emit = (type: string, data: unknown) => { for (const handler of handlers.get(type) ?? []) handler(data); };
+
+mock.module('../../src/contexts/WebSocketContext.tsx', {
+  namedExports: {
+    useWebSocketState: () => ({ status: socketStatus, clientId: null }),
+    useWebSocketActions: () => ({
+      registerAppEventHandler: (type: string, handler: Handler) => {
+        const set = handlers.get(type) ?? new Set<Handler>();
+        set.add(handler);
+        handlers.set(type, set);
+        return () => { set.delete(handler); };
+      },
+    }),
+  },
+});
+
+const en = JSON.parse(readFileSync(new URL('../../public/locales/messages.en.json', import.meta.url), 'utf8')) as Record<string, string>;
+const ko = JSON.parse(readFileSync(new URL('../../public/locales/messages.ko.json', import.meta.url), 'utf8')) as Record<string, string>;
+const { installCatalog } = await import('../../src/i18n/i18n.ts');
+
+/** A catalog value the tests compare with; a missing key fails here instead of matching anything. */
+function msg(key: string, catalog: Record<string, string> = en): string {
+  const value = catalog[key];
+  assert.ok(typeof value === 'string' && value !== '', 'the catalog lacks ' + key);
+  return value;
+}
+function has(text: string | null | undefined, key: string, catalog: Record<string, string> = en): void {
+  const value = msg(key, catalog);
+  assert.ok(typeof text === 'string' && text.includes(value), JSON.stringify(text) + ' does not show ' + key + ' (' + value + ')');
+}
+installCatalog('en', en);
+const React = await import('react');
+const { act } = React;
+const { createRoot } = await import('react-dom/client');
+const model = await import('../../src/components/decision/decisionModel.ts');
+const { DecisionWindow } = await import('../../src/components/decision/DecisionWindow.tsx');
+const { useDecisions } = await import('../../src/components/decision/useDecisions.ts');
+const store = await import('../../src/components/decision/decisionWindowStore.ts');
+type DecisionRecord = import('../../src/components/decision/decisionModel.ts').DecisionRecord;
+type DecisionClient = import('../../src/components/decision/decisionModel.ts').DecisionClient;
+type DecisionAnswerInput = import('../../src/components/decision/decisionModel.ts').DecisionAnswerInput;
+type DecisionListRow = import('../../src/components/decision/decisionModel.ts').DecisionListRow;
+
+const h = React.createElement;
+
+// ---- fixtures --------------------------------------------------------------------------------
+
+const request = {
+  title: 'Login persistence',
+  lang: 'en',
+  background: 'Refreshing the page logs the user out (#212).',
+  items: [
+    {
+      key: 'storage', type: 'single', title: 'Where should the token be kept?', detail: 'Cookies are sent on every request.',
+      options: [
+        { key: 'a', label: 'httpOnly cookie', description: 'The server sets it.', pros: ['Safe from XSS'], cons: ['Needs CSRF care'], recommended: true, recommendReason: 'Least code' },
+        { key: 'b', label: 'localStorage', description: 'The client keeps it.', pros: ['Simple'], cons: ['Exposed to XSS'] },
+        { key: 'c', label: 'Do not persist', kind: 'decline' },
+      ],
+    },
+    {
+      key: 'devices', type: 'multiple', title: 'Which devices stay signed in?', min: 1, max: 2,
+      options: [{ key: 'p', label: 'Phone' }, { key: 't', label: 'Tablet' }, { key: 'd', label: 'Desktop' }],
+    },
+    { key: 'message', type: 'text', title: 'What should the logout notice say?', placeholder: 'Notice text', maxLength: 40 },
+    { key: 'strict', type: 'single', title: 'Strict item', allowOther: false, options: [{ key: 'x', label: 'Ex' }, { key: 'y', label: 'Why' }] },
+  ],
+};
+
+type Answer = DecisionRecord['draft'][number];
+const answerRow = (itemNo: number, fields: Partial<Answer>): Answer => ({
+  requestId: 'DR-0042', revision: 0, itemNo, itemKey: null, formType: request.items[itemNo - 1].type as Answer['formType'],
+  selectedOptionKeys: [], otherText: null, text: null, note: null, via: 'user', updatedAt: '2026-12-02T03:01:00.000Z', ...fields,
+});
+
+function record(fields: Partial<DecisionRecord> = {}): DecisionRecord {
+  return {
+    id: 'DR-0042', title: 'Login persistence', status: 'pending', revision: 0, formTypes: ['single', 'multiple', 'text', 'single'],
+    requesterSessionKey: 'k-api', requesterAlias: 'api-server', requesterTabId: null, agentKind: 'claude',
+    workspaceId: 'w1', workspaceName: 'A', cwd: '/work', docHash: 'h', urlPath: '/?decision=DR-0042', replacesId: null,
+    overallNote: null, createdAt: '2026-12-02T03:00:00.000Z', decidedAt: null, deliveryState: 'none', deliveryFailureCode: null,
+    deliveryTargetSessionKey: null, deliveryEnter: null, deliveredAt: null, deliveredText: null,
+    stale: false, requesterAlive: true, request: structuredClone(request), draft: [], answers: [], ...fields,
+  };
+}
+
+interface FakeClient extends DecisionClient {
+  current: DecisionRecord;
+  gets: number;
+  lists: number;
+  drafts: Array<{ id: string; answers: DecisionAnswerInput[]; uiLang: string }>;
+  submits: Array<{ id: string; answers: DecisionAnswerInput[]; uiLang: string }>;
+  submitAnswer: (() => ReturnType<DecisionClient['submit']>) | null;
+  draftAnswer: (() => ReturnType<DecisionClient['saveDraft']>) | null;
+  rows: DecisionListRow[];
+  /** A pending promise here holds that call until it settles, to order answers against each other. */
+  holds: { get?: Promise<void>; draft?: Promise<void>; submit?: Promise<void> };
+}
+
+/** A promise the test settles when it wants the held call to answer. */
+function hold(): { promise: Promise<void>; release: () => void } {
+  let release = () => undefined as void;
+  const promise = new Promise<void>((resolve) => { release = resolve; });
+  return { promise, release };
+}
+
+function fakeClient(initial: DecisionRecord = record()): FakeClient {
+  const client: FakeClient = {
+    current: initial, gets: 0, lists: 0, drafts: [], submits: [], submitAnswer: null, draftAnswer: null, rows: [], holds: {},
+    list: async () => { client.lists += 1; return structuredClone(client.rows); },
+    get: async () => {
+      client.gets += 1;
+      const reply = structuredClone(client.current);
+      if (client.holds.get) await client.holds.get;
+      return { ok: true, decision: reply };
+    },
+    saveDraft: async (id, input) => {
+      client.drafts.push({ id, answers: structuredClone(input.answers), uiLang: input.uiLang });
+      const reply = structuredClone(client.current);
+      if (client.holds.draft) await client.holds.draft;
+      if (client.draftAnswer) return client.draftAnswer();
+      return { ok: true, decision: reply };
+    },
+    submit: async (id, input) => {
+      client.submits.push({ id, answers: structuredClone(input.answers), uiLang: input.uiLang });
+      if (client.holds.submit) await client.holds.submit;
+      if (client.submitAnswer) return client.submitAnswer();
+      client.current = record({ status: 'decided', revision: 1, decidedAt: '2026-12-02T03:05:00.000Z' });
+      return { ok: true, decision: structuredClone(client.current) };
+    },
+  };
+  return client;
+}
+
+// ---- DOM helpers -----------------------------------------------------------------------------
+
+type View = Window & typeof globalThis;
+const view = () => document.defaultView as View;
+const mounted = new Set<() => Promise<void>>();
+const settle = async (ms = 0) => { await act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); }); };
+
+async function render(element: React.ReactElement) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => { root.render(element); });
+  await settle();
+  const cleanup = async () => { if (!mounted.delete(cleanup)) return; await act(async () => { root.unmount(); }); container.remove(); };
+  mounted.add(cleanup);
+  return { container, root, cleanup };
+}
+
+test.afterEach(async () => {
+  for (const cleanup of [...mounted]) await cleanup();
+  handlers.clear();
+  socketStatus = 'connected';
+  installCatalog('en', en);
+  for (const id of store.openDecisionIds()) store.closeDecision(id);
+  view().localStorage.clear();
+  confirms.length = 0;
+  scrolled.length = 0;
+});
+
+async function openWindow(client: FakeClient, surface: 'window' | 'page' | 'mobile' = 'window') {
+  return render(h(DecisionWindow, { id: 'DR-0042', surface, client, onClose: () => undefined }));
+}
+
+async function click(element: Element | null | undefined) {
+  assert.ok(element, 'nothing to click');
+  const win = element.ownerDocument.defaultView as View;
+  await act(async () => { element.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true })); });
+  await settle();
+}
+
+async function type(element: Element | null | undefined, value: string) {
+  assert.ok(element, 'nothing to type into');
+  const field = element as HTMLTextAreaElement | HTMLInputElement;
+  const win = field.ownerDocument.defaultView as View;
+  const proto = field.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new win.Event('input', { bubbles: true }));
+  });
+  await settle();
+}
+
+const card = (root: ParentNode, itemNo: number) => root.querySelector('[data-decision-item="' + itemNo + '"]');
+const option = (root: ParentNode, itemNo: number, key: string) => card(root, itemNo)?.querySelector('[data-option-key="' + key + '"]');
+const inputOf = (row: Element | null | undefined) => row?.querySelector('input') as HTMLInputElement | null | undefined;
+const decide = (root: ParentNode) => root.querySelector('.decision-summary button.decision-decide') as HTMLButtonElement | null;
+const checkedKeys = (root: ParentNode) => [...root.querySelectorAll('input:checked')].map((input) => input.closest('[data-option-key]')?.getAttribute('data-option-key'));
+
+// ---- pure model ------------------------------------------------------------------------------
+
+test('FR-DEC-003 AC-3 AC-5: the request document is read in the agent order, with Write my own unless allowOther is false', () => {
+  const doc = model.readDecisionDocument(request);
+  assert.equal(doc.title, 'Login persistence');
+  assert.equal(doc.background, 'Refreshing the page logs the user out (#212).');
+  assert.deepEqual(doc.items.map((item) => item.no), [1, 2, 3, 4]);
+  assert.deepEqual(doc.items[0].options.map((o) => o.key), ['a', 'b', 'c']);
+  assert.deepEqual(doc.items[0].options[0], {
+    key: 'a', label: 'httpOnly cookie', description: 'The server sets it.', pros: ['Safe from XSS'], cons: ['Needs CSRF care'],
+    recommended: true, recommendReason: 'Least code', decline: false,
+  });
+  assert.equal(doc.items[0].options[2].decline, true);
+  assert.deepEqual(doc.items.map((item) => item.allowOther), [true, true, false, false], 'text items never offer own text, allowOther:false removes it');
+  assert.equal(doc.items[1].max, 2);
+  assert.equal(doc.items[1].min, 1);
+  assert.equal(doc.items[2].placeholder, 'Notice text');
+  assert.equal(doc.items[2].maxLength, 40);
+});
+
+test('FR-DEC-003 AC-3: a malformed document reads as an empty one rather than throwing', () => {
+  assert.deepEqual(model.readDecisionDocument(null).items, []);
+  const doc = model.readDecisionDocument({ items: [{ type: 'single', options: [{ key: 7 }] }] });
+  assert.equal(doc.items[0].options[0].key, '7');
+  assert.deepEqual(doc.items[0].options[0].pros, []);
+});
+
+test('FR-DEC-003 AC-7: with no saved draft every item starts empty, the recommended option not chosen', () => {
+  const doc = model.readDecisionDocument(request);
+  const choices = model.choicesFromAnswers(doc, []);
+  assert.deepEqual(choices, doc.items.map(() => model.EMPTY_CHOICE));
+  assert.deepEqual(model.EMPTY_CHOICE, { selected: [], other: false, otherText: '', text: '', note: '', later: false });
+  assert.equal(choices.every((choice, index) => model.isUnanswered(doc.items[index], choice)), true);
+});
+
+test('FR-DEC-003 AC-4: single replaces, multiple toggles up to max, and own text or Decide later clear the options', () => {
+  const doc = model.readDecisionDocument(request);
+  const [single, multiple] = doc.items;
+  let choice = model.pickOption(single, model.EMPTY_CHOICE, 'a');
+  choice = model.pickOption(single, choice, 'b');
+  assert.deepEqual(choice.selected, ['b']);
+  choice = model.pickOther(single, choice);
+  assert.deepEqual([choice.selected, choice.other], [[], true]);
+  choice = model.pickLater(choice);
+  assert.deepEqual([choice.selected, choice.other, choice.later], [[], false, true]);
+  assert.equal(model.pickOption(single, choice, 'a').later, false);
+
+  let many = model.pickOption(multiple, model.EMPTY_CHOICE, 'p');
+  many = model.pickOption(multiple, many, 't');
+  assert.equal(model.canPick(multiple, many, 'd'), false, 'max 2 reached');
+  assert.deepEqual(model.pickOption(multiple, many, 'd').selected, ['p', 't'], 'a third option is refused');
+  assert.equal(model.canPick(multiple, many, 't'), true, 'a chosen one can always be cleared');
+  assert.deepEqual(model.pickOption(multiple, many, 't').selected, ['p']);
+  assert.equal(model.isUnanswered(multiple, model.pickOption(multiple, many, 'p')), false);
+  assert.equal(model.isUnanswered(multiple, model.EMPTY_CHOICE), true);
+});
+
+test('FR-DEC-003 AC-8: the first unanswered item is the first empty one; Decide later and own text count as answers', () => {
+  const doc = model.readDecisionDocument(request);
+  const choices = model.choicesFromAnswers(doc, []);
+  assert.equal(model.firstUnanswered(doc, choices), 1);
+  const answered = [
+    model.pickLater(model.EMPTY_CHOICE),
+    { ...model.pickOther(doc.items[1], model.EMPTY_CHOICE), otherText: 'Watch' },
+    { ...model.EMPTY_CHOICE, text: '   ' },
+    model.pickOption(doc.items[3], model.EMPTY_CHOICE, 'x'),
+  ];
+  assert.equal(model.firstUnanswered(doc, answered), 3, 'blank text is empty');
+  answered[2] = { ...model.EMPTY_CHOICE, text: 'Bye' };
+  assert.equal(model.firstUnanswered(doc, answered), null);
+  assert.equal(model.isUnanswered(doc.items[1], model.pickOther(doc.items[1], model.EMPTY_CHOICE)), true, 'own text picked but not written');
+});
+
+test('FR-DEC-003 AC-4 AC-8: a multiple item below its min is still unanswered', () => {
+  const doc = model.readDecisionDocument({ items: [{ type: 'multiple', title: 'Two at least', min: 2, options: [{ key: 'p' }, { key: 't' }, { key: 'd' }] }] });
+  const one = model.pickOption(doc.items[0], model.EMPTY_CHOICE, 'p');
+  assert.equal(model.isUnanswered(doc.items[0], one), true);
+  assert.equal(model.firstUnanswered(doc, [one]), 1);
+  const two = model.pickOption(doc.items[0], one, 't');
+  assert.equal(model.isUnanswered(doc.items[0], two), false);
+  assert.equal(model.isUnanswered(doc.items[0], model.pickLater(one)), false, 'Decide later answers it');
+});
+
+test('FR-DEC-003 AC-9 AC-15: answers are encoded exactly as entered and read back to the same choices', () => {
+  const doc = model.readDecisionDocument(request);
+  const choices = [
+    { ...model.pickOption(doc.items[0], model.EMPTY_CHOICE, 'a'), note: 'Use SameSite=Strict' },
+    { ...model.pickOther(doc.items[1], model.pickOption(doc.items[1], model.EMPTY_CHOICE, 'p')), otherText: 'Watch  ' },
+    { ...model.EMPTY_CHOICE, text: 'Bye now\nsee you', note: 'short' },
+    model.pickLater(model.EMPTY_CHOICE),
+  ];
+  const answers = doc.items.map((item, index) => model.answerOf(item, choices[index]));
+  assert.deepEqual(answers, [
+    { itemNo: 1, itemKey: 'storage', selectedOptionKeys: ['a'], otherText: null, text: null, note: 'Use SameSite=Strict', via: 'user' },
+    { itemNo: 2, itemKey: 'devices', selectedOptionKeys: ['p'], otherText: 'Watch  ', text: null, note: null, via: 'user' },
+    { itemNo: 3, itemKey: 'message', selectedOptionKeys: [], otherText: null, text: 'Bye now\nsee you', note: 'short', via: 'user' },
+    { itemNo: 4, itemKey: 'strict', selectedOptionKeys: [], otherText: null, text: null, note: null, via: 'deferred' },
+  ]);
+  const stored = answers.map((answer) => answerRow(answer.itemNo, answer as Partial<Answer>));
+  assert.deepEqual(model.choicesFromAnswers(doc, stored), choices);
+});
+
+test('FR-DEC-003 AC-9: draft saves go one at a time and merge per item, so no change is lost and the latest wins', async () => {
+  const sent: DecisionAnswerInput[][] = [];
+  const gates: Array<() => void> = [];
+  const saver = model.createDraftSaver(async (answers) => {
+    sent.push(answers);
+    await new Promise<void>((resolve) => gates.push(resolve));
+  });
+  const doc = model.readDecisionDocument(request);
+  const a = (key: string) => model.answerOf(doc.items[0], model.pickOption(doc.items[0], model.EMPTY_CHOICE, key));
+  const note = model.answerOf(doc.items[2], { ...model.EMPTY_CHOICE, text: 'x' });
+  const first = saver.save(a('a'));
+  void saver.save(a('b'));
+  const last = saver.save(note);
+  assert.equal(sent.length, 1, 'one request at a time');
+  gates[0]();
+  await first;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(sent[1].map((answer) => [answer.itemNo, answer.selectedOptionKeys, answer.text]), [[1, ['b'], null], [3, [], 'x']]);
+  gates[1]();
+  await last;
+  assert.equal(sent.length, 2);
+});
+
+test('FR-DEC-003 AC-11: a refused change carries the current state, which the screen shows', () => {
+  const current = record({ status: 'decided' });
+  assert.deepEqual(model.readDecisionAnswer(200, { decision: current }, 'x'), { ok: true, decision: current });
+  assert.deepEqual(model.readDecisionAnswer(409, { error: { code: 'DECISION_STATE_CONFLICT' }, decision: current }, 'changed'),
+    { ok: false, code: 'DECISION_STATE_CONFLICT', message: 'changed', decision: current });
+  assert.deepEqual(model.readDecisionAnswer(404, { error: { code: 'DECISION_NOT_FOUND' } }, 'gone'), { ok: false, code: 'DECISION_NOT_FOUND', message: 'gone' });
+  assert.deepEqual(model.readDecisionAnswer(500, null, 'boom'), { ok: false, code: 'HTTP_500', message: 'boom' });
+});
+
+// ---- the window ------------------------------------------------------------------------------
+
+test('FR-DEC-003 AC-1: an opened request shows as a React view in a modeless WindowDialog with pop-out, never as HTML of the agent', async () => {
+  const client = fakeClient(record({ request: { ...request, background: '<script>window.__pwned = 1</script><b>bold</b>' } }));
+  const { container } = await openWindow(client);
+  const dialog = document.querySelector('.window-dialog-surface.decision-window');
+  assert.ok(dialog, 'the WindowDialog surface of the decision window');
+  assert.equal(dialog.getAttribute('aria-modal'), 'false', 'modeless');
+  assert.ok(dialog.querySelector('[aria-label="Open in a separate window"]'), 'the pop-out control');
+  assert.ok(dialog.querySelector('.decision-view'), 'the React view');
+  assert.equal(document.querySelector('iframe'), null, 'not the open_html viewer');
+  assert.equal(dialog.querySelector('script, b'), null, 'agent text is not HTML');
+  assert.match(dialog.querySelector('.decision-background')?.textContent ?? '', /<script>/);
+  assert.equal((view() as unknown as Record<string, unknown>).__pwned, undefined);
+  assert.ok(container);
+});
+
+test('FR-DEC-003 AC-2: header, background, item cards and the summary with Decide, in that order', async () => {
+  const { container } = await openWindow(fakeClient());
+  const viewEl = document.querySelector('.decision-view');
+  assert.ok(viewEl);
+  const order = [...viewEl.children].map((child) => child.className.split(' ')[0]);
+  assert.deepEqual(order.filter((name) => ['decision-header', 'decision-background', 'decision-items', 'decision-summary'].includes(name)),
+    ['decision-header', 'decision-background', 'decision-items', 'decision-summary']);
+  const header = viewEl.querySelector('.decision-header')!;
+  assert.match(header.querySelector('.decision-title')?.textContent ?? '', /Login persistence/);
+  assert.match(header.textContent ?? '', /api-server/);
+  assert.equal(header.querySelector('time')?.getAttribute('dateTime'), '2026-12-02T03:00:00.000Z');
+  has(header.querySelector('.decision-status')?.textContent ?? '', 'decision.status.pending');
+  has(header.querySelector('.decision-agent-mark')?.textContent ?? '', 'decision.header.agentMark');
+  assert.match(viewEl.querySelector('.decision-background')?.textContent ?? '', /logs the user out/);
+  assert.equal(viewEl.querySelectorAll('.decision-items [data-decision-item]').length, 4);
+  assert.equal(decide(viewEl)?.textContent, msg('decision.summary.decide'));
+  assert.ok(container);
+});
+
+test('FR-DEC-003 AC-3: a card shows the question, collapsible detail, the options in order with description, pros, cons and the reasoned recommendation, and a note field', async () => {
+  const { container } = await openWindow(fakeClient());
+  const first = card(document, 1)!;
+  assert.equal(first.querySelector('.decision-item-question')?.textContent, 'Where should the token be kept?');
+  const detail = first.querySelector('details.decision-item-detail') as HTMLDetailsElement | null;
+  assert.ok(detail, 'collapsible detail');
+  assert.equal(detail.open, false, 'collapsed at first');
+  assert.match(detail.textContent ?? '', /Cookies are sent on every request\./);
+  assert.deepEqual([...first.querySelectorAll('[data-option-key]')].map((row) => row.getAttribute('data-option-key')), ['a', 'b', 'c', 'other', 'later']);
+  const a = option(document, 1, 'a')!;
+  assert.equal(a.querySelector('.decision-option-label')?.textContent, 'httpOnly cookie');
+  assert.equal(a.querySelector('.decision-option-description')?.textContent, 'The server sets it.');
+  assert.equal(a.querySelector('.decision-option-pros')?.textContent, '+ Safe from XSS');
+  assert.equal(a.querySelector('.decision-option-cons')?.textContent, '− Needs CSRF care');
+  const recommended = a.querySelector('.decision-option-recommended');
+  has(recommended?.textContent ?? '', 'decision.option.recommended');
+  assert.match(recommended?.textContent ?? '', /Least code/);
+  assert.equal(option(document, 1, 'b')?.querySelector('.decision-option-recommended'), null);
+  for (const itemNo of [1, 2, 3, 4]) {
+    const note = card(document, itemNo)?.querySelector('textarea.decision-item-note') as HTMLTextAreaElement | null;
+    assert.ok(note, 'item ' + itemNo + ' has a note field');
+    assert.equal(note.placeholder, msg('decision.item.notePlaceholder'));
+  }
+  assert.ok(container);
+});
+
+test('FR-DEC-003 AC-4: radio rows, checkboxes within max, a text field with placeholder and maxLength, the whole row the click target', async () => {
+  const client = fakeClient();
+  const { container } = await openWindow(client);
+  assert.equal(inputOf(option(document, 1, 'a'))?.type, 'radio');
+  assert.equal(inputOf(option(document, 2, 'p'))?.type, 'checkbox');
+  const text = card(document, 3)?.querySelector('textarea.decision-item-text') as HTMLTextAreaElement | null;
+  assert.ok(text);
+  assert.equal(text.placeholder, 'Notice text');
+  assert.equal(text.maxLength, 40);
+
+  await click(option(document, 1, 'b')?.querySelector('.decision-option-description'));
+  assert.equal(inputOf(option(document, 1, 'b'))?.checked, true, 'a click on the description chose the row');
+  await click(option(document, 1, 'a')?.querySelector('.decision-option-pros'));
+  assert.equal(inputOf(option(document, 1, 'a'))?.checked, true);
+  assert.equal(inputOf(option(document, 1, 'b'))?.checked, false, 'one choice on a single item');
+
+  await click(option(document, 2, 'p')?.querySelector('.decision-option-label'));
+  await click(option(document, 2, 't')?.querySelector('.decision-option-label'));
+  assert.equal(inputOf(option(document, 2, 'd'))?.disabled, true, 'max 2 reached');
+  await click(option(document, 2, 'd')?.querySelector('.decision-option-label'));
+  assert.deepEqual(checkedKeys(card(document, 2)!), ['p', 't']);
+  await click(option(document, 2, 'p')?.querySelector('.decision-option-label'));
+  assert.equal(inputOf(option(document, 2, 'd'))?.disabled, false, 'below max again');
+  assert.ok(container);
+});
+
+test('FR-DEC-003 AC-5: Write my own is added to single and multiple items unless allowOther is false', async () => {
+  const client = fakeClient();
+  const { container } = await openWindow(client);
+  for (const itemNo of [1, 2]) {
+    const other = option(document, itemNo, 'other');
+    has(other?.textContent ?? '', 'decision.option.writeOwn');
+  }
+  assert.equal(option(document, 3, 'other'), null, 'a text item');
+  assert.equal(option(document, 4, 'other'), null, 'allowOther:false');
+  await click(option(document, 1, 'other')?.querySelector('.decision-option-label'));
+  const field = option(document, 1, 'other')?.querySelector('input.decision-option-other-text') as HTMLInputElement | null;
+  assert.ok(field, 'choosing Write my own opens its field');
+  await type(field, 'Session cookie');
+  assert.deepEqual(client.drafts.at(-1)?.answers, [{ itemNo: 1, itemKey: 'storage', selectedOptionKeys: [], otherText: 'Session cookie', text: null, note: null, via: 'user' }]);
+  assert.ok(container);
+});
+
+test('FR-DEC-003 AC-6: Decide later sits below a divider on every item, apart from an agent decline option that looks like the others', async () => {
+  const { container } = await openWindow(fakeClient());
+  for (const itemNo of [1, 2, 3, 4]) {
+    const later = option(document, itemNo, 'later');
+    has(later?.textContent, 'decision.option.decideLater');
+    assert.ok(later?.classList.contains('decision-later'));
+    const divider = later?.previousElementSibling;
+    assert.ok(divider?.matches('hr.decision-divider'), 'a divider right above Decide later on item ' + itemNo);
+  }
+  const decline = option(document, 1, 'c')!;
+  const plain = option(document, 1, 'b')!;
+  assert.equal(decline.className, plain.className, 'a decline option looks like any other option');
+  assert.equal(decline.closest('.decision-later'), null);
+  assert.ok(container);
+});
+
+test('FR-DEC-003 AC-7: a request with no saved draft opens with nothing chosen and nothing written', async () => {
+  const { container } = await openWindow(fakeClient());
+  assert.deepEqual(checkedKeys(document), []);
+  assert.equal(inputOf(option(document, 1, 'a'))?.checked, false, 'the recommended option is not preselected');
+  for (const field of document.querySelectorAll('.decision-view textarea')) assert.equal((field as HTMLTextAreaElement).value, '');
+  assert.ok(container);
+});
+
+test('FR-DEC-003 AC-8: Decide with an empty item stays enabled, moves to the first empty item and hints there, with no confirmation', async () => {
+  const client = fakeClient();
+  const { container } = await openWindow(client);
+  await click(option(document, 1, 'a')?.querySelector('.decision-option-label'));
+  const button = decide(document)!;
+  assert.equal(button.disabled, false);
+  await click(button);
+  assert.equal(client.submits.length, 0, 'nothing is submitted');
+  assert.equal(document.querySelector('[role="alertdialog"]'), null, 'no confirmation dialog');
+  assert.deepEqual(confirms, [], 'no confirm()');
+  assert.equal(document.querySelectorAll('[role="dialog"]').length, 1, 'no second window');
+  assert.equal(document.querySelector('.window-dialog-layer-modal'), null, 'no modal layer');
+  assert.equal(scrolled.at(-1), card(document, 2), 'scrolled to the first empty item');
+  const second = card(document, 2)!;
+  assert.equal(document.activeElement, second, 'moved to the first empty item');
+  assert.equal(second.querySelector('.decision-item-hint')?.textContent, msg('decision.item.emptyHint'));
+  assert.equal(card(document, 1)?.querySelector('.decision-item-hint'), null);
+  assert.equal(decide(document)?.disabled, false, 'still enabled');
+  assert.ok(container);
+});
+
+test('FR-DEC-003 AC-4 AC-8: Decide with a multiple item below its min moves there and names the min', async () => {
+  const twoAtLeast = structuredClone(request);
+  twoAtLeast.items[1].min = 2;
+  const client = fakeClient(record({ request: twoAtLeast }));
+  await openWindow(client);
+  await click(option(document, 1, 'a')?.querySelector('.decision-option-label'));
+  await click(option(document, 2, 'p')?.querySelector('.decision-option-label'));
+  await type(card(document, 3)?.querySelector('textarea.decision-item-text'), 'Bye');
+  await click(option(document, 4, 'x')?.querySelector('.decision-option-label'));
+  await click(decide(document));
+  assert.equal(client.submits.length, 0);
+  assert.equal(document.activeElement, card(document, 2));
+  assert.equal(card(document, 2)?.querySelector('.decision-item-hint')?.textContent, msg('decision.item.minHint').replace('{min}', '2'));
+  await click(option(document, 2, 't')?.querySelector('.decision-option-label'));
+  await click(decide(document));
+  assert.equal(client.submits.length, 1);
+});
+
+test('FR-DEC-003 AC-9: each change is saved as the server draft, and a reopened window shows the saved choices', async () => {
+  const client = fakeClient();
+  const first = await openWindow(client);
+  await click(option(document, 1, 'b')?.querySelector('.decision-option-label'));
+  await type(card(document, 1)?.querySelector('textarea.decision-item-note'), 'keep it short');
+  await type(card(document, 3)?.querySelector('textarea.decision-item-text'), 'Signed out');
+  assert.equal(client.drafts.length, 3);
+  assert.deepEqual(client.drafts.map((d) => [d.id, d.uiLang]), [['DR-0042', 'en'], ['DR-0042', 'en'], ['DR-0042', 'en']]);
+  assert.deepEqual(client.drafts[0].answers, [{ itemNo: 1, itemKey: 'storage', selectedOptionKeys: ['b'], otherText: null, text: null, note: null, via: 'user' }]);
+  assert.deepEqual(client.drafts[1].answers, [{ itemNo: 1, itemKey: 'storage', selectedOptionKeys: ['b'], otherText: null, text: null, note: 'keep it short', via: 'user' }]);
+  assert.deepEqual(client.drafts[2].answers, [{ itemNo: 3, itemKey: 'message', selectedOptionKeys: [], otherText: null, text: 'Signed out', note: null, via: 'user' }]);
+  await first.cleanup();
+
+  client.current = record({ draft: [
+    answerRow(1, { itemKey: 'storage', selectedOptionKeys: ['b'], note: 'keep it short' }),
+    answerRow(2, { itemKey: 'devices', selectedOptionKeys: ['t'], otherText: 'Watch' }),
+    answerRow(3, { itemKey: 'message', text: 'Signed out' }),
+    answerRow(4, { itemKey: 'strict', via: 'deferred' }),
+  ] });
+  await openWindow(client);
+  assert.deepEqual(checkedKeys(document), ['b', 't', 'other', 'later']);
+  assert.equal((card(document, 1)?.querySelector('textarea.decision-item-note') as HTMLTextAreaElement).value, 'keep it short');
+  assert.equal((option(document, 2, 'other')?.querySelector('input.decision-option-other-text') as HTMLInputElement).value, 'Watch');
+  assert.equal((card(document, 3)?.querySelector('textarea.decision-item-text') as HTMLTextAreaElement).value, 'Signed out');
+});
+
+test('FR-DEC-003 AC-10 AC-12: decisions:changed updates useDecisions and rereads the open request by REST, keeping the selections on screen', async () => {
+  const client = fakeClient();
+  client.rows = [{ id: 'DR-0042', title: 'Login persistence', status: 'pending' } as DecisionListRow];
+  let seen: ReturnType<typeof useDecisions> | null = null;
+  const keep = (value: ReturnType<typeof useDecisions>) => { seen = value; };
+  function Harness({ onRender }: { onRender: (value: ReturnType<typeof useDecisions>) => void }) {
+    onRender(useDecisions(client));
+    return h(DecisionWindow, { id: 'DR-0042', surface: 'window', client, onClose: () => undefined });
+  }
+  await render(h(Harness, { onRender: keep }));
+  assert.equal(client.lists, 1, 'the list is read when the socket is connected');
+  assert.deepEqual(seen!.rows.map((row) => row.id), ['DR-0042']);
+  assert.equal(seen!.pending, 1);
+  const getsBefore = client.gets;
+
+  await click(option(document, 1, 'b')?.querySelector('.decision-option-label'));
+  await type(card(document, 3)?.querySelector('textarea.decision-item-text'), 'typing');
+  const revised = structuredClone(request);
+  revised.background = 'Refreshing the page logs the user out on every browser (#212).';
+  (revised.items[0].options as Array<{ description?: string }>)[1].description = 'The client keeps it in the browser.';
+  client.current = record({
+    request: revised,
+    draft: [answerRow(1, { selectedOptionKeys: ['a'] })],
+  });
+  client.rows = [];
+  await act(async () => { emit('decisions:changed', { id: 'DR-0042', pending: 3 }); });
+  await settle();
+  assert.equal(client.gets, getsBefore + 1, 'the open request is reread');
+  assert.equal(client.lists, 2, 'the list is reread');
+  assert.equal(seen!.pending, 3, 'the broadcast count');
+  assert.deepEqual(seen!.rows, []);
+  assert.equal(inputOf(option(document, 1, 'b'))?.checked, true, 'the selection on screen is kept');
+  assert.equal(inputOf(option(document, 1, 'a'))?.checked, false);
+  assert.equal((card(document, 3)?.querySelector('textarea.decision-item-text') as HTMLTextAreaElement).value, 'typing');
+  assert.equal(document.querySelector('.decision-background')?.textContent?.includes('on every browser'), true, 'refreshed explanation');
+  assert.equal(option(document, 1, 'b')?.querySelector('.decision-option-description')?.textContent, 'The client keeps it in the browser.');
+
+  client.current = record({ status: 'cancelled' });
+  await act(async () => { emit('decisions:changed', { id: 'DR-0042', pending: 2 }); });
+  await settle();
+  has(document.querySelector('.decision-status')?.textContent ?? '', 'decision.status.cancelled');
+  assert.equal(inputOf(option(document, 1, 'b'))?.checked, true, 'selections still kept');
+
+  const otherGets = client.gets;
+  await act(async () => { emit('decisions:changed', { id: 'DR-0099', pending: 2 }); });
+  await settle();
+  assert.equal(client.gets, otherGets, 'another request does not reread this one');
+});
+
+test('FR-DEC-003 AC-11: a request decided on another screen turns this one read-only and says so', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  await click(option(document, 1, 'b')?.querySelector('.decision-option-label'));
+  client.current = record({ status: 'decided', revision: 1, answers: [answerRow(1, { revision: 1, selectedOptionKeys: ['a'] })] });
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.equal(document.querySelector('.decision-elsewhere')?.textContent, msg('decision.readOnly.decidedElsewhere'));
+  assert.equal(decide(document), null, 'no Decide on a decided request');
+  const fields = [...document.querySelectorAll('.decision-view input, .decision-view textarea')] as HTMLInputElement[];
+  assert.ok(fields.length > 0);
+  assert.equal(fields.every((field) => field.disabled || field.readOnly), true, 'read-only');
+  assert.equal(inputOf(option(document, 1, 'a'))?.checked, true, 'the decided answers are shown');
+});
+
+test('FR-DEC-003 AC-11: losing a submit to another screen also shows the decided-elsewhere state', async () => {
+  const client = fakeClient();
+  client.submitAnswer = async () => ({ ok: false, code: 'DECISION_STATE_CONFLICT', message: 'changed', decision: record({ status: 'decided', revision: 1 }) });
+  await openWindow(client);
+  await click(option(document, 1, 'a')?.querySelector('.decision-option-label'));
+  await click(option(document, 2, 'p')?.querySelector('.decision-option-label'));
+  await type(card(document, 3)?.querySelector('textarea.decision-item-text'), 'Bye');
+  await click(option(document, 4, 'later')?.querySelector('.decision-option-label'));
+  await click(decide(document));
+  assert.equal(client.submits.length, 1);
+  assert.equal(document.querySelector('.decision-elsewhere')?.textContent, msg('decision.readOnly.decidedElsewhere'));
+  assert.equal(decide(document), null);
+});
+
+test('FR-DEC-003 AC-11: a request this screen decided is read-only without the decided-elsewhere notice', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  await click(option(document, 1, 'a')?.querySelector('.decision-option-label'));
+  await click(option(document, 2, 'p')?.querySelector('.decision-option-label'));
+  await type(card(document, 3)?.querySelector('textarea.decision-item-text'), 'Bye');
+  await click(option(document, 4, 'later')?.querySelector('.decision-option-label'));
+  await click(decide(document));
+  assert.equal(document.querySelector('.decision-elsewhere'), null);
+  has(document.querySelector('.decision-status')?.textContent ?? '', 'decision.status.decided');
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.equal(document.querySelector('.decision-elsewhere'), null, 'a later reread of its own decision is not elsewhere');
+});
+
+test('FR-DEC-003 AC-13: window strings come from the catalogs with the same keys, agent text untranslated', async () => {
+  const keys = Object.keys(en).filter((key) => key.startsWith('decision.'));
+  assert.ok(keys.length >= 10, 'the window keys are in the en catalog');
+  assert.deepEqual(keys.filter((key) => !(key in ko)), [], 'every window key is in the ko catalog');
+  assert.deepEqual(Object.keys(ko).filter((key) => key.startsWith('decision.') && !(key in en)), [], 'and no ko-only key');
+  installCatalog('ko', ko);
+  await openWindow(fakeClient());
+  assert.equal(decide(document)?.textContent, msg('decision.summary.decide', ko));
+  has(document.querySelector('.decision-agent-mark')?.textContent ?? '', 'decision.header.agentMark', ko);
+  has(option(document, 1, 'later')?.textContent ?? '', 'decision.option.decideLater', ko);
+  assert.equal(document.querySelector('.decision-title')?.textContent, 'Login persistence', 'agent text as written');
+  assert.equal(option(document, 1, 'a')?.querySelector('.decision-option-label')?.textContent, 'httpOnly cookie');
+});
+
+test('FR-DEC-003 AC-13: under ko no English window string is left on the screen in any state', async () => {
+  installCatalog('ko', ko);
+  const client = fakeClient();
+  await openWindow(client);
+  await click(option(document, 1, 'other')?.querySelector('.decision-option-label'));
+  await click(decide(document));
+  assert.ok(card(document, 1)?.querySelector('.decision-item-hint'), 'the hint is shown');
+  const agentText = JSON.stringify(request);
+  const english = Object.entries(en)
+    .filter(([key, value]) => key.startsWith('decision.') && value !== ko[key] && !agentText.includes(value) && !value.includes('{'));
+  assert.ok(english.length >= 10);
+  const shown = () => {
+    const viewEl = document.querySelector('.window-dialog-surface.decision-window')!;
+    const attrs = [...viewEl.querySelectorAll('*')].flatMap((el) => ['placeholder', 'aria-label', 'title'].map((name) => el.getAttribute(name) ?? ''));
+    return [viewEl.textContent ?? '', ...attrs].join('\n');
+  };
+  assert.deepEqual(english.filter(([, value]) => shown().includes(value)).map(([key]) => key), []);
+  client.current = record({ status: 'decided', revision: 1 });
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  has(document.querySelector('.decision-elsewhere')?.textContent, 'decision.readOnly.decidedElsewhere', ko);
+  assert.deepEqual(english.filter(([, value]) => shown().includes(value)).map(([key]) => key), []);
+});
+
+test('FR-DEC-003 AC-14: the window, the full page and the mobile view are one DecisionWindow tree with surface modes', async () => {
+  const shape = (root: Element) => [...root.querySelectorAll('[data-decision-item], [data-option-key], .decision-header, .decision-summary')]
+    .map((element) => element.getAttribute('data-decision-item') ?? element.getAttribute('data-option-key') ?? element.className.split(' ')[0]);
+  const shapes = new Map<string, string[]>();
+  for (const surface of ['window', 'page', 'mobile'] as const) {
+    const { cleanup } = await openWindow(fakeClient(), surface);
+    const viewEl = document.querySelector('.decision-view');
+    assert.ok(viewEl, surface + ' renders the decision view');
+    const host = viewEl.closest('[data-decision-surface]');
+    assert.equal(host?.getAttribute('data-decision-surface'), surface);
+    assert.equal(Boolean(viewEl.closest('.window-dialog-surface')), surface === 'window', 'only the window surface is a WindowDialog');
+    shapes.set(surface, shape(viewEl));
+    await cleanup();
+  }
+  assert.deepEqual(shapes.get('page'), shapes.get('window'));
+  assert.deepEqual(shapes.get('mobile'), shapes.get('window'));
+});
+
+test('FR-DEC-003 AC-15: a mixed request answered with notes is submitted with selections, own text and notes exactly as entered', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  await click(option(document, 1, 'a')?.querySelector('.decision-option-label'));
+  await type(card(document, 1)?.querySelector('textarea.decision-item-note'), 'Use SameSite=Strict');
+  await click(option(document, 2, 'p')?.querySelector('.decision-option-label'));
+  await click(option(document, 2, 'other')?.querySelector('.decision-option-label'));
+  await type(option(document, 2, 'other')?.querySelector('input.decision-option-other-text'), ' Watch ');
+  await type(card(document, 3)?.querySelector('textarea.decision-item-text'), 'Bye now\nsee you');
+  await type(card(document, 3)?.querySelector('textarea.decision-item-note'), 'tone: friendly');
+  await click(option(document, 4, 'later')?.querySelector('.decision-option-label'));
+  await click(decide(document));
+  assert.equal(client.submits.length, 1);
+  assert.equal(client.submits[0].id, 'DR-0042');
+  assert.equal(client.submits[0].uiLang, 'en');
+  assert.deepEqual(client.submits[0].answers, [
+    { itemNo: 1, itemKey: 'storage', selectedOptionKeys: ['a'], otherText: null, text: null, note: 'Use SameSite=Strict', via: 'user' },
+    { itemNo: 2, itemKey: 'devices', selectedOptionKeys: ['p'], otherText: ' Watch ', text: null, note: null, via: 'user' },
+    { itemNo: 3, itemKey: 'message', selectedOptionKeys: [], otherText: null, text: 'Bye now\nsee you', note: 'tone: friendly', via: 'user' },
+    { itemNo: 4, itemKey: 'strict', selectedOptionKeys: [], otherText: null, text: null, note: null, via: 'deferred' },
+  ]);
+  has(document.querySelector('.decision-status')?.textContent ?? '', 'decision.status.decided');
+});
+
+test('FR-DEC-003 AC-9 AC-15: the HTTP client reads, drafts through PUT /api/decisions/:id/draft and submits through POST /submit', async () => {
+  const { decisionApi } = await import('../../src/services/api.ts');
+  const calls: Array<{ url: string; method: string; body: unknown; auth: string | null }> = [];
+  const replies: Response[] = [];
+  const originalFetch = globalThis.fetch;
+  view().localStorage.setItem('cws_auth_token', 'jwt-for-decisions');
+  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(input), method: init?.method ?? 'GET', body: init?.body === undefined ? undefined : JSON.parse(String(init.body)), auth: new Headers(init?.headers).get('Authorization') });
+    return replies.shift()!;
+  };
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  try {
+    const current = record();
+    const answers = [{ itemNo: 1, itemKey: 'storage', selectedOptionKeys: ['a'], otherText: null, text: null, note: null, via: 'user' as const }];
+    replies.push(json(200, { decision: current }), json(200, { decision: current, previewText: 'x' }), json(409, { error: { code: 'DECISION_STATE_CONFLICT', message: 'm' }, decision: record({ status: 'decided' }) }), json(200, { decisions: [{ id: 'DR-0042' }] }), json(503, { error: { code: 'DECISION_STORE_UNAVAILABLE' } }));
+    assert.deepEqual(await decisionApi.get('DR-0042'), { ok: true, decision: current });
+    assert.deepEqual(await decisionApi.saveDraft('DR-0042', { answers, uiLang: 'en' }), { ok: true, decision: current });
+    const lost = await decisionApi.submit('DR-0042', { answers, uiLang: 'en' });
+    assert.equal(lost.ok, false);
+    assert.equal(!lost.ok && lost.code, 'DECISION_STATE_CONFLICT');
+    assert.equal(!lost.ok && lost.decision?.status, 'decided');
+    assert.deepEqual(await decisionApi.list(), [{ id: 'DR-0042' }]);
+    assert.equal(await decisionApi.list(), null, 'a server without the store has no list');
+    assert.deepEqual(calls.map((call) => [call.method, call.url]), [
+      ['GET', '/api/decisions/DR-0042'],
+      ['PUT', '/api/decisions/DR-0042/draft'],
+      ['POST', '/api/decisions/DR-0042/submit'],
+      ['GET', '/api/decisions'],
+      ['GET', '/api/decisions'],
+    ]);
+    assert.deepEqual(calls[1].body, { answers, uiLang: 'en' });
+    assert.deepEqual(calls[2].body, { answers, uiLang: 'en' });
+    assert.equal(calls.every((call) => call.auth === 'Bearer jwt-for-decisions'), true);
+  } finally {
+    globalThis.fetch = originalFetch;
+    view().localStorage.removeItem('cws_auth_token');
+  }
+});
+
+test('FR-DEC-003 AC-1: the store opens a request once and closes it', () => {
+  store.openDecision('DR-0042');
+  store.openDecision('DR-0042');
+  store.openDecision('DR-0043');
+  assert.deepEqual(store.openDecisionIds(), ['DR-0042', 'DR-0043']);
+  store.closeDecision('DR-0042');
+  assert.deepEqual(store.openDecisionIds(), ['DR-0043']);
+});
+
+// ---- answers that cross each other ---------------------------------------------------------
+
+async function answerEveryItem() {
+  await click(option(document, 1, 'a')?.querySelector('.decision-option-label'));
+  await click(option(document, 2, 'p')?.querySelector('.decision-option-label'));
+  await type(card(document, 3)?.querySelector('textarea.decision-item-text'), 'Bye');
+  await click(option(document, 4, 'later')?.querySelector('.decision-option-label'));
+}
+
+const decidedWith = (keyOfItem1: string) => record({
+  status: 'decided', revision: 1, decidedAt: '2026-12-02T03:07:00.000Z',
+  answers: [answerRow(1, { revision: 1, itemKey: 'storage', selectedOptionKeys: [keyOfItem1] })],
+});
+
+test('FR-DEC-003 AC-11 AC-15: while Decide is being sent the choices are locked, and the decided screen shows what the server stored', async () => {
+  const client = fakeClient();
+  const gate = hold();
+  client.holds.submit = gate.promise;
+  await openWindow(client);
+  await answerEveryItem();
+  client.submitAnswer = async () => ({ ok: true, decision: decidedWith('a') });
+  const drafts = client.drafts.length;
+  await click(decide(document));
+  assert.equal(client.submits.length, 1);
+  assert.equal(inputOf(option(document, 1, 'b'))?.disabled, true, 'an option cannot be chosen while Decide is sent');
+  await click(option(document, 1, 'b')?.querySelector('.decision-option-label'));
+  assert.equal(client.drafts.length, drafts, 'no draft is saved after Decide');
+  gate.release();
+  await settle();
+  has(document.querySelector('.decision-status')?.textContent ?? '', 'decision.status.decided');
+  assert.deepEqual(checkedKeys(card(document, 1)!), ['a'], 'the decided answer is the one shown');
+});
+
+test('FR-DEC-003 AC-10 AC-11: a draft answer that arrives late does not undo a decision read after it', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  const draftGate = hold();
+  client.holds.draft = draftGate.promise;
+  await type(card(document, 1)?.querySelector('textarea.decision-item-note'), 'n');
+  client.current = decidedWith('a');
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.equal(document.querySelector('.decision-elsewhere')?.textContent, msg('decision.readOnly.decidedElsewhere'));
+  draftGate.release();
+  await settle();
+  assert.equal(document.querySelector('.decision-elsewhere')?.textContent, msg('decision.readOnly.decidedElsewhere'), 'still decided elsewhere');
+  assert.equal(decide(document), null, 'still read-only');
+  has(document.querySelector('.decision-status')?.textContent ?? '', 'decision.status.decided');
+});
+
+test('FR-DEC-003 AC-10 AC-11: a reread sent before a draft answer arrives is still shown', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  const draftGate = hold();
+  client.holds.draft = draftGate.promise;
+  await type(card(document, 1)?.querySelector('textarea.decision-item-note'), 'n');
+  client.current = decidedWith('a');
+  const getGate = hold();
+  client.holds.get = getGate.promise;
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  draftGate.release();
+  await settle();
+  getGate.release();
+  await settle();
+  assert.equal(document.querySelector('.decision-elsewhere')?.textContent, msg('decision.readOnly.decidedElsewhere'));
+  assert.equal(decide(document), null);
+});
+
+test('FR-DEC-003 AC-11: after Cancel and edit, a decision made on another screen is shown as decided elsewhere', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  await answerEveryItem();
+  await click(decide(document));
+  assert.equal(document.querySelector('.decision-elsewhere'), null, 'decided here');
+  client.current = record({ status: 'pending', revision: 0, draft: [answerRow(1, { itemKey: 'storage', selectedOptionKeys: ['a'] })] });
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.ok(decide(document), 'pending again after Cancel and edit');
+  client.current = decidedWith('b');
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.equal(document.querySelector('.decision-elsewhere')?.textContent, msg('decision.readOnly.decidedElsewhere'));
+  assert.deepEqual(checkedKeys(card(document, 1)!), ['b'], 'the other screen answer is shown');
+});
+
+test('FR-DEC-003 AC-9: Write my own chosen but not yet written is saved and comes back on reopen', async () => {
+  const client = fakeClient();
+  const first = await openWindow(client);
+  await click(option(document, 1, 'other')?.querySelector('.decision-option-label'));
+  assert.deepEqual(client.drafts.at(-1)?.answers, [{ itemNo: 1, itemKey: 'storage', selectedOptionKeys: [], otherText: '', text: null, note: null, via: 'user' }]);
+  await first.cleanup();
+  client.current = record({ draft: [answerRow(1, { itemKey: 'storage', otherText: '' })] });
+  await openWindow(client);
+  assert.equal(inputOf(option(document, 1, 'other'))?.checked, true, 'Write my own is still chosen');
+  assert.ok(option(document, 1, 'other')?.querySelector('input.decision-option-other-text'), 'and its field is open');
+});
+
+test('FR-DEC-003 AC-11: a draft save refused without the current state does not drop a reread sent before it', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  const draftGate = hold();
+  client.holds.draft = draftGate.promise;
+  client.draftAnswer = async () => ({ ok: false, code: 'DECISION_STORE_UNAVAILABLE', message: 'unavailable' });
+  await type(card(document, 1)?.querySelector('textarea.decision-item-note'), 'n');
+  client.current = decidedWith('a');
+  const getGate = hold();
+  client.holds.get = getGate.promise;
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  draftGate.release();
+  await settle();
+  getGate.release();
+  await settle();
+  assert.equal(document.querySelector('.decision-elsewhere')?.textContent, msg('decision.readOnly.decidedElsewhere'));
+  assert.equal(decide(document), null);
+});
+
+test('FR-DEC-003 AC-11: a decision of another screen after this screen decided is elsewhere even when the pending reread in between is missed', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  await answerEveryItem();
+  await click(decide(document));
+  assert.equal(document.querySelector('.decision-elsewhere'), null, 'decided here');
+  client.current = decidedWith('b');
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.equal(document.querySelector('.decision-elsewhere')?.textContent, msg('decision.readOnly.decidedElsewhere'));
+  assert.deepEqual(checkedKeys(card(document, 1)!), ['b']);
+});
