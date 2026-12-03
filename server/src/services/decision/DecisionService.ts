@@ -150,6 +150,26 @@ export type DecisionFailure =
 
 export type DecisionOutcome = { ok: true; decision: DecisionRecord } | DecisionFailure;
 
+/** One answer to an explanation question; a further answer is the next seq, the earlier ones kept. */
+export interface DecisionExplanationAnswerRecord {
+  seq: number;
+  body: string;
+  answeredAt: string;
+  answeredBySessionKey: string | null;
+  answeredByAlias: string | null;
+}
+
+/** An explanation question of one item, with every answer body given to it. */
+export interface DecisionExplanationRecord {
+  id: string;
+  itemNo: number;
+  question: string;
+  state: string;
+  askedAt: string | null;
+  deliveryState: string;
+  answers: DecisionExplanationAnswerRecord[];
+}
+
 export type DecisionListing =
   | { ok: true; decisions: DecisionListRow[] }
   | Extract<DecisionFailure, { code: 'DECISION_INVALID' }>;
@@ -249,6 +269,31 @@ export class DecisionService {
         pendingQuestions: asked.get(row.id) ?? 0,
       }));
     return { ok: true, decisions };
+  }
+
+  // @req IR-DEC-003 AC-1
+  /** The explanation questions of a request in the order they were asked, each with its answer bodies by seq. */
+  explanations(id: string): DecisionExplanationRecord[] {
+    const { db } = this.deps;
+    const answers = db.prepare(`SELECT question_id, seq, body, answered_at, answered_by_session_key, answered_by_alias
+      FROM decision_explanation_answers WHERE request_id = ? ORDER BY question_id, seq`).all(id) as Array<Record<string, unknown>>;
+    const questions = db.prepare(`SELECT id, item_no, question, state, asked_at, delivery_state FROM decision_explanations
+      WHERE request_id = ? ORDER BY asked_at, length(id), id`).all(id) as Array<Record<string, unknown>>;
+    return questions.map((row) => ({
+      id: String(row.id),
+      itemNo: Number(row.item_no),
+      question: String(row.question),
+      state: String(row.state),
+      askedAt: textOrNull(row.asked_at),
+      deliveryState: String(row.delivery_state),
+      answers: answers.filter((answer) => answer.question_id === row.id).map((answer) => ({
+        seq: Number(answer.seq),
+        body: String(answer.body),
+        answeredAt: String(answer.answered_at),
+        answeredBySessionKey: textOrNull(answer.answered_by_session_key),
+        answeredByAlias: textOrNull(answer.answered_by_alias),
+      })),
+    }));
   }
 
   pendingCount(): number {
@@ -601,6 +646,8 @@ export class DecisionService {
     return { ok: true, answers: checked };
   }
 }
+
+const textOrNull = (value: unknown): string | null => (value === null || value === undefined ? null : String(value));
 
 const isOptionalText = (value: unknown): boolean => value === undefined || value === null || typeof value === 'string';
 

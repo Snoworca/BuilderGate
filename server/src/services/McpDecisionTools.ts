@@ -1,13 +1,14 @@
 // IR-DEC-002: decision requests over MCP. Every call goes through DecisionService, so a request made here passes the
 // same rules as one made anywhere else; a failure is the answer {ok:false, code}, never a throw (design D-017).
-import type { DecisionRequester, DecisionService } from './decision/DecisionService.js';
+import type { DecisionAnswerRecord } from './decision/decisionDatabase.js';
+import type { DecisionExplanationRecord, DecisionRecord, DecisionRequester, DecisionService } from './decision/DecisionService.js';
 import { MCP_DECISION_STORE_UNAVAILABLE } from './decision/decisionFeature.js';
 import { DECISION_GUIDE_TOOL, DECISION_ITEM_TYPES, checkDecisionRequest } from './decision/decisionRequestValidation.js';
 
 type Rec = Record<string, unknown>;
 
 /** The service calls the tools make; undefined while decisions.db cannot be opened. */
-export type McpDecisionService = Pick<DecisionService, 'register' | 'get'>;
+export type McpDecisionService = Pick<DecisionService, 'register' | 'get' | 'list' | 'cancel' | 'explanations'>;
 
 export interface McpDecisionControl {
   service(): McpDecisionService | undefined;
@@ -104,7 +105,7 @@ export const MCP_DECISION_TOOL_SCHEMAS: Record<McpDecisionToolName, Rec> = {
   },
   'buildergate.decision.cancel': {
     type: 'object',
-    properties: { id: idProperty, reason: text },
+    properties: { id: idProperty, reason: { type: 'string', description: 'Why it is withdrawn. It is not stored.' } },
     required: ['id'],
     additionalProperties: false,
   },
@@ -129,6 +130,12 @@ export const MCP_DECISION_TOOL_DESCRIPTIONS: Record<McpDecisionToolName, string>
 /** Tells the agent not to wait in the terminal and where the original is. */
 const DECISION_REQUEST_HINT = 'The user\'s answer will arrive as input typed into this session\'s terminal; do not wait for it here. '
   + 'Re-read the original request with buildergate.decision.get and this id.';
+
+const REQUESTER_REQUIRED: Rec = Object.freeze({
+  ok: false,
+  code: 'DECISION_REQUESTER_REQUIRED',
+  message: 'This MCP connection is not tied to a BuilderGate session, so there is no terminal to type the answer into.',
+});
 
 export function isMcpDecisionTool(name: string): name is McpDecisionToolName {
   return (MCP_DECISION_TOOL_NAMES as readonly string[]).includes(name);
@@ -157,6 +164,10 @@ function dispatch(control: McpDecisionControl, service: McpDecisionService, name
       return request(control, service, args, requester);
     case 'buildergate.decision.get':
       return get(service, args);
+    case 'buildergate.decision.list':
+      return list(service, args);
+    case 'buildergate.decision.cancel':
+      return cancel(service, args, requester);
     default:
       return { ok: false, code: 'DECISION_TOOL_NOT_READY', message: `${name} is not available on this server yet.` };
   }
@@ -164,7 +175,7 @@ function dispatch(control: McpDecisionControl, service: McpDecisionService, name
 
 // @req IR-DEC-002 AC-3 AC-4 AC-5 AC-6 AC-7 AC-8 AC-9
 function request(control: McpDecisionControl, service: McpDecisionService, args: Rec, requester: DecisionRequester | undefined): Rec {
-  if (!requester) return { ok: false, code: 'DECISION_REQUESTER_REQUIRED', message: 'This MCP connection is not tied to a BuilderGate session, so there is no terminal to type the answer into.' };
+  if (!requester) return REQUESTER_REQUIRED;
   const checked = checkDecisionRequest(args);
   if (!checked.ok) return checked;
   const registered = service.register({ body: checked.body, requester, replacesId: checked.replaces });
@@ -182,15 +193,115 @@ function request(control: McpDecisionControl, service: McpDecisionService, args:
   };
 }
 
+const idRequired = (): Rec => ({ ok: false, code: 'DECISION_INVALID', path: 'id', reason: 'id is required text, like DR-0042', guide: DECISION_GUIDE_TOOL });
+
+const isId = (value: unknown): value is string => typeof value === 'string' && value !== '';
+
 // @req IR-DEC-002 AC-12
+// @req IR-DEC-003 AC-1
+/** The only route back to the original: no file holds it. Any session may read any request. */
 function get(service: McpDecisionService, args: Rec): Rec {
-  if (typeof args.id !== 'string' || args.id === '') {
-    return { ok: false, code: 'DECISION_INVALID', path: 'id', reason: 'id is required text, like DR-0042', guide: DECISION_GUIDE_TOOL };
-  }
+  if (!isId(args.id)) return idRequired();
   const outcome = service.get(args.id);
   if (!outcome.ok) return outcome;
   const { decision } = outcome;
-  return { ok: true, id: decision.id, status: decision.status, revision: decision.revision, request: decision.request, urlPath: decision.urlPath };
+  return {
+    ok: true,
+    id: decision.id,
+    status: decision.status,
+    revision: decision.revision,
+    request: decision.request,
+    answers: decision.answers.map(answerView),
+    overallNote: decision.overallNote,
+    explanations: service.explanations(decision.id).map(explanationView),
+    delivery: {
+      state: decision.deliveryState,
+      at: decision.deliveredAt,
+      session: decision.deliveryTargetSessionKey,
+      failureCode: decision.deliveryFailureCode,
+    },
+    deliveredText: decision.deliveredText,
+    urlPath: decision.urlPath,
+  };
+}
+
+const answerView = (answer: DecisionAnswerRecord): Rec => ({
+  item: answer.itemNo,
+  key: answer.itemKey,
+  selected: answer.selectedOptionKeys,
+  other: answer.otherText,
+  text: answer.text,
+  note: answer.note,
+  via: answer.via,
+});
+
+const explanationView = (explanation: DecisionExplanationRecord): Rec => ({
+  question: explanation.id,
+  item: explanation.itemNo,
+  text: explanation.question,
+  state: explanation.state,
+  askedAt: explanation.askedAt,
+  answers: explanation.answers.map(({ seq, body, answeredAt, answeredByAlias }) => ({ seq, body, answeredAt, answeredBy: answeredByAlias })),
+});
+
+// @req IR-DEC-003 AC-2
+/** Summary rows, longest wait first, with no request body, answers or typed text. */
+function list(service: McpDecisionService, args: Rec): Rec {
+  const listing = service.list(args.status ?? 'pending');
+  if (!listing.ok) return { ...listing, path: 'status' };
+  return {
+    ok: true,
+    decisions: listing.decisions.map((row) => ({
+      id: row.id,
+      title: row.title,
+      status: row.status,
+      itemCount: row.itemCount,
+      requester: row.requesterAlias,
+      requesterAlive: row.requesterAlive,
+      stale: row.stale,
+      createdAt: row.createdAt,
+      decidedAt: row.decidedAt,
+      deliveryState: row.deliveryState,
+      pendingQuestions: row.pendingQuestions,
+      urlPath: row.urlPath,
+    })),
+  };
+}
+
+// @req IR-DEC-003 AC-3 AC-4
+/**
+ * Any session may withdraw a pending request; the service closes its waiting questions in the same change. The
+ * cancelling session is the actorSessionKey of the audit event of this call, to which decisionAuditExtras adds the
+ * request id; decisions.db has no column for it, so it is kept only in the audit ring and log. A request that is no
+ * longer pending is refused with its current state. The reason argument is not stored.
+ */
+function cancel(service: McpDecisionService, args: Rec, requester: DecisionRequester | undefined): Rec {
+  if (!requester) return REQUESTER_REQUIRED;
+  if (!isId(args.id)) return idRequired();
+  const outcome = service.cancel(args.id);
+  if (outcome.ok) return { ok: true, ...stateOf(outcome.decision) };
+  if (outcome.code !== 'DECISION_STATE_CONFLICT') return outcome;
+  return {
+    ok: false,
+    code: outcome.code,
+    message: `Only a pending request can be withdrawn; ${outcome.decision.id} is ${outcome.decision.status}.`,
+    ...stateOf(outcome.decision),
+  };
+}
+
+const stateOf = (decision: DecisionRecord): Rec => ({
+  id: decision.id,
+  status: decision.status,
+  revision: decision.revision,
+  deliveryState: decision.deliveryState,
+  urlPath: decision.urlPath,
+});
+
+// @req IR-DEC-003 AC-3
+/** The audit fields of a decision call: a cancel names the request it closed or refused, by id only. */
+export function decisionAuditExtras(name: McpDecisionToolName, result: Rec): Rec {
+  if (name !== 'buildergate.decision.cancel' || typeof result.id !== 'string' || typeof result.status !== 'string') return {};
+  return { targetBinding: { id: result.id } };
 }
 
 // @req IR-DEC-002 AC-7

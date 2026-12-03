@@ -64,6 +64,7 @@ import {
   MCP_DECISION_TOOL_NAMES,
   MCP_DECISION_TOOL_SCHEMAS,
   callMcpDecisionTool,
+  decisionAuditExtras,
   isMcpDecisionTool,
   type McpDecisionControl,
 } from './McpDecisionTools.js';
@@ -984,8 +985,10 @@ async function callLocalTool(
       if (isMcpTodoTool(name)) {
         return withAudit(deps, state, name, actor, context, {}, await callMcpTodoTool(deps.todoControl, name, actor, args, await todoAuthorOf(deps, actor)));
       }
+      // @req IR-DEC-003 AC-3
       if (isMcpDecisionTool(name)) {
-        return withAudit(deps, state, name, actor, context, {}, await callMcpDecisionTool(deps.decisionControl, name, args, await decisionRequesterOf(deps, actor)));
+        const result = await callMcpDecisionTool(deps.decisionControl, name, args, await decisionRequesterOf(deps, actor));
+        return withAudit(deps, state, name, actor, context, decisionAuditExtras(name, result), result);
       }
       if (isMcpRoomTool(name)) {
         return withAudit(deps, state, name, actor, context, {}, await callMcpRoomTool(deps.roomControl, name, actor, args));
