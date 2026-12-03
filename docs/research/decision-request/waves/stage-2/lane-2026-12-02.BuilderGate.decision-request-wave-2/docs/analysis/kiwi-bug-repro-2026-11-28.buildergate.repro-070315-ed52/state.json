@@ -1,1 +1,0 @@
-{"run_id":"2026-11-28.buildergate.repro-070315-ed52","finished":true,"result":"reproduced","attempts":[{"n":1,"stage":1,"files":[{"path":"frontend/tests/unit/contextMenuDisabledItems.test.ts","created":true,"sha256":"b05169004c7eb4aad70f48fe591b985f0ffb6a069dfd797f43139c468021fb36"}]}]}

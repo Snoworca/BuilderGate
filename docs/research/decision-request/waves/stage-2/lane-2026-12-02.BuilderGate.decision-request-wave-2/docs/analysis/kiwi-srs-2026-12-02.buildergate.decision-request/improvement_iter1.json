@@ -1,7 +1,0 @@
-{
-  "iter": 1,
-  "F-001": "Restored the 9 edited ACs (SEC-MCP-004 AC-2, FR-MCP-022 AC-6, FR-MCP-002 AC-1/AC-3, FR-UIDS-018 AC-1/AC-4/AC-7, FR-UIDS-020 AC-3, FR-UIDS-023 AC-1) to their exact pre-run text with edit_acceptance_criterion; checked state and evidence unchanged; Status unchanged.",
-  "F-002": "Expressed each extension as a new unchecked EARS AC naming the DEC requirement (SEC-MCP-004 AC-3, FR-MCP-022 AC-11, FR-MCP-002 AC-10, FR-UIDS-018 AC-9/AC-10/AC-11, FR-UIDS-020 AC-6, FR-UIDS-023 AC-8) and added one change note per requirement after its AC edits (design I-005).",
-  "F-003": "DR-DEC-001 AC-4 reworded to keep only question and option text out of the DB; appended AC-9 (form_types summary in decision_requests, form_type per answered item in decision_answers) with rationale AC-9 ← PRD-14 and a change note.",
-  "F-004": "IR-DEC-004 AC-4 reworded: any stored answer, first or further seq, resets read_at to NULL (D-095); change note added."
-}
