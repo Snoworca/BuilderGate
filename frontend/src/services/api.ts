@@ -12,7 +12,17 @@ import { messengerErrorKey, messengerErrorParams } from '../components/Messenger
 import type { PeerLinksRejection, PeerLinksResponse } from '../components/McpControlManager/peerLinksModel.ts';
 import type { UsageSendResult, UsageSettingsUpdate, UsageState } from '../components/UsageLimits/usageLimitsTypes.ts';
 import { loopRejectionMessage } from '../components/Loop/loopMessages.ts';
-import { readDecisionAnswer, type DecisionCallResult, type DecisionClient, type DecisionDraftBody, type DecisionListRow } from '../components/decision/decisionModel.ts';
+import {
+  decisionDeliveryCall,
+  readDecisionAnswer,
+  readDecisionDeliveryAnswer,
+  type DecisionCallResult,
+  type DecisionClient,
+  type DecisionDeliveryCall,
+  type DecisionDraftBody,
+  type DecisionListRow,
+  type DecisionTargetCandidate,
+} from '../components/decision/decisionModel.ts';
 
 import { waitForRefreshInFlight } from './refreshInFlight.ts';
 import type { FileSearchPage } from '../components/fileExplorer/fileSearchController.ts';
@@ -1194,11 +1204,33 @@ async function decisionCall(method: 'GET' | 'PUT' | 'POST', path: string, body?:
     headers: body === undefined ? getAuthHeaders() : { 'Content-Type': 'application/json', ...getAuthHeaders() },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  return readDecisionResponse(res);
+}
+
+async function readDecisionResponse(res: Response): Promise<DecisionCallResult> {
   const data: unknown = await res.json().catch(() => null);
   return readDecisionAnswer(res.status, data, res.ok ? '' : parseApiErrorPayload(res.status, res.statusText, data));
 }
 
 const decisionPath = (id: string) => `/${encodeURIComponent(id)}`;
+
+// @req FR-DEC-007 AC-6
+/** A delivery read or action, behind the JWT like every decision route. */
+async function decisionDeliveryFetch(call: DecisionDeliveryCall | { method: 'GET'; path: string; body?: undefined }): Promise<Response> {
+  const { body } = call;
+  return authFetch(call.path, {
+    method: call.method,
+    headers: body === undefined ? getAuthHeaders() : { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function readDeliveryResponse(res: Response) {
+  const data: unknown = await res.json().catch(() => null);
+  return readDecisionDeliveryAnswer(res.status, data, res.ok ? '' : parseApiErrorPayload(res.status, res.statusText, data));
+}
+
+const textOrNullOf = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 
 // @req FR-DEC-003 AC-9 AC-15
 export const decisionApi: DecisionClient = {
@@ -1212,6 +1244,26 @@ export const decisionApi: DecisionClient = {
   get: (id) => decisionCall('GET', decisionPath(id)),
   saveDraft: (id, body) => decisionCall('PUT', `${decisionPath(id)}/draft`, body),
   submit: (id, body) => decisionCall('POST', `${decisionPath(id)}/submit`, body),
+  // @req FR-DEC-007 AC-3 AC-6
+  delivery: async (id) => readDeliveryResponse(await decisionDeliveryFetch({ method: 'GET', path: `${API_BASE}/decisions${decisionPath(id)}/delivery` })),
+  // @req FR-DEC-007 AC-4 AC-5 AC-6 AC-7
+  deliveryAction: async (id, action, sessionKey) => readDeliveryResponse(await decisionDeliveryFetch(decisionDeliveryCall(id, action, sessionKey))),
+  // @req FR-DEC-007 AC-6
+  cancelDelivery: async (id) => readDecisionResponse(await decisionDeliveryFetch(decisionDeliveryCall(id, 'cancel-and-edit'))),
+  // @req FR-DEC-007 AC-4 AC-7
+  /** Every session the session registry knows, as the target picker offers them. */
+  targets: async (): Promise<DecisionTargetCandidate[]> => {
+    const res = await authFetch(`${API_BASE}/mcp-control/sessions?includeSelf=true`, { headers: getAuthHeaders() });
+    if (!res.ok) throw await parseError(res);
+    const listed = (await res.json()) as { sessions?: Array<Record<string, unknown>> };
+    return (listed.sessions ?? []).filter((session) => typeof session.sessionKey === 'string').map((session) => ({
+      sessionKey: String(session.sessionKey),
+      alias: textOrNullOf(session.alias) ?? textOrNullOf(session.name) ?? String(session.sessionKey),
+      cwd: textOrNullOf(session.cwd),
+      agentKind: textOrNullOf(session.agentKind),
+      workspaceId: textOrNullOf(session.workspaceId),
+    }));
+  },
 };
 
 // FR-MEM-021 / FR-MEM-022: the memory search state for the header indicator and the settings card.

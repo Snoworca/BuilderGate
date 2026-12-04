@@ -3,20 +3,27 @@
 // The request is data drawn by BuilderGate, never HTML of the agent (AC-1). The user's in-progress
 // choices live here and are saved as the server draft on each change (AC-9); a reread replaces only
 // the server record (AC-10).
+// FR-DEC-007: the summary shows what will be typed and where, a banner shows the delivery once decided, and a
+// target picker lets the user type the result into another session or only record it.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { activeLanguage, t, type MessageKey } from '../../i18n/i18n.ts';
 import { IconButton } from '../common/IconButton';
 import { WindowDialog } from '../dialog/WindowDialog';
 import { Chip } from '../ui';
 import type { ChipTone } from '../ui';
+import { DecisionDeliveryBanner } from './DecisionDeliveryBanner.tsx';
 import { DecisionItemCard } from './DecisionItemCard.tsx';
 import { DecisionMarkdown } from './DecisionMarkdown.tsx';
 import { DecisionSummary } from './DecisionSummary.tsx';
+import { DecisionTargetPicker } from './DecisionTargetPicker.tsx';
 import {
   answerOf,
   answeredCount,
+  chosenAnswers,
   choicesFromAnswers,
   createDraftSaver,
+  enterWarningDue,
+  rememberEnterWarning,
   EMPTY_CHOICE,
   firstUnanswered,
   isDecidedElsewhere,
@@ -26,11 +33,16 @@ import {
   type DecisionCallResult,
   type DecisionChoice,
   type DecisionClient,
+  type DecisionDeliveryAction,
+  type DecisionDeliveryView,
   type DecisionDocItem,
   type DecisionRecord,
   type DecisionStatus,
+  type DecisionTargetCandidate,
+  type DecisionWarningStorage,
   type DraftSaver,
 } from './decisionModel.ts';
+import { isDeliveryTargetGone, rankDecisionTargets, showsTargetPicker } from './decisionTargetModel.ts';
 import { useDecisionRereadToken } from './decisionWindowStore.ts';
 import './DecisionWindow.css';
 
@@ -42,6 +54,8 @@ export interface DecisionWindowProps {
   surface: DecisionSurface;
   client: DecisionClient;
   onClose: () => void;
+  /** Brings the terminal of a session forward (FR-DEC-007 AC-3); without it Go to terminal is disabled. */
+  onGoToTerminal?: (sessionKey: string) => void;
 }
 
 const STATUS_LABEL = {
@@ -72,6 +86,9 @@ function formatRequestTime(iso: string): string {
   return new Intl.DateTimeFormat(activeLanguage(), { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
+/** The browser storage that remembers the one-time Press Enter too warning; null where there is none. */
+const warningStorage = (): DecisionWarningStorage | null => (typeof localStorage === 'undefined' ? null : localStorage);
+
 // @req FR-DEC-003 AC-8
 /** The hint an unanswered item shows: the min of a multiple item that has fewer, else the empty hint. */
 function hintFor(item: DecisionDocItem, choice: DecisionChoice): string {
@@ -81,7 +98,8 @@ function hintFor(item: DecisionDocItem, choice: DecisionChoice): string {
 
 // @req FR-DEC-003 AC-1 AC-2 AC-7 AC-8 AC-9 AC-10 AC-11 AC-14 AC-15
 // @req FR-DEC-004 AC-1
-export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowProps) {
+// @req FR-DEC-007 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6 AC-7
+export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }: DecisionWindowProps) {
   const [record, setRecord] = useState<DecisionRecord | null>(null);
   const [choices, setChoices] = useState<DecisionChoice[] | null>(null);
   const [elsewhere, setElsewhere] = useState(false);
@@ -89,6 +107,16 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [delivery, setDelivery] = useState<DecisionDeliveryView | null>(null);
+  /** When the delivery was read, so the elapsed wait counts on between reads. */
+  const [deliveryReadAt, setDeliveryReadAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const [pressEnter, setPressEnter] = useState(false);
+  const [enterWarning, setEnterWarning] = useState(false);
+  const [pickerAsked, setPickerAsked] = useState(false);
+  const [targets, setTargets] = useState<DecisionTargetCandidate[]>([]);
+  const pressEnterRef = useRef(false);
+  const deliverySeqRef = useRef(0);
 
   const clientRef = useRef(client);
   useEffect(() => { clientRef.current = client; });
@@ -107,6 +135,39 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
   const cardRefs = useRef(new Map<number, HTMLElement>());
 
   const doc = useMemo(() => readDecisionDocument(record?.request), [record?.request]);
+
+  // @req FR-DEC-007 AC-1 AC-3
+  /** The delivery and, while pending, the server preview of the draft; a later read wins over an earlier one. */
+  const takeDelivery = useCallback((next: DecisionDeliveryView) => {
+    deliverySeqRef.current += 1;
+    setDelivery(next);
+    setDeliveryReadAt(Date.now());
+  }, []);
+  const readDelivery = useCallback(() => {
+    const seq = ++deliverySeqRef.current;
+    clientRef.current.delivery(id).then((result) => {
+      if (seq !== deliverySeqRef.current || !result.ok) return;
+      setDelivery(result.delivery);
+      setDeliveryReadAt(Date.now());
+    }, () => undefined);
+  }, [id]);
+
+  // @req FR-DEC-007 AC-4 AC-7
+  /** The sessions the target picker can offer, read again with the request so a recovered session shows up. */
+  const targetSeqRef = useRef(0);
+  const readTargets = useCallback(() => {
+    const seq = ++targetSeqRef.current;
+    clientRef.current.targets().then((listed) => { if (seq === targetSeqRef.current) setTargets(listed); }, () => undefined);
+  }, []);
+  useEffect(() => () => { targetSeqRef.current += 1; }, []);
+
+  // @req FR-DEC-007 AC-3: the elapsed wait counts on while the delivery waits.
+  const waiting = delivery?.state === 'waiting';
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [waiting]);
 
   const putChoices = useCallback((next: DecisionChoice[]) => {
     choicesRef.current = next;
@@ -167,6 +228,8 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
   const rereadToken = useDecisionRereadToken(id);
   useEffect(() => {
     const seq = ++readSeqRef.current;
+    readDelivery();
+    readTargets();
     clientRef.current.get(id).then((result) => {
       if (seq !== readSeqRef.current) return;
       if (result.decision) applyRecord(result.decision);
@@ -176,7 +239,7 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
     }, (failure: unknown) => {
       if (seq === readSeqRef.current && recordRef.current === null) setLoadError(messageOf(failure));
     });
-  }, [id, rereadToken, applyRecord]);
+  }, [id, rereadToken, applyRecord, readDelivery, readTargets]);
 
   const readOnly = record === null || record.status !== 'pending';
   const locked = readOnly || busy;
@@ -192,12 +255,15 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
     // failed save keeps its answers for the next one, so the error clears only once they are saved.
     saverRef.current ??= createDraftSaver(async (answers) => {
       const result = await clientRef.current.saveDraft(id, { answers, uiLang: activeLanguage() });
-      if (result.ok) setError(null);
-      else takeAnswer(result);
+      if (result.ok) {
+        setError(null);
+        // @req FR-DEC-007 AC-1: the preview follows the saved draft, as the server formats it.
+        readDelivery();
+      } else takeAnswer(result);
       return result.ok;
     }, (failure) => setError(messageOf(failure)));
     void saverRef.current.save(answerOf(item, next));
-  }, [id, putChoices, takeAnswer]);
+  }, [id, putChoices, takeAnswer, readDelivery]);
 
   // @req FR-DEC-003 AC-9: one onChange and cardRef per item for the request, so a memoized card that did not change is not drawn again.
   const itemCallbacks = useMemo(() => new Map(doc.items.map((item) => [item.no, {
@@ -209,7 +275,9 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
   }])), [doc, change]);
 
   // @req FR-DEC-003 AC-8 AC-15
-  const decide = useCallback(async () => {
+  // @req FR-DEC-007 AC-2
+  /** enterConfirmed: the user went past the one-time Press Enter too warning. */
+  const decide = useCallback(async (enterConfirmed = false) => {
     const current = choicesRef.current;
     if (current === null || recordRef.current?.status !== 'pending' || submittingRef.current) return;
     const first = firstUnanswered(doc, current);
@@ -221,23 +289,76 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
       return;
     }
     setHintItem(null);
+    if (!enterConfirmed && enterWarningDue(pressEnterRef.current, warningStorage())) {
+      setEnterWarning(true);
+      return;
+    }
+    setEnterWarning(false);
     setBusy(true);
     submittingRef.current = true;
     const answers = doc.items.map((item, index) => answerOf(item, current[index] ?? EMPTY_CHOICE));
     lastSubmittedRef.current = answers;
-    const result = await clientRef.current.submit(id, { answers, uiLang: activeLanguage() })
+    const result = await clientRef.current.submit(id, { answers, uiLang: activeLanguage(), pressEnter: pressEnterRef.current })
       .catch((failure: unknown): DecisionCallResult => ({ ok: false, code: 'NETWORK', message: messageOf(failure) }));
     submittingRef.current = false;
     if (result.ok) {
       ownDecidedAtRef.current = result.decision.decidedAt;
       lastSubmittedRef.current = null;
+      readDelivery();
     }
     setBusy(false);
     takeAnswer(result);
     // A reread that came while the submit was on its way could not tell whose decision it showed;
     // with the submit over and its reply lost, the record it read is judged again (AC-11).
     if (!result.ok && !result.decision && recordRef.current !== null) applyRecord(recordRef.current);
-  }, [doc, id, takeAnswer, applyRecord]);
+  }, [doc, id, takeAnswer, applyRecord, readDelivery]);
+
+  // @req FR-DEC-007 AC-2
+  const confirmEnter = useCallback(() => {
+    rememberEnterWarning(warningStorage());
+    void decide(true);
+  }, [decide]);
+
+  const changePressEnter = useCallback((on: boolean) => {
+    pressEnterRef.current = on;
+    setPressEnter(on);
+    setEnterWarning(false);
+  }, []);
+
+  // @req FR-DEC-007 AC-3 AC-4 AC-5 AC-6 AC-7
+  /** A banner or picker action: Copy text stays in the browser, Choose another session without a session opens the picker. */
+  const deliveryAction = useCallback(async (action: DecisionDeliveryAction, sessionKey?: string) => {
+    if (action === 'copy-text') {
+      const text = delivery?.text;
+      if (text) void navigator.clipboard?.writeText(text).catch(() => undefined);
+      return;
+    }
+    if (action === 'choose-session' && sessionKey === undefined) {
+      setPickerAsked(true);
+      readTargets();
+      return;
+    }
+    setBusy(true);
+    const failed = (failure: unknown) => ({ ok: false as const, code: 'NETWORK', message: messageOf(failure) });
+    if (action === 'cancel-and-edit') {
+      const result = await clientRef.current.cancelDelivery(id).catch(failed);
+      setBusy(false);
+      takeAnswer(result);
+      setPickerAsked(false);
+      readDelivery();
+      return;
+    }
+    const result = await clientRef.current.deliveryAction(id, action, sessionKey).catch(failed);
+    setBusy(false);
+    if (result.ok) {
+      takeDelivery(result.delivery);
+      takeAnswer({ ok: true, decision: result.decision });
+      setPickerAsked(false);
+      return;
+    }
+    takeAnswer({ ...result, message: result.message || result.code });
+    readDelivery();
+  }, [delivery, id, takeAnswer, takeDelivery, readDelivery, readTargets]);
 
   const titleText = t('decision.window.titleWithId', { id });
 
@@ -252,6 +373,18 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
     );
   } else {
     const answered = doc.items.filter((item, index) => !isUnanswered(item, choices[index] ?? EMPTY_CHOICE)).length;
+    // @req FR-DEC-007 AC-1 AC-4: where the result goes, and whether that session is gone.
+    const decidedDelivery = record.status === 'pending' ? null : delivery;
+    const targetKey = decidedDelivery?.targetSessionKey ?? record.deliveryTargetSessionKey ?? record.requesterSessionKey;
+    const targetGone = decidedDelivery !== null ? isDeliveryTargetGone(record, decidedDelivery) : !record.requesterAlive;
+    const targetAlias = targetGone ? null
+      : targetKey === record.requesterSessionKey ? record.requesterAlias
+      : targets.find((target) => target.sessionKey === targetKey)?.alias ?? targetKey;
+    const pickerShown = showsTargetPicker(record, decidedDelivery, pickerAsked);
+    const targetList = pickerShown && decidedDelivery !== null
+      ? rankDecisionTargets({ cwd: record.cwd, agentKind: record.agentKind, workspaceId: record.workspaceId }, targets, decidedDelivery.targetSessionKey)
+      : null;
+    const elapsedMs = decidedDelivery?.elapsedMs == null ? null : decidedDelivery.elapsedMs + Math.max(0, now - deliveryReadAt);
     body = (
       <div className="decision-view">
         <header className="decision-header">
@@ -267,6 +400,27 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
           </div>
         </header>
         {elsewhere && <p className="decision-elsewhere" role="status">{t('decision.readOnly.decidedElsewhere')}</p>}
+        {decidedDelivery !== null && (
+          <DecisionDeliveryBanner
+            delivery={decidedDelivery}
+            elapsedMs={elapsedMs}
+            deliveredAtLabel={decidedDelivery.deliveredAt === null ? null : formatRequestTime(decidedDelivery.deliveredAt)}
+            busy={busy}
+            onAction={(action) => { void deliveryAction(action); }}
+            onGoToTerminal={onGoToTerminal === undefined || targetKey === null ? undefined : () => onGoToTerminal(targetKey)}
+          />
+        )}
+        {targetList !== null && (
+          <DecisionTargetPicker
+            key={targetList.preselected ?? ''}
+            list={targetList}
+            busy={busy}
+            allowRecordOnly
+            onChoose={(sessionKey) => { void deliveryAction('choose-session', sessionKey); }}
+            onRecordOnly={() => { void deliveryAction('record-only'); }}
+            onClose={pickerAsked ? () => setPickerAsked(false) : undefined}
+          />
+        )}
         {doc.background !== null && (
           <section className="decision-background">
             <h3 className="decision-section-title">{t('decision.background.title')}</h3>
@@ -298,6 +452,15 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
           busy={busy}
           error={error}
           onDecide={() => { void decide(); }}
+          answers={chosenAnswers(doc, choices)}
+          targetAlias={targetAlias}
+          pressEnter={record.status === 'pending' ? pressEnter : record.deliveryEnter === true}
+          onPressEnterChange={changePressEnter}
+          preview={delivery?.text ?? null}
+          recorded={decidedDelivery?.state === 'recorded'}
+          enterWarning={enterWarning && !readOnly}
+          onEnterConfirm={confirmEnter}
+          onEnterBack={() => setEnterWarning(false)}
         />
       </div>
     );

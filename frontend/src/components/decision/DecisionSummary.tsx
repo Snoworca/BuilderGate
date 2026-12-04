@@ -1,7 +1,10 @@
 // FR-DEC-003: the summary at the end of the decision window, with Decide. Decide is never
 // disabled: on an unanswered item it moves there instead (AC-8).
+// FR-DEC-007: before deciding it shows what will be typed and where: the chosen answers, the target
+// session, Press Enter too and the preview the server built, which the browser never formats itself.
 import { t } from '../../i18n/i18n.ts';
-import { Button } from '../ui';
+import { Button, Switch } from '../ui';
+import type { DecisionChosenAnswer } from './decisionModel.ts';
 
 export interface DecisionSummaryProps {
   answered: number;
@@ -10,12 +13,65 @@ export interface DecisionSummaryProps {
   busy: boolean;
   error: string | null;
   onDecide: () => void;
+  answers: readonly DecisionChosenAnswer[];
+  /** The alias of the session the result is typed into; null when that session is gone. */
+  targetAlias: string | null;
+  pressEnter: boolean;
+  onPressEnterChange: (on: boolean) => void;
+  /** The server-built text delivery types; null while the server has none. */
+  preview: string | null;
+  /** The decision was recorded without typing, so there is nothing to preview. */
+  recorded: boolean;
+  /** The one-time warning before the first insert with Press Enter too is shown. */
+  enterWarning: boolean;
+  onEnterConfirm: () => void;
+  onEnterBack: () => void;
 }
 
 // @req FR-DEC-003 AC-2 AC-8
-export function DecisionSummary({ answered, total, readOnly, busy, error, onDecide }: DecisionSummaryProps) {
+// @req FR-DEC-007 AC-1 AC-2
+export function DecisionSummary({
+  answered, total, readOnly, busy, error, onDecide, answers, targetAlias, pressEnter, onPressEnterChange, preview, recorded, enterWarning, onEnterConfirm, onEnterBack,
+}: DecisionSummaryProps) {
   return (
     <footer className="decision-summary">
+      <section className="decision-summary-answers">
+        <h3 className="decision-section-title">{t('decision.summary.answersTitle')}</h3>
+        <ol className="decision-summary-answer-list">
+          {answers.map((answer) => (
+            <li key={answer.no} className="decision-summary-answer">
+              <span className="decision-summary-question">{answer.title}</span>
+              {' '}
+              <span className="decision-summary-choice">
+                {answer.later ? t('decision.option.decideLater') : answer.parts.length > 0 ? answer.parts.join(', ') : t('decision.summary.unanswered')}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <div className="decision-summary-target">
+        <span className="decision-meta-label">{t('decision.summary.target')}</span>
+        {' '}
+        <span className="decision-summary-target-name">{targetAlias ?? t('decision.summary.targetGone')}</span>
+      </div>
+      <Switch className="decision-summary-enter" checked={pressEnter} disabled={readOnly || busy} onChange={(event) => onPressEnterChange(event.currentTarget.checked)}>
+        {t('decision.summary.pressEnter')}
+      </Switch>
+      <section className="decision-summary-preview">
+        <h3 className="decision-section-title">{t('decision.summary.previewTitle')}</h3>
+        {recorded
+          ? <p className="decision-preview-recorded">{t('decision.delivery.recorded')}</p>
+          : preview === null
+            ? <p className="decision-preview-unavailable">{t('decision.summary.previewUnavailable')}</p>
+            : <pre className="decision-preview">{preview}</pre>}
+      </section>
+      {enterWarning && (
+        <div className="decision-enter-warning" role="alert">
+          <p>{t('decision.summary.enterWarning')}</p>
+          <Button variant="primary" size="md" className="decision-enter-confirm" onClick={onEnterConfirm}>{t('decision.summary.enterConfirm')}</Button>
+          <Button size="md" className="decision-enter-back" onClick={onEnterBack}>{t('decision.summary.enterBack')}</Button>
+        </div>
+      )}
       <span className="decision-progress">{t('decision.summary.progress', { decided: answered, total })}</span>
       {error !== null && <span className="decision-error" role="alert">{error}</span>}
       {!readOnly && (

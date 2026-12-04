@@ -85,12 +85,54 @@ export interface DecisionDraftBody {
   answers: DecisionAnswerInput[];
   /** The UI language, which frames the result text when the request names none. */
   uiLang: string;
+  /** Submit only: Press Enter too (FR-DEC-007 AC-1). */
+  pressEnter?: boolean;
 }
 
 /** The server's answer to a read or a change; a refusal is an answer, and a refused change carries the current state. */
 export type DecisionCallResult =
   | { ok: true; decision: DecisionRecord }
   | { ok: false; code: string; message: string; decision?: DecisionRecord };
+
+export type DecisionHoldReason = 'AGENT_NOT_FOREGROUND' | 'BRACKETED_PASTE_OFF' | 'AWAITING_INPUT' | 'REPLAY_PENDING' | 'SESSION_BUSY';
+export type DecisionDeliveryFailure = 'SESSION_GONE' | 'PASTE_NOT_ACCEPTED' | 'INPUT_BUSY';
+export type DecisionDeliveryAction = 'insert-now' | 'retry' | 'choose-session' | 'record-only' | 'cancel-and-edit' | 'copy-text';
+/** The delivery actions that are a server call; Copy text needs none. */
+export type DecisionDeliveryIntent = Exclude<DecisionDeliveryAction, 'copy-text'>;
+/** The delivery actions of POST /api/decisions/:id/delivery. */
+export type DecisionDeliveryPost = Exclude<DecisionDeliveryIntent, 'cancel-and-edit'>;
+
+/** The delivery of a request as GET /api/decisions/:id/delivery reports it (FR-DEC-006). */
+export interface DecisionDeliveryView {
+  id: string;
+  state: string;
+  targetSessionKey: string | null;
+  enter: boolean;
+  /** The first hold reason, the one shown; null when not held. */
+  reason: DecisionHoldReason | null;
+  reasons: DecisionHoldReason[];
+  waitingSince: string | null;
+  elapsedMs: number | null;
+  insertNowEmphasised: boolean;
+  failure: DecisionDeliveryFailure | null;
+  deliveredAt: string | null;
+  /** The typed text once delivered, else the text delivery would type: the draft preview while pending. */
+  text: string | null;
+  actions: DecisionDeliveryAction[];
+}
+
+export type DecisionDeliveryResult =
+  | { ok: true; decision: DecisionRecord; delivery: DecisionDeliveryView }
+  | { ok: false; code: string; message: string; decision?: DecisionRecord };
+
+/** A session the result can be typed into instead (FR-DEC-007 AC-4). */
+export interface DecisionTargetCandidate {
+  sessionKey: string;
+  alias: string;
+  cwd: string | null;
+  agentKind: string | null;
+  workspaceId: string | null;
+}
 
 /** The REST calls the window and useDecisions make; services/api.ts provides the real one. */
 export interface DecisionClient {
@@ -99,6 +141,14 @@ export interface DecisionClient {
   get(id: string): Promise<DecisionCallResult>;
   saveDraft(id: string, body: DecisionDraftBody): Promise<DecisionCallResult>;
   submit(id: string, body: DecisionDraftBody): Promise<DecisionCallResult>;
+  /** The delivery of the request, with the draft preview while it is pending. */
+  delivery(id: string): Promise<DecisionDeliveryResult>;
+  /** Insert now, Retry, Choose another session (sessionKey) or Record only. */
+  deliveryAction(id: string, action: DecisionDeliveryPost, sessionKey?: string): Promise<DecisionDeliveryResult>;
+  /** Cancel and edit: back to pending with the answers as the draft. */
+  cancelDelivery(id: string): Promise<DecisionCallResult>;
+  /** The open sessions the target picker offers. */
+  targets(): Promise<DecisionTargetCandidate[]>;
 }
 
 export interface DecisionDocOption {
@@ -381,4 +431,65 @@ export function readDecisionAnswer(status: number, data: unknown, message: strin
     message,
     ...(decision ? { decision } : {}),
   };
+}
+
+// @req FR-DEC-007 AC-3 AC-6
+/** The answer of a delivery read or action: the decision with its delivery, or the refusal as readDecisionAnswer reads it. */
+export function readDecisionDeliveryAnswer(status: number, data: unknown, message: string): DecisionDeliveryResult {
+  const read = readDecisionAnswer(status, data, message);
+  if (!read.ok) return read;
+  const delivery = recordOf(data).delivery;
+  if (recordOf(delivery).state === undefined) return { ok: false, code: `HTTP_${status}`, message, decision: read.decision };
+  return { ok: true, decision: read.decision, delivery: delivery as DecisionDeliveryView };
+}
+
+/** One REST call of a delivery action, as services/api.ts sends it. */
+export interface DecisionDeliveryCall {
+  method: 'POST' | 'DELETE';
+  path: string;
+  body?: { action: DecisionDeliveryPost; sessionKey?: string };
+}
+
+// @req FR-DEC-007 AC-6
+/** Insert now, Retry, another session and Record only are POST /api/decisions/:id/delivery; Cancel and edit is its DELETE. */
+export function decisionDeliveryCall(id: string, intent: DecisionDeliveryIntent, sessionKey?: string): DecisionDeliveryCall {
+  const path = `/api/decisions/${encodeURIComponent(id)}/delivery`;
+  if (intent === 'cancel-and-edit') return { method: 'DELETE', path };
+  return { method: 'POST', path, body: sessionKey === undefined ? { action: intent } : { action: intent, sessionKey } };
+}
+
+/** Where the one-time Press Enter too warning is remembered once shown. */
+export const ENTER_WARNING_STORAGE_KEY = 'buildergate.decision.enterWarningShown';
+
+export type DecisionWarningStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+// @req FR-DEC-007 AC-2
+/** The warning before an insert with Press Enter too is due until it was shown once; without storage, every time. */
+export function enterWarningDue(pressEnter: boolean, storage: DecisionWarningStorage | null): boolean {
+  return pressEnter && storage?.getItem(ENTER_WARNING_STORAGE_KEY) !== '1';
+}
+
+// @req FR-DEC-007 AC-2
+export function rememberEnterWarning(storage: DecisionWarningStorage | null): void {
+  storage?.setItem(ENTER_WARNING_STORAGE_KEY, '1');
+}
+
+/** What the summary lists for one item: the chosen option labels, own text or text, or Decide later. */
+export interface DecisionChosenAnswer {
+  no: number;
+  title: string;
+  later: boolean;
+  parts: string[];
+}
+
+// @req FR-DEC-007 AC-1
+/** The answers as the summary lists them; this is a list of choices, never the text that is typed (that is the server preview). */
+export function chosenAnswers(doc: DecisionDocument, choices: readonly DecisionChoice[]): DecisionChosenAnswer[] {
+  return doc.items.map((item, index) => {
+    const choice = choices[index] ?? EMPTY_CHOICE;
+    const labels = item.options.filter((option) => choice.selected.includes(option.key)).map((option) => option.label);
+    const own = choice.other && choice.otherText.trim() !== '' ? [choice.otherText] : [];
+    const text = item.type === 'text' && choice.text.trim() !== '' ? [choice.text] : [];
+    return { no: item.no, title: item.title, later: choice.later, parts: choice.later ? [] : [...labels, ...own, ...text] };
+  });
 }
