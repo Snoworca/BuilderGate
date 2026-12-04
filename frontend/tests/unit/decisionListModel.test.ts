@@ -395,7 +395,6 @@ const { WorkspaceTabBar } = await import('../../src/components/Workspace/Workspa
 const autoOpen = await import('../../src/components/decision/decisionAutoOpen.ts');
 const ko = JSON.parse(readFileSync(new URL('../../public/locales/messages.ko.json', import.meta.url), 'utf8')) as Record<string, string>;
 const appSource = () => readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
-const decisionCss = () => readFileSync(new URL('../../src/components/decision/DecisionWindow.css', import.meta.url), 'utf8');
 
 const headerBase = { onLogout: () => {}, onOpenSettings: () => {}, activeWorkspaceName: 'Workspace 1', activeCwd: '/home/u/project' };
 const fakeButton = (label: string) => h('button', { type: 'button', className: 'icon-button icon-button-md header-action-button', 'aria-label': label });
@@ -523,7 +522,7 @@ test('FR-DEC-009 AC-5: a tab whose session has a pending request wears an orange
   const tabCss = readFileSync(new URL('../../src/components/Workspace/WorkspaceTabBar.css', import.meta.url), 'utf8');
   const background = (css: string, selector: string) => css.match(new RegExp(selector.replace('.', '\\.') + '\\s*\\{[^}]*?background:\\s*([^;]+);'))?.[1];
   assert.ok(background(tabCss, '.workspace-tab-awaiting'));
-  assert.equal(background(decisionCss(), '.workspace-tab-decision'), background(tabCss, '.workspace-tab-awaiting'), 'the orange of the choice-wait mark');
+  assert.equal(background(tabCss, '.workspace-tab-decision'), background(tabCss, '.workspace-tab-awaiting'), 'the orange of the choice-wait mark, styled beside it in WorkspaceTabBar.css');
   assert.match(appSource(), /decisionSessionKeys=\{decisionSessionKeys\}/, 'App marks the tabs from the feed');
 });
 
@@ -676,7 +675,7 @@ test('FR-DEC-009 AC-7: a request that arrives while the first list read is on it
     await act(async () => { root.render(h(Harness)); });
     assert.equal(calls, 1, 'the first read is on its way');
     // The agent files a request before that read answers; the broadcast comes first.
-    await act(async () => { emit('decisions:changed', { id: 'DR-0171', pending: 2 }); });
+    await act(async () => { emit('decisions:changed', { id: 'DR-0171', pending: 2, created: true }); });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     await act(async () => { releaseFirst([]); await new Promise((resolve) => setTimeout(resolve, 0)); });
     assert.equal(notified.join('|'), 'DR-0171', 'the new request raises its notice; the one already there is only learned');
@@ -707,10 +706,42 @@ test('FR-DEC-009 AC-7: when the first list read fails, a request the next broadc
   try {
     await act(async () => { root.render(h(Harness)); await new Promise((resolve) => setTimeout(resolve, 0)); });
     assert.equal(calls, 1, 'the first read failed');
-    await act(async () => { emit('decisions:changed', { id: 'DR-0181', pending: 2 }); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await act(async () => { emit('decisions:changed', { id: 'DR-0181', pending: 2, created: true }); await new Promise((resolve) => setTimeout(resolve, 0)); });
     assert.equal(notified.join('|'), 'DR-0181', 'the named request arrives; the one already there is only learned');
     await act(async () => { emit('decisions:changed', { id: 'DR-0181', pending: 2 }); await new Promise((resolve) => setTimeout(resolve, 0)); });
     assert.equal(notified.join('|'), 'DR-0181', 'the same request never arrives twice');
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
+test('FR-DEC-009 AC-7: a broadcast during the first list read about a request already pending before the page loaded (a draft saved in another tab) raises no notice', async () => {
+  let calls = 0;
+  const existing = [row({ id: 'DR-0190' })];
+  const client = {
+    list: () => {
+      calls += 1;
+      if (calls === 1) return new Promise<DecisionListRow[]>(() => undefined);
+      return Promise.resolve(existing as DecisionListRow[]);
+    },
+  } as unknown as DecisionClient;
+  const notified: string[] = [];
+  function Harness() {
+    const decisions = useDecisions(client);
+    autoOpen.useDecisionArrivals(decisions.rows, (arrived) => { notified.push(ids(arrived)); }, decisions.namedBeforeFirstRead);
+    return null;
+  }
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(h(Harness)); });
+    assert.equal(calls, 1, 'the first read is on its way');
+    // DR-0190 was pending before this page loaded; another tab saves its draft, so the server names it without created.
+    await act(async () => { emit('decisions:changed', { id: 'DR-0190', pending: 1 }); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    assert.equal(calls, 2, 'the broadcast made the list read again');
+    assert.equal(notified.join('|'), '', 'an old request is not a new arrival');
   } finally {
     await act(async () => { root.unmount(); });
     container.remove();
