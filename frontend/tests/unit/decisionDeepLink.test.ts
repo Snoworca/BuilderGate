@@ -34,6 +34,7 @@ const React = await import('react');
 const { act } = React;
 const { createRoot } = await import('react-dom/client');
 const deepLink = await import('../../src/components/decision/decisionDeepLink.ts');
+const store = await import('../../src/components/decision/decisionWindowStore.ts');
 const { DecisionWindow, decisionSurfaceFor } = await import('../../src/components/decision/DecisionWindow.tsx');
 type DecisionRecord = import('../../src/components/decision/decisionModel.ts').DecisionRecord;
 type DecisionClient = import('../../src/components/decision/decisionModel.ts').DecisionClient;
@@ -106,6 +107,29 @@ test('FR-DEC-010 AC-1: an address without a decision is left alone, and an empty
   const empty = addressWindow('https://localhost:2222/?decision=%20');
   assert.equal(deepLink.consumeDecisionDeepLink(empty), null);
   assert.deepEqual(empty.replaced, ['/'], 'an empty parameter is removed as well');
+});
+
+test('FR-DEC-010 AC-1 FR-DEC-003 AC-1: a request the address opened as a full page is not drawn again in a window, before or after the page opens', () => {
+  try {
+    store.openDecision('DR-0060');
+    store.showDecisionPage('DR-0060');
+    assert.equal(store.openDecisionIds().includes('DR-0060'), false, 'a window already open for the page request makes way for the page');
+
+    store.openDecision('DR-0060');
+    store.openDecisionInsteadOfList('DR-0060');
+    assert.equal(store.openDecisionIds().includes('DR-0060'), false, 'opening the page request from the list, the notice or the header opens no second window');
+    assert.equal(store.isOpenedInsteadOfList('DR-0060'), false);
+
+    store.openDecision('DR-0061');
+    assert.equal(store.openDecisionIds().includes('DR-0061'), true, 'another request still opens in a window');
+
+    store.showDecisionPage(null);
+    store.openDecision('DR-0060');
+    assert.equal(store.openDecisionIds().includes('DR-0060'), true, 'once the page is closed the request opens in a window again');
+  } finally {
+    store.showDecisionPage(null);
+    for (const id of store.openDecisionIds()) store.closeDecision(id);
+  }
 });
 
 // ---- the hook the app reads it with ------------------------------------------------------------

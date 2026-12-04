@@ -289,6 +289,19 @@ test('FR-DEC-003 AC-3: a malformed document reads as an empty one rather than th
   assert.deepEqual(doc.items[0].options[0].pros, []);
 });
 
+test('FR-DEC-003 AC-3: the item heading is the first non-blank of title, question and key, and a question that differs from it is kept as the question sentence', () => {
+  const where = 'Where should the login token be kept?';
+  const doc = model.readDecisionDocument({ items: [
+    { key: 'store', type: 'single', title: 'Token store', question: where, options: [{ key: 'a' }] },
+    { key: 'empty-title', type: 'single', title: '', question: where, options: [{ key: 'a' }] },
+    { key: 'question-only', type: 'single', question: where, options: [{ key: 'a' }] },
+    { key: 'blank-both', type: 'single', title: '  ', question: ' ', options: [{ key: 'a' }] },
+    { key: 'same', type: 'single', title: where, question: where, options: [{ key: 'a' }] },
+  ] });
+  assert.deepEqual(doc.items.map((item) => item.title), ['Token store', where, where, 'blank-both', where]);
+  assert.deepEqual(doc.items.map((item) => item.question), [where, null, null, null, null]);
+});
+
 test('FR-DEC-003 AC-7: with no saved draft every item starts empty, the recommended option not chosen', () => {
   const doc = model.readDecisionDocument(request);
   const choices = model.choicesFromAnswers(doc, []);
@@ -529,6 +542,28 @@ test('FR-DEC-003 AC-2: header, background, item cards and the summary with Decid
   assert.match(viewEl.querySelector('.decision-background')?.textContent ?? '', /logs the user out/);
   assert.equal(viewEl.querySelectorAll('.decision-items [data-decision-item]').length, 4);
   assert.equal(decide(viewEl)?.textContent, msg('decision.summary.decide'));
+  assert.ok(container);
+});
+
+test('FR-DEC-003 AC-3: a card with a title and a question shows the title as its heading and the question sentence under it; with an empty title the question is the heading', async () => {
+  const where = 'Where should the login token be kept?';
+  const devices = 'Which devices should stay signed in?';
+  const asked = { ...request, items: [
+    { ...request.items[0], title: 'Token store', question: where },
+    { ...request.items[1], title: '', question: devices },
+    request.items[2],
+    request.items[3],
+  ] };
+  const { container } = await openWindow(fakeClient(record({ request: asked })));
+  const first = card(document, 1)!;
+  const heading = first.querySelector('.decision-item-question');
+  assert.equal(heading?.textContent, 'Token store');
+  assert.equal(first.querySelector('.decision-item-qtext')?.textContent, where, 'the question sentence is shown under the heading');
+  assert.equal(first.getAttribute('aria-labelledby'), heading?.id, 'the card is still named by its heading');
+  const second = card(document, 2)!;
+  assert.equal(second.querySelector('.decision-item-question')?.textContent, devices, 'an empty title gives way to the question');
+  assert.equal(second.querySelectorAll('.decision-item-qtext').length, 0, 'the question is not shown twice');
+  assert.equal(card(document, 3)!.querySelectorAll('.decision-item-qtext').length, 0, 'an item with only a title shows no question sentence');
   assert.ok(container);
 });
 

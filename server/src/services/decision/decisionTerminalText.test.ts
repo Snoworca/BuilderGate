@@ -60,6 +60,20 @@ test('FR-DEC-005 AC-1 the result text has the header with the DR id, every item 
   ]);
 });
 
+test('FR-DEC-005 AC-1 an item title is the first non-blank of title, question and key, then its number', () => {
+  const asked = request('en');
+  asked.items = [
+    { ...asked.items[0], title: '', question: 'Where should the login token be kept?' },
+    { ...asked.items[1], title: '  ', question: '', key: 'scope' },
+    { ...asked.items[2], title: '', key: '' },
+    asked.items[3],
+  ] as typeof asked.items;
+  const lines = formatDecisionResult(source({ request: asked })).split('\n');
+  assert.equal(lines[1], '1. Where should the login token be kept? → (a) httpOnly cookie [filled with the recommendation]');
+  assert.match(lines[3], /^2\. scope → /);
+  assert.match(lines[4], /^3\. #3 → /);
+});
+
 test('FR-DEC-005 AC-1 the last line names buildergate.decision.get with the id and the text carries no file path', () => {
   const text = formatDecisionResult(source());
   const lines = text.split('\n');
