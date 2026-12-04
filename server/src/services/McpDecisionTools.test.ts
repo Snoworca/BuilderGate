@@ -1567,6 +1567,36 @@ test('IR-DEC-004 AC-6: markdown over 20,000 characters answers DECISION_TOO_LARG
   }
 });
 
+test('IR-DEC-004 AC-6: the answer keeps the request size limits (D-024): mermaid blocks of at most 20 KB and 10 an answer, 256 KB in all; over them DECISION_TOO_LARGE stores nothing', async () => {
+  const { call, db } = await harness();
+  const id = String((await call('buildergate.decision.request', minimal())).id);
+  const diagram = '```mermaid\nflowchart LR\n  A --> B\n```';
+  const diagrams = (count: number) => Array.from({ length: count }, () => diagram).join('\n\n');
+  const over: Array<[string, Rec, string, number]> = [
+    ['11 mermaid blocks across markdown and references', { markdown: diagrams(6), references: [{ key: 'R1', body: diagrams(5) }] }, 'mermaid', 10],
+    ['a mermaid block over 20 KB', { markdown: '```mermaid\n' + '\u00e9'.repeat(10_300) + '\n```' }, 'markdown', 20 * 1024],
+    ['an answer over 256 KB', { markdown: 'x', references: Array.from({ length: 14 }, (_, n) => ({ key: 'R' + n, body: 'b'.repeat(19_000) })) }, 'answer', 256 * 1024],
+    ['reference titles and sources that make the answer over 256 KB', {
+      markdown: 'x', references: Array.from({ length: 50 }, (_, n) => ({ key: 'R' + n, title: 't'.repeat(20_000), body: 'b', source: 's'.repeat(20_000) })),
+    }, 'answer', 256 * 1024],
+  ];
+  for (const [name, args, field, limit] of over) {
+    const refused = await call(EXPLAIN, { id, item: 1, ...args });
+    assert.equal(refused.code, 'DECISION_TOO_LARGE', name + ': ' + JSON.stringify(refused).slice(0, 300));
+    assert.equal(refused.field, field, name + ': ' + JSON.stringify(refused).slice(0, 300));
+    assert.equal(refused.limit, limit, name);
+  }
+  assert.equal(explanationAnswerRows(db, id).length, 0, 'nothing was stored');
+  const within: Array<[string, Rec]> = [
+    ['10 mermaid blocks', { markdown: diagrams(5), references: [{ key: 'R1', body: diagrams(5) }] }],
+    ['an answer under 256 KB', { markdown: 'x', references: Array.from({ length: 13 }, (_, n) => ({ key: 'R' + n, body: 'b'.repeat(19_000) })) }],
+  ];
+  for (const [name, args] of within) {
+    const accepted = await call(EXPLAIN, { id, item: 1, ...args });
+    assert.equal(accepted.ok, true, name + ': ' + JSON.stringify(accepted).slice(0, 300));
+  }
+});
+
 test('IR-DEC-004 AC-2: malformed explain arguments answer DECISION_INVALID with the path and store nothing', async () => {
   const { call, db } = await harness();
   const id = String((await call('buildergate.decision.request', minimal())).id);

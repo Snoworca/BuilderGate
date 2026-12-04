@@ -370,6 +370,11 @@ test('FR-DEC-009 AC-1 a list row counts the answered explanation questions not y
   addExplanation(h.db, unread, 'Q-2', 'answered', 'delivered');
   addExplanation(h.db, unread, 'Q-3', 'asked', 'waiting');
   addExplanation(h.db, read, 'Q-4', 'answered', 'delivered');
+  // An answered question has its answer row (IR-DEC-004 AC-2); the unread count reads that row with read_at.
+  for (const [requestId, questionId] of [[unread, 'Q-1'], [unread, 'Q-2'], [read, 'Q-4']]) {
+    h.db.prepare(`INSERT INTO decision_explanation_answers (request_id, question_id, seq, body, answered_at, answered_by_session_key, answered_by_alias)
+      VALUES (?, ?, 1, 'because', '2026-12-02T00:30:00.000Z', 'key-b', 'Agent B')`).run(requestId, questionId);
+  }
   h.realPrepare("UPDATE decision_explanations SET read_at = '2026-12-02T01:00:00.000Z' WHERE id IN ('Q-2', 'Q-4')").run();
   const rows = listRows(h.service, 'all');
   assert.equal(rows.find((row) => row.id === unread)?.unreadAnswers, 1, 'an answered question with no read_at is unread; an asked one is not answered yet');

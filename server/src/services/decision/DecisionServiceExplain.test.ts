@@ -438,6 +438,26 @@ test('FR-DEC-012 AC-5: a result and a question to one session go one after anoth
   assert.deepEqual(h.pasted.map((paste) => paste.text.split('\n')[0].includes('answer]') ? 'result' : 'question'), ['result', 'question']);
 });
 
+test('FR-DEC-006 AC-6 FR-DEC-012 AC-5 AC-11: a result held behind a question is typed before the result of deciding that question\'s request (I-002)', async () => {
+  const h = await deliveryHarness();
+  const asking = h.register('key-a', 'Asking');
+  asked(h.service.ask(asking, 1, { question: 'Q?', uiLang: 'en' }));
+  await h.settled();
+  assert.equal(h.pasted.length, 1, 'the question is typed');
+  h.advance(60_000);
+  const earlier = h.register('key-a', 'Earlier');
+  decideAll(h, earlier);
+  await h.settled();
+  assert.equal(h.pasted.length, 1, 'the earlier result holds behind the unanswered question');
+  h.advance(60_000);
+  decideAll(h, asking);
+  await h.settled();
+  const order = h.pasted.slice(1).map((paste) => paste.text.split('\n')[0]);
+  assert.equal(order.length, 2, JSON.stringify(order));
+  assert.match(order[0], /Earlier/, 'the result decided first is typed first: ' + JSON.stringify(order));
+  assert.match(order[1], /Asking/);
+});
+
 test('FR-DEC-012 AC-5 AC-9: Ask again re-delivers the same Q id, not held by that question itself, and adds no question', async () => {
   const h = await deliveryHarness();
   const id = h.register();
@@ -595,6 +615,24 @@ test('FR-DEC-012 AC-8: marking read sets read_at on the answered questions, clea
   assert.deepEqual(h.changed, [id]);
   h.service.markExplanationsRead(id);
   assert.deepEqual(h.changed, [id], 'nothing left to mark: no second notice');
+});
+
+test('FR-DEC-012 AC-8 IR-DEC-004 AC-4 AC-5: a late answer to a withdrawn or superseded question is unread in the list until marked read', async () => {
+  const h = await deliveryHarness();
+  const id = h.register();
+  asked(h.service.ask(id, 1, { question: 'Withdrawn?', uiLang: 'en' }));
+  await h.settled();
+  assert.equal((h.service.withdrawExplanation(id, 'Q1') as { ok: boolean }).ok, true);
+  asked(h.service.ask(id, 2, { question: 'Superseded?', uiLang: 'en' }));
+  await h.settled();
+  decideAll(h, id);
+  assert.deepEqual([questionRow(h.db, id, 'Q1').state, questionRow(h.db, id, 'Q2').state], ['withdrawn', 'superseded']);
+  explained(h.service.explain(id, { item: 1, question: 'Q1', markdown: 'Late one.', answerer: answererB }));
+  explained(h.service.explain(id, { item: 2, question: 'Q2', markdown: 'Late two.', answerer: answererB }));
+  const unread = () => ((h.service.list('all') as { decisions: Array<{ id: string; unreadAnswers: number }> }).decisions.find((row) => row.id === id))?.unreadAnswers;
+  assert.equal(unread(), 2, 'an answer whose read_at is NULL is unread whatever its question state');
+  h.service.markExplanationsRead(id);
+  assert.equal(unread(), 0);
 });
 
 /** The routes over an in-memory service, served without a TCP port. */

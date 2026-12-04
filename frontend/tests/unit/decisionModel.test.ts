@@ -2526,3 +2526,96 @@ test('FR-DEC-012 AC-8: answers are marked read only while they can be seen: not 
   await openWindow(phone, 'mobile');
   assert.equal(phone.calls.reads, 0, 'item 2 is not the step on screen');
 });
+
+test('FR-DEC-012 AC-8 IR-DEC-004 AC-4 AC-5: an answer not read is unread whatever its question became, withdrawn or superseded', () => {
+  const list = [
+    answered({ id: 'Q1', itemNo: 2, state: 'superseded' }),
+    answered({ id: 'Q2', itemNo: 3, state: 'withdrawn' }),
+    explanationOf({ id: 'Q3', itemNo: 4, state: 'withdrawn' }),
+    answered({ id: 'Q4', itemNo: 1, state: 'superseded', readAt: minutesAgo(0) }),
+  ];
+  assert.deepEqual(model.unreadExplanationItems(list), [2, 3]);
+});
+
+test('FR-DEC-012 AC-8: on the phone, answers on two items are marked read once both items were shown', async () => {
+  const phone = explainClient(record(), [answered({ id: 'Q1', itemNo: 1 }), answered({ id: 'Q2', itemNo: 2 })]);
+  await openWindow(phone, 'mobile');
+  assert.equal(phone.calls.reads, 0, 'the answer of item 2 was not shown yet');
+  await click(document.querySelector('.decision-mobile-next'));
+  assert.equal(phone.calls.reads, 1, 'both answers were shown, so they are marked read');
+  assert.equal(document.querySelectorAll('.decision-explain-answer[data-unread="true"]').length, 0);
+});
+
+test('FR-DEC-012 AC-8: a mark read that failed is tried again the next time the answers are shown', async () => {
+  const hidable = document as unknown as { visibilityState: string };
+  let state = 'visible';
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+  try {
+    const client = explainClient(record(), [answered()]);
+    const markRead = client.explanation!.markRead;
+    let fail = true;
+    client.explanation!.markRead = async (id) => {
+      if (!fail) return markRead(id);
+      fail = false;
+      client.calls.reads += 1;
+      return { ok: false, code: 'NETWORK', message: 'offline' };
+    };
+    await openWindow(client);
+    assert.equal(client.calls.reads, 1, 'the first mark read failed');
+    state = 'hidden';
+    await act(async () => { document.dispatchEvent(new (view().Event)('visibilitychange')); });
+    await settle();
+    state = 'visible';
+    await act(async () => { document.dispatchEvent(new (view().Event)('visibilitychange')); });
+    await settle();
+    assert.equal(client.calls.reads, 2, 'shown again, the answers are marked read again');
+    assert.equal(document.querySelectorAll('.decision-explain-answer[data-unread="true"]').length, 0);
+    assert.equal(hidable.visibilityState, 'visible');
+  } finally {
+    delete (document as unknown as Record<string, unknown>).visibilityState;
+  }
+});
+
+/** Opens the window with item 3 asked, then lets its answer arrive while item 3 is out of view. */
+async function arriveOffscreen(initial: DecisionRecord) {
+  const client = explainClient(initial, [explanationOf({ id: 'Q1', itemNo: 3 })]);
+  await openWithFeed(client);
+  client.calls.list = [answered({ id: 'Q1', itemNo: 3 })];
+  await act(async () => { emit('decisions:changed', { id: 'DR-0042', pending: 1 }); });
+  await settle();
+  assert.ok(document.querySelector('.decision-explain-arrived'), 'the arrival strip shows');
+  assert.equal(client.calls.reads, 0, 'an answer that arrived out of view is not read yet');
+  assert.ok(card(document, 3)?.querySelector('.decision-explain-answer[data-unread="true"]'));
+  return client;
+}
+
+test('FR-DEC-012 AC-7 AC-8: an answer that arrives out of view stays unread until View on the arrival strip goes to it', async () => {
+  const client = await arriveOffscreen(record());
+  await click(document.querySelector('.decision-explain-arrived-view'));
+  assert.equal(client.calls.reads, 1, 'View went to the answer, so it is read');
+});
+
+test('FR-DEC-012 AC-7 AC-8: an answer that arrives out of view is marked read once the table of contents goes to its item', async () => {
+  const client = await arriveOffscreen(longRecord());
+  assert.ok(toc()?.querySelector('[data-toc-item="3"] .decision-toc-unread'), 'the unread dot points to it');
+  await click(toc()?.querySelector('[data-toc-item="1"]'));
+  assert.equal(client.calls.reads, 0, 'another item is not the answer');
+  await click(toc()?.querySelector('[data-toc-item="3"]'));
+  assert.equal(client.calls.reads, 1);
+});
+
+test('FR-DEC-012 AC-7 AC-8: an answer that arrives out of view is marked read once it is scrolled into view', async () => {
+  const client = await arriveOffscreen(record());
+  const scroller = document.querySelector('.decision-view') as HTMLElement;
+  const item3 = card(document, 3) as HTMLElement;
+  const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  scroller.getBoundingClientRect = () => rect(0, 500);
+  item3.getBoundingClientRect = () => rect(600, 800);
+  await act(async () => { scroller.dispatchEvent(new (view().Event)('scroll')); });
+  await settle();
+  assert.equal(client.calls.reads, 0, 'still below the visible part');
+  item3.getBoundingClientRect = () => rect(100, 300);
+  await act(async () => { scroller.dispatchEvent(new (view().Event)('scroll')); });
+  await settle();
+  assert.equal(client.calls.reads, 1, 'scrolled into view, the answer is read');
+});
