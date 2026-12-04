@@ -115,15 +115,26 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
 
   // @req FR-DEC-003 AC-7 AC-9 AC-10 AC-11
   /** Takes a server record: the choices are read from it once, then only the answers of a request no longer pending replace them. */
-  const applyRecord = useCallback((next: DecisionRecord) => {
+  const applyRecord = useCallback((read: DecisionRecord) => {
+    // A reread of an unchanged request keeps the request object, so the parsed document, its
+    // references and the card callbacks stay the same and no agent markdown is parsed again.
+    const previous = recordRef.current;
+    const next = previous !== null && JSON.stringify(previous.request) === JSON.stringify(read.request) ? { ...read, request: previous.request } : read;
     const nextDoc = readDecisionDocument(next.request);
     if (next.status === 'pending') sawPendingRef.current = true;
-    const decidedElsewhere = isDecidedElsewhere(next, {
+    const trace = {
       sawPending: sawPendingRef.current,
       submitting: submittingRef.current,
       ownDecidedAt: ownDecidedAtRef.current,
       lastSubmitted: lastSubmittedRef.current,
-    });
+    };
+    const decidedElsewhere = isDecidedElsewhere(next, trace);
+    if (!decidedElsewhere && isDecidedElsewhere(next, { ...trace, lastSubmitted: null })) {
+      // The decision of a submit whose reply was lost: it is this screen's, so its failure goes.
+      ownDecidedAtRef.current = next.decidedAt;
+      lastSubmittedRef.current = null;
+      setError(null);
+    }
     recordRef.current = next;
     setRecord(next);
     setElsewhere(decidedElsewhere);
