@@ -285,6 +285,29 @@ test('SEC-DEC-002 AC-2: an image in a diagram label is never fetched, since labe
   assert.doesNotMatch(result.svg, /<img|<foreignObject/i, 'no HTML label, so no image element that would load');
 });
 
+/** A mermaid config fontFamily that would close the declaration and add a background image from another site. */
+const CSS_FETCH = 'serif; background-image: url(https://evil.example/beacon.png)';
+/** CSS that loads a resource: url() to anything but a fragment of the diagram itself, or @import. */
+const LOADING_CSS = /url\s*\(\s*(?!['"]?#)|@import/i;
+
+test('SEC-DEC-002 AC-2: an agent fontFamily in frontmatter cannot make the diagram load an external image through its style', async () => {
+  const { renderDecisionMermaid } = await loadDecisionMermaid();
+  const code = ['---', 'config:', '  fontFamily: "' + CSS_FETCH + '"', '---', 'flowchart LR', '  A --> B'].join('\n');
+  const result = await renderDecisionMermaid(code, 'dark');
+  assert.ok('svg' in result, 'the diagram draws');
+  assert.doesNotMatch(result.svg, LOADING_CSS, 'no CSS in the drawn diagram loads anything');
+  assert.equal(result.svg.includes('evil.example'), false, 'the agent font setting does not reach the drawn diagram');
+});
+
+test('SEC-DEC-002 AC-2: an agent fontFamily in an init directive cannot make the diagram load an external image through its style', async () => {
+  const { renderDecisionMermaid } = await loadDecisionMermaid();
+  const code = ['%%{init: {"fontFamily": "' + CSS_FETCH + '"}}%%', 'flowchart LR', '  A --> B'].join('\n');
+  const result = await renderDecisionMermaid(code, 'light');
+  assert.ok('svg' in result, 'the diagram draws');
+  assert.doesNotMatch(result.svg, LOADING_CSS, 'no CSS in the drawn diagram loads anything');
+  assert.equal(result.svg.includes('evil.example'), false, 'the agent font setting does not reach the drawn diagram');
+});
+
 /** The links of a drawn diagram as [address, target, rel], read from an inert template so nothing loads. */
 function diagramLinks(svg: string): Array<[string | null, string | null, string | null]> {
   const template = document.createElement('template');
