@@ -24,15 +24,22 @@ export interface DecisionArrivalPlan {
 }
 
 // @req FR-DEC-009 AC-7
-/** The pending requests not seen before; a null seen set is the first read, which only learns what is there. */
-export function decisionArrivals(seen: ReadonlySet<string> | null, rows: readonly DecisionListSource[]): { seen: ReadonlySet<string>; arrived: DecisionListSource[] } {
+/**
+ * The pending requests not seen before. A null seen set is the first read, which only learns what is there, except
+ * the requests a broadcast named before that read came (namedBeforeFirstRead): they arrived while it was on its way.
+ */
+export function decisionArrivals(
+  seen: ReadonlySet<string> | null,
+  rows: readonly DecisionListSource[],
+  namedBeforeFirstRead: readonly string[] = [],
+): { seen: ReadonlySet<string>; arrived: DecisionListSource[] } {
   const pending = rows.filter((row) => row.status === 'pending');
   const next = new Set(seen ?? []);
   const arrived: DecisionListSource[] = [];
   for (const row of pending) {
     if (next.has(row.id)) continue;
     next.add(row.id);
-    if (seen !== null) arrived.push(row);
+    if (seen !== null || namedBeforeFirstRead.includes(row.id)) arrived.push(row);
   }
   return { seen: next, arrived };
 }
@@ -68,17 +75,26 @@ export function planDecisionArrivals(arrived: readonly DecisionListSource[], con
 }
 
 // @req FR-DEC-009 AC-7 AC-8
-/** Calls onArrive with the requests that arrive; the rows of the first render and of the first list read raise nothing. */
-export function useDecisionArrivals(rows: readonly DecisionListSource[], onArrive: (arrived: DecisionListSource[]) => void): void {
+/**
+ * Calls onArrive with the requests that arrive; the rows of the first render and of the first list read raise nothing,
+ * but for the requests a broadcast named before that read came (useDecisions' namedBeforeFirstRead).
+ */
+export function useDecisionArrivals(
+  rows: readonly DecisionListSource[],
+  onArrive: (arrived: DecisionListSource[]) => void,
+  namedBeforeFirstRead: readonly string[] = [],
+): void {
   const initialRows = useRef(rows);
   const seen = useRef<ReadonlySet<string> | null>(null);
   const callback = useRef(onArrive);
+  const named = useRef(namedBeforeFirstRead);
   useEffect(() => {
     callback.current = onArrive;
+    named.current = namedBeforeFirstRead;
   });
   useEffect(() => {
     if (rows === initialRows.current) return;
-    const result = decisionArrivals(seen.current, rows);
+    const result = decisionArrivals(seen.current, rows, named.current);
     seen.current = result.seen;
     if (result.arrived.length > 0) callback.current(result.arrived);
   }, [rows]);

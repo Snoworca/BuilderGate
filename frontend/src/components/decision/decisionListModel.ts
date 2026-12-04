@@ -1,7 +1,7 @@
 // FR-DEC-008: the list of decision requests, without React. The rows come from the decisions:changed feed
 // (useDecisions); this module groups and orders them, says what each row shows, and opens the list.
 import type { DecisionCallResult, DecisionClient, DecisionListRow } from './decisionModel.ts';
-import { openDecision } from './decisionWindowStore.ts';
+import { closeDecision, openDecision } from './decisionWindowStore.ts';
 
 /** The fields GET /api/decisions carries beyond DecisionListRow, read as absent when missing. */
 export interface DecisionListSource extends DecisionListRow {
@@ -146,6 +146,8 @@ export function decisionFeedClient(base: DecisionClient, list: DecisionListClien
 }
 
 let listOpen = false;
+/** The request openDecisionList last opened instead of the list (FR-DEC-008 AC-6), until the list opens. */
+let openedInsteadOfList: string | null = null;
 const listeners = new Set<() => void>();
 
 function publish(): void {
@@ -166,12 +168,30 @@ export function isDecisionListOpen(): boolean {
 export function openDecisionList(rows: readonly DecisionListRow[]): void {
   const pending = rows.filter((row) => row.status === 'pending');
   if (pending.length === 1) {
+    openedInsteadOfList = pending[0].id;
     openDecision(pending[0].id);
     return;
   }
+  showList();
+}
+
+function showList(): void {
+  openedInsteadOfList = null;
   if (listOpen) return;
   listOpen = true;
   publish();
+}
+
+// @req FR-DEC-008 AC-6
+export function isOpenedInsteadOfList(id: string): boolean {
+  return openedInsteadOfList === id;
+}
+
+// @req FR-DEC-008 AC-5 AC-6
+/** All requests of a request opened instead of the list: it makes way for the list, opened as a list whatever is pending. */
+export function showAllDecisions(fromId: string): void {
+  closeDecision(fromId);
+  showList();
 }
 
 // @req FR-DEC-008 AC-1

@@ -9,11 +9,12 @@
   color: var(--fg);
 }
 
+/* FR-DEC-010 AC-5: over the phone full-screen views (to-do 900, drawer 999, Git 1200), under the windows (5000). */
 .decision-surface-page,
 .decision-surface-mobile {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: 2000;
 }
 
 .decision-surface-bar {
@@ -499,7 +500,7 @@
   position: fixed;
   right: var(--sp-4);
   bottom: var(--sp-4);
-  z-index: 100;
+  z-index: 4000; /* the toast band, as the messenger toasts */
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);

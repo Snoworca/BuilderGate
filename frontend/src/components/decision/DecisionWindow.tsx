@@ -20,7 +20,7 @@ import type { ChipTone } from '../ui';
 import { DecisionDeliveryBanner } from './DecisionDeliveryBanner.tsx';
 import { DecisionItemCard } from './DecisionItemCard.tsx';
 import { DecisionList } from './DecisionList.tsx';
-import type { DecisionListClient } from './decisionListModel.ts';
+import { isOpenedInsteadOfList, showAllDecisions, type DecisionListClient } from './decisionListModel.ts';
 import { DecisionMarkdown } from './DecisionMarkdown.tsx';
 import { DecisionSummary } from './DecisionSummary.tsx';
 import { DecisionTargetPicker } from './DecisionTargetPicker.tsx';
@@ -138,6 +138,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   /** When the delivery was read, so the elapsed wait counts on between reads. */
   const [deliveryReadAt, setDeliveryReadAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
+  // @req FR-DEC-008 AC-6: opened instead of the list, the window leads to the whole list.
+  const [insteadOfList] = useState(() => isOpenedInsteadOfList(id));
   const [pressEnter, setPressEnter] = useState(false);
   const [enterWarning, setEnterWarning] = useState(false);
   const [pickerAsked, setPickerAsked] = useState(false);
@@ -670,6 +672,9 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
             <time className="decision-time" dateTime={record.createdAt}>{formatRequestTime(record.createdAt)}</time>
             <Chip tone={STATUS_TONE[record.status] ?? 'neutral'} className="decision-status">{t(STATUS_LABEL[record.status] ?? 'decision.status.pending')}</Chip>
             <span className="decision-agent-mark">{t('decision.header.agentMark')}</span>
+            {insteadOfList && (
+              <Button size="md" className="decision-all-requests" onClick={() => showAllDecisions(id)}>{t('decision.window.allRequests')}</Button>
+            )}
           </div>
         </header>
         {elsewhere && <p className="decision-elsewhere" role="status">{t('decision.readOnly.decidedElsewhere')}</p>}

@@ -212,6 +212,7 @@
   "contextMenu.root": "Menu",
   "decision.window.title": "Decision request",
   "decision.window.titleWithId": "Decision request {id}",
+  "decision.window.allRequests": "All requests",
   "decision.list.title": "Decision requests",
   "decision.list.thisWorkspaceOnly": "This workspace only",
   "decision.list.empty": "No decision requests.",

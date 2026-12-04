@@ -305,11 +305,8 @@ export class DecisionService {
     const asked = new Map((db.prepare(`SELECT request_id, count(*) AS n FROM decision_explanations
       WHERE state = 'asked' GROUP BY request_id`).all() as Array<{ request_id: string; n: number }>)
       .map((row) => [row.request_id, Number(row.n)]));
-    const drafted = new Map((db.prepare(`SELECT request_id, count(*) AS n FROM decision_answers
-      WHERE revision = 0 AND (via = 'deferred' OR selected_option_keys <> '[]'
-        OR trim(coalesce(other_text, '')) <> '' OR trim(coalesce(text, '')) <> '')
-      GROUP BY request_id`).all() as Array<{ request_id: string; n: number }>)
-      .map((row) => [row.request_id, Number(row.n)]));
+    const drafted = new Set((db.prepare('SELECT DISTINCT request_id FROM decision_answers WHERE revision = 0')
+      .all() as Array<{ request_id: string }>).map((row) => row.request_id));
     const unread = new Map((db.prepare(`SELECT request_id, count(*) AS n FROM decision_explanations
       WHERE state = 'answered' AND read_at IS NULL GROUP BY request_id`).all() as Array<{ request_id: string; n: number }>)
       .map((row) => [row.request_id, Number(row.n)]));
@@ -321,7 +318,7 @@ export class DecisionService {
         stale: this.isStale(row, nowMs),
         requesterAlive: this.requesterAlive(row),
         pendingQuestions: asked.get(row.id) ?? 0,
-        draftAnswered: drafted.get(row.id) ?? 0,
+        draftAnswered: drafted.has(row.id) ? this.draftAnswered(row.id) : 0,
         unreadAnswers: unread.get(row.id) ?? 0,
       }));
     return { ok: true, decisions };
@@ -787,6 +784,15 @@ export class DecisionService {
     return row.status === 'superseded' ? getDecisionSupersededBy(this.deps.db, row.id) : null;
   }
 
+  // @req FR-DEC-008 AC-2
+  /** The draft's answered items, read as the window and the submit check read them (answersItem). */
+  private draftAnswered(id: string): number {
+    const read = this.readDocument(id);
+    const items = read.ok ? (read.request as { items?: unknown }).items : undefined;
+    return listDecisionAnswers(this.deps.db, id, 0)
+      .filter((answer) => answersItem(answer, Array.isArray(items) ? items[answer.itemNo - 1] : undefined)).length;
+  }
+
   // @req FR-DEC-001 AC-7
   private isStale(row: Pick<DecisionRequestRecord, 'status' | 'createdAt'>, nowMs: number): boolean {
     return row.status === 'pending' && nowMs - Date.parse(row.createdAt) > DECISION_STALE_AFTER_MS;
@@ -814,14 +820,14 @@ export class DecisionService {
     if (!Array.isArray(items)) return checked;
     const draft = listDecisionAnswers(this.deps.db, id, 0);
     for (const [index, item] of items.entries()) {
-      const min = isJsonObject(item) && item.type === 'multiple' ? item.min : undefined;
-      if (!Number.isInteger(min) || (min as number) < 1) continue;
+      const min = multipleMinOf(item);
+      if (min === undefined) continue;
       const itemNo = index + 1;
       const answer = [...checked.answers].reverse().find((candidate) => candidate.itemNo === itemNo)
         ?? draft.find((candidate) => candidate.itemNo === itemNo);
       if (!answer || answer.via === 'deferred') continue;
-      const count = answer.selectedOptionKeys.length + (typeof answer.otherText === 'string' && answer.otherText.trim() !== '' ? 1 : 0);
-      if (count > 0 && count < (min as number)) return answerInvalid(`item ${itemNo} takes at least ${min} answers`);
+      const count = chosenCount(answer);
+      if (count > 0 && count < min) return answerInvalid(`item ${itemNo} takes at least ${min} answers`);
     }
     return checked;
   }
@@ -888,6 +894,27 @@ function answerProblem(answer: unknown, formTypes: readonly DecisionFormType[]):
 // @req IR-DEC-001 AC-4
 function isLongerThanNoteLimit(note: unknown): boolean {
   return typeof note === 'string' && isLongerThan(note, DECISION_NOTE_MAX_CHARS);
+}
+
+const isFilledText = (value: unknown): boolean => typeof value === 'string' && value.trim() !== '';
+
+/** What min counts: the options chosen and written own text (max counts options only). */
+const chosenCount = (answer: Pick<DecisionAnswerInput, 'selectedOptionKeys' | 'otherText'>): number =>
+  answer.selectedOptionKeys.length + (isFilledText(answer.otherText) ? 1 : 0);
+
+/** The min of a multiple item; undefined for any other item and for a min below one. */
+function multipleMinOf(item: unknown): number | undefined {
+  const min = isJsonObject(item) && item.type === 'multiple' ? item.min : undefined;
+  return Number.isInteger(min) && (min as number) >= 1 ? min as number : undefined;
+}
+
+// @req FR-DEC-008 AC-2
+// @req FR-DEC-003 AC-8
+/** Whether an answer answers its item: Decide later, written text, or enough chosen to reach the item's min, one at least. */
+function answersItem(answer: Pick<DecisionAnswerInput, 'selectedOptionKeys' | 'otherText' | 'text' | 'via'>, item: unknown): boolean {
+  if (answer.via === 'deferred') return true;
+  if (isFilledText(answer.text)) return true;
+  return chosenCount(answer) >= (multipleMinOf(item) ?? 1);
 }
 
 const hasText = (value: unknown): boolean => typeof value === 'string' && value !== '';

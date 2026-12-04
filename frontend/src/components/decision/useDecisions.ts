@@ -14,6 +14,8 @@ export interface DecisionsState {
   /** The requests still waiting for the user. */
   pending: number;
   rows: readonly DecisionListRow[];
+  /** FR-DEC-009 AC-7: the ids broadcasts named before the first rows came; those rows announce them as arrivals. */
+  namedBeforeFirstRead: readonly string[];
 }
 
 type FeedValue = { kind: 'list'; rows: DecisionListRow[] } | { kind: 'changed'; id: string; pending: number | null };
@@ -31,8 +33,20 @@ const countPending = (rows: readonly DecisionListRow[]): number => rows.filter((
 
 // @req FR-DEC-003 AC-12
 export function useDecisions(client: DecisionClient): DecisionsState {
-  const [state, setState] = useState<DecisionsState>({ pending: 0, rows: [] });
+  const [state, setState] = useState<DecisionsState>({ pending: 0, rows: [], namedBeforeFirstRead: [] });
   const readSeq = useRef(0);
+  // @req FR-DEC-009 AC-7: null once the first rows are in the state.
+  const namedEarly = useRef<string[] | null>([]);
+
+  const applyRows = useCallback((rows: DecisionListRow[], pending: number | null) => {
+    const named = namedEarly.current;
+    namedEarly.current = null;
+    setState((current) => ({
+      rows,
+      pending: pending ?? current.pending,
+      namedBeforeFirstRead: named ?? current.namedBeforeFirstRead,
+    }));
+  }, []);
 
   // @req FR-DEC-003 AC-10 AC-12: on every socket connect an open window rereads its request, as the feed reads the list.
   const { status } = useWebSocketState();
@@ -47,18 +61,19 @@ export function useDecisions(client: DecisionClient): DecisionsState {
 
   const onValue = useCallback((value: FeedValue) => {
     if (value.kind === 'list') {
-      setState({ rows: value.rows, pending: countPending(value.rows) });
+      applyRows(value.rows, countPending(value.rows));
       return;
     }
+    if (namedEarly.current !== null) namedEarly.current = [...namedEarly.current, value.id];
     noteDecisionChanged(value.id);
     if (value.pending !== null) setState((current) => ({ ...current, pending: value.pending as number }));
     const seq = ++readSeq.current;
     void client.list().then((rows) => {
-      if (rows !== null && seq === readSeq.current) setState((current) => ({ ...current, rows }));
+      if (rows !== null && seq === readSeq.current) applyRows(rows, null);
     }, () => {
       // The next broadcast or reconnect reads the list again.
     });
-  }, [client]);
+  }, [client, applyRows]);
 
   useServerFeed<FeedValue>({ read: readList, event: DECISIONS_CHANGED_EVENT, parse: readChange, onValue });
   return state;

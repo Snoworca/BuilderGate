@@ -1113,7 +1113,7 @@ function AppContent() {
     });
     setDecisionNotice(plan.notice);
     for (const id of plan.open) openDecision(id);
-  });
+  }, decisions.namedBeforeFirstRead);
   const shownDecisionNotice = decisionNotice !== null && decisions.rows.some((row) => row.id === decisionNotice.id && row.status === 'pending')
     ? decisionNotice
     : null;

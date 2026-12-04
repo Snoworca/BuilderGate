@@ -212,6 +212,7 @@
   "contextMenu.root": "메뉴",
   "decision.window.title": "결정 요청",
   "decision.window.titleWithId": "결정 요청 {id}",
+  "decision.window.allRequests": "전체 요청",
   "decision.list.title": "결정 요청 목록",
   "decision.list.thisWorkspaceOnly": "이 Workspace 만",
   "decision.list.empty": "결정 요청이 없습니다.",
