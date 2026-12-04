@@ -1,0 +1,42 @@
+{
+  "wave": "wave-9",
+  "round": 1,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "V9-D1",
+      "reason": "FR-DEC-012 AC-12 (failed delivery): the card does not open the picker by itself; it offers 'Ask another session', which opens the picker with no Record only. D-101 reads 'asking MUST open the target picker', so the user step is expected. DecisionServiceExplain.test.ts covers failed -> choose-session. A red test would need a reading the design does not support."
+    },
+    {
+      "id": "V9-D2",
+      "reason": "FR-DEC-012 AC-1: the question field is hidden while a question waits on that item. AC-2/D-093 allow one waiting question per item, and the server refuses a second one with DECISION_QUESTION_WAITING, so the field could not do anything. This is a reading of the AC, not a defect."
+    },
+    {
+      "id": "V9-D3",
+      "reason": "FR-DEC-012 AC-11: the one-line notice shows while questions wait, not only after Decide is pressed. D-100 says 'the summary shows a one-line inline notice that questions are waiting (no dialog, no extra button)'. The test at decisionModel.test.ts asserts no dialog, no button and that Decide proceeds at once."
+    },
+    {
+      "id": "V9-D4",
+      "reason": "IR-DEC-004 AC-6: the explain schema declares maxLength 20000. McpToolService does not validate arguments against the schema, so an over-limit markdown still reaches checkDecisionAnswer and gets DECISION_TOO_LARGE. McpDecisionTools.test.ts 'IR-DEC-004 AC-6' passes in verify.sh."
+    },
+    {
+      "id": "V9-D5",
+      "reason": "Choose another session on a failed, earlier-delivered question clears delivered_at but does not call releaseQuestionHolds for the old session. The interval backstop scheduler (decisionFeature.ts, DECISION_DELIVERY_BACKSTOP_MS) retries waiting deliveries, and no AC says what a moved question should do. No failing behaviour can be shown."
+    },
+    {
+      "id": "V9-D6",
+      "reason": "withdrawnByDeciding also adds withdrawn lines to a later correction revision text (FR-DEC-013). No AC forbids this, and no defect can be shown."
+    }
+  ],
+  "residual": [
+    "Test sufficiency (git grep of '<REQ> AC-<n>' in *.test.ts/*.spec.ts): every one of the 19 ACs is cited — IR-DEC-004 AC-1..6 (3/8/4/4/2/2 direct citations), FR-DEC-012 AC-1..13 (2/4/4/4/5/2/7/15/1/2/3/3/3), plus multi-AC titles.",
+    "Constraints checked: C-001/C-002 no sealed or pinned file in the diff window (npm run check:consumer-manifest exit 0); C-003 no exported DecisionRequest type or decisionId field added; C-007 en/ko keys match, i18nGuards passes in verify.sh, no phonology-dependent particle after a placeholder in the new ko values; C-008 no locks (SQL transactions + in-memory Sets); C-011 TerminalResourcePolicy.test.ts 21/21 pass.",
+    "Exclusions: PRD-43 (explain answers at once, nothing waits for the user), PRD-44 (no deletion or expiry added), PRD-45 (no tool decides), PRD-46 (no notifications or sound) are kept. PRD-47 is kept: answers stay in decision_explanation_answers.body, no file is written, and the prompt source line names only buildergate.decision.get.",
+    "Integration: I-002 is met, because results and prompts share queueAttempt/retryWaiting and decisionHoldReasons (EXPLANATION_UNANSWERED). I-006 is met, because the window rereads explanations on rereadToken and the list reads unreadAnswers from the decisions:changed feed."
+  ],
+  "regression": {
+    "command": "bash docs/research/decision-request/waves/verify.sh",
+    "exit_code": 0
+  }
+}
