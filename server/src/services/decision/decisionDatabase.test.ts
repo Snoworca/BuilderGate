@@ -20,6 +20,7 @@ import {
   listDecisionAnswers,
   openDecisionDatabase,
   saveDecisionAnswers,
+  SCHEMA_V1,
   type NewDecisionRequest,
 } from './decisionDatabase.js';
 
@@ -141,10 +142,63 @@ test('DR-DEC-001 AC-3: schema version 1 creates the four decision tables', async
     for (const name of ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers']) {
       assert.ok(tables.includes(name), name);
     }
-    assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 1);
+    assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 2, 'a new file runs version 1, then the version 2 step');
   } finally {
     db.close();
   }
+});
+
+test('DR-DEC-001 AC-2 AC-3: a new decisions.db is at schema version 2, its requests carrying nullable superseded_by and delivered_revision', async () => {
+  await withDir(async (dir) => {
+    const db = await openOrFail(path.join(dir, 'decisions.db'));
+    try {
+      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 2);
+      const info = db.prepare('PRAGMA table_info(decision_requests)').all() as Row[];
+      const supersededBy = info.find((row) => row.name === 'superseded_by');
+      const deliveredRevision = info.find((row) => row.name === 'delivered_revision');
+      assert.equal(supersededBy?.type, 'TEXT');
+      assert.equal(Number(supersededBy?.notnull), 0);
+      assert.equal(deliveredRevision?.type, 'INTEGER');
+      assert.equal(Number(deliveredRevision?.notnull), 0);
+      const { id } = insertDecisionRequest(db, newRequest());
+      const stored = db.prepare('SELECT superseded_by, delivered_revision FROM decision_requests WHERE id = ?').get(id) as Row;
+      assert.equal(stored.superseded_by, null);
+      assert.equal(stored.delivered_revision, null);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+test('DR-DEC-001 AC-2 AC-3: a version 1 decisions.db is upgraded to version 2 in place, keeping its requests and answers', async () => {
+  await withDir(async (dir) => {
+    const file = path.join(dir, 'decisions.db');
+    const sqlite = await loadSqlite();
+    assert.ok(sqlite, 'node:sqlite');
+    const v1 = new sqlite.DatabaseSync(file);
+    v1.exec(SCHEMA_V1);
+    v1.exec('PRAGMA user_version = 1');
+    const { id } = insertDecisionRequest(v1, newRequest());
+    saveDecisionAnswers(v1, id, 1, [{ itemNo: 1, selectedOptionKeys: ['wal'] }], NOW);
+    v1.prepare("UPDATE decision_requests SET status = 'decided', revision = 1 WHERE id = ?").run(id);
+    const before = getDecisionRequest(v1, id);
+    v1.close();
+
+    const db = await openOrFail(file);
+    try {
+      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 2);
+      assert.equal(columns(db, 'decision_requests').includes('superseded_by'), true);
+      assert.equal(columns(db, 'decision_requests').includes('delivered_revision'), true);
+      assert.deepEqual(getDecisionRequest(db, id), before, 'the request row is kept as it was');
+      assert.equal(getDecisionRequestJson(db, id), requestBody(), 'the body is kept verbatim');
+      assert.deepEqual(listDecisionAnswers(db, id, 1).map((answer) => answer.selectedOptionKeys), [['wal']]);
+      const added = db.prepare('SELECT superseded_by, delivered_revision FROM decision_requests WHERE id = ?').get(id) as Row;
+      assert.equal(added.superseded_by, null);
+      assert.equal(added.delivered_revision, null);
+    } finally {
+      db.close();
+    }
+  });
 });
 
 test('DR-DEC-001 AC-3: decision_explanation_answers has exactly request_id, question_id, seq, body TEXT, answered_at, answered_by_session_key and answered_by_alias', async () => {

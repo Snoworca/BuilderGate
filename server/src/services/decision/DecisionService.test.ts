@@ -1130,3 +1130,83 @@ test('FR-DEC-013 AC-2 a correction clears the text typed for the earlier decisio
   assert.equal(h.service.submit(first, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
   assert.equal(h.service.cancelDelivery(first).ok, true, 'a first decision still waiting is cancelled and edited as before');
 });
+
+test('FR-DEC-013 AC-4 a superseded request links to the request that superseded it, not to an earlier replacement made while it was decided', async () => {
+  const h = await harness();
+  const a = h.register(requesterA, body('A'));
+  assert.equal(h.service.submit(a, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+  h.advance(1000);
+  const c = h.service.register({ body: body('C replaces A while decided'), requester: requesterA, replacesId: a }) as { ok: true; decision: { id: string } };
+  assert.equal(c.ok, true);
+  assert.equal(statusOf(h.db, a), 'decided', 'a decided request is not superseded (AC-5)');
+  h.advance(1000);
+  assert.equal(h.service.cancelDelivery(a).ok, true, 'cancel and edit makes A pending again');
+  h.advance(1000);
+  const b = h.service.register({ body: body('B replaces A while pending'), requester: requesterA, replacesId: a }) as { ok: true; decision: { id: string } };
+  assert.equal(b.ok, true);
+  assert.equal(statusOf(h.db, a), 'superseded');
+  const shown = h.service.get(a) as { ok: true; decision: { replacedBy: string | null } };
+  assert.equal(shown.decision.replacedBy, b.decision.id, 'A links to B, the request that superseded it (C was ' + c.decision.id + ')');
+});
+
+test('FR-DEC-013 AC-4 replaces naming a pending request supersedes it also when the new body duplicates another pending request, linking to that one', async () => {
+  const h = await harness();
+  const a = h.register(requesterA, body('A'));
+  h.advance(1000);
+  const d = h.register(requesterA, body('D'));
+  h.advance(1000);
+  const before = h.requestCount();
+  const r = h.service.register({ body: body('D'), requester: requesterA, replacesId: a }) as { ok: true; decision: { id: string }; duplicateOf: string | null };
+  assert.equal(r.ok, true);
+  assert.equal(r.duplicateOf, d, 'the duplicate is answered, no new request (FR-DEC-001 AC-6)');
+  assert.equal(h.requestCount(), before);
+  assert.equal(statusOf(h.db, a), 'superseded', 'the agent asked to replace A and got a success answer');
+  const shown = h.service.get(a) as { ok: true; decision: { replacedBy: string | null } };
+  assert.equal(shown.decision.replacedBy, d, 'A links to the request that now stands for it');
+  assert.equal(h.changed.includes(a), true, 'the screens hear that A changed');
+  assert.equal(statusOf(h.db, d), 'pending', 'the duplicate itself stays pending');
+  const self = h.service.register({ body: body('D'), requester: requesterA, replacesId: d }) as { ok: true; duplicateOf: string | null };
+  assert.equal(self.ok, true);
+  assert.equal(statusOf(h.db, d), 'pending', 'a duplicate never supersedes itself');
+});
+
+test('FR-DEC-013 AC-3 the changed-items line of a correction is relative to the decision the agent last received', async () => {
+  const opened = await openDecisionDatabase(':memory:');
+  const db = (opened as { ok: true; db: SqliteDatabase }).db;
+  const signals: DecisionTerminalSignals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: false };
+  const typed: string[] = [];
+  const service = new DecisionService({
+    db, clock: { now: () => START },
+    paster: { paste: async (_key, text) => { typed.push(text); return { ok: true }; } },
+    notifier: { changed: () => {} },
+    sessions: { isOpen: () => true },
+    terminal: { read: () => ({ ...signals }) },
+  });
+  const id = (service.register({ body: body(), requester: requesterA }) as { ok: true; decision: { id: string } }).decision.id;
+  assert.equal(service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }, { itemNo: 2, selectedOptionKeys: ['linux'] }, { itemNo: 3, selectedOptionKeys: [], text: 'No' }] }).ok, true);
+  await service.deliveriesSettled();
+  assert.equal(typed.length, 1, 'revision 1 reached the agent');
+  // Revision 2 changes item 1, waits on a busy terminal and is recorded without typing.
+  signals.busy = true;
+  assert.equal(service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);
+  await service.deliveriesSettled();
+  const recorded = await service.deliveryAction(id, { action: 'record-only' });
+  assert.equal(recorded.ok, true, JSON.stringify(recorded).slice(0, 300));
+  assert.equal(typed.length, 1, 'revision 2 was never typed');
+  // Revision 3 changes item 2 and is typed.
+  signals.busy = false;
+  const preview = service.correctionPreview(id, { expectedRevision: 2, answers: [{ itemNo: 2, selectedOptionKeys: ['win'] }] }) as { ok: true; text: string };
+  assert.equal(preview.ok, true, JSON.stringify(preview).slice(0, 300));
+  assert.equal(service.submit(id, { expectedRevision: 2, answers: [{ itemNo: 2, selectedOptionKeys: ['win'] }] }).ok, true);
+  await service.deliveriesSettled();
+  assert.equal(typed.length, 2, 'revision 3 reached the agent');
+  const last = typed[typed.length - 1];
+  assert.equal(last.split('\n')[1], DECISION_TERMINAL_FRAME.en.changedItems([1, 2]), 'the agent last received revision 1: items 1 and 2 differ from it');
+  assert.equal(last.split('\n')[0].includes('correction'), true, 'still framed as a correction');
+  assert.equal(preview.text, last, 'the preview compares against the same revision as the delivery');
+  // Revision 4 changes item 3 only: the agent last received revision 3.
+  assert.equal(service.submit(id, { expectedRevision: 3, answers: [{ itemNo: 3, selectedOptionKeys: [], text: 'Yes' }] }).ok, true);
+  await service.deliveriesSettled();
+  assert.equal(typed[typed.length - 1].split('\n')[1], DECISION_TERMINAL_FRAME.en.changedItems([3]));
+  await service.stopDeliveries();
+});
