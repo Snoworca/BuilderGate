@@ -37,9 +37,12 @@ export interface DecisionClock {
 
 export type { DecisionPaster, DecisionTerminal } from './decisionDelivery.js';
 
+/** A change the screens are told apart from the rest: a new request (FR-DEC-009 AC-7 announces only those). */
+export type DecisionChange = 'created';
+
 /** Hears every change of a request, to tell the screens. */
 export interface DecisionNotifier {
-  changed(id: string): void;
+  changed(id: string, change?: DecisionChange): void;
 }
 
 /** Answers whether the tab of a session key is still open. */
@@ -236,6 +239,11 @@ function draftAnswersAfter(draft: readonly DecisionResultAnswer[], answers: read
   return [...merged.values()].sort((a, b) => a.itemNo - b.itemNo);
 }
 
+/** A query of request_id and n rows, grouped by request, as n by request id. */
+function countByRequest(db: SqliteDatabase, sql: string): Map<string, number> {
+  return new Map((db.prepare(sql).all() as Array<{ request_id: string; n: number }>).map((row) => [row.request_id, Number(row.n)]));
+}
+
 const standIn = (read: DocumentUnavailable): RequestDocument => ({ ok: true, request: null, unavailable: read.reason });
 
 const invalid = (reason: string): Extract<DecisionFailure, { code: 'DECISION_INVALID' }> => ({ ok: false, code: 'DECISION_INVALID', reason });
@@ -283,7 +291,7 @@ export class DecisionService {
       replacesId,
       createdAt: clock.now().toISOString(),
     });
-    notifier.changed(created.id);
+    notifier.changed(created.id, 'created');
     if (replacesId !== null) this.supersede(replacesId, created.id);
     return { ok: true, decision: this.record(created, { ok: true, request: JSON.parse(input.body) }), duplicateOf: null };
   }
@@ -302,14 +310,11 @@ export class DecisionService {
       return invalid(`status must be one of ${DECISION_LIST_FILTERS.join(', ')}`);
     }
     const { db } = this.deps;
-    const asked = new Map((db.prepare(`SELECT request_id, count(*) AS n FROM decision_explanations
-      WHERE state = 'asked' GROUP BY request_id`).all() as Array<{ request_id: string; n: number }>)
-      .map((row) => [row.request_id, Number(row.n)]));
-    const drafted = new Set((db.prepare('SELECT DISTINCT request_id FROM decision_answers WHERE revision = 0')
-      .all() as Array<{ request_id: string }>).map((row) => row.request_id));
-    const unread = new Map((db.prepare(`SELECT request_id, count(*) AS n FROM decision_explanations
-      WHERE state = 'answered' AND read_at IS NULL GROUP BY request_id`).all() as Array<{ request_id: string; n: number }>)
-      .map((row) => [row.request_id, Number(row.n)]));
+    const asked = countByRequest(db, `SELECT request_id, count(*) AS n FROM decision_explanations
+      WHERE state = 'asked' GROUP BY request_id`);
+    const drafted = countByRequest(db, 'SELECT request_id, count(*) AS n FROM decision_answers WHERE revision = 0 GROUP BY request_id');
+    const unread = countByRequest(db, `SELECT request_id, count(*) AS n FROM decision_explanations
+      WHERE state = 'answered' AND read_at IS NULL GROUP BY request_id`);
     const nowMs = this.deps.clock.now().getTime();
     const decisions = listDecisionRequests(db, filter === 'all' ? undefined : filter as DecisionStatus)
       .map(({ deliveredText: _typed, ...row }) => ({
@@ -785,7 +790,7 @@ export class DecisionService {
   }
 
   // @req FR-DEC-008 AC-2
-  /** The draft's answered items, read as the window and the submit check read them (answersItem). */
+  /** The draft's answered items, counted as the window counts them (answersItem); the submit check shares only its min rule. */
   private draftAnswered(id: string): number {
     const read = this.readDocument(id);
     const items = read.ok ? (read.request as { items?: unknown }).items : undefined;

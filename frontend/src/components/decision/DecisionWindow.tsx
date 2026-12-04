@@ -20,7 +20,7 @@ import type { ChipTone } from '../ui';
 import { DecisionDeliveryBanner } from './DecisionDeliveryBanner.tsx';
 import { DecisionItemCard } from './DecisionItemCard.tsx';
 import { DecisionList } from './DecisionList.tsx';
-import { isOpenedInsteadOfList, showAllDecisions, type DecisionListClient } from './decisionListModel.ts';
+import { showAllDecisions, type DecisionListClient } from './decisionListModel.ts';
 import { DecisionMarkdown } from './DecisionMarkdown.tsx';
 import { DecisionSummary } from './DecisionSummary.tsx';
 import { DecisionTargetPicker } from './DecisionTargetPicker.tsx';
@@ -57,7 +57,7 @@ import {
   type DraftSaver,
 } from './decisionModel.ts';
 import { isDeliveryTargetGone, rankDecisionTargets, showsTargetPicker } from './decisionTargetModel.ts';
-import { openDecision, useDecisionRereadToken } from './decisionWindowStore.ts';
+import { decisionWindowDialogId, openDecision, useDecisionRereadToken, useOpenedInsteadOfList } from './decisionWindowStore.ts';
 import './DecisionWindow.css';
 
 /** Where the decision window is drawn; every surface renders the same view. */
@@ -139,7 +139,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   const [deliveryReadAt, setDeliveryReadAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   // @req FR-DEC-008 AC-6: opened instead of the list, the window leads to the whole list.
-  const [insteadOfList] = useState(() => isOpenedInsteadOfList(id));
+  const insteadOfList = useOpenedInsteadOfList(id);
   const [pressEnter, setPressEnter] = useState(false);
   const [enterWarning, setEnterWarning] = useState(false);
   const [pickerAsked, setPickerAsked] = useState(false);
@@ -761,7 +761,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   }
 
   return (
-    <DecisionFrame surface={surface} frameId={`decision-window-${id}`} popoutId={`decision-${id}`} popoutTitleKey="decision.window.title" title={titleText} onClose={onClose} surfaceRef={surfaceRef}>
+    <DecisionFrame surface={surface} frameId={decisionWindowDialogId(id)} popoutId={`decision-${id}`} popoutTitleKey="decision.window.title" title={titleText} onClose={onClose} surfaceRef={surfaceRef}>
       {body}
       {bar}
     </DecisionFrame>

@@ -59,7 +59,12 @@ export async function startDecisionFeature(deps: DecisionFeatureDeps): Promise<D
     db,
     clock: { now },
     paster: deps.paster ?? NO_TERMINAL_DELIVERY,
-    notifier: { changed: (id) => deps.broadcast(DECISIONS_CHANGED_EVENT, { id, pending: service.pendingCount() }) },
+    // @req FR-DEC-009 AC-7: a new request says so, so a screen still reading its first list tells it from an old one.
+    notifier: {
+      changed: (id, change) => deps.broadcast(DECISIONS_CHANGED_EVENT, change === 'created'
+        ? { id, pending: service.pendingCount(), created: true }
+        : { id, pending: service.pendingCount() }),
+    },
     sessions: { isOpen: (sessionKey) => deps.workspaces.getState().tabs.some((tab) => tab.sessionKey === sessionKey) },
     terminal: deps.terminal,
   });

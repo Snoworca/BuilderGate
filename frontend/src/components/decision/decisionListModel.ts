@@ -1,7 +1,9 @@
 // FR-DEC-008: the list of decision requests, without React. The rows come from the decisions:changed feed
 // (useDecisions); this module groups and orders them, says what each row shows, and opens the list.
 import type { DecisionCallResult, DecisionClient, DecisionListRow } from './decisionModel.ts';
-import { closeDecision, openDecision } from './decisionWindowStore.ts';
+import { closeDecision, openDecisionInsteadOfList, showDecisionList } from './decisionWindowStore.ts';
+
+export { closeDecisionList, isDecisionListOpen, isOpenedInsteadOfList, subscribeDecisionList } from './decisionWindowStore.ts';
 
 /** The fields GET /api/decisions carries beyond DecisionListRow, read as absent when missing. */
 export interface DecisionListSource extends DecisionListRow {
@@ -53,6 +55,9 @@ export const DECISION_LIST_STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 /** A decided request whose result has not been typed yet: waiting, or failed and waiting for the user. */
 const DELIVERY_PENDING_STATES: readonly string[] = ['waiting', 'failed'];
 
+/** A decided request whose delivery waits or failed. */
+const isDeliveryOpen = (row: DecisionListSource): boolean => row.status === 'decided' && DELIVERY_PENDING_STATES.includes(row.deliveryState ?? '');
+
 const timeOf = (iso: string | null | undefined): number => {
   const ms = iso ? Date.parse(iso) : Number.NaN;
   return Number.isNaN(ms) ? 0 : ms;
@@ -86,7 +91,7 @@ export function decisionListView(rows: readonly DecisionListSource[], { nowMs, w
   const shown = workspaceId === null ? rows : rows.filter((row) => row.workspaceId === workspaceId);
   const since = (row: DecisionListSource) => timeOf(row.decidedAt ?? row.createdAt);
   const needs = shown.filter((row) => row.status === 'pending');
-  const waiting = shown.filter((row) => row.status === 'decided' && DELIVERY_PENDING_STATES.includes(row.deliveryState ?? ''));
+  const waiting = shown.filter(isDeliveryOpen);
   const finished = shown.filter((row) => !needs.includes(row) && !waiting.includes(row));
   return {
     needsDecision: [...needs].sort((a, b) => timeOf(a.createdAt) - timeOf(b.createdAt)).map((row) => entryOf(row, nowMs)),
@@ -116,7 +121,7 @@ export interface DecisionHeaderState {
 // @req FR-DEC-009 AC-1
 export function decisionHeaderState(rows: readonly DecisionListSource[]): DecisionHeaderState {
   const pending = rows.filter((row) => row.status === 'pending').length;
-  const deliveryOpen = rows.some((row) => row.status === 'decided' && DELIVERY_PENDING_STATES.includes(row.deliveryState ?? ''));
+  const deliveryOpen = rows.some(isDeliveryOpen);
   return { visible: pending > 0 || deliveryOpen, pending, unread: rows.some((row) => (row.unreadAnswers ?? 0) > 0) };
 }
 
@@ -145,58 +150,20 @@ export function decisionFeedClient(base: DecisionClient, list: DecisionListClien
   return { ...base, list: () => list.listAll() };
 }
 
-let listOpen = false;
-/** The request openDecisionList last opened instead of the list (FR-DEC-008 AC-6), until the list opens. */
-let openedInsteadOfList: string | null = null;
-const listeners = new Set<() => void>();
-
-function publish(): void {
-  for (const listener of [...listeners]) listener();
-}
-
-export function subscribeDecisionList(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-}
-
-export function isDecisionListOpen(): boolean {
-  return listOpen;
-}
-
 // @req FR-DEC-008 AC-6
 /** Opens the list, or the one pending request directly when exactly one is pending. */
 export function openDecisionList(rows: readonly DecisionListRow[]): void {
   const pending = rows.filter((row) => row.status === 'pending');
   if (pending.length === 1) {
-    openedInsteadOfList = pending[0].id;
-    openDecision(pending[0].id);
+    openDecisionInsteadOfList(pending[0].id);
     return;
   }
-  showList();
-}
-
-function showList(): void {
-  openedInsteadOfList = null;
-  if (listOpen) return;
-  listOpen = true;
-  publish();
-}
-
-// @req FR-DEC-008 AC-6
-export function isOpenedInsteadOfList(id: string): boolean {
-  return openedInsteadOfList === id;
+  showDecisionList();
 }
 
 // @req FR-DEC-008 AC-5 AC-6
 /** All requests of a request opened instead of the list: it makes way for the list, opened as a list whatever is pending. */
 export function showAllDecisions(fromId: string): void {
   closeDecision(fromId);
-  showList();
-}
-
-// @req FR-DEC-008 AC-1
-export function closeDecisionList(): void {
-  if (!listOpen) return;
-  listOpen = false;
-  publish();
+  showDecisionList();
 }

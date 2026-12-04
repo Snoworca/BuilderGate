@@ -13,11 +13,11 @@ import {
   isDecisionListOpen,
   subscribeDecisionList,
 } from './decisionListModel.ts';
-import type { DecisionListRow } from './decisionModel.ts';
 import { openDecision } from './decisionWindowStore.ts';
+import './DecisionWindow.css';
 
 export interface DecisionListProps {
-  rows: readonly DecisionListRow[];
+  rows: readonly DecisionListSource[];
   /** The active workspace, which This workspace only keeps; null disables the filter. */
   workspaceId: string | null;
   client: DecisionListClient;
@@ -33,9 +33,6 @@ export function useDecisionListOpen(): boolean {
   return useSyncExternalStore(subscribeDecisionList, isDecisionListOpen);
 }
 
-const rowStyle = { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } as const;
-const metaStyle = { display: 'flex', gap: 8, flexWrap: 'wrap' } as const;
-
 interface DecisionListRowViewProps {
   entry: DecisionListEntry;
   menuOpen: boolean;
@@ -47,10 +44,10 @@ interface DecisionListRowViewProps {
 // @req FR-DEC-008 AC-2 AC-3 AC-4 AC-5
 function DecisionListRowView({ entry, menuOpen, busy, onToggleMenu, onDismiss }: DecisionListRowViewProps) {
   return (
-    <li className="decision-list-row" data-decision-row={entry.id} style={rowStyle}>
+    <li className="decision-list-row" data-decision-row={entry.id}>
       <button type="button" className="decision-list-open" onClick={() => openDecision(entry.id)}>
         <span className="decision-list-title">{entry.title}</span>
-        <span className="decision-list-meta" style={metaStyle}>
+        <span className="decision-list-meta">
           <span className="decision-list-progress">{t('decision.list.row.progress', { answered: entry.draftAnswered, total: entry.itemCount })}</span>
           {entry.agentKind !== null && <span className="decision-list-agent">{entry.agentKind}</span>}
           <span className="decision-list-session">{entry.sessionName}</span>
@@ -94,7 +91,7 @@ export function DecisionList({ rows, workspaceId, client, nowMs }: DecisionListP
     return () => window.clearInterval(timer);
   }, [nowMs]);
 
-  const view = decisionListView(rows as readonly DecisionListSource[], {
+  const view = decisionListView(rows, {
     nowMs: nowMs ?? tick,
     workspaceId: onlyHere ? workspaceId : null,
   });

@@ -481,20 +481,6 @@
   pointer-events: none;
 }
 
-/* FR-DEC-009 AC-5: the tab of a session with a pending request, in the orange of the choice-wait mark. */
-.workspace-tab-decision {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--attention);
-  color: var(--on-signal);
-  font-size: var(--fs-2xs);
-  font-weight: var(--fw-semibold);
-  line-height: 14px;
-  text-align: center;
-}
-
 /* FR-DEC-009 AC-7: the notice of a new request, at the bottom of the screen. */
 .decision-notice {
   position: fixed;
@@ -516,4 +502,17 @@
   display: flex;
   justify-content: flex-end;
   gap: var(--sp-2);
+}
+
+/* FR-DEC-008 AC-2: a list row and its details wrap on a narrow window. */
+.decision-list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.decision-list-meta {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
 }

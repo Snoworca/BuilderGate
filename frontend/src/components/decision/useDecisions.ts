@@ -14,19 +14,19 @@ export interface DecisionsState {
   /** The requests still waiting for the user. */
   pending: number;
   rows: readonly DecisionListRow[];
-  /** FR-DEC-009 AC-7: the ids broadcasts named before the first rows came; those rows announce them as arrivals. */
+  /** FR-DEC-009 AC-7: the new requests broadcasts named before the first rows came; those rows announce them as arrivals. */
   namedBeforeFirstRead: readonly string[];
 }
 
-type FeedValue = { kind: 'list'; rows: DecisionListRow[] } | { kind: 'changed'; id: string; pending: number | null };
+type FeedValue = { kind: 'list'; rows: DecisionListRow[] } | { kind: 'changed'; id: string; pending: number | null; created: boolean };
 
 // @req FR-DEC-003 AC-12
-/** The broadcast's id and pending count, or null for anything else. */
+/** The broadcast's id, pending count and whether it announces a new request, or null for anything else. */
 function readChange(data: unknown): FeedValue | null {
   if (typeof data !== 'object' || data === null) return null;
-  const { id, pending } = data as { id?: unknown; pending?: unknown };
+  const { id, pending, created } = data as { id?: unknown; pending?: unknown; created?: unknown };
   if (typeof id !== 'string') return null;
-  return { kind: 'changed', id, pending: Number.isInteger(pending) ? pending as number : null };
+  return { kind: 'changed', id, pending: Number.isInteger(pending) ? pending as number : null, created: created === true };
 }
 
 const countPending = (rows: readonly DecisionListRow[]): number => rows.filter((row) => row.status === 'pending').length;
@@ -64,7 +64,7 @@ export function useDecisions(client: DecisionClient): DecisionsState {
       applyRows(value.rows, countPending(value.rows));
       return;
     }
-    if (namedEarly.current !== null) namedEarly.current = [...namedEarly.current, value.id];
+    if (value.created && namedEarly.current !== null) namedEarly.current = [...namedEarly.current, value.id];
     noteDecisionChanged(value.id);
     if (value.pending !== null) setState((current) => ({ ...current, pending: value.pending as number }));
     const seq = ++readSeq.current;
