@@ -218,7 +218,8 @@ export interface DecisionExplanationClient {
   ask(id: string, itemNo: number, body: DecisionAskBody): Promise<DecisionExplanationsResult>;
   withdraw(id: string, questionId: string): Promise<DecisionExplanationsResult>;
   act(id: string, questionId: string, action: DecisionExplanationPost, sessionKey?: string): Promise<DecisionExplanationsResult>;
-  markRead(id: string): Promise<DecisionExplanationsResult>;
+  /** answeredThrough: the answeredAt of the latest answer shown; an answer stored after it stays unread. */
+  markRead(id: string, answeredThrough?: string): Promise<DecisionExplanationsResult>;
 }
 
 export interface DecisionDocOption {

@@ -390,7 +390,9 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     markedUnreadRef.current = unread;
     /** A mark that did not reach the server is tried again the next time the answers are shown. */
     const retry = () => { if (markedUnreadRef.current === unread) markedUnreadRef.current = ''; };
-    explainClient.markRead(id).then((result) => { if (result.ok) takeExplanations(result.explanations); else retry(); }, retry);
+    /** D-095: only the answers shown are marked; one stored while the mark is on its way keeps its dot. */
+    const answeredThrough = unreadEntries.flatMap((entry) => entry.answers.map((answer) => answer.answeredAt)).reduce((latest, at) => (at > latest ? at : latest));
+    explainClient.markRead(id, answeredThrough).then((result) => { if (result.ok) takeExplanations(result.explanations); else retry(); }, retry);
   }, [explainClient, explanations, id, takeExplanations, tabShown, shownItem, unvisited]);
 
   // @req FR-DEC-012 AC-7
@@ -516,8 +518,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     const first = firstUnanswered(doc, current);
     if (first !== null) {
       setHintItem(first);
-      if (paged) setStep(first - 1);
-      focusCard(first);
+      // @req FR-DEC-012 AC-8: going to the item through goToItem shows its answer, so it counts as visited.
+      goToItem(first);
       return;
     }
     setHintItem(null);
@@ -551,7 +553,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     // A reread that came while the submit was on its way could not tell whose decision it showed;
     // with the submit over and its reply lost, the record it read is judged again (AC-11).
     if (!result.ok && !result.decision && recordRef.current !== null) applyRecord(recordRef.current);
-  }, [doc, id, takeAnswer, applyRecord, readDelivery, focusCard, paged]);
+  }, [doc, id, takeAnswer, applyRecord, readDelivery, goToItem, paged]);
 
   // @req FR-DEC-007 AC-2
   const confirmEnter = useCallback(() => {

@@ -580,13 +580,23 @@ export class DecisionService {
   }
 
   // @req FR-DEC-012 AC-8
-  /** The request is shown with its answers: every answered question is read now, which clears the unread dots. */
-  markExplanationsRead(id: string): DecisionExplanationsOutcome {
+  /**
+   * The request is shown with its answers: every answered question is read now, which clears the unread dots. With
+   * answeredThrough, the answeredAt of the latest answer the window showed, a question with an answer stored after it
+   * stays unread, so an answer that arrives while the mark is on its way keeps its dot (D-095, D-097).
+   */
+  markExplanationsRead(id: string, answeredThrough?: unknown): DecisionExplanationsOutcome {
     const { db, clock, notifier } = this.deps;
     if (!getDecisionRequest(db, id)) return { ok: false, code: 'DECISION_NOT_FOUND', id };
+    if (answeredThrough !== undefined && (typeof answeredThrough !== 'string' || Number.isNaN(Date.parse(answeredThrough)))) {
+      return invalid('answeredThrough must be the answeredAt time of an answer');
+    }
+    const bound = answeredThrough === undefined ? '' : `
+      AND NOT EXISTS (SELECT 1 FROM decision_explanation_answers a WHERE a.request_id = decision_explanations.request_id
+        AND a.question_id = decision_explanations.id AND a.answered_at > ?)`;
     const changes = db.prepare(`UPDATE decision_explanations SET read_at = ? WHERE request_id = ? AND read_at IS NULL
-      AND EXISTS (SELECT 1 FROM decision_explanation_answers a WHERE a.request_id = decision_explanations.request_id AND a.question_id = decision_explanations.id)`)
-      .run(clock.now().toISOString(), id).changes;
+      AND EXISTS (SELECT 1 FROM decision_explanation_answers a WHERE a.request_id = decision_explanations.request_id AND a.question_id = decision_explanations.id)${bound}`)
+      .run(clock.now().toISOString(), id, ...(answeredThrough === undefined ? [] : [answeredThrough])).changes;
     if (Number(changes) > 0) notifier.changed(id);
     return { ok: true, explanations: this.explanationViewsOf(id) };
   }

@@ -147,8 +147,8 @@ export function createDecisionRoutes(service: () => DecisionService | undefined)
   }));
 
   // @req FR-DEC-012 AC-8
-  /** Declared before /:id/explanations/:q, which would otherwise take read as a question id. */
-  router.post('/:id/explanations/read', using((decisions, req, res) => answerExplanations(res, decisions.markExplanationsRead(req.params.id))));
+  /** Declared before /:id/explanations/:q, which would otherwise take read as a question id; answeredThrough bounds the answers shown. */
+  router.post('/:id/explanations/read', using((decisions, req, res) => answerExplanations(res, decisions.markExplanationsRead(req.params.id, req.body?.answeredThrough))));
 
   // @req FR-DEC-012 AC-5 AC-6 AC-9 AC-12
   /** Insert now, Ask again or Choose another session (sessionKey) for one question; answered once its typing is done. */
