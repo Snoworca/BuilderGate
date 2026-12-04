@@ -2158,3 +2158,23 @@ test('FR-DEC-014 AC-1 AC-4: when the fill answers every item the focus goes to D
   await click(fillButton());
   assert.equal(document.activeElement === decide(document), true, 'Decide has the focus');
 });
+
+test('FR-DEC-008 AC-6: a request opened instead of the list offers All requests, which opens the list; one opened another way does not', async () => {
+  const listModel = await import('../../src/components/decision/decisionListModel.ts');
+  try {
+    listModel.openDecisionList([{ id: 'DR-0042', status: 'pending' } as DecisionListRow]);
+    const { cleanup } = await openWindow(fakeClient());
+    const link = document.querySelector('.decision-all-requests');
+    assert.equal(link?.textContent, msg('decision.window.allRequests'));
+    await click(link);
+    assert.equal(listModel.isDecisionListOpen(), true, 'the list opens, not the request again');
+    assert.equal(store.openDecisionIds().includes('DR-0042'), false);
+    await cleanup();
+    listModel.closeDecisionList();
+    await openWindow(fakeClient());
+    assert.ok(document.querySelector('.decision-all-requests') === null, 'a window opened another way has no link');
+  } finally {
+    listModel.closeDecisionList();
+    for (const id of store.openDecisionIds()) store.closeDecision(id);
+  }
+});

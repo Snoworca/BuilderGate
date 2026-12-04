@@ -652,3 +652,110 @@ test('FR-DEC-009 AC-7 AC-8: the arrival hook raises nothing for the first render
     container.remove();
   }
 });
+
+test('FR-DEC-009 AC-7: a request that arrives while the first list read is on its way raises a notice', async () => {
+  let releaseFirst: (rows: DecisionListRow[]) => void = () => undefined;
+  let calls = 0;
+  const client = {
+    list: () => {
+      calls += 1;
+      if (calls === 1) return new Promise<DecisionListRow[]>((resolve) => { releaseFirst = resolve; });
+      return Promise.resolve([row({ id: 'DR-0170' }), row({ id: 'DR-0171' })] as DecisionListRow[]);
+    },
+  } as unknown as DecisionClient;
+  const notified: string[] = [];
+  function Harness() {
+    const decisions = useDecisions(client);
+    autoOpen.useDecisionArrivals(decisions.rows, (arrived) => { notified.push(ids(arrived)); }, decisions.namedBeforeFirstRead);
+    return null;
+  }
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(h(Harness)); });
+    assert.equal(calls, 1, 'the first read is on its way');
+    // The agent files a request before that read answers; the broadcast comes first.
+    await act(async () => { emit('decisions:changed', { id: 'DR-0171', pending: 2 }); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await act(async () => { releaseFirst([]); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    assert.equal(notified.join('|'), 'DR-0171', 'the new request raises its notice; the one already there is only learned');
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
+test('FR-DEC-009 AC-7: when the first list read fails, a request the next broadcast names still raises a notice', async () => {
+  let calls = 0;
+  const client = {
+    list: () => {
+      calls += 1;
+      if (calls === 1) return Promise.reject(new Error('Failed to fetch'));
+      return Promise.resolve([row({ id: 'DR-0180' }), row({ id: 'DR-0181' })] as DecisionListRow[]);
+    },
+  } as unknown as DecisionClient;
+  const notified: string[] = [];
+  function Harness() {
+    const decisions = useDecisions(client);
+    autoOpen.useDecisionArrivals(decisions.rows, (arrived) => { notified.push(ids(arrived)); }, decisions.namedBeforeFirstRead);
+    return null;
+  }
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(h(Harness)); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    assert.equal(calls, 1, 'the first read failed');
+    await act(async () => { emit('decisions:changed', { id: 'DR-0181', pending: 2 }); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    assert.equal(notified.join('|'), 'DR-0181', 'the named request arrives; the one already there is only learned');
+    await act(async () => { emit('decisions:changed', { id: 'DR-0181', pending: 2 }); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    assert.equal(notified.join('|'), 'DR-0181', 'the same request never arrives twice');
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
+test('FR-DEC-010 AC-5 FR-DEC-009 AC-7: the full-screen decision surfaces sit above the phone full-screen views and below the windows, the notice in the toast band', () => {
+  const zIndexOf = (path: string, selector: string): number => {
+    const css = readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const match of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      if (!match[1].split(',').map((part) => part.trim()).includes(selector)) continue;
+      const value = match[2].match(/z-index:\s*(-?\d+)/)?.[1];
+      if (value !== undefined) return Number(value);
+    }
+    assert.fail('no z-index for ' + selector + ' in ' + path);
+  };
+  const decision = '../../src/components/decision/DecisionWindow.css';
+  const git = zIndexOf('../../src/components/Git/gitViewer.css', '.git-mobile');
+  const todo = zIndexOf('../../src/components/Todo/TodoPanel.css', '.todo-panel--mobile');
+  const drawer = zIndexOf('../../src/components/Workspace/Workspace.css', '.mobile-drawer');
+  const windows = zIndexOf('../../src/components/dialog/WindowDialog.css', '.window-dialog-layer');
+  const toast = zIndexOf('../../src/components/Messenger/Messenger.css', '.msgr-toast-host');
+  for (const selector of ['.decision-surface-page', '.decision-surface-mobile']) {
+    const surface = zIndexOf(decision, selector);
+    assert.ok(surface > Math.max(git, todo, drawer), selector + ' ' + surface + ' is above the phone full-screen views (git ' + git + ', to-do ' + todo + ', drawer ' + drawer + ')');
+    assert.ok(surface < windows, selector + ' ' + surface + ' is below the window layer ' + windows);
+  }
+  const notice = zIndexOf(decision, '.decision-notice');
+  assert.ok(notice >= toast && notice < windows, 'the notice ' + notice + ' is in the toast band from ' + toast + ', below the window layer ' + windows);
+  assert.ok(notice > zIndexOf(decision, '.decision-surface-page'), 'the notice draws over a full-screen decision');
+});
+
+test('FR-DEC-008 AC-6: a request opened instead of the list leads to the whole list, which then opens as a list', () => {
+  try {
+    listModel.openDecisionList([row({ id: 'DR-0035' }), row({ id: 'DR-0036', status: 'decided', deliveryState: 'waiting' })]);
+    assert.equal(listModel.isOpenedInsteadOfList('DR-0035'), true, 'the one pending request opened instead of the list');
+    listModel.showAllDecisions('DR-0035');
+    assert.equal(listModel.isDecisionListOpen(), true, 'the list opens though exactly one request is pending, so the waiting delivery and Close without deciding are reachable');
+    assert.equal(store.openDecisionIds().includes('DR-0035'), false, 'the request makes way for the list');
+    assert.equal(listModel.isOpenedInsteadOfList('DR-0035'), false);
+    listModel.closeDecisionList();
+    store.openDecision('DR-0037');
+    assert.equal(listModel.isOpenedInsteadOfList('DR-0037'), false, 'a request opened another way is not');
+  } finally {
+    listModel.closeDecisionList();
+    for (const id of store.openDecisionIds()) store.closeDecision(id);
+  }
+});

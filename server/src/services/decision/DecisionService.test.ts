@@ -339,6 +339,29 @@ test('FR-DEC-008 AC-2 a list row carries its draft progress: the items whose dra
   assert.equal(rows.find((row) => row.id === written)?.draftAnswered, 1, 'written text counts');
 });
 
+test('FR-DEC-008 AC-2 a text answer of only newlines or tabs is blank, as the window and the submit check read it, so it is not draft progress', async () => {
+  const h = await harness();
+  const id = h.register();
+  h.service.saveDraft(id, { answers: [{ itemNo: 3, selectedOptionKeys: [], text: '\n\t\n' }] });
+  const rows = listRows(h.service, 'all') as unknown as Array<Record<string, unknown>>;
+  assert.equal(rows.find((row) => row.id === id)?.draftAnswered, 0, 'whitespace-only text is not an answer');
+});
+
+test('FR-DEC-008 AC-2 a multiple item counts as draft progress only from its min, as the window and the submit check read it', async () => {
+  const h = await harness();
+  const minBody = JSON.stringify({
+    title: 'Min', lang: 'en',
+    items: [{ title: 'Platforms', type: 'multiple', min: 2, options: [{ key: 'linux', label: 'Linux' }, { key: 'win', label: 'Windows' }, { key: 'mac', label: 'macOS' }] }],
+  });
+  const below = h.register(requesterA, minBody);
+  const reached = h.register(requesterB, minBody);
+  h.service.saveDraft(below, { answers: [{ itemNo: 1, selectedOptionKeys: ['linux'] }] });
+  h.service.saveDraft(reached, { answers: [{ itemNo: 1, selectedOptionKeys: ['linux'], otherText: 'BSD' }] });
+  const rows = listRows(h.service, 'all') as unknown as Array<Record<string, unknown>>;
+  assert.equal(rows.find((row) => row.id === below)?.draftAnswered, 0, 'one of a min of two is not answered yet');
+  assert.equal(rows.find((row) => row.id === reached)?.draftAnswered, 1, 'an option and written own text reach a min of two');
+});
+
 test('FR-DEC-009 AC-1 a list row counts the answered explanation questions not yet read, which the header shows as a dot', async () => {
   const h = await harness();
   const read = h.register();
