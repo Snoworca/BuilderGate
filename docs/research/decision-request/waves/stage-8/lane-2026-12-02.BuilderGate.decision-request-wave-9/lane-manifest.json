@@ -1,0 +1,217 @@
+{
+  "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-9",
+  "head_sha": "ce1ee6f833a2872b4f55d420e38fa3888ddc40fe",
+  "commits": [
+    {
+      "sha": "3fd3c71d657ab52e488287410362dffc43a7e876",
+      "subject": "test(decision): cover buildergate.decision.explain answer storage"
+    },
+    {
+      "sha": "bb8bb7517c2462fa7ebe2b4681d363edbc6b2327",
+      "subject": "feat(decision): add buildergate.decision.explain MCP tool"
+    },
+    {
+      "sha": "59d1624e5c65ede95eda6261d885f8eb80faee42",
+      "subject": "test(decision): cover per-item explanation questions and answers"
+    },
+    {
+      "sha": "3b044f61d120e0a8c2e73263ec70c605876d31c2",
+      "subject": "feat(decision): ask the agent to explain an item from the decision window"
+    },
+    {
+      "sha": "f31ee94512ea7730d234d0997f6987d3d241e072",
+      "subject": "test(decision): reproduce review findings on explanation delivery and unread marks"
+    },
+    {
+      "sha": "f4294299846835403b1c89a6b130f8b17a4894a8",
+      "subject": "fix(decision): keep delivery order and unread marks right for explanations"
+    },
+    {
+      "sha": "9fe5b0341a81dc0b9d21aebe9796dcfd868b1c3a",
+      "subject": "test(decision): reproduce unread answers left after Decide and during mark-read"
+    },
+    {
+      "sha": "d664003ba8eab7f8c2e1738c694de87a99c17c14",
+      "subject": "fix(decision): mark explanation answers read only up to what was shown"
+    },
+    {
+      "sha": "9644a1781159e43eb6b359a14aed7f452f03de4e",
+      "subject": "test(decision): reproduce mark-read bounds given in another time form"
+    },
+    {
+      "sha": "fcf446afd50d28acd2c178ee6c574f029f12e8c6",
+      "subject": "fix(decision): normalise the mark-read bound before comparing it"
+    },
+    {
+      "sha": "9f19806255766472a384a8e7e1e1722c725d4d5c",
+      "subject": "test(decision): type the list-row fixtures of the explanation tests"
+    },
+    {
+      "sha": "ca3dcc479cb4213a62413ae4279b001bcb9def2e",
+      "subject": "refactor(decision): share explanation checks, queueing and marks"
+    },
+    {
+      "sha": "ce1ee6f833a2872b4f55d420e38fa3888ddc40fe",
+      "subject": "refactor(decision): drop the mark-read sentinel and leftover explanation state"
+    }
+  ],
+  "requirements": {
+    "landed": [
+      "IR-DEC-004",
+      "FR-DEC-012"
+    ],
+    "failed": null,
+    "held": []
+  },
+  "deferred_queue": {
+    "path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-9/.kiwi/deferred-srs-mutations.jsonl",
+    "entries": 29
+  },
+  "red_evidence": [
+    {
+      "test_id": "server/src/services/decision/DecisionServiceExplain.test.ts (IR-DEC-004 AC-2..AC-5)",
+      "failure": "TypeError: h.service.explain is not a function (10 fail)"
+    },
+    {
+      "test_id": "server/src/services/McpDecisionTools.test.ts (IR-DEC-004 AC-1..AC-6)",
+      "failure": "pass 50 / fail 9: explain not listed, UNKNOWN_TOOL"
+    },
+    {
+      "test_id": "server/src/services/decision/decisionTerminalText.test.ts (FR-DEC-012 AC-3, AC-11)",
+      "failure": "SyntaxError: no export named 'formatExplanationPrompt'"
+    },
+    {
+      "test_id": "server/src/services/decision/DecisionServiceExplain.test.ts (FR-DEC-012 AC-2..AC-13)",
+      "failure": "SyntaxError: no export named 'DECISION_QUESTION_MAX_CHARS'"
+    },
+    {
+      "test_id": "frontend/tests/unit/decisionModel.test.ts (FR-DEC-012, 17 tests)",
+      "failure": "17 failed: model functions missing, no .decision-explain-* elements"
+    },
+    {
+      "test_id": "review FS-001 FIFO after question hold",
+      "failure": "order DR-0001 Asking before DR-0002 Earlier"
+    },
+    {
+      "test_id": "review FF-1/FF-2/FF-3/FF-4 unread marking",
+      "failure": "markRead calls 0 (phone) / not retried / unread [] expected [2,3] / marked read on arrival"
+    },
+    {
+      "test_id": "review FS-002 explain size",
+      "failure": "11 mermaid blocks stored ok:true"
+    },
+    {
+      "test_id": "review R2-001 Decide on phone",
+      "failure": "markRead 0, expected 1"
+    },
+    {
+      "test_id": "review R2-003 answeredThrough bound",
+      "failure": "answer arriving mid-mark marked read"
+    },
+    {
+      "test_id": "review R3-001 non-canonical bound",
+      "failure": "'+09:00' bound marked later answer read; '5' accepted"
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "rounds": 5,
+    "check_review_round": "PASS at round 5; rounds 2 and 3 returned NEEDS_USER earlier-fix-majority, handled by the standing decision (recommended fix test-first plus one confirmation round each)",
+    "kept_findings": [],
+    "declared_limits": [
+      {
+        "id": "R2-004",
+        "reason": "An unvisited item that comes into view without a scroll event (window resize, another card folding) stays unread while on screen until scroll, TOC, View on the arrival strip or a phone step change; recommended option \"declare-limit\" taken per standing user decision"
+      },
+      {
+        "id": "R3-002",
+        "reason": "An answer stored in the same millisecond as the last shown answer is marked read by the answeredThrough bound (strict > comparison); reproduced only with a fixed test clock; recommended option declare-limit taken per standing user decision (alternative: bound by answer keys)"
+      },
+      {
+        "id": "R5-001",
+        "reason": "After the clean-code refactor the explain 256 KB total check measures {markdown, references} instead of the wrapped request, so the bound moved by about 120 bytes and refusal texts name the answer; no AC broken (IR-DEC-004 AC-6, D-024 still held)"
+      }
+    ],
+    "residuals_resolved_by_standing_decision": [
+      "FS-002 reuse-request-limits",
+      "FF-4 defer-offscreen",
+      "R2-003 bound-by-seen",
+      "R2-004 declare-limit",
+      "R3-002 declare-limit"
+    ],
+    "coverage": "anchor cross-check passed in all 5 rounds (round 5 after the reviewer replaced one substring anchor with the whole line of the same hunk)",
+    "clean_code": {
+      "rounds_run": 2,
+      "fixed": 20,
+      "already_resolved": [
+        "CC-001",
+        "FF-CC-2"
+      ],
+      "round3": "not started: review round cap 5 reached",
+      "dismissed": [
+        "CC-006",
+        "FF-CC-5",
+        "R5-CC-5",
+        "R5-CC-6"
+      ],
+      "unresolved": []
+    },
+    "analysis_dir": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-9/docs/analysis/kiwi-review-fix-loop-2026-12-04.buildergate.self-w9s8l1",
+    "state": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-9/.kiwi/sessions/2026-12-04.buildergate.self-w9s8l1/state.json"
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "srs_deltas": [
+    {
+      "req": "IR-DEC-004",
+      "ac": "AC-6",
+      "kind": "clarification",
+      "text": "explain answers are checked by the request validator: D-024 limits (20,000 characters per markdown field, 256 KB total measured on {markdown, references}, mermaid blocks of at most 20 KB and 10 per answer), refused with DECISION_TOO_LARGE and nothing stored; refusal texts name the answer"
+    },
+    {
+      "req": "FR-DEC-012",
+      "ac": "AC-8",
+      "kind": "clarification",
+      "text": "an answer that arrives for an item out of view stays unread until the user reaches it (View on the arrival strip, table of contents, phone step, scroll); POST /api/decisions/:id/explanations/read accepts an optional answeredThrough (ISO-8601 date-time with zone, normalised; otherwise DECISION_INVALID) and clears read_at only for answers stored at or before it"
+    },
+    {
+      "req": "FR-DEC-012",
+      "ac": "AC-8",
+      "kind": "clarification",
+      "text": "an answer is unread whenever its read_at is NULL, whatever its question became (withdrawn, superseded), in the list count and the window"
+    },
+    {
+      "req": "FR-DEC-006",
+      "ac": "AC-6",
+      "kind": "clarification",
+      "text": "deciding a request releases results held by its question before queueing its own result, keeping per-session FIFO"
+    }
+  ],
+  "out_of_lease_paths": [
+    "frontend/src/components/decision/DecisionDeliveryBanner.tsx",
+    "frontend/src/components/decision/DecisionExplanationMark.tsx",
+    "frontend/src/components/decision/DecisionTargetPicker.tsx",
+    "frontend/src/components/decision/DecisionToc.tsx",
+    "frontend/src/components/decision/DecisionWindow.tsx",
+    "frontend/src/services/apiErrorMessages.ts",
+    "server/src/services/decision/DecisionService.test.ts",
+    "server/src/services/decision/decisionRequestValidation.ts"
+  ],
+  "test_sufficiency": {
+    "verdict": "pass",
+    "ids": [
+      "IR-DEC-004",
+      "FR-DEC-012"
+    ],
+    "uncited_acs": [],
+    "file": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-9/docs/analysis/kiwi-review-fix-loop-2026-12-04.buildergate.self-w9s8l1/test_sufficiency.json"
+  },
+  "verification": {
+    "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/decision-request/waves/verify.sh",
+    "exit": 0
+  },
+  "notes": [
+    "Once, two subagents overlapped briefly (round-5 classifier and a one-anchor JSON fix by the round-5 reviewer); neither ran node processes.",
+    "AI-signature lines in lane commit messages: 0"
+  ]
+}
