@@ -28,9 +28,16 @@ export { subscribe as subscribeDecisionList };
 
 // @req FR-DEC-003 AC-1
 // @req FR-DEC-010 AC-1
-/** Opens the request in a decision window; one window per request, none for the request shown as the page. */
+/**
+ * Opens the request in a decision window; one window per request. The request shown as the page opens no window:
+ * an open list closes so the page is in front.
+ */
 export function openDecision(id: string): void {
-  if (id === pageId || openIds.includes(id)) return;
+  if (id === pageId) {
+    closeDecisionList();
+    return;
+  }
+  if (openIds.includes(id)) return;
   openIds = [...openIds, id];
   publish();
 }
@@ -63,9 +70,16 @@ export function decisionWindowDialogId(id: string): string {
 }
 
 // @req FR-DEC-008 AC-6
-/** Opens the request in place of the list, or brings its open window to the front; that window then leads to the list. */
+// @req FR-DEC-010 AC-1
+/**
+ * Opens the request in place of the list, or brings its open window to the front; that window then leads to the list.
+ * The request shown as the page opens no window: the list closes so the page is in front.
+ */
 export function openDecisionInsteadOfList(id: string): void {
-  if (id === pageId) return;
+  if (id === pageId) {
+    closeDecisionList();
+    return;
+  }
   insteadOfList = id;
   if (!openIds.includes(id)) openIds = [...openIds, id];
   publish();
