@@ -20,6 +20,8 @@ function fullInput(calls: string[]) {
     onOpenTerminalShortcutManager: () => calls.push('shortcuts'),
     onOpenAgentCommandManager: () => calls.push('agents'),
     onOpenMcpControlManager: () => calls.push('mcp'),
+    onOpenDecisionList: () => calls.push('decisions'),
+    decisionPendingCount: 3,
     onOpenLoopManager: () => calls.push('loop'),
     loopEnabledCount: 2,
     onSessionSave: () => calls.push('save'),
@@ -33,7 +35,7 @@ function fullInput(calls: string[]) {
 test('FR-UIDS-023 AC-1: the drawer lists a tools group and a session/app group, each with an icon', () => {
   const groups = buildMobileDrawerMenuGroups(fullInput([]));
   assert.deepEqual(groups.map(group => group.id), ['tools', 'session']);
-  assert.deepEqual(groups[0].entries.map(entry => entry.id), ['commandPresets', 'terminalShortcuts', 'agentCommands', 'mcp', 'loop']);
+  assert.deepEqual(groups[0].entries.map(entry => entry.id), ['commandPresets', 'terminalShortcuts', 'agentCommands', 'mcp', 'decisions', 'loop']);
   assert.deepEqual(groups[1].entries.map(entry => entry.id), ['sessionSave', 'sessionRestore', 'settings', 'logout']);
   for (const entry of groups.flatMap(group => group.entries)) {
     assert.equal(isIconName(entry.icon), true, entry.id);
@@ -53,7 +55,7 @@ test('FR-UIDS-023 AC-1: tapping an entry closes the drawer and opens the desktop
   const calls: string[] = [];
   const groups = buildMobileDrawerMenuGroups(fullInput(calls));
   const expected: Record<string, string> = {
-    commandPresets: 'presets', terminalShortcuts: 'shortcuts', agentCommands: 'agents', mcp: 'mcp', loop: 'loop',
+    commandPresets: 'presets', terminalShortcuts: 'shortcuts', agentCommands: 'agents', mcp: 'mcp', decisions: 'decisions', loop: 'loop',
     sessionSave: 'save', sessionRestore: 'restore', settings: 'settings', logout: 'logout-request',
   };
   for (const entry of groups.flatMap(group => group.entries)) {
@@ -133,4 +135,21 @@ test('FR-UIDS-023 AC-5: the sheet title comes from the caller and the session me
   assert.match(menu, /resolveContextMenuPages\(items, childLabels, title\)/);
   const header = read('components/Header/Header.tsx');
   assert.match(header, /title=\{t\('sessionSave\.menu\.title'\)\}/);
+});
+
+test('FR-DEC-009 AC-4: the drawer shows a Decision requests item with the pending count as its badge', () => {
+  const calls: string[] = [];
+  const groups = buildMobileDrawerMenuGroups(fullInput(calls));
+  const item = groups[0].entries.find(entry => entry.id === 'decisions');
+  assert.ok(item, 'the drawer lists Decision requests');
+  assert.equal(item.label, koCatalog['header.tools.decisions'], 'the words of the Tools menu item');
+  assert.equal(item.badge, '3');
+  assert.equal(isIconName(item.icon), true);
+  item.onSelect();
+  assert.deepEqual(calls, ['close', 'decisions']);
+  const quiet = buildMobileDrawerMenuGroups({ closeDrawer: () => {}, onOpenDecisionList: () => {}, decisionPendingCount: 0 });
+  assert.equal(quiet[0].entries[0].id, 'decisions', 'the item stays with nothing pending');
+  assert.equal(quiet[0].entries[0].badge, undefined, 'no pending request, no badge');
+  const app = read('App.tsx');
+  assert.match(app, /<MobileDrawerMenu[\s\S]*?onOpenDecisionList=\{openDecisionListFromFeed\}[\s\S]*?decisionPendingCount=\{decisionHeader\.pending\}/);
 });

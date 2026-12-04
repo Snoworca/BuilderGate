@@ -385,3 +385,270 @@ test('FR-DEC-008 AC-1: the list is a surface of the decision window', async () =
     }
   }
 });
+
+// ---- FR-DEC-009: header button, tools item, tab marks, title, notices -------------------------------
+
+const { Header } = await import('../../src/components/Header/Header.tsx');
+const { DecisionHeaderButton } = await import('../../src/components/decision/DecisionHeaderButton.tsx');
+const { DecisionNotice } = await import('../../src/components/decision/DecisionNotice.tsx');
+const { WorkspaceTabBar } = await import('../../src/components/Workspace/WorkspaceTabBar.tsx');
+const autoOpen = await import('../../src/components/decision/decisionAutoOpen.ts');
+const ko = JSON.parse(readFileSync(new URL('../../public/locales/messages.ko.json', import.meta.url), 'utf8')) as Record<string, string>;
+const appSource = () => readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
+const decisionCss = () => readFileSync(new URL('../../src/components/decision/DecisionWindow.css', import.meta.url), 'utf8');
+
+const headerBase = { onLogout: () => {}, onOpenSettings: () => {}, activeWorkspaceName: 'Workspace 1', activeCwd: '/home/u/project' };
+const fakeButton = (label: string) => h('button', { type: 'button', className: 'icon-button icon-button-md header-action-button', 'aria-label': label });
+const rightButtonNames = (container: Element) =>
+  [...(container.querySelector('.header-right')?.querySelectorAll(':scope > button') ?? [])].map((button) => button.getAttribute('aria-label') ?? '').join('|');
+
+test('FR-DEC-009 AC-1: the button shows while requests are pending or a delivery waits or failed, its badge counting pending requests', () => {
+  const state = (list: DecisionListSource[]) => listModel.decisionHeaderState(list);
+  assert.deepEqual(state(rows), { visible: true, pending: 3, unread: false });
+  assert.deepEqual(state([row({ id: 'DR-0101', status: 'decided', deliveryState: 'failed' })]), { visible: true, pending: 0, unread: false }, 'a failed delivery alone shows the button');
+  assert.deepEqual(state([row({ id: 'DR-0102', status: 'decided', deliveryState: 'waiting' })]), { visible: true, pending: 0, unread: false }, 'a waiting delivery alone shows the button');
+  assert.deepEqual(state([row({ id: 'DR-0103', status: 'decided', deliveryState: 'delivered' }), row({ id: 'DR-0104', status: 'dismissed' })]), { visible: false, pending: 0, unread: false }, 'nothing open hides it');
+  assert.deepEqual(state([]), { visible: false, pending: 0, unread: false });
+  assert.equal(state([row({ id: 'DR-0105' }), row({ id: 'DR-0106', status: 'decided', deliveryState: 'delivered', unreadAnswers: 2 })]).unread, true, 'unread answers show as a dot');
+});
+
+test('FR-DEC-009 AC-1: the header button draws the pending count as a badge and unread answers as a dot, and opens the list', async () => {
+  let opened = 0;
+  const shown = [row({ id: 'DR-0110' }), row({ id: 'DR-0111' }), row({ id: 'DR-0112', status: 'decided', deliveryState: 'delivered', unreadAnswers: 1 })];
+  const { container, cleanup } = await render(h(DecisionHeaderButton, { rows: shown, onOpen: () => { opened += 1; } }));
+  try {
+    const button = container.querySelector('button.decision-header-button');
+    assert.ok(button, 'drawn while requests are pending');
+    assert.equal(button.getAttribute('aria-label'), msg('header.tools.decisions'));
+    assert.equal(button.querySelector('.decision-header-badge')?.textContent, '2');
+    assert.ok(button.querySelector('.decision-header-dot'), 'an unread answer shows a dot');
+    assert.ok(button.classList.contains('header-action-button'), 'a header icon button');
+    await click(button);
+    assert.equal(opened, 1);
+  } finally {
+    await cleanup();
+  }
+  const quiet = await render(h(DecisionHeaderButton, { rows: [row({ id: 'DR-0113', status: 'decided', deliveryState: 'failed' })], onOpen: () => {} }));
+  try {
+    const button = quiet.container.querySelector('button.decision-header-button');
+    assert.ok(button, 'a failed delivery keeps the button');
+    assert.equal(button.querySelector('.decision-header-badge'), null, 'no pending request, no badge');
+    assert.equal(button.querySelector('.decision-header-dot'), null);
+  } finally {
+    await quiet.cleanup();
+  }
+  const none = await render(h(DecisionHeaderButton, { rows: [], onOpen: () => {} }));
+  try {
+    assert.equal(none.container.querySelector('button'), null, 'hidden when nothing is open');
+  } finally {
+    await none.cleanup();
+  }
+});
+
+test('FR-DEC-009 AC-1: on a desktop the header draws the decision button beside the to-do and messenger buttons', async () => {
+  const { container, cleanup } = await render(h(Header, {
+    ...headerBase, isMobile: false, todoButton: fakeButton('To-do'), messengerButton: fakeButton('Messenger'), decisionButton: fakeButton('Decisions'),
+  }));
+  try {
+    assert.match(rightButtonNames(container), /To-do\|Messenger\|Decisions/);
+  } finally {
+    await cleanup();
+  }
+  assert.match(appSource(), /decisionButton=\{<DecisionHeaderButton rows=\{decisions\.rows\} onOpen=\{openDecisionListFromFeed\} \/>\}/, 'App gives the header the button drawn from the feed');
+});
+
+test('FR-DEC-009 AC-2: a phone header draws no decision button and keeps its button list', async () => {
+  const phone = {
+    ...headerBase, isMobile: true, onRedrawScreen: () => {}, onOpenFileExplorer: () => {}, hasEditorWindows: true, editorTrayOpenCount: 2,
+    todoButton: fakeButton('To-do'), messengerButton: fakeButton('Messenger'), onOpenCommandPresetManager: () => {},
+  };
+  const without = await render(h(Header, phone));
+  const withButton = await render(h(Header, { ...phone, decisionButton: fakeButton('Decisions'), onOpenDecisionList: () => {} }));
+  try {
+    const names = rightButtonNames(withButton.container);
+    assert.equal(names.includes('Decisions'), false);
+    assert.equal(names, rightButtonNames(without.container), 'the phone header list stays as it is');
+  } finally {
+    await withButton.cleanup();
+    await without.cleanup();
+  }
+});
+
+test('FR-DEC-009 AC-3: the Tools menu always carries a Decision requests item that opens the list', async () => {
+  let opened = 0;
+  const { container, cleanup } = await render(h(Header, { ...headerBase, isMobile: false, onOpenCommandPresetManager: () => {}, onOpenDecisionList: () => { opened += 1; } }));
+  try {
+    await click(container.querySelector('.header-tools-button'));
+    const item = [...document.querySelectorAll('[role="menuitem"]')].find((el) => (el.textContent ?? '').includes(msg('header.tools.decisions')));
+    assert.ok(item, 'the Tools menu lists Decision requests');
+    await click(item);
+    assert.equal(opened, 1);
+  } finally {
+    await cleanup();
+  }
+  assert.equal(appSource().match(/onOpenDecisionList=\{openDecisionListFromFeed\}/g)?.length, 2, 'App always passes it, to the header and to the drawer');
+});
+
+test('FR-DEC-009 AC-5: a tab whose session has a pending request wears an orange mark, keyed by its session key', async () => {
+  const keys = listModel.pendingDecisionSessionKeys([
+    row({ id: 'DR-0120', requesterSessionKey: 'key-b' }),
+    row({ id: 'DR-0121', requesterSessionKey: 'key-c', status: 'decided', deliveryState: 'waiting' }),
+    row({ id: 'DR-0122', requesterSessionKey: null }),
+  ]);
+  assert.deepEqual([...keys], ['key-b'], 'only a pending request marks its session');
+
+  const tab = (id: string, sortOrder: number) => ({
+    id, sessionId: 's-' + id, sessionKey: 'key-' + id, name: 'tab ' + id, colorIndex: 0, cwd: '/work', status: 'idle',
+    createdAt: '2026-12-01T00:00:00.000Z', sortOrder, workspaceId: 'w1', shellType: 'bash',
+  });
+  const props = (decisionSessionKeys: ReadonlySet<string>) => ({
+    tabs: [tab('a', 0), tab('b', 1)] as never[], activeTabId: 'a', maxTabs: 8, decisionSessionKeys,
+    onSelectTab: () => {}, onCloseTab: () => {}, onRenameTab: () => {}, onAddTab: () => {}, onReorderTabs: () => {},
+  });
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const mark = (id: string) => container.querySelector('[data-tab-id="' + id + '"] .workspace-tab-decision');
+  try {
+    await act(async () => { root.render(h(WorkspaceTabBar, props(keys))); });
+    assert.equal(mark('a'), null);
+    assert.ok(mark('b'), 'the requester tab is marked');
+    assert.equal(mark('b')?.getAttribute('aria-label'), msg('workspace.tabBar.decisionPending'));
+    await act(async () => { root.render(h(WorkspaceTabBar, props(new Set()))); });
+    assert.equal(mark('b'), null, 'the mark goes once no request is pending');
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+  const tabCss = readFileSync(new URL('../../src/components/Workspace/WorkspaceTabBar.css', import.meta.url), 'utf8');
+  const background = (css: string, selector: string) => css.match(new RegExp(selector.replace('.', '\\.') + '\\s*\\{[^}]*?background:\\s*([^;]+);'))?.[1];
+  assert.ok(background(tabCss, '.workspace-tab-awaiting'));
+  assert.equal(background(decisionCss(), '.workspace-tab-decision'), background(tabCss, '.workspace-tab-awaiting'), 'the orange of the choice-wait mark');
+  assert.match(appSource(), /decisionSessionKeys=\{decisionSessionKeys\}/, 'App marks the tabs from the feed');
+});
+
+test('FR-DEC-009 AC-6: n pending requests prefix the browser tab title with (n)', () => {
+  assert.equal(listModel.decisionTabTitle('BuilderGate', 3), '(3) BuilderGate');
+  assert.equal(listModel.decisionTabTitle('(3) BuilderGate', 5), '(5) BuilderGate', 'the count is replaced, never stacked');
+  assert.equal(listModel.decisionTabTitle('(5) BuilderGate', 0), 'BuilderGate', 'no pending request, no prefix');
+  assert.equal(listModel.decisionTabTitle('BuilderGate', 0), 'BuilderGate');
+  assert.match(appSource(), /useDecisionTabTitle\(decisionHeader\.pending\)/);
+});
+
+test('FR-DEC-009 AC-6: the (n) prefix follows the pending count and leaves with the screen, so the login page shows none', async () => {
+  const before = document.title;
+  document.title = 'BuilderGate';
+  function Harness({ pending }: { pending: number }) {
+    autoOpen.useDecisionTabTitle(pending);
+    return null;
+  }
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(h(Harness, { pending: 3 })); });
+    assert.equal(document.title, '(3) BuilderGate');
+    await act(async () => { root.render(h(Harness, { pending: 1 })); });
+    assert.equal(document.title, '(1) BuilderGate');
+    await act(async () => { root.unmount(); });
+    assert.equal(document.title, 'BuilderGate', 'logging out takes the count away');
+  } finally {
+    container.remove();
+    document.title = before;
+  }
+});
+
+test('FR-DEC-009 AC-7: a new request raises one notice naming the session and the title, with Open and Later', async () => {
+  const calls: string[] = [];
+  const notice = { id: 'DR-0130', session: 'api-server', title: 'Login persistence' };
+  const { container, cleanup } = await render(h(DecisionNotice, { notice, onOpen: (id: string) => calls.push('open:' + id), onLater: () => calls.push('later') }));
+  try {
+    const box = container.querySelector('.decision-notice');
+    assert.ok(box);
+    assert.equal((box.textContent ?? '').includes(msg('decision.notice.text', { session: 'api-server', title: 'Login persistence' })), true);
+    const buttons = [...box.querySelectorAll('button')];
+    assert.deepEqual(buttons.map((button) => button.textContent), [msg('decision.notice.open'), msg('decision.notice.later')]);
+    await click(buttons[0]);
+    await click(buttons[1]);
+    assert.deepEqual(calls, ['open:DR-0130', 'later']);
+  } finally {
+    await cleanup();
+  }
+  const empty = await render(h(DecisionNotice, { notice: null, onOpen: () => {}, onLater: () => {} }));
+  try {
+    assert.equal(empty.container.querySelector('.decision-notice'), null);
+  } finally {
+    await empty.cleanup();
+  }
+  for (const catalog of [en, ko]) {
+    for (const key of ['decision.notice.text', 'decision.notice.open', 'decision.notice.later']) {
+      assert.ok(typeof catalog[key] === 'string' && catalog[key] !== '', 'catalog lacks ' + key);
+    }
+    assert.doesNotMatch(catalog['decision.notice.text'], /\}(은|는|이|가|을|를|와|과|으로|로|의|에)/u, 'no particle right after a placeholder');
+  }
+  assert.match(appSource(), /<DecisionNotice\b/);
+});
+
+test('FR-DEC-009 AC-7: requests already there when the screen first reads the list raise nothing; each later one raises one notice', () => {
+  const first = autoOpen.decisionArrivals(null, [row({ id: 'DR-0140' })]);
+  assert.equal(first.arrived.length, 0, 'the first read only learns what is there');
+  const second = autoOpen.decisionArrivals(first.seen, [row({ id: 'DR-0140' }), row({ id: 'DR-0141' }), row({ id: 'DR-0142', status: 'decided', deliveryState: 'waiting' })]);
+  assert.equal(ids(second.arrived), 'DR-0141', 'only a new pending request arrives');
+  const third = autoOpen.decisionArrivals(second.seen, [row({ id: 'DR-0140' }), row({ id: 'DR-0141' })]);
+  assert.equal(third.arrived.length, 0, 'the same request never arrives twice');
+  const plan = autoOpen.planDecisionArrivals([row({ id: 'DR-0143', requesterAlias: 'web-ui', title: 'A' }), row({ id: 'DR-0144', requesterAlias: 'api', title: 'B' })], {
+    renderedSessionKeys: [], tabVisible: true, decisionWindowOpen: false, mobile: false,
+  });
+  assert.deepEqual(plan.notice, { id: 'DR-0144', session: 'api', title: 'B' }, 'one notice, for the newest request');
+});
+
+test('FR-DEC-009 AC-8: a new request opens its window only when its terminal shows, the tab is visible, no decision window is open and the screen is not a phone', () => {
+  const arrived = [row({ id: 'DR-0150', requesterSessionKey: 'key-a' })];
+  const fits = { renderedSessionKeys: ['key-a'], tabVisible: true, decisionWindowOpen: false, mobile: false };
+  assert.deepEqual(autoOpen.planDecisionArrivals(arrived, fits).open, ['DR-0150']);
+  for (const [name, change] of [
+    ['terminal not shown', { renderedSessionKeys: ['key-z'] }],
+    ['tab hidden', { tabVisible: false }],
+    ['a decision window open', { decisionWindowOpen: true }],
+    ['a phone', { mobile: true }],
+  ] as const) {
+    const plan = autoOpen.planDecisionArrivals(arrived, { ...fits, ...change });
+    assert.deepEqual(plan.open, [], name + ' only notifies');
+    assert.equal(plan.notice?.id, 'DR-0150', name + ' still notifies');
+  }
+  const two = autoOpen.planDecisionArrivals([row({ id: 'DR-0151', requesterSessionKey: 'key-a' }), row({ id: 'DR-0152', requesterSessionKey: 'key-a' })], fits);
+  assert.deepEqual(two.open, ['DR-0151'], 'the first window opened counts as an open decision window');
+
+  const tabs = [{ sessionKey: 'key-a' }, { sessionKey: 'key-b' }];
+  assert.deepEqual(autoOpen.renderedSessionKeys({ viewMode: 'tab', activeTab: tabs[1], workspaceTabs: tabs }), ['key-b'], 'tab mode: the active tab');
+  assert.deepEqual(autoOpen.renderedSessionKeys({ viewMode: 'grid', activeTab: tabs[1], workspaceTabs: tabs }), ['key-a', 'key-b'], 'grid mode: every visible cell');
+  assert.deepEqual(autoOpen.renderedSessionKeys({ viewMode: 'tab', activeTab: null, workspaceTabs: tabs }), []);
+  assert.match(appSource(), /useDecisionArrivals\(decisions\.rows, /);
+  assert.match(appSource(), /tabVisible: document\.visibilityState === 'visible'/);
+  assert.match(appSource(), /decisionWindowOpen: openDecisionIds\(\)\.length > 0 \|\| isDecisionListOpen\(\) \|\| decisionAddress\.id !== null/, 'an open request window, the list or a decision page counts as an open decision window');
+  assert.match(appSource(), /mobile: isMobile \|\| isTouchInput/, 'a touch screen shows the window full screen, so it counts as a phone');
+});
+
+test('FR-DEC-009 AC-7 AC-8: the arrival hook raises nothing for the first render and the first list read, then once per new request', async () => {
+  const calls: string[] = [];
+  function Harness({ list }: { list: DecisionListSource[] }) {
+    autoOpen.useDecisionArrivals(list, (arrived) => { calls.push(ids(arrived)); });
+    return null;
+  }
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const initial: DecisionListSource[] = [];
+  try {
+    await act(async () => { root.render(h(Harness, { list: initial })); });
+    await act(async () => { root.render(h(Harness, { list: initial })); });
+    await act(async () => { root.render(h(Harness, { list: [row({ id: 'DR-0160' })] })); });
+    assert.deepEqual(calls, [], 'what the first read finds is only learned');
+    await act(async () => { root.render(h(Harness, { list: [row({ id: 'DR-0160' }), row({ id: 'DR-0161' })] })); });
+    await act(async () => { root.render(h(Harness, { list: [row({ id: 'DR-0160' }), row({ id: 'DR-0161' })] })); });
+    assert.deepEqual(calls, ['DR-0161'], 'one call for the new request, none for a reread');
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});

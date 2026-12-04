@@ -339,6 +339,20 @@ test('FR-DEC-008 AC-2 a list row carries its draft progress: the items whose dra
   assert.equal(rows.find((row) => row.id === written)?.draftAnswered, 1, 'written text counts');
 });
 
+test('FR-DEC-009 AC-1 a list row counts the answered explanation questions not yet read, which the header shows as a dot', async () => {
+  const h = await harness();
+  const read = h.register();
+  const unread = h.register(requesterB);
+  addExplanation(h.db, unread, 'Q-1', 'answered', 'delivered');
+  addExplanation(h.db, unread, 'Q-2', 'answered', 'delivered');
+  addExplanation(h.db, unread, 'Q-3', 'asked', 'waiting');
+  addExplanation(h.db, read, 'Q-4', 'answered', 'delivered');
+  h.realPrepare("UPDATE decision_explanations SET read_at = '2026-12-02T01:00:00.000Z' WHERE id IN ('Q-2', 'Q-4')").run();
+  const rows = listRows(h.service, 'all');
+  assert.equal(rows.find((row) => row.id === unread)?.unreadAnswers, 1, 'an answered question with no read_at is unread; an asked one is not answered yet');
+  assert.equal(rows.find((row) => row.id === read)?.unreadAnswers, 0);
+});
+
 test('FR-DEC-001 AC-8 when the requester tab closes its requests are kept and reported with requesterAlive false', async () => {
   const h = await harness();
   const id = h.register();
