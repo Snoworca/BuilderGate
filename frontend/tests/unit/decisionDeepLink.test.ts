@@ -132,6 +132,42 @@ test('FR-DEC-010 AC-1 FR-DEC-003 AC-1: a request the address opened as a full pa
   }
 });
 
+test('FR-DEC-010 AC-1: opening the page request from a list row closes the list, so the page that shows it is in front', () => {
+  try {
+    store.showDecisionPage('DR-0071');
+    store.showDecisionList();
+    store.openDecision('DR-0071');
+    assert.equal(store.isDecisionListOpen(), false, 'the list makes way for the page that already shows the request');
+    assert.equal(store.openDecisionIds().includes('DR-0071'), false, 'no second view of the page request opens');
+
+    store.showDecisionList();
+    store.openDecision('DR-0072');
+    assert.equal(store.isDecisionListOpen(), true, 'another request opens in its window and the list stays');
+    assert.equal(store.openDecisionIds().includes('DR-0072'), true);
+  } finally {
+    store.closeDecisionList();
+    store.showDecisionPage(null);
+    for (const id of store.openDecisionIds()) store.closeDecision(id);
+  }
+});
+
+test('FR-DEC-008 AC-6 FR-DEC-010 AC-1: opening the page request in place of the list closes the list, so the page that shows it is in front', () => {
+  try {
+    store.showDecisionPage('DR-0070');
+    store.showDecisionList();
+    assert.equal(store.isDecisionListOpen(), true, 'the list floats above the page');
+
+    store.openDecisionInsteadOfList('DR-0070');
+    assert.equal(store.isDecisionListOpen(), false, 'the list makes way for the page, as it does for any request opened in its place');
+    assert.equal(store.openDecisionIds().includes('DR-0070'), false, 'no second view of the page request opens');
+    assert.equal(store.isOpenedInsteadOfList('DR-0070'), false, 'the page is not a window that leads back to the list');
+  } finally {
+    store.closeDecisionList();
+    store.showDecisionPage(null);
+    for (const id of store.openDecisionIds()) store.closeDecision(id);
+  }
+});
+
 // ---- the hook the app reads it with ------------------------------------------------------------
 
 const mounted = new Set<() => Promise<void>>();
@@ -201,6 +237,8 @@ test('FR-DEC-010 AC-1 AC-5: the app opens the address with the hook and picks ev
   const app = source.slice(start, end);
   assert.match(app, /const decisionAddress = useDecisionDeepLink\(\);/, 'AppContent, which mounts only after login, reads the decision address');
   assert.doesNotMatch(source.slice(end), /useDecisionDeepLink/, 'App, which also runs before login, does not');
+  assert.match(app, /useEffect\(\(\) => \{ showDecisionPage\(decisionAddress\.id\); \}, \[decisionAddress\.id\]\);/,
+    'AppContent hands the request the address shows to the window store whenever it changes, so no second window opens for it');
   assert.match(app, /<DecisionWindow[^>]*id=\{decisionAddress\.id\}[^>]*surface=\{decisionSurfaceFor\(\{ touch: isTouchInput, page: true \}\)\}[^>]*onClose=\{decisionAddress\.close\}/,
     'the request the address names opens as a full page or the phone view and closes through the hook');
   assert.match(app, /decisionSurfaceFor\(\{ touch: isTouchInput, page: false \}\)/, 'a decision window becomes the phone view on a touch device');

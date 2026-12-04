@@ -138,7 +138,7 @@ test('FR-DEC-006 AC-1 FR-MCP-002 AC-10 the decision paster goes through the trus
   assert.deepEqual(framed, { ok: true, body: PASTE_START + 'a\nb' + PASTE_END, enter: false }, 'one bracketed paste: the inner line break submits nothing');
 });
 
-test('FR-DEC-006 AC-1 AC-8 AC-11 index.ts factors the trusted paster out of createMessengerPaster, gives decisions their own source and retries from the one onTabUpdated callback', { timeout: 10_000 }, () => {
+test('FR-DEC-006 AC-1 AC-8 AC-11 FR-MCP-002 AC-10 index.ts factors the trusted paster out of createMessengerPaster, gives decisions their own source and retries from the one onTabUpdated callback', { timeout: 10_000 }, () => {
   const source = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');
   assert.match(source, /function createTrustedPaster\(/, 'one trusted paster');
   const messenger = source.slice(source.indexOf('function createMessengerPaster('));
