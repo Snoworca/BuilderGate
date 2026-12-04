@@ -446,7 +446,10 @@
     "./tests/unit/outsideSessionFilesSettingDom.test.ts",
     "./tests/unit/editorOutsideDocumentDom.test.ts",
     "./tests/unit/editorWindowPopout.test.ts",
-    "./tests/unit/editorWindowPopoutDom.test.ts"
+    "./tests/unit/editorWindowPopoutDom.test.ts",
+    "./tests/unit/decisionModel.test.ts",
+    "./tests/unit/decisionMarkdown.test.ts",
+    "./tests/unit/decisionSecurity.test.ts"
   ],
   // src/editor 는 tsconfig.editor.json 이 검사한다. exclude 는 tsconfig.app.json 에서
   // extends 로 물려받지만 references 는 상속되지 않으므로 여기에 다시 적는다 — 없으면

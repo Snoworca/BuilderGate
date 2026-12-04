@@ -1,0 +1,399 @@
+/* FR-DEC-003: the decision window. Colours come from the design tokens only (FR-UIDS-018). */
+
+.decision-surface {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  background: var(--bg-surface);
+  color: var(--fg);
+}
+
+.decision-surface-page,
+.decision-surface-mobile {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.decision-surface-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-chrome);
+}
+
+.decision-surface-title {
+  flex: 1;
+  font-weight: var(--fw-semibold);
+}
+
+.decision-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-4);
+}
+
+.decision-loading {
+  color: var(--fg-muted);
+}
+
+.decision-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.decision-title {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-bold);
+  color: var(--fg-strong);
+  overflow-wrap: anywhere;
+}
+
+.decision-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-requester {
+  display: inline-flex;
+  gap: var(--sp-1);
+}
+
+.decision-requester-alias {
+  color: var(--fg);
+  font-weight: var(--fw-semibold);
+}
+
+.decision-agent-mark {
+  font-size: var(--fs-xs);
+  color: var(--fg-faint);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-pill);
+  padding: 0 var(--sp-2);
+}
+
+.decision-elsewhere {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--warn-tint);
+  color: var(--warn-text);
+}
+
+.decision-section-title {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-background-text,
+.decision-item-detail-text {
+  overflow-wrap: anywhere;
+}
+
+.decision-md > :first-child,
+.decision-md p:first-child,
+.decision-md .decision-md-p:first-child {
+  margin-top: 0;
+}
+
+.decision-md > :last-child,
+.decision-md p:last-child,
+.decision-md .decision-md-p:last-child {
+  margin-bottom: 0;
+}
+
+/* A paragraph that holds a reference chip, drawn as a span so the expanded reference may hold blocks. */
+.decision-md-p {
+  display: block;
+  margin: 1em 0;
+}
+
+/* SEC-DEC-002: an agent diagram, or its source when it cannot be drawn. */
+.decision-md-mermaid {
+  margin: 1em 0;
+  overflow-x: auto;
+}
+
+.decision-md-mermaid-svg svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* SEC-DEC-002: an image the agent linked, shown as text and never fetched. */
+.decision-md-image-label {
+  color: var(--fg-muted);
+}
+
+.decision-md-image-url {
+  overflow-wrap: anywhere;
+}
+
+.decision-ref-chip {
+  display: inline;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--accent-tint);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.decision-ref-chip[aria-expanded="true"] {
+  border-color: var(--focus-ring);
+}
+
+.decision-ref-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.decision-ref-panel {
+  display: block;
+  margin: var(--sp-1) 0;
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+}
+
+.decision-ref-title {
+  display: block;
+  font-weight: 600;
+}
+
+.decision-ref-body,
+.decision-ref-source {
+  display: block;
+  margin-top: var(--sp-1);
+}
+
+.decision-ref-source-label {
+  color: var(--fg-muted);
+}
+
+.decision-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.decision-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+}
+
+.decision-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.decision-item-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.decision-item-no {
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.decision-item-question {
+  flex: 1;
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+.decision-item-kind {
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+.decision-item-hint {
+  margin: 0;
+  color: var(--warn-text);
+  font-weight: var(--fw-semibold);
+}
+
+.decision-item-detail summary {
+  cursor: pointer;
+  color: var(--fg-muted);
+}
+
+.decision-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.decision-option-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  min-height: var(--ctl-touch);
+  padding: var(--sp-2);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+
+.decision-option-row:hover {
+  background: var(--bg-hover);
+}
+
+.decision-option[data-chosen] > .decision-option-row {
+  background: var(--accent-tint);
+}
+
+.decision-option-row input {
+  margin-top: 3px;
+  flex: none;
+}
+
+.decision-option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.decision-option-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.decision-option-key {
+  color: var(--fg-faint);
+  font-size: var(--fs-xs);
+}
+
+.decision-option-label {
+  overflow-wrap: anywhere;
+}
+
+.decision-option-recommended {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1);
+}
+
+.decision-option-reason,
+.decision-option-description {
+  color: var(--fg-muted);
+  font-size: var(--fs-sm);
+}
+
+.decision-option-pros,
+.decision-option-cons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-3);
+  font-size: var(--fs-sm);
+}
+
+.decision-option-pros {
+  color: var(--ok-text);
+}
+
+.decision-option-cons {
+  color: var(--warn-text);
+}
+
+.decision-option-other-text {
+  margin: 0 0 var(--sp-1) calc(var(--sp-2) + 20px);
+  width: calc(100% - var(--sp-2) - 20px);
+}
+
+.decision-divider {
+  width: 100%;
+  margin: var(--sp-1) 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.decision-later .decision-option-label {
+  color: var(--fg-muted);
+}
+
+.decision-item-textbox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.decision-item-count {
+  align-self: flex-end;
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+}
+
+.decision-item-note-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-item-text,
+.decision-item-note,
+.decision-option-other-text {
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--sp-2);
+  resize: vertical;
+}
+
+.decision-item-text,
+.decision-item-note {
+  width: 100%;
+}
+
+.decision-summary {
+  position: sticky;
+  bottom: calc(-1 * var(--sp-4));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-top: 1px solid var(--line);
+  background: var(--bg-surface);
+}
+
+.decision-progress {
+  flex: 1;
+  color: var(--fg-muted);
+}
+
+.decision-error {
+  color: var(--danger-text);
+}

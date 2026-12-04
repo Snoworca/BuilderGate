@@ -12,6 +12,7 @@ import { messengerErrorKey, messengerErrorParams } from '../components/Messenger
 import type { PeerLinksRejection, PeerLinksResponse } from '../components/McpControlManager/peerLinksModel.ts';
 import type { UsageSendResult, UsageSettingsUpdate, UsageState } from '../components/UsageLimits/usageLimitsTypes.ts';
 import { loopRejectionMessage } from '../components/Loop/loopMessages.ts';
+import { readDecisionAnswer, type DecisionCallResult, type DecisionClient, type DecisionDraftBody, type DecisionListRow } from '../components/decision/decisionModel.ts';
 
 import { waitForRefreshInFlight } from './refreshInFlight.ts';
 import type { FileSearchPage } from '../components/fileExplorer/fileSearchController.ts';
@@ -1183,6 +1184,34 @@ export const roleApi = {
     const data: unknown = await res.json().catch(() => null);
     return readRoleChangeAnswer(action, res.status, data);
   },
+};
+
+// FR-DEC-003: the decision window's read, draft save and submit (IR-DEC-001). A refusal is an
+// answer, not a failure; a refused change carries the current state for the window to show.
+async function decisionCall(method: 'GET' | 'PUT' | 'POST', path: string, body?: DecisionDraftBody): Promise<DecisionCallResult> {
+  const res = await authFetch(`${API_BASE}/decisions${path}`, {
+    method,
+    headers: body === undefined ? getAuthHeaders() : { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data: unknown = await res.json().catch(() => null);
+  return readDecisionAnswer(res.status, data, res.ok ? '' : parseApiErrorPayload(res.status, res.statusText, data));
+}
+
+const decisionPath = (id: string) => `/${encodeURIComponent(id)}`;
+
+// @req FR-DEC-003 AC-9 AC-15
+export const decisionApi: DecisionClient = {
+  /** null on a server that could not open its decision store (503). */
+  list: async (): Promise<DecisionListRow[] | null> => {
+    const res = await authFetch(`${API_BASE}/decisions`, { headers: getAuthHeaders() });
+    if (res.status === 503) return null;
+    if (!res.ok) throw await parseError(res);
+    return (await res.json()).decisions;
+  },
+  get: (id) => decisionCall('GET', decisionPath(id)),
+  saveDraft: (id, body) => decisionCall('PUT', `${decisionPath(id)}/draft`, body),
+  submit: (id, body) => decisionCall('POST', `${decisionPath(id)}/submit`, body),
 };
 
 // FR-MEM-021 / FR-MEM-022: the memory search state for the header indicator and the settings card.

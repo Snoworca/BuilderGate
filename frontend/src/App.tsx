@@ -26,7 +26,7 @@ import {
   useResetLatchWhenNotMobile,
   useSpecialKeyboardPanel,
 } from './components/MobileKeyboard';
-import { commandPresetApi, fileApi, loopApi, sessionApi } from './services/api';
+import { commandPresetApi, decisionApi, fileApi, loopApi, sessionApi } from './services/api';
 import { MessageBox } from './components/dialog/MessageBox';
 import { decideTerminalPathOpen, subscribeTerminalPathOpen } from './utils/terminalPathOpen';
 import type { TerminalPathsAtPoint } from './utils/terminalPathLinks';
@@ -115,6 +115,9 @@ import { resolveNewTabRequest } from './hooks/newTabRequest.ts';
 import { LoopDialog } from './components/Loop/LoopDialog';
 import { returnMessengerToPage, MessengerButton, MessengerLayer, SessionRoomsContext, useMessenger } from './components/Messenger';
 import { SessionRoleNotice, SessionRolesContext, useSessionRoles } from './components/SessionRoles';
+import { DecisionWindow } from './components/decision/DecisionWindow';
+import { useDecisions } from './components/decision/useDecisions';
+import { closeDecision, useOpenDecisions } from './components/decision/decisionWindowStore';
 import { MemoryIndexIndicator, useMemorySearchFeed } from './components/MemoryIndex';
 import { McpControlDialog } from './components/McpControlManager';
 import {
@@ -257,6 +260,9 @@ function AppContent() {
   const [messengerOpen, setMessengerOpen] = useState(false);
   // FR-MEM-013 / FR-MEM-025 / FR-MEM-028: the lead and coordinator icons, the menu's role items and their notice.
   const sessionRoles = useSessionRoles();
+  // FR-DEC-003: decision requests kept current by decisions:changed, and the ones open in a window.
+  useDecisions(decisionApi);
+  const openDecisions = useOpenDecisions();
   // FR-MEM-022 / FR-MEM-023 AC-8: the memory search state, for the header indicator and the settings card.
   const memorySearch = useMemorySearchFeed();
   // FR-AITUI-009 / FR-AITUI-015: the session save button, the restore report and their dialogs.
@@ -1653,6 +1659,10 @@ function AppContent() {
 
       {showAgentCommandDialog && <AgentAliasDialog onClose={() => setShowAgentCommandDialog(false)} />}
       {terminalTextDialog !== null && <TerminalTextDialog text={terminalTextDialog} onClose={() => setTerminalTextDialog(null)} />}
+
+      {openDecisions.map((id) => (
+        <DecisionWindow key={id} id={id} surface="window" client={decisionApi} onClose={() => closeDecision(id)} />
+      ))}
 
       <MessengerLayer
         open={messengerOpen}
