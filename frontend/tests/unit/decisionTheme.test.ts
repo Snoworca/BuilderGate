@@ -405,6 +405,23 @@ test('FR-DEC-011 AC-4: a storage event for another key while no surface is mount
   }
 });
 
+test('FR-DEC-011 AC-4: calling one unsubscribe twice does not stop a later subscriber from hearing another tab', async () => {
+  const theme = await loadTheme();
+  appTheme.applyTheme('dark');
+  const unsubscribeFirst = theme.subscribeDecisionTheme(() => undefined);
+  unsubscribeFirst();
+  unsubscribeFirst();
+  let heard = 0;
+  const unsubscribeLater = theme.subscribeDecisionTheme(() => { heard += 1; });
+  try {
+    view().localStorage.setItem(KEY, 'light');
+    await dispatchStorage(KEY, 'light');
+    assert.equal(heard, 1, 'the storage event from another tab reached the later subscriber');
+  } finally {
+    unsubscribeLater();
+  }
+});
+
 // Last in the file: a refused write leaves a page-wide choice, which the finally below replaces with a stored one.
 test('FR-DEC-011 AC-2 AC-3: with blocked storage a surface follows the app theme live, and a choice still holds for every surface of the page', async () => {
   const storageProto = view().Storage.prototype as unknown as Record<string, unknown>;
