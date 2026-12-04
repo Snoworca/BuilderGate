@@ -4,6 +4,8 @@ import { useSyncExternalStore } from 'react';
 
 let openIds: readonly string[] = [];
 let changes: ReadonlyMap<string, number> = new Map();
+/** Socket connects, each of which makes every open window reread its request. */
+let connects = 0;
 const listeners = new Set<() => void>();
 
 function publish(): void {
@@ -48,8 +50,15 @@ export function noteDecisionChanged(id: string): void {
   publish();
 }
 
-// @req FR-DEC-003 AC-12
-/** How many changes of the request the server announced; a window rereads when it moves. */
+// @req FR-DEC-003 AC-10 AC-12
+/** The socket connected (again): a broadcast may have been missed, so every open window rereads its request. */
+export function rereadOpenDecisions(): void {
+  connects += 1;
+  publish();
+}
+
+// @req FR-DEC-003 AC-10 AC-12
+/** How many changes of the request the server announced, plus the socket connects; a window rereads when it moves. */
 export function useDecisionChangeCount(id: string): number {
-  return useSyncExternalStore(subscribe, () => changes.get(id) ?? 0);
+  return useSyncExternalStore(subscribe, () => (changes.get(id) ?? 0) + connects);
 }

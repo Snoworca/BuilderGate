@@ -232,7 +232,10 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
     }
     setBusy(false);
     takeAnswer(result);
-  }, [doc, id, takeAnswer]);
+    // A reread that came while the submit was on its way could not tell whose decision it showed;
+    // with the submit over and its reply lost, the record it read is judged again (AC-11).
+    if (!result.ok && !result.decision && recordRef.current !== null) applyRecord(recordRef.current);
+  }, [doc, id, takeAnswer, applyRecord]);
 
   const titleText = t('decision.window.titleWithId', { id });
 

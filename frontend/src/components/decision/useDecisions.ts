@@ -1,10 +1,11 @@
 // FR-DEC-003 AC-12: the decision requests as the screen knows them, kept current by the
-// decisions:changed broadcast through useServerFeed. Each broadcast also makes an open window
-// reread its request by REST (decisionWindowStore), since the broadcast carries only the id.
+// decisions:changed broadcast through useServerFeed. Each broadcast, and each socket connect, also
+// makes an open window reread its request by REST (decisionWindowStore), since the broadcast carries
+// only the id and a broadcast sent while the socket was down is missed.
 import { useCallback, useRef, useState } from 'react';
 import { useServerFeed } from '../../hooks/useServerFeed.ts';
 import type { DecisionClient, DecisionListRow } from './decisionModel.ts';
-import { noteDecisionChanged } from './decisionWindowStore.ts';
+import { noteDecisionChanged, rereadOpenDecisions } from './decisionWindowStore.ts';
 
 export const DECISIONS_CHANGED_EVENT = 'decisions:changed';
 
@@ -32,7 +33,9 @@ export function useDecisions(client: DecisionClient): DecisionsState {
   const [state, setState] = useState<DecisionsState>({ pending: 0, rows: [] });
   const readSeq = useRef(0);
 
+  // @req FR-DEC-003 AC-10 AC-12: the feed reads on every socket connect; an open window rereads its request then too.
   const readList = useCallback(async (): Promise<FeedValue | null> => {
+    rereadOpenDecisions();
     const rows = await client.list();
     return rows === null ? null : { kind: 'list', rows };
   }, [client]);

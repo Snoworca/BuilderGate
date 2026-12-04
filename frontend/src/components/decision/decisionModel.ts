@@ -228,10 +228,14 @@ export const answeredCount = (choice: DecisionChoice): number =>
   choice.selected.length + (choice.other && choice.otherText.trim() !== '' ? 1 : 0);
 
 // @req FR-DEC-003 AC-4
-/** Whether option key can be chosen now: a multiple item at its max takes no further option, a chosen one can always be cleared. */
+/**
+ * Whether option key can be chosen now: a multiple item whose chosen options reach max takes no further
+ * option, a chosen one can always be cleared. Write my own takes no option place, as the server counts
+ * only option keys against max.
+ */
 export function canPick(item: DecisionDocItem, choice: DecisionChoice, key: string): boolean {
   if (item.type !== 'multiple' || choice.selected.includes(key)) return true;
-  return item.max === null || chosenCount(choice) < item.max;
+  return item.max === null || choice.selected.length < item.max;
 }
 
 // @req FR-DEC-003 AC-4
@@ -244,17 +248,19 @@ export function pickOption(item: DecisionDocItem, choice: DecisionChoice, key: s
 }
 
 // @req FR-DEC-003 AC-4 AC-5
-/** Whether Write my own can be chosen now: a multiple item at its max takes it no further, a chosen one can always be cleared. */
+/**
+ * Whether Write my own can be chosen now: a chosen one can always be cleared, an item with allowOther
+ * false never takes it, and max does not limit it, as the server counts only option keys against max.
+ */
 export function canPickOther(item: DecisionDocItem, choice: DecisionChoice): boolean {
-  if (item.type !== 'multiple' || choice.other) return true;
-  return item.max === null || chosenCount(choice) < item.max;
+  return choice.other || item.allowOther;
 }
 
 // @req FR-DEC-003 AC-4 AC-5
-/** Write my own: the only choice on a single item, toggled within max on a multiple one. */
+/** Write my own: the only choice on a single item, toggled beside the options on a multiple one. */
 export function pickOther(item: DecisionDocItem, choice: DecisionChoice): DecisionChoice {
-  if (item.type === 'single') return { ...choice, selected: [], other: true, later: false };
   if (!canPickOther(item, choice)) return choice;
+  if (item.type === 'single') return { ...choice, selected: [], other: true, later: false };
   return { ...choice, other: !choice.other, later: false };
 }
 
