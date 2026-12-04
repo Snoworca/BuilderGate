@@ -9,6 +9,8 @@
 // new one says so with a link to it.
 // FR-DEC-014: Fill with recommendations, a table of contents with folded chosen cards for long requests, and
 // keyboard shortcuts that act only while the focus is inside the window.
+// FR-DEC-010: on a phone or touch device the view fills the screen and pages through the items one at a time, with a
+// bottom bar whose Next becomes View summary and then Decide; every item stays in the tree, only hidden.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { activeLanguage, t, type MessageKey } from '../../i18n/i18n.ts';
 import { IconButton } from '../common/IconButton';
@@ -60,6 +62,13 @@ import './DecisionWindow.css';
 
 /** Where the decision window is drawn; every surface renders the same view. */
 export type DecisionSurface = 'window' | 'page' | 'mobile';
+
+// @req FR-DEC-010 AC-1 AC-5
+/** The surface for this device: a phone or touch device always gets the full-screen phone view, else a page or a window. */
+export function decisionSurfaceFor({ touch, page }: { touch: boolean; page: boolean }): DecisionSurface {
+  if (touch) return 'mobile';
+  return page ? 'page' : 'window';
+}
 
 export interface DecisionWindowProps {
   id: string;
@@ -116,6 +125,7 @@ function hintFor(item: DecisionDocItem, choice: DecisionChoice): string {
 // @req FR-DEC-007 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6 AC-7
 // @req FR-DEC-013 AC-1 AC-2 AC-4 AC-6
 // @req FR-DEC-014 AC-1 AC-3 AC-4 AC-5
+// @req FR-DEC-010 AC-5
 export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }: DecisionWindowProps) {
   const [record, setRecord] = useState<DecisionRecord | null>(null);
   const [choices, setChoices] = useState<DecisionChoice[] | null>(null);
@@ -160,6 +170,13 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   const cardRefs = useRef(new Map<number, HTMLElement>());
 
   const doc = useMemo(() => readDecisionDocument(record?.request), [record?.request]);
+
+  // @req FR-DEC-010 AC-5
+  /** The phone view shows one step at a time: an item, or after the last item the summary. */
+  const paged = surface === 'mobile';
+  const [step, setStep] = useState(0);
+  const summaryStep = doc.items.length;
+  const currentStep = Math.min(step, summaryStep);
 
   // @req FR-DEC-007 AC-1 AC-3 AC-4
   /** The delivery and, while pending, the server preview of the draft; a Choose another session request ends once the delivery no longer offers it. */
@@ -338,11 +355,20 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   }, []);
 
   // @req FR-DEC-014 AC-3 AC-4
-  /** Goes to an item: its card opens, comes into view and takes the focus. */
+  // @req FR-DEC-010 AC-5
+  /** Goes to an item: its card opens, comes into view and takes the focus; the phone view turns to its step. */
   const goToItem = useCallback((no: number) => {
     setActiveItem(no);
+    if (paged) setStep(no - 1);
     focusCard(no);
-  }, [focusCard]);
+  }, [focusCard, paged]);
+
+  // @req FR-DEC-010 AC-5
+  /** Previous or Next on the phone bar: an item step goes to that item, the step after the last item is the summary. */
+  const goToStep = useCallback((next: number) => {
+    if (next < summaryStep) goToItem(Math.max(0, next) + 1);
+    else setStep(summaryStep);
+  }, [goToItem, summaryStep]);
 
   /** The element the window's keys are listened on: the dialog surface around the view, else the view's own surface. */
   const keyHostRef = useRef<HTMLElement | null>(null);
@@ -356,8 +382,9 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     if (!applyChanges(result.filled.map((no) => [doc.items[no - 1], result.choices[no - 1]] as const))) return;
     const empty = firstUnanswered(doc, result.choices);
     if (empty !== null) goToItem(empty);
+    else if (paged) setStep(doc.items.length);
     else keyHostRef.current?.querySelector<HTMLElement>('.decision-decide')?.focus();
-  }, [doc, applyChanges, goToItem]);
+  }, [doc, applyChanges, goToItem, paged]);
 
   // @req FR-DEC-003 AC-9: one onChange and cardRef per item for the request, so a memoized card that did not change is not drawn again.
   const itemCallbacks = useMemo(() => new Map(doc.items.map((item) => [item.no, {
@@ -379,12 +406,15 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     const first = firstUnanswered(doc, current);
     if (first !== null) {
       setHintItem(first);
+      if (paged) setStep(first - 1);
       focusCard(first);
       return;
     }
     setHintItem(null);
     if (!enterConfirmed && enterWarningDue(pressEnterRef.current, warningStorage())) {
       setEnterWarning(true);
+      // @req FR-DEC-010 AC-5: the warning is in the summary, so the phone view turns to it.
+      if (paged) setStep(doc.items.length);
       return;
     }
     setEnterWarning(false);
@@ -404,12 +434,14 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     }
     setBusy(false);
     takeAnswer(result);
+    // @req FR-DEC-010 AC-5: a refusal shows in the summary, so the phone view turns to it.
+    if (!result.ok && paged) setStep(doc.items.length);
     // @req FR-DEC-013 AC-2: a correction that lost shows the decision that won, and says its own was not taken.
     if (!result.ok && result.decision && expectedRevision !== null) setError(result.message);
     // A reread that came while the submit was on its way could not tell whose decision it showed;
     // with the submit over and its reply lost, the record it read is judged again (AC-11).
     if (!result.ok && !result.decision && recordRef.current !== null) applyRecord(recordRef.current);
-  }, [doc, id, takeAnswer, applyRecord, readDelivery, focusCard]);
+  }, [doc, id, takeAnswer, applyRecord, readDelivery, focusCard, paged]);
 
   // @req FR-DEC-007 AC-2
   const confirmEnter = useCallback(() => {
@@ -553,9 +585,23 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     readDelivery();
   }, [delivery, id, takeAnswer, takeDelivery, readDelivery, readTargets]);
 
+  // @req FR-DEC-010 AC-5
+  /** Turning a step on the phone moves the focus to what it shows: the item's card, or Decide on the summary. */
+  const loaded = record !== null;
+  const shownStepRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!paged || !loaded) return;
+    const previous = shownStepRef.current;
+    shownStepRef.current = currentStep;
+    if (previous === null || previous === currentStep) return;
+    if (currentStep < summaryStep) focusCard(currentStep + 1);
+    else keyHostRef.current?.querySelector<HTMLElement>('.decision-mobile-decide')?.focus();
+  }, [paged, loaded, currentStep, summaryStep, focusCard]);
+
   const titleText = t('decision.window.titleWithId', { id });
 
   let body;
+  let bar: ReactNode = null;
   if (record === null || choices === null) {
     body = (
       <div className="decision-view">
@@ -588,6 +634,30 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
       state: item.no === activeItem ? 'current' : answeredItem(index) ? 'done' : 'open',
     }));
     const fillable = readOnly ? 0 : fillWithRecommendations(doc, choices).filled.length;
+    const summary = (
+      <DecisionSummary
+        answered={answered}
+        total={doc.items.length}
+        readOnly={readOnly}
+        busy={busy}
+        error={error}
+        onDecide={() => { void decide(); }}
+        answers={chosen}
+        targetAlias={targetAlias}
+        pressEnter={record.status === 'pending' || correcting ? pressEnter : record.deliveryEnter === true}
+        onPressEnterChange={changePressEnter}
+        preview={correcting ? correctionPreview : delivery?.text ?? null}
+        recorded={!correcting && decidedDelivery?.state === 'recorded'}
+        enterWarning={enterWarning && !readOnly}
+        onEnterConfirm={confirmEnter}
+        onEnterBack={() => setEnterWarning(false)}
+        correction={correcting ? 'correcting' : offersDecideAgain(record) ? 'offered' : null}
+        onDecideAgain={startCorrection}
+        onKeepEarlier={keepEarlier}
+        fillable={fillable}
+        onFillRecommended={fillRecommended}
+      />
+    );
     body = (
       <div className="decision-view">
         <header className="decision-header">
@@ -632,7 +702,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
           />
         )}
         {doc.background !== null && (
-          <section className="decision-background">
+          <section className="decision-background" hidden={paged && currentStep !== 0}>
             <h3 className="decision-section-title">{t('decision.background.title')}</h3>
             <div className="decision-background-text"><DecisionMarkdown text={doc.background} references={doc.references} /></div>
           </section>
@@ -644,7 +714,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
             const callbacks = itemCallbacks.get(item.no)!;
             const answer = chosen[index];
             const collapsed = long && answeredItem(index) && item.no !== activeItem && item.no !== hintItem;
-            return (
+            const itemCard = (
               <DecisionItemCard
                 key={item.no}
                 item={item}
@@ -659,37 +729,36 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
                 onExpand={callbacks.onExpand}
               />
             );
+            // @req FR-DEC-010 AC-5: the phone view hides every item but the current one.
+            return paged ? <div key={item.no} className="decision-step" hidden={currentStep !== index}>{itemCard}</div> : itemCard;
           })}
         </div>
-        <DecisionSummary
-          answered={answered}
-          total={doc.items.length}
-          readOnly={readOnly}
-          busy={busy}
-          error={error}
-          onDecide={() => { void decide(); }}
-          answers={chosen}
-          targetAlias={targetAlias}
-          pressEnter={record.status === 'pending' || correcting ? pressEnter : record.deliveryEnter === true}
-          onPressEnterChange={changePressEnter}
-          preview={correcting ? correctionPreview : delivery?.text ?? null}
-          recorded={!correcting && decidedDelivery?.state === 'recorded'}
-          enterWarning={enterWarning && !readOnly}
-          onEnterConfirm={confirmEnter}
-          onEnterBack={() => setEnterWarning(false)}
-          correction={correcting ? 'correcting' : offersDecideAgain(record) ? 'offered' : null}
-          onDecideAgain={startCorrection}
-          onKeepEarlier={keepEarlier}
-          fillable={fillable}
-          onFillRecommended={fillRecommended}
-        />
+        {paged ? <div className="decision-step" hidden={currentStep !== summaryStep}>{summary}</div> : summary}
       </div>
     );
+    // @req FR-DEC-010 AC-5
+    bar = paged ? (
+      <nav className="decision-mobile-bar" aria-label={t('decision.mobile.pager')}>
+        <Button size="md" className="decision-mobile-previous" disabled={currentStep === 0} onClick={() => goToStep(currentStep - 1)}>
+          {t('decision.mobile.previous')}
+        </Button>
+        {currentStep < summaryStep ? (
+          <Button variant="primary" size="md" className="decision-mobile-next" onClick={() => goToStep(currentStep + 1)}>
+            {t(currentStep === summaryStep - 1 ? 'decision.mobile.viewSummary' : 'decision.mobile.next')}
+          </Button>
+        ) : !readOnly && (
+          <Button variant="primary" size="md" className="decision-mobile-decide" aria-busy={busy} onClick={() => { void decide(); }}>
+            {t('decision.summary.decide')}
+          </Button>
+        )}
+      </nav>
+    ) : null;
   }
 
   return (
     <DecisionFrame surface={surface} frameId={`decision-window-${id}`} popoutId={`decision-${id}`} popoutTitleKey="decision.window.title" title={titleText} onClose={onClose} surfaceRef={surfaceRef}>
       {body}
+      {bar}
     </DecisionFrame>
   );
 }

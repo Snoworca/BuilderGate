@@ -397,3 +397,66 @@
 .decision-error {
   color: var(--danger-text);
 }
+
+/* FR-DEC-010: on a phone or touch device the view fills the screen, pages through the items with a bottom bar,
+   keeps touch-sized rows and buttons, opens references as a bottom sheet and never scrolls sideways. */
+.decision-surface-mobile {
+  overflow-x: hidden;
+}
+
+.decision-surface-mobile .decision-view {
+  overflow-x: hidden;
+}
+
+.decision-surface-mobile .decision-option-row {
+  min-height: 52px;
+  align-items: center;
+}
+
+.decision-surface-mobile button {
+  min-height: var(--ctl-touch);
+}
+
+.decision-surface-mobile .decision-summary {
+  position: static;
+}
+
+/* The bar carries Decide on the summary step, so the summary's own button would be a second one. */
+.decision-surface-mobile .decision-summary .decision-decide {
+  display: none;
+}
+
+.decision-surface-mobile .decision-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.decision-surface-mobile .decision-ref-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  max-height: 60vh;
+  overflow-y: auto;
+  margin: 0;
+  /* The bar is drawn above the sheet; the sheet's last lines clear it. */
+  padding: var(--sp-3) var(--sp-4) calc(var(--ctl-touch) + 3 * var(--sp-3) + env(safe-area-inset-bottom));
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  border-top: 1px solid var(--line-strong);
+}
+
+.decision-mobile-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  padding-bottom: calc(var(--sp-2) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--bg-chrome);
+}
+
+.decision-mobile-bar > button {
+  flex: 1;
+}

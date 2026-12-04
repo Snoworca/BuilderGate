@@ -115,7 +115,8 @@ import { resolveNewTabRequest } from './hooks/newTabRequest.ts';
 import { LoopDialog } from './components/Loop/LoopDialog';
 import { returnMessengerToPage, MessengerButton, MessengerLayer, SessionRoomsContext, useMessenger } from './components/Messenger';
 import { SessionRoleNotice, SessionRolesContext, useSessionRoles } from './components/SessionRoles';
-import { DecisionListWindow, DecisionWindow } from './components/decision/DecisionWindow';
+import { DecisionListWindow, DecisionWindow, decisionSurfaceFor } from './components/decision/DecisionWindow';
+import { useDecisionDeepLink } from './components/decision/decisionDeepLink';
 import { useDecisionListOpen } from './components/decision/DecisionList';
 import { useDecisions } from './components/decision/useDecisions';
 import { closeDecision, useOpenDecisions } from './components/decision/decisionWindowStore';
@@ -271,6 +272,8 @@ function AppContent() {
   const decisions = useDecisions(decisionFeed);
   const openDecisions = useOpenDecisions();
   const decisionListOpen = useDecisionListOpen();
+  // FR-DEC-010: a ?decision=<id> address opens that request as a full page, read once now that the user is logged in.
+  const decisionAddress = useDecisionDeepLink();
   // FR-MEM-022 / FR-MEM-023 AC-8: the memory search state, for the header indicator and the settings card.
   const memorySearch = useMemorySearchFeed();
   // FR-AITUI-009 / FR-AITUI-015: the session save button, the restore report and their dialogs.
@@ -1668,12 +1671,16 @@ function AppContent() {
       {showAgentCommandDialog && <AgentAliasDialog onClose={() => setShowAgentCommandDialog(false)} />}
       {terminalTextDialog !== null && <TerminalTextDialog text={terminalTextDialog} onClose={() => setTerminalTextDialog(null)} />}
 
-      {openDecisions.map((id) => (
-        <DecisionWindow key={id} id={id} surface="window" client={decisionApi} onClose={() => closeDecision(id)} />
-      ))}
       {decisionListOpen && (
-        <DecisionListWindow surface="window" rows={decisions.rows} workspaceId={wm.activeWorkspaceId} client={decisionListApi} onClose={closeDecisionList} />
+        <DecisionListWindow surface={decisionSurfaceFor({ touch: isTouchInput, page: false })} rows={decisions.rows} workspaceId={wm.activeWorkspaceId} client={decisionListApi} onClose={closeDecisionList} />
       )}
+      {decisionAddress.id !== null && (
+        <DecisionWindow key={'page-' + decisionAddress.id} id={decisionAddress.id} surface={decisionSurfaceFor({ touch: isTouchInput, page: true })} client={decisionApi} onClose={decisionAddress.close} />
+      )}
+      {/* FR-DEC-010: full-screen phone surfaces share one z-index, so a request opened from the list or the page comes last. */}
+      {openDecisions.map((id) => (
+        <DecisionWindow key={id} id={id} surface={decisionSurfaceFor({ touch: isTouchInput, page: false })} client={decisionApi} onClose={() => closeDecision(id)} />
+      ))}
 
       <MessengerLayer
         open={messengerOpen}
