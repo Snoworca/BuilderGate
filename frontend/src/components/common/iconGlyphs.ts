@@ -69,7 +69,9 @@ export type IconName =
   | 'arrow-up'
   | 'arrow-down'
   | 'crown'
-  | 'hierarchy';
+  | 'hierarchy'
+  | 'sun'
+  | 'moon';
 
 export interface IconGlyph {
   /** SVG path data on the 24x24 viewBox, drawn in order. */
@@ -540,6 +542,26 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
       'M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z',
       'M9 8V6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2',
       'M3 13h18',
+    ],
+  },
+  // @req FR-DEC-011 AC-9: a sun, a disc with eight rays -- switch to light.
+  sun: {
+    paths: [
+      'M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0',
+      'M12 2v2',
+      'M12 20v2',
+      'M2 12h2',
+      'M20 12h2',
+      'M5 5l2 2',
+      'M17 17l2 2',
+      'M5 19l2 -2',
+      'M17 7l2 -2',
+    ],
+  },
+  // @req FR-DEC-011 AC-9: a crescent moon -- switch to dark.
+  moon: {
+    paths: [
+      'M20 14.5a8.5 8.5 0 1 1 -10.5 -10.5a6.5 6.5 0 0 0 10.5 10.5z',
     ],
   },
   // A clipboard with its clip: paste.

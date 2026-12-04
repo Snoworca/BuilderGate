@@ -211,6 +211,8 @@
   "contextMenu.preset.prompt": "프롬프트",
   "contextMenu.root": "메뉴",
   "decision.window.title": "결정 요청",
+  "decision.theme.toLight": "주간 모드로 전환",
+  "decision.theme.toDark": "야간 모드로 전환",
   "decision.window.titleWithId": "결정 요청 {id}",
   "decision.window.allRequests": "전체 요청",
   "decision.list.title": "결정 요청 목록",

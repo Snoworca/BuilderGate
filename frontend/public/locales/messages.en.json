@@ -211,6 +211,8 @@
   "contextMenu.preset.prompt": "Prompt",
   "contextMenu.root": "Menu",
   "decision.window.title": "Decision request",
+  "decision.theme.toLight": "Switch to light mode",
+  "decision.theme.toDark": "Switch to dark mode",
   "decision.window.titleWithId": "Decision request {id}",
   "decision.window.allRequests": "All requests",
   "decision.list.title": "Decision requests",

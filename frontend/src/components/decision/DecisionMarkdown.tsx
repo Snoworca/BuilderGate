@@ -2,6 +2,7 @@
 // their reference where they appear. Used for background, item detail and reference bodies.
 // SEC-DEC-002: raw HTML stays text, only http(s) links are clickable and open a new tab, images
 // show as text, and mermaid blocks draw through decisionMermaid.ts in the window theme.
+// FR-DEC-011: a mermaid block is drawn again whenever the decision theme changes.
 import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
 import Markdown from 'react-markdown';
@@ -14,6 +15,7 @@ import {
   type DecisionReference,
 } from './decisionReferences.ts';
 import { isWebLink, renderDecisionMermaid, type DecisionMermaidResult, type DecisionMermaidTheme } from './decisionMermaid.ts';
+import { DecisionThemeContext } from './useDecisionTheme.ts';
 
 export interface DecisionMarkdownProps {
   /** Markdown the agent wrote. */
@@ -115,27 +117,33 @@ function mermaidSource(node: unknown): string | null {
 }
 
 // @req SEC-DEC-002 AC-4
-/** The theme of the window the element sits in: the nearest data-theme, dark when none says light. */
+// @req FR-DEC-011 AC-10
+/** The theme of the window the element sits in: the nearest data-decision-theme or data-theme, dark when it does not say light. */
 function windowTheme(element: Element | null): DecisionMermaidTheme {
-  return element?.closest('[data-theme]')?.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  const themed = element?.closest('[data-decision-theme], [data-theme]');
+  const theme = themed?.getAttribute('data-decision-theme') ?? themed?.getAttribute('data-theme');
+  return theme === 'light' ? 'light' : 'dark';
 }
 
 // @req SEC-DEC-002 AC-4 AC-5
+// @req FR-DEC-011 AC-10
 /**
  * One mermaid block: its source until the diagram is drawn, and only its source when it cannot be.
- * The theme is read when the block mounts; drawing again on a theme change belongs to FR-DEC-011 (D-090).
+ * Inside a decision surface it is drawn in the surface theme and drawn again when that changes; the
+ * diagram already shown stays until the new one is ready.
  */
 function MermaidBlock({ code }: { code: string }) {
   const boxRef = useRef<HTMLDivElement>(null);
+  const surfaceTheme = useContext(DecisionThemeContext);
   const [result, setResult] = useState<DecisionMermaidResult | null>(null);
   useEffect(() => {
     let current = true;
-    renderDecisionMermaid(code, windowTheme(boxRef.current)).then(
+    renderDecisionMermaid(code, surfaceTheme ?? windowTheme(boxRef.current)).then(
       (next) => { if (current) setResult(next); },
       () => { if (current) setResult({ source: code }); },
     );
     return () => { current = false; };
-  }, [code]);
+  }, [code, surfaceTheme]);
   const drawn = result !== null && 'svg' in result ? result.svg : null;
   return (
     <div ref={boxRef} className="decision-md-mermaid" data-decision-mermaid={result === null ? 'pending' : drawn === null ? 'source' : 'drawn'}>
