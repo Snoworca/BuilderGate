@@ -380,6 +380,7 @@ const NOT_SCANNED: ReadonlyMap<string, string> = new Map([
   ['utils/terminalViewAttributes.ts', 'the xterm palette (FR-UIDS-019); a sealed file'],
   ['components/Terminal/TerminalView.tsx', 'the terminal itself (FR-UIDS-019); a sealed file'],
   ['types/workspace.ts', 'TAB_COLORS, the user tab palette, is the same in either theme'],
+  ['components/decision/decisionMermaid.ts', 'mermaid themeVariables need colour strings; the palette is copied from the vendored editor (FR-MDE-005)'],
   ['components/Git/gitContrast.ts', 'the contrast helper defaults its backdrop to black; nothing is drawn with it'],
   ['components/Sidebar/', DEAD],
   ['components/StatusBar/', DEAD],
