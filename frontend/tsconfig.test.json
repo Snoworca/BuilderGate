@@ -24,6 +24,7 @@
   "files": [
     "./tests/unit/sessionComposerModel.test.ts",
     "./tests/unit/decisionListModel.test.ts",
+    "./tests/unit/decisionDeepLink.test.ts",
     "./tests/unit/inputLatencyProbe.test.ts",
     "./tests/unit/terminalInputLatencyWiring.test.ts",
     "./tests/unit/diagnosticsSettingDom.test.ts",
