@@ -2205,3 +2205,324 @@ test('FR-DEC-008 AC-6: opening the list while the one pending request already ha
     for (const id of store.openDecisionIds()) store.closeDecision(id);
   }
 });
+
+// ---- FR-DEC-012: Explain more per item ---------------------------------------------------------
+
+type DecisionExplanationView = import('../../src/components/decision/decisionModel.ts').DecisionExplanationView;
+type DecisionExplanationClient = import('../../src/components/decision/decisionModel.ts').DecisionExplanationClient;
+
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+function explanationOf(fields: Partial<DecisionExplanationView> = {}): DecisionExplanationView {
+  return {
+    id: 'Q1', itemNo: 2, question: 'Why two devices?', state: 'asked', askedAt: minutesAgo(1), deliveryState: 'delivered',
+    targetSessionKey: 'k-api', deliveredAt: minutesAgo(1), readAt: null, reasons: [], actions: ['withdraw', 'ask-again'], text: 'prompt', answers: [], ...fields,
+  };
+}
+
+const answered = (fields: Partial<DecisionExplanationView> = {}) => explanationOf({
+  state: 'answered', actions: [], answers: [{ seq: 1, body: 'Two **devices** keep the tests short.', answeredAt: minutesAgo(0), answeredBySessionKey: 'k-api', answeredByAlias: 'api-server' }],
+  ...fields,
+});
+
+interface ExplainCalls {
+  list: DecisionExplanationView[];
+  asks: Array<{ id: string; itemNo: number; question: string; uiLang: string; sessionKey?: string }>;
+  withdraws: string[];
+  acts: Array<{ q: string; action: string; sessionKey?: string }>;
+  reads: number;
+  askAnswer: (() => ReturnType<DecisionExplanationClient['ask']>) | null;
+}
+
+/** The fake client with the explanation calls, recording what the window asks. */
+function explainClient(initial: DecisionRecord = record(), list: DecisionExplanationView[] = []): FakeClient & { calls: ExplainCalls } {
+  const calls: ExplainCalls = { list, asks: [], withdraws: [], acts: [], reads: 0, askAnswer: null };
+  const client = fakeClient(initial) as FakeClient & { calls: ExplainCalls };
+  client.calls = calls;
+  const reply = async () => ({ ok: true as const, explanations: structuredClone(calls.list) });
+  client.explanation = {
+    list: reply,
+    ask: async (id, itemNo, body) => {
+      calls.asks.push({ id, itemNo, question: body.question, uiLang: body.uiLang, ...(body.sessionKey === undefined ? {} : { sessionKey: body.sessionKey }) });
+      if (calls.askAnswer) return calls.askAnswer();
+      return reply();
+    },
+    withdraw: async (_id, q) => { calls.withdraws.push(q); return reply(); },
+    act: async (_id, q, action, sessionKey) => { calls.acts.push({ q, action, ...(sessionKey === undefined ? {} : { sessionKey }) }); return reply(); },
+    markRead: async () => { calls.reads += 1; calls.list = calls.list.map((entry) => ({ ...entry, readAt: entry.readAt ?? new Date().toISOString() })); return reply(); },
+  };
+  return client;
+}
+
+const questionField = (itemNo: number) => card(document, itemNo)?.querySelector('textarea.decision-explain-question') as HTMLTextAreaElement | null;
+const explainButton = (itemNo: number) => card(document, itemNo)?.querySelector('button.decision-explain-more') as HTMLButtonElement | null;
+const threadLog = (itemNo: number) => card(document, itemNo)?.querySelector('.decision-explain-log');
+
+async function keyIn(element: Element | null | undefined, key: string, shiftKey = false) {
+  assert.ok(element, 'no field');
+  const win = element.ownerDocument.defaultView as View;
+  await act(async () => { element.dispatchEvent(new win.KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true })); });
+  await settle();
+}
+
+test('FR-DEC-012 AC-13: Explain more is offered only on a pending request', () => {
+  assert.deepEqual((['pending', 'decided', 'cancelled', 'dismissed', 'superseded'] as const).map((status) => model.offersExplainMore(status)), [true, false, false, false, false]);
+});
+
+test('FR-DEC-012 AC-1: in the question field Enter sends and Shift+Enter adds a line; Ctrl or Cmd+Enter and composing text are left alone', () => {
+  const key = (fields: Partial<{ key: string; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean; isComposing: boolean }>) =>
+    model.questionKeyIntent({ key: 'Enter', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, isComposing: false, ...fields });
+  assert.deepEqual([key({}), key({ shiftKey: true }), key({ ctrlKey: true }), key({ metaKey: true }), key({ isComposing: true }), key({ key: 'a' })],
+    ['send', 'newline', null, null, null, null]);
+});
+
+test('FR-DEC-012 AC-4: a question over 1,000 characters is too long, counted as characters', () => {
+  assert.equal(model.DECISION_QUESTION_MAX_CHARS, 1000);
+  assert.deepEqual([model.isQuestionTooLong('x'.repeat(1000)), model.isQuestionTooLong('x'.repeat(1001)), model.isQuestionTooLong('😀'.repeat(1000))], [false, true, false]);
+});
+
+test('FR-DEC-012 AC-2 AC-9: an item thread lists its questions, keeps one waiting question, and turns late two minutes after delivery without an answer', () => {
+  const now = Date.parse('2026-12-02T03:10:00.000Z');
+  const at = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  const list = [answered({ id: 'Q1', itemNo: 2 }), explanationOf({ id: 'Q2', itemNo: 2, deliveredAt: at(1) }), explanationOf({ id: 'Q3', itemNo: 1 })];
+  const thread = model.explanationThread(list, 2, now);
+  assert.deepEqual([thread.entries.map((entry) => entry.id), thread.waiting?.id, thread.canAsk, thread.late], [['Q1', 'Q2'], 'Q2', false, false]);
+  assert.equal(model.explanationThread(list, 2, now + 60_000).late, true, 'two minutes after delivery');
+  assert.equal(model.explanationThread([explanationOf({ deliveryState: 'waiting', deliveredAt: null })], 2, now + 10 * 60_000).late, false, 'a question not delivered is not late');
+  assert.deepEqual([model.explanationThread([answered()], 2, now).canAsk, model.explanationThread([], 3, now).canAsk], [true, true]);
+});
+
+test('FR-DEC-012 AC-7 AC-8 AC-11: unread items, waiting items and newly arrived answers are read from the explanations', () => {
+  const list = [answered({ id: 'Q1', itemNo: 2 }), answered({ id: 'Q2', itemNo: 4, readAt: minutesAgo(0) }), explanationOf({ id: 'Q3', itemNo: 1 }), explanationOf({ id: 'Q4', itemNo: 3, state: 'withdrawn' })];
+  assert.deepEqual(model.unreadExplanationItems(list), [2]);
+  assert.deepEqual(model.waitingExplanationItems(list), [1]);
+  const before = [explanationOf({ id: 'Q1', itemNo: 2 }), answered({ id: 'Q2', itemNo: 4 })];
+  const after = [answered({ id: 'Q1', itemNo: 2 }), answered({ id: 'Q2', itemNo: 4 })];
+  assert.deepEqual(model.arrivedExplanationItems(before, after), [2]);
+  assert.deepEqual(model.arrivedExplanationItems(null, after), [], 'the first read is no arrival');
+});
+
+test('FR-DEC-012 AC-8: a list row shows the unread dot and the waiting mark from its counts', () => {
+  assert.deepEqual(model.decisionRowMarks({ id: 'DR-1', title: 't', status: 'pending', unreadAnswers: 1, pendingQuestions: 0 }), { unread: true, waiting: false });
+  assert.deepEqual(model.decisionRowMarks({ id: 'DR-1', title: 't', status: 'pending', pendingQuestions: 2 }), { unread: false, waiting: true });
+});
+
+test('FR-DEC-012 AC-2 AC-8 AC-10: the HTTP client asks, lists, withdraws, acts on and marks read the explanations, all with the JWT', async () => {
+  const { decisionApi } = await import('../../src/services/api.ts');
+  const calls: Array<{ url: string; method: string; body: unknown; auth: string | null }> = [];
+  const originalFetch = globalThis.fetch;
+  view().localStorage.setItem('cws_auth_token', 'jwt-for-decisions');
+  const list = [explanationOf()];
+  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(input), method: init?.method ?? 'GET', body: init?.body === undefined ? undefined : JSON.parse(String(init.body)), auth: new Headers(init?.headers).get('Authorization') });
+    return calls.length === 6
+      ? new Response(JSON.stringify({ error: { code: 'DECISION_QUESTION_TOO_LONG', message: 'too long' } }), { status: 400, headers: { 'Content-Type': 'application/json' } })
+      : new Response(JSON.stringify({ explanations: list }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  try {
+    const client = decisionApi.explanation!;
+    assert.deepEqual(await client.list('DR-0042'), { ok: true, explanations: list });
+    assert.equal((await client.ask('DR-0042', 2, { question: 'Why?', uiLang: 'en' })).ok, true);
+    assert.equal((await client.withdraw('DR-0042', 'Q1')).ok, true);
+    assert.equal((await client.act('DR-0042', 'Q1', 'choose-session', 'k-2')).ok, true);
+    assert.equal((await client.markRead('DR-0042')).ok, true);
+    const refused = await client.ask('DR-0042', 1, { question: 'x', uiLang: 'en', sessionKey: 'k-2' });
+    assert.deepEqual([refused.ok, (refused as { code: string }).code], [false, 'DECISION_QUESTION_TOO_LONG']);
+    assert.deepEqual(calls.map((call) => [call.method, call.url, call.body]), [
+      ['GET', '/api/decisions/DR-0042/explanations', undefined],
+      ['POST', '/api/decisions/DR-0042/items/2/explanations', { question: 'Why?', uiLang: 'en' }],
+      ['DELETE', '/api/decisions/DR-0042/explanations/Q1', undefined],
+      ['POST', '/api/decisions/DR-0042/explanations/Q1', { action: 'choose-session', sessionKey: 'k-2' }],
+      ['POST', '/api/decisions/DR-0042/explanations/read', undefined],
+      ['POST', '/api/decisions/DR-0042/items/1/explanations', { question: 'x', uiLang: 'en', sessionKey: 'k-2' }],
+    ]);
+    assert.equal(calls.every((call) => call.auth === 'Bearer jwt-for-decisions'), true, 'every call carries the JWT');
+  } finally {
+    globalThis.fetch = originalFetch;
+    view().localStorage.removeItem('cws_auth_token');
+  }
+});
+
+test('FR-DEC-012 AC-1 AC-2 AC-7: every undecided card ends with a question field and Explain more in a polite log; Enter asks, Shift+Enter does not', async () => {
+  const client = explainClient();
+  await openWindow(client);
+  for (const itemNo of [1, 2, 3, 4]) {
+    assert.ok(questionField(itemNo), 'item ' + itemNo + ' has a question field');
+    assert.equal(explainButton(itemNo)?.textContent, msg('decision.explain.button'));
+    assert.equal(explainButton(itemNo)?.disabled, false, 'works with the field empty');
+    assert.deepEqual([threadLog(itemNo)?.getAttribute('role'), threadLog(itemNo)?.getAttribute('aria-live')], ['log', 'polite']);
+  }
+  await type(questionField(2), 'Why two?');
+  await keyIn(questionField(2), 'Enter', true);
+  assert.equal(client.calls.asks.length, 0, 'Shift+Enter adds a line');
+  await keyIn(questionField(2), 'Enter');
+  assert.deepEqual(client.calls.asks, [{ id: 'DR-0042', itemNo: 2, question: 'Why two?', uiLang: 'en' }]);
+  assert.equal(questionField(2)?.value, '', 'the field is emptied once asked');
+  await click(explainButton(3));
+  assert.deepEqual(client.calls.asks.at(-1), { id: 'DR-0042', itemNo: 3, question: '', uiLang: 'en' }, 'an empty question asks too');
+});
+
+test('FR-DEC-012 AC-4: a question over 1,000 characters is not sent and the card says why', async () => {
+  const client = explainClient();
+  await openWindow(client);
+  await type(questionField(1), 'x'.repeat(1001));
+  await click(explainButton(1));
+  assert.equal(client.calls.asks.length, 0);
+  assert.equal(card(document, 1)?.querySelector('.decision-explain-error')?.textContent, fill('decision.explain.tooLong', { max: 1000 }));
+});
+
+test('FR-DEC-012 AC-13: a decided, cancelled, dismissed or superseded request shows no Explain more, but keeps its record of questions', async () => {
+  for (const status of ['decided', 'cancelled', 'dismissed', 'superseded'] as const) {
+    const client = explainClient(record({ status, revision: status === 'decided' ? 1 : 0 }), [answered()]);
+    const shown = await openWindow(client);
+    assert.equal(explainButton(2), null, status);
+    assert.equal(questionField(2), null, status);
+    assert.ok(threadLog(2)?.textContent?.includes('Why two devices?'), status + ': the record stays');
+    await shown.cleanup();
+  }
+});
+
+/** The window under the decisions:changed feed, as App draws it, so a broadcast rereads the open request. */
+async function openWithFeed(client: FakeClient) {
+  function Harness() {
+    useDecisions(client);
+    return h(DecisionWindow, { id: 'DR-0042', surface: 'window', client, onClose: () => undefined });
+  }
+  return render(h(Harness));
+}
+
+test('FR-DEC-012 AC-7: an answer that arrives shows under its item without a reload and leaves the selections on screen', async () => {
+  const client = explainClient(record(), [explanationOf()]);
+  await openWithFeed(client);
+  await click(option(document, 1, 'b')?.querySelector('.decision-option-label'));
+  client.calls.list = [answered()];
+  await act(async () => { emit('decisions:changed', { id: 'DR-0042', pending: 1 }); });
+  await settle();
+  assert.ok(card(document, 2)?.querySelector('.decision-explain-answer')?.textContent?.includes('Two devices keep the tests short.'), card(document, 2)?.textContent ?? '');
+  assert.deepEqual(checkedKeys(document), ['b'], 'the selection stays');
+});
+
+test('FR-DEC-012 AC-8: unread answers are marked read once the request is shown with them', async () => {
+  const client = explainClient(record(), [answered()]);
+  await openWithFeed(client);
+  await settle(50);
+  assert.equal(client.calls.reads, 1);
+  const listsBefore = client.lists;
+  await act(async () => { emit('decisions:changed', { id: 'DR-0042', pending: 1 }); });
+  await settle();
+  assert.equal(client.lists, listsBefore + 1, 'the feed was read again');
+  assert.equal(client.calls.reads, 1, 'nothing unread is left to mark');
+});
+
+test('FR-DEC-012 AC-8: the table of contents and the list show the unread dot', async () => {
+  const client = explainClient(longRecord(), [answered({ itemNo: 3 })]);
+  client.explanation!.markRead = async () => { client.calls.reads += 1; return { ok: true, explanations: structuredClone(client.calls.list) }; };
+  await openWindow(client);
+  assert.equal(client.calls.reads, 1, 'answers the server still reports unread are not marked again and again');
+  const entry = toc()?.querySelector('[data-toc-item="3"]');
+  assert.ok(entry?.querySelector('.decision-toc-unread'), entry?.outerHTML ?? 'no toc');
+  const { DecisionList } = await import('../../src/components/decision/DecisionList.tsx');
+  const rows = [{ id: 'DR-0042', title: 'Login persistence', status: 'pending' as const, unreadAnswers: 1, pendingQuestions: 1, createdAt: '2026-12-02T03:00:00.000Z' }];
+  const listed = await render(h(DecisionList, { rows, workspaceId: null, client: { listAll: async () => rows, dismiss: async () => ({ ok: false, code: 'X', message: '' }) }, nowMs: Date.parse('2026-12-02T03:05:00.000Z') }));
+  assert.ok(listed.container.querySelector('[data-decision-row="DR-0042"] .decision-list-unread'));
+  assert.ok(listed.container.querySelector('[data-decision-row="DR-0042"] .decision-list-questions-waiting'));
+});
+
+test('FR-DEC-012 AC-9 AC-10: two minutes without an answer shows a late notice with Go to terminal and Ask again; Withdraw withdraws', async () => {
+  const goTo: string[] = [];
+  const client = explainClient(record(), [explanationOf({ deliveredAt: minutesAgo(3) })]);
+  const shown = await render(h(DecisionWindow, { id: 'DR-0042', surface: 'window', client, onClose: () => undefined, onGoToTerminal: (key: string) => { goTo.push(key); } }));
+  const late = card(document, 2)?.querySelector('.decision-explain-late');
+  has(late?.textContent, 'decision.explain.late');
+  await click(late?.querySelector('button.decision-explain-go-to-terminal'));
+  assert.deepEqual(goTo, ['k-api']);
+  await click(late?.querySelector('button.decision-explain-ask-again'));
+  assert.deepEqual(client.calls.acts, [{ q: 'Q1', action: 'ask-again' }]);
+  await click(card(document, 2)?.querySelector('button[data-explain-action="withdraw"]'));
+  assert.deepEqual(client.calls.withdraws, ['Q1']);
+  await shown.cleanup();
+
+  await openWindow(explainClient(record(), [explanationOf({ deliveredAt: minutesAgo(1) })]));
+  assert.equal(document.querySelector('.decision-explain-late'), null, 'a minute is not late');
+});
+
+test('FR-DEC-012 AC-6: a prompt held because bracketed paste is off offers Copy text, Choose another session and Withdraw, not Insert now', async () => {
+  const client = explainClient(record(), [explanationOf({ deliveryState: 'waiting', deliveredAt: null, reasons: ['BRACKETED_PASTE_OFF'], actions: ['copy-text', 'choose-session', 'withdraw'] })]);
+  await openWindow(client);
+  const actions = [...(card(document, 2)?.querySelectorAll('[data-explain-action]') ?? [])].map((button) => button.getAttribute('data-explain-action'));
+  assert.deepEqual(actions, ['copy-text', 'choose-session', 'withdraw']);
+});
+
+test('FR-DEC-012 AC-11: while a question waits the summary says so in one line, and Decide proceeds at once', async () => {
+  const client = explainClient(record({ draft: fullDraft() }), [explanationOf()]);
+  await openWindow(client);
+  const notice = summary()?.querySelector('.decision-summary-questions-waiting');
+  assert.ok(notice, 'the notice is in the summary');
+  assert.equal(notice?.querySelectorAll('button').length, 0, 'no extra button');
+  assert.equal(document.querySelector('[role="dialog"][aria-modal="true"]'), null, 'no dialog');
+  await click(decide(document));
+  assert.equal(client.submits.length, 1, 'Decide proceeds at once');
+  assert.equal(confirms.length, 0);
+});
+
+test('FR-DEC-012 AC-12: with the requester session gone Explain more opens the target picker without Record only, and asks the chosen session', async () => {
+  const client = explainClient(record({ requesterAlive: false }));
+  client.sessions = [session('k-other', { cwd: '/work', agentKind: 'claude' })];
+  await openWindow(client);
+  await type(questionField(1), 'Why?');
+  await click(explainButton(1));
+  assert.equal(client.calls.asks.length, 0, 'nothing asked before a session is chosen');
+  const shown = card(document, 1)?.querySelector('.decision-target-picker');
+  assert.ok(shown, 'the picker opens');
+  assert.equal(shown?.querySelector('.decision-target-record-only'), null, 'no Record only');
+  await click(shown?.querySelector('input[type="radio"]'));
+  await click(shown?.querySelector('.decision-target-choose'));
+  assert.deepEqual(client.calls.asks, [{ id: 'DR-0042', itemNo: 1, question: 'Why?', uiLang: 'en', sessionKey: 'k-other' }]);
+});
+
+test('FR-DEC-012 AC-7 FR-DEC-004 AC-1 SEC-DEC-002 AC-1: an explanation answer renders like the request body: reference keys are chips and raw HTML does not render', async () => {
+  const client = explainClient(record({ request: structuredClone(referencedRequest) }), [answered({
+    itemNo: 1,
+    answers: [{ seq: 1, body: 'Per REF-A the cookie wins.\n\n<img src="x" onerror="globalThis.hacked = 1"><script>globalThis.hacked = 1</script>\n\n| a | b |\n|---|---|\n| 1 | 2 |', answeredAt: minutesAgo(0), answeredBySessionKey: 'k-api', answeredByAlias: 'api-server' }],
+  })]);
+  await openWindow(client);
+  const answer = card(document, 1)?.querySelector('.decision-explain-answer');
+  assert.ok(answer, 'the answer is drawn');
+  assert.deepEqual([...answer.querySelectorAll('.decision-ref-chip')].map((chip) => chip.getAttribute('data-decision-ref')), ['REF-A']);
+  assert.equal(answer.querySelectorAll('img, script').length, 0, 'raw HTML is not rendered');
+  assert.equal(answer.querySelectorAll('table').length, 1, 'GFM tables render');
+  assert.equal((globalThis as Record<string, unknown>).hacked, undefined);
+});
+
+test('FR-DEC-012 AC-7 AC-8 AC-9: in a long request a card with an unread answer or a waiting question does not fold, so its answer and actions show', async () => {
+  const client = explainClient(longRecord({ draft: [longRow(3, { selectedOptionKeys: ['p'] }), longRow(4, { selectedOptionKeys: ['a'] })] }), [
+    answered({ id: 'Q1', itemNo: 3 }), explanationOf({ id: 'Q2', itemNo: 4 }),
+  ]);
+  client.explanation!.markRead = async () => ({ ok: true, explanations: structuredClone(client.calls.list) });
+  await openWindow(client);
+  assert.equal(collapsed(3), false, 'an unread answer keeps the card open');
+  assert.ok(card(document, 3)?.querySelector('.decision-explain-answer'));
+  assert.equal(collapsed(4), false, 'a waiting question keeps the card open');
+  assert.ok(card(document, 4)?.querySelector('[data-explain-action="withdraw"]'));
+});
+
+test('FR-DEC-012 AC-8: answers are marked read only while they can be seen: not in a hidden tab, not on another step of the phone view', async () => {
+  const doc = document as unknown as { visibilityState: string };
+  let hiddenState = 'hidden';
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => hiddenState });
+  try {
+    const client = explainClient(record(), [answered()]);
+    await openWindow(client);
+    assert.equal(client.calls.reads, 0, 'a hidden tab marks nothing');
+    hiddenState = 'visible';
+    await act(async () => { document.dispatchEvent(new (view().Event)('visibilitychange')); });
+    await settle();
+    assert.equal(client.calls.reads, 1, 'shown again, the answers are marked read');
+    assert.equal(doc.visibilityState, 'visible');
+  } finally {
+    delete (document as unknown as Record<string, unknown>).visibilityState;
+  }
+  const phone = explainClient(record(), [answered()]);
+  await openWindow(phone, 'mobile');
+  assert.equal(phone.calls.reads, 0, 'item 2 is not the step on screen');
+});

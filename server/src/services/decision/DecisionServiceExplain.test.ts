@@ -7,8 +7,12 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
+import express from 'express';
+import { withLocalHttpServer } from '../../testing/localHttpTestServer.js';
+import { createDecisionRoutes, DECISION_ROUTE_ERROR_CODES } from '../../routes/decisionRoutes.js';
 import { openDecisionDatabase } from './decisionDatabase.js';
-import { DecisionService, type DecisionRequester } from './DecisionService.js';
+import type { DecisionTerminalSignals } from './decisionDelivery.js';
+import { DECISION_QUESTION_MAX_CHARS, DecisionService, type DecisionPaster, type DecisionRequester } from './DecisionService.js';
 
 const START = new Date('2026-12-02T00:00:00.000Z');
 
@@ -260,4 +264,421 @@ test('IR-DEC-004 AC-5: an answer to a decided, cancelled, dismissed or supersede
     assert.deepEqual(answerRows(h.db, h.id).map((row) => row.body), ['Late answer.'], status + ': the late answer is recorded');
     assert.equal(requestSnapshot(h.db, h.id), before, status + ': the request is left as it was');
   }
+});
+
+// ---- FR-DEC-012: asking for an explanation, delivering the question, holding behind it -------------------------
+
+const READY: DecisionTerminalSignals = {
+  open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: false,
+};
+
+type Pasted = { sessionKey: string; text: string; enter: boolean };
+type View = { id: string; itemNo: number; question: string; state: string; deliveryState: string; targetSessionKey: string | null;
+  deliveredAt: string | null; readAt: string | null; reasons: string[]; actions: string[]; text: string | null; answers: unknown[] };
+
+/** A service with a recording paster and hand-set terminal signals for key-a and key-b. */
+async function deliveryHarness() {
+  const opened = await openDecisionDatabase(':memory:');
+  assert.equal(opened.ok, true, JSON.stringify(opened));
+  const db = (opened as { ok: true; db: SqliteDatabase }).db;
+  let now = START.getTime();
+  const signals = new Map<string, DecisionTerminalSignals>([['key-a', { ...READY }], ['key-b', { ...READY }]]);
+  const pasted: Pasted[] = [];
+  /** When on, each paste waits until the test releases it. */
+  const gate: { on: boolean; waiting: Array<() => void> } = { on: false, waiting: [] };
+  const paster: DecisionPaster = {
+    paste: async (sessionKey, text, options) => {
+      pasted.push({ sessionKey, text, enter: options?.enter === true });
+      if (gate.on) await new Promise<void>((resolve) => gate.waiting.push(resolve));
+      return { ok: true };
+    },
+  };
+  const changed: string[] = [];
+  const service = new DecisionService({
+    db,
+    clock: { now: () => new Date(now) },
+    paster,
+    notifier: { changed: (id) => { changed.push(id); } },
+    sessions: { isOpen: (key) => signals.get(key)?.open === true },
+    terminal: { read: (key) => signals.get(key) ?? { ...READY, open: false } },
+  });
+  const register = (from = 'key-a', title = 'Login persistence') => {
+    const registered = service.register({ body: body.replace('Login persistence', title), requester: { sessionKey: from, alias: 'Agent ' + from } });
+    assert.equal(registered.ok, true, JSON.stringify(registered).slice(0, 300));
+    return (registered as { ok: true; decision: { id: string } }).decision.id;
+  };
+  const views = (id: string): View[] => {
+    const read = service.explanationViews(id);
+    assert.equal(read.ok, true, JSON.stringify(read).slice(0, 300));
+    return (read as unknown as { explanations: View[] }).explanations;
+  };
+  return {
+    db, service, signals, pasted, changed, register, views, gate,
+    /** Lets queued work run until a paste is waiting at the gate. */
+    untilPasting: async (count: number) => { for (let n = 0; n < 50 && pasted.length < count; n += 1) await new Promise((resolve) => setImmediate(resolve)); },
+    advance: (ms: number) => { now += ms; },
+    nowIso: () => new Date(now).toISOString(),
+    set: (key: string, change: Partial<DecisionTerminalSignals>) => { signals.set(key, { ...(signals.get(key) ?? READY), ...change }); },
+    settled: () => service.deliveriesSettled(),
+  };
+}
+
+type DeliveryHarness = Awaited<ReturnType<typeof deliveryHarness>>;
+
+const asked = (outcome: unknown): { questionId: string; explanations: View[] } => {
+  assert.equal((outcome as { ok: boolean }).ok, true, JSON.stringify(outcome).slice(0, 400));
+  return outcome as { questionId: string; explanations: View[] };
+};
+const codeOf = (outcome: unknown): unknown => (outcome as { code?: unknown }).code;
+const viewOf = (h: DeliveryHarness, id: string, q: string): View => {
+  const found = h.views(id).find((view) => view.id === q);
+  assert.ok(found, 'no question ' + q);
+  return found;
+};
+const decideAll = (h: DeliveryHarness, id: string) => {
+  const submitted = h.service.submit(id, { answers: [
+    { itemNo: 1, selectedOptionKeys: ['cookie'] }, { itemNo: 2, selectedOptionKeys: ['linux'] }, { itemNo: 3, selectedOptionKeys: [], text: 'no' },
+  ] });
+  assert.equal(submitted.ok, true, JSON.stringify(submitted).slice(0, 300));
+};
+
+test('FR-DEC-012 AC-2: asking creates Q<n> in decision_explanations with the question and asked time, keeps uiLang for the prompt frame, and allows one waiting question per item while other items stay free', async () => {
+  const h = await deliveryHarness();
+  h.set('key-a', { busy: true });
+  const id = h.register();
+  h.db.prepare("UPDATE decision_requests SET request_json = replace(request_json, '\"lang\":\"en\",', '') WHERE id = ?").run(id);
+  const first = asked(h.service.ask(id, 2, { question: 'Why Windows?', uiLang: 'ko-KR' }));
+  assert.equal(first.questionId, 'Q1');
+  const row = questionRow(h.db, id, 'Q1');
+  assert.deepEqual([row.item_no, row.question, row.state, row.asked_at, row.delivery_state, row.read_at], [2, 'Why Windows?', 'asked', h.nowIso(), 'waiting', null]);
+  assert.equal((h.db.prepare('SELECT ui_lang FROM decision_requests WHERE id = ?').get(id) as Row).ui_lang, 'ko');
+  const again = h.service.ask(id, 2, { question: 'And Linux?', uiLang: 'en' });
+  assert.equal(codeOf(again), 'DECISION_QUESTION_WAITING', JSON.stringify(again).slice(0, 300));
+  assert.equal(asked(h.service.ask(id, 1, { question: '', uiLang: 'en' })).questionId, 'Q2', 'another item is free');
+  assert.deepEqual(h.views(id).map((view) => [view.id, view.itemNo, view.state]), [['Q1', 2, 'asked'], ['Q2', 1, 'asked']]);
+  for (const item of [0, 4, 'platforms', 1.5]) assert.equal(codeOf(h.service.ask(id, item, { question: 'x' })), 'DECISION_INVALID', String(item));
+  assert.equal(codeOf(h.service.ask('DR-0999', 1, { question: 'x' })), 'DECISION_NOT_FOUND');
+  assert.ok(h.changed.includes(id), 'the screens are told');
+});
+
+test('FR-DEC-012 AC-4: a question longer than 1,000 characters is refused and nothing is stored', async () => {
+  const h = await deliveryHarness();
+  h.set('key-a', { busy: true });
+  const id = h.register();
+  assert.equal(DECISION_QUESTION_MAX_CHARS, 1000);
+  const refused = h.service.ask(id, 1, { question: '가'.repeat(1001) });
+  assert.equal(codeOf(refused), 'DECISION_QUESTION_TOO_LONG', JSON.stringify(refused).slice(0, 300));
+  assert.equal(h.views(id).length, 0, 'nothing stored');
+  assert.equal(asked(h.service.ask(id, 1, { question: '😀'.repeat(1000) })).questionId, 'Q1', 'a thousand characters are counted as code points');
+});
+
+test('FR-DEC-012 AC-3: a question is typed into the requester terminal as the prompt with Enter, and recorded as delivered with the text', async () => {
+  const h = await deliveryHarness();
+  const id = h.register();
+  asked(h.service.ask(id, 2, { question: 'Why Windows?', uiLang: 'en' }));
+  await h.settled();
+  assert.equal(h.pasted.length, 1);
+  assert.equal(h.pasted[0].sessionKey, 'key-a');
+  assert.equal(h.pasted[0].enter, true, 'Enter is pressed');
+  const lines = h.pasted[0].text.split('\n');
+  assert.equal(lines[0], `[BuilderGate decision request ${id} explanation request Q1] Login persistence — before deciding, the user asked for an explanation of item 2.`);
+  assert.ok(lines.includes('User question: Why Windows?'), lines.join('\n'));
+  assert.equal(lines.at(-1), 'This is not a decision yet. Do not act on this item; only explain it.');
+  const row = questionRow(h.db, id, 'Q1');
+  assert.deepEqual([row.delivery_state, row.delivered_at, row.delivered_session_key, row.delivered_text], ['delivered', h.nowIso(), 'key-a', h.pasted[0].text]);
+});
+
+test('FR-DEC-012 AC-5: while a question delivered to a session is unanswered, later results and prompts to that session hold, Insert now overriding; answering releases them', async () => {
+  const h = await deliveryHarness();
+  const first = h.register('key-a', 'First');
+  asked(h.service.ask(first, 1, { question: 'Q?', uiLang: 'en' }));
+  await h.settled();
+  assert.equal(h.pasted.length, 1, 'the question is typed');
+  const second = h.register('key-a', 'Second');
+  decideAll(h, second);
+  const third = h.register('key-a', 'Third');
+  asked(h.service.ask(third, 1, { question: 'Another?', uiLang: 'en' }));
+  const elsewhere = h.register('key-b', 'Elsewhere');
+  asked(h.service.ask(elsewhere, 1, { question: 'Other session', uiLang: 'en' }));
+  await h.settled();
+  assert.deepEqual(h.pasted.map((paste) => paste.sessionKey), ['key-a', 'key-b'], 'only the other session gets its prompt');
+  const result = h.service.deliveryView(second);
+  assert.equal(result.ok, true);
+  assert.deepEqual((result as { delivery: { reasons: string[] } }).delivery.reasons, ['EXPLANATION_UNANSWERED']);
+  assert.deepEqual(viewOf(h, third, 'Q1').reasons, ['EXPLANATION_UNANSWERED']);
+  assert.ok(viewOf(h, third, 'Q1').actions.includes('insert-now'));
+
+  const inserted = await h.service.explanationAction(third, 'Q1', { action: 'insert-now' });
+  assert.equal((inserted as { ok: boolean }).ok, true, JSON.stringify(inserted).slice(0, 300));
+  assert.equal(h.pasted.length, 3, 'Insert now types the held prompt');
+  assert.equal(viewOf(h, third, 'Q1').deliveryState, 'delivered');
+
+  explained(h.service.explain(first, { item: 1, question: 'Q1', markdown: 'Because.', answerer: answererB }));
+  await h.settled();
+  assert.equal(h.pasted.length, 3, 'the third question delivered by Insert now is still unanswered and holds the result');
+  explained(h.service.explain(third, { item: 1, markdown: 'Also because.', answerer: answererB }));
+  await h.settled();
+  assert.equal(h.pasted.length, 4, 'with every question answered the held result is typed');
+  assert.match(h.pasted[3].text, /answer\] Second/);
+});
+
+test('FR-DEC-012 AC-5: a result and a question to one session go one after another in the order they came (I-002)', async () => {
+  const h = await deliveryHarness();
+  h.set('key-a', { busy: true });
+  const decided = h.register('key-a', 'Decided');
+  decideAll(h, decided);
+  const asking = h.register('key-a', 'Asking');
+  asked(h.service.ask(asking, 1, { question: 'Q?', uiLang: 'en' }));
+  await h.settled();
+  assert.equal(h.pasted.length, 0, 'both hold while the session is busy');
+  assert.deepEqual(viewOf(h, asking, 'Q1').reasons, ['SESSION_BUSY']);
+  h.set('key-a', { busy: false });
+  h.service.retryHeldDeliveries();
+  await h.settled();
+  assert.deepEqual(h.pasted.map((paste) => paste.text.split('\n')[0].includes('answer]') ? 'result' : 'question'), ['result', 'question']);
+});
+
+test('FR-DEC-012 AC-5 AC-9: Ask again re-delivers the same Q id, not held by that question itself, and adds no question', async () => {
+  const h = await deliveryHarness();
+  const id = h.register();
+  asked(h.service.ask(id, 1, { question: 'Q?', uiLang: 'en' }));
+  await h.settled();
+  h.advance(3 * 60_000);
+  assert.ok(viewOf(h, id, 'Q1').actions.includes('ask-again'));
+  const again = await h.service.explanationAction(id, 'Q1', { action: 'ask-again' });
+  assert.equal((again as { ok: boolean }).ok, true, JSON.stringify(again).slice(0, 300));
+  await h.settled();
+  assert.equal(h.pasted.length, 2, 'typed again');
+  assert.equal(h.pasted[1].text, h.pasted[0].text, 'the same prompt, the same Q id');
+  assert.deepEqual(h.views(id).map((view) => view.id), ['Q1']);
+  assert.equal(viewOf(h, id, 'Q1').deliveredAt, h.nowIso());
+});
+
+test('FR-DEC-012 AC-6: a prompt held because bracketed paste is off offers only Copy text, Choose another session and Withdraw; Insert now is refused', async () => {
+  const h = await deliveryHarness();
+  h.set('key-a', { bracketedPaste: false });
+  const id = h.register();
+  asked(h.service.ask(id, 1, { question: 'Q?', uiLang: 'en' }));
+  await h.settled();
+  const held = viewOf(h, id, 'Q1');
+  assert.deepEqual(held.reasons, ['BRACKETED_PASTE_OFF']);
+  assert.deepEqual(held.actions, ['copy-text', 'choose-session', 'withdraw']);
+  assert.ok((held.text ?? '').startsWith(`[BuilderGate decision request ${id} explanation request Q1]`), 'Copy text copies the prompt');
+  const refused = await h.service.explanationAction(id, 'Q1', { action: 'insert-now' });
+  assert.equal(codeOf(refused), 'DECISION_STATE_CONFLICT');
+  assert.equal(h.pasted.length, 0);
+  const moved = await h.service.explanationAction(id, 'Q1', { action: 'choose-session', sessionKey: 'key-b' });
+  assert.equal((moved as { ok: boolean }).ok, true, JSON.stringify(moved).slice(0, 300));
+  assert.deepEqual(h.pasted.map((paste) => paste.sessionKey), ['key-b']);
+});
+
+test('FR-DEC-012 AC-10: withdrawing marks a waiting question withdrawn, it is never typed, and a question no longer waiting cannot be withdrawn', async () => {
+  const h = await deliveryHarness();
+  h.set('key-a', { busy: true });
+  const id = h.register();
+  asked(h.service.ask(id, 1, { question: 'Q?', uiLang: 'en' }));
+  const withdrawn = h.service.withdrawExplanation(id, 'Q1');
+  assert.equal((withdrawn as { ok: boolean }).ok, true, JSON.stringify(withdrawn).slice(0, 300));
+  assert.equal(questionRow(h.db, id, 'Q1').state, 'withdrawn');
+  h.set('key-a', { busy: false });
+  h.service.retryHeldDeliveries();
+  await h.settled();
+  assert.equal(h.pasted.length, 0, 'a withdrawn question is not typed');
+  assert.equal(codeOf(h.service.withdrawExplanation(id, 'Q1')), 'DECISION_STATE_CONFLICT');
+  assert.equal(codeOf(h.service.withdrawExplanation(id, 'Q9')), 'DECISION_NOT_FOUND');
+  assert.equal(asked(h.service.ask(id, 1, { question: 'Again', uiLang: 'en' })).questionId, 'Q2', 'the item is free again');
+});
+
+test('FR-DEC-012 AC-11: deciding while questions wait proceeds at once, supersedes them, drops the undelivered one and adds a withdrawn line for the delivered one', async () => {
+  const h = await deliveryHarness();
+  const id = h.register();
+  asked(h.service.ask(id, 1, { question: 'Delivered?', uiLang: 'en' }));
+  await h.settled();
+  h.set('key-a', { busy: true });
+  asked(h.service.ask(id, 2, { question: 'Undelivered?', uiLang: 'en' }));
+  await h.settled();
+  assert.equal(h.pasted.length, 1);
+  decideAll(h, id);
+  assert.deepEqual([questionRow(h.db, id, 'Q1').state, questionRow(h.db, id, 'Q2').state], ['superseded', 'superseded']);
+  h.set('key-a', { busy: false });
+  h.service.retryHeldDeliveries();
+  await h.settled();
+  assert.equal(h.pasted.length, 2, 'only the result is typed, the undelivered question is dropped');
+  const lines = h.pasted[1].text.split('\n');
+  assert.ok(lines[0].includes('answer]'), lines[0]);
+  assert.ok(lines.includes('Explanation request Q1 of item 1 was withdrawn by the user; no answer is needed.'), lines.join('\n'));
+  assert.equal(lines.some((line) => line.includes('Q2')), false, 'no withdrawn line for the question never delivered');
+});
+
+test('FR-DEC-012 AC-5 (R1-007): a question of a dismissed, cancelled or replaced request is never typed and holds nothing', async () => {
+  const closers: Record<string, (h: DeliveryHarness, id: string) => void> = {
+    dismissed: (h, id) => assert.equal(h.service.dismiss(id).ok, true),
+    cancelled: (h, id) => assert.equal(h.service.cancel(id).ok, true),
+    superseded: (h, id) => assert.equal(h.service.register({ body: body.replace('Login persistence', 'Newer'), requester: requesterA, replacesId: id }).ok, true),
+  };
+  for (const [status, close] of Object.entries(closers)) {
+    const h = await deliveryHarness();
+    h.set('key-a', { busy: true });
+    const id = h.register();
+    asked(h.service.ask(id, 1, { question: 'Q?', uiLang: 'en' }));
+    await h.settled();
+    close(h, id);
+    const later = h.register('key-a', 'Later');
+    decideAll(h, later);
+    h.set('key-a', { busy: false });
+    h.service.retryHeldDeliveries();
+    await h.settled();
+    assert.equal(h.pasted.filter((paste) => paste.text.includes('explanation request')).length, 0, status + ': the question is not typed');
+    assert.equal(h.pasted.filter((paste) => paste.text.includes('answer] Later')).length, 1, status + ': the later result is typed');
+  }
+});
+
+test('FR-DEC-012 AC-12: with the requester session gone asking needs a chosen session; a question that failed to deliver can go to another session', async () => {
+  const h = await deliveryHarness();
+  const id = h.register();
+  h.set('key-a', { open: false });
+  const gone = h.service.ask(id, 1, { question: 'Q?', uiLang: 'en' });
+  assert.equal(codeOf(gone), 'DECISION_TARGET_GONE', JSON.stringify(gone).slice(0, 300));
+  assert.equal(h.views(id).length, 0, 'nothing stored');
+  assert.equal(codeOf(h.service.ask(id, 1, { question: 'Q?', sessionKey: 'key-x' })), 'DECISION_INVALID', 'a closed session is no target');
+  asked(h.service.ask(id, 1, { question: 'Q?', uiLang: 'en', sessionKey: 'key-b' }));
+  await h.settled();
+  assert.deepEqual(h.pasted.map((paste) => paste.sessionKey), ['key-b']);
+
+  const failing = await deliveryHarness();
+  const other = failing.register();
+  failing.set('key-a', { busy: true });
+  asked(failing.service.ask(other, 1, { question: 'Q?', uiLang: 'en' }));
+  failing.set('key-a', { open: false });
+  failing.service.retryHeldDeliveries();
+  await failing.settled();
+  const failed = viewOf(failing, other, 'Q1');
+  assert.equal(failed.deliveryState, 'failed');
+  assert.deepEqual(failed.actions, ['choose-session', 'withdraw']);
+  const moved = await failing.service.explanationAction(other, 'Q1', { action: 'choose-session', sessionKey: 'key-b' });
+  assert.equal((moved as { ok: boolean }).ok, true, JSON.stringify(moved).slice(0, 300));
+  assert.deepEqual(failing.pasted.map((paste) => paste.sessionKey), ['key-b']);
+  assert.equal(viewOf(failing, other, 'Q1').deliveryState, 'delivered');
+});
+
+test('FR-DEC-012 AC-13: a decided, cancelled, dismissed or superseded request takes no question', async () => {
+  const closers: Record<string, (h: DeliveryHarness, id: string) => void> = {
+    decided: (h, id) => decideAll(h, id),
+    cancelled: (h, id) => assert.equal(h.service.cancel(id).ok, true),
+    dismissed: (h, id) => assert.equal(h.service.dismiss(id).ok, true),
+    superseded: (h, id) => assert.equal(h.service.register({ body: body.replace('Login persistence', 'Newer'), requester: requesterA, replacesId: id }).ok, true),
+  };
+  for (const [status, close] of Object.entries(closers)) {
+    const h = await deliveryHarness();
+    const id = h.register();
+    close(h, id);
+    assert.equal(codeOf(h.service.ask(id, 1, { question: 'Q?', uiLang: 'en' })), 'DECISION_STATE_CONFLICT', status);
+    assert.equal(h.views(id).length, 0, status + ': nothing stored');
+  }
+});
+
+test('FR-DEC-012 AC-8: marking read sets read_at on the answered questions, clears the unread count of the list and tells the screens once', async () => {
+  const h = await deliveryHarness();
+  const id = h.register();
+  asked(h.service.ask(id, 1, { question: 'Q?', uiLang: 'en' }));
+  await h.settled();
+  explained(h.service.explain(id, { item: 1, markdown: 'Because.', answerer: answererB }));
+  explained(h.service.explain(id, { item: 3, markdown: 'A note.', answerer: answererB }));
+  const unread = () => ((h.service.list('pending') as { decisions: Array<{ id: string; unreadAnswers: number }> }).decisions.find((row) => row.id === id))?.unreadAnswers;
+  assert.equal(unread(), 2);
+  h.advance(1000);
+  h.changed.length = 0;
+  const read = h.service.markExplanationsRead(id);
+  assert.equal((read as { ok: boolean }).ok, true, JSON.stringify(read).slice(0, 300));
+  assert.equal(unread(), 0);
+  assert.deepEqual(h.views(id).map((view) => view.readAt), [h.nowIso(), h.nowIso()]);
+  assert.deepEqual(h.changed, [id]);
+  h.service.markExplanationsRead(id);
+  assert.deepEqual(h.changed, [id], 'nothing left to mark: no second notice');
+});
+
+/** The routes over an in-memory service, served without a TCP port. */
+async function withExplainRoutes(run: (h: DeliveryHarness, call: (method: string, path: string, data?: unknown) => Promise<{ status: number; json: any }>) => Promise<void>) {
+  const h = await deliveryHarness();
+  const app = express();
+  app.use(express.json());
+  app.use('/api/decisions', createDecisionRoutes(() => h.service));
+  await withLocalHttpServer(app, async (fixture) => {
+    await run(h, async (method, path, data) => {
+      const response = await fixture.request({
+        method, path, headers: data === undefined ? {} : { 'content-type': 'application/json' }, body: data === undefined ? undefined : JSON.stringify(data),
+      });
+      return { status: response.statusCode, json: response.body ? JSON.parse(response.body) : null };
+    });
+  });
+}
+
+test('FR-DEC-012 AC-2 AC-8 AC-10: the routes ask, list, withdraw, act on and mark read the explanations of a request', async () => {
+  await withExplainRoutes(async (h, call) => {
+    h.set('key-a', { busy: true });
+    const id = h.register();
+    const created = await call('POST', `/api/decisions/${id}/items/2/explanations`, { question: 'Why?', uiLang: 'en' });
+    assert.equal(created.status, 200, JSON.stringify(created.json).slice(0, 300));
+    assert.deepEqual(created.json.explanations.map((view: View) => [view.id, view.itemNo, view.state]), [['Q1', 2, 'asked']]);
+    const tooLong = await call('POST', `/api/decisions/${id}/items/1/explanations`, { question: 'x'.repeat(1001) });
+    assert.deepEqual([tooLong.status, tooLong.json.error.code], [400, 'DECISION_QUESTION_TOO_LONG']);
+    const waiting = await call('POST', `/api/decisions/${id}/items/2/explanations`, { question: 'Again' });
+    assert.deepEqual([waiting.status, waiting.json.error.code], [409, 'DECISION_QUESTION_WAITING']);
+    const listed = await call('GET', `/api/decisions/${id}/explanations`);
+    assert.deepEqual([listed.status, listed.json.explanations.length], [200, 1]);
+    const acted = await call('POST', `/api/decisions/${id}/explanations/Q1`, { action: 'insert-now' });
+    assert.equal(acted.status, 200, JSON.stringify(acted.json).slice(0, 300));
+    await h.settled();
+    assert.equal(h.pasted.length, 1, 'Insert now typed it');
+    explained(h.service.explain(id, { item: 2, markdown: 'Because.', answerer: answererB }));
+    const read = await call('POST', `/api/decisions/${id}/explanations/read`);
+    assert.equal(read.status, 200);
+    assert.notEqual(read.json.explanations[0].readAt, null);
+    asked(h.service.ask(id, 1, { question: 'Withdraw me', uiLang: 'en' }));
+    const removed = await call('DELETE', `/api/decisions/${id}/explanations/Q2`);
+    assert.equal(removed.status, 200, JSON.stringify(removed.json).slice(0, 300));
+    assert.equal(removed.json.explanations.find((view: View) => view.id === 'Q2').state, 'withdrawn');
+    const unknown = await call('POST', `/api/decisions/${id}/explanations/Q1`, { action: 'explode' });
+    assert.deepEqual([unknown.status, unknown.json.error.code], [400, 'DECISION_INVALID']);
+  });
+});
+
+test('FR-DEC-012 AC-4: the new route error codes are route error codes with an apiError key in both catalogs', () => {
+  for (const code of ['DECISION_QUESTION_TOO_LONG', 'DECISION_QUESTION_WAITING']) {
+    assert.ok(DECISION_ROUTE_ERROR_CODES.includes(code), code);
+  }
+});
+
+test('FR-DEC-012 AC-10 AC-11 AC-12: while a prompt is being typed it cannot be withdrawn or moved, deciding still proceeds, and the result says the typed question was withdrawn', async () => {
+  const h = await deliveryHarness();
+  h.gate.on = true;
+  const id = h.register();
+  asked(h.service.ask(id, 1, { question: 'Q?', uiLang: 'en' }));
+  await h.untilPasting(1);
+  assert.equal(h.pasted.length, 1, 'the prompt is being typed');
+  assert.equal(codeOf(h.service.withdrawExplanation(id, 'Q1')), 'DECISION_STATE_CONFLICT');
+  assert.equal(codeOf(await h.service.explanationAction(id, 'Q1', { action: 'choose-session', sessionKey: 'key-b' })), 'DECISION_STATE_CONFLICT');
+  assert.equal(questionRow(h.db, id, 'Q1').delivered_session_key, 'key-a');
+  decideAll(h, id);
+  h.gate.on = false;
+  for (const release of h.gate.waiting.splice(0)) release();
+  await h.settled();
+  const row = questionRow(h.db, id, 'Q1');
+  assert.deepEqual([row.state, row.delivered_session_key, row.delivered_at !== null], ['superseded', 'key-a', true], 'the record says where the prompt went');
+  assert.equal(h.pasted.length, 2, 'the result follows the prompt');
+  assert.ok(h.pasted[1].text.split('\n').includes('Explanation request Q1 of item 1 was withdrawn by the user; no answer is needed.'), h.pasted[1].text);
+});
+
+test('FR-DEC-012 AC-12: a prompt that cannot be built fails its delivery, which offers another session, instead of waiting for ever', async () => {
+  const h = await deliveryHarness();
+  h.set('key-a', { busy: true });
+  const id = h.register();
+  asked(h.service.ask(id, 1, { question: 'Q?', uiLang: 'en' }));
+  h.db.prepare("UPDATE decision_requests SET request_json = '{' WHERE id = ?").run(id);
+  h.set('key-a', { busy: false });
+  h.service.retryHeldDeliveries();
+  await h.settled();
+  const failed = viewOf(h, id, 'Q1');
+  assert.deepEqual([failed.deliveryState, failed.actions], ['failed', ['choose-session', 'withdraw']]);
+  assert.equal(h.pasted.length, 0);
 });

@@ -8,6 +8,7 @@ import {
   DECISION_TERMINAL_FRAME,
   decisionTerminalLang,
   formatDecisionResult,
+  formatExplanationPrompt,
   sanitizeTerminalText,
   type DecisionResultSource,
 } from './decisionTerminalText.js';
@@ -281,4 +282,59 @@ test('FR-DEC-014 AC-2 the result text marks exactly the items filled with recomm
     const marked = lines.filter((line) => line.includes(mark)).map((line) => line.split('.')[0]);
     assert.deepEqual(marked, ['1', '4'], lang + ': ' + lines.join(' | '));
   }
+});
+
+const prompt = (overrides: Partial<Parameters<typeof formatExplanationPrompt>[0]> = {}) => formatExplanationPrompt({
+  id: 'DR-0042', request: request('ko'), itemNo: 2, questionId: 'Q2', question: 'AC-5 를 빼면 어떤 테스트가 빠지나요?', ...overrides,
+});
+
+test('FR-DEC-012 AC-3 the explanation prompt is the design §4.2 text: header, item, options, question, the explain tool, a source line naming only decision.get, and the not-a-decision line last', () => {
+  assert.deepEqual(prompt().split('\n'), [
+    '[BuilderGate 결정 요청 DR-0042 설명 요청 Q2] Login persistence — 사용자가 결정하기 전에 항목 2의 설명을 요청했습니다.',
+    '항목 2: ACs to include',
+    '선택지: AC-2 Stay signed in / AC-5 Sign out elsewhere',
+    '사용자 질문: AC-5 를 빼면 어떤 테스트가 빠지나요?',
+    '답하는 방법: MCP buildergate.decision.explain {"id":"DR-0042","item":2,"question":"Q2","markdown":"…"} — 터미널에 쓰지 말고 이 도구로 답하세요. 표와 mermaid 를 쓸 수 있습니다.',
+    '원문: MCP buildergate.decision.get {"id":"DR-0042"}',
+    '아직 결정이 아닙니다. 이 항목을 진행하지 말고 설명만 하세요.',
+  ]);
+});
+
+test('FR-DEC-012 AC-3 an empty question asks for the whole item; the frame follows the request lang, else uiLang; recommended options are marked and a text item has no options line', () => {
+  assert.deepEqual(prompt({ request: request(), uiLang: 'en-US', itemNo: 1, questionId: 'Q1', question: '  ' }).split('\n'), [
+    '[BuilderGate decision request DR-0042 explanation request Q1] Login persistence — before deciding, the user asked for an explanation of item 1.',
+    'Item 1: Token store',
+    'Options: a httpOnly cookie [recommended] / b localStorage',
+    'User question: (none — explain this whole item more simply and in more detail, including what changes with each option and why one is recommended)',
+    'How to answer: MCP buildergate.decision.explain {"id":"DR-0042","item":1,"question":"Q1","markdown":"…"} — do not write the answer in the terminal; answer with this tool. Tables and mermaid can be used.',
+    'Original: MCP buildergate.decision.get {"id":"DR-0042"}',
+    'This is not a decision yet. Do not act on this item; only explain it.',
+  ]);
+  const ko = prompt({ itemNo: 3, questionId: 'Q3', question: '' }).split('\n');
+  assert.equal(ko[1], '항목 3: Expiry message');
+  assert.equal(ko.some((line) => line.startsWith('선택지')), false, 'a text item has no options line');
+  assert.equal(ko[2], '사용자 질문: (없음 — 이 항목 전체를 더 쉽고 자세히 설명해 주세요. 선택지마다 무엇이 달라지는지, 권장 이유를 포함해서)');
+});
+
+test('FR-DEC-012 AC-3 the prompt names only buildergate.decision.get as its source, no file path, and strips terminal controls from the question', () => {
+  const text = prompt({ question: 'why\u001b[201~ now\u0007?\nsecond line' });
+  for (const pathLike of ['docPath', 'data/decisions', 'request.json', 'answers/', '\\decisions\\', '<']) {
+    assert.equal(text.includes(pathLike), false, `no file path (${pathLike})`);
+  }
+  assert.equal(text.split('\n').filter((line) => line.includes('buildergate.decision.get')).length, 1);
+  assert.equal(CONTROLS_BUT_LF.test(text), false, 'no control but LF');
+  assert.ok(text.includes('사용자 질문: why now?\nsecond line'), text);
+});
+
+test('FR-DEC-012 AC-11 a result whose delivered questions were withdrawn by deciding adds one withdrawn line for each, before the decision.get line', () => {
+  const lines = formatDecisionResult(source({ withdrawnQuestions: [{ itemNo: 2, questionId: 'Q2' }, { itemNo: 4, questionId: 'Q5' }] })).split('\n');
+  assert.deepEqual(lines.slice(-4), [
+    'Explanation requests before deciding: 3 (items 2, 4) — the record is in decision.get',
+    'Explanation request Q2 of item 2 was withdrawn by the user; no answer is needed.',
+    'Explanation request Q5 of item 4 was withdrawn by the user; no answer is needed.',
+    'Original request and every option: MCP buildergate.decision.get {"id":"DR-0042"}',
+  ]);
+  const ko = formatDecisionResult(source({ request: request('ko'), withdrawnQuestions: [{ itemNo: 2, questionId: 'Q2' }] })).split('\n');
+  assert.equal(ko.at(-2), '항목 2 의 설명 요청 Q2 는 사용자가 거두었습니다. 답하지 않아도 됩니다.');
+  assert.equal(formatDecisionResult(source()).includes('withdrawn'), false, 'no line without withdrawn questions');
 });
