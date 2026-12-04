@@ -56,8 +56,8 @@ export function writeDecisionTheme(theme: DecisionTheme, storage: PreferenceStor
  */
 let unstoredChoice: DecisionTheme | null = null;
 
-/** One entry per live subscription, so an unsubscribe called twice removes it once. */
-const activeSubscriptions = new Set<symbol>();
+/** The listener of each live subscription, so an unsubscribe called twice removes it once. */
+const activeSubscriptions = new Set<() => void>();
 
 // @req FR-DEC-011 AC-4
 /** Whether a storage event changes the decision theme: one for its key, or a cleared storage (no key). */
@@ -91,14 +91,14 @@ function holdUnstoredChoice(theme: DecisionTheme | null): void {
 // @req FR-DEC-011 AC-3 AC-4
 /** Calls `onChange` on each source the decision theme follows: a choice in this tab or another, and the app theme. Returns the unsubscribe. */
 export function subscribeDecisionTheme(onChange: () => void): () => void {
-  const subscription = Symbol('decision theme subscription');
-  window.addEventListener(DECISION_THEME_CHANGE_EVENT, onChange);
-  activeSubscriptions.add(subscription);
+  const listener = () => onChange();
+  window.addEventListener(DECISION_THEME_CHANGE_EVENT, listener);
+  activeSubscriptions.add(listener);
   syncStorageListener();
-  const stopFollowingApp = subscribeAppliedTheme(onChange);
+  const stopFollowingApp = subscribeAppliedTheme(listener);
   return () => {
-    if (!activeSubscriptions.delete(subscription)) return;
-    window.removeEventListener(DECISION_THEME_CHANGE_EVENT, onChange);
+    if (!activeSubscriptions.delete(listener)) return;
+    window.removeEventListener(DECISION_THEME_CHANGE_EVENT, listener);
     syncStorageListener();
     stopFollowingApp();
   };
