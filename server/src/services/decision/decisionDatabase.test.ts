@@ -105,7 +105,7 @@ test('DR-DEC-001 AC-1: a new decisions.db is created in WAL mode with busy_timeo
   });
 });
 
-test('DR-DEC-001 AC-2: a decisions.db written by a newer schema is left unchanged and reported, not thrown', async () => {
+test('DR-DEC-001 AC-2 AC-10: a decisions.db written by a newer schema is left unchanged and reported, not thrown', async () => {
   await withDir(async (dir) => {
     const file = path.join(dir, 'decisions.db');
     const sqlite = await loadSqlite();
@@ -148,7 +148,7 @@ test('DR-DEC-001 AC-3: schema version 1 creates the four decision tables', async
   }
 });
 
-test('DR-DEC-001 AC-2 AC-3: a new decisions.db is at schema version 2, its requests carrying nullable superseded_by and delivered_revision', async () => {
+test('DR-DEC-001 AC-2 AC-3 AC-10: a new decisions.db is at schema version 2, its requests carrying nullable superseded_by and delivered_revision', async () => {
   await withDir(async (dir) => {
     const db = await openOrFail(path.join(dir, 'decisions.db'));
     try {
@@ -170,7 +170,7 @@ test('DR-DEC-001 AC-2 AC-3: a new decisions.db is at schema version 2, its reque
   });
 });
 
-test('DR-DEC-001 AC-2 AC-3: a version 1 decisions.db is upgraded to version 2 in place, keeping its requests and answers', async () => {
+test('DR-DEC-001 AC-2 AC-3 AC-10: a version 1 decisions.db is upgraded to version 2 in place, keeping its requests and answers', async () => {
   await withDir(async (dir) => {
     const file = path.join(dir, 'decisions.db');
     const sqlite = await loadSqlite();
@@ -197,6 +197,34 @@ test('DR-DEC-001 AC-2 AC-3: a version 1 decisions.db is upgraded to version 2 in
       assert.equal(added.delivered_revision, null);
     } finally {
       db.close();
+    }
+  });
+});
+
+test('DR-DEC-001 AC-10: the version 2 step is one transaction: an upgrade that fails part way leaves the version 1 file and its rows as they were', async () => {
+  await withDir(async (dir) => {
+    const file = path.join(dir, 'decisions.db');
+    const sqlite = await loadSqlite();
+    assert.ok(sqlite, 'node:sqlite');
+    const v1 = new sqlite.DatabaseSync(file);
+    v1.exec(SCHEMA_V1);
+    // The second column of the step is already there, so the step fails after its first ALTER has run.
+    v1.exec('ALTER TABLE decision_requests ADD COLUMN delivered_revision INTEGER');
+    v1.exec('PRAGMA user_version = 1');
+    const { id } = insertDecisionRequest(v1, newRequest());
+    v1.close();
+
+    const opened = await openDecisionDatabase(file);
+    assert.equal(opened.ok, false, 'the failed upgrade is reported, not thrown');
+    assert.equal((opened as { code: string }).code, DECISION_STORE_UNAVAILABLE);
+
+    const after = new sqlite.DatabaseSync(file);
+    try {
+      assert.equal(Number((after.prepare('PRAGMA user_version').get() as Row).user_version), 1, 'still version 1');
+      assert.equal(columns(after, 'decision_requests').includes('superseded_by'), false, 'the first ALTER of the step was rolled back with the rest');
+      assert.equal(Number((after.prepare('SELECT count(*) AS n FROM decision_requests WHERE id = ?').get(id) as Row).n), 1, 'its rows are kept');
+    } finally {
+      after.close();
     }
   });
 });

@@ -766,7 +766,7 @@ test('IR-DEC-001 AC-4 an answer that does not fit its item form type or names an
   }
 });
 
-test('IR-DEC-001 AC-4 answers that fit their items are kept: an option, own text where allowed, up to max options, free text and a deferred empty answer', async () => {
+test('IR-DEC-001 AC-4 AC-7 answers that fit their items are kept: an option, own text where allowed, up to max options (own text not counted toward max), free text and a deferred empty answer', async () => {
   const h = await harness();
   const id = h.register(requesterA, formBody);
   const saved = h.service.saveDraft(id, { answers: [
@@ -983,7 +983,7 @@ test('FR-DEC-013 AC-3 a correction is delivered as the full result text with the
   assert.equal((service.resultText(id) as { text: string }).text, typed[1], 'the one formatter built it');
 });
 
-test('FR-DEC-007 AC-1 FR-DEC-013 AC-3 the preview of a correction is the server-built text Decide again would type, built without writing anything', async () => {
+test('FR-DEC-007 AC-1 FR-DEC-013 AC-3 IR-DEC-001 AC-6 the preview of a correction is the server-built text Decide again would type, built without writing anything', async () => {
   const h = await harness();
   const id = decideAndEnd(h);
   const input = { expectedRevision: 1, uiLang: 'en', answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] };
@@ -1078,7 +1078,7 @@ test('FR-DEC-013 AC-6 a superseding request opens with an empty draft, the repla
   assert.equal(answerRows(h.db, old, 0).length, 2, 'the replaced draft stays where it was');
 });
 
-test('FR-DEC-013 AC-2 IR-DEC-001 AC-4 a submit or a correction with a multiple item below its min is refused as the window refuses it, while a draft may stay below min', async () => {
+test('FR-DEC-013 AC-2 IR-DEC-001 AC-4 AC-7 a submit or a correction with a multiple item below its min is refused as the window refuses it, while a draft may stay below min', async () => {
   const h = await harness();
   const minBody = JSON.stringify({
     title: 'Min', lang: 'en',
@@ -1108,7 +1108,7 @@ test('FR-DEC-013 AC-2 IR-DEC-001 AC-4 a submit or a correction with a multiple i
   assert.equal(none.ok, true, 'nothing chosen is an unanswered item, which the server takes for every item type alike: ' + JSON.stringify(none).slice(0, 300));
 });
 
-test('FR-DEC-013 AC-2 a correction clears the text typed for the earlier decision, and its delivery is not cancelled back to pending', async () => {
+test('FR-DEC-013 AC-2 AC-7 FR-DEC-006 AC-14 a correction clears the text typed for the earlier decision, and its delivery is not cancelled back to pending', async () => {
   const h = await harness();
   const id = decideAndEnd(h);
   h.realPrepare("UPDATE decision_requests SET delivered_at = '2026-12-02T00:00:30.000Z', delivered_text = 'EARLIER TEXT' WHERE id = ?").run(id);
@@ -1129,6 +1129,38 @@ test('FR-DEC-013 AC-2 a correction clears the text typed for the earlier decisio
   const first = h.register(requesterB);
   assert.equal(h.service.submit(first, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
   assert.equal(h.service.cancelDelivery(first).ok, true, 'a first decision still waiting is cancelled and edited as before');
+});
+
+test('FR-DEC-013 AC-7 a correction is typed into the session the earlier decision was delivered to, else into the requester session', async () => {
+  const opened = await openDecisionDatabase(':memory:');
+  assert.equal(opened.ok, true, JSON.stringify(opened));
+  const db = (opened as { ok: true; db: SqliteDatabase }).db;
+  const signals: DecisionTerminalSignals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: true };
+  const typedTo: string[] = [];
+  const service = new DecisionService({
+    db, clock: { now: () => START },
+    paster: { paste: async (sessionKey) => { typedTo.push(sessionKey); return { ok: true }; } },
+    notifier: { changed: () => {} },
+    sessions: { isOpen: () => true },
+    terminal: { read: () => ({ ...signals }) },
+  });
+  const id = (service.register({ body: body(), requester: requesterA }) as { ok: true; decision: { id: string } }).decision.id;
+  assert.equal(service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+  await service.deliveriesSettled();
+  assert.deepEqual(typedTo, [], 'held while the requester is busy');
+  signals.busy = false;
+  const moved = await service.deliveryAction(id, { action: 'choose-session', sessionKey: 'key-b' });
+  assert.equal(moved.ok, true, JSON.stringify(moved).slice(0, 300));
+  await service.deliveriesSettled();
+  assert.deepEqual(typedTo, ['key-b'], 'the decision went to the session picked for it');
+  assert.equal(service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);
+  await service.deliveriesSettled();
+  assert.deepEqual(typedTo, ['key-b', 'key-b'], 'the correction follows the decision to the picked session, not back to the requester');
+  db.prepare('UPDATE decision_requests SET delivery_target_session_key = NULL WHERE id = ?').run(id);
+  assert.equal(service.submit(id, { expectedRevision: 2, answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+  await service.deliveriesSettled();
+  assert.deepEqual(typedTo, ['key-b', 'key-b', 'key-a'], 'with no target recorded the correction goes to the requester session');
+  await service.stopDeliveries();
 });
 
 test('FR-DEC-013 AC-4 a superseded request links to the request that superseded it, not to an earlier replacement made while it was decided', async () => {

@@ -82,6 +82,18 @@ async function loseBody(cwd: string, id: string): Promise<void> {
   }
 }
 
+/** Marks a request's delivery as delivered, through a second connection to the feature's decisions.db. */
+async function markDelivered(cwd: string, id: string): Promise<void> {
+  const opened = await openDecisionDatabase(decisionDataPaths(cwd).database);
+  assert.equal(opened.ok, true, JSON.stringify(opened));
+  const db = (opened as { ok: true; db: SqliteDatabase }).db;
+  try {
+    assert.equal(Number(db.prepare("UPDATE decision_requests SET delivery_state = 'delivered' WHERE id = ?").run(id).changes), 1);
+  } finally {
+    db.close();
+  }
+}
+
 test('FR-DEC-001 AC-1 DR-DEC-001 AC-4 the same draft, submit and dismiss through REST and through DecisionService leave the same stored state, with no docPath', async () => {
   await withFeature(async (viaRest) => {
     await withFeature(async (direct) => {
@@ -308,6 +320,42 @@ test('IR-DEC-001 AC-1 behind the real authMiddleware the five decision routes an
   });
   const index = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
   assert.match(index, /app\.use\('\/api\/decisions', authMiddleware, createDecisionRoutes\(/, 'index.ts mounts the decision routes behind the JWT middleware');
+});
+
+test('IR-DEC-001 AC-6 behind the real authMiddleware POST correction-preview answers {previewText} of the correction from the delivery formatter and writes nothing', async () => {
+  await withFeature(async (service, cwd) => {
+    service.register({ body, requester });
+    assert.equal(service.submit('DR-0001', draft).ok, true);
+    await service.deliveriesSettled();
+    await markDelivered(cwd, 'DR-0001');
+    const authService = new AuthService({ password: 'unused-password', durationMs: 60000, jwtSecret: 'decision-routes-auth-jwt-secret' }, new CryptoService('decision-routes-auth-test'));
+    const app = express();
+    app.use(express.json());
+    app.use('/api/decisions', createAuthMiddleware(() => authService), createDecisionRoutes(() => service));
+    const { token } = authService.issueToken();
+    const correction = { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }], uiLang: 'en', expectedRevision: 1 };
+    const before = JSON.stringify(storedState(service, 'DR-0001'));
+    await withLocalHttpServer(app, async (fixture) => {
+      const post = async (data: unknown, authorization?: string) => {
+        const response = await fixture.request({
+          method: 'POST', path: '/api/decisions/DR-0001/correction-preview',
+          headers: { ...(authorization ? { authorization } : {}), 'content-type': 'application/json' },
+          body: JSON.stringify(data),
+        });
+        return { status: response.statusCode, json: response.body ? JSON.parse(response.body) : null };
+      };
+      assert.equal((await post(correction)).status, 401, 'no preview without a token');
+      const previewed = await post(correction, `Bearer ${token}`);
+      assert.equal(previewed.status, 200, JSON.stringify(previewed.json));
+      assert.deepEqual(Object.keys(previewed.json), ['previewText']);
+      assert.ok(String(previewed.json.previewText).startsWith('[BuilderGate decision request DR-0001 correction]'), previewed.json.previewText);
+      assert.equal(JSON.stringify(storedState(service, 'DR-0001')), before, 'the preview wrote nothing');
+    });
+    assert.equal(service.submit('DR-0001', correction).ok, true);
+    const typed = service.resultText('DR-0001');
+    assert.equal(typed.ok, true, JSON.stringify(typed));
+    assert.ok((typed as { ok: true; text: string }).text.startsWith('[BuilderGate decision request DR-0001 correction]'));
+  });
 });
 
 test('IR-DEC-001 AC-2 every error code a decision route answers has an apiError key in both catalogs, and none is DECISION_MISMATCH', async () => {
