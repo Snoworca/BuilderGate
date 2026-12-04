@@ -279,6 +279,26 @@ test('FR-DEC-003 AC-4: single replaces, multiple toggles up to max, and own text
   assert.equal(model.isUnanswered(multiple, model.EMPTY_CHOICE), true);
 });
 
+test('FR-DEC-003 AC-4 AC-5: on a multiple item max counts only the chosen options, as the server does, so Write my own stays open at max and does not lower it', () => {
+  const doc = model.readDecisionDocument(request);
+  const multiple = doc.items[1];
+  const atMax = model.pickOption(multiple, model.pickOption(multiple, model.EMPTY_CHOICE, 'p'), 't');
+  assert.equal(model.canPickOther(multiple, atMax), true, 'Write my own can still be chosen at max');
+  const withOwn = model.pickOther(multiple, atMax);
+  assert.deepEqual([withOwn.selected, withOwn.other], [['p', 't'], true], 'Write my own is added at max');
+  assert.equal(model.canPick(multiple, withOwn, 'd'), false, 'no third option');
+
+  const ownFirst = model.pickOther(multiple, model.pickOption(multiple, model.EMPTY_CHOICE, 'p'));
+  assert.equal(model.canPick(multiple, ownFirst, 't'), true, 'Write my own does not take an option place');
+  const two = model.pickOption(multiple, ownFirst, 't');
+  assert.deepEqual([two.selected, two.other], [['p', 't'], true]);
+  assert.equal(model.answerOf(multiple, { ...two, otherText: 'Watch' }).selectedOptionKeys.length, 2, 'the server takes it: no more option keys than max');
+
+  const strict = model.readDecisionDocument({ items: [{ type: 'multiple', allowOther: false, max: 2, options: [{ key: 'p' }, { key: 't' }] }] }).items[0];
+  assert.equal(model.canPickOther(strict, model.EMPTY_CHOICE), false, 'allowOther:false takes no own text');
+  assert.equal(model.pickOther(strict, model.EMPTY_CHOICE).other, false);
+});
+
 test('FR-DEC-003 AC-8: the first unanswered item is the first empty one; Decide later and own text count as answers', () => {
   const doc = model.readDecisionDocument(request);
   const choices = model.choicesFromAnswers(doc, []);
@@ -495,6 +515,22 @@ test('FR-DEC-003 AC-4: radio rows, checkboxes within max, a text field with plac
   assert.ok(container);
 });
 
+test('FR-DEC-003 AC-4 AC-5: on a multiple item at max the remaining options are disabled but Write my own is not, and choosing it leaves the option limit as it was', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  await click(option(document, 2, 'p')?.querySelector('.decision-option-label'));
+  await click(option(document, 2, 'other')?.querySelector('.decision-option-label'));
+  assert.equal(inputOf(option(document, 2, 't'))?.disabled, false, 'Write my own takes no option place');
+  await click(option(document, 2, 't')?.querySelector('.decision-option-label'));
+  assert.deepEqual(checkedKeys(card(document, 2)!), ['p', 't', 'other']);
+  assert.equal(inputOf(option(document, 2, 'd'))?.disabled, true, 'max 2 options reached');
+  await click(option(document, 2, 'other')?.querySelector('.decision-option-label'));
+  assert.deepEqual(checkedKeys(card(document, 2)!), ['p', 't']);
+  assert.equal(inputOf(option(document, 2, 'other'))?.disabled, false, 'Write my own can be chosen at max');
+  await click(option(document, 2, 'other')?.querySelector('.decision-option-label'));
+  assert.deepEqual(checkedKeys(card(document, 2)!), ['p', 't', 'other']);
+});
+
 test('FR-DEC-003 AC-5: Write my own is added to single and multiple items unless allowOther is false', async () => {
   const client = fakeClient();
   const { container } = await openWindow(client);
@@ -648,6 +684,35 @@ test('FR-DEC-003 AC-10 AC-12: decisions:changed updates useDecisions and rereads
   await act(async () => { emit('decisions:changed', { id: 'DR-0099', pending: 2 }); });
   await settle();
   assert.equal(client.gets, otherGets, 'another request does not reread this one');
+});
+
+test('FR-DEC-003 AC-10 AC-12: when the socket connects again the open request is reread by REST, keeping the selections and text on screen', async () => {
+  const client = fakeClient();
+  function Harness() {
+    useDecisions(client);
+    return h(DecisionWindow, { id: 'DR-0042', surface: 'window', client, onClose: () => undefined });
+  }
+  const { root } = await render(h(Harness));
+  await click(option(document, 1, 'b')?.querySelector('.decision-option-label'));
+  await type(card(document, 3)?.querySelector('textarea.decision-item-text'), 'typing');
+  const revised = structuredClone(request);
+  revised.background = 'Refreshing the page logs the user out on every browser (#212).';
+  client.current = record({ request: revised, draft: [answerRow(1, { selectedOptionKeys: ['a'] })] });
+  const getsBefore = client.gets;
+  const listsBefore = client.lists;
+  socketStatus = 'disconnected';
+  await act(async () => { root.render(h(Harness)); });
+  await settle();
+  assert.equal(client.gets, getsBefore, 'nothing is read while the socket is down');
+  socketStatus = 'connected';
+  await act(async () => { root.render(h(Harness)); });
+  await settle();
+  assert.equal(client.lists, listsBefore + 1, 'the list is read on reconnect');
+  assert.equal(client.gets, getsBefore + 1, 'the open request is reread on reconnect');
+  assert.equal(document.querySelector('.decision-background')?.textContent?.includes('on every browser'), true, 'the server state is replaced');
+  assert.equal(inputOf(option(document, 1, 'b'))?.checked, true, 'the selection on screen is kept');
+  assert.equal(inputOf(option(document, 1, 'a'))?.checked, false);
+  assert.equal((card(document, 3)?.querySelector('textarea.decision-item-text') as HTMLTextAreaElement).value, 'typing', 'the text on screen is kept');
 });
 
 test('FR-DEC-003 AC-11: a request decided on another screen turns this one read-only and says so', async () => {
@@ -1016,6 +1081,30 @@ test('FR-DEC-003 AC-11: a submit whose reply was lost and is sent again is this 
   await settle();
   assert.ok(document.querySelector('.decision-elsewhere') === null, 'a reread of it is not elsewhere either');
   assert.ok(document.querySelector('.decision-error') === null, 'nor after a reread');
+});
+
+test('FR-DEC-003 AC-11: a reread that shows this screen decision while its submit is on the way leaves no error when that submit reply is lost', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  await answerEveryItem();
+  const gate = hold();
+  client.holds.submit = gate.promise;
+  client.submitAnswer = async () => { throw new Error('Failed to fetch'); };
+  await click(decide(document));
+  assert.equal(client.submits.length, 1);
+  const answers = client.submits[0].answers.map((answer) => answerRow(answer.itemNo, { ...answer, revision: 1 }));
+  client.current = record({ status: 'decided', revision: 1, decidedAt: '2026-12-02T03:06:00.000Z', answers });
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  has(document.querySelector('.decision-status')?.textContent ?? '', 'decision.status.decided');
+  gate.release();
+  await settle();
+  has(document.querySelector('.decision-status')?.textContent ?? '', 'decision.status.decided');
+  assert.ok(document.querySelector('.decision-elsewhere') === null, 'the decided answers are the ones this screen sent');
+  assert.ok(document.querySelector('.decision-error') === null, 'the lost reply of a decision that went through shows no error: ' + document.querySelector('.decision-error')?.textContent);
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.ok(document.querySelector('.decision-elsewhere') === null && document.querySelector('.decision-error') === null, 'nor after another reread');
 });
 
 test('FR-DEC-003 AC-9: typing in a note does not parse the agent markdown of the window again', async () => {
