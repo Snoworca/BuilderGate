@@ -1,6 +1,6 @@
 // FR-DEC-002: the decision request authoring guide, one SKILL.md that buildergate.decision.guide returns and the Skills
-// over MCP extension (#348) serves. Copying src/mcp-skills to dist/mcp-skills for compiled and packaged installs is
-// OPS-DEC-001's; until a build has that copy, a compiled server reports the guide as unavailable.
+// over MCP extension (#348) serves. The server build copies src/mcp-skills to dist/mcp-skills and the packaged executable
+// carries that copy as an asset (OPS-DEC-001); a server whose copy is missing reports the guide as unavailable.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
