@@ -1,0 +1,40 @@
+{
+  "wave": "wave-6",
+  "round": 1,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "P1-D1",
+      "reason": "FR-DEC-007 AC-4: while a request is still pending with its requester gone the window shows 'target gone' but no picker until Decide; after Decide the delivery fails SESSION_GONE, offers choose-session and the picker opens automatically (isDeliveryTargetGone; decisionDelivery.test.ts 'a delivery that failed because the requester session is gone ends as recorded through Record only'). The picker retargets a delivery, which a pending request does not have (AC-6 routes act on /delivery), so no red test can show the AC unmet; interpretive, dropped."
+    },
+    {
+      "id": "P1-D2",
+      "reason": "FR-DEC-013 AC-4 'drop its undelivered prompts': no explanation-prompt delivery exists in the merged tree yet (decisionDelivery.ts has no prompt queue; explanation delivery belongs to #346). supersede() turns waiting questions superseded in the same transaction, so nothing undelivered can remain; no failing command possible."
+    },
+    {
+      "id": "P1-D3",
+      "reason": "FR-DEC-013 AC-6 on the duplicate path: a new request with replaces whose body duplicates an existing pending request returns that request with its existing draft. That is the pre-existing FR-DEC-001 idempotent-retry rule, and the lane pins it on purpose (DecisionService.test.ts 'replaces naming a pending request supersedes it also when the new body duplicates another pending request'); not an AC violation."
+    },
+    {
+      "id": "P1-D4",
+      "reason": "DECISION_STATUS_TRANSITIONS has no decided->decided entry, but correct() uses its own conditional UPDATE (CORRECTABLE) that FR-DEC-013 AC-2 asks for. The table only describes the shape and no behavior reads it for correction; no failing test."
+    },
+    {
+      "id": "P1-D5",
+      "reason": "Target candidates come from /api/mcp-control/sessions, which can list sessions that are not live. Choosing one fails on the server through the existing gateway codes (SESSION_GONE). No AC asks the picker to filter by liveness."
+    }
+  ],
+  "residual": [],
+  "checks": {
+    "ac_citation": "all 18 ACs (FR-DEC-007 AC-1..7, FR-DEC-013 AC-1..6, FR-DEC-014 AC-1..5) are cited by test files under server/src and frontend/tests (grep '<REQ> AC-<n>'); 0 missing",
+    "constraints": "C-001/C-002/C-004/C-005 no sealed, pinned or vendored path in the diff; C-003 no exported DecisionRequest and no decisionId added; C-007 no Korean literal added in frontend/src, i18nGuards green; C-008 no lock added; C-011 no resourceLimits read, TerminalResourcePolicy.test.ts 21/21; C-012 decisionTargetModel/decisionKeyboard tests registered in tsconfig.test.json; npm run check:consumer-manifest exit 0",
+    "exclusions": "PRD-43..46: no tool that waits for or makes the user's answer, no auto-delete or expiry, no excluded feature added; PRD-47 kept (schema v2 only adds columns to decisions.db)",
+    "integration": "I-002 one delivery queue kept; I-004 summary, banner, picker and TOC render inside the one DecisionWindow tree; I-001 not triggered (index.ts and McpToolService.ts untouched)"
+  },
+  "regression": {
+    "command": "bash docs/research/decision-request/waves/verify.sh",
+    "exit_code": 0,
+    "detail": "server tsc ok; monolithic runner 533 passed; server decision node:test 217/217; frontend tsc -b ok; i18nGuards+mobileDrawerMenu 16/16; frontend decision unit 163/163. Log at /tmp/claude-1000/s/622358901341/scratchpad/verify-w6.log"
+  }
+}
