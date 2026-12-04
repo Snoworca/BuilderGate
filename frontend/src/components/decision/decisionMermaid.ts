@@ -67,15 +67,30 @@ export function isWebLink(href: string): boolean {
 
 const XLINK = 'http://www.w3.org/1999/xlink';
 
+/** CSS that would load a resource: url() to anything but a fragment of the diagram itself, and the image functions. */
+const LOADING_CSS_FUNCTION = /\burl\s*\((?!\s*['"]?#)|(?:-webkit-)?image-set\s*\(|\bimage\s*\(|\bsrc\s*\(/gi;
+
 // @req SEC-DEC-002 AC-2
 /**
- * The drawn diagram with every image removed and every link that is not http(s) unwrapped to its
- * content; the remaining links open a new tab. Read through an inert template, so nothing loads.
+ * The CSS with every resource load made invalid, so the browser drops that declaration or rule.
+ * Backslashes go first: a CSS escape could otherwise spell url( in a way the pattern does not see.
+ */
+function inertCss(css: string): string {
+  return css.replace(/\\/g, '').replace(/@import/gi, '@blocked').replace(LOADING_CSS_FUNCTION, 'blocked(');
+}
+
+// @req SEC-DEC-002 AC-2
+/**
+ * The drawn diagram with every image removed, every resource load in its CSS made invalid, and every
+ * link that is not http(s) unwrapped to its content; the remaining links open a new tab. Read through
+ * an inert template, so nothing loads.
  */
 function secureDiagram(svg: string): string {
   const template = document.createElement('template');
   template.innerHTML = svg;
   for (const image of template.content.querySelectorAll('img, image')) image.remove();
+  for (const style of template.content.querySelectorAll('style')) style.textContent = inertCss(style.textContent ?? '');
+  for (const styled of template.content.querySelectorAll('[style]')) styled.setAttribute('style', inertCss(styled.getAttribute('style') ?? ''));
   for (const link of template.content.querySelectorAll('a')) {
     const targets = [link.getAttribute('href'), link.getAttributeNS(XLINK, 'href')].filter((href) => href !== null);
     if (targets.length > 0 && targets.every(isWebLink)) {
@@ -91,14 +106,28 @@ function secureDiagram(svg: string): string {
 /** Ids of temporary render elements; mermaid uses them in CSS selectors, so no characters useId would give. */
 let renderCount = 0;
 
+/** The site font settings, read from the configuration the vendored editor set. */
+type SiteFonts = { fontFamily?: string; altFontFamily?: string };
+
 // @req SEC-DEC-002 AC-2 AC-4
 /**
  * The diagram with the window theme and text labels appended as an init directive. Directives merge
  * over the frontmatter config and later directives over earlier ones, so these win where the agent
- * set the same keys, and the agent title and other settings stay.
+ * set the same keys, and the agent title and other settings stay. The keys mermaid writes into the
+ * diagram style as they are (the fonts and themeCSS) are pinned to the site values, so agent text
+ * never becomes CSS that could load a resource.
  */
-function withWindowTheme(code: string, theme: DecisionMermaidTheme): string {
-  const directive = JSON.stringify({ theme: 'base', themeVariables: PALETTE[theme], htmlLabels: false, flowchart: { htmlLabels: false } });
+function withWindowTheme(code: string, theme: DecisionMermaidTheme, site: SiteFonts): string {
+  const fontFamily = site.fontFamily ?? '';
+  const directive = JSON.stringify({
+    theme: 'base',
+    themeVariables: PALETTE[theme],
+    fontFamily,
+    altFontFamily: site.altFontFamily ?? fontFamily,
+    themeCSS: '',
+    htmlLabels: false,
+    flowchart: { htmlLabels: false },
+  });
   return `${code}\n%%{init: ${directive}}%%\n`;
 }
 
@@ -110,7 +139,7 @@ function withWindowTheme(code: string, theme: DecisionMermaidTheme): string {
 export async function renderDecisionMermaid(code: string, theme: DecisionMermaidTheme): Promise<DecisionMermaidResult> {
   if (code.includes('$$')) return { source: code };
   const { default: mermaid } = await import('mermaid');
-  const themed = withWindowTheme(code, theme);
+  const themed = withWindowTheme(code, theme, mermaid.mermaidAPI.getSiteConfig());
   const parsed = await mermaid.parse(themed, { suppressErrors: true });
   // An unclosed directive of the agent swallows the appended one; then the diagram is not drawn.
   if (parsed === false || parsed.config.theme !== 'base' || parsed.config.htmlLabels !== false) return { source: code };
