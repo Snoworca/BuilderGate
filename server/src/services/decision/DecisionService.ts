@@ -2,7 +2,7 @@
 // rule of their own, so the same input through either leaves the same stored state.
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { formatDecisionResult, formatExplanationPrompt, frameLangOf, type DecisionResultAnswer, type DecisionResultSource, type DecisionWithdrawnQuestion } from './decisionTerminalText.js';
-import { isLongerThan, textOf } from './decisionRequestText.js';
+import { isFilledText, isLongerThan, textOf, textOrNull } from './decisionRequestText.js';
 import {
   DECISION_CANCELLABLE_REVISION,
   DecisionDelivery,
@@ -1283,8 +1283,6 @@ type CheckedAnswers = { ok: true; answers: DecisionAnswerInput[]; items: unknown
 const EXPECTED_REVISION_REASON = 'expectedRevision must be the revision of the decision, a whole number from 1';
 const isRevision = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;
 
-const textOrNull = (value: unknown): string | null => (value === null || value === undefined ? null : String(value));
-
 const isOptionalText = (value: unknown): boolean => value === undefined || value === null || typeof value === 'string';
 
 function answerProblem(answer: unknown, formTypes: readonly DecisionFormType[]): string | undefined {
@@ -1306,8 +1304,6 @@ function answerProblem(answer: unknown, formTypes: readonly DecisionFormType[]):
 function isLongerThanNoteLimit(note: unknown): boolean {
   return typeof note === 'string' && isLongerThan(note, DECISION_NOTE_MAX_CHARS);
 }
-
-const isFilledText = (value: unknown): boolean => typeof value === 'string' && value.trim() !== '';
 
 /** What min counts: the options chosen and written own text (max counts options only). */
 const chosenCount = (answer: Pick<DecisionAnswerInput, 'selectedOptionKeys' | 'otherText'>): number =>

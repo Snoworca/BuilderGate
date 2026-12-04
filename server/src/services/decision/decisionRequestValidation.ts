@@ -1,7 +1,7 @@
 // IR-DEC-002: the format and the size limits of a decision request, checked before anything is stored (design D-023,
 // D-024, D-025). A failure names where the request went wrong, so the agent can fix it without the user seeing anything.
 import { fromMarkdown } from 'mdast-util-from-markdown';
-import { isLongerThan } from './decisionRequestText.js';
+import { DECISION_ITEM_TYPES, isFilledText, isLongerThan } from './decisionRequestText.js';
 
 /** The tool that teaches the request format; every DECISION_INVALID answer names it. */
 export const DECISION_GUIDE_TOOL = 'buildergate.decision.guide';
@@ -17,7 +17,7 @@ export const DECISION_REQUEST_LIMITS = {
   mermaidBlocks: 10,
 } as const;
 
-export const DECISION_ITEM_TYPES = ['single', 'multiple', 'text'] as const;
+export { DECISION_ITEM_TYPES };
 
 export type DecisionRequestInvalid = { ok: false; code: 'DECISION_INVALID'; path: string; reason: string; guide: typeof DECISION_GUIDE_TOOL };
 export type DecisionRequestTooLarge = { ok: false; code: 'DECISION_TOO_LARGE'; field: string; limit: number; reason: string };
@@ -251,7 +251,6 @@ const tooLarge = (field: string, limit: number, reason: string): DecisionRequest
 
 const isRecord = (value: unknown): value is Rec => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isText = (value: unknown): value is string => typeof value === 'string';
-const isFilledText = (value: unknown): value is string => isText(value) && value.trim() !== '';
 const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
 
 // @req IR-DEC-002 AC-3 AC-4 AC-5 AC-8 AC-9

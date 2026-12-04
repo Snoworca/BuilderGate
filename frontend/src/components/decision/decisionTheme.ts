@@ -20,7 +20,7 @@ function defaultStorage(): PreferenceStorage | null {
   }
 }
 
-export function isDecisionTheme(value: unknown): value is DecisionTheme {
+function isDecisionTheme(value: unknown): value is DecisionTheme {
   return value === 'light' || value === 'dark';
 }
 
@@ -61,7 +61,7 @@ const activeSubscriptions = new Set<() => void>();
 
 // @req FR-DEC-011 AC-4
 /** Whether a storage event changes the decision theme: one for its key, or a cleared storage (no key). */
-export function isDecisionThemeStorageEvent(event: Pick<StorageEvent, 'key'>): boolean {
+function isDecisionThemeStorageEvent(event: Pick<StorageEvent, 'key'>): boolean {
   return event.key === DECISION_THEME_KEY || event.key === null;
 }
 
@@ -106,7 +106,7 @@ export function subscribeDecisionTheme(onChange: () => void): () => void {
 
 // @req FR-DEC-011 AC-2 AC-3
 /** The user's choice: one made on this page that the storage refused, else the stored one; null when there is none. */
-export function chosenDecisionTheme(storage: PreferenceStorage | null = defaultStorage()): DecisionTheme | null {
+function chosenDecisionTheme(storage: PreferenceStorage | null = defaultStorage()): DecisionTheme | null {
   return unstoredChoice ?? readStoredDecisionTheme(storage);
 }
 

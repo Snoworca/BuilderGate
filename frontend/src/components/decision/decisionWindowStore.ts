@@ -58,10 +58,7 @@ export function closeDecision(id: string): void {
  */
 export function showDecisionPage(id: string | null): void {
   pageId = id;
-  if (id === null || !openIds.includes(id)) return;
-  openIds = openIds.filter((open) => open !== id);
-  if (insteadOfList === id) insteadOfList = null;
-  publish();
+  if (id !== null) closeDecision(id);
 }
 
 /** The id of the modeless window a request is drawn in. */

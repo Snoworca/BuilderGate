@@ -5,6 +5,12 @@
 /** A field of the stored request as text, so answers are checked against the option keys the result shows. */
 export const textOf = (value: unknown): string => (typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value));
 
+export const DECISION_ITEM_TYPES = ['single', 'multiple', 'text'] as const;
+
+export const textOrNull = (value: unknown): string | null => (value === null || value === undefined ? null : String(value));
+
+export const isFilledText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
+
 // @req IR-DEC-001 AC-4
 // @req FR-DEC-005 AC-5
 /** Counted in characters (code points), not UTF-16 code units; stops counting once past the limit. */

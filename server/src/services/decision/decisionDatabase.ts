@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { inTransaction, loadSqlite, type SqliteDatabase } from '../../utils/nodeSqlite.js';
+import { DECISION_ITEM_TYPES, textOrNull } from './decisionRequestText.js';
 
 // @req DR-DEC-001 AC-2 AC-3
 export const DECISION_SCHEMA_VERSION = 2;
@@ -15,7 +16,7 @@ export const DECISION_STATUSES = ['pending', 'decided', 'cancelled', 'dismissed'
 // @req DR-DEC-001 AC-6
 export const DECISION_DELIVERY_STATES = ['none', 'waiting', 'delivered', 'failed', 'recorded'] as const;
 // @req DR-DEC-001 AC-9
-export const DECISION_FORM_TYPES = ['single', 'multiple', 'text'] as const;
+export const DECISION_FORM_TYPES = DECISION_ITEM_TYPES;
 export const DECISION_ANSWER_VIAS = ['user', 'recommended-fill', 'deferred'] as const;
 
 export type DecisionStatus = (typeof DECISION_STATUSES)[number];
@@ -260,8 +261,6 @@ export interface DecisionAnswerRecord {
 
 type Row = Record<string, unknown>;
 
-const textOrNull = (value: unknown): string | null => (value === null || value === undefined ? null : String(value));
-
 // @req DR-DEC-001 AC-9
 /** The title and the form type of every item, read from the body; the body itself is never parsed into columns. */
 function summarizeBody(body: string): { title: string; formTypes: DecisionFormType[] } {
@@ -415,13 +414,6 @@ export function getDecisionSupersededBy(db: SqliteDatabase, id: string): string 
 export function getDecisionDeliveredRevision(db: SqliteDatabase, id: string): number | null {
   const row = db.prepare('SELECT delivered_revision FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
   return row?.delivered_revision === null || row?.delivered_revision === undefined ? null : Number(row.delivered_revision);
-}
-
-// @req FR-DEC-005 AC-1
-/** The item number of every explanation request of a request. */
-export function listDecisionExplanationItemNos(db: SqliteDatabase, requestId: string): number[] {
-  const rows = db.prepare('SELECT item_no FROM decision_explanations WHERE request_id = ?').all(requestId) as Row[];
-  return rows.map((row) => Number(row.item_no));
 }
 
 // @req DR-DEC-001 AC-7 AC-9

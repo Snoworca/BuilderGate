@@ -50,7 +50,7 @@ export interface DecisionListView {
 }
 
 /** A pending request older than this is marked stale, as the server marks it (FR-DEC-001 AC-7). */
-export const DECISION_LIST_STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+const DECISION_LIST_STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 
 /** A decided request whose result has not been typed yet: waiting, or failed and waiting for the user. */
 const DELIVERY_PENDING_STATES: readonly string[] = ['waiting', 'failed'];

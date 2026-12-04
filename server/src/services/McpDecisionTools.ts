@@ -1,19 +1,21 @@
 // IR-DEC-002: decision requests over MCP. Every call goes through DecisionService, so a request made here passes the
 // same rules as one made anywhere else; a failure is the answer {ok:false, code}, never a throw (design D-017).
 import { isWellFormedUnicode, type DecisionAnswerRecord } from './decision/decisionDatabase.js';
-import type {
-  DecisionExplainInput,
-  DecisionExplainReference,
-  DecisionExplanationRecord,
-  DecisionRecord,
-  DecisionRequester,
-  DecisionService,
+import {
+  DECISION_LIST_FILTERS,
+  type DecisionExplainInput,
+  type DecisionExplainReference,
+  type DecisionExplanationRecord,
+  type DecisionRecord,
+  type DecisionRequester,
+  type DecisionService,
 } from './decision/DecisionService.js';
 import { MCP_DECISION_STORE_UNAVAILABLE } from './decision/decisionFeature.js';
 import {
   DECISION_GUIDE_TOOL,
   DECISION_ITEM_TYPES,
   DECISION_REFERENCE_FIELDS,
+  DECISION_REQUEST_LIMITS,
   checkDecisionAnswer,
   checkDecisionRequest,
   type DecisionRequestInvalid,
@@ -55,7 +57,7 @@ export type McpDecisionToolName = typeof MCP_DECISION_TOOL_NAMES[number];
 
 const idProperty = { type: 'string', description: 'The decision request id, like DR-0042.' };
 const text = { type: 'string' };
-const markdown = { type: 'string', maxLength: 20000, description: 'Markdown: GFM tables and mermaid code blocks; raw HTML shows as text.' };
+const markdown = { type: 'string', maxLength: DECISION_REQUEST_LIMITS.markdownCharacters, description: 'Markdown: GFM tables and mermaid code blocks; raw HTML shows as text.' };
 const textList = { type: 'array', items: text };
 
 const referencesSchema = {
@@ -97,7 +99,7 @@ const itemSchema = {
     placeholder: { type: 'string', description: 'text: hint shown in the empty field.' },
     maxLength: { type: 'integer', minimum: 1, description: 'text: longest answer.' },
     allowOther: { type: 'boolean', description: 'single and multiple: let the user write their own answer (default true).' },
-    options: { type: 'array', minItems: 2, maxItems: 10, items: optionSchema },
+    options: { type: 'array', minItems: DECISION_REQUEST_LIMITS.minOptions, maxItems: DECISION_REQUEST_LIMITS.optionsPerItem, items: optionSchema },
   },
   required: ['type'],
   additionalProperties: false,
@@ -111,7 +113,7 @@ export const MCP_DECISION_TOOL_SCHEMAS: Record<McpDecisionToolName, Rec> = {
       lang: { type: 'string', description: 'Language of the request text, like en or ko.' },
       background: markdown,
       references: referencesSchema,
-      items: { type: 'array', minItems: 1, maxItems: 20, items: itemSchema },
+      items: { type: 'array', minItems: 1, maxItems: DECISION_REQUEST_LIMITS.items, items: itemSchema },
       replaces: { ...idProperty, description: 'The id of an earlier request this one replaces.' },
     },
     required: ['title', 'items'],
@@ -125,7 +127,7 @@ export const MCP_DECISION_TOOL_SCHEMAS: Record<McpDecisionToolName, Rec> = {
   },
   'buildergate.decision.list': {
     type: 'object',
-    properties: { status: { type: 'string', enum: ['pending', 'decided', 'cancelled', 'dismissed', 'superseded', 'all'] } },
+    properties: { status: { type: 'string', enum: [...DECISION_LIST_FILTERS] } },
     additionalProperties: false,
   },
   'buildergate.decision.cancel': {
