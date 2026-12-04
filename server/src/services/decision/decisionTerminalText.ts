@@ -14,6 +14,10 @@ export type DecisionTerminalLang = (typeof DECISION_TERMINAL_LANGS)[number];
 
 export interface DecisionTerminalFrame {
   header(id: string, title: string, decided: number, total: number): string;
+  /** FR-DEC-013 AC-3: the header of a correction, which replaces the decision typed before it. */
+  correctionHeader(id: string, title: string, decided: number, total: number): string;
+  /** FR-DEC-013 AC-3: the item numbers whose answer the correction changed; empty when none did. */
+  changedItems(itemNos: readonly number[]): string;
   noAnswer: string;
   deferred: string;
   ownText: string;
@@ -31,6 +35,9 @@ export interface DecisionTerminalFrame {
 export const DECISION_TERMINAL_FRAME: Readonly<Record<DecisionTerminalLang, DecisionTerminalFrame>> = {
   en: {
     header: (id, title, decided, total) => `[BuilderGate decision request ${id} answer] ${title} — the user decided ${decided} of ${total} items.`,
+    correctionHeader: (id, title, decided, total) =>
+      `[BuilderGate decision request ${id} correction] ${title} — the user changed the earlier decision; this answer replaces it. The user decided ${decided} of ${total} items.`,
+    changedItems: (itemNos) => (itemNos.length === 0 ? 'Changed items: none' : `Changed ${itemNos.length === 1 ? 'item' : 'items'}: ${itemNos.join(', ')}`),
     noAnswer: '(no answer)',
     deferred: 'Undecided — do not act on this item; raise a new decision request if needed',
     ownText: 'Own text: ',
@@ -45,6 +52,9 @@ export const DECISION_TERMINAL_FRAME: Readonly<Record<DecisionTerminalLang, Deci
   },
   ko: {
     header: (id, title, decided, total) => `[BuilderGate 결정 요청 ${id} 답변] ${title} — 사용자가 ${total}개 항목 중 ${decided}개를 결정했습니다.`,
+    correctionHeader: (id, title, decided, total) =>
+      `[BuilderGate 결정 요청 ${id} 정정] ${title} — 사용자가 앞의 결정을 바꿨습니다. 이 답이 앞의 답을 대신합니다. 사용자가 ${total}개 항목 중 ${decided}개를 결정했습니다.`,
+    changedItems: (itemNos) => `바뀐 항목: ${itemNos.length === 0 ? '없음' : itemNos.join(', ')}`,
     noAnswer: '(답 없음)',
     deferred: '미정 — 이 항목은 진행하지 말고, 필요하면 결정 요청을 다시 올릴 것',
     ownText: '직접 적음: ',
@@ -71,6 +81,8 @@ export interface DecisionResultSource {
   explanationItems: readonly number[];
   /** The UI language the client sent with the draft or submit call. */
   uiLang?: unknown;
+  /** FR-DEC-013 AC-3: the answers of the revision a correction replaces; absent when the text is no correction. */
+  previousAnswers?: readonly DecisionResultAnswer[];
 }
 
 // @req FR-DEC-005 AC-2
@@ -138,12 +150,23 @@ function answerText(item: RequestItem, answer: DecisionResultAnswer | undefined,
 }
 
 // @req FR-DEC-005 AC-5
+// @req FR-DEC-013 AC-3
+/** The item numbers whose answer differs between two revisions (option keys as a set), an answer missing on one side counting as a change. */
+function changedItemNos(itemCount: number, before: readonly DecisionResultAnswer[], after: readonly DecisionResultAnswer[]): number[] {
+  const signature = (answers: readonly DecisionResultAnswer[], itemNo: number): string => {
+    const answer = answers.find((candidate) => candidate.itemNo === itemNo);
+    return answer === undefined ? '' : JSON.stringify([[...answer.selectedOptionKeys].sort(), answer.otherText, answer.text, answer.note, answer.via]);
+  };
+  return Array.from({ length: itemCount }, (_, index) => index + 1).filter((itemNo) => signature(before, itemNo) !== signature(after, itemNo));
+}
+
 /** At most DECISION_NOTE_CUT_CHARS characters (code points, so no surrogate pair is split) and the pointer. */
 function cutNote(note: string, frame: DecisionTerminalFrame): string {
   return isLongerThan(note, DECISION_NOTE_CUT_CHARS) ? `${[...note].slice(0, DECISION_NOTE_CUT_CHARS).join('')}${frame.cut}` : note;
 }
 
 // @req FR-DEC-005 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6
+// @req FR-DEC-013 AC-3
 /**
  * The text that stands on its own for the agent: header, one numbered line per item (with its note under it),
  * the overall note, the explanation count and, last, the decision.get line that leads back to the original.
@@ -167,8 +190,13 @@ export function formatDecisionResult(source: DecisionResultSource): string {
   const decided = rows.filter((row) => row.decided).length;
   const overall = sanitizeTerminalText(textOf(source.overallNote));
   const explained = [...new Set(source.explanationItems)].sort((a, b) => a - b);
+  const title = sanitizeTerminalText(textOf(request.title));
+  const previous = source.previousAnswers;
+  const opening = previous === undefined
+    ? [frame.header(id, title, decided, items.length)]
+    : [frame.correctionHeader(id, title, decided, items.length), frame.changedItems(changedItemNos(items.length, previous, source.answers))];
   const build = (note: (text: string) => string): string => [
-    frame.header(id, sanitizeTerminalText(textOf(request.title)), decided, items.length),
+    ...opening,
     ...rows.flatMap((row) => (row.note ? [row.line, `   ${frame.note}${note(row.note)}`] : [row.line])),
     ...(overall ? [`${frame.overallNote}${overall}`] : []),
     ...(source.explanationItems.length > 0 ? [frame.explanations(source.explanationItems.length, explained)] : []),

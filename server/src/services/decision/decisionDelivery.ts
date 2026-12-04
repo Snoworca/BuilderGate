@@ -297,12 +297,14 @@ export class DecisionDelivery {
 
   // @req FR-DEC-006 AC-3 AC-4 AC-5 AC-9
   // @req FR-DEC-007 AC-1
+  // @req FR-DEC-013 AC-2
   view(row: DecisionRequestRecord): DecisionDeliveryView {
     const waiting = row.deliveryState === 'waiting';
     const reasons = waiting ? [...(this.holds.get(row.id) ?? [])] : [];
     const waitingSince = waiting ? this.waitStarts.get(row.id) ?? row.decidedAt : null;
     const elapsedMs = waitingSince === null ? null : this.deps.clock.now().getTime() - Date.parse(waitingSince);
-    const actions = decisionDeliveryActions(row.deliveryState, reasons);
+    // @req FR-DEC-013 AC-2: a correction's delivery is not cancelled back to pending, the decision before it was typed.
+    const actions = decisionDeliveryActions(row.deliveryState, reasons).filter((action) => action !== 'cancel-and-edit' || row.revision <= 1);
     // A pending request has no delivery yet; its text is the preview of the draft the window shows.
     const toType = waiting || row.deliveryState === 'failed' || row.status === 'pending' ? this.deps.resultText(row.id) : undefined;
     return {

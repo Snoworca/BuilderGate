@@ -50,6 +50,8 @@ export interface DecisionRecord {
   deliveredText: string | null;
   stale: boolean;
   requesterAlive: boolean;
+  /** The request that superseded this one; null or absent unless this one is superseded (FR-DEC-013 AC-4). */
+  replacedBy?: string | null;
   /** The request document as the agent uploaded it; null when the server cannot read it. */
   request: unknown;
   draft: DecisionAnswerRecord[];
@@ -87,6 +89,8 @@ export interface DecisionDraftBody {
   uiLang: string;
   /** Submit only: Press Enter too (FR-DEC-007 AC-1). */
   pressEnter?: boolean;
+  /** Submit only: the revision of the decision being corrected, which makes the submit Decide again (FR-DEC-013 AC-2). */
+  expectedRevision?: number;
 }
 
 /** The server's answer to a read or a change; a refusal is an answer, and a refused change carries the current state. */
@@ -472,6 +476,12 @@ export function enterWarningDue(pressEnter: boolean, storage: DecisionWarningSto
 // @req FR-DEC-007 AC-2
 export function rememberEnterWarning(storage: DecisionWarningStorage | null): void {
   storage?.setItem(ENTER_WARNING_STORAGE_KEY, '1');
+}
+
+// @req FR-DEC-013 AC-1
+/** Decide again is offered once a decision's delivery has ended: typed into the terminal, or recorded without typing. */
+export function offersDecideAgain(record: Pick<DecisionRecord, 'status' | 'deliveryState'>): boolean {
+  return record.status === 'decided' && (record.deliveryState === 'delivered' || record.deliveryState === 'recorded');
 }
 
 /** What the summary lists for one item: the chosen option labels, own text or text, or Decide later. */

@@ -26,12 +26,18 @@ export interface DecisionSummaryProps {
   enterWarning: boolean;
   onEnterConfirm: () => void;
   onEnterBack: () => void;
+  /** FR-DEC-013 AC-1: Decide again is offered, or the correction it opened is being made; null otherwise. */
+  correction?: 'offered' | 'correcting' | null;
+  onDecideAgain?: () => void;
+  onKeepEarlier?: () => void;
 }
 
 // @req FR-DEC-003 AC-2 AC-8
 // @req FR-DEC-007 AC-1 AC-2
+// @req FR-DEC-013 AC-1
 export function DecisionSummary({
   answered, total, readOnly, busy, error, onDecide, answers, targetAlias, pressEnter, onPressEnterChange, preview, recorded, enterWarning, onEnterConfirm, onEnterBack,
+  correction = null, onDecideAgain, onKeepEarlier,
 }: DecisionSummaryProps) {
   return (
     <footer className="decision-summary">
@@ -74,6 +80,14 @@ export function DecisionSummary({
       )}
       <span className="decision-progress">{t('decision.summary.progress', { decided: answered, total })}</span>
       {error !== null && <span className="decision-error" role="alert">{error}</span>}
+      {correction !== null && (
+        <div className="decision-correction" role={correction === 'correcting' ? 'status' : undefined}>
+          <p className="decision-correction-note">{t('decision.correction.note')}</p>
+          {correction === 'offered'
+            ? <Button size="md" className="decision-decide-again" disabled={busy} onClick={onDecideAgain}>{t('decision.correction.decideAgain')}</Button>
+            : <Button size="md" className="decision-correction-keep" disabled={busy} onClick={onKeepEarlier}>{t('decision.correction.keep')}</Button>}
+        </div>
+      )}
       {!readOnly && (
         <Button variant="primary" size="md" className="decision-decide" aria-busy={busy} onClick={onDecide}>
           {t('decision.summary.decide')}

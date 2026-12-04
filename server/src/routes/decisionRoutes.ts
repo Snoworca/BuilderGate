@@ -32,9 +32,11 @@ const failureMessage = (failure: DecisionFailure): string => {
 /** Every error code a decision route answers; each has an apiError.<CODE> key in both catalogs. */
 export const DECISION_ROUTE_ERROR_CODES: readonly string[] = [...Object.keys(FAILURE_STATUS), DECISION_STORE_UNAVAILABLE, 'DECISION_DELIVERY_FAILED'];
 
-/** The draft fields of a draft or submit request body, with the client's UI language for the result text. */
+// @req FR-DEC-013 AC-2
+/** The draft fields of a draft or submit request body, with the client's UI language for the result text; expectedRevision makes a submit Decide again. */
 const draftOf = (req: Request): DecisionDraftInput => ({
   answers: req.body?.answers, overallNote: req.body?.overallNote, uiLang: req.body?.uiLang, pressEnter: req.body?.pressEnter,
+  expectedRevision: req.body?.expectedRevision,
 });
 
 // @req FR-DEC-001 AC-1 AC-10

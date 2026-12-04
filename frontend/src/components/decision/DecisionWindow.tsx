@@ -5,11 +5,13 @@
 // the server record (AC-10).
 // FR-DEC-007: the summary shows what will be typed and where, a banner shows the delivery once decided, and a
 // target picker lets the user type the result into another session or only record it.
+// FR-DEC-013: a decision whose delivery ended can be decided again as a correction, and a request replaced by a
+// new one says so with a link to it.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { activeLanguage, t, type MessageKey } from '../../i18n/i18n.ts';
 import { IconButton } from '../common/IconButton';
 import { WindowDialog } from '../dialog/WindowDialog';
-import { Chip } from '../ui';
+import { Button, Chip } from '../ui';
 import type { ChipTone } from '../ui';
 import { DecisionDeliveryBanner } from './DecisionDeliveryBanner.tsx';
 import { DecisionItemCard } from './DecisionItemCard.tsx';
@@ -28,6 +30,7 @@ import {
   firstUnanswered,
   isDecidedElsewhere,
   isUnanswered,
+  offersDecideAgain,
   readDecisionDocument,
   type DecisionAnswerInput,
   type DecisionCallResult,
@@ -43,7 +46,7 @@ import {
   type DraftSaver,
 } from './decisionModel.ts';
 import { isDeliveryTargetGone, rankDecisionTargets, showsTargetPicker } from './decisionTargetModel.ts';
-import { useDecisionRereadToken } from './decisionWindowStore.ts';
+import { openDecision, useDecisionRereadToken } from './decisionWindowStore.ts';
 import './DecisionWindow.css';
 
 /** Where the decision window is drawn; every surface renders the same view. */
@@ -99,6 +102,7 @@ function hintFor(item: DecisionDocItem, choice: DecisionChoice): string {
 // @req FR-DEC-003 AC-1 AC-2 AC-7 AC-8 AC-9 AC-10 AC-11 AC-14 AC-15
 // @req FR-DEC-004 AC-1
 // @req FR-DEC-007 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6 AC-7
+// @req FR-DEC-013 AC-1 AC-2 AC-4 AC-6
 export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }: DecisionWindowProps) {
   const [record, setRecord] = useState<DecisionRecord | null>(null);
   const [choices, setChoices] = useState<DecisionChoice[] | null>(null);
@@ -115,6 +119,9 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   const [enterWarning, setEnterWarning] = useState(false);
   const [pickerAsked, setPickerAsked] = useState(false);
   const [targets, setTargets] = useState<DecisionTargetCandidate[]>([]);
+  const [correcting, setCorrecting] = useState(false);
+  /** FR-DEC-013 AC-2: the revision of the decision being decided again, sent as expectedRevision; null when not correcting. */
+  const correctingRef = useRef<number | null>(null);
   const pressEnterRef = useRef(false);
   const deliverySeqRef = useRef(0);
 
@@ -200,9 +207,14 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     setRecord(next);
     setElsewhere(decidedElsewhere);
     setLoadError(null);
+    // @req FR-DEC-013 AC-2: a correction ends once the decision it corrects is no longer the current one.
+    if (correctingRef.current !== null && (next.status !== 'decided' || next.revision !== correctingRef.current)) {
+      correctingRef.current = null;
+      setCorrecting(false);
+    }
     if (choicesRef.current === null) {
       putChoices(choicesFromAnswers(nextDoc, next.status === 'pending' || next.answers.length === 0 ? next.draft : next.answers));
-    } else if (next.status !== 'pending' && next.answers.length > 0) {
+    } else if (next.status !== 'pending' && next.answers.length > 0 && correctingRef.current === null) {
       putChoices(choicesFromAnswers(nextDoc, next.answers));
     }
   }, [putChoices]);
@@ -241,15 +253,19 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     });
   }, [id, rereadToken, applyRecord, readDelivery, readTargets]);
 
-  const readOnly = record === null || record.status !== 'pending';
+  const readOnly = record === null || (record.status !== 'pending' && !correcting);
   const locked = readOnly || busy;
 
   // @req FR-DEC-003 AC-9
+  // @req FR-DEC-013 AC-2
   const change = useCallback((item: DecisionDocItem, next: DecisionChoice) => {
     const current = choicesRef.current;
-    if (current === null || recordRef.current?.status !== 'pending' || submittingRef.current) return;
+    const correction = correctingRef.current !== null;
+    if (current === null || (recordRef.current?.status !== 'pending' && !correction) || submittingRef.current) return;
     putChoices(current.map((choice, index) => (index === item.no - 1 ? next : choice)));
     setHintItem((shown) => (shown === item.no ? null : shown));
+    // A correction is sent whole by its Decide; until then the draft stays the earlier decision.
+    if (correction) return;
     // An accepted draft echoes the pending state the screen already shows, so it neither replaces the
     // record nor cancels a reread; only a refusal carries newer state (AC-10, AC-11). A refused or
     // failed save keeps its answers for the next one, so the error clears only once they are saved.
@@ -279,7 +295,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   /** enterConfirmed: the user went past the one-time Press Enter too warning. */
   const decide = useCallback(async (enterConfirmed = false) => {
     const current = choicesRef.current;
-    if (current === null || recordRef.current?.status !== 'pending' || submittingRef.current) return;
+    const expectedRevision = correctingRef.current;
+    if (current === null || (recordRef.current?.status !== 'pending' && expectedRevision === null) || submittingRef.current) return;
     const first = firstUnanswered(doc, current);
     if (first !== null) {
       setHintItem(first);
@@ -298,7 +315,9 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     submittingRef.current = true;
     const answers = doc.items.map((item, index) => answerOf(item, current[index] ?? EMPTY_CHOICE));
     lastSubmittedRef.current = answers;
-    const result = await clientRef.current.submit(id, { answers, uiLang: activeLanguage(), pressEnter: pressEnterRef.current })
+    const result = await clientRef.current.submit(id, {
+      answers, uiLang: activeLanguage(), pressEnter: pressEnterRef.current, ...(expectedRevision === null ? {} : { expectedRevision }),
+    })
       .catch((failure: unknown): DecisionCallResult => ({ ok: false, code: 'NETWORK', message: messageOf(failure) }));
     submittingRef.current = false;
     if (result.ok) {
@@ -308,6 +327,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     }
     setBusy(false);
     takeAnswer(result);
+    // @req FR-DEC-013 AC-2: a correction that lost shows the decision that won, and says its own was not taken.
+    if (!result.ok && result.decision && expectedRevision !== null) setError(result.message);
     // A reread that came while the submit was on its way could not tell whose decision it showed;
     // with the submit over and its reply lost, the record it read is judged again (AC-11).
     if (!result.ok && !result.decision && recordRef.current !== null) applyRecord(recordRef.current);
@@ -324,6 +345,29 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     setPressEnter(on);
     setEnterWarning(false);
   }, []);
+
+  // @req FR-DEC-013 AC-1 AC-2
+  /** Decide again: the choices open from the decision on screen, and its Press Enter too, until Decide or Keep. */
+  const startCorrection = useCallback(() => {
+    const current = recordRef.current;
+    if (current === null || !offersDecideAgain(current)) return;
+    correctingRef.current = current.revision;
+    setCorrecting(true);
+    setHintItem(null);
+    setError(null);
+    changePressEnter(current.deliveryEnter === true);
+  }, [changePressEnter]);
+
+  // @req FR-DEC-013 AC-1
+  /** Keep the earlier decision: the correction is dropped and the decided answers come back on screen. */
+  const keepEarlier = useCallback(() => {
+    const current = recordRef.current;
+    correctingRef.current = null;
+    setCorrecting(false);
+    setHintItem(null);
+    setEnterWarning(false);
+    if (current !== null) putChoices(choicesFromAnswers(readDecisionDocument(current.request), current.answers));
+  }, [putChoices]);
 
   // @req FR-DEC-007 AC-3 AC-4 AC-5 AC-6 AC-7
   /** A banner or picker action: Copy text stays in the browser, Choose another session without a session opens the picker. */
@@ -400,6 +444,15 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
           </div>
         </header>
         {elsewhere && <p className="decision-elsewhere" role="status">{t('decision.readOnly.decidedElsewhere')}</p>}
+        {record.status === 'superseded' && record.replacedBy ? (
+          <p className="decision-replaced" role="status">
+            {t('decision.replaced.notice')}
+            {' '}
+            <Button size="md" className="decision-replaced-open" onClick={() => openDecision(record.replacedBy!)}>
+              {t('decision.replaced.open', { id: record.replacedBy })}
+            </Button>
+          </p>
+        ) : null}
         {decidedDelivery !== null && (
           <DecisionDeliveryBanner
             delivery={decidedDelivery}
@@ -454,13 +507,16 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
           onDecide={() => { void decide(); }}
           answers={chosenAnswers(doc, choices)}
           targetAlias={targetAlias}
-          pressEnter={record.status === 'pending' ? pressEnter : record.deliveryEnter === true}
+          pressEnter={record.status === 'pending' || correcting ? pressEnter : record.deliveryEnter === true}
           onPressEnterChange={changePressEnter}
-          preview={delivery?.text ?? null}
-          recorded={decidedDelivery?.state === 'recorded'}
+          preview={correcting ? null : delivery?.text ?? null}
+          recorded={!correcting && decidedDelivery?.state === 'recorded'}
           enterWarning={enterWarning && !readOnly}
           onEnterConfirm={confirmEnter}
           onEnterBack={() => setEnterWarning(false)}
+          correction={correcting ? 'correcting' : offersDecideAgain(record) ? 'offered' : null}
+          onDecideAgain={startCorrection}
+          onKeepEarlier={keepEarlier}
         />
       </div>
     );
