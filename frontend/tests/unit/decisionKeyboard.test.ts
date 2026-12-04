@@ -66,6 +66,21 @@ test('FR-DEC-014 AC-4: a single-character key with Ctrl, Cmd or Alt, a plain arr
   assert.equal(shortcut('Escape', { isComposing: true }), 'null', 'Esc while composing ends the composition, not the window');
 });
 
+test('FR-DEC-014 AC-4: with a non-Latin input source (Korean) J, K, N and 1 to 9 are read from the physical key', () => {
+  assert.equal(shortcut('ㅓ', { code: 'KeyJ' }), 'move:1');
+  assert.equal(shortcut('ㅏ', { code: 'KeyK' }), 'move:-1');
+  assert.equal(shortcut('ㅜ', { code: 'KeyN' }), 'next-unanswered');
+  assert.equal(shortcut('ㅓ', { code: 'KeyJ', shiftKey: true }), 'move:1');
+  assert.equal(shortcut('ㅓ', { code: 'KeyJ' }, true), 'null', 'still typed inside a text field');
+  assert.equal(shortcut('ㅓ', { code: 'KeyJ', ctrlKey: true }), 'null');
+  assert.equal(shortcut('ㅁ', { code: 'KeyA' }), 'null', 'a letter that is no shortcut stays none');
+  assert.equal(shortcut('j', { code: 'KeyC' }), 'move:1', 'a Latin layout (Dvorak) keeps the printed key');
+  assert.equal(shortcut('k', { code: 'KeyV' }), 'move:-1');
+  assert.equal(shortcut('š', { code: 'Digit3' }), 'pick:2', 'a layout whose digit row types letters (Czech) still picks');
+  assert.equal(shortcut('#', { code: 'Digit3', shiftKey: true }), 'null', 'a Latin symbol keeps meaning no shortcut');
+  assert.equal(shortcut('ㅓ'), 'null', 'without a code nothing is guessed');
+});
+
 test('FR-DEC-014 AC-4: text fields are textareas, typed inputs and editable elements, not radios, checkboxes or buttons', () => {
   assert.equal(isTextField({ tagName: 'TEXTAREA' }), true);
   assert.equal(isTextField({ tagName: 'INPUT', type: 'text' }), true);
