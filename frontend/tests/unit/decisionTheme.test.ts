@@ -153,12 +153,10 @@ test('FR-DEC-011 AC-4: a choice made in another tab arrives through the storage 
   const container = await renderProbes(1);
   assert.deepEqual(shown(container), ['dark']);
   view().localStorage.setItem(KEY, 'light');
-  await act(async () => { view().dispatchEvent(new (view().StorageEvent)('storage', { key: KEY, newValue: 'light', storageArea: view().localStorage })); });
-  await settle();
+  await dispatchStorage(KEY, 'light');
   assert.deepEqual(shown(container), ['light']);
   view().localStorage.removeItem(KEY);
-  await act(async () => { view().dispatchEvent(new (view().StorageEvent)('storage', { key: KEY, newValue: null, storageArea: view().localStorage })); });
-  await settle();
+  await dispatchStorage(KEY, null);
   assert.deepEqual(shown(container), ['dark'], 'a choice cleared in another tab falls back to the app theme');
 });
 
@@ -168,8 +166,7 @@ test('FR-DEC-011 AC-3 AC-4: another tab clearing the whole storage (a storage ev
   const container = await renderProbes(1);
   assert.deepEqual(shown(container), ['light']);
   view().localStorage.clear();
-  await act(async () => { view().dispatchEvent(new (view().StorageEvent)('storage', { key: null, newValue: null, storageArea: view().localStorage })); });
-  await settle();
+  await dispatchStorage(null, null);
   assert.deepEqual(shown(container), ['dark']);
 });
 
@@ -296,9 +293,12 @@ test('FR-DEC-011 AC-4: after a refused write here, a newer choice another tab st
     view().localStorage.setItem(KEY, 'dark');
     await dispatchStorage(KEY, 'dark');
     assert.deepEqual(shown(container), ['dark'], 'the choice another tab stored is newer than the refused one');
+    await act(async () => { appTheme.applyTheme('light'); });
+    await settle();
+    assert.deepEqual(shown(container), ['dark'], 'the stored choice wins over the app theme');
     view().localStorage.clear();
     await dispatchStorage(null, null);
-    assert.deepEqual(shown(container), ['dark'], 'a cleared storage follows the app theme');
+    assert.deepEqual(shown(container), ['light'], 'a cleared storage follows the app theme');
   } finally {
     const { chooseDecisionTheme } = await loadTheme();
     chooseDecisionTheme('dark', memoryStorage());
@@ -319,6 +319,50 @@ test('FR-DEC-011 AC-3 AC-4: after a refused write here, another tab clearing the
     view().localStorage.clear();
     await dispatchStorage(null, null);
     assert.deepEqual(shown(container), ['light'], 'a cleared storage follows the app theme');
+  } finally {
+    const { chooseDecisionTheme } = await loadTheme();
+    chooseDecisionTheme('dark', memoryStorage());
+  }
+});
+
+/** Unmounts every probe, so no decision surface is on the page. */
+async function unmountAll() {
+  for (const cleanup of [...mounted]) await cleanup();
+}
+
+test('FR-DEC-011 AC-4: a newer choice another tab stores while no surface is mounted ends a choice refused here', async () => {
+  try {
+    appTheme.applyTheme('dark');
+    view().localStorage.setItem(KEY, 'dark');
+    const first = await renderProbes(1);
+    assert.deepEqual(shown(first), ['dark']);
+    await clickRefused(first);
+    assert.deepEqual(shown(first), ['light'], 'the refused choice holds on this page');
+    await unmountAll();
+    view().localStorage.setItem(KEY, 'dark');
+    await dispatchStorage(KEY, 'dark');
+    const second = await renderProbes(1);
+    assert.deepEqual(shown(second), ['dark'], 'the choice another tab stored is newer than the refused one');
+  } finally {
+    const { chooseDecisionTheme } = await loadTheme();
+    chooseDecisionTheme('dark', memoryStorage());
+  }
+});
+
+test('FR-DEC-011 AC-3 AC-4: another tab clearing the whole storage while no surface is mounted ends a choice refused here', async () => {
+  try {
+    appTheme.applyTheme('dark');
+    view().localStorage.setItem(KEY, 'light');
+    const first = await renderProbes(1);
+    assert.deepEqual(shown(first), ['light']);
+    await clickRefused(first);
+    assert.deepEqual(shown(first), ['dark'], 'the refused choice holds on this page');
+    await unmountAll();
+    view().localStorage.clear();
+    await dispatchStorage(null, null);
+    appTheme.applyTheme('light');
+    const second = await renderProbes(1);
+    assert.deepEqual(shown(second), ['light'], 'a cleared storage follows the app theme');
   } finally {
     const { chooseDecisionTheme } = await loadTheme();
     chooseDecisionTheme('dark', memoryStorage());
