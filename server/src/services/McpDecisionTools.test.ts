@@ -2,7 +2,11 @@
 // injected web origin and screen count (C-009: the calls need no network or clock; only the AC-11 scan reads source files).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
+import { join, resolve } from 'node:path';
 import { createMcpToolService } from './McpToolService.js';
 import { getDefaultMcpSessionScopes, getFixedMcpAccessKeyScopes } from './McpSecurityContract.js';
 import { takesServerArgument } from './McpFederation.js';
@@ -16,6 +20,7 @@ import {
 } from './McpDecisionTools.js';
 import { openDecisionDatabase } from './decision/decisionDatabase.js';
 import { DecisionService } from './decision/DecisionService.js';
+import { decisionSkill, decisionSkillCandidates, loadDecisionSkill } from './decision/decisionSkill.js';
 import type { SqliteDatabase } from '../utils/nodeSqlite.js';
 
 type Rec = Record<string, unknown>;
@@ -1094,9 +1099,8 @@ test('SEC-DEC-001 AC-1: get, list and guide need mcp:decisions.read; request and
     assert.equal((await call(name, argsFor(name, id), only())).code, 'INVALID_SCOPE', name + ' without a decision scope');
     assert.equal((await call(name, argsFor(name, id), only('mcp:decisions.write'))).code, 'INVALID_SCOPE', name + ' with write only');
     const read = await call(name, argsFor(name, id), only('mcp:decisions.read'));
-    // The guide itself is FR-DEC-002's; until it lands, read only has to get past the scope check.
-    if (name === GUIDE) assert.notEqual(read.code, 'INVALID_SCOPE', name + ' with read');
-    else assert.equal(read.ok, true, name + ' with read: ' + JSON.stringify(read));
+    assert.notEqual(read.code, 'INVALID_SCOPE', name + ' with read');
+    assert.equal(read.ok, true, name + ' with read: ' + JSON.stringify({ ok: read.ok, code: read.code }));
   }
   for (const name of WRITE_TOOLS) {
     assert.equal((await call(name, argsFor(name, id), only())).code, 'INVALID_SCOPE', name + ' without a decision scope');
@@ -1286,4 +1290,169 @@ test('SEC-DEC-001 AC-5: decision tool audit records hold ids and status only, ne
   assert.equal(byAction('buildergate.decision.request')[1]?.reason, 'DECISION_INVALID');
   assert.deepEqual(byAction('buildergate.decision.get')[0]?.targetBinding, { id }, 'get names the id it read');
   assert.deepEqual(byAction('buildergate.decision.cancel')[0]?.targetBinding, { id });
+});
+
+
+// FR-DEC-002: the authoring guide, one SKILL.md served by buildergate.decision.guide.
+const SKILL_URL = new URL('../mcp-skills/decision-request/SKILL.md', import.meta.url);
+const skillSource = (): string => readFileSync(SKILL_URL, 'utf8');
+const skillSection = (heading: string): string => {
+  const section = skillSource().split(/^## /m).find((part) => part.startsWith(heading));
+  assert.ok(section, 'SKILL.md has a "## ' + heading + '" section');
+  return section;
+};
+const jsonBlockOf = (section: string): Rec => {
+  const block = /```json\n([\s\S]*?)\n```/.exec(section);
+  assert.ok(block, 'the section holds a json code block');
+  return JSON.parse(block[1]) as Rec;
+};
+
+test('FR-DEC-002 AC-1: the guide is one English SKILL.md with front matter name and description only, covering every required topic', () => {
+  const skillsRoot = new URL('../mcp-skills/', import.meta.url);
+  const skillFiles = readdirSync(skillsRoot, { recursive: true }).map((entry) => String(entry).replace(/\\/g, '/')).filter((entry) => entry.endsWith('SKILL.md'));
+  assert.deepEqual(skillFiles, ['decision-request/SKILL.md']);
+  const text = skillSource();
+  const front = /^---\n([\s\S]*?)\n---\n/.exec(text);
+  assert.ok(front, 'SKILL.md starts with front matter');
+  const keys = front[1].split('\n').map((line) => /^([^\s#][^:]*):/.exec(line)?.[1]).filter((key) => key !== undefined);
+  assert.deepEqual(keys, ['name', 'description']);
+  assert.match(front[1], /^name: decision-request$/m);
+  assert.doesNotMatch(text, /[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7A3]/, 'the guide is written in English');
+  const headings = (text.match(/^## .+$/gm) ?? []).join('\n');
+  for (const topic of ['When to use it', 'How the answer comes back', 'Request shape', 'Writing items', 'Writing options', 'Markdown rules', 'Mermaid rules',
+    'References', 'After you send it', 'Errors and how to fix them', 'Good example', 'Common mistakes']) {
+    assert.match(headings, new RegExp('^## ' + topic, 'm'));
+  }
+  assert.match(skillSection('How the answer comes back'), /arrives[^.]*terminal input|typed into[^.]*terminal/i, 'the answer arrives as terminal input');
+  const shape = skillSection('Request shape');
+  for (const field of ['title', 'items', 'background', 'references', 'replaces']) assert.match(shape, new RegExp('`' + field + '`'), 'Request shape names ' + field);
+  for (const type of ['single', 'multiple', 'text']) assert.match(skillSection('Writing items'), new RegExp('`' + type + '`'), 'Writing items names ' + type);
+  assert.match(skillSection('Markdown rules'), /GFM/);
+  assert.match(skillSection('Markdown rules'), /raw HTML/i);
+  assert.match(skillSection('Mermaid rules'), /```mermaid/);
+  assert.match(skillSection('Common mistakes'), /bad example/i, 'the bad example sits in Common mistakes');
+  assert.match(skillSection('After you send it'), /compaction[\s\S]*buildergate\.decision\.get|buildergate\.decision\.get[\s\S]*compaction/i);
+  assert.match(text, /DR-<n>[^\n]*decision id[^\n]*not a requirement id/i);
+});
+
+test('FR-DEC-002 AC-1: the bad example in SKILL.md is refused with DECISION_INVALID', async () => {
+  const { call, service } = await harness();
+  const answer = await call('buildergate.decision.request', jsonBlockOf(skillSection('Common mistakes')));
+  assert.equal(answer.ok, false, JSON.stringify(answer));
+  assert.equal(answer.code, 'DECISION_INVALID');
+  assert.equal(storedCount(service), 0);
+});
+
+test('FR-DEC-002 AC-2: SKILL.md is looked up in src/mcp-skills, dist/mcp-skills and ../dist/mcp-skills and read once through the injected reader', () => {
+  const server = resolve('/srv/bg/server');
+  assert.equal(decisionSkillCandidates(resolve(server, 'src/services/decision'))[0], resolve(server, 'src/mcp-skills'), 'tsx reads the source first');
+  assert.equal(decisionSkillCandidates(resolve(server, 'dist/services/decision'))[0], resolve(server, 'dist/mcp-skills'), 'compiled reads its own copy first');
+  assert.equal(decisionSkillCandidates(resolve(server, 'dist-pkg')).includes(resolve(server, 'dist/mcp-skills')), true, 'dist-pkg bundle');
+
+  const bytes = Buffer.from('---\nname: decision-request\n---\n# Caf\u00e9 \u{1F600}\r\n', 'utf8');
+  const found = resolve(server, 'dist/mcp-skills/decision-request/SKILL.md');
+  const reads: string[] = [];
+  const skill = loadDecisionSkill({ here: resolve(server, 'dist/services/decision'), read: (file) => { reads.push(file); return file === found ? bytes : undefined; } });
+  assert.equal(skill.ok, true, JSON.stringify(skill));
+  if (!skill.ok) return;
+  assert.equal(skill.text, bytes.toString('utf8'));
+  assert.equal(skill.sha256, createHash('sha256').update(bytes).digest('hex'));
+  assert.equal(skill.size, bytes.byteLength);
+  assert.equal(reads.filter((file) => file === found).length, 1, 'the file is read once');
+
+  const missing = loadDecisionSkill({ here: resolve(server, 'dist/services/decision'), read: () => undefined });
+  assert.equal(missing.ok, false);
+  if (!missing.ok) assert.match(missing.reason, /SKILL\.md/);
+
+  const real = decisionSkill();
+  assert.equal(real === decisionSkill(), true, 'the default source is read once and kept');
+  assert.equal(real.ok, true, JSON.stringify(real.ok ? {} : real));
+  if (!real.ok) return;
+  assert.equal(real.text, skillSource());
+  assert.equal(real.size, statSync(SKILL_URL).size);
+  assert.equal(real.sha256, createHash('sha256').update(readFileSync(SKILL_URL)).digest('hex'));
+});
+
+test('FR-DEC-002 AC-3: buildergate.decision.guide with no arguments returns the SKILL.md body byte for byte', async () => {
+  const bytes = Buffer.from('---\r\nname: decision-request\r\n---\r\n# Guide  \n\u00e9 \u{1F600}\n\n', 'utf8');
+  const injected = loadDecisionSkill({ here: resolve('/srv/bg/server/src/services/decision'), read: () => bytes });
+  let reads = 0;
+  const counted = loadDecisionSkill({ here: resolve('/srv/bg/server/src/services/decision'), read: () => { reads += 1; return bytes; } });
+  const { call } = await harness({}, { decisionSkill: counted });
+  const answer = await call(GUIDE, {});
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal((await call(GUIDE, {})).text, answer.text);
+  assert.equal(reads, 1, 'the guide serves what was read at start, never reading again per call');
+  assert.equal(injected.ok, true);
+  assert.equal(Buffer.compare(Buffer.from(String(answer.text), 'utf8'), bytes), 0, 'the injected body, byte for byte');
+  assert.equal((JSON.parse(JSON.stringify(answer)) as Rec).text, bytes.toString('utf8'), 'unchanged through the JSON result');
+
+  const real = await harness();
+  real.storeOff();
+  const served = await real.call(GUIDE, {});
+  assert.equal(served.ok, true, 'the guide needs no decision store: ' + JSON.stringify({ ok: served.ok, code: served.code }));
+  assert.equal(Buffer.compare(Buffer.from(String(served.text), 'utf8'), readFileSync(SKILL_URL)), 0, 'the SKILL.md file, byte for byte');
+});
+
+test('FR-DEC-002 AC-4: decision.request is described in two or three sentences and no guide content is repeated in tool descriptions or instructions', async () => {
+  const { listTools } = await harness();
+  const tools = listTools().tools as Rec[];
+  const description = String((tools.find((tool) => tool.name === 'buildergate.decision.request') as Rec).description);
+  const sentences = description.split(/(?<=[.!?])\s+/).filter((sentence) => sentence.trim() !== '');
+  assert.equal(sentences.length >= 2 && sentences.length <= 3, true, sentences.length + ' sentences: ' + description);
+  assert.match(description, /instead of asking in the terminal/, 'when to use it');
+  assert.match(description, /new session[^.]*buildergate\.decision\.guide/, 'read decision.guide first in a new session');
+  assert.match(description, /answer arrives[^.]*terminal/, 'the answer arrives as terminal input');
+
+  const instructions = String((createMcpToolService({ getAgentAliases: () => ({ claude: ['claudep'], codex: ['codexp'] }) }) as { getInstructions: () => string }).getInstructions());
+  const schemaDescriptions = (node: unknown): string[] => {
+    if (Array.isArray(node)) return node.flatMap(schemaDescriptions);
+    if (!node || typeof node !== 'object') return [];
+    return Object.entries(node as Rec).flatMap(([key, value]) => (key === 'description' && typeof value === 'string' ? [value] : schemaDescriptions(value)));
+  };
+  const surfaces = [...tools.map((tool) => String(tool.description)), ...tools.flatMap((tool) => schemaDescriptions(tool.inputSchema)), instructions];
+  const guideSentences = skillSource().split('\n').map((line) => line.replace(/^(description:|[-*>#]+|\d+\.)\s*/, ''))
+    .flatMap((line) => line.split(/(?<=[.!?])\s+/)).map((sentence) => sentence.trim()).filter((sentence) => sentence.length >= 40);
+  assert.ok(guideSentences.length > 10, 'the guide has prose sentences to compare');
+  for (const sentence of guideSentences) {
+    for (const surface of surfaces) assert.equal(surface.includes(sentence), false, 'guide text repeated outside SKILL.md: ' + sentence);
+  }
+});
+
+test('FR-DEC-002 AC-6: the good example request in SKILL.md, and every other request example outside Common mistakes, is accepted by buildergate.decision.request', async () => {
+  const { call } = await harness();
+  const answer = await call('buildergate.decision.request', jsonBlockOf(skillSection('Good example')));
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.match(String(answer.id), /^DR-\d{4,}$/);
+  const examples = skillSource().split(/^## /m).filter((section) => !section.startsWith('Common mistakes'))
+    .flatMap((section) => [...section.matchAll(/```json\n([\s\S]*?)\n```/g)].map((block) => block[1]));
+  assert.ok(examples.length >= 1);
+  for (const [index, example] of examples.entries()) {
+    const accepted = await call('buildergate.decision.request', { ...(JSON.parse(example) as Rec), title: 'Example ' + index });
+    assert.equal(accepted.ok, true, 'example ' + index + ': ' + JSON.stringify(accepted));
+  }
+});
+
+
+// OPS-DEC-001: the build copies src/mcp-skills to dist/mcp-skills, where the compiled server's decisionSkill looks first.
+test('OPS-DEC-001 AC-1: the server build copies src/mcp-skills to dist/mcp-skills right after the shell-integration copy', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { scripts: Record<string, string> };
+  const steps = manifest.scripts.build.split('&&').map((step) => step.trim());
+  const shellCopy = steps.findIndex((step) => step.includes("'src/shell-integration'"));
+  assert.notEqual(shellCopy, -1, 'the build copies shell-integration');
+  const skillsCopy = steps[shellCopy + 1] ?? '';
+  assert.match(skillsCopy, /src\/mcp-skills/, 'the next build step copies mcp-skills: ' + skillsCopy);
+
+  const server = mkdtempSync(join(tmpdir(), 'ops-dec-001-'));
+  try {
+    mkdirSync(join(server, 'src/mcp-skills/decision-request'), { recursive: true });
+    copyFileSync(SKILL_URL, join(server, 'src/mcp-skills/decision-request/SKILL.md'));
+    const run = spawnSync(skillsCopy, { cwd: server, shell: true, encoding: 'utf8', timeout: 30_000 });
+    assert.equal(run.status, 0, run.stderr);
+    const compiledRoot = decisionSkillCandidates(join(server, 'dist/services/decision'))[0];
+    assert.equal(compiledRoot, resolve(server, 'dist/mcp-skills'), 'the copy lands where the compiled server reads first');
+    assert.equal(readFileSync(join(compiledRoot, 'decision-request/SKILL.md'), 'utf8'), skillSource(), 'SKILL.md is copied byte for byte');
+  } finally {
+    rmSync(server, { recursive: true, force: true });
+  }
 });

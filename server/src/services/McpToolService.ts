@@ -71,6 +71,8 @@ import {
   type McpDecisionControl,
 } from './McpDecisionTools.js';
 import type { DecisionRequester } from './decision/DecisionService.js';
+import { decisionSkill, type DecisionSkill } from './decision/decisionSkill.js';
+import { answerMcpSkillsRequest, mcpSkillsCapabilities } from './McpSkillsExtension.js';
 import {
   MCP_ROOM_TOOL_DESCRIPTIONS,
   MCP_ROOM_TOOL_NAMES,
@@ -128,6 +130,8 @@ type McpToolServiceDeps = {
   todoControl?: McpTodoControl;
   /** IR-DEC-002: decision requests (buildergate.decision.*). */
   decisionControl?: McpDecisionControl;
+  /** FR-DEC-002: the authoring guide buildergate.decision.guide returns; read from SKILL.md at start when not given. */
+  decisionSkill?: DecisionSkill;
   /** FR-MSG-007: messenger rooms (buildergate.room.*). */
   roomControl?: McpRoomControl;
   /** #287: long-term memory and the lead/coordinator registry; absent when memory.db could not be opened. */
@@ -154,6 +158,7 @@ type McpToolServiceState = {
   auditEvents: StringRecord[];
   validationResults: StringRecord[];
   listener: StringRecord;
+  decisionSkill: DecisionSkill;
 };
 
 type McpHttpTransportSession = {
@@ -215,7 +220,9 @@ const MCP_SERVER_INSTRUCTIONS = 'BuilderGate exposes its terminal sessions and w
   + 'text for another agent goes through buildergate.message.send. '
   // FR-MCP-031 AC-9
   + 'To write to the lead session or to a coordinator, call buildergate.message.send with to: "lead" or to: "coordinator" '
-  + '(your workspace\'s coordinator, or give workspace) instead of looking up its sessionKey.';
+  + '(your workspace\'s coordinator, or give workspace) instead of looking up its sessionKey. '
+  // FR-DEC-002 AC-5
+  + 'When you need the user to decide something, call buildergate.decision.request instead of asking in the terminal.';
 // FR-MCP-010: the user's agent launch aliases, e.g. "claudep (Claude Code), codexp (Codex)".
 function describeAgentAliases(deps: McpToolServiceDeps): string | undefined {
   let aliases: ReturnType<NonNullable<McpToolServiceDeps['getAgentAliases']>>;
@@ -489,11 +496,15 @@ export function createMcpToolService(deps: McpToolServiceDeps = {}): StringRecor
     auditEvents: [],
     validationResults: [],
     listener: normalizeListenerStatus(asRecord(resolveMaybeFunction(deps.listener) ?? {})),
+    // @req FR-DEC-002 AC-2
+    decisionSkill: deps.decisionSkill ?? decisionSkill(),
   };
 
   return {
     listTools: () => listTools(deps),
     getInstructions: () => buildMcpServerInstructions(deps),
+    // IR-DEC-005: the SKILL.md the Skills over MCP extension serves, the same reading buildergate.decision.guide returns.
+    getDecisionSkill: () => state.decisionSkill,
     callTool: (request: unknown) => callTool(deps, state, asRecord(request)),
     validateClaimCode: (request: unknown) => validateClaimCode(deps, asRecord(request)),
     // FR-MCP-026: a session token for a caller the server found under that session's terminal.
@@ -989,7 +1000,7 @@ async function callLocalTool(
       }
       // @req IR-DEC-003 AC-3
       if (isMcpDecisionTool(name)) {
-        const result = await callMcpDecisionTool(deps.decisionControl, name, actor, args, await decisionRequesterOf(deps, actor, name));
+        const result = await callMcpDecisionTool(deps.decisionControl, name, actor, args, await decisionRequesterOf(deps, actor, name), state.decisionSkill);
         return withAudit(deps, state, name, actor, context, decisionAuditExtras(name, result), result);
       }
       if (isMcpRoomTool(name)) {
@@ -2568,6 +2579,11 @@ function serviceInstructions(service: StringRecord): string {
   return typeof read === 'function' ? String(read()) : MCP_SERVER_INSTRUCTIONS;
 }
 
+function serviceDecisionSkill(service: StringRecord): DecisionSkill {
+  const read = service.getDecisionSkill;
+  return typeof read === 'function' ? read() as DecisionSkill : decisionSkill();
+}
+
 function readModernProtocolVersion(body: StringRecord): string | undefined {
   const meta = asRecord(asRecord(body.params)._meta);
   return Object.prototype.hasOwnProperty.call(meta, META_PROTOCOL_VERSION)
@@ -2638,7 +2654,8 @@ async function handleModernMcpRequest(
   if (method === 'server/discover') {
     return jsonRpcResult(id, modernResult({
       supportedVersions: [...MCP_SUPPORTED_PROTOCOL_VERSIONS],
-      capabilities: { tools: {} },
+      // @req IR-DEC-005 AC-1
+      capabilities: { tools: {}, ...mcpSkillsCapabilities() },
       instructions: serviceInstructions(input.service),
       ttlMs: 60 * 60 * 1000,
       cacheScope: 'public',
@@ -2670,6 +2687,12 @@ async function handleModernMcpRequest(
     // A claimed actorToken is returned: there is no session to keep it in, so the client sends
     // it as its Bearer from the next request on.
     return jsonRpcResult(id, modernResult(toMcpToolResult(result)));
+  }
+  // @req IR-DEC-005 AC-3 AC-4 AC-5 AC-6
+  // A claim bootstrap connection never gets here: the skills methods are not in MODERN_CLAIM_BOOTSTRAP_OPERATIONS.
+  const skills = answerMcpSkillsRequest(serviceDecisionSkill(input.service), method, params);
+  if (skills) {
+    return skills.ok ? jsonRpcResult(id, modernResult(skills.result)) : modernJsonRpcError(id, 400, skills.code, skills.message);
   }
   return modernJsonRpcError(id, 404, -32601, 'Method not found');
 }
