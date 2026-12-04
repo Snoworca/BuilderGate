@@ -201,6 +201,9 @@ const TEXT_CASES: ReadonlyArray<readonly [string, readonly Layer[]]> = [
       ['a table header in ' + where, [...base, D('.decision-md table?'), D('.decision-md th?')]] as const,
       ['a table cell in ' + where, [...base, D('.decision-md table?'), D('.decision-md td?')]] as const,
     ]),
+  ...ROW_STATES.map(([state, row]) => ['the decide-later label, ' + state, [SURFACE, CARD, row, D('.decision-later .decision-option-label')]] as const),
+  ...([['the background', [SURFACE]], ['an item detail', [SURFACE, CARD]], ['a reference', [SURFACE, CARD, D('.decision-ref-panel')]]] as const)
+    .map(([where, base]) => ['the image label in ' + where, [...base, D('.decision-md-image-label')]] as const),
   ...INPUTS.map((input) => ['the text typed in ' + input, [SURFACE, CARD, D(input)]] as const),
 ];
 
@@ -234,6 +237,24 @@ test('NFR-DEC-001 AC-2: in the light decision window the input borders reach 3:1
   }
   console.log('NFR-DEC-001 AC-2 light decision input borders (WCAG 2.x):\n' + lines.join('\n'));
   assert.deepEqual(low, [], 'borders under 3:1');
+});
+
+/** A selector that reaches into the markdown, an option row or a decision input. */
+const REACHES_IN = /\.decision-md|\.decision-option-(?:row|title|body|key|label|recommended|description|reason|pros|cons)(?![\w-])|\.decision-item-(?:text|note)(?![\w-])|\.decision-option-other-text(?![\w-])|(?:^|[\s>+~])(?:code|pre|table|th|td)(?![\w-])/;
+const PAINTS = ['color', 'background', 'background-color', 'border', 'border-color'];
+
+test('NFR-DEC-001 AC-1 AC-2: every rule that paints inside the markdown, an option row or a decision input is one the contrast cases model', () => {
+  const modelled = new Set([...TEXT_CASES.flatMap(([, chain]) => chain), SURFACE, CARD].map(([, selector]) => normalizeSelector(selector.replace(/\?$/, ''))));
+  const unmodelled: string[] = [];
+  for (const [name, css] of [['DecisionWindow.css', DECISION_CSS], ['ui.css', UI_CSS]] as const) {
+    for (const rule of cssRules(css)) {
+      if (![...rule.decls.keys()].some((property) => PAINTS.includes(property))) continue;
+      for (const selector of rule.selectors) {
+        if (REACHES_IN.test(selector) && !modelled.has(selector)) unmodelled.push(name + ': ' + selector);
+      }
+    }
+  }
+  assert.deepEqual(unmodelled, [], 'rules the NFR-DEC-001 contrast cases do not see');
 });
 
 // ---- the surfaces ----------------------------------------------------------------------------------
