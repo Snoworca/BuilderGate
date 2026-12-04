@@ -720,3 +720,42 @@ test('FR-DEC-012 AC-12: a prompt that cannot be built fails its delivery, which 
   assert.deepEqual([failed.deliveryState, failed.actions], ['failed', ['choose-session', 'withdraw']]);
   assert.equal(h.pasted.length, 0);
 });
+
+test('FR-DEC-012 AC-8: marking read up to the answers shown leaves an answer stored after them unread (D-095, D-097)', async () => {
+  const h = await deliveryHarness();
+  const id = h.register();
+  explained(h.service.explain(id, { item: 1, markdown: 'Shown.', answerer: answererB }));
+  explained(h.service.explain(id, { item: 2, markdown: 'Shown too.', answerer: answererB }));
+  const shown = h.nowIso();
+  h.advance(1000);
+  explained(h.service.explain(id, { item: 3, markdown: 'Stored while the mark was on its way.', answerer: answererB }));
+  explained(h.service.explain(id, { item: 2, question: 'Q2', markdown: 'A later answer to a shown question.', answerer: answererB }));
+  h.advance(1000);
+  const unread = () => ((h.service.list('pending') as { decisions: Array<{ id: string; unreadAnswers: number }> }).decisions.find((row) => row.id === id))?.unreadAnswers;
+  const read = h.service.markExplanationsRead(id, shown);
+  assert.equal((read as { ok: boolean }).ok, true, JSON.stringify(read).slice(0, 300));
+  assert.deepEqual(h.views(id).map((view) => [view.itemNo, view.readAt]), [[1, h.nowIso()], [2, null], [3, null]]);
+  assert.equal(unread(), 2, 'the answers not shown keep their unread mark');
+  h.changed.length = 0;
+  h.service.markExplanationsRead(id);
+  assert.equal(unread(), 0, 'without a bound every answer is marked read, as before');
+  assert.deepEqual(h.changed, [id]);
+});
+
+test('FR-DEC-012 AC-8: a mark read with a bound that is not a time is refused and marks nothing', async () => {
+  await withExplainRoutes(async (h, call) => {
+    const id = h.register();
+    explained(h.service.explain(id, { item: 1, markdown: 'Because.', answerer: answererB }));
+    const shown = h.nowIso();
+    h.advance(1000);
+    explained(h.service.explain(id, { item: 2, markdown: 'Later.', answerer: answererB }));
+    for (const answeredThrough of [5, 'yesterday', '']) {
+      const refused = await call('POST', `/api/decisions/${id}/explanations/read`, { answeredThrough });
+      assert.deepEqual([refused.status, refused.json.error.code], [400, 'DECISION_INVALID'], JSON.stringify(answeredThrough));
+    }
+    assert.deepEqual(h.views(id).map((view) => view.readAt), [null, null], 'nothing marked');
+    const read = await call('POST', `/api/decisions/${id}/explanations/read`, { answeredThrough: shown });
+    assert.equal(read.status, 200, JSON.stringify(read.json).slice(0, 300));
+    assert.deepEqual(read.json.explanations.map((view: View) => [view.itemNo, view.readAt !== null]), [[1, true], [2, false]]);
+  });
+});

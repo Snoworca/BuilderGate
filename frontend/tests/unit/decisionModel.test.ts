@@ -2383,10 +2383,10 @@ test('FR-DEC-012 AC-13: a decided, cancelled, dismissed or superseded request sh
 });
 
 /** The window under the decisions:changed feed, as App draws it, so a broadcast rereads the open request. */
-async function openWithFeed(client: FakeClient) {
+async function openWithFeed(client: FakeClient, surface: 'window' | 'page' | 'mobile' = 'window') {
   function Harness() {
     useDecisions(client);
-    return h(DecisionWindow, { id: 'DR-0042', surface: 'window', client, onClose: () => undefined });
+    return h(DecisionWindow, { id: 'DR-0042', surface, client, onClose: () => undefined });
   }
   return render(h(Harness));
 }
@@ -2618,4 +2618,52 @@ test('FR-DEC-012 AC-7 AC-8: an answer that arrives out of view is marked read on
   await act(async () => { scroller.dispatchEvent(new (view().Event)('scroll')); });
   await settle();
   assert.equal(client.calls.reads, 1, 'scrolled into view, the answer is read');
+});
+
+test('FR-DEC-012 AC-8 FR-DEC-010 AC-5: on the phone, Decide that turns to an unanswered item whose answer came out of view marks that answer read', async () => {
+  const client = explainClient(record({ draft: [answerRow(1, { selectedOptionKeys: ['a'] }), answerRow(3, { text: 'Bye' }), answerRow(4, { selectedOptionKeys: ['x'] })] }), [explanationOf({ id: 'Q1', itemNo: 2 })]);
+  await openWithFeed(client, 'mobile');
+  for (let i = 0; i < 4; i += 1) await click(document.querySelector('.decision-mobile-next'));
+  assert.ok(document.querySelector('.decision-mobile-decide'), 'the summary step is shown');
+  client.calls.list = [answered({ id: 'Q1', itemNo: 2 })];
+  await act(async () => { emit('decisions:changed', { id: 'DR-0042', pending: 1 }); });
+  await settle();
+  assert.equal(client.calls.reads, 0, 'the answer arrived on another step');
+  await click(document.querySelector('.decision-mobile-decide'));
+  assert.equal(client.submits.length, 0, 'item 2 is unanswered, so Decide turns to it');
+  assert.equal(client.calls.reads, 1, 'Decide showed item 2 with its answer, so the answer is read');
+});
+
+test('FR-DEC-012 AC-8: the window marks read only the answers it showed, bounded by the latest answeredAt among them (D-095, D-097)', async () => {
+  const client = explainClient(record(), [
+    answered({ id: 'Q1', itemNo: 1, answers: [{ seq: 1, body: 'One.', answeredAt: '2026-12-02T03:01:00.000Z', answeredBySessionKey: 'k-api', answeredByAlias: 'api-server' }] }),
+    answered({ id: 'Q2', itemNo: 2, answers: [
+      { seq: 1, body: 'Two.', answeredAt: '2026-12-02T03:02:00.000Z', answeredBySessionKey: 'k-api', answeredByAlias: 'api-server' },
+      { seq: 2, body: 'Three.', answeredAt: '2026-12-02T03:03:00.000Z', answeredBySessionKey: 'k-api', answeredByAlias: 'api-server' },
+    ] }),
+    answered({ id: 'Q3', itemNo: 3, readAt: '2026-12-02T03:05:00.000Z', answers: [{ seq: 1, body: 'Read.', answeredAt: '2026-12-02T03:04:00.000Z', answeredBySessionKey: 'k-api', answeredByAlias: 'api-server' }] }),
+  ]);
+  const bounds: Array<string | undefined> = [];
+  const markRead = client.explanation!.markRead;
+  client.explanation!.markRead = async (id: string, answeredThrough?: string) => { bounds.push(answeredThrough); return markRead(id); };
+  await openWindow(client);
+  assert.deepEqual(bounds, ['2026-12-02T03:03:00.000Z'], 'the latest unread answer shown, not the one already read');
+});
+
+test('FR-DEC-012 AC-8: the HTTP client sends the bound of the answers shown in the body of the mark read', async () => {
+  const { decisionApi } = await import('../../src/services/api.ts');
+  const calls: Array<{ url: string; method: string; body: unknown }> = [];
+  const originalFetch = globalThis.fetch;
+  view().localStorage.setItem('cws_auth_token', 'jwt-for-decisions');
+  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(input), method: init?.method ?? 'GET', body: init?.body === undefined ? undefined : JSON.parse(String(init.body)) });
+    return new Response(JSON.stringify({ explanations: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  try {
+    assert.equal((await decisionApi.explanation!.markRead('DR-0042', '2026-12-02T03:03:00.000Z')).ok, true);
+    assert.deepEqual(calls, [{ url: '/api/decisions/DR-0042/explanations/read', method: 'POST', body: { answeredThrough: '2026-12-02T03:03:00.000Z' } }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    view().localStorage.removeItem('cws_auth_token');
+  }
 });
