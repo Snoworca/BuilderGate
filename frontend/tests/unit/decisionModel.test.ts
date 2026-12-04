@@ -133,6 +133,9 @@ function hold(): { promise: Promise<void>; release: () => void } {
   return { promise, release };
 }
 
+/** Each draft the client got, as itemNo:selectedKeys per answer. */
+const draftSelections = (client: FakeClient) => client.drafts.map((draft) => draft.answers.map((answer) => answer.itemNo + ':' + answer.selectedOptionKeys.join(',')));
+
 function fakeClient(initial: DecisionRecord = record()): FakeClient {
   const client: FakeClient = {
     current: initial, gets: 0, lists: 0, drafts: [], submits: [], submitAnswer: null, draftAnswer: null, rows: [], holds: {},
@@ -964,7 +967,7 @@ test('FR-DEC-003 AC-9: a failed draft save is sent again with the next change, a
   await click(option(document, 1, 'a')?.querySelector('.decision-option-label'));
   assert.equal(document.querySelector('.decision-error')?.textContent, 'network down');
   await click(option(document, 2, 'p')?.querySelector('.decision-option-label'));
-  const sent = client.drafts.map((draft) => draft.answers.map((answer) => answer.itemNo + ':' + answer.selectedOptionKeys.join(',')));
+  const sent = draftSelections(client);
   assert.deepEqual(sent, [['1:a'], ['1:a', '2:p']], 'the failed answer goes with the next change');
   assert.ok(document.querySelector('.decision-error') === null, 'the error goes once the failed answer is saved');
 });
@@ -983,7 +986,7 @@ test('FR-DEC-003 AC-9: a draft save refused without the current state is sent ag
   await click(option(document, 1, 'a')?.querySelector('.decision-option-label'));
   assert.equal(document.querySelector('.decision-error')?.textContent, 'unavailable');
   await click(option(document, 2, 'p')?.querySelector('.decision-option-label'));
-  const sent = client.drafts.map((draft) => draft.answers.map((answer) => answer.itemNo + ':' + answer.selectedOptionKeys.join(',')));
+  const sent = draftSelections(client);
   assert.deepEqual(sent, [['1:a'], ['1:a', '2:p']]);
   assert.ok(document.querySelector('.decision-error') === null);
 });
@@ -1008,9 +1011,11 @@ test('FR-DEC-003 AC-11: a submit whose reply was lost and is sent again is this 
   assert.equal(client.submits.length, 2);
   has(document.querySelector('.decision-status')?.textContent ?? '', 'decision.status.decided');
   assert.ok(document.querySelector('.decision-elsewhere') === null, 'the answers on screen are the ones this screen sent');
+  assert.ok(document.querySelector('.decision-error') === null, 'the failure of the lost reply is not shown on the decision that went through');
   await act(async () => { store.noteDecisionChanged('DR-0042'); });
   await settle();
   assert.ok(document.querySelector('.decision-elsewhere') === null, 'a reread of it is not elsewhere either');
+  assert.ok(document.querySelector('.decision-error') === null, 'nor after a reread');
 });
 
 test('FR-DEC-003 AC-9: typing in a note does not parse the agent markdown of the window again', async () => {
@@ -1021,6 +1026,21 @@ test('FR-DEC-003 AC-9: typing in a note does not parse the agent markdown of the
   const before = gfmAttaches;
   for (let length = 1; length <= 10; length += 1) await type(note, 'x'.repeat(length));
   assert.equal(gfmAttaches - before, 0, 'parses for ten keystrokes');
+});
+
+test('FR-DEC-003 AC-9: typing in a note does not parse the agent markdown again when the server echoes each draft save', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  const note = card(document, 2)?.querySelector('textarea.decision-item-note');
+  const before = gfmAttaches;
+  const readsBefore = client.gets;
+  for (let length = 1; length <= 10; length += 1) {
+    await type(note, 'x'.repeat(length));
+    await act(async () => { store.noteDecisionChanged('DR-0042'); });
+    await settle();
+  }
+  assert.equal(client.gets - readsBefore, 10, 'each draft save is echoed by decisions:changed and read again');
+  assert.equal(gfmAttaches - before, 0, 'parses for ten keystrokes with server echo');
 });
 
 // ---- FR-DEC-004: reference chips in the window ------------------------------------------------
