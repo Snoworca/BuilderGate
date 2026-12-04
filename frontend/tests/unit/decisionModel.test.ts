@@ -19,6 +19,16 @@ const handlers = new Map<string, Set<Handler>>();
 let socketStatus = 'connected';
 const emit = (type: string, data: unknown) => { for (const handler of handlers.get(type) ?? []) handler(data); };
 
+/** How many times remark-gfm was attached, which is once for every parse of agent markdown. */
+let gfmAttaches = 0;
+const { default: realRemarkGfm } = await import('remark-gfm');
+mock.module('remark-gfm', {
+  defaultExport: function countedRemarkGfm(this: unknown, ...args: unknown[]) {
+    gfmAttaches += 1;
+    return (realRemarkGfm as unknown as (...input: unknown[]) => unknown).apply(this, args);
+  },
+});
+
 mock.module('../../src/contexts/WebSocketContext.tsx', {
   namedExports: {
     useWebSocketState: () => ({ status: socketStatus, clientId: null }),
@@ -332,6 +342,57 @@ test('FR-DEC-003 AC-9: draft saves go one at a time and merge per item, so no ch
   gates[1]();
   await last;
   assert.equal(sent.length, 2);
+});
+
+test('FR-DEC-003 AC-9: a failed draft save keeps its answers for the next request, a newer answer of the same item winning, without retrying on its own', async () => {
+  const sent: DecisionAnswerInput[][] = [];
+  const errors: string[] = [];
+  let fail = true;
+  const saver = model.createDraftSaver(async (answers) => {
+    sent.push(answers);
+    if (fail) throw new Error('network down');
+  }, (error) => errors.push((error as Error).message));
+  const doc = model.readDecisionDocument(request);
+  const pick = (key: string) => model.answerOf(doc.items[0], model.pickOption(doc.items[0], model.EMPTY_CHOICE, key));
+  const text = model.answerOf(doc.items[2], { ...model.EMPTY_CHOICE, text: 'x' });
+  const items = (answers: DecisionAnswerInput[] | undefined) => (answers ?? []).map((answer) => answer.itemNo + ':' + answer.selectedOptionKeys.join(',') + (answer.text ?? ''));
+  await saver.save(pick('a'));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(errors, ['network down']);
+  assert.equal(sent.length, 1, 'a failed request is not retried on its own');
+  fail = false;
+  await saver.save(text);
+  assert.deepEqual(items(sent[1]), ['1:a', '3:x'], 'the failed answer goes with the next request');
+  fail = true;
+  await saver.save(pick('b'));
+  fail = false;
+  await saver.save(pick('c'));
+  assert.deepEqual(items(sent.at(-1)), ['1:c'], 'a newer answer of the same item replaces the failed one');
+  assert.equal(sent.length, 4);
+});
+
+test('FR-DEC-003 AC-11: a decided record is decided elsewhere only when this screen saw it pending and neither decided it nor sent those answers', () => {
+  const doc = model.readDecisionDocument(request);
+  const choices = [
+    model.pickOption(doc.items[0], model.EMPTY_CHOICE, 'a'),
+    model.pickOption(doc.items[1], model.EMPTY_CHOICE, 'p'),
+    { ...model.EMPTY_CHOICE, text: 'Bye', note: 'short' },
+    model.pickLater(model.EMPTY_CHOICE),
+  ];
+  const sent = doc.items.map((item, index) => model.answerOf(item, choices[index]));
+  const decided = record({
+    status: 'decided', revision: 1, decidedAt: '2026-12-02T03:06:00.000Z',
+    answers: [...sent].reverse().map((answer) => answerRow(answer.itemNo, { ...answer, revision: 1 })),
+  });
+  const seen = { sawPending: true, submitting: false, ownDecidedAt: null, lastSubmitted: null };
+  assert.equal(model.isDecidedElsewhere(decided, seen), true);
+  assert.equal(model.isDecidedElsewhere(decided, { ...seen, lastSubmitted: sent }), false, 'the answers this screen sent, whose reply was lost');
+  assert.equal(model.isDecidedElsewhere(decided, { ...seen, ownDecidedAt: '2026-12-02T03:06:00.000Z' }), false, 'decided by this screen');
+  assert.equal(model.isDecidedElsewhere(decided, { ...seen, submitting: true }), false, 'a submit of this screen is on its way');
+  assert.equal(model.isDecidedElsewhere(decided, { ...seen, sawPending: false }), false, 'never seen pending here');
+  assert.equal(model.isDecidedElsewhere(record(), seen), false, 'not decided');
+  const other = sent.map((answer, index) => (index === 0 ? { ...answer, selectedOptionKeys: ['b'] } : answer));
+  assert.equal(model.isDecidedElsewhere(decided, { ...seen, lastSubmitted: other }), true, 'answers this screen did not send');
 });
 
 test('FR-DEC-003 AC-11: a refused change carries the current state, which the screen shows', () => {
@@ -887,6 +948,79 @@ test('FR-DEC-003 AC-11: a decision of another screen after this screen decided i
   await settle();
   assert.equal(document.querySelector('.decision-elsewhere')?.textContent, msg('decision.readOnly.decidedElsewhere'));
   assert.deepEqual(checkedKeys(card(document, 1)!), ['b']);
+});
+
+test('FR-DEC-003 AC-9: a failed draft save is sent again with the next change, and its error stays until that answer is saved', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  let failNext = true;
+  client.draftAnswer = async () => {
+    if (failNext) {
+      failNext = false;
+      throw new Error('network down');
+    }
+    return { ok: true, decision: structuredClone(client.current) };
+  };
+  await click(option(document, 1, 'a')?.querySelector('.decision-option-label'));
+  assert.equal(document.querySelector('.decision-error')?.textContent, 'network down');
+  await click(option(document, 2, 'p')?.querySelector('.decision-option-label'));
+  const sent = client.drafts.map((draft) => draft.answers.map((answer) => answer.itemNo + ':' + answer.selectedOptionKeys.join(',')));
+  assert.deepEqual(sent, [['1:a'], ['1:a', '2:p']], 'the failed answer goes with the next change');
+  assert.ok(document.querySelector('.decision-error') === null, 'the error goes once the failed answer is saved');
+});
+
+test('FR-DEC-003 AC-9: a draft save refused without the current state is sent again with the next change', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  let refuseNext = true;
+  client.draftAnswer = async () => {
+    if (refuseNext) {
+      refuseNext = false;
+      return { ok: false, code: 'DECISION_STORE_UNAVAILABLE', message: 'unavailable' };
+    }
+    return { ok: true, decision: structuredClone(client.current) };
+  };
+  await click(option(document, 1, 'a')?.querySelector('.decision-option-label'));
+  assert.equal(document.querySelector('.decision-error')?.textContent, 'unavailable');
+  await click(option(document, 2, 'p')?.querySelector('.decision-option-label'));
+  const sent = client.drafts.map((draft) => draft.answers.map((answer) => answer.itemNo + ':' + answer.selectedOptionKeys.join(',')));
+  assert.deepEqual(sent, [['1:a'], ['1:a', '2:p']]);
+  assert.ok(document.querySelector('.decision-error') === null);
+});
+
+test('FR-DEC-003 AC-11: a submit whose reply was lost and is sent again is this screen decision, not one made elsewhere', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  await answerEveryItem();
+  let lose = true;
+  client.submitAnswer = async () => {
+    if (lose) {
+      lose = false;
+      const answers = client.submits[0].answers.map((answer) => answerRow(answer.itemNo, { ...answer, revision: 1 }));
+      client.current = record({ status: 'decided', revision: 1, decidedAt: '2026-12-02T03:06:00.000Z', answers });
+      throw new Error('Failed to fetch');
+    }
+    return { ok: false, code: 'DECISION_STATE_CONFLICT', message: 'changed', decision: structuredClone(client.current) };
+  };
+  await click(decide(document));
+  assert.equal(document.querySelector('.decision-error')?.textContent, 'Failed to fetch');
+  await click(decide(document));
+  assert.equal(client.submits.length, 2);
+  has(document.querySelector('.decision-status')?.textContent ?? '', 'decision.status.decided');
+  assert.ok(document.querySelector('.decision-elsewhere') === null, 'the answers on screen are the ones this screen sent');
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.ok(document.querySelector('.decision-elsewhere') === null, 'a reread of it is not elsewhere either');
+});
+
+test('FR-DEC-003 AC-9: typing in a note does not parse the agent markdown of the window again', async () => {
+  const opened = gfmAttaches;
+  await openWindow(fakeClient());
+  assert.ok(gfmAttaches > opened, 'the window parsed its background and detail');
+  const note = card(document, 2)?.querySelector('textarea.decision-item-note');
+  const before = gfmAttaches;
+  for (let length = 1; length <= 10; length += 1) await type(note, 'x'.repeat(length));
+  assert.equal(gfmAttaches - before, 0, 'parses for ten keystrokes');
 });
 
 // ---- FR-DEC-004: reference chips in the window ------------------------------------------------
