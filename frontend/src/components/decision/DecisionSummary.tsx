@@ -51,36 +51,39 @@ export function DecisionSummary({
 }: DecisionSummaryProps) {
   return (
     <footer className="decision-summary">
-      <section className="decision-summary-answers">
-        <h3 className="decision-section-title">{t('decision.summary.answersTitle')}</h3>
-        <ol className="decision-summary-answer-list">
-          {answers.map((answer) => (
-            <li key={answer.no} className="decision-summary-answer">
-              <span className="decision-summary-question">{answer.title}</span>
-              {' '}
-              <span className="decision-summary-choice">
-                {answer.later ? t('decision.option.decideLater') : answer.parts.length > 0 ? answer.parts.join(', ') : t('decision.summary.unanswered')}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
-      <div className="decision-summary-target">
-        <span className="decision-meta-label">{t('decision.summary.target')}</span>
-        {' '}
-        <span className="decision-summary-target-name">{targetAlias ?? t('decision.summary.targetGone')}</span>
+      {/* The answers, the target and the preview scroll on their own, so the items keep the room and Decide stays in view. */}
+      <div className="decision-summary-details">
+        <section className="decision-summary-answers">
+          <h3 className="decision-section-title">{t('decision.summary.answersTitle')}</h3>
+          <ol className="decision-summary-answer-list">
+            {answers.map((answer) => (
+              <li key={answer.no} className="decision-summary-answer">
+                <span className="decision-summary-question">{answer.title}</span>
+                {' '}
+                <span className="decision-summary-choice">
+                  {answer.later ? t('decision.option.decideLater') : answer.parts.length > 0 ? answer.parts.join(', ') : t('decision.summary.unanswered')}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <div className="decision-summary-target">
+          <span className="decision-meta-label">{t('decision.summary.target')}</span>
+          {' '}
+          <span className="decision-summary-target-name">{targetAlias ?? t('decision.summary.targetGone')}</span>
+        </div>
+        <Switch className="decision-summary-enter" checked={pressEnter} disabled={readOnly || busy} onChange={(event) => onPressEnterChange(event.currentTarget.checked)}>
+          {t('decision.summary.pressEnter')}
+        </Switch>
+        <section className="decision-summary-preview">
+          <h3 className="decision-section-title">{t('decision.summary.previewTitle')}</h3>
+          {recorded
+            ? <p className="decision-preview-recorded">{t('decision.delivery.recorded')}</p>
+            : preview === null
+              ? <p className="decision-preview-unavailable">{t('decision.summary.previewUnavailable')}</p>
+              : <pre className="decision-preview">{preview}</pre>}
+        </section>
       </div>
-      <Switch className="decision-summary-enter" checked={pressEnter} disabled={readOnly || busy} onChange={(event) => onPressEnterChange(event.currentTarget.checked)}>
-        {t('decision.summary.pressEnter')}
-      </Switch>
-      <section className="decision-summary-preview">
-        <h3 className="decision-section-title">{t('decision.summary.previewTitle')}</h3>
-        {recorded
-          ? <p className="decision-preview-recorded">{t('decision.delivery.recorded')}</p>
-          : preview === null
-            ? <p className="decision-preview-unavailable">{t('decision.summary.previewUnavailable')}</p>
-            : <pre className="decision-preview">{preview}</pre>}
-      </section>
       {enterWarning && (
         <div className="decision-enter-warning" role="alert">
           <p>{t('decision.summary.enterWarning')}</p>
