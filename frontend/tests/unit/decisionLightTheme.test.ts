@@ -72,13 +72,13 @@ function onlyRule(css: string, selector: string) {
 
 const TOKENS = readSrc('styles/tokens.css');
 
-test('FR-DEC-011 AC-6: the light token block also selects [data-decision-theme="light"], added before its last selector', () => {
+test('FR-DEC-011 AC-6 FR-UIDS-018 AC-9: the light token block also selects [data-decision-theme="light"], added before its last selector', () => {
   assert.deepEqual(onlyRule(TOKENS, ':root[data-theme="light"]').selectors, ['[data-decision-theme="light"]', ':root[data-theme="light"]']);
   assert.ok(stripComments(TOKENS).includes('[data-decision-theme="light"],\n:root[data-theme="light"] {'), 'the decision selector sits on the line before the block literal');
   assert.ok(TOKENS.includes(':root[data-theme="light"] {'), 'the literal parseTokenBlock looks for remains');
 });
 
-test('FR-DEC-011 AC-6 AC-8: the dark token block selectors are exactly the night editor, the night decision surface and :root', () => {
+test('FR-DEC-011 AC-6 AC-8 FR-UIDS-018 AC-9: the dark token block selectors are exactly the night editor, the night decision surface and :root', () => {
   assert.deepEqual(onlyRule(TOKENS, ':root').selectors, [
     ':root[data-theme="light"] [data-editor-theme="dark"]',
     ':root[data-theme="light"] [data-decision-theme="dark"]',

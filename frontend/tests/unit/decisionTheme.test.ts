@@ -125,7 +125,7 @@ test('FR-DEC-011 AC-3: blocked storage reads as nothing stored, so the app theme
   }
 });
 
-test('FR-DEC-011 AC-3 AC-4: with nothing stored a surface follows the app theme live', async () => {
+test('FR-DEC-011 AC-3 AC-4 FR-UIDS-020 AC-6: with nothing stored a surface follows the app theme live', async () => {
   appTheme.applyTheme('dark');
   const container = await renderProbes(1);
   assert.deepEqual(shown(container), ['dark']);
@@ -177,7 +177,7 @@ test('FR-DEC-011 AC-2: a surface that mounts after a reload starts in the stored
   assert.deepEqual(shown(container), ['light']);
 });
 
-test('FR-DEC-011 AC-2 AC-4: a stored choice holds when the app theme changes later', async () => {
+test('FR-DEC-011 AC-2 AC-4 FR-UIDS-020 AC-6: a stored choice holds when the app theme changes later', async () => {
   view().localStorage.setItem(KEY, 'dark');
   appTheme.applyTheme('dark');
   const container = await renderProbes(1);

@@ -1237,7 +1237,7 @@ function peerLinksStub(relayed: Rec[]): McpPeerLinks {
   } as unknown as McpPeerLinks;
 }
 
-test('SEC-DEC-001 AC-4: every decision tool is local only: no server property in its schema and no peer relay', async () => {
+test('SEC-DEC-001 AC-4 FR-MCP-022 AC-11: every decision tool is local only: no server property in its schema and no peer relay', async () => {
   const relayed: Rec[] = [];
   const { call, listTools } = await harness({}, { peerLinks: peerLinksStub(relayed) });
   const tools = listTools().tools as Rec[];

@@ -472,7 +472,7 @@ test('FR-UIDS-018 AC-5: native controls follow the theme: dark by default, light
 
 // ---- AC-7: a night editor under the light app ---------------------------------------
 
-test('FR-UIDS-018 AC-7: inside a night editor the first token block applies again, so its chrome stays dark', () => {
+test('FR-UIDS-018 AC-7 AC-11: inside a night editor the first token block applies again, so its chrome stays dark', () => {
   const main = rules(TOKENS).filter((rule) => rule.selectors.includes(':root'));
   assert.equal(main.length, 1);
   assert.deepEqual(main[0].selectors, [':root[data-theme="light"] [data-editor-theme="dark"]', ':root[data-theme="light"] [data-decision-theme="dark"]', ':root']);

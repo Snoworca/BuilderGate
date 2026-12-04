@@ -125,7 +125,7 @@ test('FR-DEC-006 AC-1 a multi-line result is typed as one paste of the whole ser
   assert.equal(h.view(id).state, 'delivered');
 });
 
-test('FR-DEC-006 AC-1 the decision paster goes through the trusted paster with the decision source, the text unframed so buildRoomPaste frames it once', { timeout: 10_000 }, async () => {
+test('FR-DEC-006 AC-1 FR-MCP-002 AC-10 the decision paster goes through the trusted paster with the decision source, the text unframed so buildRoomPaste frames it once', { timeout: 10_000 }, async () => {
   const calls: Array<{ sessionKey: string; text: string; submit: boolean }> = [];
   const paster = createDecisionPaster(async (sessionKey, text, submit) => {
     calls.push({ sessionKey, text, submit });
@@ -163,7 +163,7 @@ test('FR-DEC-006 AC-1 AC-8 AC-11 index.ts factors the trusted paster out of crea
     'the retry is called from inside the existing callback body, for the session key awaitingInput turned false on');
 });
 
-test('FR-DEC-006 AC-2 no Enter by default; with Press Enter too on, Enter is asked for as its own write after the paste', { timeout: 10_000 }, async () => {
+test('FR-DEC-006 AC-2 FR-MCP-002 AC-10 no Enter by default; with Press Enter too on, Enter is asked for as its own write after the paste', { timeout: 10_000 }, async () => {
   const h = await harness();
   const plain = h.decide('key-a');
   const withEnter = h.decide('key-b', { pressEnter: true });

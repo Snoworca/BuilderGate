@@ -372,7 +372,7 @@ test('FR-DEC-012 AC-4: a question longer than 1,000 characters is refused and no
   assert.equal(asked(h.service.ask(id, 1, { question: '😀'.repeat(1000) })).questionId, 'Q1', 'a thousand characters are counted as code points');
 });
 
-test('FR-DEC-012 AC-3: a question is typed into the requester terminal as the prompt with Enter, and recorded as delivered with the text', async () => {
+test('FR-DEC-012 AC-3 FR-MCP-002 AC-10: a question is typed into the requester terminal as the prompt with Enter, and recorded as delivered with the text', async () => {
   const h = await deliveryHarness();
   const id = h.register();
   asked(h.service.ask(id, 2, { question: 'Why Windows?', uiLang: 'en' }));

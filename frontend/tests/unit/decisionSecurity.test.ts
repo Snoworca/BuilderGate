@@ -446,7 +446,7 @@ test('SEC-DEC-002 AC-6: a render that succeeds leaves nothing behind either, and
 
 // ---- AC-7: the colour guard exemption --------------------------------------------------------------
 
-test('SEC-DEC-002 AC-7: the colour guard skips decisionMermaid.ts with its reason, and the palette there is the editor palette', async () => {
+test('SEC-DEC-002 AC-7 FR-UIDS-018 AC-10: the colour guard skips decisionMermaid.ts with its reason, and the palette there is the editor palette', async () => {
   const guard = readFileSync(new URL('./lightThemeTokens.test.ts', import.meta.url), 'utf8');
   const entry = /\['components\/decision\/decisionMermaid\.ts',\s*'([^']+)'\]/.exec(guard);
   assert.ok(entry !== null, 'NOT_SCANNED names components/decision/decisionMermaid.ts');

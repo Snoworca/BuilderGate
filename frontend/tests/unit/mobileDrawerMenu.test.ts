@@ -137,7 +137,7 @@ test('FR-UIDS-023 AC-5: the sheet title comes from the caller and the session me
   assert.match(header, /title=\{t\('sessionSave\.menu\.title'\)\}/);
 });
 
-test('FR-DEC-009 AC-4: the drawer shows a Decision requests item with the pending count as its badge', () => {
+test('FR-DEC-009 AC-4 FR-UIDS-023 AC-8: the drawer shows a Decision requests item with the pending count as its badge', () => {
   const calls: string[] = [];
   const groups = buildMobileDrawerMenuGroups(fullInput(calls));
   const item = groups[0].entries.find(entry => entry.id === 'decisions');
