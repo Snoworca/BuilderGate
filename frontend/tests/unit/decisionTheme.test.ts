@@ -259,6 +259,72 @@ test('FR-DEC-011 AC-1 AC-2 AC-3: the toggle switches although the storage refuse
   }
 });
 
+/** Makes every write to the page's storage throw, as a full quota does; returns the restore. */
+function refuseWrites(): () => void {
+  const storageProto = view().Storage.prototype as unknown as Record<string, unknown>;
+  const setItem = storageProto.setItem;
+  storageProto.setItem = () => { throw new Error('QuotaExceededError'); };
+  return () => { storageProto.setItem = setItem; };
+}
+
+/** Clicks the probe while the storage refuses the write, so the choice holds on this page only. */
+async function clickRefused(container: ParentNode) {
+  const restore = refuseWrites();
+  const warn = console.warn;
+  console.warn = () => undefined;
+  try {
+    await click(container, '[data-probe="0"]');
+  } finally {
+    restore();
+    console.warn = warn;
+  }
+}
+
+async function dispatchStorage(key: string | null, newValue: string | null) {
+  await act(async () => { view().dispatchEvent(new (view().StorageEvent)('storage', { key, newValue, storageArea: view().localStorage })); });
+  await settle();
+}
+
+test('FR-DEC-011 AC-4: after a refused write here, a newer choice another tab stores and then a storage clear still reach this tab', async () => {
+  try {
+    appTheme.applyTheme('dark');
+    view().localStorage.setItem(KEY, 'dark');
+    const container = await renderProbes(1);
+    assert.deepEqual(shown(container), ['dark']);
+    await clickRefused(container);
+    assert.deepEqual(shown(container), ['light'], 'the refused choice holds on this page');
+    view().localStorage.setItem(KEY, 'dark');
+    await dispatchStorage(KEY, 'dark');
+    assert.deepEqual(shown(container), ['dark'], 'the choice another tab stored is newer than the refused one');
+    view().localStorage.clear();
+    await dispatchStorage(null, null);
+    assert.deepEqual(shown(container), ['dark'], 'a cleared storage follows the app theme');
+  } finally {
+    const { chooseDecisionTheme } = await loadTheme();
+    chooseDecisionTheme('dark', memoryStorage());
+  }
+});
+
+test('FR-DEC-011 AC-3 AC-4: after a refused write here, another tab clearing the whole storage brings back the app theme', async () => {
+  try {
+    appTheme.applyTheme('dark');
+    view().localStorage.setItem(KEY, 'light');
+    const container = await renderProbes(1);
+    assert.deepEqual(shown(container), ['light']);
+    await clickRefused(container);
+    assert.deepEqual(shown(container), ['dark'], 'the refused choice holds on this page');
+    await act(async () => { appTheme.applyTheme('light'); });
+    await settle();
+    assert.deepEqual(shown(container), ['dark'], 'the refused choice still wins over the app theme');
+    view().localStorage.clear();
+    await dispatchStorage(null, null);
+    assert.deepEqual(shown(container), ['light'], 'a cleared storage follows the app theme');
+  } finally {
+    const { chooseDecisionTheme } = await loadTheme();
+    chooseDecisionTheme('dark', memoryStorage());
+  }
+});
+
 // Last in the file: a refused write leaves a page-wide choice, which the finally below replaces with a stored one.
 test('FR-DEC-011 AC-2 AC-3: with blocked storage a surface follows the app theme live, and a choice still holds for every surface of the page', async () => {
   const storageProto = view().Storage.prototype as unknown as Record<string, unknown>;
