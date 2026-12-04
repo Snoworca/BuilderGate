@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { installJsdomEnvironment } from './jsdomEnvironment.ts';
+import { contrastRatio } from '../../src/components/Git/gitContrast.ts';
 
 installJsdomEnvironment();
 
@@ -95,6 +96,144 @@ test('FR-DEC-011 AC-7: index.css sets color-scheme light for a light decision su
   const css = readSrc('index.css');
   assert.equal(onlyRule(css, '[data-decision-theme="light"]').decls.get('color-scheme'), 'light');
   assert.equal(onlyRule(css, ':root[data-theme="light"] [data-decision-theme="dark"]').decls.get('color-scheme'), 'dark');
+});
+
+// ---- NFR-DEC-001: contrast of the light decision window ---------------------------------------------
+// Each case is a chain of rules, outermost first, as the elements nest on screen. The text colour is the
+// last colour the chain declares; the background is every background of the chain laid over the one
+// below. Tokens resolve through the light block a light decision surface takes, then the dark block.
+
+const DECISION_CSS = readSrc('components/decision/DecisionWindow.css');
+const UI_CSS = readSrc('components/ui/ui.css');
+const LIGHT_TOKENS = onlyRule(TOKENS, '[data-decision-theme="light"]').decls;
+const DARK_TOKENS = onlyRule(TOKENS, ':root').decls;
+
+/** The declarations of every rule that selects `selector`, later rules winning. */
+function declsOf(css: string, selector: string): Map<string, string> {
+  const merged = new Map<string, string>();
+  for (const rule of cssRules(css)) {
+    if (rule.selectors.includes(normalizeSelector(selector))) for (const [name, value] of rule.decls) merged.set(name, value);
+  }
+  return merged;
+}
+
+/** A value with its var() references followed through the light tokens, then the dark ones. */
+function lightValue(value: string, seen: string[] = []): string {
+  return value.replace(/var\(\s*(--[\w-]+)\s*\)/g, (_, name: string) => {
+    assert.ok(!seen.includes(name), 'var() cycle at ' + name);
+    const declared = LIGHT_TOKENS.get(name) ?? DARK_TOKENS.get(name);
+    assert.ok(declared !== undefined, name + ' is declared');
+    return lightValue(declared, [...seen, name]);
+  });
+}
+
+/** #rrggbb of `top` laid over the opaque `under`. */
+function layOver(top: string, under: string): string {
+  const channels = (colour: string): number[] => {
+    const hex = /^#([0-9a-f]{6})$/i.exec(colour.trim());
+    if (hex) return [0, 2, 4].map((at) => parseInt(hex[1].slice(at, at + 2), 16)).concat(1);
+    const rgba = /^rgba?\(([^)]+)\)$/i.exec(colour.trim());
+    assert.ok(rgba, 'a colour: ' + colour);
+    const [r, g, b, a = '1'] = rgba[1].split(',').map((part) => part.trim());
+    return [Number(r), Number(g), Number(b), Number(a)];
+  };
+  const [tr, tg, tb, ta] = channels(top);
+  const [ur, ug, ub] = channels(under);
+  return '#' + [[tr, ur], [tg, ug], [tb, ub]].map(([t, u]) => Math.round(t * ta + u * (1 - ta)).toString(16).padStart(2, '0')).join('');
+}
+
+/** [stylesheet, selector]; a selector ending in ? may select nothing (the element then inherits). */
+type Layer = readonly [css: string, selector: string];
+const D = (selector: string): Layer => [DECISION_CSS, selector];
+const U = (selector: string): Layer => [UI_CSS, selector];
+
+/** The text colour, the background and the border colour of the innermost element of `chain`. */
+function paint(chain: readonly Layer[]): { fg: string; bg: string; border: string | null } {
+  let fg: string | null = null;
+  let bg: string | null = null;
+  let border: string | null = null;
+  for (const [css, raw] of chain) {
+    const optional = raw.endsWith('?');
+    const decls = declsOf(css, optional ? raw.slice(0, -1) : raw);
+    assert.ok(optional || decls.size > 0, 'no rule selects ' + raw);
+    const colour = decls.get('color');
+    if (colour !== undefined && colour !== 'inherit') fg = lightValue(colour);
+    const background = decls.get('background-color') ?? decls.get('background');
+    if (background !== undefined && background !== 'transparent') {
+      const value = lightValue(background);
+      bg = bg === null ? layOver(value, '#ffffff') : layOver(value, bg);
+    }
+    const line = decls.get('border-color') ?? decls.get('border');
+    if (line !== undefined) border = lightValue(line).split(/\s+(?![^(]*\))/).pop() ?? null;
+  }
+  assert.ok(fg !== null && bg !== null, 'the chain gives a colour and a background');
+  return { fg, bg, border };
+}
+
+const SURFACE = D('.decision-surface');
+const CARD = D('.decision-item');
+const ROW_STATES: ReadonlyArray<readonly [string, Layer]> = [
+  ['at rest', D('.decision-option-row')],
+  ['hovered', D('.decision-option-row:hover')],
+  ['chosen', D('.decision-option[data-chosen] > .decision-option-row')],
+];
+const INPUTS = ['.decision-item-text', '.decision-item-note', '.decision-option-other-text'] as const;
+
+/** [what, chain] for NFR-DEC-001 AC-1: the text drawn in the light decision window. */
+const TEXT_CASES: ReadonlyArray<readonly [string, readonly Layer[]]> = [
+  ['body text on the window', [SURFACE]],
+  ['body text on an item card', [SURFACE, CARD]],
+  ['body text in an expanded reference', [SURFACE, CARD, D('.decision-ref-panel')]],
+  ...ROW_STATES.flatMap(([state, row]) => [
+    ['an option label, ' + state, [SURFACE, CARD, row]] as const,
+    ['an option key, ' + state, [SURFACE, CARD, row, D('.decision-option-key')]] as const,
+    ['an option description, ' + state, [SURFACE, CARD, row, D('.decision-option-description')]] as const,
+    ['the recommendation mark, ' + state, [SURFACE, CARD, row, U('.ui-chip-accent')]] as const,
+    ['the recommendation reason, ' + state, [SURFACE, CARD, row, D('.decision-option-reason')]] as const,
+    ['the pros (+), ' + state, [SURFACE, CARD, row, D('.decision-option-pros')]] as const,
+    ['the cons (-), ' + state, [SURFACE, CARD, row, D('.decision-option-cons')]] as const,
+  ]),
+  ['the filled-with-recommendation mark on a card', [SURFACE, CARD, U('.ui-chip-accent')]],
+  ...([['the background', [SURFACE]], ['an item detail', [SURFACE, CARD]], ['a reference', [SURFACE, CARD, D('.decision-ref-panel')]]] as const)
+    .flatMap(([where, base]) => [
+      ['inline code in ' + where, [...base, D('.decision-md code?')]] as const,
+      ['a code block in ' + where, [...base, D('.decision-md pre?'), D('.decision-md pre code?')]] as const,
+      ['a table header in ' + where, [...base, D('.decision-md table?'), D('.decision-md th?')]] as const,
+      ['a table cell in ' + where, [...base, D('.decision-md table?'), D('.decision-md td?')]] as const,
+    ]),
+  ...INPUTS.map((input) => ['the text typed in ' + input, [SURFACE, CARD, D(input)]] as const),
+];
+
+test('NFR-DEC-001 AC-1: in the light decision window body text, recommendation marks, pros, cons, code and tables reach 4.5:1', () => {
+  const lines: string[] = [];
+  const low: string[] = [];
+  for (const [what, chain] of TEXT_CASES) {
+    const { fg, bg } = paint(chain);
+    const value = contrastRatio(fg, bg, '#ffffff');
+    const line = '  ' + what + ': ' + fg + ' on ' + bg + ' ' + value.toFixed(2) + ':1';
+    lines.push(line);
+    if (value < 4.5) low.push(line);
+  }
+  console.log('NFR-DEC-001 AC-1 light decision contrast (WCAG 2.x):\n' + lines.join('\n'));
+  assert.deepEqual(low, [], 'pairs under 4.5:1');
+});
+
+test('NFR-DEC-001 AC-2: in the light decision window the input borders reach 3:1 against the field and the card around it', () => {
+  const lines: string[] = [];
+  const low: string[] = [];
+  for (const input of INPUTS) {
+    const field = paint([SURFACE, CARD, D(input)]);
+    const card = paint([SURFACE, CARD]);
+    assert.ok(field.border !== null, input + ' draws a border');
+    for (const [against, bg] of [['the field', field.bg], ['the card', card.bg]] as const) {
+      const value = contrastRatio(field.border, bg, '#ffffff');
+      const line = '  ' + input + ' border ' + field.border + ' against ' + against + ' ' + bg + ': ' + value.toFixed(2) + ':1';
+      lines.push(line);
+      if (value < 3) low.push(line);
+    }
+  }
+  console.log('NFR-DEC-001 AC-2 light decision input borders (WCAG 2.x):\n' + lines.join('\n'));
+  assert.deepEqual(low, [], 'borders under 3:1');
 });
 
 // ---- the surfaces ----------------------------------------------------------------------------------
