@@ -85,6 +85,7 @@ export const TERMINAL_PATH_GATE_KEYS: ReadonlyMap<TerminalPathGateKeyName, Termi
 export const NON_GATE_CONFIG_ENUMS: ReadonlyMap<string, string> = new Map([
   ['mode', 'session.processCleanup.mode — process-tree termination, owned by FR-BGSTAB-019'],
   ['windowsPowerShellBackend', 'PTY backend selection, not a terminal-path axis'],
+  ['bundledConpty', 'which ConPTY build a Windows session runs on (REL-BGSTAB-062), not a terminal-path axis'],
   ['shell', 'shell selection, not a terminal-path axis'],
   ['overflowPolicy', 'headless overflow handling, not a path selector'],
 ]);
