@@ -541,6 +541,24 @@ test('IR-DEC-002 AC-4 AC-13: markdown nested deeper than 8 levels of lists and q
   }
 });
 
+test('IR-DEC-002 AC-13: ordinary agent markdown under the depth limit is accepted: code blocks holding indented code, indented code after a paragraph, a list closed by a paragraph then indented text, an AC table', async () => {
+  const fence = (lang: string, body: string): string => '```' + lang + '\n' + body + '\n```';
+  const levels = (count: number): string => nestedList(count, (n) => '  '.repeat(n));
+  const samples: Array<{ name: string; background: string }> = [
+    { name: 'a YAML code block after a list four levels deep', background: levels(4) + '\n\nConfig:\n\n' + fence('yaml', 'jobs:\n  test:\n    steps:\n      - name: build\n        with:\n          - node: 22\n            - os: linux\n              - arch: x64') },
+    { name: 'a Python code block with deep indentation after a list five levels deep', background: levels(5) + '\n\n' + fence('python', 'def f():\n    if a:\n        for x in y:\n            while z:\n                - 1\n                > 2') },
+    { name: 'indented code after a paragraph, after a list six levels deep', background: levels(6) + '\n\nParagraph.\n\n    - code a\n        - code b\n            - code c\n                - code d' },
+    { name: 'a list closed by a paragraph, then indented text', background: levels(6) + '\n\nThe list above is closed by this paragraph.\n\n  - indented again\n    - deeper\n      - deeper\n        > quote' },
+    { name: 'an AC table after a nested list', background: levels(5) + '\n\n| AC | text |\n|---|---|\n| AC-1 | WHEN x THE SYSTEM SHALL y |' },
+    { name: 'a Python prompt in a code block inside a list three levels deep', background: levels(3) + '\n      ```\n      >>> import x\n      ```' },
+  ];
+  const { call } = await harness();
+  for (const sample of samples) {
+    const answer = await call('buildergate.decision.request', { ...minimal(sample.name), background: sample.background });
+    assert.equal(answer.ok, true, sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
+  }
+});
+
 test('IR-DEC-002 AC-4 AC-13: a markdown field over 3,000 lines answers DECISION_TOO_LARGE with the field and the limit; 3,000 lines are accepted', async () => {
   const { call, service } = await harness();
   const over = await call('buildergate.decision.request', { ...minimal(), background: 'a\n'.repeat(3_000) + 'a' });
