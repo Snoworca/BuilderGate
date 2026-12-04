@@ -366,7 +366,12 @@
     "FR-DEC-014 AC-2",
     "FR-DEC-014 AC-3",
     "FR-DEC-014 AC-4",
-    "FR-DEC-014 AC-5"
+    "FR-DEC-014 AC-5",
+    "FR-DEC-013 AC-7",
+    "IR-DEC-001 AC-6",
+    "IR-DEC-001 AC-7",
+    "DR-DEC-001 AC-10",
+    "FR-DEC-006 AC-14"
    ],
    "done_when": [
     {
