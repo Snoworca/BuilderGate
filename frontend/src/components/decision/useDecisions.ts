@@ -2,7 +2,8 @@
 // decisions:changed broadcast through useServerFeed. Each broadcast, and each socket connect, also
 // makes an open window reread its request by REST (decisionWindowStore), since the broadcast carries
 // only the id and a broadcast sent while the socket was down is missed.
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useWebSocketState } from '../../contexts/WebSocketContext';
 import { useServerFeed } from '../../hooks/useServerFeed.ts';
 import type { DecisionClient, DecisionListRow } from './decisionModel.ts';
 import { noteDecisionChanged, rereadOpenDecisions } from './decisionWindowStore.ts';
@@ -33,9 +34,13 @@ export function useDecisions(client: DecisionClient): DecisionsState {
   const [state, setState] = useState<DecisionsState>({ pending: 0, rows: [] });
   const readSeq = useRef(0);
 
-  // @req FR-DEC-003 AC-10 AC-12: the feed reads on every socket connect; an open window rereads its request then too.
+  // @req FR-DEC-003 AC-10 AC-12: on every socket connect an open window rereads its request, as the feed reads the list.
+  const { status } = useWebSocketState();
+  useEffect(() => {
+    if (status === 'connected') rereadOpenDecisions();
+  }, [status]);
+
   const readList = useCallback(async (): Promise<FeedValue | null> => {
-    rereadOpenDecisions();
     const rows = await client.list();
     return rows === null ? null : { kind: 'list', rows };
   }, [client]);

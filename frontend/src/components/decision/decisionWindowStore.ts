@@ -1,4 +1,4 @@
-// FR-DEC-003: which decision requests are open in a window, and a change counter per request that
+// FR-DEC-003: which decision requests are open in a window, and a reread token per request that
 // makes an open window reread its request. Immutable snapshots read through useSyncExternalStore.
 import { useSyncExternalStore } from 'react';
 
@@ -58,7 +58,7 @@ export function rereadOpenDecisions(): void {
 }
 
 // @req FR-DEC-003 AC-10 AC-12
-/** How many changes of the request the server announced, plus the socket connects; a window rereads when it moves. */
-export function useDecisionChangeCount(id: string): number {
+/** A token that moves when the server announces a change of the request or the socket connects; a window rereads then. */
+export function useDecisionRereadToken(id: string): number {
   return useSyncExternalStore(subscribe, () => (changes.get(id) ?? 0) + connects);
 }

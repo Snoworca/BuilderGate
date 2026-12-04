@@ -99,12 +99,13 @@ export const DecisionItemCard = memo(function DecisionItemCard({ item, reference
   const name = `decision-${id}`;
   const questionId = `${name}-question`;
   const otherInput = useRef<HTMLInputElement>(null);
-  const otherWas = useRef(choice.other);
+  /** Set when the user chooses Write my own, so a reread that shows it chosen does not take the focus. */
+  const focusOther = useRef(false);
 
-  // @req FR-DEC-003 AC-5: choosing Write my own opens its field and moves there.
+  // @req FR-DEC-003 AC-5 AC-10: choosing Write my own opens its field and moves there.
   useEffect(() => {
-    if (choice.other && !otherWas.current) otherInput.current?.focus();
-    otherWas.current = choice.other;
+    if (choice.other && focusOther.current) otherInput.current?.focus();
+    focusOther.current = false;
   }, [choice.other]);
 
   const laterIsRadio = item.type === 'single';
@@ -152,7 +153,11 @@ export const DecisionItemCard = memo(function DecisionItemCard({ item, reference
                   name={name}
                   checked={choice.other}
                   disabled={readOnly || !canPickOther(item, choice)}
-                  onChange={() => onChange(pickOther(item, choice))}
+                  onChange={() => {
+                    const next = pickOther(item, choice);
+                    focusOther.current = next.other;
+                    onChange(next);
+                  }}
                 />
                 <span className="decision-option-body">
                   <span className="decision-option-label">{t('decision.option.writeOwn')}</span>

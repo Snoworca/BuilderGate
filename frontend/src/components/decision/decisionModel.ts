@@ -220,9 +220,6 @@ export function choicesFromAnswers(doc: DecisionDocument, answers: readonly Deci
   });
 }
 
-/** Options chosen, Write my own counting once it is chosen. */
-export const chosenCount = (choice: DecisionChoice): number => choice.selected.length + (choice.other ? 1 : 0);
-
 /** Options chosen, Write my own counting only once something is written in it. */
 export const answeredCount = (choice: DecisionChoice): number =>
   choice.selected.length + (choice.other && choice.otherText.trim() !== '' ? 1 : 0);
@@ -298,6 +295,8 @@ export function answerOf(item: DecisionDocItem, choice: DecisionChoice): Decisio
 export interface DraftSaver {
   /** Resolves once this answer has been sent with the next request, or that request failed. */
   save(answer: DecisionAnswerInput): Promise<void>;
+  /** Sends the answers a failed request kept, unless a request is in flight or nothing waits. */
+  retry(): void;
 }
 
 // @req FR-DEC-003 AC-9
@@ -305,7 +304,7 @@ export interface DraftSaver {
  * One draft request at a time. Answers changed while one is in flight wait, merged per item so the
  * latest answer of each item goes with the next request; the server merges per item too. A request
  * that fails (send rejects or resolves false) keeps its answers for the next request, unless the item
- * has a newer answer by then; it is not retried until the next change.
+ * has a newer answer by then; it is not retried until the next change or retry().
  */
 export function createDraftSaver(send: (answers: DecisionAnswerInput[]) => Promise<void | boolean>, onError?: (error: unknown) => void): DraftSaver {
   let waiting = new Map<number, DecisionAnswerInput>();
@@ -336,6 +335,7 @@ export function createDraftSaver(send: (answers: DecisionAnswerInput[]) => Promi
       flush();
       return done;
     },
+    retry: flush,
   };
 }
 

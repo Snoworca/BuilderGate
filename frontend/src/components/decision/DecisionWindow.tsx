@@ -31,7 +31,7 @@ import {
   type DecisionStatus,
   type DraftSaver,
 } from './decisionModel.ts';
-import { useDecisionChangeCount } from './decisionWindowStore.ts';
+import { useDecisionRereadToken } from './decisionWindowStore.ts';
 import './DecisionWindow.css';
 
 /** Where the decision window is drawn; every surface renders the same view. */
@@ -164,17 +164,19 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
   const saverRef = useRef<DraftSaver | null>(null);
 
   // @req FR-DEC-003 AC-10 AC-12: read on open and again whenever the server announces a change of this request.
-  const changeCount = useDecisionChangeCount(id);
+  const rereadToken = useDecisionRereadToken(id);
   useEffect(() => {
     const seq = ++readSeqRef.current;
     clientRef.current.get(id).then((result) => {
       if (seq !== readSeqRef.current) return;
       if (result.decision) applyRecord(result.decision);
+      // A draft save that failed while the server was out of reach goes once more (AC-9).
+      if (recordRef.current?.status === 'pending' && !submittingRef.current) saverRef.current?.retry();
       else if (!result.ok && recordRef.current === null) setLoadError(result.message);
     }, (failure: unknown) => {
       if (seq === readSeqRef.current && recordRef.current === null) setLoadError(messageOf(failure));
     });
-  }, [id, changeCount, applyRecord]);
+  }, [id, rereadToken, applyRecord]);
 
   const readOnly = record === null || record.status !== 'pending';
   const locked = readOnly || busy;
