@@ -49,7 +49,6 @@ export interface DecisionItemCardProps {
   canExplain?: boolean;
 }
 
-
 // @req FR-DEC-003 AC-3 AC-4
 /** What kind of answer the item takes, drawn beside the question. */
 function kindLabel(item: DecisionDocItem): string {

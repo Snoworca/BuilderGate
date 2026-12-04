@@ -326,9 +326,6 @@ const standIn = (read: DocumentUnavailable): ReadOrStandIn => ({ ok: true, reque
 const UNREAD_ANSWER = `decision_explanations.read_at IS NULL AND EXISTS (SELECT 1 FROM decision_explanation_answers a
   WHERE a.request_id = decision_explanations.request_id AND a.question_id = decision_explanations.id)`;
 
-/** Later than every time stored (toISOString of a four-digit year), so no answer is after it. */
-const LATEST_STORED_TIME = '9999-12-31T23:59:59.999Z';
-
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
 // @req FR-DEC-012 AC-8
@@ -411,7 +408,7 @@ export class DecisionService {
     const asked = countByRequest(db, `SELECT request_id, count(*) AS n FROM decision_explanations
       WHERE state = 'asked' GROUP BY request_id`);
     const drafted = countByRequest(db, 'SELECT request_id, count(*) AS n FROM decision_answers WHERE revision = 0 GROUP BY request_id');
-    // @req FR-DEC-012 AC-8: an answer not read is unread whatever its question became (IR-DEC-004 AC-4 AC-5).
+    // @req FR-DEC-012 AC-8
     const unread = countByRequest(db, `SELECT request_id, count(*) AS n FROM decision_explanations WHERE ${UNREAD_ANSWER} GROUP BY request_id`);
     const nowMs = this.deps.clock.now().getTime();
     const decisions = listDecisionRequests(db, filter === 'all' ? undefined : filter as DecisionStatus)
@@ -610,10 +607,12 @@ export class DecisionService {
     if (!getDecisionRequest(db, id)) return { ok: false, code: 'DECISION_NOT_FOUND', id };
     const through = answeredThrough === undefined ? undefined : canonicalDateTime(answeredThrough);
     if (through === null) return invalid('answeredThrough must be the answeredAt time of an answer');
-    const changes = db.prepare(`UPDATE decision_explanations SET read_at = ? WHERE request_id = ? AND ${UNREAD_ANSWER}
+    const answeredAfter = through === undefined ? '' : `
       AND NOT EXISTS (SELECT 1 FROM decision_explanation_answers a WHERE a.request_id = decision_explanations.request_id
-        AND a.question_id = decision_explanations.id AND a.answered_at > ?)`)
-      .run(clock.now().toISOString(), id, through ?? LATEST_STORED_TIME).changes;
+        AND a.question_id = decision_explanations.id AND a.answered_at > ?)`;
+    const bound = through === undefined ? [] : [through];
+    const changes = db.prepare(`UPDATE decision_explanations SET read_at = ? WHERE request_id = ? AND ${UNREAD_ANSWER}${answeredAfter}`)
+      .run(clock.now().toISOString(), id, ...bound).changes;
     if (Number(changes) > 0) notifier.changed(id);
     return { ok: true, explanations: this.explanationViewsOf(id) };
   }

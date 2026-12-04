@@ -400,7 +400,7 @@ export class DecisionDelivery {
 
   // @req FR-DEC-012 AC-10
   forgetQuestion(id: string, questionId: string): void {
-    this.forget(questionKey(id, questionId));
+    this.holds.delete(questionKey(id, questionId));
   }
 
   // @req FR-DEC-012 AC-10 AC-12

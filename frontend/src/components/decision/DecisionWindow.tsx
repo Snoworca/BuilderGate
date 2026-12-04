@@ -119,7 +119,6 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 /** FR-DEC-012 AC-7: how long the arrival strip stays. */
 const ARRIVAL_STRIP_MS = 8000;
 
-
 // @req FR-DEC-012 AC-7
 /** Whether a card is out of the visible part of the window it scrolls in. */
 function isOffscreen(card: HTMLElement | undefined): boolean {
