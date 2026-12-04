@@ -1,0 +1,191 @@
+{
+  "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-6",
+  "head_sha": "5fadf0c87f6727c3d839f8fb55f92901b6ccab9c",
+  "commits": [
+    "2a8d3af9c6fa5d37d4ed5c6970fb344430e048f1",
+    "f8740cefe4667b13d072842d80fe2fa5e57e62af",
+    "391fce79a9592fe518c48108899b5dd54e707ec1",
+    "4686e5bf1d5212b746d9277d5744d0ac5ee69327",
+    "c9e9b8450794d155a94156afaaa42613ab40f4fe",
+    "a675d03d0e13da3e122ff527142640c48ae7e5a8",
+    "1d57972e82f72248355c49f9555137611fca1486",
+    "6fd1912bc0fd79aa3424e9588ca83fd105b8d06a",
+    "a46d67082c21d3069b79818aaeeb950e90f20b8b",
+    "316faa326957af22e94d6f737a97169648a06def",
+    "e3bb8ea2bbc7c513fd800569e3af9e913e0b4ce0",
+    "589a22184ba044474797e4a0fa14e1202cb1913d",
+    "5fadf0c87f6727c3d839f8fb55f92901b6ccab9c"
+  ],
+  "requirements": {
+    "landed": [
+      "FR-DEC-007",
+      "FR-DEC-013",
+      "FR-DEC-014"
+    ],
+    "failed": [],
+    "held": []
+  },
+  "deferred_queue": {
+    "path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-6/.kiwi/deferred-srs-mutations.jsonl",
+    "lines": 34
+  },
+  "red_evidence": [
+    {
+      "test_id": "frontend/tests/unit/decisionModel.test.ts FR-DEC-007 *",
+      "failure": "17 new FR-DEC-007 tests failed: summary classes, banner, picker, decisionDeliveryCall, enterWarningDue missing"
+    },
+    {
+      "test_id": "frontend/tests/unit/decisionTargetModel.test.ts",
+      "failure": "ERR_MODULE_NOT_FOUND src/components/decision/decisionTargetModel.ts"
+    },
+    {
+      "test_id": "server/src/services/decision/decisionDelivery.test.ts FR-DEC-007 AC-1",
+      "failure": "pending view.text was null, not the resultText"
+    },
+    {
+      "test_id": "decisionModel.test.ts FR-DEC-007 AC-4 AC-7 session appearing after window opened / AC-5 recorded preview",
+      "failure": "picker did not list a later session; recorded decision showed preview-unavailable text"
+    },
+    {
+      "test_id": "DecisionService.test.ts FR-DEC-013 AC-1..AC-5 (7 tests)",
+      "failure": "correction with expectedRevision got DECISION_STATE_CONFLICT; pending + expectedRevision decided; replaces did not supersede; replacedBy undefined (AC-6 passed from the start as characterization)"
+    },
+    {
+      "test_id": "decisionTerminalText.test.ts FR-DEC-013 AC-3 (2 tests)",
+      "failure": "TypeError: frame.correctionHeader is not a function"
+    },
+    {
+      "test_id": "decisionModel.test.ts FR-DEC-013 AC-1 AC-2 AC-4 (5 tests)",
+      "failure": "model.offersDecideAgain is not a function; Decide again offered / replaced notice shown assertions failed"
+    },
+    {
+      "test_id": "DecisionService.test.ts 'FR-DEC-013 AC-2 IR-DEC-001 AC-4 ... below its min is refused' (carried finding)",
+      "failure": "submit of a draft with 1 option on a min-2 item returned ok instead of DECISION_ANSWER_INVALID"
+    },
+    {
+      "test_id": "DecisionService/decisionModel review-fix tests (correction clears delivered text, reordered options are no change, nothing-chosen allowed, lost correction shows error)",
+      "failure": "red confirmed with the fix reverted: deliveredText kept after correction; reorder reported Changed item 2; empty item refused; no error on lost correction"
+    },
+    {
+      "test_id": "frontend/tests/unit/decisionKeyboard.test.ts",
+      "failure": "ERR_MODULE_NOT_FOUND frontend/src/components/decision/decisionKeyboard.ts"
+    },
+    {
+      "test_id": "frontend/tests/unit/decisionModel.test.ts FR-DEC-014 AC-1..AC-4",
+      "failure": "14 of 96 failed: model.fillWithRecommendations is not a function; Fill with recommendations offered; table of contents shown; handled key not passed on; catalog lacks decision.item.change"
+    },
+    {
+      "test_id": "frontend/tests/unit/decisionModel.test.ts FR-DEC-014 AC-1 AC-4 (review fixes)",
+      "failure": "4 of 100 failed: shortcuts ignored with focus on window frame; Esc close did not save window position; focus left the window after fill"
+    },
+    {
+      "test_id": "FR-DEC-014 AC-4: with a non-Latin input source (Korean) J, K, N and 1 to 9 are read from the physical key (review FND-F-004)",
+      "failure": "AssertionError: 'null' !== 'move:1' (shortcut('ㅓ', { code: 'KeyJ' }))"
+    },
+    {
+      "test_id": "FR-DEC-007 AC-1 FR-DEC-013 AC-3 the preview of a correction is the server-built text Decide again would type, built without writing anything | FR-DEC-007 AC-1 FR-DEC-013 AC-3: while deciding again the summary shows the server-built preview of the correction it will type | FR-DEC-007 AC-6 FR-DEC-013 AC-3: the HTTP client asks the correction preview through POST /api/decisions/:id/correction-preview with the JWT (review FND-F-001)",
+      "failure": "server: TypeError: h.service.correctionPreview is not a function; window: AssertionError 'the preview of the correction as it starts' + null - '[server correction preview]\\nChanged item: 1'; client: TypeError: decisionApi.correctionPreview is not a function"
+    },
+    {
+      "test_id": "FR-DEC-007 AC-4: the target picker is not shown unasked after an earlier Choose another session went away (review FND-F-002)",
+      "failure": "AssertionError: the user did not ask for another session for this correction; the requester session is alive — false !== true"
+    },
+    {
+      "test_id": "FR-DEC-007 AC-4: a reread does not change the session the user picked in the open picker | FR-DEC-007 AC-4: when the session the user picked closes, the picker selects nothing rather than another session (review FND-F-003)",
+      "failure": "AssertionError: the reread keeps the pick although k-1 is now the one preselection — 'k-1' !== 'k-3'; second test: false !== true (Type here stayed enabled for a session no longer listed)"
+    },
+    {
+      "test_id": "(not added) (review FND-S-001)",
+      "failure": "not run: blocked"
+    },
+    {
+      "test_id": "(not added) (review FND-S-002)",
+      "failure": "not run: blocked"
+    },
+    {
+      "test_id": "(not added) (review FND-S-003)",
+      "failure": "not run: blocked"
+    },
+    {
+      "test_id": "FR-DEC-013 AC-4 a superseded request links to the request that superseded it, not to an earlier replacement made while it was decided | DR-DEC-001 AC-2 AC-3: a new decisions.db is at schema version 2, its requests carrying nullable superseded_by and delivered_revision | DR-DEC-001 AC-2 AC-3: a version 1 decisions.db is upgraded to version 2 in place, keeping its requests and answers (review FND-S-001)",
+      "failure": "service: AssertionError 'A links to B, the request that superseded it (C was DR-0002)' + 'DR-0002' - 'DR-0003'; database (both new tests): AssertionError actual 1 expected 2 (PRAGMA user_version)"
+    },
+    {
+      "test_id": "FR-DEC-013 AC-4 replaces naming a pending request supersedes it also when the new body duplicates another pending request, linking to that one (review FND-S-002)",
+      "failure": "AssertionError 'the agent asked to replace A and got a success answer' + 'pending' - 'superseded'"
+    },
+    {
+      "test_id": "FR-DEC-013 AC-3 the changed-items line of a correction is relative to the decision the agent last received (review FND-S-003)",
+      "failure": "AssertionError 'the agent last received revision 1: items 1 and 2 differ from it' + 'Changed item: 2' - 'Changed items: 1, 2'"
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "rounds": 3,
+    "check_review_round": "PASS",
+    "blocking_kept": 0,
+    "residual": 0,
+    "residual_decisions": "FND-S-003 and FND-F-004 resolved by the standing decision (recommended option A), fixed test-first",
+    "kept_findings": [
+      {
+        "id": "FND-R2-001",
+        "tier": "record",
+        "reason": "schema v1->v2 upgrade does not backfill superseded_by, so a request superseded before the upgrade loses its replacedBy link; only decisions.db files made by unreleased pre-v2 builds of this branch; fix is one backfill UPDATE from replaces_id",
+        "evidence": "probe: null !== DR-0002"
+      }
+    ],
+    "clean_code": {
+      "fixed": 13,
+      "unresolved": [
+        "CC-F-008 (reverted: breaks FR-DEC-014 AC-3 test)",
+        "CC-CC2-001..005 (reported, not fixed: repository CLAUDE.md speed policy)"
+      ],
+      "dismissed": [
+        "CC-F-001",
+        "CC-F-006"
+      ]
+    },
+    "artifacts": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-6/.kiwi/sessions/2026-12-04.buildergate.self-w6s5l1/analysis"
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "srs_deltas": [
+    "FR-DEC-007 AC-1: the preview is the text of GET /api/decisions/:id/delivery; for a pending request it is the server-built draft preview from the same formatter as the D-115 PUT previewText (saveDraft result shape {ok, decision} kept for FR-DEC-003 tests)",
+    "FR-DEC-007 AC-2: the one-time warning is remembered in browser localStorage key buildergate.decision.enterWarningShown",
+    "FR-DEC-013 AC-2: Decide again is accepted only when status='decided' and delivery is delivered or recorded (WHERE also has delivery_state IN ('delivered','recorded')); waiting or failed delivery -> DECISION_STATE_CONFLICT; expectedRevision not an integer >= 1 -> DECISION_INVALID",
+    "FR-DEC-013 AC-2: a correction is delivered to COALESCE(delivery_target_session_key, requester_session_key), clears earlier delivered_at/delivered_text; Cancel and edit is not offered (and refused by the server) for revision > 1, narrowing FR-DEC-006 AC-10 to the first decision",
+    "FR-DEC-013 AC-3: correction text starts with a correction header '[BuilderGate decision request <id> correction] ...' then 'Changed item(s): n, m' or 'Changed items: none', then the full result; compared with the previous revision, option keys compared as sets, note and via changes count",
+    "FR-DEC-013 AC-4: supersede is a conditional UPDATE WHERE status='pending' after insert, asked clarification questions superseded in the same transaction; if decided in between only replaces_id stays (AC-5); DecisionRecord.replacedBy is filled only on superseded requests with the earliest replacing request (declared limit: a replaces that arrived while decided then Cancel-and-edit back to pending links to that earlier request)",
+    "Carried finding (IR-DEC-001 AC-4 / FR-DEC-013 AC-2): submit and correction check min on multiple items with the client answeredCount rule (chosen options + trimmed non-empty own text); max still counts options only; answers judged from the input when it names the item else the draft; 1..min-1 -> DECISION_ANSWER_INVALID; nothing chosen counts as unanswered and is allowed (the server never requires all items answered; the client blocks empty items); Decide later counts as an answer regardless of min; draft save does not check min",
+    "FR-DEC-014 AC-2: the server recommended-fill mark already existed from FR-DEC-005; the server test is a regression guard and AC-2 red was shown on the frontend sending via recommended-fill",
+    "FR-DEC-014 AC-4 (clarification): with a non-Latin input source J, K, N and 1 to 9 are read from the physical key (event.code); Latin layouts keep event.key.",
+    "FR-DEC-007 AC-1 / IR-DEC-001 (interface addition): POST /api/decisions/:id/correction-preview {answers, uiLang, expectedRevision} answers {previewText} of a correction, writing nothing; the decision window shows it while deciding again.",
+    "DR-DEC-001 AC-2/AC-3 (schema): decisions.db schema version 2 = version 1 plus nullable decision_requests.superseded_by TEXT and delivered_revision INTEGER; a version 1 file is upgraded in place in one transaction keeping its rows; a newer version is still refused.",
+    "FR-DEC-013 AC-4 (clarification): the superseding request is recorded at supersede time (superseded_by) and is what replacedBy links to; replaces naming a pending request on a duplicate registration supersedes it and links to the duplicate.",
+    "FR-DEC-013 AC-3 (clarification, option A): the changed-items line compares with the last revision the agent received (typed) before the correction, else the previous revision when none was typed.",
+    "D-002 note: the design said the first schema needs no migration for #346; FR-DEC-013 review fixes (FND-S-001/002/003) needed schema version 2 (superseded_by, delivered_revision) — DR-DEC-001 should record version 2"
+  ],
+  "out_of_lease_paths": [
+    "server/src/services/decision/decisionDatabase.ts — CHANGED: schema version 2 (superseded_by, delivered_revision) needed by review fixes FND-S-001/002/003 (FR-DEC-013 AC-3/AC-4); no other stage-5 lane owns it",
+    "server/src/services/decision/decisionDatabase.test.ts — CHANGED: v2 migration tests; existing user_version assertion updated 1 -> 2 (same strength)",
+    "NOT CHANGED (needed): frontend/src/App.tsx — must pass onGoToTerminal(sessionKey) to DecisionWindow; without it Go to terminal in the delivered banner is disabled (FR-DEC-007 AC-3). Not changed.",
+    "NOT CHANGED (needed): frontend/src/components/decision/DecisionWindow.css — new classes (decision-delivery-banner, decision-target-*, decision-summary-*, decision-preview, decision-enter-warning) have no styles; banner reuses ui-banner. Not changed.",
+    "NOT CHANGED (needed): server/src/routes/decisionRoutes.test.ts — outside the write set; no route test passing expectedRevision (service tests cover it)",
+    "NOT CHANGED (needed): frontend/src/components/decision/DecisionWindow.css — .decision-correction and .decision-replaced have no dedicated styles",
+    "NOT CHANGED (needed): server/src/routes/decisionRoutes.test.ts — no route test for the new POST /api/decisions/:id/correction-preview (service tests cover it)"
+  ],
+  "test_sufficiency": {
+    "verdict": "pass",
+    "ids": [
+      "FR-DEC-007",
+      "FR-DEC-013",
+      "FR-DEC-014"
+    ],
+    "uncited_acs": [],
+    "file": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-6/.kiwi/sessions/2026-12-04.buildergate.self-w6s5l1/analysis/test_sufficiency.json"
+  },
+  "verification": {
+    "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/decision-request/waves/verify.sh",
+    "exit": 0
+  }
+}
