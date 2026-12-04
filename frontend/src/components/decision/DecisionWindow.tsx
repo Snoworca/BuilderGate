@@ -7,6 +7,8 @@
 // target picker lets the user type the result into another session or only record it.
 // FR-DEC-013: a decision whose delivery ended can be decided again as a correction, and a request replaced by a
 // new one says so with a link to it.
+// FR-DEC-014: Fill with recommendations, a table of contents with folded chosen cards for long requests, and
+// keyboard shortcuts that act only while the focus is inside the window.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { activeLanguage, t, type MessageKey } from '../../i18n/i18n.ts';
 import { IconButton } from '../common/IconButton';
@@ -18,6 +20,8 @@ import { DecisionItemCard } from './DecisionItemCard.tsx';
 import { DecisionMarkdown } from './DecisionMarkdown.tsx';
 import { DecisionSummary } from './DecisionSummary.tsx';
 import { DecisionTargetPicker } from './DecisionTargetPicker.tsx';
+import { DecisionToc, type DecisionTocEntry } from './DecisionToc.tsx';
+import { decisionShortcut, isTextField, itemAfter, nextUnansweredItem, type DecisionShortcut } from './decisionKeyboard.ts';
 import {
   answerOf,
   answeredCount,
@@ -25,6 +29,8 @@ import {
   choicesFromAnswers,
   createDraftSaver,
   enterWarningDue,
+  fillWithRecommendations,
+  pickOption,
   rememberEnterWarning,
   EMPTY_CHOICE,
   firstUnanswered,
@@ -77,6 +83,9 @@ const STATUS_TONE = {
   superseded: 'neutral',
 } satisfies Record<DecisionStatus, ChipTone>;
 
+/** FR-DEC-014 AC-3: from this many items the window shows a table of contents and folds chosen cards. */
+const TOC_MIN_ITEMS = 6;
+
 const DEFAULT_RECT = { x: 160, y: 72, width: 760, height: 720 };
 const MIN_SIZE = { width: 420, height: 360 };
 
@@ -103,6 +112,7 @@ function hintFor(item: DecisionDocItem, choice: DecisionChoice): string {
 // @req FR-DEC-004 AC-1
 // @req FR-DEC-007 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6 AC-7
 // @req FR-DEC-013 AC-1 AC-2 AC-4 AC-6
+// @req FR-DEC-014 AC-1 AC-3 AC-4 AC-5
 export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }: DecisionWindowProps) {
   const [record, setRecord] = useState<DecisionRecord | null>(null);
   const [choices, setChoices] = useState<DecisionChoice[] | null>(null);
@@ -120,6 +130,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   const [pickerAsked, setPickerAsked] = useState(false);
   const [targets, setTargets] = useState<DecisionTargetCandidate[]>([]);
   const [correcting, setCorrecting] = useState(false);
+  /** FR-DEC-014 AC-3: the item the user is on, whose card stays open; null until the user goes to one. */
+  const [activeItem, setActiveItem] = useState<number | null>(null);
   /** FR-DEC-013 AC-2: the revision of the decision being decided again, sent as expectedRevision; null when not correcting. */
   const correctingRef = useRef<number | null>(null);
   const pressEnterRef = useRef(false);
@@ -258,14 +270,18 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
 
   // @req FR-DEC-003 AC-9
   // @req FR-DEC-013 AC-2
-  const change = useCallback((item: DecisionDocItem, next: DecisionChoice) => {
+  // @req FR-DEC-014 AC-1
+  /** Puts the new choices of some items on screen and saves each as the draft; false when the choices cannot change now. */
+  const applyChanges = useCallback((updates: ReadonlyArray<readonly [DecisionDocItem, DecisionChoice]>): boolean => {
     const current = choicesRef.current;
     const correction = correctingRef.current !== null;
-    if (current === null || (recordRef.current?.status !== 'pending' && !correction) || submittingRef.current) return;
-    putChoices(current.map((choice, index) => (index === item.no - 1 ? next : choice)));
-    setHintItem((shown) => (shown === item.no ? null : shown));
+    if (current === null || updates.length === 0 || (recordRef.current?.status !== 'pending' && !correction) || submittingRef.current) return false;
+    const next = [...current];
+    for (const [item, choice] of updates) next[item.no - 1] = choice;
+    putChoices(next);
+    setHintItem((shown) => (updates.some(([item]) => item.no === shown) ? null : shown));
     // A correction is sent whole by its Decide; until then the draft stays the earlier decision.
-    if (correction) return;
+    if (correction) return true;
     // An accepted draft echoes the pending state the screen already shows, so it neither replaces the
     // record nor cancels a reread; only a refusal carries newer state (AC-10, AC-11). A refused or
     // failed save keeps its answers for the next one, so the error clears only once they are saved.
@@ -278,17 +294,48 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
       } else takeAnswer(result);
       return result.ok;
     }, (failure) => setError(messageOf(failure)));
-    void saverRef.current.save(answerOf(item, next));
+    for (const [item, choice] of updates) void saverRef.current.save(answerOf(item, choice));
+    return true;
   }, [id, putChoices, takeAnswer, readDelivery]);
+
+  // @req FR-DEC-014 AC-3: the item the user answers becomes the one whose card stays open.
+  const change = useCallback((item: DecisionDocItem, next: DecisionChoice) => {
+    if (applyChanges([[item, next]])) setActiveItem(item.no);
+  }, [applyChanges]);
+
+  // @req FR-DEC-014 AC-3 AC-4
+  /** Goes to an item: its card opens, comes into view and takes the focus. */
+  const goToItem = useCallback((no: number) => {
+    setActiveItem(no);
+    const card = cardRefs.current.get(no);
+    card?.scrollIntoView?.({ block: 'nearest' });
+    card?.focus({ preventScroll: true });
+  }, []);
+
+  /** The element the window's keys are listened on: the dialog surface around the view, else the view's own surface. */
+  const keyHostRef = useRef<HTMLElement | null>(null);
+
+  // @req FR-DEC-014 AC-1 AC-4
+  /** Fills, then keeps the focus in the window, which the vanished Fill button would drop: on the first item still empty, else on Decide. */
+  const fillRecommended = useCallback(() => {
+    const current = choicesRef.current;
+    if (current === null) return;
+    const result = fillWithRecommendations(doc, current);
+    if (!applyChanges(result.filled.map((no) => [doc.items[no - 1], result.choices[no - 1]] as const))) return;
+    const empty = firstUnanswered(doc, result.choices);
+    if (empty !== null) goToItem(empty);
+    else keyHostRef.current?.querySelector<HTMLElement>('.decision-decide')?.focus();
+  }, [doc, applyChanges, goToItem]);
 
   // @req FR-DEC-003 AC-9: one onChange and cardRef per item for the request, so a memoized card that did not change is not drawn again.
   const itemCallbacks = useMemo(() => new Map(doc.items.map((item) => [item.no, {
     onChange: (next: DecisionChoice) => change(item, next),
+    onExpand: () => goToItem(item.no),
     cardRef: (element: HTMLElement | null) => {
       if (element) cardRefs.current.set(item.no, element);
       else cardRefs.current.delete(item.no);
     },
-  }])), [doc, change]);
+  }])), [doc, change, goToItem]);
 
   // @req FR-DEC-003 AC-8 AC-15
   // @req FR-DEC-007 AC-2
@@ -369,6 +416,73 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     if (current !== null) putChoices(choicesFromAnswers(readDecisionDocument(current.request), current.answers));
   }, [putChoices]);
 
+  // @req FR-DEC-014 AC-4
+  /** Closes as the close button of the window would, so the window keeps where it was; a page or phone view just closes. */
+  const closeByKey = useCallback(() => {
+    const closeButton = keyHostRef.current?.querySelector<HTMLElement>('.window-dialog-titlebar .window-dialog-close');
+    if (closeButton) closeButton.click();
+    else onClose();
+  }, [onClose]);
+
+  // @req FR-DEC-014 AC-4
+  /** Does what a shortcut asks, in the item that has the focus (else the item the user is on); false when it does not apply. */
+  const runShortcut = useCallback((shortcut: DecisionShortcut, target: Element): boolean => {
+    if (shortcut.kind === 'close') {
+      if (enterWarning) setEnterWarning(false);
+      else closeByKey();
+      return true;
+    }
+    if (choices === null || record === null) return false;
+    if (shortcut.kind === 'decide') {
+      if (readOnly) return false;
+      void decide();
+      return true;
+    }
+    const focused = Number(target.closest('[data-decision-item]')?.getAttribute('data-decision-item'));
+    const current = Number.isInteger(focused) && focused > 0 ? focused : activeItem;
+    if (shortcut.kind === 'pick') {
+      const item = current === null ? undefined : doc.items[current - 1];
+      const option = item?.options[shortcut.index];
+      if (locked || item === undefined || option === undefined) return false;
+      const choice = choices[item.no - 1] ?? EMPTY_CHOICE;
+      const next = pickOption(item, choice, option.key);
+      if (next !== choice) change(item, next);
+      return true;
+    }
+    const no = shortcut.kind === 'move' ? itemAfter(current, doc.items.length, shortcut.step) : nextUnansweredItem(doc, choices, current);
+    if (no === null) return false;
+    goToItem(no);
+    return true;
+  }, [enterWarning, closeByKey, choices, record, readOnly, locked, decide, activeItem, doc, change, goToItem]);
+
+  // @req FR-DEC-014 AC-4 AC-5
+  /** A key pressed with the focus anywhere in the window, its own frame included; keys pressed elsewhere in the app never reach it. */
+  const keyHandlerRef = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  useEffect(() => {
+    keyHandlerRef.current = (event) => {
+      // A popped-out window has its own Element, so the target is checked by shape rather than instanceof.
+      const target = event.target as Element | null;
+      if (typeof target?.closest !== 'function') return;
+      const shortcut = decisionShortcut(event, isTextField(target as HTMLElement));
+      if (shortcut === null || !runShortcut(shortcut, target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+  });
+  const detachKeysRef = useRef<(() => void) | null>(null);
+  /** Listens on the dialog surface that holds the view, which is what takes the focus when the user clicks the window. */
+  const surfaceRef = useCallback((element: HTMLElement | null) => {
+    detachKeysRef.current?.();
+    detachKeysRef.current = null;
+    keyHostRef.current = null;
+    if (element === null) return;
+    const host = element.closest<HTMLElement>('.window-dialog-surface') ?? element;
+    const listener = (event: KeyboardEvent) => keyHandlerRef.current(event);
+    host.addEventListener('keydown', listener);
+    keyHostRef.current = host;
+    detachKeysRef.current = () => host.removeEventListener('keydown', listener);
+  }, []);
+
   // @req FR-DEC-007 AC-3 AC-4 AC-5 AC-6 AC-7
   /** A banner or picker action: Copy text stays in the browser, Choose another session without a session opens the picker. */
   const deliveryAction = useCallback(async (action: DecisionDeliveryAction, sessionKey?: string) => {
@@ -429,6 +543,16 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
       ? rankDecisionTargets({ cwd: record.cwd, agentKind: record.agentKind, workspaceId: record.workspaceId }, targets, decidedDelivery.targetSessionKey)
       : null;
     const elapsedMs = decidedDelivery?.elapsedMs == null ? null : decidedDelivery.elapsedMs + Math.max(0, now - deliveryReadAt);
+    // @req FR-DEC-014 AC-3: a long request shows its contents and folds the chosen cards other than the one the user is on.
+    const long = doc.items.length >= TOC_MIN_ITEMS;
+    const chosen = chosenAnswers(doc, choices);
+    const answeredItem = (index: number) => !isUnanswered(doc.items[index], choices[index] ?? EMPTY_CHOICE);
+    const tocEntries: DecisionTocEntry[] = doc.items.map((item, index) => ({
+      no: item.no,
+      title: item.title,
+      state: item.no === activeItem ? 'current' : answeredItem(index) ? 'done' : 'open',
+    }));
+    const fillable = readOnly ? 0 : fillWithRecommendations(doc, choices).filled.length;
     body = (
       <div className="decision-view">
         <header className="decision-header">
@@ -480,10 +604,13 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
             <div className="decision-background-text"><DecisionMarkdown text={doc.background} references={doc.references} /></div>
           </section>
         )}
+        {long && <DecisionToc entries={tocEntries} answered={answered} onGo={goToItem} />}
         <div className="decision-items">
           {doc.items.map((item, index) => {
             const choice = choices[index] ?? EMPTY_CHOICE;
             const callbacks = itemCallbacks.get(item.no)!;
+            const answer = chosen[index];
+            const collapsed = long && answeredItem(index) && item.no !== activeItem && item.no !== hintItem;
             return (
               <DecisionItemCard
                 key={item.no}
@@ -494,6 +621,9 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
                 hint={hintItem === item.no ? hintFor(item, choice) : null}
                 onChange={callbacks.onChange}
                 cardRef={callbacks.cardRef}
+                collapsed={collapsed}
+                answerLine={!collapsed ? '' : answer.later ? t('decision.option.decideLater') : answer.parts.join(', ')}
+                onExpand={callbacks.onExpand}
               />
             );
           })}
@@ -505,7 +635,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
           busy={busy}
           error={error}
           onDecide={() => { void decide(); }}
-          answers={chosenAnswers(doc, choices)}
+          answers={chosen}
           targetAlias={targetAlias}
           pressEnter={record.status === 'pending' || correcting ? pressEnter : record.deliveryEnter === true}
           onPressEnterChange={changePressEnter}
@@ -517,6 +647,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
           correction={correcting ? 'correcting' : offersDecideAgain(record) ? 'offered' : null}
           onDecideAgain={startCorrection}
           onKeepEarlier={keepEarlier}
+          fillable={fillable}
+          onFillRecommended={fillRecommended}
         />
       </div>
     );
@@ -535,13 +667,13 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
         surfaceClassName="decision-window"
         popout={{ id: `decision-${id}`, titleKey: 'decision.window.title' }}
       >
-        <div className="decision-surface decision-surface-window" data-decision-surface="window">{body}</div>
+        <div className="decision-surface decision-surface-window" data-decision-surface="window" ref={surfaceRef}>{body}</div>
       </WindowDialog>
     );
   }
 
   return (
-    <section className={`decision-surface decision-surface-${surface}`} data-decision-surface={surface} role="dialog" aria-modal="false" aria-label={titleText}>
+    <section className={`decision-surface decision-surface-${surface}`} data-decision-surface={surface} role="dialog" aria-modal="false" aria-label={titleText} ref={surfaceRef}>
       <div className="decision-surface-bar">
         <span className="decision-surface-title">{titleText}</span>
         <IconButton icon="close" label={t('common.close')} onClick={onClose} />

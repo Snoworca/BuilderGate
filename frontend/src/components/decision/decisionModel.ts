@@ -203,6 +203,8 @@ export interface DecisionChoice {
   readonly note: string;
   /** Decide later is chosen. */
   readonly later: boolean;
+  /** FR-DEC-014 AC-1: the options were filled with the recommendation, not chosen by the user; absent when not. */
+  readonly recommendedFill?: boolean;
 }
 
 export const EMPTY_CHOICE: DecisionChoice = Object.freeze({ selected: Object.freeze([]) as readonly string[], other: false, otherText: '', text: '', note: '', later: false });
@@ -270,6 +272,7 @@ export function choicesFromAnswers(doc: DecisionDocument, answers: readonly Deci
       text: answer.text ?? '',
       note: answer.note ?? '',
       later: answer.via === 'deferred',
+      ...(answer.via === 'recommended-fill' ? { recommendedFill: true } : {}),
     };
   });
 }
@@ -289,13 +292,18 @@ export function canPick(item: DecisionDocItem, choice: DecisionChoice, key: stri
   return item.max === null || choice.selected.length < item.max;
 }
 
+// @req FR-DEC-014 AC-1
+/** The choice as the user's own: a recommended fill it carried no longer stands once the user changes it. */
+const byUser = ({ selected, other, otherText, text, note, later }: DecisionChoice): DecisionChoice => ({ selected, other, otherText, text, note, later });
+
 // @req FR-DEC-003 AC-4
+// @req FR-DEC-014 AC-1
 /** A single item replaces its choice; a multiple item toggles the option within max. Either clears Decide later. */
 export function pickOption(item: DecisionDocItem, choice: DecisionChoice, key: string): DecisionChoice {
-  if (item.type === 'single') return { ...choice, selected: [key], other: false, later: false };
+  if (item.type === 'single') return { ...byUser(choice), selected: [key], other: false, later: false };
   if (!canPick(item, choice, key)) return choice;
   const selected = choice.selected.includes(key) ? choice.selected.filter((chosen) => chosen !== key) : [...choice.selected, key];
-  return { ...choice, selected, later: false };
+  return { ...byUser(choice), selected, later: false };
 }
 
 // @req FR-DEC-003 AC-4 AC-5
@@ -311,14 +319,14 @@ export function canPickOther(item: DecisionDocItem, choice: DecisionChoice): boo
 /** Write my own: the only choice on a single item, toggled beside the options on a multiple one. */
 export function pickOther(item: DecisionDocItem, choice: DecisionChoice): DecisionChoice {
   if (!canPickOther(item, choice)) return choice;
-  if (item.type === 'single') return { ...choice, selected: [], other: true, later: false };
-  return { ...choice, other: !choice.other, later: false };
+  if (item.type === 'single') return { ...byUser(choice), selected: [], other: true, later: false };
+  return { ...byUser(choice), other: !choice.other, later: false };
 }
 
 // @req FR-DEC-003 AC-6
 /** Decide later replaces every other answer of the item; the note stays. */
 export function pickLater(choice: DecisionChoice): DecisionChoice {
-  return { ...choice, selected: [], other: false, later: true };
+  return { ...byUser(choice), selected: [], other: false, later: true };
 }
 
 // @req FR-DEC-003 AC-8
@@ -338,12 +346,39 @@ export function firstUnanswered(doc: DecisionDocument, choices: readonly Decisio
 }
 
 // @req FR-DEC-003 AC-9 AC-15
+// @req FR-DEC-014 AC-1 AC-2
 /** The answer the server stores for a choice, with the text as entered; an empty note is no note. */
 export function answerOf(item: DecisionDocItem, choice: DecisionChoice): DecisionAnswerInput {
   const base = { itemNo: item.no, itemKey: item.key, note: choice.note === '' ? null : choice.note };
   if (choice.later) return { ...base, selectedOptionKeys: [], otherText: null, text: null, via: 'deferred' };
   if (item.type === 'text') return { ...base, selectedOptionKeys: [], otherText: null, text: choice.text, via: 'user' };
-  return { ...base, selectedOptionKeys: [...choice.selected], otherText: choice.other ? choice.otherText : null, text: null, via: 'user' };
+  const via = choice.recommendedFill === true ? 'recommended-fill' : 'user';
+  return { ...base, selectedOptionKeys: [...choice.selected], otherText: choice.other ? choice.otherText : null, text: null, via };
+}
+
+/** The choices after Fill with recommendations, and the item numbers it filled. */
+export interface DecisionRecommendationFill {
+  choices: DecisionChoice[];
+  filled: number[];
+}
+
+// @req FR-DEC-014 AC-1
+/**
+ * Fill with recommendations: an item with nothing chosen, nothing written and no Decide later takes its
+ * recommended options (one on a single item, up to max on a multiple one), marked as filled. Anything the
+ * user chose, even a multiple item begun below its min or Write my own left empty, stays as it is.
+ */
+export function fillWithRecommendations(doc: DecisionDocument, choices: readonly DecisionChoice[]): DecisionRecommendationFill {
+  const filled: number[] = [];
+  const next = doc.items.map((item, index) => {
+    const choice = choices[index] ?? EMPTY_CHOICE;
+    const recommended = item.options.filter((option) => option.recommended).map((option) => option.key);
+    if (recommended.length === 0 || choice.later || choice.other || choice.selected.length > 0) return choice;
+    filled.push(item.no);
+    const limit = item.type === 'single' ? 1 : item.max ?? recommended.length;
+    return { ...choice, selected: recommended.slice(0, limit), recommendedFill: true };
+  });
+  return { choices: next, filled };
 }
 
 export interface DraftSaver {

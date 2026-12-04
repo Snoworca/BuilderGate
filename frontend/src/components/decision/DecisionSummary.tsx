@@ -2,6 +2,7 @@
 // disabled: on an unanswered item it moves there instead (AC-8).
 // FR-DEC-007: before deciding it shows what will be typed and where: the chosen answers, the target
 // session, Press Enter too and the preview the server built, which the browser never formats itself.
+// FR-DEC-014: Fill with recommendations fills the unanswered items that have a recommended option.
 import { t } from '../../i18n/i18n.ts';
 import { Button, Switch } from '../ui';
 import type { DecisionChosenAnswer } from './decisionModel.ts';
@@ -30,14 +31,18 @@ export interface DecisionSummaryProps {
   correction?: 'offered' | 'correcting' | null;
   onDecideAgain?: () => void;
   onKeepEarlier?: () => void;
+  /** FR-DEC-014 AC-1: how many unanswered items Fill with recommendations would fill; the button shows only above zero. */
+  fillable?: number;
+  onFillRecommended?: () => void;
 }
 
 // @req FR-DEC-003 AC-2 AC-8
 // @req FR-DEC-007 AC-1 AC-2
 // @req FR-DEC-013 AC-1
+// @req FR-DEC-014 AC-1
 export function DecisionSummary({
   answered, total, readOnly, busy, error, onDecide, answers, targetAlias, pressEnter, onPressEnterChange, preview, recorded, enterWarning, onEnterConfirm, onEnterBack,
-  correction = null, onDecideAgain, onKeepEarlier,
+  correction = null, onDecideAgain, onKeepEarlier, fillable = 0, onFillRecommended,
 }: DecisionSummaryProps) {
   return (
     <footer className="decision-summary">
@@ -86,6 +91,12 @@ export function DecisionSummary({
           {correction === 'offered'
             ? <Button size="md" className="decision-decide-again" disabled={busy} onClick={onDecideAgain}>{t('decision.correction.decideAgain')}</Button>
             : <Button size="md" className="decision-correction-keep" disabled={busy} onClick={onKeepEarlier}>{t('decision.correction.keep')}</Button>}
+        </div>
+      )}
+      {!readOnly && fillable > 0 && (
+        <div className="decision-fill">
+          <Button size="md" className="decision-fill-recommended" disabled={busy} onClick={onFillRecommended}>{t('decision.summary.fillRecommended')}</Button>
+          <span className="decision-fill-hint">{t('decision.summary.fillRecommendedHint', { count: fillable })}</span>
         </div>
       )}
       {!readOnly && (
