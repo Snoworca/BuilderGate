@@ -226,3 +226,44 @@ test('FR-DEC-005 AC-3 DEL, C1 controls (8-bit CSI included) and nested paste mar
   assert.equal(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/.test(text), false, JSON.stringify(text));
   assert.ok(text.includes('   User note: ok\n'), text);
 });
+
+
+// ---- FR-DEC-013 AC-3: the text of a correction ----------------------------------------------------------------------
+
+test('FR-DEC-013 AC-3 a correction is the full result text under a correction header, then a line naming the items whose answer changed', () => {
+  const earlier = source().answers;
+  const answers = [
+    answer(1, { selectedOptionKeys: ['b'] }),
+    earlier[1],
+    answer(3, { text: 'You were signed out after 7 days.', note: 'A note of its own' }),
+    earlier[3],
+  ];
+  const text = formatDecisionResult(source({ answers, previousAnswers: earlier }));
+  const frame = DECISION_TERMINAL_FRAME.en;
+  const lines = text.split('\n');
+  assert.equal(lines[0], frame.correctionHeader('DR-0042', 'Login persistence', 3, 4));
+  assert.ok(lines[0].startsWith('[BuilderGate'), 'a correction header starts as every header does');
+  assert.equal(lines[1], frame.changedItems([1, 3]), 'item 1 changed its option, item 3 its note');
+  const whole = formatDecisionResult(source({ answers })).split('\n');
+  assert.deepEqual(lines.slice(2), whole.slice(1), 'below the two lines it is the full result text');
+});
+
+test('FR-DEC-013 AC-3 a correction framed in Korean, and one that changed nothing says so', () => {
+  const ko = DECISION_TERMINAL_FRAME.ko;
+  const korean = formatDecisionResult(source({ request: request('ko'), previousAnswers: source().answers }));
+  const [header, changed] = korean.split('\n');
+  assert.equal(header, ko.correctionHeader('DR-0042', 'Login persistence', 3, 4));
+  assert.equal(changed, ko.changedItems([]));
+  assert.notEqual(ko.changedItems([]), ko.changedItems([1]));
+  const en = DECISION_TERMINAL_FRAME.en;
+  assert.equal(formatDecisionResult(source({ previousAnswers: [] })).split('\n')[1], en.changedItems([1, 2, 3, 4]), 'an item with no earlier answer changed');
+  assert.notEqual(en.correctionHeader('DR-0042', 'T', 1, 2), en.header('DR-0042', 'T', 1, 2));
+  assert.equal(formatDecisionResult(source()).split('\n')[0], en.header('DR-0042', 'Login persistence', 3, 4), 'without previousAnswers it is no correction');
+});
+
+test('FR-DEC-013 AC-3 the same options chosen in another order are no change', () => {
+  const earlier = source().answers;
+  const reordered = [earlier[0], answer(2, { selectedOptionKeys: ['AC-5', 'AC-2'], otherText: 'Also audit logs' }), earlier[2], earlier[3]];
+  const text = formatDecisionResult(source({ answers: reordered, previousAnswers: earlier }));
+  assert.equal(text.split('\n')[1], DECISION_TERMINAL_FRAME.en.changedItems([]));
+});

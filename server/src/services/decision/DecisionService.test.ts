@@ -4,7 +4,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { listDecisionAnswers, openDecisionDatabase } from './decisionDatabase.js';
-import { formatDecisionResult } from './decisionTerminalText.js';
+import { DECISION_TERMINAL_FRAME, formatDecisionResult } from './decisionTerminalText.js';
 import type { DecisionTerminalSignals } from './decisionDelivery.js';
 import {
   DECISION_STALE_AFTER_MS,
@@ -847,4 +847,262 @@ test('FR-DEC-006 AC-9 IR-DEC-001 AC-2 Retry on a delivery that failed because it
   const unchanged = service.deliveryView(id) as { ok: true; delivery: { state: string; failure: string } };
   assert.equal(unchanged.delivery.state, 'failed', 'the refused Retry left the delivery as it was');
   assert.equal(unchanged.delivery.failure, 'SESSION_GONE');
+});
+
+
+// ---- FR-DEC-013: Decide again corrects a delivered decision, replaces supersedes a pending request -----------------
+
+type Harness = Awaited<ReturnType<typeof harness>>;
+
+/** A request decided with an answer on every item, its delivery then ended as delivered or recorded. */
+function decideAndEnd(h: Harness, ended: 'delivered' | 'recorded' | 'waiting' = 'delivered'): string {
+  const id = h.register();
+  const decided = h.service.submit(id, { answers: [
+    { itemNo: 1, selectedOptionKeys: ['cookie'] }, { itemNo: 2, selectedOptionKeys: ['linux'] }, { itemNo: 3, selectedOptionKeys: [], text: 'No' },
+  ] });
+  assert.equal(decided.ok, true, JSON.stringify(decided).slice(0, 300));
+  h.realPrepare('UPDATE decision_requests SET delivery_state = ? WHERE id = ?').run(ended, id);
+  return id;
+}
+
+const answerRows = (db: SqliteDatabase, id: string, revision: number) =>
+  listDecisionAnswers(db, id, revision).map((answer) => [answer.itemNo, answer.selectedOptionKeys.join(','), answer.text]);
+
+test('FR-DEC-013 AC-2 Decide again through submit with expectedRevision records a correction revision, the earlier answers kept', async () => {
+  for (const ended of ['delivered', 'recorded'] as const) {
+    const h = await harness();
+    const id = decideAndEnd(h, ended);
+    h.advance(60_000);
+    h.changed.length = 0;
+    const corrected = h.service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] });
+    assert.equal(corrected.ok, true, ended + ': ' + JSON.stringify(corrected).slice(0, 300));
+    const { decision } = corrected as { ok: true; decision: { status: string; revision: number; deliveryState: string; decidedAt: string; deliveryTargetSessionKey: string; answers: Array<{ revision: number }> } };
+    assert.equal(decision.status, 'decided', ended);
+    assert.equal(decision.revision, 2, ended + ': the correction is revision + 1');
+    assert.equal(decision.deliveryState, 'waiting', ended + ': the correction is delivered again');
+    assert.equal(decision.decidedAt, new Date(START.getTime() + 60_000).toISOString(), ended);
+    assert.equal(decision.deliveryTargetSessionKey, 'key-a', ended);
+    assert.deepEqual(decision.answers.map((answer) => answer.revision), [2, 2, 2], ended);
+    assert.deepEqual(answerRows(h.db, id, 1), [[1, 'cookie', null], [2, 'linux', null], [3, '', 'No']], ended + ': the earlier answers are kept');
+    assert.deepEqual(answerRows(h.db, id, 2), [[1, 'local', null], [2, 'linux', null], [3, '', 'No']], ended + ': items not named keep their earlier answer');
+    assert.deepEqual(h.changed, [id], ended);
+  }
+});
+
+test('FR-DEC-013 AC-2 of two concurrent corrections with the same expectedRevision exactly one succeeds and the other gets the current state', async () => {
+  const h = await harness();
+  const id = decideAndEnd(h);
+  const results = await Promise.all([
+    Promise.resolve().then(() => h.service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] })),
+    Promise.resolve().then(() => h.service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 2, selectedOptionKeys: ['win'] }] })),
+  ]);
+  assert.equal(results.filter((result) => result.ok).length, 1);
+  const loser = results.find((result) => !result.ok) as { ok: false; code: string; decision: { revision: number } };
+  assert.equal(loser.code, 'DECISION_STATE_CONFLICT');
+  assert.equal(loser.decision.revision, 2);
+  assert.equal(listDecisionAnswers(h.db, id, 2).length, 3, 'the correction revision was written once');
+  assert.equal(listDecisionAnswers(h.db, id, 3).length, 0);
+});
+
+test('FR-DEC-013 AC-2 a correction loses to one committed after it started: the update itself carries WHERE status=decided AND revision=expectedRevision', async () => {
+  const h = await harness();
+  const id = decideAndEnd(h);
+  let raced = false;
+  h.hook.current = {
+    match: /^\s*UPDATE\s+decision_requests\b/i,
+    before: () => {
+      h.hook.current = undefined;
+      raced = true;
+      h.realPrepare('UPDATE decision_requests SET revision = 2 WHERE id = ?').run(id);
+    },
+  };
+  const result = h.service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] });
+  assert.equal(raced, true, 'the correction wrote through a conditional UPDATE');
+  assert.equal((result as { code?: string }).code, 'DECISION_STATE_CONFLICT');
+  assert.equal(listDecisionAnswers(h.db, id, 3).length, 0, 'nothing of the lost correction was written');
+  assert.deepEqual(answerRows(h.db, id, 0), [[1, 'cookie', null], [2, 'linux', null], [3, '', 'No']], 'the draft was not touched either');
+});
+
+test('FR-DEC-013 AC-1 AC-2 Decide again is refused with the current state unless the request is decided, its delivery ended and expectedRevision is its revision', async () => {
+  const h = await harness();
+  const pending = h.register(requesterB);
+  const onPending = h.service.submit(pending, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] });
+  assert.equal((onPending as { code?: string }).code, 'DECISION_STATE_CONFLICT', 'a pending request is decided, not corrected');
+  assert.equal(statusOf(h.db, pending), 'pending');
+  const waiting = decideAndEnd(h, 'waiting');
+  const onWaiting = h.service.submit(waiting, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] });
+  assert.equal((onWaiting as { code?: string }).code, 'DECISION_STATE_CONFLICT', 'a delivery still waiting is changed by Cancel and edit');
+  const id = decideAndEnd(h);
+  for (const stale of [2, 3]) {
+    const refused = h.service.submit(id, { expectedRevision: stale, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] });
+    assert.equal((refused as { code?: string }).code, 'DECISION_STATE_CONFLICT', 'expectedRevision ' + stale);
+  }
+  for (const wrong of [0, -1, 1.5, '1', null]) {
+    const refused = h.service.submit(id, { expectedRevision: wrong, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] });
+    assert.equal((refused as { code?: string }).code, 'DECISION_INVALID', 'expectedRevision ' + JSON.stringify(wrong));
+  }
+  const plain = h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] });
+  assert.equal((plain as { code?: string }).code, 'DECISION_STATE_CONFLICT', 'a submit without expectedRevision still decides only a pending request');
+  assert.equal((h.service.get(id) as { ok: true; decision: { revision: number } }).decision.revision, 1);
+  assert.equal(listDecisionAnswers(h.db, id, 2).length, 0);
+});
+
+test('FR-DEC-013 AC-3 a correction is delivered as the full result text with the correction header and a line naming the changed items', async () => {
+  const opened = await openDecisionDatabase(':memory:');
+  assert.equal(opened.ok, true, JSON.stringify(opened));
+  const db = (opened as { ok: true; db: SqliteDatabase }).db;
+  const ready: DecisionTerminalSignals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: false };
+  const typed: string[] = [];
+  const service = new DecisionService({
+    db, clock: { now: () => START },
+    paster: { paste: async (_key, text) => { typed.push(text); return { ok: true }; } },
+    notifier: { changed: () => {} },
+    sessions: { isOpen: () => true },
+    terminal: { read: () => ({ ...ready }) },
+  });
+  const registered = service.register({ body: body(), requester: requesterA });
+  const id = (registered as { ok: true; decision: { id: string } }).decision.id;
+  assert.equal(service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }, { itemNo: 2, selectedOptionKeys: ['linux'] }, { itemNo: 3, selectedOptionKeys: [], text: 'No' }] }).ok, true);
+  await service.deliveriesSettled();
+  assert.equal(typed.length, 1);
+  const corrected = service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }, { itemNo: 3, selectedOptionKeys: [], text: 'Yes' }] });
+  assert.equal(corrected.ok, true, JSON.stringify(corrected).slice(0, 300));
+  await service.deliveriesSettled();
+  assert.equal(typed.length, 2, 'the correction was typed');
+  const frame = DECISION_TERMINAL_FRAME.en;
+  const lines = typed[1].split('\n');
+  assert.equal(lines[0], frame.correctionHeader(id, 'Login persistence', 3, 3));
+  assert.equal(lines[1], frame.changedItems([1, 3]));
+  assert.ok(typed[1].includes('1. Token store → (local) Local storage'), typed[1]);
+  assert.ok(typed[1].includes('2. Platforms → (linux) Linux (1 selected)'), 'the full text, unchanged items too');
+  assert.ok(lines[0].startsWith('[BuilderGate'), 'a correction header is a BuilderGate header too');
+  const after = service.deliveryView(id) as { ok: true; delivery: { state: string; text: string } };
+  assert.equal(after.delivery.state, 'delivered');
+  assert.equal(after.delivery.text, typed[1]);
+  assert.equal(service.resultText(id).ok, true);
+  assert.equal((service.resultText(id) as { text: string }).text, typed[1], 'the one formatter built it');
+});
+
+test('FR-DEC-013 AC-4 a request whose replaces names a pending request supersedes it, its waiting questions too, and leaves it out of the pending list with a link to the new one', async () => {
+  const h = await harness();
+  const old = h.register();
+  addExplanation(h.db, old, 'Q1', 'asked', 'waiting');
+  addExplanation(h.db, old, 'Q2', 'asked', 'delivered');
+  addExplanation(h.db, old, 'Q3', 'answered', 'delivered');
+  h.changed.length = 0;
+  const replacing = h.service.register({ body: body('Login persistence, asked again'), requester: requesterA, replacesId: old });
+  assert.equal(replacing.ok, true, JSON.stringify(replacing).slice(0, 300));
+  const next = (replacing as { ok: true; decision: { id: string; replacesId: string | null } }).decision;
+  assert.equal(next.replacesId, old);
+  assert.equal(statusOf(h.db, old), 'superseded');
+  assert.deepEqual(explanationStates(h.db, old), { Q1: 'superseded', Q2: 'superseded', Q3: 'answered' }, 'waiting questions superseded, undelivered prompt dropped');
+  const shown = h.service.get(old) as { ok: true; decision: { status: string; replacedBy?: string | null } };
+  assert.equal(shown.decision.status, 'superseded');
+  assert.equal(shown.decision.replacedBy, next.id, 'the replaced request links to the new one');
+  assert.equal((h.service.get(next.id) as { ok: true; decision: { replacedBy?: string | null } }).decision.replacedBy, null);
+  assert.deepEqual(listRows(h.service).map((row) => row.id), [next.id], 'the replaced request is out of the pending list');
+  assert.deepEqual(listRows(h.service, 'superseded').map((row) => row.id), [old]);
+  assert.deepEqual([...h.changed].sort(), [old, next.id].sort(), 'both screens hear of it');
+  assert.deepEqual(h.pasted, [], 'nothing was typed');
+});
+
+test('FR-DEC-013 AC-5 replaces naming a request that is not pending only records replaces_id', async () => {
+  const h = await harness();
+  const decided = decideAndEnd(h);
+  const dismissed = h.register(requesterA, body('Dismissed one'));
+  assert.equal(h.service.dismiss(dismissed).ok, true);
+  const cancelled = h.register(requesterA, body('Cancelled one'));
+  assert.equal(h.service.cancel(cancelled).ok, true);
+  const superseded = h.register(requesterA, body('Superseded one'));
+  const first = h.service.register({ body: body('First replacement'), requester: requesterA, replacesId: superseded });
+  const firstId = (first as { ok: true; decision: { id: string } }).decision.id;
+  const cases: Array<[string, string]> = [[decided, 'decided'], [dismissed, 'dismissed'], [cancelled, 'cancelled'], [superseded, 'superseded']];
+  for (const [id, status] of cases) {
+    const before = h.service.get(id) as unknown as { ok: true; decision: Record<string, unknown> };
+    const replacing = h.service.register({ body: body('Replaces ' + id), requester: requesterA, replacesId: id });
+    assert.equal(replacing.ok, true, status + ': ' + JSON.stringify(replacing).slice(0, 300));
+    assert.equal((replacing as { ok: true; decision: { replacesId: string } }).decision.replacesId, id, status);
+    const after = h.service.get(id) as unknown as { ok: true; decision: Record<string, unknown> };
+    assert.equal(after.decision.status, status, status + ' stays ' + status);
+    assert.equal(after.decision.revision, before.decision.revision, status);
+    assert.equal(after.decision.replacedBy, status === 'superseded' ? firstId : null, status + ': the link is only to the request that superseded it');
+    assert.deepEqual(answerRows(h.db, id, Number(before.decision.revision)), answerRows(h.db, id, Number(after.decision.revision)), status);
+  }
+  // A request decided just before the replacement reached it is only recorded too: the supersede is a conditional update.
+  const racing = h.register(requesterB, body('Racing one'));
+  h.hook.current = {
+    match: /^\s*UPDATE\s+decision_requests\b/i,
+    before: () => {
+      h.hook.current = undefined;
+      h.realPrepare("UPDATE decision_requests SET status = 'decided', revision = 1 WHERE id = ?").run(racing);
+    },
+  };
+  const late = h.service.register({ body: body('Replaces the racing one'), requester: requesterB, replacesId: racing });
+  assert.equal(late.ok, true, JSON.stringify(late).slice(0, 300));
+  assert.equal(statusOf(h.db, racing), 'decided', 'the decision that got there first stands');
+});
+
+test('FR-DEC-013 AC-6 a superseding request opens with an empty draft, the replaced draft left with the replaced request', async () => {
+  const h = await harness();
+  const old = h.register();
+  assert.equal(h.service.saveDraft(old, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }, { itemNo: 3, selectedOptionKeys: [], text: 'Draft' }] }).ok, true);
+  const replacing = h.service.register({ body: body('Login persistence, asked again'), requester: requesterA, replacesId: old });
+  const next = (replacing as { ok: true; decision: { id: string; draft: unknown[]; answers: unknown[] } }).decision;
+  assert.deepEqual(next.draft, []);
+  assert.deepEqual(next.answers, []);
+  assert.deepEqual((h.service.get(next.id) as { ok: true; decision: { draft: unknown[] } }).decision.draft, []);
+  assert.equal(answerRows(h.db, old, 0).length, 2, 'the replaced draft stays where it was');
+});
+
+test('FR-DEC-013 AC-2 IR-DEC-001 AC-4 a submit or a correction with a multiple item below its min is refused as the window refuses it, while a draft may stay below min', async () => {
+  const h = await harness();
+  const minBody = JSON.stringify({
+    title: 'Min', lang: 'en',
+    items: [
+      { title: 'Platforms', type: 'multiple', min: 2, options: [{ key: 'linux', label: 'Linux' }, { key: 'win', label: 'Windows' }, { key: 'mac', label: 'macOS' }] },
+      { title: 'Why', type: 'text' },
+    ],
+  });
+  const id = h.register(requesterA, minBody);
+  assert.equal(h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['linux'] }] }).ok, true, 'a draft may stay below min');
+  const merged = h.service.submit(id);
+  assert.equal((merged as { code?: string }).code, 'DECISION_ANSWER_INVALID', 'the draft answer it would decide has one option of min 2');
+  const blank = h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['linux'], otherText: '   ' }] });
+  assert.equal((blank as { code?: string }).code, 'DECISION_ANSWER_INVALID', 'own text counts only once something is written in it');
+  assert.equal(statusOf(h.db, id), 'pending');
+  assert.equal(listDecisionAnswers(h.db, id, 1).length, 0);
+  const own = h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['linux'], otherText: 'BSD' }] });
+  assert.equal(own.ok, true, 'written own text counts toward min, as in the window: ' + JSON.stringify(own).slice(0, 300));
+  h.realPrepare("UPDATE decision_requests SET delivery_state = 'delivered' WHERE id = ?").run(id);
+  const below = h.service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['win'], otherText: null }] });
+  assert.equal((below as { code?: string }).code, 'DECISION_ANSWER_INVALID', 'a correction is held to min too');
+  assert.equal((h.service.get(id) as { ok: true; decision: { revision: number } }).decision.revision, 1);
+  const later = h.service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: [], otherText: null, via: 'deferred' }] });
+  assert.equal(later.ok, true, 'Decide later is an answer whatever min is: ' + JSON.stringify(later).slice(0, 300));
+  const unanswered = h.register(requesterB, minBody);
+  const none = h.service.submit(unanswered, { answers: [{ itemNo: 1, selectedOptionKeys: [] }] });
+  assert.equal(none.ok, true, 'nothing chosen is an unanswered item, which the server takes for every item type alike: ' + JSON.stringify(none).slice(0, 300));
+});
+
+test('FR-DEC-013 AC-2 a correction clears the text typed for the earlier decision, and its delivery is not cancelled back to pending', async () => {
+  const h = await harness();
+  const id = decideAndEnd(h);
+  h.realPrepare("UPDATE decision_requests SET delivered_at = '2026-12-02T00:00:30.000Z', delivered_text = 'EARLIER TEXT' WHERE id = ?").run(id);
+  const corrected = h.service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] });
+  assert.equal(corrected.ok, true, JSON.stringify(corrected).slice(0, 300));
+  const decision = (corrected as { ok: true; decision: { deliveredAt: string | null; deliveredText: string | null } }).decision;
+  assert.equal(decision.deliveredText, null, 'no delivery record pairs the correction with the earlier typed text');
+  assert.equal(decision.deliveredAt, null);
+  const view = h.service.deliveryView(id) as { ok: true; delivery: { state: string; actions: string[] } };
+  assert.equal(view.delivery.state, 'waiting');
+  assert.equal(view.delivery.actions.includes('cancel-and-edit'), false, 'the decision before it reached the agent, so there is no pending to go back to');
+  const cancelled = h.service.cancelDelivery(id);
+  assert.equal((cancelled as { code?: string }).code, 'DECISION_STATE_CONFLICT');
+  const after = h.service.get(id) as { ok: true; decision: { status: string; revision: number } };
+  assert.equal(after.decision.status, 'decided');
+  assert.equal(after.decision.revision, 2);
+  assert.equal(listDecisionAnswers(h.db, id, 2).length, 3, 'the correction stays');
+  const first = h.register(requesterB);
+  assert.equal(h.service.submit(first, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+  assert.equal(h.service.cancelDelivery(first).ok, true, 'a first decision still waiting is cancelled and edited as before');
 });

@@ -120,7 +120,7 @@ interface FakeClient extends DecisionClient {
   gets: number;
   lists: number;
   drafts: Array<{ id: string; answers: DecisionAnswerInput[]; uiLang: string }>;
-  submits: Array<{ id: string; answers: DecisionAnswerInput[]; uiLang: string }>;
+  submits: Array<{ id: string; answers: DecisionAnswerInput[]; uiLang: string; expectedRevision?: number }>;
   submitAnswer: (() => ReturnType<DecisionClient['submit']>) | null;
   draftAnswer: (() => ReturnType<DecisionClient['saveDraft']>) | null;
   rows: DecisionListRow[];
@@ -173,7 +173,7 @@ function fakeClient(initial: DecisionRecord = record()): FakeClient {
       return { ok: true, decision: reply };
     },
     submit: async (id, input) => {
-      client.submits.push({ id, answers: structuredClone(input.answers), uiLang: input.uiLang });
+      client.submits.push({ id, answers: structuredClone(input.answers), uiLang: input.uiLang, ...(input.expectedRevision === undefined ? {} : { expectedRevision: input.expectedRevision }) });
       client.submitEnters.push(input.pressEnter);
       if (client.holds.submit) await client.holds.submit;
       if (client.submitAnswer) return client.submitAnswer();
@@ -1594,4 +1594,117 @@ test('FR-DEC-007 AC-5: a decision recorded without typing says so where the prev
   await openWindow(client);
   assert.ok(summary()?.querySelector('.decision-preview-unavailable') === null, 'nothing is coming to preview');
   has(summary()?.querySelector('.decision-summary-preview')?.textContent, 'decision.delivery.recorded');
+});
+
+
+// ---- FR-DEC-013: Decide again, and a request replaced by a new one ---------------------------------------------------
+
+const deliveredRecord = (fields: Partial<DecisionRecord> = {}) => decidedRecord({
+  deliveryState: 'delivered', deliveredAt: '2026-12-02T03:06:00.000Z', deliveredText: 'TYPED TEXT', ...fields,
+});
+const decideAgain = () => document.querySelector('.decision-summary button.decision-decide-again') as HTMLButtonElement | null;
+
+test('FR-DEC-013 AC-1: Decide again is offered only for a decided request whose delivery was delivered or recorded', () => {
+  assert.equal(model.offersDecideAgain(deliveredRecord()), true);
+  assert.equal(model.offersDecideAgain(deliveredRecord({ deliveryState: 'recorded' })), true);
+  for (const deliveryState of ['waiting', 'failed', 'none']) {
+    assert.equal(model.offersDecideAgain(deliveredRecord({ deliveryState })), false, deliveryState);
+  }
+  for (const status of ['pending', 'cancelled', 'dismissed', 'superseded'] as const) {
+    assert.equal(model.offersDecideAgain(deliveredRecord({ status })), false, status);
+  }
+});
+
+test('FR-DEC-013 AC-1 AC-2: a delivered request offers Decide again with the note, and its Decide sends a correction with expectedRevision', async () => {
+  const client = fakeClient(deliveredRecord());
+  client.deliveryView = deliveryOf({ state: 'delivered', targetSessionKey: 'k-api', deliveredAt: '2026-12-02T03:06:00.000Z', text: 'TYPED TEXT' });
+  await openWindow(client);
+  assert.ok(decideAgain(), 'Decide again is offered');
+  has(summary()?.textContent, 'decision.correction.note');
+  has(decideAgain()?.textContent, 'decision.correction.decideAgain');
+  assert.equal(decide(document), null, 'read-only until Decide again is pressed');
+  assert.equal(inputOf(option(document, 1, 'b'))?.disabled, true);
+  await click(decideAgain());
+  assert.ok(decide(document), 'the choices open again with Decide');
+  assert.equal(inputOf(option(document, 1, 'b'))?.disabled, false);
+  assert.deepEqual(checkedKeys(document).slice(0, 2), ['a', 'p'], 'the correction starts from the earlier answers');
+  await click(option(document, 1, 'b')?.querySelector('.decision-option-label'));
+  assert.deepEqual(checkedKeys(document).slice(0, 1), ['b']);
+  assert.equal(client.drafts.length, 0, 'the earlier decision stays the draft until the correction is sent');
+  client.submitAnswer = async () => {
+    client.current = deliveredRecord({
+      revision: 2, decidedAt: '2026-12-02T03:09:00.000Z', deliveryState: 'waiting', deliveredAt: null, deliveredText: null,
+      answers: [answerRow(1, { selectedOptionKeys: ['b'], revision: 2 }), ...fullDraft().slice(1).map((answer) => ({ ...answer, revision: 2 }))],
+    });
+    return { ok: true, decision: structuredClone(client.current) };
+  };
+  await click(decide(document));
+  assert.equal(client.submits.length, 1);
+  assert.equal(client.submits[0].expectedRevision, 1, 'the revision the screen read');
+  assert.deepEqual(client.submits[0].answers.map((answer) => answer.selectedOptionKeys.join(',')), ['b', 'p', '', 'x']);
+  assert.equal(decide(document), null, 'read-only again once corrected');
+  assert.equal(document.querySelector('.decision-elsewhere'), null, 'this screen made the correction');
+});
+
+test('FR-DEC-013 AC-1: Keep the earlier decision leaves the correction and puts the earlier answers back', async () => {
+  const client = fakeClient(deliveredRecord({ deliveryState: 'recorded' }));
+  client.deliveryView = deliveryOf({ state: 'recorded', targetSessionKey: 'k-api', text: null });
+  await openWindow(client);
+  await click(decideAgain());
+  await click(option(document, 1, 'b')?.querySelector('.decision-option-label'));
+  assert.deepEqual(checkedKeys(document).slice(0, 1), ['b'], 'the correction took the change');
+  await click(document.querySelector('.decision-summary button.decision-correction-keep'));
+  assert.equal(decide(document), null);
+  assert.ok(decideAgain(), 'Decide again is offered again');
+  assert.deepEqual(checkedKeys(document).slice(0, 2), ['a', 'p']);
+  assert.equal(client.submits.length, 0);
+});
+
+test('FR-DEC-013 AC-1: a delivery still waiting or failed, and a replaced request, offer no Decide again', async () => {
+  for (const [fields, state] of [[{ deliveryState: 'waiting' }, 'waiting'], [{ deliveryState: 'failed', deliveryFailureCode: 'PASTE_NOT_ACCEPTED' }, 'failed']] as const) {
+    const client = fakeClient(decidedRecord(fields));
+    client.deliveryView = deliveryOf({ state, targetSessionKey: 'k-api' });
+    const { cleanup } = await openWindow(client);
+    assert.equal(decideAgain(), null, state);
+    await cleanup();
+  }
+  const client = fakeClient(record({ status: 'superseded', replacedBy: 'DR-0043' }));
+  await openWindow(client);
+  assert.equal(decideAgain(), null, 'superseded');
+});
+
+test('FR-DEC-013 AC-2: a correction that lost to another screen shows the decision that won, read-only', async () => {
+  const client = fakeClient(deliveredRecord());
+  client.deliveryView = deliveryOf({ state: 'delivered', targetSessionKey: 'k-api', text: 'TYPED TEXT' });
+  await openWindow(client);
+  await click(decideAgain());
+  await click(option(document, 1, 'b')?.querySelector('.decision-option-label'));
+  const winner = deliveredRecord({
+    revision: 2, decidedAt: '2026-12-02T03:08:00.000Z', deliveryState: 'waiting',
+    answers: [answerRow(1, { selectedOptionKeys: ['c'], revision: 2 }), ...fullDraft().slice(1).map((answer) => ({ ...answer, revision: 2 }))],
+  });
+  client.submitAnswer = async () => ({ ok: false, code: 'DECISION_STATE_CONFLICT', message: 'conflict', decision: structuredClone(winner) });
+  await click(decide(document));
+  assert.equal(decide(document), null, 'read-only');
+  assert.deepEqual(checkedKeys(document).slice(0, 1), ['c'], 'the winning correction is shown');
+  assert.equal(summary()?.querySelector('.decision-error')?.textContent, 'conflict', 'the user is told the correction was not taken');
+});
+
+test('FR-DEC-013 AC-4: a replaced request says so and links to the request that replaced it', async () => {
+  const client = fakeClient(record({ status: 'superseded', replacedBy: 'DR-0043' }));
+  await openWindow(client);
+  const notice = document.querySelector('.decision-replaced');
+  assert.ok(notice, 'the replaced notice is shown');
+  has(notice?.textContent, 'decision.replaced.notice');
+  assert.ok(notice?.textContent?.includes(fill('decision.replaced.open', { id: 'DR-0043' })), notice?.textContent ?? '');
+  assert.equal(decide(document), null, 'a replaced request is read-only');
+  await click(notice?.querySelector('button.decision-replaced-open'));
+  assert.ok(store.openDecisionIds().includes('DR-0043'), 'the link opens the new request');
+});
+
+test('FR-DEC-013 AC-6: a request that replaces another opens with nothing chosen and nothing written', async () => {
+  const client = fakeClient(record({ id: 'DR-0043', replacesId: 'DR-0042', draft: [] }));
+  await openWindow(client);
+  assert.deepEqual(checkedKeys(document), []);
+  assert.deepEqual([...document.querySelectorAll('textarea')].map((field) => (field as HTMLTextAreaElement).value).filter((value) => value !== ''), []);
 });
