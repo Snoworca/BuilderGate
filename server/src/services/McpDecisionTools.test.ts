@@ -2,9 +2,11 @@
 // injected web origin and screen count (C-009: the calls need no network or clock; only the AC-11 scan reads source files).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createMcpToolService } from './McpToolService.js';
 import { getDefaultMcpSessionScopes, getFixedMcpAccessKeyScopes } from './McpSecurityContract.js';
 import { takesServerArgument } from './McpFederation.js';
@@ -1428,5 +1430,29 @@ test('FR-DEC-002 AC-6: the good example request in SKILL.md, and every other req
   for (const [index, example] of examples.entries()) {
     const accepted = await call('buildergate.decision.request', { ...(JSON.parse(example) as Rec), title: 'Example ' + index });
     assert.equal(accepted.ok, true, 'example ' + index + ': ' + JSON.stringify(accepted));
+  }
+});
+
+
+// OPS-DEC-001: the build copies src/mcp-skills to dist/mcp-skills, where the compiled server's decisionSkill looks first.
+test('OPS-DEC-001 AC-1: the server build copies src/mcp-skills to dist/mcp-skills right after the shell-integration copy', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { scripts: Record<string, string> };
+  const steps = manifest.scripts.build.split('&&').map((step) => step.trim());
+  const shellCopy = steps.findIndex((step) => step.includes("'src/shell-integration'"));
+  assert.notEqual(shellCopy, -1, 'the build copies shell-integration');
+  const skillsCopy = steps[shellCopy + 1] ?? '';
+  assert.match(skillsCopy, /src\/mcp-skills/, 'the next build step copies mcp-skills: ' + skillsCopy);
+
+  const server = mkdtempSync(join(tmpdir(), 'ops-dec-001-'));
+  try {
+    mkdirSync(join(server, 'src/mcp-skills/decision-request'), { recursive: true });
+    copyFileSync(SKILL_URL, join(server, 'src/mcp-skills/decision-request/SKILL.md'));
+    const run = spawnSync(skillsCopy, { cwd: server, shell: true, encoding: 'utf8', timeout: 30_000 });
+    assert.equal(run.status, 0, run.stderr);
+    const compiledRoot = decisionSkillCandidates(join(server, 'dist/services/decision'))[0];
+    assert.equal(compiledRoot, resolve(server, 'dist/mcp-skills'), 'the copy lands where the compiled server reads first');
+    assert.equal(readFileSync(join(compiledRoot, 'decision-request/SKILL.md'), 'utf8'), skillSource(), 'SKILL.md is copied byte for byte');
+  } finally {
+    rmSync(server, { recursive: true, force: true });
   }
 });

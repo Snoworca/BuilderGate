@@ -322,7 +322,16 @@ test('OPS-BGSTAB-017 AC-6 the per-target pkg config keeps the script list and sw
     'server/dist/benchmarks/fair-scheduler-evidence/**/*',
     // CON-MEM-004 AC-5: the memory search worker, the Kiwi WASM and the model files.
     'server/dist/memory-search/**/*',
+    // OPS-DEC-001 AC-2: the decision request SKILL.md that buildergate.decision.guide serves.
+    'server/dist/mcp-skills/**/*',
   ]);
+});
+
+test('OPS-DEC-001 AC-2 every target pkg config embeds server/dist/mcp-skills/**/*', () => {
+  for (const profile of Object.values(TARGET_PROFILES)) {
+    const assets = resolvePkgBuildConfig(profile).assets;
+    assert.equal(assets.filter((glob) => glob === 'server/dist/mcp-skills/**/*').length, 1, profile.profileName);
+  }
 });
 
 test('packaged server bundle contract has one CJS runtime and two CJS preflight entries', () => {
@@ -946,7 +955,7 @@ test('OPS-BGSTAB-017 the packaged build names the entry and a per-target config'
   assert.deepEqual(args.slice(args.indexOf('--config'), args.indexOf('--config') + 2), ['--config', configPath]);
 
   const written = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-  assert.deepEqual(written.assets, [...resolveNodePtyAssetGlobs('linux', 'x64'), 'server/dist/benchmarks/fair-scheduler-evidence/**/*', 'server/dist/memory-search/**/*']);
+  assert.deepEqual(written.assets, [...resolveNodePtyAssetGlobs('linux', 'x64'), 'server/dist/benchmarks/fair-scheduler-evidence/**/*', 'server/dist/memory-search/**/*', 'server/dist/mcp-skills/**/*']);
   assert.equal(written.assets.some((glob) => glob.includes('win32')), false);
 });
 
@@ -988,7 +997,7 @@ test('OPS-BGSTAB-017 the per-target config exists while pkg runs and is gone aft
 
   // pkg reads the file while it runs, so it has to be there then...
   assert.equal(presentDuringBuild, true);
-  assert.deepEqual(contentsDuringBuild.assets, [...resolveNodePtyAssetGlobs('linux', 'x64'), 'server/dist/benchmarks/fair-scheduler-evidence/**/*', 'server/dist/memory-search/**/*']);
+  assert.deepEqual(contentsDuringBuild.assets, [...resolveNodePtyAssetGlobs('linux', 'x64'), 'server/dist/benchmarks/fair-scheduler-evidence/**/*', 'server/dist/memory-search/**/*', 'server/dist/mcp-skills/**/*']);
   // ...and it is a build artifact at the project root, so it must not survive.
   assert.equal(fs.existsSync(configPath), false);
 });
