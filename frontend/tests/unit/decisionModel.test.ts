@@ -1708,3 +1708,331 @@ test('FR-DEC-013 AC-6: a request that replaces another opens with nothing chosen
   assert.deepEqual(checkedKeys(document), []);
   assert.deepEqual([...document.querySelectorAll('textarea')].map((field) => (field as HTMLTextAreaElement).value).filter((value) => value !== ''), []);
 });
+
+// ---- FR-DEC-014: Fill with recommendations, the table of contents, collapsed cards and keyboard shortcuts -------------
+
+/** Seven items, so the table of contents shows: recommended options on 1, 2, 3, 6 and 7, none on 4, a text item at 5. */
+const longRequest = {
+  title: 'Release plan',
+  lang: 'en',
+  items: [
+    { key: 'channel', type: 'single', title: 'Release channel', options: [{ key: 'a', label: 'Stable', recommended: true }, { key: 'b', label: 'Beta' }] },
+    { key: 'notes', type: 'single', title: 'Release notes', options: [{ key: 'a', label: 'Short' }, { key: 'b', label: 'Long', recommended: true }] },
+    { key: 'targets', type: 'multiple', title: 'Targets', max: 2, options: [{ key: 'p', label: 'Linux', recommended: true }, { key: 't', label: 'Windows', recommended: true }, { key: 'd', label: 'macOS' }] },
+    { key: 'owner', type: 'single', title: 'Owner', options: [{ key: 'x', label: 'Me' }, { key: 'y', label: 'You' }] },
+    { key: 'tagline', type: 'text', title: 'Tagline' },
+    { key: 'date', type: 'single', title: 'Date', options: [{ key: 'x', label: 'Today', recommended: true }, { key: 'y', label: 'Tomorrow' }] },
+    { key: 'freeze', type: 'single', title: 'Freeze', options: [{ key: 'x', label: 'Yes', recommended: true }, { key: 'y', label: 'No' }] },
+  ],
+};
+const longForms = longRequest.items.map((item) => item.type) as DecisionRecord['formTypes'];
+const longRow = (itemNo: number, fields: Partial<Answer>): Answer => ({ ...answerRow(1, {}), itemNo, formType: longForms[itemNo - 1], ...fields });
+const longRecord = (fields: Partial<DecisionRecord> = {}) => record({ title: 'Release plan', formTypes: longForms, request: structuredClone(longRequest), ...fields });
+const fillButton = () => document.querySelector('.decision-summary button.decision-fill-recommended') as HTMLButtonElement | null;
+const toc = () => document.querySelector('.decision-toc');
+const tocStates = () => [...(toc()?.querySelectorAll('[data-toc-item]') ?? [])].map((entry) => entry.getAttribute('data-toc-item') + ':' + entry.getAttribute('data-toc-state'));
+const collapsed = (itemNo: number) => card(document, itemNo)?.getAttribute('data-collapsed') === 'true';
+/** The last answer of each item the drafts sent, as itemNo:keys:via. */
+const draftedAnswers = (client: FakeClient) => {
+  const last = new Map<number, DecisionAnswerInput>();
+  for (const draft of client.drafts) for (const answer of draft.answers) last.set(answer.itemNo, answer);
+  return [...last.values()].sort((a, b) => a.itemNo - b.itemNo).map((answer) => answer.itemNo + ':' + answer.selectedOptionKeys.join(',') + ':' + answer.via);
+};
+
+async function press(target: Element | null | undefined, key: string, mods: { ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean } = {}) {
+  assert.ok(target, 'nothing to press a key on');
+  const win = target.ownerDocument.defaultView as View;
+  const event = new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...mods });
+  await act(async () => { target.dispatchEvent(event); });
+  await settle();
+  return event.defaultPrevented;
+}
+async function focus(element: Element | null | undefined) {
+  assert.ok(element, 'nothing to focus');
+  await act(async () => { (element as HTMLElement).focus(); });
+}
+const focusedItem = () => document.activeElement?.closest('[data-decision-item]')?.getAttribute('data-decision-item') ?? null;
+
+test('FR-DEC-014 AC-1: Fill with recommendations fills only unanswered items with their recommended options, marked as filled', () => {
+  const doc = model.readDecisionDocument(longRequest);
+  const empty = model.EMPTY_CHOICE;
+  const choices = [
+    empty,
+    { ...empty, selected: ['a'] },
+    empty,
+    empty,
+    empty,
+    { ...empty, later: true },
+    { ...empty, other: true, otherText: '' },
+  ];
+  const filled = model.fillWithRecommendations(doc, choices);
+  assert.deepEqual(filled.filled, [1, 3]);
+  assert.deepEqual(filled.choices.map((choice) => choice.selected.join(',') + (choice.recommendedFill ? ':filled' : '')), ['a:filled', 'a', 'p,t:filled', '', '', '', '']);
+  assert.equal(filled.choices[1], choices[1], 'an item the user chose is left as it is');
+  assert.equal(filled.choices[5], choices[5], 'Decide later is left as it is');
+  assert.equal(filled.choices[6], choices[6], 'Write my own chosen but empty is the user choice too');
+  assert.equal(filled.choices[3], choices[3], 'an item with no recommended option stays unanswered');
+  assert.equal(filled.choices[4], choices[4], 'a text item is never filled');
+});
+
+test('FR-DEC-014 AC-1: a fill keeps the note, respects max, and leaves a multiple item the user began below its min', () => {
+  const doc = model.readDecisionDocument({ title: 't', items: [
+    { key: 'm', type: 'multiple', title: 'M', max: 1, options: [{ key: 'p', label: 'P', recommended: true }, { key: 't', label: 'T', recommended: true }] },
+    { key: 'n', type: 'multiple', title: 'N', min: 2, options: [{ key: 'p', label: 'P', recommended: true }, { key: 't', label: 'T', recommended: true }, { key: 'd', label: 'D' }] },
+  ] });
+  const begun = { ...model.EMPTY_CHOICE, selected: ['d'] };
+  const filled = model.fillWithRecommendations(doc, [{ ...model.EMPTY_CHOICE, note: 'keep me' }, begun]);
+  assert.deepEqual(filled.filled, [1]);
+  assert.deepEqual(filled.choices[0].selected, ['p'], 'no more than max');
+  assert.equal(filled.choices[0].note, 'keep me');
+  assert.equal(filled.choices[1], begun);
+});
+
+test('FR-DEC-014 AC-1: a filled answer is stored with via recommended-fill and reads back filled; changing it makes it the user answer', () => {
+  const doc = model.readDecisionDocument(longRequest);
+  const filled = model.fillWithRecommendations(doc, doc.items.map(() => model.EMPTY_CHOICE)).choices;
+  const answer = model.answerOf(doc.items[0], filled[0]);
+  assert.equal(answer.via, 'recommended-fill');
+  assert.deepEqual(answer.selectedOptionKeys, ['a']);
+  const back = model.choicesFromAnswers(doc, [longRow(1, { selectedOptionKeys: ['a'], via: 'recommended-fill' })]);
+  assert.equal(back[0].recommendedFill, true);
+  assert.equal(model.answerOf(doc.items[0], model.pickOption(doc.items[0], filled[0], 'b')).via, 'user');
+  assert.equal(model.answerOf(doc.items[0], model.pickOption(doc.items[0], filled[0], 'a')).via, 'user', 'choosing it again is the user choice');
+  assert.equal(model.answerOf(doc.items[2], model.pickOther(doc.items[2], filled[2])).via, 'user');
+  assert.equal(model.answerOf(doc.items[0], model.pickLater(filled[0])).via, 'deferred');
+  assert.equal(model.answerOf(doc.items[0], { ...filled[0], note: 'a note' }).via, 'recommended-fill', 'a note does not change the choice');
+});
+
+test('FR-DEC-014 AC-1: the Fill button fills the unanswered items, marks their cards and saves them as recommended-fill, leaving the user choices', async () => {
+  const client = fakeClient(longRecord({ draft: [longRow(2, { selectedOptionKeys: ['a'] }), longRow(6, { via: 'deferred' })] }));
+  await openWindow(client);
+  assert.ok(fillButton(), 'Fill with recommendations is offered');
+  has(fillButton()?.textContent, 'decision.summary.fillRecommended');
+  await click(fillButton());
+  assert.deepEqual(draftedAnswers(client), ['1:a:recommended-fill', '3:p,t:recommended-fill', '7:x:recommended-fill'], 'only the unanswered items with a recommendation are filled');
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map((no) => card(document, no)?.getAttribute('data-recommended-fill') ?? '-'), ['true', '-', 'true', '-', '-', '-', 'true']);
+  has(card(document, 1)?.textContent, 'decision.item.recommendedFill');
+  assert.ok(card(document, 1)?.textContent?.includes('Stable'), 'the folded line shows the filled option');
+  assert.ok(card(document, 2)?.textContent?.includes('Short'), 'the user choice of item 2 stays');
+  has(card(document, 6)?.textContent, 'decision.option.decideLater');
+  assert.deepEqual(checkedKeys(card(document, 4)!), [], 'no recommendation, nothing filled');
+  assert.equal(fillButton(), null, 'nothing is left to fill');
+  await click(card(document, 1)?.querySelector('button.decision-item-change'));
+  assert.deepEqual(checkedKeys(card(document, 1)!), ['a'], 'the filled card opens with the recommended option chosen');
+  await focus(inputOf(option(document, 1, 'b')));
+  await click(option(document, 1, 'b')?.querySelector('.decision-option-label'));
+  assert.equal(card(document, 1)?.getAttribute('data-recommended-fill'), null, 'a changed answer is the user answer');
+  assert.deepEqual(draftedAnswers(client).slice(0, 1), ['1:b:user']);
+});
+
+test('FR-DEC-014 AC-1: a read-only request offers no Fill with recommendations', async () => {
+  const client = fakeClient(decidedRecord({ answers: [], draft: [] }));
+  await openWindow(client);
+  assert.equal(fillButton(), null);
+});
+
+test('FR-DEC-014 AC-2: Decide sends the filled items as recommended-fill and the items the user chose as user', async () => {
+  const client = fakeClient(record({ draft: [answerRow(2, { selectedOptionKeys: ['p'] }), answerRow(3, { text: 'Signed out' }), answerRow(4, { selectedOptionKeys: ['x'] })] }));
+  await openWindow(client);
+  await click(fillButton());
+  await click(decide(document));
+  assert.equal(client.submits.length, 1);
+  assert.deepEqual(client.submits[0].answers.map((answer) => answer.itemNo + ':' + answer.via), ['1:recommended-fill', '2:user', '3:user', '4:user']);
+});
+
+test('FR-DEC-014 AC-3: a request with fewer than six items shows no table of contents and keeps chosen cards open', async () => {
+  const client = fakeClient(record({ draft: fullDraft() }));
+  await openWindow(client);
+  assert.equal(toc(), null);
+  assert.deepEqual([1, 2, 3, 4].map(collapsed), [false, false, false, false]);
+});
+
+test('FR-DEC-014 AC-3: six or more items show a table of contents with progress, and chosen cards fold to one line', async () => {
+  const client = fakeClient(longRecord({ draft: [longRow(2, { selectedOptionKeys: ['b'] }), longRow(6, { via: 'deferred' })] }));
+  await openWindow(client);
+  assert.ok(toc(), 'the table of contents is shown');
+  assert.ok(toc()?.textContent?.includes(fill('decision.summary.progress', { decided: 2, total: 7 })), toc()?.textContent ?? '');
+  const bar = toc()?.querySelector('[role="progressbar"]');
+  assert.equal(bar?.getAttribute('aria-valuenow'), '2');
+  assert.equal(bar?.getAttribute('aria-valuemax'), '7');
+  assert.deepEqual(tocStates(), ['1:open', '2:done', '3:open', '4:open', '5:open', '6:done', '7:open']);
+  assert.ok(toc()?.textContent?.includes('Release notes'), 'entries name the items');
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map(collapsed), [false, true, false, false, false, true, false]);
+  assert.equal(card(document, 2)?.querySelectorAll('input, textarea').length, 0, 'a folded card is one line, without its options');
+  assert.ok(card(document, 2)?.textContent?.includes('Release notes'));
+  assert.ok(card(document, 2)?.textContent?.includes('Long'), 'the folded line shows the answer');
+  has(card(document, 6)?.textContent, 'decision.option.decideLater');
+});
+
+test('FR-DEC-014 AC-3: five items show no table of contents and six do, folding their chosen cards', async () => {
+  for (const [count, shown] of [[5, false], [6, true]] as const) {
+    const items = longRequest.items.slice(0, count);
+    const client = fakeClient(longRecord({ formTypes: longForms.slice(0, count), request: { ...structuredClone(longRequest), items: structuredClone(items) }, draft: [longRow(2, { selectedOptionKeys: ['b'] })] }));
+    const { cleanup } = await openWindow(client);
+    assert.equal(toc() !== null, shown, count + ' items');
+    assert.equal(collapsed(2), shown, count + ' items: the chosen card folds only with the table of contents');
+    await cleanup();
+  }
+});
+
+test('FR-DEC-014 AC-3: Change opens a folded card, a card being answered stays open, and it folds once the user moves on', async () => {
+  const client = fakeClient(longRecord({ draft: [longRow(2, { selectedOptionKeys: ['b'] })] }));
+  await openWindow(client);
+  const change = card(document, 2)?.querySelector('button.decision-item-change');
+  has(change?.textContent, 'decision.item.change');
+  await click(change);
+  assert.equal(collapsed(2), false);
+  assert.ok(inputOf(option(document, 2, 'a')), 'its options are back');
+  assert.deepEqual(tocStates()[1], '2:current');
+  await focus(inputOf(option(document, 1, 'a')));
+  await click(option(document, 1, 'a')?.querySelector('.decision-option-label'));
+  assert.equal(collapsed(1), false, 'the card just answered stays open');
+  assert.equal(collapsed(2), true, 'the card left behind folds');
+  await click(toc()?.querySelector('[data-toc-item="4"]'));
+  assert.equal(collapsed(1), true);
+  assert.equal(focusedItem(), '4', 'the entry moves to its card');
+});
+
+test('FR-DEC-014 AC-4: J, K and Alt+Up or Down move between items, N to the next unanswered one', async () => {
+  const client = fakeClient(record({ draft: [answerRow(2, { selectedOptionKeys: ['p'] })] }));
+  await openWindow(client);
+  await focus(card(document, 1));
+  assert.equal(await press(card(document, 1), 'j'), true, 'a handled key is not passed on');
+  assert.equal(focusedItem(), '2');
+  await press(document.activeElement, 'k');
+  assert.equal(focusedItem(), '1');
+  await press(document.activeElement, 'ArrowDown', { altKey: true });
+  assert.equal(focusedItem(), '2');
+  await press(document.activeElement, 'ArrowUp', { altKey: true });
+  assert.equal(focusedItem(), '1');
+  await press(document.activeElement, 'n');
+  assert.equal(focusedItem(), '3', 'item 2 is answered, so N skips it');
+});
+
+test('FR-DEC-014 AC-4: 1 to 9 choose that option of the item with focus, but inside a text field they are typed', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  await focus(card(document, 1));
+  await press(card(document, 1), '2');
+  assert.deepEqual(checkedKeys(card(document, 1)!), ['b']);
+  assert.deepEqual(draftedAnswers(client), ['1:b:user']);
+  const note = card(document, 1)?.querySelector('textarea.decision-item-note');
+  await focus(note);
+  assert.equal(await press(note, '1'), false, 'the digit is left to the text field');
+  assert.equal(await press(note, 'j'), false);
+  assert.equal(document.activeElement === note, true, 'J inside a text field does not move');
+  assert.deepEqual(checkedKeys(card(document, 1)!), ['b']);
+  assert.equal(client.drafts.length, 1);
+});
+
+test('FR-DEC-014 AC-4: Ctrl or Cmd+Enter decides, even from a text field, and Esc closes the window', async () => {
+  const closes: string[] = [];
+  const client = fakeClient(record({ draft: fullDraft() }));
+  await render(h(DecisionWindow, { id: 'DR-0042', surface: 'page', client, onClose: () => { closes.push('closed'); } }));
+  const note = card(document, 1)?.querySelector('textarea.decision-item-note');
+  await focus(note);
+  assert.equal(await press(note, 'Enter', { ctrlKey: true }), true);
+  assert.equal(client.submits.length, 1);
+  await press(card(document, 2), 'Escape');
+  assert.deepEqual(closes, ['closed']);
+});
+
+test('FR-DEC-014 AC-4: Ctrl+Enter with an item still empty submits nothing and moves to that item', async () => {
+  const client = fakeClient(record({ draft: [answerRow(1, { selectedOptionKeys: ['a'] })] }));
+  await openWindow(client);
+  await focus(card(document, 1));
+  await press(card(document, 1), 'Enter', { ctrlKey: true });
+  assert.equal(client.submits.length, 0);
+  assert.equal(focusedItem(), '2', 'the first empty item');
+});
+
+test('FR-DEC-014 AC-4: with the focus on an option of a card, J moves on and a digit picks in that card', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  await focus(inputOf(option(document, 1, 'a')));
+  await press(document.activeElement, '2');
+  assert.deepEqual(checkedKeys(card(document, 1)!), ['b']);
+  await focus(inputOf(option(document, 1, 'b')));
+  await press(document.activeElement, 'j');
+  assert.equal(focusedItem(), '2');
+  await focus(inputOf(option(document, 2, 'p')));
+  await press(document.activeElement, '3');
+  assert.deepEqual(checkedKeys(card(document, 2)!), ['d'], 'the digit counts in the card with focus');
+});
+
+test('FR-DEC-014 AC-4: Cmd+Enter decides too', async () => {
+  const client = fakeClient(record({ draft: fullDraft() }));
+  await openWindow(client);
+  await focus(card(document, 1));
+  await press(card(document, 1), 'Enter', { metaKey: true });
+  assert.equal(client.submits.length, 1);
+});
+
+test('FR-DEC-014 AC-5: with the focus outside the decision window its keys are left to the rest of the app', async () => {
+  const closes: string[] = [];
+  const client = fakeClient(record({ draft: fullDraft() }));
+  await render(h(DecisionWindow, { id: 'DR-0042', surface: 'window', client, onClose: () => { closes.push('closed'); } }));
+  const outside = document.createElement('button');
+  document.body.appendChild(outside);
+  try {
+    await focus(outside);
+    const passedOn = [] as boolean[];
+    passedOn.push(await press(outside, 'j'));
+    passedOn.push(await press(outside, '2'));
+    passedOn.push(await press(outside, 'n'));
+    passedOn.push(await press(outside, 'ArrowDown', { altKey: true }));
+    passedOn.push(await press(outside, 'Enter', { ctrlKey: true }));
+    passedOn.push(await press(outside, 'Escape'));
+    assert.deepEqual(passedOn, [false, false, false, false, false, false], 'no key was taken from the app');
+    assert.equal(document.activeElement === outside, true, 'the focus stays outside');
+    assert.equal(client.submits.length, 0);
+    assert.equal(client.drafts.length, 0);
+    assert.deepEqual(closes, []);
+  } finally {
+    outside.remove();
+  }
+});
+
+test('FR-DEC-014 AC-4: with the focus on the window itself, outside any card, the shortcuts still act', async () => {
+  const closes: string[] = [];
+  const client = fakeClient();
+  await render(h(DecisionWindow, { id: 'DR-0042', surface: 'window', client, onClose: () => { closes.push('closed'); } }));
+  const surface = document.querySelector('.window-dialog-surface');
+  assert.ok(surface, 'the window dialog surface is drawn');
+  await focus(surface);
+  assert.equal(await press(surface, 'j'), true);
+  assert.equal(focusedItem(), '1', 'J from the window goes to the first item');
+  await focus(surface);
+  await press(surface, 'Escape');
+  assert.deepEqual(closes, ['closed']);
+});
+
+test('FR-DEC-014 AC-4: Esc closes the window the way its close button does, keeping where the window was', async () => {
+  const closes: string[] = [];
+  const client = fakeClient();
+  await render(h(DecisionWindow, { id: 'DR-0042', surface: 'window', client, onClose: () => { closes.push('closed'); } }));
+  await focus(card(document, 1));
+  await press(card(document, 1), 'Escape');
+  assert.deepEqual(closes, ['closed']);
+  const storage = view().localStorage;
+  const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index) ?? '');
+  assert.ok(keys.some((key) => key.includes('decision-window-DR-0042')), 'the window geometry was saved as on close: ' + keys.join(','));
+});
+
+test('FR-DEC-014 AC-1 AC-4: after Fill with recommendations the focus stays in the window, on the first item still empty', async () => {
+  const client = fakeClient(longRecord({ draft: [longRow(2, { selectedOptionKeys: ['a'] })] }));
+  await openWindow(client);
+  await focus(fillButton());
+  await click(fillButton());
+  assert.equal(focusedItem(), '4', 'item 4 has no recommendation and is still empty');
+  await press(document.activeElement, 'n');
+  assert.equal(focusedItem(), '5', 'the shortcuts keep working');
+});
+
+test('FR-DEC-014 AC-1 AC-4: when the fill answers every item the focus goes to Decide', async () => {
+  const client = fakeClient(record({ draft: [answerRow(2, { selectedOptionKeys: ['p'] }), answerRow(3, { text: 'Bye' }), answerRow(4, { selectedOptionKeys: ['x'] })] }));
+  await openWindow(client);
+  await focus(fillButton());
+  await click(fillButton());
+  assert.equal(document.activeElement === decide(document), true, 'Decide has the focus');
+});

@@ -267,3 +267,18 @@ test('FR-DEC-013 AC-3 the same options chosen in another order are no change', (
   const text = formatDecisionResult(source({ answers: reordered, previousAnswers: earlier }));
   assert.equal(text.split('\n')[1], DECISION_TERMINAL_FRAME.en.changedItems([]));
 });
+
+test('FR-DEC-014 AC-2 the result text marks exactly the items filled with recommendations, in each frame language', () => {
+  const answers = [
+    answer(1, { selectedOptionKeys: ['a'], via: 'recommended-fill' }),
+    answer(2, { selectedOptionKeys: ['AC-2'] }),
+    answer(3, { text: 'Bye' }),
+    answer(4, { selectedOptionKeys: ['x'], via: 'recommended-fill' }),
+  ];
+  for (const lang of ['en', 'ko'] as const) {
+    const mark = DECISION_TERMINAL_FRAME[lang].recommendedFill;
+    const lines = formatDecisionResult(source({ request: request(lang), answers })).split('\n');
+    const marked = lines.filter((line) => line.includes(mark)).map((line) => line.split('.')[0]);
+    assert.deepEqual(marked, ['1', '4'], lang + ': ' + lines.join(' | '));
+  }
+});
