@@ -1,0 +1,40 @@
+{
+  "wave": "wave-5",
+  "round": 2,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "W5-R2-D01",
+      "reason": "Round-1 finding W5-R1-001 (agent fontFamily in mermaid config reached the diagram CSS as url(https://...)) is fixed by a6592c63 and covered by 831b027d. Both cases in decisionSecurity.test.ts pass. A fresh scratch probe under the same jsdom + real mermaid harness also found no unblocked resource load (url() to a non-fragment, @import, image-set, src()) for diagram-scoped font keys (sequence.messageFontFamily/actorFontFamily/noteFontFamily, journey.taskFontFamily, gantt.fontFamily, er.fontFamily) or for themeVariables.fontFamily/primaryColor in frontmatter. Command: cd frontend && timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx --tsconfig tsconfig.test.json --test /tmp/claude-1000/s/622358901341/scratchpad/w5r2probe4.scratch.test.mts -> every case LOADS [] and evilHits=0."
+    },
+    {
+      "id": "W5-R2-D02",
+      "reason": "Probe: DOMPurify-allowed loading tags (<video poster>, <audio src>, <input type=image src>) in labels of 16 diagram types (flowchart, flowchart with an agent dompurifyConfig, class, state, kanban, block, sequence, er, timeline, journey, requirement, gantt, quadrant, pie; mindmap and architecture fall back to source). No loading element survives in any drawn SVG. The text shows as escaped text, also inside the two foreignObject labels of journey diagrams. Commands: the w5r2probe/w5r2probe3 scratch tests in /tmp/claude-1000/s/622358901341/scratchpad, all pass, tags= empty except the escaped journey foreignObject."
+    },
+    {
+      "id": "W5-R2-D03",
+      "reason": "Agent classDef/style with fill:url(...) and C4 UpdateElementStyle with url(...) are not drawn (shown as source), so nothing loads. This is the AC-5 fallback and not a defect."
+    },
+    {
+      "id": "W5-R2-D04",
+      "reason": "frontend/tests/unit/lightThemeTokens.test.ts fails 1/12 on components/UsageLimits/UsageLimits.css (#d97757). The last change to that file is 98eebb2d, an ancestor of the window base e810d2ab, and the window does not touch it. The failure existed before wave-5 and is not in verify.sh. The SEC-DEC-002 AC-7 NOT_SCANNED entry for decisionMermaid.ts is present, and its test passes."
+    },
+    {
+      "id": "W5-R2-D05",
+      "reason": "Draft save sends only the items that changed (createDraftSaver). This keeps AC-9, because DecisionService replaces each named item in the revision-0 draft and keeps the items not named (DecisionService.ts:310)."
+    },
+    {
+      "id": "W5-R2-D06",
+      "reason": "The Korean text in frontend/src/components/decision/decisionReferences.ts:38-39 is in a code comment, which C-007 exempts. i18nGuards passes in verify.sh."
+    }
+  ],
+  "residual": [
+    "Whether a real browser fetches anything from the drawn SVG was not measured. This verification is read-only and starts no browser or server, and jsdom stands in for layout as in decisionSecurity.test.ts.",
+    "Checked and passing: verify.sh exit 0 (decision frontend 96/96). server/src/services/TerminalResourcePolicy.test.ts 21/21 (C-011). node tools/wave3/terminal-resource-consumer-manifest.test.mjs exit 0. The diff window does not change the sealed or pinned paths of C-001 and C-002 (WsRouter, wsSendPolicy, TerminalResourcePolicy*, benchmarks, SessionManager, WebSocketContext, TerminalView), and it does not touch frontend/src/editor (C-005). The only DecisionRequest and decisionId matches are in the IR-DEC-002 AC-11 guard test (C-003). No PRD-43..46 excluded feature was found: no Notification or Audio API, no list search, no comparison table, no docs/spec reading in components/decision. Every AC of FR-DEC-003 (AC-1..15), FR-DEC-004 (AC-1..2) and SEC-DEC-002 (AC-1..8) is cited by at least one file under frontend/tests. The match is exact on the AC number: decisionModel.test.ts, decisionMarkdown.test.ts and decisionSecurity.test.ts."
+  ],
+  "regression": {
+    "command": "bash docs/research/decision-request/waves/verify.sh",
+    "exit_code": 0
+  }
+}
