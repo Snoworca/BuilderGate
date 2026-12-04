@@ -327,14 +327,19 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     if (applyChanges([[item, next]])) setActiveItem(item.no);
   }, [applyChanges]);
 
-  // @req FR-DEC-014 AC-3 AC-4
-  /** Goes to an item: its card opens, comes into view and takes the focus. */
-  const goToItem = useCallback((no: number) => {
-    setActiveItem(no);
+  /** Brings an item's card into view and gives it the focus. */
+  const focusCard = useCallback((no: number) => {
     const card = cardRefs.current.get(no);
     card?.scrollIntoView?.({ block: 'nearest' });
     card?.focus({ preventScroll: true });
   }, []);
+
+  // @req FR-DEC-014 AC-3 AC-4
+  /** Goes to an item: its card opens, comes into view and takes the focus. */
+  const goToItem = useCallback((no: number) => {
+    setActiveItem(no);
+    focusCard(no);
+  }, [focusCard]);
 
   /** The element the window's keys are listened on: the dialog surface around the view, else the view's own surface. */
   const keyHostRef = useRef<HTMLElement | null>(null);
@@ -371,9 +376,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     const first = firstUnanswered(doc, current);
     if (first !== null) {
       setHintItem(first);
-      const card = cardRefs.current.get(first);
-      card?.scrollIntoView?.({ block: 'nearest' });
-      card?.focus({ preventScroll: true });
+      focusCard(first);
       return;
     }
     setHintItem(null);
@@ -403,7 +406,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     // A reread that came while the submit was on its way could not tell whose decision it showed;
     // with the submit over and its reply lost, the record it read is judged again (AC-11).
     if (!result.ok && !result.decision && recordRef.current !== null) applyRecord(recordRef.current);
-  }, [doc, id, takeAnswer, applyRecord, readDelivery]);
+  }, [doc, id, takeAnswer, applyRecord, readDelivery, focusCard]);
 
   // @req FR-DEC-007 AC-2
   const confirmEnter = useCallback(() => {
@@ -559,7 +562,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
       </div>
     );
   } else {
-    const answered = doc.items.filter((item, index) => !isUnanswered(item, choices[index] ?? EMPTY_CHOICE)).length;
+    const answeredItem = (index: number) => !isUnanswered(doc.items[index], choices[index] ?? EMPTY_CHOICE);
+    const answered = doc.items.filter((_item, index) => answeredItem(index)).length;
     // @req FR-DEC-007 AC-1 AC-4: where the result goes, and whether that session is gone.
     const decidedDelivery = record.status === 'pending' ? null : delivery;
     const targetKey = decidedDelivery?.targetSessionKey ?? record.deliveryTargetSessionKey ?? record.requesterSessionKey;
@@ -575,7 +579,6 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     // @req FR-DEC-014 AC-3: a long request shows its contents and folds the chosen cards other than the one the user is on.
     const long = doc.items.length >= TOC_MIN_ITEMS;
     const chosen = chosenAnswers(doc, choices);
-    const answeredItem = (index: number) => !isUnanswered(doc.items[index], choices[index] ?? EMPTY_CHOICE);
     const tocEntries: DecisionTocEntry[] = doc.items.map((item, index) => ({
       no: item.no,
       title: item.title,
@@ -620,7 +623,6 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
           <DecisionTargetPicker
             list={targetList}
             busy={busy}
-            allowRecordOnly
             onChoose={(sessionKey) => { void deliveryAction('choose-session', sessionKey); }}
             onRecordOnly={() => { void deliveryAction('record-only'); }}
             onClose={pickerAsked ? () => setPickerAsked(false) : undefined}

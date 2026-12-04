@@ -1,9 +1,9 @@
 // FR-DEC-001: the one owner of the decision request rules. REST routes and MCP tools call it and keep no
 // rule of their own, so the same input through either leaves the same stored state.
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
-import { formatDecisionResult, frameLangOf, type DecisionResultAnswer } from './decisionTerminalText.js';
+import { formatDecisionResult, frameLangOf, type DecisionResultAnswer, type DecisionResultSource } from './decisionTerminalText.js';
 import { isLongerThan, textOf } from './decisionRequestText.js';
-import { DecisionDelivery, decisionDeliveryAccepts, type DecisionDeliveryView, type DecisionPaster, type DecisionTerminal } from './decisionDelivery.js';
+import { DECISION_CANCELLABLE_REVISION, DecisionDelivery, decisionDeliveryAccepts, type DecisionDeliveryView, type DecisionPaster, type DecisionTerminal } from './decisionDelivery.js';
 import {
   DECISION_ANSWER_VIAS,
   DECISION_FORM_TYPES,
@@ -198,12 +198,39 @@ const KEEP_OR_SET_DRAFT_FIELDS = `overall_note = CASE WHEN ? THEN ? ELSE overall
 const draftFieldParams = (input: DecisionDraftInput): [number, string | null, string | null] =>
   [...(input.overallNote === undefined ? [0, null] as const : [1, input.overallNote] as const), frameLangOf(input.uiLang) ?? null];
 
+// @req FR-DEC-001 AC-3
+// @req FR-DEC-013 AC-2
+/** What deciding sets, for a submit and a correction alike: a new revision, decided now, waiting to be typed; parameters from decideParams. */
+const DECIDE_FIELDS = `revision = revision + 1, decided_at = ?, delivery_state = 'waiting', delivery_enter = ?, ${KEEP_OR_SET_DRAFT_FIELDS}`;
+const decideParams = (at: string, input: DecisionDraftInput): unknown[] => [at, input.pressEnter === true ? 1 : 0, ...draftFieldParams(input)];
+
 /** WHERE condition of a change allowed only while the request is pending. */
 const PENDING_ONLY = "status = 'pending'";
 
 // @req FR-DEC-013 AC-2
 /** WHERE condition of Decide again: a decided request at the expected revision (the one parameter) whose delivery ended. */
 const CORRECTABLE = "status = 'decided' AND revision = ? AND delivery_state IN ('delivered', 'recorded')";
+/** CORRECTABLE as a test of a row already read. */
+const isCorrectable = (row: Pick<DecisionRequestRecord, 'status' | 'revision' | 'deliveryState'>, expected: number): boolean =>
+  row.status === 'decided' && row.revision === expected && (row.deliveryState === 'delivered' || row.deliveryState === 'recorded');
+
+/** The draft's overall note and frame language once input is merged into it, as KEEP_OR_SET_DRAFT_FIELDS writes them. */
+const draftFrameAfter = (input: DecisionDraftInput, overallNote: string | null, uiLang: string | null): { overallNote: string | null; uiLang: string | null } => ({
+  overallNote: input.overallNote === undefined ? overallNote : input.overallNote,
+  uiLang: frameLangOf(input.uiLang) ?? uiLang,
+});
+
+/** The draft's answers with each input answer in place of its item's, as writeDecisionAnswers upserts them. */
+function draftAnswersAfter(draft: readonly DecisionResultAnswer[], answers: readonly DecisionAnswerInput[]): DecisionResultAnswer[] {
+  const merged = new Map<number, DecisionResultAnswer>(draft.map((answer) => [answer.itemNo, answer]));
+  for (const answer of answers) {
+    merged.set(answer.itemNo, {
+      itemNo: answer.itemNo, selectedOptionKeys: answer.selectedOptionKeys, otherText: answer.otherText ?? null,
+      text: answer.text ?? null, note: answer.note ?? null, via: answer.via ?? 'user',
+    });
+  }
+  return [...merged.values()].sort((a, b) => a.itemNo - b.itemNo);
+}
 
 const standIn = (read: DocumentUnavailable): RequestDocument => ({ ok: true, request: null, unavailable: read.reason });
 
@@ -353,9 +380,8 @@ export class DecisionService {
     const { db, clock } = this.deps;
     const at = clock.now().toISOString();
     const submitted = this.transition(id, 'decided', {
-      set: `revision = revision + 1, decided_at = ?, delivery_state = 'waiting',
-        delivery_target_session_key = requester_session_key, delivery_enter = ?, ${KEEP_OR_SET_DRAFT_FIELDS}`,
-      setParams: [at, input.pressEnter === true ? 1 : 0, ...draftFieldParams(input)],
+      set: `${DECIDE_FIELDS}, delivery_target_session_key = requester_session_key`,
+      setParams: decideParams(at, input),
     }, () => this.writeRevision(id, checked.answers, at));
     // @req FR-DEC-006 AC-1
     if (submitted.ok) void this.delivery.enqueue(id);
@@ -380,12 +406,11 @@ export class DecisionService {
     if (!document.ok) return document;
     const at = clock.now().toISOString();
     const won = inTransaction(db, () => {
-      const received = this.receivedBefore(id, expected + 1);
-      const changes = db.prepare(`UPDATE decision_requests SET revision = revision + 1, decided_at = ?, delivery_state = 'waiting',
+      const received = this.receivedBefore(getDecisionRequest(db, id), expected + 1);
+      const changes = db.prepare(`UPDATE decision_requests SET ${DECIDE_FIELDS},
           delivery_failure_code = NULL, delivered_at = NULL, delivered_text = NULL, delivered_revision = ?,
-          delivery_target_session_key = COALESCE(delivery_target_session_key, requester_session_key),
-          delivery_enter = ?, ${KEEP_OR_SET_DRAFT_FIELDS}
-        WHERE id = ? AND ${CORRECTABLE}`).run(at, received, input.pressEnter === true ? 1 : 0, ...draftFieldParams(input), id, expected).changes;
+          delivery_target_session_key = COALESCE(delivery_target_session_key, requester_session_key)
+        WHERE id = ? AND ${CORRECTABLE}`).run(...decideParams(at, input), received, id, expected).changes;
       if (Number(changes) === 0) return false;
       this.writeRevision(id, checked.answers, at);
       return true;
@@ -412,30 +437,22 @@ export class DecisionService {
     if (!document.ok) return document;
     const { db } = this.deps;
     const row = getDecisionRequest(db, id);
-    if (!row || !this.isCorrectable(id, expected)) return this.refusal(id, document);
-    const answers = new Map<number, DecisionResultAnswer>(listDecisionAnswers(db, id, 0).map((answer) => [answer.itemNo, answer]));
-    for (const answer of checked.answers) {
-      answers.set(answer.itemNo, {
-        itemNo: answer.itemNo, selectedOptionKeys: answer.selectedOptionKeys, otherText: answer.otherText ?? null,
-        text: answer.text ?? null, note: answer.note ?? null, via: answer.via ?? 'user',
-      });
-    }
+    if (!row || !isCorrectable(row, expected)) return this.refusal(id, document);
     return {
       ok: true,
-      text: formatDecisionResult({
-        id,
-        request: document.request,
-        answers: [...answers.values()].sort((a, b) => a.itemNo - b.itemNo),
-        overallNote: input.overallNote === undefined ? row.overallNote : input.overallNote,
-        explanationItems: listDecisionExplanationItemNos(db, id),
-        uiLang: frameLangOf(input.uiLang) ?? getDecisionUiLang(db, id),
-        previousAnswers: this.correctedAnswers(id, expected + 1),
+      text: this.formatRevision(id, document.request, {
+        answers: draftAnswersAfter(listDecisionAnswers(db, id, 0), checked.answers),
+        ...draftFrameAfter(input, row.overallNote, getDecisionUiLang(db, id)),
+        previousAnswers: this.correctedAnswers(row, expected + 1),
       }),
     };
   }
 
-  private isCorrectable(id: string, expected: number): boolean {
-    return this.deps.db.prepare(`SELECT 1 AS correctable FROM decision_requests WHERE id = ? AND ${CORRECTABLE}`).get(id, expected) !== undefined;
+  // @req FR-DEC-005 AC-1 AC-2
+  // @req FR-DEC-013 AC-3
+  /** The typed text of a revision's answers: the one formatting the delivery and the correction preview share. */
+  private formatRevision(id: string, request: unknown, revision: Pick<DecisionResultSource, 'answers' | 'overallNote' | 'uiLang' | 'previousAnswers'>): string {
+    return formatDecisionResult({ id, request, ...revision, explanationItems: listDecisionExplanationItemNos(this.deps.db, id) });
   }
 
   // @req FR-DEC-013 AC-3
@@ -443,8 +460,8 @@ export class DecisionService {
    * The answers a correction revision is compared with for its changed-items line: those of the last revision typed
    * into the agent terminal, which is what the agent acted on; the revision before it when none was ever typed.
    */
-  private correctedAnswers(id: string, correctionRevision: number): DecisionAnswerRecord[] {
-    return listDecisionAnswers(this.deps.db, id, this.receivedBefore(id, correctionRevision) ?? correctionRevision - 1);
+  private correctedAnswers(row: DecisionRequestRecord, correctionRevision: number): DecisionAnswerRecord[] {
+    return listDecisionAnswers(this.deps.db, row.id, this.receivedBefore(row, correctionRevision) ?? correctionRevision - 1);
   }
 
   // @req FR-DEC-013 AC-3
@@ -453,11 +470,10 @@ export class DecisionService {
    * correction is made it is the current revision if that one was typed; correct() keeps the answer as delivered_revision,
    * so it still holds once the correction itself is typed.
    */
-  private receivedBefore(id: string, correctionRevision: number): number | null {
-    const { db } = this.deps;
-    const row = getDecisionRequest(db, id);
-    if (row?.revision === correctionRevision - 1 && row.deliveryState === 'delivered') return row.revision;
-    return getDecisionDeliveredRevision(db, id);
+  private receivedBefore(row: DecisionRequestRecord | undefined, correctionRevision: number): number | null {
+    if (!row) return null;
+    if (row.revision === correctionRevision - 1 && row.deliveryState === 'delivered') return row.revision;
+    return getDecisionDeliveredRevision(this.deps.db, row.id);
   }
 
   // @req FR-DEC-001 AC-3
@@ -501,14 +517,11 @@ export class DecisionService {
     const corrected = row.status === 'decided' && row.revision > 1;
     return {
       ok: true,
-      text: formatDecisionResult({
-        id: row.id,
-        request: read.request,
+      text: this.formatRevision(row.id, read.request, {
         answers: listDecisionAnswers(db, id, row.revision),
         overallNote: row.overallNote,
-        explanationItems: listDecisionExplanationItemNos(db, id),
         uiLang: getDecisionUiLang(db, id),
-        ...(corrected ? { previousAnswers: this.correctedAnswers(id, row.revision) } : {}),
+        ...(corrected ? { previousAnswers: this.correctedAnswers(row, row.revision) } : {}),
       }),
     };
   }
@@ -527,7 +540,7 @@ export class DecisionService {
     const cancelled = this.transition(id, 'pending', {
       set: `revision = revision - 1, decided_at = NULL, delivery_state = 'none', delivery_failure_code = NULL,
         delivery_target_session_key = NULL, delivery_enter = NULL`,
-      where: "delivery_state = 'waiting' AND revision = 1",
+      where: `delivery_state = 'waiting' AND revision = ${DECISION_CANCELLABLE_REVISION}`,
     }, () => {
       db.prepare('DELETE FROM decision_answers WHERE request_id = ? AND revision = (SELECT revision + 1 FROM decision_requests WHERE id = ?)')
         .run(id, id);
@@ -777,12 +790,11 @@ export class DecisionService {
    * An item with nothing chosen is unanswered, which the server leaves to the window as it does for every item type,
    * so only an answer with at least one and fewer than min is refused. A draft is not held to min: it may be half done.
    */
-  private checkDecision(id: string, input: DecisionDraftInput, status: DecisionStatus): { ok: true; answers: DecisionAnswerInput[] } | DecisionFailure {
+  private checkDecision(id: string, input: DecisionDraftInput, status: DecisionStatus): CheckedAnswers | DecisionFailure {
     const checked = this.checkDraft(id, input, status);
     if (!checked.ok) return checked;
     if (input.pressEnter !== undefined && typeof input.pressEnter !== 'boolean') return invalid('pressEnter must be true or false');
-    const read = this.readDocument(id);
-    const items = read.ok ? (read.request as { items?: unknown }).items : undefined;
+    const { items } = checked;
     if (!Array.isArray(items)) return checked;
     const draft = listDecisionAnswers(this.deps.db, id, 0);
     for (const [index, item] of items.entries()) {
@@ -804,18 +816,19 @@ export class DecisionService {
    * The answers as the database takes them, or why not. A request that is no longer pending answers its state
    * first; the conditional update stays the final judge. Each answer must fit the item of the stored request it
    * names; while that request cannot be read only the form types are checked, and the change answers why it cannot.
+   * The items of the stored request come with the answers, so a submit reads the request once.
    */
-  private checkDraft(id: string, input: DecisionDraftInput, status: DecisionStatus = 'pending'): { ok: true; answers: DecisionAnswerInput[] } | DecisionFailure {
+  private checkDraft(id: string, input: DecisionDraftInput, status: DecisionStatus = 'pending'): CheckedAnswers | DecisionFailure {
     const request = getDecisionRequest(this.deps.db, id);
     if (!request) return { ok: false, code: 'DECISION_NOT_FOUND', id };
     if (request.status !== status) return this.refusal(id, this.documentOrUnavailable(id));
     if (!isOptionalText(input.overallNote)) return invalid('overallNote must be text');
     if (isLongerThanNoteLimit(input.overallNote)) return noteTooLong(`overallNote is longer than ${DECISION_NOTE_MAX_CHARS} characters`);
-    const { answers } = input;
-    if (answers === undefined) return { ok: true, answers: [] };
-    if (!Array.isArray(answers)) return invalid('answers must be an array');
     const read = this.readDocument(id);
     const items = read.ok ? (read.request as { items?: unknown }).items : undefined;
+    const { answers } = input;
+    if (answers === undefined) return { ok: true, answers: [], items };
+    if (!Array.isArray(answers)) return invalid('answers must be an array');
     const checked: DecisionAnswerInput[] = [];
     for (const [index, answer] of answers.entries()) {
       const problem = answerProblem(answer, request.formTypes);
@@ -827,9 +840,12 @@ export class DecisionService {
       if (misfit) return answerInvalid(`answers[${index}]: ${misfit}`);
       checked.push(shaped);
     }
-    return { ok: true, answers: checked };
+    return { ok: true, answers: checked, items };
   }
 }
+
+/** Answers checked against the stored request, with that request's items (undefined while it cannot be read). */
+type CheckedAnswers = { ok: true; answers: DecisionAnswerInput[]; items: unknown };
 
 const EXPECTED_REVISION_REASON = 'expectedRevision must be the revision of the decision, a whole number from 1';
 const isRevision = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;

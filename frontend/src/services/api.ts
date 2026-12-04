@@ -1200,39 +1200,31 @@ export const roleApi = {
 // FR-DEC-003: the decision window's read, draft save and submit (IR-DEC-001). A refusal is an
 // answer, not a failure; a refused change carries the current state for the window to show.
 async function decisionCall(method: 'GET' | 'PUT' | 'POST', path: string, body?: DecisionDraftBody): Promise<DecisionCallResult> {
-  return readDecisionResponse(await decisionFetch(method, path, body));
+  return readDecisionResponse(await decisionFetch(method, path, body), readDecisionAnswer);
 }
 
 /** A decision route under /api/decisions, behind the JWT, with a JSON body when there is one. */
 function decisionFetch(method: 'GET' | 'PUT' | 'POST', path: string, body?: DecisionDraftBody): Promise<Response> {
-  return authFetch(`${API_BASE}/decisions${path}`, {
-    method,
-    headers: body === undefined ? getAuthHeaders() : { 'Content-Type': 'application/json', ...getAuthHeaders() },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  return decisionRequest({ method, path: `${API_BASE}/decisions${path}`, body });
 }
 
-async function readDecisionResponse(res: Response): Promise<DecisionCallResult> {
+/** The answer of a decision route as `read` reads it; a refusal carries the server's message. */
+async function readDecisionResponse<T>(res: Response, read: (status: number, data: unknown, message: string) => T): Promise<T> {
   const data: unknown = await res.json().catch(() => null);
-  return readDecisionAnswer(res.status, data, res.ok ? '' : parseApiErrorPayload(res.status, res.statusText, data));
+  return read(res.status, data, res.ok ? '' : parseApiErrorPayload(res.status, res.statusText, data));
 }
 
 const decisionPath = (id: string) => `/${encodeURIComponent(id)}`;
 
 // @req FR-DEC-007 AC-6
-/** A delivery read or action, behind the JWT like every decision route. */
-async function decisionDeliveryFetch(call: DecisionDeliveryCall | { method: 'GET'; path: string; body?: undefined }): Promise<Response> {
+/** A decision request at its whole path, behind the JWT, with a JSON body when there is one. */
+function decisionRequest(call: DecisionDeliveryCall | { method: 'GET' | 'PUT' | 'POST'; path: string; body?: DecisionDraftBody }): Promise<Response> {
   const { body } = call;
   return authFetch(call.path, {
     method: call.method,
     headers: body === undefined ? getAuthHeaders() : { 'Content-Type': 'application/json', ...getAuthHeaders() },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-}
-
-async function readDeliveryResponse(res: Response) {
-  const data: unknown = await res.json().catch(() => null);
-  return readDecisionDeliveryAnswer(res.status, data, res.ok ? '' : parseApiErrorPayload(res.status, res.statusText, data));
 }
 
 const textOrNullOf = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
@@ -1250,17 +1242,13 @@ export const decisionApi: DecisionClient = {
   saveDraft: (id, body) => decisionCall('PUT', `${decisionPath(id)}/draft`, body),
   submit: (id, body) => decisionCall('POST', `${decisionPath(id)}/submit`, body),
   // @req FR-DEC-007 AC-3 AC-6
-  delivery: async (id) => readDeliveryResponse(await decisionDeliveryFetch({ method: 'GET', path: `${API_BASE}/decisions${decisionPath(id)}/delivery` })),
+  delivery: async (id) => readDecisionResponse(await decisionFetch('GET', `${decisionPath(id)}/delivery`), readDecisionDeliveryAnswer),
   // @req FR-DEC-007 AC-4 AC-5 AC-6 AC-7
-  deliveryAction: async (id, action, sessionKey) => readDeliveryResponse(await decisionDeliveryFetch(decisionDeliveryCall(id, action, sessionKey))),
+  deliveryAction: async (id, action, sessionKey) => readDecisionResponse(await decisionRequest(decisionDeliveryCall(id, action, sessionKey)), readDecisionDeliveryAnswer),
   // @req FR-DEC-007 AC-6
-  cancelDelivery: async (id) => readDecisionResponse(await decisionDeliveryFetch(decisionDeliveryCall(id, 'cancel-and-edit'))),
+  cancelDelivery: async (id) => readDecisionResponse(await decisionRequest(decisionDeliveryCall(id, 'cancel-and-edit')), readDecisionAnswer),
   // @req FR-DEC-007 AC-1
-  correctionPreview: async (id, body) => {
-    const res = await decisionFetch('POST', `${decisionPath(id)}/correction-preview`, body);
-    const data: unknown = await res.json().catch(() => null);
-    return readDecisionPreviewAnswer(res.status, data, res.ok ? '' : parseApiErrorPayload(res.status, res.statusText, data));
-  },
+  correctionPreview: async (id, body) => readDecisionResponse(await decisionFetch('POST', `${decisionPath(id)}/correction-preview`, body), readDecisionPreviewAnswer),
   // @req FR-DEC-007 AC-4 AC-7
   /** Every session the session registry knows, as the target picker offers them. */
   targets: async (): Promise<DecisionTargetCandidate[]> => {

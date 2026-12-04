@@ -2,8 +2,6 @@
 // requester session, the user picks another; the sessions most likely to be the same agent come first.
 import type { DecisionDeliveryView, DecisionRecord, DecisionTargetCandidate } from './decisionModel.ts';
 
-export type { DecisionTargetCandidate } from './decisionModel.ts';
-
 /** The rules in the order the picker lists them. */
 export const DECISION_TARGET_RULES = ['cwd-and-agent', 'cwd', 'workspace', 'rest'] as const;
 export type DecisionTargetRule = (typeof DECISION_TARGET_RULES)[number];

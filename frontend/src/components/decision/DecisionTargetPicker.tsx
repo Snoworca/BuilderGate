@@ -16,19 +16,23 @@ export interface DecisionTargetPickerProps {
   /** The ranked sessions, read again with the request; the preselection stands only until the user picks. */
   list: DecisionTargetList;
   busy: boolean;
-  /** Record only ends the delivery without typing; an explanation question has no such choice (design D-101). */
-  allowRecordOnly: boolean;
   onChoose: (sessionKey: string) => void;
   onRecordOnly: () => void;
   /** Absent while the picker must stay, because the target is gone. */
   onClose?: () => void;
 }
 
+/** The user's pick while it is still listed, else none; before any pick, the preselection. */
+function pickedOrPreselected(list: DecisionTargetList, picked: string | undefined): string | null {
+  if (picked === undefined) return list.preselected;
+  return list.targets.some((target) => target.sessionKey === picked) ? picked : null;
+}
+
 // @req FR-DEC-007 AC-4 AC-5 AC-7
-export function DecisionTargetPicker({ list, busy, allowRecordOnly, onChoose, onRecordOnly, onClose }: DecisionTargetPickerProps) {
+export function DecisionTargetPicker({ list, busy, onChoose, onRecordOnly, onClose }: DecisionTargetPickerProps) {
   /** The session the user picked; undefined until a pick, after which no preselection replaces it. */
   const [picked, setPicked] = useState<string | undefined>(undefined);
-  const selected = picked === undefined ? list.preselected : list.targets.some((target) => target.sessionKey === picked) ? picked : null;
+  const selected = pickedOrPreselected(list, picked);
   return (
     <section className="decision-target-picker" aria-label={t('decision.target.title')}>
       <h3 className="decision-section-title">{t('decision.target.title')}</h3>
@@ -62,11 +66,9 @@ export function DecisionTargetPicker({ list, busy, allowRecordOnly, onChoose, on
         >
           {t('decision.target.choose')}
         </Button>
-        {allowRecordOnly && (
-          <Button size="sm" className="decision-target-record-only" disabled={busy} onClick={onRecordOnly}>
-            {t('decision.delivery.action.recordOnly')}
-          </Button>
-        )}
+        <Button size="sm" className="decision-target-record-only" disabled={busy} onClick={onRecordOnly}>
+          {t('decision.delivery.action.recordOnly')}
+        </Button>
         {onClose !== undefined && (
           <Button size="sm" className="decision-target-close" onClick={onClose}>{t('common.close')}</Button>
         )}

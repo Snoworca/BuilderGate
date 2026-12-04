@@ -6,9 +6,8 @@ import {
   isDeliveryTargetGone,
   rankDecisionTargets,
   showsTargetPicker,
-  type DecisionTargetCandidate,
 } from '../../src/components/decision/decisionTargetModel.ts';
-import type { DecisionDeliveryView } from '../../src/components/decision/decisionModel.ts';
+import type { DecisionDeliveryView, DecisionTargetCandidate } from '../../src/components/decision/decisionModel.ts';
 
 const origin = { cwd: '/work/api', agentKind: 'claude', workspaceId: 'w1' };
 const candidate = (sessionKey: string, fields: Partial<DecisionTargetCandidate> = {}): DecisionTargetCandidate => ({

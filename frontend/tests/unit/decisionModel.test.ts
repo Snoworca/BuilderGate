@@ -70,7 +70,7 @@ type DecisionClient = import('../../src/components/decision/decisionModel.ts').D
 type DecisionAnswerInput = import('../../src/components/decision/decisionModel.ts').DecisionAnswerInput;
 type DecisionListRow = import('../../src/components/decision/decisionModel.ts').DecisionListRow;
 type DecisionDeliveryView = import('../../src/components/decision/decisionModel.ts').DecisionDeliveryView;
-type DecisionTargetCandidate = import('../../src/components/decision/decisionTargetModel.ts').DecisionTargetCandidate;
+type DecisionTargetCandidate = import('../../src/components/decision/decisionModel.ts').DecisionTargetCandidate;
 
 const h = React.createElement;
 
