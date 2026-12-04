@@ -100,8 +100,69 @@
 
 .decision-background-text,
 .decision-item-detail-text {
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.decision-md > :first-child,
+.decision-md p:first-child,
+.decision-md .decision-md-p:first-child {
+  margin-top: 0;
+}
+
+.decision-md > :last-child,
+.decision-md p:last-child,
+.decision-md .decision-md-p:last-child {
+  margin-bottom: 0;
+}
+
+/* A paragraph that holds a reference chip, drawn as a span so the expanded reference may hold blocks. */
+.decision-md-p {
+  display: block;
+  margin: 1em 0;
+}
+
+.decision-ref-chip {
+  display: inline;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--accent-tint);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.decision-ref-chip[aria-expanded="true"] {
+  border-color: var(--focus-ring);
+}
+
+.decision-ref-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.decision-ref-panel {
+  display: block;
+  margin: var(--sp-1) 0;
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+}
+
+.decision-ref-title {
+  display: block;
+  font-weight: 600;
+}
+
+.decision-ref-body,
+.decision-ref-source {
+  display: block;
+  margin-top: var(--sp-1);
+}
+
+.decision-ref-source-label {
+  color: var(--fg-muted);
 }
 
 .decision-items {

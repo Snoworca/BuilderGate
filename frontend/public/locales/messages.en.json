@@ -222,6 +222,7 @@
   "decision.status.dismissed": "Dismissed",
   "decision.status.superseded": "Replaced by a new request",
   "decision.background.title": "Background",
+  "decision.reference.source": "Source",
   "decision.item.kindSingle": "Choose one",
   "decision.item.kindMultiple": "Choose any",
   "decision.item.kindMultipleMax": "Choose up to {max}",

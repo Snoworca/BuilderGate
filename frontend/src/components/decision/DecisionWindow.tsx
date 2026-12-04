@@ -10,6 +10,7 @@ import { WindowDialog } from '../dialog/WindowDialog';
 import { Chip } from '../ui';
 import type { ChipTone } from '../ui';
 import { DecisionItemCard } from './DecisionItemCard.tsx';
+import { DecisionMarkdown } from './DecisionMarkdown.tsx';
 import { DecisionSummary } from './DecisionSummary.tsx';
 import {
   answerOf,
@@ -77,6 +78,7 @@ function hintFor(item: DecisionDocItem, choice: DecisionChoice): string {
 }
 
 // @req FR-DEC-003 AC-1 AC-2 AC-7 AC-8 AC-9 AC-10 AC-11 AC-14 AC-15
+// @req FR-DEC-004 AC-1
 export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowProps) {
   const [record, setRecord] = useState<DecisionRecord | null>(null);
   const [choices, setChoices] = useState<DecisionChoice[] | null>(null);
@@ -229,7 +231,7 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
         {doc.background !== null && (
           <section className="decision-background">
             <h3 className="decision-section-title">{t('decision.background.title')}</h3>
-            <div className="decision-background-text">{doc.background}</div>
+            <div className="decision-background-text"><DecisionMarkdown text={doc.background} references={doc.references} /></div>
           </section>
         )}
         <div className="decision-items">
@@ -239,6 +241,7 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
               <DecisionItemCard
                 key={item.no}
                 item={item}
+                references={doc.references}
                 choice={choice}
                 readOnly={locked}
                 hint={hintItem === item.no ? hintFor(item, choice) : null}

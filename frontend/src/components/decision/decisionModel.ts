@@ -1,6 +1,7 @@
 // FR-DEC-003: what the decision window knows about a request and the user's choices, without React.
 // The window reads the request document an agent uploaded, keeps the user's in-progress choices
 // apart from the server record, and turns each choice into the answer the server stores.
+import { readDecisionReferences, textOrNull, type DecisionReference } from './decisionReferences.ts';
 
 export type DecisionStatus = 'pending' | 'decided' | 'cancelled' | 'dismissed' | 'superseded';
 export type DecisionFormType = 'single' | 'multiple' | 'text';
@@ -132,6 +133,8 @@ export interface DecisionDocItem {
 export interface DecisionDocument {
   title: string;
   background: string | null;
+  /** FR-DEC-004: what the reference keys in background, detail and answers stand for. */
+  references: DecisionReference[];
   items: DecisionDocItem[];
 }
 
@@ -154,11 +157,11 @@ const FORM_TYPES: readonly DecisionFormType[] = ['single', 'multiple', 'text'];
 
 const recordOf = (value: unknown): Record<string, unknown> =>
   (typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {});
-const textOrNull = (value: unknown): string | null => (value === undefined || value === null ? null : String(value));
 const wholeOrNull = (value: unknown): number | null => (Number.isInteger(value) ? value as number : null);
 const texts = (value: unknown): string[] => (Array.isArray(value) ? value.map((entry) => String(entry)) : []);
 
 // @req FR-DEC-003 AC-3 AC-5 AC-6
+// @req FR-DEC-004 AC-1
 /** The uploaded document as the window draws it; anything unreadable reads as absent rather than failing the window. */
 export function readDecisionDocument(request: unknown): DecisionDocument {
   const fields = recordOf(request);
@@ -166,6 +169,7 @@ export function readDecisionDocument(request: unknown): DecisionDocument {
   return {
     title: String(fields.title ?? ''),
     background: textOrNull(fields.background),
+    references: readDecisionReferences(fields.references),
     items: items.map((raw, index): DecisionDocItem => {
       const item = recordOf(raw);
       const type = FORM_TYPES.includes(item.type as DecisionFormType) ? item.type as DecisionFormType : 'single';

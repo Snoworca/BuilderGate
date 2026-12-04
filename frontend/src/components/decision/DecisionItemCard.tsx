@@ -4,6 +4,8 @@ import { useEffect, useId, useRef } from 'react';
 import type { Ref } from 'react';
 import { t } from '../../i18n/i18n.ts';
 import { Chip } from '../ui';
+import { DecisionMarkdown } from './DecisionMarkdown.tsx';
+import type { DecisionReference } from './decisionReferences.ts';
 import {
   canPick,
   chosenCount,
@@ -20,6 +22,8 @@ const NOTE_MAX_CHARS = 2000;
 
 export interface DecisionItemCardProps {
   item: DecisionDocItem;
+  /** FR-DEC-004: the request's references, whose keys in the detail become chips. */
+  references: readonly DecisionReference[];
   choice: DecisionChoice;
   readOnly: boolean;
   /** Shown on the card after Decide found it unanswered. */
@@ -88,7 +92,8 @@ function OptionRow({ item, option, choice, readOnly, name, onChange }: {
 }
 
 // @req FR-DEC-003 AC-3 AC-4 AC-5 AC-6
-export function DecisionItemCard({ item, choice, readOnly, hint, onChange, cardRef }: DecisionItemCardProps) {
+// @req FR-DEC-004 AC-1
+export function DecisionItemCard({ item, references, choice, readOnly, hint, onChange, cardRef }: DecisionItemCardProps) {
   const id = useId();
   const name = `decision-${id}`;
   const questionId = `${name}-question`;
@@ -115,7 +120,7 @@ export function DecisionItemCard({ item, choice, readOnly, hint, onChange, cardR
       {item.detail !== null && (
         <details className="decision-item-detail">
           <summary>{t('decision.item.detail')}</summary>
-          <div className="decision-item-detail-text">{item.detail}</div>
+          <div className="decision-item-detail-text"><DecisionMarkdown text={item.detail} references={references} /></div>
         </details>
       )}
       {item.type === 'text' ? (
