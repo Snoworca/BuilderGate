@@ -97,5 +97,96 @@
     "The pre-existing dev Workspace-1 and its restored shell in server/data were not touched."
   ],
   "prod_listeners_before": "PID 74584 LISTENING on 0.0.0.0:2001, 0.0.0.0:2002, 0.0.0.0:3333, 0.0.0.0:3334, [::]:2001, [::]:2002",
-  "prod_listeners_after": "PID 74584 LISTENING on 0.0.0.0:2001, 0.0.0.0:2002, 0.0.0.0:3333, 0.0.0.0:3334, [::]:2001, [::]:2002"
+  "prod_listeners_after": "PID 74584 LISTENING on 0.0.0.0:2001, 0.0.0.0:2002, 0.0.0.0:3333, 0.0.0.0:3334, [::]:2001, [::]:2002",
+  "recheck": {
+    "head": "86052280f15bf7da585bbe3807fc6171270c07b1",
+    "fixes": [
+      "64201e4c",
+      "c39d3f5f",
+      "86052280"
+    ],
+    "server": {
+      "pid": 288959,
+      "dist_mtime": "2026-12-05T02:06:17+09:00",
+      "health": {
+        "status": "ok",
+        "rootsForeign": false,
+        "buildId": "08b49d3d5716"
+      },
+      "listeners": "2222/2221/23333/23334 only, pid 288959"
+    },
+    "regression": {
+      "command": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/decision-request/waves/verify.sh",
+      "exit": 0,
+      "run_before_server": true,
+      "counts": "server tsc ok; test-runner 533 passed; server node:test 270/270; frontend tsc -b ok; i18n+drawer 17/17; frontend decision 287/287; 0 fail"
+    },
+    "request": {
+      "id": "DR-0003",
+      "from": "bash tab via MCP key + caller session",
+      "cancelled_after": true
+    },
+    "checks": [
+      {
+        "id": "a",
+        "name": "summary area",
+        "result": "pass",
+        "evidence": "answer list inside the window (first row x=177 = content edge), compact rows, own scroll; footer 197 of 720 px; Decide at y 747-779 inside the window in both themes; items keep about 480 px to scroll",
+        "screenshot": "/home/beom/work/git/BuilderGate/.playwright-mcp/decision-recheck-a1-window-dark.png; /home/beom/work/git/BuilderGate/.playwright-mcp/decision-recheck-a2-window-light-answered.png"
+      },
+      {
+        "id": "b",
+        "name": "pending list rows",
+        "result": "pass",
+        "evidence": "rows are styled cards: title, progress, agent, session, workspace, age, more menu; 끝난 요청 group folded",
+        "screenshot": "/home/beom/work/git/BuilderGate/.playwright-mcp/decision-recheck-b1-list-light.png; /home/beom/work/git/BuilderGate/.playwright-mcp/decision-recheck-b2-list-dark.png"
+      },
+      {
+        "id": "c",
+        "name": "?decision=<id> page",
+        "result": "pass",
+        "evidence": "page view in both themes; summary numbers inside (x=16), Decide visible at bottom, no horizontal overflow",
+        "screenshot": "/home/beom/work/git/BuilderGate/.playwright-mcp/decision-recheck-c1-page-dark.png; /home/beom/work/git/BuilderGate/.playwright-mcp/decision-recheck-c2-page-light.png"
+      },
+      {
+        "id": "d",
+        "name": "markdown table borders",
+        "result": "pass",
+        "evidence": "td 1px solid border, 12px padding, header row shaded",
+        "screenshot": "/home/beom/work/git/BuilderGate/.playwright-mcp/decision-recheck-a1-window-dark.png; /home/beom/work/git/BuilderGate/.playwright-mcp/decision-recheck-c2-page-light.png"
+      },
+      {
+        "id": "e",
+        "name": "held explanation shown live",
+        "result": "pass",
+        "evidence": "question on item 2 with bash in front: within about 2 s and without reload the item shows 아직 질문을 전달하지 못했습니다 with 지금 입력 / 텍스트 복사 / 다른 세션에 묻기 / 질문 거두기. The specific reason (agent not in front) is not named on the question, only the general not-delivered line",
+        "screenshot": "/home/beom/work/git/BuilderGate/.playwright-mcp/decision-recheck-e1-explain-held-live.png; /home/beom/work/git/BuilderGate/.playwright-mcp/decision-recheck-e2-explain-held-dark.png"
+      },
+      {
+        "id": "f",
+        "name": "phone width 390 px",
+        "result": "pass",
+        "evidence": "opened from the menu (결정 요청 1); window fills the screen with 이전/다음 bar, table wraps, no horizontal scroll (scrollWidth 390); list rows wrap cleanly; dark and light",
+        "screenshot": "/home/beom/work/git/BuilderGate/.playwright-mcp/decision-recheck-f1-phone-window.png; /home/beom/work/git/BuilderGate/.playwright-mcp/decision-recheck-f4-phone-window-light.png; /home/beom/work/git/BuilderGate/.playwright-mcp/decision-recheck-f2-phone-list-dark.png; /home/beom/work/git/BuilderGate/.playwright-mcp/decision-recheck-f3-phone-list-light.png"
+      }
+    ],
+    "remaining_visual": [
+      {
+        "severity": "low",
+        "description": "A held explanation question shows only the general line 아직 질문을 전달하지 못했습니다; the hold reason (agent not in front) that the result banner names is not shown on the question."
+      },
+      {
+        "severity": "low",
+        "description": "The summary area scrolls on its own, so the 입력될 내용 preview text sits below its heading out of view until the user scrolls the summary."
+      },
+      {
+        "severity": "low",
+        "description": "At 390 px the mermaid flowchart is scaled down until its labels are hard to read."
+      }
+    ],
+    "cleanup": "DR-0003 cancelled; workspace 4f6755c0-a3bf-471e-99fa-37cc695b09a1 deleted; pid 288959 cmdline checked and stopped with SIGTERM; 2222/2221/23333/23334 free; password, JWT, MCP key and verify-config.json5 deleted; no password or key found in .playwright-mcp or the server log",
+    "prod_listeners_before": "TCP 0.0.0.0:2001 0.0.0.0:0 LISTENING 74584 TCP 0.0.0.0:2002 0.0.0.0:0 LISTENING 74584 TCP 0.0.0.0:3333 0.0.0.0:0 LISTENING 74584 TCP 0.0.0.0:3334 0.0.0.0:0 LISTENING 74584 TCP [::]:2001 [::]:0 LISTENING 74584 TCP [::]:2002 [::]:0 LISTENING 74584",
+    "prod_listeners_after": "TCP 0.0.0.0:2001 0.0.0.0:0 LISTENING 74584 TCP 0.0.0.0:2002 0.0.0.0:0 LISTENING 74584 TCP 0.0.0.0:3333 0.0.0.0:0 LISTENING 74584 TCP 0.0.0.0:3334 0.0.0.0:0 LISTENING 74584 TCP [::]:2001 [::]:0 LISTENING 74584 TCP [::]:2002 [::]:0 LISTENING 74584",
+    "prod_unchanged": true
+  }
 }
