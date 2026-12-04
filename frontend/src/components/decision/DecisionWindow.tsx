@@ -36,6 +36,7 @@ import {
   choicesFromAnswers,
   createDraftSaver,
   enterWarningDue,
+  explanationAnswerKey,
   fillWithRecommendations,
   pickOption,
   rememberEnterWarning,
@@ -43,6 +44,7 @@ import {
   firstUnanswered,
   isDecidedElsewhere,
   isUnanswered,
+  isUnreadExplanation,
   offersDecideAgain,
   offersExplainMore,
   readDecisionDocument,
@@ -204,12 +206,27 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   const explanationSeqRef = useRef(0);
   /** FR-DEC-012 AC-7: the items out of view that just got an answer. */
   const [arrived, setArrived] = useState<number[]>([]);
+  /**
+   * FR-DEC-012 AC-7 AC-8: the items whose answer came out of view and that the user has not gone to yet (View, the table of
+   * contents, the phone steps or scrolling). Their answers are not seen, so the request is not marked read; this outlives the strip.
+   */
+  const [unvisited, setUnvisited] = useState<readonly number[]>([]);
   const takeExplanations = useCallback((list: readonly DecisionExplanationView[]) => {
     explanationSeqRef.current += 1;
     const fresh = arrivedExplanationItems(explanationsRef.current, list).filter((no) => isOffscreen(cardRefs.current.get(no)));
     explanationsRef.current = list;
     setExplanations(list);
-    if (fresh.length > 0) setArrived(fresh);
+    if (fresh.length > 0) {
+      setArrived(fresh);
+      setUnvisited((before) => [...new Set([...before, ...fresh])]);
+    }
+  }, []);
+  // @req FR-DEC-012 AC-8: an item scrolled into view is visited.
+  const noteScrolled = useCallback(() => {
+    setUnvisited((before) => {
+      const still = before.filter((no) => isOffscreen(cardRefs.current.get(no)));
+      return still.length === before.length ? before : still;
+    });
   }, []);
   const readExplanations = useCallback(() => {
     if (explainClient === undefined) return;
@@ -356,15 +373,25 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   }, []);
   /** The item the phone view shows; null on the other surfaces, which show every item. */
   const shownItem = paged ? Math.min(step, doc.items.length) + 1 : null;
+  /** The unread answers the user has had on screen; the server marks a request's answers together, so only once all were seen. */
+  const seenAnswersRef = useRef(new Set<string>());
   useEffect(() => {
     if (explainClient === undefined || explanations === null || !tabShown) return;
-    const unreadEntries = explanations.filter((entry) => entry.readAt === null && entry.answers.length > 0);
-    if (shownItem !== null && unreadEntries.some((entry) => entry.itemNo !== shownItem)) return;
-    const unread = unreadEntries.flatMap((entry) => entry.answers.map((answer) => `${entry.id}#${answer.seq}`)).join(' ');
-    if (unread === '' || unread === markedUnreadRef.current) return;
+    const unreadEntries = explanations.filter(isUnreadExplanation);
+    const keysOf = (entry: DecisionExplanationView) => entry.answers.map((answer) => explanationAnswerKey(entry, answer.seq));
+    for (const entry of unreadEntries) {
+      const inView = (shownItem === null || entry.itemNo === shownItem) && !unvisited.includes(entry.itemNo);
+      if (inView) for (const key of keysOf(entry)) seenAnswersRef.current.add(key);
+    }
+    const unreadKeys = unreadEntries.flatMap(keysOf);
+    if (unreadKeys.length === 0 || unreadKeys.some((key) => !seenAnswersRef.current.has(key))) return;
+    const unread = unreadKeys.join(' ');
+    if (unread === markedUnreadRef.current) return;
     markedUnreadRef.current = unread;
-    explainClient.markRead(id).then((result) => { if (result.ok) takeExplanations(result.explanations); }, () => undefined);
-  }, [explainClient, explanations, id, takeExplanations, tabShown, shownItem]);
+    /** A mark that did not reach the server is tried again the next time the answers are shown. */
+    const retry = () => { if (markedUnreadRef.current === unread) markedUnreadRef.current = ''; };
+    explainClient.markRead(id).then((result) => { if (result.ok) takeExplanations(result.explanations); else retry(); }, retry);
+  }, [explainClient, explanations, id, takeExplanations, tabShown, shownItem, unvisited]);
 
   // @req FR-DEC-012 AC-7
   useEffect(() => {
@@ -441,6 +468,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   /** Goes to an item: its card opens, comes into view and takes the focus; the phone view turns to its step. */
   const goToItem = useCallback((no: number) => {
     setActiveItem(no);
+    setUnvisited((before) => (before.includes(no) ? before.filter((other) => other !== no) : before));
     if (paged) setStep(no - 1);
     focusCard(no);
   }, [focusCard, paged]);
@@ -783,7 +811,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
       />
     );
     body = (
-      <div className="decision-view">
+      <div className="decision-view" onScroll={unvisited.length > 0 ? noteScrolled : undefined}>
         <header className="decision-header">
           <div className="decision-title">{record.title || doc.title}</div>
           <div className="decision-meta">

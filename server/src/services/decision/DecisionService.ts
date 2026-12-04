@@ -388,8 +388,10 @@ export class DecisionService {
     const asked = countByRequest(db, `SELECT request_id, count(*) AS n FROM decision_explanations
       WHERE state = 'asked' GROUP BY request_id`);
     const drafted = countByRequest(db, 'SELECT request_id, count(*) AS n FROM decision_answers WHERE revision = 0 GROUP BY request_id');
-    const unread = countByRequest(db, `SELECT request_id, count(*) AS n FROM decision_explanations
-      WHERE state = 'answered' AND read_at IS NULL GROUP BY request_id`);
+    // @req FR-DEC-012 AC-8: an answer not read is unread whatever its question became (IR-DEC-004 AC-4 AC-5).
+    const unread = countByRequest(db, `SELECT request_id, count(*) AS n FROM decision_explanations e
+      WHERE read_at IS NULL AND EXISTS (SELECT 1 FROM decision_explanation_answers a WHERE a.request_id = e.request_id AND a.question_id = e.id)
+      GROUP BY request_id`);
     const nowMs = this.deps.clock.now().getTime();
     const decisions = listDecisionRequests(db, filter === 'all' ? undefined : filter as DecisionStatus)
       .map(({ deliveredText: _typed, ...row }) => ({
@@ -691,10 +693,10 @@ export class DecisionService {
       this.writeRevision(id, checked.answers, at);
       this.supersedeWaitingQuestions(id);
     });
-    // @req FR-DEC-006 AC-1
+    // @req FR-DEC-006 AC-1 AC-6: what the questions held goes first, so one session gets its deliveries in the order they came.
     if (submitted.ok) {
-      void this.delivery.enqueue(id);
       this.releaseQuestionHolds(held);
+      void this.delivery.enqueue(id);
     }
     return submitted;
   }

@@ -664,9 +664,20 @@ export function explanationThread(explanations: readonly DecisionExplanationView
 const itemNosOf = (entries: readonly DecisionExplanationView[]): number[] => [...new Set(entries.map((entry) => entry.itemNo))].sort((a, b) => a - b);
 
 // @req FR-DEC-012 AC-8
+/** A question with an answer the user has not read, whatever the question became (IR-DEC-004 AC-4 AC-5); the list counts the same. */
+export function isUnreadExplanation(entry: DecisionExplanationView): boolean {
+  return entry.answers.length > 0 && entry.readAt === null;
+}
+
+/** The identity of one answer among the explanations of a request. */
+export function explanationAnswerKey(entry: Pick<DecisionExplanationView, 'id'>, seq: number): string {
+  return `${entry.id}#${seq}`;
+}
+
+// @req FR-DEC-012 AC-8
 /** The items with an answer the user has not read: the unread dots of the table of contents, counted as the list counts them. */
 export function unreadExplanationItems(explanations: readonly DecisionExplanationView[]): number[] {
-  return itemNosOf(explanations.filter((entry) => entry.state === 'answered' && entry.answers.length > 0 && entry.readAt === null));
+  return itemNosOf(explanations.filter(isUnreadExplanation));
 }
 
 // @req FR-DEC-012 AC-11
@@ -679,8 +690,8 @@ export function waitingExplanationItems(explanations: readonly DecisionExplanati
 /** The items that got an answer since the explanations read before; nothing on the first read. */
 export function arrivedExplanationItems(before: readonly DecisionExplanationView[] | null, after: readonly DecisionExplanationView[]): number[] {
   if (before === null) return [];
-  const known = new Set(before.flatMap((entry) => entry.answers.map((answer) => `${entry.id}#${answer.seq}`)));
-  return itemNosOf(after.filter((entry) => entry.answers.some((answer) => !known.has(`${entry.id}#${answer.seq}`))));
+  const known = new Set(before.flatMap((entry) => entry.answers.map((answer) => explanationAnswerKey(entry, answer.seq))));
+  return itemNosOf(after.filter((entry) => entry.answers.some((answer) => !known.has(explanationAnswerKey(entry, answer.seq)))));
 }
 
 // @req FR-DEC-012 AC-8

@@ -10,11 +10,9 @@ import type {
   DecisionService,
 } from './decision/DecisionService.js';
 import { MCP_DECISION_STORE_UNAVAILABLE } from './decision/decisionFeature.js';
-import { isLongerThan } from './decision/decisionRequestText.js';
 import {
   DECISION_GUIDE_TOOL,
   DECISION_ITEM_TYPES,
-  DECISION_REQUEST_LIMITS,
   checkDecisionRequest,
   type DecisionRequestInvalid,
   type DecisionRequestTooLarge,
@@ -402,17 +400,21 @@ function explain(service: McpDecisionService, args: Rec, requester: DecisionRequ
 const explainInvalid = (path: string, reason: string): DecisionRequestInvalid =>
   ({ ok: false, code: 'DECISION_INVALID', path, reason, guide: DECISION_GUIDE_TOOL });
 
-const MARKDOWN_LIMIT = DECISION_REQUEST_LIMITS.markdownCharacters;
+const EXPLAIN_REFERENCE_FIELDS = ['key', 'title', 'body', 'source'] as const;
 
-const tooLargeMarkdown = (field: string): DecisionRequestTooLarge =>
-  ({ ok: false, code: 'DECISION_TOO_LARGE', field, limit: MARKDOWN_LIMIT, reason: `${field} is longer than ${MARKDOWN_LIMIT} characters` });
-
-const REFERENCE_FIELDS = ['key', 'title', 'body', 'source'];
+/** The request fields an answer is checked as, named back as the explain arguments they came from. */
+const EXPLAIN_FIELD_NAMES: Readonly<Record<string, string>> = { background: 'markdown', request: 'answer' };
+const explainField = (field: string): string => EXPLAIN_FIELD_NAMES[field] ?? field;
 
 type ExplainArguments = { ok: true; id: string; input: Omit<DecisionExplainInput, 'answerer'> };
 
 // @req IR-DEC-004 AC-2 AC-6
-/** The explain arguments the service takes, or the first one that is malformed or over its size limit. */
+/**
+ * The explain arguments the service takes, or the first one that is malformed or over its size limit. The markdown and
+ * references are checked by the request validator (D-024) as the background and references of a request, which holds
+ * them to the mermaid limits and to the size of a whole request; that request text is never smaller than the answer
+ * they make together, so the stored answer keeps within 256 KB.
+ */
 function checkExplainArguments(args: Rec): ExplainArguments | DecisionRequestInvalid | DecisionRequestTooLarge {
   if (!isId(args.id)) return idRequired() as DecisionRequestInvalid;
   const { item, question, markdown, references } = args;
@@ -420,25 +422,19 @@ function checkExplainArguments(args: Rec): ExplainArguments | DecisionRequestInv
   if (question !== undefined && (typeof question !== 'string' || question === '')) return explainInvalid('question', 'question is a question id, like Q2');
   if (typeof markdown !== 'string' || markdown.trim() === '') return explainInvalid('markdown', 'markdown is required text');
   if (!isWellFormedUnicode(markdown)) return explainInvalid('markdown', 'markdown is not well-formed Unicode');
-  if (isLongerThan(markdown, MARKDOWN_LIMIT)) return tooLargeMarkdown('markdown');
-  if (references !== undefined && !Array.isArray(references)) return explainInvalid('references', 'references must be an array');
-  for (const [index, reference] of (references ?? []).entries()) {
-    const path = `references[${index}]`;
-    if (typeof reference !== 'object' || reference === null || Array.isArray(reference)) return explainInvalid(path, 'a reference is an object');
-    const unknown = Object.keys(reference).find((field) => !REFERENCE_FIELDS.includes(field));
-    if (unknown !== undefined) return explainInvalid(`${path}.${unknown}`, `a reference has only ${REFERENCE_FIELDS.join(', ')}`);
-    const fields = reference as Rec;
-    if (typeof fields.key !== 'string' || fields.key === '') return explainInvalid(`${path}.key`, 'key is required text');
-    const notText = REFERENCE_FIELDS.find((field) => fields[field] !== undefined && typeof fields[field] !== 'string');
-    if (notText !== undefined) return explainInvalid(`${path}.${notText}`, `${notText} must be text`);
-    const malformed = REFERENCE_FIELDS.find((field) => typeof fields[field] === 'string' && !isWellFormedUnicode(fields[field] as string));
-    if (malformed !== undefined) return explainInvalid(`${path}.${malformed}`, `${malformed} is not well-formed Unicode`);
-    if (typeof fields.body === 'string' && isLongerThan(fields.body, MARKDOWN_LIMIT)) return tooLargeMarkdown(`${path}.body`);
+  const checked = checkDecisionRequest({ title: DECISION_EXPLAIN_TOOL, background: markdown, references, items: [{ type: 'text', title: DECISION_EXPLAIN_TOOL }] });
+  if (!checked.ok) {
+    return checked.code === 'DECISION_INVALID' ? { ...checked, path: explainField(checked.path) } : { ...checked, field: explainField(checked.field) };
+  }
+  const cited = (references ?? []) as DecisionExplainReference[];
+  for (const [index, reference] of cited.entries()) {
+    const malformed = EXPLAIN_REFERENCE_FIELDS.find((field) => typeof reference[field] === 'string' && !isWellFormedUnicode(reference[field] as string));
+    if (malformed !== undefined) return explainInvalid(`references[${index}].${malformed}`, `${malformed} is not well-formed Unicode`);
   }
   return {
     ok: true,
     id: args.id,
-    input: { item, markdown, ...(question === undefined ? {} : { question }), ...(references === undefined ? {} : { references: references as DecisionExplainReference[] }) },
+    input: { item, markdown, ...(question === undefined ? {} : { question }), ...(references === undefined ? {} : { references: cited }) },
   };
 }
 
