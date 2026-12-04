@@ -216,6 +216,49 @@ test('FR-DEC-011 AC-3 AC-4: an app theme change between the first render and the
   assert.deepEqual(shown(container), ['light'], 'the surface shows the theme applied in the gap');
 });
 
+/** Storage that still reads an older stored dark choice but refuses every write (a full quota). */
+const fullOfDark = {
+  getItem(key: string): string | null { return key === KEY ? 'dark' : null; },
+  setItem(): void { throw new Error('QuotaExceededError'); },
+};
+
+test('FR-DEC-011 AC-1 AC-2 AC-3: a choice the storage refused wins over an older stored choice on this page', async () => {
+  const theme = await loadTheme();
+  const warn = console.warn;
+  console.warn = () => undefined;
+  try {
+    theme.chooseDecisionTheme('light', fullOfDark);
+    assert.equal(theme.currentDecisionTheme(fullOfDark, rootWith('dark')), 'light');
+  } finally {
+    console.warn = warn;
+    theme.chooseDecisionTheme('dark', memoryStorage());
+  }
+});
+
+test('FR-DEC-011 AC-1 AC-2 AC-3: the toggle switches although the storage refuses the write and still holds an older dark', async () => {
+  const storageProto = view().Storage.prototype as unknown as Record<string, unknown>;
+  const { getItem, setItem } = { getItem: storageProto.getItem, setItem: storageProto.setItem };
+  storageProto.getItem = (key: string) => fullOfDark.getItem(key);
+  storageProto.setItem = () => { throw new Error('QuotaExceededError'); };
+  const warn = console.warn;
+  console.warn = () => undefined;
+  try {
+    appTheme.applyTheme('dark');
+    const container = await renderProbes(1);
+    assert.deepEqual(shown(container), ['dark']);
+    await click(container, '[data-probe="0"]');
+    assert.deepEqual(shown(container), ['light'], 'the choice made on this page wins over the stored dark');
+    await click(container, '[data-probe="0"]');
+    assert.deepEqual(shown(container), ['dark']);
+  } finally {
+    storageProto.getItem = getItem;
+    storageProto.setItem = setItem;
+    console.warn = warn;
+    const { chooseDecisionTheme } = await loadTheme();
+    chooseDecisionTheme('dark', memoryStorage());
+  }
+});
+
 // Last in the file: a refused write leaves a page-wide choice, which the finally below replaces with a stored one.
 test('FR-DEC-011 AC-2 AC-3: with blocked storage a surface follows the app theme live, and a choice still holds for every surface of the page', async () => {
   const storageProto = view().Storage.prototype as unknown as Record<string, unknown>;
