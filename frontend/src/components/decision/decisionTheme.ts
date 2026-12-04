@@ -71,9 +71,20 @@ export function currentDecisionTheme(
 // @req FR-DEC-011 AC-2 AC-4
 /**
  * The user's choice: stored for this device and announced to every decision surface of this tab.
- * Where the storage refuses it, the choice still holds on this page and the next visit follows the app theme.
+ * Where the storage refuses it, the choice still holds on this page; the next visit shows an older stored choice, else the app theme.
  */
 export function chooseDecisionTheme(theme: DecisionTheme, storage: PreferenceStorage | null = defaultStorage()): void {
   unstoredChoice = writeDecisionTheme(theme, storage) ? null : theme;
   window.dispatchEvent(new window.CustomEvent<DecisionTheme>(DECISION_THEME_CHANGE_EVENT, { detail: theme }));
+}
+
+// @req FR-DEC-011 AC-4
+/**
+ * Whether a storage event from another tab changes the decision theme: one for its key, or a cleared storage
+ * (no key). Either way the storage now holds something newer than a choice it refused here, so that choice ends.
+ */
+export function acceptDecisionThemeStorageEvent(event: Pick<StorageEvent, 'key'>): boolean {
+  if (event.key !== DECISION_THEME_KEY && event.key !== null) return false;
+  unstoredChoice = null;
+  return true;
 }
