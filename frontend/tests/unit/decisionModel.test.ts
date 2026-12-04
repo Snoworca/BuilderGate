@@ -2490,6 +2490,27 @@ test('FR-DEC-012 AC-6: a prompt held because bracketed paste is off offers Copy 
   assert.deepEqual(actions, ['copy-text', 'choose-session', 'withdraw']);
 });
 
+test('FR-DEC-012 AC-5 AC-7: a question the server holds after answering the ask shows its hold and Insert now without a reload', async () => {
+  const client = explainClient(record());
+  const waitingFields = { deliveryState: 'waiting', deliveredAt: null } as const;
+  const replied = hold();
+  client.calls.askAnswer = async () => {
+    const asked = [explanationOf({ ...waitingFields, reasons: [], actions: ['withdraw'] })];
+    // The server holds the prompt after it built this reply, and its broadcast reaches the window first.
+    client.calls.list = [explanationOf({ ...waitingFields, reasons: ['AGENT_NOT_FOREGROUND'], actions: ['insert-now', 'copy-text', 'choose-session', 'withdraw'] })];
+    emit('decisions:changed', { id: 'DR-0042', pending: 1 });
+    await replied.promise;
+    return { ok: true as const, explanations: asked };
+  };
+  await openWithFeed(client);
+  await click(explainButton(2));
+  replied.release();
+  await settle();
+  const actions = [...(card(document, 2)?.querySelectorAll('[data-explain-action]') ?? [])].map((button) => button.getAttribute('data-explain-action'));
+  assert.deepEqual(actions, ['insert-now', 'copy-text', 'choose-session', 'withdraw'], card(document, 2)?.textContent ?? '');
+  has(card(document, 2)?.querySelector('.decision-explain-status')?.textContent, 'decision.explain.status.notDelivered');
+});
+
 test('FR-DEC-012 AC-11: while a question waits the summary says so in one line, and Decide proceeds at once', async () => {
   const client = explainClient(record({ draft: fullDraft() }), [explanationOf()]);
   await openWindow(client);
