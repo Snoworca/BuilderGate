@@ -165,6 +165,8 @@ export const DecisionItemCard = memo(function DecisionItemCard({
         <span className="decision-item-kind">{kindLabel(item)}</span>
         {filledMark}
       </header>
+      {/* @req FR-DEC-003 AC-3: the question sentence under a heading that is the short title. */}
+      {item.question !== null && <p className="decision-item-qtext">{item.question}</p>}
       {hint !== null && <p className="decision-item-hint" role="alert">{hint}</p>}
       {item.detail !== null && (
         <details className="decision-item-detail">

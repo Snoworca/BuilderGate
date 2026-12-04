@@ -8,6 +8,8 @@ let openIds: readonly string[] = [];
 /** FR-DEC-008 AC-6: the request opened instead of the list, until its window closes or the list opens. */
 let insteadOfList: string | null = null;
 let listOpen = false;
+/** FR-DEC-010 AC-1: the request the decision address shows as a full page; it is not opened again in a window. */
+let pageId: string | null = null;
 let changes: ReadonlyMap<string, number> = new Map();
 /** Socket connects, each of which makes every open window reread its request. */
 let connects = 0;
@@ -25,9 +27,10 @@ function subscribe(listener: () => void): () => void {
 export { subscribe as subscribeDecisionList };
 
 // @req FR-DEC-003 AC-1
-/** Opens the request in a decision window; one window per request. */
+// @req FR-DEC-010 AC-1
+/** Opens the request in a decision window; one window per request, none for the request shown as the page. */
 export function openDecision(id: string): void {
-  if (openIds.includes(id)) return;
+  if (id === pageId || openIds.includes(id)) return;
   openIds = [...openIds, id];
   publish();
 }
@@ -35,6 +38,20 @@ export function openDecision(id: string): void {
 // @req FR-DEC-003 AC-1
 export function closeDecision(id: string): void {
   if (!openIds.includes(id)) return;
+  openIds = openIds.filter((open) => open !== id);
+  if (insteadOfList === id) insteadOfList = null;
+  publish();
+}
+
+// @req FR-DEC-003 AC-1
+// @req FR-DEC-010 AC-1
+/**
+ * The request shown as the full page, or null once the page closes. Its window, if one is open, makes way, so two
+ * views never keep a draft of the same request.
+ */
+export function showDecisionPage(id: string | null): void {
+  pageId = id;
+  if (id === null || !openIds.includes(id)) return;
   openIds = openIds.filter((open) => open !== id);
   if (insteadOfList === id) insteadOfList = null;
   publish();
@@ -48,6 +65,7 @@ export function decisionWindowDialogId(id: string): string {
 // @req FR-DEC-008 AC-6
 /** Opens the request in place of the list, or brings its open window to the front; that window then leads to the list. */
 export function openDecisionInsteadOfList(id: string): void {
+  if (id === pageId) return;
   insteadOfList = id;
   if (!openIds.includes(id)) openIds = [...openIds, id];
   publish();

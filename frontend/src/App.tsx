@@ -119,7 +119,7 @@ import { DecisionListWindow, DecisionWindow, decisionSurfaceFor } from './compon
 import { useDecisionDeepLink } from './components/decision/decisionDeepLink';
 import { useDecisionListOpen } from './components/decision/DecisionList';
 import { useDecisions } from './components/decision/useDecisions';
-import { closeDecision, openDecision, openDecisionIds, useOpenDecisions } from './components/decision/decisionWindowStore';
+import { closeDecision, openDecision, openDecisionIds, showDecisionPage, useOpenDecisions } from './components/decision/decisionWindowStore';
 import {
   closeDecisionList,
   decisionFeedClient,
@@ -284,6 +284,8 @@ function AppContent() {
   const decisionListOpen = useDecisionListOpen();
   // FR-DEC-010: a ?decision=<id> address opens that request as a full page, read once now that the user is logged in.
   const decisionAddress = useDecisionDeepLink();
+  // @req FR-DEC-010 AC-1: the request shown as the page is not drawn again in a window.
+  useEffect(() => { showDecisionPage(decisionAddress.id); }, [decisionAddress.id]);
   // FR-DEC-009: the header button, the drawer badge, the tab marks and the tab title read that same feed.
   const decisionHeader = decisionHeaderState(decisions.rows);
   const decisionSessionKeys = useMemo(() => pendingDecisionSessionKeys(decisions.rows), [decisions.rows]);

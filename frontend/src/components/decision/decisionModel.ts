@@ -244,8 +244,10 @@ export interface DecisionDocItem {
   no: number;
   key: string | null;
   type: DecisionFormType;
-  /** The question. */
+  /** The heading of the card: the first non-blank of title, question and key. */
   title: string;
+  /** The question sentence shown under the heading; null when there is none or it is the heading itself. */
+  question: string | null;
   detail: string | null;
   min: number | null;
   max: number | null;
@@ -287,6 +289,14 @@ const recordOf = (value: unknown): Record<string, unknown> =>
   (typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {});
 const wholeOrNull = (value: unknown): number | null => (Number.isInteger(value) ? value as number : null);
 const texts = (value: unknown): string[] => (Array.isArray(value) ? value.map((entry) => String(entry)) : []);
+/** The first value that reads as text other than spaces, or null. */
+const firstFilled = (...values: unknown[]): string | null => {
+  for (const value of values) {
+    const text = textOrNull(value);
+    if (text !== null && text.trim() !== '') return text;
+  }
+  return null;
+};
 
 // @req FR-DEC-003 AC-3 AC-5 AC-6
 // @req FR-DEC-004 AC-1
@@ -301,6 +311,9 @@ export function readDecisionDocument(request: unknown): DecisionDocument {
     items: items.map((raw, index): DecisionDocItem => {
       const item = recordOf(raw);
       const type = FORM_TYPES.includes(item.type as DecisionFormType) ? item.type as DecisionFormType : 'single';
+      // @req FR-DEC-003 AC-3: the heading never comes out empty while a question is there, and the question is shown too.
+      const title = firstFilled(item.title, item.question, item.key) ?? '';
+      const question = firstFilled(item.question);
       const options = type === 'text' || !Array.isArray(item.options) ? [] : item.options.map((rawOption): DecisionDocOption => {
         const option = recordOf(rawOption);
         return {
@@ -318,7 +331,8 @@ export function readDecisionDocument(request: unknown): DecisionDocument {
         no: index + 1,
         key: textOrNull(item.key),
         type,
-        title: String(item.title ?? item.question ?? item.key ?? ''),
+        title,
+        question: question !== null && question.trim() !== title.trim() ? question : null,
         detail: textOrNull(item.detail),
         min: wholeOrNull(item.min),
         max: wholeOrNull(item.max),

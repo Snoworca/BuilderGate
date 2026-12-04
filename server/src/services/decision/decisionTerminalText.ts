@@ -174,7 +174,9 @@ function readItems(request: Record<string, unknown>): RequestItem[] {
       const fields = recordOf(option);
       return { key: textOf(fields.key), label: textOf(fields.label), recommended: fields.recommended === true };
     }) : [];
-    return { title: textOf(item.title ?? item.question ?? item.key ?? `#${index + 1}`), type: item.type, options };
+    // @req FR-DEC-005 AC-1: an empty title gives way to the question, then the key, then the item number.
+    const title = [item.title, item.question, item.key].map(textOf).find((text) => text.trim() !== '') ?? `#${index + 1}`;
+    return { title, type: item.type, options };
   });
 }
 
