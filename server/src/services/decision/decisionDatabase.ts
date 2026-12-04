@@ -6,7 +6,7 @@ import path from 'node:path';
 import { inTransaction, loadSqlite, type SqliteDatabase } from '../../utils/nodeSqlite.js';
 
 // @req DR-DEC-001 AC-2 AC-3
-export const DECISION_SCHEMA_VERSION = 1;
+export const DECISION_SCHEMA_VERSION = 2;
 
 export const DECISION_STORE_UNAVAILABLE = 'DECISION_STORE_UNAVAILABLE';
 
@@ -36,7 +36,7 @@ const sqlList = (values: readonly string[]): string => values.map((value) => `'$
 // of a request without lang (FR-DEC-005). Item and option text are read from request_json, never split into columns. request_json may be NULL
 // so that a lost body can be represented and answered. decision_explanation_answers is created now so the
 // explanation phase needs no migration.
-const SCHEMA_V1 = `
+export const SCHEMA_V1 = `
 CREATE TABLE decision_requests (
   id                          TEXT PRIMARY KEY CHECK (id GLOB 'DR-[0-9][0-9][0-9][0-9]*'),
   title                       TEXT NOT NULL,
@@ -110,6 +110,15 @@ CREATE TABLE decision_explanation_answers (
 );
 `;
 
+// @req DR-DEC-001 AC-2 AC-3
+// @req FR-DEC-013 AC-3 AC-4
+// Version 2 adds to each request the request that superseded it (superseded_by) and, for a correction, the last revision
+// whose result had been typed into the agent terminal before it (delivered_revision); both stay NULL until that happens.
+const SCHEMA_V2_STEP = `
+ALTER TABLE decision_requests ADD COLUMN superseded_by TEXT;
+ALTER TABLE decision_requests ADD COLUMN delivered_revision INTEGER;
+`;
+
 const SCHEMA_TABLES = ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers'];
 
 const unavailable = (reason: string): DecisionDatabaseOpenResult => ({ ok: false, code: DECISION_STORE_UNAVAILABLE, reason });
@@ -170,7 +179,8 @@ function prepareSchema(db: SqliteDatabase): string | undefined {
   db.exec('PRAGMA journal_mode = WAL');
   if (version < DECISION_SCHEMA_VERSION) {
     inTransaction(db, () => {
-      db.exec(SCHEMA_V1);
+      if (version < 1) db.exec(SCHEMA_V1);
+      db.exec(SCHEMA_V2_STEP);
       db.exec(`PRAGMA user_version = ${DECISION_SCHEMA_VERSION}`);
     });
   }
@@ -391,6 +401,20 @@ export function writeDecisionAnswers(
 export function getDecisionUiLang(db: SqliteDatabase, id: string): string | null {
   const row = db.prepare('SELECT ui_lang FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
   return row ? textOrNull(row.ui_lang) : null;
+}
+
+// @req FR-DEC-013 AC-4
+/** The request that superseded this one, or null. */
+export function getDecisionSupersededBy(db: SqliteDatabase, id: string): string | null {
+  const row = db.prepare('SELECT superseded_by FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
+  return row ? textOrNull(row.superseded_by) : null;
+}
+
+// @req FR-DEC-013 AC-3
+/** The last revision typed into the agent terminal before the current revision was decided, or null when none was. */
+export function getDecisionDeliveredRevision(db: SqliteDatabase, id: string): number | null {
+  const row = db.prepare('SELECT delivered_revision FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
+  return row?.delivered_revision === null || row?.delivered_revision === undefined ? null : Number(row.delivered_revision);
 }
 
 // @req FR-DEC-005 AC-1

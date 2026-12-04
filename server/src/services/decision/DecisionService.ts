@@ -10,7 +10,9 @@ import {
   DECISION_STATUSES,
   decisionBodyHash,
   getDecisionRequest,
+  getDecisionDeliveredRevision,
   getDecisionRequestJson,
+  getDecisionSupersededBy,
   getDecisionUiLang,
   insertDecisionRequest,
   isWellFormedUnicode,
@@ -233,6 +235,8 @@ export class DecisionService {
     if (duplicate) {
       const read = this.readDocument(duplicate.id);
       if (!read.ok) return read;
+      // @req FR-DEC-013 AC-4: the duplicate now stands for the request this one replaces.
+      if (replacesId !== null && replacesId !== duplicate.id) this.supersede(replacesId, duplicate.id);
       return { ok: true, decision: this.record(duplicate, read), duplicateOf: duplicate.id };
     }
     const { requester } = input;
@@ -249,7 +253,7 @@ export class DecisionService {
       createdAt: clock.now().toISOString(),
     });
     notifier.changed(created.id);
-    if (replacesId !== null) this.supersede(replacesId);
+    if (replacesId !== null) this.supersede(replacesId, created.id);
     return { ok: true, decision: this.record(created, { ok: true, request: JSON.parse(input.body) }), duplicateOf: null };
   }
 
@@ -376,11 +380,12 @@ export class DecisionService {
     if (!document.ok) return document;
     const at = clock.now().toISOString();
     const won = inTransaction(db, () => {
+      const received = this.receivedBefore(id, expected + 1);
       const changes = db.prepare(`UPDATE decision_requests SET revision = revision + 1, decided_at = ?, delivery_state = 'waiting',
-          delivery_failure_code = NULL, delivered_at = NULL, delivered_text = NULL,
+          delivery_failure_code = NULL, delivered_at = NULL, delivered_text = NULL, delivered_revision = ?,
           delivery_target_session_key = COALESCE(delivery_target_session_key, requester_session_key),
           delivery_enter = ?, ${KEEP_OR_SET_DRAFT_FIELDS}
-        WHERE id = ? AND ${CORRECTABLE}`).run(at, input.pressEnter === true ? 1 : 0, ...draftFieldParams(input), id, expected).changes;
+        WHERE id = ? AND ${CORRECTABLE}`).run(at, received, input.pressEnter === true ? 1 : 0, ...draftFieldParams(input), id, expected).changes;
       if (Number(changes) === 0) return false;
       this.writeRevision(id, checked.answers, at);
       return true;
@@ -434,9 +439,25 @@ export class DecisionService {
   }
 
   // @req FR-DEC-013 AC-3
-  /** The answers a correction revision is compared with for its changed-items line. */
+  /**
+   * The answers a correction revision is compared with for its changed-items line: those of the last revision typed
+   * into the agent terminal, which is what the agent acted on; the revision before it when none was ever typed.
+   */
   private correctedAnswers(id: string, correctionRevision: number): DecisionAnswerRecord[] {
-    return listDecisionAnswers(this.deps.db, id, correctionRevision - 1);
+    return listDecisionAnswers(this.deps.db, id, this.receivedBefore(id, correctionRevision) ?? correctionRevision - 1);
+  }
+
+  // @req FR-DEC-013 AC-3
+  /**
+   * The last revision typed into the agent terminal before correctionRevision, or null when none was. Before the
+   * correction is made it is the current revision if that one was typed; correct() keeps the answer as delivered_revision,
+   * so it still holds once the correction itself is typed.
+   */
+  private receivedBefore(id: string, correctionRevision: number): number | null {
+    const { db } = this.deps;
+    const row = getDecisionRequest(db, id);
+    if (row?.revision === correctionRevision - 1 && row.deliveryState === 'delivered') return row.revision;
+    return getDecisionDeliveredRevision(db, id);
   }
 
   // @req FR-DEC-001 AC-3
@@ -640,13 +661,14 @@ export class DecisionService {
 
   // @req FR-DEC-013 AC-4 AC-5
   /**
-   * A new request replaced this one: while it is still pending it turns superseded with its waiting questions,
-   * through one conditional update; in any other state the new request's replaces_id is the only record of it.
+   * A new request (byId) replaced this one: while it is still pending it turns superseded with its waiting questions and
+   * records byId, through one conditional update; in any other state the new request's replaces_id is the only record of it.
    */
-  private supersede(id: string): void {
+  private supersede(id: string, byId: string): void {
     const { db, notifier } = this.deps;
     const superseded = inTransaction(db, () => {
-      const changes = db.prepare(`UPDATE decision_requests SET status = 'superseded' WHERE id = ? AND ${PENDING_ONLY}`).run(id).changes;
+      const changes = db.prepare(`UPDATE decision_requests SET status = 'superseded', superseded_by = ? WHERE id = ? AND ${PENDING_ONLY}`)
+        .run(byId, id).changes;
       if (Number(changes) === 0) return false;
       this.supersedeWaitingQuestions(id);
       return true;
@@ -731,16 +753,9 @@ export class DecisionService {
   }
 
   // @req FR-DEC-013 AC-4 AC-5
-  /**
-   * The first request that replaced a superseded one; null in any other state. That is the one that superseded it, unless
-   * an earlier replacement came while it was decided and Cancel and edit then made it pending again: no column records
-   * which replacement superseded it, so that case links to the earlier one.
-   */
+  /** The request that superseded this one, recorded when it did; null in any other state. */
   private replacedBy(row: Pick<DecisionRequestRecord, 'id' | 'status'>): string | null {
-    if (row.status !== 'superseded') return null;
-    const first = this.deps.db.prepare('SELECT id FROM decision_requests WHERE replaces_id = ? ORDER BY created_at, id LIMIT 1')
-      .get(row.id) as { id: string } | undefined;
-    return first?.id ?? null;
+    return row.status === 'superseded' ? getDecisionSupersededBy(this.deps.db, row.id) : null;
   }
 
   // @req FR-DEC-001 AC-7
