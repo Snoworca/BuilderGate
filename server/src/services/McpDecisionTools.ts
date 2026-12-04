@@ -4,6 +4,7 @@ import type { DecisionAnswerRecord } from './decision/decisionDatabase.js';
 import type { DecisionExplanationRecord, DecisionRecord, DecisionRequester, DecisionService } from './decision/DecisionService.js';
 import { MCP_DECISION_STORE_UNAVAILABLE } from './decision/decisionFeature.js';
 import { DECISION_GUIDE_TOOL, DECISION_ITEM_TYPES, checkDecisionRequest } from './decision/decisionRequestValidation.js';
+import { decisionSkill, type DecisionSkill } from './decision/decisionSkill.js';
 
 type Rec = Record<string, unknown>;
 
@@ -165,6 +166,7 @@ export function isMcpDecisionTool(name: string): name is McpDecisionToolName {
 /**
  * requester: the session the connection is bound to, resolved by the caller; never taken from the arguments. A call
  * without one is refused before the scope check, so a fixed-key caller learns that it has to claim a session.
+ * skill: the guide read at server start; the guide needs no decision store.
  */
 export async function callMcpDecisionTool(
   control: McpDecisionControl | undefined,
@@ -172,10 +174,12 @@ export async function callMcpDecisionTool(
   actor: Rec,
   args: Rec,
   requester: DecisionRequester | undefined,
+  skill: DecisionSkill = decisionSkill(),
 ): Promise<Rec> {
   if (!requester) return REQUESTER_REQUIRED;
   const scopes = Array.isArray(actor.scopes) ? actor.scopes.map(String) : [];
   if (!scopes.includes(REQUIRED_SCOPE[name])) return { ok: false, code: 'INVALID_SCOPE' };
+  if (name === DECISION_GUIDE_TOOL) return guide(skill);
   const service = control?.service();
   if (!control || !service) return { ok: false, code: MCP_DECISION_STORE_UNAVAILABLE };
   try {
@@ -185,7 +189,13 @@ export async function callMcpDecisionTool(
   }
 }
 
-function dispatch(control: McpDecisionControl, service: McpDecisionService, name: McpDecisionToolName, args: Rec, requester: DecisionRequester): Rec {
+function dispatch(
+  control: McpDecisionControl,
+  service: McpDecisionService,
+  name: Exclude<McpDecisionToolName, typeof DECISION_GUIDE_TOOL>,
+  args: Rec,
+  requester: DecisionRequester,
+): Rec {
   switch (name) {
     case DECISION_REQUEST_TOOL:
       return request(control, service, args, requester);
@@ -195,10 +205,14 @@ function dispatch(control: McpDecisionControl, service: McpDecisionService, name
       return list(service, args);
     case 'buildergate.decision.cancel':
       return cancel(service, args);
-    case DECISION_GUIDE_TOOL:
-    default:
-      return { ok: false, code: 'DECISION_TOOL_NOT_READY', message: `${name} is not available on this server yet.` };
   }
+}
+
+// @req FR-DEC-002 AC-3
+/** The SKILL.md body exactly as read; a server whose build left the file out says so. */
+function guide(skill: DecisionSkill): Rec {
+  if (!skill.ok) return { ok: false, code: 'DECISION_GUIDE_UNAVAILABLE', message: skill.reason };
+  return { ok: true, text: skill.text };
 }
 
 // @req IR-DEC-002 AC-3 AC-4 AC-5 AC-6 AC-7 AC-8 AC-9

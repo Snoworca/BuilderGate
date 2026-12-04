@@ -71,6 +71,7 @@ import {
   type McpDecisionControl,
 } from './McpDecisionTools.js';
 import type { DecisionRequester } from './decision/DecisionService.js';
+import { decisionSkill, type DecisionSkill } from './decision/decisionSkill.js';
 import {
   MCP_ROOM_TOOL_DESCRIPTIONS,
   MCP_ROOM_TOOL_NAMES,
@@ -128,6 +129,8 @@ type McpToolServiceDeps = {
   todoControl?: McpTodoControl;
   /** IR-DEC-002: decision requests (buildergate.decision.*). */
   decisionControl?: McpDecisionControl;
+  /** FR-DEC-002: the authoring guide buildergate.decision.guide returns; read from SKILL.md at start when not given. */
+  decisionSkill?: DecisionSkill;
   /** FR-MSG-007: messenger rooms (buildergate.room.*). */
   roomControl?: McpRoomControl;
   /** #287: long-term memory and the lead/coordinator registry; absent when memory.db could not be opened. */
@@ -154,6 +157,7 @@ type McpToolServiceState = {
   auditEvents: StringRecord[];
   validationResults: StringRecord[];
   listener: StringRecord;
+  decisionSkill: DecisionSkill;
 };
 
 type McpHttpTransportSession = {
@@ -215,7 +219,9 @@ const MCP_SERVER_INSTRUCTIONS = 'BuilderGate exposes its terminal sessions and w
   + 'text for another agent goes through buildergate.message.send. '
   // FR-MCP-031 AC-9
   + 'To write to the lead session or to a coordinator, call buildergate.message.send with to: "lead" or to: "coordinator" '
-  + '(your workspace\'s coordinator, or give workspace) instead of looking up its sessionKey.';
+  + '(your workspace\'s coordinator, or give workspace) instead of looking up its sessionKey. '
+  // FR-DEC-002 AC-5
+  + 'When you need the user to decide something, call buildergate.decision.request instead of asking in the terminal.';
 // FR-MCP-010: the user's agent launch aliases, e.g. "claudep (Claude Code), codexp (Codex)".
 function describeAgentAliases(deps: McpToolServiceDeps): string | undefined {
   let aliases: ReturnType<NonNullable<McpToolServiceDeps['getAgentAliases']>>;
@@ -489,6 +495,8 @@ export function createMcpToolService(deps: McpToolServiceDeps = {}): StringRecor
     auditEvents: [],
     validationResults: [],
     listener: normalizeListenerStatus(asRecord(resolveMaybeFunction(deps.listener) ?? {})),
+    // @req FR-DEC-002 AC-2
+    decisionSkill: deps.decisionSkill ?? decisionSkill(),
   };
 
   return {
@@ -989,7 +997,7 @@ async function callLocalTool(
       }
       // @req IR-DEC-003 AC-3
       if (isMcpDecisionTool(name)) {
-        const result = await callMcpDecisionTool(deps.decisionControl, name, actor, args, await decisionRequesterOf(deps, actor, name));
+        const result = await callMcpDecisionTool(deps.decisionControl, name, actor, args, await decisionRequesterOf(deps, actor, name), state.decisionSkill);
         return withAudit(deps, state, name, actor, context, decisionAuditExtras(name, result), result);
       }
       if (isMcpRoomTool(name)) {
