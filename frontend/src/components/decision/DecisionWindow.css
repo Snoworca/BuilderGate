@@ -133,6 +133,34 @@
   overflow-wrap: anywhere;
 }
 
+/* FR-DEC-003 SEC-DEC-002: a table the agent wrote has cell borders, padding and a bold header row; a wide one scrolls
+   sideways inside the view instead of widening it. */
+.decision-md table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: var(--sp-2) 0;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  overflow-wrap: normal;
+}
+
+.decision-md th,
+.decision-md td {
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  text-align: left;
+  vertical-align: top;
+}
+
+.decision-md th {
+  background: var(--bg-raised);
+  color: var(--fg-strong);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+
 /* SEC-DEC-002: a link that is not a web link is shown as text, marked so it does not pass for a working one. */
 .decision-md-link {
   text-decoration: underline dotted;
