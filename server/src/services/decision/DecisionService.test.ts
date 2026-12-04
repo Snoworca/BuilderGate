@@ -320,6 +320,25 @@ test('FR-DEC-001 AC-7 the list filters by state, pending by default, longest wai
   assert.equal(row.pendingQuestions, 0);
 });
 
+test('FR-DEC-008 AC-2 a list row carries its draft progress: the items whose draft holds an answer', async () => {
+  const h = await harness();
+  const drafted = h.register();
+  const untouched = h.register(requesterB);
+  const written = h.register(requesterB, body('Written'));
+  h.service.saveDraft(written, { answers: [{ itemNo: 3, selectedOptionKeys: [], text: 'ship it' }] });
+  h.service.saveDraft(drafted, {
+    answers: [
+      { itemNo: 1, selectedOptionKeys: ['cookie'] },
+      { itemNo: 2, selectedOptionKeys: [], via: 'deferred' },
+      { itemNo: 3, selectedOptionKeys: [], text: '   ' },
+    ],
+  });
+  const rows = listRows(h.service, 'all') as unknown as Array<Record<string, unknown>>;
+  assert.equal(rows.find((row) => row.id === drafted)?.draftAnswered, 2, 'a chosen option and Decide later count, blank text does not');
+  assert.equal(rows.find((row) => row.id === untouched)?.draftAnswered, 0);
+  assert.equal(rows.find((row) => row.id === written)?.draftAnswered, 1, 'written text counts');
+});
+
 test('FR-DEC-001 AC-8 when the requester tab closes its requests are kept and reported with requesterAlive false', async () => {
   const h = await harness();
   const id = h.register();
