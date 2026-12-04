@@ -59,6 +59,7 @@ import {
 } from './decisionModel.ts';
 import { isDeliveryTargetGone, rankDecisionTargets, showsTargetPicker } from './decisionTargetModel.ts';
 import { decisionWindowDialogId, openDecision, useDecisionRereadToken, useOpenedInsteadOfList } from './decisionWindowStore.ts';
+import type { DecisionTheme } from './decisionTheme.ts';
 import { DecisionThemeContext, useDecisionTheme } from './useDecisionTheme.ts';
 import './DecisionWindow.css';
 
@@ -783,7 +784,7 @@ interface DecisionFrameProps {
 
 // @req FR-DEC-011 AC-9
 /** The header toggle: a sun that switches to light while dark, a moon that switches to dark while light. */
-function DecisionThemeToggle({ theme, onToggle }: { theme: 'light' | 'dark'; onToggle: () => void }) {
+function DecisionThemeToggle({ theme, onToggle }: { theme: DecisionTheme; onToggle: () => void }) {
   return (
     <IconButton
       icon={theme === 'dark' ? 'sun' : 'moon'}
