@@ -1,0 +1,151 @@
+{
+  "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-4",
+  "head_sha": "3969d94f631db245471a2369929e8f86618cf3f5",
+  "commits": [
+    {
+      "sha": "7d8ef9eb9ea01990334f5f2d57e47122d78ca1d9",
+      "subject": "test(decision): add failing tests for the decision request guide and instructions sentence"
+    },
+    {
+      "sha": "2a1e172506fcdc8f430d3e0f9512db1f478d2550",
+      "subject": "feat(decision): serve the decision request guide from one SKILL.md"
+    },
+    {
+      "sha": "258a31328bc470cce68f7e411f64f18df6b2ac36",
+      "subject": "test(mcp): add failing tests for the skills extension on the modern protocol"
+    },
+    {
+      "sha": "f933649b754376bd599585c7ae910ce78a2f1de0",
+      "subject": "feat(mcp): serve the decision request skill through the skills extension"
+    },
+    {
+      "sha": "c36d5b0802f5ef7b94213b67486e341bc5ca7435",
+      "subject": "test(build): add failing tests for shipping mcp-skills in builds and pkg assets"
+    },
+    {
+      "sha": "ed15a17d89361173d9c538fdce95428317cb283f",
+      "subject": "build: ship the decision request SKILL.md to compiled and packaged installs"
+    },
+    {
+      "sha": "3969d94f631db245471a2369929e8f86618cf3f5",
+      "subject": "docs(decision): correct the decisionSkill header about the build copy"
+    }
+  ],
+  "requirements": {
+    "landed": [
+      "FR-DEC-002",
+      "IR-DEC-005",
+      "OPS-DEC-001"
+    ],
+    "failed": null,
+    "held": []
+  },
+  "deferred_queue": {
+    "path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-4/.kiwi/deferred-srs-mutations.jsonl",
+    "entries": 30
+  },
+  "red_evidence": [
+    {
+      "test_id": "server/src/services/McpDecisionTools.test.ts — FR-DEC-002 AC-1, AC-2, AC-3, AC-4, AC-6",
+      "failure": "ERR_MODULE_NOT_FOUND server/src/services/decision/decisionSkill.js (decisionSkill.ts and SKILL.md absent), exit 1"
+    },
+    {
+      "test_id": "server/src/services/McpServerInstructionsLength.test.ts — FR-DEC-002 AC-5",
+      "failure": "AssertionError: initialize: [] 0 !== 1 (no decision.request sentence in instructions)"
+    },
+    {
+      "test_id": "McpModernProtocol.test.ts — IR-DEC-005 AC-1",
+      "failure": "capabilities.resources: 'undefined' !== 'object'"
+    },
+    {
+      "test_id": "McpModernProtocol.test.ts — IR-DEC-005 AC-3",
+      "failure": "skills/list -> 404 {code:-32601}; 404 !== 200"
+    },
+    {
+      "test_id": "McpModernProtocol.test.ts — IR-DEC-005 AC-4",
+      "failure": "-32601 !== -32602"
+    },
+    {
+      "test_id": "McpModernProtocol.test.ts — IR-DEC-005 AC-5",
+      "failure": "resources/read -> 404 -32601; 404 !== 200"
+    },
+    {
+      "test_id": "McpModernProtocol.test.ts — IR-DEC-005 AC-6",
+      "failure": "skills/list is served to a full credential: 404 !== 200"
+    },
+    {
+      "test_id": "McpSkillsExtension.test.ts",
+      "failure": "ERR_MODULE_NOT_FOUND McpSkillsExtension.js"
+    },
+    {
+      "test_id": "McpDecisionTools.test.ts — OPS-DEC-001 AC-1",
+      "failure": "AssertionError: the next build step copies mcp-skills: node tools/memory-search-assets.mjs"
+    },
+    {
+      "test_id": "tools/daemon/build-daemon-exe.test.js — OPS-DEC-001 AC-2",
+      "failure": "AssertionError: win-amd64 (glob count 0, expected 1)"
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "kept_findings": [],
+    "residual_resolved": [
+      {
+        "id": "FND-101",
+        "resolution": "documents settle it (design §5A.8, D-111, IR-DEC-005 AC-6; tool-only rules PRD-24, D-019, D-021, SEC-DEC-001): skills extension keeps only the claim-bootstrap trust rule; deferred add_change_note on IR-DEC-005"
+      }
+    ],
+    "dropped": [
+      "FND-102",
+      "FND-103",
+      "FND-201"
+    ],
+    "clean_code": {
+      "fixed": [
+        "CC-101"
+      ],
+      "unresolved": [
+        "CC-102 (making exported callMcpDecisionTool skill parameter required is an existing public signature change; reverted)"
+      ],
+      "dismissed": [
+        "CC-103",
+        "CC-104"
+      ]
+    },
+    "check_review_round": [
+      "round 1 PASS (full)",
+      "round 2 PASS (since-prev)"
+    ],
+    "coverage": "anchor coverage passed in both rounds; denominator 11 code files, 1 prose excluded (SKILL.md)",
+    "state": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-4/.kiwi/sessions/2026-12-04.buildergate.self-w4s4l1/state.json"
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "srs_deltas": [
+    "IR-DEC-005: deferred add_change_note recording that the skills extension applies only the claim-bootstrap trust rule (FND-101)",
+    "IR-DEC-005: resources/list added on the 2026-07-28 path beside resources/read because declaring the resources capability implies it (small extension not named by an AC)",
+    "IR-DEC-005: -32602 answered with HTTP 400, following the existing -32601/404 convention"
+  ],
+  "out_of_lease_paths": [
+    "tools/daemon/build-daemon-exe.test.js"
+  ],
+  "test_sufficiency": {
+    "verdict": "pass",
+    "gaps": [],
+    "scope": [
+      "FR-DEC-002",
+      "IR-DEC-005",
+      "OPS-DEC-001"
+    ]
+  },
+  "verification": {
+    "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/decision-request/waves/verify.sh",
+    "exit": 0
+  },
+  "notes": [
+    "McpToolService.ts changed (2a1e1725, f933649b); check:consumer-manifest is red until the host reseals (C-002/I-001; reseal is host-owned per the card).",
+    "McpFederation.test.ts FR-MCP-022 AC-3 flaked once on a 3 s timing bound during coder runs and passed on two reruns; file untouched by this lane.",
+    "Packaged executable reading of SKILL.md verified at config level only (no build or pkg run, per the card).",
+    "Review analysis artifacts kept under the lane session directory instead of docs/analysis to stay inside the write set."
+  ]
+}
