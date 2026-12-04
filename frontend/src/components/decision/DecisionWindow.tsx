@@ -9,7 +9,7 @@
 // new one says so with a link to it.
 // FR-DEC-014: Fill with recommendations, a table of contents with folded chosen cards for long requests, and
 // keyboard shortcuts that act only while the focus is inside the window.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { activeLanguage, t, type MessageKey } from '../../i18n/i18n.ts';
 import { IconButton } from '../common/IconButton';
 import { WindowDialog } from '../dialog/WindowDialog';
@@ -17,6 +17,8 @@ import { Button, Chip } from '../ui';
 import type { ChipTone } from '../ui';
 import { DecisionDeliveryBanner } from './DecisionDeliveryBanner.tsx';
 import { DecisionItemCard } from './DecisionItemCard.tsx';
+import { DecisionList } from './DecisionList.tsx';
+import type { DecisionListClient } from './decisionListModel.ts';
 import { DecisionMarkdown } from './DecisionMarkdown.tsx';
 import { DecisionSummary } from './DecisionSummary.tsx';
 import { DecisionTargetPicker } from './DecisionTargetPicker.tsx';
@@ -45,6 +47,7 @@ import {
   type DecisionDeliveryAction,
   type DecisionDeliveryView,
   type DecisionDocItem,
+  type DecisionListRow,
   type DecisionRecord,
   type DecisionStatus,
   type DecisionTargetCandidate,
@@ -684,31 +687,74 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     );
   }
 
+  return (
+    <DecisionFrame surface={surface} frameId={`decision-window-${id}`} popoutId={`decision-${id}`} popoutTitleKey="decision.window.title" title={titleText} onClose={onClose} surfaceRef={surfaceRef}>
+      {body}
+    </DecisionFrame>
+  );
+}
+
+interface DecisionFrameProps {
+  surface: DecisionSurface;
+  frameId: string;
+  popoutId: string;
+  popoutTitleKey: MessageKey;
+  title: string;
+  onClose: () => void;
+  surfaceRef?: (element: HTMLElement | null) => void;
+  children: ReactNode;
+}
+
+// @req FR-DEC-003 AC-14
+// @req FR-DEC-008 AC-1
+/** The surface a decision view is drawn in: a modeless WindowDialog that can pop out, or a page or phone screen. */
+function DecisionFrame({ surface, frameId, popoutId, popoutTitleKey, title, onClose, surfaceRef, children }: DecisionFrameProps) {
   if (surface === 'window') {
     return (
       <WindowDialog
-        dialogId={`decision-window-${id}`}
-        title={titleText}
+        dialogId={frameId}
+        title={title}
         mode="modeless"
         defaultRect={DEFAULT_RECT}
         minSize={MIN_SIZE}
         onClose={onClose}
         showCloseButton
         surfaceClassName="decision-window"
-        popout={{ id: `decision-${id}`, titleKey: 'decision.window.title' }}
+        popout={{ id: popoutId, titleKey: popoutTitleKey }}
       >
-        <div className="decision-surface decision-surface-window" data-decision-surface="window" ref={surfaceRef}>{body}</div>
+        <div className="decision-surface decision-surface-window" data-decision-surface="window" ref={surfaceRef}>{children}</div>
       </WindowDialog>
     );
   }
 
   return (
-    <section className={`decision-surface decision-surface-${surface}`} data-decision-surface={surface} role="dialog" aria-modal="false" aria-label={titleText} ref={surfaceRef}>
+    <section className={`decision-surface decision-surface-${surface}`} data-decision-surface={surface} role="dialog" aria-modal="false" aria-label={title} ref={surfaceRef}>
       <div className="decision-surface-bar">
-        <span className="decision-surface-title">{titleText}</span>
+        <span className="decision-surface-title">{title}</span>
         <IconButton icon="close" label={t('common.close')} onClick={onClose} />
       </div>
-      {body}
+      {children}
     </section>
+  );
+}
+
+export interface DecisionListWindowProps {
+  surface: DecisionSurface;
+  /** The rows of the decisions:changed feed (useDecisions). */
+  rows: readonly DecisionListRow[];
+  workspaceId: string | null;
+  client: DecisionListClient;
+  onClose: () => void;
+}
+
+// @req FR-DEC-008 AC-1 AC-7
+/** The list of decision requests, a surface mode of the decision window. */
+export function DecisionListWindow({ surface, rows, workspaceId, client, onClose }: DecisionListWindowProps) {
+  return (
+    <DecisionFrame surface={surface} frameId="decision-list" popoutId="decision-list" popoutTitleKey="decision.list.title" title={t('decision.list.title')} onClose={onClose}>
+      <div className="decision-view">
+        <DecisionList rows={rows} workspaceId={workspaceId} client={client} />
+      </div>
+    </DecisionFrame>
   );
 }

@@ -24,6 +24,7 @@ import {
   type DecisionListRow,
   type DecisionTargetCandidate,
 } from '../components/decision/decisionModel.ts';
+import type { DecisionListClient } from '../components/decision/decisionListModel.ts';
 
 import { waitForRefreshInFlight } from './refreshInFlight.ts';
 import type { FileSearchPage } from '../components/fileExplorer/fileSearchController.ts';
@@ -1230,14 +1231,17 @@ function decisionRequest(call: DecisionDeliveryCall | { method: 'GET' | 'PUT' | 
 const textOrNullOf = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 
 // @req FR-DEC-003 AC-9 AC-15
+/** GET /api/decisions with its query; null on a server that could not open its decision store (503). */
+async function listDecisionRows(query: string): Promise<DecisionListRow[] | null> {
+  const res = await authFetch(`${API_BASE}/decisions${query}`, { headers: getAuthHeaders() });
+  if (res.status === 503) return null;
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()).decisions;
+}
+
 export const decisionApi: DecisionClient = {
   /** null on a server that could not open its decision store (503). */
-  list: async (): Promise<DecisionListRow[] | null> => {
-    const res = await authFetch(`${API_BASE}/decisions`, { headers: getAuthHeaders() });
-    if (res.status === 503) return null;
-    if (!res.ok) throw await parseError(res);
-    return (await res.json()).decisions;
-  },
+  list: () => listDecisionRows(''),
   get: (id) => decisionCall('GET', decisionPath(id)),
   saveDraft: (id, body) => decisionCall('PUT', `${decisionPath(id)}/draft`, body),
   submit: (id, body) => decisionCall('POST', `${decisionPath(id)}/submit`, body),
@@ -1263,6 +1267,13 @@ export const decisionApi: DecisionClient = {
       workspaceId: textOrNullOf(session.workspaceId),
     }));
   },
+};
+
+// @req FR-DEC-008 AC-1 AC-5
+/** The list window's reads: requests in every state, and Close without deciding. */
+export const decisionListApi: DecisionListClient = {
+  listAll: () => listDecisionRows('?status=all'),
+  dismiss: (id) => decisionCall('POST', `${decisionPath(id)}/dismiss`),
 };
 
 // FR-MEM-021 / FR-MEM-022: the memory search state for the header indicator and the settings card.
