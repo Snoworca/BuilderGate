@@ -2478,5 +2478,125 @@
       "ungroundedCriteria": [],
       "notJudged": "Coverage reports only what string comparison decides: which items no requirement or criterion cites, which of those a requirement of another target cites with this PRD's path, which requirements cite no item, and which criteria carry neither a PRD citation nor a fills: basis of their own. Whether an addition stays within the item it cites, and whether the SRS contradicts an item, is left to the verifier."
     }
+  },
+  "iter11_stage6": {
+    "source": "stage-6 (wave-7) worker deltas",
+    "mcp_calls": [
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-008",
+          "reference": "AC-2"
+        },
+        "result_id": "FR-DEC-008",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-008",
+          "reference": "AC-6"
+        },
+        "result_id": "FR-DEC-008",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-008",
+          "reference": "AC-7"
+        },
+        "result_id": "FR-DEC-008",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "FR-DEC-008",
+          "reference": "rationale"
+        },
+        "result_id": "FR-DEC-008",
+        "ok": true
+      },
+      {
+        "tool": "add_change_note",
+        "args": {
+          "id": "FR-DEC-008",
+          "reference": "change note"
+        },
+        "result_id": "FR-DEC-008",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-009",
+          "reference": "AC-1"
+        },
+        "result_id": "FR-DEC-009",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-009",
+          "reference": "AC-7"
+        },
+        "result_id": "FR-DEC-009",
+        "ok": true
+      },
+      {
+        "tool": "edit_acceptance_criterion",
+        "args": {
+          "id": "FR-DEC-009",
+          "reference": "AC-8"
+        },
+        "result_id": "FR-DEC-009",
+        "ok": true
+      },
+      {
+        "tool": "append_section_note",
+        "args": {
+          "id": "FR-DEC-009",
+          "reference": "rationale"
+        },
+        "result_id": "FR-DEC-009",
+        "ok": true
+      },
+      {
+        "tool": "add_change_note",
+        "args": {
+          "id": "FR-DEC-009",
+          "reference": "change note"
+        },
+        "result_id": "FR-DEC-009",
+        "ok": true
+      },
+      {
+        "tool": "add_change_note",
+        "args": {
+          "id": "IR-DEC-001",
+          "reference": "change note"
+        },
+        "result_id": "IR-DEC-001",
+        "ok": true
+      }
+    ],
+    "appended_acs": [],
+    "validate_spec_result": {
+      "errors": 0,
+      "warnings": 396,
+      "new_on_touched": 0
+    },
+    "prd_coverage_result": {
+      "prd": "docs/prd/2026-12-02.decision-request.prd.md@sha256:d1de7df2e1da5ee47cfba742fbd9a1e4931645a2f49cf66b13df3aec5d8a20bc",
+      "target": "decision-request",
+      "uncitedItems": [],
+      "assignedToOtherTargets": [],
+      "missingItems": [],
+      "uncitedRequirements": [],
+      "ungroundedCriteria": [],
+      "notJudged": "Coverage reports only what string comparison decides: which items no requirement or criterion cites, which of those a requirement of another target cites with this PRD's path, which requirements cite no item, and which criteria carry neither a PRD citation nor a fills: basis of their own. Whether an addition stays within the item it cites, and whether the SRS contradicts an item, is left to the verifier."
+    }
   }
 }
