@@ -11,6 +11,7 @@
 // keyboard shortcuts that act only while the focus is inside the window.
 // FR-DEC-010: on a phone or touch device the view fills the screen and pages through the items one at a time, with a
 // bottom bar whose Next becomes View summary and then Decide; every item stays in the tree, only hidden.
+// FR-DEC-011: every surface draws in the decision theme, light or dark on its own, toggled from its header.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { activeLanguage, t, type MessageKey } from '../../i18n/i18n.ts';
 import { IconButton } from '../common/IconButton';
@@ -58,6 +59,7 @@ import {
 } from './decisionModel.ts';
 import { isDeliveryTargetGone, rankDecisionTargets, showsTargetPicker } from './decisionTargetModel.ts';
 import { decisionWindowDialogId, openDecision, useDecisionRereadToken, useOpenedInsteadOfList } from './decisionWindowStore.ts';
+import { DecisionThemeContext, useDecisionTheme } from './useDecisionTheme.ts';
 import './DecisionWindow.css';
 
 /** Where the decision window is drawn; every surface renders the same view. */
@@ -779,10 +781,31 @@ interface DecisionFrameProps {
   children: ReactNode;
 }
 
+// @req FR-DEC-011 AC-9
+/** The header toggle: a sun that switches to light while dark, a moon that switches to dark while light. */
+function DecisionThemeToggle({ theme, onToggle }: { theme: 'light' | 'dark'; onToggle: () => void }) {
+  return (
+    <IconButton
+      icon={theme === 'dark' ? 'sun' : 'moon'}
+      label={t(theme === 'dark' ? 'decision.theme.toLight' : 'decision.theme.toDark')}
+      className="decision-theme-toggle"
+      onClick={onToggle}
+    />
+  );
+}
+
 // @req FR-DEC-003 AC-14
 // @req FR-DEC-008 AC-1
-/** The surface a decision view is drawn in: a modeless WindowDialog that can pop out, or a page or phone screen. */
+// @req FR-DEC-011 AC-1 AC-5 AC-9 AC-10
+/**
+ * The surface a decision view is drawn in: a modeless WindowDialog that can pop out, or a page or phone
+ * screen. Its outermost element carries the decision theme, so only the surface changes and a window
+ * keeps the theme when it goes out; the mermaid blocks inside read it from the context.
+ */
 function DecisionFrame({ surface, frameId, popoutId, popoutTitleKey, title, onClose, surfaceRef, children }: DecisionFrameProps) {
+  const [theme, toggleTheme] = useDecisionTheme();
+  const themed = <DecisionThemeContext.Provider value={theme}>{children}</DecisionThemeContext.Provider>;
+  const toggle = <DecisionThemeToggle theme={theme} onToggle={toggleTheme} />;
   if (surface === 'window') {
     return (
       <WindowDialog
@@ -794,20 +817,23 @@ function DecisionFrame({ surface, frameId, popoutId, popoutTitleKey, title, onCl
         onClose={onClose}
         showCloseButton
         surfaceClassName="decision-window"
+        surfaceAttributes={{ 'data-decision-theme': theme }}
+        titlebarActions={toggle}
         popout={{ id: popoutId, titleKey: popoutTitleKey }}
       >
-        <div className="decision-surface decision-surface-window" data-decision-surface="window" ref={surfaceRef}>{children}</div>
+        <div className="decision-surface decision-surface-window" data-decision-surface="window" ref={surfaceRef}>{themed}</div>
       </WindowDialog>
     );
   }
 
   return (
-    <section className={`decision-surface decision-surface-${surface}`} data-decision-surface={surface} role="dialog" aria-modal="false" aria-label={title} ref={surfaceRef}>
+    <section className={`decision-surface decision-surface-${surface}`} data-decision-surface={surface} data-decision-theme={theme} role="dialog" aria-modal="false" aria-label={title} ref={surfaceRef}>
       <div className="decision-surface-bar">
         <span className="decision-surface-title">{title}</span>
+        {toggle}
         <IconButton icon="close" label={t('common.close')} onClick={onClose} />
       </div>
-      {children}
+      {themed}
     </section>
   );
 }

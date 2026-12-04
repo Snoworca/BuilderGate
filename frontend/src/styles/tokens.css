@@ -19,11 +19,13 @@
  * few tests/unit/lightThemeTokens.test.ts lists as the same in either theme.
  * A night editor keeps its colours under the light theme: the first block is
  * also selected by [data-editor-theme="dark"] there, so the dark values apply
- * again inside it (AC-7).
+ * again inside it (AC-7). A dark decision surface does the same (FR-DEC-011 AC-6).
  */
 
 /* @req FR-UIDS-018 AC-1 AC-2 AC-7 */
+/* @req FR-DEC-011 AC-6 AC-8 */
 :root[data-theme="light"] [data-editor-theme="dark"],
+:root[data-theme="light"] [data-decision-theme="dark"],
 :root {
   /* Surfaces, from the furthest back to the nearest.
    *
@@ -400,8 +402,11 @@
  * the same in either theme. The greys and the meaning colours for text follow
  * the paper surface above, and so do the git, diff and lane colours; --fg,
  * --fg-strong and --fg-muted reach 4.5:1 on every background (AC-3, the ratios
- * are printed by that test). */
+ * are printed by that test). A light decision surface takes these values under
+ * either app theme (FR-DEC-011 AC-6). */
 /* @req FR-UIDS-018 AC-1 AC-3 AC-4 */
+/* @req FR-DEC-011 AC-6 */
+[data-decision-theme="light"],
 :root[data-theme="light"] {
   /* Surfaces: light greys, the window furthest back, the wells nearest. */
   --bg-app: #f3f3f3;

@@ -65,6 +65,11 @@ export interface WindowDialogHostProps extends WindowDialogProps {
   /** Marks the surface as holding unsaved content. */
   dirty?: boolean;
   /**
+   * Data attributes put on the window surface, the element that holds the title bar and the body and
+   * goes out whole into a separate window, e.g. a theme the window draws in on its own (FR-DEC-011 AC-5).
+   */
+  surfaceAttributes?: Readonly<Record<`data-${string}`, string>>;
+  /**
    * Lets the user take the window out into a separate browser window and bring it back
    * (FR-UIDS-028). `id` names the window among the windows that are out and is read once, when
    * the window mounts. `titleKey`, or `title` for a window whose title is made of data, is the
@@ -100,6 +105,7 @@ export function WindowDialog({
   boundsElement,
   titlebarActions,
   dirty,
+  surfaceAttributes,
   fitContent,
   popout,
   onPopOutRefused,
@@ -652,6 +658,7 @@ export function WindowDialog({
           onResizeStop={handleResizeStop}
         >
           <section
+            {...surfaceAttributes}
             ref={surfaceRef}
             className={['window-dialog-surface', fitActive ? 'window-dialog-surface-fit' : undefined, isPopped ? 'window-dialog-surface-popped' : undefined, surfaceClassName].filter(Boolean).join(' ')}
             style={fitActive && fitMaxHeight !== null ? { maxHeight: fitMaxHeight } : undefined}

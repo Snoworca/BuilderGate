@@ -1,0 +1,79 @@
+// FR-DEC-011: the decision window's own light or dark choice, kept per device in localStorage. While
+// nothing is stored, or the storage is blocked, decision surfaces follow the app theme. In the shape of
+// editor/editorTheme.ts; neither the editor nor the app theme code changes.
+import { readAppliedTheme } from '../../theme/appTheme.ts';
+
+export type DecisionTheme = 'light' | 'dark';
+
+export const DECISION_THEME_KEY = 'buildergate.decision.theme';
+
+/** Tells every mounted decision surface of this tab that the choice changed; the detail is the new theme. */
+export const DECISION_THEME_CHANGE_EVENT = 'buildergate:decision-theme-change';
+
+type PreferenceStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+function defaultStorage(): PreferenceStorage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function isDecisionTheme(value: unknown): value is DecisionTheme {
+  return value === 'light' || value === 'dark';
+}
+
+// @req FR-DEC-011 AC-2 AC-3
+/** The stored choice, or null when none is stored, the value is not light or dark, or the storage is blocked. */
+export function readStoredDecisionTheme(storage: PreferenceStorage | null = defaultStorage()): DecisionTheme | null {
+  if (storage === null) return null;
+  try {
+    const stored = storage.getItem(DECISION_THEME_KEY);
+    return isDecisionTheme(stored) ? stored : null;
+  } catch {
+    // Blocked storage (private mode, sandbox) reads as nothing stored.
+    return null;
+  }
+}
+
+// @req FR-DEC-011 AC-2
+/** Stores the choice; false when the storage refused it, which only loses it for the next visit. */
+export function writeDecisionTheme(theme: DecisionTheme, storage: PreferenceStorage | null = defaultStorage()): boolean {
+  if (storage === null) return false;
+  try {
+    storage.setItem(DECISION_THEME_KEY, theme);
+    return true;
+  } catch (error) {
+    console.warn('[decision] could not store the theme preference', error);
+    return false;
+  }
+}
+
+/** A choice the storage refused: it still holds for every decision surface of this page. */
+let unstoredChoice: DecisionTheme | null = null;
+
+// @req FR-DEC-011 AC-2 AC-3
+/** The user's choice: the stored one, else one made on this page that the storage refused; null when there is none. */
+export function chosenDecisionTheme(storage: PreferenceStorage | null = defaultStorage()): DecisionTheme | null {
+  return readStoredDecisionTheme(storage) ?? unstoredChoice;
+}
+
+// @req FR-DEC-011 AC-2 AC-3
+/** The theme decision surfaces draw in now: the user's choice, else the theme applied to the app. */
+export function currentDecisionTheme(
+  storage: PreferenceStorage | null = defaultStorage(),
+  root?: Pick<HTMLElement, 'dataset'> | null,
+): DecisionTheme {
+  return chosenDecisionTheme(storage) ?? readAppliedTheme(root);
+}
+
+// @req FR-DEC-011 AC-2 AC-4
+/**
+ * The user's choice: stored for this device and announced to every decision surface of this tab.
+ * Where the storage refuses it, the choice still holds on this page and the next visit follows the app theme.
+ */
+export function chooseDecisionTheme(theme: DecisionTheme, storage: PreferenceStorage | null = defaultStorage()): void {
+  unstoredChoice = writeDecisionTheme(theme, storage) ? null : theme;
+  window.dispatchEvent(new window.CustomEvent<DecisionTheme>(DECISION_THEME_CHANGE_EVENT, { detail: theme }));
+}
