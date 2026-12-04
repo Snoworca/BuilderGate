@@ -759,3 +759,23 @@ test('FR-DEC-012 AC-8: a mark read with a bound that is not a time is refused an
     assert.deepEqual(read.json.explanations.map((view: View) => [view.itemNo, view.readAt !== null]), [[1, true], [2, false]]);
   });
 });
+
+test('FR-DEC-012 AC-8: a bound written in another form of the same instant keeps a later answer unread, and a bare number string is refused (D-095, D-097)', async () => {
+  await withExplainRoutes(async (h, call) => {
+    const id = h.register();
+    explained(h.service.explain(id, { item: 1, markdown: 'Because.', answerer: answererB }));
+    const shown = h.nowIso();
+    h.advance(1000);
+    explained(h.service.explain(id, { item: 2, markdown: 'Later.', answerer: answererB }));
+    for (const answeredThrough of ['5', '2026', '2026-12-02']) {
+      const refused = await call('POST', `/api/decisions/${id}/explanations/read`, { answeredThrough });
+      assert.deepEqual([refused.status, refused.json.error?.code], [400, 'DECISION_INVALID'], JSON.stringify(answeredThrough));
+    }
+    assert.deepEqual(h.views(id).map((view) => view.readAt), [null, null], 'nothing marked');
+    const inSeoul = new Date(Date.parse(shown) + 9 * 3600_000).toISOString().replace('Z', '+09:00');
+    assert.equal(Date.parse(inSeoul), Date.parse(shown), 'the offset form is the same instant');
+    const read = await call('POST', `/api/decisions/${id}/explanations/read`, { answeredThrough: inSeoul });
+    assert.equal(read.status, 200, JSON.stringify(read.json).slice(0, 300));
+    assert.deepEqual(read.json.explanations.map((view: View) => [view.itemNo, view.readAt !== null]), [[1, true], [2, false]]);
+  });
+});
