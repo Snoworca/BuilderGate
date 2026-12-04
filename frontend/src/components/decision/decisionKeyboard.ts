@@ -12,6 +12,8 @@ export type DecisionShortcut =
 /** The fields of a KeyboardEvent a shortcut is read from. */
 export interface DecisionKeyInput {
   key: string;
+  /** The physical key (KeyJ, Digit1); read when key is a character outside ASCII, as a non-Latin input source types. */
+  code?: string;
   altKey: boolean;
   ctrlKey: boolean;
   metaKey: boolean;
@@ -53,12 +55,18 @@ export function decisionShortcut(event: DecisionKeyInput, inTextField: boolean):
     if (event.key === 'ArrowUp') return { kind: 'move', step: -1 };
   }
   if (inTextField || event.altKey || event.ctrlKey || event.metaKey || event.key.length !== 1) return null;
-  const key = event.key.toLowerCase();
+  const key = event.key.charCodeAt(0) > 0x7f ? physicalKey(event.code) : event.key.toLowerCase();
   if (key === 'j') return { kind: 'move', step: 1 };
   if (key === 'k') return { kind: 'move', step: -1 };
   if (key === 'n') return { kind: 'next-unanswered' };
   if (key >= '1' && key <= '9') return { kind: 'pick', index: Number(key) - 1 };
   return null;
+}
+
+/** The letter or digit printed on a QWERTY key (KeyJ is j, Digit1 is 1), or '' for any other key. */
+function physicalKey(code: string | undefined): string {
+  const match = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(code ?? '');
+  return match === null ? '' : (match[1] ?? match[2]).toLowerCase();
 }
 
 // @req FR-DEC-014 AC-4
