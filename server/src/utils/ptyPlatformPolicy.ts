@@ -74,11 +74,14 @@ export function describeGlobalPtyBackend(platform: NodeJS.Platform, useConpty: b
  * mouse-tracking requests (?1000h, ?1006h) and the alternate-screen switch (?1049h)
  * instead of passing them on, so a full-screen program such as Claude Code never gets
  * the browser terminal to report the wheel (#353, measured on 19045). node-pty's bundled
- * conpty.dll passes them through. `auto` uses it only where the inbox one falls short.
+ * conpty.dll passes them through. `auto` uses it only where the inbox one falls short,
+ * and only from Windows 10 2004 (build 19041): earlier builds are out of support and the
+ * bundled dll was never run on them. `always` still reaches them.
  */
 export type BundledConptyMode = 'auto' | 'always' | 'never';
 
 export const INBOX_CONPTY_FORWARDS_MOUSE_FROM_BUILD = 22523;
+export const BUNDLED_CONPTY_AUTO_FROM_BUILD = 19041;
 
 export function shouldUseBundledConpty(
   mode: BundledConptyMode,
@@ -88,7 +91,9 @@ export function shouldUseBundledConpty(
   if (platform !== 'win32' || mode === 'never') return false;
   if (mode === 'always') return true;
   const build = Number(osRelease.split('.')[2]);
-  return Number.isInteger(build) && build > 0 && build < INBOX_CONPTY_FORWARDS_MOUSE_FROM_BUILD;
+  return Number.isInteger(build)
+    && build >= BUNDLED_CONPTY_AUTO_FROM_BUILD
+    && build < INBOX_CONPTY_FORWARDS_MOUSE_FROM_BUILD;
 }
 
 export function getSettingsShellOptions(platform: NodeJS.Platform): ShellType[] {

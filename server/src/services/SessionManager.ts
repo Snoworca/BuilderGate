@@ -29,6 +29,7 @@ import { AppError, ErrorCode } from '../utils/errors.js';
 import { takeFromFront } from '../utils/arrayFront.js';
 import { createCloseSignal, type CloseSignal } from '../utils/closeSignal.js';
 import { shouldUseBundledConpty } from '../utils/ptyPlatformPolicy.js';
+import { createStartupDa1Responder, guardBundledConptyLifecycle } from '../utils/bundledConptyLifecycle.js';
 import {
   createHeadlessTerminalState,
   compareRetainedHeadlessCheckpointRoundTrip,
@@ -1610,7 +1611,7 @@ export class SessionManager {
     const cols = this.runtimePtyConfig.defaultCols;
     const rows = this.runtimePtyConfig.defaultRows;
 
-    const ptyProcess = this.spawnSessionPty(id, shellCmd, shellArgs, {
+    const { pty: ptyProcess, bundledConpty } = this.spawnSessionPty(id, shellCmd, shellArgs, {
       name: this.runtimePtyConfig.termName,
       cols,
       rows,
@@ -1772,11 +1773,19 @@ export class SessionManager {
     this.scheduleStartupReadyFallback(id, shellType);
 
     // Handle PTY output (Step 9: Phase 3 통합 최종 버전)
+    // @req REL-BGSTAB-062 AC-7
+    const answerStartupDa1 = bundledConpty
+      ? createStartupDa1Responder((reply) => ptyProcess.write(reply))
+      : null;
     ptyProcess.onData((rawData: string) => {
       const current = this.sessions.get(id);
       if (current !== sessionData) {
         this.recordRetainedTerminalLateMessage(id, sessionData.authorityEpoch, 'late-pty-output');
         return;
+      }
+      if (answerStartupDa1) {
+        rawData = answerStartupDa1(rawData);
+        if (rawData.length === 0) return;
       }
       const sData = sessionData;
       // @req OBS-BGSTAB-012 AC-2
@@ -2041,18 +2050,32 @@ export class SessionManager {
     return this.toDTO(session);
   }
 
-  // @req REL-BGSTAB-062 AC-1 AC-2 AC-3 AC-4 AC-5
-  private spawnSessionPty(id: string, file: string, args: string[], options: pty.IWindowsPtyForkOptions): pty.IPty {
+  // @req REL-BGSTAB-062 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6
+  private spawnSessionPty(
+    id: string,
+    file: string,
+    args: string[],
+    options: pty.IWindowsPtyForkOptions,
+  ): { pty: pty.IPty; bundledConpty: boolean } {
     const mode = this.runtimePtyConfig.bundledConpty ?? 'auto';
     if (!options.useConpty || !shouldUseBundledConpty(mode, this.platform, this.osRelease)) {
-      return this.spawnPty(file, args, options);
+      return { pty: this.spawnPty(file, args, options), bundledConpty: false };
     }
+    let spawned: pty.IPty;
     try {
-      return this.spawnPty(file, args, { ...options, useConptyDll: true });
+      spawned = this.spawnPty(file, args, { ...options, useConptyDll: true });
     } catch (error) {
-      console.warn(`[SessionManager] bundled conpty.dll unavailable for session ${id}; using the inbox ConPTY: ${error instanceof Error ? error.message : String(error)}`);
-      return this.spawnPty(file, args, options);
+      const message = error instanceof Error ? error.message : String(error);
+      // Only failures of the bundled dll path: dll or conpty.node lookup, or OpenConsole.exe
+      // that could not start (blocked by AppLocker or antivirus, or a partial unpack).
+      if (!/conpty\.dll|conpty\.node|Cannot launch conpty/i.test(message)) throw error;
+      console.warn(`[SessionManager] bundled conpty.dll unavailable for session ${id}; using the inbox ConPTY: ${message}`);
+      return { pty: this.spawnPty(file, args, options), bundledConpty: false };
     }
+    if (!guardBundledConptyLifecycle(spawned)) {
+      console.warn(`[SessionManager] node-pty internals for the bundled conpty.dll were not found for session ${id}; its conout worker is not released on close`);
+    }
+    return { pty: spawned, bundledConpty: true };
   }
 
   private scheduleIdleTransition(id: string): void {

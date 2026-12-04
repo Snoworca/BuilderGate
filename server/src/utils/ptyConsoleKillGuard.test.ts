@@ -52,7 +52,8 @@ test('REL-BGSTAB-029 AC-4: a PTY without the ConPTY agent is left alone', () => 
 
 test('REL-BGSTAB-029 AC-4: every PTY the session manager spawns is guarded', () => {
   const source = readFileSync(new URL('../services/SessionManager.ts', import.meta.url), 'utf8');
-  const spawnAt = source.indexOf('const ptyProcess = this.spawnPty(');
+  // REL-BGSTAB-062 moved the spawn behind spawnSessionPty, which may pick the bundled conpty.dll.
+  const spawnAt = source.indexOf('ptyProcess, bundledConpty } = this.spawnSessionPty(');
   assert.notEqual(spawnAt, -1);
   const guardAt = source.indexOf('guardPtyConsoleKill(ptyProcess', spawnAt);
   assert.ok(guardAt > spawnAt && guardAt - spawnAt < 1200, 'the guard is applied right after the spawn');
