@@ -78,6 +78,8 @@ export interface PTYConfig {
   defaultCols: number;
   defaultRows: number;
   useConpty: boolean;
+  /** REL-BGSTAB-062: run ConPTY sessions on node-pty's bundled conpty.dll ('auto' = only where the inbox ConPTY drops mouse requests). */
+  bundledConpty?: 'auto' | 'always' | 'never';
   windowsPowerShellBackend?: WindowsPowerShellBackend;
   scrollbackLines: number;
   maxSnapshotBytes: number;

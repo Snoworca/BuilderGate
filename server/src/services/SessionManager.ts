@@ -28,6 +28,7 @@ import { config } from '../utils/config.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
 import { takeFromFront } from '../utils/arrayFront.js';
 import { createCloseSignal, type CloseSignal } from '../utils/closeSignal.js';
+import { shouldUseBundledConpty } from '../utils/ptyPlatformPolicy.js';
 import {
   createHeadlessTerminalState,
   compareRetainedHeadlessCheckpointRoundTrip,
@@ -451,6 +452,8 @@ interface SessionManagerDeps {
    */
   isCommandAvailableFn?: (cmd: string) => boolean;
   platform?: NodeJS.Platform;
+  /** REL-BGSTAB-062: the OS release (os.release()) that decides the ConPTY build. */
+  osRelease?: string;
   spawnPty?: typeof pty.spawn;
   /** OBS-BGSTAB-012: where input latency is recorded; production uses the process-wide one. */
   inputLatencyTelemetry?: InputLatencyTelemetry;
@@ -1429,6 +1432,7 @@ export class SessionManager {
   private readonly existsSyncFn: (path: string) => boolean;
   private readonly injectedIsCommandAvailable: ((cmd: string) => boolean) | null;
   private readonly platform: NodeJS.Platform;
+  private readonly osRelease: string;
   private readonly spawnPty: typeof pty.spawn;
   private readonly inputLatency: InputLatencyTelemetry;
   private readonly isPackaged: () => boolean;
@@ -1514,6 +1518,7 @@ export class SessionManager {
     deps: SessionManagerDeps = {},
   ) {
     this.platform = deps.platform ?? process.platform;
+    this.osRelease = deps.osRelease ?? os.release();
     this.effectiveResourceLimits = structuredClone(initialConfig.resourceLimits ?? config.resourceLimits!);
     this.compiledTerminalResourcePolicy = compileTerminalResourcePolicy({
       ...(initialConfig.provenance ? { provenance: initialConfig.provenance } : {}),
@@ -1605,7 +1610,7 @@ export class SessionManager {
     const cols = this.runtimePtyConfig.defaultCols;
     const rows = this.runtimePtyConfig.defaultRows;
 
-    const ptyProcess = this.spawnPty(shellCmd, shellArgs, {
+    const ptyProcess = this.spawnSessionPty(id, shellCmd, shellArgs, {
       name: this.runtimePtyConfig.termName,
       cols,
       rows,
@@ -2034,6 +2039,20 @@ export class SessionManager {
     });
 
     return this.toDTO(session);
+  }
+
+  // @req REL-BGSTAB-062 AC-1 AC-2 AC-3 AC-4 AC-5
+  private spawnSessionPty(id: string, file: string, args: string[], options: pty.IWindowsPtyForkOptions): pty.IPty {
+    const mode = this.runtimePtyConfig.bundledConpty ?? 'auto';
+    if (!options.useConpty || !shouldUseBundledConpty(mode, this.platform, this.osRelease)) {
+      return this.spawnPty(file, args, options);
+    }
+    try {
+      return this.spawnPty(file, args, { ...options, useConptyDll: true });
+    } catch (error) {
+      console.warn(`[SessionManager] bundled conpty.dll unavailable for session ${id}; using the inbox ConPTY: ${error instanceof Error ? error.message : String(error)}`);
+      return this.spawnPty(file, args, options);
+    }
   }
 
   private scheduleIdleTransition(id: string): void {
@@ -9982,6 +10001,7 @@ function clonePtyConfig(source: PTYConfig): PTYConfig {
     defaultCols: source.defaultCols,
     defaultRows: source.defaultRows,
     useConpty: source.useConpty,
+    bundledConpty: source.bundledConpty ?? 'auto',
     windowsPowerShellBackend: source.windowsPowerShellBackend ?? 'inherit',
     scrollbackLines: source.scrollbackLines,
     maxSnapshotBytes: source.maxSnapshotBytes,

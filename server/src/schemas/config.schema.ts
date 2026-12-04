@@ -83,6 +83,8 @@ const ptySchemaInput = z.object({
   defaultCols: z.number().min(20).max(500).default(80),
   defaultRows: z.number().min(5).max(200).default(24),
   useConpty: z.boolean().default(false),
+  // @req REL-BGSTAB-062 AC-1 AC-3
+  bundledConpty: z.enum(['auto', 'always', 'never']).default('auto'),
   windowsPowerShellBackend: z.enum(['inherit', 'conpty', 'winpty']).default('inherit'),
   scrollbackLines: z.number().int().min(0).max(50000).default(1000),
   maxSnapshotBytes: z.number().int().min(1024).max(268435456).optional(),

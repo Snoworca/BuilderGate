@@ -424,6 +424,19 @@
       ]
     },
     {
+      "path": "pty.bundledConpty",
+      "classification": "reserved",
+      "reason": "Has a runtime consumer but is deliberately absent from the Settings surface; it is operator-file configuration rather than a user-tunable value.",
+      "editableInSettings": false,
+      "consumers": [
+        {
+          "module": "server/src/services/SessionManager.ts",
+          "symbol": "spawnSessionPty",
+          "match": "dotted-path"
+        }
+      ]
+    },
+    {
       "path": "pty.useConpty",
       "classification": "user-visible",
       "reason": "Offered as an editable Settings field by RuntimeConfigStore FIELD_SCOPES and applied through the Settings save/apply flow.",
