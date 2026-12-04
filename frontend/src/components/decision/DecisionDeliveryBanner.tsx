@@ -11,6 +11,7 @@ const REASON_LABEL = {
   AWAITING_INPUT: 'decision.delivery.reason.AWAITING_INPUT',
   REPLAY_PENDING: 'decision.delivery.reason.REPLAY_PENDING',
   SESSION_BUSY: 'decision.delivery.reason.SESSION_BUSY',
+  EXPLANATION_UNANSWERED: 'decision.delivery.reason.EXPLANATION_UNANSWERED',
 } satisfies Record<DecisionHoldReason, MessageKey>;
 
 const FAILURE_LABEL = {

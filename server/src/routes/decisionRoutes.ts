@@ -3,7 +3,7 @@
 import { Router, type Request, type Response } from 'express';
 import { DECISION_STORE_UNAVAILABLE } from '../services/decision/decisionDatabase.js';
 import type {
-  DecisionDeliveryOutcome, DecisionDraftInput, DecisionFailure, DecisionOutcome, DecisionService,
+  DecisionDeliveryOutcome, DecisionDraftInput, DecisionExplanationsOutcome, DecisionFailure, DecisionOutcome, DecisionService,
 } from '../services/decision/DecisionService.js';
 
 const FAILURE_STATUS = {
@@ -14,6 +14,8 @@ const FAILURE_STATUS = {
   DECISION_STATE_CONFLICT: 409,
   DECISION_TARGET_GONE: 409,
   DECISION_DOCUMENT_UNAVAILABLE: 500,
+  DECISION_QUESTION_TOO_LONG: 400,
+  DECISION_QUESTION_WAITING: 409,
 } satisfies Record<DecisionFailure['code'], number>;
 
 const failureMessage = (failure: DecisionFailure): string => {
@@ -22,7 +24,9 @@ const failureMessage = (failure: DecisionFailure): string => {
     case 'DECISION_INVALID':
     case 'DECISION_ANSWER_INVALID':
     case 'DECISION_NOTE_TOO_LONG':
+    case 'DECISION_QUESTION_TOO_LONG':
     case 'DECISION_DOCUMENT_UNAVAILABLE': return failure.reason;
+    case 'DECISION_QUESTION_WAITING': return `item ${failure.itemNo} of decision request ${failure.id} already has a question waiting for its answer`;
     case 'DECISION_STATE_CONFLICT': return `decision request ${failure.decision.id} is ${failure.decision.status}`;
     case 'DECISION_TARGET_GONE': return `the target session of decision request ${failure.id} is closed`;
   }
@@ -56,6 +60,13 @@ function answer(res: Response, outcome: DecisionOutcome): void {
 /** The decision with its delivery as the window shows it. */
 function answerDelivery(res: Response, outcome: DecisionDeliveryOutcome): void {
   if (outcome.ok) res.json({ decision: outcome.decision, delivery: outcome.delivery });
+  else answer(res, outcome);
+}
+
+// @req FR-DEC-012 AC-2 AC-7 AC-8 AC-10
+/** The explanation questions of the request as the window shows them. */
+function answerExplanations(res: Response, outcome: DecisionExplanationsOutcome): void {
+  if (outcome.ok) res.json({ explanations: outcome.explanations });
   else answer(res, outcome);
 }
 
@@ -124,6 +135,34 @@ export function createDecisionRoutes(service: () => DecisionService | undefined)
   // @req FR-DEC-006 AC-10
   /** Cancel and edit: back to pending with the answers as the draft, or the current state when it lost. */
   router.delete('/:id/delivery', using((decisions, req, res) => answer(res, decisions.cancelDelivery(req.params.id))));
+
+  // @req FR-DEC-012 AC-7 AC-8
+  router.get('/:id/explanations', using((decisions, req, res) => answerExplanations(res, decisions.explanationViews(req.params.id))));
+
+  // @req FR-DEC-012 AC-2 AC-4 AC-12
+  /** Asks the agent about item :n: the question, the UI language for the prompt frame, and a chosen session if any. */
+  router.post('/:id/items/:n/explanations', using((decisions, req, res) => {
+    const itemNo = /^[0-9]+$/.test(req.params.n) ? Number(req.params.n) : req.params.n;
+    answerExplanations(res, decisions.ask(req.params.id, itemNo, { question: req.body?.question, uiLang: req.body?.uiLang, sessionKey: req.body?.sessionKey }));
+  }));
+
+  // @req FR-DEC-012 AC-8
+  /** Declared before /:id/explanations/:q, which would otherwise take read as a question id. */
+  router.post('/:id/explanations/read', using((decisions, req, res) => answerExplanations(res, decisions.markExplanationsRead(req.params.id))));
+
+  // @req FR-DEC-012 AC-5 AC-6 AC-9 AC-12
+  /** Insert now, Ask again or Choose another session (sessionKey) for one question; answered once its typing is done. */
+  router.post('/:id/explanations/:q', using((decisions, req, res) => {
+    decisions.explanationAction(req.params.id, req.params.q, { action: req.body?.action, sessionKey: req.body?.sessionKey })
+      .then((outcome) => answerExplanations(res, outcome))
+      .catch((error: unknown) => {
+        console.warn('[Decision] explanation action failed', error instanceof Error ? error.message : String(error));
+        res.status(500).json({ error: { code: 'DECISION_DELIVERY_FAILED', message: 'The explanation action could not be completed.' } });
+      });
+  }));
+
+  // @req FR-DEC-012 AC-10
+  router.delete('/:id/explanations/:q', using((decisions, req, res) => answerExplanations(res, decisions.withdrawExplanation(req.params.id, req.params.q))));
 
   return router;
 }

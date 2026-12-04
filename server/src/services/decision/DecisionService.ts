@@ -1,9 +1,18 @@
 // FR-DEC-001: the one owner of the decision request rules. REST routes and MCP tools call it and keep no
 // rule of their own, so the same input through either leaves the same stored state.
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
-import { formatDecisionResult, frameLangOf, type DecisionResultAnswer, type DecisionResultSource } from './decisionTerminalText.js';
+import { formatDecisionResult, formatExplanationPrompt, frameLangOf, type DecisionResultAnswer, type DecisionResultSource, type DecisionWithdrawnQuestion } from './decisionTerminalText.js';
 import { isLongerThan, textOf } from './decisionRequestText.js';
-import { DECISION_CANCELLABLE_REVISION, DecisionDelivery, decisionDeliveryAccepts, type DecisionDeliveryView, type DecisionPaster, type DecisionTerminal } from './decisionDelivery.js';
+import {
+  DECISION_CANCELLABLE_REVISION,
+  DecisionDelivery,
+  decisionDeliveryAccepts,
+  type DecisionDeliveryView,
+  type DecisionExplanationAction,
+  type DecisionHoldReason,
+  type DecisionPaster,
+  type DecisionTerminal,
+} from './decisionDelivery.js';
 import {
   DECISION_ANSWER_VIAS,
   DECISION_FORM_TYPES,
@@ -103,6 +112,10 @@ export type DecisionDeliveryOutcome = { ok: true; decision: DecisionRecord; deli
 /** Design D-117: the longest item note or overall note, in characters. */
 export const DECISION_NOTE_MAX_CHARS = 2000;
 
+// @req FR-DEC-012 AC-4
+/** Design D-117: the longest explanation question, in characters. */
+export const DECISION_QUESTION_MAX_CHARS = 1000;
+
 // @req FR-DEC-001 AC-7
 export const DECISION_STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 
@@ -158,7 +171,11 @@ export type DecisionFailure =
   /** The change is not allowed from the state the request is in; decision is that state. */
   | { ok: false; code: 'DECISION_STATE_CONFLICT'; decision: DecisionRecord }
   /** Retry was offered, but the session the delivery types into is closed; nothing was changed (FR-DEC-006 AC-9). */
-  | { ok: false; code: 'DECISION_TARGET_GONE'; id: string };
+  | { ok: false; code: 'DECISION_TARGET_GONE'; id: string }
+  /** An explanation question is longer than DECISION_QUESTION_MAX_CHARS; nothing was stored (FR-DEC-012 AC-4). */
+  | { ok: false; code: 'DECISION_QUESTION_TOO_LONG'; reason: string }
+  /** The item already has a question waiting for its answer; nothing was stored (FR-DEC-012 AC-2). */
+  | { ok: false; code: 'DECISION_QUESTION_WAITING'; id: string; itemNo: number };
 
 export type DecisionOutcome = { ok: true; decision: DecisionRecord } | DecisionFailure;
 
@@ -201,6 +218,39 @@ export interface DecisionExplainInput {
   /** The session the answer came from. */
   answerer: Pick<DecisionRequester, 'sessionKey' | 'alias'>;
 }
+
+/** FR-DEC-012: an explanation question as the decision window shows it, with its delivery. */
+export interface DecisionExplanationView extends DecisionExplanationRecord {
+  /** The session the question goes to, and went to once delivered. */
+  targetSessionKey: string | null;
+  deliveredAt: string | null;
+  /** When the user saw its answers; null while an answer is unread. */
+  readAt: string | null;
+  reasons: DecisionHoldReason[];
+  actions: DecisionExplanationAction[];
+  /** The prompt as typed once delivered, else as it would be typed: what Copy text copies. */
+  text: string | null;
+}
+
+/** The arguments of asking for an explanation (POST /api/decisions/:id/items/:n/explanations). */
+export interface DecisionAskInput {
+  /** The user's question; empty or absent asks for the whole item. */
+  question?: unknown;
+  /** The client's UI language, kept for the prompt frame as for the result text. */
+  uiLang?: unknown;
+  /** The session to ask instead of the requester's, chosen in the target picker. */
+  sessionKey?: unknown;
+}
+
+/** An action on one explanation question (POST /api/decisions/:id/explanations/:q). */
+export interface DecisionExplanationActionInput {
+  action?: unknown;
+  /** The session to type into, for choose-session. */
+  sessionKey?: unknown;
+}
+
+export type DecisionExplanationsOutcome = { ok: true; explanations: DecisionExplanationView[] } | DecisionFailure;
+export type DecisionAskOutcome = { ok: true; questionId: string; explanations: DecisionExplanationView[] } | DecisionFailure;
 
 export type DecisionExplainOutcome =
   | { ok: true; decision: DecisionRecord; question: string; seq: number; state: string }
@@ -278,7 +328,9 @@ export class DecisionService {
 
   constructor(private readonly deps: DecisionServiceDeps) {
     const { db, clock, paster, notifier, terminal } = deps;
-    this.delivery = new DecisionDelivery({ db, clock, paster, notifier, terminal, resultText: (id) => this.resultText(id) });
+    this.delivery = new DecisionDelivery({
+      db, clock, paster, notifier, terminal, resultText: (id) => this.resultText(id), promptText: (id, questionId) => this.promptText(id, questionId),
+    });
   }
 
   // @req FR-DEC-001 AC-1 AC-6
@@ -420,7 +472,177 @@ export class DecisionService {
     });
     if (!stored.ok) return stored;
     notifier.changed(id);
+    // @req FR-DEC-012 AC-5: an answered question no longer holds its session.
+    this.releaseQuestionHolds(this.questionSessions(id, [stored.question]));
     return { ...stored, decision: this.record(getDecisionRequest(db, id) ?? row, document) };
+  }
+
+  // @req FR-DEC-012 AC-1 AC-2 AC-4 AC-12 AC-13
+  /**
+   * Asks the agent to explain one item: a new question Q<n>, typed into the requester's terminal (or the session the
+   * user chose) through the one delivery queue. Only a pending request takes questions, one waiting question per item.
+   * Without a chosen session and with the requester session gone it answers DECISION_TARGET_GONE, so the window opens
+   * the target picker. A question over DECISION_QUESTION_MAX_CHARS is refused; a refused question stores nothing.
+   */
+  ask(id: string, item: unknown, input: DecisionAskInput): DecisionAskOutcome {
+    const { db, clock, notifier, sessions } = this.deps;
+    const row = getDecisionRequest(db, id);
+    if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };
+    if (!Number.isInteger(item) || (item as number) < 1 || (item as number) > row.formTypes.length) {
+      return invalid(`item must be one of the ${row.formTypes.length} item numbers`);
+    }
+    const itemNo = item as number;
+    const question = input.question ?? '';
+    if (typeof question !== 'string' || !isWellFormedUnicode(question)) return invalid('question must be text');
+    if (isLongerThan(question, DECISION_QUESTION_MAX_CHARS)) {
+      return { ok: false, code: 'DECISION_QUESTION_TOO_LONG', reason: `question is longer than ${DECISION_QUESTION_MAX_CHARS} characters` };
+    }
+    if (row.status !== 'pending') return this.refusal(id, this.documentOrUnavailable(id));
+    let target: string;
+    if (input.sessionKey !== undefined) {
+      if (typeof input.sessionKey !== 'string' || !sessions.isOpen(input.sessionKey)) return invalid('sessionKey must name an open session');
+      target = input.sessionKey;
+    } else if (row.requesterSessionKey !== null && sessions.isOpen(row.requesterSessionKey)) {
+      target = row.requesterSessionKey;
+    } else {
+      return { ok: false, code: 'DECISION_TARGET_GONE', id };
+    }
+    const at = clock.now().toISOString();
+    const stored = inTransaction(db, (): { ok: true; questionId: string } | DecisionFailure | 'closed' => {
+      const waiting = db.prepare("SELECT 1 AS found FROM decision_explanations WHERE request_id = ? AND item_no = ? AND state = 'asked'").get(id, itemNo);
+      if (waiting) return { ok: false, code: 'DECISION_QUESTION_WAITING', id, itemNo };
+      const open = db.prepare(`UPDATE decision_requests SET ui_lang = COALESCE(?, ui_lang) WHERE id = ? AND ${PENDING_ONLY}`)
+        .run(frameLangOf(input.uiLang) ?? null, id).changes;
+      if (Number(open) === 0) return 'closed';
+      const questionId = this.nextQuestionId(id);
+      db.prepare(`INSERT INTO decision_explanations (id, request_id, item_no, question, asked_at, state, delivery_state, delivered_session_key)
+        VALUES (?, ?, ?, ?, ?, 'asked', 'waiting', ?)`).run(questionId, id, itemNo, question, at, target);
+      return { ok: true, questionId };
+    });
+    if (stored === 'closed') return this.refusal(id);
+    if (!stored.ok) return stored;
+    notifier.changed(id);
+    void this.delivery.enqueueQuestion(id, stored.questionId);
+    return { ok: true, questionId: stored.questionId, explanations: this.explanationViewsOf(id) };
+  }
+
+  // @req FR-DEC-012 AC-10
+  /** Withdraws a question still waiting for its answer: it is not typed, and it no longer holds its session. */
+  withdrawExplanation(id: string, questionId: string): DecisionExplanationsOutcome {
+    const { db, notifier } = this.deps;
+    if (!getDecisionRequest(db, id)) return { ok: false, code: 'DECISION_NOT_FOUND', id };
+    if (!this.hasQuestion(id, questionId)) return { ok: false, code: 'DECISION_NOT_FOUND', id: questionId };
+    if (this.delivery.isQuestionTyping(id, questionId)) return this.refusal(id);
+    const changes = db.prepare("UPDATE decision_explanations SET state = 'withdrawn' WHERE request_id = ? AND id = ? AND state = 'asked'").run(id, questionId).changes;
+    if (Number(changes) === 0) return this.refusal(id);
+    this.delivery.forgetQuestion(id, questionId);
+    notifier.changed(id);
+    this.releaseQuestionHolds(this.questionSessions(id, [questionId]));
+    return { ok: true, explanations: this.explanationViewsOf(id) };
+  }
+
+  // @req FR-DEC-012 AC-5 AC-6 AC-9 AC-12
+  /**
+   * Insert now, Ask again or Choose another session for one question; accepted only where the question offers it, else
+   * refused with the current state. Ask again types the same Q id again, on the user's action only.
+   */
+  async explanationAction(id: string, questionId: string, input: DecisionExplanationActionInput): Promise<DecisionExplanationsOutcome> {
+    const { action } = input;
+    if (action !== 'insert-now' && action !== 'ask-again' && action !== 'choose-session') {
+      return invalid('action must be one of insert-now, ask-again, choose-session');
+    }
+    const { db, notifier, sessions } = this.deps;
+    if (!getDecisionRequest(db, id)) return { ok: false, code: 'DECISION_NOT_FOUND', id };
+    const current = this.explanationViewsOf(id).find((view) => view.id === questionId);
+    if (!current) return { ok: false, code: 'DECISION_NOT_FOUND', id: questionId };
+    if (!current.actions.includes(action) || this.delivery.isQuestionTyping(id, questionId)) return this.refusal(id);
+    if (action === 'insert-now') {
+      await this.delivery.enqueueQuestion(id, questionId, { force: true });
+      return { ok: true, explanations: this.explanationViewsOf(id) };
+    }
+    let changes: number | bigint;
+    if (action === 'ask-again') {
+      changes = db.prepare(`UPDATE decision_explanations SET delivery_state = 'waiting'
+        WHERE request_id = ? AND id = ? AND state = 'asked' AND delivery_state = 'delivered'`).run(id, questionId).changes;
+    } else {
+      const { sessionKey } = input;
+      if (typeof sessionKey !== 'string' || !sessions.isOpen(sessionKey)) return invalid('sessionKey must name an open session');
+      changes = db.prepare(`UPDATE decision_explanations SET delivery_state = 'waiting', delivered_session_key = ?, delivered_at = NULL, delivered_text = NULL
+        WHERE request_id = ? AND id = ? AND state = 'asked' AND delivery_state = ?`).run(sessionKey, id, questionId, current.deliveryState).changes;
+    }
+    if (Number(changes) === 0) return this.refusal(id);
+    this.delivery.restartQuestionWait(id, questionId);
+    notifier.changed(id);
+    await this.delivery.enqueueQuestion(id, questionId);
+    return { ok: true, explanations: this.explanationViewsOf(id) };
+  }
+
+  // @req FR-DEC-012 AC-8
+  /** The request is shown with its answers: every answered question is read now, which clears the unread dots. */
+  markExplanationsRead(id: string): DecisionExplanationsOutcome {
+    const { db, clock, notifier } = this.deps;
+    if (!getDecisionRequest(db, id)) return { ok: false, code: 'DECISION_NOT_FOUND', id };
+    const changes = db.prepare(`UPDATE decision_explanations SET read_at = ? WHERE request_id = ? AND read_at IS NULL
+      AND EXISTS (SELECT 1 FROM decision_explanation_answers a WHERE a.request_id = decision_explanations.request_id AND a.question_id = decision_explanations.id)`)
+      .run(clock.now().toISOString(), id).changes;
+    if (Number(changes) > 0) notifier.changed(id);
+    return { ok: true, explanations: this.explanationViewsOf(id) };
+  }
+
+  // @req FR-DEC-012 AC-5 AC-6 AC-7 AC-8 AC-9 AC-12
+  /** The explanation questions of a request as the decision window shows them (GET /api/decisions/:id/explanations). */
+  explanationViews(id: string): DecisionExplanationsOutcome {
+    if (!getDecisionRequest(this.deps.db, id)) return { ok: false, code: 'DECISION_NOT_FOUND', id };
+    return { ok: true, explanations: this.explanationViewsOf(id) };
+  }
+
+  private explanationViewsOf(id: string): DecisionExplanationView[] {
+    const delivery = new Map((this.deps.db.prepare(`SELECT id, delivered_session_key, delivered_at, delivered_text, read_at FROM decision_explanations
+      WHERE request_id = ?`).all(id) as Array<Record<string, unknown>>).map((row) => [String(row.id), row]));
+    return this.explanations(id).map((question) => {
+      const row = delivery.get(question.id) ?? {};
+      const deliveredText = textOrNull(row.delivered_text);
+      return {
+        ...question,
+        targetSessionKey: textOrNull(row.delivered_session_key),
+        deliveredAt: textOrNull(row.delivered_at),
+        readAt: textOrNull(row.read_at),
+        ...this.delivery.questionView(id, { id: question.id, state: question.state, deliveryState: question.deliveryState, deliveredText }),
+      };
+    });
+  }
+
+  // @req FR-DEC-012 AC-3
+  /** The explanation prompt of a question, framed in the request lang, else the uiLang of the latest call. */
+  private promptText(id: string, questionId: string): { ok: true; text: string } | { ok: false } {
+    const read = this.readDocument(id);
+    const question = this.deps.db.prepare('SELECT item_no, question FROM decision_explanations WHERE request_id = ? AND id = ?')
+      .get(id, questionId) as { item_no: number; question: string } | undefined;
+    if (!read.ok || !question) return { ok: false };
+    return {
+      ok: true,
+      text: formatExplanationPrompt({
+        id, request: read.request, itemNo: Number(question.item_no), questionId, question: String(question.question), uiLang: getDecisionUiLang(this.deps.db, id),
+      }),
+    };
+  }
+
+  private hasQuestion(id: string, questionId: string): boolean {
+    return this.deps.db.prepare('SELECT 1 AS found FROM decision_explanations WHERE request_id = ? AND id = ?').get(id, questionId) !== undefined;
+  }
+
+  // @req FR-DEC-012 AC-5
+  /** The sessions these questions went to, whose held deliveries they may have been holding. */
+  private questionSessions(id: string, questionIds?: readonly string[]): string[] {
+    const rows = this.deps.db.prepare('SELECT id, delivered_session_key FROM decision_explanations WHERE request_id = ? AND delivered_session_key IS NOT NULL')
+      .all(id) as Array<{ id: string; delivered_session_key: string }>;
+    return [...new Set(rows.filter((row) => questionIds === undefined || questionIds.includes(row.id)).map((row) => row.delivered_session_key))];
+  }
+
+  // @req FR-DEC-012 AC-5
+  /** A question no longer unanswered releases its session: what waited there is tried again. */
+  private releaseQuestionHolds(sessionKeys: readonly string[]): void {
+    for (const sessionKey of sessionKeys) this.delivery.retryWaiting(sessionKey);
   }
 
   pendingCount(): number {
@@ -460,12 +682,20 @@ export class DecisionService {
     if (!checked.ok) return checked;
     const { db, clock } = this.deps;
     const at = clock.now().toISOString();
+    // @req FR-DEC-012 AC-11: deciding at once supersedes the questions still waiting, and drops the ones not typed yet.
+    const held = this.questionSessions(id);
     const submitted = this.transition(id, 'decided', {
       set: `${DECIDE_FIELDS}, delivery_target_session_key = requester_session_key`,
       setParams: decideParams(at, input),
-    }, () => this.writeRevision(id, checked.answers, at));
+    }, () => {
+      this.writeRevision(id, checked.answers, at);
+      this.supersedeWaitingQuestions(id);
+    });
     // @req FR-DEC-006 AC-1
-    if (submitted.ok) void this.delivery.enqueue(id);
+    if (submitted.ok) {
+      void this.delivery.enqueue(id);
+      this.releaseQuestionHolds(held);
+    }
     return submitted;
   }
 
@@ -532,8 +762,17 @@ export class DecisionService {
   // @req FR-DEC-005 AC-1 AC-2
   // @req FR-DEC-013 AC-3
   /** The typed text of a revision's answers: the one formatting the delivery and the correction preview share. */
+  // @req FR-DEC-012 AC-11
   private formatRevision(id: string, request: unknown, revision: Pick<DecisionResultSource, 'answers' | 'overallNote' | 'uiLang' | 'previousAnswers'>): string {
-    return formatDecisionResult({ id, request, ...revision, explanationItems: this.askedExplanationItemNos(id) });
+    return formatDecisionResult({ id, request, ...revision, explanationItems: this.askedExplanationItemNos(id), withdrawnQuestions: this.withdrawnByDeciding(id) });
+  }
+
+  // @req FR-DEC-012 AC-11
+  /** The questions typed into the agent terminal that deciding withdrew (superseded after delivery); the ones never typed were dropped. */
+  private withdrawnByDeciding(id: string): DecisionWithdrawnQuestion[] {
+    const rows = this.deps.db.prepare(`SELECT id, item_no FROM decision_explanations WHERE request_id = ? AND state = 'superseded' AND delivered_at IS NOT NULL
+      ORDER BY asked_at, length(id), id`).all(id) as Array<{ id: string; item_no: number }>;
+    return rows.map((row) => ({ itemNo: Number(row.item_no), questionId: String(row.id) }));
   }
 
   // @req FR-DEC-005 AC-1
@@ -556,13 +795,19 @@ export class DecisionService {
   // @req IR-DEC-004 AC-3
   /** A new question row for an answer nobody asked for: the request's next Q<n>, its text empty and never asked. */
   private addUnpromptedNote(id: string, itemNo: number): string {
-    const { db } = this.deps;
-    const last = db.prepare(`SELECT COALESCE(max(CAST(substr(id, 2) AS INTEGER)), 0) AS n FROM decision_explanations
-      WHERE request_id = ? AND id GLOB 'Q[0-9]*'`).get(id) as { n: number };
-    const question = `Q${Number(last.n) + 1}`;
-    db.prepare(`INSERT INTO decision_explanations (id, request_id, item_no, question, asked_at, state)
+    const question = this.nextQuestionId(id);
+    this.deps.db.prepare(`INSERT INTO decision_explanations (id, request_id, item_no, question, asked_at, state)
       VALUES (?, ?, ?, '', NULL, 'answered')`).run(question, id, itemNo);
     return question;
+  }
+
+  // @req IR-DEC-004 AC-3
+  // @req FR-DEC-012 AC-2
+  /** The request's next question id, Q<n> after the highest one used. */
+  private nextQuestionId(id: string): string {
+    const last = this.deps.db.prepare(`SELECT COALESCE(max(CAST(substr(id, 2) AS INTEGER)), 0) AS n FROM decision_explanations
+      WHERE request_id = ? AND id GLOB 'Q[0-9]*'`).get(id) as { n: number };
+    return `Q${Number(last.n) + 1}`;
   }
 
   // @req FR-DEC-013 AC-3
@@ -778,8 +1023,12 @@ export class DecisionService {
 
   // @req FR-DEC-001 AC-5 AC-10
   /** Closing without a decision needs no request content, and the questions still waiting are superseded. */
+  // @req FR-DEC-012 AC-5
   private closeUndecided(id: string, to: 'dismissed' | 'cancelled'): DecisionOutcome {
-    return this.transition(id, to, { closesWithoutDocument: true }, () => this.supersedeWaitingQuestions(id));
+    const held = this.questionSessions(id);
+    const closed = this.transition(id, to, { closesWithoutDocument: true }, () => this.supersedeWaitingQuestions(id));
+    if (closed.ok) this.releaseQuestionHolds(held);
+    return closed;
   }
 
   // @req FR-DEC-013 AC-4 AC-5
@@ -796,7 +1045,10 @@ export class DecisionService {
       this.supersedeWaitingQuestions(id);
       return true;
     });
-    if (superseded) notifier.changed(id);
+    if (!superseded) return;
+    notifier.changed(id);
+    // @req FR-DEC-012 AC-5
+    this.releaseQuestionHolds(this.questionSessions(id));
   }
 
   // @req FR-DEC-001 AC-5

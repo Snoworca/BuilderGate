@@ -8,6 +8,10 @@ export interface DecisionTocEntry {
   no: number;
   title: string;
   state: DecisionTocState;
+  /** FR-DEC-012 AC-8: the item has an answer the user has not read. */
+  unread?: boolean;
+  /** FR-DEC-012 AC-8: the item has a question waiting for its answer. */
+  waiting?: boolean;
 }
 
 export interface DecisionTocProps {
@@ -25,6 +29,7 @@ const STATE_LABEL = {
 } satisfies Record<DecisionTocState, MessageKey>;
 
 // @req FR-DEC-014 AC-3
+// @req FR-DEC-012 AC-8
 export function DecisionToc({ entries, answered, onGo }: DecisionTocProps) {
   const total = entries.length;
   return (
@@ -56,6 +61,12 @@ export function DecisionToc({ entries, answered, onGo }: DecisionTocProps) {
               {' '}
               <span className="decision-toc-title">{entry.title}</span>
               <span className="ui-visually-hidden">{t(STATE_LABEL[entry.state])}</span>
+              {entry.waiting === true && (
+                <span className="decision-toc-waiting"><span aria-hidden="true">{'\u25f7'}</span><span className="ui-visually-hidden">{t('decision.explain.waitingMark')}</span></span>
+              )}
+              {entry.unread === true && (
+                <span className="decision-toc-unread"><span aria-hidden="true">{'\u25cf'}</span><span className="ui-visually-hidden">{t('decision.explain.unreadMark')}</span></span>
+              )}
             </button>
           </li>
         ))}

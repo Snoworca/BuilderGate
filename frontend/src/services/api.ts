@@ -17,7 +17,10 @@ import {
   readDecisionAnswer,
   readDecisionDeliveryAnswer,
   readDecisionPreviewAnswer,
+  readDecisionExplanationsAnswer,
+  type DecisionAskBody,
   type DecisionCallResult,
+  type DecisionExplanationClient,
   type DecisionClient,
   type DecisionDeliveryCall,
   type DecisionDraftBody,
@@ -1219,7 +1222,7 @@ const decisionPath = (id: string) => `/${encodeURIComponent(id)}`;
 
 // @req FR-DEC-007 AC-6
 /** A decision request at its whole path, behind the JWT, with a JSON body when there is one. */
-function decisionRequest(call: DecisionDeliveryCall | { method: 'GET' | 'PUT' | 'POST'; path: string; body?: DecisionDraftBody }): Promise<Response> {
+function decisionRequest(call: DecisionDeliveryCall | { method: 'GET' | 'PUT' | 'POST' | 'DELETE'; path: string; body?: DecisionDraftBody | DecisionAskBody | { action: string; sessionKey?: string } }): Promise<Response> {
   const { body } = call;
   return authFetch(call.path, {
     method: call.method,
@@ -1238,6 +1241,21 @@ async function listDecisionRows(query: string): Promise<DecisionListRow[] | null
   if (!res.ok) throw await parseError(res);
   return (await res.json()).decisions;
 }
+
+// @req FR-DEC-012 AC-2 AC-5 AC-8 AC-9 AC-10 AC-12
+/** An explanation route of one request, behind the JWT; every answer is the request's explanations, or the refusal. */
+async function explanationCall(method: 'GET' | 'POST' | 'DELETE', id: string, path: string, body?: DecisionAskBody | { action: string; sessionKey?: string }) {
+  const res = await decisionRequest({ method, path: `${API_BASE}/decisions${decisionPath(id)}${path}`, body });
+  return readDecisionResponse(res, readDecisionExplanationsAnswer);
+}
+
+const explanationApi: DecisionExplanationClient = {
+  list: (id) => explanationCall('GET', id, '/explanations'),
+  ask: (id, itemNo, body) => explanationCall('POST', id, `/items/${itemNo}/explanations`, body),
+  withdraw: (id, questionId) => explanationCall('DELETE', id, `/explanations/${encodeURIComponent(questionId)}`),
+  act: (id, questionId, action, sessionKey) => explanationCall('POST', id, `/explanations/${encodeURIComponent(questionId)}`, sessionKey === undefined ? { action } : { action, sessionKey }),
+  markRead: (id) => explanationCall('POST', id, '/explanations/read'),
+};
 
 export const decisionApi: DecisionClient = {
   /** null on a server that could not open its decision store (503). */
@@ -1267,6 +1285,7 @@ export const decisionApi: DecisionClient = {
       workspaceId: textOrNullOf(session.workspaceId),
     }));
   },
+  explanation: explanationApi,
 };
 
 // @req FR-DEC-008 AC-1 AC-5

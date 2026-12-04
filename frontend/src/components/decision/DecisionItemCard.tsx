@@ -1,10 +1,12 @@
 // FR-DEC-003: one item card of the decision window — the question, its detail, the options as the
 // agent wrote them, Write my own, Decide later below a divider, and the note to the agent.
 // FR-DEC-014: an answer filled with the recommendation is marked, and in a long request a chosen card folds to one line.
+// FR-DEC-012: the card ends with the item's questions and answers, and the question field with Explain more.
 import { memo, useEffect, useId, useRef } from 'react';
 import type { Ref } from 'react';
 import { t } from '../../i18n/i18n.ts';
 import { Button, Chip } from '../ui';
+import { DecisionExplanationThread, type DecisionExplainActions } from './DecisionExplanationThread.tsx';
 import { DecisionMarkdown } from './DecisionMarkdown.tsx';
 import type { DecisionReference } from './decisionReferences.ts';
 import {
@@ -16,6 +18,7 @@ import {
   type DecisionChoice,
   type DecisionDocItem,
   type DecisionDocOption,
+  type DecisionExplanationView,
 } from './decisionModel.ts';
 
 /** Design D-117: the longest note the server takes. */
@@ -37,7 +40,15 @@ export interface DecisionItemCardProps {
   answerLine?: string;
   /** Change on the folded line: opens the card. */
   onExpand?: () => void;
+  /** FR-DEC-012: the window's explanation actions; absent where the window offers no Explain more. */
+  explain?: DecisionExplainActions;
+  /** FR-DEC-012: this item's questions and answers, oldest first. */
+  explanations?: readonly DecisionExplanationView[];
+  /** FR-DEC-012 AC-13: the request still takes questions. */
+  canExplain?: boolean;
 }
+
+const NO_EXPLANATIONS: readonly DecisionExplanationView[] = Object.freeze([]);
 
 // @req FR-DEC-003 AC-3 AC-4
 /** What kind of answer the item takes, drawn beside the question. */
@@ -102,8 +113,10 @@ function OptionRow({ item, option, choice, readOnly, name, onChange }: {
 // @req FR-DEC-004 AC-1
 /** Memoized: a change of another item does not draw this card again. */
 // @req FR-DEC-014 AC-1 AC-3
+// @req FR-DEC-012 AC-1 AC-7 AC-13
 export const DecisionItemCard = memo(function DecisionItemCard({
   item, references, choice, readOnly, hint, onChange, cardRef, collapsed = false, answerLine = '', onExpand,
+  explain, explanations = NO_EXPLANATIONS, canExplain = false,
 }: DecisionItemCardProps) {
   const id = useId();
   const name = `decision-${id}`;
@@ -242,6 +255,9 @@ export const DecisionItemCard = memo(function DecisionItemCard({
           onChange={(event) => onChange({ ...choice, note: event.target.value })}
         />
       </label>
+      {explain !== undefined && (
+        <DecisionExplanationThread itemNo={item.no} references={references} entries={explanations} canAsk={canExplain} actions={explain} />
+      )}
     </article>
   );
 });
