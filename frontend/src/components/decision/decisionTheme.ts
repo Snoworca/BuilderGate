@@ -1,7 +1,7 @@
 // FR-DEC-011: the decision window's own light or dark choice, kept per device in localStorage. While
 // nothing is stored, or the storage is blocked, decision surfaces follow the app theme. In the shape of
 // editor/editorTheme.ts; neither the editor nor the app theme code changes.
-import { readAppliedTheme } from '../../theme/appTheme.ts';
+import { readAppliedTheme, subscribeAppliedTheme } from '../../theme/appTheme.ts';
 
 export type DecisionTheme = 'light' | 'dark';
 
@@ -56,6 +56,9 @@ export function writeDecisionTheme(theme: DecisionTheme, storage: PreferenceStor
  */
 let unstoredChoice: DecisionTheme | null = null;
 
+/** How many decision surfaces are subscribed to the theme now. */
+let subscribedSurfaces = 0;
+
 // @req FR-DEC-011 AC-4
 /** Whether a storage event changes the decision theme: one for its key, or a cleared storage (no key). */
 export function isDecisionThemeStorageEvent(event: Pick<StorageEvent, 'key'>): boolean {
@@ -67,17 +70,37 @@ function announceDecisionTheme(theme: DecisionTheme): void {
 }
 
 // @req FR-DEC-011 AC-4
-/** Listens on the page while a refused choice exists, whether or not any decision surface is mounted. */
-function endUnstoredChoiceOnNewerStorage(event: StorageEvent): void {
+/** The page's one storage listener: a newer choice from another tab, or a cleared storage, ends a refused choice and reaches every surface. */
+function followNewerStorage(event: StorageEvent): void {
   if (!isDecisionThemeStorageEvent(event)) return;
   holdUnstoredChoice(null);
   announceDecisionTheme(currentDecisionTheme());
 }
 
+/** Listens while a surface is subscribed or a refused choice exists, so the refusal ends even with no surface mounted. */
+function listenForNewerStorage(): void {
+  if (subscribedSurfaces > 0 || unstoredChoice !== null) window.addEventListener('storage', followNewerStorage);
+  else window.removeEventListener('storage', followNewerStorage);
+}
+
 function holdUnstoredChoice(theme: DecisionTheme | null): void {
   unstoredChoice = theme;
-  if (theme === null) window.removeEventListener('storage', endUnstoredChoiceOnNewerStorage);
-  else window.addEventListener('storage', endUnstoredChoiceOnNewerStorage);
+  listenForNewerStorage();
+}
+
+// @req FR-DEC-011 AC-3 AC-4
+/** Calls `onChange` on each source the decision theme follows: a choice in this tab or another, and the app theme. Returns the unsubscribe. */
+export function subscribeDecisionTheme(onChange: () => void): () => void {
+  window.addEventListener(DECISION_THEME_CHANGE_EVENT, onChange);
+  subscribedSurfaces += 1;
+  listenForNewerStorage();
+  const stopFollowingApp = subscribeAppliedTheme(onChange);
+  return () => {
+    window.removeEventListener(DECISION_THEME_CHANGE_EVENT, onChange);
+    subscribedSurfaces -= 1;
+    listenForNewerStorage();
+    stopFollowingApp();
+  };
 }
 
 // @req FR-DEC-011 AC-2 AC-3
