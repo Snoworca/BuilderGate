@@ -17,7 +17,6 @@ import {
   insertDecisionRequest,
   isWellFormedUnicode,
   listDecisionAnswers,
-  listDecisionExplanationItemNos,
   listDecisionRequests,
   writeDecisionAnswers,
   type DecisionAnswerInput,
@@ -183,6 +182,30 @@ export interface DecisionExplanationRecord {
   answers: DecisionExplanationAnswerRecord[];
 }
 
+/** A reference an agent cites in an explanation answer; checked for shape and size by the caller. */
+export interface DecisionExplainReference {
+  key: string;
+  title?: string;
+  body?: string;
+  source?: string;
+}
+
+/** An agent's explanation for one item: the arguments of buildergate.decision.explain, checked for shape and size. */
+export interface DecisionExplainInput {
+  /** The item number (from 1) or the item key. */
+  item: unknown;
+  /** The question answered; without it the item's oldest waiting question, else a new unprompted note. */
+  question?: string;
+  markdown: string;
+  references?: readonly DecisionExplainReference[];
+  /** The session the answer came from. */
+  answerer: Pick<DecisionRequester, 'sessionKey' | 'alias'>;
+}
+
+export type DecisionExplainOutcome =
+  | { ok: true; decision: DecisionRecord; question: string; seq: number; state: string }
+  | Extract<DecisionFailure, { code: 'DECISION_NOT_FOUND' | 'DECISION_INVALID' | 'DECISION_DOCUMENT_UNAVAILABLE' }>;
+
 export type DecisionListing =
   | { ok: true; decisions: DecisionListRow[] }
   | Extract<DecisionFailure, { code: 'DECISION_INVALID' }>;
@@ -335,8 +358,11 @@ export class DecisionService {
     const { db } = this.deps;
     const answers = db.prepare(`SELECT question_id, seq, body, answered_at, answered_by_session_key, answered_by_alias
       FROM decision_explanation_answers WHERE request_id = ? ORDER BY question_id, seq`).all(id) as Array<Record<string, unknown>>;
-    const questions = db.prepare(`SELECT id, item_no, question, state, asked_at, delivery_state FROM decision_explanations
-      WHERE request_id = ? ORDER BY asked_at, length(id), id`).all(id) as Array<Record<string, unknown>>;
+    // @req IR-DEC-004 AC-3: an unprompted note was never asked, so it takes its place by its first answer.
+    const questions = db.prepare(`SELECT id, item_no, question, state, asked_at, delivery_state FROM decision_explanations e
+      WHERE request_id = ?
+      ORDER BY COALESCE(asked_at, (SELECT min(answered_at) FROM decision_explanation_answers a
+        WHERE a.request_id = e.request_id AND a.question_id = e.id)), length(id), id`).all(id) as Array<Record<string, unknown>>;
     const answersByQuestion = new Map<unknown, Array<Record<string, unknown>>>();
     for (const answer of answers) {
       const group = answersByQuestion.get(answer.question_id);
@@ -358,6 +384,43 @@ export class DecisionService {
         answeredByAlias: textOrNull(answer.answered_by_alias),
       })),
     }));
+  }
+
+  // @req IR-DEC-004 AC-2 AC-3 AC-4 AC-5
+  /**
+   * Adds an agent's answer to one item as the next seq row of its question, leaving the request itself as it is; the
+   * request may be in any state, so a late answer is recorded too. Without a question named, the answer goes to the
+   * item's oldest waiting question, else it becomes an unprompted note: a question nobody asked (no asked_at, empty
+   * text). Every answer resets the question's read_at, so the screens show it as new.
+   */
+  explain(id: string, input: DecisionExplainInput): DecisionExplainOutcome {
+    const { db, clock, notifier } = this.deps;
+    const row = getDecisionRequest(db, id);
+    if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };
+    const document = this.documentOrUnavailable(id);
+    if (!document.ok) return document;
+    const itemNo = explainedItemNo(row, document, input.item);
+    if (typeof itemNo !== 'number') return itemNo;
+    const at = clock.now().toISOString();
+    const stored = inTransaction(db, () => {
+      const question = input.question ?? this.oldestWaitingQuestion(id, itemNo) ?? this.addUnpromptedNote(id, itemNo);
+      const named = db.prepare('SELECT 1 AS found FROM decision_explanations WHERE request_id = ? AND id = ? AND item_no = ?')
+        .get(id, question, itemNo);
+      if (!named) return invalid(`question ${question} is not a question of item ${itemNo}`);
+      const seq = Number((db.prepare(`SELECT COALESCE(max(seq), 0) + 1 AS seq FROM decision_explanation_answers
+        WHERE request_id = ? AND question_id = ?`).get(id, question) as { seq: number }).seq);
+      db.prepare(`INSERT INTO decision_explanation_answers (request_id, question_id, seq, body, answered_at, answered_by_session_key,
+          answered_by_alias) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, question, seq, explanationBody(input.markdown, input.references), at, input.answerer.sessionKey, input.answerer.alias);
+      db.prepare(`UPDATE decision_explanations SET state = CASE WHEN state = 'asked' THEN 'answered' ELSE state END,
+          answered_at = ?, answered_by_session_key = ?, answered_by_alias = ?, read_at = NULL
+        WHERE request_id = ? AND id = ?`).run(at, input.answerer.sessionKey, input.answerer.alias, id, question);
+      const { state } = db.prepare('SELECT state FROM decision_explanations WHERE request_id = ? AND id = ?').get(id, question) as { state: string };
+      return { ok: true as const, question, seq, state };
+    });
+    if (!stored.ok) return stored;
+    notifier.changed(id);
+    return { ...stored, decision: this.record(getDecisionRequest(db, id) ?? row, document) };
   }
 
   pendingCount(): number {
@@ -470,7 +533,36 @@ export class DecisionService {
   // @req FR-DEC-013 AC-3
   /** The typed text of a revision's answers: the one formatting the delivery and the correction preview share. */
   private formatRevision(id: string, request: unknown, revision: Pick<DecisionResultSource, 'answers' | 'overallNote' | 'uiLang' | 'previousAnswers'>): string {
-    return formatDecisionResult({ id, request, ...revision, explanationItems: listDecisionExplanationItemNos(this.deps.db, id) });
+    return formatDecisionResult({ id, request, ...revision, explanationItems: this.askedExplanationItemNos(id) });
+  }
+
+  // @req FR-DEC-005 AC-1
+  // @req IR-DEC-004 AC-3
+  /** The item of every explanation question the user asked; an unprompted note of the agent is not a request. */
+  private askedExplanationItemNos(id: string): number[] {
+    const rows = this.deps.db.prepare('SELECT item_no FROM decision_explanations WHERE request_id = ? AND asked_at IS NOT NULL')
+      .all(id) as Array<{ item_no: number }>;
+    return rows.map((row) => Number(row.item_no));
+  }
+
+  // @req IR-DEC-004 AC-3
+  /** The id of the item's question that has waited longest, ordered as explanations() orders asked questions. */
+  private oldestWaitingQuestion(id: string, itemNo: number): string | undefined {
+    const row = this.deps.db.prepare(`SELECT id FROM decision_explanations WHERE request_id = ? AND item_no = ? AND state = 'asked'
+      ORDER BY asked_at, length(id), id LIMIT 1`).get(id, itemNo) as { id: string } | undefined;
+    return row?.id;
+  }
+
+  // @req IR-DEC-004 AC-3
+  /** A new question row for an answer nobody asked for: the request's next Q<n>, its text empty and never asked. */
+  private addUnpromptedNote(id: string, itemNo: number): string {
+    const { db } = this.deps;
+    const last = db.prepare(`SELECT COALESCE(max(CAST(substr(id, 2) AS INTEGER)), 0) AS n FROM decision_explanations
+      WHERE request_id = ? AND id GLOB 'Q[0-9]*'`).get(id) as { n: number };
+    const question = `Q${Number(last.n) + 1}`;
+    db.prepare(`INSERT INTO decision_explanations (id, request_id, item_no, question, asked_at, state)
+      VALUES (?, ?, ?, '', NULL, 'answered')`).run(question, id, itemNo);
+    return question;
   }
 
   // @req FR-DEC-013 AC-3
@@ -869,6 +961,40 @@ export class DecisionService {
     }
     return { ok: true, answers: checked, items };
   }
+}
+
+// @req IR-DEC-004 AC-2
+/**
+ * The item an explanation is for: its number from 1, or its key. A key needs the stored request; while that cannot be
+ * read only numbers are accepted.
+ */
+function explainedItemNo(
+  row: DecisionRequestRecord,
+  document: Extract<RequestDocument, { ok: true }>,
+  item: unknown,
+): number | Extract<DecisionFailure, { code: 'DECISION_INVALID' | 'DECISION_DOCUMENT_UNAVAILABLE' }> {
+  if (typeof item === 'number') {
+    return Number.isInteger(item) && item >= 1 && item <= row.formTypes.length
+      ? item
+      : invalid(`item must be one of the ${row.formTypes.length} item numbers or an item key`);
+  }
+  if (typeof item !== 'string' || item === '') return invalid('item must be an item number or an item key');
+  if (document.unavailable !== undefined) return { ok: false, code: 'DECISION_DOCUMENT_UNAVAILABLE', id: row.id, reason: document.unavailable };
+  const items = (document.request as { items?: unknown }).items;
+  const index = Array.isArray(items) ? items.findIndex((candidate) => isJsonObject(candidate) && candidate.key === item) : -1;
+  return index >= 0 ? index + 1 : invalid(`item ${item} is not an item key of ${row.id}`);
+}
+
+// @req IR-DEC-004 AC-2
+/** The stored body of an answer: the markdown as written, then the references it cites, if any. */
+function explanationBody(markdown: string, references: readonly DecisionExplainReference[] = []): string {
+  if (references.length === 0) return markdown;
+  const cited = references.map(({ key, title, body, source }) => [
+    title ? `**${key}** ${title}` : `**${key}**`,
+    ...(body ? [body] : []),
+    ...(source ? [`Source: ${source}`] : []),
+  ].join('\n\n'));
+  return [markdown, '**References**', ...cited].join('\n\n');
 }
 
 /** Answers checked against the stored request, with that request's items (undefined while it cannot be read). */

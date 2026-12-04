@@ -1,15 +1,30 @@
 // IR-DEC-002: decision requests over MCP. Every call goes through DecisionService, so a request made here passes the
 // same rules as one made anywhere else; a failure is the answer {ok:false, code}, never a throw (design D-017).
-import type { DecisionAnswerRecord } from './decision/decisionDatabase.js';
-import type { DecisionExplanationRecord, DecisionRecord, DecisionRequester, DecisionService } from './decision/DecisionService.js';
+import { isWellFormedUnicode, type DecisionAnswerRecord } from './decision/decisionDatabase.js';
+import type {
+  DecisionExplainInput,
+  DecisionExplainReference,
+  DecisionExplanationRecord,
+  DecisionRecord,
+  DecisionRequester,
+  DecisionService,
+} from './decision/DecisionService.js';
 import { MCP_DECISION_STORE_UNAVAILABLE } from './decision/decisionFeature.js';
-import { DECISION_GUIDE_TOOL, DECISION_ITEM_TYPES, checkDecisionRequest } from './decision/decisionRequestValidation.js';
+import { isLongerThan } from './decision/decisionRequestText.js';
+import {
+  DECISION_GUIDE_TOOL,
+  DECISION_ITEM_TYPES,
+  DECISION_REQUEST_LIMITS,
+  checkDecisionRequest,
+  type DecisionRequestInvalid,
+  type DecisionRequestTooLarge,
+} from './decision/decisionRequestValidation.js';
 import { decisionSkill, type DecisionSkill } from './decision/decisionSkill.js';
 
 type Rec = Record<string, unknown>;
 
 /** The service calls the tools make; undefined while decisions.db cannot be opened. */
-export type McpDecisionService = Pick<DecisionService, 'register' | 'get' | 'list' | 'cancel' | 'explanations'>;
+export type McpDecisionService = Pick<DecisionService, 'register' | 'get' | 'list' | 'cancel' | 'explanations' | 'explain'>;
 
 export interface McpDecisionControl {
   service(): McpDecisionService | undefined;
@@ -23,12 +38,17 @@ export interface McpDecisionControl {
 /** No tool waits for the user's answer, decides for the user or edits a request (design D-033). */
 export const DECISION_REQUEST_TOOL = 'buildergate.decision.request';
 
+// @req IR-DEC-004 AC-1
+/** Adds an agent's answer to one item; the request itself is never changed (design D-094). */
+export const DECISION_EXPLAIN_TOOL = 'buildergate.decision.explain';
+
 export const MCP_DECISION_TOOL_NAMES = [
   DECISION_REQUEST_TOOL,
   'buildergate.decision.get',
   'buildergate.decision.list',
   'buildergate.decision.cancel',
   DECISION_GUIDE_TOOL,
+  DECISION_EXPLAIN_TOOL,
 ] as const;
 
 export type McpDecisionToolName = typeof MCP_DECISION_TOOL_NAMES[number];
@@ -37,6 +57,16 @@ const idProperty = { type: 'string', description: 'The decision request id, like
 const text = { type: 'string' };
 const markdown = { type: 'string', maxLength: 20000, description: 'Markdown: GFM tables and mermaid code blocks; raw HTML shows as text.' };
 const textList = { type: 'array', items: text };
+
+const referencesSchema = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: { key: text, title: text, body: markdown, source: text },
+    required: ['key'],
+    additionalProperties: false,
+  },
+};
 
 const optionSchema = {
   type: 'object',
@@ -80,15 +110,7 @@ export const MCP_DECISION_TOOL_SCHEMAS: Record<McpDecisionToolName, Rec> = {
       title: text,
       lang: { type: 'string', description: 'Language of the request text, like en or ko.' },
       background: markdown,
-      references: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: { key: text, title: text, body: markdown, source: text },
-          required: ['key'],
-          additionalProperties: false,
-        },
-      },
+      references: referencesSchema,
       items: { type: 'array', minItems: 1, maxItems: 20, items: itemSchema },
       replaces: { ...idProperty, description: 'The id of an earlier request this one replaces.' },
     },
@@ -117,6 +139,18 @@ export const MCP_DECISION_TOOL_SCHEMAS: Record<McpDecisionToolName, Rec> = {
     properties: {},
     additionalProperties: false,
   },
+  [DECISION_EXPLAIN_TOOL]: {
+    type: 'object',
+    properties: {
+      id: idProperty,
+      item: { type: ['integer', 'string'], description: 'The item number (from 1) or the item key.' },
+      question: { type: 'string', description: 'The question id from the prompt, like Q2. Omitted, the oldest question waiting on the item.' },
+      markdown,
+      references: referencesSchema,
+    },
+    required: ['id', 'item', 'markdown'],
+    additionalProperties: false,
+  },
 };
 
 export const MCP_DECISION_TOOL_DESCRIPTIONS: Record<McpDecisionToolName, string> = {
@@ -128,6 +162,8 @@ export const MCP_DECISION_TOOL_DESCRIPTIONS: Record<McpDecisionToolName, string>
   'buildergate.decision.list': 'List decision requests by status (pending by default), longest wait first, as summary rows without request bodies.',
   'buildergate.decision.cancel': 'Withdraw a pending decision request by id when the question no longer applies. A decided request cannot be withdrawn.',
   [DECISION_GUIDE_TOOL]: 'Return the guide to writing decision requests: when to ask, the request format, markdown and mermaid rules and examples. No arguments.',
+  [DECISION_EXPLAIN_TOOL]: 'Answer the user\'s question about one item of a decision request with markdown, which is added to that item without changing the request. '
+    + 'Name the question id from the prompt, like Q2.',
 };
 
 /** Tells the agent not to wait in the terminal and where the original is. */
@@ -147,6 +183,7 @@ const REQUIRED_SCOPE: Record<McpDecisionToolName, string> = {
   'buildergate.decision.list': 'mcp:decisions.read',
   'buildergate.decision.cancel': 'mcp:decisions.write',
   [DECISION_GUIDE_TOOL]: 'mcp:decisions.read',
+  [DECISION_EXPLAIN_TOOL]: 'mcp:decisions.write',
 };
 
 // @req SEC-DEC-001 AC-4
@@ -205,6 +242,8 @@ function dispatch(
       return list(service, args);
     case 'buildergate.decision.cancel':
       return cancel(service, args);
+    case DECISION_EXPLAIN_TOOL:
+      return explain(service, args, requester);
   }
 }
 
@@ -337,7 +376,73 @@ const stateOf = (decision: DecisionRecord): Rec => ({
   urlPath: decision.urlPath,
 });
 
-const AUDITED_BY_ID: ReadonlySet<McpDecisionToolName> = new Set([DECISION_REQUEST_TOOL, 'buildergate.decision.get', 'buildergate.decision.cancel']);
+// @req IR-DEC-004 AC-2 AC-5 AC-6
+/**
+ * Stores the answer through the service and answers at once with where it went. The answering session is the one the
+ * connection is bound to; it need not be the requester, since a restored session has a new key (design §4.3).
+ */
+function explain(service: McpDecisionService, args: Rec, requester: DecisionRequester): Rec {
+  const checked = checkExplainArguments(args);
+  if (!checked.ok) return checked;
+  const outcome = service.explain(checked.id, { ...checked.input, answerer: requester });
+  if (!outcome.ok) return outcome;
+  const { decision } = outcome;
+  return {
+    ok: true,
+    id: decision.id,
+    question: outcome.question,
+    seq: outcome.seq,
+    state: outcome.state,
+    decisionStatus: decision.status,
+    urlPath: decision.urlPath,
+    ...(decision.status === 'pending' ? {} : { hint: `${decision.id} is already ${decision.status}; your answer was recorded and no more is needed.` }),
+  };
+}
+
+const explainInvalid = (path: string, reason: string): DecisionRequestInvalid =>
+  ({ ok: false, code: 'DECISION_INVALID', path, reason, guide: DECISION_GUIDE_TOOL });
+
+const MARKDOWN_LIMIT = DECISION_REQUEST_LIMITS.markdownCharacters;
+
+const tooLargeMarkdown = (field: string): DecisionRequestTooLarge =>
+  ({ ok: false, code: 'DECISION_TOO_LARGE', field, limit: MARKDOWN_LIMIT, reason: `${field} is longer than ${MARKDOWN_LIMIT} characters` });
+
+const REFERENCE_FIELDS = ['key', 'title', 'body', 'source'];
+
+type ExplainArguments = { ok: true; id: string; input: Omit<DecisionExplainInput, 'answerer'> };
+
+// @req IR-DEC-004 AC-2 AC-6
+/** The explain arguments the service takes, or the first one that is malformed or over its size limit. */
+function checkExplainArguments(args: Rec): ExplainArguments | DecisionRequestInvalid | DecisionRequestTooLarge {
+  if (!isId(args.id)) return idRequired() as DecisionRequestInvalid;
+  const { item, question, markdown, references } = args;
+  if (typeof item !== 'number' && typeof item !== 'string') return explainInvalid('item', 'item is the item number (from 1) or the item key');
+  if (question !== undefined && (typeof question !== 'string' || question === '')) return explainInvalid('question', 'question is a question id, like Q2');
+  if (typeof markdown !== 'string' || markdown.trim() === '') return explainInvalid('markdown', 'markdown is required text');
+  if (!isWellFormedUnicode(markdown)) return explainInvalid('markdown', 'markdown is not well-formed Unicode');
+  if (isLongerThan(markdown, MARKDOWN_LIMIT)) return tooLargeMarkdown('markdown');
+  if (references !== undefined && !Array.isArray(references)) return explainInvalid('references', 'references must be an array');
+  for (const [index, reference] of (references ?? []).entries()) {
+    const path = `references[${index}]`;
+    if (typeof reference !== 'object' || reference === null || Array.isArray(reference)) return explainInvalid(path, 'a reference is an object');
+    const unknown = Object.keys(reference).find((field) => !REFERENCE_FIELDS.includes(field));
+    if (unknown !== undefined) return explainInvalid(`${path}.${unknown}`, `a reference has only ${REFERENCE_FIELDS.join(', ')}`);
+    const fields = reference as Rec;
+    if (typeof fields.key !== 'string' || fields.key === '') return explainInvalid(`${path}.key`, 'key is required text');
+    const notText = REFERENCE_FIELDS.find((field) => fields[field] !== undefined && typeof fields[field] !== 'string');
+    if (notText !== undefined) return explainInvalid(`${path}.${notText}`, `${notText} must be text`);
+    const malformed = REFERENCE_FIELDS.find((field) => typeof fields[field] === 'string' && !isWellFormedUnicode(fields[field] as string));
+    if (malformed !== undefined) return explainInvalid(`${path}.${malformed}`, `${malformed} is not well-formed Unicode`);
+    if (typeof fields.body === 'string' && isLongerThan(fields.body, MARKDOWN_LIMIT)) return tooLargeMarkdown(`${path}.body`);
+  }
+  return {
+    ok: true,
+    id: args.id,
+    input: { item, markdown, ...(question === undefined ? {} : { question }), ...(references === undefined ? {} : { references: references as DecisionExplainReference[] }) },
+  };
+}
+
+const AUDITED_BY_ID: ReadonlySet<McpDecisionToolName> = new Set([DECISION_REQUEST_TOOL, 'buildergate.decision.get', 'buildergate.decision.cancel', DECISION_EXPLAIN_TOOL]);
 
 // @req IR-DEC-003 AC-3
 // @req SEC-DEC-001 AC-5
@@ -345,8 +450,10 @@ const AUDITED_BY_ID: ReadonlySet<McpDecisionToolName> = new Set([DECISION_REQUES
  * The audit fields of a decision call, by id only: the request it created, read, closed or refused in its current
  * state. A result without a status (an unknown id) names nothing, so no text the caller typed reaches the audit.
  */
+// @req IR-DEC-004 AC-2
 export function decisionAuditExtras(name: McpDecisionToolName, result: Rec): Rec {
-  if (!AUDITED_BY_ID.has(name) || typeof result.id !== 'string' || typeof result.status !== 'string') return {};
+  const status = name === DECISION_EXPLAIN_TOOL ? result.decisionStatus : result.status;
+  if (!AUDITED_BY_ID.has(name) || typeof result.id !== 'string' || typeof status !== 'string') return {};
   return { targetBinding: { id: result.id } };
 }
 
