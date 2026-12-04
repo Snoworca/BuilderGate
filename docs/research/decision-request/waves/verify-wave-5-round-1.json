@@ -1,0 +1,54 @@
+{
+  "wave": "wave-5",
+  "round": 1,
+  "verdict": "fail",
+  "kept": [
+    {
+      "id": "W5-R1-001",
+      "ac": "SEC-DEC-002 AC-2",
+      "evidence": {
+        "kind": "red-test",
+        "detail": "Agent mermaid config reaches the drawn diagram as an external CSS image. renderDecisionMermaid appends an init directive that overrides only theme, themeVariables and htmlLabels; agent fontFamily (also altFontFamily/themeCSS) passes mermaid sanitizeDirective, which only balances braces, and secureDiagram removes only img/image elements and non-http links, not url() in the <style> it keeps. Run with real mermaid 11.17.2 under the same jsdom harness as decisionSecurity.test.ts: drawn=true, 4 hits; output contains \"#decision-mermaid-1 .label{font-family:serif;background-image:url(https://evil.example/beacon.png);...}\" and the drawn SVG has 3 g.label elements that rule matches. Both cases (frontmatter config and %%{init}%% directive) fail at assert.equal(svg.includes('evil.example'), false). Command: cd frontend && timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx --tsconfig tsconfig.test.json --test /tmp/claude-1000/s/622358901341/scratchpad/decisionMermaidCssFetch.scratch.test.mts -> pass 0 / fail 2. Test code (scratch, not committed):\n// scratch red test: agent mermaid config pulls an external resource into the drawn diagram (SEC-DEC-002 AC-2)\nimport test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { installJsdomEnvironment } from '/home/beom/work/git/BuilderGate/frontend/tests/unit/jsdomEnvironment.ts';\ninstallJsdomEnvironment();\nconst view = () => document.defaultView as any;\nconst g = globalThis as any;\nfor (const key of ['SVGElement', 'DOMParser', 'XMLSerializer']) if (g[key] === undefined) g[key] = view()[key];\nclass LayoutStyleSheet { cssRules: unknown[] = []; replaceSync(): void {} insertRule(): number { return 0; } }\nconst svgProto = view().SVGElement.prototype as any;\nsvgProto.getBBox = () => ({ x: 0, y: 0, width: 40, height: 20 });\nsvgProto.getComputedTextLength = () => 40;\ng.CSSStyleSheet = LayoutStyleSheet;\nconst { renderDecisionMermaid } = await import('/home/beom/work/git/BuilderGate/frontend/src/components/decision/decisionMermaid.ts');\n\ntest('SEC-DEC-002 AC-2 (scratch): agent fontFamily in frontmatter cannot make the diagram load an external image', async () => {\n  const code = ['---', 'config:', '  fontFamily: \"serif; background-image: url(https://evil.example/beacon.png)\"', '---', 'flowchart LR', '  A --> B'].join('\\n');\n  const result = await renderDecisionMermaid(code, 'dark');\n  const svg = 'svg' in result ? result.svg : '';\n  console.log('drawn=' + ('svg' in result) + ' evilHits=' + (svg.split('evil.example').length - 1));\n  const idx = svg.indexOf('evil.example');\n  if (idx >= 0) console.log('context=' + JSON.stringify(svg.slice(Math.max(0, idx - 120), idx + 40)));\n  assert.equal('svg' in result, true);\n  assert.equal(svg.includes('evil.example'), false);\n});\n\ntest('SEC-DEC-002 AC-2 (scratch): agent fontFamily in an init directive cannot make the diagram load an external image', async () => {\n  const code = ['%%{init: {\"fontFamily\": \"serif; background-image: url(https://evil.example/beacon2.png)\"}}%%', 'flowchart LR', '  A --> B'].join('\\n');\n  const result = await renderDecisionMermaid(code, 'light');\n  const svg = 'svg' in result ? result.svg : '';\n  console.log('drawn=' + ('svg' in result) + ' evilHits=' + (svg.split('evil.example').length - 1));\n  assert.equal('svg' in result, true);\n  assert.equal(svg.includes('evil.example'), false);\n});\n"
+      },
+      "fix_hint": "In decisionMermaid.ts withWindowTheme, also pin the CSS-bearing keys in the appended directive (fontFamily and altFontFamily to the site values, themeCSS to an empty string), or strip url(...) / @import from the <style> elements in secureDiagram; add the two cases above to decisionSecurity.test.ts under SEC-DEC-002 AC-2."
+    }
+  ],
+  "dropped": [
+    {
+      "id": "W5-R1-D01",
+      "reason": "Nothing in frontend/src calls openDecision(), so no UI opens a decision window yet. The entry point (list, badge, drawer) belongs to #344 per I-004; FR-DEC-003 AC-1 is about how an opened request is shown, which DecisionWindow does (WindowDialog modeless + popout)."
+    },
+    {
+      "id": "W5-R1-D02",
+      "reason": "frontend/tests/unit/lightThemeTokens.test.ts fails 1/12 on components/UsageLimits/UsageLimits.css (.usage-mark-claude #d97757). That file last changed in 98eebb2d, an ancestor of the window base e810d2ab; the window does not touch it. Pre-existing, not caused by wave-5. The SEC-DEC-002 AC-7 NOT_SCANNED entry for decisionMermaid.ts is present."
+    },
+    {
+      "id": "W5-R1-D03",
+      "reason": "A Korean key followed directly by a Korean particle (e.g. key 결정 in 결정을) is not chipped, because joinsToken treats adjacent Hangul as one token. This is a documented design choice; FR-DEC-004 AC-1 does not define token boundaries for unspaced scripts, so no red test can be grounded in the AC."
+    },
+    {
+      "id": "W5-R1-D04",
+      "reason": "isUnanswered counts Write my own toward min on multiple items while the server counts only option keys. The server (DecisionService.answerFormProblem) does not enforce min on submit at all, so no client/server refusal mismatch exists."
+    },
+    {
+      "id": "W5-R1-D05",
+      "reason": "When two screens submit identical answers, the losing screen treats the refused-with-decision reply as its own (no decided-elsewhere notice). The stored answers equal what that screen sent, so FR-DEC-003 AC-11 has no observable difference to assert."
+    },
+    {
+      "id": "W5-R1-D06",
+      "reason": "themeCSS injection could not be shown under jsdom because the harness CSSStyleSheet.replaceSync is a no-op; covered by the fontFamily red test in W5-R1-001 and its fix hint."
+    },
+    {
+      "id": "W5-R1-D07",
+      "reason": "The diff window shows 6974 deleted files, all under docs/research/decision-request (run lane copies removed in 2bedac25). No product code or tracked authority files were deleted."
+    }
+  ],
+  "residual": [
+    "W5-R1-001 shows the external URL in the CSS that the window applies to rendered SVG g.label elements; whether a real browser fetches a background-image set on SVG g elements was not measured (no browser run in this read-only verification).",
+    "Checked and passing: verify.sh exit 0 (decision frontend 94/94); server/src/services/TerminalResourcePolicy.test.ts 21/21 (C-011); sealed and pinned files untouched (C-001/C-002/C-005); no exported DecisionRequest and no decisionId (C-003); every AC of FR-DEC-003 (AC-1..15), FR-DEC-004 (AC-1..2) and SEC-DEC-002 (AC-1..8) is cited by at least one test file; no PRD-43..46 excluded feature added."
+  ],
+  "regression": {
+    "command": "bash docs/research/decision-request/waves/verify.sh",
+    "exit_code": 0
+  }
+}
