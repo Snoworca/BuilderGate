@@ -54,9 +54,9 @@ export function writeDecisionTheme(theme: DecisionTheme, storage: PreferenceStor
 let unstoredChoice: DecisionTheme | null = null;
 
 // @req FR-DEC-011 AC-2 AC-3
-/** The user's choice: the stored one, else one made on this page that the storage refused; null when there is none. */
+/** The user's choice: one made on this page that the storage refused, else the stored one; null when there is none. */
 export function chosenDecisionTheme(storage: PreferenceStorage | null = defaultStorage()): DecisionTheme | null {
-  return readStoredDecisionTheme(storage) ?? unstoredChoice;
+  return unstoredChoice ?? readStoredDecisionTheme(storage);
 }
 
 // @req FR-DEC-011 AC-2 AC-3
