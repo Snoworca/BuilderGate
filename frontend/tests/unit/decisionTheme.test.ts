@@ -369,6 +369,42 @@ test('FR-DEC-011 AC-3 AC-4: another tab clearing the whole storage while no surf
   }
 });
 
+test('FR-DEC-011 AC-4: a storage event for another key does not end a choice refused here while a surface is mounted', async () => {
+  try {
+    appTheme.applyTheme('dark');
+    view().localStorage.setItem(KEY, 'dark');
+    const container = await renderProbes(1);
+    assert.deepEqual(shown(container), ['dark']);
+    await clickRefused(container);
+    assert.deepEqual(shown(container), ['light'], 'the refused choice holds on this page');
+    view().localStorage.setItem('buildergate.theme', 'light');
+    await dispatchStorage('buildergate.theme', 'light');
+    assert.deepEqual(shown(container), ['light'], 'only a storage event for the decision key or a cleared storage is newer');
+  } finally {
+    const { chooseDecisionTheme } = await loadTheme();
+    await act(async () => { chooseDecisionTheme('dark', memoryStorage()); });
+  }
+});
+
+test('FR-DEC-011 AC-4: a storage event for another key while no surface is mounted does not end a choice refused here', async () => {
+  try {
+    appTheme.applyTheme('dark');
+    view().localStorage.setItem(KEY, 'dark');
+    const first = await renderProbes(1);
+    assert.deepEqual(shown(first), ['dark']);
+    await clickRefused(first);
+    assert.deepEqual(shown(first), ['light'], 'the refused choice holds on this page');
+    await unmountAll();
+    view().localStorage.setItem('buildergate.theme', 'light');
+    await dispatchStorage('buildergate.theme', 'light');
+    const second = await renderProbes(1);
+    assert.deepEqual(shown(second), ['light'], 'only a storage event for the decision key or a cleared storage is newer');
+  } finally {
+    const { chooseDecisionTheme } = await loadTheme();
+    await act(async () => { chooseDecisionTheme('dark', memoryStorage()); });
+  }
+});
+
 // Last in the file: a refused write leaves a page-wide choice, which the finally below replaces with a stored one.
 test('FR-DEC-011 AC-2 AC-3: with blocked storage a surface follows the app theme live, and a choice still holds for every surface of the page', async () => {
   const storageProto = view().Storage.prototype as unknown as Record<string, unknown>;
