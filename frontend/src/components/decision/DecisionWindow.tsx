@@ -172,7 +172,7 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
       if (result.decision) applyRecord(result.decision);
       // A draft save that failed while the server was out of reach goes once more (AC-9).
       if (recordRef.current?.status === 'pending' && !submittingRef.current) saverRef.current?.retry();
-      else if (!result.ok && recordRef.current === null) setLoadError(result.message);
+      if (!result.ok && recordRef.current === null) setLoadError(result.message);
     }, (failure: unknown) => {
       if (seq === readSeqRef.current && recordRef.current === null) setLoadError(messageOf(failure));
     });
