@@ -1,7 +1,7 @@
 // FR-DEC-001: the one owner of the decision request rules. REST routes and MCP tools call it and keep no
 // rule of their own, so the same input through either leaves the same stored state.
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
-import { formatDecisionResult, frameLangOf } from './decisionTerminalText.js';
+import { formatDecisionResult, frameLangOf, type DecisionResultAnswer } from './decisionTerminalText.js';
 import { isLongerThan, textOf } from './decisionRequestText.js';
 import { DecisionDelivery, decisionDeliveryAccepts, type DecisionDeliveryView, type DecisionPaster, type DecisionTerminal } from './decisionDelivery.js';
 import {
@@ -199,6 +199,10 @@ const draftFieldParams = (input: DecisionDraftInput): [number, string | null, st
 /** WHERE condition of a change allowed only while the request is pending. */
 const PENDING_ONLY = "status = 'pending'";
 
+// @req FR-DEC-013 AC-2
+/** WHERE condition of Decide again: a decided request at the expected revision (the one parameter) whose delivery ended. */
+const CORRECTABLE = "status = 'decided' AND revision = ? AND delivery_state IN ('delivered', 'recorded')";
+
 const standIn = (read: DocumentUnavailable): RequestDocument => ({ ok: true, request: null, unavailable: read.reason });
 
 const invalid = (reason: string): Extract<DecisionFailure, { code: 'DECISION_INVALID' }> => ({ ok: false, code: 'DECISION_INVALID', reason });
@@ -364,12 +368,11 @@ export class DecisionService {
    */
   private correct(id: string, input: DecisionDraftInput): DecisionOutcome {
     const expected = input.expectedRevision;
-    if (!Number.isInteger(expected) || (expected as number) < 1) return invalid('expectedRevision must be the revision of the decision, a whole number from 1');
+    if (!isRevision(expected)) return invalid(EXPECTED_REVISION_REASON);
     const checked = this.checkDecision(id, input, 'decided');
     if (!checked.ok) return checked;
     const { db, clock } = this.deps;
-    const correctable = `status = 'decided' AND revision = ? AND delivery_state IN ('delivered', 'recorded')`;
-    const document = this.requireDocument(id, correctable, [expected]);
+    const document = this.requireDocument(id, CORRECTABLE, [expected]);
     if (!document.ok) return document;
     const at = clock.now().toISOString();
     const won = inTransaction(db, () => {
@@ -377,7 +380,7 @@ export class DecisionService {
           delivery_failure_code = NULL, delivered_at = NULL, delivered_text = NULL,
           delivery_target_session_key = COALESCE(delivery_target_session_key, requester_session_key),
           delivery_enter = ?, ${KEEP_OR_SET_DRAFT_FIELDS}
-        WHERE id = ? AND ${correctable}`).run(at, input.pressEnter === true ? 1 : 0, ...draftFieldParams(input), id, expected).changes;
+        WHERE id = ? AND ${CORRECTABLE}`).run(at, input.pressEnter === true ? 1 : 0, ...draftFieldParams(input), id, expected).changes;
       if (Number(changes) === 0) return false;
       this.writeRevision(id, checked.answers, at);
       return true;
@@ -386,6 +389,54 @@ export class DecisionService {
     this.delivery.forget(id);
     void this.delivery.enqueue(id);
     return this.changed(id, document);
+  }
+
+  // @req FR-DEC-007 AC-1
+  // @req FR-DEC-013 AC-3
+  /**
+   * The text Decide again would type for these answers, built by the same formatter as the delivery and written nowhere:
+   * the answers merged per item into the decision's draft as correct() merges them, against the revision it corrects.
+   * A request that is not decided at expectedRevision with its delivery ended answers its current state.
+   */
+  correctionPreview(id: string, input: DecisionDraftInput): { ok: true; text: string } | DecisionFailure {
+    const expected = input.expectedRevision;
+    if (!isRevision(expected)) return invalid(EXPECTED_REVISION_REASON);
+    const checked = this.checkDecision(id, input, 'decided');
+    if (!checked.ok) return checked;
+    const document = this.requireDocument(id, CORRECTABLE, [expected]);
+    if (!document.ok) return document;
+    const { db } = this.deps;
+    const row = getDecisionRequest(db, id);
+    if (!row || !this.isCorrectable(id, expected)) return this.refusal(id, document);
+    const answers = new Map<number, DecisionResultAnswer>(listDecisionAnswers(db, id, 0).map((answer) => [answer.itemNo, answer]));
+    for (const answer of checked.answers) {
+      answers.set(answer.itemNo, {
+        itemNo: answer.itemNo, selectedOptionKeys: answer.selectedOptionKeys, otherText: answer.otherText ?? null,
+        text: answer.text ?? null, note: answer.note ?? null, via: answer.via ?? 'user',
+      });
+    }
+    return {
+      ok: true,
+      text: formatDecisionResult({
+        id,
+        request: document.request,
+        answers: [...answers.values()].sort((a, b) => a.itemNo - b.itemNo),
+        overallNote: input.overallNote === undefined ? row.overallNote : input.overallNote,
+        explanationItems: listDecisionExplanationItemNos(db, id),
+        uiLang: frameLangOf(input.uiLang) ?? getDecisionUiLang(db, id),
+        previousAnswers: this.correctedAnswers(id, expected + 1),
+      }),
+    };
+  }
+
+  private isCorrectable(id: string, expected: number): boolean {
+    return this.deps.db.prepare(`SELECT 1 AS correctable FROM decision_requests WHERE id = ? AND ${CORRECTABLE}`).get(id, expected) !== undefined;
+  }
+
+  // @req FR-DEC-013 AC-3
+  /** The answers a correction revision is compared with for its changed-items line. */
+  private correctedAnswers(id: string, correctionRevision: number): DecisionAnswerRecord[] {
+    return listDecisionAnswers(this.deps.db, id, correctionRevision - 1);
   }
 
   // @req FR-DEC-001 AC-3
@@ -436,7 +487,7 @@ export class DecisionService {
         overallNote: row.overallNote,
         explanationItems: listDecisionExplanationItemNos(db, id),
         uiLang: getDecisionUiLang(db, id),
-        ...(corrected ? { previousAnswers: listDecisionAnswers(db, id, row.revision - 1) } : {}),
+        ...(corrected ? { previousAnswers: this.correctedAnswers(id, row.revision) } : {}),
       }),
     };
   }
@@ -764,6 +815,9 @@ export class DecisionService {
     return { ok: true, answers: checked };
   }
 }
+
+const EXPECTED_REVISION_REASON = 'expectedRevision must be the revision of the decision, a whole number from 1';
+const isRevision = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;
 
 const textOrNull = (value: unknown): string | null => (value === null || value === undefined ? null : String(value));
 

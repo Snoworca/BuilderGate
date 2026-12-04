@@ -13,7 +13,7 @@ const RULE_LABEL = {
 } satisfies Record<DecisionTargetRule, MessageKey>;
 
 export interface DecisionTargetPickerProps {
-  /** The ranked sessions; mount the picker again (key) when its preselection changes. */
+  /** The ranked sessions, read again with the request; the preselection stands only until the user picks. */
   list: DecisionTargetList;
   busy: boolean;
   /** Record only ends the delivery without typing; an explanation question has no such choice (design D-101). */
@@ -26,7 +26,9 @@ export interface DecisionTargetPickerProps {
 
 // @req FR-DEC-007 AC-4 AC-5 AC-7
 export function DecisionTargetPicker({ list, busy, allowRecordOnly, onChoose, onRecordOnly, onClose }: DecisionTargetPickerProps) {
-  const [selected, setSelected] = useState<string | null>(list.preselected);
+  /** The session the user picked; undefined until a pick, after which no preselection replaces it. */
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const selected = picked === undefined ? list.preselected : list.targets.some((target) => target.sessionKey === picked) ? picked : null;
   return (
     <section className="decision-target-picker" aria-label={t('decision.target.title')}>
       <h3 className="decision-section-title">{t('decision.target.title')}</h3>
@@ -41,7 +43,7 @@ export function DecisionTargetPicker({ list, busy, allowRecordOnly, onChoose, on
                   name="decision-target"
                   checked={selected === target.sessionKey}
                   disabled={busy}
-                  onChange={() => setSelected(target.sessionKey)}
+                  onChange={() => setPicked(target.sessionKey)}
                 />
                 <span className="decision-target-alias">{target.alias}</span>
                 {target.cwd !== null && <span className="decision-target-cwd">{target.cwd}</span>}

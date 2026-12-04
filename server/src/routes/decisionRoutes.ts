@@ -92,6 +92,15 @@ export function createDecisionRoutes(service: () => DecisionService | undefined)
     res.json({ decision: saved.decision, ...(preview.ok ? { previewText: preview.text } : {}) });
   }));
 
+  // @req FR-DEC-007 AC-1
+  // @req FR-DEC-013 AC-3
+  /** previewText is the text Decide again would type for these answers (expectedRevision required); nothing is written. */
+  router.post('/:id/correction-preview', using((decisions, req, res) => {
+    const preview = decisions.correctionPreview(req.params.id, draftOf(req));
+    if (preview.ok) res.json({ previewText: preview.text });
+    else answer(res, preview);
+  }));
+
   router.post('/:id/submit', using((decisions, req, res) => {
     answer(res, decisions.submit(req.params.id, draftOf(req)));
   }));

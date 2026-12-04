@@ -16,6 +16,7 @@ import {
   decisionDeliveryCall,
   readDecisionAnswer,
   readDecisionDeliveryAnswer,
+  readDecisionPreviewAnswer,
   type DecisionCallResult,
   type DecisionClient,
   type DecisionDeliveryCall,
@@ -1199,12 +1200,16 @@ export const roleApi = {
 // FR-DEC-003: the decision window's read, draft save and submit (IR-DEC-001). A refusal is an
 // answer, not a failure; a refused change carries the current state for the window to show.
 async function decisionCall(method: 'GET' | 'PUT' | 'POST', path: string, body?: DecisionDraftBody): Promise<DecisionCallResult> {
-  const res = await authFetch(`${API_BASE}/decisions${path}`, {
+  return readDecisionResponse(await decisionFetch(method, path, body));
+}
+
+/** A decision route under /api/decisions, behind the JWT, with a JSON body when there is one. */
+function decisionFetch(method: 'GET' | 'PUT' | 'POST', path: string, body?: DecisionDraftBody): Promise<Response> {
+  return authFetch(`${API_BASE}/decisions${path}`, {
     method,
     headers: body === undefined ? getAuthHeaders() : { 'Content-Type': 'application/json', ...getAuthHeaders() },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  return readDecisionResponse(res);
 }
 
 async function readDecisionResponse(res: Response): Promise<DecisionCallResult> {
@@ -1250,6 +1255,12 @@ export const decisionApi: DecisionClient = {
   deliveryAction: async (id, action, sessionKey) => readDeliveryResponse(await decisionDeliveryFetch(decisionDeliveryCall(id, action, sessionKey))),
   // @req FR-DEC-007 AC-6
   cancelDelivery: async (id) => readDecisionResponse(await decisionDeliveryFetch(decisionDeliveryCall(id, 'cancel-and-edit'))),
+  // @req FR-DEC-007 AC-1
+  correctionPreview: async (id, body) => {
+    const res = await decisionFetch('POST', `${decisionPath(id)}/correction-preview`, body);
+    const data: unknown = await res.json().catch(() => null);
+    return readDecisionPreviewAnswer(res.status, data, res.ok ? '' : parseApiErrorPayload(res.status, res.statusText, data));
+  },
   // @req FR-DEC-007 AC-4 AC-7
   /** Every session the session registry knows, as the target picker offers them. */
   targets: async (): Promise<DecisionTargetCandidate[]> => {

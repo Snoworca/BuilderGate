@@ -130,6 +130,9 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   const [pickerAsked, setPickerAsked] = useState(false);
   const [targets, setTargets] = useState<DecisionTargetCandidate[]>([]);
   const [correcting, setCorrecting] = useState(false);
+  /** FR-DEC-007 AC-1: the server preview of the correction being decided again; null until it comes. */
+  const [correctionPreview, setCorrectionPreview] = useState<string | null>(null);
+  const correctionPreviewSeqRef = useRef(0);
   /** FR-DEC-014 AC-3: the item the user is on, whose card stays open; null until the user goes to one. */
   const [activeItem, setActiveItem] = useState<number | null>(null);
   /** FR-DEC-013 AC-2: the revision of the decision being decided again, sent as expectedRevision; null when not correcting. */
@@ -155,21 +158,24 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
 
   const doc = useMemo(() => readDecisionDocument(record?.request), [record?.request]);
 
-  // @req FR-DEC-007 AC-1 AC-3
-  /** The delivery and, while pending, the server preview of the draft; a later read wins over an earlier one. */
-  const takeDelivery = useCallback((next: DecisionDeliveryView) => {
-    deliverySeqRef.current += 1;
+  // @req FR-DEC-007 AC-1 AC-3 AC-4
+  /** The delivery and, while pending, the server preview of the draft; a Choose another session request ends once the delivery no longer offers it. */
+  const showDelivery = useCallback((next: DecisionDeliveryView) => {
     setDelivery(next);
     setDeliveryReadAt(Date.now());
+    if (!next.actions.includes('choose-session')) setPickerAsked(false);
   }, []);
+  /** A delivery that came with an answer; a read sent before it cannot overwrite it, and a later read wins over an earlier one. */
+  const takeDelivery = useCallback((next: DecisionDeliveryView) => {
+    deliverySeqRef.current += 1;
+    showDelivery(next);
+  }, [showDelivery]);
   const readDelivery = useCallback(() => {
     const seq = ++deliverySeqRef.current;
     clientRef.current.delivery(id).then((result) => {
-      if (seq !== deliverySeqRef.current || !result.ok) return;
-      setDelivery(result.delivery);
-      setDeliveryReadAt(Date.now());
+      if (seq === deliverySeqRef.current && result.ok) showDelivery(result.delivery);
     }, () => undefined);
-  }, [id]);
+  }, [id, showDelivery]);
 
   // @req FR-DEC-007 AC-4 AC-7
   /** The sessions the target picker can offer, read again with the request so a recovered session shows up. */
@@ -265,6 +271,21 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     });
   }, [id, rereadToken, applyRecord, readDelivery, readTargets]);
 
+  // @req FR-DEC-007 AC-1
+  // @req FR-DEC-013 AC-3
+  /** Asks the server what Decide again would type for these choices; a later answer wins over an earlier one. */
+  const readCorrectionPreview = useCallback((current: readonly DecisionChoice[]) => {
+    const expectedRevision = correctingRef.current;
+    const seq = ++correctionPreviewSeqRef.current;
+    if (expectedRevision === null) return;
+    const answers = doc.items.map((item, index) => answerOf(item, current[index] ?? EMPTY_CHOICE));
+    clientRef.current.correctionPreview(id, { answers, uiLang: activeLanguage(), expectedRevision }).then((result) => {
+      if (seq === correctionPreviewSeqRef.current) setCorrectionPreview(result.ok ? result.previewText : null);
+    }, () => {
+      if (seq === correctionPreviewSeqRef.current) setCorrectionPreview(null);
+    });
+  }, [doc, id]);
+
   const readOnly = record === null || (record.status !== 'pending' && !correcting);
   const locked = readOnly || busy;
 
@@ -280,8 +301,11 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     for (const [item, choice] of updates) next[item.no - 1] = choice;
     putChoices(next);
     setHintItem((shown) => (updates.some(([item]) => item.no === shown) ? null : shown));
-    // A correction is sent whole by its Decide; until then the draft stays the earlier decision.
-    if (correction) return true;
+    // A correction is sent whole by its Decide; until then the draft stays the earlier decision, and only its preview is read.
+    if (correction) {
+      readCorrectionPreview(next);
+      return true;
+    }
     // An accepted draft echoes the pending state the screen already shows, so it neither replaces the
     // record nor cancels a reread; only a refusal carries newer state (AC-10, AC-11). A refused or
     // failed save keeps its answers for the next one, so the error clears only once they are saved.
@@ -296,7 +320,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     }, (failure) => setError(messageOf(failure)));
     for (const [item, choice] of updates) void saverRef.current.save(answerOf(item, choice));
     return true;
-  }, [id, putChoices, takeAnswer, readDelivery]);
+  }, [id, putChoices, takeAnswer, readDelivery, readCorrectionPreview]);
 
   // @req FR-DEC-014 AC-3: the item the user answers becomes the one whose card stays open.
   const change = useCallback((item: DecisionDocItem, next: DecisionChoice) => {
@@ -400,17 +424,22 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     if (current === null || !offersDecideAgain(current)) return;
     correctingRef.current = current.revision;
     setCorrecting(true);
+    setCorrectionPreview(null);
+    setPickerAsked(false);
     setHintItem(null);
     setError(null);
     changePressEnter(current.deliveryEnter === true);
-  }, [changePressEnter]);
+    if (choicesRef.current !== null) readCorrectionPreview(choicesRef.current);
+  }, [changePressEnter, readCorrectionPreview]);
 
   // @req FR-DEC-013 AC-1
   /** Keep the earlier decision: the correction is dropped and the decided answers come back on screen. */
   const keepEarlier = useCallback(() => {
     const current = recordRef.current;
     correctingRef.current = null;
+    correctionPreviewSeqRef.current += 1;
     setCorrecting(false);
+    setCorrectionPreview(null);
     setHintItem(null);
     setEnterWarning(false);
     if (current !== null) putChoices(choicesFromAnswers(readDecisionDocument(current.request), current.answers));
@@ -589,7 +618,6 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
         )}
         {targetList !== null && (
           <DecisionTargetPicker
-            key={targetList.preselected ?? ''}
             list={targetList}
             busy={busy}
             allowRecordOnly
@@ -639,7 +667,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
           targetAlias={targetAlias}
           pressEnter={record.status === 'pending' || correcting ? pressEnter : record.deliveryEnter === true}
           onPressEnterChange={changePressEnter}
-          preview={correcting ? null : delivery?.text ?? null}
+          preview={correcting ? correctionPreview : delivery?.text ?? null}
           recorded={!correcting && decidedDelivery?.state === 'recorded'}
           enterWarning={enterWarning && !readOnly}
           onEnterConfirm={confirmEnter}

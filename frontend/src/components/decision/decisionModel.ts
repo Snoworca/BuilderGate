@@ -98,6 +98,11 @@ export type DecisionCallResult =
   | { ok: true; decision: DecisionRecord }
   | { ok: false; code: string; message: string; decision?: DecisionRecord };
 
+/** The server's preview of a correction, or the refusal as readDecisionAnswer reads it. */
+export type DecisionPreviewResult =
+  | { ok: true; previewText: string }
+  | Extract<DecisionCallResult, { ok: false }>;
+
 export type DecisionHoldReason = 'AGENT_NOT_FOREGROUND' | 'BRACKETED_PASTE_OFF' | 'AWAITING_INPUT' | 'REPLAY_PENDING' | 'SESSION_BUSY';
 export type DecisionDeliveryFailure = 'SESSION_GONE' | 'PASTE_NOT_ACCEPTED' | 'INPUT_BUSY';
 export type DecisionDeliveryAction = 'insert-now' | 'retry' | 'choose-session' | 'record-only' | 'cancel-and-edit' | 'copy-text';
@@ -153,6 +158,8 @@ export interface DecisionClient {
   cancelDelivery(id: string): Promise<DecisionCallResult>;
   /** The open sessions the target picker offers. */
   targets(): Promise<DecisionTargetCandidate[]>;
+  /** The text Decide again would type for these answers (expectedRevision set), built by the server; nothing is saved. */
+  correctionPreview(id: string, body: DecisionDraftBody): Promise<DecisionPreviewResult>;
 }
 
 export interface DecisionDocOption {
@@ -480,6 +487,15 @@ export function readDecisionDeliveryAnswer(status: number, data: unknown, messag
   const delivery = recordOf(data).delivery;
   if (recordOf(delivery).state === undefined) return { ok: false, code: `HTTP_${status}`, message, decision: read.decision };
   return { ok: true, decision: read.decision, delivery: delivery as DecisionDeliveryView };
+}
+
+// @req FR-DEC-007 AC-1
+/** The answer of a correction preview: its previewText, or the refusal as readDecisionAnswer reads it. */
+export function readDecisionPreviewAnswer(status: number, data: unknown, message: string): DecisionPreviewResult {
+  const previewText = recordOf(data).previewText;
+  if (status >= 200 && status < 300 && typeof previewText === 'string') return { ok: true, previewText };
+  const read = readDecisionAnswer(status, data, message);
+  return read.ok ? { ok: false, code: `HTTP_${status}`, message, decision: read.decision } : read;
 }
 
 /** One REST call of a delivery action, as services/api.ts sends it. */
