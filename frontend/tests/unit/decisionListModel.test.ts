@@ -377,7 +377,8 @@ test('FR-DEC-008 AC-1: the list is a surface of the decision window', async () =
       assert.equal(list.closest('[data-decision-surface]')?.getAttribute('data-decision-surface'), surface);
       assert.equal(Boolean(list.closest('.window-dialog-surface')), surface === 'window');
       if (surface === 'page') {
-        await click(container.querySelector('.decision-surface-bar .icon-button'));
+        // FR-DEC-011 AC-9: the bar also holds the theme toggle, so the close button is picked by its label.
+        await click(container.querySelector('.decision-surface-bar .icon-button[aria-label="' + en['common.close'] + '"]'));
         assert.equal(closed, 1);
       }
     } finally {
