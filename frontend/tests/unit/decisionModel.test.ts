@@ -2303,8 +2303,10 @@ test('FR-DEC-012 AC-7 AC-8 AC-11: unread items, waiting items and newly arrived 
 });
 
 test('FR-DEC-012 AC-8: a list row shows the unread dot and the waiting mark from its counts', () => {
-  assert.deepEqual(model.decisionRowMarks({ id: 'DR-1', title: 't', status: 'pending', unreadAnswers: 1, pendingQuestions: 0 }), { unread: true, waiting: false });
-  assert.deepEqual(model.decisionRowMarks({ id: 'DR-1', title: 't', status: 'pending', pendingQuestions: 2 }), { unread: false, waiting: true });
+  const unreadRow: DecisionListRow = { id: 'DR-1', title: 't', status: 'pending', unreadAnswers: 1, pendingQuestions: 0 };
+  const waitingRow: DecisionListRow = { id: 'DR-1', title: 't', status: 'pending', pendingQuestions: 2 };
+  assert.deepEqual(model.decisionRowMarks(unreadRow), { unread: true, waiting: false });
+  assert.deepEqual(model.decisionRowMarks(waitingRow), { unread: false, waiting: true });
 });
 
 test('FR-DEC-012 AC-2 AC-8 AC-10: the HTTP client asks, lists, withdraws, acts on and marks read the explanations, all with the JWT', async () => {
@@ -2423,7 +2425,7 @@ test('FR-DEC-012 AC-8: the table of contents and the list show the unread dot', 
   assert.ok(entry?.querySelector('.decision-toc-unread'), entry?.outerHTML ?? 'no toc');
   const { DecisionList } = await import('../../src/components/decision/DecisionList.tsx');
   const rows = [{ id: 'DR-0042', title: 'Login persistence', status: 'pending' as const, unreadAnswers: 1, pendingQuestions: 1, createdAt: '2026-12-02T03:00:00.000Z' }];
-  const listed = await render(h(DecisionList, { rows, workspaceId: null, client: { listAll: async () => rows, dismiss: async () => ({ ok: false, code: 'X', message: '' }) }, nowMs: Date.parse('2026-12-02T03:05:00.000Z') }));
+  const listed = await render(h(DecisionList, { rows, workspaceId: null, client: { listAll: async () => rows, dismiss: async () => ({ ok: false as const, code: 'X', message: '' }) }, nowMs: Date.parse('2026-12-02T03:05:00.000Z') }));
   assert.ok(listed.container.querySelector('[data-decision-row="DR-0042"] .decision-list-unread'));
   assert.ok(listed.container.querySelector('[data-decision-row="DR-0042"] .decision-list-questions-waiting'));
 });
