@@ -3,11 +3,11 @@
 import { createContext, useCallback, useSyncExternalStore } from 'react';
 import { subscribeAppliedTheme } from '../../theme/appTheme.ts';
 import {
-  acceptDecisionThemeStorageEvent,
   chooseDecisionTheme,
   currentDecisionTheme,
   DECISION_THEME_CHANGE_EVENT,
   type DecisionTheme,
+  isDecisionThemeStorageEvent,
 } from './decisionTheme.ts';
 
 /**
@@ -20,7 +20,7 @@ export const DecisionThemeContext = createContext<DecisionTheme | null>(null);
 /** Calls `onChange` on each source the decision theme follows; returns the unsubscribe. */
 function subscribeDecisionTheme(onChange: () => void): () => void {
   const onStorage = (event: StorageEvent) => {
-    if (acceptDecisionThemeStorageEvent(event)) onChange();
+    if (isDecisionThemeStorageEvent(event)) onChange();
   };
   window.addEventListener(DECISION_THEME_CHANGE_EVENT, onChange);
   window.addEventListener('storage', onStorage);

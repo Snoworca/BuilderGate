@@ -50,8 +50,35 @@ export function writeDecisionTheme(theme: DecisionTheme, storage: PreferenceStor
   }
 }
 
-/** A choice the storage refused: it still holds for every decision surface of this page. */
+/**
+ * A choice the storage refused: it holds for every decision surface of this page until the storage reports
+ * something newer (a storage event for its key, or a cleared storage) or a later write succeeds.
+ */
 let unstoredChoice: DecisionTheme | null = null;
+
+// @req FR-DEC-011 AC-4
+/** Whether a storage event changes the decision theme: one for its key, or a cleared storage (no key). */
+export function isDecisionThemeStorageEvent(event: Pick<StorageEvent, 'key'>): boolean {
+  return event.key === DECISION_THEME_KEY || event.key === null;
+}
+
+function announceDecisionTheme(theme: DecisionTheme): void {
+  window.dispatchEvent(new window.CustomEvent<DecisionTheme>(DECISION_THEME_CHANGE_EVENT, { detail: theme }));
+}
+
+// @req FR-DEC-011 AC-4
+/** Listens on the page while a refused choice exists, whether or not any decision surface is mounted. */
+function endUnstoredChoiceOnNewerStorage(event: StorageEvent): void {
+  if (!isDecisionThemeStorageEvent(event)) return;
+  holdUnstoredChoice(null);
+  announceDecisionTheme(currentDecisionTheme());
+}
+
+function holdUnstoredChoice(theme: DecisionTheme | null): void {
+  unstoredChoice = theme;
+  if (theme === null) window.removeEventListener('storage', endUnstoredChoiceOnNewerStorage);
+  else window.addEventListener('storage', endUnstoredChoiceOnNewerStorage);
+}
 
 // @req FR-DEC-011 AC-2 AC-3
 /** The user's choice: one made on this page that the storage refused, else the stored one; null when there is none. */
@@ -74,17 +101,6 @@ export function currentDecisionTheme(
  * Where the storage refuses it, the choice still holds on this page; the next visit shows an older stored choice, else the app theme.
  */
 export function chooseDecisionTheme(theme: DecisionTheme, storage: PreferenceStorage | null = defaultStorage()): void {
-  unstoredChoice = writeDecisionTheme(theme, storage) ? null : theme;
-  window.dispatchEvent(new window.CustomEvent<DecisionTheme>(DECISION_THEME_CHANGE_EVENT, { detail: theme }));
-}
-
-// @req FR-DEC-011 AC-4
-/**
- * Whether a storage event from another tab changes the decision theme: one for its key, or a cleared storage
- * (no key). Either way the storage now holds something newer than a choice it refused here, so that choice ends.
- */
-export function acceptDecisionThemeStorageEvent(event: Pick<StorageEvent, 'key'>): boolean {
-  if (event.key !== DECISION_THEME_KEY && event.key !== null) return false;
-  unstoredChoice = null;
-  return true;
+  holdUnstoredChoice(writeDecisionTheme(theme, storage) ? null : theme);
+  announceDecisionTheme(theme);
 }
