@@ -189,6 +189,33 @@ test('FR-DEC-011 AC-2 AC-4: a stored choice holds when the app theme changes lat
   assert.deepEqual(shown(container), ['dark']);
 });
 
+test('FR-DEC-011 AC-3 AC-4: an app theme change between the first render and the subscription still reaches the surface', async () => {
+  const { useDecisionTheme } = await loadHook();
+  appTheme.applyTheme('dark');
+  function Probe() {
+    return h('span', { 'data-probe': '0' }, useDecisionTheme()[0]);
+  }
+  function ChangeInGap() {
+    React.useLayoutEffect(() => { appTheme.applyTheme('light'); }, []);
+    return null;
+  }
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const flags = globalThis as unknown as Record<string, unknown>;
+  flags.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    root.render(h('div', null, h(Probe), h(ChangeInGap)));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  } finally {
+    flags.IS_REACT_ACT_ENVIRONMENT = true;
+  }
+  const cleanup = async () => { if (!mounted.delete(cleanup)) return; await act(async () => { root.unmount(); }); container.remove(); };
+  mounted.add(cleanup);
+  assert.equal(document.documentElement.dataset.theme ?? '', 'light', 'the app theme changed in the gap');
+  assert.deepEqual(shown(container), ['light'], 'the surface shows the theme applied in the gap');
+});
+
 // Last in the file: a refused write leaves a page-wide choice, which the finally below replaces with a stored one.
 test('FR-DEC-011 AC-2 AC-3: with blocked storage a surface follows the app theme live, and a choice still holds for every surface of the page', async () => {
   const storageProto = view().Storage.prototype as unknown as Record<string, unknown>;
