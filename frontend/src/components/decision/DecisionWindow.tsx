@@ -704,9 +704,14 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   const originWorkspaceId = record === null ? null : record.workspaceId;
   const explainActions = useMemo((): DecisionExplainActions | undefined => {
     if (explainClient === undefined) return undefined;
+    // @req FR-DEC-012 AC-5 AC-7: the server may hold or type the question after it built the reply, and the reread its
+    // broadcast started is dropped once the reply is taken; so the questions are read again, as Decide reads the delivery again.
     const taken = async (call: Promise<DecisionExplanationsResult>) => {
       const result = await call;
-      if (result.ok) takeExplanations(result.explanations);
+      if (result.ok) {
+        takeExplanations(result.explanations);
+        readExplanations();
+      }
       return result;
     };
     return {
@@ -718,7 +723,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
       targetList: (current) => rankDecisionTargets({ cwd: originCwd, agentKind: originAgentKind, workspaceId: originWorkspaceId }, targets, current),
       readTargets,
     };
-  }, [explainClient, id, takeExplanations, onGoToTerminal, requesterGone, originCwd, originAgentKind, originWorkspaceId, targets, readTargets]);
+  }, [explainClient, id, takeExplanations, readExplanations, onGoToTerminal, requesterGone, originCwd, originAgentKind, originWorkspaceId, targets, readTargets]);
   /** Each item's questions, the same array while they do not change, so a memoized card is not drawn again. */
   const byItemRef = useRef(new Map<number, DecisionExplanationView[]>());
   const explanationsByItem = useMemo(() => {
