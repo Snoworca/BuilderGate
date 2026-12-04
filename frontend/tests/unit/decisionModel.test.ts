@@ -394,6 +394,35 @@ test('FR-DEC-003 AC-9: a failed draft save keeps its answers for the next reques
   assert.equal(sent.length, 4);
 });
 
+test('FR-DEC-003 AC-9 AC-10: retry sends the answers a failed request kept, once, and does nothing with nothing waiting or a request in flight', async () => {
+  const sent: DecisionAnswerInput[][] = [];
+  let fail = true;
+  let gate: (() => void) | null = null;
+  const saver = model.createDraftSaver(async (answers) => {
+    sent.push(answers);
+    if (gate === null && fail) throw new Error('network down');
+    if (gate !== null) await new Promise<void>((resolve) => { gate = resolve; });
+  });
+  const doc = model.readDecisionDocument(request);
+  const pick = (key: string) => model.answerOf(doc.items[0], model.pickOption(doc.items[0], model.EMPTY_CHOICE, key));
+  saver.retry();
+  assert.equal(sent.length, 0, 'nothing waiting, nothing sent');
+  await saver.save(pick('a'));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(sent.length, 1);
+  fail = false;
+  gate = () => undefined;
+  saver.retry();
+  assert.equal(sent.length, 2, 'the kept answer is sent again');
+  assert.deepEqual(sent[1].map((answer) => answer.itemNo + ':' + answer.selectedOptionKeys.join(',')), ['1:a']);
+  saver.retry();
+  assert.equal(sent.length, 2, 'no second send while one is in flight');
+  (gate as () => void)();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  saver.retry();
+  assert.equal(sent.length, 2, 'a saved answer is not sent again');
+});
+
 test('FR-DEC-003 AC-11: a decided record is decided elsewhere only when this screen saw it pending and neither decided it nor sent those answers', () => {
   const doc = model.readDecisionDocument(request);
   const choices = [
@@ -713,6 +742,45 @@ test('FR-DEC-003 AC-10 AC-12: when the socket connects again the open request is
   assert.equal(inputOf(option(document, 1, 'b'))?.checked, true, 'the selection on screen is kept');
   assert.equal(inputOf(option(document, 1, 'a'))?.checked, false);
   assert.equal((card(document, 3)?.querySelector('textarea.decision-item-text') as HTMLTextAreaElement).value, 'typing', 'the text on screen is kept');
+});
+
+test('FR-DEC-003 AC-5 AC-10 AC-11: a reread of Write my own decided on another screen leaves the focus where the user is', async () => {
+  const client = fakeClient();
+  await openWindow(client);
+  const note = card(document, 3)?.querySelector('textarea.decision-item-note') as HTMLTextAreaElement | null;
+  assert.ok(note, 'item 3 has a note field');
+  await act(async () => { note.focus(); });
+  assert.ok(document.activeElement === note, 'the note of item 3 has the focus before the reread');
+  client.current = record({ status: 'decided', revision: 1, decidedAt: '2026-12-02T03:05:00.000Z', answers: [answerRow(1, { revision: 1, otherText: 'Elsewhere text' })] });
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.equal(document.querySelector('.decision-elsewhere')?.textContent, msg('decision.readOnly.decidedElsewhere'));
+  assert.equal((option(document, 1, 'other')?.querySelector('input.decision-option-other-text') as HTMLInputElement | null)?.value, 'Elsewhere text', 'the decided own text is shown');
+  assert.ok(document.activeElement === note, 'the focus stays on the note of item 3, not the read-only own text field');
+});
+
+test('FR-DEC-003 AC-9 AC-10: when the socket connects again a draft save that failed is sent once more and its error goes', async () => {
+  const client = fakeClient();
+  function Harness() {
+    useDecisions(client);
+    return h(DecisionWindow, { id: 'DR-0042', surface: 'window', client, onClose: () => undefined });
+  }
+  const { root } = await render(h(Harness));
+  socketStatus = 'disconnected';
+  await act(async () => { root.render(h(Harness)); });
+  await settle();
+  client.draftAnswer = async () => { throw new Error('Failed to fetch'); };
+  await click(option(document, 1, 'b')?.querySelector('.decision-option-label'));
+  assert.equal(client.drafts.length, 1);
+  assert.equal(document.querySelector('.decision-error')?.textContent, 'Failed to fetch');
+  client.draftAnswer = null;
+  socketStatus = 'connected';
+  await act(async () => { root.render(h(Harness)); });
+  await settle();
+  assert.deepEqual(draftSelections(client), [['1:b'], ['1:b']], 'the failed answer is sent once more on reconnect');
+  assert.ok(document.querySelector('.decision-error') === null, 'the error goes once the answer is saved');
+  await settle(10);
+  assert.equal(client.drafts.length, 2, 'no further sends without a new signal');
 });
 
 test('FR-DEC-003 AC-11: a request decided on another screen turns this one read-only and says so', async () => {
