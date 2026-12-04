@@ -72,6 +72,10 @@ interface HeaderProps {
   messengerButton?: ReactNode;
   /** The to-do panel button, beside the messenger. @req FR-TODO-002 */
   todoButton?: ReactNode;
+  /** The decision requests button, beside the messenger; left out in the mobile layout. @req FR-DEC-009 AC-1 AC-2 */
+  decisionButton?: ReactNode;
+  /** Tools › Decision requests. @req FR-DEC-009 AC-3 */
+  onOpenDecisionList?: () => void;
   /** The memory index indicator, first in the right-hand group; left out in the mobile layout. @req FR-MEM-022 AC-7 */
   memoryIndexIndicator?: ReactNode;
   /** Phone only: the workspace name opens this list as a sheet. @req FR-UIDS-023 AC-3 */
@@ -140,6 +144,8 @@ export function Header({
   onSessionRestore,
   messengerButton,
   todoButton,
+  decisionButton,
+  onOpenDecisionList,
   memoryIndexIndicator,
   workspaceSwitcherItems,
   onRedrawScreen,
@@ -173,13 +179,18 @@ export function Header({
       label: t('header.tools.mcp'),
       onClick: () => onOpenMcpControlManager?.(),
     }] : []),
+    // @req FR-DEC-009 AC-3
+    ...(onOpenDecisionList ? [{
+      label: t('header.tools.decisions'),
+      onClick: () => onOpenDecisionList?.(),
+    }] : []),
     // FR-LOOP-006 AC-1: below a separator, with the number of loops that are on.
     ...(onOpenLoopManager ? [{ separator: true as const }, {
       label: t('header.tools.loop'),
       shortcut: loopEnabledCount > 0 ? tn('header.tools.loop.enabledCount', loopEnabledCount) : undefined,
       onClick: () => onOpenLoopManager?.(),
     }] : []),
-  ], [onOpenCommandPresetManager, onOpenMcpControlManager, onOpenAgentCommandManager, onOpenTerminalShortcutManager, onOpenLoopManager, loopEnabledCount]);
+  ], [onOpenCommandPresetManager, onOpenMcpControlManager, onOpenAgentCommandManager, onOpenTerminalShortcutManager, onOpenDecisionList, onOpenLoopManager, loopEnabledCount]);
 
   return (
     <header className="header">
@@ -282,6 +293,8 @@ export function Header({
           )}
           {todoButton}
           {messengerButton}
+          {/* @req FR-DEC-009 AC-1 AC-2: a phone header has no room for it; the drawer carries it. */}
+          {!isMobile && decisionButton}
           {onToggleViewMode && !isMobile && (
             // The drawing and the name say where the press goes, not where the
             // view is now.

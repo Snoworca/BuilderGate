@@ -91,7 +91,7 @@ test('FR-DEC-001 AC-1 every change is announced to the browsers as decisions:cha
       const id = registered.ok ? registered.decision.id : '';
       ready.service.dismiss(id);
       assert.deepEqual(broadcasts, [
-        { type: DECISIONS_CHANGED_EVENT, data: { id, pending: 1 } },
+        { type: DECISIONS_CHANGED_EVENT, data: { id, pending: 1, created: true } },
         { type: DECISIONS_CHANGED_EVENT, data: { id, pending: 0 } },
       ]);
     } finally {
@@ -256,7 +256,7 @@ test('IR-DEC-001 AC-5 registering, drafting, submitting, cancelling, dismissing 
       const idOf = (result: ReturnType<typeof ready.service.register>) => (result.ok ? result.decision.id : '');
       let mark = broadcasts.length;
       const first = idOf(ready.service.register({ body, requester }));
-      assert.deepEqual(seen(mark), [{ type: DECISIONS_CHANGED_EVENT, data: { id: first, pending: 1 } }], 'registered');
+      assert.deepEqual(seen(mark), [{ type: DECISIONS_CHANGED_EVENT, data: { id: first, pending: 1, created: true } }], 'registered: FR-DEC-009 AC-7 only a creation says created');
       mark = broadcasts.length;
       assert.equal(ready.service.saveDraft(first, { answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] }).ok, true);
       assert.deepEqual(seen(mark), [{ type: DECISIONS_CHANGED_EVENT, data: { id: first, pending: 1 } }], 'drafted');
@@ -292,8 +292,10 @@ test('IR-DEC-001 AC-5 registering, drafting, submitting, cancelling, dismissing 
       assert.ok(seen(mark).length > 0, 'delivered');
       assert.deepEqual(seen(mark).filter((event) => event.data.id !== fourth || event.data.pending !== 0), [], 'the delivery announces its own id and the pending count');
       assert.equal(ready.service.get(fourth).ok && (ready.service.get(fourth) as { ok: true; decision: { deliveryState: string } }).decision.deliveryState, 'delivered');
-      assert.ok(broadcasts.every((event) => event.type === DECISIONS_CHANGED_EVENT && Object.keys(event.data).sort().join() === 'id,pending'),
-        'every broadcast is decisions:changed with the id and the pending count only');
+      assert.deepEqual(broadcasts.filter((event) => 'created' in event.data).map((event) => [event.data.id, event.data.created]),
+        [[first, true], [second, true], [third, true], [fourth, true]], 'FR-DEC-009 AC-7: each registration, and nothing else, says created');
+      assert.ok(broadcasts.every((event) => event.type === DECISIONS_CHANGED_EVENT && Object.keys(event.data).filter((key) => key !== 'created').sort().join() === 'id,pending'),
+        'every broadcast is decisions:changed with the id and the pending count only, plus created on a registration');
     } finally {
       await ready.close();
     }

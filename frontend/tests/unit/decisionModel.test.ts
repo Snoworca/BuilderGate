@@ -2158,3 +2158,50 @@ test('FR-DEC-014 AC-1 AC-4: when the fill answers every item the focus goes to D
   await click(fillButton());
   assert.equal(document.activeElement === decide(document), true, 'Decide has the focus');
 });
+
+test('FR-DEC-008 AC-6: a request opened instead of the list offers All requests, which opens the list; one opened another way does not', async () => {
+  const listModel = await import('../../src/components/decision/decisionListModel.ts');
+  try {
+    listModel.openDecisionList([{ id: 'DR-0042', status: 'pending' } as DecisionListRow]);
+    const { cleanup } = await openWindow(fakeClient());
+    const link = document.querySelector('.decision-all-requests');
+    assert.equal(link?.textContent, msg('decision.window.allRequests'));
+    await click(link);
+    assert.equal(listModel.isDecisionListOpen(), true, 'the list opens, not the request again');
+    assert.equal(store.openDecisionIds().includes('DR-0042'), false);
+    await cleanup();
+    listModel.closeDecisionList();
+    await openWindow(fakeClient());
+    assert.ok(document.querySelector('.decision-all-requests') === null, 'a window opened another way has no link');
+  } finally {
+    listModel.closeDecisionList();
+    for (const id of store.openDecisionIds()) store.closeDecision(id);
+  }
+});
+
+test('FR-DEC-008 AC-6: opening the list while the one pending request already has its window open brings that window forward with All requests; closing it forgets the request', async () => {
+  const listModel = await import('../../src/components/decision/decisionListModel.ts');
+  const dialogStack = await import('../../src/components/dialog/dialogStack.ts');
+  let unregisterOther: () => void = () => undefined;
+  try {
+    store.openDecision('DR-0042');
+    await openWindow(fakeClient());
+    assert.ok(document.querySelector('.decision-all-requests') === null, 'opened from a notice: no link yet');
+    unregisterOther = dialogStack.registerDialogStackEntry({ token: 'other-window', dialogId: 'other-window', mode: 'modeless' });
+    const frontId = () => dialogStack.getDialogStackEntries('modeless').at(-1)?.dialogId ?? '';
+    assert.equal(frontId(), 'other-window', 'another window is in front');
+    await act(async () => {
+      listModel.openDecisionList([{ id: 'DR-0042', status: 'pending' } as DecisionListRow, { id: 'DR-0043', status: 'decided', deliveryState: 'waiting' } as unknown as DecisionListRow]);
+    });
+    await settle();
+    assert.equal(listModel.isDecisionListOpen(), false, 'the list was opened instead as the request');
+    assert.equal(frontId(), 'decision-window-DR-0042', 'the open window comes to the front');
+    assert.ok(document.querySelector('.decision-all-requests') !== null, 'the window the list opened offers All requests, so the waiting delivery is reachable');
+    await act(async () => { store.closeDecision('DR-0042'); });
+    assert.equal(listModel.isOpenedInsteadOfList('DR-0042'), false, 'closing the window forgets that it stood for the list');
+  } finally {
+    unregisterOther();
+    listModel.closeDecisionList();
+    for (const id of store.openDecisionIds()) store.closeDecision(id);
+  }
+});

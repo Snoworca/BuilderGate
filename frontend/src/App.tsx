@@ -26,7 +26,7 @@ import {
   useResetLatchWhenNotMobile,
   useSpecialKeyboardPanel,
 } from './components/MobileKeyboard';
-import { commandPresetApi, decisionApi, fileApi, loopApi, sessionApi } from './services/api';
+import { commandPresetApi, decisionApi, decisionListApi, fileApi, loopApi, sessionApi } from './services/api';
 import { MessageBox } from './components/dialog/MessageBox';
 import { decideTerminalPathOpen, subscribeTerminalPathOpen } from './utils/terminalPathOpen';
 import type { TerminalPathsAtPoint } from './utils/terminalPathLinks';
@@ -115,9 +115,22 @@ import { resolveNewTabRequest } from './hooks/newTabRequest.ts';
 import { LoopDialog } from './components/Loop/LoopDialog';
 import { returnMessengerToPage, MessengerButton, MessengerLayer, SessionRoomsContext, useMessenger } from './components/Messenger';
 import { SessionRoleNotice, SessionRolesContext, useSessionRoles } from './components/SessionRoles';
-import { DecisionWindow } from './components/decision/DecisionWindow';
+import { DecisionListWindow, DecisionWindow, decisionSurfaceFor } from './components/decision/DecisionWindow';
+import { useDecisionDeepLink } from './components/decision/decisionDeepLink';
+import { useDecisionListOpen } from './components/decision/DecisionList';
 import { useDecisions } from './components/decision/useDecisions';
-import { closeDecision, useOpenDecisions } from './components/decision/decisionWindowStore';
+import { closeDecision, openDecision, openDecisionIds, useOpenDecisions } from './components/decision/decisionWindowStore';
+import {
+  closeDecisionList,
+  decisionFeedClient,
+  decisionHeaderState,
+  isDecisionListOpen,
+  openDecisionList,
+  pendingDecisionSessionKeys,
+} from './components/decision/decisionListModel';
+import { DecisionHeaderButton } from './components/decision/DecisionHeaderButton';
+import { DecisionNotice } from './components/decision/DecisionNotice';
+import { planDecisionArrivals, renderedSessionKeys, useDecisionArrivals, useDecisionTabTitle, type DecisionNoticeContent } from './components/decision/decisionAutoOpen';
 import { MemoryIndexIndicator, useMemorySearchFeed } from './components/MemoryIndex';
 import { McpControlDialog } from './components/McpControlManager';
 import {
@@ -218,6 +231,10 @@ function TerminalWorkspaceStage({
   );
 }
 
+// @req FR-DEC-008 AC-1 AC-7
+/** The one decisions:changed feed of the screen; it lists every state, so the list window also shows decided requests. */
+const decisionFeed = decisionFeedClient(decisionApi, decisionListApi);
+
 function AppContent() {
   const { logout } = useAuth();
   const terminalShortcuts = useTerminalShortcutContext();
@@ -261,8 +278,19 @@ function AppContent() {
   // FR-MEM-013 / FR-MEM-025 / FR-MEM-028: the lead and coordinator icons, the menu's role items and their notice.
   const sessionRoles = useSessionRoles();
   // FR-DEC-003: decision requests kept current by decisions:changed, and the ones open in a window.
-  useDecisions(decisionApi);
+  // FR-DEC-008: the list window draws the rows of the same feed.
+  const decisions = useDecisions(decisionFeed);
   const openDecisions = useOpenDecisions();
+  const decisionListOpen = useDecisionListOpen();
+  // FR-DEC-010: a ?decision=<id> address opens that request as a full page, read once now that the user is logged in.
+  const decisionAddress = useDecisionDeepLink();
+  // FR-DEC-009: the header button, the drawer badge, the tab marks and the tab title read that same feed.
+  const decisionHeader = decisionHeaderState(decisions.rows);
+  const decisionSessionKeys = useMemo(() => pendingDecisionSessionKeys(decisions.rows), [decisions.rows]);
+  const openDecisionListFromFeed = useCallback(() => openDecisionList(decisions.rows), [decisions.rows]);
+  const [decisionNotice, setDecisionNotice] = useState<DecisionNoticeContent | null>(null);
+  // @req FR-DEC-009 AC-6
+  useDecisionTabTitle(decisionHeader.pending);
   // FR-MEM-022 / FR-MEM-023 AC-8: the memory search state, for the header indicator and the settings card.
   const memorySearch = useMemorySearchFeed();
   // FR-AITUI-009 / FR-AITUI-015: the session save button, the restore report and their dialogs.
@@ -1072,6 +1100,24 @@ function AppContent() {
   // screen that the tray says is not there.
   const renderedViewMode = isMobile ? 'tab' : viewMode;
 
+  // @req FR-DEC-009 AC-7 AC-8: a new request raises a notice, and opens without the focus only where it disturbs nobody.
+  useDecisionArrivals(decisions.rows, (arrived) => {
+    const plan = planDecisionArrivals(arrived, {
+      renderedSessionKeys: screen === 'workspace'
+        ? renderedSessionKeys({ viewMode: renderedViewMode, activeTab, workspaceTabs: wm.activeWorkspaceTabs })
+        : [],
+      tabVisible: document.visibilityState === 'visible',
+      decisionWindowOpen: openDecisionIds().length > 0 || isDecisionListOpen() || decisionAddress.id !== null,
+      // A touch screen shows the window full screen (decisionSurfaceFor), so it opens nothing by itself either.
+      mobile: isMobile || isTouchInput,
+    });
+    setDecisionNotice(plan.notice);
+    for (const id of plan.open) openDecision(id);
+  }, decisions.namedBeforeFirstRead);
+  const shownDecisionNotice = decisionNotice !== null && decisions.rows.some((row) => row.id === decisionNotice.id && row.status === 'pending')
+    ? decisionNotice
+    : null;
+
   // REL-BGSTAB-053 AC-3/AC-4: a moment after a workspace switch, or a tab switch in the tab view,
   // redraw what is on screen once more. The redraw when a terminal shows can run before the
   // layout has settled. Switching again before the delay cancels the earlier one.
@@ -1234,6 +1280,9 @@ function AppContent() {
           onOpenTerminalShortcutManager={() => setShowTerminalShortcutDialog(true)}
           onOpenAgentCommandManager={() => setShowAgentCommandDialog(true)}
           onOpenMcpControlManager={() => setShowMcpControlDialog(true)}
+          // @req FR-DEC-009 AC-4
+          onOpenDecisionList={openDecisionListFromFeed}
+          decisionPendingCount={decisionHeader.pending}
           onOpenLoopManager={() => setShowLoopDialog(true)}
           loopEnabledCount={loopEnabledCount}
           onSessionSave={sessionSnapshot.status ? handleSessionSaveClick : undefined}
@@ -1274,6 +1323,8 @@ function AppContent() {
         onOpenTerminalShortcutManager={() => setShowTerminalShortcutDialog(true)}
         onOpenAgentCommandManager={() => setShowAgentCommandDialog(true)}
         onOpenMcpControlManager={() => setShowMcpControlDialog(true)}
+        // @req FR-DEC-009 AC-3: always offered, also with nothing pending.
+        onOpenDecisionList={openDecisionListFromFeed}
         onOpenLoopManager={() => setShowLoopDialog(true)}
         loopEnabledCount={loopEnabledCount}
         hasEditorWindows={hasHeaderTrayWindows(editor.openCount, explorer.windows.length)}
@@ -1285,6 +1336,8 @@ function AppContent() {
         onSessionRestore={() => setSessionDialog('restore')}
         todoButton={<TodoButton />}
         memoryIndexIndicator={<MemoryIndexIndicator store={memorySearch} />}
+        // @req FR-DEC-009 AC-1
+        decisionButton={<DecisionHeaderButton rows={decisions.rows} onOpen={openDecisionListFromFeed} />}
         messengerButton={<MessengerButton state={messenger.state} active={messengerOpen} onClick={() => { if (!returnMessengerToPage()) setMessengerOpen(true); }} />}
         workspaceSwitcherItems={workspaceSwitcherItems}
         // @req FR-UIDS-031 AC-2: the same redraw as the terminal menu and Ctrl+Alt+R, on the tab in front.
@@ -1333,6 +1386,8 @@ function AppContent() {
                   onMoveTabToWorkspace={handleDropTabOnWorkspace}
                   canDropOnWorkspace={canDropTabOnWorkspace}
                   compact={isMobile}
+                  // @req FR-DEC-009 AC-5
+                  decisionSessionKeys={decisionSessionKeys}
                 />}
 
                 <SessionRoomsContext.Provider value={messenger.state?.sessionRooms}>
@@ -1660,8 +1715,21 @@ function AppContent() {
       {showAgentCommandDialog && <AgentAliasDialog onClose={() => setShowAgentCommandDialog(false)} />}
       {terminalTextDialog !== null && <TerminalTextDialog text={terminalTextDialog} onClose={() => setTerminalTextDialog(null)} />}
 
+      {/* @req FR-DEC-009 AC-7 */}
+      <DecisionNotice
+        notice={shownDecisionNotice}
+        onOpen={(id) => { setDecisionNotice(null); openDecision(id); }}
+        onLater={() => setDecisionNotice(null)}
+      />
+      {decisionListOpen && (
+        <DecisionListWindow surface={decisionSurfaceFor({ touch: isTouchInput, page: false })} rows={decisions.rows} workspaceId={wm.activeWorkspaceId} client={decisionListApi} onClose={closeDecisionList} />
+      )}
+      {decisionAddress.id !== null && (
+        <DecisionWindow key={'page-' + decisionAddress.id} id={decisionAddress.id} surface={decisionSurfaceFor({ touch: isTouchInput, page: true })} client={decisionApi} onClose={decisionAddress.close} />
+      )}
+      {/* FR-DEC-010: full-screen phone surfaces share one z-index, so a request opened from the list or the page comes last. */}
       {openDecisions.map((id) => (
-        <DecisionWindow key={id} id={id} surface="window" client={decisionApi} onClose={() => closeDecision(id)} />
+        <DecisionWindow key={id} id={id} surface={decisionSurfaceFor({ touch: isTouchInput, page: false })} client={decisionApi} onClose={() => closeDecision(id)} />
       ))}
 
       <MessengerLayer

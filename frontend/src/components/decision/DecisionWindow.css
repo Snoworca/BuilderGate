@@ -9,11 +9,12 @@
   color: var(--fg);
 }
 
+/* FR-DEC-010 AC-5: over the phone full-screen views (to-do 900, drawer 999, Git 1200), under the windows (5000). */
 .decision-surface-page,
 .decision-surface-mobile {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: 2000;
 }
 
 .decision-surface-bar {
@@ -396,4 +397,122 @@
 
 .decision-error {
   color: var(--danger-text);
+}
+
+/* FR-DEC-010: on a phone or touch device the view fills the screen, pages through the items with a bottom bar,
+   keeps touch-sized rows and buttons, opens references as a bottom sheet and never scrolls sideways. */
+.decision-surface-mobile {
+  overflow-x: hidden;
+}
+
+.decision-surface-mobile .decision-view {
+  overflow-x: hidden;
+}
+
+.decision-surface-mobile .decision-option-row {
+  min-height: 52px;
+  align-items: center;
+}
+
+.decision-surface-mobile button {
+  min-height: var(--ctl-touch);
+}
+
+.decision-surface-mobile .decision-summary {
+  position: static;
+}
+
+/* The bar carries Decide on the summary step, so the summary's own button would be a second one. */
+.decision-surface-mobile .decision-summary .decision-decide {
+  display: none;
+}
+
+.decision-surface-mobile .decision-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.decision-surface-mobile .decision-ref-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  max-height: 60vh;
+  overflow-y: auto;
+  margin: 0;
+  /* The bar is drawn above the sheet; the sheet's last lines clear it. */
+  padding: var(--sp-3) var(--sp-4) calc(var(--ctl-touch) + 3 * var(--sp-3) + env(safe-area-inset-bottom));
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  border-top: 1px solid var(--line-strong);
+}
+
+.decision-mobile-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  padding-bottom: calc(var(--sp-2) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--bg-chrome);
+}
+
+.decision-mobile-bar > button {
+  flex: 1;
+}
+
+/* FR-DEC-009 AC-1: the header button; the badge counts pending requests, the dot says an answer is unread. */
+.decision-header-button { position: relative; }
+.decision-header-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  pointer-events: none;
+}
+.decision-header-dot {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--attention);
+  pointer-events: none;
+}
+
+/* FR-DEC-009 AC-7: the notice of a new request, at the bottom of the screen. */
+.decision-notice {
+  position: fixed;
+  right: var(--sp-4);
+  bottom: var(--sp-4);
+  z-index: 4000; /* the toast band, as the messenger toasts */
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-width: min(440px, calc(100vw - 24px));
+  padding: 10px 16px;
+  border-radius: var(--r-md);
+  background: var(--toast-bg);
+  color: var(--toast-fg);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+.decision-notice-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+/* FR-DEC-008 AC-2: a list row and its details wrap on a narrow window. */
+.decision-list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.decision-list-meta {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
 }

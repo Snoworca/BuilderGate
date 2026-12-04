@@ -1,8 +1,13 @@
 // FR-DEC-003: which decision requests are open in a window, and a reread token per request that
-// makes an open window reread its request. Immutable snapshots read through useSyncExternalStore.
+// makes an open window reread its request. FR-DEC-008: whether the list is open, and which request stands in
+// for it. Immutable snapshots read through useSyncExternalStore.
 import { useSyncExternalStore } from 'react';
+import { raiseDialogById } from '../dialog/dialogStack.ts';
 
 let openIds: readonly string[] = [];
+/** FR-DEC-008 AC-6: the request opened instead of the list, until its window closes or the list opens. */
+let insteadOfList: string | null = null;
+let listOpen = false;
 let changes: ReadonlyMap<string, number> = new Map();
 /** Socket connects, each of which makes every open window reread its request. */
 let connects = 0;
@@ -17,6 +22,8 @@ function subscribe(listener: () => void): () => void {
   return () => { listeners.delete(listener); };
 }
 
+export { subscribe as subscribeDecisionList };
+
 // @req FR-DEC-003 AC-1
 /** Opens the request in a decision window; one window per request. */
 export function openDecision(id: string): void {
@@ -29,7 +36,52 @@ export function openDecision(id: string): void {
 export function closeDecision(id: string): void {
   if (!openIds.includes(id)) return;
   openIds = openIds.filter((open) => open !== id);
+  if (insteadOfList === id) insteadOfList = null;
   publish();
+}
+
+/** The id of the modeless window a request is drawn in. */
+export function decisionWindowDialogId(id: string): string {
+  return `decision-window-${id}`;
+}
+
+// @req FR-DEC-008 AC-6
+/** Opens the request in place of the list, or brings its open window to the front; that window then leads to the list. */
+export function openDecisionInsteadOfList(id: string): void {
+  insteadOfList = id;
+  if (!openIds.includes(id)) openIds = [...openIds, id];
+  publish();
+  raiseDialogById(decisionWindowDialogId(id), 'modeless');
+}
+
+// @req FR-DEC-008 AC-1 AC-6
+/** Opens the list; no request stands in for it any more. */
+export function showDecisionList(): void {
+  if (listOpen && insteadOfList === null) return;
+  listOpen = true;
+  insteadOfList = null;
+  publish();
+}
+
+// @req FR-DEC-008 AC-1
+export function closeDecisionList(): void {
+  if (!listOpen) return;
+  listOpen = false;
+  publish();
+}
+
+export function isDecisionListOpen(): boolean {
+  return listOpen;
+}
+
+// @req FR-DEC-008 AC-6
+export function isOpenedInsteadOfList(id: string): boolean {
+  return insteadOfList === id;
+}
+
+// @req FR-DEC-008 AC-6
+export function useOpenedInsteadOfList(id: string): boolean {
+  return useSyncExternalStore(subscribe, () => insteadOfList === id);
 }
 
 export function openDecisionIds(): readonly string[] {

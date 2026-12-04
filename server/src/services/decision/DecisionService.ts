@@ -37,9 +37,12 @@ export interface DecisionClock {
 
 export type { DecisionPaster, DecisionTerminal } from './decisionDelivery.js';
 
+/** A change the screens are told apart from the rest: a new request (FR-DEC-009 AC-7 announces only those). */
+export type DecisionChange = 'created';
+
 /** Hears every change of a request, to tell the screens. */
 export interface DecisionNotifier {
-  changed(id: string): void;
+  changed(id: string, change?: DecisionChange): void;
 }
 
 /** Answers whether the tab of a session key is still open. */
@@ -123,6 +126,10 @@ export interface DecisionListRow extends Omit<DecisionRequestRecord, 'deliveredT
   stale: boolean;
   requesterAlive: boolean;
   pendingQuestions: number;
+  /** FR-DEC-008 AC-2: the items whose draft holds an answer: an option, written text or Decide later. */
+  draftAnswered: number;
+  /** FR-DEC-009 AC-1: the answered explanation questions not yet read (read_at NULL), the header dot. */
+  unreadAnswers: number;
 }
 
 export interface DecisionRecord extends DecisionRequestRecord {
@@ -232,6 +239,11 @@ function draftAnswersAfter(draft: readonly DecisionResultAnswer[], answers: read
   return [...merged.values()].sort((a, b) => a.itemNo - b.itemNo);
 }
 
+/** A query of request_id and n rows, grouped by request, as n by request id. */
+function countByRequest(db: SqliteDatabase, sql: string): Map<string, number> {
+  return new Map((db.prepare(sql).all() as Array<{ request_id: string; n: number }>).map((row) => [row.request_id, Number(row.n)]));
+}
+
 const standIn = (read: DocumentUnavailable): RequestDocument => ({ ok: true, request: null, unavailable: read.reason });
 
 const invalid = (reason: string): Extract<DecisionFailure, { code: 'DECISION_INVALID' }> => ({ ok: false, code: 'DECISION_INVALID', reason });
@@ -279,7 +291,7 @@ export class DecisionService {
       replacesId,
       createdAt: clock.now().toISOString(),
     });
-    notifier.changed(created.id);
+    notifier.changed(created.id, 'created');
     if (replacesId !== null) this.supersede(replacesId, created.id);
     return { ok: true, decision: this.record(created, { ok: true, request: JSON.parse(input.body) }), duplicateOf: null };
   }
@@ -290,15 +302,19 @@ export class DecisionService {
   }
 
   // @req FR-DEC-001 AC-1 AC-7 AC-8
+  // @req FR-DEC-008 AC-2
+  // @req FR-DEC-009 AC-1
   /** Longest wait first. Nothing is ever removed: a pending request older than a day is only marked stale. */
   list(filter: unknown = 'pending'): DecisionListing {
     if (!DECISION_LIST_FILTERS.includes(filter as DecisionListFilter)) {
       return invalid(`status must be one of ${DECISION_LIST_FILTERS.join(', ')}`);
     }
     const { db } = this.deps;
-    const asked = new Map((db.prepare(`SELECT request_id, count(*) AS n FROM decision_explanations
-      WHERE state = 'asked' GROUP BY request_id`).all() as Array<{ request_id: string; n: number }>)
-      .map((row) => [row.request_id, Number(row.n)]));
+    const asked = countByRequest(db, `SELECT request_id, count(*) AS n FROM decision_explanations
+      WHERE state = 'asked' GROUP BY request_id`);
+    const drafted = countByRequest(db, 'SELECT request_id, count(*) AS n FROM decision_answers WHERE revision = 0 GROUP BY request_id');
+    const unread = countByRequest(db, `SELECT request_id, count(*) AS n FROM decision_explanations
+      WHERE state = 'answered' AND read_at IS NULL GROUP BY request_id`);
     const nowMs = this.deps.clock.now().getTime();
     const decisions = listDecisionRequests(db, filter === 'all' ? undefined : filter as DecisionStatus)
       .map(({ deliveredText: _typed, ...row }) => ({
@@ -307,6 +323,8 @@ export class DecisionService {
         stale: this.isStale(row, nowMs),
         requesterAlive: this.requesterAlive(row),
         pendingQuestions: asked.get(row.id) ?? 0,
+        draftAnswered: drafted.has(row.id) ? this.draftAnswered(row.id) : 0,
+        unreadAnswers: unread.get(row.id) ?? 0,
       }));
     return { ok: true, decisions };
   }
@@ -771,6 +789,15 @@ export class DecisionService {
     return row.status === 'superseded' ? getDecisionSupersededBy(this.deps.db, row.id) : null;
   }
 
+  // @req FR-DEC-008 AC-2
+  /** The draft's answered items, counted as the window counts them (answersItem); the submit check shares only its min rule. */
+  private draftAnswered(id: string): number {
+    const read = this.readDocument(id);
+    const items = read.ok ? (read.request as { items?: unknown }).items : undefined;
+    return listDecisionAnswers(this.deps.db, id, 0)
+      .filter((answer) => answersItem(answer, Array.isArray(items) ? items[answer.itemNo - 1] : undefined)).length;
+  }
+
   // @req FR-DEC-001 AC-7
   private isStale(row: Pick<DecisionRequestRecord, 'status' | 'createdAt'>, nowMs: number): boolean {
     return row.status === 'pending' && nowMs - Date.parse(row.createdAt) > DECISION_STALE_AFTER_MS;
@@ -798,14 +825,14 @@ export class DecisionService {
     if (!Array.isArray(items)) return checked;
     const draft = listDecisionAnswers(this.deps.db, id, 0);
     for (const [index, item] of items.entries()) {
-      const min = isJsonObject(item) && item.type === 'multiple' ? item.min : undefined;
-      if (!Number.isInteger(min) || (min as number) < 1) continue;
+      const min = multipleMinOf(item);
+      if (min === undefined) continue;
       const itemNo = index + 1;
       const answer = [...checked.answers].reverse().find((candidate) => candidate.itemNo === itemNo)
         ?? draft.find((candidate) => candidate.itemNo === itemNo);
       if (!answer || answer.via === 'deferred') continue;
-      const count = answer.selectedOptionKeys.length + (typeof answer.otherText === 'string' && answer.otherText.trim() !== '' ? 1 : 0);
-      if (count > 0 && count < (min as number)) return answerInvalid(`item ${itemNo} takes at least ${min} answers`);
+      const count = chosenCount(answer);
+      if (count > 0 && count < min) return answerInvalid(`item ${itemNo} takes at least ${min} answers`);
     }
     return checked;
   }
@@ -872,6 +899,27 @@ function answerProblem(answer: unknown, formTypes: readonly DecisionFormType[]):
 // @req IR-DEC-001 AC-4
 function isLongerThanNoteLimit(note: unknown): boolean {
   return typeof note === 'string' && isLongerThan(note, DECISION_NOTE_MAX_CHARS);
+}
+
+const isFilledText = (value: unknown): boolean => typeof value === 'string' && value.trim() !== '';
+
+/** What min counts: the options chosen and written own text (max counts options only). */
+const chosenCount = (answer: Pick<DecisionAnswerInput, 'selectedOptionKeys' | 'otherText'>): number =>
+  answer.selectedOptionKeys.length + (isFilledText(answer.otherText) ? 1 : 0);
+
+/** The min of a multiple item; undefined for any other item and for a min below one. */
+function multipleMinOf(item: unknown): number | undefined {
+  const min = isJsonObject(item) && item.type === 'multiple' ? item.min : undefined;
+  return Number.isInteger(min) && (min as number) >= 1 ? min as number : undefined;
+}
+
+// @req FR-DEC-008 AC-2
+// @req FR-DEC-003 AC-8
+/** Whether an answer answers its item: Decide later, written text, or enough chosen to reach the item's min, one at least. */
+function answersItem(answer: Pick<DecisionAnswerInput, 'selectedOptionKeys' | 'otherText' | 'text' | 'via'>, item: unknown): boolean {
+  if (answer.via === 'deferred') return true;
+  if (isFilledText(answer.text)) return true;
+  return chosenCount(answer) >= (multipleMinOf(item) ?? 1);
 }
 
 const hasText = (value: unknown): boolean => typeof value === 'string' && value !== '';
