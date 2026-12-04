@@ -32,9 +32,11 @@ const failureMessage = (failure: DecisionFailure): string => {
 /** Every error code a decision route answers; each has an apiError.<CODE> key in both catalogs. */
 export const DECISION_ROUTE_ERROR_CODES: readonly string[] = [...Object.keys(FAILURE_STATUS), DECISION_STORE_UNAVAILABLE, 'DECISION_DELIVERY_FAILED'];
 
-/** The draft fields of a draft or submit request body, with the client's UI language for the result text. */
+// @req FR-DEC-013 AC-2
+/** The draft fields of a draft or submit request body, with the client's UI language for the result text; expectedRevision makes a submit Decide again. */
 const draftOf = (req: Request): DecisionDraftInput => ({
   answers: req.body?.answers, overallNote: req.body?.overallNote, uiLang: req.body?.uiLang, pressEnter: req.body?.pressEnter,
+  expectedRevision: req.body?.expectedRevision,
 });
 
 // @req FR-DEC-001 AC-1 AC-10
@@ -88,6 +90,15 @@ export function createDecisionRoutes(service: () => DecisionService | undefined)
     }
     const preview = decisions.resultText(req.params.id);
     res.json({ decision: saved.decision, ...(preview.ok ? { previewText: preview.text } : {}) });
+  }));
+
+  // @req FR-DEC-007 AC-1
+  // @req FR-DEC-013 AC-3
+  /** previewText is the text Decide again would type for these answers (expectedRevision required); nothing is written. */
+  router.post('/:id/correction-preview', using((decisions, req, res) => {
+    const preview = decisions.correctionPreview(req.params.id, draftOf(req));
+    if (preview.ok) res.json({ previewText: preview.text });
+    else answer(res, preview);
   }));
 
   router.post('/:id/submit', using((decisions, req, res) => {

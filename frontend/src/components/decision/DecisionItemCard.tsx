@@ -1,9 +1,10 @@
 // FR-DEC-003: one item card of the decision window — the question, its detail, the options as the
 // agent wrote them, Write my own, Decide later below a divider, and the note to the agent.
+// FR-DEC-014: an answer filled with the recommendation is marked, and in a long request a chosen card folds to one line.
 import { memo, useEffect, useId, useRef } from 'react';
 import type { Ref } from 'react';
 import { t } from '../../i18n/i18n.ts';
-import { Chip } from '../ui';
+import { Button, Chip } from '../ui';
 import { DecisionMarkdown } from './DecisionMarkdown.tsx';
 import type { DecisionReference } from './decisionReferences.ts';
 import {
@@ -30,6 +31,12 @@ export interface DecisionItemCardProps {
   hint: string | null;
   onChange: (next: DecisionChoice) => void;
   cardRef: Ref<HTMLElement>;
+  /** FR-DEC-014 AC-3: the card is folded to one line with its answer and Change. */
+  collapsed?: boolean;
+  /** The answer the folded line shows. */
+  answerLine?: string;
+  /** Change on the folded line: opens the card. */
+  onExpand?: () => void;
 }
 
 // @req FR-DEC-003 AC-3 AC-4
@@ -94,7 +101,10 @@ function OptionRow({ item, option, choice, readOnly, name, onChange }: {
 // @req FR-DEC-003 AC-3 AC-4 AC-5 AC-6
 // @req FR-DEC-004 AC-1
 /** Memoized: a change of another item does not draw this card again. */
-export const DecisionItemCard = memo(function DecisionItemCard({ item, references, choice, readOnly, hint, onChange, cardRef }: DecisionItemCardProps) {
+// @req FR-DEC-014 AC-1 AC-3
+export const DecisionItemCard = memo(function DecisionItemCard({
+  item, references, choice, readOnly, hint, onChange, cardRef, collapsed = false, answerLine = '', onExpand,
+}: DecisionItemCardProps) {
   const id = useId();
   const name = `decision-${id}`;
   const questionId = `${name}-question`;
@@ -109,13 +119,39 @@ export const DecisionItemCard = memo(function DecisionItemCard({ item, reference
   }, [choice.other]);
 
   const laterIsRadio = item.type === 'single';
+  const filled = choice.recommendedFill === true;
+  const filledMark = filled ? <Chip tone="accent" className="decision-item-filled">{t('decision.item.recommendedFill')}</Chip> : null;
+
+  if (collapsed) {
+    return (
+      <article
+        className="decision-item decision-item-collapsed"
+        data-decision-item={item.no}
+        data-collapsed="true"
+        data-recommended-fill={filled ? 'true' : undefined}
+        tabIndex={-1}
+        ref={cardRef}
+        aria-labelledby={questionId}
+      >
+        <header className="decision-item-head">
+          <span className="decision-item-check" aria-hidden="true">{'\u2713'}</span>
+          <span className="decision-item-no">{item.no}</span>
+          <h3 className="decision-item-question" id={questionId}>{item.title}</h3>
+          <span className="decision-item-answer">{answerLine}</span>
+          {filledMark}
+          <Button size="md" className="decision-item-change" onClick={onExpand}>{t('decision.item.change')}</Button>
+        </header>
+      </article>
+    );
+  }
 
   return (
-    <article className="decision-item" data-decision-item={item.no} tabIndex={-1} ref={cardRef} aria-labelledby={questionId}>
+    <article className="decision-item" data-decision-item={item.no} data-recommended-fill={filled ? 'true' : undefined} tabIndex={-1} ref={cardRef} aria-labelledby={questionId}>
       <header className="decision-item-head">
         <span className="decision-item-no">{item.no}</span>
         <h3 className="decision-item-question" id={questionId}>{item.title}</h3>
         <span className="decision-item-kind">{kindLabel(item)}</span>
+        {filledMark}
       </header>
       {hint !== null && <p className="decision-item-hint" role="alert">{hint}</p>}
       {item.detail !== null && (

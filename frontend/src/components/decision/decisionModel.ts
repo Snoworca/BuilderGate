@@ -50,6 +50,8 @@ export interface DecisionRecord {
   deliveredText: string | null;
   stale: boolean;
   requesterAlive: boolean;
+  /** The request that superseded this one; null or absent unless this one is superseded (FR-DEC-013 AC-4). */
+  replacedBy?: string | null;
   /** The request document as the agent uploaded it; null when the server cannot read it. */
   request: unknown;
   draft: DecisionAnswerRecord[];
@@ -85,12 +87,61 @@ export interface DecisionDraftBody {
   answers: DecisionAnswerInput[];
   /** The UI language, which frames the result text when the request names none. */
   uiLang: string;
+  /** Submit only: Press Enter too (FR-DEC-007 AC-1). */
+  pressEnter?: boolean;
+  /** Submit only: the revision of the decision being corrected, which makes the submit Decide again (FR-DEC-013 AC-2). */
+  expectedRevision?: number;
 }
 
 /** The server's answer to a read or a change; a refusal is an answer, and a refused change carries the current state. */
 export type DecisionCallResult =
   | { ok: true; decision: DecisionRecord }
   | { ok: false; code: string; message: string; decision?: DecisionRecord };
+
+/** The server's preview of a correction, or the refusal as readDecisionAnswer reads it. */
+export type DecisionPreviewResult =
+  | { ok: true; previewText: string }
+  | Extract<DecisionCallResult, { ok: false }>;
+
+export type DecisionHoldReason = 'AGENT_NOT_FOREGROUND' | 'BRACKETED_PASTE_OFF' | 'AWAITING_INPUT' | 'REPLAY_PENDING' | 'SESSION_BUSY';
+export type DecisionDeliveryFailure = 'SESSION_GONE' | 'PASTE_NOT_ACCEPTED' | 'INPUT_BUSY';
+export type DecisionDeliveryAction = 'insert-now' | 'retry' | 'choose-session' | 'record-only' | 'cancel-and-edit' | 'copy-text';
+/** The delivery actions that are a server call; Copy text needs none. */
+export type DecisionDeliveryIntent = Exclude<DecisionDeliveryAction, 'copy-text'>;
+/** The delivery actions of POST /api/decisions/:id/delivery. */
+export type DecisionDeliveryPost = Exclude<DecisionDeliveryIntent, 'cancel-and-edit'>;
+
+/** The delivery of a request as GET /api/decisions/:id/delivery reports it (FR-DEC-006). */
+export interface DecisionDeliveryView {
+  id: string;
+  state: string;
+  targetSessionKey: string | null;
+  enter: boolean;
+  /** The first hold reason, the one shown; null when not held. */
+  reason: DecisionHoldReason | null;
+  reasons: DecisionHoldReason[];
+  waitingSince: string | null;
+  elapsedMs: number | null;
+  insertNowEmphasised: boolean;
+  failure: DecisionDeliveryFailure | null;
+  deliveredAt: string | null;
+  /** The typed text once delivered, else the text delivery would type: the draft preview while pending. */
+  text: string | null;
+  actions: DecisionDeliveryAction[];
+}
+
+export type DecisionDeliveryResult =
+  | { ok: true; decision: DecisionRecord; delivery: DecisionDeliveryView }
+  | { ok: false; code: string; message: string; decision?: DecisionRecord };
+
+/** A session the result can be typed into instead (FR-DEC-007 AC-4). */
+export interface DecisionTargetCandidate {
+  sessionKey: string;
+  alias: string;
+  cwd: string | null;
+  agentKind: string | null;
+  workspaceId: string | null;
+}
 
 /** The REST calls the window and useDecisions make; services/api.ts provides the real one. */
 export interface DecisionClient {
@@ -99,6 +150,16 @@ export interface DecisionClient {
   get(id: string): Promise<DecisionCallResult>;
   saveDraft(id: string, body: DecisionDraftBody): Promise<DecisionCallResult>;
   submit(id: string, body: DecisionDraftBody): Promise<DecisionCallResult>;
+  /** The delivery of the request, with the draft preview while it is pending. */
+  delivery(id: string): Promise<DecisionDeliveryResult>;
+  /** Insert now, Retry, Choose another session (sessionKey) or Record only. */
+  deliveryAction(id: string, action: DecisionDeliveryPost, sessionKey?: string): Promise<DecisionDeliveryResult>;
+  /** Cancel and edit: back to pending with the answers as the draft. */
+  cancelDelivery(id: string): Promise<DecisionCallResult>;
+  /** The open sessions the target picker offers. */
+  targets(): Promise<DecisionTargetCandidate[]>;
+  /** The text Decide again would type for these answers (expectedRevision set), built by the server; nothing is saved. */
+  correctionPreview(id: string, body: DecisionDraftBody): Promise<DecisionPreviewResult>;
 }
 
 export interface DecisionDocOption {
@@ -149,6 +210,8 @@ export interface DecisionChoice {
   readonly note: string;
   /** Decide later is chosen. */
   readonly later: boolean;
+  /** FR-DEC-014 AC-1: the options were filled with the recommendation, not chosen by the user; absent when not. */
+  readonly recommendedFill?: boolean;
 }
 
 export const EMPTY_CHOICE: DecisionChoice = Object.freeze({ selected: Object.freeze([]) as readonly string[], other: false, otherText: '', text: '', note: '', later: false });
@@ -216,6 +279,7 @@ export function choicesFromAnswers(doc: DecisionDocument, answers: readonly Deci
       text: answer.text ?? '',
       note: answer.note ?? '',
       later: answer.via === 'deferred',
+      ...(answer.via === 'recommended-fill' ? { recommendedFill: true } : {}),
     };
   });
 }
@@ -235,13 +299,18 @@ export function canPick(item: DecisionDocItem, choice: DecisionChoice, key: stri
   return item.max === null || choice.selected.length < item.max;
 }
 
+// @req FR-DEC-014 AC-1
+/** The choice as the user's own: a recommended fill it carried no longer stands once the user changes it. */
+const byUser = ({ selected, other, otherText, text, note, later }: DecisionChoice): DecisionChoice => ({ selected, other, otherText, text, note, later });
+
 // @req FR-DEC-003 AC-4
+// @req FR-DEC-014 AC-1
 /** A single item replaces its choice; a multiple item toggles the option within max. Either clears Decide later. */
 export function pickOption(item: DecisionDocItem, choice: DecisionChoice, key: string): DecisionChoice {
-  if (item.type === 'single') return { ...choice, selected: [key], other: false, later: false };
+  if (item.type === 'single') return { ...byUser(choice), selected: [key], other: false, later: false };
   if (!canPick(item, choice, key)) return choice;
   const selected = choice.selected.includes(key) ? choice.selected.filter((chosen) => chosen !== key) : [...choice.selected, key];
-  return { ...choice, selected, later: false };
+  return { ...byUser(choice), selected, later: false };
 }
 
 // @req FR-DEC-003 AC-4 AC-5
@@ -257,14 +326,14 @@ export function canPickOther(item: DecisionDocItem, choice: DecisionChoice): boo
 /** Write my own: the only choice on a single item, toggled beside the options on a multiple one. */
 export function pickOther(item: DecisionDocItem, choice: DecisionChoice): DecisionChoice {
   if (!canPickOther(item, choice)) return choice;
-  if (item.type === 'single') return { ...choice, selected: [], other: true, later: false };
-  return { ...choice, other: !choice.other, later: false };
+  if (item.type === 'single') return { ...byUser(choice), selected: [], other: true, later: false };
+  return { ...byUser(choice), other: !choice.other, later: false };
 }
 
 // @req FR-DEC-003 AC-6
 /** Decide later replaces every other answer of the item; the note stays. */
 export function pickLater(choice: DecisionChoice): DecisionChoice {
-  return { ...choice, selected: [], other: false, later: true };
+  return { ...byUser(choice), selected: [], other: false, later: true };
 }
 
 // @req FR-DEC-003 AC-8
@@ -284,12 +353,39 @@ export function firstUnanswered(doc: DecisionDocument, choices: readonly Decisio
 }
 
 // @req FR-DEC-003 AC-9 AC-15
+// @req FR-DEC-014 AC-1 AC-2
 /** The answer the server stores for a choice, with the text as entered; an empty note is no note. */
 export function answerOf(item: DecisionDocItem, choice: DecisionChoice): DecisionAnswerInput {
   const base = { itemNo: item.no, itemKey: item.key, note: choice.note === '' ? null : choice.note };
   if (choice.later) return { ...base, selectedOptionKeys: [], otherText: null, text: null, via: 'deferred' };
   if (item.type === 'text') return { ...base, selectedOptionKeys: [], otherText: null, text: choice.text, via: 'user' };
-  return { ...base, selectedOptionKeys: [...choice.selected], otherText: choice.other ? choice.otherText : null, text: null, via: 'user' };
+  const via = choice.recommendedFill === true ? 'recommended-fill' : 'user';
+  return { ...base, selectedOptionKeys: [...choice.selected], otherText: choice.other ? choice.otherText : null, text: null, via };
+}
+
+/** The choices after Fill with recommendations, and the item numbers it filled. */
+export interface DecisionRecommendationFill {
+  choices: DecisionChoice[];
+  filled: number[];
+}
+
+// @req FR-DEC-014 AC-1
+/**
+ * Fill with recommendations: an item with nothing chosen, nothing written and no Decide later takes its
+ * recommended options (one on a single item, up to max on a multiple one), marked as filled. Anything the
+ * user chose, even a multiple item begun below its min or Write my own left empty, stays as it is.
+ */
+export function fillWithRecommendations(doc: DecisionDocument, choices: readonly DecisionChoice[]): DecisionRecommendationFill {
+  const filled: number[] = [];
+  const next = doc.items.map((item, index) => {
+    const choice = choices[index] ?? EMPTY_CHOICE;
+    const recommended = item.options.filter((option) => option.recommended).map((option) => option.key);
+    if (recommended.length === 0 || choice.later || choice.other || choice.selected.length > 0) return choice;
+    filled.push(item.no);
+    const limit = item.type === 'single' ? 1 : item.max ?? recommended.length;
+    return { ...choice, selected: recommended.slice(0, limit), recommendedFill: true };
+  });
+  return { choices: next, filled };
 }
 
 export interface DraftSaver {
@@ -381,4 +477,80 @@ export function readDecisionAnswer(status: number, data: unknown, message: strin
     message,
     ...(decision ? { decision } : {}),
   };
+}
+
+// @req FR-DEC-007 AC-3 AC-6
+/** The answer of a delivery read or action: the decision with its delivery, or the refusal as readDecisionAnswer reads it. */
+export function readDecisionDeliveryAnswer(status: number, data: unknown, message: string): DecisionDeliveryResult {
+  const read = readDecisionAnswer(status, data, message);
+  if (!read.ok) return read;
+  const delivery = recordOf(data).delivery;
+  if (recordOf(delivery).state === undefined) return { ok: false, code: `HTTP_${status}`, message, decision: read.decision };
+  return { ok: true, decision: read.decision, delivery: delivery as DecisionDeliveryView };
+}
+
+// @req FR-DEC-007 AC-1
+/** The answer of a correction preview: its previewText, or the refusal as readDecisionAnswer reads it. */
+export function readDecisionPreviewAnswer(status: number, data: unknown, message: string): DecisionPreviewResult {
+  const previewText = recordOf(data).previewText;
+  if (status >= 200 && status < 300 && typeof previewText === 'string') return { ok: true, previewText };
+  const read = readDecisionAnswer(status, data, message);
+  return read.ok ? { ok: false, code: `HTTP_${status}`, message, decision: read.decision } : read;
+}
+
+/** One REST call of a delivery action, as services/api.ts sends it. */
+export interface DecisionDeliveryCall {
+  method: 'POST' | 'DELETE';
+  path: string;
+  body?: { action: DecisionDeliveryPost; sessionKey?: string };
+}
+
+// @req FR-DEC-007 AC-6
+/** Insert now, Retry, another session and Record only are POST /api/decisions/:id/delivery; Cancel and edit is its DELETE. */
+export function decisionDeliveryCall(id: string, intent: DecisionDeliveryIntent, sessionKey?: string): DecisionDeliveryCall {
+  const path = `/api/decisions/${encodeURIComponent(id)}/delivery`;
+  if (intent === 'cancel-and-edit') return { method: 'DELETE', path };
+  return { method: 'POST', path, body: sessionKey === undefined ? { action: intent } : { action: intent, sessionKey } };
+}
+
+/** Where the one-time Press Enter too warning is remembered once shown. */
+export const ENTER_WARNING_STORAGE_KEY = 'buildergate.decision.enterWarningShown';
+
+export type DecisionWarningStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+// @req FR-DEC-007 AC-2
+/** The warning before an insert with Press Enter too is due until it was shown once; without storage, every time. */
+export function enterWarningDue(pressEnter: boolean, storage: DecisionWarningStorage | null): boolean {
+  return pressEnter && storage?.getItem(ENTER_WARNING_STORAGE_KEY) !== '1';
+}
+
+// @req FR-DEC-007 AC-2
+export function rememberEnterWarning(storage: DecisionWarningStorage | null): void {
+  storage?.setItem(ENTER_WARNING_STORAGE_KEY, '1');
+}
+
+// @req FR-DEC-013 AC-1
+/** Decide again is offered once a decision's delivery has ended: typed into the terminal, or recorded without typing. */
+export function offersDecideAgain(record: Pick<DecisionRecord, 'status' | 'deliveryState'>): boolean {
+  return record.status === 'decided' && (record.deliveryState === 'delivered' || record.deliveryState === 'recorded');
+}
+
+/** What the summary lists for one item: the chosen option labels, own text or text, or Decide later. */
+export interface DecisionChosenAnswer {
+  no: number;
+  title: string;
+  later: boolean;
+  parts: string[];
+}
+
+// @req FR-DEC-007 AC-1
+/** The answers as the summary lists them; this is a list of choices, never the text that is typed (that is the server preview). */
+export function chosenAnswers(doc: DecisionDocument, choices: readonly DecisionChoice[]): DecisionChosenAnswer[] {
+  return doc.items.map((item, index) => {
+    const choice = choices[index] ?? EMPTY_CHOICE;
+    const labels = item.options.filter((option) => choice.selected.includes(option.key)).map((option) => option.label);
+    const own = choice.other && choice.otherText.trim() !== '' ? [choice.otherText] : [];
+    const text = item.type === 'text' && choice.text.trim() !== '' ? [choice.text] : [];
+    return { no: item.no, title: item.title, later: choice.later, parts: choice.later ? [] : [...labels, ...own, ...text] };
+  });
 }
