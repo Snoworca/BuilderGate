@@ -26,6 +26,13 @@ function subscribe(listener: () => void): () => void {
 
 export { subscribe as subscribeDecisionList };
 
+/** FR-DEC-010 AC-1: the request shown as the page opens no window; an open list closes so the page is in front. */
+function closeListForPageRequest(id: string): boolean {
+  if (id !== pageId) return false;
+  closeDecisionList();
+  return true;
+}
+
 // @req FR-DEC-003 AC-1
 // @req FR-DEC-010 AC-1
 /**
@@ -33,10 +40,7 @@ export { subscribe as subscribeDecisionList };
  * an open list closes so the page is in front.
  */
 export function openDecision(id: string): void {
-  if (id === pageId) {
-    closeDecisionList();
-    return;
-  }
+  if (closeListForPageRequest(id)) return;
   if (openIds.includes(id)) return;
   openIds = [...openIds, id];
   publish();
@@ -73,10 +77,7 @@ export function decisionWindowDialogId(id: string): string {
  * The request shown as the page opens no window: the list closes so the page is in front.
  */
 export function openDecisionInsteadOfList(id: string): void {
-  if (id === pageId) {
-    closeDecisionList();
-    return;
-  }
+  if (closeListForPageRequest(id)) return;
   insteadOfList = id;
   if (!openIds.includes(id)) openIds = [...openIds, id];
   publish();

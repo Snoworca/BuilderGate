@@ -1,5 +1,5 @@
-// The text of a stored request as the formatter and the answer check both read it, and the one way the decision
-// limits count characters.
+// The text of a stored request as the formatter and the answer check both read it, the one way the decision
+// limits count characters, and the item types a request may use.
 
 // @req IR-DEC-001 AC-4
 /** A field of the stored request as text, so answers are checked against the option keys the result shows. */
