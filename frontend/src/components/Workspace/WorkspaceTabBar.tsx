@@ -42,6 +42,8 @@ interface Props {
   canDropOnWorkspace?: (workspaceId: string) => boolean;
   /** FR-UIDS-024: the phone layout — short tab names and the terminal list button. */
   compact?: boolean;
+  /** FR-DEC-009 AC-5: session keys with a pending decision request. */
+  decisionSessionKeys?: ReadonlySet<string>;
 }
 
 /** How far above and below the tab bar releasing still reorders, so a drag need not be exact. */
@@ -74,6 +76,7 @@ export function WorkspaceTabBar({
   onReorderTabs, availableShells, sessionRooms,
   onRequestMoveTab, onMoveTabToWorkspace, canDropOnWorkspace,
   compact = false,
+  decisionSessionKeys,
 }: Props) {
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
@@ -257,6 +260,10 @@ export function WorkspaceTabBar({
               />
             )}
             {tab.awaitingInput && <TabAwaitingInputBadge />}
+            {/* @req FR-DEC-009 AC-5 */}
+            {tab.sessionKey !== undefined && decisionSessionKeys?.has(tab.sessionKey) && (
+              <span className="workspace-tab-decision" role="img" aria-label={t('workspace.tabBar.decisionPending')} title={t('workspace.tabBar.decisionPending')}>!</span>
+            )}
             <TabRoleIcon sessionKey={tab.sessionKey} />
             {isEditing ? (
               <input

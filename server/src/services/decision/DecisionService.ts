@@ -125,6 +125,8 @@ export interface DecisionListRow extends Omit<DecisionRequestRecord, 'deliveredT
   pendingQuestions: number;
   /** FR-DEC-008 AC-2: the items whose draft holds an answer: an option, written text or Decide later. */
   draftAnswered: number;
+  /** FR-DEC-009 AC-1: the answered explanation questions not yet read (read_at NULL), the header dot. */
+  unreadAnswers: number;
 }
 
 export interface DecisionRecord extends DecisionRequestRecord {
@@ -293,6 +295,7 @@ export class DecisionService {
 
   // @req FR-DEC-001 AC-1 AC-7 AC-8
   // @req FR-DEC-008 AC-2
+  // @req FR-DEC-009 AC-1
   /** Longest wait first. Nothing is ever removed: a pending request older than a day is only marked stale. */
   list(filter: unknown = 'pending'): DecisionListing {
     if (!DECISION_LIST_FILTERS.includes(filter as DecisionListFilter)) {
@@ -307,6 +310,9 @@ export class DecisionService {
         OR trim(coalesce(other_text, '')) <> '' OR trim(coalesce(text, '')) <> '')
       GROUP BY request_id`).all() as Array<{ request_id: string; n: number }>)
       .map((row) => [row.request_id, Number(row.n)]));
+    const unread = new Map((db.prepare(`SELECT request_id, count(*) AS n FROM decision_explanations
+      WHERE state = 'answered' AND read_at IS NULL GROUP BY request_id`).all() as Array<{ request_id: string; n: number }>)
+      .map((row) => [row.request_id, Number(row.n)]));
     const nowMs = this.deps.clock.now().getTime();
     const decisions = listDecisionRequests(db, filter === 'all' ? undefined : filter as DecisionStatus)
       .map(({ deliveredText: _typed, ...row }) => ({
@@ -316,6 +322,7 @@ export class DecisionService {
         requesterAlive: this.requesterAlive(row),
         pendingQuestions: asked.get(row.id) ?? 0,
         draftAnswered: drafted.get(row.id) ?? 0,
+        unreadAnswers: unread.get(row.id) ?? 0,
       }));
     return { ok: true, decisions };
   }

@@ -460,3 +460,59 @@
 .decision-mobile-bar > button {
   flex: 1;
 }
+
+/* FR-DEC-009 AC-1: the header button; the badge counts pending requests, the dot says an answer is unread. */
+.decision-header-button { position: relative; }
+.decision-header-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  pointer-events: none;
+}
+.decision-header-dot {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--attention);
+  pointer-events: none;
+}
+
+/* FR-DEC-009 AC-5: the tab of a session with a pending request, in the orange of the choice-wait mark. */
+.workspace-tab-decision {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--attention);
+  color: var(--on-signal);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  line-height: 14px;
+  text-align: center;
+}
+
+/* FR-DEC-009 AC-7: the notice of a new request, at the bottom of the screen. */
+.decision-notice {
+  position: fixed;
+  right: var(--sp-4);
+  bottom: var(--sp-4);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-width: min(440px, calc(100vw - 24px));
+  padding: 10px 16px;
+  border-radius: var(--r-md);
+  background: var(--toast-bg);
+  color: var(--toast-fg);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+.decision-notice-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}

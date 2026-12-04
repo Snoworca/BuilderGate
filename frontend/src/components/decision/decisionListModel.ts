@@ -12,6 +12,8 @@ export interface DecisionListSource extends DecisionListRow {
   deliveryState?: string;
   decidedAt?: string | null;
   draftAnswered?: number;
+  /** Answered explanation questions not yet read. */
+  unreadAnswers?: number;
 }
 
 /** The list window's own calls; services/api.ts provides the real one. */
@@ -102,6 +104,39 @@ export function decisionWaitText(waitMs: number, lang: string): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return format.format(-hours, 'hour');
   return format.format(-Math.floor(hours / 24), 'day');
+}
+
+export interface DecisionHeaderState {
+  /** Pending requests, or a delivery that waits or failed. */
+  visible: boolean;
+  pending: number;
+  unread: boolean;
+}
+
+// @req FR-DEC-009 AC-1
+export function decisionHeaderState(rows: readonly DecisionListSource[]): DecisionHeaderState {
+  const pending = rows.filter((row) => row.status === 'pending').length;
+  const deliveryOpen = rows.some((row) => row.status === 'decided' && DELIVERY_PENDING_STATES.includes(row.deliveryState ?? ''));
+  return { visible: pending > 0 || deliveryOpen, pending, unread: rows.some((row) => (row.unreadAnswers ?? 0) > 0) };
+}
+
+// @req FR-DEC-009 AC-5
+/** The session keys of the requesters of pending requests, matched against tab.sessionKey. */
+export function pendingDecisionSessionKeys(rows: readonly DecisionListSource[]): ReadonlySet<string> {
+  const keys = new Set<string>();
+  for (const row of rows) {
+    if (row.status === 'pending' && typeof row.requesterSessionKey === 'string' && row.requesterSessionKey !== '') keys.add(row.requesterSessionKey);
+  }
+  return keys;
+}
+
+const TITLE_COUNT_PREFIX = /^\(\d+\) /;
+
+// @req FR-DEC-009 AC-6
+/** The browser tab title with (n) in front while n requests are pending. */
+export function decisionTabTitle(title: string, pending: number): string {
+  const base = title.replace(TITLE_COUNT_PREFIX, '');
+  return pending > 0 ? `(${pending}) ${base}` : base;
 }
 
 // @req FR-DEC-008 AC-1 AC-7
