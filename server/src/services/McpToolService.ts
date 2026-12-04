@@ -72,6 +72,7 @@ import {
 } from './McpDecisionTools.js';
 import type { DecisionRequester } from './decision/DecisionService.js';
 import { decisionSkill, type DecisionSkill } from './decision/decisionSkill.js';
+import { answerMcpSkillsRequest, mcpSkillsCapabilities } from './McpSkillsExtension.js';
 import {
   MCP_ROOM_TOOL_DESCRIPTIONS,
   MCP_ROOM_TOOL_NAMES,
@@ -502,6 +503,8 @@ export function createMcpToolService(deps: McpToolServiceDeps = {}): StringRecor
   return {
     listTools: () => listTools(deps),
     getInstructions: () => buildMcpServerInstructions(deps),
+    // IR-DEC-005: the SKILL.md the Skills over MCP extension serves, the same reading buildergate.decision.guide returns.
+    getDecisionSkill: () => state.decisionSkill,
     callTool: (request: unknown) => callTool(deps, state, asRecord(request)),
     validateClaimCode: (request: unknown) => validateClaimCode(deps, asRecord(request)),
     // FR-MCP-026: a session token for a caller the server found under that session's terminal.
@@ -2576,6 +2579,11 @@ function serviceInstructions(service: StringRecord): string {
   return typeof read === 'function' ? String(read()) : MCP_SERVER_INSTRUCTIONS;
 }
 
+function serviceDecisionSkill(service: StringRecord): DecisionSkill {
+  const read = service.getDecisionSkill;
+  return typeof read === 'function' ? read() as DecisionSkill : decisionSkill();
+}
+
 function readModernProtocolVersion(body: StringRecord): string | undefined {
   const meta = asRecord(asRecord(body.params)._meta);
   return Object.prototype.hasOwnProperty.call(meta, META_PROTOCOL_VERSION)
@@ -2646,7 +2654,8 @@ async function handleModernMcpRequest(
   if (method === 'server/discover') {
     return jsonRpcResult(id, modernResult({
       supportedVersions: [...MCP_SUPPORTED_PROTOCOL_VERSIONS],
-      capabilities: { tools: {} },
+      // @req IR-DEC-005 AC-1
+      capabilities: { tools: {}, ...mcpSkillsCapabilities() },
       instructions: serviceInstructions(input.service),
       ttlMs: 60 * 60 * 1000,
       cacheScope: 'public',
@@ -2678,6 +2687,12 @@ async function handleModernMcpRequest(
     // A claimed actorToken is returned: there is no session to keep it in, so the client sends
     // it as its Bearer from the next request on.
     return jsonRpcResult(id, modernResult(toMcpToolResult(result)));
+  }
+  // @req IR-DEC-005 AC-3 AC-4 AC-5 AC-6
+  // A claim bootstrap connection never gets here: the skills methods are not in MODERN_CLAIM_BOOTSTRAP_OPERATIONS.
+  const skills = answerMcpSkillsRequest(serviceDecisionSkill(input.service), method, params);
+  if (skills) {
+    return skills.ok ? jsonRpcResult(id, modernResult(skills.result)) : modernJsonRpcError(id, 400, skills.code, skills.message);
   }
   return modernJsonRpcError(id, 404, -32601, 'Method not found');
 }
