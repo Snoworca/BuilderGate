@@ -132,10 +132,16 @@ interface FakeClient extends DecisionClient {
   deliveryCalls: Array<{ id: string; action: string; sessionKey?: string }>;
   cancels: string[];
   sessions: DecisionTargetCandidate[];
+  /** FR-DEC-007 AC-1: the correction previews asked for, and the previewText the server answers them with. */
+  correctionPreviews: Array<{ id: string; answers: DecisionAnswerInput[]; expectedRevision?: number }>;
+  correctionPreviewText: string;
 }
 
 /** What the server would type for the draft; the window shows it as the preview and never formats one itself. */
 const SERVER_PREVIEW = '[server preview] exactly as the formatter built it\n1. kept verbatim';
+
+/** What the server would type for a correction being decided again. */
+const CORRECTION_PREVIEW = '[server correction preview]\nChanged item: 1';
 
 function deliveryOf(fields: Partial<DecisionDeliveryView> = {}): DecisionDeliveryView {
   return {
@@ -157,7 +163,7 @@ const draftSelections = (client: FakeClient) => client.drafts.map((draft) => dra
 function fakeClient(initial: DecisionRecord = record()): FakeClient {
   const client: FakeClient = {
     current: initial, gets: 0, lists: 0, drafts: [], submits: [], submitAnswer: null, draftAnswer: null, rows: [], holds: {},
-    deliveryView: deliveryOf(), submitEnters: [], deliveryCalls: [], cancels: [], sessions: [],
+    deliveryView: deliveryOf(), submitEnters: [], deliveryCalls: [], cancels: [], sessions: [], correctionPreviews: [], correctionPreviewText: CORRECTION_PREVIEW,
     list: async () => { client.lists += 1; return structuredClone(client.rows); },
     get: async () => {
       client.gets += 1;
@@ -190,6 +196,10 @@ function fakeClient(initial: DecisionRecord = record()): FakeClient {
       return { ok: true, decision: structuredClone(client.current) };
     },
     targets: async () => structuredClone(client.sessions),
+    correctionPreview: async (id, input) => {
+      client.correctionPreviews.push({ id, answers: structuredClone(input.answers), ...(input.expectedRevision === undefined ? {} : { expectedRevision: input.expectedRevision }) });
+      return { ok: true, previewText: client.correctionPreviewText };
+    },
   };
   return client;
 }
@@ -1688,6 +1698,118 @@ test('FR-DEC-013 AC-2: a correction that lost to another screen shows the decisi
   assert.equal(decide(document), null, 'read-only');
   assert.deepEqual(checkedKeys(document).slice(0, 1), ['c'], 'the winning correction is shown');
   assert.equal(summary()?.querySelector('.decision-error')?.textContent, 'conflict', 'the user is told the correction was not taken');
+});
+
+test('FR-DEC-007 AC-1 FR-DEC-013 AC-3: while deciding again the summary shows the server-built preview of the correction it will type', async () => {
+  const client = fakeClient(deliveredRecord());
+  client.deliveryView = deliveryOf({ state: 'delivered', targetSessionKey: 'k-api', deliveredAt: '2026-12-02T03:06:00.000Z', text: 'TYPED TEXT' });
+  await openWindow(client);
+  await click(decideAgain());
+  assert.equal(summary()?.querySelector('.decision-preview')?.textContent ?? null, CORRECTION_PREVIEW, 'the preview of the correction as it starts');
+  client.correctionPreviewText = CORRECTION_PREVIEW + ' after the change';
+  await click(option(document, 1, 'b')?.querySelector('.decision-option-label'));
+  await settle();
+  assert.equal(summary()?.querySelector('.decision-preview-unavailable'), null, 'the summary before Decide of a correction shows what will be typed');
+  assert.equal(summary()?.querySelector('.decision-preview')?.textContent ?? null, CORRECTION_PREVIEW + ' after the change', 'the preview follows the change');
+  const last = client.correctionPreviews[client.correctionPreviews.length - 1];
+  assert.equal(last.expectedRevision, 1, 'the revision being corrected');
+  assert.deepEqual(last.answers.map((answer) => answer.selectedOptionKeys.join(',')), ['b', 'p', '', 'x'], 'the whole correction is previewed');
+  assert.equal(client.drafts.length, 0, 'a preview is no draft save');
+  await click(document.querySelector('.decision-summary button.decision-correction-keep'));
+  assert.equal(summary()?.querySelector('.decision-preview')?.textContent ?? null, 'TYPED TEXT', 'Keep the earlier decision shows the text typed before');
+});
+
+test('FR-DEC-007 AC-6 FR-DEC-013 AC-3: the HTTP client asks the correction preview through POST /api/decisions/:id/correction-preview with the JWT', async () => {
+  const { decisionApi } = await import('../../src/services/api.ts');
+  const calls: Array<{ url: string; method: string; body: unknown; auth: string | null }> = [];
+  const replies: Response[] = [];
+  const originalFetch = globalThis.fetch;
+  view().localStorage.setItem('cws_auth_token', 'jwt-for-decisions');
+  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(input), method: init?.method ?? 'GET', body: init?.body === undefined ? undefined : JSON.parse(String(init.body)), auth: new Headers(init?.headers).get('Authorization') });
+    return replies.shift()!;
+  };
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  try {
+    const body = { answers: [], uiLang: 'en', expectedRevision: 1 };
+    replies.push(json(200, { previewText: 'PREVIEW' }));
+    replies.push(json(409, { error: { code: 'DECISION_STATE_CONFLICT', message: 'decision request DR-0042 is decided' }, decision: decidedRecord() }));
+    assert.deepEqual(await decisionApi.correctionPreview('DR-0042', body), { ok: true, previewText: 'PREVIEW' });
+    const refused = await decisionApi.correctionPreview('DR-0042', body);
+    assert.equal(refused.ok, false);
+    assert.equal(refused.ok ? '' : refused.code, 'DECISION_STATE_CONFLICT');
+    assert.deepEqual(calls.map((call) => [call.method, call.url, call.body, call.auth]), [
+      ['POST', '/api/decisions/DR-0042/correction-preview', body, 'Bearer jwt-for-decisions'],
+      ['POST', '/api/decisions/DR-0042/correction-preview', body, 'Bearer jwt-for-decisions'],
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    view().localStorage.removeItem('cws_auth_token');
+  }
+});
+
+test('FR-DEC-007 AC-4: the target picker is not shown unasked after an earlier Choose another session went away', async () => {
+  const client = fakeClient(decidedRecord());
+  client.deliveryView = deliveryOf({ state: 'waiting', targetSessionKey: 'k-api', reason: 'BRACKETED_PASTE_OFF', reasons: ['BRACKETED_PASTE_OFF'], elapsedMs: 1000,
+    actions: ['copy-text', 'choose-session', 'record-only', 'cancel-and-edit'] });
+  client.sessions = [session('k-1')];
+  await openWindow(client);
+  await click(banner()?.querySelector('[data-delivery-action="choose-session"]'));
+  assert.ok(picker(), 'opened on request');
+  client.current = deliveredRecord();
+  client.deliveryView = deliveryOf({ state: 'delivered', targetSessionKey: 'k-api', deliveredAt: '2026-12-02T03:06:00.000Z', text: 'TYPED TEXT', actions: [] });
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.ok(picker() === null, 'the delivery got through on its own, the picker went away');
+  await click(decideAgain());
+  client.submitAnswer = async () => {
+    client.current = deliveredRecord({ revision: 2, decidedAt: '2026-12-02T03:09:00.000Z', deliveryState: 'waiting', deliveredAt: null, deliveredText: null,
+      answers: fullDraft().map((answer) => ({ ...answer, revision: 2 })) });
+    client.deliveryView = deliveryOf({ state: 'waiting', targetSessionKey: 'k-api', reason: 'BRACKETED_PASTE_OFF', reasons: ['BRACKETED_PASTE_OFF'], elapsedMs: 0,
+      actions: ['copy-text', 'choose-session', 'record-only', 'cancel-and-edit'] });
+    return { ok: true, decision: structuredClone(client.current) };
+  };
+  await click(decide(document));
+  await settle();
+  assert.equal(client.submits.length, 1);
+  assert.equal(banner()?.getAttribute('data-delivery-state'), 'waiting');
+  assert.equal(picker() === null, true, 'the user did not ask for another session for this correction; the requester session is alive');
+  await click(banner()?.querySelector('[data-delivery-action="choose-session"]'));
+  assert.ok(picker(), 'asked again for this delivery, the picker opens');
+});
+
+test('FR-DEC-007 AC-4: a reread does not change the session the user picked in the open picker', async () => {
+  const client = fakeClient(decidedRecord());
+  client.deliveryView = deliveryOf({ state: 'waiting', targetSessionKey: 'k-api', reason: 'BRACKETED_PASTE_OFF', reasons: ['BRACKETED_PASTE_OFF'], elapsedMs: 1000,
+    actions: ['copy-text', 'choose-session', 'record-only', 'cancel-and-edit'] });
+  client.sessions = [session('k-1', { cwd: '/work', agentKind: 'claude' }), session('k-2', { cwd: '/work', agentKind: 'claude' }), session('k-3')];
+  await openWindow(client);
+  await click(banner()?.querySelector('[data-delivery-action="choose-session"]'));
+  assert.equal(pickerChecked(), null, 'two sessions meet the first rule: nothing preselected');
+  await click(picker()?.querySelector('[data-target-session="k-3"] input'));
+  assert.equal(pickerChecked(), 'k-3', 'the user picked k-3');
+  client.sessions = [session('k-1', { cwd: '/work', agentKind: 'claude' }), session('k-3')];
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.equal(pickerChecked(), 'k-3', 'the reread keeps the pick although k-1 is now the one preselection');
+  await click(picker()?.querySelector('button.decision-target-choose'));
+  assert.deepEqual(client.deliveryCalls, [{ id: 'DR-0042', action: 'choose-session', sessionKey: 'k-3' }], 'the result goes to the session the user picked');
+});
+
+test('FR-DEC-007 AC-4: when the session the user picked closes, the picker selects nothing rather than another session', async () => {
+  const client = fakeClient(decidedRecord());
+  client.deliveryView = deliveryOf({ state: 'waiting', targetSessionKey: 'k-api', reason: 'BRACKETED_PASTE_OFF', reasons: ['BRACKETED_PASTE_OFF'], elapsedMs: 1000,
+    actions: ['copy-text', 'choose-session', 'record-only', 'cancel-and-edit'] });
+  client.sessions = [session('k-1', { cwd: '/work', agentKind: 'claude' }), session('k-3')];
+  await openWindow(client);
+  await click(banner()?.querySelector('[data-delivery-action="choose-session"]'));
+  assert.equal(pickerChecked(), 'k-1', 'the one session meeting the first rule is preselected');
+  await click(picker()?.querySelector('[data-target-session="k-3"] input'));
+  client.sessions = [session('k-1', { cwd: '/work', agentKind: 'claude' })];
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.equal(pickerChecked(), null, 'the picked session is gone; nothing else is chosen for the user');
+  assert.equal((picker()?.querySelector('button.decision-target-choose') as HTMLButtonElement | null)?.disabled, true);
 });
 
 test('FR-DEC-013 AC-4: a replaced request says so and links to the request that replaced it', async () => {

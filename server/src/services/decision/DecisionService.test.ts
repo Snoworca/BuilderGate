@@ -983,6 +983,30 @@ test('FR-DEC-013 AC-3 a correction is delivered as the full result text with the
   assert.equal((service.resultText(id) as { text: string }).text, typed[1], 'the one formatter built it');
 });
 
+test('FR-DEC-007 AC-1 FR-DEC-013 AC-3 the preview of a correction is the server-built text Decide again would type, built without writing anything', async () => {
+  const h = await harness();
+  const id = decideAndEnd(h);
+  const input = { expectedRevision: 1, uiLang: 'en', answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] };
+  h.changed.length = 0;
+  const previewed = h.service.correctionPreview(id, input);
+  assert.equal(previewed.ok, true, JSON.stringify(previewed).slice(0, 300));
+  const preview = (previewed as { ok: true; text: string }).text;
+  assert.equal(preview.split('\n')[0].startsWith('[BuilderGate decision request ' + id + ' correction]'), true, preview);
+  assert.equal(preview.split('\n')[1], DECISION_TERMINAL_FRAME.en.changedItems([1]));
+  assert.equal(statusOf(h.db, id), 'decided');
+  assert.equal(listDecisionAnswers(h.db, id, 2).length, 0, 'no revision was written');
+  assert.deepEqual(answerRows(h.db, id, 0), answerRows(h.db, id, 1), 'the draft stays the earlier decision');
+  assert.deepEqual(h.changed, [], 'nothing changed, so nothing is announced');
+  assert.equal(h.service.submit(id, input).ok, true);
+  const typed = h.service.resultText(id) as { ok: true; text: string };
+  assert.equal(typed.text, preview, 'the preview is the text the correction types');
+  const stale = h.service.correctionPreview(id, input) as { ok: false; code: string };
+  assert.equal(stale.code, 'DECISION_STATE_CONFLICT', 'a preview for a revision that is no longer current answers the current state');
+  const pendingId = h.register(requesterB);
+  assert.equal((h.service.correctionPreview(pendingId, input) as { ok: false; code: string }).code, 'DECISION_STATE_CONFLICT', 'a pending request has no correction');
+  assert.equal((h.service.correctionPreview(id, { answers: [] }) as { ok: false; code: string }).code, 'DECISION_INVALID', 'expectedRevision is required');
+});
+
 test('FR-DEC-013 AC-4 a request whose replaces names a pending request supersedes it, its waiting questions too, and leaves it out of the pending list with a link to the new one', async () => {
   const h = await harness();
   const old = h.register();
