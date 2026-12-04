@@ -139,6 +139,13 @@
   --accent-hover: #106ebe;
   --accent-text: #6cb6ff;
   --accent-tint: rgba(0, 120, 212, 0.18);
+  /* A chosen decision option, the key letter of an option and the border of a
+   * decision input: the same as --accent-tint, --fg-faint and --line here; the
+   * light block keeps them readable. */
+  /* @req NFR-DEC-001 AC-1 AC-2 */
+  --decision-option-chosen: var(--accent-tint);
+  --decision-option-key: var(--fg-faint);
+  --decision-field-line: var(--line);
   --ok-text: #4cc38a;
   --ok-tint: rgba(76, 195, 138, 0.14);
   --warn-text: #e2b451;
@@ -441,6 +448,14 @@
 
   --accent-text: #0a5ea8;
   --accent-tint: rgba(0, 120, 212, 0.12);
+  /* A chosen decision option is solid, so the recommendation mark, pros and
+   * cons on it keep 4.5:1, and so does the option key letter, drawn in the
+   * muted grey; a decision input border keeps 3:1 on the field and the card
+   * (design 3.6, the ratios are printed by decisionLightTheme.test.ts). */
+  /* @req NFR-DEC-001 AC-1 AC-2 */
+  --decision-option-chosen: #e0effa;
+  --decision-option-key: var(--fg-muted);
+  --decision-field-line: #8a8a8a;
   --ok-text: #18734b;
   --ok-tint: rgba(26, 127, 55, 0.12);
   --warn-text: #8a5d00;
