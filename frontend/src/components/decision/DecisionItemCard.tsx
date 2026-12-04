@@ -1,6 +1,6 @@
 // FR-DEC-003: one item card of the decision window — the question, its detail, the options as the
 // agent wrote them, Write my own, Decide later below a divider, and the note to the agent.
-import { useEffect, useId, useRef } from 'react';
+import { memo, useEffect, useId, useRef } from 'react';
 import type { Ref } from 'react';
 import { t } from '../../i18n/i18n.ts';
 import { Chip } from '../ui';
@@ -8,7 +8,7 @@ import { DecisionMarkdown } from './DecisionMarkdown.tsx';
 import type { DecisionReference } from './decisionReferences.ts';
 import {
   canPick,
-  chosenCount,
+  canPickOther,
   pickLater,
   pickOption,
   pickOther,
@@ -93,7 +93,8 @@ function OptionRow({ item, option, choice, readOnly, name, onChange }: {
 
 // @req FR-DEC-003 AC-3 AC-4 AC-5 AC-6
 // @req FR-DEC-004 AC-1
-export function DecisionItemCard({ item, references, choice, readOnly, hint, onChange, cardRef }: DecisionItemCardProps) {
+/** Memoized: a change of another item does not draw this card again. */
+export const DecisionItemCard = memo(function DecisionItemCard({ item, references, choice, readOnly, hint, onChange, cardRef }: DecisionItemCardProps) {
   const id = useId();
   const name = `decision-${id}`;
   const questionId = `${name}-question`;
@@ -106,7 +107,6 @@ export function DecisionItemCard({ item, references, choice, readOnly, hint, onC
     otherWas.current = choice.other;
   }, [choice.other]);
 
-  const atMax = item.type === 'multiple' && item.max !== null && chosenCount(choice) >= item.max;
   const laterIsRadio = item.type === 'single';
 
   return (
@@ -151,7 +151,7 @@ export function DecisionItemCard({ item, references, choice, readOnly, hint, onC
                   type={item.type === 'single' ? 'radio' : 'checkbox'}
                   name={name}
                   checked={choice.other}
-                  disabled={readOnly || (!choice.other && atMax)}
+                  disabled={readOnly || !canPickOther(item, choice)}
                   onChange={() => onChange(pickOther(item, choice))}
                 />
                 <span className="decision-option-body">
@@ -203,4 +203,4 @@ export function DecisionItemCard({ item, references, choice, readOnly, hint, onC
       </label>
     </article>
   );
-}
+});

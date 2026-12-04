@@ -244,10 +244,17 @@ export function pickOption(item: DecisionDocItem, choice: DecisionChoice, key: s
 }
 
 // @req FR-DEC-003 AC-4 AC-5
+/** Whether Write my own can be chosen now: a multiple item at its max takes it no further, a chosen one can always be cleared. */
+export function canPickOther(item: DecisionDocItem, choice: DecisionChoice): boolean {
+  if (item.type !== 'multiple' || choice.other) return true;
+  return item.max === null || chosenCount(choice) < item.max;
+}
+
+// @req FR-DEC-003 AC-4 AC-5
 /** Write my own: the only choice on a single item, toggled within max on a multiple one. */
 export function pickOther(item: DecisionDocItem, choice: DecisionChoice): DecisionChoice {
   if (item.type === 'single') return { ...choice, selected: [], other: true, later: false };
-  if (!choice.other && item.max !== null && chosenCount(choice) >= item.max) return choice;
+  if (!canPickOther(item, choice)) return choice;
   return { ...choice, other: !choice.other, later: false };
 }
 
@@ -290,9 +297,11 @@ export interface DraftSaver {
 // @req FR-DEC-003 AC-9
 /**
  * One draft request at a time. Answers changed while one is in flight wait, merged per item so the
- * latest answer of each item goes with the next request; the server merges per item too.
+ * latest answer of each item goes with the next request; the server merges per item too. A request
+ * that fails (send rejects or resolves false) keeps its answers for the next request, unless the item
+ * has a newer answer by then; it is not retried until the next change.
  */
-export function createDraftSaver(send: (answers: DecisionAnswerInput[]) => Promise<void>, onError?: (error: unknown) => void): DraftSaver {
+export function createDraftSaver(send: (answers: DecisionAnswerInput[]) => Promise<void | boolean>, onError?: (error: unknown) => void): DraftSaver {
   let waiting = new Map<number, DecisionAnswerInput>();
   let waiters: Array<() => void> = [];
   let inFlight = false;
@@ -305,11 +314,12 @@ export function createDraftSaver(send: (answers: DecisionAnswerInput[]) => Promi
     waiters = [];
     inFlight = true;
     send(answers)
-      .catch((error: unknown) => { onError?.(error); })
-      .finally(() => {
+      .then((saved) => saved !== false, (error: unknown) => { onError?.(error); return false; })
+      .then((saved) => {
+        if (!saved) for (const answer of answers) if (!waiting.has(answer.itemNo)) waiting.set(answer.itemNo, answer);
         inFlight = false;
         for (const done of settled) done();
-        flush();
+        if (saved || waiters.length > 0) flush();
       });
   };
 
@@ -321,6 +331,35 @@ export function createDraftSaver(send: (answers: DecisionAnswerInput[]) => Promi
       return done;
     },
   };
+}
+
+/** What this screen knows of its own part in a request's decision. */
+export interface DecisionScreenTrace {
+  /** This screen showed the request pending. */
+  sawPending: boolean;
+  /** A submit of this screen is on its way. */
+  submitting: boolean;
+  /** When this screen's own submit was decided, as its reply said. */
+  ownDecidedAt: string | null;
+  /** The answers of this screen's last submit that no reply confirmed. */
+  lastSubmitted: readonly DecisionAnswerInput[] | null;
+}
+
+type ComparedAnswer = Pick<DecisionAnswerInput, 'itemNo' | 'itemKey' | 'selectedOptionKeys' | 'otherText' | 'text' | 'note' | 'via'>;
+
+const answerSignature = (answers: readonly ComparedAnswer[]): string => JSON.stringify([...answers]
+  .sort((a, b) => a.itemNo - b.itemNo)
+  .map((answer) => [answer.itemNo, answer.itemKey, answer.selectedOptionKeys, answer.otherText, answer.text, answer.note, answer.via]));
+
+// @req FR-DEC-003 AC-11
+/**
+ * Whether a decided request was decided on another screen: this screen saw it pending, sends no
+ * submit now, and it is neither the decision this screen's submit got nor the answers that submit sent.
+ */
+export function isDecidedElsewhere(record: DecisionRecord, trace: DecisionScreenTrace): boolean {
+  if (record.status !== 'decided' || !trace.sawPending || trace.submitting) return false;
+  if (trace.ownDecidedAt !== null && record.decidedAt === trace.ownDecidedAt) return false;
+  return trace.lastSubmitted === null || answerSignature(record.answers) !== answerSignature(trace.lastSubmitted);
 }
 
 // @req FR-DEC-003 AC-11

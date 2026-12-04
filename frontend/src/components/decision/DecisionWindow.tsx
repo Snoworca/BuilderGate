@@ -19,8 +19,10 @@ import {
   createDraftSaver,
   EMPTY_CHOICE,
   firstUnanswered,
+  isDecidedElsewhere,
   isUnanswered,
   readDecisionDocument,
+  type DecisionAnswerInput,
   type DecisionCallResult,
   type DecisionChoice,
   type DecisionClient,
@@ -98,6 +100,8 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
   const ownDecidedAtRef = useRef<string | null>(null);
   /** A submit of this screen is on its way: the choices are locked and a decision seen meanwhile is not elsewhere. */
   const submittingRef = useRef(false);
+  /** The answers of this screen's last submit that no reply confirmed; a decision with them is this screen's. */
+  const lastSubmittedRef = useRef<DecisionAnswerInput[] | null>(null);
   /** Bumped by every answer that carries a record, so a read sent before it cannot overwrite it. */
   const readSeqRef = useRef(0);
   const cardRefs = useRef(new Map<number, HTMLElement>());
@@ -114,8 +118,12 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
   const applyRecord = useCallback((next: DecisionRecord) => {
     const nextDoc = readDecisionDocument(next.request);
     if (next.status === 'pending') sawPendingRef.current = true;
-    const decidedElsewhere = next.status === 'decided' && sawPendingRef.current && !submittingRef.current
-      && (ownDecidedAtRef.current === null || next.decidedAt !== ownDecidedAtRef.current);
+    const decidedElsewhere = isDecidedElsewhere(next, {
+      sawPending: sawPendingRef.current,
+      submitting: submittingRef.current,
+      ownDecidedAt: ownDecidedAtRef.current,
+      lastSubmitted: lastSubmittedRef.current,
+    });
     recordRef.current = next;
     setRecord(next);
     setElsewhere(decidedElsewhere);
@@ -167,14 +175,25 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
     putChoices(current.map((choice, index) => (index === item.no - 1 ? next : choice)));
     setHintItem((shown) => (shown === item.no ? null : shown));
     // An accepted draft echoes the pending state the screen already shows, so it neither replaces the
-    // record nor cancels a reread; only a refusal carries newer state (AC-10, AC-11).
+    // record nor cancels a reread; only a refusal carries newer state (AC-10, AC-11). A refused or
+    // failed save keeps its answers for the next one, so the error clears only once they are saved.
     saverRef.current ??= createDraftSaver(async (answers) => {
       const result = await clientRef.current.saveDraft(id, { answers, uiLang: activeLanguage() });
       if (result.ok) setError(null);
       else takeAnswer(result);
+      return result.ok;
     }, (failure) => setError(messageOf(failure)));
     void saverRef.current.save(answerOf(item, next));
   }, [id, putChoices, takeAnswer]);
+
+  // @req FR-DEC-003 AC-9: one onChange and cardRef per item for the request, so a memoized card that did not change is not drawn again.
+  const itemCallbacks = useMemo(() => new Map(doc.items.map((item) => [item.no, {
+    onChange: (next: DecisionChoice) => change(item, next),
+    cardRef: (element: HTMLElement | null) => {
+      if (element) cardRefs.current.set(item.no, element);
+      else cardRefs.current.delete(item.no);
+    },
+  }])), [doc, change]);
 
   // @req FR-DEC-003 AC-8 AC-15
   const decide = useCallback(async () => {
@@ -192,10 +211,14 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
     setBusy(true);
     submittingRef.current = true;
     const answers = doc.items.map((item, index) => answerOf(item, current[index] ?? EMPTY_CHOICE));
+    lastSubmittedRef.current = answers;
     const result = await clientRef.current.submit(id, { answers, uiLang: activeLanguage() })
       .catch((failure: unknown): DecisionCallResult => ({ ok: false, code: 'NETWORK', message: messageOf(failure) }));
     submittingRef.current = false;
-    if (result.ok) ownDecidedAtRef.current = result.decision.decidedAt;
+    if (result.ok) {
+      ownDecidedAtRef.current = result.decision.decidedAt;
+      lastSubmittedRef.current = null;
+    }
     setBusy(false);
     takeAnswer(result);
   }, [doc, id, takeAnswer]);
@@ -237,6 +260,7 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
         <div className="decision-items">
           {doc.items.map((item, index) => {
             const choice = choices[index] ?? EMPTY_CHOICE;
+            const callbacks = itemCallbacks.get(item.no)!;
             return (
               <DecisionItemCard
                 key={item.no}
@@ -245,11 +269,8 @@ export function DecisionWindow({ id, surface, client, onClose }: DecisionWindowP
                 choice={choice}
                 readOnly={locked}
                 hint={hintItem === item.no ? hintFor(item, choice) : null}
-                onChange={(next) => change(item, next)}
-                cardRef={(element: HTMLElement | null) => {
-                  if (element) cardRefs.current.set(item.no, element);
-                  else cardRefs.current.delete(item.no);
-                }}
+                onChange={callbacks.onChange}
+                cardRef={callbacks.cardRef}
               />
             );
           })}

@@ -2,7 +2,7 @@
 // their reference where they appear. Used for background, item detail and reference bodies.
 // SEC-DEC-002: raw HTML stays text, only http(s) links are clickable and open a new tab, images
 // show as text, and mermaid blocks draw through decisionMermaid.ts in the window theme.
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -193,7 +193,8 @@ function MarkdownBody({ text, nested }: { text: string; nested: boolean }) {
 }
 
 // @req FR-DEC-004 AC-1 AC-2
-export function DecisionMarkdown({ text, references }: DecisionMarkdownProps) {
+/** Memoized: a change elsewhere in the window does not parse the same text again. */
+export const DecisionMarkdown = memo(function DecisionMarkdown({ text, references }: DecisionMarkdownProps) {
   const byKey = useMemo(() => {
     const map = new Map<string, DecisionReference>();
     for (const reference of references) if (!map.has(reference.key)) map.set(reference.key, reference);
@@ -204,4 +205,4 @@ export function DecisionMarkdown({ text, references }: DecisionMarkdownProps) {
       <MarkdownBody text={text} nested={false} />
     </ReferencesContext.Provider>
   );
-}
+});
