@@ -319,6 +319,16 @@ function countByRequest(db: SqliteDatabase, sql: string): Map<string, number> {
 
 const standIn = (read: DocumentUnavailable): RequestDocument => ({ ok: true, request: null, unavailable: read.reason });
 
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+// @req FR-DEC-012 AC-8
+/** An ISO-8601 date-time with its zone, written as stored (toISOString) so SQL compares it as text; null for anything else. */
+function canonicalDateTime(value: unknown): string | null {
+  if (typeof value !== 'string' || !ISO_DATE_TIME.test(value)) return null;
+  const at = Date.parse(value);
+  return Number.isNaN(at) ? null : new Date(at).toISOString();
+}
+
 const invalid = (reason: string): Extract<DecisionFailure, { code: 'DECISION_INVALID' }> => ({ ok: false, code: 'DECISION_INVALID', reason });
 const answerInvalid = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_ANSWER_INVALID', reason });
 const noteTooLong = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_NOTE_TOO_LONG', reason });
@@ -588,15 +598,14 @@ export class DecisionService {
   markExplanationsRead(id: string, answeredThrough?: unknown): DecisionExplanationsOutcome {
     const { db, clock, notifier } = this.deps;
     if (!getDecisionRequest(db, id)) return { ok: false, code: 'DECISION_NOT_FOUND', id };
-    if (answeredThrough !== undefined && (typeof answeredThrough !== 'string' || Number.isNaN(Date.parse(answeredThrough)))) {
-      return invalid('answeredThrough must be the answeredAt time of an answer');
-    }
-    const bound = answeredThrough === undefined ? '' : `
+    const through = answeredThrough === undefined ? undefined : canonicalDateTime(answeredThrough);
+    if (through === null) return invalid('answeredThrough must be the answeredAt time of an answer');
+    const bound = through === undefined ? '' : `
       AND NOT EXISTS (SELECT 1 FROM decision_explanation_answers a WHERE a.request_id = decision_explanations.request_id
         AND a.question_id = decision_explanations.id AND a.answered_at > ?)`;
     const changes = db.prepare(`UPDATE decision_explanations SET read_at = ? WHERE request_id = ? AND read_at IS NULL
       AND EXISTS (SELECT 1 FROM decision_explanation_answers a WHERE a.request_id = decision_explanations.request_id AND a.question_id = decision_explanations.id)${bound}`)
-      .run(clock.now().toISOString(), id, ...(answeredThrough === undefined ? [] : [answeredThrough])).changes;
+      .run(clock.now().toISOString(), id, ...(through === undefined ? [] : [through])).changes;
     if (Number(changes) > 0) notifier.changed(id);
     return { ok: true, explanations: this.explanationViewsOf(id) };
   }
