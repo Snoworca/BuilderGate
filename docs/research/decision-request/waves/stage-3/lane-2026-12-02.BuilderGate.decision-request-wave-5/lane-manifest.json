@@ -1,0 +1,293 @@
+{
+  "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-5",
+  "head_sha": "20bfe955251fe34711afa20ec6f327950920f9e0",
+  "commits": [
+    {
+      "sha": "7df85563b8112ebbc75098676564146cdfb28bec",
+      "subject": "test: cover the decision window model and draft handling"
+    },
+    {
+      "sha": "01fee816021dad5f69bd73b5c5b394c5368df8b8",
+      "subject": "feat: add the decision request window"
+    },
+    {
+      "sha": "c3646c74c4dac56204c28279153ea4c11a776018",
+      "subject": "test: cover reference chips in decision request text"
+    },
+    {
+      "sha": "c8408c570a40d01101589c2e079c5c0a17d9c6bb",
+      "subject": "feat: show reference keys in decision requests as expandable chips"
+    },
+    {
+      "sha": "923745fa46d785867153a11c10491eb96a7f94e5",
+      "subject": "test: cover safe rendering of agent markdown and mermaid diagrams"
+    },
+    {
+      "sha": "f9081e4516b694023dcdb741772ce8b23d170664",
+      "subject": "feat: render decision request markdown and diagrams safely"
+    },
+    {
+      "sha": "67aaef52c4ce2584d58028a0951cfc0a154ff3ec",
+      "subject": "test: cover draft retry, own lost submit and markdown reparse in the decision window"
+    },
+    {
+      "sha": "151b19cfef10089561c7073f6d408478bf9db093",
+      "subject": "fix: keep failed draft answers and own decisions in the decision window"
+    },
+    {
+      "sha": "542b2d8de36db2f71c79a2193e84da2f1a3a49df",
+      "subject": "test: cover markdown reparse on server echo and the lost submit error"
+    },
+    {
+      "sha": "d6bb9f129f2cde5f8d03542cea9d7429c529ec0a",
+      "subject": "fix: keep the decision document stable across rereads and clear a stale submit error"
+    },
+    {
+      "sha": "d3779094bdc3a9e9e1a4695d4dd9fb317f6ab573",
+      "subject": "test: cover the lost submit race, the multiple max rule and reconnect rereads"
+    },
+    {
+      "sha": "51a272cfb4fc2c562505706366b38d3500f33eef",
+      "subject": "fix: clear a lost submit error, match the server max rule and reread on reconnect"
+    },
+    {
+      "sha": "ac191553fdca4388ee44c2b175d1a69ad17c4949",
+      "subject": "test: cover focus on reread and draft resend on reconnect"
+    },
+    {
+      "sha": "45a787e70e7ff9852d193c7c40cf9bc998b494c9",
+      "subject": "fix: keep focus on rereads and resend failed drafts on reconnect"
+    },
+    {
+      "sha": "20bfe955251fe34711afa20ec6f327950920f9e0",
+      "subject": "refactor: keep the draft retry and load error branches independent"
+    }
+  ],
+  "requirements": {
+    "landed": [
+      "FR-DEC-003",
+      "FR-DEC-004",
+      "SEC-DEC-002"
+    ],
+    "failed": [],
+    "held": []
+  },
+  "deferred_queue": {
+    "path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-5/.kiwi/deferred-srs-mutations.jsonl",
+    "lines": 14,
+    "note": "kiwi-coder queued update_status(implemented) for each requirement; kiwi-pm ran with --no-final, so promotion is the host's decision at replay. FR-DEC-004 AC-1 and SEC-DEC-002 AC-1 name explanation answers, which have no UI yet (FR-DEC-012): the queued covers AC-1 overstates that part."
+  },
+  "reports": [
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-5/.kiwi/sessions/2026-12-02.BuilderGate.decision-request-wave-5-fr-dec-003/lanes/w5s3l1/reports/pm-2026-12-03T04-34-37-774Z.md",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-5/.kiwi/sessions/2026-12-02.BuilderGate.decision-request-wave-5-fr-dec-004/lanes/w5s3l1/reports/pm-2026-12-04T04-37-04-511Z.md",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-5/.kiwi/sessions/2026-12-02.BuilderGate.decision-request-wave-5-sec-dec-002/lanes/w5s3l1/reports/pm-2026-12-04T05-13-33-032Z.md",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-5/.kiwi/sessions/2026-12-04.buildergate.self-w5s3l1/state.json"
+  ],
+  "red_evidence": [
+    {
+      "test_id": "tests/unit/decisionModel.test.ts (FR-DEC-003 Phase 1)",
+      "failure": "ERR_MODULE_NOT_FOUND decisionModel.ts - pass 0 fail 1"
+    },
+    {
+      "test_id": "FR-DEC-004 test harness: a failed node comparison throws a short message at once and carries no DOM node",
+      "failure": "with assert.strictEqual the error carried a DOM node; before the helper, assert.equal(null, jsdomNode) ran out of memory (OOM at ~24 s under ulimit -v 6 GB)"
+    },
+    {
+      "test_id": "FR-DEC-004 AC-1: a Korean key does not match inside a Korean word, whose letters join it into one token",
+      "failure": "Expected values to be strictly deep-equal: '미결정' 안의 '결정' 이 칩으로 바뀌었다."
+    },
+    {
+      "test_id": "FR-DEC-004 AC-2: activating a chip expands the reference title, body and source in place, and again collapses it",
+      "failure": "in place: inside the paragraph where the key appears: expected <span class=\"decision-md-p\">, got null"
+    },
+    {
+      "test_id": "FR-DEC-004 AC-2: an expanded reference stays open when the same references arrive again in a new array",
+      "failure": "a reread of the request does not close what the user opened. 참조 배열이 새로 오면 컴포넌트가 다시 만들어져 펼친 칩이 닫혔다."
+    },
+    {
+      "test_id": "FR-DEC-004 AC-2: a reference body with a list and a code block expands without block elements inside a paragraph",
+      "failure": "no block element sits inside a paragraph: expected null, got <ul>"
+    },
+    {
+      "test_id": "FR-DEC-004 AC-1: a key of only spaces is dropped, so the spaces of the text never become chips",
+      "failure": "Expected values to be strictly deep-equal: 공백만 있는 키가 남아 본문의 공백이 칩이 되었다."
+    },
+    {
+      "test_id": "FR-DEC-004 AC-1: a key that markdown would read as inline HTML still becomes a chip, its text shown as written",
+      "failure": "Expected values to be strictly deep-equal: 키 Option<T> 가 칩이 되지 않았다."
+    },
+    {
+      "test_id": "decisionModel.test.ts FR-DEC-004 블록 4건 (HEAD 01fee816 소스로 실행)",
+      "failure": "0/4 통과: references 를 읽지 못해 deep-equal 이 실패했고, 'nothing to click' 이 났다."
+    },
+    {
+      "test_id": "decisionSecurity.test.ts SEC-DEC-002 AC-4..AC-8 (13 tests)",
+      "failure": "ERR_MODULE_NOT_FOUND / ENOENT for src/components/decision/decisionMermaid.ts before it existed; the AC-4/AC-5 markdown-block tests waited and never found a drawn or source-settled block"
+    },
+    {
+      "test_id": "SEC-DEC-002 AC-2: only http and https links are clickable, and they open in a new tab",
+      "failure": "AssertionError: every http(s) link and nothing else is a link (mailto and relative links were anchors, with no target and no rel)"
+    },
+    {
+      "test_id": "SEC-DEC-002 AC-2: an image shows as text with its description and address, and nothing is fetched",
+      "failure": "AssertionError: no element that would load the image (an img was rendered)"
+    },
+    {
+      "test_id": "SEC-DEC-002 AC-2: links and images inside an expanded reference follow the same rules",
+      "failure": "AssertionError: the mailto link was clickable and the image was an img inside the expanded reference"
+    },
+    {
+      "test_id": "SEC-DEC-002 AC-4: securityLevel stays strict ... / AC-2: an image in a diagram label is never fetched",
+      "failure": "with HTML labels a label <img> made mermaid.render wait forever ('Promise resolution is still pending but the event loop has already resolved'); reproduced in a standalone probe"
+    },
+    {
+      "test_id": "SEC-DEC-002 AC-2: a diagram link is clickable only to an http(s) address, and opens a new tab",
+      "failure": "AssertionError: the drawn SVG kept mailto: and /api/sessions links, with no target and no rel"
+    },
+    {
+      "test_id": "SEC-DEC-002 AC-2: a diagram with math ($$) ... shows as its source and loads no image",
+      "failure": "AssertionError: the render returned an svg whose foreignObject held <img src=\"/api/sessions\">"
+    },
+    {
+      "test_id": "SEC-DEC-002 AC-4: a directive the agent left unclosed cannot swallow the window theme",
+      "failure": "30 s test timeout: the agent's unclosed %%{ swallowed the window directive, HTML labels came back on and the render waited on the label image"
+    },
+    {
+      "test_id": "SEC-DEC-002 AC-6 mutation check",
+      "failure": "with the #d<id> removal deleted from the finally block, 'a render that throws leaves none of mermaid's temporary elements' fails (restored afterwards)"
+    },
+    {
+      "test_id": "FR-DEC-003 AC-9: a failed draft save is sent again with the next change, and its error stays until that answer is saved",
+      "failure": "actual [['1:a'],['2:p']], expected [['1:a'],['1:a','2:p']]"
+    },
+    {
+      "test_id": "FR-DEC-003 AC-11: a submit whose reply was lost and is sent again is this screen decision, not one made elsewhere",
+      "failure": "AssertionError 'the answers on screen are the ones this screen sent' (.decision-elsewhere shown)"
+    },
+    {
+      "test_id": "FR-DEC-003 AC-9: typing in a note does not parse the agent markdown of the window again",
+      "failure": "parses for ten keystrokes 20 !== 0"
+    },
+    {
+      "test_id": "FR-DEC-003 AC-9: typing in a note does not parse the agent markdown again when the server echoes each draft save",
+      "failure": "parses for ten keystrokes with server echo 20 !== 0"
+    },
+    {
+      "test_id": "FR-DEC-003 AC-11: a reread that shows this screen decision while its submit is on the way leaves no error when that submit reply is lost",
+      "failure": "the lost reply of a decision that went through shows no error: Failed to fetch"
+    },
+    {
+      "test_id": "FR-DEC-003 AC-4 AC-5: on a multiple item max counts only the chosen options, as the server does, so Write my own stays open at max and does not lower it",
+      "failure": "Write my own can still be chosen at max (actual false)"
+    },
+    {
+      "test_id": "FR-DEC-003 AC-10 AC-12: when the socket connects again the open request is reread by REST, keeping the selections and text on screen",
+      "failure": "the open request is reread on reconnect (actual 1, expected 2)"
+    },
+    {
+      "test_id": "FR-DEC-003 AC-5 AC-10 AC-11: a reread of Write my own decided on another screen leaves the focus where the user is",
+      "failure": "the focus stays on the note of item 3 (actual false)"
+    },
+    {
+      "test_id": "FR-DEC-003 AC-9 AC-10: when the socket connects again a draft save that failed is sent once more and its error goes",
+      "failure": "actual [['1:b']], expected [['1:b'],['1:b']]; saver.retry is not a function"
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "runs": [
+      {
+        "run": "2026-12-04.buildergate.self-w5s3l1",
+        "verdict": "NEEDS_USER (earlier-fix-majority + residuals)",
+        "fixed": [
+          "FND-101",
+          "FND-102",
+          "FND-103",
+          "FND-104",
+          "FND-201",
+          "FND-202"
+        ]
+      },
+      {
+        "run": "2026-12-04.buildergate.self2-w5s3l1",
+        "verdict": "PASS (check_review_round round 2, coverage passed)",
+        "fixed": [
+          "FND-R101",
+          "FND-R102"
+        ],
+        "dropped": [
+          "FND-R103 (mermaid CSS url() — not reproducible)"
+        ]
+      }
+    ],
+    "user_decisions_applied": {
+      "FND-301": "fixed test-first (d3779094, 51a272cf)",
+      "FND-105": "client follows server answerFormProblem: only option keys count toward a multiple item max; Write my own stays open at max. SRS does not contradict this (AC-4 only says honouring min and max).",
+      "FND-106": "socket connect rereads every open request once, keeping in-progress selections (51a272cf, refined 45a787e7)"
+    },
+    "kept_findings": [],
+    "clean_code": {
+      "fixed": [
+        "CC-103",
+        "CC-104",
+        "CC-201",
+        "CC-R101",
+        "CC-R102",
+        "CC-R103",
+        "CC-R201"
+      ],
+      "dismissed": [
+        "CC-105"
+      ],
+      "unresolved": [
+        "CC-101",
+        "CC-102 (need a new module outside the lane write set; otherwise a circular import)"
+      ]
+    },
+    "state": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-5/.kiwi/sessions/2026-12-04.buildergate.self2-w5s3l1/state.json"
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "srs_deltas": [
+    "SEC-DEC-002 choices beyond the frozen design: mermaid labels drawn as SVG text (htmlLabels false) because an agent <img> in an HTML label is fetched and makes render wait; KaTeX ($$) diagrams shown as source; theme injected as an init directive rather than by editing frontmatter YAML.",
+    "FR-DEC-004 / SEC-DEC-002 AC-1 explanation answers not wired (no UI until FR-DEC-012).",
+    "Theme change does not redraw a drawn diagram (FR-DEC-011, D-090).",
+    "Server answer validation checks no min for multiple items, while the client counts a written Write my own toward min and treats an empty otherText as unanswered; left as is and reported (outside FND-105)."
+  ],
+  "out_of_lease_paths": [
+    "frontend/src/components/decision/decisionMermaid.ts",
+    "frontend/tests/unit/lightThemeTokens.test.ts",
+    "frontend/tests/unit/decisionSecurity.test.ts"
+  ],
+  "test_sufficiency": {
+    "tool": "check_test_sufficiency (read-only, workspaceRoot=worktree)",
+    "gaps": [
+      {
+        "req": "FR-DEC-003",
+        "uncited": [],
+        "nonTest_unevidenced": []
+      },
+      {
+        "req": "FR-DEC-004",
+        "uncited": [],
+        "nonTest_unevidenced": []
+      },
+      {
+        "req": "SEC-DEC-002",
+        "uncited": [],
+        "nonTest_unevidenced": []
+      }
+    ]
+  },
+  "verification": {
+    "cmd": "bash docs/research/decision-request/waves/verify.sh",
+    "exit": 0,
+    "wrapped": "ulimit -v 16000000; timeout 1500; NODE_OPTIONS=--max-old-space-size=3072",
+    "seconds": 60,
+    "frontend_decision_tests": "94/94"
+  },
+  "incidents": [
+    "WSL crashed three times during the lane. The third crash had one cause: a decisionMarkdown.test.ts assertion compared jsdom DOM nodes with assert.equal; when it failed, node:assert built the failure message with util.inspect over the whole jsdom window graph and memory grew without bound (63 GB RSS). Reproduced under ulimit: assert.equal(null, chipElement) alone hit OOM in 24 s. Fixed by a DOM-safe comparison helper in the new tests plus a guard test (c3646c74).",
+    "decisionModel.test.ts and decisionSecurity.test.ts die with V8 \"Committing semi space failed\" at ~72 MB heap when run whole under ulimit -v 6 GB (address-space limit, also at 01fee816); they run fine under 16 GB."
+  ]
+}
