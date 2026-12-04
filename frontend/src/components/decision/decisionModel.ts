@@ -69,6 +69,8 @@ export interface DecisionListRow {
   stale?: boolean;
   requesterAlive?: boolean;
   pendingQuestions?: number;
+  /** FR-DEC-012 AC-8: the answered explanation questions not yet read. */
+  unreadAnswers?: number;
   urlPath?: string;
 }
 
@@ -103,7 +105,7 @@ export type DecisionPreviewResult =
   | { ok: true; previewText: string }
   | Extract<DecisionCallResult, { ok: false }>;
 
-export type DecisionHoldReason = 'AGENT_NOT_FOREGROUND' | 'BRACKETED_PASTE_OFF' | 'AWAITING_INPUT' | 'REPLAY_PENDING' | 'SESSION_BUSY';
+export type DecisionHoldReason = 'AGENT_NOT_FOREGROUND' | 'BRACKETED_PASTE_OFF' | 'AWAITING_INPUT' | 'REPLAY_PENDING' | 'SESSION_BUSY' | 'EXPLANATION_UNANSWERED';
 export type DecisionDeliveryFailure = 'SESSION_GONE' | 'PASTE_NOT_ACCEPTED' | 'INPUT_BUSY';
 export type DecisionDeliveryAction = 'insert-now' | 'retry' | 'choose-session' | 'record-only' | 'cancel-and-edit' | 'copy-text';
 /** The delivery actions that are a server call; Copy text needs none. */
@@ -160,6 +162,69 @@ export interface DecisionClient {
   targets(): Promise<DecisionTargetCandidate[]>;
   /** The text Decide again would type for these answers (expectedRevision set), built by the server; nothing is saved. */
   correctionPreview(id: string, body: DecisionDraftBody): Promise<DecisionPreviewResult>;
+  /** FR-DEC-012: the explanation calls; absent where the window offers no Explain more. */
+  explanation?: DecisionExplanationClient;
+}
+
+/** FR-DEC-012: one answer of an agent to an explanation question; a further answer is the next seq. */
+export interface DecisionExplanationAnswer {
+  seq: number;
+  /** Markdown, drawn like the request body. */
+  body: string;
+  answeredAt: string;
+  answeredBySessionKey: string | null;
+  answeredByAlias: string | null;
+}
+
+export type DecisionExplanationAction = 'insert-now' | 'ask-again' | 'choose-session' | 'copy-text' | 'withdraw';
+/** The explanation actions of POST /api/decisions/:id/explanations/:q. */
+export type DecisionExplanationPost = 'insert-now' | 'ask-again' | 'choose-session';
+
+/** FR-DEC-012: where a question stands; an answered, withdrawn or superseded question takes no more answers to it. */
+export type DecisionExplanationState = 'asked' | 'answered' | 'withdrawn' | 'superseded';
+/** FR-DEC-012 AC-5: whether the question's prompt is still to be typed, was typed, or could not be. */
+export type DecisionExplanationDeliveryState = 'waiting' | 'delivered' | 'failed';
+
+/** FR-DEC-012: an explanation question as GET /api/decisions/:id/explanations returns it. */
+export interface DecisionExplanationView {
+  id: string;
+  itemNo: number;
+  /** Empty for the whole item, and for a note the agent added unasked. */
+  question: string;
+  state: DecisionExplanationState;
+  /** Null for a note the agent added unasked. */
+  askedAt: string | null;
+  deliveryState: DecisionExplanationDeliveryState;
+  targetSessionKey: string | null;
+  deliveredAt: string | null;
+  readAt: string | null;
+  reasons: DecisionHoldReason[];
+  actions: DecisionExplanationAction[];
+  /** The prompt as typed, or as it would be typed: what Copy text copies. */
+  text: string | null;
+  answers: DecisionExplanationAnswer[];
+}
+
+export type DecisionExplanationsResult =
+  | { ok: true; explanations: DecisionExplanationView[] }
+  | { ok: false; code: string; message: string };
+
+export interface DecisionAskBody {
+  question: string;
+  /** The UI language, which frames the prompt when the request names none. */
+  uiLang: string;
+  /** The session chosen in the target picker instead of the requester's. */
+  sessionKey?: string;
+}
+
+/** FR-DEC-012: the explanation calls of the window; services/api.ts provides the real one. */
+export interface DecisionExplanationClient {
+  list(id: string): Promise<DecisionExplanationsResult>;
+  ask(id: string, itemNo: number, body: DecisionAskBody): Promise<DecisionExplanationsResult>;
+  withdraw(id: string, questionId: string): Promise<DecisionExplanationsResult>;
+  act(id: string, questionId: string, action: DecisionExplanationPost, sessionKey?: string): Promise<DecisionExplanationsResult>;
+  /** answeredThrough: the answeredAt of the latest answer shown; an answer stored after it stays unread. */
+  markRead(id: string, answeredThrough?: string): Promise<DecisionExplanationsResult>;
 }
 
 export interface DecisionDocOption {
@@ -553,4 +618,102 @@ export function chosenAnswers(doc: DecisionDocument, choices: readonly DecisionC
     const text = item.type === 'text' && choice.text.trim() !== '' ? [choice.text] : [];
     return { no: item.no, title: item.title, later: choice.later, parts: choice.later ? [] : [...labels, ...own, ...text] };
   });
+}
+
+// @req FR-DEC-012 AC-4
+/** Design D-117: the longest question the server takes, in characters. */
+export const DECISION_QUESTION_MAX_CHARS = 1000;
+
+// @req FR-DEC-012 AC-9
+/** A question delivered this long ago without an answer is late. */
+export const DECISION_EXPLANATION_LATE_MS = 120_000;
+
+// @req FR-DEC-012 AC-13
+/** Explain more is offered on an undecided request only: never once it is decided, cancelled, dismissed or superseded. */
+export function offersExplainMore(status: DecisionStatus): boolean {
+  return status === 'pending';
+}
+
+// @req FR-DEC-012 AC-1
+/** In the question field Enter sends and Shift+Enter adds a line; Ctrl or Cmd+Enter (Decide), Alt and text being composed are left alone. */
+export function questionKeyIntent(event: { key: string; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean; isComposing: boolean }): 'send' | 'newline' | null {
+  if (event.key !== 'Enter' || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return null;
+  return event.shiftKey ? 'newline' : 'send';
+}
+
+// @req FR-DEC-012 AC-4
+/** Longer than DECISION_QUESTION_MAX_CHARS characters, counted as the server counts them (code points). */
+export function isQuestionTooLong(question: string): boolean {
+  return [...question].length > DECISION_QUESTION_MAX_CHARS;
+}
+
+/** One item's questions and answers, as its card shows them. */
+export interface DecisionExplanationThread {
+  /** In the order the server lists them, oldest first. */
+  entries: DecisionExplanationView[];
+  /** The question still waiting for its answer; an item has at most one. */
+  waiting: DecisionExplanationView | null;
+  /** The waiting question was delivered DECISION_EXPLANATION_LATE_MS ago or more without an answer. */
+  late: boolean;
+  /** A new question can be asked: none waits. */
+  canAsk: boolean;
+}
+
+// @req FR-DEC-012 AC-2 AC-9
+export function explanationThread(explanations: readonly DecisionExplanationView[], itemNo: number, nowMs: number): DecisionExplanationThread {
+  const entries = explanations.filter((entry) => entry.itemNo === itemNo);
+  const waiting = entries.find((entry) => entry.state === 'asked') ?? null;
+  const deliveredMs = waiting?.deliveryState === 'delivered' && waiting.deliveredAt !== null ? Date.parse(waiting.deliveredAt) : Number.NaN;
+  return { entries, waiting, late: !Number.isNaN(deliveredMs) && nowMs - deliveredMs >= DECISION_EXPLANATION_LATE_MS, canAsk: waiting === null };
+}
+
+/** No explanations: one shared empty list, so a memoized view given none is not drawn again. */
+export const NO_EXPLANATIONS: readonly DecisionExplanationView[] = Object.freeze([]);
+
+const itemNosOf = (entries: readonly DecisionExplanationView[]): number[] => [...new Set(entries.map((entry) => entry.itemNo))].sort((a, b) => a - b);
+
+// @req FR-DEC-012 AC-8
+/** A question with an answer the user has not read, whatever the question became (IR-DEC-004 AC-4 AC-5); the list counts the same. */
+export function isUnreadExplanation(entry: DecisionExplanationView): boolean {
+  return entry.answers.length > 0 && entry.readAt === null;
+}
+
+/** The identity of one answer among the explanations of a request. */
+export function explanationAnswerKey(entry: Pick<DecisionExplanationView, 'id'>, seq: number): string {
+  return `${entry.id}#${seq}`;
+}
+
+// @req FR-DEC-012 AC-8
+/** The items with an answer the user has not read: the unread dots of the table of contents, counted as the list counts them. */
+export function unreadExplanationItems(explanations: readonly DecisionExplanationView[]): number[] {
+  return itemNosOf(explanations.filter(isUnreadExplanation));
+}
+
+// @req FR-DEC-012 AC-11
+/** The items whose question still waits for its answer. */
+export function waitingExplanationItems(explanations: readonly DecisionExplanationView[]): number[] {
+  return itemNosOf(explanations.filter((entry) => entry.state === 'asked'));
+}
+
+// @req FR-DEC-012 AC-7
+/** The items that got an answer since the explanations read before; nothing on the first read. */
+export function arrivedExplanationItems(before: readonly DecisionExplanationView[] | null, after: readonly DecisionExplanationView[]): number[] {
+  if (before === null) return [];
+  const known = new Set(before.flatMap((entry) => entry.answers.map((answer) => explanationAnswerKey(entry, answer.seq))));
+  return itemNosOf(after.filter((entry) => entry.answers.some((answer) => !known.has(explanationAnswerKey(entry, answer.seq)))));
+}
+
+// @req FR-DEC-012 AC-8
+/** A list row's marks: the unread dot for answers not read, the waiting mark for questions without an answer. */
+export function decisionRowMarks(row: Pick<DecisionListRow, 'unreadAnswers' | 'pendingQuestions'>): { unread: boolean; waiting: boolean } {
+  return { unread: (row.unreadAnswers ?? 0) > 0, waiting: (row.pendingQuestions ?? 0) > 0 };
+}
+
+// @req FR-DEC-012 AC-2 AC-10
+/** The answer of an explanation call: the explanations, or the refusal with its code. */
+export function readDecisionExplanationsAnswer(status: number, data: unknown, message: string): DecisionExplanationsResult {
+  const body = recordOf(data);
+  if (status >= 200 && status < 300 && Array.isArray(body.explanations)) return { ok: true, explanations: body.explanations as DecisionExplanationView[] };
+  const code = recordOf(body.error).code;
+  return { ok: false, code: typeof code === 'string' ? code : `HTTP_${status}`, message };
 }

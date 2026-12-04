@@ -28,6 +28,23 @@ export interface DecisionTerminalFrame {
   explanations(count: number, itemNos: readonly number[]): string;
   reread(id: string): string;
   cut: string;
+  /** FR-DEC-012 AC-11: a question delivered before the decision, which deciding withdrew. */
+  withdrawnQuestion(questionId: string, itemNo: number): string;
+  /** FR-DEC-012 AC-3: the lines of an explanation prompt (design §4.2). */
+  prompt: DecisionPromptFrame;
+}
+
+/** FR-DEC-012 AC-3: the frame of the explanation prompt typed into the agent terminal. */
+export interface DecisionPromptFrame {
+  header(id: string, questionId: string, title: string, itemNo: number): string;
+  item(itemNo: number, title: string): string;
+  options: string;
+  recommended: string;
+  question: string;
+  noQuestion: string;
+  howToAnswer(call: string): string;
+  source(call: string): string;
+  notADecision: string;
 }
 
 // @req FR-DEC-005 AC-2 AC-4
@@ -49,6 +66,19 @@ export const DECISION_TERMINAL_FRAME: Readonly<Record<DecisionTerminalLang, Deci
       `Explanation requests before deciding: ${count} (${itemNos.length === 1 ? 'item' : 'items'} ${itemNos.join(', ')}) — the record is in decision.get`,
     reread: (id) => `Original request and every option: MCP buildergate.decision.get {"id":"${id}"}`,
     cut: '…(full text: decision.get)',
+    withdrawnQuestion: (questionId, itemNo) => `Explanation request ${questionId} of item ${itemNo} was withdrawn by the user; no answer is needed.`,
+    prompt: {
+      header: (id, questionId, title, itemNo) =>
+        `[BuilderGate decision request ${id} explanation request ${questionId}] ${title} — before deciding, the user asked for an explanation of item ${itemNo}.`,
+      item: (itemNo, title) => `Item ${itemNo}: ${title}`,
+      options: 'Options: ',
+      recommended: '[recommended]',
+      question: 'User question: ',
+      noQuestion: '(none — explain this whole item more simply and in more detail, including what changes with each option and why one is recommended)',
+      howToAnswer: (call) => `How to answer: MCP ${call} — do not write the answer in the terminal; answer with this tool. Tables and mermaid can be used.`,
+      source: (call) => `Original: MCP ${call}`,
+      notADecision: 'This is not a decision yet. Do not act on this item; only explain it.',
+    },
   },
   ko: {
     header: (id, title, decided, total) => `[BuilderGate 결정 요청 ${id} 답변] ${title} — 사용자가 ${total}개 항목 중 ${decided}개를 결정했습니다.`,
@@ -65,6 +95,18 @@ export const DECISION_TERMINAL_FRAME: Readonly<Record<DecisionTerminalLang, Deci
     explanations: (count, itemNos) => `결정 전 설명 요청 ${count}건(항목 ${itemNos.join(', ')}) — 기록은 decision.get 에 있음`,
     reread: (id) => `원문과 선택지 전체: MCP buildergate.decision.get {"id":"${id}"}`,
     cut: '…(전문은 decision.get)',
+    withdrawnQuestion: (questionId, itemNo) => `항목 ${itemNo} 의 설명 요청 ${questionId} 는 사용자가 거두었습니다. 답하지 않아도 됩니다.`,
+    prompt: {
+      header: (id, questionId, title, itemNo) => `[BuilderGate 결정 요청 ${id} 설명 요청 ${questionId}] ${title} — 사용자가 결정하기 전에 항목 ${itemNo}의 설명을 요청했습니다.`,
+      item: (itemNo, title) => `항목 ${itemNo}: ${title}`,
+      options: '선택지: ',
+      recommended: '[권장]',
+      question: '사용자 질문: ',
+      noQuestion: '(없음 — 이 항목 전체를 더 쉽고 자세히 설명해 주세요. 선택지마다 무엇이 달라지는지, 권장 이유를 포함해서)',
+      howToAnswer: (call) => `답하는 방법: MCP ${call} — 터미널에 쓰지 말고 이 도구로 답하세요. 표와 mermaid 를 쓸 수 있습니다.`,
+      source: (call) => `원문: MCP ${call}`,
+      notADecision: '아직 결정이 아닙니다. 이 항목을 진행하지 말고 설명만 하세요.',
+    },
   },
 };
 
@@ -83,6 +125,13 @@ export interface DecisionResultSource {
   uiLang?: unknown;
   /** FR-DEC-013 AC-3: the answers of the revision a correction replaces; absent when the text is no correction. */
   previousAnswers?: readonly DecisionResultAnswer[];
+  /** FR-DEC-012 AC-11: the questions delivered before deciding that deciding withdrew. */
+  withdrawnQuestions?: readonly DecisionWithdrawnQuestion[];
+}
+
+export interface DecisionWithdrawnQuestion {
+  itemNo: number;
+  questionId: string;
 }
 
 // @req FR-DEC-005 AC-2
@@ -111,7 +160,7 @@ export function sanitizeTerminalText(text: string): string {
   return text.replace(PASTE_MARKERS, '').replace(CONTROLS_BUT_LF, '');
 }
 
-interface RequestOption { key: string; label: string }
+interface RequestOption { key: string; label: string; recommended: boolean }
 interface RequestItem { title: string; type: unknown; options: RequestOption[] }
 
 const recordOf = (value: unknown): Record<string, unknown> =>
@@ -123,7 +172,7 @@ function readItems(request: Record<string, unknown>): RequestItem[] {
     const item = recordOf(raw);
     const options = Array.isArray(item.options) ? item.options.map((option) => {
       const fields = recordOf(option);
-      return { key: textOf(fields.key), label: textOf(fields.label) };
+      return { key: textOf(fields.key), label: textOf(fields.label), recommended: fields.recommended === true };
     }) : [];
     return { title: textOf(item.title ?? item.question ?? item.key ?? `#${index + 1}`), type: item.type, options };
   });
@@ -200,8 +249,48 @@ export function formatDecisionResult(source: DecisionResultSource): string {
     ...rows.flatMap((row) => (row.note ? [row.line, `   ${frame.note}${note(row.note)}`] : [row.line])),
     ...(overall ? [`${frame.overallNote}${overall}`] : []),
     ...(source.explanationItems.length > 0 ? [frame.explanations(source.explanationItems.length, explained)] : []),
+    ...(source.withdrawnQuestions ?? []).map((question) => frame.withdrawnQuestion(sanitizeTerminalText(question.questionId), question.itemNo)),
     frame.reread(id),
   ].join('\n');
   const whole = build((text) => text);
   return isLongerThan(whole, DECISION_RESULT_MAX_CHARS) ? build((text) => cutNote(text, frame)) : whole;
+}
+
+/** FR-DEC-012 AC-3: what an explanation prompt is built from. */
+export interface DecisionExplanationPromptSource {
+  id: string;
+  /** The parsed request_json. */
+  request: unknown;
+  itemNo: number;
+  questionId: string;
+  /** The user's question; empty asks for the whole item. */
+  question: string;
+  /** The UI language the client sent with the question. */
+  uiLang?: unknown;
+}
+
+// @req FR-DEC-012 AC-3
+/**
+ * The prompt typed into the agent terminal for an explanation question (design §4.2): the header, the item and its
+ * options, the question, how to answer with buildergate.decision.explain, the decision.get source line, and last the
+ * line that this is not a decision yet. It names no file: the request lives in decisions.db.
+ */
+export function formatExplanationPrompt(source: DecisionExplanationPromptSource): string {
+  const request = recordOf(source.request);
+  const frame = DECISION_TERMINAL_FRAME[decisionTerminalLang(request.lang, source.uiLang)].prompt;
+  const id = sanitizeTerminalText(source.id);
+  const questionId = sanitizeTerminalText(source.questionId);
+  const item = readItems(request)[source.itemNo - 1];
+  const options = item?.options.map((option) => [option.key, option.label, ...(option.recommended ? [frame.recommended] : [])]
+    .map(sanitizeTerminalText).filter((part) => part !== '').join(' ')) ?? [];
+  const question = sanitizeTerminalText(source.question).trim();
+  return [
+    frame.header(id, questionId, sanitizeTerminalText(textOf(request.title)), source.itemNo),
+    frame.item(source.itemNo, sanitizeTerminalText(item?.title ?? '')),
+    ...(options.length > 0 ? [`${frame.options}${options.join(' / ')}`] : []),
+    `${frame.question}${question === '' ? frame.noQuestion : question}`,
+    frame.howToAnswer(`buildergate.decision.explain ${JSON.stringify({ id, item: source.itemNo, question: questionId, markdown: '…' })}`),
+    frame.source(`buildergate.decision.get ${JSON.stringify({ id })}`),
+    frame.notADecision,
+  ].join('\n');
 }

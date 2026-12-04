@@ -19,6 +19,7 @@ import { WindowDialog } from '../dialog/WindowDialog';
 import { Button, Chip } from '../ui';
 import type { ChipTone } from '../ui';
 import { DecisionDeliveryBanner } from './DecisionDeliveryBanner.tsx';
+import type { DecisionExplainActions } from './DecisionExplanationThread.tsx';
 import { DecisionItemCard } from './DecisionItemCard.tsx';
 import { DecisionList } from './DecisionList.tsx';
 import { showAllDecisions, type DecisionListClient } from './decisionListModel.ts';
@@ -30,10 +31,12 @@ import { decisionShortcut, isTextField, itemAfter, nextUnansweredItem, type Deci
 import {
   answerOf,
   answeredCount,
+  arrivedExplanationItems,
   chosenAnswers,
   choicesFromAnswers,
   createDraftSaver,
   enterWarningDue,
+  explanationAnswerKey,
   fillWithRecommendations,
   pickOption,
   rememberEnterWarning,
@@ -41,8 +44,13 @@ import {
   firstUnanswered,
   isDecidedElsewhere,
   isUnanswered,
+  isUnreadExplanation,
+  NO_EXPLANATIONS,
   offersDecideAgain,
+  offersExplainMore,
   readDecisionDocument,
+  unreadExplanationItems,
+  waitingExplanationItems,
   type DecisionAnswerInput,
   type DecisionCallResult,
   type DecisionChoice,
@@ -50,6 +58,8 @@ import {
   type DecisionDeliveryAction,
   type DecisionDeliveryView,
   type DecisionDocItem,
+  type DecisionExplanationView,
+  type DecisionExplanationsResult,
   type DecisionListRow,
   type DecisionRecord,
   type DecisionStatus,
@@ -105,6 +115,19 @@ const DEFAULT_RECT = { x: 160, y: 72, width: 760, height: 720 };
 const MIN_SIZE = { width: 420, height: 360 };
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** FR-DEC-012 AC-7: how long the arrival strip stays. */
+const ARRIVAL_STRIP_MS = 8000;
+
+// @req FR-DEC-012 AC-7
+/** Whether a card is out of the visible part of the window it scrolls in. */
+function isOffscreen(card: HTMLElement | undefined): boolean {
+  if (card === undefined) return true;
+  const rect = card.getBoundingClientRect();
+  const scroller = card.closest<HTMLElement>('.decision-view');
+  const view = scroller?.getBoundingClientRect() ?? { top: 0, bottom: card.ownerDocument.defaultView?.innerHeight ?? 0 };
+  return rect.bottom <= view.top || rect.top >= view.bottom;
+}
 
 /** The request time in the UI language (FR-I18N-008), or as stored when it is not a date. */
 function formatRequestTime(iso: string): string {
@@ -173,6 +196,44 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   /** Bumped by every answer that carries a record, so a read sent before it cannot overwrite it. */
   const readSeqRef = useRef(0);
   const cardRefs = useRef(new Map<number, HTMLElement>());
+
+  // @req FR-DEC-012 AC-7 AC-8
+  /** The request's explanation questions, read with the request on every change it is told of; null until first read. */
+  const explainClient = client.explanation;
+  const [explanations, setExplanations] = useState<readonly DecisionExplanationView[] | null>(null);
+  const explanationsRef = useRef<readonly DecisionExplanationView[] | null>(null);
+  const explanationSeqRef = useRef(0);
+  /** FR-DEC-012 AC-7: the items out of view that just got an answer. */
+  const [arrived, setArrived] = useState<number[]>([]);
+  /**
+   * FR-DEC-012 AC-7 AC-8: the items whose answer came out of view and that the user has not gone to yet (View, the table of
+   * contents, the phone steps or scrolling). Their answers are not seen, so the request is not marked read; this outlives the strip.
+   */
+  const [unvisited, setUnvisited] = useState<readonly number[]>([]);
+  const takeExplanations = useCallback((list: readonly DecisionExplanationView[]) => {
+    explanationSeqRef.current += 1;
+    const fresh = arrivedExplanationItems(explanationsRef.current, list).filter((no) => isOffscreen(cardRefs.current.get(no)));
+    explanationsRef.current = list;
+    setExplanations(list);
+    if (fresh.length > 0) {
+      setArrived(fresh);
+      setUnvisited((before) => [...new Set([...before, ...fresh])]);
+    }
+  }, []);
+  // @req FR-DEC-012 AC-8: an item scrolled into view is visited.
+  const noteScrolled = useCallback(() => {
+    setUnvisited((before) => {
+      const still = before.filter((no) => isOffscreen(cardRefs.current.get(no)));
+      return still.length === before.length ? before : still;
+    });
+  }, []);
+  const readExplanations = useCallback(() => {
+    if (explainClient === undefined) return;
+    const seq = ++explanationSeqRef.current;
+    explainClient.list(id).then((result) => {
+      if (seq === explanationSeqRef.current && result.ok) takeExplanations(result.explanations);
+    }, () => undefined);
+  }, [explainClient, id, takeExplanations]);
 
   const doc = useMemo(() => readDecisionDocument(record?.request), [record?.request]);
 
@@ -296,6 +357,50 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     });
   }, [id, rereadToken, applyRecord, readDelivery, readTargets]);
 
+  // @req FR-DEC-012 AC-7: the answers come with every change the server tells of, without a reload.
+  useEffect(() => { readExplanations(); }, [rereadToken, readExplanations]);
+
+  // @req FR-DEC-012 AC-8: shown with its answers, the request marks them read, which clears the dots everywhere.
+  /** The unread answers already marked, so answers the server still reports unread are not marked again and again. */
+  const markedUnreadRef = useRef('');
+  /** Whether the tab is shown; an answer that came while it was hidden is marked read once it is shown again. */
+  const [tabShown, setTabShown] = useState(() => document.visibilityState !== 'hidden');
+  useEffect(() => {
+    const follow = () => setTabShown(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', follow);
+    return () => document.removeEventListener('visibilitychange', follow);
+  }, []);
+  /** The item the phone view shows; null on the other surfaces, which show every item. */
+  const shownItem = paged ? Math.min(step, doc.items.length) + 1 : null;
+  /** The unread answers the user has had on screen; the server marks a request's answers together, so only once all were seen. */
+  const seenAnswersRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (explainClient === undefined || explanations === null || !tabShown) return;
+    const unreadEntries = explanations.filter(isUnreadExplanation);
+    const keysOf = (entry: DecisionExplanationView) => entry.answers.map((answer) => explanationAnswerKey(entry, answer.seq));
+    for (const entry of unreadEntries) {
+      const inView = (shownItem === null || entry.itemNo === shownItem) && !unvisited.includes(entry.itemNo);
+      if (inView) for (const key of keysOf(entry)) seenAnswersRef.current.add(key);
+    }
+    const unreadKeys = unreadEntries.flatMap(keysOf);
+    if (unreadKeys.length === 0 || unreadKeys.some((key) => !seenAnswersRef.current.has(key))) return;
+    const unread = unreadKeys.join(' ');
+    if (unread === markedUnreadRef.current) return;
+    markedUnreadRef.current = unread;
+    /** A mark that did not reach the server is tried again the next time the answers are shown. */
+    const retry = () => { if (markedUnreadRef.current === unread) markedUnreadRef.current = ''; };
+    /** D-095: only the answers shown are marked; one stored while the mark is on its way keeps its dot. */
+    const answeredThrough = unreadEntries.flatMap((entry) => entry.answers.map((answer) => answer.answeredAt)).reduce((latest, at) => (at > latest ? at : latest), '');
+    explainClient.markRead(id, answeredThrough).then((result) => { if (result.ok) takeExplanations(result.explanations); else retry(); }, retry);
+  }, [explainClient, explanations, id, takeExplanations, tabShown, shownItem, unvisited]);
+
+  // @req FR-DEC-012 AC-7
+  useEffect(() => {
+    if (arrived.length === 0) return undefined;
+    const timer = setTimeout(() => setArrived([]), ARRIVAL_STRIP_MS);
+    return () => clearTimeout(timer);
+  }, [arrived]);
+
   // @req FR-DEC-007 AC-1
   // @req FR-DEC-013 AC-3
   /** Asks the server what Decide again would type for these choices; a later answer wins over an earlier one. */
@@ -364,6 +469,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   /** Goes to an item: its card opens, comes into view and takes the focus; the phone view turns to its step. */
   const goToItem = useCallback((no: number) => {
     setActiveItem(no);
+    setUnvisited((before) => (before.includes(no) ? before.filter((other) => other !== no) : before));
     if (paged) setStep(no - 1);
     focusCard(no);
   }, [focusCard, paged]);
@@ -411,8 +517,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     const first = firstUnanswered(doc, current);
     if (first !== null) {
       setHintItem(first);
-      if (paged) setStep(first - 1);
-      focusCard(first);
+      // @req FR-DEC-012 AC-8: going to the item through goToItem shows its answer, so it counts as visited.
+      goToItem(first);
       return;
     }
     setHintItem(null);
@@ -446,7 +552,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     // A reread that came while the submit was on its way could not tell whose decision it showed;
     // with the submit over and its reply lost, the record it read is judged again (AC-11).
     if (!result.ok && !result.decision && recordRef.current !== null) applyRecord(recordRef.current);
-  }, [doc, id, takeAnswer, applyRecord, readDelivery, focusCard, paged]);
+  }, [doc, id, takeAnswer, applyRecord, readDelivery, goToItem, paged]);
 
   // @req FR-DEC-007 AC-2
   const confirmEnter = useCallback(() => {
@@ -590,6 +696,42 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     readDelivery();
   }, [delivery, id, takeAnswer, takeDelivery, readDelivery, readTargets]);
 
+  // @req FR-DEC-012 AC-2 AC-5 AC-9 AC-10 AC-12
+  /** What every item thread does; its answers replace the explanations on screen and never the choices. */
+  const requesterGone = record !== null && !record.requesterAlive;
+  const originCwd = record === null ? null : record.cwd;
+  const originAgentKind = record === null ? null : record.agentKind;
+  const originWorkspaceId = record === null ? null : record.workspaceId;
+  const explainActions = useMemo((): DecisionExplainActions | undefined => {
+    if (explainClient === undefined) return undefined;
+    const taken = async (call: Promise<DecisionExplanationsResult>) => {
+      const result = await call;
+      if (result.ok) takeExplanations(result.explanations);
+      return result;
+    };
+    return {
+      ask: (itemNo, question, sessionKey) => taken(explainClient.ask(id, itemNo, { question, uiLang: activeLanguage(), ...(sessionKey === undefined ? {} : { sessionKey }) })),
+      withdraw: (questionId) => taken(explainClient.withdraw(id, questionId)),
+      act: (questionId, action, sessionKey) => taken(explainClient.act(id, questionId, action, sessionKey)),
+      goToTerminal: onGoToTerminal,
+      requesterGone,
+      targetList: (current) => rankDecisionTargets({ cwd: originCwd, agentKind: originAgentKind, workspaceId: originWorkspaceId }, targets, current),
+      readTargets,
+    };
+  }, [explainClient, id, takeExplanations, onGoToTerminal, requesterGone, originCwd, originAgentKind, originWorkspaceId, targets, readTargets]);
+  /** Each item's questions, the same array while they do not change, so a memoized card is not drawn again. */
+  const byItemRef = useRef(new Map<number, DecisionExplanationView[]>());
+  const explanationsByItem = useMemo(() => {
+    const byItem = new Map<number, DecisionExplanationView[]>();
+    for (const entry of explanations ?? []) byItem.set(entry.itemNo, [...(byItem.get(entry.itemNo) ?? []), entry]);
+    for (const [no, entries] of byItem) {
+      const before = byItemRef.current.get(no);
+      if (before !== undefined && JSON.stringify(before) === JSON.stringify(entries)) byItem.set(no, before);
+    }
+    byItemRef.current = byItem;
+    return byItem;
+  }, [explanations]);
+
   // @req FR-DEC-010 AC-5
   /** Turning a step on the phone moves the focus to what it shows: the item's card, or Decide on the summary. */
   const loaded = record !== null;
@@ -633,10 +775,15 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     // @req FR-DEC-014 AC-3: a long request shows its contents and folds the chosen cards other than the one the user is on.
     const long = doc.items.length >= TOC_MIN_ITEMS;
     const chosen = chosenAnswers(doc, choices);
+    // @req FR-DEC-012 AC-8 AC-11
+    const unreadItems = unreadExplanationItems(explanations ?? NO_EXPLANATIONS);
+    const waitingItems = waitingExplanationItems(explanations ?? NO_EXPLANATIONS);
     const tocEntries: DecisionTocEntry[] = doc.items.map((item, index) => ({
       no: item.no,
       title: item.title,
       state: item.no === activeItem ? 'current' : answeredItem(index) ? 'done' : 'open',
+      unread: unreadItems.includes(item.no),
+      waiting: waitingItems.includes(item.no),
     }));
     const fillable = readOnly ? 0 : fillWithRecommendations(doc, choices).filled.length;
     const summary = (
@@ -661,10 +808,11 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
         onKeepEarlier={keepEarlier}
         fillable={fillable}
         onFillRecommended={fillRecommended}
+        waitingQuestions={record.status === 'pending' ? waitingItems : undefined}
       />
     );
     body = (
-      <div className="decision-view">
+      <div className="decision-view" onScroll={unvisited.length > 0 ? noteScrolled : undefined}>
         <header className="decision-header">
           <div className="decision-title">{record.title || doc.title}</div>
           <div className="decision-meta">
@@ -715,13 +863,26 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
             <div className="decision-background-text"><DecisionMarkdown text={doc.background} references={doc.references} /></div>
           </section>
         )}
+        {arrived.length > 0 && (
+          <div className="decision-explain-arrived">
+            {arrived.map((no) => (
+              <p key={no} className="decision-explain-arrived-item">
+                {t('decision.explain.arrived', { item: no })}
+                {' '}
+                <Button size="sm" className="decision-explain-arrived-view" onClick={() => { setArrived([]); goToItem(no); }}>{t('decision.explain.view')}</Button>
+              </p>
+            ))}
+          </div>
+        )}
         {long && <DecisionToc entries={tocEntries} answered={answered} onGo={goToItem} />}
         <div className="decision-items">
           {doc.items.map((item, index) => {
             const choice = choices[index] ?? EMPTY_CHOICE;
             const callbacks = itemCallbacks.get(item.no)!;
             const answer = chosen[index];
-            const collapsed = long && answeredItem(index) && item.no !== activeItem && item.no !== hintItem;
+            // @req FR-DEC-012 AC-7 AC-9: a card with an unread answer or a waiting question stays open, so they can be seen.
+            const collapsed = long && answeredItem(index) && item.no !== activeItem && item.no !== hintItem
+              && !unreadItems.includes(item.no) && !waitingItems.includes(item.no);
             const itemCard = (
               <DecisionItemCard
                 key={item.no}
@@ -735,6 +896,9 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
                 collapsed={collapsed}
                 answerLine={!collapsed ? '' : answer.later ? t('decision.option.decideLater') : answer.parts.join(', ')}
                 onExpand={callbacks.onExpand}
+                explain={explainActions}
+                explanations={explanationsByItem.get(item.no)}
+                canExplain={offersExplainMore(record.status)}
               />
             );
             // @req FR-DEC-010 AC-5: the phone view hides every item but the current one.

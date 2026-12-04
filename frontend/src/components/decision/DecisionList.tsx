@@ -13,6 +13,8 @@ import {
   isDecisionListOpen,
   subscribeDecisionList,
 } from './decisionListModel.ts';
+import { DecisionExplanationMark } from './DecisionExplanationMark.tsx';
+import { decisionRowMarks } from './decisionModel.ts';
 import { openDecision } from './decisionWindowStore.ts';
 import './DecisionWindow.css';
 
@@ -35,6 +37,8 @@ export function useDecisionListOpen(): boolean {
 
 interface DecisionListRowViewProps {
   entry: DecisionListEntry;
+  /** FR-DEC-012 AC-8: an answer not read, and a question waiting for its answer. */
+  marks: { unread: boolean; waiting: boolean };
   menuOpen: boolean;
   busy: boolean;
   onToggleMenu: () => void;
@@ -42,11 +46,14 @@ interface DecisionListRowViewProps {
 }
 
 // @req FR-DEC-008 AC-2 AC-3 AC-4 AC-5
-function DecisionListRowView({ entry, menuOpen, busy, onToggleMenu, onDismiss }: DecisionListRowViewProps) {
+// @req FR-DEC-012 AC-8
+function DecisionListRowView({ entry, marks, menuOpen, busy, onToggleMenu, onDismiss }: DecisionListRowViewProps) {
   return (
     <li className="decision-list-row" data-decision-row={entry.id}>
       <button type="button" className="decision-list-open" onClick={() => openDecision(entry.id)}>
         <span className="decision-list-title">{entry.title}</span>
+        {marks.waiting && <DecisionExplanationMark kind="waiting" className="decision-list-questions-waiting" titled />}
+        {marks.unread && <DecisionExplanationMark kind="unread" className="decision-list-unread" titled />}
         <span className="decision-list-meta">
           <span className="decision-list-progress">{t('decision.list.row.progress', { answered: entry.draftAnswered, total: entry.itemCount })}</span>
           {entry.agentKind !== null && <span className="decision-list-agent">{entry.agentKind}</span>}
@@ -115,6 +122,7 @@ export function DecisionList({ rows, workspaceId, client, nowMs }: DecisionListP
         <DecisionListRowView
           key={entry.id}
           entry={entry}
+          marks={decisionRowMarks(rows.find((row) => row.id === entry.id) ?? {})}
           menuOpen={menuFor === entry.id}
           busy={busy}
           onToggleMenu={() => setMenuFor((open) => (open === entry.id ? null : entry.id))}

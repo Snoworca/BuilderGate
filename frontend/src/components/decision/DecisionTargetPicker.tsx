@@ -17,7 +17,8 @@ export interface DecisionTargetPickerProps {
   list: DecisionTargetList;
   busy: boolean;
   onChoose: (sessionKey: string) => void;
-  onRecordOnly: () => void;
+  /** Absent where Record only means nothing, as for an explanation question (FR-DEC-012 AC-12). */
+  onRecordOnly?: () => void;
   /** Absent while the picker must stay, because the target is gone. */
   onClose?: () => void;
 }
@@ -66,9 +67,11 @@ export function DecisionTargetPicker({ list, busy, onChoose, onRecordOnly, onClo
         >
           {t('decision.target.choose')}
         </Button>
-        <Button size="sm" className="decision-target-record-only" disabled={busy} onClick={onRecordOnly}>
-          {t('decision.delivery.action.recordOnly')}
-        </Button>
+        {onRecordOnly !== undefined && (
+          <Button size="sm" className="decision-target-record-only" disabled={busy} onClick={onRecordOnly}>
+            {t('decision.delivery.action.recordOnly')}
+          </Button>
+        )}
         {onClose !== undefined && (
           <Button size="sm" className="decision-target-close" onClick={onClose}>{t('common.close')}</Button>
         )}

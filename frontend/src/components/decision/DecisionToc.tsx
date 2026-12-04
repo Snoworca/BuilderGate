@@ -1,6 +1,7 @@
 // FR-DEC-014: the table of contents of a long request — progress, and one entry per item that moves to its card.
 // Each entry says its state with a mark as well as words, so it is not told by colour alone.
 import { t, type MessageKey } from '../../i18n/i18n.ts';
+import { DecisionExplanationMark } from './DecisionExplanationMark.tsx';
 
 export type DecisionTocState = 'done' | 'current' | 'open';
 
@@ -8,6 +9,10 @@ export interface DecisionTocEntry {
   no: number;
   title: string;
   state: DecisionTocState;
+  /** FR-DEC-012 AC-8: the item has an answer the user has not read. */
+  unread?: boolean;
+  /** FR-DEC-012 AC-8: the item has a question waiting for its answer. */
+  waiting?: boolean;
 }
 
 export interface DecisionTocProps {
@@ -25,6 +30,7 @@ const STATE_LABEL = {
 } satisfies Record<DecisionTocState, MessageKey>;
 
 // @req FR-DEC-014 AC-3
+// @req FR-DEC-012 AC-8
 export function DecisionToc({ entries, answered, onGo }: DecisionTocProps) {
   const total = entries.length;
   return (
@@ -56,6 +62,8 @@ export function DecisionToc({ entries, answered, onGo }: DecisionTocProps) {
               {' '}
               <span className="decision-toc-title">{entry.title}</span>
               <span className="ui-visually-hidden">{t(STATE_LABEL[entry.state])}</span>
+              {entry.waiting === true && <DecisionExplanationMark kind="waiting" className="decision-toc-waiting" />}
+              {entry.unread === true && <DecisionExplanationMark kind="unread" className="decision-toc-unread" />}
             </button>
           </li>
         ))}

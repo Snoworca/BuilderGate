@@ -34,15 +34,20 @@ export interface DecisionSummaryProps {
   /** FR-DEC-014 AC-1: how many unanswered items Fill with recommendations would fill; the button shows only above zero. */
   fillable?: number;
   onFillRecommended?: () => void;
+  /** FR-DEC-012 AC-11: the items whose explanation question still waits for its answer. */
+  waitingQuestions?: readonly number[];
 }
+
+const NO_ITEMS: readonly number[] = Object.freeze([]);
 
 // @req FR-DEC-003 AC-2 AC-8
 // @req FR-DEC-007 AC-1 AC-2
 // @req FR-DEC-013 AC-1
 // @req FR-DEC-014 AC-1
+// @req FR-DEC-012 AC-11
 export function DecisionSummary({
   answered, total, readOnly, busy, error, onDecide, answers, targetAlias, pressEnter, onPressEnterChange, preview, recorded, enterWarning, onEnterConfirm, onEnterBack,
-  correction = null, onDecideAgain, onKeepEarlier, fillable = 0, onFillRecommended,
+  correction = null, onDecideAgain, onKeepEarlier, fillable = 0, onFillRecommended, waitingQuestions = NO_ITEMS,
 }: DecisionSummaryProps) {
   return (
     <footer className="decision-summary">
@@ -98,6 +103,9 @@ export function DecisionSummary({
           <Button size="md" className="decision-fill-recommended" disabled={busy} onClick={onFillRecommended}>{t('decision.summary.fillRecommended')}</Button>
           <span className="decision-fill-hint">{t('decision.summary.fillRecommendedHint', { count: fillable })}</span>
         </div>
+      )}
+      {!readOnly && waitingQuestions.length > 0 && (
+        <p className="decision-summary-questions-waiting">{t('decision.summary.questionsWaiting', { items: waitingQuestions.join(', ') })}</p>
       )}
       {!readOnly && (
         <Button variant="primary" size="md" className="decision-decide" aria-busy={busy} onClick={onDecide}>
