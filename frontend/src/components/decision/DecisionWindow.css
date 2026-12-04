@@ -121,6 +121,26 @@
   margin: 1em 0;
 }
 
+/* SEC-DEC-002: an agent diagram, or its source when it cannot be drawn. */
+.decision-md-mermaid {
+  margin: 1em 0;
+  overflow-x: auto;
+}
+
+.decision-md-mermaid-svg svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* SEC-DEC-002: an image the agent linked, shown as text and never fetched. */
+.decision-md-image-label {
+  color: var(--fg-muted);
+}
+
+.decision-md-image-url {
+  overflow-wrap: anywhere;
+}
+
 .decision-ref-chip {
   display: inline;
   padding: 0 var(--sp-1);

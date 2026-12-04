@@ -223,6 +223,7 @@
   "decision.status.superseded": "새 요청으로 바뀜",
   "decision.background.title": "배경",
   "decision.reference.source": "출처",
+  "decision.markdown.image": "이미지",
   "decision.item.kindSingle": "하나만 고름",
   "decision.item.kindMultiple": "여러 개 고를 수 있음",
   "decision.item.kindMultipleMax": "최대 {max}개",
