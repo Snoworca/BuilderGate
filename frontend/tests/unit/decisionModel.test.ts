@@ -69,6 +69,8 @@ type DecisionRecord = import('../../src/components/decision/decisionModel.ts').D
 type DecisionClient = import('../../src/components/decision/decisionModel.ts').DecisionClient;
 type DecisionAnswerInput = import('../../src/components/decision/decisionModel.ts').DecisionAnswerInput;
 type DecisionListRow = import('../../src/components/decision/decisionModel.ts').DecisionListRow;
+type DecisionDeliveryView = import('../../src/components/decision/decisionModel.ts').DecisionDeliveryView;
+type DecisionTargetCandidate = import('../../src/components/decision/decisionTargetModel.ts').DecisionTargetCandidate;
 
 const h = React.createElement;
 
@@ -124,6 +126,22 @@ interface FakeClient extends DecisionClient {
   rows: DecisionListRow[];
   /** A pending promise here holds that call until it settles, to order answers against each other. */
   holds: { get?: Promise<void>; draft?: Promise<void>; submit?: Promise<void> };
+  /** FR-DEC-007: the delivery the server reports, the previewText a draft save answers, and the calls the window made. */
+  deliveryView: DecisionDeliveryView;
+  submitEnters: Array<boolean | undefined>;
+  deliveryCalls: Array<{ id: string; action: string; sessionKey?: string }>;
+  cancels: string[];
+  sessions: DecisionTargetCandidate[];
+}
+
+/** What the server would type for the draft; the window shows it as the preview and never formats one itself. */
+const SERVER_PREVIEW = '[server preview] exactly as the formatter built it\n1. kept verbatim';
+
+function deliveryOf(fields: Partial<DecisionDeliveryView> = {}): DecisionDeliveryView {
+  return {
+    id: 'DR-0042', state: 'none', targetSessionKey: null, enter: false, reason: null, reasons: [], waitingSince: null, elapsedMs: null,
+    insertNowEmphasised: false, failure: null, deliveredAt: null, text: SERVER_PREVIEW, actions: [], ...fields,
+  };
 }
 
 /** A promise the test settles when it wants the held call to answer. */
@@ -139,6 +157,7 @@ const draftSelections = (client: FakeClient) => client.drafts.map((draft) => dra
 function fakeClient(initial: DecisionRecord = record()): FakeClient {
   const client: FakeClient = {
     current: initial, gets: 0, lists: 0, drafts: [], submits: [], submitAnswer: null, draftAnswer: null, rows: [], holds: {},
+    deliveryView: deliveryOf(), submitEnters: [], deliveryCalls: [], cancels: [], sessions: [],
     list: async () => { client.lists += 1; return structuredClone(client.rows); },
     get: async () => {
       client.gets += 1;
@@ -155,11 +174,22 @@ function fakeClient(initial: DecisionRecord = record()): FakeClient {
     },
     submit: async (id, input) => {
       client.submits.push({ id, answers: structuredClone(input.answers), uiLang: input.uiLang });
+      client.submitEnters.push(input.pressEnter);
       if (client.holds.submit) await client.holds.submit;
       if (client.submitAnswer) return client.submitAnswer();
       client.current = record({ status: 'decided', revision: 1, decidedAt: '2026-12-02T03:05:00.000Z' });
       return { ok: true, decision: structuredClone(client.current) };
     },
+    delivery: async () => ({ ok: true, decision: structuredClone(client.current), delivery: structuredClone(client.deliveryView) }),
+    deliveryAction: async (id, action, sessionKey) => {
+      client.deliveryCalls.push({ id, action, ...(sessionKey === undefined ? {} : { sessionKey }) });
+      return { ok: true, decision: structuredClone(client.current), delivery: structuredClone(client.deliveryView) };
+    },
+    cancelDelivery: async (id) => {
+      client.cancels.push(id);
+      return { ok: true, decision: structuredClone(client.current) };
+    },
+    targets: async () => structuredClone(client.sessions),
   };
   return client;
 }
@@ -1267,4 +1297,301 @@ test('FR-DEC-004 AC-2: a reference opened in the window stays open when the requ
   await settle();
   assert.equal(client.gets, gets + 1, 'the request was reread');
   assert.ok(document.querySelector('.decision-background .decision-ref-panel'), 'the reference the user opened is still open');
+});
+
+// ---- FR-DEC-007: summary, delivery banner and target picker ---------------------------------
+
+/** Every item answered, so Decide submits. */
+const fullDraft = () => [
+  answerRow(1, { selectedOptionKeys: ['a'] }),
+  answerRow(2, { selectedOptionKeys: ['p'] }),
+  answerRow(3, { text: 'Signed out' }),
+  answerRow(4, { selectedOptionKeys: ['x'] }),
+];
+const decidedRecord = (fields: Partial<DecisionRecord> = {}) => record({
+  status: 'decided', revision: 1, decidedAt: '2026-12-02T03:05:00.000Z', deliveryState: 'waiting', deliveryTargetSessionKey: 'k-api',
+  draft: fullDraft(), answers: fullDraft().map((answer) => ({ ...answer, revision: 1 })), ...fields,
+});
+const summary = () => document.querySelector('.decision-summary');
+const banner = () => document.querySelector('.decision-delivery-banner');
+const bannerActions = () => [...(banner()?.querySelectorAll('[data-delivery-action]') ?? [])].map((button) => button.getAttribute('data-delivery-action'));
+const picker = () => document.querySelector('.decision-target-picker');
+const pickerRows = () => [...(picker()?.querySelectorAll('[data-target-session]') ?? [])].map((row) => row.getAttribute('data-target-session'));
+const pickerChecked = () => (picker()?.querySelector('input:checked')?.closest('[data-target-session]')?.getAttribute('data-target-session')) ?? null;
+const fill = (key: string, params: Record<string, string | number>) => Object.entries(params).reduce((text, [name, value]) => text.replace('{' + name + '}', String(value)), msg(key));
+const session = (sessionKey: string, fields: Partial<DecisionTargetCandidate> = {}): DecisionTargetCandidate => ({
+  sessionKey, alias: 'alias-' + sessionKey, cwd: null, agentKind: null, workspaceId: null, ...fields,
+});
+
+test('FR-DEC-007 AC-1: the summary shows the chosen answers, the target session, the Press Enter too toggle and the server preview verbatim', async () => {
+  const client = fakeClient(record({ draft: [answerRow(1, { selectedOptionKeys: ['a'] }), answerRow(3, { text: 'Signed out' }), answerRow(4, { via: 'deferred' })] }));
+  await openWindow(client);
+  const answers = summary()?.querySelector('.decision-summary-answers');
+  assert.ok(answers, 'the chosen answers are listed');
+  assert.match(answers.textContent ?? '', /httpOnly cookie/);
+  assert.match(answers.textContent ?? '', /Signed out/);
+  has(answers.textContent, 'decision.option.decideLater');
+  assert.match(summary()?.querySelector('.decision-summary-target')?.textContent ?? '', /api-server/);
+  const enter = summary()?.querySelector('.decision-summary-enter input[type="checkbox"]') as HTMLInputElement | null;
+  assert.ok(enter, 'the Press Enter too toggle');
+  assert.equal(enter.checked, false, 'off by default');
+  has(summary()?.querySelector('.decision-summary-enter')?.textContent, 'decision.summary.pressEnter');
+  assert.equal(summary()?.querySelector('.decision-preview')?.textContent, SERVER_PREVIEW, 'the preview is the text the server built');
+  client.deliveryView = deliveryOf({ text: 'second server preview' });
+  await click(option(document, 2, 'p')?.querySelector('.decision-option-label'));
+  await settle();
+  assert.equal(client.drafts.length, 1, 'the change was saved');
+  assert.equal(summary()?.querySelector('.decision-preview')?.textContent, 'second server preview', 'a saved draft brings the new server preview');
+});
+
+test('FR-DEC-007 AC-1: without a server preview the summary says so and formats none of its own', async () => {
+  const client = fakeClient(record({ draft: [answerRow(1, { selectedOptionKeys: ['a'] })] }));
+  client.deliveryView = deliveryOf({ text: null });
+  await openWindow(client);
+  assert.ok(summary()?.querySelector('.decision-preview') === null);
+  has(summary()?.textContent, 'decision.summary.previewUnavailable');
+});
+
+test('FR-DEC-007 AC-1: a request whose requester session is gone shows its target as closed in the summary', async () => {
+  await openWindow(fakeClient(record({ requesterAlive: false })));
+  has(summary()?.querySelector('.decision-summary-target')?.textContent, 'decision.summary.targetGone');
+});
+
+test('FR-DEC-007 AC-2: the one-time warning is due only with Press Enter too on and until it was shown once', () => {
+  const values = new Map<string, string>();
+  const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
+  assert.equal(model.enterWarningDue(false, storage), false);
+  assert.equal(model.enterWarningDue(true, storage), true);
+  model.rememberEnterWarning(storage);
+  assert.equal(model.enterWarningDue(true, storage), false);
+  assert.equal(model.enterWarningDue(true, null), true, 'without storage the warning is shown every time');
+});
+
+test('FR-DEC-007 AC-2: the first insert with Press Enter too on shows the warning before anything is submitted', async () => {
+  const client = fakeClient(record({ draft: fullDraft() }));
+  const { cleanup } = await openWindow(client);
+  await click(summary()?.querySelector('.decision-summary-enter input'));
+  await click(decide(document));
+  const warning = summary()?.querySelector('.decision-enter-warning');
+  assert.ok(warning, 'the warning is shown');
+  has(warning.textContent, 'decision.summary.enterWarning');
+  assert.equal(client.submits.length, 0, 'nothing is inserted before the user confirms');
+  await click(warning.querySelector('button.decision-enter-confirm'));
+  assert.equal(client.submits.length, 1);
+  assert.deepEqual(client.submitEnters, [true], 'submitted with Press Enter too');
+  await cleanup();
+  const again = fakeClient(record({ draft: fullDraft() }));
+  await openWindow(again);
+  await click(summary()?.querySelector('.decision-summary-enter input'));
+  await click(decide(document));
+  assert.ok(summary()?.querySelector('.decision-enter-warning') === null, 'shown only once');
+  assert.deepEqual(again.submitEnters, [true]);
+});
+
+test('FR-DEC-007 AC-2: Back on the warning submits nothing, and with Press Enter too off no warning is shown', async () => {
+  const client = fakeClient(record({ draft: fullDraft() }));
+  const { cleanup } = await openWindow(client);
+  await click(summary()?.querySelector('.decision-summary-enter input'));
+  await click(decide(document));
+  await click(summary()?.querySelector('.decision-enter-warning button.decision-enter-back'));
+  assert.ok(summary()?.querySelector('.decision-enter-warning') === null);
+  assert.equal(client.submits.length, 0);
+  await cleanup();
+  const plain = fakeClient(record({ draft: fullDraft() }));
+  await openWindow(plain);
+  await click(decide(document));
+  assert.ok(summary()?.querySelector('.decision-enter-warning') === null);
+  assert.deepEqual(plain.submitEnters, [false], 'Press Enter too stays off');
+});
+
+test('FR-DEC-007 AC-3: a waiting delivery is a banner with its reason, the elapsed wait and the actions offered', async () => {
+  const client = fakeClient(decidedRecord());
+  client.deliveryView = deliveryOf({
+    state: 'waiting', targetSessionKey: 'k-api', reason: 'AGENT_NOT_FOREGROUND', reasons: ['AGENT_NOT_FOREGROUND'], waitingSince: '2026-12-02T03:05:00.000Z',
+    elapsedMs: 75_000, insertNowEmphasised: true, actions: ['insert-now', 'copy-text', 'choose-session', 'record-only', 'cancel-and-edit'],
+  });
+  await openWindow(client);
+  assert.equal(banner()?.getAttribute('data-delivery-state'), 'waiting');
+  has(banner()?.textContent, 'decision.delivery.reason.AGENT_NOT_FOREGROUND');
+  assert.ok(banner()?.textContent?.includes(fill('decision.delivery.elapsedMinutes', { minutes: 1, seconds: 15 })), banner()?.textContent ?? '');
+  assert.deepEqual(bannerActions(), ['insert-now', 'copy-text', 'choose-session', 'record-only', 'cancel-and-edit']);
+  assert.equal(banner()?.querySelector('[data-delivery-action="insert-now"]')?.getAttribute('data-emphasised'), 'true');
+});
+
+test('FR-DEC-007 AC-3: a delivered banner shows the time, Go to terminal and View typed text', async () => {
+  const client = fakeClient(decidedRecord({ deliveryState: 'delivered', deliveredAt: '2026-12-02T03:06:00.000Z', deliveredText: 'TYPED TEXT' }));
+  client.deliveryView = deliveryOf({ state: 'delivered', targetSessionKey: 'k-api', deliveredAt: '2026-12-02T03:06:00.000Z', text: 'TYPED TEXT' });
+  const went: string[] = [];
+  await render(h(DecisionWindow, { id: 'DR-0042', surface: 'window', client, onClose: () => undefined, onGoToTerminal: (key: string) => { went.push(key); } }));
+  assert.equal(banner()?.getAttribute('data-delivery-state'), 'delivered');
+  assert.equal(banner()?.querySelector('time')?.getAttribute('dateTime'), '2026-12-02T03:06:00.000Z');
+  await click(banner()?.querySelector('button.decision-go-to-terminal'));
+  assert.deepEqual(went, ['k-api']);
+  assert.ok(banner()?.querySelector('.decision-typed-text') === null, 'the typed text opens on request');
+  await click(banner()?.querySelector('button.decision-view-typed'));
+  assert.equal(banner()?.querySelector('.decision-typed-text')?.textContent, 'TYPED TEXT');
+});
+
+test('FR-DEC-007 AC-3: a failed banner shows the reason and the actions offered', async () => {
+  const client = fakeClient(decidedRecord({ deliveryState: 'failed', deliveryFailureCode: 'PASTE_NOT_ACCEPTED' }));
+  client.deliveryView = deliveryOf({ state: 'failed', targetSessionKey: 'k-api', failure: 'PASTE_NOT_ACCEPTED', actions: ['retry', 'choose-session', 'copy-text'] });
+  await openWindow(client);
+  assert.equal(banner()?.getAttribute('data-delivery-state'), 'failed');
+  has(banner()?.textContent, 'decision.delivery.failure.PASTE_NOT_ACCEPTED');
+  assert.deepEqual(bannerActions(), ['retry', 'choose-session', 'copy-text']);
+  assert.ok(picker() === null, 'the session is there: no picker until asked');
+  await click(banner()?.querySelector('[data-delivery-action="choose-session"]'));
+  assert.ok(picker(), 'Choose another session of a failed delivery opens the picker');
+});
+
+test('FR-DEC-007 AC-4: with the requester session gone the picker opens, ordered by the rules, preselecting the one session meeting the first', async () => {
+  const client = fakeClient(decidedRecord({ requesterAlive: false, deliveryState: 'failed', deliveryFailureCode: 'SESSION_GONE' }));
+  client.deliveryView = deliveryOf({ state: 'failed', targetSessionKey: 'k-api', failure: 'SESSION_GONE', actions: ['retry', 'choose-session', 'copy-text'] });
+  client.sessions = [
+    session('k-rest'),
+    session('k-ws', { workspaceId: 'w1' }),
+    session('k-cwd', { cwd: '/work', agentKind: 'codex' }),
+    session('k-both', { cwd: '/work', agentKind: 'claude' }),
+  ];
+  await openWindow(client);
+  assert.ok(picker(), 'the picker is offered');
+  assert.deepEqual(pickerRows(), ['k-both', 'k-cwd', 'k-ws', 'k-rest']);
+  assert.equal(pickerChecked(), 'k-both');
+});
+
+test('FR-DEC-007 AC-4: Choose another session of a held delivery opens the picker, with nothing preselected when two sessions meet the first rule', async () => {
+  const client = fakeClient(decidedRecord());
+  client.deliveryView = deliveryOf({
+    state: 'waiting', targetSessionKey: 'k-api', reason: 'BRACKETED_PASTE_OFF', reasons: ['BRACKETED_PASTE_OFF'], elapsedMs: 1000,
+    actions: ['copy-text', 'choose-session', 'record-only', 'cancel-and-edit'],
+  });
+  client.sessions = [session('k-api', { cwd: '/work', agentKind: 'claude' }), session('k-1', { cwd: '/work', agentKind: 'claude' }), session('k-2', { cwd: '/work', agentKind: 'claude' })];
+  await openWindow(client);
+  assert.ok(picker() === null);
+  await click(banner()?.querySelector('[data-delivery-action="choose-session"]'));
+  assert.ok(picker(), 'the picker opens on request');
+  assert.deepEqual(pickerRows(), ['k-1', 'k-2'], 'the current target is not offered again');
+  assert.equal(pickerChecked(), null);
+  assert.equal((picker()?.querySelector('button.decision-target-choose') as HTMLButtonElement | null)?.disabled, true, 'nothing chosen yet');
+  await click(picker()?.querySelector('[data-target-session="k-2"] input'));
+  assert.equal(pickerChecked(), 'k-2');
+  await click(picker()?.querySelector('button.decision-target-choose'));
+  assert.deepEqual(client.deliveryCalls, [{ id: 'DR-0042', action: 'choose-session', sessionKey: 'k-2' }], 'the session the user picked');
+});
+
+test('FR-DEC-007 AC-5: Record only in the target picker ends the delivery as recorded and types nothing', async () => {
+  const client = fakeClient(decidedRecord({ requesterAlive: false, deliveryState: 'failed', deliveryFailureCode: 'SESSION_GONE' }));
+  client.deliveryView = deliveryOf({ state: 'failed', targetSessionKey: 'k-api', failure: 'SESSION_GONE', actions: ['retry', 'choose-session', 'copy-text'] });
+  client.sessions = [session('k-1')];
+  await openWindow(client);
+  client.deliveryView = deliveryOf({ state: 'recorded', targetSessionKey: 'k-api', text: null });
+  await click(picker()?.querySelector('button.decision-target-record-only'));
+  assert.deepEqual(client.deliveryCalls, [{ id: 'DR-0042', action: 'record-only' }]);
+  assert.ok(picker() === null);
+  assert.equal(banner()?.getAttribute('data-delivery-state'), 'recorded');
+  has(banner()?.textContent, 'decision.delivery.recorded');
+});
+
+test('FR-DEC-007 AC-6: insert now, retry and another session are POST /api/decisions/:id/delivery, cancel and edit is DELETE', () => {
+  assert.deepEqual(model.decisionDeliveryCall('DR-0042', 'insert-now'), { method: 'POST', path: '/api/decisions/DR-0042/delivery', body: { action: 'insert-now' } });
+  assert.deepEqual(model.decisionDeliveryCall('DR-0042', 'retry'), { method: 'POST', path: '/api/decisions/DR-0042/delivery', body: { action: 'retry' } });
+  assert.deepEqual(model.decisionDeliveryCall('DR-0042', 'choose-session', 'k-2'), { method: 'POST', path: '/api/decisions/DR-0042/delivery', body: { action: 'choose-session', sessionKey: 'k-2' } });
+  assert.deepEqual(model.decisionDeliveryCall('DR-0042', 'record-only'), { method: 'POST', path: '/api/decisions/DR-0042/delivery', body: { action: 'record-only' } });
+  assert.deepEqual(model.decisionDeliveryCall('DR 1/x', 'cancel-and-edit'), { method: 'DELETE', path: '/api/decisions/DR%201%2Fx/delivery' });
+});
+
+test('FR-DEC-007 AC-6: the HTTP client reads the delivery, posts the actions, deletes for cancel and edit, all with the JWT', async () => {
+  const { decisionApi } = await import('../../src/services/api.ts');
+  const calls: Array<{ url: string; method: string; body: unknown; auth: string | null }> = [];
+  const replies: Response[] = [];
+  const originalFetch = globalThis.fetch;
+  view().localStorage.setItem('cws_auth_token', 'jwt-for-decisions');
+  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(input), method: init?.method ?? 'GET', body: init?.body === undefined ? undefined : JSON.parse(String(init.body)), auth: new Headers(init?.headers).get('Authorization') });
+    return replies.shift()!;
+  };
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  try {
+    const current = decidedRecord();
+    const delivery = deliveryOf({ state: 'waiting', actions: ['insert-now'] });
+    for (let n = 0; n < 5; n += 1) replies.push(json(200, { decision: current, delivery }));
+    replies.push(json(200, { decision: record() }));
+    replies.push(json(200, { includeSelf: true, sessions: [{ sessionKey: 'k-1', alias: 'one', cwd: '/work', agentKind: 'claude', workspaceId: 'w1', status: 'idle' }, { sessionKey: 'k-2', alias: 'two' }] }));
+    assert.deepEqual(await decisionApi.delivery('DR-0042'), { ok: true, decision: current, delivery });
+    assert.equal((await decisionApi.deliveryAction('DR-0042', 'insert-now')).ok, true);
+    assert.equal((await decisionApi.deliveryAction('DR-0042', 'retry')).ok, true);
+    assert.equal((await decisionApi.deliveryAction('DR-0042', 'choose-session', 'k-2')).ok, true);
+    assert.equal((await decisionApi.deliveryAction('DR-0042', 'record-only')).ok, true);
+    assert.equal((await decisionApi.cancelDelivery('DR-0042')).ok, true);
+    assert.deepEqual(await decisionApi.targets(), [
+      { sessionKey: 'k-1', alias: 'one', cwd: '/work', agentKind: 'claude', workspaceId: 'w1' },
+      { sessionKey: 'k-2', alias: 'two', cwd: null, agentKind: null, workspaceId: null },
+    ]);
+    assert.deepEqual(calls.slice(0, 6).map((call) => [call.method, call.url, call.body]), [
+      ['GET', '/api/decisions/DR-0042/delivery', undefined],
+      ['POST', '/api/decisions/DR-0042/delivery', { action: 'insert-now' }],
+      ['POST', '/api/decisions/DR-0042/delivery', { action: 'retry' }],
+      ['POST', '/api/decisions/DR-0042/delivery', { action: 'choose-session', sessionKey: 'k-2' }],
+      ['POST', '/api/decisions/DR-0042/delivery', { action: 'record-only' }],
+      ['DELETE', '/api/decisions/DR-0042/delivery', undefined],
+    ]);
+    assert.equal(calls.every((call) => call.auth === 'Bearer jwt-for-decisions'), true, 'every call carries the JWT');
+  } finally {
+    globalThis.fetch = originalFetch;
+    view().localStorage.removeItem('cws_auth_token');
+  }
+});
+
+test('FR-DEC-007 AC-6: the banner actions call the delivery endpoint, and Cancel and edit the cancel', async () => {
+  const client = fakeClient(decidedRecord());
+  client.deliveryView = deliveryOf({
+    state: 'waiting', targetSessionKey: 'k-api', reason: 'SESSION_BUSY', reasons: ['SESSION_BUSY'], elapsedMs: 5000,
+    actions: ['insert-now', 'copy-text', 'choose-session', 'record-only', 'cancel-and-edit'],
+  });
+  await openWindow(client);
+  await click(banner()?.querySelector('[data-delivery-action="insert-now"]'));
+  assert.deepEqual(client.deliveryCalls, [{ id: 'DR-0042', action: 'insert-now' }]);
+  await click(banner()?.querySelector('[data-delivery-action="cancel-and-edit"]'));
+  assert.deepEqual(client.cancels, ['DR-0042']);
+  assert.equal(client.deliveryCalls.length, 1, 'cancel and edit is not a delivery POST');
+  client.current = decidedRecord({ deliveryState: 'failed', deliveryFailureCode: 'INPUT_BUSY' });
+  client.deliveryView = deliveryOf({ state: 'failed', targetSessionKey: 'k-api', failure: 'INPUT_BUSY', actions: ['retry', 'choose-session', 'copy-text'] });
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  await click(banner()?.querySelector('[data-delivery-action="retry"]'));
+  assert.deepEqual(client.deliveryCalls.map((call) => call.action), ['insert-now', 'retry']);
+});
+
+test('FR-DEC-007 AC-7: when recovery replaced the requester session the user picks the new session and the result is inserted there', async () => {
+  const client = fakeClient(decidedRecord({ requesterAlive: false, deliveryState: 'failed', deliveryFailureCode: 'SESSION_GONE' }));
+  client.deliveryView = deliveryOf({ state: 'failed', targetSessionKey: 'k-api', failure: 'SESSION_GONE', actions: ['retry', 'choose-session', 'copy-text'] });
+  client.sessions = [session('k-web', { cwd: '/web', agentKind: 'claude', workspaceId: 'w1' }), session('k-recovered', { alias: 'api-server', cwd: '/work', agentKind: 'claude', workspaceId: 'w1' })];
+  await openWindow(client);
+  assert.equal(pickerChecked(), 'k-recovered');
+  client.current = decidedRecord({ requesterAlive: false, deliveryState: 'delivered', deliveryTargetSessionKey: 'k-recovered', deliveredAt: '2026-12-02T03:09:00.000Z' });
+  client.deliveryView = deliveryOf({ state: 'delivered', targetSessionKey: 'k-recovered', deliveredAt: '2026-12-02T03:09:00.000Z', text: 'TYPED' });
+  await click(picker()?.querySelector('button.decision-target-choose'));
+  assert.deepEqual(client.deliveryCalls, [{ id: 'DR-0042', action: 'choose-session', sessionKey: 'k-recovered' }]);
+  assert.ok(picker() === null);
+  assert.equal(banner()?.getAttribute('data-delivery-state'), 'delivered');
+});
+
+test('FR-DEC-007 AC-4 AC-7: a session that appears after the window opened is offered once the request is read again', async () => {
+  const client = fakeClient(decidedRecord({ requesterAlive: false, deliveryState: 'failed', deliveryFailureCode: 'SESSION_GONE' }));
+  client.deliveryView = deliveryOf({ state: 'failed', targetSessionKey: 'k-api', failure: 'SESSION_GONE', actions: ['retry', 'choose-session', 'copy-text'] });
+  await openWindow(client);
+  has(picker()?.textContent, 'decision.target.empty');
+  client.sessions = [session('k-recovered', { cwd: '/work', agentKind: 'claude', workspaceId: 'w1' })];
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.deepEqual(pickerRows(), ['k-recovered']);
+  assert.equal(pickerChecked(), 'k-recovered');
+});
+
+test('FR-DEC-007 AC-5: a decision recorded without typing says so where the preview would be', async () => {
+  const client = fakeClient(decidedRecord({ deliveryState: 'recorded' }));
+  client.deliveryView = deliveryOf({ state: 'recorded', targetSessionKey: 'k-api', text: null });
+  await openWindow(client);
+  assert.ok(summary()?.querySelector('.decision-preview-unavailable') === null, 'nothing is coming to preview');
+  has(summary()?.querySelector('.decision-summary-preview')?.textContent, 'decision.delivery.recorded');
 });

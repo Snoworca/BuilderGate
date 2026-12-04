@@ -448,6 +448,7 @@
     "./tests/unit/editorWindowPopout.test.ts",
     "./tests/unit/editorWindowPopoutDom.test.ts",
     "./tests/unit/decisionModel.test.ts",
+    "./tests/unit/decisionTargetModel.test.ts",
     "./tests/unit/decisionMarkdown.test.ts",
     "./tests/unit/decisionSecurity.test.ts"
   ],

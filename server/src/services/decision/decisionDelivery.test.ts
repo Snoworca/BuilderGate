@@ -565,3 +565,17 @@ test('FR-DEC-006 AC-11 a messenger paste and decision pastes to one session each
   assert.deepEqual(writes.map((w) => w.slice(PASTE_START.length, -PASTE_END.length)), ['room line\nmore', 'decision one\nsecond line', 'decision two\nx'],
     'the two only interleave between whole pastes');
 });
+
+test('FR-DEC-007 AC-1 the delivery view of a pending request carries the server-built preview of its draft, the text a decision would type', { timeout: 10_000 }, async () => {
+  const h = await harness();
+  const registered = h.service.register({ body: body.replace('Login', 'Login preview'), requester: requester('key-a') });
+  assert.equal(registered.ok, true, JSON.stringify(registered));
+  const id = (registered as { ok: true; decision: { id: string } }).decision.id;
+  assert.equal(h.service.saveDraft(id, { answers }).ok, true);
+  const view = h.view(id);
+  assert.equal(view.state, 'none');
+  assert.deepEqual(view.actions, [], 'a pending request offers no delivery action');
+  assert.equal(view.text, resultTextOf(h, id), 'the preview is the one formatter output for the draft');
+  assert.ok(String(view.text).includes('Cookie'), String(view.text));
+  assert.equal(h.pasted.length, 0, 'nothing is typed for a preview');
+});
