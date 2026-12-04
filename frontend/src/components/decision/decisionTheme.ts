@@ -56,8 +56,8 @@ export function writeDecisionTheme(theme: DecisionTheme, storage: PreferenceStor
  */
 let unstoredChoice: DecisionTheme | null = null;
 
-/** How many decision surfaces are subscribed to the theme now. */
-let subscribedSurfaces = 0;
+/** One entry per live subscription, so an unsubscribe called twice removes it once. */
+const activeSubscriptions = new Set<symbol>();
 
 // @req FR-DEC-011 AC-4
 /** Whether a storage event changes the decision theme: one for its key, or a cleared storage (no key). */
@@ -78,27 +78,28 @@ function followNewerStorage(event: StorageEvent): void {
 }
 
 /** Listens while a surface is subscribed or a refused choice exists, so the refusal ends even with no surface mounted. */
-function listenForNewerStorage(): void {
-  if (subscribedSurfaces > 0 || unstoredChoice !== null) window.addEventListener('storage', followNewerStorage);
+function syncStorageListener(): void {
+  if (activeSubscriptions.size > 0 || unstoredChoice !== null) window.addEventListener('storage', followNewerStorage);
   else window.removeEventListener('storage', followNewerStorage);
 }
 
 function holdUnstoredChoice(theme: DecisionTheme | null): void {
   unstoredChoice = theme;
-  listenForNewerStorage();
+  syncStorageListener();
 }
 
 // @req FR-DEC-011 AC-3 AC-4
 /** Calls `onChange` on each source the decision theme follows: a choice in this tab or another, and the app theme. Returns the unsubscribe. */
 export function subscribeDecisionTheme(onChange: () => void): () => void {
+  const subscription = Symbol('decision theme subscription');
   window.addEventListener(DECISION_THEME_CHANGE_EVENT, onChange);
-  subscribedSurfaces += 1;
-  listenForNewerStorage();
+  activeSubscriptions.add(subscription);
+  syncStorageListener();
   const stopFollowingApp = subscribeAppliedTheme(onChange);
   return () => {
+    if (!activeSubscriptions.delete(subscription)) return;
     window.removeEventListener(DECISION_THEME_CHANGE_EVENT, onChange);
-    subscribedSurfaces -= 1;
-    listenForNewerStorage();
+    syncStorageListener();
     stopFollowingApp();
   };
 }
