@@ -888,3 +888,72 @@ test('FR-DEC-003 AC-11: a decision of another screen after this screen decided i
   assert.equal(document.querySelector('.decision-elsewhere')?.textContent, msg('decision.readOnly.decidedElsewhere'));
   assert.deepEqual(checkedKeys(card(document, 1)!), ['b']);
 });
+
+// ---- FR-DEC-004: reference chips in the window ------------------------------------------------
+
+const referencedRequest = {
+  ...request,
+  background: 'The session cookie rule is REF-A; see REF-A again.',
+  references: [
+    { key: 'REF-A', title: 'Cookie rule', body: 'Cookies carry **REF-B**.', source: 'docs/auth.md' },
+    { key: 'REF-B', title: 'Second rule', body: 'Nested.', source: null },
+  ],
+  items: [{ ...request.items[0], detail: 'Weigh REF-B before choosing.' }, ...request.items.slice(1)],
+};
+
+test('FR-DEC-004 AC-1: the window reads the references of the request document', () => {
+  const doc = model.readDecisionDocument(referencedRequest);
+  assert.deepEqual(doc.references.map((reference) => reference.key), ['REF-A', 'REF-B']);
+  assert.deepEqual(model.readDecisionDocument({ title: 'x' }).references, []);
+});
+
+test('FR-DEC-004 AC-1: keys in the background and an item detail are chips; the question and options stay plain text', async () => {
+  const first = referencedRequest.items[0]!;
+  const options = first.options ?? [];
+  const client = fakeClient(record({ request: structuredClone({
+    ...referencedRequest,
+    items: [{
+      ...first,
+      title: 'Does REF-A apply?',
+      options: [{ ...options[0], label: 'Follow REF-A', description: 'As REF-B says.' }, ...options.slice(1)],
+    }, ...referencedRequest.items.slice(1)],
+  }) }));
+  await openWindow(client);
+  const dialog = document.querySelector('.decision-view');
+  assert.ok(dialog);
+  const backgroundChips = [...dialog.querySelectorAll('.decision-background .decision-ref-chip')].map((chip) => chip.getAttribute('data-decision-ref'));
+  assert.deepEqual(backgroundChips, ['REF-A', 'REF-A']);
+  const detailChips = [...(card(dialog, 1)?.querySelectorAll('.decision-item-detail .decision-ref-chip') ?? [])].map((chip) => chip.getAttribute('data-decision-ref'));
+  assert.deepEqual(detailChips, ['REF-B']);
+  assert.ok(card(dialog, 1)?.querySelector('.decision-item-question .decision-ref-chip') === null, 'the question is plain text');
+  assert.equal(card(dialog, 1)?.querySelector('.decision-item-question')?.textContent, 'Does REF-A apply?');
+  assert.ok(option(dialog, 1, 'a')?.querySelector('.decision-ref-chip') === null, 'option label and description are plain text');
+  assert.match(option(dialog, 1, 'a')?.textContent ?? '', /Follow REF-A/);
+});
+
+test('FR-DEC-004 AC-2: a chip in the background expands its reference in place and collapses again', async () => {
+  await openWindow(fakeClient(record({ request: structuredClone(referencedRequest) })));
+  const [chip, again] = [...document.querySelectorAll('.decision-background .decision-ref-chip')];
+  await click(chip);
+  assert.equal(document.querySelectorAll('.decision-ref-panel').length, 1, 'only the activated occurrence expands');
+  assert.equal(again.getAttribute('aria-expanded'), 'false');
+  const panel = document.querySelector('.decision-background .decision-ref-panel');
+  assert.ok(panel, 'expanded inside the background');
+  assert.ok(panel.previousElementSibling === chip, 'in place, after the chip');
+  assert.equal(panel.querySelector('.decision-ref-title')?.textContent, 'Cookie rule');
+  assert.equal(panel.querySelector('.decision-ref-body .decision-ref-chip')?.getAttribute('data-decision-ref'), 'REF-B', 'the reference body has chips too');
+  assert.ok(panel.querySelector('.decision-ref-source')?.textContent?.includes('docs/auth.md'));
+  await click(chip);
+  assert.ok(document.querySelector('.decision-background .decision-ref-panel') === null, 'collapsed again');
+});
+
+test('FR-DEC-004 AC-2: a reference opened in the window stays open when the request is reread', async () => {
+  const client = fakeClient(record({ request: structuredClone(referencedRequest) }));
+  await openWindow(client);
+  await click(document.querySelector('.decision-background .decision-ref-chip'));
+  const gets = client.gets;
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.equal(client.gets, gets + 1, 'the request was reread');
+  assert.ok(document.querySelector('.decision-background .decision-ref-panel'), 'the reference the user opened is still open');
+});
