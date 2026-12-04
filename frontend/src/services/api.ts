@@ -1218,11 +1218,14 @@ async function readDecisionResponse<T>(res: Response, read: (status: number, dat
   return read(res.status, data, res.ok ? '' : parseApiErrorPayload(res.status, res.statusText, data));
 }
 
+/** FR-DEC-012: the body of an explanation route: a question, an action on one, or how far the answers were read. */
+type DecisionExplanationBody = DecisionAskBody | { action: string; sessionKey?: string } | { answeredThrough: string };
+
 const decisionPath = (id: string) => `/${encodeURIComponent(id)}`;
 
 // @req FR-DEC-007 AC-6
 /** A decision request at its whole path, behind the JWT, with a JSON body when there is one. */
-function decisionRequest(call: DecisionDeliveryCall | { method: 'GET' | 'PUT' | 'POST' | 'DELETE'; path: string; body?: DecisionDraftBody | DecisionAskBody | { action: string; sessionKey?: string } | { answeredThrough: string } }): Promise<Response> {
+function decisionRequest(call: DecisionDeliveryCall | { method: 'GET' | 'PUT' | 'POST' | 'DELETE'; path: string; body?: DecisionDraftBody | DecisionExplanationBody }): Promise<Response> {
   const { body } = call;
   return authFetch(call.path, {
     method: call.method,
@@ -1244,7 +1247,7 @@ async function listDecisionRows(query: string): Promise<DecisionListRow[] | null
 
 // @req FR-DEC-012 AC-2 AC-5 AC-8 AC-9 AC-10 AC-12
 /** An explanation route of one request, behind the JWT; every answer is the request's explanations, or the refusal. */
-async function explanationCall(method: 'GET' | 'POST' | 'DELETE', id: string, path: string, body?: DecisionAskBody | { action: string; sessionKey?: string } | { answeredThrough: string }) {
+async function explanationCall(method: 'GET' | 'POST' | 'DELETE', id: string, path: string, body?: DecisionExplanationBody) {
   const res = await decisionRequest({ method, path: `${API_BASE}/decisions${decisionPath(id)}${path}`, body });
   return readDecisionResponse(res, readDecisionExplanationsAnswer);
 }

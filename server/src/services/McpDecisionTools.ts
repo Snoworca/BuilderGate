@@ -13,6 +13,8 @@ import { MCP_DECISION_STORE_UNAVAILABLE } from './decision/decisionFeature.js';
 import {
   DECISION_GUIDE_TOOL,
   DECISION_ITEM_TYPES,
+  DECISION_REFERENCE_FIELDS,
+  checkDecisionAnswer,
   checkDecisionRequest,
   type DecisionRequestInvalid,
   type DecisionRequestTooLarge,
@@ -400,20 +402,12 @@ function explain(service: McpDecisionService, args: Rec, requester: DecisionRequ
 const explainInvalid = (path: string, reason: string): DecisionRequestInvalid =>
   ({ ok: false, code: 'DECISION_INVALID', path, reason, guide: DECISION_GUIDE_TOOL });
 
-const EXPLAIN_REFERENCE_FIELDS = ['key', 'title', 'body', 'source'] as const;
-
-/** The request fields an answer is checked as, named back as the explain arguments they came from. */
-const EXPLAIN_FIELD_NAMES: Readonly<Record<string, string>> = { background: 'markdown', request: 'answer' };
-const explainField = (field: string): string => EXPLAIN_FIELD_NAMES[field] ?? field;
-
 type ExplainArguments = { ok: true; id: string; input: Omit<DecisionExplainInput, 'answerer'> };
 
 // @req IR-DEC-004 AC-2 AC-6
 /**
  * The explain arguments the service takes, or the first one that is malformed or over its size limit. The markdown and
- * references are checked by the request validator (D-024) as the background and references of a request, which holds
- * them to the mermaid limits and to the size of a whole request; that request text is never smaller than the answer
- * they make together, so the stored answer keeps within 256 KB.
+ * references are held to the request limits (D-024) by the request validator, which names them as these arguments.
  */
 function checkExplainArguments(args: Rec): ExplainArguments | DecisionRequestInvalid | DecisionRequestTooLarge {
   if (!isId(args.id)) return idRequired() as DecisionRequestInvalid;
@@ -422,13 +416,11 @@ function checkExplainArguments(args: Rec): ExplainArguments | DecisionRequestInv
   if (question !== undefined && (typeof question !== 'string' || question === '')) return explainInvalid('question', 'question is a question id, like Q2');
   if (typeof markdown !== 'string' || markdown.trim() === '') return explainInvalid('markdown', 'markdown is required text');
   if (!isWellFormedUnicode(markdown)) return explainInvalid('markdown', 'markdown is not well-formed Unicode');
-  const checked = checkDecisionRequest({ title: DECISION_EXPLAIN_TOOL, background: markdown, references, items: [{ type: 'text', title: DECISION_EXPLAIN_TOOL }] });
-  if (!checked.ok) {
-    return checked.code === 'DECISION_INVALID' ? { ...checked, path: explainField(checked.path) } : { ...checked, field: explainField(checked.field) };
-  }
+  const refused = checkDecisionAnswer({ markdown, references });
+  if (refused) return refused;
   const cited = (references ?? []) as DecisionExplainReference[];
   for (const [index, reference] of cited.entries()) {
-    const malformed = EXPLAIN_REFERENCE_FIELDS.find((field) => typeof reference[field] === 'string' && !isWellFormedUnicode(reference[field] as string));
+    const malformed = DECISION_REFERENCE_FIELDS.find((field) => typeof reference[field] === 'string' && !isWellFormedUnicode(reference[field] as string));
     if (malformed !== undefined) return explainInvalid(`references[${index}].${malformed}`, `${malformed} is not well-formed Unicode`);
   }
   return {

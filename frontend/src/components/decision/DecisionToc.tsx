@@ -1,6 +1,7 @@
 // FR-DEC-014: the table of contents of a long request — progress, and one entry per item that moves to its card.
 // Each entry says its state with a mark as well as words, so it is not told by colour alone.
 import { t, type MessageKey } from '../../i18n/i18n.ts';
+import { DecisionExplanationMark } from './DecisionExplanationMark.tsx';
 
 export type DecisionTocState = 'done' | 'current' | 'open';
 
@@ -61,12 +62,8 @@ export function DecisionToc({ entries, answered, onGo }: DecisionTocProps) {
               {' '}
               <span className="decision-toc-title">{entry.title}</span>
               <span className="ui-visually-hidden">{t(STATE_LABEL[entry.state])}</span>
-              {entry.waiting === true && (
-                <span className="decision-toc-waiting"><span aria-hidden="true">{'\u25f7'}</span><span className="ui-visually-hidden">{t('decision.explain.waitingMark')}</span></span>
-              )}
-              {entry.unread === true && (
-                <span className="decision-toc-unread"><span aria-hidden="true">{'\u25cf'}</span><span className="ui-visually-hidden">{t('decision.explain.unreadMark')}</span></span>
-              )}
+              {entry.waiting === true && <DecisionExplanationMark kind="waiting" className="decision-toc-waiting" />}
+              {entry.unread === true && <DecisionExplanationMark kind="unread" className="decision-toc-unread" />}
             </button>
           </li>
         ))}

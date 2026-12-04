@@ -290,43 +290,55 @@ export class DecisionDelivery {
   // @req FR-DEC-006 AC-6 AC-10
   /** Queues an attempt on the target session. force is Insert now: it types past every hold but bracketed paste off. */
   enqueue(id: string, options: { force?: boolean } = {}): Promise<void> {
-    const { terminal } = this.deps;
-    if (!terminal || this.stopped) return Promise.resolve();
-    const target = getDecisionRequest(this.deps.db, id)?.deliveryTargetSessionKey;
-    if (!target) return Promise.resolve();
-    const force = options.force === true;
-    const slot = `${id} ${target}`;
-    if (!force) {
-      if (this.queued.has(slot)) return Promise.resolve();
-      this.queued.add(slot);
-    }
-    return this.queue.run(target, async () => {
-      if (!force) this.queued.delete(slot);
-      await this.attempt(id, target, terminal, force);
-    }).catch((error: unknown) => {
-      console.warn('[Decision] delivery attempt failed', JSON.stringify({ id, error: error instanceof Error ? error.message : String(error) }));
+    return this.queueAttempt({
+      key: id,
+      target: () => getDecisionRequest(this.deps.db, id)?.deliveryTargetSessionKey,
+      force: options.force === true,
+      attempt: (target, terminal, force) => this.attempt(id, target, terminal, force),
+      failure: { message: 'delivery attempt failed', context: { id } },
     });
   }
 
   // @req FR-DEC-012 AC-3 AC-5
   /** Queues an attempt of an explanation prompt on its session, in the one queue of that session. force is Insert now. */
   enqueueQuestion(id: string, questionId: string, options: { force?: boolean } = {}): Promise<void> {
+    return this.queueAttempt({
+      key: questionKey(id, questionId),
+      target: () => readQuestion(this.deps.db, id, questionId)?.target,
+      force: options.force === true,
+      attempt: (target, terminal, force) => this.attemptQuestion(id, questionId, target, terminal, force),
+      failure: { message: 'explanation delivery attempt failed', context: { id, questionId } },
+    });
+  }
+
+  // @req FR-DEC-006 AC-6 AC-10
+  // @req FR-DEC-012 AC-5
+  /**
+   * The one queueing of an attempt, a result's or an explanation prompt's: on its target session's queue, once per key
+   * and session unless forced (Insert now). The target is read only once there is a terminal to type into.
+   */
+  private queueAttempt(job: {
+    key: string;
+    target: () => string | null | undefined;
+    force: boolean;
+    attempt: (target: string, terminal: DecisionTerminal, force: boolean) => Promise<void>;
+    failure: { message: string; context: Record<string, string> };
+  }): Promise<void> {
     const { terminal } = this.deps;
     if (!terminal || this.stopped) return Promise.resolve();
-    const target = readQuestion(this.deps.db, id, questionId)?.target;
+    const target = job.target();
     if (!target) return Promise.resolve();
-    const force = options.force === true;
-    const key = questionKey(id, questionId);
-    const slot = `${key} ${target}`;
+    const { force } = job;
+    const slot = `${job.key} ${target}`;
     if (!force) {
       if (this.queued.has(slot)) return Promise.resolve();
       this.queued.add(slot);
     }
     return this.queue.run(target, async () => {
       if (!force) this.queued.delete(slot);
-      await this.attemptQuestion(id, questionId, target, terminal, force);
+      await job.attempt(target, terminal, force);
     }).catch((error: unknown) => {
-      console.warn('[Decision] explanation delivery attempt failed', JSON.stringify({ id, questionId, error: error instanceof Error ? error.message : String(error) }));
+      console.warn(`[Decision] ${job.failure.message}`, JSON.stringify({ ...job.failure.context, error: error instanceof Error ? error.message : String(error) }));
     });
   }
 
@@ -383,7 +395,7 @@ export class DecisionDelivery {
   // @req FR-DEC-012 AC-9 AC-12
   /** A new wait of an explanation prompt begins now (Ask again, another session). */
   restartQuestionWait(id: string, questionId: string): void {
-    this.restartWait(questionKey(id, questionId));
+    this.holds.delete(questionKey(id, questionId));
   }
 
   // @req FR-DEC-012 AC-10
@@ -440,10 +452,11 @@ export class DecisionDelivery {
       return;
     }
     if (row.target !== target) return;
+    const failQuestion = (): void => this.settleQuestion(id, key, db.prepare(`UPDATE decision_explanations SET delivery_state = 'failed'
+      WHERE request_id = ? AND id = ? AND ${questionStillWaiting()}`).run(id, questionId).changes);
     const signals = terminal.read(target);
     if (!signals.open) {
-      this.settleQuestion(id, key, db.prepare(`UPDATE decision_explanations SET delivery_state = 'failed'
-        WHERE request_id = ? AND id = ? AND ${questionStillWaiting()}`).run(id, questionId).changes);
+      failQuestion();
       return;
     }
     const reasons = this.holdReasons(target, signals, { id, questionId });
@@ -451,8 +464,6 @@ export class DecisionDelivery {
       this.holdAs(key, id, reasons);
       return;
     }
-    const failQuestion = (): void => this.settleQuestion(id, key, db.prepare(`UPDATE decision_explanations SET delivery_state = 'failed'
-      WHERE request_id = ? AND id = ? AND ${questionStillWaiting()}`).run(id, questionId).changes);
     const text = this.deps.promptText(id, questionId);
     if (!text.ok) {
       failQuestion();

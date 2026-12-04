@@ -29,7 +29,8 @@ export type DecisionRequestCheck =
 type Rec = Record<string, unknown>;
 
 const REQUEST_FIELDS = ['title', 'lang', 'background', 'references', 'items', 'replaces'];
-const REFERENCE_FIELDS = ['key', 'title', 'body', 'source'];
+/** The fields of a reference, in a request and in an explanation answer alike. */
+export const DECISION_REFERENCE_FIELDS = ['key', 'title', 'body', 'source'] as const;
 const ITEM_FIELDS = ['key', 'type', 'title', 'question', 'detail', 'min', 'max', 'placeholder', 'maxLength', 'allowOther', 'options'];
 const OPTION_FIELDS = ['key', 'label', 'description', 'pros', 'cons', 'recommended', 'recommendReason', 'kind'];
 /** Item fields that belong to some item types only. */
@@ -159,12 +160,16 @@ function isUnderline(markdown: string, at: number, end: number): boolean {
 /** What the shape limits have counted of a request so far, across its markdown fields. */
 interface MarkdownTally { lines: number; weight: number }
 
+/** What is checked as one whole: a decision request, or an agent's answer to an explanation question (IR-DEC-004). */
+type CheckedWhole = 'request' | 'answer';
+const WHOLE_PHRASE = { request: 'a request', answer: 'an answer' } satisfies Record<CheckedWhole, string>;
+
 // @req IR-DEC-002 AC-4
 /**
  * How much of the markdown, from its start, keeps within the shape limits with the request's tally so far, and the
  * refusal for the first line that does not. Adds what fits to the tally.
  */
-function fitMarkdownShape(markdown: string, field: string, tally: MarkdownTally): { fits: number; refusal?: DecisionRequestTooLarge } {
+function fitMarkdownShape(markdown: string, field: string, tally: MarkdownTally, whole: CheckedWhole): { fits: number; refusal?: DecisionRequestTooLarge } {
   const { depth: maxDepth, linesPerField, linesPerRequest, weightPerRequest } = MARKDOWN_SHAPE_LIMITS;
   /** The content columns of the list items the lines so far leave open, as their indentation reads them. */
   const openItems: number[] = [];
@@ -193,9 +198,9 @@ function fitMarkdownShape(markdown: string, field: string, tally: MarkdownTally)
     let refusal;
     if (depth > maxDepth) refusal = tooLarge(field, maxDepth, `markdown nests deeper than ${maxDepth} levels of lists and quotes`);
     else if (lines > linesPerField) refusal = tooLarge(field, linesPerField, `markdown of more than ${linesPerField} lines`);
-    else if (tally.lines + lines > linesPerRequest) refusal = tooLarge('request', linesPerRequest, `more than ${linesPerRequest} lines of markdown in a request`);
+    else if (tally.lines + lines > linesPerRequest) refusal = tooLarge(whole, linesPerRequest, `more than ${linesPerRequest} lines of markdown in ${WHOLE_PHRASE[whole]}`);
     else if (tally.weight + weight + lineWeight > weightPerRequest) {
-      refusal = tooLarge('request', weightPerRequest, `list and quote lines, setext underlines and lazy lines weigh more than ${weightPerRequest} in a request (a line weighs the lines and markers before it in its field, times its depth for a list or quote line)`);
+      refusal = tooLarge(whole, weightPerRequest, `list and quote lines, setext underlines and lazy lines weigh more than ${weightPerRequest} in ${WHOLE_PHRASE[whole]} (a line weighs the lines and markers before it in its field, times its depth for a list or quote line)`);
     }
     if (refusal) {
       tally.lines += lines - 1;
@@ -254,14 +259,27 @@ const isCount = (value: unknown): value is number => Number.isInteger(value) && 
 export function checkDecisionRequest(request: unknown): DecisionRequestCheck {
   if (!isRecord(request)) return invalid('$', 'the request must be a JSON object');
   const body = JSON.stringify(request);
-  const { totalBytes } = DECISION_REQUEST_LIMITS;
-  if (Buffer.byteLength(body, 'utf8') > totalBytes) {
-    return tooLarge('request', totalBytes, `the request is larger than ${totalBytes} bytes`);
-  }
-  const walk = new RequestWalk();
-  const problem = walk.request(request) ?? walk.shapeRefusal;
+  const walk = new RequestWalk('request');
+  const problem = oversize(body, 'request') ?? walk.request(request) ?? walk.shapeRefusal;
   if (problem) return problem;
   return { ok: true, body, replaces: isText(request.replaces) ? request.replaces : null };
+}
+
+// @req IR-DEC-004 AC-6
+/**
+ * The first thing wrong with the markdown and references of an agent's answer to an explanation question, checked as
+ * the background and references of a request are (D-024) and named as the explain arguments: the mermaid limits, the
+ * shape limits and the size of the whole answer.
+ */
+export function checkDecisionAnswer(answer: { markdown: string; references?: unknown }): DecisionRequestInvalid | DecisionRequestTooLarge | undefined {
+  const walk = new RequestWalk('answer');
+  return oversize(JSON.stringify(answer), 'answer') ?? walk.markdownAndReferences(answer, 'markdown') ?? walk.shapeRefusal;
+}
+
+/** The size refusal of a whole request or answer, by the bytes of its JSON text. */
+function oversize(json: string, whole: CheckedWhole): DecisionRequestTooLarge | undefined {
+  const { totalBytes } = DECISION_REQUEST_LIMITS;
+  return Buffer.byteLength(json, 'utf8') > totalBytes ? tooLarge(whole, totalBytes, `the ${whole} is larger than ${totalBytes} bytes`) : undefined;
 }
 
 /** One pass over a request; the first problem found stops it, and a shape limit is reported when it finds nothing else. */
@@ -275,14 +293,20 @@ class RequestWalk {
    */
   shapeRefusal: DecisionRequestTooLarge | undefined;
 
+  constructor(private readonly whole: CheckedWhole) {}
+
   request(request: Rec): Refusal | undefined {
     return this.fields(request, REQUEST_FIELDS, '')
       ?? (isFilledText(request.title) ? undefined : invalid('title', 'title is required text'))
       ?? this.optionalText(request, 'lang', '')
-      ?? this.markdown(request, 'background', '')
-      ?? this.references(request.references)
+      ?? this.markdownAndReferences(request, 'background')
       ?? this.items(request.items)
       ?? (request.replaces === undefined || isFilledText(request.replaces) ? undefined : invalid('replaces', 'replaces must be the id of an earlier request, like DR-0040'));
+  }
+
+  /** The markdown field of a request or an answer, then the references it cites. */
+  markdownAndReferences(value: Rec, field: string): Refusal | undefined {
+    return this.markdown(value, field, '') ?? this.references(value.references);
   }
 
   private references(references: unknown): Refusal | undefined {
@@ -291,7 +315,7 @@ class RequestWalk {
     for (const [index, reference] of references.entries()) {
       const path = `references[${index}]`;
       if (!isRecord(reference)) return invalid(path, 'a reference must be an object');
-      const problem = this.fields(reference, REFERENCE_FIELDS, path)
+      const problem = this.fields(reference, DECISION_REFERENCE_FIELDS, path)
         ?? (isFilledText(reference.key) ? undefined : invalid(`${path}.key`, 'key is required text'))
         ?? this.optionalText(reference, 'title', path)
         ?? this.optionalText(reference, 'source', path)
@@ -398,7 +422,7 @@ class RequestWalk {
     if (!isText(text)) return invalid(at, `${field} must be markdown text`);
     const { markdownCharacters, mermaidBlockBytes, mermaidBlocks } = DECISION_REQUEST_LIMITS;
     if (isLongerThan(text, markdownCharacters)) return tooLarge(at, markdownCharacters, `at most ${markdownCharacters} characters`);
-    const shape = fitMarkdownShape(text, at, this.markdownRead);
+    const shape = fitMarkdownShape(text, at, this.markdownRead, this.whole);
     this.shapeRefusal ??= shape.refusal;
     for (const diagram of mermaidDiagrams(text.slice(0, shape.fits))) {
       if (Buffer.byteLength(diagram, 'utf8') > mermaidBlockBytes) {

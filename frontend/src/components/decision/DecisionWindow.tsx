@@ -45,6 +45,7 @@ import {
   isDecidedElsewhere,
   isUnanswered,
   isUnreadExplanation,
+  NO_EXPLANATIONS,
   offersDecideAgain,
   offersExplainMore,
   readDecisionDocument,
@@ -118,7 +119,6 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 /** FR-DEC-012 AC-7: how long the arrival strip stays. */
 const ARRIVAL_STRIP_MS = 8000;
 
-const NO_EXPLANATIONS: readonly DecisionExplanationView[] = Object.freeze([]);
 
 // @req FR-DEC-012 AC-7
 /** Whether a card is out of the visible part of the window it scrolls in. */
@@ -391,7 +391,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     /** A mark that did not reach the server is tried again the next time the answers are shown. */
     const retry = () => { if (markedUnreadRef.current === unread) markedUnreadRef.current = ''; };
     /** D-095: only the answers shown are marked; one stored while the mark is on its way keeps its dot. */
-    const answeredThrough = unreadEntries.flatMap((entry) => entry.answers.map((answer) => answer.answeredAt)).reduce((latest, at) => (at > latest ? at : latest));
+    const answeredThrough = unreadEntries.flatMap((entry) => entry.answers.map((answer) => answer.answeredAt)).reduce((latest, at) => (at > latest ? at : latest), '');
     explainClient.markRead(id, answeredThrough).then((result) => { if (result.ok) takeExplanations(result.explanations); else retry(); }, retry);
   }, [explainClient, explanations, id, takeExplanations, tabShown, shownItem, unvisited]);
 
@@ -700,8 +700,9 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   // @req FR-DEC-012 AC-2 AC-5 AC-9 AC-10 AC-12
   /** What every item thread does; its answers replace the explanations on screen and never the choices. */
   const requesterGone = record !== null && !record.requesterAlive;
-  const origin = record === null ? null : { cwd: record.cwd, agentKind: record.agentKind, workspaceId: record.workspaceId };
-  const originKey = JSON.stringify(origin);
+  const originCwd = record === null ? null : record.cwd;
+  const originAgentKind = record === null ? null : record.agentKind;
+  const originWorkspaceId = record === null ? null : record.workspaceId;
   const explainActions = useMemo((): DecisionExplainActions | undefined => {
     if (explainClient === undefined) return undefined;
     const taken = async (call: Promise<DecisionExplanationsResult>) => {
@@ -709,17 +710,16 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
       if (result.ok) takeExplanations(result.explanations);
       return result;
     };
-    const from = JSON.parse(originKey) as { cwd: string | null; agentKind: string | null; workspaceId: string | null } | null;
     return {
       ask: (itemNo, question, sessionKey) => taken(explainClient.ask(id, itemNo, { question, uiLang: activeLanguage(), ...(sessionKey === undefined ? {} : { sessionKey }) })),
       withdraw: (questionId) => taken(explainClient.withdraw(id, questionId)),
       act: (questionId, action, sessionKey) => taken(explainClient.act(id, questionId, action, sessionKey)),
       goToTerminal: onGoToTerminal,
       requesterGone,
-      targetList: (current) => rankDecisionTargets(from ?? { cwd: null, agentKind: null, workspaceId: null }, targets, current),
+      targetList: (current) => rankDecisionTargets({ cwd: originCwd, agentKind: originAgentKind, workspaceId: originWorkspaceId }, targets, current),
       readTargets,
     };
-  }, [explainClient, id, takeExplanations, onGoToTerminal, requesterGone, originKey, targets, readTargets]);
+  }, [explainClient, id, takeExplanations, onGoToTerminal, requesterGone, originCwd, originAgentKind, originWorkspaceId, targets, readTargets]);
   /** Each item's questions, the same array while they do not change, so a memoized card is not drawn again. */
   const byItemRef = useRef(new Map<number, DecisionExplanationView[]>());
   const explanationsByItem = useMemo(() => {

@@ -317,12 +317,25 @@ function countByRequest(db: SqliteDatabase, sql: string): Map<string, number> {
   return new Map((db.prepare(sql).all() as Array<{ request_id: string; n: number }>).map((row) => [row.request_id, Number(row.n)]));
 }
 
-const standIn = (read: DocumentUnavailable): RequestDocument => ({ ok: true, request: null, unavailable: read.reason });
+type ReadOrStandIn = Extract<RequestDocument, { ok: true }>;
+
+const standIn = (read: DocumentUnavailable): ReadOrStandIn => ({ ok: true, request: null, unavailable: read.reason });
+
+// @req FR-DEC-012 AC-8
+/** A question with an answer not read yet, whatever the question became (IR-DEC-004 AC-4 AC-5): the unread dot. */
+const UNREAD_ANSWER = `decision_explanations.read_at IS NULL AND EXISTS (SELECT 1 FROM decision_explanation_answers a
+  WHERE a.request_id = decision_explanations.request_id AND a.question_id = decision_explanations.id)`;
+
+/** Later than every time stored (toISOString of a four-digit year), so no answer is after it. */
+const LATEST_STORED_TIME = '9999-12-31T23:59:59.999Z';
 
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
 // @req FR-DEC-012 AC-8
-/** An ISO-8601 date-time with its zone, written as stored (toISOString) so SQL compares it as text; null for anything else. */
+/**
+ * An ISO-8601 date-time with its zone, written as stored (toISOString) so SQL compares it as text; null for text of
+ * another shape. A date or time past the end of its month or day (2026-02-30, T24:00) rolls over as Date.parse reads it.
+ */
 function canonicalDateTime(value: unknown): string | null {
   if (typeof value !== 'string' || !ISO_DATE_TIME.test(value)) return null;
   const at = Date.parse(value);
@@ -399,9 +412,7 @@ export class DecisionService {
       WHERE state = 'asked' GROUP BY request_id`);
     const drafted = countByRequest(db, 'SELECT request_id, count(*) AS n FROM decision_answers WHERE revision = 0 GROUP BY request_id');
     // @req FR-DEC-012 AC-8: an answer not read is unread whatever its question became (IR-DEC-004 AC-4 AC-5).
-    const unread = countByRequest(db, `SELECT request_id, count(*) AS n FROM decision_explanations e
-      WHERE read_at IS NULL AND EXISTS (SELECT 1 FROM decision_explanation_answers a WHERE a.request_id = e.request_id AND a.question_id = e.id)
-      GROUP BY request_id`);
+    const unread = countByRequest(db, `SELECT request_id, count(*) AS n FROM decision_explanations WHERE ${UNREAD_ANSWER} GROUP BY request_id`);
     const nowMs = this.deps.clock.now().getTime();
     const decisions = listDecisionRequests(db, filter === 'all' ? undefined : filter as DecisionStatus)
       .map(({ deliveredText: _typed, ...row }) => ({
@@ -462,7 +473,6 @@ export class DecisionService {
     const row = getDecisionRequest(db, id);
     if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };
     const document = this.documentOrUnavailable(id);
-    if (!document.ok) return document;
     const itemNo = explainedItemNo(row, document, input.item);
     if (typeof itemNo !== 'number') return itemNo;
     const at = clock.now().toISOString();
@@ -600,12 +610,10 @@ export class DecisionService {
     if (!getDecisionRequest(db, id)) return { ok: false, code: 'DECISION_NOT_FOUND', id };
     const through = answeredThrough === undefined ? undefined : canonicalDateTime(answeredThrough);
     if (through === null) return invalid('answeredThrough must be the answeredAt time of an answer');
-    const bound = through === undefined ? '' : `
+    const changes = db.prepare(`UPDATE decision_explanations SET read_at = ? WHERE request_id = ? AND ${UNREAD_ANSWER}
       AND NOT EXISTS (SELECT 1 FROM decision_explanation_answers a WHERE a.request_id = decision_explanations.request_id
-        AND a.question_id = decision_explanations.id AND a.answered_at > ?)`;
-    const changes = db.prepare(`UPDATE decision_explanations SET read_at = ? WHERE request_id = ? AND read_at IS NULL
-      AND EXISTS (SELECT 1 FROM decision_explanation_answers a WHERE a.request_id = decision_explanations.request_id AND a.question_id = decision_explanations.id)${bound}`)
-      .run(clock.now().toISOString(), id, ...(through === undefined ? [] : [through])).changes;
+        AND a.question_id = decision_explanations.id AND a.answered_at > ?)`)
+      .run(clock.now().toISOString(), id, through ?? LATEST_STORED_TIME).changes;
     if (Number(changes) > 0) notifier.changed(id);
     return { ok: true, explanations: this.explanationViewsOf(id) };
   }
@@ -1130,7 +1138,7 @@ export class DecisionService {
 
   // @req FR-DEC-001 AC-5 AC-10
   /** The request, or a stand-in naming why it cannot be read: for answers that need no request content. */
-  private documentOrUnavailable(id: string): RequestDocument {
+  private documentOrUnavailable(id: string): ReadOrStandIn {
     const read = this.readDocument(id);
     return read.ok ? read : standIn(read);
   }

@@ -180,16 +180,21 @@ export type DecisionExplanationAction = 'insert-now' | 'ask-again' | 'choose-ses
 /** The explanation actions of POST /api/decisions/:id/explanations/:q. */
 export type DecisionExplanationPost = 'insert-now' | 'ask-again' | 'choose-session';
 
+/** FR-DEC-012: where a question stands; an answered, withdrawn or superseded question takes no more answers to it. */
+export type DecisionExplanationState = 'asked' | 'answered' | 'withdrawn' | 'superseded';
+/** FR-DEC-012 AC-5: whether the question's prompt is still to be typed, was typed, or could not be. */
+export type DecisionExplanationDeliveryState = 'waiting' | 'delivered' | 'failed';
+
 /** FR-DEC-012: an explanation question as GET /api/decisions/:id/explanations returns it. */
 export interface DecisionExplanationView {
   id: string;
   itemNo: number;
   /** Empty for the whole item, and for a note the agent added unasked. */
   question: string;
-  state: 'asked' | 'answered' | 'withdrawn' | 'superseded' | string;
+  state: DecisionExplanationState;
   /** Null for a note the agent added unasked. */
   askedAt: string | null;
-  deliveryState: 'waiting' | 'delivered' | 'failed' | string;
+  deliveryState: DecisionExplanationDeliveryState;
   targetSessionKey: string | null;
   deliveredAt: string | null;
   readAt: string | null;
@@ -661,6 +666,9 @@ export function explanationThread(explanations: readonly DecisionExplanationView
   const deliveredMs = waiting?.deliveryState === 'delivered' && waiting.deliveredAt !== null ? Date.parse(waiting.deliveredAt) : Number.NaN;
   return { entries, waiting, late: !Number.isNaN(deliveredMs) && nowMs - deliveredMs >= DECISION_EXPLANATION_LATE_MS, canAsk: waiting === null };
 }
+
+/** No explanations: one shared empty list, so a memoized view given none is not drawn again. */
+export const NO_EXPLANATIONS: readonly DecisionExplanationView[] = Object.freeze([]);
 
 const itemNosOf = (entries: readonly DecisionExplanationView[]): number[] => [...new Set(entries.map((entry) => entry.itemNo))].sort((a, b) => a - b);
 

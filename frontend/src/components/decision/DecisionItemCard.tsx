@@ -19,6 +19,7 @@ import {
   type DecisionDocItem,
   type DecisionDocOption,
   type DecisionExplanationView,
+  NO_EXPLANATIONS,
 } from './decisionModel.ts';
 
 /** Design D-117: the longest note the server takes. */
@@ -48,7 +49,6 @@ export interface DecisionItemCardProps {
   canExplain?: boolean;
 }
 
-const NO_EXPLANATIONS: readonly DecisionExplanationView[] = Object.freeze([]);
 
 // @req FR-DEC-003 AC-3 AC-4
 /** What kind of answer the item takes, drawn beside the question. */

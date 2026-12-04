@@ -13,6 +13,7 @@ import {
   isDecisionListOpen,
   subscribeDecisionList,
 } from './decisionListModel.ts';
+import { DecisionExplanationMark } from './DecisionExplanationMark.tsx';
 import { decisionRowMarks } from './decisionModel.ts';
 import { openDecision } from './decisionWindowStore.ts';
 import './DecisionWindow.css';
@@ -51,18 +52,8 @@ function DecisionListRowView({ entry, marks, menuOpen, busy, onToggleMenu, onDis
     <li className="decision-list-row" data-decision-row={entry.id}>
       <button type="button" className="decision-list-open" onClick={() => openDecision(entry.id)}>
         <span className="decision-list-title">{entry.title}</span>
-        {marks.waiting && (
-          <span className="decision-list-questions-waiting" title={t('decision.explain.waitingMark')}>
-            <span aria-hidden="true">{'\u25f7'}</span>
-            <span className="ui-visually-hidden">{t('decision.explain.waitingMark')}</span>
-          </span>
-        )}
-        {marks.unread && (
-          <span className="decision-list-unread" title={t('decision.explain.unreadMark')}>
-            <span aria-hidden="true">{'\u25cf'}</span>
-            <span className="ui-visually-hidden">{t('decision.explain.unreadMark')}</span>
-          </span>
-        )}
+        {marks.waiting && <DecisionExplanationMark kind="waiting" className="decision-list-questions-waiting" titled />}
+        {marks.unread && <DecisionExplanationMark kind="unread" className="decision-list-unread" titled />}
         <span className="decision-list-meta">
           <span className="decision-list-progress">{t('decision.list.row.progress', { answered: entry.draftAnswered, total: entry.itemCount })}</span>
           {entry.agentKind !== null && <span className="decision-list-agent">{entry.agentKind}</span>}
