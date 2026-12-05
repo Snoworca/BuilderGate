@@ -18,7 +18,7 @@ import path from 'node:path';
 import type { BlobFs } from './blobFs.js';
 import type { BlobStore } from './blobStore.js';
 import {
-  bytesToMove, checkChosenDirectory, checkMoveTarget, createMoveSlot, moveStorage, planMove, readStoreMarker, resolveStorage, writeStoreMarker,
+  checkChosenDirectory, checkMoveTarget, createMoveSlot, moveStorage, planMove, readStoreMarker, resolveStorage, writeStoreMarker,
   type MoveTarget, type StorageResolution, type TargetCheck,
 } from './storageMove.js';
 import {
@@ -1153,7 +1153,9 @@ export class RoomService {
     let total: number;
     let checked: TargetCheck;
     try {
-      total = await bytesToMove(storage.fs, kind, dirs);
+      // @req FR-MSG-030 AC-12: the total comes from memory (the file index; logs are not indexed, so 0); the move walks
+      // the store in the background and sends the exact total with its first progress.
+      total = kind === 'files' ? storage.files.usedBytes() : 0;
       checked = await checkMoveTarget(storage.fs, { kind, target: value, dirs, bytesToCopy: total });
     } catch (error) {
       // @req FR-MSG-030 AC-11: a disk error during the check starts no move, so the slot is free again.
