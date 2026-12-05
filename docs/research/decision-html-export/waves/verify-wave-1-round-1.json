@@ -1,0 +1,43 @@
+{
+  "wave": "wave-1",
+  "round": 1,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "P1-export-body-bound",
+      "reason": "POST /api/decisions/:id/export shares the global JSON parser bound max(1 MiB, maxFileSize*6+8 KiB) (server/src/middleware/requestBodyLimit.ts). With the default maxFileSize (1 MiB) the bound is about 6 MiB, above the 5 MiB export limit, so a default install answers DECISION_EXPORT_TOO_LARGE as designed. Only an operator who lowers fileManager.maxFileSize would get REQUEST_BODY_TOO_LARGE first, which is a coded, translated refusal. No red test under the default configuration; not a defect of D-037."
+    },
+    {
+      "id": "P1-content-disposition-fallback",
+      "reason": "The ASCII fallback is the fixed filename=\"decision.html\" and the real name travels only as filename*. D-037 asks for RFC 5987 filename*, which the route test asserts (ASCII-only header, encoded name). Wording/precision, no failing command."
+    },
+    {
+      "id": "P1-jwt-not-in-route-test",
+      "reason": "The new export/import route tests mount the router without authMiddleware. The mount in server/src/index.ts:1093 puts authMiddleware in front of the whole /api/decisions router and the existing IR-DEC-001 AC-1 test proves the router behind the real middleware; a route added to the same router cannot bypass it. No red test possible."
+    }
+  ],
+  "residual": [
+    "Export with diagrams under a lowered fileManager.maxFileSize is refused by the transport bound before the 5 MiB export bound (non-default configuration)."
+  ],
+  "checked": {
+    "D-037": "server/src/routes/decisionRoutes.test.ts 'IR-DEC-006 AC-1 AC-2' passes: content-type, attachment + filename*, no-store, both diagram headers ['1','1'], body equal to the service builder, stored state unchanged; removal of any header or of the route turns it red.",
+    "D-038": "'IR-DEC-006 AC-3 AC-9' passes: 200 for pending/decided/cancelled/dismissed/superseded (status asserted from the store first), 500 DECISION_DOCUMENT_UNAVAILABLE only for the lost body, 413 above 5 MiB.",
+    "D-039": "'IR-DEC-006 AC-4 AC-5 AC-6 AC-7 FR-DEC-007 AC-9' passes: exact answer keys, stagedBy 'user', fill keeps pending/revision 0, discard clears, final state pending with no answers and no delivery; a route that called submit would fail the status/revision/decidedAt assertion.",
+    "FR-I18N-007 AC-1": "frontend/tests/unit/apiErrorMessages.test.ts 4/4; API_ERROR_KEYS holds all six DECISION_EXPORT_*/DECISION_RESULT_* codes, both catalogs hold the keys; server test 'IR-DEC-001 AC-2' (every route code has an apiError key in both catalogs) passes.",
+    "FR-UIDS-018 AC-4": "frontend/tests/unit/lightThemeTokens.test.ts 12/12, including both AC-4 literal guards over live stylesheets and scripts.",
+    "i18n guards": "frontend/tests/unit/i18nGuards.test.ts 7/7.",
+    "constraints": "git diff --stat over the window shows no change under server/src/ws, TerminalResourcePolicy*.ts, benchmarks, McpToolService.ts, SessionManager.ts, frontend/src/editor, decisionMermaid.ts, messenger, docs/spec (C-001, C-002, C-004, C-005); server/src/index.ts change is the exportWriter wiring the design names."
+  },
+  "commands": [
+    "server: timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx --test --test-concurrency=1 src/routes/decisionRoutes.test.ts -> 17/17",
+    "frontend: node --experimental-strip-types --test --test-concurrency=1 tests/unit/apiErrorMessages.test.ts -> 4/4",
+    "frontend: ... tests/unit/lightThemeTokens.test.ts -> 12/12",
+    "frontend: ... tests/unit/i18nGuards.test.ts -> 7/7"
+  ],
+  "regression": {
+    "command": "bash docs/research/decision-html-export/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  }
+}
