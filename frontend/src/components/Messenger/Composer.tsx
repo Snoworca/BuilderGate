@@ -97,6 +97,8 @@ export function Composer({ room, roomId, picker, onSend, notice, insert = null, 
 
   // @req FR-MSG-033 AC-3
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    // @req FR-MSG-033 AC-3: copied text pastes as text; only a paste without text stages its files.
+    if ((event.clipboardData?.getData('text/plain') ?? '') !== '') return;
     const pasted = Array.from(event.clipboardData?.files ?? []);
     if (pasted.length === 0) return;
     event.preventDefault();

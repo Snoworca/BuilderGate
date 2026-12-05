@@ -95,7 +95,12 @@ export function useAttachmentStaging(roomId: string): AttachmentStagingControl {
       const result = stageFiles(stagedRef.current, files, { maxFileBytes: settings?.maxFileBytes ?? Number.MAX_SAFE_INTEGER, newKey });
       change(() => result.staged);
       setRefused(result.refused);
-      for (const file of result.added) void prepareAndStart(file, settings?.photoResize !== false);
+      // @req FR-MSG-033 AC-8: a photo the browser cannot prepare fails like an upload, with retry and remove.
+      for (const file of result.added) {
+        prepareAndStart(file, settings?.photoResize !== false).catch(() => {
+          change((current) => applyUpload(current, { key: file.key, kind: 'failed', code: 'PREPARE_FAILED' }));
+        });
+      }
     },
     remove(key) {
       uploader.cancel(key);
