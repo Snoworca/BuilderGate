@@ -170,6 +170,8 @@
 @keyframes ui-spin { to { transform: rotate(360deg); } }
 /* On a filled button: the arc in the button's text colour, no grey track. */
 .ui-spinner-on-fill { border-color: transparent; border-top-color: currentColor; border-right-color: currentColor; }
+/* Beside a line of small text, such as a message's sending label (FR-MSG-025 AC-6). */
+.ui-spinner-sm { width: 12px; height: 12px; border-width: 1.5px; }
 
 /* ---------- Busy label (FR-UIDS-006) ---------- */
 .ui-busy-label { display: inline-grid; }

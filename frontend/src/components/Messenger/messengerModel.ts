@@ -5,7 +5,7 @@
 
 import type { MessageKey } from '../../i18n/i18n.ts';
 import { NO_LABELS, personLabel, type MessengerLabels } from './messengerNames.ts';
-import type { Contact, ContactRequest, JoinContactPerson, MessageFrom, MessengerState, Receipts, RoomMessage, RoomSession, RoomSummary } from './messengerTypes.ts';
+import type { Contact, ContactRequest, JoinContactPerson, MessageFrom, MessengerState, PendingRow, Receipts, RoomMessage, RoomSession, RoomSummary } from './messengerTypes.ts';
 
 // ---------------------------------------------------------------- folding
 
@@ -338,16 +338,30 @@ export function groupSessions<T extends PickableSession>(
 
 // ---------------------------------------------------------------- log
 
-/** Older pages, the latest page and my outbox, oldest first, once per clientMsgId. */
-export function mergeRoomMessages(older: RoomMessage[], latest: RoomMessage[], outbox: RoomMessage[]): RoomMessage[] {
+/**
+ * Older pages, the latest page, my outbox and the rows this browser shows before the server has them, once per clientMsgId
+ * (the first copy wins). Stored rows come by seq, then the outbox, then pending rows in send order.
+ * @req FR-MSG-025 AC-4 AC-5
+ */
+export function mergeRoomMessages(older: RoomMessage[], latest: RoomMessage[], outbox: RoomMessage[], pending: RoomMessage[] = []): RoomMessage[] {
   const seen = new Set<string>();
-  const out: RoomMessage[] = [];
+  const stored: RoomMessage[] = [];
+  const unsequenced: RoomMessage[] = [];
   for (const message of [...older, ...latest, ...outbox]) {
     if (seen.has(message.clientMsgId)) continue;
     seen.add(message.clientMsgId);
-    out.push(message);
+    (message.seq === null ? unsequenced : stored).push(message);
   }
-  return out;
+  stored.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+  return [...stored, ...unsequenced, ...pending.filter((message) => !seen.has(message.clientMsgId))];
+}
+
+/** @req FR-MSG-025 AC-1: a pending row as a message of the log, from me. */
+export function pendingMessage(row: PendingRow, roomId: string, me: string): RoomMessage {
+  return {
+    seq: null, clientMsgId: row.clientMsgId, roomId, at: row.at, from: { node: me, kind: 'human' }, to: [], text: row.text,
+    pending: { state: row.state, ...(row.failure === undefined ? {} : { failure: row.failure }) },
+  };
 }
 
 // ---------------------------------------------------------------- contact status and skip reasons

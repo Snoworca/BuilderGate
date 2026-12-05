@@ -1456,7 +1456,9 @@ export const messengerApi = {
     messengerCall<{ ok: true; room: Room }>('POST', '/rooms', input),
   room: (id: string, before?: number) =>
     messengerCall<RoomDetail & { ok: true }>('GET', `${roomPath(id)}?limit=50${before === undefined ? '' : `&before=${before}`}`),
-  send: (id: string, text: string) => messengerCall<SendResult>('POST', `${roomPath(id)}/messages`, { text }),
+  // @req FR-MSG-024 AC-7 FR-MSG-025 AC-8: the clientMsgId makes a retry safe.
+  send: (id: string, text: string, clientMsgId?: string) =>
+    messengerCall<SendResult>('POST', `${roomPath(id)}/messages`, clientMsgId === undefined ? { text } : { text, clientMsgId }),
   markRead: (id: string, seq?: number) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/read`, { seq }),
   invite: (id: string, input: { sessions?: Array<{ sessionKey: string; enter: boolean }>; people?: string[]; message?: string }) =>
     messengerCall<{ ok: true; status?: 'waiting-host' }>('POST', `${roomPath(id)}/invite`, input),

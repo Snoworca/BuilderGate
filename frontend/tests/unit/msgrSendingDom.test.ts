@@ -112,16 +112,17 @@ test('FR-MSG-025 AC-2/AC-3/AC-4: the next message is accepted while the first is
 });
 
 // @req FR-MSG-025 AC-7 AC-8 AC-9
+// The text has no mention: the composer refuses an unknown one before sending, so the server's refusal is what is tested.
 test('FR-MSG-025 AC-7/AC-8/AC-9: a refused send shows its reason with retry and remove; retry sends the same id and text, remove drops the row', async () => {
   await openRoom();
-  await submit('to @ghost');
+  await submit('to ghost');
   await act(async () => { posted[0]!.answer(400, { ok: false, code: 'TARGET_NOT_FOUND', name: 'ghost' }); });
   await settle(10);
-  const wrap = wrapOf('to @ghost');
+  const wrap = wrapOf('to ghost');
   assert.ok(wrap !== null, 'the failed row stays');
   assert.ok(wrap!.textContent?.includes(en['messenger.composer.error.notFound']!.replace('{name}', 'ghost')), wrap!.textContent ?? '');
-  assert.equal(spinnerState('to @ghost').spinner, false, 'no spinner on a failed row');
-  const button = (label: string) => Array.from(wrapOf('to @ghost')?.querySelectorAll<HTMLButtonElement>('button') ?? []).find((candidate) => candidate.textContent === label);
+  assert.equal(spinnerState('to ghost').spinner, false, 'no spinner on a failed row');
+  const button = (label: string) => Array.from(wrapOf('to ghost')?.querySelectorAll<HTMLButtonElement>('button') ?? []).find((candidate) => candidate.textContent === label);
   assert.ok(button(en['messenger.delivery.retry']!) !== undefined, 'retry is offered');
   assert.ok(button(en['messenger.delivery.remove']!) !== undefined, 'remove is offered');
 
@@ -129,13 +130,13 @@ test('FR-MSG-025 AC-7/AC-8/AC-9: a refused send shows its reason with retry and 
   await settle();
   assert.equal(posted.length, 2);
   assert.deepEqual([posted[1]!.body.text, posted[1]!.body.clientMsgId], [posted[0]!.body.text, posted[0]!.body.clientMsgId]);
-  assert.equal(spinnerState('to @ghost').spinner, true, 'sending again');
+  assert.equal(spinnerState('to ghost').spinner, true, 'sending again');
   await act(async () => { posted[1]!.answer(400, { ok: false, code: 'TARGET_NOT_FOUND', name: 'ghost' }); });
   await settle(10);
 
   await act(async () => { button(en['messenger.delivery.remove']!)!.click(); });
   await settle();
-  assert.equal(rowsWith('to @ghost'), 0, 'the row is gone');
+  assert.equal(rowsWith('to ghost'), 0, 'the row is gone');
 });
 
 // @req FR-MSG-025 AC-6

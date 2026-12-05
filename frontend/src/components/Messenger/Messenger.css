@@ -187,6 +187,11 @@
 .msgr-deliv { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 3px; font-size: var(--fs-2xs); color: var(--fg-faint); }
 .msgr-deliv-ok { color: var(--ok-text); }
 .msgr-deliv-wait { color: var(--warn-text); }
+/* FR-MSG-025: the sending label with its small spinner, and a failed message with its reason and actions. */
+.msgr-deliv-sending { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.msgr-msg.is-failed { opacity: 0.85; }
+.msgr-failed { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); margin: 3px 0 0 40px; font-size: var(--fs-2xs); }
+.msgr-failed-reason { color: var(--danger-text); overflow-wrap: anywhere; }
 .msgr-sys {
   align-self: center;
   max-width: 90%;

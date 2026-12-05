@@ -3,8 +3,9 @@
 // A hidden room says so in its header; a room joined from the public-room list
 // offers to add my sessions (public-room mockup ②, ④). After adding the participants as contacts, a notice tells how
 // many are still not contacts; a newcomer's acceptance card shows here, to me only (join contacts mockup ③, ⑤).
-// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013 FR-MSG-020 FR-MSG-018 FR-MSG-019
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+// A sent message shows at once as a pending row; the rows of a room go out in order and a failed one offers retry and remove.
+// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013 FR-MSG-020 FR-MSG-018 FR-MSG-019 FR-MSG-025
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '../ui';
 import { ContextMenu } from '../ContextMenu';
 import type { ContextMenuItem } from '../ContextMenu';
@@ -18,10 +19,11 @@ import { copyReportingFailure, messengerActions } from './messengerActions.ts';
 import { buildMessageMenu, buildSystemLineMenu, nextMessageIndex, useMessengerMenu, type MenuBuilder } from './messengerContextMenu.ts';
 import type { MentionRoom } from './mentions.ts';
 import type { PickerSource } from './mentionPicker.ts';
-import { agentChip, foldAgentRuns, joinContactsNoticeCount, moveSuggestion, senderView, sessionAgentNote, composerNotice } from './messengerModel.ts';
+import { agentChip, foldAgentRuns, joinContactsNoticeCount, mergeRoomMessages, moveSuggestion, pendingMessage, senderView, sessionAgentNote, composerNotice } from './messengerModel.ts';
 import { dayKey, errorText, formatDay, formatTime } from './messengerFormat.ts';
 import { joinNoticeVisible, roomVisibility } from './messengerWindowModel.ts';
-import type { MessengerState, RoomMessage, RoomSummary } from './messengerTypes.ts';
+import type { MessengerState, RoomMessage, RoomSummary, SendResult } from './messengerTypes.ts';
+import { createRoomSendQueue, newClientMsgId } from './roomSendQueue.ts';
 import type { UseRoomDetailResult } from './useMessenger.ts';
 import { personDisplayText, personLabel } from './messengerNames.ts';
 import { useMessengerNames } from './messengerNamesContext.ts';
@@ -46,6 +48,18 @@ interface RoomViewProps {
   /** FR-MSG-019: 「지정해서 답하기」 asks for a mention in the composer. */
   onMention: (text: string) => void;
 }
+
+// @req FR-MSG-025 AC-3: one queue for the page, so a room's pending rows outlive switching rooms.
+const sendListeners = new Set<() => void>();
+const roomSends = createRoomSendQueue<SendResult>({
+  send: (roomId, text, clientMsgId) => messengerApi.send(roomId, text, clientMsgId),
+  makeId: newClientMsgId,
+  onChange: () => { for (const listener of sendListeners) listener(); },
+});
+const subscribeSends = (listener: () => void) => {
+  sendListeners.add(listener);
+  return () => { sendListeners.delete(listener); };
+};
 
 /** The text selected inside `element`, or '' when the selection is elsewhere or empty. */
 function selectionInside(element: HTMLElement): string {
@@ -80,6 +94,13 @@ export function RoomView({
   const joinedPeople = roomData?.people.filter((person) => person.state === 'joined') ?? [];
   const hostOnline = detail?.host.online ?? summary?.hostOnline ?? true;
   const hostNode = roomData?.hostNode ?? summary?.hostNode ?? '';
+  const roomId = roomData?.id ?? summary?.id ?? '';
+  const pendingRows = useSyncExternalStore(subscribeSends, () => roomSends.rows(roomId));
+  // @req FR-MSG-025 AC-4: a pending row gives way to the room's own copy of the message.
+  const messages = useMemo(
+    () => (pendingRows.length === 0 ? room.messages : mergeRoomMessages(room.messages, [], [], pendingRows.map((row) => pendingMessage(row, roomId, me)))),
+    [room.messages, pendingRows, roomId, me],
+  );
 
   const mentionRoom = useMemo<MentionRoom>(() => ({
     me,
@@ -109,7 +130,7 @@ export function RoomView({
     };
   }, [state.contacts, localSessions, joinedPeople, sessions, me, hostNode, names.labels]);
 
-  const items = useMemo(() => foldAgentRuns(room.messages, expanded), [room.messages, expanded]);
+  const items = useMemo(() => foldAgentRuns(messages, expanded), [messages, expanded]);
   const lastSeq = room.messages.reduce((max, message) => Math.max(max, message.seq ?? 0), 0);
 
   // Read when the bottom of the log is visible (mockup ① 읽음 처리).
@@ -129,6 +150,10 @@ export function RoomView({
     setExpanded(new Set());
     setNotice(null);
   }, [roomData?.id]);
+
+  useEffect(() => {
+    if (roomId !== '') roomSends.forget(roomId, new Set(room.messages.map((message) => message.clientMsgId)));
+  }, [roomId, room.messages]);
 
   useEffect(() => {
     const log = logRef.current;
@@ -173,17 +198,20 @@ export function RoomView({
     }).finally(() => setCardBusy(false));
   };
 
-  const send = async (text: string): Promise<string | null> => {
-    try {
-      const result = await messengerApi.send(roomData.id, text);
-      setNotice(result.status === 'waiting-host' ? 'waiting-host' : null);
-      atBottomRef.current = true;
-      await room.reload();
-      return null;
-    } catch (reason) {
-      // AMBIGUOUS_TARGET and TARGET_NOT_FOUND arrive worded, with their candidates and name.
-      return errorText(reason);
-    }
+  // @req FR-MSG-025 AC-1 AC-2: the row shows now; the answer only updates the notice and reloads the room.
+  // A refusal (AMBIGUOUS_TARGET, TARGET_NOT_FOUND, …) arrives worded on the failed row.
+  const afterSend = (result: SendResult | null) => {
+    if (result === null) return;
+    setNotice(result.status === 'waiting-host' ? 'waiting-host' : null);
+    void room.reload();
+  };
+  const send = (text: string) => {
+    atBottomRef.current = true;
+    void roomSends.submit(roomData.id, text).then(afterSend);
+  };
+  const failedRow = {
+    onRetry: (clientMsgId: string) => { void roomSends.retry(roomData.id, clientMsgId).then(afterSend); },
+    onRemove: (clientMsgId: string) => roomSends.remove(roomData.id, clientMsgId),
   };
 
   const avatars = [
@@ -373,7 +401,7 @@ export function RoomView({
               {separator}
               {message.system !== undefined || message.from.kind === 'system'
                 ? <SystemLine message={message} me={me} sessions={sessions} onKick={kickable ? (node) => void run(() => messengerActions.removePerson(roomData.id, node)) : undefined} rowProps={navProps(index, systemMenu(message), systemLineText(message, me, sessions))} />
-                : <MessageItem message={message} room={mentionRoom} me={me} sessions={sessions} delivery={{ hostOnline, hostNode }} rowProps={navProps(index, messageMenu(message), messageLabel(message))} />}
+                : <MessageItem message={message} room={mentionRoom} me={me} sessions={sessions} delivery={{ hostOnline, hostNode }} rowProps={navProps(index, messageMenu(message), messageLabel(message))} {...(message.pending?.state === 'failed' ? failedRow : {})} />}
             </Fragment>
           );
         })}

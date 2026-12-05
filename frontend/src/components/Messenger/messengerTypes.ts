@@ -70,6 +70,23 @@ export interface RoomMessage {
   agentRun?: number;
   /** An outbox message already pasted into sessions on this PC (FR-MSG-011 AC-1). */
   localReceipt?: Pick<Receipts, 'pasted' | 'skipped' | 'skippedReasons'>;
+  /** @req FR-MSG-025 AC-1: set only on a row this browser shows before the server has the message. */
+  pending?: Pick<PendingRow, 'state' | 'failure'>;
+}
+
+/** @req FR-MSG-025 AC-7: why a send failed — the server's code when it gave one, and the worded text when there is one. */
+export interface SendFailure {
+  code?: string;
+  message: string;
+}
+
+/** @req FR-MSG-025 AC-1: a message shown at once, before the server has stored it. */
+export interface PendingRow {
+  clientMsgId: string;
+  text: string;
+  at: string;
+  state: 'sending' | 'failed';
+  failure?: SendFailure;
 }
 
 export interface Receipts {
