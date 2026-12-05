@@ -4,11 +4,10 @@
 import { useEffect, useState } from 'react';
 import { messengerApi } from '../../services/api';
 import type { MessengerSettingsView } from '../Messenger/messengerTypes.ts';
+import { errorText } from '../Messenger/messengerFormat.ts';
 import { t } from '../../i18n/i18n.ts';
 import { Icon } from '../common/Icon';
 import { Field, Spinner, Switch } from '../ui';
-
-const errorText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
 
 export function MessengerCard({ order, hidden }: { order?: number; /** FR-UIDS-027 AC-1: left out by the settings search. */ hidden?: boolean } = {}) {
   const [settings, setSettings] = useState<MessengerSettingsView | null>(null);
