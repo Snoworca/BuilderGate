@@ -39,6 +39,11 @@ function refusalText(reason: unknown): string {
 }
 
 const mib = (bytes: number) => Math.round(bytes / MiB);
+/** A size in MiB for a progress count: three significant digits below 100 MiB, so a small move does not read 0. */
+const mibText = (bytes: number) => {
+  const value = bytes / MiB;
+  return value >= 100 ? String(Math.round(value)) : String(Number(value.toPrecision(3)));
+};
 
 /** A size in MiB, saved in bytes when the field is left with a new value. */
 function SizeField({ testId, label, help, bytes, disabled, onSave }: {
@@ -142,8 +147,10 @@ function StorageSection({ settings, storage, busy, onPatch, onRetry }: {
       {storage.move && (
         <ProgressBar
           label={storage.move.kind === 'files' ? t('settings.messenger.movingFiles') : t('settings.messenger.movingLogs')}
-          value={mib(storage.move.copiedBytes)}
-          max={mib(storage.move.totalBytes)}
+          // @req FR-MSG-030 AC-12: the bar follows the byte ratio at any size; only the count is rounded.
+          value={storage.move.copiedBytes / MiB}
+          max={storage.move.totalBytes / MiB}
+          count={`${mibText(storage.move.copiedBytes)} / ${mibText(storage.move.totalBytes)}`}
         />
       )}
       {!moving && last && (
