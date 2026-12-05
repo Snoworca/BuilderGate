@@ -1128,7 +1128,9 @@ export class RoomService {
     const known = this.storageProblem?.reason !== 'SETTINGS_UNREADABLE';
     return {
       state: this.storageProblem ? 'storage-unavailable' : 'ready',
-      ...(known ? { filesDir: dirs.filesDir, logsDir: dirs.logsDir } : {}),
+      // @req FR-MSG-030 AC-15 AC-16: a directory chosen again since is known; the other one stays unknown.
+      ...(known || this.settings.filesDir !== undefined ? { filesDir: dirs.filesDir } : {}),
+      ...(known || this.settings.logsDir !== undefined ? { logsDir: dirs.logsDir } : {}),
       usedBytes: storage.files.usedBytes(),
       ...(this.storageProblem ?? {}),
       ...(move?.state === 'copying' ? { move: { kind: move.kind, state: move.state, copiedBytes: move.copiedBytes, totalBytes: move.totalBytes } } : {}),
@@ -1219,11 +1221,19 @@ export class RoomService {
     const marked = await readStoreMarker(storage.fs, real);
     const storeId = marked ?? `st_${randomBytes(8).toString('hex')}`;
     if (marked === null) await writeStoreMarker(storage.fs, real, storeId);
+    let known = true;
     await chainAfter(this.settingsPatches, 'settings', async () => {
       const next = withStorageDirectory(this.settings, kind, dir, storeId);
-      await this.deps.store.saveSettings(next);
+      // @req FR-MSG-030 AC-15 AC-16: with settings.json unreadable the other directory stays unknown until it is chosen too,
+      // so nothing is saved and the default path is never taken for it.
+      known = this.storageProblem?.reason !== 'SETTINGS_UNREADABLE' || (next.filesDir !== undefined && next.logsDir !== undefined);
+      if (known) await this.deps.store.saveSettings(next);
       this.settings = next;
     });
+    if (!known) {
+      this.changed(undefined, 'settings');
+      return this.settingsView();
+    }
     return this.retryStorage();
   }
 
