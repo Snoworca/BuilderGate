@@ -80,8 +80,14 @@ const ASTERISK = 42;
 const PLUS = 43;
 const DASH = 45;
 const DOT = 46;
+const SLASH = 47;
+const LESS_THAN = 60;
 const EQUALS = 61;
 const GREATER_THAN = 62;
+const QUESTION_MARK = 63;
+const EXCLAMATION_MARK = 33;
+const BACKTICK = 96;
+const TILDE = 126;
 const DIGIT_0 = 48;
 const DIGIT_9 = 57;
 
@@ -157,6 +163,128 @@ function isUnderline(markdown: string, at: number, end: number): boolean {
   return next >= end;
 }
 
+/**
+ * A fenced code block the shape count is sure of. Only a block that is a code block whatever list items are open is
+ * taken: its fence comes after leading quote markers alone, each at most 3 columns in, and at most 3 columns after the
+ * last one. Any other fence is left to be counted as if its lines were markdown, which never counts less than is there.
+ */
+interface OpenFence {
+  /** The fence character, a backtick or a tilde. */
+  mark: number;
+  /** How many of them open the block; the closing run is at least as long. */
+  length: number;
+  /** The column of each quote marker in front of the fence; a line inside the block has the same ones. */
+  quoteColumns: number[];
+  /** The columns between the last quote marker and the fence; a line inside the block is indented at least as far. */
+  indent: number;
+}
+
+/** The quote markers that lead a line, up to a limit, and what follows them. */
+interface QuoteLead {
+  columns: number[];
+  /** The columns of white space between the last marker (after its one optional space) and the text. */
+  indent: number;
+  /** The column of the text. */
+  restColumn: number;
+  /** Where the text starts. */
+  rest: number;
+}
+
+// @req IR-DEC-002 AC-14
+/**
+ * The leading quote markers of a line, at most limit of them, read as CommonMark is sure to read them: each at most 3
+ * columns in from where the one before left off. Undefined when a marker is further in or is followed by a tab, since
+ * what such a line belongs to depends on the list items that are open.
+ */
+function quoteLead(markdown: string, start: number, end: number, limit: number): QuoteLead | undefined {
+  const columns: number[] = [];
+  let column = 0;
+  let at = start;
+  for (;;) {
+    const from = column;
+    while (at < end && isGap(markdown.charCodeAt(at))) {
+      column = markdown.charCodeAt(at) === TAB ? column + 4 - (column % 4) : column + 1;
+      at += 1;
+    }
+    if (at >= end || markdown.charCodeAt(at) !== GREATER_THAN || columns.length >= limit) return { columns, indent: column - from, restColumn: column, rest: at };
+    if (column - from > 3) return undefined;
+    columns.push(column);
+    column += 1;
+    at += 1;
+    if (at < end && markdown.charCodeAt(at) === TAB) return undefined;
+    if (at < end && markdown.charCodeAt(at) === SPACE) {
+      column += 1;
+      at += 1;
+    }
+  }
+}
+
+/** The length of the run of one character at a position. */
+function runLength(markdown: string, at: number, end: number, mark: number): number {
+  let next = at;
+  while (next < end && markdown.charCodeAt(next) === mark) next += 1;
+  return next - at;
+}
+
+// @req IR-DEC-002 AC-14
+/**
+ * The fence that starts at a position: three or more backticks or tildes, a backtick fence with no backtick in the rest
+ * of its line. Every fenced code block opens with one, right after the quote and list markers of its line.
+ */
+function fenceAt(markdown: string, at: number, end: number): { mark: number; length: number } | undefined {
+  const mark = markdown.charCodeAt(at);
+  if (at >= end || (mark !== BACKTICK && mark !== TILDE)) return undefined;
+  const length = runLength(markdown, at, end, mark);
+  if (length < 3 || (mark === BACKTICK && markdown.slice(at + length, end).includes('`'))) return undefined;
+  return { mark, length };
+}
+
+// @req IR-DEC-002 AC-14
+/**
+ * The fenced code block a line opens, when the count can be sure of it: a fence at most 3 columns after leading quote
+ * markers alone. Undefined for a fence the count cannot be sure of.
+ */
+function openedFence(markdown: string, start: number, end: number): (OpenFence & { column: number }) | undefined {
+  const lead = quoteLead(markdown, start, end, Number.POSITIVE_INFINITY);
+  const run = lead && lead.indent <= 3 ? fenceAt(markdown, lead.rest, end) : undefined;
+  return lead && run ? { ...run, quoteColumns: lead.columns, indent: lead.indent, column: lead.restColumn } : undefined;
+}
+
+// @req IR-DEC-002 AC-14
+/**
+ * What a line is to the fenced block open above it: a line inside it, the line that closes it, or a line the count
+ * cannot be sure of. A line with other quote markers or less indentation may end the item or the quote that holds the
+ * block, and a closing run indented more than 3 columns may be code or not by the list item it sits in.
+ */
+function fenceLine(markdown: string, end: number, fence: OpenFence, lead: QuoteLead | undefined): 'inside' | 'closes' | 'unsure' {
+  if (!lead || lead.columns.length !== fence.quoteColumns.length || lead.columns.some((column, index) => column !== fence.quoteColumns[index])) return 'unsure';
+  if (lead.rest >= end) return 'inside';
+  if (lead.indent < fence.indent) return 'unsure';
+  const run = markdown.charCodeAt(lead.rest) === fence.mark ? runLength(markdown, lead.rest, end, fence.mark) : 0;
+  let after = lead.rest + run;
+  while (after < end && isGap(markdown.charCodeAt(after))) after += 1;
+  if (run < fence.length || after < end) return 'inside';
+  if (lead.indent <= 3) return 'closes';
+  return lead.indent <= fence.indent + 3 ? 'unsure' : 'inside';
+}
+
+const HTML_UNTIL_END_TAG = /^(?:script|pre|style|textarea)/i;
+const isLetter = (code: number): boolean => (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+
+// @req IR-DEC-002 AC-14
+/**
+ * What a line that starts with < may open: an HTML block that lasts to the next blank line ('block'), one that lasts to
+ * an end mark that may be many blank lines away ('open-ended'), or nothing. A fence run inside an HTML block opens no
+ * code block, so the count takes no fence while one may be open.
+ */
+function htmlStart(markdown: string, at: number, end: number): 'block' | 'open-ended' | undefined {
+  const next = at + 1 < end ? markdown.charCodeAt(at + 1) : 0;
+  if (next === EXCLAMATION_MARK || next === QUESTION_MARK) return 'open-ended';
+  if (next === SLASH) return 'block';
+  if (!isLetter(next)) return undefined;
+  return HTML_UNTIL_END_TAG.test(markdown.slice(at + 1, Math.min(end, at + 9))) ? 'open-ended' : 'block';
+}
+
 /** What the shape limits have counted of a request so far, across its markdown fields. */
 interface MarkdownTally { lines: number; weight: number }
 
@@ -165,9 +293,11 @@ type CheckedWhole = 'request' | 'answer';
 const WHOLE_PHRASE = { request: 'a request', answer: 'an answer' } satisfies Record<CheckedWhole, string>;
 
 // @req IR-DEC-002 AC-4
+// @req IR-DEC-002 AC-14
 /**
  * How much of the markdown, from its start, keeps within the shape limits with the request's tally so far, and the
- * refusal for the first line that does not. Adds what fits to the tally.
+ * refusal for the first line that does not. Adds what fits to the tally. On a line inside a fenced code block the
+ * count is sure of, only the quote markers that hold the block are counted: the markers after them are code.
  */
 function fitMarkdownShape(markdown: string, field: string, tally: MarkdownTally, whole: CheckedWhole): { fits: number; refusal?: DecisionRequestTooLarge } {
   const { depth: maxDepth, linesPerField, linesPerRequest, weightPerRequest } = MARKDOWN_SHAPE_LIMITS;
@@ -178,11 +308,45 @@ function fitMarkdownShape(markdown: string, field: string, tally: MarkdownTally,
   let before = 0;
   let paragraph = 0;
   let inContainer = false;
+  let fence: OpenFence | undefined;
+  /** Set once a line leaves the count unsure whether a fenced block is open; from there every line is counted as markdown. */
+  let fencesOff = false;
+  /** An HTML block may be open, up to the next blank line. */
+  let html = false;
   for (let start = 0; start < markdown.length;) {
     let end = start;
     while (end < markdown.length && markdown.charCodeAt(end) !== LINE_FEED && markdown.charCodeAt(end) !== CARRIAGE_RETURN) end += 1;
     lines += 1;
-    const prefix = containerPrefix(markdown, start, end);
+    let prefix = containerPrefix(markdown, start, end);
+    if (fence) {
+      const lead = quoteLead(markdown, start, end, fence.quoteColumns.length);
+      const line = fenceLine(markdown, end, fence, lead);
+      if (lead && line !== 'unsure') {
+        prefix = { quotes: lead.columns.length, listContent: [], nestColumn: lead.columns[0] ?? -1, textColumn: prefix.textColumn, rest: lead.rest };
+      } else {
+        fencesOff = true;
+      }
+      if (line !== 'inside') fence = undefined;
+    } else if (!fencesOff) {
+      if (prefix.rest >= end) {
+        html = false;
+      } else if (markdown.charCodeAt(prefix.rest) === LESS_THAN) {
+        const opens = htmlStart(markdown, prefix.rest, end);
+        if (opens === 'open-ended') fencesOff = true;
+        else if (opens === 'block') html = true;
+      } else if (fenceAt(markdown, prefix.rest, end)) {
+        // A fence the count is not sure of (after a list marker, indented further, or where an HTML block may be open)
+        // may open a block all the same; nothing after it is taken as code, since its end cannot be told either.
+        const opened = html || prefix.listContent.length > 0 ? undefined : openedFence(markdown, start, end);
+        if (opened) {
+          fence = opened;
+          // The fence starts a block at its column, which closes every list item whose content starts further in.
+          while (openItems.length > 0 && openItems[openItems.length - 1] > opened.column) openItems.pop();
+        } else {
+          fencesOff = true;
+        }
+      }
+    }
     const markers = prefix.quotes + prefix.listContent.length;
     const blank = prefix.rest >= end;
     let depth = 0;
