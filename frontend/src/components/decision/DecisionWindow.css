@@ -1085,7 +1085,17 @@
 
 /* FR-DEC-007 AC-3 AC-6: the delivery banner; its buttons wrap under the words on a narrow window. */
 .decision-delivery-banner {
+  /* .ui-banner sets a min-height, so the scrolling view could shrink the banner down to it and let the buttons hang
+     out over the next heading; the banner keeps the height of its content. */
+  flex: none;
   flex-wrap: wrap;
+}
+
+.decision-delivery-banner .ui-banner-actions {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
 }
 
 .decision-delivery-detail,
