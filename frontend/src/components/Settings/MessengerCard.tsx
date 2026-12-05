@@ -2,7 +2,7 @@
 // The messenger settings in Settings. Each change is saved at once through the messenger settings
 // API, not through the page's Save button: these settings live in data/messenger/settings.json.
 import { useEffect, useState } from 'react';
-import { MessengerError, messengerApi } from '../../services/api';
+import { messengerApi } from '../../services/api';
 import type { MessengerSettingsPatch, MessengerSettingsView, MessengerStorageView } from '../Messenger/messengerTypes.ts';
 import { errorText } from '../Messenger/messengerFormat.ts';
 import { t, type MessageKey } from '../../i18n/i18n.ts';
@@ -47,10 +47,16 @@ function moveStepText(step: unknown): string {
   return t(MOVE_STEP_KEYS[step as keyof typeof MOVE_STEP_KEYS]);
 }
 
+/** The reason field of a refusal body (a MessengerError carries its body), read without importing the class. */
+function bodyReason(reason: unknown): unknown {
+  if (typeof reason !== 'object' || reason === null || !('body' in reason)) return undefined;
+  const body = (reason as { body: unknown }).body;
+  return typeof body === 'object' && body !== null && 'reason' in body ? (body as { reason: unknown }).reason : undefined;
+}
+
 /** A refusal in words: a folder reason when the server named one, else the messenger error text. */
 function refusalText(reason: unknown): string {
-  const named = reason instanceof MessengerError ? folderReason(reason.body.reason) : null;
-  return named ?? errorText(reason);
+  return folderReason(bodyReason(reason)) ?? errorText(reason);
 }
 
 const mib = (bytes: number) => Math.round(bytes / MiB);
