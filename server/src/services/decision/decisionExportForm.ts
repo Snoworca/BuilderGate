@@ -99,6 +99,8 @@ export const DECISION_EXPORT_STRINGS: Readonly<Record<DecisionTerminalLang, Deci
       separator: '----- Keep the next line whole. BuilderGate reads only that line. -----',
       needName: 'Write your name (at most 80 characters, on one line).',
       itemProblem: 'Item {no} does not follow its rules yet.',
+      textCount: '{count} / {max}',
+      textOver: 'Too long: {count} / {max}. Shorten it by {over}.',
       noteTooLong: 'A note is too long (at most 2,000 characters).',
       tooLarge: 'The result is too large. Shorten the notes.',
       remaining: 'Room left: {size}.',
@@ -156,6 +158,8 @@ export const DECISION_EXPORT_STRINGS: Readonly<Record<DecisionTerminalLang, Deci
       separator: '----- 다음 줄은 끊지 말고 그대로 두세요. BuilderGate 는 그 줄만 읽습니다. -----',
       needName: '이름을 적어 주세요(80자까지, 한 줄).',
       itemProblem: '{no}번 항목이 아직 규칙에 맞지 않습니다.',
+      textCount: '{count} / {max}자',
+      textOver: '너무 깁니다: {count} / {max}자. {over}자를 줄여 주세요.',
       noteTooLong: '남길 말이 너무 깁니다(2,000자까지).',
       tooLarge: '결과가 너무 큽니다. 남길 말을 줄여 주세요.',
       remaining: '남은 크기: {size}.',
@@ -240,6 +244,9 @@ summary{color:var(--accent-text);cursor:pointer}
 .bgdr-field{display:block;margin:10px 0}
 .bgdr-field>span{color:var(--strong);display:block;margin-bottom:4px}
 input[type=text],textarea{background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--text);font:inherit;padding:6px 8px;width:100%}
+.bgdr-count{color:var(--muted);font-size:.9em;margin:-6px 0 10px}
+.bgdr-count[data-bgdr-over]{color:var(--danger-text);font-weight:600}
+textarea[aria-invalid=true]{border-color:var(--danger-text)}
 input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
 input:disabled,textarea:disabled{opacity:1}
 .bgdr-qa{border-top:1px dashed var(--line);margin-top:10px;padding-top:6px}
@@ -362,6 +369,15 @@ function bgdrFill(template, values) {
     return Object.prototype.hasOwnProperty.call(values, name) ? values[name] : whole;
   });
 }
+function bgdrTextLimit(item, text, labels) {
+  if (item.type !== 'text' || item.maxLength === null) return null;
+  var count = bgdrCount(text);
+  var over = count > item.maxLength;
+  return {
+    over: over,
+    message: bgdrFill(over ? labels.textOver : labels.textCount, { count: String(count), max: String(item.maxLength), over: String(count - item.maxLength) })
+  };
+}
 function bgdrTextOrNull(value) {
   return value === undefined || value === null || value === '' ? null : value;
 }
@@ -476,7 +492,24 @@ function bgdrFileNamePart(text) {
     return bytes < 1024 ? bytes + ' B' : (bytes / 1024).toFixed(1) + ' KiB';
   }
   var baseline = '';
+  function showTextLimits() {
+    manifest.items.forEach(function (item) {
+      var field = one('text', item.no);
+      var counter = one('count', item.no);
+      var limit = field && counter ? bgdrTextLimit(item, field.value, labels) : null;
+      if (limit === null) return;
+      counter.textContent = limit.message;
+      if (limit.over) {
+        field.setAttribute('aria-invalid', 'true');
+        counter.setAttribute('data-bgdr-over', '');
+      } else {
+        field.removeAttribute('aria-invalid');
+        counter.removeAttribute('data-bgdr-over');
+      }
+    });
+  }
   function refresh() {
+    showTextLimits();
     var state = readState();
     var verdict = bgdrCheck(manifest, state);
     var text = bgdrResultText(manifest, state);

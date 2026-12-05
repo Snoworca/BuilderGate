@@ -309,9 +309,12 @@ class ItemWriter {
       hint === '' ? '' : '<p class="bgdr-hint">' + escapeHtml(hint) + '</p>',
     ];
     if (item.type === 'text') {
+      // @req FR-DEC-017 AC-3 AC-9: the form script writes the count of a text item with maxLength into the line under its field.
+      const counted = !this.archive && item.maxLength !== null;
       parts.push('<label class="bgdr-field"><span>' + escapeHtml(strings.answer) + '</span><textarea data-bgdr-text="' + no + '" rows="3"'
-        + (item.placeholder === null ? '' : ' placeholder="' + escapeHtml(item.placeholder) + '"') + this.attributes(false) + '>'
+        + (item.placeholder === null ? '' : ' placeholder="' + escapeHtml(item.placeholder) + '"') + (counted ? ' aria-describedby="bgdr-count-' + no + '"' : '') + this.attributes(false) + '>'
         + escapeHtml(this.archive ? textOf(current?.text) : '') + '</textarea></label>');
+      if (counted) parts.push('<p class="bgdr-count" id="bgdr-count-' + no + '" data-bgdr-count="' + no + '" role="status"></p>');
       if (isFilledText(sender?.text)) parts.push('<p class="bgdr-sender-note">' + escapeHtml(strings.senderWrote + sender.text) + '</p>');
     } else {
       const kind = item.type === 'single' ? 'radio' : 'checkbox';

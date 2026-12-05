@@ -22,6 +22,10 @@ export interface DecisionExportLabels {
   separator: string;
   needName: string;
   itemProblem: string;
+  /** The count under a text item with maxLength: {count} of {max} code points. */
+  textCount: string;
+  /** The same line once the text is over maxLength, {over} code points too long. */
+  textOver: string;
   noteTooLong: string;
   tooLarge: string;
   remaining: string;
