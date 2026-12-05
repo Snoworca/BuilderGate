@@ -315,3 +315,40 @@ test('FR-DEC-018 AC-2: a chosen or dropped file above 64 KiB is refused by its s
   assert.equal(drop.defaultPrevented, true);
   assert.equal(imports(state).length, 0, 'nothing is uploaded');
 });
+
+// Review gap of the final review: no test named FR-DEC-016 AC-13.
+test('FR-DEC-016 AC-13: the export and import strings are decision.export.* and decision.import.* keys of both catalogs, read at render time, with no Korean literal in the source, no particle right after a placeholder and the file time in the UI language', async () => {
+  const ko = JSON.parse(readFileSync(new URL('../../public/locales/messages.ko.json', import.meta.url), 'utf8')) as Record<string, string>;
+  const own = (catalog: Record<string, string>) => Object.keys(catalog).filter((key) => /^decision\.(?:export|import)\./.test(key)).sort();
+  assert.ok(own(en).length >= 30, 'the scan finds the keys (' + own(en).length + ')');
+  assert.deepEqual(own(ko), own(en));
+  assert.deepEqual(own(en).filter((key) => en[key].trim() === '' || ko[key].trim() === ''), []);
+
+  const sources = ['DecisionExportButton.tsx', 'DecisionImportPanel.tsx', 'decisionExportModel.ts']
+    .map((name) => readFileSync(new URL('../../src/components/decision/' + name, import.meta.url), 'utf8'));
+  const named = new Set(sources.flatMap((source) => [...source.matchAll(/'(decision\.(?:export|import)\.[\w.]+)'/g)].map((match) => match[1])));
+  assert.ok(named.size >= 20, 'the scan finds the keys the components name (' + named.size + ')');
+  assert.deepEqual([...named].filter((key) => !(key in en) || !(key in ko)), [], 'keys named in the source and missing in a catalog');
+  assert.deepEqual(sources.map((source) => /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]/.test(source)), [false, false, false], 'no Korean literal');
+  const particle = /\}(?:을|를|이|가|은|는|와|과|로|으로)(?![\uac00-\ud7a3])/;
+  assert.deepEqual(own(ko).filter((key) => particle.test(ko[key])), [], 'a sound-dependent particle right after a placeholder');
+
+  const decidedAt = '2026-12-05T01:02:03.000Z';
+  const inLanguage = (lang: string) => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(decidedAt));
+  assert.notEqual(inLanguage('ko'), inLanguage('en'), 'the two languages write this time differently');
+  const state = fake(record({ stagedImport: staged({ decidedAt }) }));
+  installCatalog('ko', ko);
+  try {
+    await render(windowOf(state));
+    assert.equal(await eventually(() => one('.decision-export-button') !== null), true);
+    await press(one('.decision-export-button'));
+    const menu = one('[role="menu"]');
+    assert.ok(menu?.textContent?.includes(ko['decision.export.menuTitle']) && menu.textContent.includes(ko['decision.export.importResult']), menu?.textContent ?? '');
+    await press(one('.decision-import-banner-review'));
+    assert.equal(await eventually(() => one('.decision-import-time') !== null), true);
+    assert.equal(one('.decision-import-time')?.textContent, inLanguage('ko'));
+    assert.ok(panel()?.textContent?.includes(ko['decision.import.nameNotVerified']) && !panel()?.textContent?.includes(en['decision.import.nameNotVerified']), panel()?.textContent ?? '');
+  } finally {
+    installCatalog('en', en);
+  }
+});

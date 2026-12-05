@@ -37,3 +37,19 @@ test('FR-DEC-003 AC-2 FR-DEC-008 AC-2: every decision-* class used in components
   const missing = [...used].filter((name) => !styled.has(name)).sort();
   assert.ok(missing.length === 0, missing.length + ' class names have no rule:\n' + missing.join('\n'));
 });
+
+// @req FR-DEC-016 AC-14
+test('FR-DEC-016 AC-14: every decision-export-* and decision-import-* class the export button and the import panel draw has a rule in DecisionWindow.css, and those rules use tokens only', () => {
+  const OWN = /^decision-(?:export|import)-/;
+  const used = [...new Set(files('.tsx').flatMap((name) => [...usedClasses(read(name))]))].filter((name) => OWN.test(name)).sort();
+  assert.ok(used.length >= 30, 'the scan finds the class names (' + used.length + ')');
+  for (const expected of ['decision-export-button', 'decision-export-status', 'decision-export-failure', 'decision-import-panel', 'decision-import-banner', 'decision-import-checks', 'decision-import-preview-text', 'decision-import-fill']) {
+    assert.ok(used.includes(expected), expected + ' is drawn');
+  }
+  const css = read('DecisionWindow.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((match) => /\.decision-(?:export|import)-/.test(match[1]));
+  const styled = new Set(rules.flatMap((match) => [...match[1].matchAll(/\.(decision-(?:export|import)-[\w-]+)/g)].map((found) => found[1])));
+  assert.equal(used.filter((name) => !styled.has(name)).join(' '), '', 'class names with no rule in DecisionWindow.css');
+  const literal = /#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|oklch|oklab)\(|(?<![\w-])(?:white|black|red|blue|green|gray|grey|orange|yellow)(?![\w-])/;
+  assert.equal(rules.filter((match) => literal.test(match[2])).map((match) => match[1].trim()).join(' | '), '', 'rules with a colour literal');
+});
