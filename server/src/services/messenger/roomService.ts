@@ -248,6 +248,8 @@ export class RoomService {
   private directory: DirectoryEntry[] = [];
   private settings: MessengerSettings = {};
   private readonly chains = new Map<string, Promise<unknown>>();
+  /** @req FR-MSG-024 AC-13 FR-MSG-025 AC-3: each room's last post to its keeping PC; the room's next post starts after it settles. */
+  private readonly postChains = new Map<string, Promise<unknown>>();
   /** FR-MSG-004 AC-3/AC-6: pastes waiting per session (new, or refused for a moment and kept for a retry), in order. */
   private readonly pasteQueues = new Map<string, QueuedPaste[]>();
   private readonly draining = new Set<string>();
@@ -1442,60 +1444,81 @@ export class RoomService {
   ): Promise<SendResult | Fail> {
     const text = typeof rawText === 'string' ? stripControls(rawText).trim() : '';
     if (!text || text.length > TEXT_MAX) return fail('VALIDATION_ERROR', { fieldErrors: { text: `1 to ${TEXT_MAX} characters` } });
-    const roster = this.roster(record.room);
-    const mentioned = resolveMentions(text, roster);
-    if (!mentioned.ok) return mentioned;
-    const targets = resolveTargets(toEntries, roster);
-    if (!targets.ok) return targets;
-    const self = this.self();
-    const message: RoomMessage = {
-      seq: null,
-      clientMsgId: clientMsgId ?? `cm_${this.randomId()}`,
-      roomId: record.room.id,
-      at: this.nowIso(),
-      from: { node: self, ...(from.sessionKey ? { sessionKey: from.sessionKey } : {}), kind: from.kind },
-      to: [...new Set([...mentioned.to, ...targets.to])],
-      text,
-    };
+    const sender: RoomMessage['from'] = { node: this.self(), ...(from.sessionKey ? { sessionKey: from.sessionKey } : {}), kind: from.kind };
     // @req FR-MSG-024 AC-2: every target session, on this PC and on the others.
-    const planned = { pasted: 0, waiting: record.room.sessions.filter((session) => isForSession(message, session.id)).length } as const;
+    const planned = (message: RoomMessage) => ({ pasted: 0, waiting: record.room.sessions.filter((session) => isForSession(message, session.id)).length }) as const;
+    // @req FR-MSG-024 AC-8: a stored clientMsgId is answered before the roster can refuse its mentions; run inside serial().
+    const admit = (): { ok: true; repeat: boolean; message: RoomMessage } | Fail => {
+      const repeat = clientMsgId === undefined ? null : this.repeatOf(record, { clientMsgId, from: sender, text });
+      if (repeat !== null) return 'code' in repeat ? repeat : { ok: true, repeat: true, message: repeat };
+      const roster = this.roster(record.room);
+      const mentioned = resolveMentions(text, roster);
+      if (!mentioned.ok) return mentioned;
+      const targets = resolveTargets(toEntries, roster);
+      if (!targets.ok) return targets;
+      return {
+        ok: true,
+        repeat: false,
+        message: {
+          seq: null,
+          clientMsgId: clientMsgId ?? `cm_${this.randomId()}`,
+          roomId: record.room.id,
+          at: this.nowIso(),
+          from: sender,
+          to: [...new Set([...mentioned.to, ...targets.to])],
+          text,
+        },
+      };
+    };
     if (this.isHost(record.room)) {
       // @req FR-MSG-024 AC-1: the answer waits for the number and the log append only; the pastes go on under track().
       const stored = await this.serial(record.room.id, async () => {
-        const repeat = this.repeatOf(record, message);
-        if (repeat !== null) return repeat;
-        const [appended] = await this.hostAppend(record, [message]);
+        const admitted = admit();
+        if (!admitted.ok) return admitted;
+        if (admitted.repeat) return admitted.message;
+        const [appended] = await this.hostAppend(record, [admitted.message]);
         return appended!;
       });
-      return 'code' in stored ? stored : sendAnswer(stored, planned);
+      return 'code' in stored ? stored : sendAnswer(stored, planned(stored));
     }
-    const queued = await this.serial(record.room.id, async () => {
-      const repeat = this.repeatOf(record, message);
-      if (repeat !== null) return repeat;
-      const outbox = [...this.outboxOf(record.room.id), message];
+    const admitted = await this.serial(record.room.id, async () => {
+      const result = admit();
+      if (!result.ok || result.repeat) return result;
+      const outbox = [...this.outboxOf(record.room.id), result.message];
       this.outboxes.set(record.room.id, outbox);
       await this.deps.store.writeOutbox(record.room.id, outbox);
-      return null;
+      return result;
     });
-    if (queued !== null) return 'code' in queued ? queued : sendAnswer(queued, planned);
+    if (!admitted.ok) return admitted;
+    const { message } = admitted;
+    if (admitted.repeat) return sendAnswer(message, planned(message));
     this.changed(record.room.id, 'message');
     // @req FR-MSG-024 AC-4 AC-5 AC-6 FR-MSG-011 AC-5: wait for the keeping PC at most HOST_ANSWER_WAIT_MS; the post and
     // what follows it (host reached, or the local paste and its localReceipt) go on in the background.
-    const posting = this.deps.transport.call(record.room.hostNode, ROOM_PEER.post, { roomId: record.room.id, message });
+    const posting = this.postInOrder(record, message);
     this.track(posting.then((posted) => this.afterPost(record, message, posted)));
     const posted = await Promise.race([posting, this.sleep(HOST_ANSWER_WAIT_MS).then(() => null)]);
-    if (posted?.ok !== true) return sendAnswer(message, planned);
+    if (posted?.ok !== true) return sendAnswer(message, planned(message));
     return {
       ok: true, messageId: message.clientMsgId, seq: typeof posted.seq === 'number' ? posted.seq : null,
-      held: posted.held === true, status: 'sequenced', delivery: planned,
+      held: posted.held === true, status: 'sequenced', delivery: planned(message),
     };
+  }
+
+  /** @req FR-MSG-024 AC-13 FR-MSG-025 AC-3: a member's posts of one room reach the keeping PC in the order sent. */
+  private postInOrder(record: RoomRecord, message: RoomMessage): Promise<Rec> {
+    const roomId = record.room.id;
+    const posting = (this.postChains.get(roomId) ?? Promise.resolve())
+      .then(() => this.deps.transport.call(record.room.hostNode, ROOM_PEER.post, { roomId, message }));
+    this.postChains.set(roomId, posting.catch(() => undefined));
+    return posting;
   }
 
   /**
    * @req FR-MSG-024 AC-8 AC-9: a message already in the log or the outbox under this clientMsgId. The same sender and text
    * get the stored message back; anything else is refused. null when the id is new. Run inside serial().
    */
-  private repeatOf(record: RoomRecord, message: RoomMessage): RoomMessage | Fail | null {
+  private repeatOf(record: RoomRecord, message: Pick<RoomMessage, 'clientMsgId' | 'from' | 'text'>): RoomMessage | Fail | null {
     const id = message.clientMsgId;
     const known = this.logOf(record.room.id).find((candidate) => candidate.clientMsgId === id)
       ?? this.outboxOf(record.room.id).find((candidate) => candidate.clientMsgId === id);
