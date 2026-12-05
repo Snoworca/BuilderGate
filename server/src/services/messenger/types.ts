@@ -79,6 +79,8 @@ export interface RoomMessage {
   /** FR-MSG-002 AC-4: set by the host once numbered — receiving sessions, servers that acked, sessions pasted. */
   receipts?: { targets: number; delivered: number; pasted: number; skipped?: number; skippedReasons?: Record<string, number> };
   system?: { event: SystemEvent; actor?: string; subject?: string; files?: string[] };
+  /** @req FR-MSG-031 AC-8: on an outbox message, the keeping PC refused it; it is not offered again. */
+  failed?: { code: string; limitBytes?: number };
   /** @req FR-MSG-032 AC-1: the files of the message; the bytes stay in the store of the PC that took the upload. */
   attachments?: Attachment[];
 }

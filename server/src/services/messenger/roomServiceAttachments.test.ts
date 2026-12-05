@@ -205,6 +205,7 @@ test('FR-MSG-031 AC-8: the sender gets FILE_TOO_LARGE_FOR_ROOM in its answer and
   await alice.svc.patchSettings({ maxFileBytes: MiB });
   const put = await bob.svc.uploadFile(roomId, chunks(Buffer.alloc(2 * MiB, 7))) as Rec;
   assert.equal(put.ok, true);
+  bob.pastes.length = 0;
   const sent = await bob.svc.postFromUi(roomId, 'big', { clientMsgId: 'cm_senderbig1', attachments: [{ id: put.id, name: 'big.bin' }] }) as Rec;
   assert.equal(sent.code, 'FILE_TOO_LARGE_FOR_ROOM');
   assert.equal(sent.limitBytes, MiB);
@@ -346,7 +347,7 @@ test('FR-MSG-032 AC-9: the adopt frame carries no thumb and the adopting PC keep
 test('FR-MSG-032 AC-10: the webhook text says how many files and never a name, an id or an address', async () => {
   const { net, alice, bob, roomId } = await hostAndMember();
   const id = await upload(bob, roomId, 'secret plan');
-  await bob.svc.postFromUi(roomId, '@worker look', { attachments: [{ id, name: 'secret-plan.txt' }] });
+  await bob.svc.postFromUi(roomId, '@alice look', { attachments: [{ id, name: 'secret-plan.txt' }] });
   await net.idle();
   const text = alice.webhooks.find((hook) => hook.includes('look'));
   assert.ok(text, JSON.stringify(alice.webhooks));

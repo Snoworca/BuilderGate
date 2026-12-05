@@ -23,6 +23,8 @@ export interface RoomFiles extends BlobReferences {
   attachment(roomId: string, id: string): Attachment | undefined;
   removedIn(roomId: string, id: string): boolean;
   roomsReferring(id: string): string[];
+  /** What this PC can say without asking another one; ensureLocal asks the fetcher when this is not-here. */
+  localState(roomId: string, id: string): RoomFileState;
   ensureLocal(roomId: string, id: string): Promise<RoomFileState>;
 }
 
@@ -51,6 +53,14 @@ export function createRoomFiles(deps: { blobStore: Pick<BlobStore, 'entry' | 'st
     return index;
   };
 
+  const localState = (roomId: string, id: string): RoomFileState => {
+    const index = rooms.get(roomId);
+    if (!index?.files.has(id)) return 'unavailable';
+    if (index.removed.has(id)) return 'removed';
+    if (deps.blobStore.state() === 'unavailable') return 'unavailable';
+    return deps.blobStore.entry(id) ? 'here' : 'not-here';
+  };
+
   return {
     indexRoom(roomId, log, outbox) {
       const index: RoomIndex = { files: new Map(), removed: new Set() };
@@ -69,13 +79,10 @@ export function createRoomFiles(deps: { blobStore: Pick<BlobStore, 'entry' | 'st
     attachment: (roomId, id) => rooms.get(roomId)?.files.get(id),
     removedIn: (roomId, id) => rooms.get(roomId)?.removed.has(id) === true,
     roomsReferring: (id) => [...rooms].filter(([, index]) => index.files.has(id)).map(([roomId]) => roomId),
+    localState,
     async ensureLocal(roomId, id) {
-      const index = rooms.get(roomId);
-      if (!index?.files.has(id)) return 'unavailable';
-      if (index.removed.has(id)) return 'removed';
-      if (deps.blobStore.state() === 'unavailable') return 'unavailable';
-      if (deps.blobStore.entry(id)) return 'here';
-      return fetcher.fetch(roomId, id);
+      const local = localState(roomId, id);
+      return local === 'not-here' ? fetcher.fetch(roomId, id) : local;
     },
   };
 }

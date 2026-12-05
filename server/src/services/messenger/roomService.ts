@@ -16,7 +16,9 @@ import {
 } from './messengerSettings.js';
 import path from 'node:path';
 import type { BlobFs } from './blobFs.js';
-import type { BlobStore } from './blobStore.js';
+import { BLOB_ID, type BlobReferences, type BlobStore } from './blobStore.js';
+import { ATTACHMENTS_MAX, PEER_FILE_BYTES_MAX, SNIFF_BYTES, parseAttachments, sniffImageType, type Attachment } from './attachments.js';
+import { createRoomFiles, type RoomFiles } from './roomFiles.js';
 import {
   bytesToMove, checkChosenDirectory, checkMoveTarget, createMoveSlot, moveStorage, planMove, readStoreMarker, resolveStorage, writeStoreMarker,
   type MoveTarget, type StorageResolution, type TargetCheck,
@@ -162,6 +164,9 @@ export const SYNC_INTERVAL_MS = 5_000;
 /** @req FR-MSG-024 AC-4 AC-5 FR-MSG-011 AC-5: how long a member PC's send waits for the keeping PC to number the message. */
 export const HOST_ANSWER_WAIT_MS = 1_000;
 const SYNC_PAGE = 500;
+/** @req FR-MSG-032 AC-8: peer frames stay under 1 MiB, so pages and batches are cut at this much encoded JSON as well. */
+const PAGE_BYTES = 700 * 1024;
+const NO_REFERENCES: BlobReferences = Object.freeze({ ready: () => false, isReferenced: () => false });
 const JOIN_HISTORY = 200;
 const PASTED_KEEP = 2_000;
 const RECEIPTS_KEEP = 1_000;
@@ -362,7 +367,12 @@ export class RoomService {
   /** A retry of a missing store that is running; a second one waits for it. */
   private retrying: Promise<Rec> | null = null;
 
-  constructor(private readonly deps: RoomServiceDeps) {}
+  /** @req FR-MSG-035 AC-1: the room file index; null without a file store. */
+  private readonly roomFiles: RoomFiles | null;
+
+  constructor(private readonly deps: RoomServiceDeps) {
+    this.roomFiles = deps.storage ? createRoomFiles({ blobStore: deps.storage.files }) : null;
+  }
 
   // ---------------------------------------------------------------------------------------------
   // Life cycle
@@ -381,12 +391,15 @@ export class RoomService {
 
   private async loadRooms(loaded: Awaited<ReturnType<RoomStore['load']>>): Promise<void> {
     for (const record of loaded.rooms) {
-      const log = await this.deps.store.readLog(record.room.id);
+      // @req FR-MSG-032 AC-2: a log line and an outbox line enter through the one attachment validator.
+      const log = (await this.deps.store.readLog(record.room.id)).map(enteredMessage);
       const meta = loadedMeta(record.meta, log);
       this.records.set(record.room.id, { room: record.room, meta });
       this.replanAfterStart.add(record.room.id);
       this.logs.set(record.room.id, log);
-      this.outboxes.set(record.room.id, await this.deps.store.readOutbox(record.room.id));
+      const outbox = (await this.deps.store.readOutbox(record.room.id)).map(enteredMessage);
+      this.outboxes.set(record.room.id, outbox);
+      this.roomFiles?.indexRoom(record.room.id, log, outbox);
       const stored = await this.deps.store.readReceipts(record.room.id);
       this.receipts.set(record.room.id, new Map(Object.entries(stored).map(([seq, entry]) => [Number(seq), entry])));
     }
@@ -394,6 +407,8 @@ export class RoomService {
     this.approvals = loaded.approvals;
     this.directory = await this.deps.store.readDirectory();
     await this.rebuildUnlistedRooms();
+    // @req FR-MSG-035 AC-1 FR-MSG-028 AC-9: every log and outbox is indexed, so the file store may remove files now.
+    this.roomFiles?.markReady();
   }
 
   /** FR-MSG-017 AC-4: rooms never leave rooms.json, so a log with no record means the file was lost. */
@@ -403,7 +418,7 @@ export class RoomService {
     let rebuilt = 0;
     for (const roomId of await this.deps.store.listLogRooms()) {
       if (this.records.has(roomId)) continue;
-      const log = await this.deps.store.readLog(roomId);
+      const log = (await this.deps.store.readLog(roomId)).map(enteredMessage);
       const stored = await this.deps.store.readReceipts(roomId);
       const record = rebuildRoomFromLog(roomId, log, self, {
         sessionName: (node, sessionKey) => (sameNode(node, self) ? local.get(sessionKey) : undefined),
@@ -412,7 +427,9 @@ export class RoomService {
       if (!record) continue;
       this.records.set(roomId, record);
       this.logs.set(roomId, log);
-      this.outboxes.set(roomId, await this.deps.store.readOutbox(roomId));
+      const outbox = (await this.deps.store.readOutbox(roomId)).map(enteredMessage);
+      this.outboxes.set(roomId, outbox);
+      this.roomFiles?.indexRoom(roomId, log, outbox);
       this.receipts.set(roomId, new Map(Object.entries(stored).map(([seq, entry]) => [Number(seq), entry])));
       this.log({
         event: 'messenger.room.rebuilt', roomId, hostNode: record.room.hostNode, lastSeq: record.room.lastSeq,
@@ -554,13 +571,13 @@ export class RoomService {
         invitedPending: invitedPending(record.room),
         ...(this.isHost(record.room) ? this.offlineSummary(record) : {}),
       },
-      messages: this.withReceipts(roomId, upTo.slice(-limit)),
+      messages: this.withFileViews(roomId, this.withReceipts(roomId, upTo.slice(-limit))),
       host: {
         node: host,
         online: this.hostOnline(record.room),
         ...(record.meta.hostOfflineSince ? { offlineSince: record.meta.hostOfflineSince } : {}),
       },
-      outbox: [...this.outboxOf(roomId)],
+      outbox: this.withFileViews(roomId, this.outboxOf(roomId)),
       joinContacts: this.joinContactsView(record),
     };
   }
@@ -631,17 +648,173 @@ export class RoomService {
     return { ok: true, room: this.summary(record) };
   }
 
-  // @req FR-MSG-024 AC-7
-  postFromUi(roomId: string, text: unknown, options: { clientMsgId?: unknown } = {}): Promise<SendResult | Fail> {
+  // @req FR-MSG-024 AC-7 FR-MSG-032 AC-6 AC-7
+  async postFromUi(roomId: string, text: unknown, options: { clientMsgId?: unknown; attachments?: unknown } = {}): Promise<SendResult | Fail> {
     const refused = this.storageRefusal();
-    if (refused) return Promise.resolve(refused);
+    if (refused) return refused;
     const record = this.visible(roomId);
-    if (!record) return Promise.resolve(fail('ROOM_NOT_FOUND'));
+    if (!record) return fail('ROOM_NOT_FOUND');
     const { clientMsgId } = options;
     if (clientMsgId !== undefined && (typeof clientMsgId !== 'string' || !CLIENT_MSG_ID.test(clientMsgId))) {
-      return Promise.resolve(fail('VALIDATION_ERROR', { fieldErrors: { clientMsgId: 'cm_ and 8 to 40 letters or digits' } }));
+      return fail('VALIDATION_ERROR', { fieldErrors: { clientMsgId: 'cm_ and 8 to 40 letters or digits' } });
     }
-    return this.send(record, text, [], { kind: 'human' }, clientMsgId);
+    const files = await this.restAttachments(options.attachments);
+    if (!files.ok) return files;
+    return this.send(record, text, [], { kind: 'human' }, clientMsgId, files.attachments);
+  }
+
+  /**
+   * @req FR-MSG-032 AC-2 AC-7: the REST entries name a stored file; size, mime and kind come from the store and its first bytes,
+   * the name, the pixel size and the preview from the request, and the whole entry passes the one validator.
+   */
+  private async restAttachments(raw: unknown): Promise<{ ok: true; attachments: Attachment[] } | Fail> {
+    if (raw === undefined) return { ok: true, attachments: [] };
+    if (!Array.isArray(raw)) return fail('VALIDATION_ERROR', { fieldErrors: { attachments: 'a list of files' } });
+    if (raw.length > ATTACHMENTS_MAX) return fail('TOO_MANY_FILES');
+    const limitBytes = this.settings.maxFileBytes;
+    const entries: Rec[] = [];
+    for (const value of raw) {
+      const entry = asRecord(value);
+      const id = entry.id;
+      if (typeof id !== 'string' || !BLOB_ID.test(id)) return fail('VALIDATION_ERROR', { fieldErrors: { attachments: 'file ids of 64 hex characters' } });
+      const stored = await this.storedFile(id);
+      if (!stored) return fail('FILE_NOT_FOUND', { fileId: id });
+      if (stored.size > limitBytes) return fail('FILE_TOO_LARGE', { fileId: id, limitBytes });
+      entries.push({ id, name: entry.name, width: entry.width, height: entry.height, thumb: entry.thumb, ...stored });
+    }
+    const parsed = parseAttachments(entries, { maxFileBytes: limitBytes });
+    if (!parsed.ok) return fail(parsed.code);
+    if (parsed.dropped > 0) return fail('VALIDATION_ERROR', { fieldErrors: { attachments: 'each file once, with a name of 1 to 255 characters' } });
+    return { ok: true, attachments: parsed.attachments };
+  }
+
+  /** @req FR-MSG-032 AC-7 SEC-MSG-001 AC-3: a stored file's size, and its type from its first bytes only. */
+  private async storedFile(id: string): Promise<{ size: number; mime: Attachment['mime']; kind: Attachment['kind'] } | null> {
+    const opened = this.deps.storage?.files.open(id);
+    if (!opened?.ok) return null;
+    try {
+      const parts: Buffer[] = [];
+      for await (const chunk of opened.read({ start: 0, end: SNIFF_BYTES - 1 })) parts.push(Buffer.from(chunk as Uint8Array));
+      return { size: opened.size, ...sniffImageType(Buffer.concat(parts)) };
+    } finally {
+      opened.release();
+    }
+  }
+
+  /**
+   * @req FR-MSG-031 AC-1 AC-2 AC-5 AC-6 FR-MSG-034 AC-6: one file into the store for a room this PC has joined; a declared length
+   * above the limit is refused before any byte is read, and the store cuts a stream that passes it. The bytes are kept as sent.
+   */
+  async uploadFile(roomId: string, source: AsyncIterable<Uint8Array>, options: { declaredBytes?: number } = {}): Promise<Rec> {
+    const refused = this.storageRefusal();
+    if (refused) return refused;
+    const files = this.deps.storage?.files;
+    if (!files) return fail('STORAGE_UNAVAILABLE');
+    if (!this.visible(roomId)) return fail('ROOM_NOT_FOUND');
+    const limitBytes = this.settings.maxFileBytes;
+    if (options.declaredBytes !== undefined && options.declaredBytes > limitBytes) return fail('FILE_TOO_LARGE', { limitBytes });
+    const head: { bytes: Uint8Array } = { bytes: new Uint8Array(0) };
+    const put = await files.put(keepingHead(source, head), { limitBytes });
+    if (!put.ok) return put.code === 'FILE_TOO_LARGE' ? fail(put.code, { limitBytes }) : fail(put.code);
+    return { ok: true, id: put.id, size: put.size, ...sniffImageType(head.bytes) };
+  }
+
+  /** @req FR-MSG-035 AC-1 AC-3: an id in the index of a joined room, with what ensureLocal answers for it. */
+  async roomFile(roomId: string, fileId: string): Promise<Rec> {
+    if (!this.visible(roomId)) return fail('ROOM_NOT_FOUND');
+    if (!BLOB_ID.test(fileId)) return fail('VALIDATION_ERROR', { fieldErrors: { fileId: '64 hex characters' } });
+    const attachment = this.roomFiles?.attachment(roomId, fileId);
+    if (!this.roomFiles || !attachment) return fail('FILE_NOT_FOUND');
+    return { ok: true, attachment, state: await this.roomFiles.ensureLocal(roomId, fileId) };
+  }
+
+  /** @req FR-MSG-035 AC-3 AC-6: the bytes of a room file that is here, or why not (not on this PC, removed, store unavailable). */
+  async openRoomFile(roomId: string, fileId: string): Promise<Rec> {
+    const found = await this.roomFile(roomId, fileId);
+    if (found.ok !== true) return found;
+    const refusal = FILE_STATE_REFUSALS[found.state as keyof typeof FILE_STATE_REFUSALS];
+    if (refusal) return fail(refusal);
+    const opened = this.deps.storage!.files.open(fileId);
+    if (!opened.ok) return fail('FILE_NOT_ON_THIS_PC');
+    return { ok: true, attachment: found.attachment, size: opened.size, read: opened.read, release: opened.release };
+  }
+
+  /** @req FR-MSG-028 AC-8 AC-9 FR-MSG-035 AC-1: the reference port the file store asks before it removes a file. */
+  fileReferences(): BlobReferences {
+    return this.roomFiles ?? NO_REFERENCES;
+  }
+
+  /**
+   * @req FR-MSG-035 AC-7: the store removed these files; each room kept here that refers to one gets a files-removed line. An id
+   * present again (a re-upload settled after the removal picked it) is skipped, here and once more inside the room's chain.
+   */
+  onFilesRemoved(ids: readonly string[]): void {
+    const files = this.deps.storage?.files;
+    const index = this.roomFiles;
+    if (!files || !index) return;
+    const gone = (roomId: string, id: string) => files.entry(id) === undefined && !index.removedIn(roomId, id);
+    const byRoom = new Map<string, string[]>();
+    for (const id of ids) {
+      for (const roomId of index.roomsReferring(id)) {
+        const record = this.visible(roomId);
+        if (record && this.isHost(record.room) && gone(roomId, id)) byRoom.set(roomId, [...(byRoom.get(roomId) ?? []), id]);
+      }
+    }
+    for (const [roomId, candidates] of byRoom) {
+      const record = this.records.get(roomId)!;
+      this.track(this.serial(roomId, async () => {
+        const removed = candidates.filter((id) => gone(roomId, id));
+        if (removed.length === 0 || !this.isHost(record.room)) return;
+        const line = this.systemMessage(roomId, 'files-removed');
+        await this.hostAppend(record, [{ ...line, system: { ...line.system!, files: removed } }]);
+      }));
+    }
+  }
+
+  /** @req FR-MSG-031 AC-8: the sender removes a row the keeping PC refused; only a failed row can go this way. */
+  discardFailed(roomId: string, clientMsgId: string): Promise<Rec> {
+    const record = this.visible(roomId);
+    if (!record) return Promise.resolve(fail('ROOM_NOT_FOUND'));
+    return this.serial(roomId, async () => {
+      const outbox = this.outboxOf(roomId);
+      if (!outbox.some((message) => message.clientMsgId === clientMsgId && message.failed)) return fail('MESSAGE_NOT_FOUND');
+      const kept = outbox.filter((message) => message.clientMsgId !== clientMsgId);
+      this.outboxes.set(roomId, kept);
+      await this.deps.store.writeOutbox(roomId, kept);
+      this.changed(roomId, 'message');
+      return { ok: true };
+    });
+  }
+
+  /** @req FR-MSG-031 AC-8: rows the keeping PC refused stay in the outbox as failed, so no sync posts them again. */
+  private markFailed(record: RoomRecord, refusals: ReadonlyArray<{ clientMsgId: string; code: string; limitBytes?: number }>): Promise<void> {
+    const roomId = record.room.id;
+    return this.serial(roomId, async () => {
+      const reasons = new Map(refusals.map((refusal) => [refusal.clientMsgId, refusal]));
+      let changed = false;
+      const outbox = this.outboxOf(roomId).map((message) => {
+        const refusal = reasons.get(message.clientMsgId);
+        if (!refusal) return message;
+        changed = true;
+        return { ...message, failed: { code: refusal.code, ...(refusal.limitBytes !== undefined ? { limitBytes: refusal.limitBytes } : {}) } };
+      });
+      if (!changed) return;
+      this.outboxes.set(roomId, outbox);
+      await this.deps.store.writeOutbox(roomId, outbox);
+      this.changed(roomId, 'message');
+    });
+  }
+
+  /** @req FR-MSG-035 AC-2 AC-6 AC-9 AC-10: each file gets its address and its state, computed on read and never stored. */
+  private withFileViews(roomId: string, messages: readonly RoomMessage[]): RoomMessage[] {
+    return messages.map((message) => (message.attachments ? {
+      ...message,
+      attachments: message.attachments.map((file) => ({
+        ...file,
+        href: `/api/messenger/rooms/${roomId}/files/${file.id}`,
+        state: this.roomFiles?.localState(roomId, file.id) ?? 'unavailable',
+      })),
+    } : message));
   }
 
   async markRead(roomId: string, seq: unknown): Promise<Rec> {
@@ -929,6 +1102,7 @@ export class RoomService {
     this.records.set(id, record);
     this.logs.set(id, copied);
     this.outboxes.set(id, []);
+    this.roomFiles?.indexRoom(id, copied, []);
     await this.deps.store.writeLog(id, copied);
     await this.serial(id, () => this.hostAppend(record, [this.systemMessage(id, 'continued', self, roomId)]));
     this.track(this.flushInvites(id));
@@ -1394,7 +1568,9 @@ export class RoomService {
       this.dropApprovalsFor(record.room.id, from);
       // Joined already but bringing new sessions (an invitation accepted after a directory join): log them as add-sessions does.
       await this.hostAppend(record, already ? this.sessionAddedLines(record.room.id, from, sessions) : [this.systemMessage(record.room.id, 'joined', from)]);
-      return { ok: true, room: record.room, messages: this.withReceipts(record.room.id, this.logOf(record.room.id).slice(-JOIN_HISTORY)) };
+      // @req FR-MSG-032 AC-8: the newest messages that fit.
+      const recent = cutPage(this.withReceipts(record.room.id, this.logOf(record.room.id).slice(-JOIN_HISTORY)).reverse()).page.reverse();
+      return { ok: true, room: record.room, messages: recent };
     });
   }
 
@@ -1427,7 +1603,11 @@ export class RoomService {
     const record = this.hostedFor(roomId, from);
     if ('code' in record) return record;
     const afterSeq = typeof args.afterSeq === 'number' ? args.afterSeq : 0;
-    const outbox = Array.isArray(args.outbox) ? args.outbox.map((message) => this.fromPeer(from, record.room.id, message)).filter(isMessage) : [];
+    const offered = Array.isArray(args.outbox) ? args.outbox.map((message) => this.fromPeer(from, record.room.id, message)).filter(isMessage) : [];
+    // @req FR-MSG-031 AC-7: a waiting message with a file above this PC's limit is refused, not numbered and not stripped.
+    const limitBytes = this.settings.maxFileBytes;
+    const tooLarge = offered.filter((message) => aboveLimit(message, limitBytes));
+    const outbox = offered.filter((message) => !aboveLimit(message, limitBytes));
     return this.serial(record.room.id, async () => {
       const names = parseSessionArgs(args.sessions);
       this.adoptAfterRebuild(record, from, names, asRecord(args.copy));
@@ -1443,11 +1623,15 @@ export class RoomService {
         };
       }
       await this.hostAppend(record, outbox);
-      const messages = this.logOf(record.room.id).filter((message) => (message.seq ?? 0) > afterSeq).slice(0, SYNC_PAGE);
+      const after = this.logOf(record.room.id).filter((message) => (message.seq ?? 0) > afterSeq);
+      // @req FR-MSG-032 AC-8
+      const { page, more } = cutPage(this.withReceipts(record.room.id, after.slice(0, SYNC_PAGE)));
       const contactMail = this.takeMail(record, from, strings(args.mailAck));
       return {
-        ok: true, room: record.room, messages: this.withReceipts(record.room.id, messages), receipts: this.receiptViews(record.room.id),
+        ok: true, room: record.room, messages: page, receipts: this.receiptViews(record.room.id),
+        ...(more || after.length > page.length ? { more: true } : {}),
         ...(contactMail.length > 0 ? { contactMail } : {}),
+        ...(tooLarge.length > 0 ? { refused: tooLarge.map((message) => ({ clientMsgId: message.clientMsgId, code: 'FILE_TOO_LARGE_FOR_ROOM', limitBytes })) } : {}),
       };
     });
   }
@@ -1522,6 +1706,9 @@ export class RoomService {
     if ('code' in record) return record;
     const message = this.fromPeer(from, record.room.id, args.message);
     if (!message) return fail('VALIDATION_ERROR');
+    // @req FR-MSG-031 AC-7
+    const limitBytes = this.settings.maxFileBytes;
+    if (aboveLimit(message, limitBytes)) return fail('FILE_TOO_LARGE_FOR_ROOM', { limitBytes });
     return this.serial(record.room.id, async () => {
       const [stored] = await this.hostAppend(record, [message]);
       return { ok: true, seq: stored!.seq, held: stored!.held === true };
@@ -1533,7 +1720,7 @@ export class RoomService {
     const record = this.records.get(roomId);
     if (!record || record.meta.left || this.isHost(record.room) || !sameNode(record.room.hostNode, from)) return { ok: true, ignored: true };
     const room = asRecord(args.room) as unknown as Room;
-    const messages = Array.isArray(args.messages) ? args.messages.filter(isMessage) : [];
+    const messages = Array.isArray(args.messages) ? args.messages.filter(isMessage).map(fromHost) : [];
     const gap = await this.serial(roomId, async () => {
       const result = await this.applyFromHost(record, room, messages);
       await this.mergeReceipts(roomId, [asRecord(args.receipts), receiptsFromMessages(messages)]);
@@ -1593,10 +1780,14 @@ export class RoomService {
     if (!record || !sameNode(record.room.hostNode, from) || !sameNode(room.hostNode, this.self())) return fail('NOT_IN_ROOM');
     // FR-MSG-023: a server that left, told or not, does not take the room over.
     if (record.meta.left) return fail('NOT_IN_ROOM');
-    const messages = Array.isArray(args.messages) ? args.messages.filter(isMessage) : [];
+    const arrived = Array.isArray(args.messages) ? args.messages.filter(isMessage).map(fromHost) : [];
     return this.serial(record.room.id, async () => {
+      // @req FR-MSG-032 AC-9: the frame came without previews; the ones this PC already holds are kept.
+      const held = new Map(this.logOf(record.room.id).map((message) => [message.clientMsgId, message]));
+      const messages = arrived.map((message) => withThumbsOf(message, held.get(message.clientMsgId)));
       record.room = room;
       this.logs.set(room.id, messages);
+      this.roomFiles?.indexRoom(room.id, messages, this.outboxOf(room.id));
       await this.deps.store.writeLog(room.id, messages);
       record.meta.mySeq = room.lastSeq;
       record.meta.hostOfflineSince = undefined;
@@ -1735,9 +1926,11 @@ export class RoomService {
 
   private async send(
     record: RoomRecord, rawText: unknown, toEntries: string[], from: { kind: SenderKind; sessionKey?: string }, clientMsgId?: string,
+    attachments: Attachment[] = [],
   ): Promise<SendResult | Fail> {
     const text = typeof rawText === 'string' ? stripControls(rawText).trim() : '';
-    if (!text || text.length > TEXT_MAX) return fail('VALIDATION_ERROR', { fieldErrors: { text: `1 to ${TEXT_MAX} characters` } });
+    // @req FR-MSG-032 AC-6: a message with a file may have no text.
+    if ((!text && attachments.length === 0) || text.length > TEXT_MAX) return fail('VALIDATION_ERROR', { fieldErrors: { text: `1 to ${TEXT_MAX} characters` } });
     const sender: RoomMessage['from'] = { node: this.self(), ...(from.sessionKey ? { sessionKey: from.sessionKey } : {}), kind: from.kind };
     // @req FR-MSG-024 AC-2: every target session, on this PC and on the others.
     const planned = (message: RoomMessage) => ({ pasted: 0, waiting: record.room.sessions.filter((session) => isForSession(message, session.id)).length }) as const;
@@ -1761,6 +1954,7 @@ export class RoomService {
           from: sender,
           to: [...new Set([...mentioned.to, ...targets.to])],
           text,
+          ...(attachments.length > 0 ? { attachments } : {}),
         },
       };
     };
@@ -1780,6 +1974,7 @@ export class RoomService {
       if (!result.ok || result.repeat) return result;
       const outbox = [...this.outboxOf(record.room.id), result.message];
       this.outboxes.set(record.room.id, outbox);
+      this.roomFiles?.append(record.room.id, [result.message]);
       await this.deps.store.writeOutbox(record.room.id, outbox);
       return result;
     });
@@ -1792,6 +1987,8 @@ export class RoomService {
     const posting = this.postInOrder(record, message);
     this.track(posting.then((posted) => this.afterPost(record, message, posted)));
     const posted = await Promise.race([posting, this.sleep(HOST_ANSWER_WAIT_MS).then(() => null)]);
+    // @req FR-MSG-031 AC-8: a refusal that arrives within the wait is the answer.
+    if (posted?.code === 'FILE_TOO_LARGE_FOR_ROOM') return fail('FILE_TOO_LARGE_FOR_ROOM', { limitBytes: posted.limitBytes });
     if (posted?.ok !== true) return sendAnswer(message, planned(message));
     const seq = typeof posted.seq === 'number' ? posted.seq : null;
     return sendAnswer({ ...message, seq, held: posted.held === true }, planned(message));
@@ -1806,7 +2003,7 @@ export class RoomService {
     const roomId = record.room.id;
     return chainAfter(this.postChains, roomId, async (previous) => {
       const earlier = previous as Rec | undefined;
-      const behindEarlier = this.outboxOf(roomId).findIndex((queued) => queued.clientMsgId === message.clientMsgId) > 0;
+      const behindEarlier = this.outboxOf(roomId).filter((queued) => !queued.failed).findIndex((queued) => queued.clientMsgId === message.clientMsgId) > 0;
       if (earlier?.ok !== true && behindEarlier) return earlier ?? fail('HOST_NOT_TRIED');
       return this.deps.transport.call(record.room.hostNode, ROOM_PEER.post, { roomId, message });
     });
@@ -1829,6 +2026,12 @@ export class RoomService {
 
   /** @req FR-MSG-024 AC-5 FR-MSG-011 AC-1 AC-6: how a member's post ended, handled after the send has answered. */
   private async afterPost(record: RoomRecord, message: RoomMessage, posted: Rec): Promise<void> {
+    if (posted.code === 'FILE_TOO_LARGE_FOR_ROOM') {
+      // @req FR-MSG-031 AC-8: the keeping PC was reached and refused; nothing is pasted here and no sync posts it again.
+      this.hostReached(record);
+      await this.markFailed(record, [{ clientMsgId: message.clientMsgId, code: 'FILE_TOO_LARGE_FOR_ROOM', limitBytes: Number(posted.limitBytes) }]);
+      return;
+    }
     if (posted.ok === true) {
       // H-1: the host is there — this server's sessions get it from the host's numbered copy, held or not.
       this.hostReached(record);
@@ -1877,6 +2080,7 @@ export class RoomService {
     }
     record.meta.mySeq = record.room.lastSeq;
     this.dropFromOutbox(record, fresh);
+    this.roomFiles?.append(record.room.id, fresh);
     if (fresh.length > 0) await this.deps.store.appendLog(record.room.id, fresh);
     const ledger = this.receiptsOf(record.room.id);
     for (const message of fresh) {
@@ -1905,11 +2109,15 @@ export class RoomService {
       ...extra,
     ]);
     const room = record.room;
+    // @req FR-MSG-032 AC-8: batches of at most 700 KiB, sent in order.
+    const batches = pages(this.withReceipts(room.id, messages));
     for (const node of nodes) {
       if (!this.deps.transport.isConnected(node)) continue;
-      this.track(this.deps.transport.call(node, ROOM_PEER.deliver, {
-        roomId: room.id, room, messages: this.withReceipts(room.id, messages), ...(receipts ? { receipts } : {}),
-      }));
+      for (const batch of batches) {
+        this.track(this.deps.transport.call(node, ROOM_PEER.deliver, {
+          roomId: room.id, room, messages: batch, ...(receipts ? { receipts } : {}),
+        }));
+      }
     }
   }
 
@@ -2050,7 +2258,8 @@ export class RoomService {
     await this.serial(record.room.id, () => this.hostAppend(record, [this.systemMessage(record.room.id, 'host-moved', self, node)]));
     const room = { ...record.room, hostNode: node };
     const adopted = await this.deps.transport.call(node, ROOM_PEER.adopt, {
-      roomId: room.id, room, messages: this.logOf(room.id),
+      // @req FR-MSG-032 AC-9: previews stay out of the one-frame adopt.
+      roomId: room.id, room, messages: this.logOf(room.id).map(withoutThumbs),
       ...(record.meta.refused?.length ? { refused: record.meta.refused } : {}),
       ...(record.meta.refusedRequests?.length ? { refusedRequests: record.meta.refusedRequests } : {}),
     });
@@ -2193,6 +2402,7 @@ export class RoomService {
       applied.push(clean);
       record.meta.mySeq = message.seq;
     }
+    this.roomFiles?.append(record.room.id, applied);
     if (applied.length > 0) await this.deps.store.appendLog(record.room.id, applied);
     if (this.dropFromOutbox(record, applied)) await this.deps.store.writeOutbox(record.room.id, this.outboxOf(record.room.id));
     this.deliverLocally(record, applied);
@@ -2243,7 +2453,8 @@ export class RoomService {
       .map((session) => ({ sessionKey: session.sessionKey, name: local.get(session.sessionKey)!.name, agent: local.get(session.sessionKey)!.agent }));
     const mailAck = this.mailAcks.get(roomId) ?? [];
     return {
-      roomId, afterSeq: record.meta.mySeq, outbox: this.outboxOf(roomId), sessions, ...(mailAck.length > 0 ? { mailAck } : {}),
+      // @req FR-MSG-031 AC-8: a row the keeping PC refused is not offered again.
+      roomId, afterSeq: record.meta.mySeq, outbox: this.outboxOf(roomId).filter((message) => !message.failed), sessions, ...(mailAck.length > 0 ? { mailAck } : {}),
       // FR-MSG-017 AC-4: what a host that lost its record takes back; a rebuilt copy has nothing to give.
       ...(record.meta.rebuiltFrom ? {} : { copy: roomCopy(record.room) }),
     };
@@ -2270,12 +2481,16 @@ export class RoomService {
       for (const letter of letters) await this.receiveLetter(record, letter);
       // FR-MSG-018 AC-8: the storage PC keeps each letter until the next sync says it arrived.
       this.mailAcks.set(roomId, letters.flatMap((letter) => (typeof letter.id === 'string' ? [letter.id] : [])));
-      const messages = Array.isArray(result.messages) ? result.messages.filter(isMessage) : [];
+      const messages = Array.isArray(result.messages) ? result.messages.filter(isMessage).map(fromHost) : [];
       await this.serial(roomId, async () => {
         await this.applyFromHost(record, asRecord(result.room) as unknown as Room, messages);
         await this.mergeReceipts(roomId, [asRecord(result.receipts)]);
       });
-      if (messages.length < SYNC_PAGE) return;
+      const refused = Array.isArray(result.refused) ? result.refused.map(asRecord).filter((item) => typeof item.clientMsgId === 'string') : [];
+      if (refused.length > 0) {
+        await this.markFailed(record, refused.map((item) => ({ clientMsgId: item.clientMsgId as string, code: 'FILE_TOO_LARGE_FOR_ROOM', limitBytes: Number(item.limitBytes) })));
+      }
+      if (messages.length < SYNC_PAGE && result.more !== true) return;
     }
   }
 
@@ -2314,7 +2529,7 @@ export class RoomService {
   /** The host admitted this server (its peer.join answer `result`): keep the room, its whole log and receipts here. */
   private async enterJoinedRoom(hostNode: string, result: Rec, options: JoinedRoomOptions & { inviteId?: string }): Promise<Rec> {
     const room = asRecord(result.room) as unknown as Room;
-    const recent = Array.isArray(result.messages) ? result.messages.filter(isMessage) : [];
+    const recent = Array.isArray(result.messages) ? result.messages.filter(isMessage).map(fromHost) : [];
     const { messages, receipts } = await this.fetchHistory(hostNode, room.id, recent);
     const lastSeq = Math.max(room.lastSeq, ...messages.map((message) => message.seq ?? 0));
     const history = messages.map((message) => message.clientMsgId);
@@ -2330,6 +2545,7 @@ export class RoomService {
     this.outboxes.set(room.id, []);
     await this.deps.store.writeLog(room.id, messages.map(stripReceipts));
     this.logs.set(room.id, messages.map(stripReceipts));
+    this.roomFiles?.indexRoom(room.id, this.logOf(room.id), []);
     await this.mergeReceipts(room.id, [receiptsFromMessages(messages), receipts]);
     if (options.inviteId !== undefined) this.invites = this.invites.filter((candidate) => candidate.id !== options.inviteId);
     this.deliverLocally(record, []);
@@ -2816,10 +3032,10 @@ export class RoomService {
     for (let page = 0; page < 10_000; page += 1) {
       const result = await this.deps.transport.call(host, ROOM_PEER.sync, { roomId, afterSeq: after, outbox: [], sessions: [] });
       if (result.ok !== true) break;
-      const messages = Array.isArray(result.messages) ? result.messages.filter(isMessage) : [];
+      const messages = Array.isArray(result.messages) ? result.messages.filter(isMessage).map(fromHost) : [];
       receipts = { ...receipts, ...asRecord(result.receipts) };
       for (const message of messages) if (message.seq !== null) bySeq.set(message.seq, message);
-      if (messages.length < SYNC_PAGE) break;
+      if (messages.length === 0 || (messages.length < SYNC_PAGE && result.more !== true)) break;
       after = messages.at(-1)!.seq ?? after;
     }
     for (const message of recent) if (message.seq !== null && !bySeq.has(message.seq)) bySeq.set(message.seq, message);
@@ -3329,16 +3545,16 @@ export class RoomService {
     for (const message of applied) {
       if (sameNode(message.from.node, self) || message.from.kind === 'system') continue;
       if (message.to.some((id) => sameNode(id, self) || mySessions.has(id))) {
-        this.webhook(record.room.name, senderLabel(record.room, message, self), message.text);
+        this.webhook(record.room.name, senderLabel(record.room, message, self), message.text, message.attachments?.length ?? 0);
       }
     }
     if (!wasHeld && record.room.held) this.webhook(record.room.name, '시스템', '에이전트 메시지가 이어져 붙여넣기를 멈췄습니다');
   }
 
-  private webhook(room: string, sender: string, text: string): void {
+  private webhook(room: string, sender: string, text: string, files = 0): void {
     const url = this.settings.webhookUrl;
     if (!url || !this.deps.webhook) return;
-    const body = `[BuilderGate 메신저] ${room}: ${sender} — ${text.slice(0, 200)}`;
+    const body = `[BuilderGate 메신저] ${room}: ${sender} — ${webhookMessageText(text, files)}`;
     this.track(Promise.resolve(this.deps.webhook(url, body)).catch(() => undefined));
   }
 
@@ -3513,10 +3729,13 @@ export class RoomService {
     if (!kind || !clientMsgId || text === undefined || text.length > TEXT_MAX) return undefined;
     const clean = stripControls(text);
     const sessionKey = kind === 'agent' ? asString(sender.sessionKey) : undefined;
+    // @req FR-MSG-032 AC-2 AC-3 AC-5: entries are checked by the one validator, up to 2 GiB; a bad entry is dropped.
+    const attachments = peerAttachments(message.attachments);
     return {
       seq: null, clientMsgId, roomId, at: asString(message.at) ?? this.nowIso(),
       from: { node: from, ...(sessionKey ? { sessionKey } : {}), kind },
       to: strings(message.to), text: clean,
+      ...(attachments.length > 0 ? { attachments } : {}),
     };
   }
 
@@ -3839,6 +4058,88 @@ function sameAgent(a: SessionAgent | null | undefined, b: SessionAgent | null | 
 function parseAgent(value: unknown): SessionAgent | null {
   const agent = asRecord(value);
   return typeof agent.kind === 'string' && agent.kind ? { kind: agent.kind, status: asString(agent.status) ?? 'unknown' } : null;
+}
+
+/** @req FR-MSG-032 AC-2 AC-3 AC-5: where a peer message, a log line or an outbox line enters: first 10 entries, up to 2 GiB. */
+function peerAttachments(value: unknown): Attachment[] {
+  const parsed = parseAttachments(Array.isArray(value) ? value.slice(0, ATTACHMENTS_MAX) : value, { maxFileBytes: PEER_FILE_BYTES_MAX });
+  return parsed.ok ? parsed.attachments : [];
+}
+
+/** @req FR-MSG-032 AC-2 FR-MSG-035 AC-8: a stored or received message keeps only valid attachments and files-removed ids. */
+function enteredMessage(message: RoomMessage): RoomMessage {
+  const { attachments: raw, ...rest } = message;
+  const attachments = peerAttachments(raw);
+  const files = rest.system?.files;
+  const system = rest.system && files !== undefined ? { ...rest.system, files: strings(files).filter((id) => BLOB_ID.test(id)) } : rest.system;
+  return { ...rest, ...(system ? { system } : {}), ...(attachments.length > 0 ? { attachments } : {}) };
+}
+
+/** A message from the keeping PC: validated as it enters; a failed mark is this PC's own and never comes from a peer. */
+function fromHost(message: RoomMessage): RoomMessage {
+  const { failed: _failed, ...rest } = enteredMessage(message);
+  return rest;
+}
+
+function aboveLimit(message: RoomMessage, limitBytes: number): boolean {
+  return (message.attachments ?? []).some((file) => file.size > limitBytes);
+}
+
+/** @req FR-MSG-032 AC-8: the leading messages whose encoded JSON fits in PAGE_BYTES (always at least one). */
+function cutPage<T>(messages: readonly T[]): { page: T[]; more: boolean } {
+  const page: T[] = [];
+  let bytes = 2;
+  for (const message of messages) {
+    const size = Buffer.byteLength(JSON.stringify(message)) + 1;
+    if (page.length > 0 && bytes + size > PAGE_BYTES) break;
+    page.push(message);
+    bytes += size;
+  }
+  return { page, more: page.length < messages.length };
+}
+
+/** At least one page, so a deliver that only carries the room or receipts still goes out. */
+function pages<T>(messages: readonly T[]): T[][] {
+  if (messages.length === 0) return [[]];
+  const out: T[][] = [];
+  let rest = messages;
+  while (rest.length > 0) {
+    const { page } = cutPage(rest);
+    out.push(page);
+    rest = rest.slice(page.length);
+  }
+  return out;
+}
+
+/** @req FR-MSG-032 AC-9 */
+function withoutThumbs(message: RoomMessage): RoomMessage {
+  if (!message.attachments) return message;
+  return { ...message, attachments: message.attachments.map(({ thumb: _thumb, ...file }) => file) };
+}
+
+/** @req FR-MSG-032 AC-9: the previews this PC already held for the same message, matched by clientMsgId and file id. */
+function withThumbsOf(message: RoomMessage, held: RoomMessage | undefined): RoomMessage {
+  if (!message.attachments || !held?.attachments) return message;
+  const thumbs = new Map(held.attachments.flatMap((file) => (file.thumb ? [[file.id, file.thumb] as const] : [])));
+  return { ...message, attachments: message.attachments.map((file) => (file.thumb || !thumbs.has(file.id) ? file : { ...file, thumb: thumbs.get(file.id)! })) };
+}
+
+/** @req SEC-MSG-001 AC-3: keeps the first bytes of an upload for the type, passing every chunk on unchanged. */
+async function* keepingHead(source: AsyncIterable<Uint8Array>, head: { bytes: Uint8Array }): AsyncGenerator<Uint8Array> {
+  for await (const chunk of source) {
+    if (head.bytes.length < SNIFF_BYTES) head.bytes = Buffer.concat([head.bytes, chunk.subarray(0, SNIFF_BYTES - head.bytes.length)]);
+    yield chunk;
+  }
+}
+
+/** @req FR-MSG-035 AC-6 AC-9: how a file that is not readable here is answered. */
+const FILE_STATE_REFUSALS = { 'not-here': 'FILE_NOT_ON_THIS_PC', removed: 'FILE_REMOVED', unavailable: 'STORAGE_UNAVAILABLE' } as const;
+
+/** @req FR-MSG-032 AC-10: the first 200 characters, then "파일 N개" — never a file name, id or address. */
+export function webhookMessageText(text: string, files: number): string {
+  const head = text.slice(0, 200);
+  if (files <= 0) return head;
+  return head === '' ? `파일 ${files}개` : `${head} 파일 ${files}개`;
 }
 
 function stripReceipts(message: RoomMessage): RoomMessage {
