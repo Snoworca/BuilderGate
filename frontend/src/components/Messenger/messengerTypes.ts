@@ -46,7 +46,29 @@ export interface Room {
 
 export type SystemEvent =
   | 'joined' | 'left' | 'removed' | 'invited' | 'declined'
-  | 'session-added' | 'session-removed' | 'host-moved' | 'continued';
+  | 'session-added' | 'session-removed' | 'host-moved' | 'continued'
+  /** @req FR-MSG-035 AC-8 */
+  | 'files-removed';
+
+/** @req FR-MSG-031 AC-1 FR-MSG-035 AC-3: a file of a message, with the address and the state this PC answers. */
+export interface RoomAttachment {
+  id: string;
+  name: string;
+  size: number;
+  mime: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' | 'application/octet-stream';
+  kind: 'image' | 'file';
+  width?: number;
+  height?: number;
+  thumb?: string;
+  href?: string;
+  state?: 'here' | 'not-here' | 'removed' | 'unavailable';
+}
+
+/** @req FR-MSG-031 AC-8: why the keeping PC refused an outbox row. */
+export interface RoomMessageFailure {
+  code: string;
+  limitBytes?: number;
+}
 
 export interface MessageFrom {
   node: string;
@@ -63,7 +85,11 @@ export interface RoomMessage {
   to: string[];
   text: string;
   held?: boolean;
-  system?: { event: SystemEvent; actor?: string; subject?: string };
+  system?: { event: SystemEvent; actor?: string; subject?: string; files?: string[] };
+  /** @req FR-MSG-031 AC-1 */
+  attachments?: RoomAttachment[];
+  /** @req FR-MSG-031 AC-8 */
+  failed?: RoomMessageFailure;
   /** Session targets and how many got it / had it pasted (GET /rooms/:id). */
   receipts?: Receipts;
   /** Agent messages in a row up to this one, as the storage PC counted (FR-MSG-005). */
@@ -78,6 +104,18 @@ export interface RoomMessage {
 export interface SendFailure {
   code?: string;
   message: string;
+  /** @req FR-MSG-033 AC-13: the file a FILE_NOT_FOUND refusal names. */
+  fileId?: string;
+}
+
+/** @req FR-MSG-033 AC-12: an uploaded file of a pending row, with its bytes kept for an upload again. */
+export interface PendingFile {
+  id: string;
+  name: string;
+  width?: number;
+  height?: number;
+  thumb?: string;
+  body: Blob;
 }
 
 /** @req FR-MSG-025 AC-1: a message shown at once, before the server has stored it. */
@@ -87,6 +125,8 @@ export interface PendingRow {
   at: string;
   state: 'sending' | 'failed';
   failure?: SendFailure;
+  /** @req FR-MSG-033 AC-12: absent for a message without files. */
+  files?: readonly PendingFile[];
 }
 
 export interface Receipts {
@@ -271,6 +311,8 @@ export interface MessengerSettingsView {
   maxFileBytes: number;
   /** @req FR-MSG-029 AC-7 */
   storageLimitBytes: number;
+  /** @req FR-MSG-034 AC-1: absent from an older server, which means on. */
+  photoResize?: boolean;
   /** Absent from a server without a file store. */
   storage?: MessengerStorageView;
 }
@@ -281,6 +323,7 @@ export interface MessengerSettingsPatch {
   hideMoveSuggestion?: boolean;
   maxFileBytes?: number;
   storageLimitBytes?: number;
+  photoResize?: boolean;
   filesDir?: string;
   logsDir?: string;
 }

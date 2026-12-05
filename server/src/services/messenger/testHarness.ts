@@ -3,6 +3,9 @@
 import { createMemoryRoomStore, type RoomStore } from './roomStore.js';
 import { createRoomService, HOST_ANSWER_WAIT_MS, type RoomService } from './roomService.js';
 import { callRoomPeerTool } from './roomPeerTools.js';
+import { createMemoryBlobFs, type MemoryBlobFs } from './blobFsMemory.js';
+import { createBlobStore, type BlobStore } from './blobStore.js';
+import type { RoomStoragePort } from './roomService.js';
 
 type Rec = Record<string, unknown>;
 
@@ -63,6 +66,9 @@ export interface FakeServer {
   withdrawn: string[];
   /** FR-MSG-018: nodes whose addParticipantContact is refused with this code (e.g. PEER_HAS_MCP_LINK), as contacts.ts does. */
   participantAddRefusals: Map<string, string>;
+  /** @req FR-MSG-031 FR-MSG-035: this server's file store, on a memory disk, when it was added with { files: true }. */
+  files?: BlobStore;
+  blobFs?: MemoryBlobFs;
 }
 
 export class FakeNetwork {
@@ -115,7 +121,12 @@ export class FakeNetwork {
     this.link(a, b);
   }
 
-  async add(name: string, sessions: Array<{ sessionKey: string; name: string; agent?: { kind: string; status: string } | null }>, store = createMemoryRoomStore()): Promise<FakeServer> {
+  async add(
+    name: string,
+    sessions: Array<{ sessionKey: string; name: string; agent?: { kind: string; status: string } | null }>,
+    store = createMemoryRoomStore(),
+    options: { files?: boolean } = {},
+  ): Promise<FakeServer> {
     const server: FakeServer = {
       name, store, pastes: [], webhooks: [], notes: [], roomLinks: [], dropped: [], revoked: [], tickets: [],
       roomKeys: new Map(), failPaste: new Set(), refusePaste: new Map(), bracketed: new Set(), pasteMs: 0, sleeps: [], hostWaits: [], roomLinkResult: { ok: true }, lanOn: true, logs: [], beforePaste: null, clockSkewMs: 0,
@@ -124,7 +135,9 @@ export class FakeNetwork {
       svc: undefined as unknown as RoomService,
     };
     let ids = 0;
+    const storage = options.files ? await this.fileStorage(name, server) : undefined;
     server.svc = createRoomService({
+      ...(storage ? { storage } : {}),
       store,
       transport: {
         nodeName: () => name,
@@ -232,10 +245,26 @@ export class FakeNetwork {
       log: (event) => { server.logs.push(event); },
     });
     await server.svc.start();
+    await server.files?.start();
     await server.svc.patchSettings({ webhookUrl: 'https://chat.example/hook' });
     this.servers.set(name, server);
     this.online.add(name);
     return server;
+  }
+
+  /** A memory file store whose references and removals go to the server's room service, as index.ts wires them. */
+  private async fileStorage(name: string, server: FakeServer): Promise<RoomStoragePort> {
+    const dataDir = `/data/${name}`;
+    const fs = createMemoryBlobFs({ now: () => this.clock });
+    await fs.mkdir(dataDir);
+    const files = createBlobStore({
+      fs, root: `${dataDir}/files`, storageLimitBytes: () => 1_073_741_824, now: () => this.clock, schedule: () => () => undefined,
+      references: { ready: () => server.svc.fileReferences().ready(), isReferenced: (id) => server.svc.fileReferences().isReferenced(id) },
+      onRemoved: (ids) => server.svc.onFilesRemoved(ids),
+    });
+    server.files = files;
+    server.blobFs = fs;
+    return { fs, dataDir, files, status: { state: 'ready', dirs: { filesDir: `${dataDir}/files`, logsDir: dataDir, roomsDir: `${dataDir}/rooms` } } };
   }
 
   async idle(): Promise<void> {

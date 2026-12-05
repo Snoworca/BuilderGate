@@ -217,11 +217,11 @@ export function MessengerCard({ order, hidden }: { order?: number; /** FR-UIDS-0
   }, [copying, settings]);
 
   // The switch reads "suggest moving", the stored key "hide": it shows what the server answered.
-  const setSuggestMove = async (suggest: boolean) => {
+  const saveSwitch = async (patch: MessengerSettingsPatch) => {
     setBusy(true);
     setError(null);
     try {
-      setSettings(await messengerApi.patchSettings({ hideMoveSuggestion: !suggest }));
+      setSettings(await messengerApi.patchSettings(patch));
     } catch (reason) {
       setError(errorText(reason));
     } finally {
@@ -263,13 +263,31 @@ export function MessengerCard({ order, hidden }: { order?: number; /** FR-UIDS-0
                 data-testid="settings-messenger-move-suggestion"
                 checked={!settings.hideMoveSuggestion}
                 disabled={busy}
-                onChange={(event) => void setSuggestMove(event.target.checked)}
+                onChange={(event) => void saveSwitch({ hideMoveSuggestion: !event.target.checked })}
               >
                 {t('settings.messenger.moveSuggestion')}
               </Switch>
             )}
             help={t('settings.messenger.moveSuggestionHelp')}
             error={error ?? undefined}
+          >
+            {null}
+          </Field>
+        )}
+        {settings !== null && (
+          <Field
+            className="settings-field-row settings-check-row"
+            label={(
+              // @req FR-MSG-034 AC-1: unset means on.
+              <Switch
+                data-testid="settings-messenger-photo-resize"
+                checked={settings.photoResize !== false}
+                disabled={busy}
+                onChange={(event) => void saveSwitch({ photoResize: event.target.checked })}
+              >
+                {t('settings.messenger.photoResize')}
+              </Switch>
+            )}
           >
             {null}
           </Field>

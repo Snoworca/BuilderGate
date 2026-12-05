@@ -38,6 +38,7 @@ import { useTerminalRuntimeContext } from './components/Terminal/TerminalRuntime
 import type { TerminalHandle } from './components/Terminal/TerminalView';
 import { ConfirmModal } from './components/Modal';
 import { SettingsPage } from './components/Settings/SettingsPage';
+import { MESSENGER_OPEN_SETTINGS_EVENT } from './components/Messenger/messengerSettingsLink.ts';
 import {
   WorkspaceSidebar,
   WorkspaceTabBar,
@@ -255,6 +256,12 @@ function AppContent() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
   const [screen, setScreen] = useState<'workspace' | 'settings'>('workspace');
+  // @req FR-MSG-030 AC-16: the messenger asks for Settings when its folders cannot be used.
+  useEffect(() => {
+    const open = () => setScreen('settings');
+    window.addEventListener(MESSENGER_OPEN_SETTINGS_EVENT, open);
+    return () => window.removeEventListener(MESSENGER_OPEN_SETTINGS_EVENT, open);
+  }, []);
   const screenRef = useRef(screen);
   screenRef.current = screen;
   const { isMobile, isTouchInput, sidebarOpen, toggleSidebar, closeSidebar } = useResponsive();

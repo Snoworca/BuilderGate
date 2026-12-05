@@ -1,6 +1,6 @@
 // FR-MSG-004, FR-MSG-006: what this server pastes into its own sessions (contract §6). Pure:
 // the caller pastes the plan and remembers the clientMsgIds as pasted.
-import { sameNode, type Room, type RoomMessage } from './types.js';
+import { sameNode, type Attachment, type Room, type RoomMessage } from './types.js';
 
 export const TRUNCATE_AT = 2_000;
 export const BACKLOG_COUNT = 5;
@@ -62,6 +62,41 @@ function truncate(raw: string): string {
   return text.length > TRUNCATE_AT ? `${text.slice(0, TRUNCATE_AT)}${TRUNCATED_SUFFIX}` : text;
 }
 
+/** @req FR-MSG-032 AC-11: the pasted line of a message with files is at most this long, before " 외 k개". */
+export const ATTACHMENT_LINE_MAX = 500;
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1_048_576) return `${Math.round(bytes / 1024)} KB`;
+  if (bytes < 1_073_741_824) return `${(bytes / 1_048_576).toFixed(1)} MB`;
+  return `${(bytes / 1_073_741_824).toFixed(1)} GB`;
+}
+
+/** @req FR-MSG-032 AC-11: "(첨부 N개: <name> <size>, …)", the names without controls, cut at 500 characters with " 외 k개". */
+export function attachmentLine(files: readonly Pick<Attachment, 'name' | 'size'>[]): string {
+  const head = `(첨부 ${files.length}개: `;
+  let body = '';
+  let listed = 0;
+  for (const file of files) {
+    const item = `${stripControls(file.name).replace(/[\t\n]/gu, ' ')} ${formatSize(file.size)}`;
+    const next = listed === 0 ? item : `${body}, ${item}`;
+    if (head.length + next.length + 1 > ATTACHMENT_LINE_MAX) break;
+    body = next;
+    listed += 1;
+  }
+  if (listed === 0) return `(첨부 ${files.length}개)`;
+  const more = files.length - listed;
+  return `${head}${body}${more > 0 ? ` 외 ${more}개` : ''})`;
+}
+
+/** @req FR-MSG-032 AC-11: the line goes after the cut text, so the cut never reaches it. */
+function pasteBody(message: RoomMessage): string {
+  const text = truncate(message.text);
+  const files = message.attachments ?? [];
+  if (files.length === 0) return text;
+  return text === '' ? attachmentLine(files) : `${text} ${attachmentLine(files)}`;
+}
+
 /** Whether `message` is for the local session `sessionId` (FR-MSG-003 AC-2/AC-4, FR-MSG-004 AC-1). FR-MSG-016: held is ignored. */
 export function isForSession(message: RoomMessage, sessionId: string): boolean {
   if (message.from.kind === 'system') return false;
@@ -109,7 +144,7 @@ export function planDelivery(input: {
         sessionKey: session.sessionKey,
         submit: session.enter,
         clientMsgIds: [message.clientMsgId],
-        text: `${formatPrefix(room, message, selfNode)}${truncate(message.text)}`,
+        text: `${formatPrefix(room, message, selfNode)}${pasteBody(message)}`,
       });
     }
   }

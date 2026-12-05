@@ -361,6 +361,13 @@ export function pendingMessage(row: PendingRow, roomId: string, me: string): Roo
   return {
     seq: null, clientMsgId: row.clientMsgId, roomId, at: row.at, from: { node: me, kind: 'human' }, to: [], text: row.text,
     pending: { state: row.state, ...(row.failure === undefined ? {} : { failure: row.failure }) },
+    // @req FR-MSG-033 AC-12: the files show at once, as uploading cards, until the room holds the message.
+    ...(row.files === undefined ? {} : {
+      attachments: row.files.map((file) => ({
+        id: file.id, name: file.name, size: file.body.size, mime: 'application/octet-stream' as const, kind: file.thumb === undefined ? 'file' as const : 'image' as const,
+        ...(file.thumb === undefined ? {} : { thumb: file.thumb }),
+      })),
+    }),
   };
 }
 

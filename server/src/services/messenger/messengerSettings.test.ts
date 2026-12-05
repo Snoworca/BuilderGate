@@ -87,8 +87,8 @@ test('FR-MSG-026 AC-7: the messenger settings stay out of the runtime config and
 
 test('FR-MSG-026 AC-4, FR-MSG-015 AC-1: the settings view says whether a webhook is set and never carries the address', () => {
   const view = messengerSettingsView(readMessengerSettings({ webhookUrl: 'https://chat.example/hook?key=SECRET', hideMoveSuggestion: true }));
-  assert.deepEqual(view, { hasWebhook: true, hideMoveSuggestion: true, maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824 });
-  assert.deepEqual(messengerSettingsView(MESSENGER_SETTINGS_DEFAULTS), { hasWebhook: false, hideMoveSuggestion: false, maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824 });
+  assert.deepEqual(view, { hasWebhook: true, hideMoveSuggestion: true, maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824, photoResize: true });
+  assert.deepEqual(messengerSettingsView(MESSENGER_SETTINGS_DEFAULTS), { hasWebhook: false, hideMoveSuggestion: false, maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824, photoResize: true });
   assert.equal(JSON.stringify(view).includes('SECRET'), false);
 });
 
@@ -159,4 +159,16 @@ test('FR-MSG-030 AC-3: a directory or a store id is never set by a plain patch; 
     const result = applyMessengerSettingsPatch(MESSENGER_SETTINGS_DEFAULTS, { [key]: path.resolve('/mnt/x') });
     assert.deepEqual(result.ok === false ? Object.keys(result.fieldErrors) : [], [key], key);
   }
+});
+
+test('FR-MSG-034 AC-1: photoResize is on when it was never set, is a boolean key and is in the view', () => {
+  assert.equal(MESSENGER_SETTINGS_DEFAULTS.photoResize, true);
+  assert.equal(readMessengerSettings({}).photoResize, true);
+  assert.equal(readMessengerSettings({ photoResize: 'no' }).photoResize, true, 'a non-boolean value takes the default');
+  assert.equal(readMessengerSettings({ photoResize: false }).photoResize, false);
+  const off = applyMessengerSettingsPatch(readMessengerSettings({}), { photoResize: false });
+  assert.equal(off.ok && off.settings.photoResize, false);
+  assert.equal(applyMessengerSettingsPatch(readMessengerSettings({}), { photoResize: 1 }).ok, false);
+  assert.equal(messengerSettingsView(readMessengerSettings({ photoResize: false })).photoResize, false);
+  assert.equal(messengerSettingsView(readMessengerSettings({})).photoResize, true);
 });

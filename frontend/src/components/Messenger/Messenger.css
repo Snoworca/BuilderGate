@@ -476,3 +476,34 @@
 .msgr-jc-count { font-size: var(--fs-xs); }
 .msgr-jc-sheet { border-radius: var(--r-lg) var(--r-lg) 0 0; }
 .msgr-jc-card { display: flex; align-items: flex-start; gap: 10px; margin: 6px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); }
+
+/* FR-MSG-033 AC-10 AC-11, FR-MSG-035 AC-9 AC-10: the files of a message — a photo grid and file cards. */
+.msgr-att { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-1); max-width: 360px; }
+.msgr-att-grid { display: grid; gap: var(--sp-1); grid-template-columns: repeat(var(--msgr-att-cols, 1), minmax(0, 1fr)); }
+.msgr-att-grid-2 { --msgr-att-cols: 2; }
+.msgr-att-grid-3 { --msgr-att-cols: 3; }
+.msgr-att-tile { position: relative; overflow: hidden; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--bg-sunken); }
+.msgr-att-tile img { display: block; width: 100%; height: 100%; max-height: 240px; object-fit: cover; }
+.msgr-att-tile.is-removed img, .msgr-att-tile.is-not-here img, .msgr-att-tile.is-unavailable img { opacity: 0.5; }
+.msgr-att-open { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+.msgr-att-tile .msgr-att-state { position: absolute; left: var(--sp-1); bottom: var(--sp-1); padding: 1px 6px; border-radius: var(--r-pill); background: var(--bg-raised); }
+.msgr-att-card { display: flex; align-items: center; gap: var(--sp-2); padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); }
+.msgr-att-card.is-removed, .msgr-att-card.is-not-here, .msgr-att-card.is-unavailable { background: var(--bg-sunken); }
+.msgr-att-mark { flex: none; min-width: 36px; padding: 2px 4px; border-radius: var(--r-sm); background: var(--accent-tint); color: var(--accent-text); font-size: var(--fs-2xs); font-weight: var(--fw-bold); text-align: center; }
+.msgr-att-info { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.msgr-att-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); font-size: var(--fs-xs); }
+.msgr-att-size, .msgr-att-state { color: var(--fg-muted); font-size: var(--fs-2xs); }
+.msgr-att-error { color: var(--danger-text); font-size: var(--fs-2xs); }
+
+/* FR-MSG-033 AC-1..AC-9: the add button, the staging row, the drop cover and the storage notice. */
+.msgr-chat { position: relative; }
+.msgr-att-add { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-surface); color: var(--fg-muted); cursor: pointer; }
+.msgr-att-add:hover { background: var(--bg-hover); color: var(--fg); }
+.msgr-att-staging { display: flex; flex-direction: column; gap: var(--sp-1); }
+.msgr-att-staged { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.msgr-att-chip { display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 100%; padding: 2px 4px 2px 8px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--bg-raised); }
+.msgr-att-chip.is-failed { border-color: var(--danger); }
+.msgr-att-chip .msgr-att-name { max-width: 160px; }
+.msgr-att-refused { color: var(--danger-text); font-size: var(--fs-2xs); }
+.msgr-att-storage { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); padding: 6px 8px; border: 1px solid var(--msgr-warn-line); border-radius: var(--r-md); background: var(--msgr-warn-bg); color: var(--msgr-warn-fg); font-size: var(--fs-xs); }
+.msgr-att-drop { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: var(--r-lg); background: var(--accent-tint); color: var(--accent-text); font-size: var(--fs-md); font-weight: var(--fw-semibold); pointer-events: none; }

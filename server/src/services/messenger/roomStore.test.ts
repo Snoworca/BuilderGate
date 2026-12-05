@@ -7,7 +7,8 @@ import path from 'node:path';
 import { createFileRoomStore, createMemoryRoomStore } from './roomStore.js';
 
 /** FR-MSG-029 AC-11: the size keys every settings object carries, at their defaults. */
-const SIZES = { maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824 } as const;
+// FR-MSG-034 AC-1: with the photo resize switch, on by default.
+const SIZES = { maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824, photoResize: true } as const;
 import type { RoomMessage } from './types.js';
 
 const message = (seq: number): RoomMessage => ({

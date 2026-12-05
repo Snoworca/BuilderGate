@@ -7,6 +7,8 @@ import type { MessageKey } from '../../i18n/i18n.ts';
 import { labelMentions, splitMessageText, stripControlChars, type MentionRoom } from './mentions.ts';
 import { agentRunLabel, deliveryLabel, localReceiptLabel, memberLabel, senderView, skipReasonHints, type DeliveryContext } from './messengerModel.ts';
 import { formatTime } from './messengerFormat.ts';
+import { failureLine } from './attachmentView.ts';
+import { MessageAttachments } from './AttachmentCard.tsx';
 import { useMessengerNames } from './messengerNamesContext.ts';
 import type { RoomMessage, RoomSession, SystemEvent } from './messengerTypes.ts';
 
@@ -41,6 +43,7 @@ const SYSTEM_KEYS: Record<SystemEvent, MessageKey> = {
   'session-removed': 'messenger.system.sessionRemoved',
   'host-moved': 'messenger.system.hostMoved',
   continued: 'messenger.system.continued',
+  'files-removed': 'messenger.system.filesRemoved',
 };
 
 interface SystemLineProps {
@@ -91,9 +94,11 @@ interface MessageItemProps {
   onRetry?: (clientMsgId: string) => void;
   /** FR-MSG-025 AC-9: drops a failed message from the log. */
   onRemove?: (clientMsgId: string) => void;
+  /** FR-MSG-031 AC-8: drops an outbox row the keeping PC refused. */
+  onDiscard?: (clientMsgId: string) => void;
 }
 
-export function MessageItem({ message, room, me, sessions, delivery, rowProps, onRetry, onRemove }: MessageItemProps) {
+export function MessageItem({ message, room, me, sessions, delivery, rowProps, onRetry, onRemove, onDiscard }: MessageItemProps) {
   const { labels } = useMessengerNames();
   const sender = senderView(message.from, me, sessions, labels);
   const label = deliveryLabel(message, delivery);
@@ -101,10 +106,15 @@ export function MessageItem({ message, room, me, sessions, delivery, rowProps, o
   const run = agentRunLabel(message);
   const sessionTargets = message.to.filter((id) => id.includes('::')).length;
   const failure = message.pending?.state === 'failed' ? message.pending.failure ?? { message: '' } : null;
+  // @req FR-MSG-031 AC-8: a row the keeping PC refused says why and can only be removed.
+  const refused = failure === null && message.failed !== undefined ? failureLine(message.failed) : null;
+  const reason = failure !== null
+    ? (failure.message !== '' ? failure.message : t('messenger.delivery.failed'))
+    : refused !== null ? t(refused.key, refused.params) : null;
   // @req FR-MSG-002 AC-6 FR-MSG-025 AC-6: a message without a seq shows a small spinner beside its sending label.
-  const sending = message.seq === null && failure === null;
+  const sending = message.seq === null && reason === null;
   const row = (
-    <div {...rowProps} className={`msgr-msg${sending ? ' is-sending' : ''}${failure !== null ? ' is-failed' : ''}`}>
+    <div {...rowProps} className={`msgr-msg${sending ? ' is-sending' : ''}${reason !== null ? ' is-failed' : ''}`}>
       <span className={`msgr-av msgr-av-${sender.tone}`} aria-hidden="true">{sender.initial}</span>
       <div className="msgr-msg-body">
         <div className="msgr-meta">
@@ -113,8 +123,9 @@ export function MessageItem({ message, room, me, sessions, delivery, rowProps, o
           <span className="msgr-kind">{t(message.from.kind === 'agent' ? 'messenger.kind.agent' : 'messenger.kind.human')}</span>
           <span className="msgr-time">{formatTime(message.at)}</span>
         </div>
-        <MessageText text={message.text} to={message.to} room={room} />
-        {label !== null && failure === null && (
+        {(message.text !== '' || !message.attachments?.length) && <MessageText text={message.text} to={message.to} room={room} />}
+        {message.attachments !== undefined && message.attachments.length > 0 && <MessageAttachments roomId={message.roomId} files={message.attachments} />}
+        {label !== null && reason === null && (
           <div className="msgr-deliv">
             {pastedHere !== null && <span className={`msgr-deliv-${pastedHere.tone}`}>{t(pastedHere.key)}</span>}
             {sending
@@ -135,15 +146,20 @@ export function MessageItem({ message, room, me, sessions, delivery, rowProps, o
       </div>
     </div>
   );
-  if (failure === null) return row;
+  if (reason === null) return row;
   // @req FR-MSG-025 AC-7: the reason and the actions sit beside the row, not in it: a row announced as a button holds no other control.
   return (
     <div className="msgr-msg-wrap is-failed">
       {row}
       <div className="msgr-failed">
-        <span className="msgr-failed-reason" role="alert">{failure.message !== '' ? failure.message : t('messenger.delivery.failed')}</span>
-        {onRetry !== undefined && <Button size="sm" variant="secondary" onClick={() => onRetry(message.clientMsgId)}>{t('messenger.delivery.retry')}</Button>}
-        {onRemove !== undefined && <Button size="sm" variant="danger-text" onClick={() => onRemove(message.clientMsgId)}>{t('messenger.delivery.remove')}</Button>}
+        <span className="msgr-failed-reason" role="alert">{reason}</span>
+        {refused !== null && onDiscard !== undefined && <Button size="sm" variant="danger-text" onClick={() => onDiscard(message.clientMsgId)}>{t('messenger.delivery.remove')}</Button>}
+        {failure !== null && onRetry !== undefined && (
+          <Button size="sm" variant="secondary" onClick={() => onRetry(message.clientMsgId)}>
+            {t(failure.code === 'FILE_NOT_FOUND' ? 'messenger.attachment.uploadAgain' : 'messenger.delivery.retry')}
+          </Button>
+        )}
+        {failure !== null && onRemove !== undefined && <Button size="sm" variant="danger-text" onClick={() => onRemove(message.clientMsgId)}>{t('messenger.delivery.remove')}</Button>}
       </div>
     </div>
   );

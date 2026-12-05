@@ -172,6 +172,7 @@ import { resolveStorage } from './services/messenger/storageMove.js';
 import { callRoomPeerTool, isRoomPeerTool } from './services/messenger/roomPeerTools.js';
 import { createWebhookNotifier } from './services/messenger/webhookNotifier.js';
 import { createMessengerRoutes } from './routes/messengerRoutes.js';
+import { createMessengerFileLinkRoutes, createMessengerFileRoutes } from './routes/messengerFileRoutes.js';
 import { createLabelStore, type LabelStore } from './services/messenger/labels.js';
 import { buildRoomPaste, ROOM_PASTE_SOURCE } from './services/messenger/pasteFrame.js';
 import { detectSessionAgent } from './services/messenger/agentDetection.js';
@@ -1095,9 +1096,14 @@ function setupRoutes(): void {
   app.use('/api/usage-limits', authMiddleware, createUsageLimitsRoutes(usageLimitsService));
   // FR-DEC-001 AC-1 AC-9: the decision window, through DecisionService; 503 while decisions.db is off.
   app.use('/api/decisions', authMiddleware, createDecisionRoutes(() => (decisionFeature?.ok ? decisionFeature.service : undefined)));
+  // @req FR-MSG-035 AC-4: a browser link carries no login header; the one-use token is the permission, so this goes first.
+  const messengerFileTokens = new DownloadTokenStore();
+  if (messengerRoomsRef) app.use('/api/messenger/file-links', createMessengerFileLinkRoutes({ rooms: messengerRoomsRef, tokens: messengerFileTokens }));
   if (messengerNetRef) app.use('/api/messenger', authMiddleware, createMessengerNetRoutes(messengerNetRef));
   if (messengerRoomsRef) {
     const net = messengerNetRef;
+    // @req FR-MSG-031 AC-1 FR-MSG-035 AC-3: uploads and the file address, behind the login.
+    app.use('/api/messenger', authMiddleware, createMessengerFileRoutes({ rooms: messengerRoomsRef, tokens: messengerFileTokens }));
     app.use('/api/messenger', authMiddleware, createMessengerRoutes({
       rooms: messengerRoomsRef,
       ...(messengerLabelsRef ? { labels: messengerLabelsRef } : {}),
@@ -2049,12 +2055,17 @@ async function startServer(): Promise<void> {
     const messengerDirs = messengerStorage.state === 'ready' ? messengerStorage.dirs : messengerStorageDirs(MESSENGER_SETTINGS_DEFAULTS, messengerDataDir);
     messengerRoomStore.setLogsRoot(messengerDirs.logsDir);
     if (messengerStorage.state !== 'ready') console.warn(`[Messenger] Storage unavailable (${messengerStorage.reason}): ${messengerStorage.path}`);
-    // @req FR-MSG-028 FR-MSG-029: the file store; wave 3 has no message that names a file, so no file counts as referenced.
+    // @req FR-MSG-028 FR-MSG-029 FR-MSG-035 AC-1 AC-7: the file store asks the room file index before it removes a file and
+    // tells the rooms what it removed.
     const messengerFiles = createBlobStore({
       fs: messengerFs,
       root: messengerDirs.filesDir,
       storageLimitBytes: () => Number(messengerRoomsRef?.settingsView().storageLimitBytes ?? MESSENGER_SETTINGS_DEFAULTS.storageLimitBytes),
-      references: { ready: () => messengerRoomsRef !== null, isReferenced: () => false },
+      references: {
+        ready: () => messengerRoomsRef?.fileReferences().ready() ?? false,
+        isReferenced: (id) => messengerRoomsRef?.fileReferences().isReferenced(id) ?? false,
+      },
+      onRemoved: (ids) => messengerRoomsRef?.onFilesRemoved(ids),
       state: messengerStorage.state === 'ready' ? 'open' : 'unavailable',
       log: (event) => console.warn('[Messenger]', JSON.stringify(event)),
     });
