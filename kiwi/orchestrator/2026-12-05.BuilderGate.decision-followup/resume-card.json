@@ -1,0 +1,71 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "2026-12-05.BuilderGate.decision-followup",
+  "run_contract": "docs/research/decision-followup/00.run-contract.md@sha256:bc15d91518eed1529d358134a045d629b42ee62bb0b32bc6145191d4dac74aec",
+  "frozen": {
+    "engine": "kiwi-orchestrator",
+    "work_root": "docs/research/decision-followup/",
+    "journal": "kiwi/waves.jsonl",
+    "run_root": {
+      "git_toplevel": "/home/beom/work/git/BuilderGate",
+      "mcp_workspace_root": "/home/beom/work/git/BuilderGate"
+    },
+    "isolation_profile": "worktree-serial",
+    "proof_strength": "strong",
+    "base_branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/integration",
+    "integration_branch": "kiwi/orch/2026-12-05.BuilderGate.decision-followup/integration",
+    "integration_base_sha": "c0da224dd77573a25441805e4e86ffa49c48bcff",
+    "regression_baseline": {
+      "command": "bash docs/research/decision-request/waves/verify.sh",
+      "head_sha": "c0da224dd77573a25441805e4e86ffa49c48bcff",
+      "failing_tests": [
+        "frontend/tests/unit/lightThemeTokens.test.ts FR-UIDS-018 AC-4"
+      ]
+    },
+    "route": {
+      "rung": "R-ORCH",
+      "lock": "docs/research/decision-followup/routing/route.lock.json@sha256:65453e8928d3e3f23a50f4d6b25068be9ceb085846d09253824787f0162e00f0",
+      "probe_digest": "sha256:97ef9af3766da5745ef091d2f22902475930a5ce713214e1783da7995b930514"
+    },
+    "design_lock": "docs/research/decision-followup/design/00.design.lock.json@sha256:eaad12265d0744f7e22abfa7f6b4322bcdbc97d5bfd9b4276fef8c879fe4f80d",
+    "constraints": "docs/research/decision-followup/design/constraints.json@sha256:eaba36d83401fde6cb40bc059850227146e51916359b77c44f005d7f78a5db0c",
+    "counts": {
+      "design_items": 40,
+      "integration_items": 12
+    }
+  },
+  "done": [
+    {
+      "key": "phase-0",
+      "proof": {
+        "kind": "git-trailer",
+        "ref": "1ccc45a7 Orch-Verb=commit-run-artifacts"
+      }
+    },
+    {
+      "key": "phase-1",
+      "proof": {
+        "kind": "git-trailer",
+        "ref": "32ad8f53 Orch-Verb=commit-run-artifacts"
+      }
+    }
+  ],
+  "open": [],
+  "blocked_on": null,
+  "position": {
+    "wave": 0,
+    "stage": 0,
+    "phase": "srs"
+  },
+  "next_action": {
+    "verb": "register-wave-srs",
+    "args": {
+      "prd": "docs/prd/2026-12-05.decision-followup.prd.md"
+    },
+    "preconditions": [
+      "P-DESIGN-FROZEN"
+    ]
+  },
+  "invariant_digest": "sha256:2e001dc53a4c897c367dc09cff1d457cfae854c6d56c7ac3056f2f5ac63ee649",
+  "written_at": "2026-12-05T00:21:08.502Z"
+}
