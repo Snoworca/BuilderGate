@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createMemoryBlobFs } from './blobFsMemory.js';
 import { BLOB_SWEEP_INTERVAL_MS, UNSENT_GRACE_MS, blobPath, createBlobStore, storedBlobFiles, type BlobReferences } from './blobStore.js';
+import type { BlobFs } from './blobFs.js';
 
 const ROOT = path.resolve('/data/messenger/files');
 const HOUR = 3_600_000;
@@ -92,6 +93,43 @@ test('FR-MSG-028 AC-3: a put that passes its limitBytes stops and its staging fi
   assert.deepEqual(put, { ok: false, code: 'FILE_TOO_LARGE' });
   assert.equal(pulled <= 4, true, `the source stopped being read (pulled ${pulled})`);
   assert.deepEqual(await fs.readdir(path.join(ROOT, '.staging')), [], 'no staging file is left');
+  assert.equal(store.usedBytes(), 0);
+});
+
+// @req FR-MSG-028 AC-3
+test('FR-MSG-028 AC-3: a put that fails after its write stream opened destroys that stream and deletes its staging file', async () => {
+  const fs = createMemoryBlobFs();
+  const opened: string[] = [];
+  const destroyed: string[] = [];
+  const tracked: BlobFs = {
+    ...fs,
+    createWriteStream(file) {
+      const stream = fs.createWriteStream(file);
+      opened.push(file);
+      const destroy = stream.destroy.bind(stream);
+      stream.destroy = ((error?: Error) => { destroyed.push(file); return destroy(error); }) as typeof stream.destroy;
+      return stream;
+    },
+  };
+  const store = createBlobStore({
+    fs: tracked, root: ROOT, storageLimitBytes: () => 1_000_000,
+    references: { ready: () => true, isReferenced: () => false }, schedule: () => () => undefined,
+  });
+  async function* broken(): AsyncGenerator<Uint8Array> {
+    yield Buffer.from('half a file');
+    throw new Error('source broke');
+  }
+  await assert.rejects(store.put(broken(), { limitBytes: 1_000 }), /source broke/u);
+  assert.deepEqual(destroyed, opened, 'the source failed mid-stream: its write stream is destroyed');
+  assert.deepEqual(await fs.readdir(path.join(ROOT, '.staging')), [], 'no staging file is left after the source failed');
+
+  const stop = fs.failOn('rename', (target) => target.includes(`${path.sep}.staging${path.sep}`));
+  await assert.rejects(store.put(chunks('renamed never'), { limitBytes: 1_000 }), /rename/u);
+  stop();
+  assert.equal(opened.length, 2);
+  // A stream that finished destroys itself (autoDestroy) before the rename; once or twice, it is destroyed.
+  assert.deepEqual([...new Set(destroyed)], opened, 'the rename failed: its write stream is destroyed too');
+  assert.deepEqual(await fs.readdir(path.join(ROOT, '.staging')), [], 'no staging file is left after the rename failed');
   assert.equal(store.usedBytes(), 0);
 });
 
