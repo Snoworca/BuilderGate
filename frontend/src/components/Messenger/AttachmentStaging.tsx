@@ -54,6 +54,8 @@ export function useAttachmentStaging(roomId: string): AttachmentStagingControl {
 
   const uploader = useMemo(() => createAttachmentUploader(roomFileUploadPort, (event) => {
     if (event.kind === 'failed' && event.code === 'STORAGE_UNAVAILABLE') setStorageBlocked(true);
+    // @req FR-MSG-030 AC-16: an upload that succeeds shows the folders are usable again.
+    if (event.kind === 'uploaded') setStorageBlocked(false);
     const meta = event.kind === 'uploaded' ? prepared.current.get(event.key) : undefined;
     change((current) => applyUpload(current, meta === undefined ? event : { ...event, ...(meta.width === undefined ? {} : { width: meta.width, height: meta.height }), ...(meta.thumb === undefined ? {} : { thumb: meta.thumb }) }));
   }), []);
