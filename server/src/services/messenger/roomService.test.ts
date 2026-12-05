@@ -785,6 +785,61 @@ test('FR-MSG-012 AC-1: members report how long the host was away; over 1 h in 7 
   assert.equal(later.offlineHours7d, 0);
 });
 
+/** alice keeps a room with bob and was away for 61 minutes: the 7-day total is above 1 hour. */
+async function awayHost() {
+  const { net, alice, bob } = await trio();
+  const roomId = await roomWithBob(net, alice, bob);
+  net.online.delete('alice');
+  await bob.svc.tick();
+  net.clock += 61 * 60_000;
+  net.online.add('alice');
+  await bob.svc.tick();
+  await net.idle();
+  return { net, alice, bob, roomId };
+}
+
+const hostRoomView = async (server: FakeServer, roomId: string) => ((await server.svc.getRoom(roomId, {})) as Rec).room as Rec;
+
+test('FR-MSG-027 AC-1 AC-6, FR-MSG-012 AC-4: hidden in the settings, no room of this PC suggests a move, across a restart too', async () => {
+  const { net, alice, bob, roomId } = await awayHost();
+  const second = await roomWithBob(net, alice, bob);
+  assert.equal((await hostRoomView(alice, roomId)).moveSuggested, true, 'precondition: the suggestion is due');
+  const notes = alice.notes.length;
+  const saved = await alice.svc.patchSettings({ hideMoveSuggestion: true });
+  assert.deepEqual(saved, { ok: true, hasWebhook: true, hideMoveSuggestion: true });
+  assert.ok(alice.notes.slice(notes).some((note) => (note as Rec).roomId === undefined), 'FR-MSG-026 AC-3: every browser is told');
+  for (const id of [roomId, second]) assert.equal((await hostRoomView(alice, id)).moveSuggested, false, id);
+  assert.equal((await hostRoomView(alice, roomId)).offlineHours7d, 1, 'the hours are still reported');
+  await alice.svc.idle();
+  const restarted = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }], alice.store);
+  assert.equal((await hostRoomView(restarted, roomId)).moveSuggested, false, 'AC-6: the choice survives a restart');
+  assert.deepEqual(restarted.svc.settingsView(), { ok: true, hasWebhook: true, hideMoveSuggestion: true });
+});
+
+test('FR-MSG-027 AC-7 AC-2: turning the suggestion back on shows it again where its conditions hold', async () => {
+  const { alice, roomId } = await awayHost();
+  assert.deepEqual(alice.svc.settingsView(), { ok: true, hasWebhook: true, hideMoveSuggestion: false }, 'AC-2: not hidden by default');
+  await alice.svc.patchSettings({ hideMoveSuggestion: true });
+  await alice.svc.patchSettings({ hideMoveSuggestion: false });
+  assert.equal((await hostRoomView(alice, roomId)).moveSuggested, true);
+});
+
+test('FR-MSG-015 AC-3, FR-MSG-026 AC-2 AC-3: a webhook save keeps the other keys; a bad patch changes nothing', async () => {
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }]);
+  await alice.svc.patchSettings({ hideMoveSuggestion: true });
+  const cleared = await alice.svc.patchSettings({ webhookUrl: '' });
+  assert.deepEqual(cleared, { ok: true, hasWebhook: false, hideMoveSuggestion: true });
+  const refused = await alice.svc.patchSettings({ hideMoveSuggestion: 'no', other: 1 }) as Rec;
+  assert.equal(refused.code, 'VALIDATION_ERROR');
+  assert.deepEqual(Object.keys(refused.fieldErrors as Rec).sort(), ['hideMoveSuggestion', 'other']);
+  const bad = await alice.svc.patchSettings({ webhookUrl: 'not a url' }) as Rec;
+  assert.deepEqual(Object.keys(bad.fieldErrors as Rec), ['webhookUrl']);
+  assert.deepEqual(alice.svc.settingsView(), { ok: true, hasWebhook: false, hideMoveSuggestion: true });
+  await alice.svc.idle();
+  assert.deepEqual((await alice.store.load()).settings, { hideMoveSuggestion: true }, 'the stored file holds the same');
+});
+
 test('FR-MSG-004 AC-3 (real timing): messages arriving while a paste is in flight go as one block right after it; the first is never delayed', async () => {
   const net = new FakeNetwork();
   const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'one' }]);

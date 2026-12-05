@@ -102,10 +102,34 @@ test('FR-MSG-024 AC-7/AC-8: a message carries an optional clientMsgId; a bad one
 test('FR-MSG-015: the webhook URL is stored but never returned', async () => {
   await withRoutes(async (req) => {
     const saved = await req('PATCH', '/api/messenger/settings', { webhookUrl: 'https://chat.example/hook?key=SECRET' });
-    assert.deepEqual(saved.json, { ok: true, hasWebhook: true });
+    assert.deepEqual(saved.json, { ok: true, hasWebhook: true, hideMoveSuggestion: false });
     const state = await req('GET', '/api/messenger/state');
     assert.equal(state.json.hasWebhook, true);
     assert.ok(!JSON.stringify(state.json).includes('SECRET'));
+  });
+});
+
+test('FR-MSG-026 AC-3 AC-4, FR-MSG-027 AC-4: GET answers the settings view; PATCH changes one key and keeps the others', async () => {
+  await withRoutes(async (req, net) => {
+    const first = await req('GET', '/api/messenger/settings');
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.json, { ok: true, hasWebhook: true, hideMoveSuggestion: false });
+    const hidden = await req('PATCH', '/api/messenger/settings', { hideMoveSuggestion: true });
+    assert.deepEqual(hidden.json, { ok: true, hasWebhook: true, hideMoveSuggestion: true });
+    const after = await req('GET', '/api/messenger/settings');
+    assert.deepEqual(after.json, { ok: true, hasWebhook: true, hideMoveSuggestion: true }, 'the webhook stays set');
+    assert.ok(net.servers.get('alice')!.notes.some((note) => note.reason === 'settings'), 'messenger:changed is sent');
+  });
+});
+
+test('FR-MSG-026 AC-2: PATCH /settings refuses an unknown key or a bad value with 400 VALIDATION_ERROR naming the key', async () => {
+  await withRoutes(async (req) => {
+    const unknown = await req('PATCH', '/api/messenger/settings', { colour: 'red' });
+    assert.equal(unknown.status, 400);
+    assert.deepEqual([unknown.json.code, Object.keys(unknown.json.fieldErrors)], ['VALIDATION_ERROR', ['colour']]);
+    const bad = await req('PATCH', '/api/messenger/settings', { hideMoveSuggestion: 1 });
+    assert.deepEqual([bad.status, Object.keys(bad.json.fieldErrors)], [400, ['hideMoveSuggestion']]);
+    assert.deepEqual((await req('GET', '/api/messenger/settings')).json, { ok: true, hasWebhook: true, hideMoveSuggestion: false });
   });
 });
 

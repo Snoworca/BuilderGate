@@ -29,9 +29,9 @@ for (const [label, make] of [
       await store.writeOutbox('rm_abc', []);
       assert.deepEqual(await store.readOutbox('rm_abc'), []);
       await store.saveState({ rooms: [], invites: [], approvals: [] });
-      await store.saveSettings({ webhookUrl: 'https://chat.example/hook' });
+      await store.saveSettings({ webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: false });
       const loaded = await store.load();
-      assert.deepEqual(loaded, { rooms: [], invites: [], approvals: [], settings: { webhookUrl: 'https://chat.example/hook' } });
+      assert.deepEqual(loaded, { rooms: [], invites: [], approvals: [], settings: { webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: false } });
       assert.deepEqual(await store.readLog('rm_none'), []);
       await store.writeReceipts('rm_abc', { '3': { targets: 2, delivered: 1, pasted: 1, nodes: ['a'], sessions: ['a::s1'] } });
       assert.deepEqual(await store.readReceipts('rm_abc'), { '3': { targets: 2, delivered: 1, pasted: 1, nodes: ['a'], sessions: ['a::s1'] } });
@@ -69,9 +69,9 @@ test('FR-MSG-017 AC-2: rooms.json, invites.json and settings.json keep the previ
   try {
     const store = createFileRoomStore(dir);
     await store.saveState({ rooms: [roomRecord('rm_one')], invites: [], approvals: [] });
-    await store.saveSettings({ webhookUrl: 'https://chat.example/one' });
+    await store.saveSettings({ webhookUrl: 'https://chat.example/one', hideMoveSuggestion: false });
     await store.saveState({ rooms: [roomRecord('rm_two')], invites: [], approvals: [] });
-    await store.saveSettings({ webhookUrl: 'https://chat.example/two' });
+    await store.saveSettings({ webhookUrl: 'https://chat.example/two', hideMoveSuggestion: false });
     assert.equal(JSON.parse(readFileSync(path.join(dir, 'rooms.json.bak'), 'utf8')).rooms[0].room.id, 'rm_one');
     assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'invites.json.bak'), 'utf8')), { invites: [], approvals: [] });
     assert.equal(JSON.parse(readFileSync(path.join(dir, 'settings.json.bak'), 'utf8')).webhookUrl, 'https://chat.example/one');
@@ -99,6 +99,53 @@ test('FR-MSG-017 AC-3: an unreadable state file is moved aside and the .bak is r
     assert.equal(files.filter((name) => /^invites\.json\.corrupt-/.test(name)).length, 1, JSON.stringify(files));
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+for (const [label, make] of [
+  ['file', (dir: string) => createFileRoomStore(dir)],
+  ['memory', () => createMemoryRoomStore()],
+] as const) {
+  test(`FR-MSG-026 AC-1, FR-MSG-015 AC-3 (${label}): settings read back with every key`, async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-rooms-'));
+    try {
+      const store = make(dir);
+      await store.saveSettings({ webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: true });
+      const { settings } = await store.load();
+      assert.deepEqual(settings, { webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: true });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test('FR-MSG-026 AC-1: a stored value of the wrong kind is read as its default, the valid keys stay', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-rooms-'));
+  try {
+    writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: 'yes' }));
+    const { settings } = await createFileRoomStore(dir).load();
+    assert.deepEqual(settings, { webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: false });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('FR-MSG-017 AC-6, FR-MSG-026 AC-8: an unreadable settings.json is moved aside and every key comes from the .bak, else the defaults', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-rooms-'));
+  const other = mkdtempSync(path.join(os.tmpdir(), 'bg-rooms-'));
+  try {
+    writeFileSync(path.join(dir, 'settings.json'), Buffer.alloc(64));
+    writeFileSync(path.join(dir, 'settings.json.bak'), JSON.stringify({ webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: true }));
+    const { settings } = await createFileRoomStore(dir).load();
+    assert.deepEqual(settings, { webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: true });
+    assert.equal(readdirSync(dir).filter((name) => /^settings\.json\.corrupt-/.test(name)).length, 1, JSON.stringify(readdirSync(dir)));
+    writeFileSync(path.join(other, 'settings.json'), Buffer.alloc(64));
+    writeFileSync(path.join(other, 'settings.json.bak'), Buffer.alloc(64));
+    const fallback = (await createFileRoomStore(other).load()).settings;
+    assert.deepEqual(fallback, { hideMoveSuggestion: false });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(other, { recursive: true, force: true });
   }
 });
 
