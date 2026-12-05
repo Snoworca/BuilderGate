@@ -638,6 +638,24 @@ export function chosenAnswers(doc: DecisionDocument, choices: readonly DecisionC
 /** Design D-117: the longest question the server takes, in characters. */
 export const DECISION_QUESTION_MAX_CHARS = 1000;
 
+// @req FR-DEC-003 AC-16
+/** Design D-117: the longest note the server takes, in characters. */
+export const DECISION_NOTE_MAX_CHARS = 2000;
+
+// @req FR-DEC-003 AC-16
+/** The length of a text as the server counts it: in Unicode code points, so a character outside the BMP is one. */
+export function codePointLength(text: string): number {
+  return [...text].length;
+}
+
+// @req FR-DEC-003 AC-16
+/** The text cut to its first max code points, never inside a surrogate pair; null takes any length. */
+export function limitCodePoints(text: string, max: number | null): string {
+  if (max === null || text.length <= max) return text;
+  const points = [...text];
+  return points.length <= max ? text : points.slice(0, max).join('');
+}
+
 // @req FR-DEC-012 AC-9
 /** A question delivered this long ago without an answer is late. */
 export const DECISION_EXPLANATION_LATE_MS = 120_000;
@@ -658,7 +676,7 @@ export function questionKeyIntent(event: { key: string; shiftKey: boolean; ctrlK
 // @req FR-DEC-012 AC-4
 /** Longer than DECISION_QUESTION_MAX_CHARS characters, counted as the server counts them (code points). */
 export function isQuestionTooLong(question: string): boolean {
-  return [...question].length > DECISION_QUESTION_MAX_CHARS;
+  return codePointLength(question) > DECISION_QUESTION_MAX_CHARS;
 }
 
 /** One item's questions and answers, as its card shows them. */
