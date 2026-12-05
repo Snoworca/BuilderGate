@@ -728,15 +728,21 @@ export class RoomService {
     return { ok: true, attachment, state: await this.roomFiles.ensureLocal(roomId, fileId) };
   }
 
-  /** @req FR-MSG-035 AC-3 AC-6: the bytes of a room file that is here, or why not (not on this PC, removed, store unavailable). */
+  /**
+   * @req FR-MSG-035 AC-3 AC-6 SEC-MSG-001 AC-3 AC-5: the bytes of a room file that is here, or why not (not on this PC, removed,
+   * store unavailable). Its mime and kind come from the stored bytes, never from the index, which may hold a peer's claim.
+   */
   async openRoomFile(roomId: string, fileId: string): Promise<Rec> {
     const found = await this.roomFile(roomId, fileId);
     if (found.ok !== true) return found;
     const refusal = FILE_STATE_REFUSALS[found.state as keyof typeof FILE_STATE_REFUSALS];
     if (refusal) return fail(refusal);
+    const stored = await this.storedFile(fileId);
+    if (!stored) return fail('FILE_NOT_ON_THIS_PC');
     const opened = this.deps.storage!.files.open(fileId);
     if (!opened.ok) return fail('FILE_NOT_ON_THIS_PC');
-    return { ok: true, attachment: found.attachment, size: opened.size, read: opened.read, release: opened.release };
+    const attachment = { ...(found.attachment as Attachment), mime: stored.mime, kind: stored.kind };
+    return { ok: true, attachment, size: opened.size, read: opened.read, release: opened.release };
   }
 
   /** @req FR-MSG-028 AC-8 AC-9 FR-MSG-035 AC-1: the reference port the file store asks before it removes a file. */
