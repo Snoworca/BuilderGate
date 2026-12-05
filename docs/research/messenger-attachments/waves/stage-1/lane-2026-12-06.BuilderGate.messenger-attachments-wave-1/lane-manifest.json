@@ -1,0 +1,119 @@
+{
+  "branch": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-1",
+  "head_sha": "7b6bbceffb1b332add701e398d668de8cb7cc18b",
+  "commits": [
+    "4621451b74955e7383473f64c1bf187fd8208fe3",
+    "7c9a790372fa020e689791126781e83be6322a8c",
+    "b976a11e5b16d16724f0a9ef3a812faace2a364a",
+    "54faf8b91dc5c16c3698535bbff62d27f8f8fd55",
+    "712349416a9fba1eac51d22a048076aae5947032",
+    "03f9d65dae88ce3d9c60285426d423219a583d47",
+    "5fb47387be4bea1628efa7ce43f9d219bc58f418",
+    "7d76e9c3724aae16a7981b4e19f7b203f8d26136",
+    "7b6bbceffb1b332add701e398d668de8cb7cc18b"
+  ],
+  "requirements": {
+    "landed": [
+      "FR-MSG-024",
+      "FR-MSG-025",
+      "FR-MSG-002 AC-6",
+      "FR-MSG-004 AC-14",
+      "FR-MSG-004 AC-15",
+      "FR-MSG-007 AC-2",
+      "FR-MSG-011 AC-5",
+      "FR-MSG-011 AC-6"
+    ],
+    "failed": [],
+    "held": []
+  },
+  "deferred_queue": [],
+  "red_evidence": [
+    {
+      "test_id": "server/src/services/messenger/roomServiceSendSpeed.test.ts (FR-MSG-024 AC-1..14, FR-MSG-004 AC-14/15, FR-MSG-011 AC-5/6)",
+      "failure": "16 failing at 4621451b before 7c9a7903: answers waited for pastes, delivery not planned counts, no clientMsgId repeat, uncoalesced saves, serial tick"
+    },
+    {
+      "test_id": "frontend/tests/unit/roomSendQueue.test.ts + messengerModel.test.ts FR-MSG-025 AC-4/AC-5",
+      "failure": "module roomSendQueue.ts and export pendingMessage missing at b976a11e"
+    },
+    {
+      "test_id": "frontend/tests/unit/msgrSendingDom.test.ts (FR-MSG-025 AC-1..9, FR-MSG-002 AC-6)",
+      "failure": "4 failing at b976a11e: box not cleared before request, no pending row or spinner, no retry/remove"
+    },
+    {
+      "test_id": "roomServiceSendSpeed: FR-MSG-024 AC-13, FR-MSG-025 AC-3 member post order",
+      "failure": "actual [[3,\"second typed\"],[4,\"first typed\"]] at 71234941"
+    },
+    {
+      "test_id": "roomServiceSendSpeed: FR-MSG-024 AC-8 repeat after a session left",
+      "failure": "{\"ok\":false,\"code\":\"TARGET_NOT_FOUND\"} at 71234941"
+    },
+    {
+      "test_id": "roomServiceSendSpeed: FR-MSG-024 AC-13 order after a failed post (timeout, link down)",
+      "failure": "actual [[3,\"second typed\"],[4,\"first typed\"]] at 7d76e9c3"
+    },
+    {
+      "test_id": "roomServiceSendSpeed: FR-MSG-024 AC-5/AC-6 one timeout pastes every waiting message",
+      "failure": "actual { b1: [\"first typed\"], b2: [\"first typed\"] } at 7d76e9c3"
+    }
+  ],
+  "review_outcome": {
+    "status": "pass",
+    "kept_findings": [],
+    "residual": [
+      {
+        "id": "FND-004",
+        "kind": "residual",
+        "note": "An accepted send keeps its pending row spinning while the room fetch keeps failing; reload() does not reject and messenger:changed reloads; unproven as a defect"
+      },
+      {
+        "id": "FND-2xx-r1",
+        "kind": "residual",
+        "note": "With no earlier post result in the chain (after a restart) and an unnumbered earlier message in the outbox, a new send waits for the next sync (<=5 s) to reach the keeping PC even on a healthy link; order kept; unproven as a defect"
+      }
+    ],
+    "clean_code_unresolved": [
+      {
+        "id": "CC-201",
+        "principle": "hidden coupling",
+        "location": "roomService.ts serial(): reads this.chains.get(roomId)! right after chainAfter"
+      },
+      {
+        "id": "CC-202",
+        "principle": "type looseness",
+        "location": "roomService.ts postChains Promise<unknown> cast in postInOrder"
+      }
+    ],
+    "rounds": 3,
+    "analysis_dir": ".kiwi/sessions/2026-12-06.buildergate.self-w1review/analysis"
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "srs_deltas": [],
+  "out_of_lease_paths": [
+    {
+      "path": "frontend/src/components/Messenger/MessageItem.tsx",
+      "reason": "named in the design W1 edit list (00.design.md) but missing from the card write_set"
+    },
+    {
+      "path": "frontend/src/components/Messenger/Messenger.css",
+      "reason": "named in the design W1 edit list (00.design.md) but missing from the card write_set"
+    },
+    {
+      "path": "frontend/src/components/Messenger/RoomView.tsx",
+      "reason": "named in the design W1 edit list (00.design.md) but missing from the card write_set"
+    },
+    {
+      "path": "frontend/src/components/Messenger/messengerModel.ts",
+      "reason": "named in the design W1 edit list (00.design.md) but missing from the card write_set"
+    },
+    {
+      "path": "frontend/src/components/Messenger/messengerTypes.ts",
+      "reason": "named in the design W1 edit list (00.design.md) but missing from the card write_set"
+    }
+  ],
+  "verification": {
+    "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit": 0
+  }
+}
