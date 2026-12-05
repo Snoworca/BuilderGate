@@ -11,6 +11,8 @@ import { BLOB_SWEEP_INTERVAL_MS, UNSENT_GRACE_MS, blobPath, createBlobStore, typ
 
 const ROOT = path.resolve('/data/messenger/files');
 const HOUR = 3_600_000;
+/** Whether the index holds the id; open() is not used for this, since it counts a reader. */
+const stored = (store: { entry(id: string): unknown }, id: string) => store.entry(id) !== undefined;
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 async function* chunks(...parts: string[]): AsyncGenerator<Uint8Array> {
@@ -106,8 +108,8 @@ test('FR-MSG-028 AC-4: equal bytes are stored once and a second upload sets that
   setLimit('same bytes'.length);
   advance(2 * HOUR);
   await store.enforceLimit();
-  assert.equal(store.open(first.ok ? first.id : '').ok, true, 'the refreshed file stays');
-  assert.equal(store.open(other.ok ? other.id : '').ok, false, 'the older one went');
+  assert.equal(stored(store, first.ok ? first.id : ''), true, 'the refreshed file stays');
+  assert.equal(stored(store, other.ok ? other.id : ''), false, 'the older one went');
 });
 
 test('FR-MSG-028 AC-5: the index is rebuilt from the directory at start, storedAt from the file time', async () => {
@@ -192,11 +194,11 @@ test('FR-MSG-028 AC-8: with the port ready a sweep removes a stored file older t
   known.add(sent.id);
   advance(UNSENT_GRACE_MS - 1);
   await store.sweep();
-  assert.equal(store.open(orphan.id).ok, true, 'younger than 1 hour: kept');
+  assert.equal(stored(store, orphan.id), true, 'younger than 1 hour: kept');
   advance(2);
   await store.sweep();
-  assert.equal(store.open(orphan.id).ok, false, 'older than 1 hour and unknown: removed');
-  assert.equal(store.open(sent.id).ok, true, 'a referenced file stays');
+  assert.equal(stored(store, orphan.id), false, 'older than 1 hour and unknown: removed');
+  assert.equal(stored(store, sent.id), true, 'a referenced file stays');
   assert.deepEqual(removed, [[orphan.id]]);
   assert.equal(UNSENT_GRACE_MS, HOUR);
 });
@@ -209,15 +211,15 @@ test('FR-MSG-028 AC-9: while the port is not ready or a move runs a sweep remove
   advance(3 * HOUR);
   await fs.writeFile(path.join(ROOT, '.staging', 'crash.part'), 'x');
   await store.sweep();
-  assert.equal(store.open(put.id).ok, true, 'not ready: the stored file stays');
+  assert.equal(stored(store, put.id), true, 'not ready: the stored file stays');
   assert.deepEqual(await fs.readdir(path.join(ROOT, '.staging')), [], 'orphan staging files still go');
   ready = true;
   store.pauseRemoval();
   await store.sweep();
-  assert.equal(store.open(put.id).ok, true, 'during a move: the stored file stays');
+  assert.equal(stored(store, put.id), true, 'during a move: the stored file stays');
   store.resumeRemoval();
   await store.sweep();
-  assert.equal(store.open(put.id).ok, false, 'ready and no move: removed');
+  assert.equal(stored(store, put.id), false, 'ready and no move: removed');
 });
 
 test('FR-MSG-028 AC-10: the file store and the directory move reach a disk only through the BlobFs port', () => {
@@ -245,7 +247,7 @@ test('FR-MSG-029 AC-1: above the storage limit the oldest files go first until t
   await store.enforceLimit();
   assert.equal(store.usedBytes(), 20);
   assert.deepEqual(removed.flat(), [ids[0], ids[1]], 'oldest first');
-  assert.equal(store.open(ids[2]!).ok && store.open(ids[3]!).ok, true);
+  assert.equal(stored(store, ids[2]!) && stored(store, ids[3]!), true);
 });
 
 test('FR-MSG-029 AC-1 AC-2: after each stored file the limit runs and spares the file just stored', async () => {
@@ -255,11 +257,11 @@ test('FR-MSG-029 AC-1 AC-2: after each stored file the limit runs and spares the
   setLimit(15);
   const fresh = await store.put(chunks('abcdefghij'), { limitBytes: 100 });
   assert.equal(fresh.ok, true);
-  assert.equal(old.ok && store.open(old.id).ok, false, 'the older one made room');
-  assert.equal(fresh.ok && store.open(fresh.id).ok, true, 'the file just stored stays');
+  assert.equal(old.ok && stored(store, old.id), false, 'the older one made room');
+  assert.equal(fresh.ok && stored(store, fresh.id), true, 'the file just stored stays');
   setLimit(5);
   const bigger = await store.put(chunks('the newest file of all'), { limitBytes: 100 });
-  assert.equal(bigger.ok && store.open(bigger.id).ok, true, 'the new file stays even alone above the limit');
+  assert.equal(bigger.ok && stored(store, bigger.id), true, 'the new file stays even alone above the limit');
 });
 
 test('FR-MSG-029 AC-2: a file with an open reader and a young unsent file are spared', async () => {
@@ -276,12 +278,12 @@ test('FR-MSG-029 AC-2: a file with an open reader and a young unsent file are sp
   advance(10 * 60_000);
   setLimit(1);
   await store.enforceLimit();
-  assert.equal(store.open(read.id).ok, true, 'open reader: spared');
-  assert.equal(store.open(unsent.id).ok, true, 'younger than 1 hour and unknown: spared');
-  assert.equal(store.open(sent.id).ok, false, 'a sent file with no reader goes');
+  assert.equal(stored(store, read.id), true, 'open reader: spared');
+  assert.equal(stored(store, unsent.id), true, 'younger than 1 hour and unknown: spared');
+  assert.equal(stored(store, sent.id), false, 'a sent file with no reader goes');
   if (reader.ok) reader.release();
   await store.enforceLimit();
-  assert.equal(store.open(read.id).ok, false, 'released: it can go now');
+  assert.equal(stored(store, read.id), false, 'released: it can go now');
 });
 
 test('FR-MSG-029 AC-3: while the port is not ready or a move runs no file is removed for the limit', async () => {
@@ -292,14 +294,14 @@ test('FR-MSG-029 AC-3: while the port is not ready or a move runs no file is rem
   advance(2 * HOUR);
   setLimit(1);
   await store.enforceLimit();
-  assert.equal(store.open(put.id).ok, true, 'not ready');
+  assert.equal(stored(store, put.id), true, 'not ready');
   ready = true;
   store.pauseRemoval();
   await store.enforceLimit();
-  assert.equal(store.open(put.id).ok, true, 'paused for a move');
+  assert.equal(stored(store, put.id), true, 'paused for a move');
   store.resumeRemoval();
   await store.enforceLimit();
-  assert.equal(store.open(put.id).ok, false);
+  assert.equal(stored(store, put.id), false);
 });
 
 test('FR-MSG-029 AC-4: the index entry goes in the step that picks the file, so an open answers removed before the unlink', async () => {
