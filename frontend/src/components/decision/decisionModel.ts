@@ -660,8 +660,10 @@ export function limitCodePoints(text: string, max: number | null): string {
 /**
  * The text a field keeps after an edit took it from previous to next, held to max code points (null takes any length):
  * over the limit, only what the edit inserted is cut, to the room the text around it leaves, so the text already there
- * stays. The inserted run is what lies between the code points the two texts share at their start and at their end. A
- * previous text that is itself over the limit takes nothing new and is cut at its end.
+ * stays. The inserted run is what lies between the code points the two texts share at their start and at their end.
+ * When previous is itself over the limit, the room is what that shared start and end leave: none for an insertion, so
+ * nothing new is taken, and some when the edit replaced a selection, so the replacement is taken up to that room. The
+ * result is then cut at its end to the limit.
  */
 export function limitInsertedCodePoints(previous: string, next: string, max: number | null): string {
   if (max === null || next.length <= max) return next;
