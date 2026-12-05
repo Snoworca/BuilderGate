@@ -13,6 +13,9 @@ import { handleMessengerRequest, messengerReply } from './messengerRoutes.js';
 
 type Rec = Record<string, unknown>;
 
+/** A messenger refusal; its codes are worded by the messenger catalog (messengerErrors.ts), not the REST error table. */
+const refusal = (code: string): Rec => ({ ok: false, code });
+
 /** @req FR-MSG-031 AC-3 */
 export const MESSENGER_UPLOADS_MAX = 6;
 
@@ -62,7 +65,7 @@ function declaredBytes(req: Request): number | undefined {
 
 function failed(error: unknown, res: Response): void {
   console.error('[Messenger] File request failed:', error instanceof Error ? error.message : error);
-  if (!res.headersSent) res.status(500).json({ ok: false, code: 'INTERNAL_ERROR' });
+  if (!res.headersSent) res.status(500).json(refusal('INTERNAL_ERROR'));
   else res.destroy();
 }
 
@@ -76,7 +79,7 @@ export function createMessengerFileRoutes(deps: MessengerFileRoutesDeps): Router
   router.put('/rooms/:id/files', async (req, res) => {
     if (uploads >= MESSENGER_UPLOADS_MAX) {
       res.setHeader('Connection', 'close');
-      messengerReply(res, { ok: false, code: 'TOO_MANY_UPLOADS' });
+      messengerReply(res, refusal('TOO_MANY_UPLOADS'));
       return;
     }
     uploads += 1;
@@ -107,9 +110,9 @@ export function createMessengerFileRoutes(deps: MessengerFileRoutesDeps): Router
     const fileId = req.params.fileId as string;
     const found = await rooms.roomFile(roomId, fileId);
     if (found.ok !== true) return found;
-    if (found.state === 'not-here') return { ok: false, code: 'FILE_NOT_ON_THIS_PC' };
-    if (found.state === 'removed') return { ok: false, code: 'FILE_REMOVED' };
-    if (found.state === 'unavailable') return { ok: false, code: 'STORAGE_UNAVAILABLE' };
+    if (found.state === 'not-here') return refusal('FILE_NOT_ON_THIS_PC');
+    if (found.state === 'removed') return refusal('FILE_REMOVED');
+    if (found.state === 'unavailable') return refusal('STORAGE_UNAVAILABLE');
     const name = (found.attachment as Attachment).name;
     const token = tokens.issue({ kind: 'room-file', roomId, fileId, name, inline: req.query.inline === '1' });
     return { ok: true, url: `/api/messenger/file-links/${token}` } as Rec;
@@ -125,7 +128,7 @@ export function createMessengerFileLinkRoutes(deps: MessengerFileRoutesDeps): Ro
     try {
       const target = deps.tokens.consume(req.params.token);
       if (target?.kind !== 'room-file') {
-        messengerReply(res, { ok: false, code: 'LINK_NOT_FOUND' });
+        messengerReply(res, refusal('LINK_NOT_FOUND'));
         return;
       }
       await serveRoomFile(deps.rooms, res, target.roomId, target.fileId, target.inline);
