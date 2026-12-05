@@ -230,6 +230,9 @@ test('FR-MSG-031 AC-8: the sender gets FILE_TOO_LARGE_FOR_ROOM in its answer and
 
 test('FR-MSG-035 AC-7 AC-9: a removal from the store appends files-removed for referenced ids that are still gone, and every PC draws them removed', async () => {
   const { net, alice, bob, roomId } = await hostAndMember();
+  // Bob runs a build without file transfer (I-014), so the keeping PC's copy at append (FR-MSG-036 AC-1) finds nothing and
+  // alice never holds onBob: the removal below reports a file that is gone from her store.
+  net.refuseTools.set(ROOM_PEER.fileGrant, 'UNKNOWN_TOOL');
   const onBob = await upload(bob, roomId, 'bytes kept by bob');
   const onAlice = await upload(alice, roomId, 'bytes kept by alice');
   await bob.svc.postFromUi(roomId, 'b', { clientMsgId: 'cm_removal0001', attachments: [{ id: onBob, name: 'b.txt' }] });

@@ -70,6 +70,7 @@ const MESSENGER_ERROR_KEYS = {
   FILE_NOT_FOUND: 'messenger.error.FILE_NOT_FOUND',
   FILE_NOT_ON_THIS_PC: 'messenger.error.FILE_NOT_ON_THIS_PC',
   FILE_REMOVED: 'messenger.error.FILE_REMOVED',
+  FILE_UNAVAILABLE: 'messenger.error.FILE_UNAVAILABLE',
   TOO_MANY_FILES: 'messenger.error.TOO_MANY_FILES',
   TOO_MANY_UPLOADS: 'messenger.error.TOO_MANY_UPLOADS',
   FILE_TOO_LARGE_FOR_ROOM: 'messenger.error.FILE_TOO_LARGE_FOR_ROOM',
