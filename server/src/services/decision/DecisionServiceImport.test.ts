@@ -240,6 +240,28 @@ test('FR-DEC-018 AC-10 FR-DEC-007 AC-9: filling copies the staged answers and ov
   assert.deepEqual(h.pasted, []);
 });
 
+test('FR-DEC-018 AC-10: filling replaces the draft: an item the user answered and the result leaves out is empty after the fill, so the form equals the preview', async () => {
+  const h = await importHarness();
+  const decision = h.register();
+  assert.equal(h.service.saveDraft(decision.id, { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }, { itemNo: 3, selectedOptionKeys: [], text: 'mine' }], overallNote: 'my note' }).ok, true);
+  assert.equal(h.service.stageImportedResult(decision.id, resultText(decision), 'user').ok, true, 'a result that answers item 1 only');
+  const filled = h.service.fillFromImport(decision.id);
+  assert.equal(filled.ok, true, JSON.stringify(filled));
+  const record = (filled as { ok: true; decision: DecisionRecord }).decision;
+  assert.deepEqual(record.draft.map((entry) => [entry.itemNo, entry.selectedOptionKeys, entry.text, entry.note]), [[1, ['cookie'], null, 'safer']], 'the draft holds the answers of the result and no other');
+  assert.deepEqual([record.overallNote, record.stagedImport?.filled], ['thanks', true]);
+
+  assert.equal(h.service.stageImportedResult(decision.id, resultText(decision, { by: 'Kim Two', answers: [], overallNote: null }), 'user').ok, true, 'a second result that answers nothing');
+  const again = h.service.fillFromImport(decision.id);
+  assert.equal(again.ok, true, JSON.stringify(again));
+  const emptied = (again as { ok: true; decision: DecisionRecord }).decision;
+  assert.deepEqual([emptied.draft.length, emptied.overallNote, emptied.stagedImport?.decidedBy, emptied.stagedImport?.filled], [0, null, 'Kim Two', true]);
+  assert.equal(h.rows('decision_answers'), 0);
+
+  const decided = h.service.submit(decision.id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }, { itemNo: 2, selectedOptionKeys: ['linux', 'win'] }, { itemNo: 3, selectedOptionKeys: [], text: 'ok' }] });
+  assert.equal(decided.ok, true, JSON.stringify(decided));
+});
+
 test('FR-DEC-018 AC-11: discarding deletes the staged row and stagedImport reads null', async () => {
   const h = await importHarness();
   const decision = h.register();
