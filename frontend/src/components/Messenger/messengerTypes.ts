@@ -104,6 +104,18 @@ export interface RoomMessage {
 export interface SendFailure {
   code?: string;
   message: string;
+  /** @req FR-MSG-033 AC-13: the file a FILE_NOT_FOUND refusal names. */
+  fileId?: string;
+}
+
+/** @req FR-MSG-033 AC-12: an uploaded file of a pending row, with its bytes kept for an upload again. */
+export interface PendingFile {
+  id: string;
+  name: string;
+  width?: number;
+  height?: number;
+  thumb?: string;
+  body: Blob;
 }
 
 /** @req FR-MSG-025 AC-1: a message shown at once, before the server has stored it. */
@@ -113,6 +125,8 @@ export interface PendingRow {
   at: string;
   state: 'sending' | 'failed';
   failure?: SendFailure;
+  /** @req FR-MSG-033 AC-12: absent for a message without files. */
+  files?: readonly PendingFile[];
 }
 
 export interface Receipts {
