@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { createMemoryBlobFs, type MemoryBlobFs } from './blobFsMemory.js';
 import { createBlobStore } from './blobStore.js';
 import { MESSENGER_SETTINGS_DEFAULTS, messengerStorageDirs, withStorageDirectory } from './messengerSettings.js';
@@ -260,3 +261,25 @@ test('FR-MSG-030 AC-5: limit removal and the sweep do nothing while a move runs 
   assert.equal(store.state(), 'open');
 });
 
+
+test('FR-MSG-030 AC-3: a files move copies only stored files; foreign files, a misplaced name, staging files and links stay behind', async () => {
+  const { fs, ids, deps } = await filesHarness();
+  const misplaced = createHash('sha256').update('misplaced').digest('hex');
+  const linked = createHash('sha256').update('linked').digest('hex');
+  await fs.mkdir(path.join(DIRS.filesDir, 'abcd'));
+  await fs.writeFile(path.join(DIRS.filesDir, 'abcd', misplaced), 'misplaced');
+  await fs.writeFile(path.join(DIRS.filesDir, 'abcd', 'notes.txt'), 'foreign');
+  await fs.writeFile(path.join(DIRS.filesDir, 'README'), 'foreign');
+  await fs.mkdir(path.join(DIRS.filesDir, '.staging'));
+  await fs.writeFile(path.join(DIRS.filesDir, '.staging', 'left.part'), 'staging');
+  await fs.mkdir(path.join(DIRS.filesDir, linked.slice(0, 4)));
+  await fs.mkdir(path.resolve('/elsewhere'));
+  await fs.writeFile(path.resolve('/elsewhere/precious'), 'do not touch');
+  fs.symlink(blobFile(DIRS.filesDir, linked), path.resolve('/elsewhere/precious'));
+  const result = await moveStorage(deps(), planMove('files', DIRS, NEW_FILES, 'st_moved11'));
+  assert.equal(result.ok, true);
+  for (const id of ids) assert.equal((await fs.lstat(blobFile(NEW_FILES, id)))?.kind, 'file', 'a stored file is copied');
+  for (const foreign of [path.join('abcd', misplaced), path.join('abcd', 'notes.txt'), 'README', path.join('.staging', 'left.part'), path.join(linked.slice(0, 4), linked)]) {
+    assert.equal(await fs.lstat(path.join(NEW_FILES, foreign)), null, `${foreign} is not copied`);
+  }
+});

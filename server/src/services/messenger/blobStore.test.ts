@@ -7,7 +7,7 @@ import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createMemoryBlobFs } from './blobFsMemory.js';
-import { BLOB_SWEEP_INTERVAL_MS, UNSENT_GRACE_MS, blobPath, createBlobStore, type BlobReferences } from './blobStore.js';
+import { BLOB_SWEEP_INTERVAL_MS, UNSENT_GRACE_MS, blobPath, createBlobStore, storedBlobFiles, type BlobReferences } from './blobStore.js';
 
 const ROOT = path.resolve('/data/messenger/files');
 const HOUR = 3_600_000;
@@ -341,4 +341,25 @@ test('FR-MSG-029 AC-6: conversation logs, outboxes and receipts are never counte
   await store.sweep();
   for (const name of ['rm_abc.jsonl', 'rm_abc.outbox.jsonl', 'rm_abc.receipts.json']) assert.equal(await fs.readFile(path.join(ROOT, 'rooms', name)), 'log line');
   assert.equal(await fs.readFile(path.join(ROOT, 'rm_abc.jsonl')), 'log line');
+});
+
+test('FR-MSG-028 AC-6: storedBlobFiles walks only regular files at <4 hex>/<64 hex>, the folder being the name\'s first 4 characters', async () => {
+  const { fs, store } = harness();
+  const put = await store.put(chunks('one stored file'), { limitBytes: 1_000 });
+  assert.equal(put.ok, true);
+  if (!put.ok) return;
+  const linked = sha('linked');
+  await fs.mkdir(path.join(ROOT, linked.slice(0, 4)));
+  await fs.mkdir(path.resolve('/elsewhere'));
+  await fs.writeFile(path.resolve('/elsewhere/precious'), 'do not touch');
+  fs.symlink(blobPath(ROOT, linked), path.resolve('/elsewhere/precious'));
+  await fs.mkdir(path.join(ROOT, 'abcd'));
+  await fs.writeFile(path.join(ROOT, 'abcd', 'notes.txt'), 'foreign');
+  await fs.writeFile(path.join(ROOT, 'abcd', sha('misplaced')), 'misplaced');
+  await fs.writeFile(path.join(ROOT, 'README'), 'foreign');
+  await fs.mkdir(path.join(ROOT, '.staging'));
+  await fs.writeFile(path.join(ROOT, '.staging', 'left.part'), 'staging');
+  const walked: Array<[string, string | undefined, number | undefined]> = [];
+  for await (const { id, stat } of storedBlobFiles(fs, ROOT)) walked.push([id, stat.kind, stat.size]);
+  assert.deepEqual(walked, [[put.id, 'file', put.size]]);
 });

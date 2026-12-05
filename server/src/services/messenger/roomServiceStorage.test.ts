@@ -318,3 +318,28 @@ test('FR-MSG-030 AC-16: trying again uses the directory once it is back, and cho
   const saved = (await lostStore.load()).settings;
   assert.deepEqual([saved.filesDir, saved.filesStoreId], [chosen, 'st_found0001'], 'the chosen directory and its store id');
 });
+
+test('FR-MSG-030 AC-14 AC-16: a move and a directory chosen again without a marker each name their store with a new st_<16 hex> id', async () => {
+  const STORE_ID = /^st_[0-9a-f]{16}$/u;
+  const { svc, fs, store } = await service();
+  const target = path.resolve('/mnt/moved');
+  await svc.patchSettings({ filesDir: target });
+  for (let i = 0; i < 50 && (await store.load()).settings.filesDir !== target; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  const moved = (await store.load()).settings;
+  assert.equal(moved.filesDir, target, 'the move is published');
+  assert.match(moved.filesStoreId ?? '', STORE_ID, 'the moved store id');
+  assert.deepEqual(JSON.parse((await fs.readFile(path.join(target, STORE_MARKER))) ?? '{}'), { storeId: moved.filesStoreId });
+
+  const lostStore = createMemoryRoomStore();
+  await lostStore.saveSettings(withStorageDirectory(MESSENGER_SETTINGS_DEFAULTS, 'files', path.resolve('/mnt/old'), 'st_old00001'));
+  const other = await service({ store: lostStore, status: { state: 'storage-unavailable', reason: 'MISSING', path: path.resolve('/mnt/old') } });
+  const chosen = path.resolve('/mnt/unmarked');
+  await other.fs.mkdir(chosen);
+  const answer = await other.svc.patchSettings({ filesDir: chosen }) as Rec;
+  assert.equal(storageOf(answer).state, 'ready');
+  const saved = (await lostStore.load()).settings;
+  assert.equal(saved.filesDir, chosen);
+  assert.match(saved.filesStoreId ?? '', STORE_ID, 'the chosen store id');
+  assert.notEqual(saved.filesStoreId, 'st_old00001');
+  assert.deepEqual(JSON.parse((await other.fs.readFile(path.join(chosen, STORE_MARKER))) ?? '{}'), { storeId: saved.filesStoreId });
+});
