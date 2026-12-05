@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import { withLocalHttpServer } from '../testing/localHttpTestServer.js';
-import { createDecisionRoutes, DECISION_ROUTE_ERROR_CODES } from './decisionRoutes.js';
+import { createDecisionRoutes, DECISION_FAILURE_STATUS, DECISION_ROUTE_ERROR_CODES } from './decisionRoutes.js';
 import { createAuthMiddleware } from '../middleware/authMiddleware.js';
 import { AuthService } from '../services/AuthService.js';
 import { CryptoService } from '../services/CryptoService.js';
@@ -447,4 +447,10 @@ test('IR-DEC-001 AC-8 PUT draft, POST submit and POST correction-preview answer 
       }
     });
   });
+});
+
+test('IR-DEC-006 AC-8: the six export and import codes answer 400, 409, 409, 413, 413 and 409', () => {
+  const codes = ['DECISION_RESULT_UNREADABLE', 'DECISION_RESULT_OTHER_REQUEST', 'DECISION_RESULT_STALE', 'DECISION_RESULT_TOO_LARGE', 'DECISION_EXPORT_TOO_LARGE', 'DECISION_EXPORT_NO_FOLDER'] as const;
+  assert.deepEqual(codes.map((code) => DECISION_FAILURE_STATUS[code]), [400, 409, 409, 413, 413, 409]);
+  for (const code of codes) assert.ok(DECISION_ROUTE_ERROR_CODES.includes(code), code);
 });

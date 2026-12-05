@@ -1,0 +1,95 @@
+{
+  "note": "Read-only parity data (SEC-DEC-002 AC-10): the exported file serializer and the decision window markdown must both meet these.",
+  "cases": [
+    {
+      "name": "plain text and emphasis",
+      "markdown": "Keep **this** and _that_.",
+      "text": [
+        "Keep this and that."
+      ],
+      "links": []
+    },
+    {
+      "name": "raw html stays text",
+      "markdown": "before <b onclick=\"x()\">bold</b> after\n\n<script>alert(1)</script>",
+      "text": [
+        "<b onclick=\"x()\">bold</b>",
+        "<script>alert(1)</script>"
+      ],
+      "links": []
+    },
+    {
+      "name": "web link is kept",
+      "markdown": "See [the docs](https://example.com/a?b=1&c=2).",
+      "text": [
+        "See the docs."
+      ],
+      "links": [
+        "https://example.com/a?b=1&c=2"
+      ]
+    },
+    {
+      "name": "script link is text",
+      "markdown": "Do [click](javascript:alert(1)) and [mail](mailto:a@example.com).",
+      "text": [
+        "click",
+        "mail"
+      ],
+      "links": []
+    },
+    {
+      "name": "image is text",
+      "markdown": "![a chart](https://example.com/chart.png)",
+      "text": [
+        "a chart",
+        "https://example.com/chart.png"
+      ],
+      "links": []
+    },
+    {
+      "name": "table",
+      "markdown": "| Name | Cost |\n| --- | --- |\n| A | 1 |\n| B | 2 |",
+      "text": [
+        "Name",
+        "Cost",
+        "A",
+        "1",
+        "B",
+        "2"
+      ],
+      "links": [],
+      "headerCells": 2
+    },
+    {
+      "name": "strikethrough and code",
+      "markdown": "~~old~~ new `x < y`\n\n```\n<i>code</i>\n```",
+      "text": [
+        "old",
+        "new",
+        "x < y",
+        "<i>code</i>"
+      ],
+      "links": []
+    },
+    {
+      "name": "bare link",
+      "markdown": "Visit https://example.org/page now",
+      "text": [
+        "Visit https://example.org/page now"
+      ],
+      "links": [
+        "https://example.org/page"
+      ]
+    },
+    {
+      "name": "lists",
+      "markdown": "1. one\n2. two\n\n- three",
+      "text": [
+        "one",
+        "two",
+        "three"
+      ],
+      "links": []
+    }
+  ]
+}
