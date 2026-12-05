@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-05T09:10:27.717Z",
+  "generatedAt": "2026-12-05T10:36:28.246Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "9fb01b2d9b3d824d8456e63fad48f76af533faf869a7d1f0a578ea2f9e05962f",
+    "value": "2c57bb24333fda6a331373ddb6dfefeef222630620ba5f56caa39db5683c365b",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -122,9 +122,9 @@
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
-        "sha256": "3887774819cbcc91a2eec6d17c87b6fc6bf7e650d7b1f876539d6ca15f61c36c",
-        "size": 189107,
-        "mtimeMs": 1796461721752.444
+        "sha256": "74fb609770aa340d3ae797c8f38d53184c809f9a569fdb09053b7a8b352a51ba",
+        "size": 238852,
+        "mtimeMs": 1796466988157.116
       },
       {
         "path": "docs/spec/90.appendix.md",
@@ -153,7 +153,7 @@
       "TODO": 8,
       "PASSKEY": 1,
       "MEM": 28,
-      "DEC": 15
+      "DEC": 18
     },
     "constraint": {
       "ARCH": 1,
@@ -172,7 +172,7 @@
       "FOP": 3,
       "GIT": 1,
       "MEM": 3,
-      "DEC": 2
+      "DEC": 3
     },
     "reliability": {
       "AITUI": 1,
@@ -208,7 +208,7 @@
       "MDE": 3,
       "FOP": 2,
       "MKB": 1,
-      "DEC": 5
+      "DEC": 7
     },
     "data": {
       "MEM": 2,
