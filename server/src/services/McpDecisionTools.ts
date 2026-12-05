@@ -2,6 +2,7 @@
 // same rules as one made anywhere else; a failure is the answer {ok:false, code}, never a throw (design D-017).
 import { isWellFormedUnicode, type DecisionAnswerRecord } from './decision/decisionDatabase.js';
 import {
+  DECISION_IMPORT_BY_USER,
   DECISION_LIST_FILTERS,
   type DecisionExplainInput,
   type DecisionExplainReference,
@@ -22,11 +23,17 @@ import {
   type DecisionRequestTooLarge,
 } from './decision/decisionRequestValidation.js';
 import { decisionSkill, type DecisionSkill } from './decision/decisionSkill.js';
+import { DECISION_EXPORT_THEMES } from './decision/decisionExportForm.js';
+import type { DecisionExportWriter } from './decision/decisionExportWriter.js';
+import { DECISION_TERMINAL_LANGS } from './decision/decisionTerminalText.js';
+
+/** The languages the fixed texts of an exported file exist in. */
+const DECISION_EXPORT_LANGS = DECISION_TERMINAL_LANGS;
 
 type Rec = Record<string, unknown>;
 
 /** The service calls the tools make; undefined while decisions.db cannot be opened. */
-export type McpDecisionService = Pick<DecisionService, 'register' | 'get' | 'list' | 'cancel' | 'explanations' | 'explain'>;
+export type McpDecisionService = Pick<DecisionService, 'register' | 'get' | 'list' | 'cancel' | 'explanations' | 'explain' | 'exportHtml' | 'stageImportedResult'>;
 
 export interface McpDecisionControl {
   service(): McpDecisionService | undefined;
@@ -34,6 +41,9 @@ export interface McpDecisionControl {
   webOrigin(): string;
   /** Browser screens connected right now. */
   openClients(): number;
+  // @req FR-DEC-001 AC-15
+  /** Where buildergate.decision.export writes its file; without one the export is refused. */
+  exportWriter?: DecisionExportWriter;
 }
 
 // @req IR-DEC-002 AC-1 AC-10
@@ -44,6 +54,14 @@ export const DECISION_REQUEST_TOOL = 'buildergate.decision.request';
 /** Adds an agent's answer to one item; the request itself is never changed (design D-094). */
 export const DECISION_EXPLAIN_TOOL = 'buildergate.decision.explain';
 
+// @req IR-DEC-007 AC-1
+/** Writes a request as one HTML file into the calling session's folder, for sending to a person outside this BuilderGate. */
+export const DECISION_EXPORT_TOOL = 'buildergate.decision.export';
+
+// @req IR-DEC-007 AC-1
+/** Stages the result text that came back from an exported file; the user applies it in the decision window. */
+export const DECISION_IMPORT_TOOL = 'buildergate.decision.import';
+
 export const MCP_DECISION_TOOL_NAMES = [
   DECISION_REQUEST_TOOL,
   'buildergate.decision.get',
@@ -51,6 +69,8 @@ export const MCP_DECISION_TOOL_NAMES = [
   'buildergate.decision.cancel',
   DECISION_GUIDE_TOOL,
   DECISION_EXPLAIN_TOOL,
+  DECISION_EXPORT_TOOL,
+  DECISION_IMPORT_TOOL,
 ] as const;
 
 export type McpDecisionToolName = typeof MCP_DECISION_TOOL_NAMES[number];
@@ -153,6 +173,27 @@ export const MCP_DECISION_TOOL_SCHEMAS: Record<McpDecisionToolName, Rec> = {
     required: ['id', 'item', 'markdown'],
     additionalProperties: false,
   },
+  // @req IR-DEC-007 AC-1
+  [DECISION_EXPORT_TOOL]: {
+    type: 'object',
+    properties: {
+      id: idProperty,
+      lang: { type: 'string', enum: [...DECISION_EXPORT_LANGS], description: 'Language of the fixed texts of the file. Omitted, the language of the request.' },
+      theme: { type: 'string', enum: [...DECISION_EXPORT_THEMES], description: 'Colours of the file (light when omitted).' },
+    },
+    required: ['id'],
+    additionalProperties: false,
+  },
+  // @req IR-DEC-007 AC-1 AC-11
+  [DECISION_IMPORT_TOOL]: {
+    type: 'object',
+    properties: {
+      id: idProperty,
+      result: { type: 'string', description: 'The result text copied from the exported file, with its last BGDR line.' },
+    },
+    required: ['id', 'result'],
+    additionalProperties: false,
+  },
 };
 
 export const MCP_DECISION_TOOL_DESCRIPTIONS: Record<McpDecisionToolName, string> = {
@@ -166,7 +207,19 @@ export const MCP_DECISION_TOOL_DESCRIPTIONS: Record<McpDecisionToolName, string>
   [DECISION_GUIDE_TOOL]: 'Return the guide to writing decision requests: when to ask, the request format, markdown and mermaid rules and examples. No arguments.',
   [DECISION_EXPLAIN_TOOL]: 'Answer the user\'s question about one item of a decision request with markdown, which is added to that item without changing the request. '
     + 'Name the question id from the prompt, like Q2.',
+  // @req IR-DEC-007 AC-12
+  [DECISION_EXPORT_TOOL]: 'Write a decision request as one HTML file when the person who should decide cannot open this BuilderGate. '
+    + 'The returned path is a copy to send to that person; the request stays here and nothing in it changes.',
+  [DECISION_IMPORT_TOOL]: 'Hand in the result text that came back from an exported decision file. '
+    + 'It only stages the result: the user reviews it in the decision window and decides there.',
 };
+
+// @req IR-DEC-007 AC-4
+const DECISION_EXPORT_WARNING = 'The file holds the whole request: background, references and every option. Send it only to someone who may read all of it. '
+  + 'Diagrams are in the file as mermaid source text, not drawn.';
+
+// @req IR-DEC-007 AC-10
+const DECISION_IMPORT_HINT = 'The result is staged, not applied: the user reviews it in the decision window and decides there. Do not act on it yet.';
 
 /** Tells the agent not to wait in the terminal and where the original is. */
 const DECISION_REQUEST_HINT = 'The user\'s answer will arrive as input typed into this session\'s terminal; do not wait for it here. '
@@ -186,6 +239,9 @@ const REQUIRED_SCOPE: Record<McpDecisionToolName, string> = {
   'buildergate.decision.cancel': 'mcp:decisions.write',
   [DECISION_GUIDE_TOOL]: 'mcp:decisions.read',
   [DECISION_EXPLAIN_TOOL]: 'mcp:decisions.write',
+  // @req SEC-DEC-001 AC-7
+  [DECISION_EXPORT_TOOL]: 'mcp:decisions.read',
+  [DECISION_IMPORT_TOOL]: 'mcp:decisions.write',
 };
 
 // @req SEC-DEC-001 AC-4
@@ -222,7 +278,7 @@ export async function callMcpDecisionTool(
   const service = control?.service();
   if (!control || !service) return { ok: false, code: MCP_DECISION_STORE_UNAVAILABLE };
   try {
-    return dispatch(control, service, name, args, requester);
+    return await dispatch(control, service, name, args, requester);
   } catch (error) {
     return { ok: false, code: 'MCP_CONTROL_ERROR', message: error instanceof Error ? error.message : String(error) };
   }
@@ -234,7 +290,7 @@ function dispatch(
   name: Exclude<McpDecisionToolName, typeof DECISION_GUIDE_TOOL>,
   args: Rec,
   requester: DecisionRequester,
-): Rec {
+): Rec | Promise<Rec> {
   switch (name) {
     case DECISION_REQUEST_TOOL:
       return request(control, service, args, requester);
@@ -246,6 +302,10 @@ function dispatch(
       return cancel(service, args);
     case DECISION_EXPLAIN_TOOL:
       return explain(service, args, requester);
+    case DECISION_EXPORT_TOOL:
+      return exportFile(control, service, args, requester);
+    case DECISION_IMPORT_TOOL:
+      return importResult(service, args, requester);
   }
 }
 
@@ -432,7 +492,77 @@ function checkExplainArguments(args: Rec): ExplainArguments | DecisionRequestInv
   };
 }
 
-const AUDITED_BY_ID: ReadonlySet<McpDecisionToolName> = new Set([DECISION_REQUEST_TOOL, 'buildergate.decision.get', 'buildergate.decision.cancel', DECISION_EXPLAIN_TOOL]);
+const argumentInvalid = (path: string, reason: string): Rec => ({ ok: false, code: 'DECISION_INVALID', path, reason });
+
+/** The first argument a closed schema does not name, as a refusal; undefined when there is none. */
+const unknownArgument = (args: Rec, allowed: readonly string[]): Rec | undefined => {
+  const extra = Object.keys(args).find((key) => !allowed.includes(key));
+  return extra === undefined ? undefined : argumentInvalid(extra, `${extra} is not an argument of this tool`);
+};
+
+// @req IR-DEC-007 AC-2 AC-3 AC-4 AC-6 AC-9
+// @req FR-DEC-001 AC-15
+/**
+ * Builds the file with the builder the window uses, with no diagrams (an MCP call has no browser to draw them, so
+ * every mermaid block is source text) and the light theme unless one is asked for, and hands it to the injected
+ * writer. The answer names where the copy is; the HTML itself never travels in it.
+ */
+async function exportFile(control: McpDecisionControl, service: McpDecisionService, args: Rec, requester: DecisionRequester): Promise<Rec> {
+  if (!isId(args.id)) return idRequired();
+  const refused = unknownArgument(args, ['id', 'lang', 'theme']);
+  if (refused) return refused;
+  const { lang, theme } = args;
+  if (lang !== undefined && !(DECISION_EXPORT_LANGS as readonly unknown[]).includes(lang)) return argumentInvalid('lang', 'lang is en or ko');
+  if (theme !== undefined && !(DECISION_EXPORT_THEMES as readonly unknown[]).includes(theme)) return argumentInvalid('theme', 'theme is light or dark');
+  const exported = service.exportHtml(args.id, { theme: theme ?? 'light', lang, diagrams: [] });
+  if (!exported.ok) return exported;
+  const { decision, file } = exported;
+  if (!control.exportWriter) return { ok: false, code: 'DECISION_EXPORT_NO_FOLDER', reason: 'this server has no folder to write an exported file into' };
+  const written = await control.exportWriter.write({ sessionKey: requester.sessionKey, fileName: file.fileName, html: file.html });
+  if (!written.ok) return written;
+  return {
+    ok: true,
+    id: decision.id,
+    status: decision.status,
+    path: written.path,
+    relativePath: written.relativePath,
+    fileName: file.fileName,
+    bytes: written.bytes,
+    documentHash: decision.docHash,
+    diagrams: file.diagrams,
+    warning: DECISION_EXPORT_WARNING,
+  };
+}
+
+// @req IR-DEC-007 AC-10 AC-11
+// @req SEC-DEC-003 AC-12
+/**
+ * Stages the result as the calling session. It cannot fill the form or decide: the user does both in the window. Over
+ * a result the user staged or filled it is refused with the current state, as for a request that is not pending.
+ */
+function importResult(service: McpDecisionService, args: Rec, requester: DecisionRequester): Rec {
+  if (!isId(args.id)) return idRequired();
+  const refused = unknownArgument(args, ['id', 'result']);
+  if (refused) return refused;
+  if (typeof args.result !== 'string') return argumentInvalid('result', 'result is the result text copied from the exported file');
+  if (requester.sessionKey === DECISION_IMPORT_BY_USER) return REQUESTER_REQUIRED;
+  const staged = service.stageImportedResult(args.id, args.result, requester.sessionKey, requester.alias);
+  if (staged.ok) {
+    return { ok: true, id: staged.decision.id, status: staged.decision.status, staged: true, decidedBy: staged.decidedBy, checks: staged.checks, hint: DECISION_IMPORT_HINT };
+  }
+  if (staged.code !== 'DECISION_STATE_CONFLICT') return staged;
+  return {
+    ok: false,
+    code: staged.code,
+    message: `The result was not staged: ${staged.decision.id} is ${staged.decision.status}${staged.decision.status === 'pending' ? ' and the user already holds a result for it' : ''}.`,
+    ...stateOf(staged.decision),
+  };
+}
+
+// @req SEC-DEC-001 AC-9
+const AUDITED_BY_ID: ReadonlySet<McpDecisionToolName> = new Set([
+  DECISION_REQUEST_TOOL, 'buildergate.decision.get', 'buildergate.decision.cancel', DECISION_EXPLAIN_TOOL, DECISION_EXPORT_TOOL, DECISION_IMPORT_TOOL,
+]);
 
 // @req IR-DEC-003 AC-3
 // @req SEC-DEC-001 AC-5

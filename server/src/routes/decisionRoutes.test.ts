@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import { withLocalHttpServer } from '../testing/localHttpTestServer.js';
-import { createDecisionRoutes, DECISION_ROUTE_ERROR_CODES } from './decisionRoutes.js';
+import { createDecisionRoutes, DECISION_FAILURE_STATUS, DECISION_ROUTE_ERROR_CODES } from './decisionRoutes.js';
 import { createAuthMiddleware } from '../middleware/authMiddleware.js';
 import { AuthService } from '../services/AuthService.js';
 import { CryptoService } from '../services/CryptoService.js';
@@ -15,6 +15,8 @@ import { startDecisionFeature, type DecisionFeature } from '../services/decision
 import { decisionDataPaths, openDecisionDatabase } from '../services/decision/decisionDatabase.js';
 import type { SqliteDatabase } from '../utils/nodeSqlite.js';
 import type { DecisionService } from '../services/decision/DecisionService.js';
+import { decisionExportFileName } from '../services/decision/decisionExportHtml.js';
+import { createHash } from 'node:crypto';
 
 const body = JSON.stringify({
   title: 'Login persistence',
@@ -444,6 +446,138 @@ test('IR-DEC-001 AC-8 PUT draft, POST submit and POST correction-preview answer 
         assert.equal(refused.status, 400, p + ' ' + JSON.stringify(refused.json));
         assert.equal(refused.json.error.code, 'DECISION_TEXT_TOO_LONG', p);
         assert.equal(JSON.stringify(storedState(service, 'DR-0001')), decided, p + ' stores nothing');
+      }
+    });
+  });
+});
+
+test('IR-DEC-006 AC-8: the six export and import codes answer 400, 409, 409, 413, 413 and 409', () => {
+  const codes = ['DECISION_RESULT_UNREADABLE', 'DECISION_RESULT_OTHER_REQUEST', 'DECISION_RESULT_STALE', 'DECISION_RESULT_TOO_LARGE', 'DECISION_EXPORT_TOO_LARGE', 'DECISION_EXPORT_NO_FOLDER'] as const;
+  assert.deepEqual(codes.map((code) => DECISION_FAILURE_STATUS[code]), [400, 409, 409, 413, 413, 409]);
+  for (const code of codes) assert.ok(DECISION_ROUTE_ERROR_CODES.includes(code), code);
+});
+
+// IR-DEC-006: the export and import routes.
+type Raw = { status: number; headers: Record<string, string | string[] | undefined>; text: string };
+async function withRawRoutes(service: DecisionService, run: (post: (path: string, data?: unknown) => Promise<Raw>) => Promise<void>): Promise<void> {
+  const app = express();
+  app.use(express.json({ limit: '8mb' }));
+  app.use('/api/decisions', createDecisionRoutes(() => service));
+  await withLocalHttpServer(app, async (fixture) => {
+    await run(async (p, data = {}) => {
+      const response = await fixture.request({ method: 'POST', path: p, headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+      return { status: response.statusCode, headers: response.headers, text: response.body };
+    });
+  });
+}
+const MERMAID = 'graph TD; A-->B';
+const exportBody = JSON.stringify({
+  title: '로그인 유지', lang: 'en', background: 'Why.\n\n```mermaid\n' + MERMAID + '\n```\n\n```mermaid\ngraph LR; X-->Y\n```',
+  items: [{ key: 'store', title: 'Store', type: 'single', options: [{ key: 'cookie', label: 'Cookie' }, { key: 'local', label: 'Local' }] }],
+});
+const importText = (id: string, docHash: string, over: Record<string, unknown> = {}): string => 'Summary for people.\n-----\nBGDR1:'
+  + Buffer.from(JSON.stringify({ v: 1, id, hash: docHash, by: 'Kim Lee', at: '2026-12-05T01:02:03.000Z', lang: 'en',
+    answers: [{ itemNo: 1, itemKey: 'store', selectedOptionKeys: ['cookie'], otherText: null, text: null, note: 'safer', via: 'user' }], overallNote: null, ...over }), 'utf8').toString('base64url') + ';';
+
+test('IR-DEC-006 AC-1 AC-2: POST export answers the file of the one builder as an attachment with its headers and stores nothing', async () => {
+  await withFeature(async (service) => {
+    const made = service.register({ body: exportBody, requester });
+    assert.equal(made.ok, true, JSON.stringify(made));
+    const before = JSON.stringify(storedState(service, 'DR-0001'));
+    const diagrams = [{ sourceHash: createHash('sha256').update(MERMAID, 'utf8').digest('hex'), svg: '<svg xmlns="http://www.w3.org/2000/svg"><text>drawn-in-the-browser</text></svg>' }];
+    await withRawRoutes(service, async (post) => {
+      const answered = await post('/api/decisions/DR-0001/export', { theme: 'dark', uiLang: 'ko', diagrams });
+      assert.equal(answered.status, 200, answered.text.slice(0, 300));
+      assert.equal(answered.headers['content-type'], 'text/html; charset=utf-8');
+      assert.equal(answered.headers['cache-control'], 'no-store');
+      const disposition = String(answered.headers['content-disposition']);
+      const fileName = decisionExportFileName('DR-0001', '로그인 유지');
+      assert.match(disposition, /^attachment;/);
+      assert.ok(disposition.includes("filename*=UTF-8''" + encodeURIComponent(fileName)), disposition);
+      assert.doesNotMatch(disposition, /[^\x20-\x7e]/, 'the header is ASCII; the name travels as RFC 5987 filename*');
+      assert.deepEqual([answered.headers['x-decision-diagrams-drawn'], answered.headers['x-decision-diagrams-as-source']], ['1', '1']);
+      const built = service.exportHtml('DR-0001', { theme: 'dark', lang: 'ko', diagrams });
+      assert.ok(built.ok);
+      assert.equal(answered.text, built.file.html, 'the document of the one builder, at the request time');
+      assert.ok(answered.text.startsWith('<!doctype html>') && answered.text.includes('drawn-in-the-browser'));
+      assert.equal((await post('/api/decisions/DR-0001/export')).status, 200, 'theme, uiLang and diagrams are optional');
+      const invalid = await post('/api/decisions/DR-0001/export', { theme: 'sepia' });
+      assert.deepEqual([invalid.status, JSON.parse(invalid.text).error.code], [400, 'DECISION_INVALID']);
+      assert.equal((await post('/api/decisions/DR-0404/export')).status, 404);
+    });
+    assert.equal(JSON.stringify(storedState(service, 'DR-0001')), before, 'nothing is stored');
+  });
+});
+
+test('IR-DEC-006 AC-3 AC-9: POST export answers the file for a pending, decided, cancelled, dismissed and superseded request, 413 above 5 MiB and DECISION_DOCUMENT_UNAVAILABLE only for a lost body', async () => {
+  await withFeature(async (service, cwd) => {
+    for (const title of ['Pending', 'Decided', 'Cancelled', 'Dismissed', 'Superseded', 'Lost']) assert.equal(service.register({ body: body.replace('Login persistence', title), requester }).ok, true, title);
+    assert.equal(service.submit('DR-0002', draft).ok, true);
+    assert.equal(service.cancel('DR-0003').ok, true);
+    assert.equal(service.dismiss('DR-0004').ok, true);
+    assert.equal(service.register({ body: body.replace('Login persistence', 'Replacing'), requester, replacesId: 'DR-0005' }).ok, true);
+    await loseBody(cwd, 'DR-0006');
+    const big = Array.from({ length: 6 }, (_, index) => 'graph TD; A-->B' + index);
+    assert.equal(service.register({ body: JSON.stringify({ ...JSON.parse(body), title: 'Big', background: big.map((source) => '```mermaid\n' + source + '\n```').join('\n\n') }), requester }).ok, true);
+    await withRawRoutes(service, async (post) => {
+      for (const [id, status] of [['DR-0001', 'pending'], ['DR-0002', 'decided'], ['DR-0003', 'cancelled'], ['DR-0004', 'dismissed'], ['DR-0005', 'superseded']] as const) {
+        assert.equal(storedState(service, id).status, status);
+        const answered = await post('/api/decisions/' + id + '/export', { theme: 'light' });
+        assert.equal(answered.status, 200, status + ': ' + answered.text.slice(0, 200));
+        assert.ok(answered.text.startsWith('<!doctype html>'), status);
+      }
+      const lost = await post('/api/decisions/DR-0006/export');
+      assert.deepEqual([lost.status, JSON.parse(lost.text).error.code], [500, 'DECISION_DOCUMENT_UNAVAILABLE']);
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg"><text>' + 'x'.repeat(999_000) + '</text></svg>';
+      const tooLarge = await post('/api/decisions/DR-0008/export', { diagrams: big.map((source) => ({ sourceHash: createHash('sha256').update(source, 'utf8').digest('hex'), svg })) });
+      assert.deepEqual([tooLarge.status, JSON.parse(tooLarge.text).error.code], [413, 'DECISION_EXPORT_TOO_LARGE']);
+      assert.equal(tooLarge.headers['content-disposition'], undefined, 'no file is answered');
+    });
+  });
+});
+
+test('IR-DEC-006 AC-4 AC-5 AC-6 AC-7 FR-DEC-007 AC-9: the import routes stage as the user, fill the draft and discard, and none of them decides', async () => {
+  await withFeature(async (service) => {
+    const made = service.register({ body: exportBody, requester });
+    assert.ok(made.ok);
+    const { id, docHash } = made.decision;
+    await withRoutes(service, async (call) => {
+      const staged = await call('POST', '/api/decisions/' + id + '/import', { result: importText(id, docHash) });
+      assert.equal(staged.status, 200, JSON.stringify(staged.json));
+      assert.deepEqual(Object.keys(staged.json).sort(), ['checks', 'decidedAt', 'decidedBy', 'previewText', 'staged']);
+      assert.deepEqual([staged.json.staged, staged.json.decidedBy, staged.json.decidedAt], [true, 'Kim Lee', '2026-12-05T01:02:03.000Z']);
+      assert.ok(Array.isArray(staged.json.checks) && staged.json.checks.every((entry: { ok: boolean }) => entry.ok === true));
+      assert.match(staged.json.previewText, /^\[BuilderGate decision request DR-0001 answer\]/);
+      assert.equal(staged.json.previewText.includes('Summary for people'), false, 'the preview is server text, not the summary of the file');
+      assert.deepEqual([storedState(service, id).stagedImport?.stagedBy, storedState(service, id).draft.length], ['user', 0]);
+
+      const filled = await call('POST', '/api/decisions/' + id + '/import/fill');
+      assert.equal(filled.status, 200, JSON.stringify(filled.json));
+      assert.deepEqual([filled.json.decision.status, filled.json.decision.revision, filled.json.decision.draft.length, filled.json.decision.stagedImport.filled], ['pending', 0, 1, true]);
+
+      const discarded = await call('DELETE', '/api/decisions/' + id + '/import');
+      assert.equal(discarded.status, 200, JSON.stringify(discarded.json));
+      assert.equal(discarded.json.decision.stagedImport, null);
+      const state = storedState(service, id);
+      assert.deepEqual([state.status, state.revision, state.decidedAt, state.deliveryState, state.answers.length], ['pending', 0, null, 'none', 0], 'still pending: no import route decides');
+
+      const unreadable = await call('POST', '/api/decisions/' + id + '/import', { result: 'no machine line' });
+      assert.deepEqual([unreadable.status, unreadable.json.error.code], [400, 'DECISION_RESULT_UNREADABLE']);
+      const missing = await call('POST', '/api/decisions/' + id + '/import', {});
+      assert.deepEqual([missing.status, missing.json.error.code], [400, 'DECISION_RESULT_UNREADABLE']);
+      const other = await call('POST', '/api/decisions/' + id + '/import', { result: importText('DR-0777', docHash) });
+      assert.deepEqual([other.status, other.json.error.code], [409, 'DECISION_RESULT_OTHER_REQUEST']);
+      const stale = await call('POST', '/api/decisions/' + id + '/import', { result: importText(id, 'c'.repeat(64)) });
+      assert.deepEqual([stale.status, stale.json.error.code], [409, 'DECISION_RESULT_STALE']);
+      const tooLarge = await call('POST', '/api/decisions/' + id + '/import', { result: 'x'.repeat(70_000) + importText(id, docHash) });
+      assert.deepEqual([tooLarge.status, tooLarge.json.error.code], [413, 'DECISION_RESULT_TOO_LARGE']);
+      const nothingStaged = await call('POST', '/api/decisions/' + id + '/import/fill');
+      assert.deepEqual([nothingStaged.status, nothingStaged.json.error.code], [409, 'DECISION_STATE_CONFLICT']);
+
+      assert.equal(service.dismiss(id).ok, true);
+      for (const [method, route, data] of [['POST', '/import', { result: importText(id, docHash) }], ['POST', '/import/fill', undefined], ['DELETE', '/import', undefined]] as const) {
+        const refused = await call(method, '/api/decisions/' + id + route, data);
+        assert.deepEqual([refused.status, refused.json.error.code, refused.json.decision.status], [409, 'DECISION_STATE_CONFLICT', 'dismissed'], method + ' ' + route);
       }
     });
   });

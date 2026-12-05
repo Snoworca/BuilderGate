@@ -5,6 +5,16 @@
 /** A field of the stored request as text, so answers are checked against the option keys the result shows. */
 export const textOf = (value: unknown): string => (typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value));
 
+// @req FR-DEC-005 AC-1
+// @req FR-DEC-017 AC-13
+/** A key that is itself wrapped in round or square brackets, such as "(a)" or "[a]". The form script of an exported file is built with this pattern. */
+export const OPTION_KEY_BRACKETED = /^(?:\(.*\)|\[.*\])$/s;
+
+// @req FR-DEC-005 AC-1
+// @req FR-DEC-017 AC-13
+/** An option key as every result text marks it: in round brackets, unless the key already has brackets of its own. */
+export const optionKeyMark = (key: string): string => (OPTION_KEY_BRACKETED.test(key) ? key : '(' + key + ')');
+
 export const DECISION_ITEM_TYPES = ['single', 'multiple', 'text'] as const;
 
 export const textOrNull = (value: unknown): string | null => (value === null || value === undefined ? null : String(value));

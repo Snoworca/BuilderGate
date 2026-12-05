@@ -56,7 +56,10 @@ export function renderedSessionKeys(input: {
 }
 
 // @req FR-DEC-009 AC-7 AC-8
-/** One notice for the newest arrival; a window opens only where it disturbs nobody, and then counts as open. */
+/**
+ * One notice for the newest arrival; a window opens only where it disturbs nobody, and then counts as open. The
+ * request whose window opens raises no notice: the window is the announcement, and a notice would lie over it.
+ */
 export function planDecisionArrivals(arrived: readonly DecisionListSource[], context: DecisionArrivalContext): DecisionArrivalPlan {
   const newest = arrived[arrived.length - 1];
   const open: string[] = [];
@@ -69,9 +72,20 @@ export function planDecisionArrivals(arrived: readonly DecisionListSource[], con
     }
   }
   return {
-    notice: newest ? { id: newest.id, session: newest.requesterAlias ?? '', title: newest.title } : null,
+    notice: newest && !open.includes(newest.id) ? { id: newest.id, session: newest.requesterAlias ?? '', title: newest.title } : null,
     open,
   };
+}
+
+// @req FR-DEC-009 AC-7
+/** The notice to draw: none once its request is no longer pending, and none while that request is open in a window or as the page. */
+export function decisionNoticeToShow(
+  notice: DecisionNoticeContent | null,
+  rows: readonly DecisionListSource[],
+  openRequestIds: readonly string[],
+): DecisionNoticeContent | null {
+  if (notice === null || openRequestIds.includes(notice.id)) return null;
+  return rows.some((row) => row.id === notice.id && row.status === 'pending') ? notice : null;
 }
 
 // @req FR-DEC-009 AC-7 AC-8

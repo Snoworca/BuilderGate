@@ -14,7 +14,9 @@ import type { UsageSendResult, UsageSettingsUpdate, UsageState } from '../compon
 import { loopRejectionMessage } from '../components/Loop/loopMessages.ts';
 import {
   decisionDeliveryCall,
+  exportFileNameOf,
   readDecisionAnswer,
+  readDecisionImportAnswer,
   readDecisionDeliveryAnswer,
   readDecisionPreviewAnswer,
   readDecisionExplanationsAnswer,
@@ -24,6 +26,7 @@ import {
   type DecisionClient,
   type DecisionDeliveryCall,
   type DecisionDraftBody,
+  type DecisionExportBody,
   type DecisionListRow,
   type DecisionTargetCandidate,
 } from '../components/decision/decisionModel.ts';
@@ -1225,7 +1228,7 @@ const decisionPath = (id: string) => `/${encodeURIComponent(id)}`;
 
 // @req FR-DEC-007 AC-6
 /** A decision request at its whole path, behind the JWT, with a JSON body when there is one. */
-function decisionRequest(call: DecisionDeliveryCall | { method: 'GET' | 'PUT' | 'POST' | 'DELETE'; path: string; body?: DecisionDraftBody | DecisionExplanationBody }): Promise<Response> {
+function decisionRequest(call: DecisionDeliveryCall | { method: 'GET' | 'PUT' | 'POST' | 'DELETE'; path: string; body?: DecisionDraftBody | DecisionExplanationBody | DecisionExportBody | { result: string } }): Promise<Response> {
   const { body } = call;
   return authFetch(call.path, {
     method: call.method,
@@ -1288,6 +1291,24 @@ export const decisionApi: DecisionClient = {
       workspaceId: textOrNullOf(session.workspaceId),
     }));
   },
+  // @req FR-DEC-016 AC-3 AC-10
+  exportHtml: async (id, body) => {
+    const res = await decisionRequest({ method: 'POST', path: API_BASE + '/decisions' + decisionPath(id) + '/export', body });
+    if (!res.ok) {
+      const refusal = await readDecisionResponse(res, readDecisionAnswer);
+      return refusal.ok ? { ok: false, code: 'HTTP_' + res.status, message: '' } : { ok: false, code: refusal.code, message: refusal.message };
+    }
+    return {
+      ok: true,
+      blob: await res.blob(),
+      fileName: exportFileNameOf(res.headers.get('Content-Disposition'), id),
+      diagrams: { drawn: Number(res.headers.get('X-Decision-Diagrams-Drawn') ?? 0), asSource: Number(res.headers.get('X-Decision-Diagrams-As-Source') ?? 0) },
+    };
+  },
+  // @req FR-DEC-018 AC-2 AC-3 AC-7 AC-8
+  importResult: async (id, result) => readDecisionResponse(await decisionRequest({ method: 'POST', path: API_BASE + '/decisions' + decisionPath(id) + '/import', body: { result } }), readDecisionImportAnswer),
+  fillImport: async (id) => readDecisionResponse(await decisionRequest({ method: 'POST', path: API_BASE + '/decisions' + decisionPath(id) + '/import/fill' }), readDecisionAnswer),
+  discardImport: async (id) => readDecisionResponse(await decisionRequest({ method: 'DELETE', path: API_BASE + '/decisions' + decisionPath(id) + '/import' }), readDecisionAnswer),
   explanation: explanationApi,
 };
 

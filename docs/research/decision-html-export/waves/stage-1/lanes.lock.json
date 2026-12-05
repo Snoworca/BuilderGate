@@ -1,0 +1,74 @@
+{
+  "lane_cap": 1,
+  "depends": {
+    "2026-12-05.BuilderGate.decision-html-export-wave-1": []
+  },
+  "declaration": "docs/research/decision-html-export/waves/waves.json",
+  "declaration_digests": {
+    "2026-12-05.BuilderGate.decision-html-export-wave-1": "6ef4b24f3f201b5e704913e1a2612311ea0cf9ad9b3b4e2c0639c60fe066888a"
+  },
+  "sds_digests": {},
+  "lane_count": 1,
+  "stage_count": 1,
+  "lanes": [
+    {
+      "laneId": "lane-2026-12-05.BuilderGate.decision-html-export-wave-1",
+      "stage": 1,
+      "wave": "2026-12-05.BuilderGate.decision-html-export-wave-1",
+      "sds": null,
+      "writeSet": [
+        "frontend/package.json",
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/components/common/iconGlyphs.ts",
+        "frontend/src/components/decision/DecisionExportButton.tsx",
+        "frontend/src/components/decision/DecisionImportPanel.tsx",
+        "frontend/src/components/decision/DecisionWindow.css",
+        "frontend/src/components/decision/DecisionWindow.tsx",
+        "frontend/src/components/decision/decisionExportModel.ts",
+        "frontend/src/components/decision/decisionModel.ts",
+        "frontend/src/services/api.ts",
+        "frontend/src/services/apiErrorMessages.ts",
+        "frontend/tests/unit/decisionExportButton.test.ts",
+        "frontend/tests/unit/decisionExportModel.test.ts",
+        "frontend/tests/unit/decisionExportParity.test.ts",
+        "frontend/tests/unit/decisionImportPanel.test.ts",
+        "frontend/tsconfig.test.json",
+        "server/package-lock.json",
+        "server/package.json",
+        "server/src/index.ts",
+        "server/src/mcp-skills/decision-request/SKILL.md",
+        "server/src/routes/decisionRoutes.test.ts",
+        "server/src/routes/decisionRoutes.ts",
+        "server/src/services/McpDecisionTools.test.ts",
+        "server/src/services/McpDecisionTools.ts",
+        "server/src/services/decision/DecisionService.ts",
+        "server/src/services/decision/DecisionServiceImport.test.ts",
+        "server/src/services/decision/decisionDatabase.test.ts",
+        "server/src/services/decision/decisionDatabase.ts",
+        "server/src/services/decision/decisionExportForm.test.ts",
+        "server/src/services/decision/decisionExportForm.ts",
+        "server/src/services/decision/decisionExportHtml.test.ts",
+        "server/src/services/decision/decisionExportHtml.ts",
+        "server/src/services/decision/decisionExportMarkdown.test.ts",
+        "server/src/services/decision/decisionExportMarkdown.ts",
+        "server/src/services/decision/decisionExportParityCases.json",
+        "server/src/services/decision/decisionExportWriter.test.ts",
+        "server/src/services/decision/decisionExportWriter.ts",
+        "server/src/services/decision/decisionResultCodec.test.ts",
+        "server/src/services/decision/decisionResultCodec.ts",
+        "server/src/services/decision/decisionTerminalText.test.ts",
+        "server/src/services/decision/decisionTerminalText.ts"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "index": 1,
+      "laneIds": [
+        "lane-2026-12-05.BuilderGate.decision-html-export-wave-1"
+      ]
+    }
+  ],
+  "conflicts": []
+}

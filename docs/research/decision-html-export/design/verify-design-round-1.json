@@ -1,0 +1,151 @@
+{
+  "run_id": "2026-12-05.BuilderGate.decision-html-export",
+  "loop": "D",
+  "round": 1,
+  "verdict": "fail",
+  "checks": {
+    "format": "pass: D-001..D-063 and I-001..I-011 are one line each, consecutive, one keyword each, valid tails; no normative keyword outside marked lines",
+    "prd_coverage": "pass: PRD-1..16, 18, 19 each carried by at least one item; no item for PRD-17"
+  },
+  "counts": {
+    "critical": 0,
+    "high": 3,
+    "medium": 11,
+    "low": 5
+  },
+  "findings": [
+    {
+      "id": "F-01",
+      "severity": "high",
+      "item": "D-023, D-038, W1 file list, I-001",
+      "problem": "W1 cannot be compiled or verified alone. D-023 (W1) makes DecisionService.checkImportedResult answer DECISION_RESULT_OTHER_REQUEST / DECISION_RESULT_STALE / DECISION_RESULT_UNREADABLE / DECISION_RESULT_TOO_LARGE, but D-038 adds those codes to DecisionFailure only in W2. If W1 adds them to DecisionFailure itself, server/src/routes/decisionRoutes.ts (owned by W2) stops compiling: FAILURE_STATUS is `satisfies Record<DecisionFailure['code'], number>` and failureMessage is an exhaustive switch over DecisionFailure (decisionRoutes.ts lines 9-36). DECISION_ROUTE_ERROR_CODES is derived from FAILURE_STATUS and apiErrorMessages.test.ts requires a catalog key per code (IR-DEC-001 AC-2), so the catalogs follow too.",
+      "proposal": "Move D-038 from W2 to W1 (renumber so it sits after D-023) and extend the W1 'Edited' list to: `server/src/services/decision/DecisionService.ts`, `server/src/routes/decisionRoutes.ts` (FAILURE_STATUS and failureMessage entries only, no route), `frontend/src/services/apiErrorMessages.ts`, `frontend/public/locales/messages.en.json`, `frontend/public/locales/messages.ko.json`, `server/package.json`, `server/package-lock.json`. Replace the W1 sentence 'No route, no table and no UI in this wave.' with 'No route handler, no table and no UI in this wave; the six failure codes and their catalog keys are added here because DecisionFailure is checked exhaustively by decisionRoutes.ts.' Add `frontend/tests/unit/apiErrorMessages.test.ts` and `frontend/tests/unit/i18nGuards.test.ts` to I-005."
+    },
+    {
+      "id": "F-02",
+      "severity": "high",
+      "item": "D-001, I-011, C-029",
+      "problem": "D-001 adds `jsdom` as the only devDependency and says 'no other package is added'. server/tsconfig.json has strict true and include `src/**/*`, so `decisionExportForm.test.ts` is compiled by the server build; jsdom ships no type declarations (the frontend carries `@types/jsdom` next to `jsdom`, frontend/package.json lines 89 and 99; server/package.json has neither). `import { JSDOM } from 'jsdom'` fails tsc with TS7016, and a failed server build makes every build-triggering command red.",
+      "proposal": "In D-001 replace 'and the devDependency `jsdom` (only for `server/src/services/decision/decisionExportForm.test.ts`)' with 'and the devDependencies `jsdom` and `@types/jsdom` (only for `server/src/services/decision/decisionExportForm.test.ts`, which the server tsc compiles under strict)'. In I-011 replace 'The two server dependencies and the devDependency' with 'The two server dependencies and the two devDependencies'. In C-029 replace 'and jsdom (devDependency), nothing else' with 'and jsdom and @types/jsdom (devDependencies), nothing else'."
+    },
+    {
+      "id": "F-03",
+      "severity": "high",
+      "item": "D-028, D-042, D-052, D-053",
+      "problem": "The rule that an agent cannot decide its own request (PRD-14) is only half kept. Any session-bound agent can build a valid BGDR1 line itself: it wrote the request, so it knows id and doc_hash (decisionBodyHash is the sha256 of the body it uploaded), and the format is fixed. It can stage that text with buildergate.decision.import under any decider name, and because D-028 is 'last one wins' it also silently replaces a result the user pasted from the real decider. D-030 stores stagedBy, but D-052 shows the same banner 'for a result staged over MCP and over REST alike' and D-053 lists the preview fields without stagedBy, so the user cannot tell an agent-staged result from one they imported themselves before pressing 'fill with this'.",
+      "proposal": "Replace the end of D-053 'and the buttons cancel and \"fill with this\".' with ', the origin of the staged result as text — `decision.import.stagedByYou` when `stagedBy` is `user`, else `decision.import.stagedByAgent` with the session alias (\"put here by the agent session {alias} over MCP — check with the decider before you fill\") drawn with the warning icon — and the buttons cancel and \"fill with this\".' Replace in D-052 'for a result staged over MCP and over REST alike' with 'with the wording `decision.import.waitingFromAgent` when `stagedBy` is not `user`'. Append to D-028 before the arrow: '; a staging whose `stagedBy` is not `user` MUST leave untouched a staged result whose `staged_by` is `user` or whose `filled_at` is set, answering `DECISION_STATE_CONFLICT`' — as a separate one-keyword item: '- [D-0xx] A staging over MCP MUST NOT replace a staged result that the user staged or already filled; it answers `DECISION_STATE_CONFLICT` with the current state and changes nothing. ← PRD-14'. Add the case to D-043 and D-045 tests."
+    },
+    {
+      "id": "F-04",
+      "severity": "medium",
+      "item": "D-031, D-052, D-030",
+      "problem": "A staged result outlives the pending state. D-031 deletes the staged row only 'when a filled staged result exists' at submit. If the user decides by hand, dismisses, or the agent cancels or supersedes the request while an unfilled result is staged, the row stays, `stagedImport` stays non-null on a decided/cancelled/superseded record, and D-052 ('A record whose stagedImport is present and not filled MUST show a banner') shows a 'waiting for your confirmation' banner whose fill action can only answer DECISION_STATE_CONFLICT (D-029).",
+      "proposal": "Add after D-031: '- [D-0xx] Every change that takes a request out of pending (submit, dismiss, cancel, supersede) MUST delete its `decision_imports` row in the same transaction, and `stagedImport` is read as null for a request that is not pending. ← PRD-11'. In D-052 replace 'A record whose `stagedImport` is present and not filled' with 'A pending record whose `stagedImport` is present and not filled'. Add 'staged row gone after dismiss, cancel, supersede and a manual submit' to the DecisionServiceImport.test.ts list of D-045."
+    },
+    {
+      "id": "F-05",
+      "severity": "medium",
+      "item": "D-022, D-032",
+      "problem": "The decider name reaches the agent terminal with only a length check. D-022 accepts any `by` of 1 to 80 code points, and sanitizeTerminalText keeps LF by contract (FR-DEC-005 AC-3: 'every other C0 control character except LF'). A result whose name holds a line break therefore writes extra lines into the framed decision text (a forged item line or an instruction to the agent) under the 'decided by' line. `at` is only checked for presence and is later shown and stored as the file time.",
+      "proposal": "In D-022 replace 'or a `by` outside 1 to 80 code points' with ', a `by` that is outside 1 to 80 code points after trimming or holds a line break, a C0 or C1 control character, U+2028, U+2029 or a bidi control (U+202A–U+202E, U+2066–U+2069), or an `at` that is not an ISO 8601 UTC time of at most 30 characters'. In D-032 replace 'the name passing `sanitizeTerminalText`' with 'the name passing `sanitizeTerminalText` and written on one line (any line break replaced by a space)'. Add both cases to the decisionResultCodec.test.ts and decisionTerminalText.test.ts lists (D-026, D-045)."
+    },
+    {
+      "id": "F-06",
+      "severity": "medium",
+      "item": "D-005, C-023",
+      "problem": "The SVG deny list is a string match on text that is then written unescaped into the body, and it misses markup that works in an HTML body without script: `<meta http-equiv=\"refresh\">` (a navigation that the CSP of D-006 does not stop, so the file can open a remote address — against PRD-18 and PRD-8), `<base>`, `<link>`, form controls (`<form>`, `<input>`, `<button>`, `<textarea>`, `<select>`) that can imitate or cover the real form, and `href` values other than http(s) or a fragment (`data:`, `file:`), which the browser-side secureDiagram removes (decisionMermaid.ts: only isWebLink targets stay) but the server does not re-check. Nothing requires the text to be one `<svg>` element.",
+      "proposal": "In D-005 replace the deny list parenthesis with '(`<script`, `<foreignObject`, `<image`, `<img`, `<iframe`, `<object`, `<embed`, `<meta`, `<base`, `<link`, `<form`, `<input`, `<button`, `<textarea`, `<select`, `<audio`, `<video`, an `on…=` attribute, `javascript:`, an `href` or `xlink:href` whose value starts with neither `#` nor `http://` nor `https://`, `@import`, `url(` not followed by `#`)' and add ', or that does not start with `<svg` and end with `</svg>` after trimming' before '; such a diagram becomes source text'. Mirror the list in C-023 and add the cases to the 'SVG deny list' test of D-026."
+    },
+    {
+      "id": "F-07",
+      "severity": "medium",
+      "item": "D-015, D-023, D-024",
+      "problem": "The file and the server judge 'complete' differently, and D-024 asserts they agree. D-015 keeps the result buttons off 'while an item is unanswered', but checkDecision allows an unanswered item at submit (IR-DEC-001 AC-7: 'nothing chosen counts as unanswered and is allowed'; DecisionService.checkDraft accepts a missing answer). So `checkImportedResult` accepts a result with missing items that `bgdrCheck` refuses, and the shared case table of D-024 ('for every case … agree on accept or refuse') cannot hold; a hand-edited or agent-built result with missing items is also staged as if the decider had finished.",
+      "proposal": "In D-023 insert after '(form types, option keys, multiple `min`, note 2,000, text `maxLength` in code points)': ', and additionally refusing with `DECISION_ANSWER_INVALID` a result that does not answer every item of the request (a selection, own text, text or \"decide later\")'. Add 'missing item' to the DecisionServiceImport.test.ts list in D-026."
+    },
+    {
+      "id": "F-08",
+      "severity": "medium",
+      "item": "D-015, D-016, D-022",
+      "problem": "A legitimate decision can exceed the 64 KiB result cap and the decider only learns it after sending. A request has up to 20 items (IR-DEC-002 AC-4) with a 2,000 code point note each plus the overall note and text answers; Korean text is 3 bytes per code point and base64url adds one third, so 20 full notes alone are about 160 KiB. D-015 and D-016 let the file produce such a text; D-022 and D-051 then refuse it on the sender's side, when the decider is no longer at the file.",
+      "proposal": "In D-015 replace 'while an item is unanswered or the name is empty' with 'while an item is unanswered, the name is empty or the result text would be above 64 KiB of UTF-8 (the status line then asks to shorten the notes)'. Add 'result above 64 KiB keeps the buttons off' to the decisionExportForm.test.ts list of D-026."
+    },
+    {
+      "id": "F-09",
+      "severity": "medium",
+      "item": "D-050",
+      "problem": "The phone path can fail by design. `navigator.share({files})` needs transient user activation, which browsers keep for a few seconds after the tap; D-048 draws every mermaid diagram one after another and then waits for the POST before D-050 calls share, so on a request with diagrams the call is rejected with NotAllowedError. D-050 only defines the cancelled share (AbortError) and has no outcome for this rejection, so PRD-11 ('휴대폰에서는 공유 시트를 쓴다') fails exactly on the larger requests.",
+      "proposal": "Replace D-050 with: '- [D-050] Saving MUST use `navigator.share({files})` when the device is a touch device (`useResponsive().isTouchInput`) and `navigator.canShare({files})` is true, where a cancelled share (`AbortError`) returns to idle without an error and any other rejection (activation expired after a long preparation) keeps the prepared file and shows one \"share the file\" action in the `role=\"status\"` line whose press calls `navigator.share` again; otherwise a Blob link with the `download` attribute set to the server file name is used, the object URL being revoked afterwards. ← PRD-11'. Add 'share rejected with NotAllowedError offers the share action' to decisionExportModel.test.ts in D-059."
+    },
+    {
+      "id": "F-10",
+      "severity": "medium",
+      "item": "D-041, C-028",
+      "problem": "The MCP export writer leaves the file API path rules that the precedent it cites uses. buildergate.editor.open_html writes through `control.inspectEditorFile` / `writeEditorFile`, i.e. FileService.inspectPath and writeFileCreatingDirectories (McpManagementTools.ts lines 433-439, McpWorkspaceControl.ts lines 97-106), which resolve the session folder with realpath, blocked paths and the WSL path conversion (FileService.ts lines 16, 184, 244, 733). investigation/architecture.md line 90 chose 'implemented in index.ts over the file API path rules'. D-041 instead joins the requester `cwd` string with `.buildergate/mcp-docs/<fileName>` and calls raw `mkdir` and `writeFile`: a `.buildergate` or `mcp-docs` symlink is followed out of the session folder, blockedPaths are not applied, and on the Windows install a WSL session folder is not a host path.",
+      "proposal": "In D-041 replace 'export `createDecisionExportWriter({sessionCwd, mkdir, writeFile})`' with 'export `createDecisionExportWriter({resolveTarget, mkdir, writeFile})`, where `resolveTarget(sessionKey, relativePath)` is wired in `server/src/index.ts` to `fileService.inspectPath` of the caller session (the same session-folder, realpath, blocked-path and host-path rules as `buildergate.editor.open_html`) and a path it refuses is answered as `DECISION_EXPORT_NO_FOLDER`'. In C-028 replace 'through the injected DecisionExportWriter' with 'through the injected DecisionExportWriter, whose target path is resolved by the FileService path rules'. Add 'target outside the session folder refused' to decisionExportWriter.test.ts in D-045."
+    },
+    {
+      "id": "F-11",
+      "severity": "medium",
+      "item": "D-039, D-040, D-042",
+      "problem": "The audit statement contradicts a verified requirement and the code it relies on. SEC-DEC-001 AC-5: 'WHEN a decision tool call is audited THE SYSTEM SHALL record ids and status only'; D-039 says the audit extras are 'ids, status and byte counts'. Also decisionAuditExtras returns `{}` unless the tool result has a string `id` and a string `status` (McpDecisionTools.ts lines 444-447), and the answers fixed by D-040 (`{ok, path, relativePath, fileName, bytes, documentHash, diagrams, warning}`) and D-042 (`{ok, staged, decidedBy, checks}`) carry neither, so the two new tools would be audited without the request id although D-039 puts them in AUDITED_BY_ID.",
+      "proposal": "In D-039 replace 'with audit extras limited to ids, status and byte counts (never the result text, the decider name or the path)' with 'with audit extras limited to the request id as `decisionAuditExtras` writes it today (never byte counts, the result text, the decider name or the path)'. In D-040 replace 'returning `{ok: true, path,' with 'returning `{ok: true, id, status, path,'. In D-042 replace 'answer `{ok: true, staged: true, decidedBy, checks}`' with 'answer `{ok: true, id, status, staged: true, decidedBy, checks}`'."
+    },
+    {
+      "id": "F-12",
+      "severity": "medium",
+      "item": "D-063",
+      "problem": "An appended AC is not enough for DR-DEC-001. Its requirement statement (verified, docs/spec/55.decision-request.srs.md) ends 'and shall write no per-request files', and decisionDatabase.ts documents decisions.db as 'the only file the feature writes'. buildergate.decision.export writes `DR-<n>-<title>.html`, a per-request file, so after D-063 ('no existing AC text is rewritten', DR-DEC-001 gets only an appended AC) the statement and the new AC contradict each other.",
+      "proposal": "In D-063 replace 'DR-DEC-001 (schema version 3, and an export is an output in the caller session folder, never storage under server/data)' with 'DR-DEC-001 (schema version 3, and its requirement statement changed with a Change Note from \"shall write no per-request files\" to \"shall keep no per-request files as storage; an export written on request into the caller session folder is an output and is never read back\")' and replace 'and no existing AC text is rewritten' with 'and no existing AC text is rewritten (the DR-DEC-001 statement is the one edited sentence)'."
+    },
+    {
+      "id": "F-13",
+      "severity": "medium",
+      "item": "D-040, D-010",
+      "problem": "PRD-7 is not carried for the MCP path. `buildDecisionExportHtml` needs `theme` (D-002, D-010), the decision theme lives only in the browser (localStorage key buildergate.decision.theme, decisionTheme.ts; FR-DEC-011 AC-2), and D-040 names no theme for an export that has no window, so the worker has to invent one.",
+      "proposal": "In D-040 replace 'with no diagrams (every mermaid block as source text)' with 'with no diagrams (every mermaid block as source text) and the fixed theme `light`, because an MCP call has no decision window whose theme it could follow'. Add to the SRS plan of D-061 (IR-DEC-007) the words 'the light theme'."
+    },
+    {
+      "id": "F-14",
+      "severity": "medium",
+      "item": "D-021, D-022",
+      "problem": "The machine line has no end mark, and D-022 removes whitespace inside the token. A messenger reply normally has words after the pasted block ('BGDR1:…\\n확인 부탁드립니다' or '… thanks'); base64url uses letters, digits, `-` and `_`, so Latin words after the token cannot be told from token text once whitespace is ignored, and the decode fails with DECISION_RESULT_UNREADABLE for a result that is intact. D-026 names 'wrapped and quoted text, greetings' as cases but the format gives the parser no way to pass them when the trailing text is ASCII.",
+      "proposal": "In D-021 replace 'then one last line `BGDR1:<base64url of UTF-8 JSON {…}>`' with 'then one last line `BGDR1:<base64url of UTF-8 JSON {…}>;` closed by a semicolon'. In D-022 replace 'take the last `BGDR<n>:<base64url>` token after removing whitespace inside it' with 'take the text between the last `BGDR<n>:` and the first `;` after it, removing whitespace and leading `>` quote marks inside it, and refuse a token without the closing `;` as cut off'. Add 'ASCII words after the token' and 'token cut before the semicolon' to decisionResultCodec.test.ts in D-026."
+    },
+    {
+      "id": "F-15",
+      "severity": "low",
+      "item": "W1 file list, D-025, I-003",
+      "problem": "W1 creates and edits files its own list does not name: D-025 adds `server/src/services/decision/decisionExportParityCases.json` and `frontend/tests/unit/decisionExportParity.test.ts`, and I-003 has W1 edit `frontend/tsconfig.test.json` and `frontend/package.json` (the test:unit:decision script lists files, frontend/package.json line 37). The W1 header says only DecisionService.ts and the two server package files are edited, and four test files are missing from 'New files', so the wave's ownership is wrong as written.",
+      "proposal": "Extend the W1 header: New files add `server/src/services/decision/decisionExportParityCases.json`, `frontend/tests/unit/decisionExportParity.test.ts` and the W1 test files named in D-026; Edited add `frontend/tsconfig.test.json` and `frontend/package.json` (one entry each for the parity test)."
+    },
+    {
+      "id": "F-16",
+      "severity": "low",
+      "item": "D-018",
+      "problem": "Drop: D-018 is filed as a hole, but PRD-9 fixes the name ('결과 파일의 이름은 `DR-<n>-결과-<name>.txt` 이다'). An English variant contradicts a confirmed PRD item and adds a second naming rule that the importer and the tests then have to carry.",
+      "proposal": "Delete D-018 and renumber. If the English name is wanted, it needs a PRD change first."
+    },
+    {
+      "id": "F-17",
+      "severity": "low",
+      "item": "D-027, D-033",
+      "problem": "Drop: the column `imported_by` always holds the constant `user` (D-033: 'imported_by stores the constant user'), so it records nothing; no PRD item asks for it, and the terminal line of D-032 takes the importer from a fixed frame string.",
+      "proposal": "In D-027 replace 'the columns `decided_by_name`, `decided_by_changed` and `imported_by`' with 'the columns `decided_by_name` and `decided_by_changed`'; in D-031 remove '`imported_by`'; in D-033 remove '; `imported_by` stores the constant `user`'."
+    },
+    {
+      "id": "F-18",
+      "severity": "low",
+      "item": "D-006",
+      "problem": "A meta Content-Security-Policy only governs what the parser meets after it. D-006 lists the meta, the style element and the script element but not their order, so a builder that writes `<style>` or the title before the meta leaves that content outside the policy.",
+      "proposal": "In D-006 replace 'and hold the meta `Content-Security-Policy` with exactly' with 'and hold, as the first element of `head` right after `<meta charset=\"utf-8\">`, the meta `Content-Security-Policy` with exactly'. Add 'CSP meta precedes every style and script' to the decisionExportHtml.test.ts list of D-026."
+    },
+    {
+      "id": "F-19",
+      "severity": "low",
+      "item": "D-017",
+      "problem": "The file name rule leaves characters that are legal on Linux but harmful in a name written by the MCP writer and shown in a download: C0 control characters and line breaks (legal in a Linux file name, so `<title>` with a line break gives a two-line file name under .buildergate/mcp-docs) and bidi controls (U+202E makes `…lmth.exe`-style display spoofing of the name the receiver sees).",
+      "proposal": "In D-017 replace 'and every character that a Windows, macOS or Linux file name refuses, and every space, replaced by `-`' with 'and every character that a Windows, macOS or Linux file name refuses, every C0 or C1 control character, every bidi control (U+202A–U+202E, U+2066–U+2069), and every space, replaced by `-`'."
+    }
+  ]
+}

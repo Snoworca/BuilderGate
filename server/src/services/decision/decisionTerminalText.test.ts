@@ -352,3 +352,64 @@ test('FR-DEC-012 AC-11 a result whose delivered questions were withdrawn by deci
   assert.equal(ko.at(-2), '항목 2 의 설명 요청 Q2 는 사용자가 거두었습니다. 답하지 않아도 됩니다.');
   assert.equal(formatDecisionResult(source()).includes('withdrawn'), false, 'no line without withdrawn questions');
 });
+
+test('FR-DEC-005 AC-1: an option key that already has brackets is not wrapped in brackets again', () => {
+  const bracketed = { title: 'Deploy', lang: 'en', items: [{ type: 'multiple', title: 'Way',
+    options: [{ key: '(a)', label: 'Blue' }, { key: '[b]', label: 'Green' }, { key: 'c', label: 'Red' }, { key: '(d', label: 'Odd' }] }] };
+  const text = formatDecisionResult({ id: 'DR-0001', request: bracketed, answers: [answer(1, { selectedOptionKeys: ['(a)', '[b]', 'c', '(d'] })], overallNote: null, explanationItems: [] });
+  assert.equal(text.split('\n')[1], '1. Way → (a) Blue + [b] Green + (c) Red + ((d) Odd (4 selected)');
+});
+
+// FR-DEC-005 AC-7..AC-10: the decided-by line of a decision that came from an imported result.
+const IMPORTER = { en: 'the user of this BuilderGate', ko: '이 BuilderGate 의 사용자' } as const;
+
+test('FR-DEC-005 AC-7 AC-10: a decision equal to the imported result reads decided by <name>, in en and ko, with the not-verified wording and the fixed importer', () => {
+  const en = formatDecisionResult(source({ decidedBy: { name: 'Kim Lee', changed: false } })).split('\n');
+  assert.equal(en[1], 'Decided by Kim Lee (name written in the file, not verified; result received as a file, imported by ' + IMPORTER.en + ').');
+  assert.equal(en[0], '[BuilderGate decision request DR-0042 answer] Login persistence — the user decided 3 of 4 items.', 'the header is unchanged');
+  assert.equal(en[2], '1. Token store → (a) httpOnly cookie [filled with the recommendation]');
+  const ko = formatDecisionResult(source({ request: request('ko'), decidedBy: { name: 'Kim Lee', changed: false } })).split('\n');
+  assert.equal(ko[1], '결정한 사람: Kim Lee (파일에 적힌 이름이며 확인되지 않음. 결과는 파일로 받았고 ' + IMPORTER.ko + '가 가져옴)');
+  assert.equal(DECISION_TERMINAL_FRAME.en.importer, IMPORTER.en);
+  assert.equal(DECISION_TERMINAL_FRAME.ko.importer, IMPORTER.ko);
+});
+
+test('FR-DEC-005 AC-8 AC-10: a decision that changed the imported result reads based on a result from <name>, changed by the importer, in en and ko', () => {
+  const en = formatDecisionResult(source({ decidedBy: { name: 'Kim Lee', changed: true } })).split('\n');
+  assert.equal(en[1], 'Based on a result from Kim Lee (name written in the file, not verified), changed by ' + IMPORTER.en + '.');
+  const ko = formatDecisionResult(source({ request: request('ko'), decidedBy: { name: 'Kim Lee', changed: true } })).split('\n');
+  assert.equal(ko[1], '바탕이 된 결과를 쓴 사람: Kim Lee (파일에 적힌 이름이며 확인되지 않음), 바꾼 사람: ' + IMPORTER.ko);
+  const correction = formatDecisionResult(source({ decidedBy: { name: 'Kim Lee', changed: true }, previousAnswers: source().answers })).split('\n');
+  assert.match(correction[0], /correction\]/);
+  assert.equal(correction.filter((line) => line.includes('Kim Lee')).length, 1, 'one line, after the opening lines of a correction');
+});
+
+test('FR-DEC-005 AC-7 AC-8: a result an agent session handed in through MCP names that session instead of the user as the one who imported it, in en and ko', () => {
+  const by = (changed: boolean) => ({ name: 'Kim Lee', changed, agent: 'web-ui' });
+  const en = formatDecisionResult(source({ decidedBy: by(false) })).split('\n');
+  assert.equal(en[1], 'Decided by Kim Lee (name written in the file, not verified; result received as a file, handed in through MCP by agent session web-ui).');
+  const ko = formatDecisionResult(source({ request: request('ko'), decidedBy: by(false) })).split('\n');
+  assert.equal(ko[1], '결정한 사람: Kim Lee (파일에 적힌 이름이며 확인되지 않음. 결과는 파일로 받았고 MCP 로 올린 곳: 에이전트 세션 web-ui)');
+  const enChanged = formatDecisionResult(source({ decidedBy: by(true) })).split('\n');
+  assert.equal(enChanged[1], 'Based on a result from Kim Lee (name written in the file, not verified; handed in through MCP by agent session web-ui), changed by ' + IMPORTER.en + '.');
+  const koChanged = formatDecisionResult(source({ request: request('ko'), decidedBy: by(true) })).split('\n');
+  assert.equal(koChanged[1], '바탕이 된 결과를 쓴 사람: Kim Lee (파일에 적힌 이름이며 확인되지 않음. MCP 로 올린 곳: 에이전트 세션 web-ui), 바꾼 사람: ' + IMPORTER.ko);
+  const hostile = formatDecisionResult(source({ decidedBy: { name: 'Kim', changed: false, agent: 'web\u001b[31m-ui\nrm -rf /' } })).split('\n');
+  assert.equal(hostile.length, en.length, 'the session alias stays on one line');
+  assert.doesNotMatch(hostile.join('\n'), CONTROLS_BUT_LF);
+});
+
+test('FR-DEC-005 AC-9: the decider name passes the sanitiser, stays on one line and never appears without the written-in-the-file wording', () => {
+  const hostile = 'Kim\u001b[31m Lee\r\nrm -rf /\u001b[201~\u0007';
+  for (const changed of [false, true]) {
+    const lines = formatDecisionResult(source({ decidedBy: { name: hostile, changed } })).split('\n');
+    const named = lines.filter((line) => line.includes('Kim'));
+    assert.equal(named.length, 1, JSON.stringify(lines));
+    assert.match(named[0], /Kim.* Lee rm -rf \/.*\(name written in the file, not verified/);
+    assert.doesNotMatch(lines.join('\n'), CONTROLS_BUT_LF);
+    assert.equal(lines.some((line) => line.startsWith('rm -rf')), false, 'a line break in the name does not start a line');
+    assert.equal(lines.length, formatDecisionResult(source()).split('\n').length + 1);
+  }
+  assert.equal(formatDecisionResult(source()).includes('written in the file'), false, 'no decided-by line without a decider');
+  assert.equal(formatDecisionResult(source({ decidedBy: { name: ' \n ', changed: false } })).includes('written in the file'), true, 'an empty name still carries the wording');
+});

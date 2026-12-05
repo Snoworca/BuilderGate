@@ -1,0 +1,186 @@
+{
+  "verdict": "pass-with-findings",
+  "summary": "No critical or high defect. The exported file withstood every injection tried (script break-out, markdown links/raw HTML, hostile ids/titles/notes, CSP order and hash); the BGDR parser and the MCP/REST paths keep the rule that an import or an MCP call alone never decides. One medium functional defect in fill, five low.",
+  "base": "b1992c2a1c182165d250fd266c263159dba369c4",
+  "head": "7873d691e55474bed82686d471c99020645f283f",
+  "scripts": [
+    "/tmp/claude-1000/s/622358901341/scratchpad/a.ts",
+    "/tmp/claude-1000/s/622358901341/scratchpad/b.mts",
+    "/tmp/claude-1000/s/622358901341/scratchpad/c.mts",
+    "/tmp/claude-1000/s/622358901341/scratchpad/d.mts",
+    "/tmp/claude-1000/s/622358901341/scratchpad/e.mts"
+  ],
+  "findings": [
+    {
+      "id": "F-1",
+      "severity": "medium",
+      "where": "server/src/services/decision/DecisionService.ts fillFromImport (saveDraft call, ~line 874) ; saveDraft/writeDecisionAnswers (~line 784-799)",
+      "problem": "\"Fill with this\" merges the staged result into the existing draft instead of replacing it. Draft answers of items the result does not name stay (the overall note IS replaced). The form after fill is not the previewed result, and a user who presses Fill then Decide without editing anything sends answers the remote decider never gave; the terminal text then reads \"Based on a result from <name> ..., changed by the user\" although the user changed nothing. Contradicts FR-DEC-018 AC-10 (copy its answers into the draft), AC-6/AC-7 and FR-DEC-005 AC-7, PRD-13.",
+      "proof": "scratchpad e.mts, case \"user had own draft on item 3 before fill; submits nothing more\": saveDraft item3 text \"mine\" -> stage Kim Lee result (item 1 only) -> fill -> submit {answers:[]} => answers rev1 [[1,[\"cookie\"],null,\"safer\"],[3,[],\"mine\",null]], decided_by_changed=1, typed text \"Based on a result from Kim Lee ... changed by the user of this BuilderGate ... 3. Anything else? → \\\"mine\\\"\". Also b.mts: after filling result \"Kim Two\" with answers [] the draft still held [1 cookie safer] from an earlier fill of another result.",
+      "fix": "In fillFromImport, inside one transaction, delete the revision-0 answers of every item the staged result does not name (or delete all revision-0 rows, then write the staged answers) before marking filled_at. Add a test that starts from a non-empty draft."
+    },
+    {
+      "id": "F-2",
+      "severity": "low",
+      "where": "server/src/services/decision/decisionExportMarkdown.ts:188-195 (Serializer.reference)",
+      "problem": "The whole body of a reference is written again at every place its key stands, so the file size is (mentions x body). A request well inside the 256 KiB request bound cannot be exported (DECISION_EXPORT_TOO_LARGE), and the build blocks the event loop for seconds.",
+      "proof": "scratchpad d.mts: request of ~17 KB (reference AC-1 with a 15 KB body, named 400 times) registers ok, exportHtml => DECISION_EXPORT_TOO_LARGE bytes 6081648 in 2091 ms; c.mts: 8142-byte request -> 6420390-byte file.",
+      "fix": "Write each reference body once (first mention, or a reference section at the end with #anchor links from each key) and repeat only the key/summary."
+    },
+    {
+      "id": "F-3",
+      "severity": "low",
+      "where": "server/src/services/decision/decisionExportMarkdown.ts (parse + recursive Serializer.one/all, mermaidFencesOf walk) ; called synchronously from DecisionService.exportHtml",
+      "problem": "Deeply nested markdown that register accepts makes the export throw or stall: the REST route answers an unmapped 500 and the MCP tool MCP_CONTROL_ERROR, and a nested list blocks the single server thread for seconds.",
+      "proof": "scratchpad d.mts: background \"> \" x2000 (4 KB) registers ok, exportHtml THREW RangeError: Maximum call stack size exceeded; nested list 350 levels (61 KB) registers ok, export takes 5662 ms. c.mts: 1 MB nested list 28.7 s then RangeError.",
+      "fix": "Bound nesting depth when the request is registered (or in the serializer: beyond N levels write the rest as escaped text), and catch a build failure in exportHtml as a DecisionFailure."
+    },
+    {
+      "id": "F-4",
+      "severity": "low",
+      "where": "server/src/services/decision/decisionExportHtml.ts:70-72 (HREF/SAFE_HREF/OUTSIDE_URL), :165-173 (isExportableSvg)",
+      "problem": "The second (server) SVG check accepts external resource references: <use>/<pattern> href to http(s), and CSS that the textual deny list does not see (escaped url( and @import, image-set()). The file then holds external resource references (SEC-DEC-003 AC-2); only the CSP stops the fetch. Reachable only from an authenticated browser call, since the window sanitiser (inertCss) strips these first.",
+      "proof": "scratchpad a.ts: svg useExternal ACCEPTED extRefs=use@https://evil.example/x.svg#a ; useExternalXlink ACCEPTED ; patternHref ACCEPTED ; cssEscapeUrl (\"\\\\75rl(https://evil.example/x)\") ACCEPTED ; cssEscapeImport (\"@\\\\69mport\") ACCEPTED ; imageSet ACCEPTED ; attrEntityUrl (fill=\"u&#114;l(https://...)\") ACCEPTED.",
+      "fix": "Allow http(s) href only on <a>; every other element only \"#...\". Refuse a backslash, image-set(, image(, src( inside style text and style attributes, and decode character references before the url( test."
+    },
+    {
+      "id": "F-5",
+      "severity": "low",
+      "where": "server/src/services/decision/decisionExportHtml.ts:121-128,165-173 (style element and style attribute allowed unscoped)",
+      "problem": "An accepted SVG can restyle the whole exported document: its <style> is document-wide and its root style attribute may be position:fixed. It can hide the notice or option labels, add ::after text, or cover the form. No script runs, but the receiver can be shown a form that differs from what the result line records. Reachable only if the caller of the REST route supplies such an SVG (mermaid scopes its own CSS).",
+      "proof": "scratchpad a.ts: svg styleGlobal (\".bgdr-notice,.bgdr-option-label{display:none} .bgdr-option label::after{content:\\\"FAKE\\\"} body{background:red}\") ACCEPTED drawn=1 styles=2 ; styleAttrPos (root style=\"position:fixed;inset:0;z-index:99999;...\") ACCEPTED.",
+      "fix": "Refuse style text whose selectors are not all prefixed by the id of that svg, refuse .bgdr-/html/body/:root selectors, and refuse position/inset/z-index in style attributes; or wrap each diagram so that its CSS cannot leave it (contain + all selectors scoped)."
+    },
+    {
+      "id": "F-6",
+      "severity": "low",
+      "where": "server/src/services/decision/decisionResultCodec.ts:203 (at check)",
+      "problem": "An \"at\" that is not a real date passes: the pattern checks digits only and Date.parse rolls the day over. SEC-DEC-003 AC-10 asks to refuse an at that is not an ISO 8601 UTC time. The value is shown to the user as the time written in the file.",
+      "proof": "scratchpad b.mts: codec at-feb30 (\"2026-02-30T00:00:00Z\") => ok ; at-future (\"9999-12-31T23:59:59Z\") => ok.",
+      "fix": "Accept only when new Date(at).toISOString() agrees with the fields of at (round trip)."
+    }
+  ],
+  "checked_ok": [
+    "Builder (a.ts): hostile title/options/keys/placeholders/notes/explanations/references/markdown (</script>, <!--, entities, javascript:/data:/vbscript: links, raw HTML, iframe, meta refresh, base, style @import, link titles with quotes, U+2028, bidi and C0 in title), hostile record id, savedAt and lang: parsed with jsdom => CSP meta is the second head child right after charset, its sha256 equals the form script, exactly 2 script elements (JSON block + constant script), 1 style, no on* attribute, no img/iframe/object/embed/link/base/form, every href http(s); manifest JSON parses.",
+    "File name (a.ts): traversal, separators, reserved characters, bidi and control characters become \"-\"; title cut at 40 code points; the name always starts with the request id, so reserved device names cannot occur.",
+    "BGDR parser (b.mts): oversize (65536+ bytes) TOO_LARGE before decoding; truncated, wrong version, bad base64/UTF-8, non-object, missing field, bad hash, by with LF/ESC/bidi/U+2028/81 chars/blank/non-text, bad or offset at => UNREADABLE with a reason; __proto__ payload refused; last BGDR line wins; other id => OTHER_REQUEST; other hash => STALE.",
+    "Decide rule: McpDecisionService picks only exportHtml and stageImportedResult (McpDecisionTools.ts); routes /import, /import/fill, DELETE /import call stage/fill/discard only (decisionRoutes.ts); submit is reached only from the existing submit route. b.mts: MCP stage over a user-staged or a filled result => DECISION_STATE_CONFLICT, row unchanged; MCP over its own unfilled result replaces; request stays pending, revision 0.",
+    "Decider line (e.mts): changed answers or overall note at submit => decided_by_changed=1 and \"Based on a result from ... changed by\"; unchanged => \"Decided by ... (name written in the file, not verified; ...)\".",
+    "Export writer (b.mts): separator, \"..\", \".\", NUL refused; target must end with /.buildergate/mcp-docs/<name>; production resolveTarget is FileService.inspectPath, the same check writeFileCreatingDirectories (open_html) uses.",
+    "i18nGuards.test.ts run: 7/7 pass (keys in both catalogs, no Hangul literal, no load-time t())."
+  ],
+  "prd": [
+    {
+      "item": "PRD-1",
+      "met": true,
+      "evidence": "export file + BGDR result + import/fill/Decide flow (decisionExportHtml.ts, decisionResultCodec.ts, DecisionService stage/fill)."
+    },
+    {
+      "item": "PRD-2",
+      "met": true,
+      "evidence": "sender downloads/shares the file, remote decider answers offline, sender imports; MCP export for the agent side."
+    },
+    {
+      "item": "PRD-3",
+      "met": true,
+      "evidence": "DecisionExportButton left of the theme toggle on window/page/mobile (decisionExportButton.test.ts:137 renders all three)."
+    },
+    {
+      "item": "PRD-4",
+      "met": true,
+      "evidence": "buildergate.decision.export writes through the same builder (McpDecisionTools.ts exportFile; test :1882 compares bytes with service.exportHtml)."
+    },
+    {
+      "item": "PRD-5",
+      "met": true,
+      "evidence": "inputs unchecked/empty, sender marks and notes as text (ItemWriter.item; decisionExportHtml.test.ts:125)."
+    },
+    {
+      "item": "PRD-6",
+      "met": true,
+      "evidence": "explanations written static, no ask control, noteHint string (decisionExportHtml.ts:296-300)."
+    },
+    {
+      "item": "PRD-7",
+      "met": true,
+      "evidence": "theme sent from the window (test :186) and one token set per file (DECISION_EXPORT_CSS)."
+    },
+    {
+      "item": "PRD-8",
+      "met": true,
+      "evidence": "a.ts audit OK on hostile input; CSP default-src none; caveat F-4/F-5 on the server SVG check (low)."
+    },
+    {
+      "item": "PRD-9",
+      "met": true,
+      "evidence": "decisionExportFileName => DR-<n>-<title>.html; form script names DR-<n>-결과-<name>.txt."
+    },
+    {
+      "item": "PRD-10",
+      "met": true,
+      "evidence": "buildDecisionExportHtml is the only builder; browser uploads secured SVGs; unmatched/absent diagram written as source (IR-DEC-006 AC-12 test :199)."
+    },
+    {
+      "item": "PRD-11",
+      "met": true,
+      "evidence": "export in every status (MCP test cancelled; route test :512); stage/fill refuse non-pending with STATE_CONFLICT; navigator.share on touch (saveExportFile)."
+    },
+    {
+      "item": "PRD-12",
+      "met": true,
+      "evidence": "bgdr-copy (primary) and bgdr-save (secondary) in closing(); clipboard fallback textarea."
+    },
+    {
+      "item": "PRD-13",
+      "met": false,
+      "evidence": "paste/file/drop, preview and Decide are there, but fill does not make the form equal the previewed result when the user already had draft answers (F-1)."
+    },
+    {
+      "item": "PRD-14",
+      "met": true,
+      "evidence": "two tools; import only stages; SEC-DEC-003 AC-13 test :1951 runs every tool in repeated order and the request stays pending at revision 0."
+    },
+    {
+      "item": "PRD-15",
+      "met": true,
+      "evidence": "DECISION_EXPORT_MAX_BYTES 5 MiB (service + writer), DECISION_RESULT_MAX_BYTES 64 KiB (b.mts oversize/exact64k)."
+    },
+    {
+      "item": "PRD-16",
+      "met": true,
+      "evidence": "name required 1-80 code points (form bgdrNameProblem, codec deciderNameProblem); wording present in window (decision.import.nameNotVerified en/ko) and terminal (decidedBy/basedOn en/ko)."
+    },
+    {
+      "item": "PRD-18",
+      "met": true,
+      "evidence": "form script has no network API (SEC-DEC-003 AC-4 test :82); CSP default-src none, form-action none; result goes back by copy or Blob download only."
+    },
+    {
+      "item": "PRD-19",
+      "met": true,
+      "evidence": "no verification code; name always carried with the not-verified wording; applying needs the user Fill + Decide."
+    }
+  ],
+  "ac_gaps": [
+    {
+      "ac": "FR-DEC-018 AC-10",
+      "gap": "The test (DecisionServiceImport.test.ts:215) starts from an empty draft, so a fill that merges instead of copying passes it (F-1)."
+    },
+    {
+      "ac": "FR-DEC-016 AC-13",
+      "gap": "No test cites it. The generic i18nGuards (run: 7/7 pass) cover key sync, Hangul literals and load-time t(); the particle-after-placeholder rule and date formatting in the UI language have no assertion."
+    },
+    {
+      "ac": "FR-DEC-016 AC-2",
+      "gap": "The menu test (decisionExportButton.test.ts:164) renders the page surface only; the bottom sheet and the 44 px targets on the mobile surface are not asserted."
+    },
+    {
+      "ac": "FR-DEC-016 AC-14",
+      "gap": "Escape/focus are asserted; \"every decision-export-*/decision-import-* class has a tokens-only rule\" has no test that names these classes (only the generic DecisionWindow.css token scan of decisionLightTheme.test.ts)."
+    },
+    {
+      "ac": "SEC-DEC-003 AC-8 / SEC-DEC-002 AC-11",
+      "gap": "No test feeds real mermaid output through isExportableSvg; whether drawn diagrams of every diagram type pass the closed element list was not verified here either (no browser allowed)."
+    }
+  ]
+}

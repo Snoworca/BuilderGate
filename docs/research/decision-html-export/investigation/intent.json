@@ -1,0 +1,65 @@
+{
+  "issue": 360,
+  "prd": "docs/prd/2026-12-05.decision-html-export.prd.md (a–l confirmed by the user through U-4)",
+  "goal": "A person without BuilderGate decides in one offline HTML file; the owner imports the returned result, previews it and applies it with the normal Decide.",
+  "confirmed": [
+    "Server generator shared by the header button and the MCP tool; the browser sends its secured SVGs (PRD-10)",
+    "Static HTML body, secured SVG, CSP, no network (PRD-8)",
+    "Sender choices shown, form empty (PRD-5); existing Q&A included, no new questions (PRD-6); window theme (PRD-7)",
+    "Names DR-<n>-<title>.html and DR-<n>-결과-<name>.txt (PRD-9)",
+    "Export in every status, import only while pending, share sheet on phones (PRD-11)",
+    "Copy result (primary) + save result file (PRD-12); import from the button menu by paste, file, drop (PRD-13)",
+    "buildergate.decision.export {id} -> path; buildergate.decision.import {id, result} stages only (PRD-14)",
+    "5 MB file, 64 KB result (PRD-15); required name recorded as \"name written in the file\" (PRD-16)"
+  ],
+  "openQuestions": [
+    {
+      "q": "Q1. Exact result text format",
+      "default": "Human summary + fixed separator + last line BGDR1:<base64url(JSON {v:1,id,hash,by,at,lang,answers,overallNote})>. Only the machine line is parsed; whitespace inside it is ignored; an unknown BGDR version is refused.",
+      "why": "Survives messenger wrapping; version in the prefix; reuses DecisionAnswerInput so checkDecision validates it unchanged."
+    },
+    {
+      "q": "Q2. Where does the MCP export save the file",
+      "default": "<caller session cwd>/.buildergate/mcp-docs/DR-<n>-<title>.html, overwritten on repeat, through an injected writer with its own 5 MiB bound; answer {path (absolute), relativePath, fileName, bytes, documentHash, diagrams:{drawn,asSource}, warning}. A caller with no live session folder is refused.",
+      "why": "Same folder and precedent as buildergate.editor.open_html; the caller agent can read it; DR-DEC-001 forbids files under server/data. writeEditorFile cannot be reused as is (1 MiB maxFileSize)."
+    },
+    {
+      "q": "Q3. How is a staged import shown",
+      "default": "One staged result per request, last wins, kept in decisions.db (schema 3) and announced by decisions:changed. The window shows a banner \"a result is waiting for your confirmation\" that opens the same preview as a manual import; \"Fill with this\" writes the draft; \"Discard\" removes the staged result. The request list row gets no new mark in this run.",
+      "why": "Survives reload and other devices like every other decision state; smallest UI."
+    },
+    {
+      "q": "Q4. What if the request changed since export",
+      "default": "Refuse with one line each: other id -> DECISION_RESULT_OTHER_REQUEST naming it; hash differs -> DECISION_RESULT_STALE; superseded/decided/cancelled/dismissed -> existing DECISION_STATE_CONFLICT with the current state (the window offers to open replacedBy when superseded). No partial import and no mapping of answers onto the replacing request.",
+      "why": "A body never changes after register, so a hash mismatch means a different document; guessing a mapping would put words in the decider's mouth."
+    },
+    {
+      "q": "Q5. Where is markdown rendered and with which dependencies",
+      "default": "On the server: mdast-util-from-markdown (already there) + micromark-extension-gfm + mdast-util-gfm (two new server dependencies) + an own mdast-to-HTML serializer mirroring DecisionMarkdown.tsx.",
+      "why": "MCP export must work without a browser; tables are part of the request format. CLAUDE.md allows adding runtime dependencies without asking."
+    },
+    {
+      "q": "Q6. What does the terminal text say when the owner edits answers after filling",
+      "default": "Answers equal to the staged ones: \"decided by <name> (result received as a file, imported by <owner alias>)\". Any difference: \"based on a result from <name>, changed by <owner alias>\". The name is never shown without the \"from a file\" wording.",
+      "why": "Keeps the record true without tracking per-item provenance."
+    },
+    {
+      "q": "Q7. Which language and scope for the MCP tools",
+      "default": "export: mcp:decisions.read, lang = request lang, else stored ui_lang, else en, optional lang argument (en|ko). import: mcp:decisions.write. Both local-only and audited by id; any session-bound agent may call them for any request, as decision.get does.",
+      "why": "Follows SEC-DEC-001 and decisionTerminalLang; export changes no decision state."
+    },
+    {
+      "q": "Q8. Does the server re-check SVG sent by the browser",
+      "default": "Yes, by a refusal list without a DOM (script, foreignObject, image/img, iframe/object/embed, on*= attributes, javascript:, @import, url( not to a fragment); a refused or oversized (1 MiB) diagram becomes source text and is counted in the answer. CSP is the second layer.",
+      "why": "The file leaves the machine; the check is cheap and cannot weaken the window renderer."
+    }
+  ],
+  "outOfScope": [
+    "Asking the agent for explanations from inside the file",
+    "Both themes in one file",
+    "Signing or verifying the decider identity",
+    "Import into a decided request (Decide again)",
+    "An in-app preview of the exported file",
+    "A mark for staged results in the request list"
+  ]
+}

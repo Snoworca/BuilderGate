@@ -130,7 +130,7 @@ import {
 } from './components/decision/decisionListModel';
 import { DecisionHeaderButton } from './components/decision/DecisionHeaderButton';
 import { DecisionNotice } from './components/decision/DecisionNotice';
-import { planDecisionArrivals, renderedSessionKeys, useDecisionArrivals, useDecisionTabTitle, type DecisionNoticeContent } from './components/decision/decisionAutoOpen';
+import { decisionNoticeToShow, planDecisionArrivals, renderedSessionKeys, useDecisionArrivals, useDecisionTabTitle, type DecisionNoticeContent } from './components/decision/decisionAutoOpen';
 import { MemoryIndexIndicator, useMemorySearchFeed } from './components/MemoryIndex';
 import { McpControlDialog } from './components/McpControlManager';
 import {
@@ -1116,9 +1116,7 @@ function AppContent() {
     setDecisionNotice(plan.notice);
     for (const id of plan.open) openDecision(id);
   }, decisions.namedBeforeFirstRead);
-  const shownDecisionNotice = decisionNotice !== null && decisions.rows.some((row) => row.id === decisionNotice.id && row.status === 'pending')
-    ? decisionNotice
-    : null;
+  const shownDecisionNotice = decisionNoticeToShow(decisionNotice, decisions.rows, decisionAddress.id === null ? openDecisions : [...openDecisions, decisionAddress.id]);
 
   // REL-BGSTAB-053 AC-3/AC-4: a moment after a workspace switch, or a tab switch in the tab view,
   // redraw what is on screen once more. The redraw when a terminal shows can run before the

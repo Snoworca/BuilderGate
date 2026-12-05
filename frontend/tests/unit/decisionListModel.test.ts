@@ -602,6 +602,25 @@ test('FR-DEC-009 AC-7: requests already there when the screen first reads the li
   assert.deepEqual(plan.notice, { id: 'DR-0144', session: 'api', title: 'B' }, 'one notice, for the newest request');
 });
 
+test('FR-DEC-009 AC-7 AC-8: the notice is not shown for a request whose window is open: none is raised for the request that opens by itself, and one is hidden while its request is open', () => {
+  const fits = { renderedSessionKeys: ['key-a'], tabVisible: true, decisionWindowOpen: false, mobile: false };
+  const opened = autoOpen.planDecisionArrivals([row({ id: 'DR-0160', requesterSessionKey: 'key-a' })], fits);
+  assert.deepEqual(opened.open, ['DR-0160']);
+  assert.equal(opened.notice, null, 'the window that opened is the notice');
+  const second = autoOpen.planDecisionArrivals([row({ id: 'DR-0161', requesterSessionKey: 'key-a' }), row({ id: 'DR-0162', requesterSessionKey: 'key-a', requesterAlias: 'api', title: 'B' })], fits);
+  assert.deepEqual(second.open, ['DR-0161']);
+  assert.deepEqual(second.notice, { id: 'DR-0162', session: 'api', title: 'B' }, 'the newest request did not open, so it is still announced');
+
+  const notice = { id: 'DR-0170', session: 'web-ui', title: 'A' };
+  const rows = [row({ id: 'DR-0170' }), row({ id: 'DR-0171' })];
+  assert.deepEqual(autoOpen.decisionNoticeToShow(notice, rows, []), notice);
+  assert.deepEqual(autoOpen.decisionNoticeToShow(notice, rows, ['DR-0171']), notice, 'another request is open');
+  assert.equal(autoOpen.decisionNoticeToShow(notice, rows, ['DR-0171', 'DR-0170']), null, 'its window is open');
+  assert.equal(autoOpen.decisionNoticeToShow(notice, [row({ id: 'DR-0170', status: 'decided', deliveryState: 'waiting' })], []), null, 'no longer pending');
+  assert.equal(autoOpen.decisionNoticeToShow(notice, [], []), null, 'not in the list');
+  assert.equal(autoOpen.decisionNoticeToShow(null, rows, []), null);
+});
+
 test('FR-DEC-009 AC-8: a new request opens its window only when its terminal shows, the tab is visible, no decision window is open and the screen is not a phone', () => {
   const arrived = [row({ id: 'DR-0150', requesterSessionKey: 'key-a' })];
   const fits = { renderedSessionKeys: ['key-a'], tabVisible: true, decisionWindowOpen: false, mobile: false };
