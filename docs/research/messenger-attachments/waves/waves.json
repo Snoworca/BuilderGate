@@ -1,0 +1,612 @@
+{
+ "schema_version": "2.0.0",
+ "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+ "title": "Messenger attachments, notice dismissal and send speed (#361 #362 #363)",
+ "scope": {
+  "requirements": [
+   "FR-MSG-024",
+   "FR-MSG-025",
+   "FR-MSG-026",
+   "FR-MSG-027",
+   "FR-MSG-028",
+   "FR-MSG-029",
+   "FR-MSG-030",
+   "FR-MSG-031",
+   "FR-MSG-032",
+   "FR-MSG-033",
+   "FR-MSG-034",
+   "FR-MSG-035",
+   "SEC-MSG-001",
+   "IR-MSG-001",
+   "SEC-MSG-002",
+   "FR-MSG-036",
+   "FR-MSG-037",
+   "FR-MSG-038",
+   "FR-MSG-039",
+   "FR-MSG-002",
+   "FR-MSG-004",
+   "FR-MSG-007",
+   "FR-MSG-011",
+   "FR-MSG-012",
+   "FR-MSG-015",
+   "FR-MSG-017"
+  ]
+ },
+ "nodes": [
+  {
+   "wave": "wave-1",
+   "title": "Send speed",
+   "purpose": "Send replies at once, delivery to all targets runs in the background, pending row with a small spinner (#363)",
+   "acs": [
+    "FR-MSG-024 AC-1",
+    "FR-MSG-024 AC-2",
+    "FR-MSG-024 AC-3",
+    "FR-MSG-024 AC-4",
+    "FR-MSG-024 AC-5",
+    "FR-MSG-024 AC-6",
+    "FR-MSG-024 AC-7",
+    "FR-MSG-024 AC-8",
+    "FR-MSG-024 AC-9",
+    "FR-MSG-024 AC-10",
+    "FR-MSG-024 AC-11",
+    "FR-MSG-024 AC-12",
+    "FR-MSG-024 AC-13",
+    "FR-MSG-024 AC-14",
+    "FR-MSG-025 AC-1",
+    "FR-MSG-025 AC-2",
+    "FR-MSG-025 AC-3",
+    "FR-MSG-025 AC-4",
+    "FR-MSG-025 AC-5",
+    "FR-MSG-025 AC-6",
+    "FR-MSG-025 AC-7",
+    "FR-MSG-025 AC-8",
+    "FR-MSG-025 AC-9",
+    "FR-MSG-002 AC-1",
+    "FR-MSG-002 AC-2",
+    "FR-MSG-002 AC-3",
+    "FR-MSG-002 AC-4",
+    "FR-MSG-002 AC-5",
+    "FR-MSG-002 AC-6",
+    "FR-MSG-004 AC-1",
+    "FR-MSG-004 AC-2",
+    "FR-MSG-004 AC-3",
+    "FR-MSG-004 AC-4",
+    "FR-MSG-004 AC-5",
+    "FR-MSG-004 AC-6",
+    "FR-MSG-004 AC-7",
+    "FR-MSG-004 AC-8",
+    "FR-MSG-004 AC-9",
+    "FR-MSG-004 AC-10",
+    "FR-MSG-004 AC-11",
+    "FR-MSG-004 AC-12",
+    "FR-MSG-004 AC-13",
+    "FR-MSG-004 AC-14",
+    "FR-MSG-004 AC-15",
+    "FR-MSG-007 AC-1",
+    "FR-MSG-007 AC-2",
+    "FR-MSG-007 AC-3",
+    "FR-MSG-007 AC-4",
+    "FR-MSG-011 AC-1",
+    "FR-MSG-011 AC-2",
+    "FR-MSG-011 AC-3",
+    "FR-MSG-011 AC-4",
+    "FR-MSG-011 AC-5",
+    "FR-MSG-011 AC-6"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every new or changed AC of the wave requirements has a test that cites it and is green"
+    },
+    {
+     "id": "DW-2",
+     "text": "server tsc, monolithic runner, frontend tsc -b, i18nGuards and the messenger and decision suites stay green"
+    }
+   ],
+   "files": [
+    "frontend/src/components/Messenger/roomSendQueue.ts",
+    "server/src/services/messenger/roomServiceSendSpeed.test.ts",
+    "frontend/tests/unit/roomSendQueue.test.ts",
+    "frontend/tests/unit/msgrSendingDom.test.ts",
+    "server/src/services/messenger/roomService.ts",
+    "server/src/services/messenger/testHarness.ts",
+    "server/src/services/messenger/roomService.test.ts",
+    "server/src/services/messenger/roomServicePasteRefusal.test.ts",
+    "server/src/routes/messengerRoutes.ts",
+    "server/src/routes/messengerRoutes.test.ts",
+    "server/src/services/McpRoomTools.ts",
+    "server/src/services/McpRoomTools.test.ts",
+    "frontend/src/components/Messenger/Composer.tsx",
+    "frontend/src/components/ui/ui.css",
+    "frontend/src/services/api.ts",
+    "frontend/tests/unit/messengerModel.test.ts",
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/tsconfig.test.json",
+    "frontend/package.json",
+    "docs/design/messenger.contract.md",
+    "server/src/services/messenger/pasteFrame.ts",
+    "server/src/services/submitDelivery.ts"
+   ],
+   "description": "Design wave W1",
+   "github_issues": [
+    363
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/messenger-attachments/design/00.design.md (your wave section and items) and constraints.json; the AC-to-design mapping is docs/research/messenger-attachments/design/srs-map.json",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation, never assert.equal/deepEqual on DOM nodes",
+    "Sealed paths (server/src/index.ts, server/src/ws/WsRouter.ts, TerminalResourcePolicy*) only where the design names them; the host reseals the consumer manifest",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits",
+    "ACs already checked in the SRS were verified earlier and must stay true; implement the unchecked ones"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-2",
+   "title": "Notice dismissal and messenger settings",
+   "purpose": "Messenger settings base and \"do not show again\" for the keeping-PC notice (#362)",
+   "acs": [
+    "FR-MSG-026 AC-1",
+    "FR-MSG-026 AC-2",
+    "FR-MSG-026 AC-3",
+    "FR-MSG-026 AC-4",
+    "FR-MSG-026 AC-5",
+    "FR-MSG-026 AC-6",
+    "FR-MSG-026 AC-7",
+    "FR-MSG-026 AC-8",
+    "FR-MSG-027 AC-1",
+    "FR-MSG-027 AC-2",
+    "FR-MSG-027 AC-3",
+    "FR-MSG-027 AC-4",
+    "FR-MSG-027 AC-5",
+    "FR-MSG-027 AC-6",
+    "FR-MSG-027 AC-7",
+    "FR-MSG-012 AC-1",
+    "FR-MSG-012 AC-2",
+    "FR-MSG-012 AC-3",
+    "FR-MSG-012 AC-4",
+    "FR-MSG-015 AC-1",
+    "FR-MSG-015 AC-2",
+    "FR-MSG-015 AC-3",
+    "FR-MSG-017 AC-1",
+    "FR-MSG-017 AC-2",
+    "FR-MSG-017 AC-3",
+    "FR-MSG-017 AC-4",
+    "FR-MSG-017 AC-5",
+    "FR-MSG-017 AC-6"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every new or changed AC of the wave requirements has a test that cites it and is green"
+    },
+    {
+     "id": "DW-2",
+     "text": "server tsc, monolithic runner, frontend tsc -b, i18nGuards and the messenger and decision suites stay green"
+    }
+   ],
+   "files": [
+    "server/src/services/messenger/messengerSettings.ts",
+    "frontend/src/components/Settings/MessengerCard.tsx",
+    "server/src/services/messenger/messengerSettings.test.ts",
+    "frontend/tests/unit/messengerSettingsCardDom.test.ts",
+    "frontend/tests/unit/msgrMoveNoticeDom.test.ts",
+    "server/src/services/messenger/roomStore.ts",
+    "server/src/routes/messengerRoutes.ts",
+    "frontend/src/components/Settings/SettingsPage.tsx",
+    "frontend/src/components/Messenger/RoomView.tsx",
+    "frontend/src/services/api.ts",
+    "frontend/tests/unit/settingsCardLayout.test.ts",
+    "frontend/tests/unit/settingsSearch.test.ts",
+    "frontend/tsconfig.test.json",
+    "frontend/package.json",
+    "docs/design/messenger.contract.md",
+    "server/src/schemas/config.schema.ts"
+   ],
+   "description": "Design wave W2",
+   "github_issues": [
+    362
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/messenger-attachments/design/00.design.md (your wave section and items) and constraints.json; the AC-to-design mapping is docs/research/messenger-attachments/design/srs-map.json",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation, never assert.equal/deepEqual on DOM nodes",
+    "Sealed paths (server/src/index.ts, server/src/ws/WsRouter.ts, TerminalResourcePolicy*) only where the design names them; the host reseals the consumer manifest",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits",
+    "ACs already checked in the SRS were verified earlier and must stay true; implement the unchecked ones"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-3",
+   "title": "Blob store, quota and storage relocation",
+   "purpose": "Content-addressed blob store <dir>/<4>/<id>, quota with oldest-first removal, attachment and log directories changeable with copy (#361)",
+   "acs": [
+    "FR-MSG-028 AC-1",
+    "FR-MSG-028 AC-2",
+    "FR-MSG-028 AC-3",
+    "FR-MSG-028 AC-4",
+    "FR-MSG-028 AC-5",
+    "FR-MSG-028 AC-6",
+    "FR-MSG-028 AC-7",
+    "FR-MSG-028 AC-8",
+    "FR-MSG-028 AC-9",
+    "FR-MSG-028 AC-10",
+    "FR-MSG-029 AC-1",
+    "FR-MSG-029 AC-2",
+    "FR-MSG-029 AC-3",
+    "FR-MSG-029 AC-4",
+    "FR-MSG-029 AC-5",
+    "FR-MSG-029 AC-6",
+    "FR-MSG-029 AC-7",
+    "FR-MSG-029 AC-8",
+    "FR-MSG-029 AC-9",
+    "FR-MSG-029 AC-10",
+    "FR-MSG-029 AC-11",
+    "FR-MSG-030 AC-1",
+    "FR-MSG-030 AC-2",
+    "FR-MSG-030 AC-3",
+    "FR-MSG-030 AC-4",
+    "FR-MSG-030 AC-5",
+    "FR-MSG-030 AC-6",
+    "FR-MSG-030 AC-7",
+    "FR-MSG-030 AC-8",
+    "FR-MSG-030 AC-9",
+    "FR-MSG-030 AC-10",
+    "FR-MSG-030 AC-11",
+    "FR-MSG-030 AC-12",
+    "FR-MSG-030 AC-13",
+    "FR-MSG-030 AC-14",
+    "FR-MSG-030 AC-15",
+    "FR-MSG-030 AC-16"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every new or changed AC of the wave requirements has a test that cites it and is green"
+    },
+    {
+     "id": "DW-2",
+     "text": "server tsc, monolithic runner, frontend tsc -b, i18nGuards and the messenger and decision suites stay green"
+    }
+   ],
+   "files": [
+    "server/src/services/messenger/blobFs.ts",
+    "server/src/routes/messengerRoutes.ts",
+    "server/src/index.ts",
+    "frontend/src/components/Settings/MessengerCard.tsx",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/src/services/api.ts",
+    "frontend/tests/unit/messengerSettingsCardDom.test.ts",
+    "docs/design/messenger.contract.md"
+   ],
+   "description": "Design wave W3",
+   "github_issues": [
+    361
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/messenger-attachments/design/00.design.md (your wave section and items) and constraints.json; the AC-to-design mapping is docs/research/messenger-attachments/design/srs-map.json",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation, never assert.equal/deepEqual on DOM nodes",
+    "Sealed paths (server/src/index.ts, server/src/ws/WsRouter.ts, TerminalResourcePolicy*) only where the design names them; the host reseals the consumer manifest",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits",
+    "ACs already checked in the SRS were verified earlier and must stay true; implement the unchecked ones"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-4",
+   "title": "Attachments on one server",
+   "purpose": "Upload, staging, cards, photo grid, photo resize setting, HTTP file route, webhook count (#361)",
+   "acs": [
+    "FR-MSG-031 AC-1",
+    "FR-MSG-031 AC-2",
+    "FR-MSG-031 AC-3",
+    "FR-MSG-031 AC-4",
+    "FR-MSG-031 AC-5",
+    "FR-MSG-031 AC-6",
+    "FR-MSG-031 AC-7",
+    "FR-MSG-031 AC-8",
+    "FR-MSG-031 AC-9",
+    "FR-MSG-032 AC-1",
+    "FR-MSG-032 AC-2",
+    "FR-MSG-032 AC-3",
+    "FR-MSG-032 AC-4",
+    "FR-MSG-032 AC-5",
+    "FR-MSG-032 AC-6",
+    "FR-MSG-032 AC-7",
+    "FR-MSG-032 AC-8",
+    "FR-MSG-032 AC-9",
+    "FR-MSG-032 AC-10",
+    "FR-MSG-032 AC-11",
+    "FR-MSG-033 AC-1",
+    "FR-MSG-033 AC-2",
+    "FR-MSG-033 AC-3",
+    "FR-MSG-033 AC-4",
+    "FR-MSG-033 AC-5",
+    "FR-MSG-033 AC-6",
+    "FR-MSG-033 AC-7",
+    "FR-MSG-033 AC-8",
+    "FR-MSG-033 AC-9",
+    "FR-MSG-033 AC-10",
+    "FR-MSG-033 AC-11",
+    "FR-MSG-033 AC-12",
+    "FR-MSG-033 AC-13",
+    "FR-MSG-034 AC-1",
+    "FR-MSG-034 AC-2",
+    "FR-MSG-034 AC-3",
+    "FR-MSG-034 AC-4",
+    "FR-MSG-034 AC-5",
+    "FR-MSG-034 AC-6",
+    "FR-MSG-035 AC-1",
+    "FR-MSG-035 AC-2",
+    "FR-MSG-035 AC-3",
+    "FR-MSG-035 AC-4",
+    "FR-MSG-035 AC-5",
+    "FR-MSG-035 AC-6",
+    "FR-MSG-035 AC-7",
+    "FR-MSG-035 AC-8",
+    "FR-MSG-035 AC-9",
+    "FR-MSG-035 AC-10",
+    "SEC-MSG-001 AC-1",
+    "SEC-MSG-001 AC-2",
+    "SEC-MSG-001 AC-3",
+    "SEC-MSG-001 AC-4",
+    "SEC-MSG-001 AC-5",
+    "SEC-MSG-001 AC-6"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every new or changed AC of the wave requirements has a test that cites it and is green"
+    },
+    {
+     "id": "DW-2",
+     "text": "server tsc, monolithic runner, frontend tsc -b, i18nGuards and the messenger and decision suites stay green"
+    }
+   ],
+   "files": [
+    "server/src/services/messenger/attachments.ts",
+    "server/src/routes/messengerFileRoutes.ts",
+    "server/src/routes/messengerFileRoutes.test.ts",
+    "frontend/src/components/Messenger/AttachmentStaging.tsx",
+    "frontend/tests/unit/photoResize.test.ts",
+    "server/src/services/messenger/types.ts",
+    "server/src/services/DownloadTokenStore.ts",
+    "server/src/middleware/requestBodyDeadline.ts",
+    "server/src/routes/messengerRoutes.ts",
+    "server/src/index.ts",
+    "frontend/src/components/Messenger/Composer.tsx",
+    "frontend/src/components/fileExplorer/fileTransferClient.ts",
+    "frontend/src/components/Settings/MessengerCard.tsx",
+    "frontend/src/services/api.ts",
+    "frontend/tsconfig.test.json",
+    "frontend/package.json",
+    "docs/design/messenger.contract.md"
+   ],
+   "description": "Design wave W4",
+   "github_issues": [
+    361
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/messenger-attachments/design/00.design.md (your wave section and items) and constraints.json; the AC-to-design mapping is docs/research/messenger-attachments/design/srs-map.json",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation, never assert.equal/deepEqual on DOM nodes",
+    "Sealed paths (server/src/index.ts, server/src/ws/WsRouter.ts, TerminalResourcePolicy*) only where the design names them; the host reseals the consumer manifest",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits",
+    "ACs already checked in the SRS were verified earlier and must stay true; implement the unchecked ones"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-5",
+   "title": "Attachments across servers",
+   "purpose": "Grants, peer chunk fetch, HTTPS fetch, keeping-PC copy and room transfer with files (#361)",
+   "acs": [
+    "IR-MSG-001 AC-1",
+    "IR-MSG-001 AC-2",
+    "IR-MSG-001 AC-3",
+    "IR-MSG-001 AC-4",
+    "IR-MSG-001 AC-5",
+    "IR-MSG-001 AC-6",
+    "IR-MSG-001 AC-7",
+    "IR-MSG-001 AC-8",
+    "IR-MSG-001 AC-9",
+    "SEC-MSG-002 AC-1",
+    "SEC-MSG-002 AC-2",
+    "SEC-MSG-002 AC-3",
+    "SEC-MSG-002 AC-4",
+    "SEC-MSG-002 AC-5",
+    "SEC-MSG-002 AC-6",
+    "SEC-MSG-002 AC-7",
+    "SEC-MSG-002 AC-8",
+    "SEC-MSG-002 AC-9",
+    "FR-MSG-036 AC-1",
+    "FR-MSG-036 AC-2",
+    "FR-MSG-036 AC-3",
+    "FR-MSG-036 AC-4",
+    "FR-MSG-036 AC-5",
+    "FR-MSG-036 AC-6",
+    "FR-MSG-036 AC-7",
+    "FR-MSG-036 AC-8",
+    "FR-MSG-036 AC-9",
+    "FR-MSG-036 AC-10",
+    "FR-MSG-036 AC-11"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every new or changed AC of the wave requirements has a test that cites it and is green"
+    },
+    {
+     "id": "DW-2",
+     "text": "server tsc, monolithic runner, frontend tsc -b, i18nGuards and the messenger and decision suites stay green"
+    }
+   ],
+   "files": [
+    "server/src/services/messenger/fileGrant.ts",
+    "server/src/index.ts",
+    "frontend/src/components/Messenger/AttachmentCard.tsx",
+    "frontend/tests/unit/attachmentModel.test.ts",
+    "frontend/tests/unit/msgrAttachmentsDom.test.ts",
+    "docs/design/messenger.contract.md"
+   ],
+   "description": "Design wave W5",
+   "github_issues": [
+    361
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/messenger-attachments/design/00.design.md (your wave section and items) and constraints.json; the AC-to-design mapping is docs/research/messenger-attachments/design/srs-map.json",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation, never assert.equal/deepEqual on DOM nodes",
+    "Sealed paths (server/src/index.ts, server/src/ws/WsRouter.ts, TerminalResourcePolicy*) only where the design names them; the host reseals the consumer manifest",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits",
+    "ACs already checked in the SRS were verified earlier and must stay true; implement the unchecked ones"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-6",
+   "title": "Agent file tools",
+   "purpose": "room.send files and room.file.save into the download directory (#361)",
+   "acs": [
+    "FR-MSG-037 AC-1",
+    "FR-MSG-037 AC-2",
+    "FR-MSG-037 AC-3",
+    "FR-MSG-037 AC-4",
+    "FR-MSG-037 AC-5",
+    "FR-MSG-037 AC-6",
+    "FR-MSG-038 AC-1",
+    "FR-MSG-038 AC-2",
+    "FR-MSG-038 AC-3",
+    "FR-MSG-038 AC-4",
+    "FR-MSG-038 AC-5",
+    "FR-MSG-038 AC-6",
+    "FR-MSG-038 AC-7",
+    "FR-MSG-038 AC-8"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every new or changed AC of the wave requirements has a test that cites it and is green"
+    },
+    {
+     "id": "DW-2",
+     "text": "server tsc, monolithic runner, frontend tsc -b, i18nGuards and the messenger and decision suites stay green"
+    }
+   ],
+   "files": [
+    "server/src/services/messenger/agentFiles.ts",
+    "server/src/services/McpRoomTools.ts",
+    "server/src/services/McpFederation.ts",
+    "server/src/services/messenger/roomService.ts",
+    "server/src/index.ts",
+    "frontend/src/components/Settings/MessengerCard.tsx",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "docs/design/messenger.contract.md",
+    "server/src/services/McpToolService.ts"
+   ],
+   "description": "Design wave W6",
+   "github_issues": [
+    361
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/messenger-attachments/design/00.design.md (your wave section and items) and constraints.json; the AC-to-design mapping is docs/research/messenger-attachments/design/srs-map.json",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation, never assert.equal/deepEqual on DOM nodes",
+    "Sealed paths (server/src/index.ts, server/src/ws/WsRouter.ts, TerminalResourcePolicy*) only where the design names them; the host reseals the consumer manifest",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits",
+    "ACs already checked in the SRS were verified earlier and must stay true; implement the unchecked ones"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-7",
+   "title": "Decision HTML card",
+   "purpose": "Decision export files open in an isolated window in the room and send their result to the room (#361)",
+   "acs": [
+    "FR-MSG-039 AC-1",
+    "FR-MSG-039 AC-2",
+    "FR-MSG-039 AC-3",
+    "FR-MSG-039 AC-4",
+    "FR-MSG-039 AC-5",
+    "FR-MSG-039 AC-6",
+    "FR-MSG-039 AC-7",
+    "FR-MSG-039 AC-8",
+    "FR-MSG-039 AC-9"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every new or changed AC of the wave requirements has a test that cites it and is green"
+    },
+    {
+     "id": "DW-2",
+     "text": "server tsc, monolithic runner, frontend tsc -b, i18nGuards and the messenger and decision suites stay green"
+    }
+   ],
+   "files": [
+    "frontend/src/components/Messenger/DecisionFileCard.tsx",
+    "frontend/tests/unit/decisionFileModel.test.ts",
+    "frontend/tests/unit/msgrDecisionFileDom.test.ts",
+    "server/src/routes/htmlViewRoutes.ts",
+    "server/src/services/HtmlViewTokenStore.ts",
+    "server/src/routes/messengerFileRoutes.ts",
+    "server/src/services/decision/decisionExportForm.ts",
+    "server/src/services/messenger/roomService.ts",
+    "frontend/src/components/Messenger/AttachmentCard.tsx",
+    "frontend/src/components/decision/DecisionWindow.tsx",
+    "frontend/src/services/api.ts",
+    "frontend/tsconfig.test.json",
+    "frontend/package.json"
+   ],
+   "description": "Design wave W7",
+   "github_issues": [
+    361
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/messenger-attachments/design/00.design.md (your wave section and items) and constraints.json; the AC-to-design mapping is docs/research/messenger-attachments/design/srs-map.json",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation, never assert.equal/deepEqual on DOM nodes",
+    "Sealed paths (server/src/index.ts, server/src/ws/WsRouter.ts, TerminalResourcePolicy*) only where the design names them; the host reseals the consumer manifest",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits",
+    "ACs already checked in the SRS were verified earlier and must stay true; implement the unchecked ones"
+   ],
+   "on_complete": []
+  }
+ ],
+ "edges": [
+  {
+   "from": "wave-1",
+   "to": "wave-2",
+   "reason": "serial order of the design; later waves build on the earlier store, settings and routes"
+  },
+  {
+   "from": "wave-2",
+   "to": "wave-3",
+   "reason": "serial order of the design; later waves build on the earlier store, settings and routes"
+  },
+  {
+   "from": "wave-3",
+   "to": "wave-4",
+   "reason": "serial order of the design; later waves build on the earlier store, settings and routes"
+  },
+  {
+   "from": "wave-4",
+   "to": "wave-5",
+   "reason": "serial order of the design; later waves build on the earlier store, settings and routes"
+  },
+  {
+   "from": "wave-5",
+   "to": "wave-6",
+   "reason": "serial order of the design; later waves build on the earlier store, settings and routes"
+  },
+  {
+   "from": "wave-6",
+   "to": "wave-7",
+   "reason": "serial order of the design; later waves build on the earlier store, settings and routes"
+  }
+ ],
+ "prd": "docs/prd/2026-12-06.messenger-attachments.prd.md"
+}

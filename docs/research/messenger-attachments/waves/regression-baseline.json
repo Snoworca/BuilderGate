@@ -1,0 +1,9 @@
+{
+ "head_sha": "46f11909565b215df67d7816f11670915beac478",
+ "captured_at": "2026-12-06",
+ "commands": [
+  "bash docs/research/messenger-attachments/waves/verify.sh"
+ ],
+ "exit": 0,
+ "failing_tests": []
+}
