@@ -217,3 +217,56 @@ test('FR-MSG-030 AC-16: a missing store shows its path and reason and offers to 
   assert.equal(requests.includes('POST /api/messenger/settings/storage/retry'), true);
   assertAbsent(document.querySelector('[data-testid="settings-messenger-storage-unavailable"]'), 'back in use');
 });
+
+async function leaveUntouched(input: HTMLInputElement): Promise<void> {
+  const view = document.defaultView as Window & typeof globalThis;
+  await act(async () => {
+    input.focus();
+    input.dispatchEvent(new view.FocusEvent('blur'));
+    input.dispatchEvent(new view.FocusEvent('focusout', { bubbles: true }));
+  });
+  await settle(20);
+}
+
+// @req FR-MSG-029 AC-7 AC-10
+test('FR-MSG-029 AC-7 AC-10: leaving a size field without typing saves nothing, even for a value that is not whole MiB', async () => {
+  stored = { ...stored, storageLimitBytes: 100 * MiB + 400_000, maxFileBytes: 25 * MiB + 1 };
+  await render(React.createElement(MessengerCard, {}));
+  await settle(20);
+  await leaveUntouched(field('settings-messenger-storage-limit')!);
+  await leaveUntouched(field('settings-messenger-max-file')!);
+  assert.deepEqual(requests.filter((request) => request.startsWith('PATCH')), [], 'no PATCH when the user did not change the field');
+  assert.equal(stored.storageLimitBytes, 100 * MiB + 400_000, 'the stored limit is untouched');
+});
+
+// @req FR-MSG-030 AC-12
+test('FR-MSG-030 AC-12: a logs move of 300 KB draws a progress bar that moves', async () => {
+  stored = { ...stored, storage: { ...readyStorage(), move: { kind: 'logs', state: 'copying', copiedBytes: 150_000, totalBytes: 300_000 } } };
+  await render(React.createElement(MessengerCard, {}));
+  await settle(20);
+  const bar = document.querySelector('[data-settings-card="messenger"] [role="progressbar"]');
+  const max = Number(bar?.getAttribute('aria-valuemax'));
+  const now = Number(bar?.getAttribute('aria-valuenow'));
+  const width = bar?.querySelector<HTMLElement>('.ui-progress-fill')?.style.width ?? '';
+  assert.equal(max > 0, true, `a non-zero maximum (aria-valuemax ${String(bar?.getAttribute('aria-valuemax'))})`);
+  assert.equal(Math.abs(now / max - 0.5) < 0.01, true, `half way (aria-valuenow ${now} of ${max})`);
+  assert.equal(width, '50%', `the fill is half the track (width ${width})`);
+  const count = document.querySelector('[data-settings-card="messenger"] .ui-progress-count')?.textContent ?? '';
+  assert.notEqual(count, '0 / 0', 'the count does not read 0 / 0');
+});
+
+// @req FR-MSG-030 AC-9
+test('FR-MSG-030 AC-9: a failed move names its step in catalog words, never the raw step code', async () => {
+  const ko = JSON.parse(readFileSync(new URL('../../public/locales/messages.ko.json', import.meta.url), 'utf8')) as Record<string, string>;
+  for (const step of ['prepare', 'copy', 'close', 'settle', 'delta', 'commit']) {
+    const key = `settings.messenger.moveStep.${step}`;
+    assert.equal(typeof en[key], 'string', `en has ${key}`);
+    assert.equal(typeof ko[key], 'string', `ko has ${key}`);
+  }
+  stored = { ...stored, storage: { ...readyStorage(), lastMove: { kind: 'logs', state: 'failed', step: 'delta', from: '/data/messenger', to: '/mnt/big/logs' } } };
+  await render(React.createElement(MessengerCard, {}));
+  await settle(20);
+  const line = document.querySelector('[data-testid="settings-messenger-move-result"]')?.textContent ?? '';
+  assert.equal(line, fill(en['settings.messenger.moveFailed'], { step: en['settings.messenger.moveStep.delta'] ?? '(missing key)' }), line);
+  assert.equal(/\bdelta\b/.test(line), false, `the raw step code does not reach the user: ${line}`);
+});
