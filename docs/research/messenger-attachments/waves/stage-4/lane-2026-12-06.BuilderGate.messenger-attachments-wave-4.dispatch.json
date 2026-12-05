@@ -1,0 +1,66 @@
+{
+ "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+ "wave": "wave-4",
+ "unit_id": "2026-12-06.BuilderGate.messenger-attachments-wave-4",
+ "stage": 4,
+ "laneId": "lane-2026-12-06.BuilderGate.messenger-attachments-wave-4",
+ "requirements": [
+  "FR-MSG-031",
+  "FR-MSG-032",
+  "FR-MSG-033",
+  "FR-MSG-034",
+  "FR-MSG-035",
+  "SEC-MSG-001"
+ ],
+ "base_sha": "ffd57b6b331d430676b9b07fe0950d3c2a1d8652",
+ "branch": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-4",
+ "worktree": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-4",
+ "write_set": [
+  "docs/design/messenger.contract.md",
+  "frontend/package.json",
+  "frontend/src/components/Messenger/AttachmentStaging.tsx",
+  "frontend/src/components/Messenger/Composer.tsx",
+  "frontend/src/components/Settings/MessengerCard.tsx",
+  "frontend/src/components/fileExplorer/fileTransferClient.ts",
+  "frontend/src/services/api.ts",
+  "frontend/tests/unit/photoResize.test.ts",
+  "frontend/tsconfig.test.json",
+  "server/src/index.ts",
+  "server/src/middleware/requestBodyDeadline.ts",
+  "server/src/routes/messengerFileRoutes.test.ts",
+  "server/src/routes/messengerFileRoutes.ts",
+  "server/src/routes/messengerRoutes.ts",
+  "server/src/services/DownloadTokenStore.ts",
+  "server/src/services/messenger/attachments.ts",
+  "server/src/services/messenger/types.ts"
+ ],
+ "verification_cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/messenger-attachments/waves/verify.sh",
+ "regression_baseline_path": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/waves/regression-baseline.json",
+ "queue": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-4/.kiwi/deferred-srs-mutations.jsonl",
+ "manifest": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-4/.kiwi/lane-manifest.json",
+ "lane_plan": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/waves/stage-4/lanes.lock.json",
+ "design": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/design/00.design.md",
+ "constraints": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/design/constraints.json",
+ "prd": "/home/beom/work/git/BuilderGate/docs/prd/2026-12-06.messenger-attachments.prd.md",
+ "flags": [
+  "--auto"
+ ],
+ "carried": [
+  "From wave-3 verification (verify-wave-3-round-2.json residual 3): blobStore may report an id through onRemoved even when a concurrent re-upload put the file back; before marking an attachment \"removed\" from that callback, re-check the index (has/stat) and skip ids that are present again. Add a test for it.",
+  "From wave-3 verification residual 2: a leftover settings.json.corrupt-* keeps the messenger storage-unavailable until both directories are chosen again; make sure the W4 UI shows that state with a clear way to choose the directories (no silent broken send)."
+ ],
+ "forbidden": [
+  "SRS mutation tools or any write under docs/spec/ or docs/sds/",
+  "writing kiwi/pipeline.jsonl or kiwi/waves.jsonl",
+  "merge, push, PR",
+  "weakening or deleting existing tests",
+  "git add -A / git commit -a (stage explicit pathspecs)",
+  "AI signatures or Co-Authored-By in commit messages; step markers in commit titles",
+  "stopping or killing processes on TCP 2001/2002/3333/3334 (production daemon); pkill pattern kills; taskkill /T",
+  "starting servers on 3333/3334; running Playwright or any browser",
+  "writing BUILDERGATE_PASSWORD values or any secret to files",
+  "running the consumer manifest reseal (host does it)",
+  "editing sealed files server/src/ws/WsRouter.ts, wsSendPolicy.ts, TerminalResourcePolicy*.ts, fairSchedulerAuthorityLocator.ts, terminalFairnessCharacterization.ts",
+  "npm run build / vite build / dev servers"
+ ]
+}
