@@ -427,3 +427,82 @@ test('FR-MSG-024 AC-8: a repeated clientMsgId answers the stored message even af
   assert.equal(after.length, before, 'nothing new is stored');
   assert.equal(after.filter((message) => message.clientMsgId === id).length, 1);
 });
+
+/** Posts of bob: the first one waits until released, the later ones go through. */
+function holdFirstPost(net: FakeNetwork): void {
+  let first = true;
+  net.hold = (call) => {
+    if (call.tool !== ROOM_PEER.post || !first) return false;
+    first = false;
+    return true;
+  };
+}
+
+async function hostOrder(alice: FakeServer, bob: FakeServer, net: FakeNetwork, roomId: string): Promise<void> {
+  await net.idle();
+  await bob.svc.tick();
+  await net.idle();
+  const hostLog = ((await view(alice, roomId)).messages as Rec[]).filter((message) => (message.from as Rec).kind !== 'system');
+  const firstSeq = hostLog[0]?.seq as number;
+  assert.deepEqual(hostLog.map((message) => [message.seq, message.text]), [[firstSeq, 'first typed'], [firstSeq + 1, 'second typed']]);
+  for (const sessionKey of ['a1', 'a2']) assert.deepEqual(bodies(alice, sessionKey), ['first typed', 'second typed'], `pastes into ${sessionKey}`);
+  for (const sessionKey of ['b1', 'b2']) assert.deepEqual(bodies(bob, sessionKey), ['first typed', 'second typed'], `pastes into ${sessionKey}`);
+}
+
+// @req FR-MSG-024 AC-13
+test('FR-MSG-024 AC-13, FR-MSG-025 AC-3: a later post never overtakes an earlier one that timed out; after the flush the keeping PC numbers them in typed order', async () => {
+  const { net, alice, bob, roomId } = await hostAndMember();
+  holdFirstPost(net);
+  const sendingFirst = bob.svc.postFromUi(roomId, 'first typed', { clientMsgId: 'cm_firstTyped1' });
+  await until(() => net.heldCount === 1 && bob.hostWaits.length === 1, 'the first post is open and the member waits');
+  net.endHostWaits('bob');
+  assert.equal((await sendingFirst as Rec).status, 'waiting-host');
+  const sendingSecond = bob.svc.postFromUi(roomId, 'second typed', { clientMsgId: 'cm_secondTyped' });
+  await until(() => bob.hostWaits.length === 1, 'the second send waits for the keeping PC');
+  net.releaseHeld(false);
+  net.endHostWaits('bob');
+  assert.equal((await sendingSecond as Rec).ok, true);
+  net.hold = null;
+  await hostOrder(alice, bob, net, roomId);
+});
+
+// @req FR-MSG-024 AC-13
+test('FR-MSG-024 AC-13, FR-MSG-025 AC-3: a later post never overtakes an earlier one that found the link down; after the flush the keeping PC numbers them in typed order', async () => {
+  const { net, alice, bob, roomId } = await hostAndMember();
+  net.dropTools.add(ROOM_PEER.post);
+  const sendingFirst = bob.svc.postFromUi(roomId, 'first typed', { clientMsgId: 'cm_firstTyped1' });
+  await until(() => bob.hostWaits.length === 1, 'the first send waits for the keeping PC');
+  net.endHostWaits('bob');
+  assert.equal((await sendingFirst as Rec).status, 'waiting-host');
+  await net.idle();
+  net.dropTools.delete(ROOM_PEER.post);
+  const sendingSecond = bob.svc.postFromUi(roomId, 'second typed', { clientMsgId: 'cm_secondTyped' });
+  await until(() => bob.hostWaits.length === 1, 'the second send waits for the keeping PC');
+  net.endHostWaits('bob');
+  assert.equal((await sendingSecond as Rec).ok, true);
+  await hostOrder(alice, bob, net, roomId);
+});
+
+// @req FR-MSG-024 AC-5 AC-6
+test('FR-MSG-024 AC-5, AC-6: on a hung link one call timeout pastes every waiting message here; no later post waits for a timeout of its own', async () => {
+  const { net, bob, roomId } = await hostAndMember();
+  net.hold = (call) => call.tool === ROOM_PEER.post;
+  const sendingFirst = bob.svc.postFromUi(roomId, 'first typed', { clientMsgId: 'cm_firstTyped1' });
+  await until(() => net.heldCount === 1 && bob.hostWaits.length === 1, 'the first post is open and the member waits');
+  net.endHostWaits('bob');
+  assert.equal((await sendingFirst as Rec).status, 'waiting-host');
+  const sendingSecond = bob.svc.postFromUi(roomId, 'second typed', { clientMsgId: 'cm_secondTyped' });
+  await until(() => bob.hostWaits.length === 1, 'the second send waits for the keeping PC');
+  net.endHostWaits('bob');
+  assert.equal((await sendingSecond as Rec).status, 'waiting-host');
+  assert.equal(net.heldCount, 1, 'one post is open');
+  net.releaseHeld(false);
+  await until(() => bodies(bob, 'b2').length === 2, 'both messages are pasted here').catch(() => undefined);
+  const pending = net.heldCount;
+  const pasted = { b1: bodies(bob, 'b1'), b2: bodies(bob, 'b2') };
+  net.hold = null;
+  net.releaseHeld(false);
+  await net.idle();
+  assert.deepEqual(pasted, { b1: ['first typed', 'second typed'], b2: ['first typed', 'second typed'] });
+  assert.equal(pending, 0, 'no later post is waiting for its own timeout');
+});
