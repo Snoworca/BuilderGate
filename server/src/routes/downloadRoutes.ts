@@ -65,6 +65,11 @@ export function createDownloadRoutes(store: DownloadTokenStore, zip?: ZipArchive
       }
       return;
     }
+    // @req FR-MSG-035 AC-4: a room file link is spent only by the messenger's own link route.
+    if (target.kind === 'room-file') {
+      sendError(res, new AppError(ErrorCode.DOWNLOAD_TOKEN_INVALID));
+      return;
+    }
     // The file can change between the token and the download; it must still be a regular file.
     const stat = await fs.promises.stat(target.path).catch(() => null);
     if (stat === null) {

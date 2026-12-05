@@ -17,9 +17,11 @@ export const DEFAULT_REQUEST_BODY_DEADLINE_MS = 300_000;
 export const DEFAULT_UPLOAD_IDLE_TIMEOUT_MS = 60_000;
 
 const UPLOAD_PATH = /^\/api\/sessions\/[^/]+\/files\/upload(?:\?|$)/;
+/** @req FR-MSG-031 AC-4: a room file upload is an upload too. */
+const MESSENGER_UPLOAD_PATH = /^\/api\/messenger\/rooms\/[^/]+\/files(?:\?|$)/;
 
 export function isUploadRequest(method: string | undefined, url: string | undefined): boolean {
-  return method === 'PUT' && UPLOAD_PATH.test(url ?? '');
+  return method === 'PUT' && (UPLOAD_PATH.test(url ?? '') || MESSENGER_UPLOAD_PATH.test(url ?? ''));
 }
 
 /**

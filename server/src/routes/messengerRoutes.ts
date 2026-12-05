@@ -15,7 +15,7 @@ export interface MessengerRoutesDeps {
   labels?: LabelStore;
 }
 
-const STATUS_BY_CODE: Record<string, number> = {
+export const MESSENGER_STATUS_BY_CODE: Readonly<Record<string, number>> = {
   ROOM_NOT_FOUND: 404,
   INVITE_NOT_FOUND: 404,
   APPROVAL_NOT_FOUND: 404,
@@ -29,20 +29,30 @@ const STATUS_BY_CODE: Record<string, number> = {
   MOVE_IN_PROGRESS: 409,
   STORAGE_UNAVAILABLE: 503,
   STORAGE_MOVING: 503,
+  // @req FR-MSG-031 AC-9: the file codes.
+  FILE_TOO_LARGE: 413,
+  FILE_NOT_FOUND: 404,
+  FILE_NOT_ON_THIS_PC: 409,
+  FILE_REMOVED: 410,
+  TOO_MANY_FILES: 400,
+  TOO_MANY_UPLOADS: 429,
+  FILE_TOO_LARGE_FOR_ROOM: 413,
+  MESSAGE_NOT_FOUND: 404,
+  LINK_NOT_FOUND: 404,
 };
 
-function reply(res: Response, result: Rec): void {
+export function messengerReply(res: Response, result: Rec): void {
   if (result.ok === false) {
-    res.status(STATUS_BY_CODE[String(result.code)] ?? 400).json(result);
+    res.status(MESSENGER_STATUS_BY_CODE[String(result.code)] ?? 400).json(result);
     return;
   }
   res.json(result.ok === true ? result : { ok: true, ...result });
 }
 
-function handle(work: (req: Request) => Promise<Rec> | Rec) {
+export function handleMessengerRequest(work: (req: Request) => Promise<Rec> | Rec) {
   return async (req: Request, res: Response) => {
     try {
-      reply(res, await work(req));
+      messengerReply(res, await work(req));
     } catch (error) {
       console.error('[Messenger] Request failed:', error instanceof Error ? error.message : error);
       res.status(500).json({ ok: false, code: 'INTERNAL_ERROR' });
@@ -75,6 +85,8 @@ function numberQuery(value: unknown): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+const handle = handleMessengerRequest;
+
 export function createMessengerRoutes(deps: MessengerRoutesDeps): Router {
   const router = Router();
   const { rooms } = deps;
@@ -98,7 +110,10 @@ export function createMessengerRoutes(deps: MessengerRoutesDeps): Router {
   router.post('/rooms', handle((req) => rooms.createRoom(body(req) as Parameters<RoomService['createRoom']>[0])));
   router.get('/rooms/:id', handle((req) => rooms.getRoom(req.params.id, { before: numberQuery(req.query.before), limit: numberQuery(req.query.limit) })));
   // @req FR-MSG-024 AC-7: the web client's clientMsgId makes a retry safe (FR-MSG-025 AC-8).
-  router.post('/rooms/:id/messages', handle((req) => rooms.postFromUi(req.params.id, body(req).text, { clientMsgId: body(req).clientMsgId })));
+  // @req FR-MSG-033 AC-12: the files of the message, uploaded before.
+  router.post('/rooms/:id/messages', handle((req) => rooms.postFromUi(req.params.id, body(req).text, { clientMsgId: body(req).clientMsgId, attachments: body(req).attachments })));
+  // @req FR-MSG-031 AC-8: the sender removes a row the keeping PC refused.
+  router.delete('/rooms/:id/outbox/:clientMsgId', handle((req) => rooms.discardFailed(req.params.id, req.params.clientMsgId)));
   router.post('/rooms/:id/read', handle((req) => rooms.markRead(req.params.id, body(req).seq)));
   router.post('/rooms/:id/invite', handle((req) => rooms.invite(req.params.id, body(req))));
   router.post('/rooms/:id/invite-code', handle((req) => rooms.inviteCode(req.params.id, body(req).message)));

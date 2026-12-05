@@ -21,7 +21,17 @@ export interface ZipDownloadTarget {
   jobId: string;
 }
 
-export type DownloadTarget = FileDownloadTarget | ZipDownloadTarget;
+/** @req FR-MSG-035 AC-4: one room file, read again through the room's file index when the link is spent. */
+export interface RoomFileDownloadTarget {
+  kind: 'room-file';
+  roomId: string;
+  fileId: string;
+  name: string;
+  /** SEC-MSG-001 AC-5: asked for inline; honoured only for a sniffed image. */
+  inline: boolean;
+}
+
+export type DownloadTarget = FileDownloadTarget | ZipDownloadTarget | RoomFileDownloadTarget;
 
 type Entry = DownloadTarget & { expiresAt: number };
 
@@ -56,6 +66,9 @@ export class DownloadTokenStore {
     if (entry === undefined) return null;
     this.entries.delete(token);
     if (entry.expiresAt <= this.now()) return null;
+    if (entry.kind === 'room-file') {
+      return { kind: 'room-file', roomId: entry.roomId, fileId: entry.fileId, name: entry.name, inline: entry.inline };
+    }
     if (entry.kind === 'zip') {
       return { kind: 'zip', sessionId: entry.sessionId, paths: [...entry.paths], name: entry.name, jobId: entry.jobId };
     }
