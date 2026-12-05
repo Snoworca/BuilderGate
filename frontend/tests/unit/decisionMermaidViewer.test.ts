@@ -212,9 +212,9 @@ test('FR-DEC-015 AC-13: the eight viewer keys are in both catalogs', () => {
 test('FR-DEC-015 AC-1: the toolbar sits at the top-right, shows on hover and focus within, and always where nothing can hover', () => {
   const css = readText('../../src/components/decision/DecisionWindow.css').replace(/\/\*[\s\S]*?\*\//g, '');
   const toolbarRule = /\.decision-mermaid-toolbar\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-  assert.match(toolbarRule, /position:\s*absolute/);
+  assert.match(toolbarRule, /position:\s*sticky/);
   assert.match(toolbarRule, /top:/);
-  assert.match(toolbarRule, /right:/);
+  assert.match(toolbarRule, /justify-self:\s*end/);
   assert.match(toolbarRule, /opacity:\s*0/, 'hidden until asked for');
   assert.match(css, /\.decision-mermaid-viewer:hover\s+\.decision-mermaid-toolbar/, 'shown on hover');
   assert.match(css, /\.decision-mermaid-viewer:focus-within\s+\.decision-mermaid-toolbar/, 'shown on focus within');
@@ -643,6 +643,114 @@ test('SEC-DEC-002 AC-9: the window holds the given SVG through the component tre
     assert.doesNotMatch(source, /document\.write|createObjectURL|\bBlob\b|data:|blob:|\.innerHTML\s*=/, file + ' has no second way to put content in a window');
     assert.doesNotMatch(source, /renderDecisionMermaid|from 'mermaid'|import\(\s*'mermaid'/, file + ' never renders mermaid');
   }
+});
+
+// ---- AC-15: the first zoom-in on touch keeps the place ------------------------------------------
+
+interface Scrolled { className: string; block: string }
+/** jsdom has no scrollIntoView; every browser element does. The stub records who was asked and how. */
+function recordScrollIntoView(): Scrolled[] {
+  const calls: Scrolled[] = [];
+  const proto = view().Element.prototype as unknown as Record<string, unknown>;
+  proto.scrollIntoView = function scrollIntoView(this: Element, options?: ScrollIntoViewOptions) {
+    calls.push({ className: this.getAttribute('class') ?? '', block: String(options?.block) });
+  };
+  return calls;
+}
+test.afterEach(() => { delete (view().Element.prototype as unknown as Record<string, unknown>).scrollIntoView; });
+
+const rectAt = (top: number, height: number) => () => ({ x: 0, y: top, left: 0, top, width: 322, height, right: 322, bottom: top + height, toJSON: () => ({}) }) as DOMRect;
+const SCREEN_TOP = 61;
+
+/**
+ * The measured phone case, as far as jsdom can hold it: a 322 x 2391 px diagram box inside a page
+ * scroller whose visible part starts at y 61, with the box top `scrolledIn` px above that line
+ * (negative: below it).
+ */
+async function mountTallDiagram(scrolledIn: number) {
+  const mountedViewer = await mount({ svg: SVG('a'), theme: 'dark' });
+  mountedViewer.surface.style.overflowY = 'auto';
+  mountedViewer.surface.getBoundingClientRect = rectAt(SCREEN_TOP, 722);
+  const viewport = viewportOf(mountedViewer.container);
+  viewport.getBoundingClientRect = rectAt(SCREEN_TOP - scrolledIn, 2391);
+  Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 322 });
+  Object.defineProperty(viewport, 'clientHeight', { configurable: true, value: 2391 });
+  return { ...mountedViewer, viewport };
+}
+
+test('FR-DEC-015 AC-15: on touch the first zoom-in with the top of the box on screen keeps the top of the diagram at the top of the box and brings the box into view', async () => {
+  const { container } = await mountTallDiagram(-322);
+  await setMedia(TOUCH_INPUT_QUERY, true);
+  const scrolled = recordScrollIntoView();
+  await click(button(container, 'zoomIn'));
+  assert.equal(transformOf(container), 'translate(-40.25px, 0px) scale(1.25)', 'not the centre anchor, which is y -298.875');
+  assert.equal(scrolled.length, 1, 'the box was brought into view once');
+  assert.match(scrolled[0].className, /\bdecision-mermaid-view(?:er|port)\b/, 'the diagram box');
+  assert.equal(scrolled[0].block, 'nearest');
+});
+
+test('FR-DEC-015 AC-15: on touch the first zoom-in 1200 px into the box puts the row that was at the top of the screen at the top of the box', async () => {
+  const { container } = await mountTallDiagram(1200);
+  await setMedia(TOUCH_INPUT_QUERY, true);
+  const scrolled = recordScrollIntoView();
+  await click(button(container, 'zoomIn'));
+  assert.equal(transformOf(container), 'translate(-40.25px, -1500px) scale(1.25)');
+  assert.equal(scrolled.length, 1);
+  await click(button(container, 'zoomIn'));
+  assert.equal(transformOf(container), 'translate(-90.5625px, -2173.875px) scale(1.5625)', 'a zoom inside the capped box is around its middle, as before');
+  assert.equal(scrolled.length, 1, 'and scrolls nothing');
+});
+
+test('FR-DEC-015 AC-15: the + key zooms in from the fitted size the same way', async () => {
+  const { container, viewport } = await mountTallDiagram(1200);
+  await setMedia(TOUCH_INPUT_QUERY, true);
+  const scrolled = recordScrollIntoView();
+  assert.equal(await press(viewport, '+'), true);
+  await settle();
+  assert.equal(transformOf(container), 'translate(-40.25px, -1500px) scale(1.25)');
+  assert.equal(scrolled.length, 1);
+});
+
+test('FR-DEC-015 AC-15: for a fine pointer the first zoom-in stays around the middle of the box and scrolls nothing', async () => {
+  const { container } = await mountTallDiagram(1200);
+  const scrolled = recordScrollIntoView();
+  await click(button(container, 'zoomIn'));
+  assert.equal(transformOf(container), 'translate(-40.25px, -298.875px) scale(1.25)');
+  assert.equal(scrolled.length, 0);
+  await setMedia(TOUCH_INPUT_QUERY, true);
+  await setMedia(TOUCH_INPUT_QUERY, false);
+  assert.equal(scrolled.length, 0, 'a change of input device is not a zoom');
+});
+
+// ---- AC-16: the toolbar stays on screen --------------------------------------------------------
+
+test('FR-DEC-015 AC-16: inline the toolbar is sticky with a top offset over the diagram box, on every input device, and no ancestor rule of the diagram traps it', () => {
+  const css = readText('../../src/components/decision/DecisionWindow.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({ selector: match[1].trim(), body: match[2] }));
+  const exact = (selector: string) => rules.filter((rule) => rule.selector === selector).map((rule) => rule.body).join('\n');
+  const toolbar = exact('.decision-mermaid-toolbar');
+  assert.match(toolbar, /position:\s*sticky/);
+  assert.match(toolbar, /(?:^|[\s;])top:\s*var\(--sp-\d\)/, 'a top offset from a token');
+  // Sticky and still over the box, not above it: the toolbar and the viewport share one grid cell.
+  assert.match(exact('.decision-mermaid-viewer'), /display:\s*grid/);
+  assert.match(toolbar, /grid-area:\s*1\s*\/\s*1/);
+  assert.match(exact('.decision-mermaid-viewport'), /grid-area:\s*1\s*\/\s*1/);
+  // Every other rule that places the toolbar belongs to the separate window; none is for touch or a phone.
+  const placedElsewhere = rules.filter((rule) => rule.selector.includes('.decision-mermaid-toolbar') && /(?:^|[\s;])position:/.test(rule.body) && !/position:\s*sticky/.test(rule.body));
+  assert.equal(placedElsewhere.filter((rule) => !rule.selector.includes('.decision-mermaid-window')).map((rule) => rule.selector).join(' | '), '', 'rules that take the sticky place away inline');
+  // A box that scrolls sideways is a scroll container, and a sticky toolbar would stick to it instead of the page.
+  const wrapper = rules.filter((rule) => rule.selector.includes('.decision-md-mermaid[data-decision-mermaid="drawn"]')).map((rule) => rule.body).join('\n');
+  assert.match(wrapper, /overflow(?:-x)?:\s*visible/, 'the wrapper of a drawn diagram does not scroll');
+});
+
+test('FR-DEC-015 AC-16 AC-8: in the separate window the toolbar keeps its fixed top-right place', () => {
+  const css = readText('../../src/components/decision/DecisionWindow.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = /\.decision-mermaid-window\s+\.decision-mermaid-toolbar\s*\{([^}]*)\}/.exec(css)?.[1] ?? 'no rule';
+  assert.match(rule, /position:\s*absolute/);
+  assert.match(rule, /right:\s*var\(--sp-1\)/);
+  assert.match(rule, /opacity:\s*1/);
+  const viewer = /\.decision-mermaid-window\s+\.decision-mermaid-viewer\s*\{([^}]*)\}/.exec(css)?.[1] ?? 'no rule';
+  assert.match(viewer, /display:\s*block/);
 });
 
 // ---- AC-14: styles -----------------------------------------------------------------------------

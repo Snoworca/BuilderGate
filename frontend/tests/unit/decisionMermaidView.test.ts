@@ -19,6 +19,7 @@ import {
   touchPans,
   viewAfterKey,
   viewTransform,
+  viewWhenCapStarts,
   wheelFactor,
   wheelZooms,
   zoomBy,
@@ -194,4 +195,35 @@ test('FR-DEC-015 AC-8: the window is the natural size plus chrome, capped at 90 
   const phone = diagramWindowSize({ width: 10, height: 10 }, { availWidth: 200, availHeight: 200 });
   assert.equal(phone.width, 180, 'the cap wins over the minimum');
   assert.equal(phone.height, 180);
+});
+
+// ---- AC-15: the first zoom-in on touch, when the tall box becomes the capped one ----------------
+
+/** The measured case: a 322 x 2391 px box whose page scroller shows the screen from y 61 down. */
+const MEASURED_CENTRE = { x: 161, y: 1195.5 };
+const SCREEN_TOP = 61;
+
+test('FR-DEC-015 AC-15: with the top of the box on screen the first zoom-in keeps the top of the diagram at the top of the box', () => {
+  const centred = zoomIn(FITTED_VIEW, MEASURED_CENTRE);
+  assert.equal(centred.y, -298.875, 'the centre anchor alone leaves the top of the diagram 299 px above the box');
+  const anchored = viewWhenCapStarts(FITTED_VIEW, centred, { boxTop: 383, boxHeight: 2391, visibleTop: SCREEN_TOP });
+  assert.equal(viewTransform(anchored), 'translate(-40.25px, 0px) scale(1.25)');
+});
+
+test('FR-DEC-015 AC-15: with the page scrolled 1200 px into the box the diagram row that was at the top of the screen is at the top of the box', () => {
+  const centred = zoomIn(FITTED_VIEW, MEASURED_CENTRE);
+  const anchored = viewWhenCapStarts(FITTED_VIEW, centred, { boxTop: SCREEN_TOP - 1200, boxHeight: 2391, visibleTop: SCREEN_TOP });
+  assert.equal(viewTransform(anchored), 'translate(-40.25px, -1500px) scale(1.25)');
+  assert.equal((0 - anchored.y) / anchored.scale, 1200, 'the fitted row drawn at the top of the box');
+});
+
+test('FR-DEC-015 AC-15: the row is the one the view before the zoom showed there, and a box that is off screen anchors at its nearest end', () => {
+  const before = { scale: 0.5, x: 10, y: 100 };
+  const after = { scale: 1.25, x: -7, y: 999 };
+  const anchored = viewWhenCapStarts(before, after, { boxTop: -1200, boxHeight: 2391, visibleTop: 0 });
+  assert.equal(viewTransform(anchored), 'translate(-7px, -2750px) scale(1.25)', 'row (1200 - 100) / 0.5 = 2200 of the fitted diagram');
+  const above = viewWhenCapStarts(FITTED_VIEW, zoomIn(FITTED_VIEW, ORIGIN), { boxTop: -9000, boxHeight: 2391, visibleTop: 0 });
+  assert.equal(above.y, -2391 * 1.25, 'a box wholly above the screen: its bottom row');
+  const below = viewWhenCapStarts(FITTED_VIEW, zoomIn(FITTED_VIEW, ORIGIN), { boxTop: 5000, boxHeight: 2391, visibleTop: 0 });
+  assert.equal(below.y, 0, 'a box wholly below the screen: its top row');
 });
