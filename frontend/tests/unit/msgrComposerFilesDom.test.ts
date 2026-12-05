@@ -177,3 +177,20 @@ test('carried finding FR-MSG-030: an upload answered STORAGE_UNAVAILABLE shows t
   await settle(10);
   assert.notEqual(document.querySelector('.msgr-att-storage'), null);
 });
+
+test('FR-MSG-030 AC-16: the storage notice goes away once a retried upload succeeds', async () => {
+  await openRoom();
+  await choose([fileOf('a.txt', 3)]);
+  await act(async () => { FakeXhr.all[0]?.answer(503, { ok: false, code: 'STORAGE_UNAVAILABLE' }); });
+  await settle(10);
+  assert.equal(document.querySelectorAll('.msgr-att-storage').length, 1);
+  const retry = document.querySelectorAll<HTMLButtonElement>('.msgr-att-staged button')[0];
+  assert.equal(retry?.textContent?.trim(), en['messenger.attachment.retry']);
+  await act(async () => { retry?.click(); });
+  await settle(10);
+  assert.equal(FakeXhr.all.length, 2, 'the retry sent the file again');
+  await act(async () => { FakeXhr.all[1]?.answer(200, { ok: true, id: ID }); });
+  await settle(10);
+  assert.deepEqual(stagedNames(), ['a.txt']);
+  assert.equal(document.querySelectorAll('.msgr-att-storage').length, 0, 'no storage notice beside an uploaded file');
+});
