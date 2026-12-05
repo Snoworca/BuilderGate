@@ -208,6 +208,16 @@ function coalescedWriter(write: () => Promise<void>, onError: (error: unknown) =
   };
 }
 
+/**
+ * Runs `work` once the work chained last under `key` has settled, with that work's value (undefined if it threw). Keys never
+ * wait for each other; the stored chain never rejects.
+ */
+function chainAfter<T>(chains: Map<string, Promise<unknown>>, key: string, work: (previous: unknown) => Promise<T>): Promise<T> {
+  const next = (chains.get(key) ?? Promise.resolve()).then(work);
+  chains.set(key, next.catch(() => undefined));
+  return next;
+}
+
 function fail(code: string, extra: Rec = {}): Fail {
   return { ok: false, code, ...extra };
 }
@@ -1506,13 +1516,19 @@ export class RoomService {
     return sendAnswer({ ...message, seq, held: posted.held === true }, planned(message));
   }
 
-  /** @req FR-MSG-024 AC-13 FR-MSG-025 AC-3: a member's posts of one room reach the keeping PC in the order sent. */
+  /**
+   * @req FR-MSG-024 AC-13 FR-MSG-025 AC-3: a member's posts of one room reach the keeping PC in the order sent. A post waits for
+   * the room's earlier post; when that one did not reach the keeping PC and an earlier message still waits in the outbox, it is
+   * not sent but ends the same way (@req FR-MSG-024 AC-5 AC-6: pasted here at once), and the next sync sends the outbox in order.
+   */
   private postInOrder(record: RoomRecord, message: RoomMessage): Promise<Rec> {
     const roomId = record.room.id;
-    const posting = (this.postChains.get(roomId) ?? Promise.resolve())
-      .then(() => this.deps.transport.call(record.room.hostNode, ROOM_PEER.post, { roomId, message }));
-    this.postChains.set(roomId, posting.catch(() => undefined));
-    return posting;
+    return chainAfter(this.postChains, roomId, async (previous) => {
+      const earlier = previous as Rec | undefined;
+      const behindEarlier = this.outboxOf(roomId).findIndex((queued) => queued.clientMsgId === message.clientMsgId) > 0;
+      if (earlier?.ok !== true && behindEarlier) return earlier ?? fail('HOST_NOT_TRIED');
+      return this.deps.transport.call(record.room.hostNode, ROOM_PEER.post, { roomId, message });
+    });
   }
 
   /**
@@ -3265,10 +3281,8 @@ export class RoomService {
   }
 
   private serial<T>(roomId: string, work: () => Promise<T>): Promise<T> {
-    const next = (this.chains.get(roomId) ?? Promise.resolve()).then(work, work);
-    const settled = next.catch(() => undefined);
-    this.chains.set(roomId, settled);
-    this.track(settled);
+    const next = chainAfter(this.chains, roomId, work);
+    this.track(this.chains.get(roomId)!);
     return next;
   }
 
