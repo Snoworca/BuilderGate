@@ -425,6 +425,8 @@
     "./tests/unit/msgrLanNoticeDom.test.ts",
     "./tests/unit/msgrJoinContactsDom.test.ts",
     "./tests/unit/msgrPopoutDom.test.ts",
+    "./tests/unit/msgrSendingDom.test.ts",
+    "./tests/unit/roomSendQueue.test.ts",
     "./tests/unit/appTheme.test.ts",
     "./tests/unit/lightThemeTokens.test.ts",
     "./tests/unit/terminalLightTheme.test.ts",
