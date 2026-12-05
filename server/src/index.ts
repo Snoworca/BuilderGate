@@ -164,7 +164,11 @@ import { createPeerHelloAuthenticator } from './services/messenger/peerAuth.js';
 import { createLanReceiver, lanAddressAllowed, lanStateView, openLanPeerListener, type LanReceiver } from './services/messenger/lanListener.js';
 import { createMessengerNetRoutes } from './routes/messengerNetRoutes.js';
 import { createRoomService, pasterAnswer, pasterTargetAnswer, type RoomService } from './services/messenger/roomService.js';
-import { createFileRoomStore } from './services/messenger/roomStore.js';
+import { createFileRoomStore, DEFAULT_MESSENGER_DIR } from './services/messenger/roomStore.js';
+import { createNodeBlobFs } from './services/messenger/blobFs.js';
+import { createBlobStore } from './services/messenger/blobStore.js';
+import { MESSENGER_SETTINGS_DEFAULTS, messengerStorageDirs } from './services/messenger/messengerSettings.js';
+import { resolveStorage } from './services/messenger/storageMove.js';
 import { callRoomPeerTool, isRoomPeerTool } from './services/messenger/roomPeerTools.js';
 import { createWebhookNotifier } from './services/messenger/webhookNotifier.js';
 import { createMessengerRoutes } from './routes/messengerRoutes.js';
@@ -2033,8 +2037,30 @@ async function startServer(): Promise<void> {
     messengerNetRef = messengerNet;
     // FR-MSG-001..007, 009..013, 015: the rooms. Peer calls go over the same links with scope mcp:room.
     const findPeer = (node: string) => peerLinkManager.list().find((peer) => peer.name.toLowerCase() === node.toLowerCase());
+    // @req FR-MSG-030 AC-13 AC-15: settings.json is read first; the logs and the file store then open in the directories
+    // it names, or the messenger starts storage-unavailable when one of them is missing or belongs to another store.
+    const messengerDataDir = path.resolve(DEFAULT_MESSENGER_DIR);
+    const messengerFs = createNodeBlobFs();
+    const messengerRoomStore = createFileRoomStore(messengerDataDir);
+    const messengerSettingsAtStart = await messengerRoomStore.load();
+    const messengerStorage = await resolveStorage(messengerFs, {
+      settings: messengerSettingsAtStart.settings, dataDir: messengerDataDir, settingsUnreadable: messengerSettingsAtStart.settingsUnreadable,
+    });
+    const messengerDirs = messengerStorage.state === 'ready' ? messengerStorage.dirs : messengerStorageDirs(MESSENGER_SETTINGS_DEFAULTS, messengerDataDir);
+    messengerRoomStore.setLogsRoot(messengerDirs.logsDir);
+    if (messengerStorage.state !== 'ready') console.warn(`[Messenger] Storage unavailable (${messengerStorage.reason}): ${messengerStorage.path}`);
+    // @req FR-MSG-028 FR-MSG-029: the file store; wave 3 has no message that names a file, so no file counts as referenced.
+    const messengerFiles = createBlobStore({
+      fs: messengerFs,
+      root: messengerDirs.filesDir,
+      storageLimitBytes: () => Number(messengerRoomsRef?.settingsView().storageLimitBytes ?? MESSENGER_SETTINGS_DEFAULTS.storageLimitBytes),
+      references: { ready: () => messengerRoomsRef !== null, isReferenced: () => false },
+      state: messengerStorage.state === 'ready' ? 'open' : 'unavailable',
+      log: (event) => console.warn('[Messenger]', JSON.stringify(event)),
+    });
     const messengerRooms = createRoomService({
-      store: createFileRoomStore(),
+      store: messengerRoomStore,
+      storage: { fs: messengerFs, dataDir: messengerDataDir, files: messengerFiles, status: messengerStorage },
       transport: {
         nodeName: () => peerLinkManager.nodeName(),
         isConnected: (node) => findPeer(node)?.state === 'connected',
@@ -2057,6 +2083,7 @@ async function startServer(): Promise<void> {
     });
     await messengerRooms.start();
     messengerRoomsRef = messengerRooms;
+    await messengerFiles.start();
     // FR-MSG-021: room and person names shown on this server only.
     const messengerLabels = createLabelStore({
       notify: () => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll('messenger:changed', { reason: 'labels' }),
