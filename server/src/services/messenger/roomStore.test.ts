@@ -272,6 +272,11 @@ test('FR-MSG-030 AC-15: load says when settings.json exists and neither it nor i
     assert.equal((await createFileRoomStore(rescued).load()).settingsUnreadable, false, 'the .bak was read');
     writeFileSync(path.join(readable, 'settings.json'), JSON.stringify({ hideMoveSuggestion: true }));
     assert.equal((await createFileRoomStore(readable).load()).settingsUnreadable, false);
+    const repaired = createFileRoomStore(broken);
+    writeFileSync(path.join(broken, 'settings.json'), Buffer.alloc(16));
+    assert.equal((await repaired.load()).settingsUnreadable, true);
+    await repaired.saveSettings({ ...SIZES, hideMoveSuggestion: false });
+    assert.equal((await repaired.load()).settingsUnreadable, false, 'a saved settings.json is readable again');
   } finally {
     for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
   }
