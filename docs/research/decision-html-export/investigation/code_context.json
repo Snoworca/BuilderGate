@@ -1,0 +1,155 @@
+{
+  "issue": 360,
+  "branch": "kiwi/orch/2026-12-05.BuilderGate.decision-html-export/integration",
+  "head": "7ec13bf8",
+  "investigated": "2026-12-05",
+  "note": "Read-only investigation. Symbols are named instead of line numbers. No test or build was run.",
+  "server": {
+    "DecisionService": {
+      "file": "server/src/services/decision/DecisionService.ts",
+      "deps": "DecisionServiceDeps {db, clock, paster, notifier, sessions, terminal?} - every boundary is an interface the decision module owns (FR-DEC-001 AC-2: tests run on :memory: without filesystem). A file writer for export must be injected the same way.",
+      "methods": {
+        "register": "requestBodyProblem -> decisionBodyHash -> duplicate by (requester_session_key, doc_hash, pending) -> insertDecisionRequest; supersede(replacesId)",
+        "get": "outcome(id) -> DecisionRecord {…row, request (parsed request_json), draft (revision 0), answers (current revision), stale, requesterAlive, replacedBy, documentUnavailable?}",
+        "saveDraft": "checkDraft -> requireDocument(PENDING_ONLY) -> KEEP_OR_SET_DRAFT_FIELDS + writeDecisionAnswers(revision 0). This is what \"fill from an imported result\" already is.",
+        "submit": "checkDecision -> transition(pending->decided, DECIDE_FIELDS) + writeRevision; expectedRevision present => correct() (Decide again)",
+        "correctionPreview": "same formatter, writes nothing",
+        "resultText": "formatRevision -> formatDecisionResult (decisionTerminalText.ts); used by delivery and by the PUT draft previewText",
+        "dismiss_cancel": "closeUndecided",
+        "supersede": "private; sets superseded + superseded_by"
+      },
+      "validation": {
+        "checkDraft": "status must equal expected -> else refusal(current state, DECISION_STATE_CONFLICT); overallNote text + DECISION_NOTE_MAX_CHARS(2000); per answer answerProblem(formTypes), note limit, answerFormProblem(item of stored request: option keys exist, form fits type), isLongerThanItemLimit(text, item.maxLength) in code points",
+        "checkDecision": "checkDraft + pressEnter boolean + multiple min (multipleMinOf / chosenCount)",
+        "reuseForImport": "An imported result can be validated by exactly this path: convert BGDR payload answers to DecisionAnswerInput[] and call a non-writing variant of checkDecision. No second validator."
+      },
+      "states": {
+        "status": "DECISION_STATUSES pending|decided|cancelled|dismissed|superseded; DECISION_STATUS_TRANSITIONS",
+        "delivery": "DECISION_DELIVERY_STATES none|waiting|delivered|failed|recorded",
+        "answerVia": "DECISION_ANSWER_VIAS user|recommended-fill|deferred (a CHECK constraint in decision_answers.via: adding 'imported' needs a table rebuild, so record the decider on the request row instead)"
+      },
+      "failures": "DecisionFailure union: DECISION_NOT_FOUND, DECISION_INVALID, DECISION_ANSWER_INVALID, DECISION_NOTE_TOO_LONG, DECISION_TEXT_TOO_LONG, DECISION_DOCUMENT_UNAVAILABLE, DECISION_STATE_CONFLICT, DECISION_TARGET_GONE, DECISION_QUESTION_TOO_LONG, DECISION_QUESTION_WAITING",
+      "limits": "DECISION_NOTE_MAX_CHARS 2000, DECISION_QUESTION_MAX_CHARS 1000, DECISION_STALE_AFTER_MS 24h"
+    },
+    "decisionRoutes": {
+      "file": "server/src/routes/decisionRoutes.ts",
+      "mount": "server/src/index.ts: app.use('/api/decisions', authMiddleware, createDecisionRoutes(() => decisionFeature?.ok ? service : undefined)); authMiddleware = rememberAuthenticatedOrigin(createAuthMiddleware(...), decisionWebOrigin) (JWT)",
+      "routes": [
+        "GET /",
+        "GET /:id",
+        "PUT /:id/draft (returns previewText)",
+        "POST /:id/correction-preview",
+        "POST /:id/submit",
+        "POST /:id/dismiss",
+        "GET|POST|DELETE /:id/delivery",
+        "GET /:id/explanations",
+        "POST /:id/items/:n/explanations",
+        "POST /:id/explanations/read",
+        "POST|DELETE /:id/explanations/:q"
+      ],
+      "FAILURE_STATUS": "satisfies Record<DecisionFailure[\"code\"], number>: NOT_FOUND 404; INVALID, ANSWER_INVALID, NOTE_TOO_LONG, TEXT_TOO_LONG, QUESTION_TOO_LONG 400; STATE_CONFLICT, TARGET_GONE, QUESTION_WAITING 409; DOCUMENT_UNAVAILABLE 500. 503 DECISION_STORE_UNAVAILABLE from using(). DECISION_DELIVERY_FAILED 500.",
+      "DECISION_ROUTE_ERROR_CODES": "exported list; frontend/tests/unit/apiErrorMessages.test.ts slices the FAILURE_STATUS text of this file, so every new failure code needs API_ERROR_KEYS + apiError.<CODE> in both catalogs. apiError.DECISION_MISMATCH belongs to file jobs and must not be reused (IR-DEC-001 AC-2).",
+      "bodyLimit": "server/src/middleware/requestBodyLimit.ts requestBodyLimitBytes(maxFileSize) = max(1 MiB, maxFileSize*6 + 8 KiB); default maxFileSize 1 MiB => about 6.3 MiB per JSON request. A browser POST that carries secured SVGs must stay under it."
+    },
+    "database": {
+      "file": "server/src/services/decision/decisionDatabase.ts",
+      "path": "decisionDataPaths(cwd) => <server cwd>/data/decisions.db (node:sqlite, WAL)",
+      "schema": "DECISION_SCHEMA_VERSION = 2 (SCHEMA_V1 + SCHEMA_V2_STEP superseded_by, delivered_revision); prepareSchema upgrades in one transaction and refuses a newer version",
+      "storedRequest": "decision_requests: id DR-<n>, title, status, revision, form_types, requester_* (session key, alias, tab id), agent_kind, workspace_id/name, cwd, request_json (verbatim body, may be NULL), doc_hash, url_path, replaces_id, overall_note, ui_lang, created_at, decided_at, delivery_* , delivered_text, superseded_by, delivered_revision. decision_answers(request_id, revision, item_no, item_key, form_type, selected_option_keys, other_text, text, note, via, updated_at). decision_explanations + decision_explanation_answers.",
+      "docHash": "decisionBodyHash(body) = sha256 hex of the UTF-8 bytes of the verbatim body; exposed as DecisionRequestRecord.docHash (already reaches the window and decision.get). A request body never changes after register (no decision.update), so \"the request changed since export\" can only mean: another id (replaces/superseded) or another server/db.",
+      "noDecider": "No column records who decided. A file decision needs new columns (schema v3), e.g. decided_by_name, decided_via, imported_by, plus a place for a staged import."
+    },
+    "requestFormat": {
+      "file": "server/src/services/decision/decisionRequestValidation.ts",
+      "limits": "DECISION_REQUEST_LIMITS items 20, optionsPerItem 10, markdownCharacters 20000, totalBytes 256 KiB, mermaidBlockBytes 20 KiB, mermaidBlocks 10",
+      "markdown": "imports fromMarkdown from 'mdast-util-from-markdown' (server dependency today, with micromark). RequestWalk counts mermaid fences. No GFM extension and no HTML serializer on the server.",
+      "fields": "REQUEST_FIELDS title, lang, background, references, items, replaces; ITEM_FIELDS key, type, title, question, detail, min, max, placeholder, maxLength, allowOther, options; OPTION_FIELDS key, label, description, pros, cons, recommended, recommendReason, kind"
+    },
+    "resultText": {
+      "file": "server/src/services/decision/decisionTerminalText.ts",
+      "symbols": "formatDecisionResult(DecisionResultSource), DECISION_TERMINAL_FRAME (en/ko table: the server-side i18n precedent), decisionTerminalLang(requestLang, uiLang), sanitizeTerminalText (strips ESC, C0 except LF, paste end markers), DECISION_RESULT_MAX_CHARS 4000, DECISION_NOTE_CUT_CHARS 300",
+      "change": "The \"decided by <name> (result received as a file, imported by <user>)\" line is a new frame string in both languages and a new field of DecisionResultSource; the name goes through sanitizeTerminalText."
+    },
+    "McpDecisionTools": {
+      "file": "server/src/services/McpDecisionTools.ts",
+      "pattern": "MCP_DECISION_TOOL_NAMES (tuple) -> MCP_DECISION_TOOL_SCHEMAS, MCP_DECISION_TOOL_DESCRIPTIONS, REQUIRED_SCOPE (Record by name, so a new name fails to compile until all three have it); callMcpDecisionTool(control, name, actor, args, requester, skill) refuses without actor.sessionKey (DECISION_REQUESTER_REQUIRED) before the scope check (INVALID_SCOPE); McpDecisionService = Pick<DecisionService, register|get|list|cancel|explanations|explain>; McpDecisionControl {service(), webOrigin()}",
+      "scopes": "mcp:decisions.read (get, list, guide), mcp:decisions.write (request, cancel, explain); granted to session actors only in server/src/services/McpSecurityContract.ts, never to the fixed key",
+      "results": "Plain objects {ok:true,…} / {ok:false, code, path?, reason, guide}; ids and urlPath/url (webOrigin) but never a file path today (FR-DEC-005 AC-1 and IR-DEC-003 AC-1 say \"no file path exists\")",
+      "audit": "AUDITED_BY_ID + decisionAuditExtras(name, result): ids and status only (SEC-DEC-001 AC-5). An import result text must not reach the audit.",
+      "localOnly": "server/src/services/McpFederation.ts LOCAL_ONLY_TOOLS spreads MCP_DECISION_TOOL_NAMES, and McpToolService refuses buildergate.peer.call of a decision tool (DECISION_PEER_RELAY_REFUSED): new names in the tuple are covered automatically.",
+      "bodyLimit": "server/src/services/McpNodeHttpBoundary.ts MAX_MCP_REQUEST_BODY_BYTES = 1 MiB for an MCP request. import {id,result<=64 KB} fits. An MCP response has no such cap but HTML in a response fills the agent context, hence path."
+    },
+    "McpToolService": {
+      "file": "server/src/services/McpToolService.ts",
+      "wiring": "imports MCP_DECISION_TOOL_* and spreads them into the tool name list, schemas and descriptions; dispatch: if (isMcpDecisionTool(name)) callMcpDecisionTool(deps.decisionControl, …, await decisionRequesterOf(deps, actor, name), state.decisionSkill) wrapped in withAudit. A new decision tool added inside McpDecisionTools.ts needs NO edit of McpToolService.ts unless the control interface gains a dependency that only index.ts can supply.",
+      "requester": "decisionRequesterOf -> findLiveSession by actor.sessionKey -> {sessionKey, alias, tabId, agentKind, workspaceId, workspaceName, cwd}; undefined live session is allowed for every tool except decision.request",
+      "instructions": "MCP_SERVER_INSTRUCTIONS + alias suffix; McpServerInstructionsLength.test.ts caps the built text at 4,096 characters. Do not add a sentence for export/import; describe them in the tool descriptions and SKILL.md.",
+      "sealing": "Hash-pinned by the terminal resource consumer manifest (docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest*.json; TerminalResourcePolicyInventory.ts classifies server/src/index.ts and McpToolService.ts as name-collision rows). SRS 55 section 3 says: a commit that edits index.ts or McpToolService.ts reseals as its last step (tools/wave3/terminal-resource-consumer-manifest-reseal.ts) and passes npm run check:consumer-manifest (part of npm run test:release-pipeline). The six fair-scheduler sealed sources (WsRouter.ts, wsSendPolicy.ts, TerminalResourcePolicy.ts, TerminalResourcePolicyCanary.ts, terminalFairnessCharacterization.ts, fairSchedulerAuthorityLocator.ts) are not needed by this feature."
+    },
+    "whereAgentCanReadFiles": {
+      "precedent": "server/src/services/McpManagementTools.ts: buildergate.editor.open_html / open_markdown save text to MCP_DOCS_DIR = '.buildergate/mcp-docs' under the terminal's working directory through McpManagementControl.inspectEditorFile(sessionId, filePath, 'write') + writeEditorFile(sessionId, filePath, content) and return the absolute filePath; docFileName(iso, title, ext) builds <stamp>-<slug>.",
+      "limit": "writeEditorFile goes through FileService, whose write refuses content above config maxFileSize (default 1 MiB, FILE_TOO_LARGE). A 5 MB export does not fit that path at the default setting.",
+      "serverData": "server/data/ is git-ignored and holds decisions.db; an agent in another cwd (or WSL vs Windows path) cannot be assumed to read it, and DR-DEC-001 forbids per-request files there.",
+      "sessionCwd": "decisionRequesterOf already gives the caller cwd; the caller session (not the request owner) is the reader of the file, so the file belongs in the CALLER session folder."
+    },
+    "downloads": {
+      "DownloadTokenStore": "server/src/services/DownloadTokenStore.ts: single-use 60 s tokens for a resolved session file or a zip (FileDownloadTarget | ZipDownloadTarget); routes/downloadRoutes.ts createDownloadTokenRoutes (JWT) + createDownloadRoutes (/api/downloads, token only). Bound to session files; not needed when the export answer is returned as the POST response body and saved by the browser as a Blob.",
+      "htmlView": "server/src/routes/htmlViewRoutes.ts: HTML_VIEW_SANDBOX 'sandbox allow-scripts allow-forms allow-modals allow-popups', HTML_VIEW_CSP, HtmlViewTokenStore; serves session folder files to a sandboxed iframe (SEC-MDE-002). Useful only as an optional preview of the exported file; SRS 55 puts reuse of the open_html viewer for decisions out of scope.",
+      "fileUpload": "FR-MCP-021 one-time upload address /mcp/fu exists for MCP file upload; not needed (result <= 64 KB fits a tool argument)."
+    },
+    "feature": {
+      "file": "server/src/services/decision/decisionFeature.ts",
+      "note": "startDecisionFeature wires db, clock, paster, notifier (decisions:changed broadcast), sessions, terminal; index.ts builds decisionControl {service, webOrigin} for MCP"
+    }
+  },
+  "frontend": {
+    "DecisionWindow": {
+      "file": "frontend/src/components/decision/DecisionWindow.tsx",
+      "header": "DecisionFrame: surface 'window' => <WindowDialog titlebarActions={toggle} popout={{id,titleKey}} showCloseButton surfaceClassName='decision-window' surfaceAttributes={{'data-decision-theme': theme}}>; surface 'page'|'mobile' => .decision-surface-bar with title, toggle, IconButton close. DecisionThemeToggle is an IconButton (components/common/IconButton.tsx, glyphs in iconGlyphs.ts) with class decision-theme-toggle. The new export button goes left of the toggle in BOTH branches (titlebarActions fragment and .decision-surface-bar). DecisionFrame is also used by DecisionListWindow, which must not get the button.",
+      "menus": "frontend/src/components/ContextMenu/ContextMenu.tsx ({position, onClose, items, restoreFocusElement, title}) is the shared menu; the mock-up menu has a warning line and two actions, the mobile variant is a bottom sheet.",
+      "state": "DecisionWindow holds record, doc (readDecisionDocument), choices (DecisionChoice[]), createDraftSaver, client: DecisionClient; \"fill\" from an import = set choices + saveDraft, exactly as fillWithRecommendations does."
+    },
+    "DecisionMarkdown": {
+      "file": "frontend/src/components/decision/DecisionMarkdown.tsx",
+      "library": "react-markdown ^9 + remark-gfm ^4 with remarkDecisionReferences (decisionReferences.ts). No rehype-raw, so raw HTML is text. Components: AgentLink (isWebLink http/https only, target _blank rel noopener noreferrer, else span.decision-md-link), AgentImage (label + alt + url as text, never fetched), AgentPre (pre>code.language-mermaid => MermaidBlock), ReferenceSpan/ReferenceChip (button + expanding span).",
+      "serverSide": "The same grammar is available on the server: react-markdown is unified/remark, whose parser is mdast-util-from-markdown, which the server already depends on (plus micromark). Missing on the server: micromark-extension-gfm + mdast-util-gfm (tables, strikethrough, autolinks, task lists; both already in the frontend lock tree through remark-gfm) and an mdast->HTML serializer. react-markdown itself needs React; not usable on the server without adding react + react-dom there."
+    },
+    "decisionMermaid": {
+      "file": "frontend/src/components/decision/decisionMermaid.ts",
+      "renderDecisionMermaid": "(code, theme) => Promise<{svg} | {source}>: '$$' => source; dynamic import('mermaid'); withWindowTheme appends an init directive (theme base, PALETTE[theme], site fonts, themeCSS '', htmlLabels false); mermaid.parse suppressErrors; mermaid.render; secureDiagram(svg); temp elements removed in finally",
+      "secureDiagram": "private; parses the SVG in an inert <template>, removes img/image, inertCss on <style> and [style] (url( except #fragment, image-set, image(, src(, @import, backslashes), unwraps links that are not http(s), sets target/rel on the rest; returns template.innerHTML (an HTML-serialized SVG string)",
+      "cache": "NONE. The secured SVG lives only in MermaidBlock React state (shown) and in the DOM as div.decision-md-mermaid-svg (DiagramSvg, dangerouslySetInnerHTML) under div.decision-md-mermaid[data-decision-mermaid=drawn]. A collapsed card or an unexpanded reference has no drawn diagram. The export button must therefore call renderDecisionMermaid(code, theme) itself for every mermaid fence of the request (mock-up: \"draw the diagrams not drawn yet, then build the file\") rather than scrape the DOM.",
+      "themeDependence": "The palette is baked into the SVG at render time: one theme per export (PRD-7).",
+      "serverCheck": "The server cannot run secureDiagram (DOM) or mermaid. It receives SVG strings from an authenticated browser; it must not trust them blindly (see architecture.md security)."
+    },
+    "model": {
+      "file": "frontend/src/components/decision/decisionModel.ts",
+      "symbols": "DecisionRecord, DecisionAnswerInput, DecisionDraftBody, DecisionClient, readDecisionDocument -> DecisionDocument/DecisionDocItem/DecisionDocOption, DecisionChoice + EMPTY_CHOICE, choicesFromAnswers, pickOption/canPick/pickOther/pickLater, isUnanswered, firstUnanswered, answerOf, chosenAnswers, fillWithRecommendations, codePointLength, limitCodePoints, limitInsertedCodePoints, DECISION_NOTE_MAX_CHARS 2000, readDecisionAnswer/readDecisionPreviewAnswer",
+      "exportedFileNeeds": "The form code inside the file needs the same rules (single/multiple min-max, Write my own, Decide later, code-point limits) as plain browser JS with no imports. It is a third copy of rules that live in decisionModel.ts (browser) and DecisionService.checkDraft (server): the server check on import stays the judge."
+    },
+    "summary": {
+      "file": "frontend/src/components/decision/DecisionSummary.tsx",
+      "note": "preview is always server text (FR-DEC-007 AC-1); the import preview must be server-built as well"
+    },
+    "api": {
+      "file": "frontend/src/services/api.ts",
+      "symbols": "decisionApi: DecisionClient (list, get, saveDraft, submit, delivery, deliveryAction, cancelDelivery, correctionPreview, targets, explanations…), decisionFetch/decisionRequest/readDecisionResponse, decisionListApi. New calls: exportHtml(id, {theme, uiLang, diagrams}) returning a Blob + file name, importResult(id, {result}) returning the checked preview, and reading a staged import."
+    },
+    "errors": {
+      "file": "frontend/src/services/apiErrorMessages.ts",
+      "note": "API_ERROR_KEYS table; test derives the code list from server sources (decisionRoutes FAILURE_STATUS text)."
+    },
+    "i18n": {
+      "catalogs": "frontend/public/locales/messages.{en,ko}.json (about 140 decision.* keys; decision.theme.toLight, decision.window.title, decision.summary.decide = 결정하기)",
+      "guards": "frontend/tests/unit/i18nGuards.test.ts: key sync, every en key used as a literal in src, no Hangul in src literals, no t() at module load, no Hangul in en values, ko never transliterates Workspace",
+      "serverStrings": "Fixed strings of the exported file are produced on the server: follow DECISION_TERMINAL_FRAME (a ko/en table in a server file). The frontend Hangul guard scans frontend/src only."
+    },
+    "tests": {
+      "unit": "frontend/tests/unit/decision*.test.ts (14 files): decisionDeepLink, decisionExplanationHold, decisionKeyboard, decisionLightTheme, decisionListModel, decisionMarkdown, decisionMermaidView, decisionMermaidViewer, decisionModel, decisionSecurity, decisionStyleCoverage, decisionSummaryPreview, decisionTargetModel, decisionTheme",
+      "script": "frontend/package.json test:unit:decision lists the files one by one (tsx --tsconfig tsconfig.test.json --experimental-test-module-mocks --import ./tests/unit/assetStubLoader-register.mjs); a new decision test file must be added to this script AND to the include list of frontend/tsconfig.test.json",
+      "harness": "tests/unit/jsdomEnvironment.ts installJsdomEnvironment; decisionSecurity.test.ts runs real mermaid under jsdom with getBBox stand-ins",
+      "server": "server/src/services/decision/*.test.ts, McpDecisionTools.test.ts, routes/decisionRoutes.test.ts, McpServerInstructionsLength.test.ts (node:test through npx tsx --test from server/)",
+      "runVerify": "docs/research/decision-followup/waves/verify.sh is the previous run-pinned command (server tsc, monolithic runner, decision/MCP tests, frontend tsc -b, i18nGuards, lightThemeTokens, apiErrorMessages, decision*.test.ts glob)"
+    }
+  }
+}

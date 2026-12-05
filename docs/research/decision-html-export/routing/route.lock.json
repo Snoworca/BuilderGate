@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0.0",
+  "classifier_version": "route-classifier@2.0.0",
+  "run_id": "2026-12-05.BuilderGate.decision-html-export",
+  "rung": "R-ORCH",
+  "proposed_rung": "R-ORCH",
+  "overridden_by": null,
+  "decisive": {
+    "predicate": "D1",
+    "rung": "R-STEP",
+    "observed": [
+      "DR-DEC-001",
+      "FR-DEC-001",
+      "FR-DEC-005",
+      "FR-DEC-007",
+      "SEC-DEC-001",
+      "SEC-DEC-002",
+      "NFR-DEC-001"
+    ]
+  },
+  "removed": [
+    {
+      "rung": "R-STEP",
+      "by": "D1",
+      "observed": [
+        "DR-DEC-001",
+        "FR-DEC-001",
+        "FR-DEC-005",
+        "FR-DEC-007",
+        "SEC-DEC-001",
+        "SEC-DEC-002",
+        "NFR-DEC-001"
+      ]
+    },
+    {
+      "rung": "R-STEP",
+      "by": "D1",
+      "observed": "declared"
+    },
+    {
+      "rung": "R-STEP",
+      "by": "D3",
+      "observed": [
+        "DEC",
+        "MCP"
+      ]
+    }
+  ],
+  "alternative": null,
+  "work_mode": {
+    "value": "sdd",
+    "source": "mcp",
+    "divergence": null
+  },
+  "gates": [
+    {
+      "gate_id": "route-proposal",
+      "severity": "business-decision",
+      "options": [
+        "R-ORCH",
+        "abort"
+      ],
+      "recommended": true,
+      "withheld_because": [],
+      "resolution": {
+        "rule": "recommended-fastpath",
+        "committee_size": 0,
+        "marked_by": "classifier"
+      }
+    }
+  ],
+  "probe_path": "docs/research/decision-html-export/routing/probe.json",
+  "probe_digest": "sha256:30b24108d0afd86d680500f62f1eedf754018031cfa87ef9ed962c65c69fe3ed",
+  "decided_at": "2026-12-05T09:23:03.890Z"
+}
