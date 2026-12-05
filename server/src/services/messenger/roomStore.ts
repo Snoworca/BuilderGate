@@ -285,6 +285,15 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR, options
       return fallback;
     }
   };
+  /**
+   * @req FR-MSG-030 AC-15: a file kept aside as unreadable stays lost at a later start while neither the file nor its .bak
+   * was written since, so a restart never takes the defaults for it.
+   */
+  const keptAsUnreadable = async (file: string): Promise<boolean> => {
+    const prefix = `${path.basename(file)}.corrupt-`;
+    const names = await fs.readdir(path.dirname(file)).catch(() => [] as string[]);
+    return names.some((name) => name.startsWith(prefix));
+  };
   /** FR-MSG-017 AC-3: an unreadable state file is kept as <name>.corrupt-<time> and the .bak is read instead. */
   const readState = async <T>(file: string, fallback: T): Promise<T> => {
     const text = await fs.readFile(file, 'utf8').catch(() => null);
@@ -304,7 +313,7 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR, options
     }
     const backup = await fs.readFile(`${file}.bak`, 'utf8').catch(() => null);
     if (backup === null) {
-      if (text !== null) lostFiles.add(file);
+      if (text !== null || await keptAsUnreadable(file)) lostFiles.add(file);
       return fallback;
     }
     try {
@@ -315,7 +324,7 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR, options
       return value;
     } catch {
       console.warn(`[Messenger] ${path.basename(file)}.bak is unreadable too; starting ${path.basename(file)} empty`);
-      if (text !== null) lostFiles.add(file);
+      if (text !== null || await keptAsUnreadable(file)) lostFiles.add(file);
       return fallback;
     }
   };
