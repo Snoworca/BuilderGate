@@ -111,8 +111,12 @@ test('FR-MSG-030 AC-12: a directory PATCH answers at once with the move copying 
 test('FR-MSG-030 AC-12: a directory PATCH answers without walking the store; the move walks it in the background', async () => {
   let walk: Promise<void> | null = null;
   let release = () => {};
+  // The hold is on the file store's readdirs (at its place before and after the files move): a logs PATCH lists rooms/
+  // to size its free-space check (FR-MSG-030 AC-2), which grows with the rooms, not with the file store.
+  const fileStores = [path.join(DATA, 'files'), path.resolve('/mnt/fast/files')];
+  const inFileStore = (dir: string) => fileStores.some((root) => dir === root || dir.startsWith(`${root}${path.sep}`));
   const { files, svc } = await service({
-    wrapFs: (fs) => ({ ...fs, readdir: async (dir) => { if (walk) await walk; return fs.readdir(dir); } }),
+    wrapFs: (fs) => ({ ...fs, readdir: async (dir) => { if (walk && inFileStore(dir)) await walk; return fs.readdir(dir); } }),
   });
   for (const text of ['one', 'two', 'three']) await files.put(bytes(text), { limitBytes: 100 });
   /** The PATCH answer while every readdir (the walk) waits; 'still walking' when it did not answer within a second. */
@@ -134,7 +138,7 @@ test('FR-MSG-030 AC-12: a directory PATCH answers without walking the store; the
   assert.equal((storageOf(svc.settingsView()).lastMove as Rec | undefined)?.state, 'done', 'the move walked the store after the answer');
 
   const logsAnswer = await answerWhileWalkWaits({ logsDir: path.resolve('/mnt/fast/logs') });
-  assert.notEqual(logsAnswer, 'still walking', 'the logs PATCH did not wait for a walk of rooms/');
+  assert.notEqual(logsAnswer, 'still walking', 'the logs PATCH answered while the file-store walk is held: it never walks the file store');
   assert.deepEqual((logsAnswer as Rec).move, { kind: 'logs', state: 'copying' });
   await endWalk();
   assert.equal((storageOf(svc.settingsView()).lastMove as Rec | undefined)?.state, 'done');
@@ -201,6 +205,25 @@ test('FR-MSG-030 AC-2: a refused target answers VALIDATION_ERROR with the reason
   const mixed = await svc.patchSettings({ filesDir: path.resolve('/mnt/x'), hideMoveSuggestion: true }) as Rec;
   assert.equal(mixed.code, 'VALIDATION_ERROR', 'a directory is changed alone');
   assert.equal(storageOf(svc.settingsView()).move, undefined);
+});
+
+// @req FR-MSG-030 AC-2
+test('FR-MSG-030 AC-2: a logs PATCH into a place without free space for rooms/ is refused with NO_SPACE and starts nothing', async () => {
+  const { fs, svc } = await service();
+  await fs.mkdir(path.join(DATA, 'rooms'));
+  await fs.writeFile(path.join(DATA, 'rooms', 'rm_a.jsonl'), 'x'.repeat(1_000));
+  fs.setFreeBytes(10);
+  const answer = await svc.patchSettings({ logsDir: path.resolve('/mnt/small/logs') }) as Rec;
+  assert.equal(answer.code, 'VALIDATION_ERROR');
+  assert.equal(answer.reason, 'NO_SPACE');
+  assert.deepEqual(answer.fieldErrors, { logsDir: 'NO_SPACE' });
+  await svc.idle();
+  assert.equal(storageOf(svc.settingsView()).move, undefined, 'no move started');
+  assert.equal(storageOf(svc.settingsView()).lastMove, undefined, 'no move ran');
+  fs.setFreeBytes(1_000);
+  const fits = await svc.patchSettings({ logsDir: path.resolve('/mnt/small/logs') }) as Rec;
+  assert.equal(fits.ok, true, 'exactly the bytes of rooms/ is enough');
+  await svc.idle();
 });
 
 test('FR-MSG-030 AC-9: a failed move reports MOVE_FAILED with the step and keeps the old directory', async () => {
