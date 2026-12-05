@@ -47,6 +47,8 @@ function SizeField({ testId, label, help, bytes, disabled, onSave }: {
   const [draft, setDraft] = useState(String(mib(bytes)));
   useEffect(() => { setDraft(String(mib(bytes))); }, [bytes]);
   const commit = () => {
+    // @req FR-MSG-029 AC-7 AC-10: an untouched field never rewrites a stored value that is not a whole MiB.
+    if (draft === String(mib(bytes))) return;
     const value = Number(draft);
     if (Number.isFinite(value) && value > 0 && value * MiB !== bytes) onSave(Math.round(value * MiB));
   };
