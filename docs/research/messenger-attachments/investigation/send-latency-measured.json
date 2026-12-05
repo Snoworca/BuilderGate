@@ -1,0 +1,1030 @@
+{
+  "title": "Messenger room send latency, measured",
+  "date": "2026-12-06",
+  "head": "46f11909565b215df67d7816f11670915beac478",
+  "issue": "#363",
+  "method": {
+    "A_server": "tsx scripts in /tmp/claude-1000/s/622358901341/scratchpad/latency/ (a-host.mts, b-member.mts, c-store.mts). The real RoomService and the real file RoomStore (fsync through publishStoreAtomically) in a temp dir on the same ext4 as the repo. Paste target = production paster minus the PTY: buildRoomPaste + submitWithSeparateEnter with DEFAULT_SUBMIT_ENTER_DELAY {baseMs 1000, perKbMs 50}, real setTimeout, PTY write answered at once. Member cases use testHarness FakeNetwork with file stores; link latency added to every peer* call in both directions. 5 sends per case, svc.idle() between sends. Run one process at a time under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048.",
+    "B_end_to_end": "Frontend then server rebuilt (both EXIT=0, dist was older than source). This checkout started as `node dist/index.js` (cwd server, NODE_ENV=production PORT=2222, BUILDERGATE_CONFIG_PATH=server/data/verify-config.json5, mode 600, random password, 2FA off), PID 545749, /health buildId 5914cc10ec7f, rootsForeign false; listeners 2222/2221/23333(127.0.0.1)/23334 all PID 545749. Workspace send-latency with two bash tabs (no AI agent started), room rm_xji6icndimbuegpp with both sessions (Enter on). Playwright MCP browser tools only; timings taken in the page with performance.now (keydown Enter capture listener, fetch wrapper, requestAnimationFrame poll for the text in the list and the empty composer). WS broadcast timing measured with a node ws client because the MCP browser refused wss with the self-signed certificate (ERR_CERT_AUTHORITY_INVALID).",
+    "safety": "Before and after: Windows netstat shows 2001/2002/3333/3334 LISTENING by PID 74584 (production daemon), unchanged. Own server stopped with kill -TERM 545749 after checking its cmdline (`node dist/index.js`, cwd server, nvm node). No playwright test, no start/stop scripts."
+  },
+  "server_level": {
+    "constants": {
+      "DEFAULT_SUBMIT_ENTER_DELAY": {
+        "baseMs": 1000,
+        "perKbMs": 50
+      },
+      "delay_for_100B_frame": 1050,
+      "delay_for_truncated_5KB_frame": 1150
+    },
+    "host_cases": [
+      {
+        "label": "host 0 sessions, 100B",
+        "agentSessions": 0,
+        "bashSessions": 0,
+        "enter": true,
+        "bytes": 100,
+        "sendTotalMs": {
+          "n": 5,
+          "min": 1,
+          "median": 1.1,
+          "mean": 1.6,
+          "max": 3.5
+        },
+        "split": {
+          "numberingAndAppendLogMs": {
+            "n": 5,
+            "min": 0.8,
+            "median": 0.9,
+            "mean": 1.2,
+            "max": 2.5
+          },
+          "appendLogMs": {
+            "n": 5,
+            "min": 0.5,
+            "median": 0.7,
+            "mean": 0.8,
+            "max": 1.7
+          },
+          "pasteWaitMs": {
+            "n": 5,
+            "min": 0.2,
+            "median": 0.2,
+            "mean": 0.3,
+            "max": 0.5
+          }
+        },
+        "enterSleepsMs": [],
+        "backgroundAfterSend": {
+          "saveStateMs": 42.8,
+          "saveStateCount": 3,
+          "writeReceiptsMs": 10.4,
+          "writeReceiptsCount": 1
+        }
+      },
+      {
+        "label": "host 0 sessions, 5KB",
+        "agentSessions": 0,
+        "bashSessions": 0,
+        "enter": true,
+        "bytes": 5120,
+        "sendTotalMs": {
+          "n": 5,
+          "min": 1,
+          "median": 1.1,
+          "mean": 1.2,
+          "max": 1.5
+        },
+        "split": {
+          "numberingAndAppendLogMs": {
+            "n": 5,
+            "min": 0.8,
+            "median": 0.8,
+            "mean": 0.9,
+            "max": 1.2
+          },
+          "appendLogMs": {
+            "n": 5,
+            "min": 0.6,
+            "median": 0.6,
+            "mean": 0.7,
+            "max": 1
+          },
+          "pasteWaitMs": {
+            "n": 5,
+            "min": 0.2,
+            "median": 0.2,
+            "mean": 0.2,
+            "max": 0.2
+          }
+        },
+        "enterSleepsMs": [],
+        "backgroundAfterSend": {
+          "saveStateMs": 45.9,
+          "saveStateCount": 3,
+          "writeReceiptsMs": 5.5,
+          "writeReceiptsCount": 1
+        }
+      },
+      {
+        "label": "host 2 bash (no agent), 100B",
+        "agentSessions": 0,
+        "bashSessions": 2,
+        "enter": true,
+        "bytes": 100,
+        "sendTotalMs": {
+          "n": 5,
+          "min": 0.8,
+          "median": 1,
+          "mean": 1.1,
+          "max": 1.8
+        },
+        "split": {
+          "numberingAndAppendLogMs": {
+            "n": 5,
+            "min": 0.6,
+            "median": 0.7,
+            "mean": 0.8,
+            "max": 1.3
+          },
+          "appendLogMs": {
+            "n": 5,
+            "min": 0.5,
+            "median": 0.5,
+            "mean": 0.6,
+            "max": 1.1
+          },
+          "pasteWaitMs": {
+            "n": 5,
+            "min": 0.1,
+            "median": 0.2,
+            "mean": 0.2,
+            "max": 0.3
+          }
+        },
+        "enterSleepsMs": [],
+        "backgroundAfterSend": {
+          "saveStateMs": 40.8,
+          "saveStateCount": 3,
+          "writeReceiptsMs": 5.8,
+          "writeReceiptsCount": 1
+        }
+      },
+      {
+        "label": "host 1 agent, 100B",
+        "agentSessions": 1,
+        "bashSessions": 0,
+        "enter": true,
+        "bytes": 100,
+        "sendTotalMs": {
+          "n": 5,
+          "min": 1051.5,
+          "median": 1052.4,
+          "mean": 1052.6,
+          "max": 1053.9
+        },
+        "split": {
+          "numberingAndAppendLogMs": {
+            "n": 5,
+            "min": 0.7,
+            "median": 1,
+            "mean": 1.2,
+            "max": 2.3
+          },
+          "appendLogMs": {
+            "n": 5,
+            "min": 0.5,
+            "median": 0.6,
+            "mean": 0.8,
+            "max": 1.5
+          },
+          "pasteWaitMs": {
+            "n": 5,
+            "min": 1050.6,
+            "median": 1051.3,
+            "mean": 1051.3,
+            "max": 1052.4
+          }
+        },
+        "enterSleepsMs": [
+          1050
+        ],
+        "backgroundAfterSend": {
+          "saveStateMs": 51.4,
+          "saveStateCount": 2,
+          "writeReceiptsMs": 25.3,
+          "writeReceiptsCount": 1
+        }
+      },
+      {
+        "label": "host 1 agent, 5KB",
+        "agentSessions": 1,
+        "bashSessions": 0,
+        "enter": true,
+        "bytes": 5120,
+        "sendTotalMs": {
+          "n": 5,
+          "min": 1152.4,
+          "median": 1153.3,
+          "mean": 1153.3,
+          "max": 1154
+        },
+        "split": {
+          "numberingAndAppendLogMs": {
+            "n": 5,
+            "min": 0.7,
+            "median": 1.2,
+            "mean": 1.3,
+            "max": 1.9
+          },
+          "appendLogMs": {
+            "n": 5,
+            "min": 0.5,
+            "median": 1,
+            "mean": 0.9,
+            "max": 1.4
+          },
+          "pasteWaitMs": {
+            "n": 5,
+            "min": 1151.6,
+            "median": 1151.9,
+            "mean": 1152,
+            "max": 1152.4
+          }
+        },
+        "enterSleepsMs": [
+          1150
+        ],
+        "backgroundAfterSend": {
+          "saveStateMs": 40.4,
+          "saveStateCount": 2,
+          "writeReceiptsMs": 20.9,
+          "writeReceiptsCount": 1
+        }
+      },
+      {
+        "label": "host 3 agents, 100B",
+        "agentSessions": 3,
+        "bashSessions": 0,
+        "enter": true,
+        "bytes": 100,
+        "sendTotalMs": {
+          "n": 5,
+          "min": 1051.1,
+          "median": 1051.9,
+          "mean": 1052,
+          "max": 1053
+        },
+        "split": {
+          "numberingAndAppendLogMs": {
+            "n": 5,
+            "min": 0.8,
+            "median": 1.1,
+            "mean": 1.1,
+            "max": 1.6
+          },
+          "appendLogMs": {
+            "n": 5,
+            "min": 0.6,
+            "median": 0.8,
+            "mean": 0.9,
+            "max": 1.4
+          },
+          "pasteWaitMs": {
+            "n": 5,
+            "min": 1050.2,
+            "median": 1050.9,
+            "mean": 1050.8,
+            "max": 1051.6
+          }
+        },
+        "enterSleepsMs": [
+          1050,
+          1050,
+          1050
+        ],
+        "backgroundAfterSend": {
+          "saveStateMs": 72.7,
+          "saveStateCount": 4,
+          "writeReceiptsMs": 9.1,
+          "writeReceiptsCount": 1
+        }
+      },
+      {
+        "label": "host 3 agents, 5KB",
+        "agentSessions": 3,
+        "bashSessions": 0,
+        "enter": true,
+        "bytes": 5120,
+        "sendTotalMs": {
+          "n": 5,
+          "min": 1152.3,
+          "median": 1155.5,
+          "mean": 1156.7,
+          "max": 1164.6
+        },
+        "split": {
+          "numberingAndAppendLogMs": {
+            "n": 5,
+            "min": 0.9,
+            "median": 1.1,
+            "mean": 1.2,
+            "max": 1.4
+          },
+          "appendLogMs": {
+            "n": 5,
+            "min": 0.6,
+            "median": 0.8,
+            "mean": 0.9,
+            "max": 1.2
+          },
+          "pasteWaitMs": {
+            "n": 5,
+            "min": 1151.1,
+            "median": 1154.6,
+            "mean": 1155.4,
+            "max": 1163.3
+          }
+        },
+        "enterSleepsMs": [
+          1150,
+          1150,
+          1150
+        ],
+        "backgroundAfterSend": {
+          "saveStateMs": 118.2,
+          "saveStateCount": 4,
+          "writeReceiptsMs": 23.4,
+          "writeReceiptsCount": 1
+        }
+      },
+      {
+        "label": "host 3 agents, Enter off, 100B",
+        "agentSessions": 3,
+        "bashSessions": 0,
+        "enter": false,
+        "bytes": 100,
+        "sendTotalMs": {
+          "n": 5,
+          "min": 0.8,
+          "median": 1.2,
+          "mean": 1.3,
+          "max": 2.1
+        },
+        "split": {
+          "numberingAndAppendLogMs": {
+            "n": 5,
+            "min": 0.7,
+            "median": 1,
+            "mean": 1.1,
+            "max": 1.8
+          },
+          "appendLogMs": {
+            "n": 5,
+            "min": 0.4,
+            "median": 0.6,
+            "mean": 0.7,
+            "max": 1.5
+          },
+          "pasteWaitMs": {
+            "n": 5,
+            "min": 0.1,
+            "median": 0.2,
+            "mean": 0.2,
+            "max": 0.2
+          }
+        },
+        "enterSleepsMs": [],
+        "backgroundAfterSend": {
+          "saveStateMs": 97.9,
+          "saveStateCount": 5,
+          "writeReceiptsMs": 9.8,
+          "writeReceiptsCount": 1
+        }
+      }
+    ],
+    "host_queueing": {
+      "burst3AtOnce_1agent": {
+        "label": "3 sends at once, 1 agent, Enter on",
+        "resolvedAtMs": [
+          1052.9,
+          2104.8,
+          2104.8
+        ]
+      },
+      "secondSend200msAfterFirst": {
+        "firstMs": 1051.8,
+        "secondMsFromItsOwnStart": 1903.3
+      },
+      "firstSendRightAfterCreateRoom": {
+        "label": "first send right after createRoom, 1 agent",
+        "totalMs": 2102.1
+      }
+    },
+    "member_cases": {
+      "linkLatency0ms": {
+        "oneWayLatencyMs": 0,
+        "memberSend": {
+          "n": 5,
+          "min": 8.2,
+          "median": 10.7,
+          "max": 24.7
+        },
+        "hostSend": {
+          "n": 5,
+          "min": 1051.8,
+          "median": 1052.8,
+          "max": 1053
+        },
+        "memberSendWhileHostPastingMs": 44.5
+      },
+      "memberSendHostAway": {
+        "totalMs": 1064.5,
+        "status": "waiting-host",
+        "delivery": {
+          "pasted": 1,
+          "waiting": 1
+        }
+      },
+      "linkLatency25ms": {
+        "oneWayLatencyMs": 25,
+        "memberSend": {
+          "n": 5,
+          "min": 56.1,
+          "median": 57.9,
+          "max": 62.9
+        },
+        "hostSend": {
+          "n": 5,
+          "min": 1051.8,
+          "median": 1052,
+          "max": 1052.6
+        },
+        "memberSendWhileHostPastingMs": 74.2
+      }
+    },
+    "store_writes_ms": {
+      "writeReceipts_10_entries": {
+        "bytes": 1242,
+        "median": 6.3,
+        "max": 20.1
+      },
+      "writeReceipts_1000_entries": {
+        "bytes": 125894,
+        "median": 7,
+        "max": 7.9
+      },
+      "saveState_1_full_rooms": {
+        "bytes": 133314,
+        "median": 20.7,
+        "max": 23.1
+      },
+      "saveState_10_full_rooms": {
+        "bytes": 1332969,
+        "median": 29.8,
+        "max": 38.5
+      },
+      "saveState_1_small_room": {
+        "bytes": 215,
+        "median": 11.8,
+        "max": 19.3
+      },
+      "appendLog_1_message": {
+        "median": 0.4,
+        "max": 1
+      }
+    }
+  },
+  "end_to_end_2222": {
+    "note": "Bash sessions only, so the server answers with NO_AGENT and no paste happens; this measures the HTTP + UI part.",
+    "ui_100B_x8": {
+      "n": 8,
+      "composerClearedMs": {
+        "median": 38.7,
+        "range": [
+          33,
+          50.4
+        ]
+      },
+      "messageShownMs": {
+        "median": 38.7,
+        "range": [
+          33,
+          50.4
+        ]
+      },
+      "postResponseMs": {
+        "median": 21,
+        "range": [
+          13.2,
+          21.9
+        ]
+      },
+      "runs": [
+        {
+          "appearMs": 47.5,
+          "clearedMs": 47.5,
+          "postSentMs": 1.1,
+          "postRespMs": 20.3,
+          "postDurMs": 19.2,
+          "roomGets": [
+            [
+              22,
+              29.7
+            ]
+          ]
+        },
+        {
+          "appearMs": 33,
+          "clearedMs": 33,
+          "postSentMs": 0.4,
+          "postRespMs": 13.2,
+          "postDurMs": 12.8,
+          "roomGets": [
+            [
+              14.2,
+              22.7
+            ]
+          ]
+        },
+        {
+          "appearMs": 36.9,
+          "clearedMs": 36.9,
+          "postSentMs": 0.3,
+          "postRespMs": 21,
+          "postDurMs": 20.7,
+          "roomGets": [
+            [
+              21.7,
+              28.3
+            ]
+          ]
+        },
+        {
+          "appearMs": 50.4,
+          "clearedMs": 50.4,
+          "postSentMs": 0.3,
+          "postRespMs": 16.4,
+          "postDurMs": 16.1,
+          "roomGets": [
+            [
+              17.1,
+              23.7
+            ]
+          ]
+        },
+        {
+          "appearMs": 39.4,
+          "clearedMs": 39.4,
+          "postSentMs": 0.4,
+          "postRespMs": 21.4,
+          "postDurMs": 21,
+          "roomGets": [
+            [
+              22.2,
+              33.1
+            ]
+          ]
+        },
+        {
+          "appearMs": 34.2,
+          "clearedMs": 34.2,
+          "postSentMs": 0.2,
+          "postRespMs": 17,
+          "postDurMs": 16.8,
+          "roomGets": [
+            [
+              17.6,
+              24
+            ]
+          ]
+        },
+        {
+          "appearMs": 38.7,
+          "clearedMs": 38.7,
+          "postSentMs": 0.3,
+          "postRespMs": 21.9,
+          "postDurMs": 21.6,
+          "roomGets": [
+            [
+              22.7,
+              29
+            ]
+          ]
+        },
+        {
+          "appearMs": 38.1,
+          "clearedMs": 38.1,
+          "postSentMs": 0.4,
+          "postRespMs": 21.3,
+          "postDurMs": 20.9,
+          "roomGets": [
+            [
+              22.1,
+              29.4
+            ]
+          ]
+        }
+      ]
+    },
+    "ui_5KB_x5": {
+      "n": 5,
+      "composerClearedMs": {
+        "median": 41,
+        "range": [
+          30.3,
+          42.5
+        ]
+      },
+      "messageShownMs": {
+        "median": 41,
+        "range": [
+          30.3,
+          42.5
+        ]
+      },
+      "postResponseMs": {
+        "median": 16.6,
+        "range": [
+          15,
+          24
+        ]
+      },
+      "runs": [
+        {
+          "appearMs": 41.7,
+          "clearedMs": 41.7,
+          "postSentMs": 1.9,
+          "postRespMs": 24,
+          "postDurMs": 22.1,
+          "roomGets": [
+            [
+              24.7,
+              31
+            ]
+          ]
+        },
+        {
+          "appearMs": 33.4,
+          "clearedMs": 33.4,
+          "postSentMs": 0,
+          "postRespMs": 16.6,
+          "postDurMs": 16.6,
+          "roomGets": [
+            [
+              17.2,
+              23.1
+            ]
+          ]
+        },
+        {
+          "appearMs": 30.3,
+          "clearedMs": 30.3,
+          "postSentMs": 0.3,
+          "postRespMs": 15,
+          "postDurMs": 14.7,
+          "roomGets": [
+            [
+              15.7,
+              20.6
+            ]
+          ]
+        },
+        {
+          "appearMs": 41,
+          "clearedMs": 41,
+          "postSentMs": 0.2,
+          "postRespMs": 17.5,
+          "postDurMs": 17.3,
+          "roomGets": [
+            [
+              18,
+              22.6
+            ]
+          ]
+        },
+        {
+          "appearMs": 42.5,
+          "clearedMs": 42.5,
+          "postSentMs": 0.3,
+          "postRespMs": 15.9,
+          "postDurMs": 15.6,
+          "roomGets": [
+            [
+              16.9,
+              23.2
+            ]
+          ]
+        }
+      ]
+    },
+    "post_alone_fetch_x10": {
+      "postMs": {
+        "median": 7.7,
+        "range": [
+          6.5,
+          9.4
+        ]
+      },
+      "getRoomMs": {
+        "median": 6.6,
+        "range": [
+          4.7,
+          7.4
+        ]
+      },
+      "runs": [
+        {
+          "postMs": 9.4,
+          "status": 200,
+          "delivery": {
+            "pasted": 0,
+            "waiting": 0,
+            "skipped": 2,
+            "skippedReasons": {
+              "NO_AGENT": 2
+            }
+          },
+          "getRoomMs": 7
+        },
+        {
+          "postMs": 8,
+          "status": 200,
+          "delivery": {
+            "pasted": 0,
+            "waiting": 0,
+            "skipped": 2,
+            "skippedReasons": {
+              "NO_AGENT": 2
+            }
+          },
+          "getRoomMs": 5.1
+        },
+        {
+          "postMs": 7.1,
+          "status": 200,
+          "delivery": {
+            "pasted": 0,
+            "waiting": 0,
+            "skipped": 2,
+            "skippedReasons": {
+              "NO_AGENT": 2
+            }
+          },
+          "getRoomMs": 4.7
+        },
+        {
+          "postMs": 7.4,
+          "status": 200,
+          "delivery": {
+            "pasted": 0,
+            "waiting": 0,
+            "skipped": 2,
+            "skippedReasons": {
+              "NO_AGENT": 2
+            }
+          },
+          "getRoomMs": 7.1
+        },
+        {
+          "postMs": 7.7,
+          "status": 200,
+          "delivery": {
+            "pasted": 0,
+            "waiting": 0,
+            "skipped": 2,
+            "skippedReasons": {
+              "NO_AGENT": 2
+            }
+          },
+          "getRoomMs": 7.1
+        },
+        {
+          "postMs": 8.1,
+          "status": 200,
+          "delivery": {
+            "pasted": 0,
+            "waiting": 0,
+            "skipped": 2,
+            "skippedReasons": {
+              "NO_AGENT": 2
+            }
+          },
+          "getRoomMs": 6.6
+        },
+        {
+          "postMs": 7.3,
+          "status": 200,
+          "delivery": {
+            "pasted": 0,
+            "waiting": 0,
+            "skipped": 2,
+            "skippedReasons": {
+              "NO_AGENT": 2
+            }
+          },
+          "getRoomMs": 5.4
+        },
+        {
+          "postMs": 8.8,
+          "status": 200,
+          "delivery": {
+            "pasted": 0,
+            "waiting": 0,
+            "skipped": 2,
+            "skippedReasons": {
+              "NO_AGENT": 2
+            }
+          },
+          "getRoomMs": 7.4
+        },
+        {
+          "postMs": 6.6,
+          "status": 200,
+          "delivery": {
+            "pasted": 0,
+            "waiting": 0,
+            "skipped": 2,
+            "skippedReasons": {
+              "NO_AGENT": 2
+            }
+          },
+          "getRoomMs": 5.6
+        },
+        {
+          "postMs": 6.5,
+          "status": 200,
+          "delivery": {
+            "pasted": 0,
+            "waiting": 0,
+            "skipped": 2,
+            "skippedReasons": {
+              "NO_AGENT": 2
+            }
+          },
+          "getRoomMs": 5
+        }
+      ]
+    },
+    "ui_with_1050ms_server_wait_simulated": {
+      "how": "page fetch wrapper holds the POST /messages response 1050 ms (the measured paste wait with one agent); WS was not connected in this browser",
+      "n": 4,
+      "composerClearedMs": {
+        "median": 1078.8,
+        "range": [
+          1069.1,
+          1086.4
+        ]
+      },
+      "messageShownMs": {
+        "median": 1078.8,
+        "range": [
+          1069.1,
+          1086.4
+        ]
+      },
+      "postResponseMs": {
+        "median": 13.2,
+        "range": [
+          5.2,
+          18.6
+        ]
+      },
+      "runs": [
+        {
+          "appearMs": 1086.4,
+          "clearedMs": 1086.4,
+          "postSentMs": -1.2,
+          "postRespMs": 18.6,
+          "postDurMs": 19.8,
+          "roomGets": [
+            [
+              1068.9,
+              1075.5
+            ]
+          ]
+        },
+        {
+          "appearMs": 1069.1,
+          "clearedMs": 1069.1,
+          "postSentMs": -1.8,
+          "postRespMs": 5.2,
+          "postDurMs": 7,
+          "roomGets": [
+            [
+              1056,
+              1061
+            ]
+          ]
+        },
+        {
+          "appearMs": 1078.8,
+          "clearedMs": 1078.8,
+          "postSentMs": -1.2,
+          "postRespMs": 13.2,
+          "postDurMs": 14.4,
+          "roomGets": [
+            [
+              1063.6,
+              1069.9
+            ]
+          ]
+        },
+        {
+          "appearMs": 1072.7,
+          "clearedMs": 1072.7,
+          "postSentMs": 0.3,
+          "postRespMs": 7.7,
+          "postDurMs": 7.4,
+          "roomGets": [
+            [
+              1057.9,
+              1062.8
+            ]
+          ]
+        }
+      ],
+      "firstRunDiscarded": {
+        "appearMs": 808.4,
+        "clearedMs": 808.4,
+        "postSentMs": null,
+        "postRespMs": null,
+        "postDurMs": null,
+        "roomGets": [
+          [
+            796.7,
+            801.8
+          ]
+        ]
+      }
+    },
+    "ws_broadcast_x5": {
+      "how": "node ws client on /ws, POST from node",
+      "messageBroadcastMs": [
+        4.6,
+        4.2,
+        4.9,
+        5.6,
+        5.1
+      ],
+      "postMsRange": [
+        5.5,
+        7.2
+      ],
+      "frontendDebounceMs": 150
+    },
+    "screenshots": [
+      "/home/beom/work/git/BuilderGate/.playwright-mcp/send-latency-01-room.png",
+      "/home/beom/work/git/BuilderGate/.playwright-mcp/send-latency-02-midwait-simulated.png"
+    ]
+  },
+  "verdicts": [
+    {
+      "cause": 1,
+      "claim": "keeping PC send waits for the paste into local agent sessions",
+      "verdict": "confirmed, dominant",
+      "numbers": "no agent session: 1.1 ms median; 1 or 3 agent sessions, 100 B: 1052 ms; 5 KB: 1153-1156 ms; pasteWait is 99.8% of the send; Enter off: 1.2 ms",
+      "share": "~99.8% of server send time whenever a local agent session is a target"
+    },
+    {
+      "cause": 2,
+      "claim": "browser waits for POST and a room reload before clearing the composer",
+      "verdict": "confirmed as the mechanism, small by itself",
+      "numbers": "no paste: composer cleared and message shown together at 38.7 ms median for 100 B, 41 ms for 5 KB (POST 17-21 ms + GET room ~7 ms + render); with the 1050 ms server wait simulated, both move to 1078.8 ms median",
+      "share": "~30-50 ms of its own; it exposes all of cause 1 to the user (text stays in the box, send disabled)"
+    },
+    {
+      "cause": 3,
+      "claim": "member PC waits for the keeping PC post (up to 30 s)",
+      "verdict": "confirmed but small on a healthy link; the 30 s is PEER_CALL_TIMEOUT_MS (code constant, not measured)",
+      "numbers": "member send 10.7 ms median (0 ms link), 57.9 ms (25 ms one way); it does not wait for the keeping PC paste (44-74 ms while the keeping PC pastes); keeping PC away: member waits for its own local paste, 1064 ms",
+      "share": "RTT + ~10 ms normally; worst case bounded by the 30 s timeout"
+    },
+    {
+      "cause": 4,
+      "claim": "receipts fsync the whole file",
+      "verdict": "refuted as a send delay",
+      "numbers": "writeReceipts 6.3 ms (10 entries) / 7.0 ms (1000 entries, 126 KB); runs after the paste in the background; never on the send path in any measured case",
+      "share": "0 ms on the send path; can hold the room serial chain for a following send by one write (<~25 ms)"
+    },
+    {
+      "cause": 5,
+      "claim": "whole-state persist and a sequential tick()",
+      "verdict": "refuted as a send delay",
+      "numbers": "persist is not awaited by send; saveState 11.8 ms (215 B), 20.7 ms (133 KB), 29.8 ms (1.3 MB) in the background; tick() is not on the send path (not measured)",
+      "share": "0 ms on the send path"
+    }
+  ],
+  "missed_by_code_reading": [
+    "Pastes into one session are queued: a second message sent while the first is still pasting waits for both Enter delays — 3 sends at once resolve at 1053 / 2105 / 2105 ms, a second send 200 ms after the first takes 1903 ms.",
+    "The entrance notice pasted when a room is created uses the same queue: the first message right after createRoom took 2102 ms.",
+    "Pastes into different sessions run in parallel: 3 agent sessions cost the same as 1 (1052 ms).",
+    "Room text is cut to 2000 characters before the paste, so a 5 KB message waits 1150 ms, not 1250 ms.",
+    "With Enter off for the sessions there is no wait at all (1.2 ms).",
+    "The frontend never shows the message before the POST answers on its own: it appears through the WS broadcast (sent 4.2-5.6 ms after the POST starts) plus a 150 ms debounce plus a room GET (~7 ms), i.e. about 165 ms (sum of measured parts, not observed in one browser run because the test browser could not open wss), while the composer stays full until the POST answers.",
+    "appendLog (the only write before the answer) has no fsync and costs 0.5-1 ms."
+  ],
+  "changes_by_gain": [
+    {
+      "change": "Return from roomService.send right after hostAppend (numbering + appendLog), without awaiting local paste outcomes; report delivery through the receipt broadcast that already exists (reason \"receipt\").",
+      "gain": "~1050-1150 ms per send with an agent target, ~1900-2100 ms when sends queue; server send drops to ~1-2 ms, UI clear to ~30-50 ms"
+    },
+    {
+      "change": "Clear the composer and show the message as pending as soon as Enter is pressed (or as soon as the POST answers, which becomes fast after the first change); keep the text for retry only on an error.",
+      "gain": "~30-50 ms perceived (to ~0); removes dependence on the 150 ms debounce for the sender"
+    },
+    {
+      "change": "On a member PC, write the outbox and answer at once (\"sending\"), and do the peer post in the background (the outbox and sync already retry).",
+      "gain": "0 ms on a healthy link (saves RTT + ~10 ms); up to 30 s on a half-dead link"
+    },
+    {
+      "change": "No change needed for receipts and whole-state persist for latency.",
+      "gain": "0 ms"
+    }
+  ],
+  "incidents": [
+    "A bug in my own helper (process.argv.slice(1) instead of slice(2)) overwrote the untracked, gitignored local file server/config.json5 with the helper text. It is not in git. Restored from server/data/verify-config.json5.bak (2026-12-05 01:46, a copy of server/config.json5 from an earlier live check) with a new random auth.password (stored only in server/data/config-password-restored.txt, mode 600) and a new jwtSecret; file mode now 600. The original password hash and jwtSecret, and any change made to config.json5 after 2026-12-05 01:46, are lost.",
+    "One Playwright tool error printed the bearer token of the temporary 2222 server into the session output. That server is stopped and its config (with its jwtSecret) is deleted, so the token cannot be used.",
+    "The workspace \"send-latency\" (two bash tabs) is left in this checkout's server/data/workspaces.json; server/data/messenger (created by this run only) was removed."
+  ]
+}

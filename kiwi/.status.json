@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-05T15:19:22.952Z",
+  "generatedAt": "2026-12-05T17:38:13.725Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "2b91554a4a2dc1fa9b3e4385b20d31398d710d400382553bddf86a163ab98a3c",
+    "value": "1ae7e1428c8641d9070564c2a36e938d3560d78a226542851978dc760dc6850e",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -92,9 +92,9 @@
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
-        "sha256": "8bac0a5d99eaa408eed6e45ecee583ba003a6a706b3c84ba8f5bae8f472f06f4",
-        "size": 151418,
-        "mtimeMs": 1796189496860.3003
+        "sha256": "881dab91fc90d01e0dee0e399de0aa4c893a95675ba0a2cffd8d3c2ddc145d94",
+        "size": 253005,
+        "mtimeMs": 1796492293596.4734
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",
@@ -124,7 +124,7 @@
         "path": "docs/spec/55.decision-request.srs.md",
         "sha256": "5b1d5bf9ea3e62828fd79fe805342d754fbd54f2c740fba88a2aff77f12dc086",
         "size": 269115,
-        "mtimeMs": 1796483848306.6558
+        "mtimeMs": 1796483974917.1926
       },
       {
         "path": "docs/spec/90.appendix.md",
@@ -148,7 +148,7 @@
       "GIT": 14,
       "LOOP": 8,
       "USAGE": 8,
-      "MSG": 23,
+      "MSG": 39,
       "CMP": 3,
       "TODO": 8,
       "PASSKEY": 1,
@@ -171,6 +171,7 @@
       "MDE": 2,
       "FOP": 3,
       "GIT": 1,
+      "MSG": 2,
       "MEM": 3,
       "DEC": 3
     },
@@ -208,6 +209,7 @@
       "MDE": 3,
       "FOP": 2,
       "MKB": 1,
+      "MSG": 1,
       "DEC": 7
     },
     "data": {
