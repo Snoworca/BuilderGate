@@ -196,6 +196,8 @@ export async function checkMoveTarget(
   const other = await real(input.kind === 'files' ? input.dirs.roomsDir : input.dirs.filesDir);
   if (resolved === present) return refuse('SAME_DIRECTORY');
   if (resolved === other || inside(resolved, other)) return refuse('INSIDE_OTHER');
+  // @req FR-MSG-030 AC-2 AC-14: both stores keep .bg-store.json at their root, so files never share the logs directory.
+  if (input.kind === 'files' && resolved === await real(input.dirs.logsDir)) return refuse('INSIDE_OTHER');
   if (inside(resolved, present)) return refuse('INSIDE_PRESENT');
   if (inside(present, resolved)) return refuse('AROUND_PRESENT');
   if ((await fs.freeBytes(existing)) < input.bytesToCopy) return refuse('NO_SPACE');
