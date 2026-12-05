@@ -1124,8 +1124,12 @@ export class RoomService {
     if (this.storageProblem) return this.chooseStorageAgain(kind, key, value);
     if (!this.moves.begin({ kind, state: 'checking', copiedBytes: 0, totalBytes: 0 })) return fail('MOVE_IN_PROGRESS');
     const dirs = messengerStorageDirs(this.settings, storage.dataDir);
-    const total = await bytesToMove(storage.fs, kind, dirs);
-    const checked = await checkMoveTarget(storage.fs, { kind, target: value, dirs, bytesToCopy: total });
+    const check = async () => {
+      const bytes = await bytesToMove(storage.fs, kind, dirs);
+      return { total: bytes, checked: await checkMoveTarget(storage.fs, { kind, target: value, dirs, bytesToCopy: bytes }) };
+    };
+    // @req FR-MSG-030 AC-11: a disk error during the check starts no move, so the slot is free again.
+    const { total, checked } = await check().catch((error: unknown) => { this.moves.end(); throw error; });
     if (!checked.ok) {
       this.moves.end();
       return fail('VALIDATION_ERROR', { reason: checked.reason, fieldErrors: { [key]: checked.reason } });
