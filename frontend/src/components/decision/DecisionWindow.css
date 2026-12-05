@@ -1362,3 +1362,91 @@
   background: linear-gradient(var(--accent-tint), var(--accent-tint)), var(--bg-surface);
   font-size: var(--fs-sm);
 }
+
+/* FR-DEC-015: a drawn diagram with its toolbar. The view is one transform on the canvas, whose
+   origin is the top-left of the fitted diagram. */
+.decision-mermaid-viewer {
+  position: relative;
+}
+
+/* FR-DEC-015 AC-1: at the top-right of the diagram box, shown when the diagram is hovered or holds the focus. */
+.decision-mermaid-toolbar {
+  position: absolute;
+  top: var(--sp-1);
+  right: var(--sp-1);
+  z-index: 1;
+  display: flex;
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+  opacity: 0;
+}
+
+.decision-mermaid-viewer:hover .decision-mermaid-toolbar,
+.decision-mermaid-viewer:focus-within .decision-mermaid-toolbar {
+  opacity: 1;
+}
+
+/* FR-DEC-015 AC-1: a device that cannot hover always shows it. */
+@media (hover: none) {
+  .decision-mermaid-toolbar {
+    opacity: 1;
+  }
+}
+
+/* FR-DEC-015 AC-5 AC-6: the diagram is dragged inside this box, which a tall diagram does not push past 70 % of the view. */
+.decision-mermaid-viewport {
+  position: relative;
+  overflow: hidden;
+  max-height: 70vh;
+  border-radius: var(--r-md);
+  cursor: grab;
+  user-select: none;
+}
+
+.decision-mermaid-viewport:focus-visible {
+  outline: none;
+  box-shadow: inset var(--focus-ring);
+}
+
+.decision-mermaid-viewport[data-decision-mermaid-dragging="true"] {
+  cursor: grabbing;
+}
+
+/* FR-DEC-015 AC-4: the fitted view -- at most the box width, centred. */
+.decision-mermaid-canvas {
+  transform-origin: 0 0;
+}
+
+.decision-mermaid-canvas svg {
+  display: block;
+  margin: 0 auto;
+}
+
+/* FR-DEC-015 AC-11: the browser refused the separate window. */
+.decision-mermaid-notice {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--danger-text);
+}
+
+/* FR-DEC-015 AC-8, FR-DEC-011 AC-11: the diagram alone in its separate window, in the decision theme. */
+.decision-mermaid-window {
+  box-sizing: border-box;
+  height: 100vh;
+  padding: var(--sp-3);
+  background: var(--bg-surface);
+  color: var(--fg);
+}
+
+.decision-mermaid-window .decision-mermaid-viewer,
+.decision-mermaid-window .decision-mermaid-viewport {
+  height: 100%;
+  max-height: none;
+}
+
+.decision-mermaid-window .decision-mermaid-toolbar {
+  opacity: 1;
+}

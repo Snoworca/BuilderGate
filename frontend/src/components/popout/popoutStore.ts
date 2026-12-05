@@ -25,14 +25,12 @@ export interface PoppedWindow {
 
 interface Entry {
   readonly id: string;
-  readonly window: Window & typeof globalThis;
   /** The window's own container. */
   readonly element: HTMLElement;
   /** The page the container came from and goes back to. */
   readonly home: Document;
-  readonly title: string;
-  /** The browsing-context name the separate window was opened under. */
-  readonly name: string;
+  /** The separate window's opening, load wait and close detection. */
+  readonly page: PopoutPage;
   /** The separate window that opened this one for a request, or null when the page did. */
   readonly openedBy: Window | null;
   /** Set once the container has moved into the separate window; null while its page loads. */
@@ -103,6 +101,107 @@ function publish(): void {
   for (const listener of [...listeners]) listener();
 }
 
+/** A separate browser window on the pop-out page, from its opening to its close. */
+export interface PopoutPage {
+  readonly window: Window & typeof globalThis;
+  /** The browsing-context name the window was opened under. */
+  readonly name: string;
+  /** Looks for the pop-out page now, instead of at the window's next load or the next poll. */
+  checkReady(): void;
+  /** Stops watching the window and mirroring the page into it. The window stays open. */
+  stop(): void;
+  /** Stops, then closes the window. */
+  close(): void;
+}
+
+export interface PopoutPageRequest {
+  /** What the window is for; part of its browsing-context name. */
+  id: string;
+  /** The browser window that opens it: the one that was clicked, which a pop-up blocker lets through. */
+  opening: Window;
+  /** The document whose address, stylesheets and root attributes the window takes. */
+  home: Document;
+  /** The window.open features. */
+  features: string;
+  /** The window's title, in the UI language. */
+  title: string;
+  /** The pop-out page is there and prepared: content may be put into it. Called once. */
+  onReady(owner: OwnerDocument): void;
+  /** The window closed, reloaded or navigated by itself. The page has stopped already; called once. */
+  onClosed(): void;
+}
+
+/**
+ * Opens a separate browser window on the pop-out page and watches it: the one way such a window
+ * is opened, waited for and seen to close. Answers null when the browser refused the window.
+ *
+ * The new window holds an empty page with no doctype first. `onReady` runs once the pop-out page
+ * has replaced it -- on its load, which the window object, the same one before and after that
+ * first navigation, delivers, and the poll backs up -- and has been prepared. Nothing is drawn
+ * before that, and the page loads no script.
+ * @req FR-UIDS-028 AC-2 AC-3 AC-4 AC-7 AC-9
+ * @req FR-DEC-015 AC-8 AC-9
+ */
+export function openPopoutPage({ id, opening, home, features, title, onReady, onClosed }: PopoutPageRequest): PopoutPage | null {
+  const name = popoutWindowName(id, PAGE_TOKEN, ++sequence);
+  let opened: Window | null;
+  try {
+    const page = new URL(POPOUT_PAGE_PATH, home.baseURI).href;
+    opened = opening.open(page, name, features);
+  } catch {
+    opened = null;
+  }
+  // A pop-up blocker answers null; some answer a window that is already closed.
+  if (opened === null || opened.closed) return null;
+
+  const popup = opened as Window & typeof globalThis;
+  const cleanups: Array<() => void> = [];
+  let ready = false;
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    for (const cleanup of cleanups) cleanup();
+  };
+  const closedByItself = () => {
+    if (stopped) return;
+    stop();
+    onClosed();
+  };
+  const checkReady = () => {
+    if (ready || stopped) return;
+    const popupDocument = popup.document;
+    if (!isPopoutPageReady(popupDocument)) return;
+    ready = true;
+    cleanups.push(preparePopupDocument(popupDocument, home, title));
+    // Closing, reloading or navigating the separate window ends it, so nothing is ever drawn in
+    // a page that reloaded.
+    popup.addEventListener('pagehide', closedByItself);
+    cleanups.push(() => popup.removeEventListener('pagehide', closedByItself));
+    onReady({ document: popupDocument, window: popup });
+  };
+  popup.addEventListener('load', checkReady);
+  // A separate window closed by the OS, before or after its page arrived, is seen here.
+  const poll = setInterval(() => {
+    if (popup.closed) closedByItself();
+    else checkReady();
+  }, CLOSED_POLL_MS);
+  cleanups.push(() => {
+    clearInterval(poll);
+    popup.removeEventListener('load', checkReady);
+  });
+  return {
+    window: popup,
+    name,
+    checkReady,
+    stop,
+    close: () => {
+      stop();
+      if (!popup.closed) popup.close();
+    },
+  };
+}
+
 /**
  * Opens a separate browser window on the pop-out page; `element` moves into it once that page is
  * there.
@@ -114,7 +213,7 @@ function publish(): void {
 export function popOutWindow({ id, element, rect, title, opener }: PopOutRequest): PopOutResult {
   const current = entries.get(id);
   if (current !== undefined) {
-    current.window.focus();
+    current.page.window.focus();
     return 'opened';
   }
   const home = element.ownerDocument;
@@ -122,58 +221,35 @@ export function popOutWindow({ id, element, rect, title, opener }: PopOutRequest
   if (homeWindow === null) return 'blocked';
 
   const opening = opener !== undefined && !opener.closed ? opener : homeWindow;
-  const name = popoutWindowName(id, PAGE_TOKEN, ++sequence);
-  let opened: Window | null;
-  try {
-    const page = new URL(POPOUT_PAGE_PATH, home.baseURI).href;
-    opened = opening.open(page, name, popupFeatures(rect, homeWindow));
-  } catch {
-    opened = null;
-  }
-  // A pop-up blocker answers null; some answer a window that is already closed.
-  if (opened === null || opened.closed) return 'blocked';
-
-  const popup = opened as Window & typeof globalThis;
-  const entry: Entry = { id, window: popup, element, home, title, name, openedBy: opening === homeWindow ? null : opening, popped: null, cleanups: [] };
-  entries.set(id, entry);
-
-  // @req FR-UIDS-028 AC-2 AC-7: the new window holds an empty page with no doctype first. The
-  // container moves once the pop-out page has replaced it: on its load, which the window object
-  // -- the same one before and after that first navigation -- delivers, and the poll backs up.
-  const onLoad = () => moveOut(entry);
-  popup.addEventListener('load', onLoad);
-  // @req FR-UIDS-028 AC-4: a separate window closed by the OS, before or after its page arrived,
-  // brings the window back.
-  const poll = setInterval(() => {
-    if (popup.closed) dockWindow(id);
-    else moveOut(entry);
-  }, CLOSED_POLL_MS);
-  entry.cleanups.push(() => {
-    clearInterval(poll);
-    popup.removeEventListener('load', onLoad);
+  const page = openPopoutPage({
+    id,
+    opening,
+    home,
+    features: popupFeatures(rect, homeWindow),
+    title,
+    // @req FR-UIDS-028 AC-2 AC-7: the container moves once the pop-out page is there.
+    onReady: (owner) => moveOut(entry, owner),
+    // @req FR-UIDS-028 AC-4: a separate window that closed, reloaded or navigated brings the
+    // window back.
+    onClosed: () => dockWindow(id),
   });
+  if (page === null) return 'blocked';
+
+  const entry: Entry = { id, element, home, page, openedBy: opening === homeWindow ? null : opening, popped: null, cleanups: [] };
+  entries.set(id, entry);
   watchHome(homeWindow);
-  moveOut(entry);
-  popup.focus();
+  page.checkReady();
+  page.window.focus();
   return 'opened';
 }
 
-function moveOut(entry: Entry): void {
+function moveOut(entry: Entry, owner: OwnerDocument): void {
   if (entry.popped !== null || entries.get(entry.id) !== entry) return;
-  const popup = entry.window;
-  const popupDocument = popup.document;
-  if (!isPopoutPageReady(popupDocument)) return;
-
-  entry.cleanups.push(preparePopupDocument(popupDocument, entry.home, entry.title));
+  const popup = entry.page.window;
   // @req FR-MSG-022 AC-13: windows drawn on one side stay draggable on the other.
   acceptForeignNodes(popup);
   if (entry.home.defaultView !== null) acceptForeignNodes(entry.home.defaultView);
-  moveKeepingScroll(entry.element, popupDocument.body);
-  // @req FR-UIDS-028 AC-4: closing, reloading or navigating the separate window brings the window
-  // back and closes the separate window, so nothing is ever drawn in a page that reloaded.
-  const onPageHide = () => dockWindow(entry.id);
-  popup.addEventListener('pagehide', onPageHide);
-  entry.cleanups.push(() => popup.removeEventListener('pagehide', onPageHide));
+  moveKeepingScroll(entry.element, owner.document.body);
   // @req FR-MDE-036 AC-6: which window the user is acting in is taken from the presses and keys
   // themselves, seen before anything they start runs.
   const markActed = () => {
@@ -186,7 +262,7 @@ function moveOut(entry: Entry): void {
     popup.removeEventListener('pointerdown', markActed, true);
     popup.removeEventListener('keydown', markActed, true);
   });
-  entry.popped = { id: entry.id, window: popup, owner: { document: popupDocument, window: popup } };
+  entry.popped = { id: entry.id, window: popup, owner };
   publish();
 }
 
@@ -195,10 +271,11 @@ function release(id: string, returnHome: boolean): void {
   if (entry === undefined) return;
   entries.delete(id);
   if (lastActedId === id) lastActedId = null;
+  entry.page.stop();
   for (const cleanup of entry.cleanups) cleanup();
   // A window whose separate window never got its page did not leave the page.
   if (returnHome && entry.popped !== null) moveKeepingScroll(entry.element, entry.home.body);
-  if (!entry.window.closed) entry.window.close();
+  entry.page.close();
   publish();
 }
 
@@ -240,14 +317,14 @@ export function discardPopout(id: string): void {
  */
 export function focusPoppedWindow(id: string): boolean {
   const entry = entries.get(id);
-  if (entry === undefined || entry.window.closed) return false;
-  entry.window.focus();
+  if (entry === undefined || entry.page.window.closed) return false;
+  entry.page.window.focus();
   // @req FR-MDE-036 AC-8: a browser raises a window only for the window that opened it. One
   // opened by another separate window is named again from there: an open with no address on the
   // name of a window that exists navigates nothing and hands that window back.
   if (entry.openedBy !== null && !entry.openedBy.closed) {
     try {
-      entry.openedBy.open('', entry.name);
+      entry.openedBy.open('', entry.page.name);
     } catch {
       // The opener is on its way out; the window stays where it is.
     }
@@ -262,7 +339,7 @@ export function focusPoppedWindow(id: string): boolean {
  */
 export function focusedPopoutDocument(): Document | null {
   for (const entry of entries.values()) {
-    if (entry.popped !== null && !entry.window.closed && entry.popped.owner.document.hasFocus()) return entry.popped.owner.document;
+    if (entry.popped !== null && !entry.page.window.closed && entry.popped.owner.document.hasFocus()) return entry.popped.owner.document;
   }
   return null;
 }
@@ -275,7 +352,7 @@ export function focusedPopoutDocument(): Document | null {
 export function actedInPoppedWindow(): PoppedWindow | null {
   if (lastActedId === null) return null;
   const entry = entries.get(lastActedId);
-  return entry === undefined || entry.window.closed ? null : entry.popped;
+  return entry === undefined || entry.page.window.closed ? null : entry.popped;
 }
 
 /**
@@ -287,7 +364,7 @@ export function actedInPoppedWindow(): PoppedWindow | null {
 export function requestPopOut(id: string, opener: Window, now?: number): void {
   if (focusPoppedWindow(id)) return;
   // Counted from the press in that window, which a slow file read may have left well behind.
-  const pressedThere = lastActedId !== null && entries.get(lastActedId)?.window === opener;
+  const pressedThere = lastActedId !== null && entries.get(lastActedId)?.page.window === opener;
   requests.set(id, { opener, at: now ?? (pressedThere ? lastActedAt : Date.now()) });
   publishRequests();
 }

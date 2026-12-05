@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
 import { installJsdomEnvironment } from './jsdomEnvironment.ts';
 
 installJsdomEnvironment();
@@ -472,4 +473,118 @@ test('SEC-DEC-002 AC-8: after the decision window draws in the other theme the e
   assert.ok(!editorAfter.includes(LIGHT_MARK), 'no colour of the decision theme leaked into it');
   assert.equal(mermaid.mermaidAPI.getSiteConfig().securityLevel, 'strict');
   assert.equal(mermaid.mermaidAPI.getSiteConfig().theme, 'base', 'the editor initialize is the site configuration');
+});
+
+// ---- AC-9: the separate diagram window (FR-DEC-015) -------------------------------------------------
+
+interface FakePopup { win: View; closes: number }
+/** public/popout.html as the separate window loads it: a doctype, the pop-out mark, no script. */
+const POPOUT_PAGE = '<!DOCTYPE html><html data-popout><head><meta charset="UTF-8"><title>BuilderGate</title></head><body></body></html>';
+/** A separate window as window.open hands it back. jsdom has no `closed`, and its own close() would tear the window down. */
+function fakePopup(): FakePopup {
+  const win = new JSDOM(POPOUT_PAGE, { url: 'https://localhost:2222/popout.html', pretendToBeVisual: true }).window as unknown as View;
+  let closed = false;
+  const popup: FakePopup = { win, closes: 0 };
+  Object.defineProperty(win, 'closed', { configurable: true, get: () => closed });
+  win.close = () => { popup.closes += 1; closed = true; };
+  win.focus = () => undefined;
+  return popup;
+}
+const popups: FakePopup[] = [];
+let windowOpens = 0;
+view().open = (() => {
+  windowOpens += 1;
+  const popup = fakePopup();
+  popups.push(popup);
+  return popup.win;
+}) as View['open'];
+test.afterEach(() => {
+  for (const popup of popups.splice(0)) popup.win.close();
+  windowOpens = 0;
+});
+
+const OPEN_WINDOW = '[data-decision-mermaid-action="openWindow"]';
+/** Presses the open-in-a-new-window button of the one drawn diagram and answers the window it opened. */
+async function openDiagramWindow(container: Element): Promise<FakePopup> {
+  const control = container.querySelector(OPEN_WINDOW);
+  assert.ok(control !== null, 'the open-in-a-new-window button');
+  await act(async () => { control.dispatchEvent(new (view().MouseEvent)('click', { bubbles: true, cancelable: true })); });
+  await settle();
+  const popup = popups.at(-1);
+  assert.ok(popup !== undefined, 'a window opened');
+  return popup;
+}
+
+test('FR-DEC-015 AC-1: a mermaid block that drew gets the diagram toolbar', async () => {
+  const text = ['~~~mermaid', FLOW, '~~~'].join('\n');
+  const container = await render(h(DecisionMarkdown, { text, references: [] }), 'light');
+  assert.ok(await eventually(() => count(container, DRAWN) === 1), 'the diagram is drawn');
+  assert.equal(count(container, DRAWN + ' .decision-mermaid-toolbar[role="toolbar"]'), 1);
+  assert.equal(count(container, DRAWN + ' .decision-mermaid-toolbar button[aria-label][title]'), 4);
+  assert.equal(count(container, DRAWN + ' .decision-mermaid-viewport[tabindex="0"][role="group"] svg'), 1);
+});
+
+test('FR-DEC-015 AC-2: a mermaid block shown as its source has no diagram controls', async () => {
+  const text = ['~~~mermaid', 'graph TD\nA -->', '~~~', '', '~~~mermaid', 'sequenceDiagram\nparticipant A as $$x$$\nA->>A: hi', '~~~'].join('\n');
+  const container = await render(h(DecisionMarkdown, { text, references: [] }), 'light');
+  assert.ok(await eventually(() => count(container, AS_SOURCE) === 2), 'the unparsable block and the math block settle on their source');
+  assert.equal(count(container, '.decision-mermaid-toolbar, .decision-mermaid-viewport, [data-decision-mermaid-action]'), 0);
+  assert.equal(count(container, AS_SOURCE + ' pre'), 2);
+});
+
+test('SEC-DEC-002 AC-9: an external image, a style url() and a javascript: link in the source leave no img or image element, no url( and no script in the diagram window', { timeout: 60000 }, async () => {
+  const code = [
+    '---', 'config:', '  htmlLabels: true', '  fontFamily: "' + CSS_FETCH + '"', '---',
+    'graph TD',
+    'A["<img src=https://tracker.example/l.png>Start"] --> B[End]',
+    'click A href "javascript:alert(1)"',
+    'click B href "https://example.com/docs"',
+  ].join('\n');
+  const text = ['~~~mermaid', code, '~~~'].join('\n');
+  const container = await render(h(DecisionMarkdown, { text, references: [] }), 'light');
+  assert.ok(await eventually(() => count(container, DRAWN) === 1), 'the diagram is drawn');
+  const popup = await openDiagramWindow(container);
+  const doc = popup.win.document;
+  assert.equal(count(doc, '.decision-mermaid-window .decision-mermaid-canvas svg'), 1, 'the window shows the diagram');
+  assert.equal(count(doc, 'img, image, picture, source, [src], [srcset]'), 0, 'no element that would load an image');
+  assert.equal(count(doc, 'script, iframe, object, embed, foreignObject'), 0, 'no script and no embedded page');
+  assert.equal(count(doc, 'pre, code'), 0, 'the mermaid source is not in the window');
+  const shown = doc.body.innerHTML;
+  assert.doesNotMatch(shown, LOADING_CSS, 'no CSS in the window loads anything');
+  assert.doesNotMatch(shown, /javascript:|onerror|onclick|data:|blob:/i, 'nothing executable and no inline resource');
+  assert.equal(shown.includes('evil.example'), false, 'the address the agent wrote into a style is not there');
+  const carriers = [...doc.querySelectorAll('*')].filter((node) => node.getAttributeNames().some((name) => (node.getAttribute(name) ?? '').includes('tracker.example'))).length;
+  assert.equal(carriers, 0, 'the image address the agent wrote is at most label text, in no attribute');
+  const links = [...doc.querySelectorAll('.decision-mermaid-window a')].map((link) =>
+    [link.getAttribute('href') ?? link.getAttribute('xlink:href'), link.getAttribute('target'), link.getAttribute('rel')].join(' '));
+  assert.equal(links.join(' | '), 'https://example.com/docs _blank noopener noreferrer', 'only the web link is a link');
+  const inWindow = doc.querySelector('.decision-mermaid-window .decision-mermaid-canvas svg')?.outerHTML;
+  assert.ok(typeof inWindow === 'string' && inWindow.length > 0, 'the diagram markup');
+  assert.equal(inWindow, container.querySelector(DRAWN + ' .decision-mermaid-canvas svg')?.outerHTML, 'the same secured SVG as in the page');
+  assert.equal(count(doc.head, 'script'), 0);
+});
+
+test('FR-DEC-011 AC-11: the diagram window carries the decision theme and shows the diagram drawn again when the theme changes, without reopening', { timeout: 60000 }, async () => {
+  const { DecisionThemeContext } = await import('../../src/components/decision/useDecisionTheme.ts');
+  const text = ['~~~mermaid', FLOW, '~~~'].join('\n');
+  const themed = (theme: 'light' | 'dark') =>
+    h(DecisionThemeContext.Provider, { value: theme }, h('div', { 'data-decision-theme': theme }, h(DecisionMarkdown, { text, references: [] })));
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const cleanup = async () => { if (!mounted.delete(cleanup)) return; await act(async () => { root.unmount(); }); container.remove(); };
+  mounted.add(cleanup);
+  await act(async () => { root.render(themed('dark')); });
+  assert.ok(await eventually(() => count(container, DRAWN) === 1), 'the diagram is drawn');
+  const popup = await openDiagramWindow(container);
+  const doc = popup.win.document;
+  const wrapper = () => doc.querySelector('.decision-mermaid-window');
+  assert.equal(wrapper()?.getAttribute('data-decision-theme'), 'dark');
+  assert.ok(wrapper()?.innerHTML.toLowerCase().includes(DARK_MARK), 'drawn in the dark palette');
+  await act(async () => { root.render(themed('light')); });
+  assert.ok(await eventually(() => (wrapper()?.innerHTML.toLowerCase() ?? '').includes(LIGHT_MARK)), 'the window shows the diagram drawn for the light theme');
+  assert.equal(wrapper()?.getAttribute('data-decision-theme'), 'light');
+  assert.ok(!(wrapper()?.innerHTML.toLowerCase() ?? '').includes(DARK_MARK), 'no dark colour is left');
+  assert.equal(windowOpens, 1, 'the window was not reopened');
+  assert.equal(popup.closes, 0, 'and not closed');
 });
