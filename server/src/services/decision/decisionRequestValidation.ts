@@ -93,6 +93,8 @@ const DIGIT_0 = 48;
 const DIGIT_9 = 57;
 
 const isGap = (code: number): boolean => code === SPACE || code === TAB;
+/** The column after a character of white space: one further for a space, the next multiple of four for a tab. */
+const columnAfter = (column: number, code: number): number => (code === TAB ? column + 4 - (column % 4) : column + 1);
 const isDigit = (code: number): boolean => code >= DIGIT_0 && code <= DIGIT_9;
 
 /** A list item a line opens, placed in its frame: the line for an item in no quote, else the text after the last quote marker before it. */
@@ -131,7 +133,7 @@ function containerPrefix(markdown: string, start: number, end: number): Containe
   while (at < end) {
     const code = markdown.charCodeAt(at);
     if (code === SPACE || code === TAB) {
-      column = code === TAB ? column + 4 - (column % 4) : column + 1;
+      column = columnAfter(column, code);
       at += 1;
       continue;
     }
@@ -166,7 +168,7 @@ function listContentColumn(markdown: string, at: number, end: number, markerEnd:
   let column = markerEnd;
   let next = at;
   while (next < end && isGap(markdown.charCodeAt(next))) {
-    column = markdown.charCodeAt(next) === TAB ? column + 4 - (column % 4) : column + 1;
+    column = columnAfter(column, markdown.charCodeAt(next));
     next += 1;
   }
   return next >= end || column - markerEnd > 4 ? markerEnd + 1 : column;
@@ -307,8 +309,7 @@ function isHeading(markdown: string, at: number, end: number): boolean {
 function isUnderline(markdown: string, at: number, end: number): boolean {
   const mark = markdown.charCodeAt(at);
   if (at >= end || (mark !== EQUALS && mark !== DASH)) return false;
-  let next = at;
-  while (next < end && markdown.charCodeAt(next) === mark) next += 1;
+  let next = at + runLength(markdown, at, end, mark);
   while (next < end && isGap(markdown.charCodeAt(next))) next += 1;
   return next >= end;
 }
@@ -371,7 +372,7 @@ function quoteLead(markdown: string, start: number, end: number, limit: number):
   for (;;) {
     const from = column;
     while (at < end && isGap(markdown.charCodeAt(at))) {
-      column = markdown.charCodeAt(at) === TAB ? column + 4 - (column % 4) : column + 1;
+      column = columnAfter(column, markdown.charCodeAt(at));
       at += 1;
     }
     if (at >= end || markdown.charCodeAt(at) !== GREATER_THAN || columns.length >= limit) return { columns, gaps, indent: column - from, restColumn: column, rest: at };
@@ -436,7 +437,7 @@ function fenceOpening(markdown: string, start: number, end: number): FenceOpenin
   for (;;) {
     const from = column;
     while (at < end && isGap(markdown.charCodeAt(at))) {
-      column = markdown.charCodeAt(at) === TAB ? column + 4 - (column % 4) : column + 1;
+      column = columnAfter(column, markdown.charCodeAt(at));
       at += 1;
     }
     if (at >= end) return undefined;
