@@ -29,13 +29,13 @@ async function service(options: { store?: RoomStore; status?: StorageResolution 
     references: { ready: () => true, isReferenced: () => true }, schedule: () => () => undefined,
     state: status.state === 'ready' ? 'open' : 'unavailable',
   });
-  const notes: Array<{ reason: string; view: Rec }> = [];
+  const notes: Array<{ reason: string; view: Rec; change: Rec }> = [];
   const svc = createRoomService({
     store,
     transport: { nodeName: () => 'alice', isConnected: () => false, call: async () => ({ ok: false, code: 'PEER_NOT_FOUND' }) },
     sessions: { list: () => [] },
     paster: { paste: async () => true },
-    notify: (change) => { notes.push({ reason: change.reason, view: svc.settingsView() }); },
+    notify: (change) => { notes.push({ reason: change.reason, view: svc.settingsView(), change: change as Rec }); },
     now: () => new Date(clock),
     storage: { fs, dataDir: DATA, files, status },
   });
@@ -96,6 +96,13 @@ test('FR-MSG-030 AC-12: a directory PATCH answers at once with the move copying 
   assert.equal(saved.filesDir, target);
   assert.deepEqual(JSON.parse((await fs.readFile(path.join(target, STORE_MARKER))) ?? '{}'), { storeId: saved.filesStoreId });
   assert.equal(notes.at(-1)?.reason, 'settings');
+  // @req FR-MSG-030 AC-12: the messenger:changed payload itself carries the move, not only a later read of the view.
+  const carried = notes.map((note) => note.change.move as Rec | undefined).filter((move): move is Rec => move !== undefined);
+  const copying = carried.filter((move) => move.state === 'copying');
+  assert.equal(copying.length > 0, true, 'the event carried the progress');
+  for (const move of copying) assert.deepEqual(Object.keys(move).sort(), ['copiedBytes', 'kind', 'state', 'totalBytes'].sort());
+  assert.deepEqual(copying.at(-1), { kind: 'files', state: 'copying', copiedBytes: 11, totalBytes: 11 });
+  assert.deepEqual(notes.at(-1)?.change.move, { kind: 'files', state: 'done', copiedBytes: 11, totalBytes: 11 }, 'the end goes out with the event');
 });
 
 test('FR-MSG-030 AC-11: a directory change asked for while a move runs is refused with MOVE_IN_PROGRESS', async () => {
@@ -159,7 +166,7 @@ test('FR-MSG-030 AC-2: a refused target answers VALIDATION_ERROR with the reason
 });
 
 test('FR-MSG-030 AC-9: a failed move reports MOVE_FAILED with the step and keeps the old directory', async () => {
-  const { fs, files, svc } = await service();
+  const { fs, files, svc, notes } = await service();
   await files.put(bytes('a file'), { limitBytes: 100 });
   fs.failOn('copyFile', () => true);
   const answer = await svc.patchSettings({ filesDir: path.resolve('/mnt/big/files') }) as Rec;
@@ -169,6 +176,8 @@ test('FR-MSG-030 AC-9: a failed move reports MOVE_FAILED with the step and keeps
   assert.deepEqual(storage.lastMove, { kind: 'files', state: 'failed', from: path.join(DATA, 'files'), to: path.resolve('/mnt/big/files'), error: 'MOVE_FAILED', step: 'copy' });
   assert.equal(storage.filesDir, path.join(DATA, 'files'));
   assert.equal(files.root(), path.join(DATA, 'files'));
+  // @req FR-MSG-030 AC-12: the end of a failed move goes out with its error.
+  assert.deepEqual(notes.at(-1)?.change.move, { kind: 'files', state: 'failed', copiedBytes: 0, totalBytes: 6, error: 'MOVE_FAILED' });
 });
 
 test('FR-MSG-030 AC-16: storage-unavailable numbers nothing, refuses sends and peer posts and reports path and reason', async () => {
