@@ -10,6 +10,7 @@ import {
   canZoomIn,
   canZoomOut,
   diagramWindowSize,
+  heightCapApplies,
   keyAction,
   naturalSize,
   panBy,
@@ -104,6 +105,22 @@ test('FR-DEC-015 AC-6: a one-finger drag pans only above the fitted size, and to
   assert.equal(touchActionFor(FITTED_VIEW, false), 'pan-x pan-y');
   assert.equal(touchActionFor(zoomOut(FITTED_VIEW, ORIGIN), false), 'pan-x pan-y');
   assert.equal(touchActionFor(zoomIn(FITTED_VIEW, ORIGIN), false), 'none');
+});
+
+test('FR-DEC-015 AC-6: on touch the inline height cap applies only above the fitted size, and always for a fine pointer', () => {
+  const below = zoomOut(FITTED_VIEW, ORIGIN);
+  const above = zoomIn(FITTED_VIEW, ORIGIN);
+  const smallest = { scale: MIN_SCALE, x: 0, y: 0 };
+  assert.equal(heightCapApplies(FITTED_VIEW, { touchInput: true, standalone: false }), false, 'touch, fitted: the whole height, reached by the page scroll');
+  assert.equal(heightCapApplies(below, { touchInput: true, standalone: false }), false, 'touch, below the fitted size');
+  assert.equal(heightCapApplies(smallest, { touchInput: true, standalone: false }), false, 'touch, the smallest scale');
+  assert.equal(heightCapApplies(above, { touchInput: true, standalone: false }), true, 'touch, zoomed in: the box the finger pans in');
+  for (const view of [FITTED_VIEW, below, above]) {
+    assert.equal(heightCapApplies(view, { touchInput: false, standalone: false }), true, 'a fine pointer is capped at every scale ' + view.scale);
+    assert.equal(heightCapApplies(view, { touchInput: false, standalone: true }), false, 'the separate window fills its page ' + view.scale);
+    assert.equal(heightCapApplies(view, { touchInput: true, standalone: true }), false);
+    assert.equal(heightCapApplies(view, { touchInput: true, standalone: false }), touchPans(view, false), 'on touch the cap goes with the one-finger pan ' + view.scale);
+  }
 });
 
 test('FR-DEC-015 AC-6: a pinch zooms by the ratio of the finger distances', () => {

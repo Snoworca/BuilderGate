@@ -359,9 +359,50 @@ test('FR-DEC-015 AC-6: a pinch zooms the diagram', async () => {
   await pointer(viewport, 'pointerup', { pointerType: 'touch', pointerId: 1, clientX: 100, clientY: 100 });
 });
 
-test('FR-DEC-015 AC-6: the inline viewport is at most 70 % of the viewport height', () => {
-  const css = readText('../../src/components/decision/DecisionWindow.css');
-  assert.match(css, /\.decision-mermaid-viewport\s*\{[^}]*max-height:\s*70vh/);
+const heightCapOf = (root: ParentNode) => viewportOf(root).getAttribute('data-decision-mermaid-height-capped') ?? 'no marker';
+
+test('FR-DEC-015 AC-6: the 70 % height cap is a rule of the marked viewport only', () => {
+  const css = readText('../../src/components/decision/DecisionWindow.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /\.decision-mermaid-viewport\[data-decision-mermaid-height-capped="true"\]\s*\{[^}]*max-height:\s*70vh/);
+  const base = /\.decision-mermaid-viewport\s*\{([^}]*)\}/.exec(css)?.[1] ?? 'no rule';
+  assert.doesNotMatch(base, /max-height/, 'an unmarked viewport is as tall as its diagram');
+  assert.match(base, /overflow:\s*hidden/);
+});
+
+test('FR-DEC-015 AC-6: on touch input the viewport shows the whole height at or below the fitted size and is capped only while zoomed in', async () => {
+  const { container } = await mount({ svg: SVG('a'), theme: 'dark' });
+  await setMedia(TOUCH_INPUT_QUERY, true);
+  assert.equal(heightCapOf(container), 'no marker', 'fitted');
+  assert.equal(viewportOf(container).style.maxHeight, '');
+  await click(button(container, 'zoomIn'));
+  assert.equal(scaleOf(container), 1.25);
+  assert.equal(heightCapOf(container), 'true', 'zoomed in');
+  await click(button(container, 'reset'));
+  assert.equal(heightCapOf(container), 'no marker', 'back at the fitted size');
+  await click(button(container, 'zoomOut'));
+  assert.equal(scaleOf(container), 0.8);
+  assert.equal(heightCapOf(container), 'no marker', 'below the fitted size');
+});
+
+test('FR-DEC-015 AC-6: for a fine pointer the viewport is capped at every scale, as before', async () => {
+  const { container } = await mount({ svg: SVG('a'), theme: 'dark' });
+  assert.equal(heightCapOf(container), 'true', 'fitted');
+  await click(button(container, 'zoomIn'));
+  assert.equal(heightCapOf(container), 'true', 'zoomed in');
+  await click(button(container, 'reset'));
+  await click(button(container, 'zoomOut'));
+  assert.equal(heightCapOf(container), 'true', 'zoomed out');
+});
+
+test('FR-DEC-015 AC-6 AC-8: the viewport of the separate window carries no height cap', async () => {
+  const { container } = await mount({ svg: SVG('a'), theme: 'dark' });
+  const popup = willOpen();
+  await click(button(container, 'openWindow'));
+  const doc = popup.win.document;
+  assert.equal(count(doc, '.decision-mermaid-viewport'), 1);
+  assert.equal(heightCapOf(doc), 'no marker');
+  await click(button(doc, 'zoomIn'));
+  assert.equal(heightCapOf(doc), 'no marker');
 });
 
 // ---- AC-7: keys --------------------------------------------------------------------------------
