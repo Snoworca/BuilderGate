@@ -1024,7 +1024,15 @@ export class RoomService {
     for (let hop = 0; hop < 3; hop += 1) {
       if (!waiting() || !this.deps.transport.isConnected(record.room.hostNode)) return;
       const outbox = this.outboxOf(roomId);
-      let result = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.sync, this.syncArgs(record));
+      const offered = new Set<string>();
+      let { args, more } = this.syncArgs(record, offered);
+      let result = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.sync, args);
+      // @req FR-MSG-032 AC-8: the waiting rows go in frames that fit, one after another.
+      while (result.ok === true && more && waiting()) {
+        for (const message of args.outbox as RoomMessage[]) offered.add(message.clientMsgId);
+        ({ args, more } = this.syncArgs(record, offered));
+        result = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.sync, args);
+      }
       if (!waiting()) return;
       if (result.ok === true) {
         if (outbox.length > 0) {
@@ -2451,27 +2459,34 @@ export class RoomService {
     this.persist();
   }
 
-  private syncArgs(record: RoomRecord): Rec {
+  /** @req FR-MSG-032 AC-8: the waiting rows not yet `offered` that fit one page; `more` when some are left for the next call. */
+  private syncArgs(record: RoomRecord, offered: ReadonlySet<string> = new Set()): { args: Rec; more: boolean } {
     const roomId = record.room.id;
     const self = this.self();
     const local = new Map(this.deps.sessions.list().map((session) => [session.sessionKey, session]));
     const sessions = record.room.sessions.filter((session) => sameNode(session.node, self) && local.has(session.sessionKey))
       .map((session) => ({ sessionKey: session.sessionKey, name: local.get(session.sessionKey)!.name, agent: local.get(session.sessionKey)!.agent }));
     const mailAck = this.mailAcks.get(roomId) ?? [];
+    // @req FR-MSG-031 AC-8: a row the keeping PC refused is not offered again.
+    const { page: outbox, more } = cutPage(this.outboxOf(roomId).filter((message) => !message.failed && !offered.has(message.clientMsgId)));
     return {
-      // @req FR-MSG-031 AC-8: a row the keeping PC refused is not offered again.
-      roomId, afterSeq: record.meta.mySeq, outbox: this.outboxOf(roomId).filter((message) => !message.failed), sessions, ...(mailAck.length > 0 ? { mailAck } : {}),
-      // FR-MSG-017 AC-4: what a host that lost its record takes back; a rebuilt copy has nothing to give.
-      ...(record.meta.rebuiltFrom ? {} : { copy: roomCopy(record.room) }),
+      args: {
+        roomId, afterSeq: record.meta.mySeq, outbox, sessions, ...(mailAck.length > 0 ? { mailAck } : {}),
+        // FR-MSG-017 AC-4: what a host that lost its record takes back; a rebuilt copy has nothing to give.
+        ...(record.meta.rebuiltFrom ? {} : { copy: roomCopy(record.room) }),
+      },
+      more,
     };
   }
 
   private async syncRoom(roomId: string): Promise<void> {
+    const offered = new Set<string>();
     for (let page = 0; page < 20; page += 1) {
       const record = this.records.get(roomId);
       if (!record || record.meta.left || this.isHost(record.room)) return;
       const self = this.self();
-      const result = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.sync, this.syncArgs(record));
+      const { args, more: outboxMore } = this.syncArgs(record, offered);
+      const result = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.sync, args);
       if (result.ok !== true) {
         if (result.code === 'NOT_HOST' && typeof result.newHost === 'string') {
           this.repoint(record, result.newHost, asRecord(result.ticket));
@@ -2482,6 +2497,7 @@ export class RoomService {
         return;
       }
       this.hostReached(record);
+      for (const message of args.outbox as RoomMessage[]) offered.add(message.clientMsgId);
       await this.flushReceipts(record);
       const letters = lettersTo(result.contactMail, self);
       for (const letter of letters) await this.receiveLetter(record, letter);
@@ -2496,7 +2512,8 @@ export class RoomService {
       if (refused.length > 0) {
         await this.markFailed(record, refused.map((item) => ({ clientMsgId: item.clientMsgId as string, code: 'FILE_TOO_LARGE_FOR_ROOM', limitBytes: Number(item.limitBytes) })));
       }
-      if (messages.length < SYNC_PAGE && result.more !== true) return;
+      // @req FR-MSG-032 AC-8: the waiting rows left out of this frame go in the next.
+      if (messages.length < SYNC_PAGE && result.more !== true && !outboxMore) return;
     }
   }
 
