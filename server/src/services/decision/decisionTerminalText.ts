@@ -2,7 +2,7 @@
 // (PUT draft previewText) and the delivery both call it, so what the window shows is what the agent receives.
 // The frame strings live here, outside the frontend catalogs, because the server does not know the UI language.
 import type { DecisionAnswerRecord } from './decisionDatabase.js';
-import { isLongerThan, textOf } from './decisionRequestText.js';
+import { isLongerThan, optionKeyMark, textOf } from './decisionRequestText.js';
 
 // @req FR-DEC-005 AC-5
 export const DECISION_RESULT_MAX_CHARS = 4000;
@@ -222,7 +222,7 @@ function answerText(item: RequestItem, answer: DecisionResultAnswer | undefined,
   }
   const parts = answer.selectedOptionKeys.map((key) => {
     const label = item.options.find((option) => option.key === key)?.label;
-    return `(${sanitizeTerminalText(key)})${label === undefined ? '' : ` ${sanitizeTerminalText(label)}`}`;
+    return `${optionKeyMark(sanitizeTerminalText(key))}${label === undefined ? '' : ` ${sanitizeTerminalText(label)}`}`;
   });
   const other = sanitizeTerminalText(textOf(answer.otherText));
   if (other) parts.push(`${frame.ownText}${other}`);

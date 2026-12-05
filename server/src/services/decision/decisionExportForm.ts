@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { frameLangOf, type DecisionTerminalLang } from './decisionTerminalText.js';
 import type { DecisionExportLabels } from './decisionResultCodec.js';
+import { OPTION_KEY_BRACKETED } from './decisionRequestText.js';
 
 export type DecisionExportTheme = 'light' | 'dark';
 export const DECISION_EXPORT_THEMES: readonly DecisionExportTheme[] = ['light', 'dark'];
@@ -275,6 +276,10 @@ export const DECISION_EXPORT_FORM_SCRIPT = String.raw`'use strict';
 var BGDR_MAX_BYTES = 65536;
 var BGDR_NOTE_MAX = 2000;
 var BGDR_NAME_MAX = 80;
+var BGDR_KEY_BRACKETED = ${OPTION_KEY_BRACKETED};
+function bgdrKeyMark(key) {
+  return BGDR_KEY_BRACKETED.test(key) ? key : '(' + key + ')';
+}
 function bgdrCount(text) {
   var count = 0;
   for (var ch of text) count += ch ? 1 : 0;
@@ -372,7 +377,7 @@ function bgdrAnswerLine(item, answer, labels) {
         break;
       }
     }
-    return '(' + key + ')' + label;
+    return bgdrKeyMark(key) + label;
   });
   if (answer.otherText) parts.push(labels.ownText + answer.otherText);
   return parts.length === 0 ? labels.noAnswer : parts.join(' + ');

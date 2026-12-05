@@ -1,6 +1,7 @@
 // FR-DEC-017 AC-13, SEC-DEC-003 AC-9 AC-10: the result text a decider sends back (BGDR1). A human summary, a fixed
 // separator line and one machine line; only the machine line is ever read. Pure: no file, network, clock or DOM.
 import type { DecisionAnswerInput, DecisionFormType } from './decisionDatabase.js';
+import { optionKeyMark } from './decisionRequestText.js';
 
 // @req IR-DEC-006 AC-11
 /** The longest result text taken, in bytes of UTF-8, counted before anything is decoded. */
@@ -91,7 +92,7 @@ function answerLine(item: DecisionExportManifestItem, answer: DecisionAnswerInpu
   if (item.type === 'text') return answer.text ? '"' + answer.text + '"' : labels.noAnswer;
   const parts = answer.selectedOptionKeys.map((key) => {
     const option = item.options.find((candidate) => candidate.key === key);
-    return '(' + key + ')' + (option ? ' ' + option.label : '');
+    return optionKeyMark(key) + (option ? ' ' + option.label : '');
   });
   if (answer.otherText) parts.push(labels.ownText + answer.otherText);
   return parts.length === 0 ? labels.noAnswer : parts.join(' + ');
