@@ -253,8 +253,9 @@ export interface MessengerLastMove {
 /** @req FR-MSG-029 AC-8 FR-MSG-030 AC-12 AC-16: the file store and the folders as the server uses them now. */
 export interface MessengerStorageView {
   state: 'ready' | 'storage-unavailable';
-  filesDir: string;
-  logsDir: string;
+  /** @req FR-MSG-030 AC-15: absent while settings.json cannot be read (the folders are unknown). */
+  filesDir?: string;
+  logsDir?: string;
   usedBytes: number;
   reason?: string;
   path?: string;

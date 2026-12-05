@@ -1115,10 +1115,11 @@ export class RoomService {
     if (!storage) return undefined;
     const dirs = messengerStorageDirs(this.settings, storage.dataDir);
     const move = this.moves.current();
+    // @req FR-MSG-030 AC-15: settings.json could not be read, so the directories are unknown, not the defaults.
+    const known = this.storageProblem?.reason !== 'SETTINGS_UNREADABLE';
     return {
       state: this.storageProblem ? 'storage-unavailable' : 'ready',
-      filesDir: dirs.filesDir,
-      logsDir: dirs.logsDir,
+      ...(known ? { filesDir: dirs.filesDir, logsDir: dirs.logsDir } : {}),
       usedBytes: storage.files.usedBytes(),
       ...(this.storageProblem ?? {}),
       ...(move?.state === 'copying' ? { move: { kind: move.kind, state: move.state, copiedBytes: move.copiedBytes, totalBytes: move.totalBytes } } : {}),

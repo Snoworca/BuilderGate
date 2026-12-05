@@ -1,4 +1,4 @@
-// @req FR-MSG-026 AC-5 FR-MSG-027 AC-7 FR-MSG-029 AC-7 AC-8 AC-10 FR-MSG-030 AC-1 AC-8 AC-12 AC-16
+// @req FR-MSG-026 AC-5 FR-MSG-027 AC-7 FR-MSG-029 AC-7 AC-8 AC-10 FR-MSG-030 AC-1 AC-8 AC-12 AC-15 AC-16
 // The messenger settings in Settings. Each change is saved at once through the messenger settings
 // API, not through the page's Save button: these settings live in data/messenger/settings.json.
 import { useEffect, useState } from 'react';
@@ -124,7 +124,7 @@ function StorageSection({ settings, storage, busy, onPatch, onRetry }: {
       <FolderField
         testId="settings-messenger-files-dir"
         label={t('settings.messenger.filesDir')}
-        value={storage.filesDir}
+        value={storage.filesDir ?? ''}
         unavailable={unavailable}
         disabled={busy || moving}
         onMove={(folder) => onPatch({ filesDir: folder })}
@@ -132,7 +132,7 @@ function StorageSection({ settings, storage, busy, onPatch, onRetry }: {
       <FolderField
         testId="settings-messenger-logs-dir"
         label={t('settings.messenger.logsDir')}
-        value={storage.logsDir}
+        value={storage.logsDir ?? ''}
         unavailable={unavailable}
         disabled={busy || moving}
         onMove={(folder) => onPatch({ logsDir: folder })}
