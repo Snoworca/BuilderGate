@@ -183,6 +183,16 @@ async function writable(fs: BlobFs, dir: string): Promise<boolean> {
     .then(() => true, () => false);
 }
 
+/** @req FR-MSG-030 AC-2: the other store's folder a target may not be in; files never take the logs root, which holds its marker. */
+async function otherStoreRefusal(fs: BlobFs, kind: StorageKind, resolved: string, dirs: MessengerStorageDirs): Promise<TargetRefusal | null> {
+  const real = async (dir: string) => (await fs.realpath(dir)) ?? path.resolve(dir);
+  const other = await real(kind === 'files' ? dirs.roomsDir : dirs.filesDir);
+  if (resolved === other || inside(resolved, other)) return 'INSIDE_OTHER';
+  // @req FR-MSG-030 AC-2 AC-14: both stores keep .bg-store.json at their root, so files never share the logs directory.
+  if (kind === 'files' && resolved === await real(dirs.logsDir)) return 'INSIDE_OTHER';
+  return null;
+}
+
 /** @req FR-MSG-030 AC-2: a new directory, judged after realpath of its nearest existing parent. */
 export async function checkMoveTarget(
   fs: BlobFs,
@@ -193,14 +203,29 @@ export async function checkMoveTarget(
   const { resolved, existing } = await resolveThroughLinks(fs, input.target);
   const real = async (dir: string) => (await fs.realpath(dir)) ?? path.resolve(dir);
   const present = await real(input.kind === 'files' ? input.dirs.filesDir : input.dirs.logsDir);
-  const other = await real(input.kind === 'files' ? input.dirs.roomsDir : input.dirs.filesDir);
   if (resolved === present) return refuse('SAME_DIRECTORY');
-  if (resolved === other || inside(resolved, other)) return refuse('INSIDE_OTHER');
-  // @req FR-MSG-030 AC-2 AC-14: both stores keep .bg-store.json at their root, so files never share the logs directory.
-  if (input.kind === 'files' && resolved === await real(input.dirs.logsDir)) return refuse('INSIDE_OTHER');
+  const overlap = await otherStoreRefusal(fs, input.kind, resolved, input.dirs);
+  if (overlap !== null) return refuse(overlap);
   if (inside(resolved, present)) return refuse('INSIDE_PRESENT');
   if (inside(present, resolved)) return refuse('AROUND_PRESENT');
   if ((await fs.freeBytes(existing)) < input.bytesToCopy) return refuse('NO_SPACE');
+  if (!(await writable(fs, resolved))) return refuse('NOT_WRITABLE');
+  return { ok: true, target: resolved };
+}
+
+/**
+ * @req FR-MSG-030 AC-2 AC-16: an existing directory chosen again while the store is missing. The checks that need the
+ * present store (same, inside or around it, free space for a copy) are skipped; the other store and writing are not.
+ */
+export async function checkChosenDirectory(
+  fs: BlobFs,
+  input: { kind: StorageKind; target: string; dirs: MessengerStorageDirs },
+): Promise<TargetCheck> {
+  const refuse = (reason: TargetRefusal): TargetCheck => ({ ok: false, code: 'VALIDATION_ERROR', reason });
+  if (!path.isAbsolute(input.target)) return refuse('NOT_ABSOLUTE');
+  const { resolved } = await resolveThroughLinks(fs, input.target);
+  const overlap = await otherStoreRefusal(fs, input.kind, resolved, input.dirs);
+  if (overlap !== null) return refuse(overlap);
   if (!(await writable(fs, resolved))) return refuse('NOT_WRITABLE');
   return { ok: true, target: resolved };
 }

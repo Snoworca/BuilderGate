@@ -18,7 +18,7 @@ import path from 'node:path';
 import type { BlobFs } from './blobFs.js';
 import type { BlobStore } from './blobStore.js';
 import {
-  bytesToMove, checkMoveTarget, createMoveSlot, moveStorage, planMove, readStoreMarker, resolveStorage, writeStoreMarker,
+  bytesToMove, checkChosenDirectory, checkMoveTarget, createMoveSlot, moveStorage, planMove, readStoreMarker, resolveStorage, writeStoreMarker,
   type MoveTarget, type StorageResolution,
 } from './storageMove.js';
 import {
@@ -1196,6 +1196,9 @@ export class RoomService {
     const dir = path.resolve(value);
     const real = await storage.fs.realpath(dir);
     if (real === null || (await storage.fs.lstat(real))?.kind !== 'directory') return refuse('MISSING');
+    // @req FR-MSG-030 AC-2: the target checks that need no present store apply to a chosen directory too.
+    const checked = await checkChosenDirectory(storage.fs, { kind, target: real, dirs: messengerStorageDirs(this.settings, storage.dataDir) });
+    if (!checked.ok) return refuse(checked.reason);
     const marked = await readStoreMarker(storage.fs, real);
     const storeId = marked ?? `st_${randomBytes(8).toString('hex')}`;
     if (marked === null) await writeStoreMarker(storage.fs, real, storeId);
