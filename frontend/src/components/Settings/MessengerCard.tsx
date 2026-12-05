@@ -32,6 +32,21 @@ function folderReason(reason: unknown): string | null {
   return t(FOLDER_REASON_KEYS[reason as keyof typeof FOLDER_REASON_KEYS]);
 }
 
+/** @req FR-MSG-030 AC-9: the step a move stopped at, in words (the server's MoveStep codes). */
+const MOVE_STEP_KEYS = {
+  prepare: 'settings.messenger.moveStep.prepare',
+  copy: 'settings.messenger.moveStep.copy',
+  close: 'settings.messenger.moveStep.close',
+  settle: 'settings.messenger.moveStep.settle',
+  delta: 'settings.messenger.moveStep.delta',
+  commit: 'settings.messenger.moveStep.commit',
+} satisfies Record<'prepare' | 'copy' | 'close' | 'settle' | 'delta' | 'commit', MessageKey>;
+
+function moveStepText(step: unknown): string {
+  if (typeof step !== 'string' || !Object.prototype.hasOwnProperty.call(MOVE_STEP_KEYS, step)) return t('settings.messenger.moveStep.unknown');
+  return t(MOVE_STEP_KEYS[step as keyof typeof MOVE_STEP_KEYS]);
+}
+
 /** A refusal in words: a folder reason when the server named one, else the messenger error text. */
 function refusalText(reason: unknown): string {
   const named = reason instanceof MessengerError ? folderReason(reason.body.reason) : null;
@@ -155,7 +170,7 @@ function StorageSection({ settings, storage, busy, onPatch, onRetry }: {
       )}
       {!moving && last && (
         <span className="settings-qr-status" role="status" data-testid="settings-messenger-move-result">
-          {last.state === 'done' ? t('settings.messenger.moveDone', { from: last.from }) : t('settings.messenger.moveFailed', { step: last.step ?? '' })}
+          {last.state === 'done' ? t('settings.messenger.moveDone', { from: last.from }) : t('settings.messenger.moveFailed', { step: moveStepText(last.step) })}
         </span>
       )}
     </>
