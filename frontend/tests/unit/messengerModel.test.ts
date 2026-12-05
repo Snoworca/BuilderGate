@@ -202,6 +202,30 @@ test('FR-MSG-002 AC-2: pages and the outbox merge once per clientMsgId, sequence
   assert.deepEqual(mergeRoomMessages([], [a], [pending]).map((m) => m.seq), [1, null]);
 });
 
+// FR-MSG-025 AC-4/AC-5: the rows shown at once merge with the stored ones without a duplicate.
+import { pendingMessage } from '../../src/components/Messenger/messengerModel.ts';
+
+// @req FR-MSG-025 AC-4 AC-5
+test('FR-MSG-025 AC-5: stored rows by seq, then the outbox, then pending rows in send order', () => {
+  const pending = (id: string, text: string) => pendingMessage({ clientMsgId: id, text, at: '2026-12-06T09:00:00Z', state: 'sending' }, 'room', 'me');
+  const merged = mergeRoomMessages([msg(2, 'human')], [msg(1, 'human'), msg(3, 'human')], [{ ...msg(null, 'human'), clientMsgId: 'out-1' }],
+    [pending('cm_p1', 'a'), pending('cm_p2', 'b')]);
+  assert.deepEqual(merged.map((m) => [m.clientMsgId, m.seq]), [
+    [msg(1, 'human').clientMsgId, 1], [msg(2, 'human').clientMsgId, 2], [msg(3, 'human').clientMsgId, 3], ['out-1', null], ['cm_p1', null], ['cm_p2', null],
+  ]);
+  assert.deepEqual(merged.at(-1)!.from, { node: 'me', kind: 'human' });
+  assert.deepEqual(merged.at(-1)!.pending, { state: 'sending' });
+});
+
+// @req FR-MSG-025 AC-4
+test('FR-MSG-025 AC-4: a pending row is dropped once a stored or outbox row has its clientMsgId', () => {
+  const pending = (id: string) => pendingMessage({ clientMsgId: id, text: 'x', at: '2026-12-06T09:00:00Z', state: 'sending' }, 'room', 'me');
+  const stored = { ...msg(4, 'human'), clientMsgId: 'cm_stored01' };
+  const queued = { ...msg(null, 'human'), clientMsgId: 'cm_queued01' };
+  const merged = mergeRoomMessages([], [stored], [queued], [pending('cm_stored01'), pending('cm_queued01'), pending('cm_new00001')]);
+  assert.deepEqual(merged.map((m) => [m.clientMsgId, m.pending === undefined]), [['cm_stored01', true], ['cm_queued01', true], ['cm_new00001', false]]);
+});
+
 // Security decision: room messages are pasted only into sessions with a detected AI agent.
 import { sessionAgentNote, sessionHasAgent } from '../../src/components/Messenger/messengerModel.ts';
 

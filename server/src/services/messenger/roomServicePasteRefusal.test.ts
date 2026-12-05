@@ -126,7 +126,8 @@ test('FR-MSG-004 AC-9: the first refusal is reported at once with its reason, ot
   const { net, alice, roomId } = await soloRoom(['a1', 'a2']);
   alice.refusePaste.set('a1', BUSY);
   const sent = await alice.svc.postFromUi(roomId, '두 세션에') as Rec;
-  assert.deepEqual(sent.delivery, { pasted: 1, waiting: 0, skipped: 1, skippedReasons: { INPUT_BUSY: 1 } });
+  // FR-MSG-024 AC-2: the answer is the planned count; the paste and the refusal are the receipts below.
+  assert.deepEqual(sent.delivery, { pasted: 0, waiting: 2 });
   await net.idle();
   assert.deepEqual(await lastReceipts(alice, roomId), { targets: 2, delivered: 1, pasted: 1, skipped: 1, skippedReasons: { INPUT_BUSY: 1 } });
   assert.ok(pastedText(alice, 'a2').includes('두 세션에'));

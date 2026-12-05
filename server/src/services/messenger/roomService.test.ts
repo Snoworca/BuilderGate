@@ -106,10 +106,12 @@ test('FR-MSG-011 AC-1..AC-4: host offline → local sessions get it now, the out
   const sent = await bob.svc.postFromSession('b1', roomId, '호스트 없이 보냄') as Rec;
   assert.equal(sent.status, 'waiting-host');
   assert.equal(sent.seq, null);
-  assert.deepEqual(sent.delivery, { pasted: 1, waiting: 1 });
+  // FR-MSG-024 AC-2: the answer carries the planned count; what was pasted here is the outbox's localReceipt.
+  assert.deepEqual(sent.delivery, { pasted: 0, waiting: 2 });
   await net.idle();
   assert.deepEqual(texts(bob, 'b2'), ['[BG-ROOM:결제팀 | api] 호스트 없이 보냄']);
   const view = await bob.svc.getRoom(roomId, {}) as Rec;
+  assert.deepEqual((view.outbox as Rec[])[0]!.localReceipt, { pasted: 1 });
   assert.equal((view.host as Rec).online, false);
   assert.equal(typeof (view.host as Rec).offlineSince, 'string');
   assert.equal((view.outbox as Rec[]).length, 1);
@@ -686,7 +688,7 @@ test('FR-MSG-003 AC-5: message.to keeps the order the mentions appear in, first 
   assert.deepEqual(log.at(-1)!.to, ['bob::b2', 'alice::a1']);
 });
 
-test('D8: the send answer counts what was really pasted here, with reasons; multi-line refusal is its own reason', async () => {
+test('D8, FR-MSG-024 AC-2: the receipts count what was really pasted here, with reasons; multi-line refusal is its own reason; the answer carries the planned count', async () => {
   const net = new FakeNetwork();
   const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'one' }, { sessionKey: 'a2', name: 'two' }, { sessionKey: 'a3', name: 'three' }]);
   const created = await alice.svc.createRoom({ name: 'r', sessions: ['a1', 'a2', 'a3'], people: [] }) as Rec;
@@ -695,7 +697,7 @@ test('D8: the send answer counts what was really pasted here, with reasons; mult
   alice.refusePaste.set('a2', 'PASTE_MULTILINE_UNSUPPORTED');
   alice.failPaste.add('a3');
   const sent = await alice.svc.postFromUi(roomId, '줄1\n줄2') as Rec;
-  assert.deepEqual(sent.delivery, { pasted: 1, waiting: 0, skipped: 2, skippedReasons: { MULTILINE_UNSUPPORTED: 1, PASTE_FAILED: 1 } });
+  assert.deepEqual(sent.delivery, { pasted: 0, waiting: 3 });
   await net.idle();
   const message = ((await alice.svc.getRoom(roomId, {}) as Rec).messages as Rec[]).at(-1)!;
   assert.deepEqual(message.receipts, { targets: 3, delivered: 1, pasted: 1, skipped: 2, skippedReasons: { MULTILINE_UNSUPPORTED: 1, PASTE_FAILED: 1 } });
@@ -709,7 +711,7 @@ test('FR-MSG-004 AC-2: a session whose screen is not a ready agent TUI (no brack
   alice.bracketed.add('a1');
   alice.refusePaste.set('a2', 'AGENT_NOT_READY');
   const sent = await alice.svc.postFromUi(roomId, '한 줄') as Rec;
-  assert.deepEqual(sent.delivery, { pasted: 1, waiting: 0, skipped: 1, skippedReasons: { AGENT_NOT_READY: 1 } });
+  assert.deepEqual(sent.delivery, { pasted: 0, waiting: 2 });
   await net.idle();
   const message = ((await alice.svc.getRoom(roomId, {}) as Rec).messages as Rec[]).at(-1)!;
   assert.deepEqual(message.receipts, { targets: 2, delivered: 1, pasted: 1, skipped: 1, skippedReasons: { AGENT_NOT_READY: 1 } });
@@ -800,11 +802,18 @@ test('FR-MSG-004 AC-3 (real timing): messages arriving while a paste is in fligh
   const third = alice.svc.postFromUi(roomId, '셋째');
   const firstDone = await first;
   const [secondDone, thirdDone] = await Promise.all([second, third]);
+  // FR-MSG-024 AC-1, AC-2: every answer comes before its paste, with the planned count.
+  for (const done of [firstDone, secondDone, thirdDone]) assert.deepEqual((done as Rec).delivery, { pasted: 0, waiting: 1 });
+  await net.idle();
   assert.deepEqual(texts(alice, 'a1'), ['[BG-ROOM:r | alice] 첫째', '[BG-ROOM:r | alice] 둘째\n[BG-ROOM:r | alice] 셋째']);
-  for (const done of [firstDone, secondDone, thirdDone]) assert.deepEqual((done as Rec).delivery, { pasted: 1, waiting: 0 });
-  // Not wall-clock thresholds (load-sensitive): the first answers on its own paste; three messages take two pastes.
-  assert.equal(pastesWhenFirstAnswered, 1);
+  // Not wall-clock thresholds (load-sensitive): the first answers before its own paste; three messages take two pastes.
+  assert.equal(pastesWhenFirstAnswered, 0);
   assert.equal(alice.pastes.length, 2);
+  // What the answers no longer say, the receipts do: each message was pasted into its one session.
+  const log = (await alice.svc.getRoom(roomId, {}) as Rec).messages as Rec[];
+  for (const done of [firstDone, secondDone, thirdDone]) {
+    assert.deepEqual(log.find((message) => message.clientMsgId === (done as Rec).messageId)?.receipts, { targets: 1, delivered: 1, pasted: 1 });
+  }
 });
 
 test('FR-MSG-004 AC-3: a message after the previous paste finished is not held back', async () => {

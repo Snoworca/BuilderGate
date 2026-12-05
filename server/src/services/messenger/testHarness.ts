@@ -1,7 +1,7 @@
 // Test harness: BuilderGate servers in one process, linked through a fake peer transport that
 // dispatches buildergate.room.peer.* exactly like the peer link does (actor 'mcp-peer').
 import { createMemoryRoomStore, type RoomStore } from './roomStore.js';
-import { createRoomService, type RoomService } from './roomService.js';
+import { createRoomService, HOST_ANSWER_WAIT_MS, type RoomService } from './roomService.js';
 import { callRoomPeerTool } from './roomPeerTools.js';
 
 type Rec = Record<string, unknown>;
@@ -30,6 +30,11 @@ export interface FakeServer {
   pasteMs: number;
   /** Every wait the service asked for through deps.sleep. */
   sleeps: number[];
+  /**
+   * FR-MSG-024 AC-4, AC-5: the member's wait for the keeping PC's answer (HOST_ANSWER_WAIT_MS) is held here until
+   * FakeNetwork.endHostWaits, so a post answers first, as on a working link; other waits end at once.
+   */
+  hostWaits: Array<() => void>;
   /** What ensureRoomLink answers (default ok). */
   roomLinkResult: Record<string, unknown>;
   /** LAN receiving: off means connectInfo() has no addresses. */
@@ -68,6 +73,26 @@ export class FakeNetwork {
   calls: Array<{ from: string; to: string; tool: string; args: Rec }> = [];
   /** Calls of these tools fail as if the link were down. */
   readonly dropTools = new Set<string>();
+  /** FR-MSG-024: calls this picks wait, unanswered, until releaseHeld — a half-dead link. */
+  hold: ((call: { from: string; to: string; tool: string }) => boolean) | null = null;
+  private readonly heldCalls: Array<(answer: boolean) => void> = [];
+
+  /** How many picked calls are waiting now. */
+  get heldCount(): number {
+    return this.heldCalls.length;
+  }
+
+  /** Answers the waiting calls: true goes on as if nothing happened, false times out (PEER_CALL_TIMEOUT). */
+  releaseHeld(answer: boolean): void {
+    for (const resume of this.heldCalls.splice(0)) resume(answer);
+  }
+
+  /** Ends the member's wait for the keeping PC's answer on `name`; answers how many waits ended. */
+  endHostWaits(name: string): number {
+    const waits = this.servers.get(name)?.hostWaits.splice(0) ?? [];
+    for (const end of waits) end();
+    return waits.length;
+  }
   /** FR-MSG-018 AC-5: when each relay code stops working (shared clock), as the 20-second pairing token in keys.ts does. */
   readonly codeExpiry = new Map<string, number>();
 
@@ -93,7 +118,7 @@ export class FakeNetwork {
   async add(name: string, sessions: Array<{ sessionKey: string; name: string; agent?: { kind: string; status: string } | null }>, store = createMemoryRoomStore()): Promise<FakeServer> {
     const server: FakeServer = {
       name, store, pastes: [], webhooks: [], notes: [], roomLinks: [], dropped: [], revoked: [], tickets: [],
-      roomKeys: new Map(), failPaste: new Set(), refusePaste: new Map(), bracketed: new Set(), pasteMs: 0, sleeps: [], roomLinkResult: { ok: true }, lanOn: true, logs: [], beforePaste: null, clockSkewMs: 0,
+      roomKeys: new Map(), failPaste: new Set(), refusePaste: new Map(), bracketed: new Set(), pasteMs: 0, sleeps: [], hostWaits: [], roomLinkResult: { ok: true }, lanOn: true, logs: [], beforePaste: null, clockSkewMs: 0,
       consents: new Set(), removed: [], participantAdds: [], codes: [], redeemed: [], redeemOutcome: 'connect', linkErrors: new Map(), withdrawn: [], participantAddRefusals: new Map(),
       sessions: sessions.map((s) => ({ agent: { kind: 'claude', status: 'ready' }, ...s })),
       svc: undefined as unknown as RoomService,
@@ -108,6 +133,10 @@ export class FakeNetwork {
           this.calls.push({ from: name, to: node, tool, args: JSON.parse(JSON.stringify(args)) as Rec });
           if (!this.servers.has(node)) return { ok: false, code: 'PEER_NOT_FOUND', peer: node };
           if (!this.connected(name, node) || this.dropTools.has(tool)) return { ok: false, code: 'PEER_DISCONNECTED', peer: node };
+          if (this.hold?.({ from: name, to: node, tool })) {
+            const answer = await new Promise<boolean>((resume) => { this.heldCalls.push(resume); });
+            if (!answer) return { ok: false, code: 'PEER_CALL_TIMEOUT', peer: node };
+          }
           const target = this.servers.get(node)!;
           const actor = { type: 'mcp-peer', peer: name, scopes: ['mcp:room'] };
           return JSON.parse(JSON.stringify(await callRoomPeerTool(target.svc, tool, JSON.parse(JSON.stringify(args)) as Rec, actor))) as Rec;
@@ -196,7 +225,10 @@ export class FakeNetwork {
       },
       now: () => new Date(this.clock + server.clockSkewMs),
       randomId: () => `${name}${String(++ids).padStart(4, '0')}`,
-      sleep: async (ms) => { server.sleeps.push(ms); },
+      sleep: (ms) => {
+        server.sleeps.push(ms);
+        return ms === HOST_ANSWER_WAIT_MS ? new Promise<void>((end) => { server.hostWaits.push(end); }) : Promise.resolve();
+      },
       log: (event) => { server.logs.push(event); },
     });
     await server.svc.start();

@@ -1,7 +1,8 @@
 // The message box (mockups ①, ②): Enter sends, Shift+Enter breaks the line,
 // `@` opens the picker, and the 받는 대상 row shows who will get it.
-// @req FR-MSG-002 FR-MSG-003 FR-MSG-019
+// @req FR-MSG-002 FR-MSG-003 FR-MSG-019 FR-MSG-025
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { KeyboardEvent } from 'react';
 import { Icon } from '../common';
 import { Button } from '../ui';
@@ -22,8 +23,8 @@ import {
 interface ComposerProps {
   room: MentionRoom;
   picker: PickerSource;
-  /** Resolves to an error text when the server refused, or null when it went out. */
-  onSend: (text: string) => Promise<string | null>;
+  /** Takes the message; the room shows it as sending and reports a failure on its row (FR-MSG-025). */
+  onSend: (text: string) => void;
   notice?: string | null;
   /** FR-MSG-019: a mention a menu asked for; each new id puts it in front of the text once. */
   insert?: { text: string; id: number } | null;
@@ -34,8 +35,6 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
   const [caret, setCaret] = useState(0);
   const [selection, setSelection] = useState(0);
   const [dismissedAt, setDismissedAt] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
 
   const beforeCaret = value.slice(0, caret);
@@ -46,7 +45,7 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
   const current = Math.min(selection, Math.max(items.length - 1, 0));
   const summary = useMemo(() => recipientSummary(value, room), [value, room]);
   const blocked = summary.missing.length > 0 || summary.ambiguous.length > 0;
-  const canSend = value.trim() !== '' && !blocked && !sending;
+  const canSend = value.trim() !== '' && !blocked;
 
   const syncCaret = () => setCaret(areaRef.current?.selectionStart ?? value.length);
 
@@ -54,7 +53,6 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
     setValue(next);
     setCaret(nextCaret);
     setSelection(0);
-    setError(null);
     // @req FR-MSG-022 AC-7: the frame of the window the composer is in; a main tab that is covered gets none.
     (areaRef.current?.ownerDocument.defaultView ?? window).requestAnimationFrame(() => {
       const area = areaRef.current;
@@ -86,16 +84,13 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
     setText(result.value, result.caret);
   };
 
-  const send = async () => {
+  // @req FR-MSG-025 AC-2: the box is empty on screen and keeps the focus before the request starts; no answer is awaited.
+  const send = () => {
     if (!canSend) return;
-    setSending(true);
-    const refusal = await onSend(value.trim());
-    setSending(false);
-    if (refusal === null) {
-      setText('', 0);
-    } else {
-      setError(refusal);
-    }
+    const text = value.trim();
+    flushSync(() => setText('', 0));
+    areaRef.current?.focus();
+    onSend(text);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -120,7 +115,7 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
     }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      void send();
+      send();
     }
   };
 
@@ -197,7 +192,6 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
       </div>
       {summary.missing.length > 0 && <div className="msgr-err">{t('messenger.composer.missing', { names: summary.missing.join(', ') })}</div>}
       {summary.ambiguous.length > 0 && <div className="msgr-err">{t('messenger.composer.ambiguous', { names: summary.ambiguous.join(', ') })}</div>}
-      {error !== null && <div className="msgr-err" role="alert">{error}</div>}
       {notice && <div className="msgr-note">{notice}</div>}
       <div className="msgr-inbox">
         <textarea
@@ -207,12 +201,12 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
           value={value}
           aria-label={t('messenger.composer.label')}
           placeholder={t('messenger.composer.placeholder')}
-          onChange={(event) => { setValue(event.target.value); setCaret(event.target.selectionStart); setSelection(0); setError(null); }}
+          onChange={(event) => { setValue(event.target.value); setCaret(event.target.selectionStart); setSelection(0); }}
           onSelect={syncCaret}
           onClick={syncCaret}
           onKeyDown={onKeyDown}
         />
-        <Button variant="primary" size="md" disabled={!canSend} onClick={() => void send()}>{t('messenger.composer.send')}</Button>
+        <Button variant="primary" size="md" disabled={!canSend} onClick={send}>{t('messenger.composer.send')}</Button>
       </div>
       <div className="msgr-hintline">
         {pickerOpen

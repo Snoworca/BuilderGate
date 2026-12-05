@@ -112,6 +112,8 @@ export const ROOM_PEER = {
 } as const;
 
 export const SYNC_INTERVAL_MS = 5_000;
+/** @req FR-MSG-024 AC-4 AC-5 FR-MSG-011 AC-5: how long a member PC's send waits for the keeping PC to number the message. */
+export const HOST_ANSWER_WAIT_MS = 1_000;
 const SYNC_PAGE = 500;
 const JOIN_HISTORY = 200;
 const PASTED_KEEP = 2_000;
@@ -180,9 +182,41 @@ export type SendResult = {
   seq: number | null;
   held: boolean;
   status: 'sequenced' | 'waiting-host';
-  /** D8: pasted = sessions here really written; skipped/skippedReasons only when some were not. */
-  delivery: { pasted: number; waiting: number; skipped?: number; skippedReasons?: Record<string, number> };
+  /** @req FR-MSG-024 AC-2: the planned count — every target session; what each really got is in the receipts. */
+  delivery: { pasted: 0; waiting: number };
 };
+
+/** @req FR-MSG-024 AC-7: the id the web client gives a message it shows before the server has it. */
+const CLIENT_MSG_ID = /^cm_[A-Za-z0-9]{8,40}$/u;
+
+/**
+ * @req FR-MSG-024 AC-10 AC-11: at most one write runs and at most one more waits; the waiting one reads the state when
+ * it starts, so it carries every change made before. No lock: `queued` is swapped by reference.
+ */
+function coalescedWriter(write: () => Promise<void>, onError: (error: unknown) => void): () => Promise<void> {
+  let tail: Promise<void> = Promise.resolve();
+  let queued: Promise<void> | null = null;
+  return () => {
+    if (queued !== null) return queued;
+    const run = tail.then(() => {
+      queued = null;
+      return write();
+    }).catch(onError);
+    queued = run;
+    tail = run;
+    return run;
+  };
+}
+
+/**
+ * Runs `work` once the work chained last under `key` has settled, with that work's value (undefined if it threw). Keys never
+ * wait for each other; the stored chain never rejects.
+ */
+function chainAfter<T>(chains: Map<string, Promise<unknown>>, key: string, work: (previous: unknown) => Promise<T>): Promise<T> {
+  const next = (chains.get(key) ?? Promise.resolve()).then(work);
+  chains.set(key, next.catch(() => undefined));
+  return next;
+}
 
 function fail(code: string, extra: Rec = {}): Fail {
   return { ok: false, code, ...extra };
@@ -224,6 +258,8 @@ export class RoomService {
   private directory: DirectoryEntry[] = [];
   private settings: MessengerSettings = {};
   private readonly chains = new Map<string, Promise<unknown>>();
+  /** @req FR-MSG-024 AC-13 FR-MSG-025 AC-3: each room's last post to its keeping PC; the room's next post starts after it settles. */
+  private readonly postChains = new Map<string, Promise<unknown>>();
   /** FR-MSG-004 AC-3/AC-6: pastes waiting per session (new, or refused for a moment and kept for a retry), in order. */
   private readonly pasteQueues = new Map<string, QueuedPaste[]>();
   private readonly draining = new Set<string>();
@@ -238,7 +274,18 @@ export class RoomService {
   private readonly mailAcks = new Map<string, string[]>();
   /** FR-MSG-001 AC-7: refused session removals already logged (`roomId|sessionId`). */
   private readonly removalFailLogged = new Set<string>();
+  /** The full-state save persist() started last; start() awaits it. */
   private saving: Promise<unknown> = Promise.resolve();
+  /** Directory writes, one after another (updateDirectory). */
+  private directoryWrites: Promise<unknown> = Promise.resolve();
+  private readonly saveState = coalescedWriter(
+    () => this.deps.store.saveState(JSON.parse(JSON.stringify(this.stateSnapshot()))),
+    (error) => this.log({ event: 'messenger.save.failed', message: error instanceof Error ? error.message : String(error) }),
+  );
+  /** @req FR-MSG-024 AC-11: one receipts writer per room, outside the room's serial chain. */
+  private readonly receiptWriters = new Map<string, () => Promise<void>>();
+  /** @req FR-MSG-024 AC-12: rooms whose periodic sync is running; a later run skips them. */
+  private readonly syncing = new Set<string>();
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly deps: RoomServiceDeps) {}
@@ -314,21 +361,32 @@ export class RoomService {
 
   async tick(): Promise<void> {
     for (const sessionKey of [...this.parked]) this.startDrain(sessionKey);
-    for (const record of [...this.records.values()]) {
-      if (record.meta.leavePending) await this.flushLeave(record);
-      if (record.meta.left) continue;
-      await this.reconcileSessions(record);
-      if (!this.isHost(record.room)) await this.syncRoom(record.room.id);
-      if (record.meta.pendingInvites.length > 0) await this.flushInvites(record.room.id);
-      this.pruneJoinCards(record);
-      await this.flushContactOutbox(record);
-      await this.settleJoinContacts(record);
-      await this.answerWhenReceiving(record);
-    }
+    // @req FR-MSG-024 AC-12: rooms side by side, so one unreachable keeping PC delays no other room.
+    await Promise.allSettled([...this.records.values()].map((record) => this.tickRoom(record)));
     await this.flushApprovals();
     for (const invite of this.invites.filter((candidate) => candidate.declined)) await this.flushDecline(invite);
     for (const invite of this.invites.filter((candidate) => candidate.accepting && !candidate.declined)) {
       if (this.deps.transport.isConnected(invite.room.hostNode)) await this.retryJoin(invite);
+    }
+  }
+
+  /** @req FR-MSG-024 AC-12: one room's share of tick(); skipped while the room's previous run is still going. */
+  private async tickRoom(record: RoomRecord): Promise<void> {
+    const roomId = record.room.id;
+    if (this.syncing.has(roomId)) return;
+    this.syncing.add(roomId);
+    try {
+      if (record.meta.leavePending) await this.flushLeave(record);
+      if (record.meta.left) return;
+      await this.reconcileSessions(record);
+      if (!this.isHost(record.room)) await this.syncRoom(roomId);
+      if (record.meta.pendingInvites.length > 0) await this.flushInvites(roomId);
+      this.pruneJoinCards(record);
+      await this.flushContactOutbox(record);
+      await this.settleJoinContacts(record);
+      await this.answerWhenReceiving(record);
+    } finally {
+      this.syncing.delete(roomId);
     }
   }
 
@@ -485,10 +543,15 @@ export class RoomService {
     return { ok: true, room: this.summary(record) };
   }
 
-  postFromUi(roomId: string, text: unknown): Promise<SendResult | Fail> {
+  // @req FR-MSG-024 AC-7
+  postFromUi(roomId: string, text: unknown, options: { clientMsgId?: unknown } = {}): Promise<SendResult | Fail> {
     const record = this.visible(roomId);
     if (!record) return Promise.resolve(fail('ROOM_NOT_FOUND'));
-    return this.send(record, text, [], { kind: 'human' });
+    const { clientMsgId } = options;
+    if (clientMsgId !== undefined && (typeof clientMsgId !== 'string' || !CLIENT_MSG_ID.test(clientMsgId))) {
+      return Promise.resolve(fail('VALIDATION_ERROR', { fieldErrors: { clientMsgId: 'cm_ and 8 to 40 letters or digits' } }));
+    }
+    return this.send(record, text, [], { kind: 'human' }, clientMsgId);
   }
 
   async markRead(roomId: string, seq: unknown): Promise<Rec> {
@@ -1389,49 +1452,106 @@ export class RoomService {
   // ---------------------------------------------------------------------------------------------
   // Sending (contract §4)
 
-  private async send(record: RoomRecord, rawText: unknown, toEntries: string[], from: { kind: SenderKind; sessionKey?: string }): Promise<SendResult | Fail> {
+  private async send(
+    record: RoomRecord, rawText: unknown, toEntries: string[], from: { kind: SenderKind; sessionKey?: string }, clientMsgId?: string,
+  ): Promise<SendResult | Fail> {
     const text = typeof rawText === 'string' ? stripControls(rawText).trim() : '';
     if (!text || text.length > TEXT_MAX) return fail('VALIDATION_ERROR', { fieldErrors: { text: `1 to ${TEXT_MAX} characters` } });
-    const roster = this.roster(record.room);
-    const mentioned = resolveMentions(text, roster);
-    if (!mentioned.ok) return mentioned;
-    const targets = resolveTargets(toEntries, roster);
-    if (!targets.ok) return targets;
-    const self = this.self();
-    const message: RoomMessage = {
-      seq: null,
-      clientMsgId: `cm_${this.randomId()}`,
-      roomId: record.room.id,
-      at: this.nowIso(),
-      from: { node: self, ...(from.sessionKey ? { sessionKey: from.sessionKey } : {}), kind: from.kind },
-      to: [...new Set([...mentioned.to, ...targets.to])],
-      text,
-    };
-    const waiting = record.room.sessions.filter((session) => !sameNode(session.node, self) && isForSession(message, session.id)).length;
-    if (this.isHost(record.room)) {
-      const outcomes = new Map<string, Promise<PasteOutcome>>();
-      const [stored] = await this.serial(record.room.id, () => this.hostAppend(record, [message], outcomes));
-      const local = await (outcomes.get(message.clientMsgId) ?? Promise.resolve(EMPTY_OUTCOME));
+    const sender: RoomMessage['from'] = { node: this.self(), ...(from.sessionKey ? { sessionKey: from.sessionKey } : {}), kind: from.kind };
+    // @req FR-MSG-024 AC-2: every target session, on this PC and on the others.
+    const planned = (message: RoomMessage) => ({ pasted: 0, waiting: record.room.sessions.filter((session) => isForSession(message, session.id)).length }) as const;
+    // @req FR-MSG-024 AC-8: a stored clientMsgId is answered before the roster can refuse its mentions; run inside serial().
+    const admit = (): { ok: true; repeat: boolean; message: RoomMessage } | Fail => {
+      const repeat = clientMsgId === undefined ? null : this.repeatOf(record, { clientMsgId, from: sender, text });
+      if (repeat !== null) return 'code' in repeat ? repeat : { ok: true, repeat: true, message: repeat };
+      const roster = this.roster(record.room);
+      const mentioned = resolveMentions(text, roster);
+      if (!mentioned.ok) return mentioned;
+      const targets = resolveTargets(toEntries, roster);
+      if (!targets.ok) return targets;
       return {
-        ok: true, messageId: message.clientMsgId, seq: stored!.seq, held: stored!.held === true,
-        status: 'sequenced', delivery: deliveryOf(local, waiting),
+        ok: true,
+        repeat: false,
+        message: {
+          seq: null,
+          clientMsgId: clientMsgId ?? `cm_${this.randomId()}`,
+          roomId: record.room.id,
+          at: this.nowIso(),
+          from: sender,
+          to: [...new Set([...mentioned.to, ...targets.to])],
+          text,
+        },
       };
+    };
+    if (this.isHost(record.room)) {
+      // @req FR-MSG-024 AC-1: the answer waits for the number and the log append only; the pastes go on under track().
+      const stored = await this.serial(record.room.id, async () => {
+        const admitted = admit();
+        if (!admitted.ok) return admitted;
+        if (admitted.repeat) return admitted.message;
+        const [appended] = await this.hostAppend(record, [admitted.message]);
+        return appended!;
+      });
+      return 'code' in stored ? stored : sendAnswer(stored, planned(stored));
     }
-    const localTargets = record.room.sessions.filter((session) => sameNode(session.node, self) && isForSession(message, session.id)).length;
-    await this.serial(record.room.id, async () => {
-      const outbox = [...this.outboxOf(record.room.id), message];
+    const admitted = await this.serial(record.room.id, async () => {
+      const result = admit();
+      if (!result.ok || result.repeat) return result;
+      const outbox = [...this.outboxOf(record.room.id), result.message];
       this.outboxes.set(record.room.id, outbox);
       await this.deps.store.writeOutbox(record.room.id, outbox);
+      return result;
     });
+    if (!admitted.ok) return admitted;
+    const { message } = admitted;
+    if (admitted.repeat) return sendAnswer(message, planned(message));
     this.changed(record.room.id, 'message');
-    const posted = await this.deps.transport.call(record.room.hostNode, ROOM_PEER.post, { roomId: record.room.id, message });
+    // @req FR-MSG-024 AC-4 AC-5 AC-6 FR-MSG-011 AC-5: wait for the keeping PC at most HOST_ANSWER_WAIT_MS; the post and
+    // what follows it (host reached, or the local paste and its localReceipt) go on in the background.
+    const posting = this.postInOrder(record, message);
+    this.track(posting.then((posted) => this.afterPost(record, message, posted)));
+    const posted = await Promise.race([posting, this.sleep(HOST_ANSWER_WAIT_MS).then(() => null)]);
+    if (posted?.ok !== true) return sendAnswer(message, planned(message));
+    const seq = typeof posted.seq === 'number' ? posted.seq : null;
+    return sendAnswer({ ...message, seq, held: posted.held === true }, planned(message));
+  }
+
+  /**
+   * @req FR-MSG-024 AC-13 FR-MSG-025 AC-3: a member's posts of one room reach the keeping PC in the order sent. A post waits for
+   * the room's earlier post; when that one did not reach the keeping PC and an earlier message still waits in the outbox, it is
+   * not sent but ends the same way (@req FR-MSG-024 AC-5 AC-6: pasted here at once), and the next sync sends the outbox in order.
+   */
+  private postInOrder(record: RoomRecord, message: RoomMessage): Promise<Rec> {
+    const roomId = record.room.id;
+    return chainAfter(this.postChains, roomId, async (previous) => {
+      const earlier = previous as Rec | undefined;
+      const behindEarlier = this.outboxOf(roomId).findIndex((queued) => queued.clientMsgId === message.clientMsgId) > 0;
+      if (earlier?.ok !== true && behindEarlier) return earlier ?? fail('HOST_NOT_TRIED');
+      return this.deps.transport.call(record.room.hostNode, ROOM_PEER.post, { roomId, message });
+    });
+  }
+
+  /**
+   * @req FR-MSG-024 AC-8 AC-9: a message already in the log or the outbox under this clientMsgId. The same sender and text
+   * get the stored message back; anything else is refused. null when the id is new. Run inside serial().
+   */
+  private repeatOf(record: RoomRecord, message: Pick<RoomMessage, 'clientMsgId' | 'from' | 'text'>): RoomMessage | Fail | null {
+    const id = message.clientMsgId;
+    const known = this.logOf(record.room.id).find((candidate) => candidate.clientMsgId === id)
+      ?? this.outboxOf(record.room.id).find((candidate) => candidate.clientMsgId === id);
+    if (!known) return null;
+    const sameSender = sameNode(known.from.node, message.from.node) && known.from.kind === message.from.kind
+      && known.from.sessionKey === message.from.sessionKey;
+    if (sameSender && known.text === message.text) return known;
+    return fail('VALIDATION_ERROR', { fieldErrors: { clientMsgId: 'already used by another message' } });
+  }
+
+  /** @req FR-MSG-024 AC-5 FR-MSG-011 AC-1 AC-6: how a member's post ended, handled after the send has answered. */
+  private async afterPost(record: RoomRecord, message: RoomMessage, posted: Rec): Promise<void> {
     if (posted.ok === true) {
       // H-1: the host is there — this server's sessions get it from the host's numbered copy, held or not.
       this.hostReached(record);
-      return {
-        ok: true, messageId: message.clientMsgId, seq: typeof posted.seq === 'number' ? posted.seq : null,
-        held: posted.held === true, status: 'sequenced', delivery: { pasted: 0, waiting: waiting + localTargets },
-      };
+      return;
     }
     this.hostMissed(record, posted);
     // FR-MSG-011 AC-1: host away — paste here now (FR-MSG-016: nothing is held).
@@ -1440,30 +1560,22 @@ export class RoomService {
       return this.localPastes.get(message.clientMsgId) ?? EMPTY_OUTCOME;
     });
     const local = await pending;
-    const settled = local.pasted.length + Object.keys(local.skipped).length;
-    if (settled > 0) {
-      await this.serial(record.room.id, async () => {
-        const { waiting: _waiting, ...localReceipt } = deliveryOf(local, 0);
-        const outbox = this.outboxOf(record.room.id).map((queued) => queued.clientMsgId === message.clientMsgId ? { ...queued, localReceipt } : queued);
-        if (!outbox.some((queued) => queued.clientMsgId === message.clientMsgId)) return;
-        this.outboxes.set(record.room.id, outbox);
-        await this.deps.store.writeOutbox(record.room.id, outbox);
-      });
-      this.changed(record.room.id, 'receipt');
-    }
-    return {
-      ok: true, messageId: message.clientMsgId, seq: null, held: false, status: 'waiting-host',
-      delivery: deliveryOf(local, waiting + localTargets - settled),
-    };
+    if (local.pasted.length + Object.keys(local.skipped).length === 0) return;
+    await this.serial(record.room.id, async () => {
+      const localReceipt = localReceiptOf(local);
+      const outbox = this.outboxOf(record.room.id).map((queued) => queued.clientMsgId === message.clientMsgId ? { ...queued, localReceipt } : queued);
+      if (!outbox.some((queued) => queued.clientMsgId === message.clientMsgId)) return;
+      this.outboxes.set(record.room.id, outbox);
+      await this.deps.store.writeOutbox(record.room.id, outbox);
+    });
+    this.changed(record.room.id, 'receipt');
   }
 
   // ---------------------------------------------------------------------------------------------
   // Host side
 
   /** Numbers new messages (dedupe by clientMsgId), stores, pastes here and pushes to members. Run inside serial(). */
-  private async hostAppend(
-    record: RoomRecord, messages: RoomMessage[], outcomesOut?: Map<string, Promise<PasteOutcome>>,
-  ): Promise<RoomMessage[]> {
+  private async hostAppend(record: RoomRecord, messages: RoomMessage[]): Promise<RoomMessage[]> {
     const log = this.logOf(record.room.id);
     const known = new Map(log.map((message) => [message.clientMsgId, message]));
     const wasHeld = record.room.held;
@@ -1498,7 +1610,7 @@ export class RoomService {
     for (const message of fresh) {
       if (message.from.kind === 'system' || message.seq === null) continue;
       const seq = message.seq;
-      outcomesOut?.set(message.clientMsgId, this.localPastes.get(message.clientMsgId) ?? Promise.resolve(EMPTY_OUTCOME));
+      // @req FR-MSG-024 AC-3 FR-MSG-004 AC-15: every paste outcome, a refusal at once included, becomes a receipt.
       this.track(this.pastedInto(message.clientMsgId).then((outcome) => this.receiptFor(record, seq, outcome)));
     }
     this.changed(record.room.id, fresh.length > 0 ? 'message' : 'room');
@@ -1765,7 +1877,7 @@ export class RoomService {
     const skipped = Object.keys(skippedBy).length;
     if (skipped > 0) Object.assign(entry, { skipped, skippedReasons: reasons });
     else { delete entry.skipped; delete entry.skippedReasons; }
-    await this.saveReceipts(record.room.id);
+    this.saveReceipts(record.room.id);
     this.pushDeliver(record, [], [], { [String(seq)]: receiptView(entry) });
     this.changed(record.room.id, 'receipt');
   }
@@ -1837,7 +1949,8 @@ export class RoomService {
     const pending = record.meta.pendingReceipts ?? [];
     if (pending.length === 0) return;
     record.meta.pendingReceipts = [];
-    for (const receipt of pending) await this.sendReceipt(record, receipt);
+    // @req FR-MSG-024 AC-12: all kept receipts leave together.
+    await Promise.all(pending.map((receipt) => this.sendReceipt(record, receipt)));
     this.persist();
   }
 
@@ -2405,9 +2518,9 @@ export class RoomService {
   private updateDirectory(change: (entries: DirectoryEntry[]) => DirectoryEntry[]): void {
     this.directory = change(this.directory);
     const snapshot = JSON.parse(JSON.stringify(this.directory)) as DirectoryEntry[];
-    this.saving = this.saving.then(() => this.deps.store.writeDirectory(snapshot))
+    this.directoryWrites = this.directoryWrites.then(() => this.deps.store.writeDirectory(snapshot))
       .catch((error: unknown) => this.log({ event: 'messenger.save.failed', message: error instanceof Error ? error.message : String(error) }));
-    this.track(this.saving);
+    this.track(this.directoryWrites);
     this.deps.notify({ reason: 'directory' });
   }
 
@@ -2907,14 +3020,22 @@ export class RoomService {
     }
     if (!changed) return;
     this.trimReceipts(map);
-    await this.saveReceipts(roomId);
+    this.saveReceipts(roomId);
     this.changed(roomId, 'receipt');
   }
 
-  private async saveReceipts(roomId: string): Promise<void> {
-    const out: Record<string, ReceiptEntry> = {};
-    for (const [seq, entry] of this.receiptsOf(roomId)) out[String(seq)] = entry;
-    await this.deps.store.writeReceipts(roomId, out);
+  /** @req FR-MSG-024 AC-11: saved on the room's own receipts writer, never awaited inside serial(). */
+  private saveReceipts(roomId: string): void {
+    let writer = this.receiptWriters.get(roomId);
+    if (!writer) {
+      writer = coalescedWriter(async () => {
+        const out: Record<string, ReceiptEntry> = {};
+        for (const [seq, entry] of this.receiptsOf(roomId)) out[String(seq)] = entry;
+        await this.deps.store.writeReceipts(roomId, out);
+      }, (error) => this.log({ event: 'messenger.receipts.save.failed', roomId, message: error instanceof Error ? error.message : String(error) }));
+      this.receiptWriters.set(roomId, writer);
+    }
+    this.track(writer());
   }
 
   /** Webhooks for messages naming me, and the room becoming held (FR-MSG-015). */
@@ -3129,10 +3250,13 @@ export class RoomService {
   }
 
   private async waitFor(node: string): Promise<void> {
-    const sleep = this.deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     for (let waited = 0; waited < JOIN_WAIT_MS && !this.deps.transport.isConnected(node); waited += JOIN_WAIT_STEP_MS) {
-      await sleep(JOIN_WAIT_STEP_MS);
+      await this.sleep(JOIN_WAIT_STEP_MS);
     }
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return this.deps.sleep ? this.deps.sleep(ms) : new Promise<void>((resolve) => setTimeout(resolve, ms));
   }
 
   private changed(roomId: string | undefined, reason: string): void {
@@ -3142,22 +3266,23 @@ export class RoomService {
     this.deps.notify(roomId ? { roomId, reason } : { reason });
   }
 
+  /** @req FR-MSG-024 AC-10: coalesced — a burst of changes during a save adds one save; no send answer awaits it. */
   private persist(): void {
-    const snapshot = () => ({
-      rooms: [...this.records.values()].map((record) => ({ room: record.room, meta: record.meta })),
-      invites: this.invites,
-      approvals: this.approvals,
-    });
-    this.saving = this.saving.then(() => this.deps.store.saveState(JSON.parse(JSON.stringify(snapshot()))))
-      .catch((error: unknown) => this.log({ event: 'messenger.save.failed', message: error instanceof Error ? error.message : String(error) }));
+    this.saving = this.saveState();
     this.track(this.saving);
   }
 
+  private stateSnapshot() {
+    return {
+      rooms: [...this.records.values()].map((record) => ({ room: record.room, meta: record.meta })),
+      invites: this.invites,
+      approvals: this.approvals,
+    };
+  }
+
   private serial<T>(roomId: string, work: () => Promise<T>): Promise<T> {
-    const next = (this.chains.get(roomId) ?? Promise.resolve()).then(work, work);
-    const settled = next.catch(() => undefined);
-    this.chains.set(roomId, settled);
-    this.track(settled);
+    const next = chainAfter(this.chains, roomId, work);
+    this.track(this.chains.get(roomId)!);
     return next;
   }
 
@@ -3386,11 +3511,20 @@ function amendCounts(receipt: NonNullable<RoomMessage['localReceipt']>, earlier:
   return { pasted, ...(skipped > 0 ? { skipped, skippedReasons: reasons } : {}) };
 }
 
-function deliveryOf(local: PasteOutcome, waiting: number): SendResult['delivery'] {
+/** FR-MSG-011 AC-1: what a member pasted here while the keeping PC was away, as the outbox shows it. */
+function localReceiptOf(local: PasteOutcome): { pasted: number; skipped?: number; skippedReasons?: Record<string, number> } {
   const reasons: Record<string, number> = {};
   for (const reason of Object.values(local.skipped)) reasons[reason] = (reasons[reason] ?? 0) + 1;
   const skipped = Object.keys(local.skipped).length;
-  return { pasted: local.pasted.length, waiting, ...(skipped > 0 ? { skipped, skippedReasons: reasons } : {}) };
+  return { pasted: local.pasted.length, ...(skipped > 0 ? { skipped, skippedReasons: reasons } : {}) };
+}
+
+/** @req FR-MSG-024 AC-2 AC-8: the answer for a stored message (numbered, or still in the outbox). */
+function sendAnswer(message: RoomMessage, planned: SendResult['delivery']): SendResult {
+  return {
+    ok: true, messageId: message.clientMsgId, seq: message.seq, held: message.held === true,
+    status: message.seq === null ? 'waiting-host' : 'sequenced', delivery: planned,
+  };
 }
 
 function receiptView(entry: ReceiptEntry): ReceiptEntry {

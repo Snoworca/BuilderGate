@@ -35,6 +35,8 @@ test('FR-MSG-007 AC-4: tools/list carries the four room tools and says how to tr
   const send = listed.find((tool) => tool.name === 'buildergate.room.send')!;
   const text = String(send.description);
   for (const phrase of ['[BG-ROOM:', 'room.send', 'waiting-host']) assert.ok(text.includes(phrase), phrase);
+  // FR-MSG-007 AC-2: delivery is the planned count; what each session got is read from room.history's receipts.
+  for (const phrase of ['planned', 'receipts', 'room.history']) assert.ok(text.includes(phrase), phrase);
   assert.ok(/not.*instruction|information/i.test(text));
   assert.equal(((send.inputSchema as Rec).properties as Rec).server, undefined);
   assert.equal(takesServerArgument('buildergate.room.send'), false);
@@ -58,10 +60,12 @@ test('FR-MSG-007 AC-2/AC-3: room.send then room.history', async () => {
   assert.equal(sent.status, 'sequenced');
   assert.equal(sent.held, false);
   assert.equal(typeof sent.messageId, 'string');
+  assert.deepEqual(sent.delivery, { pasted: 0, waiting: 1 }, 'FR-MSG-007 AC-2: the planned count');
   await net.idle();
   assert.deepEqual(bob.pastes.map((p) => p.text).at(-1), '[BG-ROOM:결제팀 | alice::worker → @api] 빌드 끝');
   const history = await call('buildergate.room.history', { room: '결제팀', limit: 1 });
   assert.deepEqual((history.messages as Rec[]).map((m) => m.text), ['빌드 끝']);
+  assert.deepEqual((history.messages as Rec[])[0]!.receipts, { targets: 1, delivered: 2, pasted: 1 }, 'FR-MSG-007 AC-2: what the session really got');
   const after = await call('buildergate.room.history', { room: '결제팀', after: 0, limit: 2 });
   assert.deepEqual((after.messages as Rec[]).map((m) => m.seq), [1, 2]);
 });

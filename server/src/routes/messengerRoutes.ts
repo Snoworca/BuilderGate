@@ -93,7 +93,8 @@ export function createMessengerRoutes(deps: MessengerRoutesDeps): Router {
 
   router.post('/rooms', handle((req) => rooms.createRoom(body(req) as Parameters<RoomService['createRoom']>[0])));
   router.get('/rooms/:id', handle((req) => rooms.getRoom(req.params.id, { before: numberQuery(req.query.before), limit: numberQuery(req.query.limit) })));
-  router.post('/rooms/:id/messages', handle((req) => rooms.postFromUi(req.params.id, body(req).text)));
+  // @req FR-MSG-024 AC-7: the web client's clientMsgId makes a retry safe (FR-MSG-025 AC-8).
+  router.post('/rooms/:id/messages', handle((req) => rooms.postFromUi(req.params.id, body(req).text, { clientMsgId: body(req).clientMsgId })));
   router.post('/rooms/:id/read', handle((req) => rooms.markRead(req.params.id, body(req).seq)));
   router.post('/rooms/:id/invite', handle((req) => rooms.invite(req.params.id, body(req))));
   router.post('/rooms/:id/invite-code', handle((req) => rooms.inviteCode(req.params.id, body(req).message)));
