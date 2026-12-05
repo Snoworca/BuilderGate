@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { FakeNetwork, type FakeServer } from './testHarness.js';
 import { createMemoryRoomStore } from './roomStore.js';
 import { createMemoryBlobFs } from './blobFsMemory.js';
@@ -10,6 +11,7 @@ import { createBlobStore } from './blobStore.js';
 import { createRoomService, ROOM_PEER, webhookMessageText } from './roomService.js';
 import { STAGING_DIR } from './blobStore.js';
 import type { RoomMessage } from './types.js';
+import { PEER_MAX_FRAME_BYTES } from '../peer/peerWsTransport.js';
 
 type Rec = Record<string, unknown>;
 const MiB = 1_048_576;
@@ -328,6 +330,48 @@ test('FR-MSG-032 AC-8: sync pages, the join history and deliver batches are cut 
   assert.ok(delivers.length >= 2, `split into ${delivers.length}`);
   for (const call of delivers) assert.ok(Buffer.byteLength(JSON.stringify(call.args.messages)) <= PAGE_BYTES);
   assert.equal((await messages(alice, roomId)).filter((message) => filesOf(message).length > 0).length, 60);
+});
+
+test('FR-MSG-032 AC-8: a member outbox of photo messages is offered in sync calls that each fit the 1 MiB peer frame', async () => {
+  const { net, alice, bob, roomId } = await hostAndMember();
+  // The keeping PC is away while bob sends three messages of ten photos each (each preview under 30 KB).
+  net.online.delete('alice');
+  for (let m = 0; m < 3; m += 1) {
+    const files = [];
+    for (let n = 0; n < 10; n += 1) files.push({ id: await upload(bob, roomId, `photo ${m}-${n}`), name: `p${m}${n}.jpg`, thumb: thumbOf(m * 10 + n) });
+    const sent = await bob.svc.postFromUi(roomId, '', { attachments: files }) as Rec;
+    assert.equal(sent.ok, true, JSON.stringify(sent).slice(0, 200));
+  }
+  net.online.add('alice');
+  net.calls.length = 0;
+  await bob.svc.tick();
+  await net.idle();
+  const syncs = net.calls.filter((call) => call.tool === ROOM_PEER.sync);
+  assert.ok(syncs.length > 0);
+  for (const call of net.calls) {
+    const size = Buffer.byteLength(JSON.stringify(call.args));
+    assert.ok(size <= PEER_MAX_FRAME_BYTES, `${call.tool} request ${size} bytes > ${PEER_MAX_FRAME_BYTES}`);
+  }
+  assert.equal((await messages(alice, roomId)).filter((message) => filesOf(message).length === 10).length, 3, 'every waiting message arrived');
+});
+
+test('FR-MSG-034 AC-6: a photo stored without resizing comes back byte for byte and its type is read from its first bytes', async () => {
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'w' }], undefined, { files: true });
+  const created = await alice.svc.createRoom({ name: 'r', sessions: ['a1'], people: [] }) as Rec;
+  const roomId = (created.room as Rec).id as string;
+  const photo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1]), Buffer.from('Exif\0\0GPS-LAT-LONG'), Buffer.alloc(70_000, 9)]);
+  const put = await alice.svc.uploadFile(roomId, chunks(photo.subarray(0, 2), photo.subarray(2, 9), photo.subarray(9))) as Rec;
+  assert.equal(put.ok, true, JSON.stringify(put));
+  assert.equal(put.mime, 'image/jpeg');
+  await alice.svc.postFromUi(roomId, '', { attachments: [{ id: put.id, name: 'p.jpg' }] });
+  const opened = await alice.svc.openRoomFile(roomId, put.id as string) as Rec & { read(): AsyncIterable<Uint8Array>; release(): void };
+  const got: Buffer[] = [];
+  for await (const chunk of opened.read()) got.push(Buffer.from(chunk));
+  opened.release();
+  const back = Buffer.concat(got);
+  assert.equal(back.length, photo.length);
+  assert.equal(createHash('sha256').update(back).digest('hex'), createHash('sha256').update(photo).digest('hex'));
 });
 
 test('FR-MSG-032 AC-9: the adopt frame carries no thumb and the adopting PC keeps the previews it already holds', async () => {

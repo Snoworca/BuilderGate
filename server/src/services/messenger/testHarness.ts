@@ -6,6 +6,7 @@ import { callRoomPeerTool } from './roomPeerTools.js';
 import { createMemoryBlobFs, type MemoryBlobFs } from './blobFsMemory.js';
 import { createBlobStore, type BlobStore } from './blobStore.js';
 import type { RoomStoragePort } from './roomService.js';
+import { PEER_MAX_FRAME_BYTES } from '../peer/peerWsTransport.js';
 
 type Rec = Record<string, unknown>;
 
@@ -145,6 +146,8 @@ export class FakeNetwork {
         call: async (node, tool, args) => {
           this.calls.push({ from: name, to: node, tool, args: JSON.parse(JSON.stringify(args)) as Rec });
           if (!this.servers.has(node)) return { ok: false, code: 'PEER_NOT_FOUND', peer: node };
+          // FR-MSG-032 AC-8: the receiver closes a link that carries a frame over the bound, so the call is lost.
+          if (Buffer.byteLength(JSON.stringify(args)) > PEER_MAX_FRAME_BYTES) return { ok: false, code: 'PEER_DISCONNECTED', peer: node };
           if (!this.connected(name, node) || this.dropTools.has(tool)) return { ok: false, code: 'PEER_DISCONNECTED', peer: node };
           if (this.hold?.({ from: name, to: node, tool })) {
             const answer = await new Promise<boolean>((resume) => { this.heldCalls.push(resume); });
