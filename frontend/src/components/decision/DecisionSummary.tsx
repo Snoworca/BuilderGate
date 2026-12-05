@@ -42,6 +42,7 @@ const NO_ITEMS: readonly number[] = Object.freeze([]);
 
 // @req FR-DEC-003 AC-2 AC-8
 // @req FR-DEC-007 AC-1 AC-2
+// @req FR-DEC-007 AC-8
 // @req FR-DEC-013 AC-1
 // @req FR-DEC-014 AC-1
 // @req FR-DEC-012 AC-11
@@ -51,7 +52,7 @@ export function DecisionSummary({
 }: DecisionSummaryProps) {
   return (
     <footer className="decision-summary">
-      {/* The answers, the target and the preview scroll on their own, so the items keep the room and Decide stays in view. */}
+      {/* The answers and the target scroll on their own, so the items keep the room and Decide stays in view. */}
       <div className="decision-summary-details">
         <section className="decision-summary-answers">
           <h3 className="decision-section-title">{t('decision.summary.answersTitle')}</h3>
@@ -75,15 +76,16 @@ export function DecisionSummary({
         <Switch className="decision-summary-enter" checked={pressEnter} disabled={readOnly || busy} onChange={(event) => onPressEnterChange(event.currentTarget.checked)}>
           {t('decision.summary.pressEnter')}
         </Switch>
-        <section className="decision-summary-preview">
-          <h3 className="decision-section-title">{t('decision.summary.previewTitle')}</h3>
-          {recorded
-            ? <p className="decision-preview-recorded">{t('decision.delivery.recorded')}</p>
-            : preview === null
-              ? <p className="decision-preview-unavailable">{t('decision.summary.previewUnavailable')}</p>
-              : <pre className="decision-preview">{preview}</pre>}
-        </section>
       </div>
+      {/* FR-DEC-007 AC-8: outside the scrolling details, so its first lines show without scrolling the summary. */}
+      <section className="decision-summary-preview">
+        <h3 className="decision-section-title">{t('decision.summary.previewTitle')}</h3>
+        {recorded
+          ? <p className="decision-preview-recorded">{t('decision.delivery.recorded')}</p>
+          : preview === null
+            ? <p className="decision-preview-unavailable">{t('decision.summary.previewUnavailable')}</p>
+            : <pre className="decision-preview">{preview}</pre>}
+      </section>
       {enterWarning && (
         <div className="decision-enter-warning" role="alert">
           <p>{t('decision.summary.enterWarning')}</p>
