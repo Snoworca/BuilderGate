@@ -1,0 +1,55 @@
+{
+  "lane_cap": 1,
+  "depends": {
+    "2026-12-06.BuilderGate.messenger-attachments-wave-1": []
+  },
+  "declaration": "docs/research/messenger-attachments/waves/waves.json",
+  "declaration_digests": {
+    "2026-12-06.BuilderGate.messenger-attachments-wave-1": "047ab07559aa69e960f18ef7f2e79f986035d49bb03b54aac37b517f692a4af0"
+  },
+  "sds_digests": {},
+  "lane_count": 1,
+  "stage_count": 1,
+  "lanes": [
+    {
+      "laneId": "lane-2026-12-06.BuilderGate.messenger-attachments-wave-1",
+      "stage": 1,
+      "wave": "2026-12-06.BuilderGate.messenger-attachments-wave-1",
+      "sds": null,
+      "writeSet": [
+        "docs/design/messenger.contract.md",
+        "frontend/package.json",
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/components/Messenger/Composer.tsx",
+        "frontend/src/components/Messenger/roomSendQueue.ts",
+        "frontend/src/components/ui/ui.css",
+        "frontend/src/services/api.ts",
+        "frontend/tests/unit/messengerModel.test.ts",
+        "frontend/tests/unit/msgrSendingDom.test.ts",
+        "frontend/tests/unit/roomSendQueue.test.ts",
+        "frontend/tsconfig.test.json",
+        "server/src/routes/messengerRoutes.test.ts",
+        "server/src/routes/messengerRoutes.ts",
+        "server/src/services/McpRoomTools.test.ts",
+        "server/src/services/McpRoomTools.ts",
+        "server/src/services/messenger/pasteFrame.ts",
+        "server/src/services/messenger/roomService.test.ts",
+        "server/src/services/messenger/roomService.ts",
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts",
+        "server/src/services/messenger/roomServiceSendSpeed.test.ts",
+        "server/src/services/messenger/testHarness.ts",
+        "server/src/services/submitDelivery.ts"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "index": 1,
+      "laneIds": [
+        "lane-2026-12-06.BuilderGate.messenger-attachments-wave-1"
+      ]
+    }
+  ],
+  "conflicts": []
+}
