@@ -118,6 +118,8 @@ export function createBlobStore(options: BlobStoreOptions): BlobStore {
   const background = new Set<Promise<unknown>>();
   /** Renames and unlinks of one id, in order. */
   const idChains = new Map<string, Promise<unknown>>();
+  /** @req FR-MSG-028 AC-4: puts of an id still settling it; a removal never picks such an id. */
+  const settling = new Map<string, number>();
   let root = path.resolve(options.root);
   let state: BlobStoreState = options.state ?? 'open';
   let paused = false;
@@ -176,7 +178,7 @@ export function createBlobStore(options: BlobStoreOptions): BlobStore {
     await sweepStaging();
     if (!mayRemoveStored()) return [];
     const cutoff = now() - UNSENT_GRACE_MS;
-    const picked = [...index].filter(([id, entry]) => entry.readers === 0 && entry.storedAt < cutoff && !references.isReferenced(id)).map(([id]) => id);
+    const picked = [...index].filter(([id, entry]) => entry.readers === 0 && !settling.has(id) && entry.storedAt < cutoff && !references.isReferenced(id)).map(([id]) => id);
     return removeEntries(picked);
   };
 
@@ -187,7 +189,7 @@ export function createBlobStore(options: BlobStoreOptions): BlobStore {
     if (total <= limit) return Promise.resolve([]);
     const youngCutoff = now() - UNSENT_GRACE_MS;
     const candidates = [...index]
-      .filter(([id, entry]) => id !== keep && entry.readers === 0 && (entry.storedAt < youngCutoff || references.isReferenced(id)))
+      .filter(([id, entry]) => id !== keep && entry.readers === 0 && !settling.has(id) && (entry.storedAt < youngCutoff || references.isReferenced(id)))
       .sort((a, b) => a[1].storedAt - b[1].storedAt);
     const picked: string[] = [];
     for (const [id, entry] of candidates) {
@@ -213,7 +215,18 @@ export function createBlobStore(options: BlobStoreOptions): BlobStore {
     return { id: hash.digest('hex'), size };
   };
 
-  const settle = async (staging: string, base: string, staged: { id: string; size: number }) => onIdChain(staged.id, async () => {
+  const settle = async (staging: string, base: string, staged: { id: string; size: number }) => {
+    settling.set(staged.id, (settling.get(staged.id) ?? 0) + 1);
+    try {
+      await settleOnChain(staging, base, staged);
+    } finally {
+      const left = (settling.get(staged.id) ?? 1) - 1;
+      if (left > 0) settling.set(staged.id, left);
+      else settling.delete(staged.id);
+    }
+  };
+
+  const settleOnChain = (staging: string, base: string, staged: { id: string; size: number }) => onIdChain(staged.id, async () => {
     if (index.has(staged.id)) {
       await fs.unlink(staging);
     } else {
