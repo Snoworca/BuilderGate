@@ -17,6 +17,12 @@ const FAILURE_STATUS = {
   DECISION_DOCUMENT_UNAVAILABLE: 500,
   DECISION_QUESTION_TOO_LONG: 400,
   DECISION_QUESTION_WAITING: 409,
+  DECISION_RESULT_UNREADABLE: 400,
+  DECISION_RESULT_OTHER_REQUEST: 409,
+  DECISION_RESULT_STALE: 409,
+  DECISION_RESULT_TOO_LARGE: 413,
+  DECISION_EXPORT_TOO_LARGE: 413,
+  DECISION_EXPORT_NO_FOLDER: 409,
 } satisfies Record<DecisionFailure['code'], number>;
 
 const failureMessage = (failure: DecisionFailure): string => {
@@ -27,12 +33,22 @@ const failureMessage = (failure: DecisionFailure): string => {
     case 'DECISION_NOTE_TOO_LONG':
     case 'DECISION_TEXT_TOO_LONG':
     case 'DECISION_QUESTION_TOO_LONG':
+    case 'DECISION_RESULT_UNREADABLE':
+    case 'DECISION_RESULT_TOO_LARGE':
+    case 'DECISION_EXPORT_NO_FOLDER':
     case 'DECISION_DOCUMENT_UNAVAILABLE': return failure.reason;
+    case 'DECISION_RESULT_OTHER_REQUEST': return `the result belongs to decision request ${failure.id}`;
+    case 'DECISION_RESULT_STALE': return `the result was written for another version of decision request ${failure.id}`;
+    case 'DECISION_EXPORT_TOO_LARGE': return `the exported file of decision request ${failure.id} would be ${failure.bytes} bytes, above the limit`;
     case 'DECISION_QUESTION_WAITING': return `item ${failure.itemNo} of decision request ${failure.id} already has a question waiting for its answer`;
     case 'DECISION_STATE_CONFLICT': return `decision request ${failure.decision.id} is ${failure.decision.status}`;
     case 'DECISION_TARGET_GONE': return `the target session of decision request ${failure.id} is closed`;
   }
 };
+
+// @req IR-DEC-006 AC-8
+/** The HTTP status of every failure the decision service answers. */
+export const DECISION_FAILURE_STATUS: Readonly<Record<DecisionFailure['code'], number>> = FAILURE_STATUS;
 
 // @req IR-DEC-001 AC-2
 /** Every error code a decision route answers; each has an apiError.<CODE> key in both catalogs. */

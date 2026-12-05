@@ -27,7 +27,7 @@ export async function importHarness() {
   const pasted: string[] = [];
   const service = new DecisionService({
     db, clock: { now: () => new Date(now) },
-    paster: { paste: (_sessionKey, text) => { pasted.push(text); return Promise.resolve({ ok: false as const, code: 'INPUT_BUSY' as const }); } },
+    paster: { paste: (_sessionKey, text) => { pasted.push(text); return Promise.resolve({ ok: true as const }); } },
     notifier: { changed: (id) => { changed.push(id); } }, sessions: { isOpen: () => true },
   });
   const register = (text = body(), replacesId?: string): DecisionRecord => {

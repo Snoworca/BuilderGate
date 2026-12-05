@@ -3,6 +3,9 @@
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { formatDecisionResult, formatExplanationPrompt, frameLangOf, type DecisionResultAnswer, type DecisionResultSource, type DecisionWithdrawnQuestion } from './decisionTerminalText.js';
 import { isFilledText, isLongerThan, textOf, textOrNull } from './decisionRequestText.js';
+import { decisionExportLang, type DecisionExportTheme } from './decisionExportForm.js';
+import { DECISION_EXPORT_MAX_BYTES, buildDecisionExportHtml, type DecisionExportDiagram, type DecisionExportFile } from './decisionExportHtml.js';
+import { parseDecisionResultText } from './decisionResultCodec.js';
 import {
   DECISION_CANCELLABLE_REVISION,
   DecisionDelivery,
@@ -177,7 +180,44 @@ export type DecisionFailure =
   /** An explanation question is longer than DECISION_QUESTION_MAX_CHARS; nothing was stored (FR-DEC-012 AC-4). */
   | { ok: false; code: 'DECISION_QUESTION_TOO_LONG'; reason: string }
   /** The item already has a question waiting for its answer; nothing was stored (FR-DEC-012 AC-2). */
-  | { ok: false; code: 'DECISION_QUESTION_WAITING'; id: string; itemNo: number };
+  | { ok: false; code: 'DECISION_QUESTION_WAITING'; id: string; itemNo: number }
+  /** A pasted result has no readable BGDR line; reason names which part (SEC-DEC-003 AC-10). */
+  | { ok: false; code: 'DECISION_RESULT_UNREADABLE'; reason: string }
+  /** A pasted result names another request; id is the request it names (FR-DEC-001 AC-13). */
+  | { ok: false; code: 'DECISION_RESULT_OTHER_REQUEST'; id: string }
+  /** A pasted result was written for another body of the request: its hash is not the stored docHash. */
+  | { ok: false; code: 'DECISION_RESULT_STALE'; id: string }
+  /** A pasted result is above DECISION_RESULT_MAX_BYTES; it was not decoded (IR-DEC-006 AC-11). */
+  | { ok: false; code: 'DECISION_RESULT_TOO_LARGE'; reason: string }
+  /** The exported file would be above DECISION_EXPORT_MAX_BYTES; nothing was answered or written (IR-DEC-006 AC-10). */
+  | { ok: false; code: 'DECISION_EXPORT_TOO_LARGE'; id: string; bytes: number }
+  /** The caller has no session folder the exported file could be written into. */
+  | { ok: false; code: 'DECISION_EXPORT_NO_FOLDER'; reason: string };
+
+/** One thing checked on an imported result; the answers entry also counts the items it answers. */
+export interface DecisionImportCheck {
+  check: 'request' | 'document' | 'pending' | 'answers';
+  ok: true;
+  answered?: number;
+  total?: number;
+}
+
+/** An imported result that passed every check; nothing was written. */
+export type DecisionImportChecked =
+  | { ok: true; decidedBy: string; decidedAt: string; answers: DecisionAnswerInput[]; overallNote: string | null; checks: DecisionImportCheck[] }
+  | DecisionFailure;
+
+/** What an export is built with; every field is checked by the service. */
+export interface DecisionExportOptions {
+  /** light or dark; light when absent. */
+  theme?: unknown;
+  /** The language of the fixed strings; without one the request lang, then the stored ui_lang, then en. */
+  lang?: unknown;
+  /** The diagrams the browser drew: [{sourceHash, svg}]. */
+  diagrams?: unknown;
+}
+
+export type DecisionExportOutcome = { ok: true; decision: DecisionRecord; file: DecisionExportFile } | DecisionFailure;
 
 export type DecisionOutcome = { ok: true; decision: DecisionRecord } | DecisionFailure;
 
@@ -698,6 +738,65 @@ export class DecisionService {
       return true;
     });
     return saved ? this.changed(id, document) : this.refusal(id, document);
+  }
+
+  // @req FR-DEC-001 AC-12 AC-13
+  /**
+   * Judges a pasted result as a submit would be judged and writes nothing. The result is untrusted input: only its
+   * BGDR line is read, it must name this request and the body this request has, and the request must still be pending.
+   * A result for another request, a superseded one included, is refused; no answer is mapped onto a replacing request.
+   */
+  checkImportedResult(id: string, text: unknown): DecisionImportChecked {
+    const parsed = parseDecisionResultText(text);
+    if (!parsed.ok) return { ok: false, code: parsed.code, reason: parsed.reason };
+    const { result } = parsed;
+    const row = getDecisionRequest(this.deps.db, id);
+    if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };
+    if (result.id !== id) return { ok: false, code: 'DECISION_RESULT_OTHER_REQUEST', id: result.id };
+    if (result.hash !== row.docHash.toLowerCase()) return { ok: false, code: 'DECISION_RESULT_STALE', id };
+    const checked = this.checkDecision(id, { answers: result.answers as DecisionAnswerInput[], overallNote: result.overallNote }, 'pending');
+    if (!checked.ok) return checked;
+    const items = Array.isArray(checked.items) ? checked.items : [];
+    const answered = new Set(checked.answers.filter((answer) => answersItem(answer, items[answer.itemNo - 1])).map((answer) => answer.itemNo)).size;
+    return {
+      ok: true,
+      decidedBy: result.by,
+      decidedAt: result.at,
+      answers: checked.answers,
+      overallNote: result.overallNote,
+      checks: [
+        { check: 'request', ok: true }, { check: 'document', ok: true }, { check: 'pending', ok: true },
+        { check: 'answers', ok: true, answered, total: row.formTypes.length },
+      ],
+    };
+  }
+
+  // @req FR-DEC-001 AC-11
+  // @req IR-DEC-006 AC-10
+  /**
+   * The request as one HTML file, for the REST route and the MCP tool alike: both get the document of the one builder.
+   * A request in any status is exported; nothing is stored, and a file above DECISION_EXPORT_MAX_BYTES is not answered.
+   */
+  exportHtml(id: string, options: DecisionExportOptions = {}): DecisionExportOutcome {
+    const { theme, lang, diagrams } = options;
+    if (theme !== undefined && theme !== 'light' && theme !== 'dark') return invalid('theme must be light or dark');
+    if (diagrams !== undefined && !isDiagramList(diagrams)) return invalid('diagrams must be an array of {sourceHash, svg}');
+    const current = this.outcome(id);
+    if (!current.ok) return current;
+    const { decision } = current;
+    const { db, clock } = this.deps;
+    const file = buildDecisionExportHtml({
+      record: decision,
+      request: decision.request,
+      explanations: this.explanations(id),
+      senderDraft: decision.status === 'pending' ? { answers: decision.draft, overallNote: decision.overallNote } : null,
+      theme: (theme ?? 'light') as DecisionExportTheme,
+      lang: decisionExportLang(lang, (decision.request as { lang?: unknown } | null)?.lang, getDecisionUiLang(db, id)),
+      savedAt: clock.now().toISOString(),
+      diagrams: diagrams ?? [],
+    });
+    if (file.bytes > DECISION_EXPORT_MAX_BYTES) return { ok: false, code: 'DECISION_EXPORT_TOO_LARGE', id, bytes: file.bytes };
+    return { ok: true, decision, file };
   }
 
   // @req FR-DEC-001 AC-1 AC-3 AC-10
@@ -1293,6 +1392,10 @@ const EXPECTED_REVISION_REASON = 'expectedRevision must be the revision of the d
 const isRevision = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;
 
 const isOptionalText = (value: unknown): boolean => value === undefined || value === null || typeof value === 'string';
+
+/** The diagrams of an export call: an array whose entries each carry a text sourceHash and a text svg. */
+const isDiagramList = (value: unknown): value is DecisionExportDiagram[] => Array.isArray(value)
+  && value.every((entry) => isJsonObject(entry) && typeof entry.sourceHash === 'string' && typeof entry.svg === 'string');
 
 function answerProblem(answer: unknown, formTypes: readonly DecisionFormType[]): string | undefined {
   if (typeof answer !== 'object' || answer === null) return 'not an object';

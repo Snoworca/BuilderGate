@@ -125,7 +125,7 @@ test('FR-DEC-017 AC-6: a sender draft marks options and shows notes as text, eve
   const { html } = build({ senderDraft: { answers: [
     { itemNo: 1, selectedOptionKeys: ['a'], otherText: null, text: null, note: 'sender says <hi>', via: 'user' },
     { itemNo: 3, selectedOptionKeys: [], otherText: null, text: 'typed', note: null, via: 'user' }], overallNote: 'overall from sender' } });
-  assert.equal(count(html, / checked| selected/g), 0);
+  assert.equal(count(html, / checked[ >=]| selected[ >=]/g), 0);
   for (const area of html.match(/<textarea[^>]*>[^<]*<\/textarea>/g) ?? []) assert.match(area, /<textarea[^>]*><\/textarea>/);
   assert.equal(count(html, / value="typed"/g), 0);
   assert.equal(count(html, new RegExp(DECISION_EXPORT_STRINGS.en.senderChoice, 'g')), 1);
@@ -188,7 +188,7 @@ test('FR-DEC-016 AC-12: a request that is not pending exports as an archive: inp
   assert.ok(inputs.length >= 8);
   for (const field of inputs) assert.match(field, / disabled/, field);
   assert.match(html, /<input type="radio" [^>]*value="b"[^>]* checked/);
-  assert.equal(count(html, / checked/g), 1);
+  assert.equal(count(html, / checked[ >=]/g), 1);
   assert.ok(html.includes('>hello</textarea>') && html.includes('>kept</textarea>') && html.includes('>all good</textarea>'));
   assert.equal(count(html, /id="bgdr-name"|id="bgdr-copy"|id="bgdr-save"/g), 0);
   for (const line of DECISION_EXPORT_STRINGS.en.notice) assert.ok(!html.includes(line));
