@@ -74,6 +74,8 @@ function DiagramSurface({ svg, standalone, onOpenWindow }: SurfaceProps) {
   const canvasRef = useRef<HTMLDivElement>(null);
   /** The pointers that are down, by id, at their last place on the screen. */
   const pointers = useRef(new Map<number, ViewPoint>());
+  /** The pointer type of the pointers that are down: a mouse and a finger never make one gesture. */
+  const pointerKind = useRef('');
 
   /** A place on the screen, measured from the top-left of the fitted diagram. Offsets ignore the transform. */
   const pointAt = useCallback((clientX: number, clientY: number): ViewPoint => {
@@ -125,6 +127,9 @@ function DiagramSurface({ svg, standalone, onOpenWindow }: SurfaceProps) {
     if (!touch && event.button !== 0) return;
     // A press on a link of the diagram stays a click on that link.
     if ((event.target as Element).closest('a') !== null) return;
+    // A pointer of another type that never ended is not part of this gesture.
+    if (pointerKind.current !== event.pointerType) pointers.current.clear();
+    pointerKind.current = event.pointerType;
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     // At the fitted size one finger is the page scroll, which the browser keeps (touch-action).
     if (touch && pointers.current.size === 1 && !touchPans(view, standalone)) return;
@@ -181,6 +186,7 @@ function DiagramSurface({ svg, standalone, onOpenWindow }: SurfaceProps) {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
+        onLostPointerCapture={onPointerEnd}
       >
         <div ref={canvasRef} className="decision-mermaid-canvas" style={{ transform: viewTransform(view) }}>
           <DiagramSvg svg={svg} />
