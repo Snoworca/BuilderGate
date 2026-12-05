@@ -15,6 +15,7 @@ import {
   type DecisionReference,
 } from './decisionReferences.ts';
 import { isWebLink, renderDecisionMermaid, type DecisionMermaidResult, type DecisionMermaidTheme } from './decisionMermaid.ts';
+import { DecisionMermaidViewer } from './DecisionMermaidViewer.tsx';
 import { DecisionThemeContext } from './useDecisionTheme.ts';
 
 export interface DecisionMarkdownProps {
@@ -127,6 +128,7 @@ function windowTheme(element: Element | null): DecisionMermaidTheme {
 
 // @req SEC-DEC-002 AC-4 AC-5
 // @req FR-DEC-011 AC-10
+// @req FR-DEC-015 AC-1 AC-2
 /**
  * One mermaid block: its source until the diagram is drawn, and only its source when it cannot be.
  * Inside a decision surface it is drawn in the surface theme and drawn again when that changes; the
@@ -135,22 +137,24 @@ function windowTheme(element: Element | null): DecisionMermaidTheme {
 function MermaidBlock({ code }: { code: string }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const surfaceTheme = useContext(DecisionThemeContext);
-  const [result, setResult] = useState<DecisionMermaidResult | null>(null);
+  const [shown, setShown] = useState<{ result: DecisionMermaidResult; theme: DecisionMermaidTheme } | null>(null);
   useEffect(() => {
     let current = true;
-    renderDecisionMermaid(code, surfaceTheme ?? windowTheme(boxRef.current)).then(
-      (next) => { if (current) setResult(next); },
-      () => { if (current) setResult({ source: code }); },
+    const theme = surfaceTheme ?? windowTheme(boxRef.current);
+    renderDecisionMermaid(code, theme).then(
+      (next) => { if (current) setShown({ result: next, theme }); },
+      () => { if (current) setShown({ result: { source: code }, theme }); },
     );
     return () => { current = false; };
   }, [code, surfaceTheme]);
+  const result = shown?.result ?? null;
   const drawn = result !== null && 'svg' in result ? result.svg : null;
   return (
     <div ref={boxRef} className="decision-md-mermaid" data-decision-mermaid={result === null ? 'pending' : drawn === null ? 'source' : 'drawn'}>
-      {drawn === null
+      {drawn === null || shown === null
         ? <pre><code>{code}</code></pre>
-        // The SVG is mermaid's own output at securityLevel strict, sanitized by mermaid; no agent HTML reaches it raw.
-        : <div className="decision-md-mermaid-svg" dangerouslySetInnerHTML={{ __html: drawn }} />}
+        // A drawn diagram gets the viewer and its controls; a block shown as source gets none.
+        : <DecisionMermaidViewer svg={drawn} theme={shown.theme} />}
     </div>
   );
 }
