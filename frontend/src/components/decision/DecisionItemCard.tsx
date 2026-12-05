@@ -3,7 +3,7 @@
 // FR-DEC-014: an answer filled with the recommendation is marked, and in a long request a chosen card folds to one line.
 // FR-DEC-012: the card ends with the item's questions and answers, and the question field with Explain more.
 import { memo, useEffect, useId, useRef } from 'react';
-import type { Ref } from 'react';
+import type { ChangeEvent, CompositionEvent, Ref } from 'react';
 import { t } from '../../i18n/i18n.ts';
 import { Button, Chip } from '../ui';
 import { DecisionExplanationThread, type DecisionExplainActions } from './DecisionExplanationThread.tsx';
@@ -12,6 +12,9 @@ import type { DecisionReference } from './decisionReferences.ts';
 import {
   canPick,
   canPickOther,
+  codePointLength,
+  DECISION_NOTE_MAX_CHARS,
+  limitInsertedCodePoints,
   pickLater,
   pickOption,
   pickOther,
@@ -21,9 +24,6 @@ import {
   type DecisionExplanationView,
   NO_EXPLANATIONS,
 } from './decisionModel.ts';
-
-/** Design D-117: the longest note the server takes. */
-const NOTE_MAX_CHARS = 2000;
 
 export interface DecisionItemCardProps {
   item: DecisionDocItem;
@@ -108,6 +108,28 @@ function OptionRow({ item, option, choice, readOnly, name, onChange }: {
   );
 }
 
+// @req FR-DEC-003 AC-16
+/**
+ * The handlers of a field that shows value, held to max code points (null: any length). The native maxlength counts
+ * UTF-16 units, so the limit is kept here: of an edit over it only what was inserted is cut, never the text already in
+ * the field, and only once an IME composition has ended, never while text is composed.
+ */
+function useLimitedInput(value: string, max: number | null, apply: (value: string) => void) {
+  /** The text of the field when the IME composition under way began; null while none is. */
+  const composedFrom = useRef<string | null>(null);
+  return {
+    onChange: (event: ChangeEvent<HTMLTextAreaElement>) => apply(composedFrom.current === null ? limitInsertedCodePoints(value, event.target.value, max) : event.target.value),
+    onCompositionStart: () => { composedFrom.current = value; },
+    onCompositionEnd: (event: CompositionEvent<HTMLTextAreaElement>) => {
+      const before = composedFrom.current ?? value;
+      composedFrom.current = null;
+      const typed = event.currentTarget.value;
+      const kept = limitInsertedCodePoints(before, typed, max);
+      if (kept !== typed) apply(kept);
+    },
+  };
+}
+
 // @req FR-DEC-003 AC-3 AC-4 AC-5 AC-6
 // @req FR-DEC-004 AC-1
 /** Memoized: a change of another item does not draw this card again. */
@@ -123,6 +145,8 @@ export const DecisionItemCard = memo(function DecisionItemCard({
   const otherInput = useRef<HTMLInputElement>(null);
   /** Set when the user chooses Write my own, so a reread that shows it chosen does not take the focus. */
   const focusOther = useRef(false);
+  const textInput = useLimitedInput(choice.text, item.maxLength, (text) => onChange({ ...choice, text, later: false }));
+  const noteInput = useLimitedInput(choice.note, DECISION_NOTE_MAX_CHARS, (note) => onChange({ ...choice, note }));
 
   // @req FR-DEC-003 AC-5 AC-10: choosing Write my own opens its field and moves there.
   useEffect(() => {
@@ -181,13 +205,12 @@ export const DecisionItemCard = memo(function DecisionItemCard({
             aria-labelledby={questionId}
             value={choice.text}
             placeholder={item.placeholder ?? undefined}
-            maxLength={item.maxLength ?? undefined}
             readOnly={readOnly}
             rows={3}
-            onChange={(event) => onChange({ ...choice, text: event.target.value, later: false })}
+            {...textInput}
           />
           {item.maxLength !== null && (
-            <span className="decision-item-count">{t('decision.item.textCount', { count: choice.text.length, max: item.maxLength })}</span>
+            <span className="decision-item-count">{t('decision.item.textCount', { count: codePointLength(choice.text), max: item.maxLength })}</span>
           )}
         </div>
       ) : (
@@ -250,10 +273,9 @@ export const DecisionItemCard = memo(function DecisionItemCard({
           className="decision-item-note"
           value={choice.note}
           placeholder={t('decision.item.notePlaceholder')}
-          maxLength={NOTE_MAX_CHARS}
           readOnly={readOnly}
           rows={1}
-          onChange={(event) => onChange({ ...choice, note: event.target.value })}
+          {...noteInput}
         />
       </label>
       {explain !== undefined && (

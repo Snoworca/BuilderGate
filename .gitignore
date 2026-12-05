@@ -76,6 +76,7 @@ runtime/
 
 # TOTP secret
 server/data/totp.secret
+server/data/
 
 # SSL certificates (auto-generated)
 server/certs/

@@ -166,6 +166,8 @@ export type DecisionFailure =
   | { ok: false; code: 'DECISION_ANSWER_INVALID'; reason: string }
   /** An item note or the overall note is longer than DECISION_NOTE_MAX_CHARS (IR-DEC-001 AC-4). */
   | { ok: false; code: 'DECISION_NOTE_TOO_LONG'; reason: string }
+  /** A text answer is longer than the maxLength of its stored item, in code points; nothing was stored (IR-DEC-001 AC-8). */
+  | { ok: false; code: 'DECISION_TEXT_TOO_LONG'; reason: string }
   /** The request exists but its stored body (request_json) cannot be read; nothing was changed. */
   | { ok: false; code: 'DECISION_DOCUMENT_UNAVAILABLE'; id: string; reason: string }
   /** The change is not allowed from the state the request is in; decision is that state. */
@@ -342,6 +344,8 @@ function canonicalDateTime(value: unknown): string | null {
 const invalid = (reason: string): Extract<DecisionFailure, { code: 'DECISION_INVALID' }> => ({ ok: false, code: 'DECISION_INVALID', reason });
 const answerInvalid = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_ANSWER_INVALID', reason });
 const noteTooLong = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_NOTE_TOO_LONG', reason });
+// @req IR-DEC-001 AC-8
+const textTooLong = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_TEXT_TOO_LONG', reason });
 
 export class DecisionService {
   private readonly delivery: DecisionDelivery;
@@ -1211,10 +1215,12 @@ export class DecisionService {
 
   // @req FR-DEC-001 AC-4
   // @req IR-DEC-001 AC-4
+  // @req IR-DEC-001 AC-8
   /**
    * The answers as the database takes them, or why not. A request that is no longer pending answers its state
    * first; the conditional update stays the final judge. Each answer must fit the item of the stored request it
-   * names; while that request cannot be read only the form types are checked, and the change answers why it cannot.
+   * names, a text answer within that item's maxLength; while that request cannot be read only the form types and the
+   * note limit are checked, and the change answers why it cannot.
    * The items of the stored request come with the answers, so a submit reads the request once.
    */
   private checkDraft(id: string, input: DecisionDraftInput, status: DecisionStatus = 'pending'): CheckedAnswers | DecisionFailure {
@@ -1237,6 +1243,9 @@ export class DecisionService {
       const item = Array.isArray(items) ? items[shaped.itemNo - 1] : undefined;
       const misfit = answerFormProblem(shaped, request.formTypes[shaped.itemNo - 1], isJsonObject(item) ? item : undefined);
       if (misfit) return answerInvalid(`answers[${index}]: ${misfit}`);
+      if (isJsonObject(item) && isLongerThanItemLimit(shaped.text, item.maxLength)) {
+        return textTooLong(`answers[${index}]: text is longer than the ${item.maxLength} characters item ${shaped.itemNo} takes`);
+      }
       checked.push(shaped);
     }
     return { ok: true, answers: checked, items };
@@ -1303,6 +1312,12 @@ function answerProblem(answer: unknown, formTypes: readonly DecisionFormType[]):
 // @req IR-DEC-001 AC-4
 function isLongerThanNoteLimit(note: unknown): boolean {
   return typeof note === 'string' && isLongerThan(note, DECISION_NOTE_MAX_CHARS);
+}
+
+// @req IR-DEC-001 AC-8
+/** Whether a text answer is longer than the maxLength its stored item sets, in code points; an item that sets none takes any length. */
+function isLongerThanItemLimit(text: unknown, maxLength: unknown): boolean {
+  return typeof text === 'string' && Number.isInteger(maxLength) && (maxLength as number) > 0 && isLongerThan(text, maxLength as number);
 }
 
 /** What min counts: the options chosen and written own text (max counts options only). */

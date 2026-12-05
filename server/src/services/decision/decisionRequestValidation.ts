@@ -76,25 +76,47 @@ const LINE_FEED = 10;
 const CARRIAGE_RETURN = 13;
 const SPACE = 32;
 const RIGHT_PAREN = 41;
+const NUMBER_SIGN = 35;
 const ASTERISK = 42;
 const PLUS = 43;
 const DASH = 45;
 const DOT = 46;
+const SLASH = 47;
+const LESS_THAN = 60;
 const EQUALS = 61;
 const GREATER_THAN = 62;
+const QUESTION_MARK = 63;
+const EXCLAMATION_MARK = 33;
+const BACKTICK = 96;
+const TILDE = 126;
 const DIGIT_0 = 48;
 const DIGIT_9 = 57;
 
 const isGap = (code: number): boolean => code === SPACE || code === TAB;
+/** The column after a character of white space: one further for a space, the next multiple of four for a tab. */
+const columnAfter = (column: number, code: number): number => (code === TAB ? column + 4 - (column % 4) : column + 1);
 const isDigit = (code: number): boolean => code >= DIGIT_0 && code <= DIGIT_9;
+
+/** A list item a line opens, placed in its frame: the line for an item in no quote, else the text after the last quote marker before it. */
+interface OpenedItem {
+  /** How many quote markers come before the item on its line. */
+  frame: number;
+  /** The columns from the start of the frame to the marker and to the content. */
+  marker: number;
+  content: number;
+}
 
 /** The quote and list markers that start a line, read with tabs widened to the next multiple of four columns. */
 interface ContainerPrefix {
   quotes: number;
-  /** The column each list item opened on the line puts its content at, at the least. */
-  listContent: number[];
-  /** The column of the first list marker, or of the first quote marker when the line has no list marker; -1 for none. */
-  nestColumn: number;
+  items: OpenedItem[];
+  /**
+   * The columns of white space in front of each marker that an open list item may reach over: each quote marker up to
+   * the first list marker, and that list marker. A list item an earlier line opened holds a marker of this line only
+   * when its content starts within one of these gaps, and a marker after the first list marker is held by none. The
+   * gap at index n lies in the frame after n quote markers.
+   */
+  gaps: number[];
   /** The column of the first character that is not white space; -1 for a line of white space. */
   textColumn: number;
   /** Where the text after the markers starts. */
@@ -102,35 +124,165 @@ interface ContainerPrefix {
 }
 
 function containerPrefix(markdown: string, start: number, end: number): ContainerPrefix {
-  const prefix: ContainerPrefix = { quotes: 0, listContent: [], nestColumn: -1, textColumn: -1, rest: start };
+  const prefix: ContainerPrefix = { quotes: 0, items: [], gaps: [], textColumn: -1, rest: start };
   let column = 0;
-  let quoteColumn = -1;
+  /** The column after the last quote marker and its one optional column of white space. */
+  let quoteEnd = 0;
+  let listed = false;
   let at = start;
   while (at < end) {
     const code = markdown.charCodeAt(at);
     if (code === SPACE || code === TAB) {
-      column = code === TAB ? column + 4 - (column % 4) : column + 1;
+      column = columnAfter(column, code);
       at += 1;
       continue;
     }
     if (prefix.textColumn < 0) prefix.textColumn = column;
     if (code === GREATER_THAN) {
-      if (quoteColumn < 0) quoteColumn = column;
+      if (!listed) prefix.gaps.push(column - quoteEnd);
       prefix.quotes += 1;
       column += 1;
       at += 1;
+      quoteEnd = at < end && isGap(markdown.charCodeAt(at)) ? column + 1 : column;
       continue;
     }
     const width = listMarkerWidth(markdown, at, end);
     if (width === 0) break;
-    if (prefix.listContent.length === 0) prefix.nestColumn = column;
-    prefix.listContent.push(column + width + 1);
+    const marker = Math.max(column - quoteEnd, 0);
+    const content = listContentColumn(markdown, at + width, end, column + width);
+    if (!listed) prefix.gaps.push(marker);
+    listed = true;
+    prefix.items.push({ frame: prefix.quotes, marker, content: Math.max(content - quoteEnd, 0) });
     column += width;
     at += width;
   }
-  if (prefix.nestColumn < 0) prefix.nestColumn = quoteColumn;
   prefix.rest = at;
   return prefix;
+}
+
+/**
+ * The column a list item puts its content at: that of the text after its marker when 1 to 4 columns of white space
+ * come between, and one column after the marker when the rest of the line is blank or further away (indented code).
+ */
+function listContentColumn(markdown: string, at: number, end: number, markerEnd: number): number {
+  let column = markerEnd;
+  let next = at;
+  while (next < end && isGap(markdown.charCodeAt(next))) {
+    column = columnAfter(column, markdown.charCodeAt(next));
+    next += 1;
+  }
+  return next >= end || column - markerEnd > 4 ? markerEnd + 1 : column;
+}
+
+// @req IR-DEC-002 AC-14
+/**
+ * The list items the lines so far may leave open in one frame, as the ascending content columns their markers put them
+ * at. The frame is the line itself for the items in no quote, and for the others the text after the quote marker that
+ * holds them, whose column may differ from line to line. An item leaves only where it is sure to be closed, so the
+ * items really open are always among them.
+ */
+class OpenListItems {
+  private readonly columns: number[] = [];
+  /** For each content column, the least marker column of the items that have it. */
+  private readonly markers: number[] = [];
+
+  add(content: number, marker: number): void {
+    let at = this.columns.length;
+    while (at > 0 && this.columns[at - 1] > content) at -= 1;
+    if (this.columns[at - 1] === content) {
+      this.markers[at - 1] = Math.min(this.markers[at - 1], marker);
+    } else {
+      this.columns.splice(at, 0, content);
+      this.markers.splice(at, 0, marker);
+    }
+  }
+
+  /** Closes the items whose content starts beyond a column. */
+  closeBeyond(column: number): void {
+    while (this.columns.length > 0 && this.columns[this.columns.length - 1] > column) {
+      this.columns.pop();
+      this.markers.pop();
+    }
+  }
+
+  closeAll(): void {
+    this.columns.length = 0;
+    this.markers.length = 0;
+  }
+
+  hasBeyond(column: number): boolean {
+    return this.columns.length > 0 && this.columns[this.columns.length - 1] > column;
+  }
+
+  /** Whether an item has its marker before a column and its content beyond it. */
+  spans(column: number): boolean {
+    for (let at = this.columns.length - 1; at >= 0 && this.columns[at] > column; at -= 1) {
+      if (this.markers[at] < column) return true;
+    }
+    return false;
+  }
+
+  /**
+   * The most items that can hold a marker a number of columns in, one inside the other: each has its content at or
+   * before that column, and at least two columns (a marker and a space) after the content of the item that holds it.
+   */
+  deepestAround(column: number): number {
+    let count = 0;
+    let last = -2;
+    for (const content of this.columns) {
+      if (content > column) break;
+      if (content >= last + 2) {
+        count += 1;
+        last = content;
+      }
+    }
+    return count;
+  }
+}
+
+// @req IR-DEC-002 AC-13 AC-14
+/**
+ * The list items the lines so far may leave open, a frame for each number of quote markers that hold them, and the
+ * lines that are sure to close some: no line they close is a lazy line, and each starts a block CommonMark cannot read
+ * as the text of a paragraph.
+ */
+class OpenFrames {
+  private readonly frames: OpenListItems[] = [];
+
+  frame(quotes: number): OpenListItems {
+    while (this.frames.length <= quotes) this.frames.push(new OpenListItems());
+    return this.frames[quotes];
+  }
+
+  /** Closes the items in more quote markers than a number. */
+  closeDeeper(quotes: number): void {
+    for (let at = quotes + 1; at < this.frames.length; at += 1) this.frames[at].closeAll();
+  }
+
+  /**
+   * Closes what the markers of a line close. A quote marker at most 3 columns in is a quote marker whatever is open,
+   * so the items of its frame that start beyond it are closed. A list marker at most 3 columns in starts an item, or
+   * is text of a paragraph that every open quote and item holds, where nothing is open beyond it: either way the
+   * items of its frame beyond it and every item in more quote markers are closed. Further in it may be text 4 columns
+   * into an item, a lazy line that closes nothing, but then an open item beyond it has its marker before it: with no
+   * such item the close is safe on either reading.
+   */
+  closeByMarkers(prefix: ContainerPrefix): void {
+    const leadQuotes = prefix.items.length > 0 ? prefix.gaps.length - 1 : prefix.gaps.length;
+    for (let at = 0; at < leadQuotes; at += 1) {
+      if (prefix.gaps[at] > 3) return;
+      this.frame(at).closeBeyond(prefix.gaps[at]);
+    }
+    if (prefix.items.length === 0) return;
+    const gap = prefix.gaps[leadQuotes];
+    const frame = this.frame(leadQuotes);
+    if (gap <= 3) {
+      frame.closeBeyond(gap);
+      this.closeDeeper(leadQuotes);
+    } else if (!frame.spans(gap)) {
+      frame.closeBeyond(gap);
+    }
+  }
 }
 
 /** The length of the list marker at a position (-, *, + or up to nine digits and . or ) before white space or the line end), or 0. */
@@ -147,14 +299,229 @@ function listMarkerWidth(markdown: string, at: number, end: number): number {
   return width > 0 && (at + width >= end || isGap(markdown.charCodeAt(at + width))) ? width : 0;
 }
 
+/** Whether an ATX heading starts at a position: 1 to 6 number signs, then white space or the line end. */
+function isHeading(markdown: string, at: number, end: number): boolean {
+  const run = runLength(markdown, at, end, NUMBER_SIGN);
+  return run >= 1 && run <= 6 && (at + run >= end || isGap(markdown.charCodeAt(at + run)));
+}
+
 /** Whether the text from a position to the line end is a setext underline: a run of = or of - and white space. */
 function isUnderline(markdown: string, at: number, end: number): boolean {
   const mark = markdown.charCodeAt(at);
   if (at >= end || (mark !== EQUALS && mark !== DASH)) return false;
-  let next = at;
-  while (next < end && markdown.charCodeAt(next) === mark) next += 1;
+  let next = at + runLength(markdown, at, end, mark);
   while (next < end && isGap(markdown.charCodeAt(next))) next += 1;
   return next >= end;
+}
+
+// @req IR-DEC-002 AC-14
+/**
+ * A fenced code block the shape count is sure of: on every reading CommonMark can make of the line of its fence, no
+ * line taken as inside it opens a list item or a quote after the quote markers that hold the block. Any other fence is
+ * left to be counted as if its lines were markdown, which never counts less than is there.
+ */
+interface OpenFence {
+  /** The fence character, a backtick or a tilde. */
+  mark: number;
+  /** How many of them open the block; the closing run is at least as long. */
+  length: number;
+  /** The column of each quote marker in front of the fence; a line inside the block has the same ones. */
+  quoteColumns: number[];
+  /**
+   * The least and the most columns between the last quote marker and the content of the list item or quote that holds
+   * the block. A line inside is indented at least the most, and a closing run at most 3 columns more than the least.
+   */
+  holderLeast: number;
+  holderMost: number;
+}
+
+/** The line of a fence: the block it opens and where the line puts it. */
+interface FenceOpening extends OpenFence {
+  /** The column of the first list marker of the line, or of the fence when it has none. */
+  anchor: number;
+  /** The columns of white space in front of the anchor, after the quote markers that lead the line. */
+  anchorIndent: number;
+  /** How many quote markers lead the line, in front of the anchor. */
+  leadQuotes: number;
+}
+
+/** The quote markers that lead a line, up to a limit, and what follows them. */
+interface QuoteLead {
+  columns: number[];
+  /** The columns of white space in front of each marker. */
+  gaps: number[];
+  /** The columns of white space between the last marker (after its one optional space) and the text. */
+  indent: number;
+  /** The column of the text. */
+  restColumn: number;
+  /** Where the text starts. */
+  rest: number;
+}
+
+// @req IR-DEC-002 AC-14
+/**
+ * The leading quote markers of a line, at most limit of them, read as CommonMark is sure to read them: each at most 3
+ * columns in from where the one before left off. Undefined when a marker is further in or is followed by a tab, since
+ * what such a line belongs to depends on the list items that are open.
+ */
+function quoteLead(markdown: string, start: number, end: number, limit: number): QuoteLead | undefined {
+  const columns: number[] = [];
+  const gaps: number[] = [];
+  let column = 0;
+  let at = start;
+  for (;;) {
+    const from = column;
+    while (at < end && isGap(markdown.charCodeAt(at))) {
+      column = columnAfter(column, markdown.charCodeAt(at));
+      at += 1;
+    }
+    if (at >= end || markdown.charCodeAt(at) !== GREATER_THAN || columns.length >= limit) return { columns, gaps, indent: column - from, restColumn: column, rest: at };
+    if (column - from > 3) return undefined;
+    columns.push(column);
+    gaps.push(column - from);
+    column += 1;
+    at += 1;
+    if (at < end && markdown.charCodeAt(at) === TAB) return undefined;
+    if (at < end && markdown.charCodeAt(at) === SPACE) {
+      column += 1;
+      at += 1;
+    }
+  }
+}
+
+/** The length of the run of one character at a position. */
+function runLength(markdown: string, at: number, end: number, mark: number): number {
+  let next = at;
+  while (next < end && markdown.charCodeAt(next) === mark) next += 1;
+  return next - at;
+}
+
+// @req IR-DEC-002 AC-14
+/**
+ * The fence that starts at a position: three or more backticks or tildes, a backtick fence with no backtick in the rest
+ * of its line. Every fenced code block opens with one, right after the quote and list markers of its line.
+ */
+function fenceAt(markdown: string, at: number, end: number): { mark: number; length: number } | undefined {
+  const mark = markdown.charCodeAt(at);
+  if (at >= end || (mark !== BACKTICK && mark !== TILDE)) return undefined;
+  const length = runLength(markdown, at, end, mark);
+  if (length < 3 || (mark === BACKTICK && markdown.slice(at + length, end).includes('`'))) return undefined;
+  return { mark, length };
+}
+
+/** Whether the list marker at a position starts an item even right after a paragraph line: a bullet, or the number 1. */
+function interruptsParagraph(markdown: string, at: number, width: number): boolean {
+  return width === 1 || (width === 2 && markdown.charCodeAt(at) === DIGIT_0 + 1);
+}
+
+// @req IR-DEC-002 AC-14
+/**
+ * The fenced code block a line opens, when the count can be sure of its lines: quote markers, each at most 3 columns
+ * in, then either the fence or list markers that start an item wherever a list can start (a bullet or the number 1,
+ * with 1 to 4 spaces after it), each with quote markers after it or none, and the fence. The fence or the first list
+ * marker (the anchor) may be indented any distance: 4 columns or more are either the content column of an open list
+ * item, where the fence opens a block, or text, where the lines indented as far are text as well. Undefined for a line
+ * the count cannot be sure of.
+ */
+function fenceOpening(markdown: string, start: number, end: number): FenceOpening | undefined {
+  const quoteColumns: number[] = [];
+  let column = 0;
+  let at = start;
+  /** The column after the last quote marker and its one optional space. */
+  let quoteEnd = 0;
+  let anchor = -1;
+  let anchorIndent = 0;
+  let leadQuotes = 0;
+  /** What the last marker read is: a quote marker before any list marker, a list marker, or a quote marker after one. */
+  let last: 'lead' | 'item' | 'quote' = 'lead';
+  for (;;) {
+    const from = column;
+    while (at < end && isGap(markdown.charCodeAt(at))) {
+      column = columnAfter(column, markdown.charCodeAt(at));
+      at += 1;
+    }
+    if (at >= end) return undefined;
+    const indent = column - from;
+    const run = fenceAt(markdown, at, end);
+    if (run) {
+      if (anchor < 0) {
+        anchor = column;
+        anchorIndent = indent;
+        leadQuotes = quoteColumns.length;
+      } else if (indent > 3) return undefined;
+      const holderMost = last === 'quote' ? 0 : column - quoteEnd;
+      const holderLeast = last === 'lead' ? Math.max(holderMost - 3, 0) : holderMost;
+      return { ...run, quoteColumns, holderLeast, holderMost, anchor, anchorIndent, leadQuotes };
+    }
+    if (markdown.charCodeAt(at) === GREATER_THAN) {
+      if (indent > 3) return undefined;
+      quoteColumns.push(column);
+      column += 1;
+      at += 1;
+      if (at < end && markdown.charCodeAt(at) === TAB) return undefined;
+      if (at < end && markdown.charCodeAt(at) === SPACE) {
+        column += 1;
+        at += 1;
+      }
+      quoteEnd = column;
+      if (last !== 'lead') last = 'quote';
+      continue;
+    }
+    const width = listMarkerWidth(markdown, at, end);
+    if (width === 0 || !interruptsParagraph(markdown, at, width)) return undefined;
+    if (anchor < 0) {
+      anchor = column;
+      anchorIndent = indent;
+      leadQuotes = quoteColumns.length;
+    } else if (indent > 3) return undefined;
+    column += width;
+    at += width;
+    let gap = 0;
+    while (at < end && markdown.charCodeAt(at) === SPACE) {
+      gap += 1;
+      at += 1;
+    }
+    if (at >= end || gap < 1 || gap > 4 || markdown.charCodeAt(at) === TAB) return undefined;
+    column += gap;
+    last = 'item';
+  }
+}
+
+// @req IR-DEC-002 AC-14
+/**
+ * What a line is to the fenced block open above it: a line inside it, the line that closes it, or a line the count
+ * cannot be sure of. A line with other quote markers or less indentation may end the item or the quote that holds the
+ * block, and a closing run indented more than 3 columns may be code or not by the list item it sits in.
+ */
+function fenceLine(markdown: string, end: number, fence: OpenFence, lead: QuoteLead | undefined): 'inside' | 'closes' | 'unsure' {
+  if (!lead || lead.columns.length !== fence.quoteColumns.length || lead.columns.some((column, index) => column !== fence.quoteColumns[index])) return 'unsure';
+  if (lead.rest >= end) return 'inside';
+  if (lead.indent < fence.holderMost) return 'unsure';
+  const run = markdown.charCodeAt(lead.rest) === fence.mark ? runLength(markdown, lead.rest, end, fence.mark) : 0;
+  let after = lead.rest + run;
+  while (after < end && isGap(markdown.charCodeAt(after))) after += 1;
+  if (run < fence.length || after < end) return 'inside';
+  if (lead.indent <= fence.holderLeast + 3) return 'closes';
+  return lead.indent <= fence.holderMost + 3 ? 'unsure' : 'inside';
+}
+
+const HTML_UNTIL_END_TAG = /^(?:script|pre|style|textarea)/i;
+const isLetter = (code: number): boolean => (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+
+// @req IR-DEC-002 AC-14
+/**
+ * What a line that starts with < may leave open: an HTML block that lasts to the next blank line ('block'), one that
+ * lasts to an end mark that may be many blank lines away ('open-ended'), or nothing. A fence run inside an HTML block
+ * opens no code block, so the count takes no fence while one may be open. A comment whose end mark is on the line of
+ * its start leaves nothing open: the block it starts ends with that line.
+ */
+function htmlStart(markdown: string, at: number, end: number): 'block' | 'open-ended' | undefined {
+  const next = at + 1 < end ? markdown.charCodeAt(at + 1) : 0;
+  if (next === EXCLAMATION_MARK && markdown.startsWith('<!--', at) && markdown.slice(at + 2, end).includes('-->')) return undefined;
+  if (next === EXCLAMATION_MARK || next === QUESTION_MARK) return 'open-ended';
+  if (next === SLASH) return 'block';
+  if (!isLetter(next)) return undefined;
+  return HTML_UNTIL_END_TAG.test(markdown.slice(at + 1, Math.min(end, at + 9))) ? 'open-ended' : 'block';
 }
 
 /** What the shape limits have counted of a request so far, across its markdown fields. */
@@ -165,33 +532,96 @@ type CheckedWhole = 'request' | 'answer';
 const WHOLE_PHRASE = { request: 'a request', answer: 'an answer' } satisfies Record<CheckedWhole, string>;
 
 // @req IR-DEC-002 AC-4
+// @req IR-DEC-002 AC-14
 /**
  * How much of the markdown, from its start, keeps within the shape limits with the request's tally so far, and the
- * refusal for the first line that does not. Adds what fits to the tally.
+ * refusal for the first line that does not. Adds what fits to the tally. On a line inside a fenced code block the
+ * count is sure of, only the quote markers that hold the block are counted: the markers after them are code.
  */
 function fitMarkdownShape(markdown: string, field: string, tally: MarkdownTally, whole: CheckedWhole): { fits: number; refusal?: DecisionRequestTooLarge } {
   const { depth: maxDepth, linesPerField, linesPerRequest, weightPerRequest } = MARKDOWN_SHAPE_LIMITS;
-  /** The content columns of the list items the lines so far leave open, as their indentation reads them. */
-  const openItems: number[] = [];
+  const open = new OpenFrames();
   let lines = 0;
   let weight = 0;
   let before = 0;
   let paragraph = 0;
   let inContainer = false;
+  let fence: OpenFence | undefined;
+  /** Set once a line leaves the count unsure whether a fenced block is open; from there every line is counted as markdown. */
+  let fencesOff = false;
+  /** An HTML block may be open, up to the next blank line. */
+  let html = false;
+  /** The line before is white space alone, which ends every paragraph: the line after it cannot be a lazy line. */
+  let afterBlankLine = false;
   for (let start = 0; start < markdown.length;) {
     let end = start;
     while (end < markdown.length && markdown.charCodeAt(end) !== LINE_FEED && markdown.charCodeAt(end) !== CARRIAGE_RETURN) end += 1;
     lines += 1;
-    const prefix = containerPrefix(markdown, start, end);
-    const markers = prefix.quotes + prefix.listContent.length;
+    let prefix = containerPrefix(markdown, start, end);
+    const whiteSpace = prefix.textColumn < 0;
+    // A blank line closes every quote, and the line after it closes the list items it is not indented into: it is
+    // no lazy line.
+    if (!fence && afterBlankLine && !whiteSpace) {
+      open.closeDeeper(0);
+      open.frame(0).closeBeyond(prefix.textColumn);
+    }
+    const markerCount = prefix.quotes + prefix.items.length;
+    if (!fence && markerCount > 0 && markerCount <= maxDepth) {
+      open.closeByMarkers(prefix);
+    } else if (!fence && markerCount === 0 && prefix.textColumn >= 0 && prefix.textColumn <= 3 && isHeading(markdown, prefix.rest, end)) {
+      // A heading at most 3 columns in is a heading whatever is open, and closes all it is not indented into.
+      open.closeDeeper(0);
+      open.frame(0).closeBeyond(prefix.textColumn);
+    }
+    afterBlankLine = whiteSpace;
+    if (fence) {
+      const lead = quoteLead(markdown, start, end, fence.quoteColumns.length);
+      const line = fenceLine(markdown, end, fence, lead);
+      if (lead && line !== 'unsure') {
+        prefix = { quotes: lead.columns.length, items: [], gaps: lead.gaps, textColumn: prefix.textColumn, rest: lead.rest };
+      } else {
+        fencesOff = true;
+      }
+      if (line !== 'inside') fence = undefined;
+    } else if (!fencesOff) {
+      if (whiteSpace) {
+        html = false;
+      } else if (prefix.rest >= end) {
+        // A line of markers alone opens no fence and ends no HTML block.
+      } else if (markdown.charCodeAt(prefix.rest) === LESS_THAN) {
+        const opens = htmlStart(markdown, prefix.rest, end);
+        if (opens === 'open-ended') fencesOff = true;
+        else if (opens === 'block') html = true;
+      } else if (fenceAt(markdown, prefix.rest, end)) {
+        // A fence the count is not sure of (where an HTML block may be open, after a marker it cannot place, or
+        // indented further while a list item may be open beyond it) may open a block all the same; nothing after it
+        // is taken as code, since its end cannot be told either.
+        const opened = html ? undefined : fenceOpening(markdown, start, end);
+        if (opened && opened.anchorIndent <= 3) {
+          // The anchor starts a block at its column, which closes every list item of its frame whose content starts
+          // further in and every item in more quote markers.
+          open.frame(opened.leadQuotes).closeBeyond(opened.anchorIndent);
+          open.closeDeeper(opened.leadQuotes);
+          fence = opened;
+        } else if (opened && !open.frame(opened.leadQuotes).hasBeyond(opened.anchorIndent)) {
+          fence = opened;
+        } else {
+          fencesOff = true;
+        }
+      }
+    }
+    const markers = prefix.quotes + prefix.items.length;
     const blank = prefix.rest >= end;
     let depth = 0;
     if (markers > 0) {
-      if (prefix.listContent.length > 0) {
-        while (openItems.length > 0 && openItems[openItems.length - 1] > prefix.nestColumn) openItems.pop();
+      depth = markers;
+      // A line of more markers than the limit is refused below; its markers are not looked at further.
+      if (markers <= maxDepth) {
+        prefix.gaps.forEach((gap, index) => {
+          depth += open.frame(index).deepestAround(gap);
+        });
+        for (const item of prefix.items) open.frame(item.frame).add(item.content, item.marker);
       }
-      depth = openItems.filter((column) => column <= prefix.nestColumn).length + markers;
-      openItems.push(...prefix.listContent);
     }
     const lazy = !blank && markers === 0 && inContainer;
     const lineWeight = depth * before + (!blank && isUnderline(markdown, prefix.rest, end) ? before : 0) + (lazy ? paragraph : 0);

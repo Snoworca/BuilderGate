@@ -605,3 +605,27 @@ test('DR-DEC-001 AC-9: an answer for an item the request does not have is refuse
     db.close();
   }
 });
+
+test('DR-DEC-001 AC-11: .gitignore lists server/data/ after the existing server/data entries, and every one of them stays', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
+  const lines = readFileSync(path.join(root, '.gitignore'), 'utf8').split(/\r?\n/).map((line) => line.trim());
+  const kept = [
+    'server/data/workspaces.json', 'server/data/workspaces.json.bak',
+    'server/data/agent-command-profiles.json', 'server/data/agent-command-profiles.json.bak',
+    'server/data/mcp-control-config.json', 'server/data/mcp-control-config.json.bak',
+    'server/data/mcp-peer-links.json', 'server/data/mcp-peer-links.json.bak',
+    'server/data/command-presets.json', 'server/data/command-presets.json.bak',
+    'server/data/recovery-options.json', 'server/data/recovery-options.json.bak',
+    'server/data/terminal-shortcuts.json', 'server/data/terminal-shortcuts.json.bak',
+    'server/data/memory.db', 'server/data/memory.db-wal', 'server/data/memory.db-shm',
+    'server/data/decisions.db*', 'server/data/snapshots/', 'server/data/buffer-dump/', 'server/data/*.log',
+    'server/data/totp.secret',
+  ];
+  assert.deepEqual(kept.filter((line) => !lines.includes(line)), [], 'every existing server/data entry stays');
+  const directory = lines.indexOf('server/data/');
+  assert.ok(directory >= 0, '.gitignore lists server/data/');
+  assert.equal(lines.filter((line) => line === 'server/data/').length, 1, 'listed once');
+  const lastEntry = Math.max(...lines.map((line, index) => (line.startsWith('server/data/') && line !== 'server/data/' ? index : -1)));
+  assert.ok(directory > lastEntry, 'server/data/ comes after the end of the existing server/data entries');
+  assert.equal(lines[directory - 1], 'server/data/totp.secret', 'right after server/data/totp.secret');
+});

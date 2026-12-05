@@ -11,6 +11,7 @@ const FAILURE_STATUS = {
   DECISION_INVALID: 400,
   DECISION_ANSWER_INVALID: 400,
   DECISION_NOTE_TOO_LONG: 400,
+  DECISION_TEXT_TOO_LONG: 400,
   DECISION_STATE_CONFLICT: 409,
   DECISION_TARGET_GONE: 409,
   DECISION_DOCUMENT_UNAVAILABLE: 500,
@@ -24,6 +25,7 @@ const failureMessage = (failure: DecisionFailure): string => {
     case 'DECISION_INVALID':
     case 'DECISION_ANSWER_INVALID':
     case 'DECISION_NOTE_TOO_LONG':
+    case 'DECISION_TEXT_TOO_LONG':
     case 'DECISION_QUESTION_TOO_LONG':
     case 'DECISION_DOCUMENT_UNAVAILABLE': return failure.reason;
     case 'DECISION_QUESTION_WAITING': return `item ${failure.itemNo} of decision request ${failure.id} already has a question waiting for its answer`;

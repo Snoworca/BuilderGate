@@ -506,9 +506,9 @@
   width: 100%;
 }
 
-/* FR-DEC-003 AC-2: the summary stays at the bottom of the view, as small as its content. The answers, the
-   target and the preview scroll on their own under a fixed height, so the items keep the room; the notices and
-   the row with Decide stay in view. */
+/* FR-DEC-003 AC-2: the summary stays at the bottom of the view, as small as its content. The answers and the
+   target scroll on their own under a fixed height, so the items keep the room; the preview (FR-DEC-007 AC-8),
+   the notices and the row with Decide stay in view. */
 .decision-summary {
   position: sticky;
   bottom: calc(-1 * var(--sp-4));
@@ -614,6 +614,13 @@
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* FR-DEC-007 AC-8: the preview in the summary shows up to 6 lines and scrolls a longer text inside its own box. */
+.decision-summary-preview .decision-preview {
+  max-height: calc(6 * 1.5em + 2 * var(--sp-2) + 2px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .decision-preview-recorded,
@@ -1289,6 +1296,11 @@
   margin: 0;
   font-size: var(--fs-xs);
   color: var(--fg-muted);
+}
+
+/* FR-DEC-012 AC-14: why a held question waits, beside its status. */
+.decision-explain-reason {
+  color: var(--fg);
 }
 
 .decision-explain-actions {

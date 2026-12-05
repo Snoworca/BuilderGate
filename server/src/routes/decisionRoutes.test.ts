@@ -417,3 +417,34 @@ test('IR-DEC-001 AC-4 PUT draft and POST submit refuse a note longer than 2,000 
     assert.equal(stored.overallNote, 'n'.repeat(2000), 'only the draft within the limits was stored');
   });
 });
+
+test('IR-DEC-001 AC-8 PUT draft, POST submit and POST correction-preview answer 400 DECISION_TEXT_TOO_LONG for a text answer over the item maxLength in code points, and store nothing', async () => {
+  const astral = '\u{1F600}';
+  const limited = JSON.stringify({ title: 'Text limit', items: [{ title: 'Notice', type: 'text', maxLength: 5 }] });
+  const answers = (text: string) => ({ answers: [{ itemNo: 1, selectedOptionKeys: [], text }] });
+  await withFeature(async (service, cwd) => {
+    service.register({ body: limited, requester });
+    await withRoutes(service, async (call) => {
+      const pending = JSON.stringify(storedState(service, 'DR-0001'));
+      for (const over of ['abcdef', astral.repeat(6)]) {
+        for (const [method, p] of [['PUT', '/api/decisions/DR-0001/draft'], ['POST', '/api/decisions/DR-0001/submit']] as const) {
+          const refused = await call(method, p, answers(over));
+          assert.equal(refused.status, 400, p + ' ' + JSON.stringify(refused.json));
+          assert.equal(refused.json.error.code, 'DECISION_TEXT_TOO_LONG', p);
+          assert.equal(JSON.stringify(storedState(service, 'DR-0001')), pending, p + ' stores nothing');
+        }
+      }
+      const kept = await call('PUT', '/api/decisions/DR-0001/draft', answers(astral.repeat(5)));
+      assert.equal(kept.status, 200, 'five astral characters fit maxLength 5: ' + JSON.stringify(kept.json).slice(0, 300));
+      assert.equal((await call('POST', '/api/decisions/DR-0001/submit', answers('abcde'))).status, 200);
+      await markDelivered(cwd, 'DR-0001');
+      const decided = JSON.stringify(storedState(service, 'DR-0001'));
+      for (const p of ['/api/decisions/DR-0001/correction-preview', '/api/decisions/DR-0001/submit']) {
+        const refused = await call('POST', p, { expectedRevision: 1, uiLang: 'en', ...answers(astral.repeat(6)) });
+        assert.equal(refused.status, 400, p + ' ' + JSON.stringify(refused.json));
+        assert.equal(refused.json.error.code, 'DECISION_TEXT_TOO_LONG', p);
+        assert.equal(JSON.stringify(storedState(service, 'DR-0001')), decided, p + ' stores nothing');
+      }
+    });
+  });
+});

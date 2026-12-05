@@ -5,7 +5,8 @@ import { t, type MessageKey } from '../../i18n/i18n.ts';
 import { Button } from '../ui';
 import type { DecisionDeliveryAction, DecisionDeliveryFailure, DecisionDeliveryView, DecisionHoldReason } from './decisionModel.ts';
 
-const REASON_LABEL = {
+/** Why a delivery or an explanation question is held, as catalog keys: the one reason-to-key table (FR-DEC-012 AC-14). */
+export const REASON_LABEL = {
   AGENT_NOT_FOREGROUND: 'decision.delivery.reason.AGENT_NOT_FOREGROUND',
   BRACKETED_PASTE_OFF: 'decision.delivery.reason.BRACKETED_PASTE_OFF',
   AWAITING_INPUT: 'decision.delivery.reason.AWAITING_INPUT',
