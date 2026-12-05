@@ -359,3 +359,20 @@ test('FR-MSG-032 AC-10: the webhook text says how many files and never a name, a
   assert.equal(webhookMessageText('y'.repeat(300), 2), `${'y'.repeat(200)} 파일 2개`);
   assert.equal(webhookMessageText('plain', 0), 'plain');
 });
+
+test('SEC-MSG-001 AC-3 AC-5: a peer that claims image/png for bytes that are not a picture gets them served as a plain file', async () => {
+  const { alice, roomId } = await hostAndMember();
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
+  const id = await upload(alice, roomId, svg);
+  const posted = await alice.svc.peerPost('bob', { roomId, message: {
+    clientMsgId: 'cm_fakeimage1', text: '', from: { node: 'bob', kind: 'human' }, to: [],
+    attachments: [{ id, name: 'cat.png', size: Buffer.byteLength(svg), mime: 'image/png', kind: 'image' }],
+  } }) as Rec;
+  assert.equal(posted.ok, true, JSON.stringify(posted));
+  const opened = await alice.svc.openRoomFile(roomId, id) as Rec & { release(): void };
+  assert.equal(opened.ok, true, JSON.stringify(opened));
+  opened.release();
+  assert.equal((opened.attachment as Rec).mime, 'application/octet-stream');
+  assert.equal((opened.attachment as Rec).kind, 'file');
+  assert.equal((opened.attachment as Rec).name, 'cat.png');
+});
