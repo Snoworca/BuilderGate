@@ -9,6 +9,14 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+/** FR-MSG-026 AC-4: the view without the size and storage keys of wave 3, so any other key (a webhook address) still fails. */
+const shown = (view: unknown) => {
+  const { storage: _storage, maxFileBytes: _max, storageLimitBytes: _limit, ...rest } = view as Rec;
+  return rest;
+};
+const SIZES = { maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824 } as const;
+
+
 type Rec = Record<string, unknown>;
 
 async function trio() {
@@ -806,19 +814,19 @@ test('FR-MSG-027 AC-1 AC-6, FR-MSG-012 AC-4: hidden in the settings, no room of 
   assert.equal((await hostRoomView(alice, roomId)).moveSuggested, true, 'precondition: the suggestion is due');
   const notes = alice.notes.length;
   const saved = await alice.svc.patchSettings({ hideMoveSuggestion: true });
-  assert.deepEqual(saved, { ok: true, hasWebhook: true, hideMoveSuggestion: true });
+  assert.deepEqual(shown(saved), { ok: true, hasWebhook: true, hideMoveSuggestion: true });
   assert.ok(alice.notes.slice(notes).some((note) => (note as Rec).roomId === undefined), 'FR-MSG-026 AC-3: every browser is told');
   for (const id of [roomId, second]) assert.equal((await hostRoomView(alice, id)).moveSuggested, false, id);
   assert.equal((await hostRoomView(alice, roomId)).offlineHours7d, 1, 'the hours are still reported');
   await alice.svc.idle();
   const restarted = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }], alice.store);
   assert.equal((await hostRoomView(restarted, roomId)).moveSuggested, false, 'AC-6: the choice survives a restart');
-  assert.deepEqual(restarted.svc.settingsView(), { ok: true, hasWebhook: true, hideMoveSuggestion: true });
+  assert.deepEqual(shown(restarted.svc.settingsView()), { ok: true, hasWebhook: true, hideMoveSuggestion: true });
 });
 
 test('FR-MSG-027 AC-7 AC-2: turning the suggestion back on shows it again where its conditions hold', async () => {
   const { alice, roomId } = await awayHost();
-  assert.deepEqual(alice.svc.settingsView(), { ok: true, hasWebhook: true, hideMoveSuggestion: false }, 'AC-2: not hidden by default');
+  assert.deepEqual(shown(alice.svc.settingsView()), { ok: true, hasWebhook: true, hideMoveSuggestion: false }, 'AC-2: not hidden by default');
   await alice.svc.patchSettings({ hideMoveSuggestion: true });
   await alice.svc.patchSettings({ hideMoveSuggestion: false });
   assert.equal((await hostRoomView(alice, roomId)).moveSuggested, true);
@@ -829,15 +837,15 @@ test('FR-MSG-015 AC-3, FR-MSG-026 AC-2 AC-3: a webhook save keeps the other keys
   const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }]);
   await alice.svc.patchSettings({ hideMoveSuggestion: true });
   const cleared = await alice.svc.patchSettings({ webhookUrl: '' });
-  assert.deepEqual(cleared, { ok: true, hasWebhook: false, hideMoveSuggestion: true });
+  assert.deepEqual(shown(cleared), { ok: true, hasWebhook: false, hideMoveSuggestion: true });
   const refused = await alice.svc.patchSettings({ hideMoveSuggestion: 'no', other: 1 }) as Rec;
   assert.equal(refused.code, 'VALIDATION_ERROR');
   assert.deepEqual(Object.keys(refused.fieldErrors as Rec).sort(), ['hideMoveSuggestion', 'other']);
   const bad = await alice.svc.patchSettings({ webhookUrl: 'not a url' }) as Rec;
   assert.deepEqual(Object.keys(bad.fieldErrors as Rec), ['webhookUrl']);
-  assert.deepEqual(alice.svc.settingsView(), { ok: true, hasWebhook: false, hideMoveSuggestion: true });
+  assert.deepEqual(shown(alice.svc.settingsView()), { ok: true, hasWebhook: false, hideMoveSuggestion: true });
   await alice.svc.idle();
-  assert.deepEqual((await alice.store.load()).settings, { hideMoveSuggestion: true }, 'the stored file holds the same');
+  assert.deepEqual((await alice.store.load()).settings, { ...SIZES, hideMoveSuggestion: true }, 'the stored file holds the same');
 });
 
 // @req FR-MSG-026 AC-3 FR-MSG-027 AC-6
@@ -856,7 +864,7 @@ test('FR-MSG-026 AC-3, FR-MSG-027 AC-6: a failed save leaves the settings in mem
   assert.equal(alice.notes.slice(notes).some((note) => (note as Rec).reason === 'settings'), false, 'no messenger:changed');
   alice.store.saveSettings = save;
   const next = await alice.svc.patchSettings({ webhookUrl: '' });
-  assert.deepEqual(next, { ok: true, hasWebhook: false, hideMoveSuggestion: false }, 'the next patch builds on the saved settings');
+  assert.deepEqual(shown(next), { ok: true, hasWebhook: false, hideMoveSuggestion: false }, 'the next patch builds on the saved settings');
 });
 
 // @req FR-MSG-026 AC-3 FR-MSG-027 AC-6
@@ -866,10 +874,10 @@ test('FR-MSG-026 AC-3: two patches sent at once both land, the second built on t
   const save = alice.store.saveSettings;
   alice.store.saveSettings = async (settings) => { await new Promise((resolve) => setTimeout(resolve, 5)); await save(settings); };
   const [hidden, cleared] = await Promise.all([alice.svc.patchSettings({ hideMoveSuggestion: true }), alice.svc.patchSettings({ webhookUrl: '' })]);
-  assert.deepEqual(hidden, { ok: true, hasWebhook: true, hideMoveSuggestion: true });
-  assert.deepEqual(cleared, { ok: true, hasWebhook: false, hideMoveSuggestion: true });
-  assert.deepEqual(alice.svc.settingsView(), { ok: true, hasWebhook: false, hideMoveSuggestion: true });
-  assert.deepEqual((await alice.store.load()).settings, { hideMoveSuggestion: true }, 'the file holds both');
+  assert.deepEqual(shown(hidden), { ok: true, hasWebhook: true, hideMoveSuggestion: true });
+  assert.deepEqual(shown(cleared), { ok: true, hasWebhook: false, hideMoveSuggestion: true });
+  assert.deepEqual(shown(alice.svc.settingsView()), { ok: true, hasWebhook: false, hideMoveSuggestion: true });
+  assert.deepEqual((await alice.store.load()).settings, { ...SIZES, hideMoveSuggestion: true }, 'the file holds both');
 });
 
 // @req FR-MSG-026 AC-3
@@ -888,8 +896,8 @@ test('FR-MSG-026 AC-3: a patch sent while an earlier save fails builds on the se
     alice.svc.patchSettings({ webhookUrl: '' }),
   ]);
   assert.notEqual((first as Rec).ok, true, 'the first save failed');
-  assert.deepEqual(second, { ok: true, hasWebhook: false, hideMoveSuggestion: false }, 'the failed choice is not carried by the second');
-  assert.deepEqual((await alice.store.load()).settings, { hideMoveSuggestion: false });
+  assert.deepEqual(shown(second), { ok: true, hasWebhook: false, hideMoveSuggestion: false }, 'the failed choice is not carried by the second');
+  assert.deepEqual((await alice.store.load()).settings, { ...SIZES, hideMoveSuggestion: false });
 });
 
 test('FR-MSG-004 AC-3 (real timing): messages arriving while a paste is in flight go as one block right after it; the first is never delayed', async () => {

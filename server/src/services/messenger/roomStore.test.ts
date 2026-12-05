@@ -5,6 +5,9 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import os from 'node:os';
 import path from 'node:path';
 import { createFileRoomStore, createMemoryRoomStore } from './roomStore.js';
+
+/** FR-MSG-029 AC-11: the size keys every settings object carries, at their defaults. */
+const SIZES = { maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824 } as const;
 import type { RoomMessage } from './types.js';
 
 const message = (seq: number): RoomMessage => ({
@@ -29,9 +32,9 @@ for (const [label, make] of [
       await store.writeOutbox('rm_abc', []);
       assert.deepEqual(await store.readOutbox('rm_abc'), []);
       await store.saveState({ rooms: [], invites: [], approvals: [] });
-      await store.saveSettings({ webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: false });
+      await store.saveSettings({ ...SIZES, webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: false });
       const loaded = await store.load();
-      assert.deepEqual(loaded, { rooms: [], invites: [], approvals: [], settings: { webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: false } });
+      assert.deepEqual(loaded, { rooms: [], invites: [], approvals: [], settings: { ...SIZES, webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: false }, settingsUnreadable: false });
       assert.deepEqual(await store.readLog('rm_none'), []);
       await store.writeReceipts('rm_abc', { '3': { targets: 2, delivered: 1, pasted: 1, nodes: ['a'], sessions: ['a::s1'] } });
       assert.deepEqual(await store.readReceipts('rm_abc'), { '3': { targets: 2, delivered: 1, pasted: 1, nodes: ['a'], sessions: ['a::s1'] } });
@@ -69,9 +72,9 @@ test('FR-MSG-017 AC-2: rooms.json, invites.json and settings.json keep the previ
   try {
     const store = createFileRoomStore(dir);
     await store.saveState({ rooms: [roomRecord('rm_one')], invites: [], approvals: [] });
-    await store.saveSettings({ webhookUrl: 'https://chat.example/one', hideMoveSuggestion: false });
+    await store.saveSettings({ ...SIZES, webhookUrl: 'https://chat.example/one', hideMoveSuggestion: false });
     await store.saveState({ rooms: [roomRecord('rm_two')], invites: [], approvals: [] });
-    await store.saveSettings({ webhookUrl: 'https://chat.example/two', hideMoveSuggestion: false });
+    await store.saveSettings({ ...SIZES, webhookUrl: 'https://chat.example/two', hideMoveSuggestion: false });
     assert.equal(JSON.parse(readFileSync(path.join(dir, 'rooms.json.bak'), 'utf8')).rooms[0].room.id, 'rm_one');
     assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'invites.json.bak'), 'utf8')), { invites: [], approvals: [] });
     assert.equal(JSON.parse(readFileSync(path.join(dir, 'settings.json.bak'), 'utf8')).webhookUrl, 'https://chat.example/one');
@@ -110,9 +113,9 @@ for (const [label, make] of [
     const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-rooms-'));
     try {
       const store = make(dir);
-      await store.saveSettings({ webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: true });
+      await store.saveSettings({ ...SIZES, webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: true });
       const { settings } = await store.load();
-      assert.deepEqual(settings, { webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: true });
+      assert.deepEqual(settings, { ...SIZES, webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: true });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -124,7 +127,7 @@ test('FR-MSG-026 AC-1: a stored value of the wrong kind is read as its default, 
   try {
     writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: 'yes' }));
     const { settings } = await createFileRoomStore(dir).load();
-    assert.deepEqual(settings, { webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: false });
+    assert.deepEqual(settings, { ...SIZES, webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: false });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -137,12 +140,12 @@ test('FR-MSG-017 AC-6, FR-MSG-026 AC-8: an unreadable settings.json is moved asi
     writeFileSync(path.join(dir, 'settings.json'), Buffer.alloc(64));
     writeFileSync(path.join(dir, 'settings.json.bak'), JSON.stringify({ webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: true }));
     const { settings } = await createFileRoomStore(dir).load();
-    assert.deepEqual(settings, { webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: true });
+    assert.deepEqual(settings, { ...SIZES, webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: true });
     assert.equal(readdirSync(dir).filter((name) => /^settings\.json\.corrupt-/.test(name)).length, 1, JSON.stringify(readdirSync(dir)));
     writeFileSync(path.join(other, 'settings.json'), Buffer.alloc(64));
     writeFileSync(path.join(other, 'settings.json.bak'), Buffer.alloc(64));
     const fallback = (await createFileRoomStore(other).load()).settings;
-    assert.deepEqual(fallback, { hideMoveSuggestion: false });
+    assert.deepEqual(fallback, { ...SIZES, hideMoveSuggestion: false });
   } finally {
     rmSync(dir, { recursive: true, force: true });
     rmSync(other, { recursive: true, force: true });
@@ -192,3 +195,83 @@ for (const [label, make] of [
     }
   });
 }
+
+// @req FR-MSG-030 AC-13
+test('FR-MSG-030 AC-13: logs, outboxes and receipts are read, listed and written under the configured logs root', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-rooms-'));
+  try {
+    const logs = path.join(dir, 'elsewhere');
+    const store = createFileRoomStore(dir, { logsRoot: logs });
+    await store.appendLog('rm_abc', [message(1)]);
+    await store.writeOutbox('rm_abc', [{ ...message(0), seq: null }]);
+    await store.writeReceipts('rm_abc', { '1': { targets: 1, delivered: 1, pasted: 1 } });
+    await store.saveState({ rooms: [], invites: [], approvals: [] });
+    assert.deepEqual(readdirSync(path.join(logs, 'rooms')).sort(), ['rm_abc.jsonl', 'rm_abc.outbox.jsonl', 'rm_abc.receipts.json']);
+    assert.deepEqual(readdirSync(dir).filter((name) => name !== 'elsewhere').sort(), ['invites.json', 'rooms.json'], 'state files stay in data/messenger');
+    assert.deepEqual(await store.listLogRooms(), ['rm_abc']);
+    const moved = path.join(dir, 'moved');
+    mkdirSync(path.join(moved, 'rooms'), { recursive: true });
+    writeFileSync(path.join(moved, 'rooms', 'rm_xyz.jsonl'), `${JSON.stringify(message(7))}\n`);
+    store.setLogsRoot(moved);
+    assert.deepEqual(await store.listLogRooms(), ['rm_xyz'], 'listed from the new root');
+    assert.deepEqual((await store.readLog('rm_xyz')).map((m) => m.seq), [7]);
+    await store.appendLog('rm_xyz', [message(8)]);
+    assert.deepEqual((await store.readLog('rm_xyz')).map((m) => m.seq), [7, 8]);
+    assert.deepEqual((await createFileRoomStore(dir, { logsRoot: logs }).readLog('rm_abc')).map((m) => m.seq), [1], 'a restart reads the same root');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+for (const [label, make] of [
+  ['file', (dir: string) => createFileRoomStore(dir)],
+  ['memory', () => createMemoryRoomStore()],
+] as const) {
+  // @req FR-MSG-030 AC-4 AC-6
+  test(`FR-MSG-030 AC-4 AC-6 (${label}): while the logs are closed for a move an append waits on its room chain and lands after the switch`, async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-rooms-'));
+    try {
+      const store = make(dir);
+      await store.appendLog('rm_abc', [message(1)]);
+      const running = store.appendLog('rm_abc', [message(2)]);
+      store.closeLogs();
+      await store.logsSettled();
+      await running;
+      let landed = false;
+      const queued = store.appendLog('rm_abc', [message(3)]).then(() => { landed = true; });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(landed, false, 'the append waits for the end of the move');
+      assert.deepEqual((await store.readLog('rm_abc')).map((m) => m.seq), [1, 2]);
+      const moved = path.join(dir, 'moved');
+      if (label === 'file') {
+        mkdirSync(path.join(moved, 'rooms'), { recursive: true });
+        writeFileSync(path.join(moved, 'rooms', 'rm_abc.jsonl'), readFileSync(path.join(dir, 'rooms', 'rm_abc.jsonl')));
+      }
+      store.setLogsRoot(moved);
+      store.openLogs();
+      await queued;
+      assert.deepEqual((await store.readLog('rm_abc')).map((m) => m.seq), [1, 2, 3], 'the message is in the new place');
+      if (label === 'file') assert.equal(readFileSync(path.join(dir, 'rooms', 'rm_abc.jsonl'), 'utf8').split('\n').filter(Boolean).length, 2, 'the old copy is not written');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+// @req FR-MSG-030 AC-15
+test('FR-MSG-030 AC-15: load says when settings.json exists and neither it nor its .bak can be read', async () => {
+  const dirs = [0, 1, 2, 3].map(() => mkdtempSync(path.join(os.tmpdir(), 'bg-rooms-')));
+  try {
+    const [fresh, broken, rescued, readable] = dirs as [string, string, string, string];
+    assert.equal((await createFileRoomStore(fresh).load()).settingsUnreadable, false, 'no file at all: a new store');
+    writeFileSync(path.join(broken, 'settings.json'), Buffer.alloc(16));
+    assert.equal((await createFileRoomStore(broken).load()).settingsUnreadable, true, 'unreadable and no .bak');
+    writeFileSync(path.join(rescued, 'settings.json'), Buffer.alloc(16));
+    writeFileSync(path.join(rescued, 'settings.json.bak'), JSON.stringify({ hideMoveSuggestion: true }));
+    assert.equal((await createFileRoomStore(rescued).load()).settingsUnreadable, false, 'the .bak was read');
+    writeFileSync(path.join(readable, 'settings.json'), JSON.stringify({ hideMoveSuggestion: true }));
+    assert.equal((await createFileRoomStore(readable).load()).settingsUnreadable, false);
+  } finally {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  }
+});
