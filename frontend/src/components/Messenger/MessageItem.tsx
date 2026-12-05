@@ -154,7 +154,11 @@ export function MessageItem({ message, room, me, sessions, delivery, rowProps, o
       <div className="msgr-failed">
         <span className="msgr-failed-reason" role="alert">{reason}</span>
         {refused !== null && onDiscard !== undefined && <Button size="sm" variant="danger-text" onClick={() => onDiscard(message.clientMsgId)}>{t('messenger.delivery.remove')}</Button>}
-        {failure !== null && onRetry !== undefined && <Button size="sm" variant="secondary" onClick={() => onRetry(message.clientMsgId)}>{t('messenger.delivery.retry')}</Button>}
+        {failure !== null && onRetry !== undefined && (
+          <Button size="sm" variant="secondary" onClick={() => onRetry(message.clientMsgId)}>
+            {t(failure.code === 'FILE_NOT_FOUND' ? 'messenger.attachment.uploadAgain' : 'messenger.delivery.retry')}
+          </Button>
+        )}
         {failure !== null && onRemove !== undefined && <Button size="sm" variant="danger-text" onClick={() => onRemove(message.clientMsgId)}>{t('messenger.delivery.remove')}</Button>}
       </div>
     </div>

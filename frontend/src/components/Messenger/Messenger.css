@@ -494,3 +494,16 @@
 .msgr-att-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); font-size: var(--fs-xs); }
 .msgr-att-size, .msgr-att-state { color: var(--fg-muted); font-size: var(--fs-2xs); }
 .msgr-att-error { color: var(--danger-text); font-size: var(--fs-2xs); }
+
+/* FR-MSG-033 AC-1..AC-9: the add button, the staging row, the drop cover and the storage notice. */
+.msgr-chat { position: relative; }
+.msgr-att-add { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-surface); color: var(--fg-muted); cursor: pointer; }
+.msgr-att-add:hover { background: var(--bg-hover); color: var(--fg); }
+.msgr-att-staging { display: flex; flex-direction: column; gap: var(--sp-1); }
+.msgr-att-staged { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.msgr-att-chip { display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 100%; padding: 2px 4px 2px 8px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--bg-raised); }
+.msgr-att-chip.is-failed { border-color: var(--danger); }
+.msgr-att-chip .msgr-att-name { max-width: 160px; }
+.msgr-att-refused { color: var(--danger-text); font-size: var(--fs-2xs); }
+.msgr-att-storage { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); padding: 6px 8px; border: 1px solid var(--msgr-warn-line); border-radius: var(--r-md); background: var(--msgr-warn-bg); color: var(--msgr-warn-fg); font-size: var(--fs-xs); }
+.msgr-att-drop { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: var(--r-lg); background: var(--accent-tint); color: var(--accent-text); font-size: var(--fs-md); font-weight: var(--fw-semibold); pointer-events: none; }

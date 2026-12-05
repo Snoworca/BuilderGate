@@ -10,7 +10,7 @@ import { Button } from '../ui';
 import { ContextMenu } from '../ContextMenu';
 import type { ContextMenuItem } from '../ContextMenu';
 import { t, tn } from '../../i18n/i18n.ts';
-import { messengerApi } from '../../services/api.ts';
+import { messengerApi, roomFileUploadPort } from '../../services/api.ts';
 import type { McpSessionRecord } from '../../types';
 import { Composer } from './Composer.tsx';
 import { PersonAvatar } from './JoinContactsDialog.tsx';
@@ -22,7 +22,7 @@ import type { PickerSource } from './mentionPicker.ts';
 import { agentChip, foldAgentRuns, joinContactsNoticeCount, mergeRoomMessages, moveSuggestion, pendingMessage, senderView, sessionAgentNote, composerNotice } from './messengerModel.ts';
 import { dayKey, errorText, formatDay, formatTime } from './messengerFormat.ts';
 import { joinNoticeVisible, roomVisibility } from './messengerWindowModel.ts';
-import type { MessengerState, RoomMessage, RoomSummary, SendResult } from './messengerTypes.ts';
+import type { MessengerState, PendingFile, RoomMessage, RoomSummary, SendResult } from './messengerTypes.ts';
 import { createRoomSendQueue, newClientMsgId } from './roomSendQueue.ts';
 import type { UseRoomDetailResult } from './useMessenger.ts';
 import { personDisplayText, personLabel } from './messengerNames.ts';
@@ -52,7 +52,9 @@ interface RoomViewProps {
 // @req FR-MSG-025 AC-3: one queue for the page, so a room's pending rows outlive switching rooms.
 const sendListeners = new Set<() => void>();
 const roomSends = createRoomSendQueue<SendResult>({
-  send: (roomId, text, clientMsgId) => messengerApi.send(roomId, text, clientMsgId),
+  send: (roomId, text, clientMsgId, attachments) => messengerApi.send(roomId, text, clientMsgId, attachments),
+  // @req FR-MSG-033 AC-13
+  reupload: (roomId, body) => roomFileUploadPort.put(roomId, body, new AbortController().signal, () => undefined),
   makeId: newClientMsgId,
   onChange: () => { for (const listener of sendListeners) listener(); },
 });
@@ -84,6 +86,9 @@ export function RoomView({
   // server's moveSuggested drives the banner, so turning the suggestion back on in Settings shows it again here.
   const [moveHide, setMoveHide] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [cardBusy, setCardBusy] = useState(false);
+  // @req FR-MSG-033 AC-2: the drop cover while files are dragged over the room, and the files dropped last.
+  const [dragging, setDragging] = useState(false);
+  const [dropped, setDropped] = useState<{ files: readonly File[]; id: number } | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
   const readSeqRef = useRef(0);
@@ -220,9 +225,9 @@ export function RoomView({
     setNotice(result.status === 'waiting-host' ? 'waiting-host' : null);
     void room.reload();
   };
-  const send = (text: string) => {
+  const send = (text: string, files: PendingFile[]) => {
     atBottomRef.current = true;
-    void roomSends.submit(roomData.id, text).then(afterSend);
+    void roomSends.submit(roomData.id, text, files).then(afterSend);
   };
   // @req FR-MSG-031 AC-8: a row the keeping PC refused leaves the outbox and the log.
   const discardRefused = (clientMsgId: string) => { void run(() => messengerApi.discardFailed(roomData.id, clientMsgId)); };
@@ -275,10 +280,29 @@ export function RoomView({
     markReadIfAtBottom();
   };
 
+  const draggingFiles = (event: React.DragEvent<HTMLDivElement>) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
+  const dropProps = {
+    onDragOver: (event: React.DragEvent<HTMLDivElement>) => {
+      if (!draggingFiles(event)) return;
+      event.preventDefault();
+      setDragging(true);
+    },
+    onDragLeave: (event: React.DragEvent<HTMLDivElement>) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+    },
+    onDrop: (event: React.DragEvent<HTMLDivElement>) => {
+      if (!draggingFiles(event)) return;
+      event.preventDefault();
+      setDragging(false);
+      setDropped((previous) => ({ files: Array.from(event.dataTransfer.files), id: (previous?.id ?? 0) + 1 }));
+    },
+  };
+
   let lastDay = '';
   let navIndex = 0;
   return (
-    <div className="msgr-chat">
+    <div className="msgr-chat" {...dropProps}>
+      {dragging && <div className="msgr-att-drop" aria-hidden="true">{t('messenger.attachment.dropCover')}</div>}
       <div className="msgr-chat-h">
         {showBack && <BackButton onClick={onBack} />}
         <div className="msgr-ttl">
@@ -437,7 +461,7 @@ export function RoomView({
         )}
       </div>
       {actionError !== null && <div className="msgr-err msgr-err-pad" role="alert">{actionError}</div>}
-      <Composer room={mentionRoom} picker={pickerSource} onSend={send} insert={composerInsert} notice={composerNotice(notice, hostOnline) === null ? null : t('messenger.composer.waitingHost')} />
+      <Composer room={mentionRoom} roomId={roomData.id} picker={pickerSource} onSend={send} insert={composerInsert} dropped={dropped} notice={composerNotice(notice, hostOnline) === null ? null : t('messenger.composer.waitingHost')} />
       {menu.menuProps !== null && <ContextMenu {...menu.menuProps} />}
     </div>
   );
