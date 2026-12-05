@@ -27,7 +27,7 @@ test('FR-MSG-033 AC-10: a preview is only ever a data:image/jpeg source made fro
 });
 
 test('FR-MSG-033 AC-10 AC-11: images with a preview go to the grid in order; the rest are file cards', () => {
-  const noThumb = photo('here', undefined);
+  const { thumb: _thumb, ...noThumb } = photo('here');
   const split = splitAttachments([photo('here'), doc('here'), noThumb]);
   assert.deepEqual(split.photos.map((file) => file.name), ['p.jpg']);
   assert.deepEqual(split.files.map((file) => file.kind), ['file', 'image']);

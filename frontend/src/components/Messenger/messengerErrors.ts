@@ -65,6 +65,16 @@ const MESSENGER_ERROR_KEYS = {
   STORAGE_UNAVAILABLE: 'messenger.error.STORAGE_UNAVAILABLE',
   STORAGE_MOVING: 'messenger.error.STORAGE_MOVING',
   MOVE_IN_PROGRESS: 'messenger.error.MOVE_IN_PROGRESS',
+  // @req FR-MSG-031 AC-9
+  FILE_TOO_LARGE: 'messenger.error.FILE_TOO_LARGE',
+  FILE_NOT_FOUND: 'messenger.error.FILE_NOT_FOUND',
+  FILE_NOT_ON_THIS_PC: 'messenger.error.FILE_NOT_ON_THIS_PC',
+  FILE_REMOVED: 'messenger.error.FILE_REMOVED',
+  TOO_MANY_FILES: 'messenger.error.TOO_MANY_FILES',
+  TOO_MANY_UPLOADS: 'messenger.error.TOO_MANY_UPLOADS',
+  FILE_TOO_LARGE_FOR_ROOM: 'messenger.error.FILE_TOO_LARGE_FOR_ROOM',
+  MESSAGE_NOT_FOUND: 'messenger.error.MESSAGE_NOT_FOUND',
+  LINK_NOT_FOUND: 'messenger.error.LINK_NOT_FOUND',
 } satisfies Record<string, MessageKey>;
 
 export function messengerErrorKey(code: string | undefined): MessageKey | null {
