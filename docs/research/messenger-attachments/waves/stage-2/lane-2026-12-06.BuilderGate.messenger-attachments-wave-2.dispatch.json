@@ -1,0 +1,61 @@
+{
+ "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+ "wave": "wave-2",
+ "unit_id": "2026-12-06.BuilderGate.messenger-attachments-wave-2",
+ "stage": 2,
+ "laneId": "lane-2026-12-06.BuilderGate.messenger-attachments-wave-2",
+ "requirements": [
+  "FR-MSG-026",
+  "FR-MSG-027",
+  "FR-MSG-012",
+  "FR-MSG-015",
+  "FR-MSG-017"
+ ],
+ "base_sha": "d19a4c6446f8c1735ef44cd95b154ebadcf7d8a4",
+ "branch": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-2",
+ "worktree": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-2",
+ "write_set": [
+  "docs/design/messenger.contract.md",
+  "frontend/package.json",
+  "frontend/src/components/Messenger/RoomView.tsx",
+  "frontend/src/components/Settings/MessengerCard.tsx",
+  "frontend/src/components/Settings/SettingsPage.tsx",
+  "frontend/src/services/api.ts",
+  "frontend/tests/unit/messengerSettingsCardDom.test.ts",
+  "frontend/tests/unit/msgrMoveNoticeDom.test.ts",
+  "frontend/tests/unit/settingsCardLayout.test.ts",
+  "frontend/tests/unit/settingsSearch.test.ts",
+  "frontend/tsconfig.test.json",
+  "server/src/routes/messengerRoutes.ts",
+  "server/src/schemas/config.schema.ts",
+  "server/src/services/messenger/messengerSettings.test.ts",
+  "server/src/services/messenger/messengerSettings.ts",
+  "server/src/services/messenger/roomStore.ts"
+ ],
+ "verification_cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/messenger-attachments/waves/verify.sh",
+ "regression_baseline_path": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/waves/regression-baseline.json",
+ "queue": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-2/.kiwi/deferred-srs-mutations.jsonl",
+ "manifest": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-2/.kiwi/lane-manifest.json",
+ "lane_plan": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/waves/stage-2/lanes.lock.json",
+ "design": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/design/00.design.md",
+ "constraints": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/design/constraints.json",
+ "prd": "/home/beom/work/git/BuilderGate/docs/prd/2026-12-06.messenger-attachments.prd.md",
+ "flags": [
+  "--auto"
+ ],
+ "carried": [],
+ "forbidden": [
+  "SRS mutation tools or any write under docs/spec/ or docs/sds/",
+  "writing kiwi/pipeline.jsonl or kiwi/waves.jsonl",
+  "merge, push, PR",
+  "weakening or deleting existing tests",
+  "git add -A / git commit -a (stage explicit pathspecs)",
+  "AI signatures or Co-Authored-By in commit messages; step markers in commit titles",
+  "stopping or killing processes on TCP 2001/2002/3333/3334 (production daemon); pkill pattern kills; taskkill /T",
+  "starting servers on 3333/3334; running Playwright or any browser",
+  "writing BUILDERGATE_PASSWORD values or any secret to files",
+  "running the consumer manifest reseal (host does it)",
+  "editing sealed files server/src/ws/WsRouter.ts, wsSendPolicy.ts, TerminalResourcePolicy*.ts, fairSchedulerAuthorityLocator.ts, terminalFairnessCharacterization.ts",
+  "npm run build / vite build / dev servers"
+ ]
+}

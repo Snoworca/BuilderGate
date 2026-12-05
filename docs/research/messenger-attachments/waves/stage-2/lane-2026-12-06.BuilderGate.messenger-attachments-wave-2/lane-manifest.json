@@ -1,0 +1,107 @@
+{
+  "branch": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-2",
+  "head_sha": "e109daa6569dd87c837ae70ced77284a00f95c43",
+  "commits": [
+    "e0f1d2edbeb4f42a4eb980515ef10532e68dce77",
+    "d44c8b1cdac330dcd75a84b7169f7df9cfc3e90f",
+    "056cf6c5acdff0c361f19b754c7be46ec58980f6",
+    "b2b33a2f98c11bcc6aba4bd7731c18659fdbddbe",
+    "494d5dcdbad49d054c37d7d5c9309e6025adf47d",
+    "0da0d6a8e43f1c4cd04fc62a05100fecf0b151ce",
+    "aa0ef2d54d0aa3879e76abf71e89e1f1ced6eac1",
+    "e109daa6569dd87c837ae70ced77284a00f95c43"
+  ],
+  "requirements": {
+    "landed": [
+      "FR-MSG-026",
+      "FR-MSG-027",
+      "FR-MSG-012",
+      "FR-MSG-015",
+      "FR-MSG-017"
+    ],
+    "failed": [],
+    "held": []
+  },
+  "deferred_queue": [],
+  "red_evidence": [
+    {
+      "test_id": "server/src/services/messenger/messengerSettings.test.ts",
+      "failure": "module messengerSettings.ts not found before d44c8b1c (FR-MSG-026 AC-1..AC-3, AC-7)"
+    },
+    {
+      "test_id": "server/src/services/messenger/roomService.test.ts FR-MSG-027 AC-1/AC-6 + FR-MSG-012 AC-4",
+      "failure": "patchSettings is not a function; moveSuggested stayed true"
+    },
+    {
+      "test_id": "server/src/services/messenger/roomStore.test.ts FR-MSG-017 AC-6",
+      "failure": "hideMoveSuggestion dropped on load / .bak restore"
+    },
+    {
+      "test_id": "server/src/routes/messengerRoutes.test.ts GET/PATCH /settings",
+      "failure": "404 on /api/messenger/settings"
+    },
+    {
+      "test_id": "frontend/tests/unit/msgrMoveNoticeDom.test.ts",
+      "failure": "no hide button on the move banner (FR-MSG-027 AC-4/AC-5)"
+    },
+    {
+      "test_id": "frontend/tests/unit/messengerSettingsCardDom.test.ts",
+      "failure": "no Messenger settings card (FR-MSG-026 AC-5, FR-MSG-027 AC-7)"
+    },
+    {
+      "test_id": "review W2-F1 messengerSettings.test.ts __proto__",
+      "failure": "__proto__ key accepted as a patch"
+    },
+    {
+      "test_id": "review W2-F2 messengerRoutes.test.ts non-object body",
+      "failure": "non-object body read as {} and answered 200"
+    },
+    {
+      "test_id": "review W2-F3 roomService.test.ts failed save",
+      "failure": "memory changed before the save; failed save left memory != file"
+    },
+    {
+      "test_id": "review R1 msgrMoveNoticeDom.test.ts AC-7 reload",
+      "failure": "banner did not return after turning the suggestion back on"
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "kept_findings": [],
+    "rejected": [
+      "R2: settings card does not refetch on messenger:changed — card writes an explicit value; outside AC-5"
+    ],
+    "dropped": [
+      "D1: comment wording only (reworded)"
+    ]
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "notes": [
+    "D-020 names summary; the flag is applied in RoomService.offlineSummary (used by getRoom) — same judge, not a refutation"
+  ],
+  "srs_deltas": [],
+  "out_of_lease_paths": [
+    "server/src/services/messenger/roomService.ts",
+    "server/src/services/messenger/roomService.test.ts",
+    "server/src/services/messenger/roomStore.test.ts",
+    "server/src/services/messenger/testHarness.ts",
+    "server/src/routes/messengerRoutes.test.ts",
+    "frontend/src/components/Messenger/ContactsDialog.tsx",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/src/components/Settings/MessengerCard.tsx",
+    "frontend/src/components/Settings/settingsCardLayout.ts",
+    "frontend/src/components/Settings/settingsSearch.ts",
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/tests/unit/memorySettingsCard.test.ts",
+    "frontend/tests/unit/outsideSessionFilesSettingDom.test.ts",
+    "frontend/tests/unit/settingsSearchPage.test.ts",
+    "frontend/tests/unit/diagnosticsSettingDom.test.ts",
+    "frontend/tests/unit/themeSettingsCard.test.ts"
+  ],
+  "verification": {
+    "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit": 0
+  }
+}
