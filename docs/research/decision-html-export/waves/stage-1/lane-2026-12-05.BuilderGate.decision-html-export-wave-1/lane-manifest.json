@@ -1,0 +1,197 @@
+{
+  "branch": "kiwi/orch/2026-12-05.BuilderGate.decision-html-export/lane-2026-12-05.BuilderGate.decision-html-export-wave-1",
+  "head_sha": "9a5389536d4b541e781873aeee34691df0e9e440",
+  "commits": [
+    "aeaa3eb82411a9382bc96c4349075ddbad708894 test: exported decision file, result codec and import check",
+    "b06a8e1f37f8e1ad52dd14d4aefc821ed1d417a0 feat: build the exported decision file and check an imported result",
+    "11dddaeb98cfebdf3c57f1fb98f718f5459e216e test: staged result, export and import routes and MCP tools",
+    "aea15c52f5e31fc2c4370a57509744ba534f026d feat: stage an imported result and export a decision file over REST and MCP",
+    "5bde6c625a93744e120368bea4a07b6b46f1768e test: export button, export model and import panel of the decision window",
+    "c102f16229f09d24aadfb94d9cccc37db9444b48 feat: export a decision file and import its result from the decision window",
+    "f7b4655a2fff2e9b83104d6e97eff85d2a9375d7 test: review findings of the decision file export and import",
+    "3bbb50f3a9295f923138614041158b777398252c fix: judge an imported result on its own answers and keep unsafe diagrams as source",
+    "298cef51bbe9d1e49347183fdf42585b77c30c4b test: an SVG that runs into the form of the decision file",
+    "9a5389536d4b541e781873aeee34691df0e9e440 fix: accept a diagram only when its tags are well nested SVG elements"
+  ],
+  "requirements": {
+    "landed": [
+      "FR-DEC-016 AC-1",
+      "FR-DEC-016 AC-2",
+      "FR-DEC-016 AC-3",
+      "FR-DEC-016 AC-4",
+      "FR-DEC-016 AC-5",
+      "FR-DEC-016 AC-6",
+      "FR-DEC-016 AC-7",
+      "FR-DEC-016 AC-8",
+      "FR-DEC-016 AC-9",
+      "FR-DEC-016 AC-10",
+      "FR-DEC-016 AC-11",
+      "FR-DEC-016 AC-12",
+      "FR-DEC-016 AC-13",
+      "FR-DEC-016 AC-14",
+      "FR-DEC-017 AC-1",
+      "FR-DEC-017 AC-2",
+      "FR-DEC-017 AC-3",
+      "FR-DEC-017 AC-4",
+      "FR-DEC-017 AC-5",
+      "FR-DEC-017 AC-6",
+      "FR-DEC-017 AC-7",
+      "FR-DEC-017 AC-8",
+      "FR-DEC-017 AC-9",
+      "FR-DEC-017 AC-10",
+      "FR-DEC-017 AC-11",
+      "FR-DEC-017 AC-12",
+      "FR-DEC-017 AC-13",
+      "FR-DEC-017 AC-14",
+      "FR-DEC-018 AC-1",
+      "FR-DEC-018 AC-2",
+      "FR-DEC-018 AC-3",
+      "FR-DEC-018 AC-4",
+      "FR-DEC-018 AC-5",
+      "FR-DEC-018 AC-6",
+      "FR-DEC-018 AC-7",
+      "FR-DEC-018 AC-8",
+      "FR-DEC-018 AC-9",
+      "FR-DEC-018 AC-10",
+      "FR-DEC-018 AC-11",
+      "FR-DEC-018 AC-12",
+      "FR-DEC-018 AC-13",
+      "IR-DEC-006 AC-1",
+      "IR-DEC-006 AC-2",
+      "IR-DEC-006 AC-3",
+      "IR-DEC-006 AC-4",
+      "IR-DEC-006 AC-5",
+      "IR-DEC-006 AC-6",
+      "IR-DEC-006 AC-7",
+      "IR-DEC-006 AC-8",
+      "IR-DEC-006 AC-9",
+      "IR-DEC-006 AC-10",
+      "IR-DEC-006 AC-11",
+      "IR-DEC-006 AC-12",
+      "IR-DEC-007 AC-1",
+      "IR-DEC-007 AC-2",
+      "IR-DEC-007 AC-3",
+      "IR-DEC-007 AC-4",
+      "IR-DEC-007 AC-5",
+      "IR-DEC-007 AC-6",
+      "IR-DEC-007 AC-7",
+      "IR-DEC-007 AC-8",
+      "IR-DEC-007 AC-9",
+      "IR-DEC-007 AC-10",
+      "IR-DEC-007 AC-11",
+      "IR-DEC-007 AC-12",
+      "SEC-DEC-003 AC-1",
+      "SEC-DEC-003 AC-2",
+      "SEC-DEC-003 AC-3",
+      "SEC-DEC-003 AC-4",
+      "SEC-DEC-003 AC-5",
+      "SEC-DEC-003 AC-6",
+      "SEC-DEC-003 AC-7",
+      "SEC-DEC-003 AC-8",
+      "SEC-DEC-003 AC-9",
+      "SEC-DEC-003 AC-10",
+      "SEC-DEC-003 AC-11",
+      "SEC-DEC-003 AC-12",
+      "SEC-DEC-003 AC-13",
+      "SEC-DEC-003 AC-14",
+      "DR-DEC-001 AC-12",
+      "DR-DEC-001 AC-13",
+      "FR-DEC-001 AC-11",
+      "FR-DEC-001 AC-12",
+      "FR-DEC-001 AC-13",
+      "FR-DEC-001 AC-14",
+      "FR-DEC-001 AC-15",
+      "FR-DEC-005 AC-7",
+      "FR-DEC-005 AC-8",
+      "FR-DEC-005 AC-9",
+      "FR-DEC-005 AC-10",
+      "FR-DEC-007 AC-9",
+      "SEC-DEC-001 AC-7",
+      "SEC-DEC-001 AC-8",
+      "SEC-DEC-001 AC-9",
+      "SEC-DEC-002 AC-10",
+      "SEC-DEC-002 AC-11",
+      "FR-DEC-011 AC-12",
+      "FR-DEC-011 AC-13",
+      "NFR-DEC-001 AC-3",
+      "FR-DEC-002 AC-7"
+    ],
+    "failed": [],
+    "held": []
+  },
+  "deferred_queue": [
+    "Host reseal needed: server/src/index.ts gained the one export-writer wiring edit, so TerminalResourcePolicy.test.ts (2 tests) and npm run check:consumer-manifest report \"source hash drift: server/src/index.ts\" until the consumer manifest is resealed (I-002).",
+    "Diagram export was checked with hand-made SVGs only (no browser allowed): a mermaid diagram type whose SVG uses an element outside the closed SVG element list, a comment or CDATA is exported as source text, not as a drawing. Check real mermaid output in a browser.",
+    "Review record (not fixed, follows D-031 as written): fill-with-this replaces the overall note of the draft with the note of the result, also when that is empty.",
+    "Clean-code remarks dismissed: ItemWriter.item length (decisionExportHtml.ts), import storage helpers inside DecisionService, hook+adapter+components in DecisionExportButton.tsx, DECISION_RESULT_MAX_BYTES / DECISION_IMPORT_BY_USER defined in both frontend and server (the repository has no shared package)."
+  ],
+  "red_evidence": [
+    {
+      "test_id": "frontend/tests/unit/decisionExportModel.test.ts",
+      "failure": "ERR_MODULE_NOT_FOUND: src/components/decision/decisionExportModel.ts (before implementation)"
+    },
+    {
+      "test_id": "frontend/tests/unit/decisionExportButton.test.ts",
+      "failure": "pass 0 fail 5 — \"the button shows once the record is loaded\", \"the element to press is on screen\""
+    },
+    {
+      "test_id": "frontend/tests/unit/decisionImportPanel.test.ts",
+      "failure": "pass 0 fail 5 — \"the element to press is on screen\" (no export button, no import panel)"
+    },
+    {
+      "test_id": "server/src/services/decision/DecisionServiceImport.test.ts (review)",
+      "failure": "FR-DEC-018 AC-3: {\"ok\":false,\"code\":\"DECISION_ANSWER_INVALID\",\"reason\":\"item 2 takes at least 2 answers\"}; SEC-DEC-003 AC-9: actual NOT-THE-KEY-OF-ITEM-1, expected store"
+    },
+    {
+      "test_id": "server/src/services/decision/decisionExportHtml.test.ts (review)",
+      "failure": "SEC-DEC-003 AC-8: requestTag svg / form gone for id=\"bgdr-request\", \"<svg><!--</svg>\", \"<svg><p><style></svg>\", unclosed attribute quote"
+    },
+    {
+      "test_id": "frontend/tests/unit/decisionExportModel.test.ts (review)",
+      "failure": "FR-DEC-016 AC-3: actual ['  graph TD\\n    A-->B'], expected ['graph TD\\n  A-->B','graph LR\\n  X-->Y']"
+    },
+    {
+      "test_id": "frontend/tests/unit/decisionImportPanel.test.ts (review)",
+      "failure": "FR-DEC-018 AC-2: 'the chosen file is not read': actual ['chosen.txt'], expected []"
+    },
+    {
+      "test_id": "W1/W2 tests (commits aeaa3eb8, 11dddaeb)",
+      "failure": "committed red before their implementation commits b06a8e1f and aea15c52"
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "kept_findings": [],
+    "rounds": 2,
+    "fixed": [
+      "import refused by the own partial draft",
+      "mermaid fence in list/quote not drawn in the file",
+      "SVG id bgdr-* clobbering the form",
+      "itemKey taken from the file",
+      "SVG swallowing the form (comment, CDATA, raw text, HTML breakout, open quote)",
+      "oversized file read before the size check"
+    ],
+    "dropped": [
+      "overall note replaced on fill — as D-031 says"
+    ],
+    "note": "the recheck after the last SVG fix was the fixer test run and verify.sh, not a third reviewer pass"
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "srs_deltas": [
+    "D-057 names readDecisionRecord, which does not exist in the frontend; stagedImport is read through the DecisionRecord type of readDecisionAnswer.",
+    "D-050: DecisionNotice is the fixed new-request toast and cannot carry a reason; the failure is shown in an own role=status line (.decision-export-failure) with the retry.",
+    "DELETE /api/decisions/:id/import on a request that is not pending answers 409 DECISION_STATE_CONFLICT.",
+    "Review: the import check judges only the answers of the result (no draft merge) and stores the item key of the stored request; an SVG is drawn only when its tags are well nested elements of a closed SVG list without bgdr- ids."
+  ],
+  "out_of_lease_paths": [
+    "frontend/tests/unit/decisionDeepLink.test.ts",
+    "frontend/tests/unit/decisionLightTheme.test.ts",
+    "frontend/tests/unit/decisionModel.test.ts"
+  ],
+  "out_of_lease_reason": "DecisionClient gained four required methods (D-057); the typed fake clients of these three tests got four unused stub methods so tsc -p tsconfig.test.json stays clean. No assertion changed.",
+  "verification": {
+    "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/decision-html-export/waves/verify.sh",
+    "exit": 0
+  }
+}
