@@ -147,14 +147,13 @@ function MermaidBlock({ code }: { code: string }) {
     );
     return () => { current = false; };
   }, [code, surfaceTheme]);
-  const result = shown?.result ?? null;
-  const drawn = result !== null && 'svg' in result ? result.svg : null;
+  const drawn = shown !== null && 'svg' in shown.result ? { svg: shown.result.svg, theme: shown.theme } : null;
   return (
-    <div ref={boxRef} className="decision-md-mermaid" data-decision-mermaid={result === null ? 'pending' : drawn === null ? 'source' : 'drawn'}>
-      {drawn === null || shown === null
+    <div ref={boxRef} className="decision-md-mermaid" data-decision-mermaid={shown === null ? 'pending' : drawn === null ? 'source' : 'drawn'}>
+      {drawn === null
         ? <pre><code>{code}</code></pre>
         // A drawn diagram gets the viewer and its controls; a block shown as source gets none.
-        : <DecisionMermaidViewer svg={drawn} theme={shown.theme} />}
+        : <DecisionMermaidViewer svg={drawn.svg} theme={drawn.theme} />}
     </div>
   );
 }

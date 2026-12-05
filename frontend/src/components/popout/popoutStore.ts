@@ -25,7 +25,6 @@ export interface PoppedWindow {
 
 interface Entry {
   readonly id: string;
-  readonly window: Window & typeof globalThis;
   /** The window's own container. */
   readonly element: HTMLElement;
   /** The page the container came from and goes back to. */
@@ -214,7 +213,7 @@ export function openPopoutPage({ id, opening, home, features, title, onReady, on
 export function popOutWindow({ id, element, rect, title, opener }: PopOutRequest): PopOutResult {
   const current = entries.get(id);
   if (current !== undefined) {
-    current.window.focus();
+    current.page.window.focus();
     return 'opened';
   }
   const home = element.ownerDocument;
@@ -236,7 +235,7 @@ export function popOutWindow({ id, element, rect, title, opener }: PopOutRequest
   });
   if (page === null) return 'blocked';
 
-  const entry: Entry = { id, window: page.window, element, home, page, openedBy: opening === homeWindow ? null : opening, popped: null, cleanups: [] };
+  const entry: Entry = { id, element, home, page, openedBy: opening === homeWindow ? null : opening, popped: null, cleanups: [] };
   entries.set(id, entry);
   watchHome(homeWindow);
   page.checkReady();
@@ -246,7 +245,7 @@ export function popOutWindow({ id, element, rect, title, opener }: PopOutRequest
 
 function moveOut(entry: Entry, owner: OwnerDocument): void {
   if (entry.popped !== null || entries.get(entry.id) !== entry) return;
-  const popup = entry.window;
+  const popup = entry.page.window;
   // @req FR-MSG-022 AC-13: windows drawn on one side stay draggable on the other.
   acceptForeignNodes(popup);
   if (entry.home.defaultView !== null) acceptForeignNodes(entry.home.defaultView);
@@ -318,8 +317,8 @@ export function discardPopout(id: string): void {
  */
 export function focusPoppedWindow(id: string): boolean {
   const entry = entries.get(id);
-  if (entry === undefined || entry.window.closed) return false;
-  entry.window.focus();
+  if (entry === undefined || entry.page.window.closed) return false;
+  entry.page.window.focus();
   // @req FR-MDE-036 AC-8: a browser raises a window only for the window that opened it. One
   // opened by another separate window is named again from there: an open with no address on the
   // name of a window that exists navigates nothing and hands that window back.
@@ -340,7 +339,7 @@ export function focusPoppedWindow(id: string): boolean {
  */
 export function focusedPopoutDocument(): Document | null {
   for (const entry of entries.values()) {
-    if (entry.popped !== null && !entry.window.closed && entry.popped.owner.document.hasFocus()) return entry.popped.owner.document;
+    if (entry.popped !== null && !entry.page.window.closed && entry.popped.owner.document.hasFocus()) return entry.popped.owner.document;
   }
   return null;
 }
@@ -353,7 +352,7 @@ export function focusedPopoutDocument(): Document | null {
 export function actedInPoppedWindow(): PoppedWindow | null {
   if (lastActedId === null) return null;
   const entry = entries.get(lastActedId);
-  return entry === undefined || entry.window.closed ? null : entry.popped;
+  return entry === undefined || entry.page.window.closed ? null : entry.popped;
 }
 
 /**
@@ -365,7 +364,7 @@ export function actedInPoppedWindow(): PoppedWindow | null {
 export function requestPopOut(id: string, opener: Window, now?: number): void {
   if (focusPoppedWindow(id)) return;
   // Counted from the press in that window, which a slow file read may have left well behind.
-  const pressedThere = lastActedId !== null && entries.get(lastActedId)?.window === opener;
+  const pressedThere = lastActedId !== null && entries.get(lastActedId)?.page.window === opener;
   requests.set(id, { opener, at: now ?? (pressedThere ? lastActedAt : Date.now()) });
   publishRequests();
 }

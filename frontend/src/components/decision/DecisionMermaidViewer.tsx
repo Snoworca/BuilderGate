@@ -4,7 +4,7 @@
 // the SVG, so changing it draws nothing again. The separate window is the app's pop-out page, which
 // loads no script: the same component is drawn into it through a portal from this tree.
 import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { Dispatch, PointerEvent as ReactPointerEvent, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { t } from '../../i18n/i18n.ts';
 import { useResponsive } from '../../hooks/useResponsive.ts';
@@ -46,8 +46,16 @@ interface SurfaceProps {
   svg: string;
   /** Drawn in the diagram's own window, where there is nothing else to scroll. */
   standalone: boolean;
-  /** Opens the separate window for the diagram drawn in the element given; no button without it. */
-  onOpenWindow?: (diagram: HTMLElement) => void;
+  /** Opens the separate window for the diagram this surface draws; no button without it. */
+  onOpenWindow?: (diagram: DrawnDiagram) => void;
+}
+
+/** What a surface tells about the diagram it draws, for the window that will show it too. */
+interface DrawnDiagram {
+  /** Where the surface is on the screen. */
+  place: DOMRect;
+  /** The viewBox of the drawn SVG, or null when it has none. */
+  viewBox: string | null;
 }
 
 const distance = (a: ViewPoint, b: ViewPoint) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -64,18 +72,74 @@ const DiagramSvg = memo(function DiagramSvg({ svg }: { svg: string }) {
   return <div className="decision-md-mermaid-svg" dangerouslySetInnerHTML={{ __html: svg }} />;
 });
 
-// @req FR-DEC-015 AC-1 AC-3 AC-4 AC-5 AC-6 AC-7 AC-8
-/** The toolbar and the viewport of one diagram, with a view of its own. */
-function DiagramSurface({ svg, standalone, onOpenWindow }: SurfaceProps) {
-  const [view, setView] = useState<MermaidView>(FITTED_VIEW);
+interface PointerGestures {
+  /** A drag or a pinch is under way. */
+  dragging: boolean;
+  onPointerDown(event: ReactPointerEvent<HTMLDivElement>): void;
+  onPointerMove(event: ReactPointerEvent<HTMLDivElement>): void;
+  onPointerEnd(event: ReactPointerEvent<HTMLDivElement>): void;
+}
+
+// @req FR-DEC-015 AC-5 AC-6
+/** The drag that pans and the pinch that zooms, as handlers for the viewport. */
+function usePointerGestures(
+  view: MermaidView,
+  standalone: boolean,
+  setView: Dispatch<SetStateAction<MermaidView>>,
+  pointAt: (clientX: number, clientY: number) => ViewPoint,
+): PointerGestures {
   const [dragging, setDragging] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const viewportRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLDivElement>(null);
   /** The pointers that are down, by id, at their last place on the screen. */
   const pointers = useRef(new Map<number, ViewPoint>());
   /** The pointer type of the pointers that are down: a mouse and a finger never make one gesture. */
   const pointerKind = useRef('');
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const touch = event.pointerType === 'touch';
+    if (!touch && event.button !== 0) return;
+    // A press on a link of the diagram stays a click on that link.
+    if ((event.target as Element).closest('a') !== null) return;
+    // A pointer of another type that never ended is not part of this gesture.
+    if (pointerKind.current !== event.pointerType) pointers.current.clear();
+    pointerKind.current = event.pointerType;
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    // At the fitted size one finger is the page scroll, which the browser keeps (touch-action).
+    if (touch && pointers.current.size === 1 && !touchPans(view, standalone)) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDragging(true);
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const before = pointers.current.get(event.pointerId);
+    if (before === undefined) return;
+    const now = { x: event.clientX, y: event.clientY };
+    pointers.current.set(event.pointerId, now);
+    if (pointers.current.size === 2) {
+      const [other] = [...pointers.current].filter(([id]) => id !== event.pointerId).map(([, place]) => place);
+      const factor = pinchFactor(distance(before, other), distance(now, other));
+      const from = middle(before, other);
+      const to = middle(now, other);
+      const around = pointAt(to.x, to.y);
+      setView((current) => zoomBy(panBy(current, to.x - from.x, to.y - from.y), factor, around));
+      return;
+    }
+    if (pointers.current.size !== 1) return;
+    const touch = event.pointerType === 'touch';
+    setView((current) => (touch && !touchPans(current, standalone) ? current : panBy(current, now.x - before.x, now.y - before.y)));
+  };
+  const onPointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!pointers.current.delete(event.pointerId)) return;
+    if (pointers.current.size === 0) setDragging(false);
+  };
+  return { dragging, onPointerDown, onPointerMove, onPointerEnd };
+}
+
+// @req FR-DEC-015 AC-1 AC-3 AC-4 AC-5 AC-6 AC-7 AC-8
+/** The toolbar and the viewport of one diagram, with a view of its own. */
+function DiagramSurface({ svg, standalone, onOpenWindow }: SurfaceProps) {
+  const [view, setView] = useState<MermaidView>(FITTED_VIEW);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
 
   /** A place on the screen, measured from the top-left of the fitted diagram. Offsets ignore the transform. */
   const pointAt = useCallback((clientX: number, clientY: number): ViewPoint => {
@@ -121,43 +185,7 @@ function DiagramSurface({ svg, standalone, onOpenWindow }: SurfaceProps) {
     };
   }, [standalone, pointAt, centre]);
 
-  // @req FR-DEC-015 AC-5 AC-6
-  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const touch = event.pointerType === 'touch';
-    if (!touch && event.button !== 0) return;
-    // A press on a link of the diagram stays a click on that link.
-    if ((event.target as Element).closest('a') !== null) return;
-    // A pointer of another type that never ended is not part of this gesture.
-    if (pointerKind.current !== event.pointerType) pointers.current.clear();
-    pointerKind.current = event.pointerType;
-    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    // At the fitted size one finger is the page scroll, which the browser keeps (touch-action).
-    if (touch && pointers.current.size === 1 && !touchPans(view, standalone)) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setDragging(true);
-  };
-  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const before = pointers.current.get(event.pointerId);
-    if (before === undefined) return;
-    const now = { x: event.clientX, y: event.clientY };
-    pointers.current.set(event.pointerId, now);
-    if (pointers.current.size === 2) {
-      const [other] = [...pointers.current].filter(([id]) => id !== event.pointerId).map(([, place]) => place);
-      const factor = pinchFactor(distance(before, other), distance(now, other));
-      const from = middle(before, other);
-      const to = middle(now, other);
-      const around = pointAt(to.x, to.y);
-      setView((current) => zoomBy(panBy(current, to.x - from.x, to.y - from.y), factor, around));
-      return;
-    }
-    if (pointers.current.size !== 1) return;
-    const touch = event.pointerType === 'touch';
-    setView((current) => (touch && !touchPans(current, standalone) ? current : panBy(current, now.x - before.x, now.y - before.y)));
-  };
-  const onPointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!pointers.current.delete(event.pointerId)) return;
-    if (pointers.current.size === 0) setDragging(false);
-  };
+  const { dragging, onPointerDown, onPointerMove, onPointerEnd } = usePointerGestures(view, standalone, setView, pointAt);
 
   return (
     <div ref={rootRef} className="decision-mermaid-viewer">
@@ -170,7 +198,11 @@ function DiagramSurface({ svg, standalone, onOpenWindow }: SurfaceProps) {
             icon="external"
             label={t('decision.mermaid.openWindow')}
             data-decision-mermaid-action="openWindow"
-            onClick={() => { if (rootRef.current !== null) onOpenWindow(rootRef.current); }}
+            onClick={() => {
+              const root = rootRef.current;
+              if (root === null) return;
+              onOpenWindow({ place: root.getBoundingClientRect(), viewBox: canvasRef.current?.querySelector('svg')?.getAttribute('viewBox') ?? null });
+            }}
           />
         )}
       </div>
@@ -236,15 +268,14 @@ export function DecisionMermaidViewer({ svg, theme }: DecisionMermaidViewerProps
   }, [owner, closeWindow]);
 
   // @req FR-DEC-015 AC-8 AC-9 AC-11
-  const openWindow = (diagram: HTMLElement) => {
+  const openWindow = ({ place, viewBox }: DrawnDiagram) => {
     const open = page.current;
     if (open !== null && !open.window.closed) {
       open.window.focus();
       return;
     }
     closeWindow();
-    const place = diagram.getBoundingClientRect();
-    const size = diagramWindowSize(naturalSize(diagram.querySelector('.decision-mermaid-canvas svg')?.getAttribute('viewBox') ?? null), owner.window.screen);
+    const size = diagramWindowSize(naturalSize(viewBox), owner.window.screen);
     const opened = openPopoutPage({
       id: 'decision-mermaid-' + diagramId,
       opening: owner.window,
