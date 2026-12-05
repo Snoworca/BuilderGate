@@ -280,3 +280,38 @@ test('FR-DEC-018 AC-7: fill with this calls the fill route, sets the form from t
   assert.equal(state.calls.some(([name]) => name === 'submit'), false, 'the panel never decides');
   assert.ok([...document.querySelectorAll('button')].some((button) => button.textContent === en['decision.summary.decide']), 'the normal Decide is still the way to decide');
 });
+
+test('FR-DEC-018 AC-2: a chosen or dropped file above 64 KiB is refused by its size and is never read', async () => {
+  const reads: string[] = [];
+  const bigFile = (name: string): File => {
+    const file = textFile('small\n-----\nBGDR1:big;', name);
+    Object.defineProperty(file, 'size', { configurable: true, value: 64 * 1024 + 1 });
+    Object.defineProperty(file, 'text', { configurable: true, value: () => { reads.push(name); return Promise.resolve('the text of ' + name); } });
+    return file;
+  };
+  const state = fake();
+  await openPanel(state);
+  await type(field(), 'typed before');
+  const input = one<HTMLInputElement>('.decision-import-file');
+  assert.ok(input);
+  Object.defineProperty(input, 'files', { configurable: true, value: [bigFile('chosen.txt')] });
+  await act(async () => { input.dispatchEvent(new (view().Event)('change', { bubbles: true })); });
+  await settle(50);
+  assert.deepEqual(reads, [], 'the chosen file is not read');
+  const chosenProblem = one('.decision-import-problem');
+  assert.deepEqual([chosenProblem?.getAttribute('role'), chosenProblem?.textContent], ['status', en['apiError.DECISION_RESULT_TOO_LARGE']]);
+  assert.equal(field()?.value, 'typed before', 'the text field keeps what it had');
+
+  await press(one('.decision-import-cancel'));
+  assert.equal(panel(), null);
+  const drop = new (view().Event)('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(drop, 'dataTransfer', { value: { files: [bigFile('dropped.txt')], types: ['Files'] } });
+  await act(async () => { one('.decision-view')!.dispatchEvent(drop); });
+  assert.equal(await eventually(() => panel() !== null, 20), true, 'a dropped file that is too large opens the panel');
+  assert.deepEqual(reads, [], 'the dropped file is not read');
+  const droppedProblem = one('.decision-import-problem');
+  assert.deepEqual([droppedProblem?.getAttribute('role'), droppedProblem?.textContent], ['status', en['apiError.DECISION_RESULT_TOO_LARGE']]);
+  assert.equal(field()?.value, '');
+  assert.equal(drop.defaultPrevented, true);
+  assert.equal(imports(state).length, 0, 'nothing is uploaded');
+});

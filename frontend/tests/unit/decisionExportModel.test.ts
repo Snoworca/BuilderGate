@@ -47,6 +47,14 @@ test('FR-DEC-016 AC-3: every mermaid fence of the background, item details, opti
   assert.deepEqual(collectMermaidSources(readDecisionDocument({ title: 'T', items: [{ type: 'text', title: 'x' }] }), []), []);
 });
 
+test('FR-DEC-016 AC-3: a mermaid fence inside a list item or a block quote is collected as the server reads it, without the indentation or the quote marks of its container', () => {
+  const background = '- first\n\n  ```mermaid\n  graph TD\n    A-->B\n  ```\n\n> ```mermaid\n> graph LR\n>   X-->Y\n> ```';
+  assert.deepEqual(collectMermaidSources(readDecisionDocument({ title: 'T', background, items: [{ type: 'text', title: 'x' }] }), []), ['graph TD\n  A-->B', 'graph LR\n  X-->Y']);
+  const indented = '    ```mermaid\n    not a fence\n    ```\n\n ```mermaid\n  graph TD\n ```\n\n1. a\n   > ~~~mermaid extra words\n   > pie\n   > ~~~';
+  assert.deepEqual(collectMermaidSources(readDecisionDocument({ title: 'T', background: indented, items: [{ type: 'text', title: 'x' }] }), []), [' graph TD', 'pie'],
+    'the indentation of the fence itself is taken off, the first word of the info string is the language, an indented code block is no fence');
+});
+
 test('FR-DEC-016 AC-3 AC-4 SEC-DEC-002 AC-11 FR-DEC-011 AC-13: the export draws each source one after another in the current theme, leaves out a diagram that did not draw, and sends the hashes, the theme and the UI language', async () => {
   const log: string[] = [];
   let running = 0;

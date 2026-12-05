@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { JSDOM } from 'jsdom';
 import {
   DECISION_EXPORT_MAX_BYTES, buildDecisionExportHtml, decisionExportFileName, isExportableSvg,
   type DecisionExportInput,
@@ -235,4 +236,55 @@ test('SEC-DEC-003 AC-8: an SVG over 1 MiB, beyond the fence count, not one svg e
   const good = wrap('<g/>');
   assert.equal(build({ diagrams: [{ sourceHash: sha('nothing'), svg: good }, { sourceHash: sha(FENCE), svg: good }] }).diagrams.drawn, 0, 'one fence takes one supplied SVG');
   assert.equal(build({ diagrams: [{ sourceHash: sha(FENCE), svg: good }] }).diagrams.drawn, 1);
+});
+
+// Review findings: an accepted SVG is inlined before the form, so it must not be able to stand in for the form or cut it off.
+/** What the form script finds in a built file, parsed as a browser parses it (no script runs). */
+function formOf(html: string): { requestTag: string; manifestReads: boolean; copyButton: boolean; formScript: boolean } {
+  const dom = new JSDOM(html);
+  try {
+    const { document } = dom.window;
+    const block = document.getElementById('bgdr-request');
+    let manifestReads = false;
+    try { manifestReads = (JSON.parse(block?.textContent ?? '') as { id?: unknown }).id === 'DR-3'; } catch { manifestReads = false; }
+    return {
+      requestTag: block?.tagName ?? '', manifestReads, copyButton: document.getElementById('bgdr-copy')?.tagName === 'BUTTON',
+      formScript: [...document.querySelectorAll('script')].some((script) => script.textContent === DECISION_EXPORT_FORM_SCRIPT),
+    };
+  } finally {
+    dom.window.close();
+  }
+}
+const WHOLE_FORM = { requestTag: 'SCRIPT', manifestReads: true, copyButton: true, formScript: true };
+const svgWrap = (inner: string, attributes = ''): string => '<svg xmlns="http://www.w3.org/2000/svg"' + attributes + '>' + inner + '</svg>';
+
+test('SEC-DEC-003 AC-8: an SVG that carries an id starting with bgdr- or a data-bgdr- attribute is written as source, so the form script finds its own elements', () => {
+  const taking = [
+    svgWrap('<g/>', ' id="bgdr-request"'), svgWrap('<g id="bgdr-copy"/>'), svgWrap("<g id='bgdr-name'/>"), svgWrap('<g id=bgdr-status></g>'), svgWrap('<g ID = "bgdr-result"/>'),
+    svgWrap('<g id="&#98;gdr-request"/>'), svgWrap('<g data-bgdr-option="1"/>'), svgWrap('<g DATA-BGDR-item="1"/>'),
+  ];
+  for (const svg of taking) {
+    const built = build({ diagrams: [{ sourceHash: sha(FENCE), svg }] });
+    assert.deepEqual(formOf(built.html), WHOLE_FORM, svg);
+    assert.equal(isExportableSvg(svg), false, svg);
+    assert.deepEqual(built.diagrams, { drawn: 0, asSource: 1 }, svg);
+  }
+  for (const svg of [svgWrap('<g id="mermaid-1"/>'), svgWrap('<g id="flowchart-bgdr-1" data-id="bgdr-x" class="bgdr-item"/>')]) assert.equal(isExportableSvg(svg), true, svg);
+});
+
+test('SEC-DEC-003 AC-8: an SVG that would swallow the rest of the file (a comment, a CDATA section, a raw text element) is written as source, so the form after it stays', () => {
+  const swallowing = [
+    '<svg><!--</svg>', '<svg><![CDATA[</svg>', '<svg><desc><plaintext></desc></svg>', '<svg><desc><xmp></desc></svg>', '<svg><desc><noscript></desc></svg>',
+    '<svg><desc><template></desc></svg>', '<svg><desc><noembed></desc></svg>', '<svg><desc><noframes></desc></svg>', '<svg><desc><PlainText ></desc></svg>',
+    '<svg><desc><style></desc></svg>', '<svg><title><style></title></svg>', '<svg><desc><title></desc></svg>', '<svg><g><plaintext></plaintext></g></svg>',
+  ];
+  for (const svg of swallowing) {
+    const built = build({ diagrams: [{ sourceHash: sha(FENCE), svg }] });
+    assert.deepEqual(formOf(built.html), WHOLE_FORM, svg);
+    assert.equal(isExportableSvg(svg), false, svg);
+    assert.deepEqual(built.diagrams, { drawn: 0, asSource: 1 }, svg);
+  }
+  const described = svgWrap('<title id="chart-title">A &lt;b&gt; chart</title><desc>plain text</desc><desc/><g/>');
+  assert.equal(isExportableSvg(described), true, 'a title and a description of text only are drawn');
+  assert.deepEqual(formOf(build({ diagrams: [{ sourceHash: sha(FENCE), svg: described }] }).html), WHOLE_FORM);
 });

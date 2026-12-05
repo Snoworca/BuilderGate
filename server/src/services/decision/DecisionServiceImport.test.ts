@@ -302,3 +302,34 @@ test('FR-DEC-018 AC-13: dismiss, cancel, supersede and a manual submit delete th
   }
   assert.equal(h.rows('decision_imports'), 0);
 });
+
+// Review findings of the import check (D-022).
+test('FR-DEC-018 AC-3: a valid result that leaves an item out is accepted whatever the user has in the draft of that item', async () => {
+  const h = await importHarness();
+  const decision = h.register();
+  assert.equal(h.service.saveDraft(decision.id, { answers: [{ itemNo: 2, selectedOptionKeys: ['linux'] }] }).ok, true, 'a half done draft: 1 of the 2 item 2 takes');
+  const checked = h.service.checkImportedResult(decision.id, resultText(decision));
+  assert.equal(checked.ok, true, JSON.stringify(checked));
+  const stagedOutcome = h.service.stageImportedResult(decision.id, resultText(decision), 'user');
+  assert.equal(stagedOutcome.ok, true, JSON.stringify(stagedOutcome));
+  assert.deepEqual(stagedOf(h, decision.id)?.answers.map((entry) => entry.itemNo), [1], 'only the answers of the file are staged');
+  const tooFew = h.service.checkImportedResult(decision.id, resultText(decision, { answers: [{ itemNo: 2, selectedOptionKeys: ['linux'], otherText: null, text: null, note: null, via: 'user' }] }));
+  assert.equal(codeOf(tooFew), 'DECISION_ANSWER_INVALID', 'a result that itself answers item 2 with too few is still refused');
+});
+
+test('SEC-DEC-003 AC-9: the item key written in a result is ignored: the staged, draft and decided answers carry the key of the stored request', async () => {
+  const h = await importHarness();
+  const decision = h.register();
+  const forged = resultText(decision, { answers: [
+    { itemNo: 1, itemKey: 'NOT-THE-KEY-OF-ITEM-1', selectedOptionKeys: ['cookie'], otherText: null, text: null, note: null, via: 'user' },
+    { itemNo: 3, itemKey: 'store', selectedOptionKeys: [], otherText: null, text: 'hi', note: null, via: 'user' },
+  ] });
+  assert.equal(h.service.stageImportedResult(decision.id, forged, 'user').ok, true);
+  assert.deepEqual(stagedOf(h, decision.id)?.answers.map((entry) => [entry.itemNo, entry.itemKey]), [[1, 'store'], [3, null]]);
+  const filled = h.service.fillFromImport(decision.id);
+  assert.equal(filled.ok, true, JSON.stringify(filled));
+  assert.deepEqual((filled as { ok: true; decision: DecisionRecord }).decision.draft.map((entry) => [entry.itemNo, entry.itemKey]), [[1, 'store'], [3, null]]);
+  const decided = h.service.submit(decision.id, {});
+  assert.equal(decided.ok, true, JSON.stringify(decided));
+  assert.deepEqual((decided as { ok: true; decision: DecisionRecord }).decision.answers.map((entry) => [entry.itemNo, entry.itemKey]), [[1, 'store'], [3, null]]);
+});
