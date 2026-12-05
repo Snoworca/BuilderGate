@@ -87,8 +87,8 @@ test('FR-MSG-026 AC-7: the messenger settings stay out of the runtime config and
 
 test('FR-MSG-026 AC-4, FR-MSG-015 AC-1: the settings view says whether a webhook is set and never carries the address', () => {
   const view = messengerSettingsView(readMessengerSettings({ webhookUrl: 'https://chat.example/hook?key=SECRET', hideMoveSuggestion: true }));
-  assert.deepEqual(view, { hasWebhook: true, hideMoveSuggestion: true, maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824 });
-  assert.deepEqual(messengerSettingsView(MESSENGER_SETTINGS_DEFAULTS), { hasWebhook: false, hideMoveSuggestion: false, maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824 });
+  assert.deepEqual(view, { hasWebhook: true, hideMoveSuggestion: true, maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824, photoResize: true });
+  assert.deepEqual(messengerSettingsView(MESSENGER_SETTINGS_DEFAULTS), { hasWebhook: false, hideMoveSuggestion: false, maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824, photoResize: true });
   assert.equal(JSON.stringify(view).includes('SECRET'), false);
 });
 

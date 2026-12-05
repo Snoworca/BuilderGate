@@ -14,6 +14,8 @@ export interface MessengerSettings {
   readonly maxFileBytes: number;
   /** @req FR-MSG-029 AC-7: the oldest stored files go when the store is above this. */
   readonly storageLimitBytes: number;
+  /** @req FR-MSG-034 AC-1: large photos are resized to 2,560 px in the uploading browser. */
+  readonly photoResize: boolean;
   /** @req FR-MSG-030 AC-1: absolute; absent means <data/messenger>/files. Changed only by a move. */
   readonly filesDir?: string;
   /** @req FR-MSG-030 AC-1: absolute; absent means <data/messenger>, the logs being under <logsDir>/rooms. Changed only by a move. */
@@ -30,6 +32,7 @@ export interface MessengerSettingsView {
   hideMoveSuggestion: boolean;
   maxFileBytes: number;
   storageLimitBytes: number;
+  photoResize: boolean;
 }
 
 export type StorageKind = 'files' | 'logs';
@@ -54,6 +57,7 @@ export const MESSENGER_SETTINGS_DEFAULTS: MessengerSettings = Object.freeze({
   hideMoveSuggestion: false,
   maxFileBytes: 25 * MiB,
   storageLimitBytes: GiB,
+  photoResize: true,
 });
 
 const STORE_ID = /^st_[A-Za-z0-9]{4,64}$/u;
@@ -97,6 +101,11 @@ const KEYS: { [K in SettingKey]: KeySpec<K> } = {
     patchable: true,
   },
   hideMoveSuggestion: {
+    expected: 'true or false',
+    parse: (value) => (typeof value === 'boolean' ? { valid: true, value } : { valid: false }),
+    patchable: true,
+  },
+  photoResize: {
     expected: 'true or false',
     parse: (value) => (typeof value === 'boolean' ? { valid: true, value } : { valid: false }),
     patchable: true,
@@ -179,6 +188,7 @@ export function messengerSettingsView(settings: MessengerSettings): MessengerSet
     hideMoveSuggestion: settings.hideMoveSuggestion,
     maxFileBytes: settings.maxFileBytes,
     storageLimitBytes: settings.storageLimitBytes,
+    photoResize: settings.photoResize,
   };
 }
 
