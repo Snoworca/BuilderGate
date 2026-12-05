@@ -354,3 +354,15 @@ test('FR-MSG-030 AC-9: a failed move names its step in catalog words, never the 
   assert.equal(line, fill(en['settings.messenger.moveFailed'], { step: en['settings.messenger.moveStep.delta'] ?? '(missing key)' }), line);
   assert.equal(/\bdelta\b/.test(line), false, `the raw step code does not reach the user: ${line}`);
 });
+
+// @req FR-MSG-034 AC-1
+test('FR-MSG-034 AC-1: the card shows "resize large photos to 2560 px", on while the server has not set it, and saves a change at once', async () => {
+  await render(React.createElement(MessengerCard, {}));
+  await settle(20);
+  const resize = () => document.querySelector<HTMLInputElement>('[data-testid="settings-messenger-photo-resize"]');
+  assert.equal(resize()?.checked, true, 'unset means on');
+  assert.equal(document.querySelector('[data-settings-card="messenger"]')?.textContent?.includes(en['settings.messenger.photoResize'] ?? '(missing key)'), true);
+  await act(async () => { resize()!.click(); });
+  await settle(20);
+  assert.deepEqual(requests.filter((request) => request.startsWith('PATCH')), ['PATCH /api/messenger/settings {"photoResize":false}']);
+});
