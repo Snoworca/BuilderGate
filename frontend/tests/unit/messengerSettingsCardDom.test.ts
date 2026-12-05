@@ -187,6 +187,21 @@ test('FR-MSG-030 AC-1 AC-12 AC-8: a new files folder starts a move, the card dra
   assert.equal(result, fill(en['settings.messenger.moveDone'], { from: '/data/messenger/files' }));
 });
 
+// @req FR-MSG-030 AC-15 AC-16
+test('FR-MSG-030 AC-15 AC-16: with settings.json unreadable the folders stay empty instead of showing a default path', async () => {
+  stored = { ...stored, storage: { state: 'storage-unavailable', usedBytes: 0, reason: 'SETTINGS_UNREADABLE', path: '/data/messenger/settings.json' } };
+  await render(React.createElement(MessengerCard, {}));
+  await settle(20);
+  const alert = document.querySelector('[data-testid="settings-messenger-storage-unavailable"]')?.textContent ?? '';
+  assert.equal(alert.includes('/data/messenger/settings.json'), true, alert);
+  assert.equal(alert.includes(en['settings.messenger.dirReason.SETTINGS_UNREADABLE'] ?? '(missing key)'), true, alert);
+  assert.equal(field('settings-messenger-files-dir')?.value, '', 'the files folder is unknown');
+  assert.equal(field('settings-messenger-logs-dir')?.value, '', 'the logs folder is unknown');
+  assert.equal(document.querySelector<HTMLButtonElement>('[data-testid="settings-messenger-files-dir-move"]')?.disabled, true, 'nothing to choose yet');
+  await type(field('settings-messenger-files-dir')!, '/mnt/found');
+  assert.equal(document.querySelector<HTMLButtonElement>('[data-testid="settings-messenger-files-dir-move"]')?.disabled, false, 'a typed folder can be chosen');
+});
+
 // @req FR-MSG-030 AC-16
 test('FR-MSG-030 AC-16: a missing store shows its path and reason and offers to try again or choose the folder again', async () => {
   stored = { ...stored, storage: { state: 'storage-unavailable', filesDir: '/mnt/gone', logsDir: '/data/messenger', usedBytes: 0, reason: 'MISSING', path: '/mnt/gone' } };

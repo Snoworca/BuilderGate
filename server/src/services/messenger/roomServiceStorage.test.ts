@@ -234,6 +234,18 @@ test('FR-MSG-030 AC-2 AC-16: choosing a directory again still refuses a folder o
   assert.equal((await store.load()).settings.filesDir, path.resolve('/mnt/old'), 'settings.json is not changed');
 });
 
+// @req FR-MSG-030 AC-15
+test('FR-MSG-030 AC-15: with settings.json unreadable the view leaves both directories unknown, not the default paths', async () => {
+  const status: StorageResolution = { state: 'storage-unavailable', reason: 'SETTINGS_UNREADABLE', path: path.join(DATA, 'settings.json') };
+  const { svc } = await service({ status });
+  const storage = storageOf(svc.settingsView());
+  assert.equal(storage.state, 'storage-unavailable');
+  assert.equal(storage.reason, 'SETTINGS_UNREADABLE');
+  assert.equal(storage.path, path.join(DATA, 'settings.json'));
+  assert.equal('filesDir' in storage, false, 'filesDir is unknown');
+  assert.equal('logsDir' in storage, false, 'logsDir is unknown');
+});
+
 test('FR-MSG-030 AC-16: trying again uses the directory once it is back, and choosing a directory again adopts its store', async () => {
   const store = createMemoryRoomStore();
   const back = path.resolve('/mnt/back');
