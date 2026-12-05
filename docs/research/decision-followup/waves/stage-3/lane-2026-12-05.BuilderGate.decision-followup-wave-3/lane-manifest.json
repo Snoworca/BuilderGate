@@ -1,0 +1,180 @@
+{
+  "branch": "kiwi/orch/2026-12-05.BuilderGate.decision-followup/lane-2026-12-05.BuilderGate.decision-followup-wave-3",
+  "head_sha": "24b4a487720581bdd9090967f65a7180b0a77468",
+  "commits": [
+    "e54de20b365ed3d1b0c29dad2ba5d04b803cb9f6 test: cover the hold reason of an undelivered explanation question",
+    "3bbb8e9cf7815da044cd603e842a3b2940b741a4 feat: show the hold reason beside a held explanation question",
+    "f2279ef23210fc6269e4b3dd2109baa105660cbb test: cover the summary preview position outside the scrolling details",
+    "432163c4f2732a4afa9d2d089d995ffb203bc0a1 feat: move the decision summary preview out of the scrolling details",
+    "501c567f7d0f834ee42a6f21bf4a41a1e704a353 test: cover code-point limits of decision text answers and notes",
+    "5ce6b8b0ba90c5730917fa5a6608d1c45b3a5122 feat: limit decision text answers and notes by code points after composition",
+    "9f168aa89b79b62ce7ffac1f5807a94215dd8d89 test: cover refusal of a text answer longer than the item maxLength",
+    "a13aa97f290830fa84ebd21d96e4ea841fa20034 feat: refuse an over-long decision text answer with DECISION_TEXT_TOO_LONG",
+    "fe0d6fcd4692767c84d985ac4f83aec5ff014761 test: cover markdown nesting depth around fenced code blocks",
+    "1e998fd3551311a80ef2779b5aa3e15c396ddda2 fix: ignore list and quote markers inside fenced code in the nesting check",
+    "8be75d6abb825017da0ff01047bf1f10b06a9b4c test: pin the server/data/ ignore line",
+    "f7ae130a659a7e681e4583aee7a370b9b42b5f58 chore: ignore every runtime file under server/data",
+    "898785f69a5b08275d4163879366ea2a26eefe8c test: cover nesting depth under HTML blocks, open list items and list-item fences",
+    "52bbee1963f2bed634ac62f4428236b15024559f fix: never count markdown nesting below the real container depth",
+    "3bcaec5b8e8bbe24a4e3061153e639b315f464d9 test: cover keeping the written text when an edit goes over the limit",
+    "7efc8beea9a546f544d37c913a47b5595c9c9400 fix: cut only the inserted text when a decision answer goes over its limit",
+    "66959b385336fded9ec1f95b10573bcc5538b152 test: cover tight lists that later markers close in the nesting check",
+    "3062d7a59560d76e6276d515862eb12224e32ea7 fix: close list items a later marker ends in the markdown nesting check",
+    "2131a7562c0182fd3343225d6011f22bd362bf6d refactor: share the tab column rule and the run length in the nesting check",
+    "d46dc44ff7b0e246e864499529c9c6169491f014 docs: describe how an over-limit replacement is cut",
+    "24b4a487720581bdd9090967f65a7180b0a77468 refactor: return an explicit null when a held question has no reason"
+  ],
+  "requirements": {
+    "landed": [
+      "FR-DEC-012",
+      "FR-DEC-007",
+      "FR-DEC-003",
+      "IR-DEC-001",
+      "IR-DEC-002",
+      "DR-DEC-001"
+    ],
+    "failed": null,
+    "held": []
+  },
+  "deferred_queue": {
+    "path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-05.BuilderGate.decision-followup-wave-3/.kiwi/deferred-srs-mutations.jsonl",
+    "entries": 16
+  },
+  "red_evidence": [
+    {
+      "test_id": "IR-DEC-001 AC-8: draft and submit refuse a written answer longer than the item maxLength",
+      "failure": "AssertionError: draft — actual: true, expected: false"
+    },
+    {
+      "test_id": "IR-DEC-001 AC-8: a correction refuses an over-long written answer",
+      "failure": "AssertionError: correction — actual: true, expected: false"
+    },
+    {
+      "test_id": "IR-DEC-001 AC-8: the draft route answers 400 DECISION_TEXT_TOO_LONG",
+      "failure": "AssertionError: /api/decisions/DR-0001/draft answered 200 and stored the text"
+    },
+    {
+      "test_id": "IR-DEC-002 AC-14: markers inside a fenced code block are not counted as nesting",
+      "failure": "{\"ok\":false,\"code\":\"DECISION_TOO_LARGE\",\"field\":\"background\",\"limit\":8}"
+    },
+    {
+      "test_id": "DR-DEC-001 AC-11: .gitignore lists server/data/",
+      "failure": "AssertionError: .gitignore lists server/data/"
+    },
+    {
+      "test_id": "FR-DEC-012 AC-14: an undelivered question shows its hold reason",
+      "failure": "AssertionError: DecisionDeliveryBanner.tsx exports REASON_LABEL / reason is null"
+    },
+    {
+      "test_id": "FR-DEC-007 AC-8: the preview sits outside the scrolling details and scrolls after six lines",
+      "failure": "AssertionError: the preview does not scroll with the details / six lines of the preview line height"
+    },
+    {
+      "test_id": "FR-DEC-003 AC-16: text and note are limited and counted in code points",
+      "failure": "AssertionError: no native maxlength / the count is in code points"
+    },
+    {
+      "test_id": "IR-DEC-002 AC-14: an HTML block ends at a blank line only: a fence run after a line of markers alone inside it opens nothing",
+      "failure": "AssertionError: a lone quote marker inside the HTML block: {\"ok\":true,...}"
+    },
+    {
+      "test_id": "IR-DEC-002 AC-14: nine real levels are refused without a fence when the list items stay open under a line of quote markers alone",
+      "failure": "AssertionError: five quote markers that continue four open list items: {\"ok\":true,...}"
+    },
+    {
+      "test_id": "IR-DEC-002 AC-14: markers inside a fenced block of a list item, of a list marker line and after a closed HTML comment do not count toward nesting depth",
+      "failure": "AssertionError: {\"ok\":false,\"code\":\"DECISION_TOO_LARGE\",\"limit\":8} false !== true"
+    },
+    {
+      "test_id": "FR-DEC-003 AC-16: typing or pasting into the middle of a full text answer or note keeps the answer already written",
+      "failure": "AssertionError: a character typed into the middle is not taken — actual '...Xabcdefghijabcdefghi'"
+    },
+    {
+      "test_id": "IR-DEC-002 AC-13 AC-14: list items a later marker closes are not counted as open",
+      "failure": "AssertionError: bullets and numbers by turns, four columns a level, five levels: {\"ok\":false,\"code\":\"DECISION_TOO_LARGE\",\"limit\":8}"
+    },
+    {
+      "test_id": "IR-DEC-002 AC-13 AC-14: a tight list weighs what its real levels weigh",
+      "failure": "AssertionError: {\"ok\":false,\"code\":\"DECISION_TOO_LARGE\",\"field\":\"request\",\"limit\":3000000}"
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "kept_findings": [],
+    "fixed": [
+      "FND-001",
+      "FND-002",
+      "FND-003",
+      "FND-004",
+      "FND-101"
+    ],
+    "declared_limits": [
+      {
+        "id": "FND-102",
+        "reason": "여러 줄 HTML 주석이나 pre/script/style/textarea 블록이 한 번 나오면 그 필드 끝까지 fence 인식이 꺼진다. 기준선과 같은 보수 동작(과대 방향)이며 실제 깊이보다 적게 세지 않는다.",
+        "evidence": "scratchpad/recheck/repro.mts: \"<!--\\nTODO\\n-->\\n\\nText\\n\\n```\\n> > > > > > > > > original\\n```\" → DECISION_TOO_LARGE (base·head 동일)"
+      },
+      {
+        "id": "FND-003-rest",
+        "reason": "1 이 아닌 순서 마커 줄의 fence, 목록 마커 뒤 4칸 이상 떨어진 인용 안 fence, fence 보다 덜 들여쓴 안쪽 줄은 확신할 수 없어 마크다운으로 센다(과대 방향).",
+        "evidence": "fixer 보고의 입력 예 5건"
+      },
+      {
+        "id": "FND-101-rest",
+        "reason": "`1. ` 항목 아래를 2칸씩만 들여쓴 촘촘한 목록은 lazy 줄과 구별되지 않아 닫지 않는다. 차등 11,033건 중 새 거부 1건.",
+        "evidence": "scratchpad/recheck/over.mts 시드 7·21·22·23"
+      }
+    ],
+    "residual": [
+      {
+        "id": "FND-005",
+        "title": "FR-DEC-007 AC-8: sticky 요약이 미리보기 6줄만큼 커진 실제 레이아웃(1280×720, 390 px)은 브라우저에서 측정되지 않았다",
+        "needs": "호스트의 I-007 브라우저 확인"
+      },
+      {
+        "id": "FND-006",
+        "title": "FR-DEC-003 AC-16: IME 검증은 jsdom 합성 이벤트뿐이다. 실제 브라우저의 한글 조합 순서와 조합 중 blur 는 확인되지 않았다",
+        "needs": "호스트의 I-007 브라우저 확인"
+      }
+    ],
+    "clean_code": {
+      "rounds": 1,
+      "fixed": [
+        "CC-102",
+        "CC-003",
+        "CC-004",
+        "CC-104"
+      ],
+      "unresolved": [
+        "fitMarkdownShape 함수 크기·상태기계 분리",
+        "containerPrefix/quoteLead/fenceOpening 줄 스캔 통합",
+        "limitCodePoints 의 프로덕션 호출처 0건(테스트만 사용)"
+      ]
+    },
+    "notes": "리뷰 1회차가 차단 4건을 입증했고 수정했다. 재검증에서 그 수정이 만든 회귀 1건(FND-101, 과대 계수)이 나와 스킬의 fix-induced-defects-majority 조건(차단 1건 중 1건)에 해당했다. 회귀를 레인에 남기지 않으려고 교정 수정 1회를 더 했고, 그 결과는 독립 리뷰어가 아니라 리뷰어가 만든 차등 하네스의 새 시드로만 확인했다(under.mts 시드 201·202 4만 건 과소 0, over.mts 시드 77 2,700건 새 거부 0). 교정 수정의 건전성 논증(micromark 의 줄 단위 interrupt 초기화에 기댄 닫기 규칙)은 독립 리뷰를 받지 않았다."
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "srs_deltas": [
+    {
+      "requirement": "FR-DEC-003",
+      "kind": "change-note",
+      "note": "AC-4 의 maxLength 는 이제 스크립트가 코드포인트로 강제한다(C-018). 큐에 add_change_note 로 이연됨."
+    },
+    {
+      "requirement": "FR-DEC-003",
+      "kind": "behaviour-note",
+      "note": "AC-16: 한도를 넘는 편집은 삽입분만 자르고 이미 쓴 글은 지킨다(limitInsertedCodePoints)."
+    },
+    {
+      "requirement": "IR-DEC-002",
+      "kind": "behaviour-note",
+      "note": "AC-14: fence 인식은 설계 D-032 문면보다 좁은 곳이 있다(declared_limits 참고). 과대 방향만 남고 실제 깊이보다 적게 세는 입력은 퍼징 40만 건 이상에서 0건."
+    }
+  ],
+  "out_of_lease_paths": [],
+  "verification": {
+    "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/decision-followup/waves/verify.sh",
+    "exit": 0
+  }
+}
