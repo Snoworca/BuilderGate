@@ -124,6 +124,52 @@ function errorOf(status: number, text: string): TransferError {
   }
 }
 
+export interface BlobSendRequest {
+  url: string;
+  headers: HeadersInit;
+  body: Blob;
+  signal: AbortSignal;
+  onProgress: (sentBytes: number) => void;
+}
+
+export type BlobSendResult =
+  | { kind: 'answered'; status: number; responseText: string }
+  | { kind: 'dropped' }
+  | { kind: 'aborted' };
+
+/**
+ * The one XHR upload primitive: PUT raw bytes with progress and cancel, and say how it ended.
+ * @req FR-FEX-024
+ * @req FR-MSG-033 AC-4
+ */
+export function sendBlob(createXhr: () => XhrLike, request: BlobSendRequest): Promise<BlobSendResult> {
+  return new Promise<BlobSendResult>((resolve) => {
+    if (request.signal.aborted) {
+      resolve({ kind: 'aborted' });
+      return;
+    }
+    const xhr = createXhr();
+    xhr.open('PUT', request.url);
+    new Headers(request.headers).forEach((value, name) => {
+      // Headers lower-cases names; the server reads them case-insensitively either way.
+      xhr.setRequestHeader(name === 'authorization' ? 'Authorization' : name, value);
+    });
+    // Content-Length comes from the Blob; the browser sets it and forbids setting it here.
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    const onAbort = () => xhr.abort();
+    request.signal.addEventListener('abort', onAbort, { once: true });
+    const settle = (result: BlobSendResult) => {
+      request.signal.removeEventListener('abort', onAbort);
+      resolve(result);
+    };
+    xhr.upload.onprogress = (event) => request.onProgress(event.loaded);
+    xhr.onload = () => settle({ kind: 'answered', status: xhr.status, responseText: xhr.responseText });
+    xhr.onerror = () => settle({ kind: 'dropped' });
+    xhr.onabort = () => settle({ kind: 'aborted' });
+    xhr.send(request.body);
+  });
+}
+
 export interface FileTransferClient {
   checkUpload(sessionId: string, request: UploadCheckRequest): Promise<UploadCheckResult>;
   putFile(request: PutFileRequest): Promise<PutFileResult>;
@@ -153,46 +199,22 @@ export function createFileTransferClient(deps: FileTransferClientDeps): FileTran
     checkUpload: (sessionId, request) => postJson<UploadCheckResult>(`${base(sessionId)}/upload/check`, request),
 
     putFile(request) {
-      return new Promise<PutFileResult>((resolve, reject) => {
-        if (request.signal.aborted) {
-          reject(abortError());
-          return;
+      const query = `dir=${encodeURIComponent(request.dir)}&path=${encodeURIComponent(request.path)}&conflict=${request.conflict}`;
+      return sendBlob(createXhr, {
+        url: `${base(request.sessionId)}/upload?${query}`,
+        headers: getAuthHeaders(),
+        body: request.body,
+        signal: request.signal,
+        onProgress: request.onProgress,
+      }).then((result) => {
+        if (result.kind === 'aborted') throw abortError();
+        if (result.kind === 'dropped') throw new TransferError(0, 'NETWORK', 'the connection dropped');
+        if (result.status < 200 || result.status >= 300) throw errorOf(result.status, result.responseText);
+        try {
+          return JSON.parse(result.responseText) as PutFileResult;
+        } catch {
+          throw new TransferError(result.status, 'BAD_RESPONSE', 'unreadable upload response');
         }
-        const query = `dir=${encodeURIComponent(request.dir)}&path=${encodeURIComponent(request.path)}&conflict=${request.conflict}`;
-        const xhr = createXhr();
-        xhr.open('PUT', `${base(request.sessionId)}/upload?${query}`);
-        const headers = new Headers(getAuthHeaders());
-        headers.forEach((value, name) => {
-          // Headers lower-cases names; the server reads them case-insensitively either way.
-          xhr.setRequestHeader(name === 'authorization' ? 'Authorization' : name, value);
-        });
-        // Content-Length comes from the Blob; the browser sets it and forbids setting it here.
-        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-        const onAbort = () => xhr.abort();
-        request.signal.addEventListener('abort', onAbort, { once: true });
-        const settle = () => request.signal.removeEventListener('abort', onAbort);
-        xhr.upload.onprogress = (event) => request.onProgress(event.loaded);
-        xhr.onload = () => {
-          settle();
-          if (xhr.status >= 200 && xhr.status < 300) {
-            try {
-              resolve(JSON.parse(xhr.responseText) as PutFileResult);
-            } catch {
-              reject(new TransferError(xhr.status, 'BAD_RESPONSE', 'unreadable upload response'));
-            }
-            return;
-          }
-          reject(errorOf(xhr.status, xhr.responseText));
-        };
-        xhr.onerror = () => {
-          settle();
-          reject(new TransferError(0, 'NETWORK', 'the connection dropped'));
-        };
-        xhr.onabort = () => {
-          settle();
-          reject(abortError());
-        };
-        xhr.send(request.body);
       });
     },
 
