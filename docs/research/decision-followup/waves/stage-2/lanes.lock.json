@@ -1,0 +1,34 @@
+{
+  "lane_cap": 1,
+  "depends": {
+    "2026-12-05.BuilderGate.decision-followup-wave-2": []
+  },
+  "declaration": "docs/research/decision-followup/waves/waves.json",
+  "declaration_digests": {
+    "2026-12-05.BuilderGate.decision-followup-wave-2": "5d6327cb52681f366eb5a17edac87320493b2487833e2895aa8b3d806d792d0f"
+  },
+  "sds_digests": {},
+  "lane_count": 1,
+  "stage_count": 1,
+  "lanes": [
+    {
+      "laneId": "lane-2026-12-05.BuilderGate.decision-followup-wave-2",
+      "stage": 1,
+      "wave": "2026-12-05.BuilderGate.decision-followup-wave-2",
+      "sds": null,
+      "writeSet": [
+        "server/src/services/McpMessageSendReplyWait.test.ts",
+        "server/src/services/McpToolService.ts"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "index": 1,
+      "laneIds": [
+        "lane-2026-12-05.BuilderGate.decision-followup-wave-2"
+      ]
+    }
+  ],
+  "conflicts": []
+}
