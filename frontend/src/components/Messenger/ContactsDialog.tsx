@@ -174,7 +174,8 @@ export function ContactsDialog({ state, initialName, focusAddress = false, onInv
   });
 
   const saveWebhook = (url: string) => guard(async () => {
-    const result = await messengerApi.setWebhook(url);
+    // @req FR-MSG-026 AC-6 FR-MSG-015 AC-3: only webhookUrl is sent, so the other settings stay.
+    const result = await messengerApi.patchSettings({ webhookUrl: url });
     setHasWebhook(result.hasWebhook);
     setWebhookUrl('');
     setDone(t('messenger.webhook.saved'));

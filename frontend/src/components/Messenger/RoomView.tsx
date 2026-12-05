@@ -80,6 +80,8 @@ export function RoomView({
   const [actionError, setActionError] = useState<string | null>(null);
   const [noticeClosed, setNoticeClosed] = useState(false);
   const [contactsNoticeClosed, setContactsNoticeClosed] = useState(false);
+  // @req FR-MSG-027 AC-4 AC-5: hidden from this view at once; the server's broadcast hides it in every other room and browser.
+  const [moveHidden, setMoveHidden] = useState(false);
   const [cardBusy, setCardBusy] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
@@ -188,6 +190,18 @@ export function RoomView({
     } catch (reason) {
       setActionError(errorText(reason));
     }
+  };
+  // @req FR-MSG-027 AC-4: nothing is hidden unless the server saved the choice.
+  const hideMoveSuggestion = () => {
+    setMoveHidden(true);
+    void run(async () => {
+      try {
+        await messengerApi.patchSettings({ hideMoveSuggestion: true });
+      } catch (reason) {
+        setMoveHidden(false);
+        throw reason;
+      }
+    });
   };
   // One answer at a time: the server drops the card with the first, so a second press would only report it gone.
   const answerCard = (newcomer: string, accept: boolean) => {
@@ -341,13 +355,16 @@ export function RoomView({
           </span>
         </div>
       )}
-      {move !== null && (
+      {move !== null && !moveHidden && (
         <div className="msgr-banner msgr-banner-info" role="status">
           <span aria-hidden="true">ⓘ</span>
           <span>{t('messenger.room.moveSuggested', { hours: move.hours })}</span>
           <Button size="sm" variant="secondary" onClick={onOpenMove}>{t('messenger.settings.transfer')}</Button>
+          {/* @req FR-MSG-027 AC-3 */}
+          <Button size="sm" variant="secondary" onClick={hideMoveSuggestion}>{t('messenger.room.moveSuggestedHide')}</Button>
         </div>
       )}
+      {moveHidden && <div className="msgr-ok msgr-err-pad" role="status">{t('messenger.room.moveSuggestedHidden')}</div>}
       {(summary?.invitesWaitingHost?.length ?? 0) > 0 && (
         <div className="msgr-banner msgr-banner-warn" role="status">
           <span aria-hidden="true">⏾</span>

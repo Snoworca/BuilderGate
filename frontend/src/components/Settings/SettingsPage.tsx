@@ -14,6 +14,7 @@ import { dayLabelOf, timeLabelOf } from '../SessionSave/sessionRestoreModel.ts';
 import type { SnapshotStatus } from '../SessionSave/sessionSnapshotModel.ts';
 import { ConfirmModal } from '../Modal';
 import { PasskeyCard } from './PasskeyCard';
+import { MessengerCard } from './MessengerCard';
 import { settingsCardOrder } from './settingsCardLayout';
 import { filterSettingsCards, settingsSearchEntry, type SettingsSearchCardId, type SettingsSearchEntry } from './settingsSearch';
 import { Icon } from '../common/Icon';
@@ -451,7 +452,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
   if (snapshot && draft) {
     const staticIds: SettingsSearchCardId[] = [
       'language', 'theme', 'auth', 'twoFactor', 'passkey', 'cors', 'pty', 'sessionFiles', 'sessionSave',
-      'grid', 'usage', 'redraw', 'mobileScroll',
+      'grid', 'usage', 'redraw', 'mobileScroll', 'messenger',
     ];
     if (snapshot.capabilities['memory.enabled']?.available && draft.memory) staticIds.push('memory');
     if (snapshot.capabilities['diagnostics.inputLatencyLog']?.available && draft.diagnostics) staticIds.push('diagnostics');
@@ -700,6 +701,9 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
             </Card>
 
             <PasskeyCard order={settingsCardOrder('passkey')} hidden={!shownCardIds.has('passkey')} />
+
+            {/* @req FR-MSG-026 AC-5: the messenger settings, saved at once outside the page's Save button. */}
+            <MessengerCard order={settingsCardOrder('messenger')} hidden={!shownCardIds.has('messenger')} />
 
             <Card cardId="cors" order={settingsCardOrder('cors')} title="CORS" icon="plug" description={t('settings.cors.description')}>
               <SettingField htmlFor="settings-cors-origins" label={t('settings.cors.allowedOrigins')} scope={scope(snapshot, 'security.cors.allowedOrigins')} help={t('settings.cors.allowedOriginsHelp')} error={fieldErrors.allowedOrigins}>

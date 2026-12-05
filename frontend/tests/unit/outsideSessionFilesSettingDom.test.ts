@@ -66,6 +66,8 @@ mock.module('../../src/services/api.ts', {
     authApi: { getTotpQr: async () => null },
     usageLimitsApi: { get: () => new Promise(() => {}) },
     passkeyApi: { getStatus: () => new Promise(() => {}), list: () => new Promise(() => {}) },
+    // FR-MSG-026 AC-5: the Messenger card loads on its own; left pending like the passkey card.
+    messengerApi: { settings: () => new Promise(() => {}) },
   },
 });
 

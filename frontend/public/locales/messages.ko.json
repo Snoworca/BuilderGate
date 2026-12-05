@@ -2345,6 +2345,8 @@
   "messenger.picker.personOnly": "사람만 지정",
   "messenger.picker.personOnlyHint": "세션이 아니라 사람을 지정합니다. 붙여넣지 않고 그 사람의 읽지 않은 수만 빨간색이 됩니다.",
   "messenger.room.moveSuggested": "이 PC가 지난 7일 동안 {hours}시간 꺼져 있어 다른 참여자의 메시지가 기다렸습니다. 밤새 켜 두는 PC로 옮기면 좋습니다.",
+  "messenger.room.moveSuggestedHide": "다시 보지 않기",
+  "messenger.room.moveSuggestedHidden": "이제 모든 방에서 옮기기 안내를 보이지 않습니다. 설정 > 메신저에서 다시 켤 수 있습니다.",
   "messenger.delivery.skippedNotReady.other": "{count}개 세션은 에이전트 화면이 준비되지 않음",
   "messenger.delivery.skippedInputBusy.other": "{count}개 세션은 화면을 복구하는 중이라 입력을 받지 않음",
   "messenger.delivery.skippedNotInRoom.other": "{count}개 세션은 붙여 넣기 전에 방에서 나감",
@@ -2495,5 +2497,10 @@
   "settings.diagnostics.title": "진단",
   "settings.diagnostics.description": "문제의 원인을 찾을 때 쓰는 기록입니다.",
   "settings.diagnostics.inputLatencyLog": "입력 지연 계측 로그",
-  "settings.diagnostics.inputLatencyLogHelp": "터미널에 입력하는 동안 1분에 한 번 입력 지연을 서버 로그에 남깁니다. 입력이 느린 원인을 찾을 때 켜세요."
+  "settings.diagnostics.inputLatencyLogHelp": "터미널에 입력하는 동안 1분에 한 번 입력 지연을 서버 로그에 남깁니다. 입력이 느린 원인을 찾을 때 켜세요.",
+  "settings.messenger.title": "메신저",
+  "settings.messenger.description": "이 PC의 메신저 설정입니다. 바꾸면 바로 적용됩니다.",
+  "settings.messenger.loading": "메신저 설정을 불러오는 중…",
+  "settings.messenger.moveSuggestion": "이 PC가 꺼져 있던 방은 옮기기 권하기",
+  "settings.messenger.moveSuggestionHelp": "이 PC가 보관하는 방에서 지난 7일 동안 1시간 넘게 꺼져 있었으면, 계속 켜 두는 PC로 방을 옮기라고 안내합니다."
 }
