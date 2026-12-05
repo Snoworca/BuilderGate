@@ -7,7 +7,7 @@ import { inTransaction, loadSqlite, type SqliteDatabase } from '../../utils/node
 import { DECISION_ITEM_TYPES, textOrNull } from './decisionRequestText.js';
 
 // @req DR-DEC-001 AC-2 AC-3
-export const DECISION_SCHEMA_VERSION = 3;
+export const DECISION_SCHEMA_VERSION = 4;
 
 export const DECISION_STORE_UNAVAILABLE = 'DECISION_STORE_UNAVAILABLE';
 
@@ -139,6 +139,12 @@ ALTER TABLE decision_requests ADD COLUMN decided_by_name TEXT;
 ALTER TABLE decision_requests ADD COLUMN decided_by_changed INTEGER;
 `;
 
+// Version 4 adds, next to decided_by_name, the alias of the agent session that handed the deciding result in through MCP
+// (decided_by_agent); it stays NULL for a manual decision and for a result the user of this BuilderGate imported.
+const SCHEMA_V4_STEP = `
+ALTER TABLE decision_requests ADD COLUMN decided_by_agent TEXT;
+`;
+
 const SCHEMA_TABLES = ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers', 'decision_imports'];
 
 const unavailable = (reason: string): DecisionDatabaseOpenResult => ({ ok: false, code: DECISION_STORE_UNAVAILABLE, reason });
@@ -202,7 +208,9 @@ function prepareSchema(db: SqliteDatabase): string | undefined {
       if (version < 1) db.exec(SCHEMA_V1);
       if (version < 2) db.exec(SCHEMA_V2_STEP);
       // @req DR-DEC-001 AC-12
-      db.exec(SCHEMA_V3_STEP);
+      if (version < 3) db.exec(SCHEMA_V3_STEP);
+      // @req FR-DEC-005 AC-7 AC-8
+      db.exec(SCHEMA_V4_STEP);
       db.exec(`PRAGMA user_version = ${DECISION_SCHEMA_VERSION}`);
     });
   }

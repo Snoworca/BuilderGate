@@ -34,6 +34,10 @@ export interface DecisionTerminalFrame {
   decidedBy(name: string, importer: string): string;
   /** FR-DEC-005 AC-8: the decision started from the result a file carried and was changed by the importer. */
   basedOn(name: string, importer: string): string;
+  /** FR-DEC-005 AC-7: as decidedBy, for a result an agent session handed in through MCP; agent is that session's alias. */
+  decidedByAgent(name: string, agent: string): string;
+  /** FR-DEC-005 AC-8: as basedOn, for a result an agent session handed in through MCP; the user of this BuilderGate changed it. */
+  basedOnAgent(name: string, agent: string, importer: string): string;
   /** FR-DEC-005 AC-10: who imports a result; the signed-in user has no account name. */
   importer: string;
   /** FR-DEC-012 AC-3: the lines of an explanation prompt (design §4.2). */
@@ -75,6 +79,9 @@ export const DECISION_TERMINAL_FRAME: Readonly<Record<DecisionTerminalLang, Deci
     withdrawnQuestion: (questionId, itemNo) => `Explanation request ${questionId} of item ${itemNo} was withdrawn by the user; no answer is needed.`,
     decidedBy: (name, importer) => `Decided by ${name} (name written in the file, not verified; result received as a file, imported by ${importer}).`,
     basedOn: (name, importer) => `Based on a result from ${name} (name written in the file, not verified), changed by ${importer}.`,
+    decidedByAgent: (name, agent) => `Decided by ${name} (name written in the file, not verified; result received as a file, handed in through MCP by agent session ${agent}).`,
+    basedOnAgent: (name, agent, importer) =>
+      `Based on a result from ${name} (name written in the file, not verified; handed in through MCP by agent session ${agent}), changed by ${importer}.`,
     importer: 'the user of this BuilderGate',
     prompt: {
       header: (id, questionId, title, itemNo) =>
@@ -107,6 +114,8 @@ export const DECISION_TERMINAL_FRAME: Readonly<Record<DecisionTerminalLang, Deci
     withdrawnQuestion: (questionId, itemNo) => `항목 ${itemNo} 의 설명 요청 ${questionId} 는 사용자가 거두었습니다. 답하지 않아도 됩니다.`,
     decidedBy: (name, importer) => `결정한 사람: ${name} (파일에 적힌 이름이며 확인되지 않음. 결과는 파일로 받았고 ${importer}가 가져옴)`,
     basedOn: (name, importer) => `바탕이 된 결과를 쓴 사람: ${name} (파일에 적힌 이름이며 확인되지 않음), 바꾼 사람: ${importer}`,
+    decidedByAgent: (name, agent) => `결정한 사람: ${name} (파일에 적힌 이름이며 확인되지 않음. 결과는 파일로 받았고 MCP 로 올린 곳: 에이전트 세션 ${agent})`,
+    basedOnAgent: (name, agent, importer) => `바탕이 된 결과를 쓴 사람: ${name} (파일에 적힌 이름이며 확인되지 않음. MCP 로 올린 곳: 에이전트 세션 ${agent}), 바꾼 사람: ${importer}`,
     importer: '이 BuilderGate 의 사용자',
     prompt: {
       header: (id, questionId, title, itemNo) => `[BuilderGate 결정 요청 ${id} 설명 요청 ${questionId}] ${title} — 사용자가 결정하기 전에 항목 ${itemNo}의 설명을 요청했습니다.`,
@@ -147,6 +156,8 @@ export interface DecisionResultSource {
 export interface DecisionDecider {
   name: string;
   changed: boolean;
+  /** The alias of the agent session that handed the result in through MCP; absent when the user of this BuilderGate imported it. */
+  agent?: string;
 }
 
 export interface DecisionWithdrawnQuestion {
@@ -231,6 +242,16 @@ function changedItemNos(itemCount: number, before: readonly DecisionResultAnswer
   return Array.from({ length: itemCount }, (_, index) => index + 1).filter((itemNo) => signature(before, itemNo) !== signature(after, itemNo));
 }
 
+// @req FR-DEC-005 AC-7 AC-8 AC-9 AC-10
+/** The decided-by line: the name and, for a result an agent session handed in, that session, each sanitised and on one line. */
+function deciderLine(decider: DecisionDecider, frame: DecisionTerminalFrame): string {
+  const oneLine = (text: string): string => sanitizeTerminalText(text).replace(/\s*\n\s*/g, ' ').trim();
+  const name = oneLine(decider.name);
+  if (decider.agent === undefined) return (decider.changed ? frame.basedOn : frame.decidedBy)(name, frame.importer);
+  const agent = oneLine(decider.agent);
+  return decider.changed ? frame.basedOnAgent(name, agent, frame.importer) : frame.decidedByAgent(name, agent);
+}
+
 /** At most DECISION_NOTE_CUT_CHARS characters (code points, so no surrogate pair is split) and the pointer. */
 function cutNote(note: string, frame: DecisionTerminalFrame): string {
   return isLongerThan(note, DECISION_NOTE_CUT_CHARS) ? `${[...note].slice(0, DECISION_NOTE_CUT_CHARS).join('')}${frame.cut}` : note;
@@ -267,8 +288,7 @@ export function formatDecisionResult(source: DecisionResultSource): string {
     ? [frame.header(id, title, decided, items.length)]
     : [frame.correctionHeader(id, title, decided, items.length), frame.changedItems(changedItemNos(items.length, previous, source.answers))];
   // @req FR-DEC-005 AC-7 AC-8 AC-9 AC-10
-  const decider = source.decidedBy === undefined ? [] : [(source.decidedBy.changed ? frame.basedOn : frame.decidedBy)(
-    sanitizeTerminalText(source.decidedBy.name).replace(/\s*\n\s*/g, ' ').trim(), frame.importer)];
+  const decider = source.decidedBy === undefined ? [] : [deciderLine(source.decidedBy, frame)];
   const build = (note: (text: string) => string): string => [
     ...opening,
     ...decider,

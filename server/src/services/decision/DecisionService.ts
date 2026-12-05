@@ -363,6 +363,20 @@ type StagedAnswer = Required<Omit<DecisionAnswerInput, 'itemKey'>> & { itemKey: 
 type StagedResult = { answers: StagedAnswer[]; overallNote: string | null };
 type StagedRow = Omit<DecisionStagedImport, 'previewText' | 'answers'> & { result: StagedResult };
 
+// @req FR-DEC-005 AC-7 AC-8
+/** The agent session that staged a result through MCP, by its alias or else its session key; undefined when the user staged it. */
+function stagingAgentOf(staged: Pick<StagedRow, 'stagedBy' | 'stagedByAlias'>): string | undefined {
+  if (staged.stagedBy === DECISION_IMPORT_BY_USER) return undefined;
+  return isFilledText(staged.stagedByAlias) ? staged.stagedByAlias : staged.stagedBy;
+}
+
+// @req FR-DEC-005 AC-7 AC-8
+/** The decider line data of a staged result: the name it carries and who handed it in. */
+function deciderOfStaged(staged: StagedRow, changed: boolean): DecisionDecider {
+  const agent = stagingAgentOf(staged);
+  return { name: staged.decidedBy, changed, ...(agent === undefined ? {} : { agent }) };
+}
+
 const stagedAnswer = (answer: DecisionAnswerInput): StagedAnswer => ({
   itemNo: answer.itemNo, itemKey: answer.itemKey ?? null, selectedOptionKeys: [...answer.selectedOptionKeys],
   otherText: answer.otherText ?? null, text: answer.text ?? null, note: answer.note ?? null, via: answer.via ?? 'user',
@@ -927,8 +941,8 @@ export class DecisionService {
     const { db } = this.deps;
     const staged = this.stagedRow(id);
     if (staged?.filled) {
-      db.prepare('UPDATE decision_requests SET decided_by_name = ?, decided_by_changed = ? WHERE id = ?')
-        .run(staged.decidedBy, this.draftEqualsStaged(id, staged.result) ? 0 : 1, id);
+      db.prepare('UPDATE decision_requests SET decided_by_name = ?, decided_by_changed = ?, decided_by_agent = ? WHERE id = ?')
+        .run(staged.decidedBy, this.draftEqualsStaged(id, staged.result) ? 0 : 1, stagingAgentOf(staged) ?? null, id);
     } else {
       db.prepare(`UPDATE decision_requests SET ${DECIDER_CHANGED} WHERE id = ?`).run(id);
     }
@@ -946,12 +960,13 @@ export class DecisionService {
   /** The decider line of the result text: of a decided request what deciding recorded, of a pending one the filled result it would record. */
   private deciderOf(row: DecisionRequestRecord): { decidedBy?: DecisionDecider } {
     if (row.status === 'decided') {
-      const stored = this.deps.db.prepare('SELECT decided_by_name, decided_by_changed FROM decision_requests WHERE id = ?').get(row.id) as Record<string, unknown> | undefined;
-      return typeof stored?.decided_by_name === 'string' ? { decidedBy: { name: stored.decided_by_name, changed: Number(stored.decided_by_changed) === 1 } } : {};
+      const stored = this.deps.db.prepare('SELECT decided_by_name, decided_by_changed, decided_by_agent FROM decision_requests WHERE id = ?').get(row.id) as Record<string, unknown> | undefined;
+      if (typeof stored?.decided_by_name !== 'string') return {};
+      return { decidedBy: { name: stored.decided_by_name, changed: Number(stored.decided_by_changed) === 1, ...(typeof stored.decided_by_agent === 'string' ? { agent: stored.decided_by_agent } : {}) } };
     }
     if (row.status !== 'pending') return {};
     const staged = this.stagedRow(row.id);
-    return staged?.filled ? { decidedBy: { name: staged.decidedBy, changed: !this.draftEqualsStaged(row.id, staged.result) } } : {};
+    return staged?.filled ? { decidedBy: deciderOfStaged(staged, !this.draftEqualsStaged(row.id, staged.result)) } : {};
   }
 
   // @req FR-DEC-018 AC-10 AC-13
@@ -966,7 +981,7 @@ export class DecisionService {
       ...shown,
       previewText: this.formatRevision(row.id, request, {
         answers: result.answers, overallNote: result.overallNote, uiLang: getDecisionUiLang(this.deps.db, row.id),
-        decidedBy: { name: staged.decidedBy, changed: false },
+        decidedBy: deciderOfStaged(staged, false),
       }),
       answers: result.answers,
     };
@@ -1097,7 +1112,7 @@ export class DecisionService {
   /** The decider line of a correction preview: a correction of a decision that names a decider is a changed one. */
   private correctedDecider(row: DecisionRequestRecord): { decidedBy?: DecisionDecider } {
     const { decidedBy } = this.deciderOf(row);
-    return decidedBy ? { decidedBy: { name: decidedBy.name, changed: true } } : {};
+    return decidedBy ? { decidedBy: { ...decidedBy, changed: true } } : {};
   }
 
   // @req FR-DEC-005 AC-1 AC-2
