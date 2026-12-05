@@ -61,6 +61,10 @@ const MESSENGER_ERROR_KEYS = {
   MESSENGER_UNAVAILABLE: 'apiError.MESSENGER_UNAVAILABLE',
   AMBIGUOUS_TARGET: 'messenger.composer.error.ambiguous',
   TARGET_NOT_FOUND: 'messenger.composer.error.notFound',
+  // @req FR-MSG-030 AC-4 AC-11 AC-16
+  STORAGE_UNAVAILABLE: 'messenger.error.STORAGE_UNAVAILABLE',
+  STORAGE_MOVING: 'messenger.error.STORAGE_MOVING',
+  MOVE_IN_PROGRESS: 'messenger.error.MOVE_IN_PROGRESS',
 } satisfies Record<string, MessageKey>;
 
 export function messengerErrorKey(code: string | undefined): MessageKey | null {

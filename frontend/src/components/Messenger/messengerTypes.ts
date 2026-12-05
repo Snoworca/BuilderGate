@@ -232,10 +232,56 @@ export interface LanStatus {
   receivingByDefault?: true;
 }
 
+/** @req FR-MSG-030 AC-12: a move that is copying. */
+export interface MessengerStorageMove {
+  kind: 'files' | 'logs';
+  state: 'copying';
+  copiedBytes: number;
+  totalBytes: number;
+}
+
+/** @req FR-MSG-030 AC-8 AC-9: how the last move ended; its old folder was left as it was. */
+export interface MessengerLastMove {
+  kind: 'files' | 'logs';
+  state: 'done' | 'failed';
+  from: string;
+  to: string;
+  error?: string;
+  step?: string;
+}
+
+/** @req FR-MSG-029 AC-8 FR-MSG-030 AC-12 AC-16: the file store and the folders as the server uses them now. */
+export interface MessengerStorageView {
+  state: 'ready' | 'storage-unavailable';
+  filesDir: string;
+  logsDir: string;
+  usedBytes: number;
+  reason?: string;
+  path?: string;
+  move?: MessengerStorageMove;
+  lastMove?: MessengerLastMove;
+}
+
 /** @req FR-MSG-026 AC-4: GET and PATCH /api/messenger/settings; the webhook address itself never comes back. */
 export interface MessengerSettingsView {
   hasWebhook: boolean;
   hideMoveSuggestion: boolean;
+  /** @req FR-MSG-029 AC-10 */
+  maxFileBytes: number;
+  /** @req FR-MSG-029 AC-7 */
+  storageLimitBytes: number;
+  /** Absent from a server without a file store. */
+  storage?: MessengerStorageView;
+}
+
+/** @req FR-MSG-029 FR-MSG-030: what a settings PATCH may name; a folder is sent alone. */
+export interface MessengerSettingsPatch {
+  webhookUrl?: string;
+  hideMoveSuggestion?: boolean;
+  maxFileBytes?: number;
+  storageLimitBytes?: number;
+  filesDir?: string;
+  logsDir?: string;
 }
 
 export interface MessengerState {

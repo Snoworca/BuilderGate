@@ -7,7 +7,7 @@ import type { TodoItem } from '../components/Todo/todoModel.ts';
 import type { RoleSnapshot } from '../components/SessionRoles/roleTypes.ts';
 import { readRoleChangeAnswer, roleChangeRequest, type RoleChangeAnswer, type RoleMenuAction } from '../components/SessionRoles/roleModel.ts';
 import { readSearchStatus, type MemorySearchStatus } from '../components/MemoryIndex/memorySearchModel.ts';
-import type { Contact, Invite, InvitePolicy, LanStatus, MessengerSettingsView, MessengerState, Room, RoomDetail, RoomSummary, RoomVisibility, SearchResult, SendResult } from '../components/Messenger/messengerTypes.ts';
+import type { Contact, Invite, InvitePolicy, LanStatus, MessengerSettingsPatch, MessengerSettingsView, MessengerState, Room, RoomDetail, RoomSummary, RoomVisibility, SearchResult, SendResult } from '../components/Messenger/messengerTypes.ts';
 import { messengerErrorKey, messengerErrorParams } from '../components/Messenger/messengerErrors.ts';
 import type { PeerLinksRejection, PeerLinksResponse } from '../components/McpControlManager/peerLinksModel.ts';
 import type { UsageSendResult, UsageSettingsUpdate, UsageState } from '../components/UsageLimits/usageLimitsTypes.ts';
@@ -1513,7 +1513,9 @@ export const messengerApi = {
     messengerCall<{ ok: true } & LanStatus>('PATCH', '/lan', body),
   // @req FR-MSG-026 AC-4 AC-5 AC-6: the one browser entry point of the messenger settings; a patch names only the keys it changes.
   settings: () => messengerCall<{ ok: true } & MessengerSettingsView>('GET', '/settings'),
-  patchSettings: (patch: { webhookUrl?: string; hideMoveSuggestion?: boolean }) =>
+  patchSettings: (patch: MessengerSettingsPatch) =>
     messengerCall<{ ok: true } & MessengerSettingsView>('PATCH', '/settings', patch),
+  // @req FR-MSG-030 AC-16: try the configured folders again after the store could not be used.
+  retryStorage: () => messengerCall<{ ok: true } & MessengerSettingsView>('POST', '/settings/storage/retry'),
   search: (query: string) => messengerCall<SearchResult & { ok: true }>('GET', `/search?q=${encodeURIComponent(query)}`),
 };
