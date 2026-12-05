@@ -782,6 +782,15 @@ export class DecisionService {
   // @req FR-DEC-001 AC-1 AC-4
   /** Each item replaces the same item of the draft (revision 0); items not named keep their draft. */
   saveDraft(id: string, input: DecisionDraftInput): DecisionOutcome {
+    return this.writeDraft(id, input, false);
+  }
+
+  // @req FR-DEC-018 AC-10
+  /**
+   * The one draft write. replacingFromImport: the draft becomes the input alone (every revision 0 answer goes first)
+   * and the staged result is marked filled, all in the transaction that writes the answers.
+   */
+  private writeDraft(id: string, input: DecisionDraftInput, replacingFromImport: boolean): DecisionOutcome {
     const checked = this.checkDraft(id, input);
     if (!checked.ok) return checked;
     const document = this.requireDocument(id, PENDING_ONLY, []);
@@ -792,7 +801,9 @@ export class DecisionService {
       const changes = db.prepare(`UPDATE decision_requests SET ${KEEP_OR_SET_DRAFT_FIELDS} WHERE id = ? AND ${PENDING_ONLY}`)
         .run(...draftFieldParams(input), id).changes;
       if (Number(changes) === 0) return false;
+      if (replacingFromImport) db.prepare('DELETE FROM decision_answers WHERE request_id = ? AND revision = 0').run(id);
       writeDecisionAnswers(db, id, 0, checked.answers, at);
+      if (replacingFromImport) db.prepare('UPDATE decision_imports SET filled_at = ? WHERE request_id = ?').run(at, id);
       return true;
     });
     return saved ? this.changed(id, document) : this.refusal(id, document);
@@ -862,20 +873,15 @@ export class DecisionService {
 
   // @req FR-DEC-018 AC-9 AC-10
   /**
-   * Fills the draft (revision 0) from the staged result through saveDraft and marks the result filled. It decides
-   * nothing. Without a staged result, or for a request that is not pending, it answers the current state.
+   * Replaces the draft (revision 0) by the staged result through the draft write and marks the result filled, so the
+   * form equals the preview. It decides nothing. Without a staged result, or for a request that is not pending, it answers the current state.
    */
   fillFromImport(id: string): DecisionOutcome {
-    const { db, clock, notifier } = this.deps;
-    const row = getDecisionRequest(db, id);
+    const row = getDecisionRequest(this.deps.db, id);
     if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };
     const staged = this.stagedRow(id);
     if (row.status !== 'pending' || !staged) return this.refusal(id);
-    const saved = this.saveDraft(id, { answers: staged.result.answers, overallNote: staged.result.overallNote });
-    if (!saved.ok) return saved;
-    db.prepare('UPDATE decision_imports SET filled_at = ? WHERE request_id = ?').run(clock.now().toISOString(), id);
-    notifier.changed(id);
-    return this.outcome(id);
+    return this.writeDraft(id, { answers: staged.result.answers, overallNote: staged.result.overallNote }, true);
   }
 
   // @req FR-DEC-018 AC-9 AC-11
