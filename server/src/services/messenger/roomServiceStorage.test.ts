@@ -127,6 +127,24 @@ test('FR-MSG-030 AC-11: a disk error while the target is checked leaves no move 
   await svc.idle();
 });
 
+// @req FR-MSG-030 AC-2 AC-10 AC-14
+test('FR-MSG-030 AC-2 AC-10 AC-14: the file store never moves into the conversation directory, so each keeps its own marker', async () => {
+  const { fs, store, files, svc } = await service();
+  await files.put(bytes('a file'), { limitBytes: 100 });
+  const shared = path.resolve('/mnt/L');
+  const logs = await svc.patchSettings({ logsDir: shared }) as Rec;
+  assert.equal(logs.ok, true);
+  await svc.idle();
+  const into = await svc.patchSettings({ filesDir: shared }) as Rec;
+  await svc.idle();
+  assert.equal(into.code, 'VALIDATION_ERROR', 'the conversation directory is not a files directory');
+  assert.equal(into.reason, 'INSIDE_OTHER');
+  const settings = (await store.load()).settings;
+  assert.deepEqual(JSON.parse((await fs.readFile(path.join(shared, STORE_MARKER))) ?? '{}'), { storeId: settings.logsStoreId });
+  const restart = await resolveStorage(fs, { settings, dataDir: DATA, settingsUnreadable: false });
+  assert.equal(restart.state, 'ready', 'both stores are found at the next start');
+});
+
 test('FR-MSG-030 AC-2: a refused target answers VALIDATION_ERROR with the reason code and starts nothing', async () => {
   const { svc } = await service();
   const relative = await svc.patchSettings({ filesDir: 'relative/files' }) as Rec;
