@@ -255,6 +255,40 @@ test('FR-MSG-030 AC-15: with settings.json unreadable the view leaves both direc
   assert.equal('logsDir' in storage, false, 'logsDir is unknown');
 });
 
+// @req FR-MSG-030 AC-15 AC-16
+test('FR-MSG-030 AC-15 AC-16: with settings.json unreadable, choosing one directory again keeps the other unknown and the messenger unavailable', async () => {
+  const status: StorageResolution = { state: 'storage-unavailable', reason: 'SETTINGS_UNREADABLE', path: path.join(DATA, 'settings.json') };
+  const { fs, store, files, svc } = await service({ status });
+  // The real stores before settings.json broke: files in /mnt/F, the conversation logs in /mnt/L.
+  const filesDir = path.resolve('/mnt/F');
+  const logsDir = path.resolve('/mnt/L');
+  await fs.mkdir(filesDir);
+  await fs.writeFile(path.join(filesDir, STORE_MARKER), JSON.stringify({ storeId: 'st_files0001' }));
+  await fs.mkdir(path.join(logsDir, 'rooms'));
+  await fs.writeFile(path.join(logsDir, STORE_MARKER), JSON.stringify({ storeId: 'st_logs00001' }));
+
+  const first = storageOf(await svc.patchSettings({ filesDir }));
+  assert.equal(first.state, 'storage-unavailable', 'the conversation store is still unknown');
+  assert.equal(first.reason, 'SETTINGS_UNREADABLE');
+  assert.equal(first.filesDir, filesDir, 'the chosen directory is kept');
+  assert.equal('logsDir' in first, false, 'logsDir stays unknown, never the default path');
+  assert.equal(storageOf(svc.settingsView()).state, 'storage-unavailable');
+  assert.notEqual(files.root(), filesDir, 'the file store is not opened yet');
+  const unsaved = (await store.load()).settings;
+  assert.deepEqual([unsaved.filesDir, unsaved.logsDir], [undefined, undefined], 'settings.json is not written while a directory is unknown');
+
+  const second = storageOf(await svc.patchSettings({ logsDir }));
+  assert.equal(second.state, 'ready');
+  assert.deepEqual([second.filesDir, second.logsDir], [filesDir, logsDir]);
+  assert.equal(files.root(), filesDir);
+  const saved = (await store.load()).settings;
+  assert.deepEqual(
+    [saved.filesDir, saved.filesStoreId, saved.logsDir, saved.logsStoreId],
+    [filesDir, 'st_files0001', logsDir, 'st_logs00001'],
+    'both directories and their stores are saved together',
+  );
+});
+
 test('FR-MSG-030 AC-16: trying again uses the directory once it is back, and choosing a directory again adopts its store', async () => {
   const store = createMemoryRoomStore();
   const back = path.resolve('/mnt/back');
