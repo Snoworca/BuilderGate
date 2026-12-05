@@ -114,6 +114,19 @@ test('FR-MSG-030 AC-11: a directory change asked for while a move runs is refuse
   await svc.idle();
 });
 
+// @req FR-MSG-030 AC-11
+test('FR-MSG-030 AC-11: a disk error while the target is checked leaves no move slot taken', async () => {
+  const { fs, files, svc } = await service();
+  await files.put(bytes('a file'), { limitBytes: 100 });
+  const stop = fs.failOn('readdir', (target) => target === path.join(DATA, 'files'));
+  await assert.rejects(svc.patchSettings({ filesDir: path.resolve('/mnt/a') }), /readdir/u);
+  stop();
+  const second = await svc.patchSettings({ filesDir: path.resolve('/mnt/b') }) as Rec;
+  assert.notEqual(second.code, 'MOVE_IN_PROGRESS', 'no move runs, so the next change is judged on its own');
+  assert.equal(second.ok, true);
+  await svc.idle();
+});
+
 test('FR-MSG-030 AC-2: a refused target answers VALIDATION_ERROR with the reason code and starts nothing', async () => {
   const { svc } = await service();
   const relative = await svc.patchSettings({ filesDir: 'relative/files' }) as Rec;
