@@ -68,8 +68,15 @@ export function decisionExportFileName(id: string, title: string): string {
 const DENIED_ELEMENT = /<\s*\/?\s*(?:script|foreignObject|image|img|iframe|object|embed|meta|base|link|form|input|button|textarea|select|audio|video)(?![\w:.-])/i;
 const EVENT_ATTRIBUTE = /[\s"'/]on[a-z]+\s*=/i;
 const HREF = /(?:xlink:)?href\s*=\s*["']?\s*([^"'\s>]*)/gi;
-const SAFE_HREF = /^(?:#|https?:\/\/)/i;
+/** An href is taken only when it names an element of the same document. */
+const SAME_DOCUMENT_HREF = /^#/;
 const OUTSIDE_URL = /url\(\s*(?!["']?#)/i;
+const OUTSIDE_CSS = /@import|image-set\(/i;
+/** A character reference that can spell part of a CSS address: every numeric one, and the names of ( \ and @. */
+const CHARACTER_REFERENCE = /&(?:#x([0-9a-f]+)|#([0-9]+)|(lpar|bsol|commat));?/gi;
+const NAMED_CHARACTERS: Readonly<Record<string, string>> = { lpar: '(', bsol: '\\', commat: '@' };
+const STYLE_TEXT = /<style(?![\w:.-])[^>]*>([^<]*)/gi;
+const ATTRIBUTE = /([^\s"'<>\/=`]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>=`]+))/g;
 const SVG_TAG = /<\s*(\/?)\s*svg(?![\w:.-])/gi;
 // @req SEC-DEC-003 AC-8
 /** Markup that a browser reads to the end of the file, or as raw text, so the form after the diagram would be lost. */
@@ -89,6 +96,30 @@ function hasOnlyTextDescriptions(svg: string): boolean {
     if (!close || close[1].toLowerCase() !== open[1].toLowerCase()) return false;
   }
   return true;
+}
+
+/** The text as a browser reads it inside an svg, where character references stand for their characters. */
+const decodeReferences = (text: string): string => text.replace(CHARACTER_REFERENCE, (_whole, hex?: string, decimal?: string, name?: string) => {
+  if (name !== undefined) return NAMED_CHARACTERS[name.toLowerCase()];
+  const code = hex !== undefined ? Number.parseInt(hex, 16) : Number.parseInt(decimal ?? '', 10);
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd';
+});
+
+// @req SEC-DEC-003 AC-2 AC-8
+/**
+ * Whether CSS of the SVG can name an address outside the file once its character references are read: @import,
+ * image-set(, a url( that is not url(#…), or a backslash escape (which can spell any of them) in a style element, a
+ * style attribute or an attribute value that calls a function. url(#id) in an attribute stays, as markers need it.
+ */
+function hasOutsideCss(svg: string): boolean {
+  const decoded = decodeReferences(svg);
+  if (OUTSIDE_CSS.test(decoded) || OUTSIDE_URL.test(decoded)) return true;
+  for (const style of svg.matchAll(STYLE_TEXT)) if (decodeReferences(style[1]).includes('\\')) return true;
+  for (const attribute of svg.matchAll(ATTRIBUTE)) {
+    const value = decodeReferences(attribute[2] ?? attribute[3] ?? attribute[4] ?? '');
+    if (value.includes('\\') && (attribute[1].toLowerCase() === 'style' || value.includes('('))) return true;
+  }
+  return false;
 }
 
 /** Whether the SVG names an id or an attribute of the form, which would let it stand in for a form element. */
@@ -157,8 +188,8 @@ function isWellNestedSvgMarkup(svg: string): boolean {
 // @req SEC-DEC-003 AC-8
 /**
  * The second check of a diagram the browser secured, done without a DOM because the file leaves the machine: one svg
- * element of at most 1 MiB that names no denied element, event attribute, script address, outside address or import,
- * nothing that would swallow the form written after it, no id or attribute the form script looks up, and only
+ * element of at most 1 MiB that names no denied element, event attribute, script address, import, href other than a
+ * same-document #… one (on any element, a included) or CSS that can reach outside the file, nothing that would swallow the form written after it, no id or attribute the form script looks up, and only
  * well nested tags of the closed SVG element list.
  * A refused diagram is written as its source; nothing in an SVG is ever rewritten.
  */
@@ -167,7 +198,8 @@ export function isExportableSvg(svg: unknown): svg is string {
   const text = svg.trim();
   if (!isOneSvgElement(text)) return false;
   if (DENIED_ELEMENT.test(text) || EVENT_ATTRIBUTE.test(text) || /javascript:/i.test(text) || /@import/i.test(text) || OUTSIDE_URL.test(text)) return false;
-  for (const href of text.matchAll(HREF)) if (!SAFE_HREF.test(href[1])) return false;
+  for (const href of text.matchAll(HREF)) if (!SAME_DOCUMENT_HREF.test(href[1])) return false;
+  if (hasOutsideCss(text)) return false;
   if (SWALLOWING.test(text) || !hasOnlyTextDescriptions(text) || namesFormElement(text)) return false;
   return isWellNestedSvgMarkup(text);
 }
