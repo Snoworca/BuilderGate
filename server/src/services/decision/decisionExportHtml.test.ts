@@ -288,3 +288,27 @@ test('SEC-DEC-003 AC-8: an SVG that would swallow the rest of the file (a commen
   assert.equal(isExportableSvg(described), true, 'a title and a description of text only are drawn');
   assert.deepEqual(formOf(build({ diagrams: [{ sourceHash: sha(FENCE), svg: described }] }).html), WHOLE_FORM);
 });
+
+test('SEC-DEC-003 AC-8: an SVG that an HTML parser would let run into the form (an HTML breakout before a raw text element, an unclosed attribute quote) is written as source', () => {
+  const running = [
+    '<svg><p><style></svg>', '<svg><b><title>x</title><style>a{}</svg>', '<svg><p><math><annotation-xml encoding="text/html"><style></svg>', "<svg><g x='</svg>",
+  ];
+  for (const svg of running) {
+    const built = build({ diagrams: [{ sourceHash: sha(FENCE), svg }] });
+    assert.deepEqual(formOf(built.html), WHOLE_FORM, svg);
+    assert.equal(isExportableSvg(svg), false, svg);
+    assert.deepEqual(built.diagrams, { drawn: 0, asSource: 1 }, svg);
+  }
+  const drawn = [
+    '<svg xmlns="http://www.w3.org/2000/svg"><g id="a"><text>x</text></g><title>T</title></svg>',
+    svgWrap('<style>.a{fill:red} g > .b{stroke:#000}</style><g class="a"><rect class="b" width="1" height="1"/></g>'),
+    svgWrap('<defs><marker id="arrow" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>'
+      + '<path d="M0,0 L5,5" marker-end="url(#arrow)"/><text x="1" y=\'2\'><tspan>A &amp; B</tspan></text>'),
+  ];
+  for (const svg of drawn) {
+    assert.equal(isExportableSvg(svg), true, svg);
+    const built = build({ diagrams: [{ sourceHash: sha(FENCE), svg }] });
+    assert.deepEqual(built.diagrams, { drawn: 1, asSource: 0 }, svg);
+    assert.deepEqual(formOf(built.html), WHOLE_FORM, svg);
+  }
+});
