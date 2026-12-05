@@ -1,0 +1,59 @@
+{
+  "base": "32ad8f53",
+  "head": "37d07747e585af70fecfe427b66e3b04c066125f",
+  "verdict": "pass",
+  "findings": [
+    {
+      "id": "F-1",
+      "severity": "medium",
+      "file": "frontend/src/components/decision/decisionMermaidView.ts",
+      "line": "touchActionFor / DecisionMermaidViewer.tsx usePointerGestures.onPointerDown",
+      "summary": "At the fitted size the inline viewport has touch-action \"pan-x pan-y\", so a two-finger pinch that starts there is likely taken by the browser as a pan and ended with pointercancel before the pinch handler can zoom (FR-DEC-015 AC-6). Static reading only; not checked on a device, and the unit tests drive synthetic pointer events that cannot show it.",
+      "failure_scenario": "On a phone, a diagram at the fitted size inside a scrollable decision window: the user puts two fingers on it and spreads them. The browser decides the gesture from the touch-action fixed at touch start (pan allowed), starts a scroll as soon as the centroid moves, and sends pointercancel for both pointers; onPointerEnd clears them and the scale stays 1. Zoom works only through the + button, after which touch-action becomes none.",
+      "fix_hint": "Verify on a real touch device. If confirmed, either accept the + button as the entry to zoom on touch and say so in AC-6, or handle two-finger touchmove with a non-passive native listener that calls preventDefault when two touches are down, keeping one-finger scroll."
+    },
+    {
+      "id": "F-2",
+      "severity": "low",
+      "file": "frontend/src/components/decision/DecisionItemCard.tsx",
+      "line": "useLimitedInput.onChange",
+      "summary": "While an IME composition is under way the over-limit text is passed on unchanged, and every change is saved as the draft, so the server refuses it with DECISION_TEXT_TOO_LONG and the window shows that error until the composition ends.",
+      "failure_scenario": "A text item with maxLength 10 holds 10 characters. The user types one Korean jamo: the field holds 11 code points in composition, which for Korean stays open until the next key or blur. applyChanges saves the draft, the server answers DECISION_TEXT_TOO_LONG, setError shows \"A written answer is longer than its question allows\" although the window will cut the character itself at compositionend. Ctrl+Enter during that composition submits the 11 characters and is refused the same way.",
+      "fix_hint": "Do not save the draft (or cut the saved copy with limitCodePoints) while composedFrom is set; keep showing the composed text in the field."
+    }
+  ],
+  "dropped": [
+    {
+      "id": "D-1",
+      "reason": "limitInsertedCodePoints cuts the end of the text when the previous text is already over the limit and the user deletes. No reachable path found: the server refuses over-limit drafts and compositionend cuts before the next plain edit."
+    },
+    {
+      "id": "D-2",
+      "reason": "popoutStore refactor (openPopoutPage shared by window pop-out and diagram window): compared old and new order of load wait, poll, pagehide, cleanups and close; no behaviour change found. onReady closes over entry before its declaration but is never called synchronously."
+    },
+    {
+      "id": "D-3",
+      "reason": "Diagram window security: it draws only the string secureDiagram returned, in the script-less pop-out page, with links limited to http(s) target=_blank noopener. No new path for agent content."
+    },
+    {
+      "id": "D-4",
+      "reason": "Listener/timer/window leaks in DecisionMermaidViewer: pagehide listeners on owner and main windows are removed in the effect cleanup, which also closes the window; the poll interval is cleared by stop(). owner identity is stable (mainOwnerDocument is one object), so the effect does not rerun per render."
+    },
+    {
+      "id": "D-5",
+      "reason": "handleMessageSend now resolves deliveryMode before validation: resolveDeliveryMode cannot throw and the tool has no output schema, so adding next to ok results is safe; a peer relay adds none."
+    },
+    {
+      "id": "D-6",
+      "reason": "Fence-aware nesting check (decisionRequestValidation.ts): read for obvious under-count paths (blank-line close, marker close, unsure fences fall back to counting as markdown); none found by reading. Not executed, so this is not a proof of the never-below-real-depth property; the tests in McpDecisionTools.test.ts carry that claim."
+    },
+    {
+      "id": "D-7",
+      "reason": "i18n and token rules: new keys exist in both catalogs, no Korean literal in src, new CSS uses tokens only; UsageLimits.css literal replaced by var(--agent-claude). No sealed source file among the six pinned ones except none (McpToolService.ts is not pinned)."
+    },
+    {
+      "id": "D-8",
+      "reason": "Cross-wave #357/#356 edits to DecisionWindow.css and the decision components touch separate rules and components; no overlap in behaviour found."
+    }
+  ]
+}
