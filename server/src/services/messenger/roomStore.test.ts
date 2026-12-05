@@ -304,3 +304,25 @@ test('FR-MSG-030 AC-15 AC-16: a settings.json repaired on disk is readable at th
     for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// @req FR-MSG-030 AC-15
+test('FR-MSG-030 AC-15: an unreadable settings.json stays unreadable at the next start, also for settings saved only once', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-rooms-'));
+  try {
+    // One move commit saved settings.json once, so it has no .bak; then the file got damaged.
+    await createFileRoomStore(dir).saveSettings({ ...SIZES, hideMoveSuggestion: false, filesDir: '/moved/files', filesStoreId: 'st_abcd1234' });
+    assert.equal(readdirSync(dir).includes('settings.json.bak'), false, 'saved once: no .bak');
+    writeFileSync(path.join(dir, 'settings.json'), '{"filesDir": "/moved/files", "filesStoreId": "st_abc');
+    assert.equal((await createFileRoomStore(dir).load()).settingsUnreadable, true, 'first start');
+    // The user restarts the server: a new process, a new store.
+    const second = await createFileRoomStore(dir).load();
+    assert.equal(second.settingsUnreadable, true, `second start must not fall back to the default path: ${JSON.stringify(readdirSync(dir))}`);
+    assert.equal(second.settings.filesDir, undefined);
+    // Choosing the directories again saves settings.json, and from then on it is read.
+    const chosen = createFileRoomStore(dir);
+    await chosen.saveSettings({ ...SIZES, hideMoveSuggestion: false });
+    assert.equal((await createFileRoomStore(dir).load()).settingsUnreadable, false, 'a saved settings.json is readable again');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
