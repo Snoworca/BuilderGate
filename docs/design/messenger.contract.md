@@ -158,7 +158,7 @@ Descriptions must state: input starting with `[BG-ROOM:` is a room message; repl
 
 `RoomSummary = {id, name, hostNode, isHost, hostOnline, lastAt, lastText, lastFrom, unread, mention, held, invitedPending: string[]}`. `Contact = {name, state: 'connected'|'disconnected'|'requested'|'pending-in', lastSeen?, address?}`. `Invite = {id, room: {id, name, hostNode, people, sessions}, invitedBy, message?, at}`.
 
-WS: server calls `wsRouter.broadcastAll('messenger:changed', {roomId?, reason})` after every state change; the UI refetches `/state` (debounced 150 ms) and the open room. Add the handler through a multi-subscriber registration in `WebSocketContext` (pattern `registerFileJobHandler`), not by replacing `setWorkspaceHandlers`.
+WS: server calls `wsRouter.broadcastAll('messenger:changed', {roomId?, reason, move?})` after every state change; `move` (FR-MSG-030 AC-12) rides on the `settings` events of a directory move — `{ kind, state: 'copying', copiedBytes, totalBytes }` at the start and at most every 250 ms, then `{ kind, state: 'done' | 'failed', copiedBytes, totalBytes, error? }` at the end; the UI refetches `/state` (debounced 150 ms) and the open room. Add the handler through a multi-subscriber registration in `WebSocketContext` (pattern `registerFileJobHandler`), not by replacing `setWorkspaceHandlers`.
 
 ## 10. Webhook (FR-MSG-015)
 

@@ -90,7 +90,7 @@ export interface RoomServiceDeps {
   sessions: { list(): LocalSession[] };
   /** true when written; false for a write error; { ok:false, code } for a refusal (AGENT_NOT_READY, PASTE_MULTILINE_UNSUPPORTED, an input gateway code). */
   paster: { paste(sessionKey: string, text: string, submit: boolean): Promise<boolean | { ok: false; code: string }> };
-  notify: (change: { roomId?: string; reason: string }) => void;
+  notify: (change: { roomId?: string; reason: string; move?: MoveEvent }) => void;
   /** FR-MSG-015: posts `text` to the webhook at `url`. */
   webhook?: (url: string, text: string) => Promise<void> | void;
   net?: RoomNetPort;
@@ -119,6 +119,15 @@ interface MoveView {
   state: 'checking' | 'copying';
   copiedBytes: number;
   totalBytes: number;
+}
+
+/** @req FR-MSG-030 AC-12: a move as messenger:changed carries it, from its start to its end. */
+export interface MoveEvent {
+  kind: StorageKind;
+  state: 'copying' | 'done' | 'failed';
+  copiedBytes: number;
+  totalBytes: number;
+  error?: string;
 }
 
 /** @req FR-MSG-030 AC-8 AC-9: how the last move ended; the card shows the old path, whose copy was left there. */
@@ -1146,7 +1155,8 @@ export class RoomService {
     }
     this.moves.update({ kind, state: 'copying', copiedBytes: 0, totalBytes: total });
     this.track(this.runMove(kind, dirs, checked.target));
-    this.changed(undefined, 'settings');
+    // @req FR-MSG-030 AC-12
+    this.changed(undefined, 'settings', { kind, state: 'copying', copiedBytes: 0, totalBytes: total });
     return { ...this.settingsView(), move: { kind, state: 'copying' } };
   }
 
@@ -1169,12 +1179,17 @@ export class RoomService {
       }),
       progress: (copiedBytes, totalBytes) => this.moveProgress(kind, copiedBytes, totalBytes),
     }, planMove(kind, dirs, target, `st_${randomBytes(8).toString('hex')}`));
+    const ended = this.moves.current();
     this.moves.end();
     this.lastMove = result.ok
       ? { kind, state: 'done', from, to: target }
       : { kind, state: 'failed', from, to: target, error: result.code, step: result.step };
     if (!result.ok) this.log({ event: 'messenger.storage.move.failed', kind, step: result.step, message: result.message });
-    this.changed(undefined, 'settings');
+    // @req FR-MSG-030 AC-12: the end goes out with the bytes copied and, after a failure, its error.
+    this.changed(undefined, 'settings', {
+      kind, state: result.ok ? 'done' : 'failed', copiedBytes: ended?.copiedBytes ?? 0, totalBytes: ended?.totalBytes ?? 0,
+      ...(result.ok ? {} : { error: result.code }),
+    });
   }
 
   /** @req FR-MSG-030 AC-12: the progress goes out with messenger:changed at the start, the end and every 250 ms between. */
@@ -1183,7 +1198,8 @@ export class RoomService {
     const at = (this.deps.now?.() ?? new Date()).getTime();
     if (copiedBytes !== 0 && copiedBytes !== totalBytes && at - this.lastProgressAt < MOVE_PROGRESS_EVERY_MS) return;
     this.lastProgressAt = at;
-    this.changed(undefined, 'settings');
+    // @req FR-MSG-030 AC-12
+    this.changed(undefined, 'settings', { kind, state: 'copying', copiedBytes, totalBytes });
   }
 
   /**
@@ -3503,11 +3519,11 @@ export class RoomService {
     return this.deps.sleep ? this.deps.sleep(ms) : new Promise<void>((resolve) => setTimeout(resolve, ms));
   }
 
-  private changed(roomId: string | undefined, reason: string): void {
+  private changed(roomId: string | undefined, reason: string, move?: MoveEvent): void {
     const record = roomId === undefined ? undefined : this.records.get(roomId);
     if (record) this.announceIfChanged(record);
     this.persist();
-    this.deps.notify(roomId ? { roomId, reason } : { reason });
+    this.deps.notify({ ...(roomId ? { roomId } : {}), reason, ...(move ? { move } : {}) });
   }
 
   /** @req FR-MSG-024 AC-10: coalesced — a burst of changes during a save adds one save; no send answer awaits it. */
