@@ -95,12 +95,28 @@ export function markUploadAgain(staged: readonly StagedFile[], fileId: string): 
   });
 }
 
-export function postAttachments(staged: readonly StagedFile[]): PostAttachment[] {
-  return staged.flatMap((file) => (file.id === undefined ? [] : [{
+export type UploadedFile = StagedFile & { readonly id: string };
+
+// @req FR-MSG-033 AC-7 AC-12: the same bytes upload to one id, so a send carries each id once, the first kept.
+export function uploadedFiles(staged: readonly StagedFile[]): UploadedFile[] {
+  const seen = new Set<string>();
+  return staged.flatMap((file) => {
+    if (file.id === undefined || seen.has(file.id)) return [];
+    seen.add(file.id);
+    return [file as UploadedFile];
+  });
+}
+
+export function postAttachment(file: UploadedFile): PostAttachment {
+  return {
     id: file.id,
     name: file.name,
     ...(file.width === undefined ? {} : { width: file.width }),
     ...(file.height === undefined ? {} : { height: file.height }),
     ...(file.thumb === undefined ? {} : { thumb: file.thumb }),
-  }]));
+  };
+}
+
+export function postAttachments(staged: readonly StagedFile[]): PostAttachment[] {
+  return uploadedFiles(staged).map(postAttachment);
 }

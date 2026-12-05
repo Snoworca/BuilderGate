@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../ui';
 import { t } from '../../i18n/i18n.ts';
 import { messengerApi, roomFileUploadPort } from '../../services/api.ts';
-import { applyUpload, stageFiles, unstage, type StagedFile, type StagingRefusal } from './attachmentModel.ts';
+import { applyUpload, postAttachment, stageFiles, unstage, uploadedFiles, type StagedFile, type StagingRefusal } from './attachmentModel.ts';
 import { createAttachmentUploader } from './attachmentUpload.ts';
 import { formatFileSize } from './attachmentView.ts';
 import { messengerErrorKey } from './messengerErrors.ts';
@@ -107,14 +107,8 @@ export function useAttachmentStaging(roomId: string): AttachmentStagingControl {
       uploader.start(key, roomId, prepared.current.get(key)?.body ?? file.body);
     },
     take() {
-      const files = stagedRef.current.flatMap((file) => (file.id === undefined ? [] : [{
-        id: file.id,
-        name: file.name,
-        ...(file.width === undefined ? {} : { width: file.width }),
-        ...(file.height === undefined ? {} : { height: file.height }),
-        ...(file.thumb === undefined ? {} : { thumb: file.thumb }),
-        body: prepared.current.get(file.key)?.body ?? file.body,
-      }]));
+      // @req FR-MSG-033 AC-7 AC-12
+      const files = uploadedFiles(stagedRef.current).map((file) => ({ ...postAttachment(file), body: prepared.current.get(file.key)?.body ?? file.body }));
       prepared.current.clear();
       change(() => []);
       setRefused([]);
