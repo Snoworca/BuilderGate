@@ -371,3 +371,59 @@ test('FR-MSG-024 AC-14: the paste framing and the Enter delay are the ones from 
   await net.idle();
   assert.deepEqual(alice.pastes, [{ sessionKey: 'a1', text: '[BG-ROOM:r | alice] 안녕', submit: true }]);
 });
+
+/** The typed text of each paste, without the [BG-ROOM:… | sender] frame. */
+function bodies(server: FakeServer, sessionKey: string): string[] {
+  return texts(server, sessionKey).map((text) => text.replace(/^\[BG-ROOM:[^\]]*\] /u, ''));
+}
+
+// @req FR-MSG-024 AC-13
+test('FR-MSG-024 AC-13, FR-MSG-025 AC-3: on a member PC a message sent after an earlier one answered waiting-host is numbered and pasted after it', async () => {
+  const { net, alice, bob, roomId } = await hostAndMember();
+  let firstPost = true;
+  net.hold = (call) => {
+    if (call.tool !== ROOM_PEER.post || !firstPost) return false;
+    firstPost = false;
+    return true;
+  };
+  const sendingFirst = bob.svc.postFromUi(roomId, 'first typed', { clientMsgId: 'cm_firstTyped1' });
+  await until(() => net.heldCount === 1 && bob.hostWaits.length === 1, 'the first post is open and the member waits');
+  net.endHostWaits('bob');
+  const first = await sendingFirst as Rec;
+  assert.equal(first.status, 'waiting-host');
+  // The browser queue (roomSendQueue) sends the next row as soon as the previous one answered.
+  const sendingSecond = bob.svc.postFromUi(roomId, 'second typed', { clientMsgId: 'cm_secondTyped' });
+  await until(() => bob.hostWaits.length === 1, 'the second send waits for the keeping PC');
+  net.endHostWaits('bob');
+  const second = await sendingSecond as Rec;
+  assert.equal(second.ok, true, JSON.stringify(second));
+  net.hold = null;
+  net.releaseHeld(true);
+  await net.idle();
+  const hostLog = ((await view(alice, roomId)).messages as Rec[]).filter((message) => (message.from as Rec).kind !== 'system');
+  const firstSeq = hostLog[0]?.seq as number;
+  assert.deepEqual(hostLog.map((message) => [message.seq, message.text]), [[firstSeq, 'first typed'], [firstSeq + 1, 'second typed']]);
+  for (const sessionKey of ['a1', 'a2']) assert.deepEqual(bodies(alice, sessionKey), ['first typed', 'second typed'], `pastes into ${sessionKey}`);
+  for (const sessionKey of ['b1', 'b2']) assert.deepEqual(bodies(bob, sessionKey), ['first typed', 'second typed'], `pastes into ${sessionKey}`);
+});
+
+// @req FR-MSG-024 AC-8
+test('FR-MSG-024 AC-8: a repeated clientMsgId answers the stored message even after a session it mentions has left the room', async () => {
+  const { net, alice, bob, roomId } = await hostAndMember();
+  const id = 'cm_mentionLeft';
+  const first = await alice.svc.postFromUi(roomId, '@bob::api 확인', { clientMsgId: id }) as Rec;
+  assert.equal(first.ok, true, JSON.stringify(first));
+  await net.idle();
+  bob.sessions.splice(bob.sessions.findIndex((session) => session.sessionKey === 'b1'), 1);
+  await bob.svc.tick();
+  await net.idle();
+  const fresh = await alice.svc.postFromUi(roomId, '@bob::api 다시') as Rec;
+  assert.deepEqual([fresh.ok, fresh.code], [false, 'TARGET_NOT_FOUND'], 'the mentioned session has left the room');
+  const before = ((await view(alice, roomId)).messages as Rec[]).length;
+  const again = await alice.svc.postFromUi(roomId, '@bob::api 확인', { clientMsgId: id }) as Rec;
+  assert.deepEqual([again.ok, again.messageId, again.seq, again.status], [true, id, first.seq, 'sequenced'], JSON.stringify(again));
+  await net.idle();
+  const after = (await view(alice, roomId)).messages as Rec[];
+  assert.equal(after.length, before, 'nothing new is stored');
+  assert.equal(after.filter((message) => message.clientMsgId === id).length, 1);
+});
