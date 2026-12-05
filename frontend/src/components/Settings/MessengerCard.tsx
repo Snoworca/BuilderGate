@@ -71,12 +71,16 @@ function SizeField({ testId, label, help, bytes, disabled, onSave }: {
   testId: string; label: string; help: string; bytes: number; disabled: boolean; onSave: (bytes: number) => void;
 }) {
   const [draft, setDraft] = useState(String(mib(bytes)));
-  useEffect(() => { setDraft(String(mib(bytes))); }, [bytes]);
+  // @req FR-MSG-029 AC-7 AC-10: whether the user edited the field since the server's value arrived or since a save.
+  const [edited, setEdited] = useState(false);
+  useEffect(() => { setDraft(String(mib(bytes))); setEdited(false); }, [bytes]);
   const commit = () => {
     // @req FR-MSG-029 AC-7 AC-10: an untouched field never rewrites a stored value that is not a whole MiB.
-    if (draft === String(mib(bytes))) return;
+    if (!edited) return;
     const value = Number(draft);
-    if (Number.isFinite(value) && value > 0 && value * MiB !== bytes) onSave(Math.round(value * MiB));
+    if (!Number.isFinite(value) || value <= 0 || value * MiB === bytes) return;
+    setEdited(false);
+    onSave(Math.round(value * MiB));
   };
   return (
     <Field className="settings-field-row" label={label} htmlFor={testId} help={help}>
@@ -87,7 +91,7 @@ function SizeField({ testId, label, help, bytes, disabled, onSave }: {
         min={1}
         value={draft}
         disabled={disabled}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => { setDraft(event.target.value); setEdited(true); }}
         onBlur={commit}
         onKeyDown={(event) => { if (event.key === 'Enter') commit(); }}
       />
