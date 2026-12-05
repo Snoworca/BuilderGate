@@ -2,6 +2,7 @@
 // validates and patches every key; the store and the room service both go through it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   MESSENGER_SETTINGS_DEFAULTS,
   applyMessengerSettingsPatch,
@@ -62,6 +63,13 @@ test('FR-MSG-026 AC-3, FR-MSG-015 AC-3: a valid patch returns new settings that 
   const shown = applyMessengerSettingsPatch(current, { hideMoveSuggestion: false });
   assert.equal(shown.ok && shown.settings.hideMoveSuggestion, false);
   assert.equal(shown.ok && shown.settings.webhookUrl, 'https://chat.example/hook');
+});
+
+test('FR-MSG-026 AC-7: the messenger settings stay out of the runtime config and its pinned inventory', () => {
+  for (const file of ['../../schemas/config.schema.ts', '../../schemas/settingsInventory.json', '../RuntimeConfigStore.ts', '../SettingsService.ts']) {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+    for (const key of ['hideMoveSuggestion', 'messengerSettings']) assert.equal(source.includes(key), false, `${file} names ${key}`);
+  }
 });
 
 test('FR-MSG-026 AC-4, FR-MSG-015 AC-1: the settings view says whether a webhook is set and never carries the address', () => {
