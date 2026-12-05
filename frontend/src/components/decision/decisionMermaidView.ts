@@ -136,6 +136,27 @@ export function heightCapApplies(view: MermaidView, surface: { touchInput: boole
   return !surface.touchInput || touchPans(view, false);
 }
 
+/** Where the diagram box is on the screen before a zoom, on the vertical axis, in CSS pixels. */
+export interface BoxPlace {
+  readonly boxTop: number;
+  readonly boxHeight: number;
+  /** The top of what the page scroller shows. */
+  readonly visibleTop: number;
+}
+
+// @req FR-DEC-015 AC-15
+/**
+ * The view for a zoom that starts the height cap. The tall box becomes a short one at the same
+ * top, so a zoom around the middle of the tall box would leave the user far from where they were:
+ * instead the diagram row that `current` showed at the top of the visible part of the box is at
+ * the top of the box in the answer. Scale and sideways offset are those of `next`.
+ */
+export function viewWhenCapStarts(current: MermaidView, next: MermaidView, place: BoxPlace): MermaidView {
+  const boxRow = Math.min(place.boxHeight, Math.max(0, place.visibleTop - place.boxTop));
+  const diagramRow = (boxRow - current.y) / current.scale;
+  return { scale: next.scale, x: next.x, y: 0 - diagramRow * next.scale };
+}
+
 export type ViewKeyAction =
   | { readonly kind: 'zoomIn' }
   | { readonly kind: 'zoomOut' }

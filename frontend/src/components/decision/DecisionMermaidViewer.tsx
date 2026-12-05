@@ -3,8 +3,8 @@
 // and has no other way to put content anywhere. A view is one CSS transform on the element around
 // the SVG, so changing it draws nothing again. The separate window is the app's pop-out page, which
 // loads no script: the same component is drawn into it through a portal from this tree.
-import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { Dispatch, PointerEvent as ReactPointerEvent, SetStateAction } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { t } from '../../i18n/i18n.ts';
 import { useResponsive } from '../../hooks/useResponsive.ts';
@@ -27,11 +27,13 @@ import {
   touchPans,
   viewAfterKey,
   viewTransform,
+  viewWhenCapStarts,
   wheelFactor,
   wheelZooms,
   zoomBy,
   zoomIn,
   zoomOut,
+  type BoxPlace,
   type MermaidView,
   type ViewPoint,
 } from './decisionMermaidView.ts';
@@ -61,6 +63,19 @@ interface DrawnDiagram {
   viewBox: string | null;
 }
 
+/** Changes the view of a surface from the view it has. */
+type ChangeView = (change: (current: MermaidView) => MermaidView) => void;
+
+// @req FR-DEC-015 AC-15
+/** Where the viewport is on the screen, and where the part of the page that its scroller shows starts. */
+function boxPlace(viewport: HTMLElement): BoxPlace {
+  const box = viewport.getBoundingClientRect();
+  const styleOf = viewport.ownerDocument.defaultView;
+  let scroller = viewport.parentElement;
+  while (scroller !== null && styleOf !== null && !/^(?:auto|scroll)$/.test(styleOf.getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+  return { boxTop: box.top, boxHeight: box.height, visibleTop: scroller?.getBoundingClientRect().top ?? 0 };
+}
+
 const distance = (a: ViewPoint, b: ViewPoint) => Math.hypot(a.x - b.x, a.y - b.y);
 const middle = (a: ViewPoint, b: ViewPoint): ViewPoint => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
@@ -88,7 +103,7 @@ interface PointerGestures {
 function usePointerGestures(
   view: MermaidView,
   standalone: boolean,
-  setView: Dispatch<SetStateAction<MermaidView>>,
+  setView: ChangeView,
   pointAt: (clientX: number, clientY: number) => ViewPoint,
 ): PointerGestures {
   const [dragging, setDragging] = useState(false);
@@ -143,6 +158,30 @@ function DiagramSurface({ svg, standalone, touchInput, onOpenWindow }: SurfacePr
   const rootRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const capped = heightCapApplies(view, { touchInput, standalone });
+
+  // @req FR-DEC-015 AC-15
+  /**
+   * Every zoom and pan goes through here. The change that starts the height cap -- on touch input,
+   * the first zoom-in from the fitted size -- is anchored to what the user was looking at. The
+   * measurement only reads the page, so running the update twice gives the same view.
+   */
+  const changeView = useCallback<ChangeView>((change) => {
+    setView((current) => {
+      const next = change(current);
+      const viewport = viewportRef.current;
+      const capStarts = !heightCapApplies(current, { touchInput, standalone }) && heightCapApplies(next, { touchInput, standalone });
+      return capStarts && viewport !== null ? viewWhenCapStarts(current, next, boxPlace(viewport)) : next;
+    });
+  }, [touchInput, standalone]);
+
+  // @req FR-DEC-015 AC-15
+  // The box just became the short one; the page may have been showing a part of the tall one that is gone.
+  const wasCapped = useRef(capped);
+  useLayoutEffect(() => {
+    if (touchInput && capped && !wasCapped.current) viewportRef.current?.scrollIntoView?.({ block: 'nearest' });
+    wasCapped.current = capped;
+  }, [capped, touchInput]);
 
   /** A place on the screen, measured from the top-left of the fitted diagram. Offsets ignore the transform. */
   const pointAt = useCallback((clientX: number, clientY: number): ViewPoint => {
@@ -171,14 +210,14 @@ function DiagramSurface({ svg, standalone, touchInput, onOpenWindow }: SurfacePr
       if (!wheelZooms(event, standalone)) return;
       event.preventDefault();
       const around = pointAt(event.clientX, event.clientY);
-      setView((current) => zoomBy(current, wheelFactor(event.deltaY), around));
+      changeView((current) => zoomBy(current, wheelFactor(event.deltaY), around));
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.target !== viewport || keyAction(event) === null) return;
       event.preventDefault();
       event.stopPropagation();
       const around = centre();
-      setView((current) => viewAfterKey(current, event, around) ?? current);
+      changeView((current) => viewAfterKey(current, event, around) ?? current);
     };
     viewport.addEventListener('wheel', onWheel, { passive: false });
     viewport.addEventListener('keydown', onKeyDown);
@@ -186,15 +225,15 @@ function DiagramSurface({ svg, standalone, touchInput, onOpenWindow }: SurfacePr
       viewport.removeEventListener('wheel', onWheel);
       viewport.removeEventListener('keydown', onKeyDown);
     };
-  }, [standalone, pointAt, centre]);
+  }, [standalone, pointAt, centre, changeView]);
 
-  const { dragging, onPointerDown, onPointerMove, onPointerEnd } = usePointerGestures(view, standalone, setView, pointAt);
+  const { dragging, onPointerDown, onPointerMove, onPointerEnd } = usePointerGestures(view, standalone, changeView, pointAt);
 
   return (
     <div ref={rootRef} className="decision-mermaid-viewer">
       <div className="decision-mermaid-toolbar" role="toolbar" aria-label={t('decision.mermaid.toolbar')}>
-        <IconButton icon="plus" label={t('decision.mermaid.zoomIn')} data-decision-mermaid-action="zoomIn" disabled={!canZoomIn(view)} onClick={() => setView((current) => zoomIn(current, centre()))} />
-        <IconButton icon="minimize" label={t('decision.mermaid.zoomOut')} data-decision-mermaid-action="zoomOut" disabled={!canZoomOut(view)} onClick={() => setView((current) => zoomOut(current, centre()))} />
+        <IconButton icon="plus" label={t('decision.mermaid.zoomIn')} data-decision-mermaid-action="zoomIn" disabled={!canZoomIn(view)} onClick={() => changeView((current) => zoomIn(current, centre()))} />
+        <IconButton icon="minimize" label={t('decision.mermaid.zoomOut')} data-decision-mermaid-action="zoomOut" disabled={!canZoomOut(view)} onClick={() => changeView((current) => zoomOut(current, centre()))} />
         <IconButton icon="maximize" label={t('decision.mermaid.reset')} data-decision-mermaid-action="reset" onClick={() => setView(FITTED_VIEW)} />
         {onOpenWindow !== undefined && (
           <IconButton
@@ -216,7 +255,7 @@ function DiagramSurface({ svg, standalone, touchInput, onOpenWindow }: SurfacePr
         role="group"
         aria-label={t('decision.mermaid.viewport')}
         data-decision-mermaid-dragging={dragging ? 'true' : 'false'}
-        data-decision-mermaid-height-capped={heightCapApplies(view, { touchInput, standalone }) ? 'true' : undefined}
+        data-decision-mermaid-height-capped={capped ? 'true' : undefined}
         style={{ touchAction: touchActionFor(view, standalone) }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

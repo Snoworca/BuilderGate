@@ -198,6 +198,12 @@
   overflow-x: auto;
 }
 
+/* FR-DEC-015 AC-16: a drawn diagram is clipped by its own viewport. A wrapper that scrolls would be the box the
+   sticky toolbar sticks to, in place of the page. */
+.decision-md-mermaid[data-decision-mermaid="drawn"] {
+  overflow-x: visible;
+}
+
 .decision-md-mermaid-svg svg {
   max-width: 100%;
   height: auto;
@@ -1367,13 +1373,20 @@
    origin is the top-left of the fitted diagram. */
 .decision-mermaid-viewer {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-/* FR-DEC-015 AC-1: at the top-right of the diagram box, shown when the diagram is hovered or holds the focus. */
+/* FR-DEC-015 AC-1: at the top-right of the diagram box, shown when the diagram is hovered or holds the focus.
+   FR-DEC-015 AC-16: it shares the one grid cell with the viewport and sticks to the top of the page scroller, so it
+   stays on screen while any part of a box taller than the screen is. */
 .decision-mermaid-toolbar {
-  position: absolute;
+  position: sticky;
   top: var(--sp-1);
-  right: var(--sp-1);
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: end;
+  margin: var(--sp-1);
   z-index: 1;
   display: flex;
   gap: var(--sp-1);
@@ -1399,6 +1412,7 @@
 /* FR-DEC-015 AC-5 AC-6: the diagram is dragged inside this box. */
 .decision-mermaid-viewport {
   position: relative;
+  grid-area: 1 / 1;
   overflow: hidden;
   border-radius: var(--r-md);
   cursor: grab;
@@ -1452,6 +1466,14 @@
   max-height: none;
 }
 
+/* The window does not scroll: its viewer is a plain block and the toolbar keeps a fixed place in it. */
+.decision-mermaid-window .decision-mermaid-viewer {
+  display: block;
+}
+
 .decision-mermaid-window .decision-mermaid-toolbar {
+  position: absolute;
+  right: var(--sp-1);
+  margin: 0;
   opacity: 1;
 }
