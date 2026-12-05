@@ -42,10 +42,21 @@ test('FR-UIDS-027 AC-1: the index covers every card and every field label the pa
   }
   const indexed = new Set(Object.values(SETTINGS_CARD_SEARCH_KEYS).flatMap((card) => card.labels as readonly string[]));
   const source = readFileSync(new URL('../../src/components/Settings/SettingsPage.tsx', import.meta.url), 'utf8')
-    + readFileSync(new URL('../../src/components/Settings/PasskeyCard.tsx', import.meta.url), 'utf8');
+    + readFileSync(new URL('../../src/components/Settings/PasskeyCard.tsx', import.meta.url), 'utf8')
+    + readFileSync(new URL('../../src/components/Settings/MessengerCard.tsx', import.meta.url), 'utf8');
   const rendered = [...source.matchAll(/(?<![-\w])label=\{t\('([^']+)'\)\}/g)].map((match) => match[1]);
   assert.ok(rendered.length >= 30, 'the page labels were found');
   for (const key of rendered) assert.ok(indexed.has(key), `label ${key} is not searchable`);
+});
+
+test('FR-MSG-026 AC-5: the Messenger card is found by its title and by its switch label', () => {
+  const keys = SETTINGS_CARD_SEARCH_KEYS.messenger;
+  assert.equal(keys.title, 'settings.messenger.title');
+  assert.deepEqual([...keys.labels], ['settings.messenger.moveSuggestion']);
+  const page = readFileSync(new URL('../../src/components/Settings/SettingsPage.tsx', import.meta.url), 'utf8');
+  assert.match(page, /const staticIds: SettingsSearchCardId\[\] = \[[^\]]*'messenger'/, 'the page indexes the card');
+  const card = readFileSync(new URL('../../src/components/Settings/MessengerCard.tsx', import.meta.url), 'utf8');
+  assert.match(card, /\{t\('settings\.messenger\.moveSuggestion'\)\}/, 'the card renders the indexed label');
 });
 
 test('FR-UIDS-027 AC-1 AC-3: the mobile search input is 16px or more and the chips are 36px with a 44px hit area', () => {
