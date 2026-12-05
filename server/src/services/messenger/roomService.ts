@@ -112,6 +112,8 @@ export const ROOM_PEER = {
 } as const;
 
 export const SYNC_INTERVAL_MS = 5_000;
+/** @req FR-MSG-024 AC-4 AC-5 FR-MSG-011 AC-5: how long a member PC's send waits for the keeping PC to number the message. */
+export const HOST_ANSWER_WAIT_MS = 1_000;
 const SYNC_PAGE = 500;
 const JOIN_HISTORY = 200;
 const PASTED_KEEP = 2_000;

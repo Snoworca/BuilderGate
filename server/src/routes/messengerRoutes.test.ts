@@ -76,6 +76,29 @@ test('contract §9: errors carry their code and an HTTP status', async () => {
   });
 });
 
+// @req FR-MSG-024 AC-7 AC-8
+test('FR-MSG-024 AC-7/AC-8: a message carries an optional clientMsgId; a bad one is refused, a repeat answers the stored message', async () => {
+  await withRoutes(async (req, net) => {
+    const created = await req('POST', '/api/messenger/rooms', { name: 'r', sessions: ['a1'], people: [] });
+    const id = created.json.room.id as string;
+    await net.idle();
+    for (const bad of ['cm_short', 'xx_abcdefgh12', 'cm_has space1', 'cm_' + 'a'.repeat(41), 7]) {
+      const refused = await req('POST', `/api/messenger/rooms/${id}/messages`, { text: '안녕', clientMsgId: bad });
+      assert.equal(refused.status, 400, String(bad));
+      assert.equal(refused.json.code, 'VALIDATION_ERROR', String(bad));
+    }
+    const posted = await req('POST', `/api/messenger/rooms/${id}/messages`, { text: '안녕', clientMsgId: 'cm_Browser0001' });
+    assert.equal(posted.status, 200);
+    assert.equal(posted.json.messageId, 'cm_Browser0001');
+    const again = await req('POST', `/api/messenger/rooms/${id}/messages`, { text: '안녕', clientMsgId: 'cm_Browser0001' });
+    assert.deepEqual([again.status, again.json.messageId, again.json.seq], [200, 'cm_Browser0001', posted.json.seq]);
+    const room = await req('GET', `/api/messenger/rooms/${id}?limit=50`);
+    assert.equal(room.json.messages.filter((m: any) => m.clientMsgId === 'cm_Browser0001').length, 1);
+    const plain = await req('POST', `/api/messenger/rooms/${id}/messages`, { text: '아이디 없이' });
+    assert.equal(plain.status, 200, 'clientMsgId stays optional');
+  });
+});
+
 test('FR-MSG-015: the webhook URL is stored but never returned', async () => {
   await withRoutes(async (req) => {
     const saved = await req('PATCH', '/api/messenger/settings', { webhookUrl: 'https://chat.example/hook?key=SECRET' });
