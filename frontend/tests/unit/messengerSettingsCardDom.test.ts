@@ -258,6 +258,25 @@ test('FR-MSG-029 AC-7 AC-10: typing the rounded value of a size that is not whol
   assert.equal(requests.filter((request) => request.startsWith('PATCH')).length, 2, 'leaving the field again after the save saves nothing more');
 });
 
+// @req FR-MSG-029 AC-7
+test('FR-MSG-029 AC-7: after a refused size save, leaving the field again tries the save again', async () => {
+  await render(React.createElement(MessengerCard, {}));
+  await settle(20);
+  refuse = true;
+  await commitNumber(field('settings-messenger-storage-limit')!, '50');
+  assert.equal(document.querySelector('[data-settings-card="messenger"] [role="alert"]') !== null, true, 'the refusal is shown');
+  assert.equal(field('settings-messenger-storage-limit')?.value, '50', 'the field keeps what the user typed');
+  refuse = false;
+  await leaveUntouched(field('settings-messenger-storage-limit')!);
+  assert.deepEqual(requests.filter((request) => request.startsWith('PATCH')), [
+    `PATCH /api/messenger/settings {"storageLimitBytes":${50 * MiB}}`,
+    `PATCH /api/messenger/settings {"storageLimitBytes":${50 * MiB}}`,
+  ], 'the refused value is sent again when the field is left again');
+  assert.equal(stored.storageLimitBytes, 50 * MiB);
+  await leaveUntouched(field('settings-messenger-storage-limit')!);
+  assert.equal(requests.filter((request) => request.startsWith('PATCH')).length, 2, 'after the save succeeds, leaving the field saves nothing more');
+});
+
 // @req FR-MSG-030 AC-12
 test('FR-MSG-030 AC-12: a logs move of 300 KB draws a progress bar that moves', async () => {
   stored = { ...stored, storage: { ...readyStorage(), move: { kind: 'logs', state: 'copying', copiedBytes: 150_000, totalBytes: 300_000 } } };
