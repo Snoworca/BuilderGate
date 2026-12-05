@@ -13,6 +13,7 @@ export interface DecisionExportReference {
   source: string | null;
 }
 
+/** One context is one document: across every text rendered with it, the body of a reference is written once. */
 export interface DecisionExportMarkdownContext {
   /** The request's references; their keys in the text become details and summary pairs. */
   references: readonly DecisionExportReference[];
@@ -41,17 +42,55 @@ const ESCAPES: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '
 export const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (character) => ESCAPES[character]);
 
 const MERMAID = 'mermaid';
-const parse = (text: string): MdNode => fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) as unknown as MdNode;
+/** The deepest quote and list nesting that is parsed; the first deeper line and all after it are written as text. */
+const MAX_BLOCK_DEPTH = 50;
+/** The deepest node of the parsed tree that is written as elements; a deeper node is written as its text. */
+const MAX_NODE_DEPTH = 256;
+/** At lastIndex (sticky): the indentation, quote marks and list markers a line starts with. */
+const BLOCK_PREFIX = /(?:[ \t]|>|[-+*](?=[ \t])|\d{1,9}[.)](?=[ \t]))*/y;
+
+/** The most quote and list levels the line at `from` can open: one per mark, and one per two columns of indentation. */
+function blockDepthAt(text: string, from: number): number {
+  BLOCK_PREFIX.lastIndex = from;
+  const prefix = BLOCK_PREFIX.exec(text)?.[0] ?? '';
+  let columns = 0;
+  let marks = 0;
+  for (const character of prefix) {
+    if (character === ' ') columns += 1;
+    else if (character === '\t') columns += 4;
+    else if (character < '0' || character > '9') marks += 1;
+  }
+  return marks + Math.floor(columns / 2);
+}
+
+interface BoundedParse {
+  tree: MdNode;
+  /** The source from the first line nested beyond MAX_BLOCK_DEPTH, which is not parsed; null when no line is. */
+  rest: string | null;
+}
+
+// @req SEC-DEC-003 AC-6
+/** The one parse: the parser's time grows with the nesting, so the text is cut before the first line nested too deep. */
+function parse(text: string): BoundedParse {
+  let cut = -1;
+  for (let from = 0; from < text.length && cut < 0; from = text.indexOf('\n', from) + 1 || text.length) {
+    if (blockDepthAt(text, from) > MAX_BLOCK_DEPTH) cut = from;
+  }
+  const source = cut < 0 ? text : text.slice(0, cut);
+  return { tree: fromMarkdown(source, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) as unknown as MdNode, rest: cut < 0 ? null : text.slice(cut) };
+}
 
 // @req IR-DEC-006 AC-12
-/** The source of every mermaid fence of a markdown text, as the server finds it. */
+/** The source of every mermaid fence of a markdown text that the serializer writes as a fence, as the server finds it. */
 export function mermaidFencesOf(text: string): string[] {
   const found: string[] = [];
-  const walk = (node: MdNode): void => {
+  const open: Array<{ node: MdNode; depth: number }> = [{ node: parse(text).tree, depth: 0 }];
+  for (let entry = open.pop(); entry; entry = open.pop()) {
+    const { node, depth } = entry;
     if (node.type === 'code' && node.lang === MERMAID) found.push(node.value ?? '');
-    for (const child of node.children ?? []) walk(child);
-  };
-  walk(parse(text));
+    const children = depth < MAX_NODE_DEPTH ? node.children ?? [] : [];
+    for (let index = children.length - 1; index >= 0; index -= 1) open.push({ node: children[index], depth: depth + 1 });
+  }
   return found;
 }
 
@@ -103,8 +142,19 @@ const isWebLink = (url: string): boolean => /^https?:\/\//i.test(url);
 const ALIGNMENTS = ['left', 'right', 'center'];
 const BLOCK_PARENTS = new Set(['root', 'blockquote', 'listItem']);
 
-/** The text of a node no rule knows: its value, else the text of its children. */
-const plainText = (node: MdNode): string => node.value ?? (node.children ?? []).map(plainText).join('');
+/** The text of a node no rule knows: its value, else the text of its children. No recursion, so no depth overflows the stack. */
+function plainText(root: MdNode): string {
+  const parts: string[] = [];
+  const open: MdNode[] = [root];
+  for (let node = open.pop(); node; node = open.pop()) {
+    if (node.value !== undefined) parts.push(node.value);
+    else for (let index = (node.children?.length ?? 0) - 1; index >= 0; index -= 1) open.push((node.children ?? [])[index]);
+  }
+  return parts.join('');
+}
+
+/** The reference keys whose body is already written, by context (one context is one document). */
+const bodiesWritten = new WeakMap<DecisionExportMarkdownContext, Set<string>>();
 
 class Serializer {
   private readonly byKey: Map<string, DecisionExportReference>;
@@ -118,13 +168,29 @@ class Serializer {
     this.keys = [...this.byKey.keys()].sort((a, b) => b.length - a.length);
   }
 
-  all(nodes: readonly MdNode[] | undefined, parent: string, keepText: boolean): string {
-    return (nodes ?? []).map((node) => this.one(node, parent, keepText)).join(BLOCK_PARENTS.has(parent) ? '\n' : '');
+  // @req SEC-DEC-003 AC-6
+  /** A whole markdown text: its parsed part as elements, then the part nested too deep to parse as escaped text. */
+  document(text: string): string {
+    const { tree, rest } = parse(text);
+    const parsed = this.one(tree, 'root', false, 0);
+    if (rest === null) return parsed;
+    return (parsed === '' ? '' : parsed + '\n') + '<pre><code>' + escapeHtml(rest) + '</code></pre>';
+  }
+
+  private all(nodes: readonly MdNode[] | undefined, parent: string, keepText: boolean, depth: number): string {
+    return (nodes ?? []).map((node) => this.one(node, parent, keepText, depth)).join(BLOCK_PARENTS.has(parent) ? '\n' : '');
+  }
+
+  // @req SEC-DEC-003 AC-6: raw html, every node type no rule knows and a node nested beyond the bound are escaped text.
+  private asText(node: MdNode, parent: string): string {
+    const text = escapeHtml(plainText(node));
+    return BLOCK_PARENTS.has(parent) && text !== '' ? '<p>' + text + '</p>' : text;
   }
 
   // @req SEC-DEC-003 AC-6 AC-7
-  private one(node: MdNode, parent: string, keepText: boolean): string {
-    const inner = (keep = keepText): string => this.all(node.children, node.type, keep);
+  private one(node: MdNode, parent: string, keepText: boolean, depth: number): string {
+    if (depth > MAX_NODE_DEPTH) return this.asText(node, parent);
+    const inner = (keep = keepText): string => this.all(node.children, node.type, keep, depth + 1);
     switch (node.type) {
       case 'root': return inner();
       case 'text': return this.text(node.value ?? '', keepText);
@@ -158,21 +224,17 @@ class Serializer {
         return '<a href="' + escapeHtml(url) + '"' + title + ' target="_blank" rel="noopener noreferrer">' + inner(true) + '</a>';
       }
       case 'image': return '<span class="bgdr-image">' + escapeHtml([this.context.strings.image, node.alt ?? '', node.url ?? ''].filter((part) => part !== '').join(' ')) + '</span>';
-      case 'table': return this.table(node);
-      default: {
-        // @req SEC-DEC-003 AC-6: raw html and every node type no rule knows are written as escaped text.
-        const text = escapeHtml(plainText(node));
-        return BLOCK_PARENTS.has(parent) && text !== '' ? '<p>' + text + '</p>' : text;
-      }
+      case 'table': return this.table(node, depth);
+      default: return this.asText(node, parent);
     }
   }
 
-  private table(node: MdNode): string {
+  private table(node: MdNode, depth: number): string {
     const rows = node.children ?? [];
     const row = (cells: MdNode, tag: 'th' | 'td'): string => '<tr>' + (cells.children ?? []).map((cell, column) => {
       const align = node.align?.[column];
       const style = align && ALIGNMENTS.includes(align) ? ' style="text-align:' + align + '"' : '';
-      return '<' + tag + style + '>' + this.all(cell.children, 'tableCell', false) + '</' + tag + '>';
+      return '<' + tag + style + '>' + this.all(cell.children, 'tableCell', false, depth + 1) + '</' + tag + '>';
     }).join('') + '</tr>';
     const head = rows[0] ? '<thead>' + row(rows[0], 'th') + '</thead>' : '';
     return '<table>' + head + '<tbody>' + rows.slice(1).map((cells) => row(cells, 'td')).join('') + '</tbody></table>';
@@ -184,12 +246,20 @@ class Serializer {
   }
 
   // @req SEC-DEC-003 AC-6
-  /** A reference where its key stands: details and summary need no script. Its body is written without further references. */
+  // @req IR-DEC-006 AC-10
+  /**
+   * A reference where its key stands: details and summary need no script. Its body is written without further
+   * references, and only at the first place of the document, so the file does not grow with every mention.
+   */
   private reference(key: string): string {
     const reference = this.byKey.get(key);
     if (!reference) return escapeHtml(key);
     this.written += 1;
-    const body = reference.body === null ? '' : '<div class="bgdr-ref-text">' + new Serializer(this.context, true).all([parse(reference.body)], 'root', false) + '</div>';
+    const bodies = bodiesWritten.get(this.context) ?? new Set<string>();
+    bodiesWritten.set(this.context, bodies);
+    const first = !bodies.has(key);
+    bodies.add(key);
+    const body = reference.body === null || !first ? '' : '<div class="bgdr-ref-text">' + new Serializer(this.context, true).document(reference.body) + '</div>';
     const source = reference.source === null ? '' : '<span class="bgdr-ref-source">' + escapeHtml(this.context.strings.referenceSource + ' ' + reference.source) + '</span>';
     return '<details class="bgdr-ref"><summary>' + escapeHtml(key) + '</summary><span class="bgdr-ref-title">' + escapeHtml(reference.title) + '</span>' + body + source + '</details>';
   }
@@ -207,5 +277,5 @@ class Serializer {
 
 /** Agent markdown as static HTML. */
 export function renderDecisionExportMarkdown(text: string, context: DecisionExportMarkdownContext): string {
-  return new Serializer(context, false).all([parse(text)], 'root', false);
+  return new Serializer(context, false).document(text);
 }

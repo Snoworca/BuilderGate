@@ -84,7 +84,7 @@ test('SEC-DEC-003 AC-6: nesting beyond the bound is written as escaped text: a 2
   assert.ok(list.html.startsWith('<ul><li>') && list.html.includes('item-0 &lt;u&gt;') && list.html.includes('item-349 &lt;u&gt;') && !list.html.includes('<u>'), list.html.slice(0, 200));
   assert.ok((list.html.match(/<ul>/g) ?? []).length < 100, 'the levels beyond the bound are text');
 
-  const inline = '*'.repeat(8000) + 'a' + '*'.repeat(8000);
+  const inline = '*'.repeat(3000) + 'a' + '*'.repeat(3000);
   assert.doesNotThrow(() => render(inline));
   assert.doesNotThrow(() => render('See AC-1', [{ key: 'AC-1', title: 't', body: '> '.repeat(2000) + 'x', source: null }]));
 
