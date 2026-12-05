@@ -82,6 +82,16 @@ test('SEC-DEC-003 AC-10: a broken token is DECISION_RESULT_UNREADABLE with a rea
   assert.match(reasonOf(token({ ...payload, answers: 'none' })), /answers/);
 });
 
+test('SEC-DEC-003 AC-10: an at that names no real calendar time (a day the month does not have, hour 24, a leap second) is refused, a real one is taken', () => {
+  for (const at of ['2026-02-30T00:00:00Z', '2026-02-29T12:00:00.000Z', '2026-04-31T23:59:59Z', '2026-12-05T24:00:00Z', '2026-12-31T23:59:60Z', '2026-00-10T00:00:00Z']) {
+    assert.match(reasonOf(token({ ...payload, at })), /\bat\b/, at);
+  }
+  for (const at of ['2024-02-29T23:59:59Z', '2026-12-05T01:02:03.000Z', '2026-12-05T01:02:03.123456789Z', '2026-01-31T00:00:00.5Z']) {
+    const parsed = parseDecisionResultText(token({ ...payload, at }));
+    assert.equal(parsed.ok && parsed.result.at, at, at);
+  }
+});
+
 test('IR-DEC-006 AC-11: a text above 64 KiB of UTF-8 is DECISION_RESULT_TOO_LARGE before it is decoded', () => {
   const good = token(payload);
   assert.equal(DECISION_RESULT_MAX_BYTES, 64 * 1024);
