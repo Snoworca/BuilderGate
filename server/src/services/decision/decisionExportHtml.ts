@@ -115,9 +115,51 @@ function isOneSvgElement(svg: string): boolean {
 
 // @req SEC-DEC-003 AC-8
 /**
+ * Every element a drawn diagram may hold, in lower case as an HTML parser reads tag names. The list is closed: an HTML
+ * element name inside an svg ends the svg early, and what follows it is then read as HTML up to the end of the file.
+ */
+const SVG_ELEMENT_NAMES: ReadonlySet<string> = new Set([
+  'svg', 'g', 'defs', 'symbol', 'use', 'switch', 'view', 'a', 'title', 'desc', 'metadata', 'style',
+  'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'textpath',
+  'marker', 'lineargradient', 'radialgradient', 'stop', 'pattern', 'clippath', 'mask', 'filter',
+  'feblend', 'fecolormatrix', 'fecomponenttransfer', 'fecomposite', 'feconvolvematrix', 'fediffuselighting', 'fedisplacementmap',
+  'fedistantlight', 'fedropshadow', 'feflood', 'fefunca', 'fefuncb', 'fefuncg', 'fefuncr', 'fegaussianblur', 'femerge', 'femergenode',
+  'femorphology', 'feoffset', 'fepointlight', 'fespecularlighting', 'fespotlight', 'fetile', 'feturbulence',
+]);
+// @req SEC-DEC-003 AC-8
+/** One tag at lastIndex (sticky): a name, then attributes whose values are whole (both quotes present), then > or />. */
+const SVG_TAG_TOKEN = /<(\/?)([A-Za-z][A-Za-z0-9]*)((?:\s+[^\s"'<>\/=`]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>=`]+))?)*)\s*(\/?)>/y;
+
+// @req SEC-DEC-003 AC-8
+/**
+ * Whether the text reads as tags of the closed SVG element list only, each opened element closed by its own end tag in
+ * order. Every < must start such a tag, so an unclosed attribute quote, a comment or an HTML element is refused.
+ */
+function isWellNestedSvgMarkup(svg: string): boolean {
+  const open: string[] = [];
+  let at = svg.indexOf('<');
+  while (at !== -1) {
+    SVG_TAG_TOKEN.lastIndex = at;
+    const tag = SVG_TAG_TOKEN.exec(svg);
+    if (tag === null) return false;
+    const name = tag[2].toLowerCase();
+    if (!SVG_ELEMENT_NAMES.has(name)) return false;
+    if (tag[1] === '/') {
+      if (tag[3] !== '' || tag[4] !== '' || open.pop() !== name) return false;
+    } else if (tag[4] === '') {
+      open.push(name);
+    }
+    at = svg.indexOf('<', at + tag[0].length);
+  }
+  return open.length === 0;
+}
+
+// @req SEC-DEC-003 AC-8
+/**
  * The second check of a diagram the browser secured, done without a DOM because the file leaves the machine: one svg
  * element of at most 1 MiB that names no denied element, event attribute, script address, outside address or import,
- * nothing that would swallow the form written after it, and no id or attribute the form script looks up.
+ * nothing that would swallow the form written after it, no id or attribute the form script looks up, and only
+ * well nested tags of the closed SVG element list.
  * A refused diagram is written as its source; nothing in an SVG is ever rewritten.
  */
 export function isExportableSvg(svg: unknown): svg is string {
@@ -127,7 +169,7 @@ export function isExportableSvg(svg: unknown): svg is string {
   if (DENIED_ELEMENT.test(text) || EVENT_ATTRIBUTE.test(text) || /javascript:/i.test(text) || /@import/i.test(text) || OUTSIDE_URL.test(text)) return false;
   for (const href of text.matchAll(HREF)) if (!SAFE_HREF.test(href[1])) return false;
   if (SWALLOWING.test(text) || !hasOnlyTextDescriptions(text) || namesFormElement(text)) return false;
-  return true;
+  return isWellNestedSvgMarkup(text);
 }
 
 type Rec = Record<string, unknown>;
