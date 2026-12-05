@@ -1,0 +1,12 @@
+{"ts":"2026-12-02T21:40:52.370Z","event":"phase_start","run_id":"2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006","target":"decision-request","mode":"normal"}
+{"ts":"2026-12-02T21:40:52.370Z","event":"run_start","req_ids":["FR-DEC-006"]}
+{"ts":"2026-12-02T21:59:11.405Z","event":"tdd_draft_done","req_ids":["FR-DEC-006"],"iter":1}
+{"ts":"2026-12-02T21:59:11.405Z","event":"tdd_review_done","req_ids":["FR-DEC-006"],"iter":1,"finding_summary":{"kept":6,"dropped":7}}
+{"ts":"2026-12-02T21:59:11.405Z","event":"tdd_red_confirmed","req_ids":["FR-DEC-006"],"exit_code":1}
+{"ts":"2026-12-02T21:59:11.405Z","event":"impl_done","req_ids":["FR-DEC-006"],"iter":1}
+{"ts":"2026-12-02T21:59:11.405Z","event":"formal_review_done","req_ids":["FR-DEC-006"],"iter":1,"finding_summary":{"kept":0,"dropped":0},"notes":"tsc clean; no mock libs; consumer manifest drift on index.ts expected"}
+{"ts":"2026-12-02T21:59:11.405Z","event":"prickly_review_done","req_ids":["FR-DEC-006"],"iter":1,"finding_summary":{"kept":1,"dropped":6}}
+{"ts":"2026-12-02T21:59:11.405Z","event":"test_green","req_ids":["FR-DEC-006"],"exit_code":0}
+{"ts":"2026-12-02T21:59:11.405Z","event":"regression_done","req_ids":["FR-DEC-006"],"scope":"full","command":"verify.sh","exit":0}
+{"ts":"2026-12-02T21:59:11.405Z","event":"mcp_call","req_ids":["FR-DEC-006"],"deferred":16}
+{"ts":"2026-12-02T21:59:11.405Z","event":"run_done","req_ids":["FR-DEC-006"]}

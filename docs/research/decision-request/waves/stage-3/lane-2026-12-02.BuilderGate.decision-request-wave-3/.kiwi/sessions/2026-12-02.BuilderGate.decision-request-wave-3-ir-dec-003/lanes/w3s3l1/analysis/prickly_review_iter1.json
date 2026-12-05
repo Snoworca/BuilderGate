@@ -1,0 +1,25 @@
+{
+  "pass": "prickly-review",
+  "req_ids": [
+    "IR-DEC-003"
+  ],
+  "kept": [
+    {
+      "finding": "cancel JSDoc named decisionAuditExtras as the recorder of the session",
+      "action": "comment fixed: actorSessionKey of the audit event, plus id from decisionAuditExtras; ring+log only"
+    },
+    {
+      "finding": "reason argument accepted but never stored",
+      "action": "schema description says it is not stored (removing it would change the IR-DEC-002 AC-10 argument list test)"
+    },
+    {
+      "finding": "textOrNull duplicated from decisionDatabase.ts; explanation SQL in DecisionService",
+      "action": "not moved: decisionDatabase.ts is outside the lane write set; reported"
+    },
+    {
+      "finding": "no assertion that user text stays out of the cancel audit",
+      "action": "assertion added"
+    }
+  ],
+  "dropped_count": 8
+}

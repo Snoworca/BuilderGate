@@ -1,0 +1,71 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-101",
+      "rationale": "IR-DEC-002 AC-4를 위반하며, 실제 호출 경로인 MCP buildergate.decision.request → checkDecisionRequest에서 재현된다. 같은 내용을 CommonMark 파서로 읽으면 21,849바이트 mermaid 블록 1개와 mermaid 블록 13개가 나온다. 둘 다 DECISION_TOO_LARGE로 거부되어야 하지만 검증기는 ok:true를 낸다. 탭이 없는 대조군은 정상적으로 거부된다. 크기 상한을 우회하는 결함이고, 설계 D-024와 '큰 쪽으로 오판한다'는 문서 주석의 약속도 어긴다. 차단 조건에 해당한다.",
+      "estimated_complexity": "medium",
+      "is_behavioral": true,
+      "tags": [
+        "IR-DEC-002 AC-4",
+        "limit-bypass",
+        "markdown"
+      ]
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    {
+      "id": "FND-101",
+      "tier": "block",
+      "family": "mermaid-limit-parsing",
+      "introduced_by_round": null,
+      "family_action": "standard-tool"
+    }
+  ],
+  "discussion_needed": [
+    {
+      "id": "FND-103",
+      "rationale": "리뷰어 판정이 residual이므로 rejected로 분류하지 않고 논의 대상으로 남긴다. 취소한 세션은 감사 이벤트의 actorSessionKey에만 남는다. 감사 이벤트는 크기가 제한된 메모리 링(MCP_HISTORY_LIMIT)과 deps.audit 출력에만 있고, decisions.db에는 이 값을 담는 열이 없다. IR-DEC-003 AC-3은 '취소한 세션을 기록한다'고만 하고 기록 위치와 보존 기간을 정하지 않는다. 그래서 테스트로 결함을 증명할 수 없고, 충분한지는 요구사항 소유자가 판단해야 한다.",
+      "questions_for_user": [
+        "IR-DEC-003 AC-3의 '취소한 세션 기록'은 감사 로그(메모리 링과 deps.audit)만으로 충족되는가, 아니면 요청 행과 함께 영속되어야 하는가?",
+        "영속해야 한다면 decision_requests에 cancelled_by_session_key 열을 더해 스키마 버전을 올리는가, 아니면 기존 전이 기록에 함께 저장하는가? 어느 쪽이든 지금의 wave-3 레인 범위 안에서 처리하는가?",
+        "서버를 재시작해 메모리 링이 비면 누가 취소했는지 사라진다. 사용자 화면(누가 취소했는지 표시)에서 이 정보가 필요한가?"
+      ]
+    }
+  ],
+  "rejected": [
+    {
+      "id": "FND-102",
+      "rationale": "관측은 사실이다. 레인 HEAD에서 check:consumer-manifest가 server/src/index.ts와 McpToolService.ts의 해시 차이로 exit 1을 낸다. 그러나 이 레인의 dispatch card는 소비자 매니페스트 재봉인을 명시적으로 금지하고, 재봉인을 orchestrator 단독 작업(host does it)으로 정했다. 따라서 레인 HEAD에서 봉인이 낡은 것은 결함이 아니라 의도된 분업 결과다. 재봉인을 수정 사항으로 받아들이면 card 위반을 강요하게 된다. C-002의 '커밋 전 마지막 단계 재봉인'은 통합 단계에서 host가 이행해야 한다. 통합 커밋 전에 dry-run(classifications와 exact tuples가 unchanged인지)과 check:consumer-manifest 통과를 확인하는 일은 orchestrator 몫으로 넘긴다.",
+      "rejection_category": "already_intended"
+    },
+    {
+      "id": "FND-104",
+      "rationale": "리뷰어가 drop으로 판정했다. 링크가 있을 때 'server' 인자를 버리는 것은 기존 LOCAL_ONLY_TOOLS 동작이며, 메모리 도구도 같은 방식으로 동작한다. SEC-DEC-001 AC-4 테스트가 이 동작을 의도적으로 단언한다. 어떤 AC도 위반하지 않고, 피어 링크로 나가는 데이터도 없다.",
+      "rejection_category": "already_intended"
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC-101",
+      "decision": "fix",
+      "reason": "같은 책임을 두 곳이 나눠 갖는 중복(전역 §10.2)이다. 요청 형식 검증은 이 레인이 만든 checkDecisionRequest가 소유한다. DecisionService.requestBodyProblem은 그 일부를 다시 검사하고, path와 guide가 없는 DECISION_INVALID를 낸다. 대상 파일은 레인 쓰기 범위 안이다. 서비스 계층의 방어선을 지우지 말고 requestBodyProblem이 checkDecisionRequest에 위임하게 해서 판정을 한 곳으로 모은다."
+    },
+    {
+      "id": "CC-102",
+      "decision": "fix",
+      "reason": "DECISION_INVALID 실패 리터럴이 중복된다. decisionRequestValidation.ts의 invalid() 헬퍼를 export하고 McpDecisionTools.idRequired()가 그것을 재사용하게 한다. 두 파일 모두 쓰기 범위 안이고, 실패 형태(path, reason, guide)를 한 곳에서 정의하게 된다."
+    },
+    {
+      "id": "CC-103",
+      "decision": "dismissed",
+      "reason": "같은 scope 추출 코드가 McpPeerTools.ts:102와 McpMemoryTools.ts:150에도 있는 기존 관례다. 설계도 McpDecisionTools가 McpTodoTools 패턴을 따르도록 정했다. 관례대로 통합하려면 쓰기 범위 밖의 파일을 고쳐야 한다. McpDecisionTools만 바꾸면 도구 모듈끼리 일관성이 깨지고, 해시로 고정된 McpToolService.ts를 넓히는 부담도 생긴다. 범위 밖의 구조 개선 후보로 보고만 한다."
+    },
+    {
+      "id": "CC-104",
+      "decision": "fix",
+      "reason": "타당하고 비용이 작다. 웨이브 분할 때문에 guide가 아직 NOT_READY를 답하는 것은 받아들일 수 있다. 하지만 default 분기가 그 답을 내면, 목록에 올렸는데 연결을 빠뜨린 미래 도구까지 조용히 가려진다. guide를 명시적인 case로 두고 DECISION_TOOL_NOT_READY를 내게 한다. default는 알 수 없는 도구로 실패하게 한다. McpDecisionTools.ts는 쓰기 범위 안이다."
+    }
+  ],
+  "lead_note": "Family mermaid-limit-parsing recurred: kiwi-coder rounds for IR-DEC-002 kept 3+5 mermaid bypass findings, review round 1 kept FND-101, and the FND-101 fixer reproduced 4 more non-tab bypasses (indented-code top level, list continuation fence, HTML block, paragraph continuation) against CommonMark. Lead chooses family_action=standard-tool: count/measure mermaid blocks with a CommonMark parser instead of patching the hand scanner."
+}

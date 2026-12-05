@@ -1,0 +1,26 @@
+{
+  "fixed": [
+    "R3-CC2-02",
+    "R3-CC2-03",
+    "R3-CC2-04",
+    "R3-CC2-05",
+    "R3-CC2-06"
+  ],
+  "skipped": [],
+  "files_changed": [
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/decisionDatabase.ts",
+    "server/src/routes/decisionRoutes.ts"
+  ],
+  "notes": {
+    "R3-CC2-02": "private record(row, read) split from outcome; register uses the inserted row and, for a duplicate, getDecisionRequest + readDocument, so both casts are gone and a vanished duplicate row falls through to insert instead of leaking DECISION_NOT_FOUND.",
+    "R3-CC2-03": "isJsonObject(value) predicate (excludes arrays) used by readDocument and requestBodyProblem; readDocument now reports an array document as DECISION_DOCUMENT_UNAVAILABLE, matching what register already refuses.",
+    "R3-CC2-04": "writeDecisionAnswers reads getDecisionRequest(db, requestId)?.formTypes; same error message when absent.",
+    "R3-CC2-05": "draftOf(req) helper used by draft and submit routes.",
+    "R3-CC2-06": "private close(id, to) holds the closesWithoutDocument + supersedeWaitingQuestions rule; dismiss/cancel delegate."
+  },
+  "verification": {
+    "tests": "63 pass / 0 fail",
+    "tsc": "exit 0"
+  }
+}

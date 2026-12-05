@@ -1,0 +1,342 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006",
+  "sds_path": null,
+  "sds_sha256": null,
+  "target": "decision-request",
+  "req_ids": [
+    "FR-DEC-006"
+  ],
+  "write_set": [
+    "server/src/services/decision/decisionDelivery.ts",
+    "server/src/services/decision/decisionDelivery.test.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/decisionFeature.ts",
+    "server/src/services/decision/decisionFeature.test.ts",
+    "server/src/routes/decisionRoutes.ts",
+    "server/src/routes/decisionRoutes.test.ts",
+    "server/src/index.ts"
+  ],
+  "mode": "normal",
+  "flags": [
+    "--auto",
+    "--defer-srs-mutation",
+    "--regression-baseline"
+  ],
+  "spawn_context": "pm-child",
+  "started_at": "2026-12-02T21:40:52.370Z",
+  "updated_at": "2026-12-02T21:59:11.290Z",
+  "frozen_at": null,
+  "phase": "done",
+  "next_resume_hint": null,
+  "failed": false,
+  "loop_counters": {
+    "phase1": {
+      "kept": 6,
+      "dropped": 7,
+      "rounds": 1
+    },
+    "phase2": {
+      "kept": 1,
+      "dropped": 6,
+      "rounds": 1
+    }
+  },
+  "red_evidence": {
+    "command": "cd server && npx tsx --test src/services/decision/decisionDelivery.test.ts src/services/decision/decisionFeature.test.ts src/routes/decisionRoutes.test.ts",
+    "exit_code": 1,
+    "captured_failure": "ERR_MODULE_NOT_FOUND .../decisionDelivery.js (decisionDelivery.test.ts, decisionFeature.test.ts); TypeError: ready.service.deliveriesSettled is not a function (decisionRoutes.test.ts FR-DEC-006 AC-3 AC-4 AC-9 AC-10)",
+    "timestamp": "2026-12-02T21:42:52.972Z"
+  },
+  "green_evidence": {
+    "command": "cd server && npx tsx --test src/services/decision/*.test.ts src/routes/decision*.test.ts src/services/messenger/*.test.ts",
+    "exit_code": 0,
+    "timestamp": "2026-12-02T21:59:11.290Z"
+  },
+  "regression_baseline": {
+    "source": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/regression-baseline.json",
+    "head_sha": "22289e7003d1241e619023f3df5d9364f5a63860",
+    "lane_head_sha": "c65a5f3fa718a40989a3aff690e7291b74149d1e",
+    "failed_test_ids": [
+      "frontend/tests/unit/lightThemeTokens.test.ts :: FR-UIDS-018 AC-4"
+    ]
+  },
+  "regression_summary": {
+    "last_run_at": "2026-12-02T21:50:56.390Z",
+    "scope": "full",
+    "command": "bash docs/research/decision-request/waves/verify.sh",
+    "exit_code": 0,
+    "notes": "test-runner 533 passed; decision server tests 130/130; i18n+mobile 16/16; messenger 430/430; TerminalResourcePolicy.test.ts 19/21 (2 fail = index.ts consumer-manifest hash drift only; 21/21 with HEAD index.ts)"
+  },
+  "mcp_call_log": [
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-006",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionDelivery.test.ts:116",
+        "covers": "AC-1",
+        "notes": "3 node:test case(s) green (decisionDelivery.test.ts); first: FR-DEC-006 AC-1 a multi-line result is typed as one paste of the whole server-built text into the requester terminal"
+      },
+      "args_hash": "df11fb81807f714dfb20830eb0f26fc0495c6624",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:58:56.156Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-006",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionDelivery.test.ts:166",
+        "covers": "AC-2",
+        "notes": "1 node:test case(s) green (decisionDelivery.test.ts); first: FR-DEC-006 AC-2 no Enter by default; with Press Enter too on, Enter is asked for as its own write after the paste"
+      },
+      "args_hash": "5d755d62f7f91ca50135bff538f5c4aa80438af7",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:58:56.156Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-006",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionDelivery.test.ts:187",
+        "covers": "AC-3",
+        "notes": "3 node:test case(s) green (decisionDelivery.test.ts, decisionRoutes.test.ts); first: FR-DEC-006 AC-3 each signal that the agent is not ready holds the delivery and reports its reason and the elapsed wait"
+      },
+      "args_hash": "0a127e683cf52faf4ec1e6c5e36d342ac81d4a0c",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:58:56.156Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-006",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionDelivery.test.ts:242",
+        "covers": "AC-4",
+        "notes": "2 node:test case(s) green (decisionDelivery.test.ts, decisionRoutes.test.ts); first: FR-DEC-006 AC-4 a delivery held for another reason offers Insert now, emphasised after 60 seconds, and is never pushed in by itself"
+      },
+      "args_hash": "761aec984f5b78799eb0494f6ca790fb7daff36a",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:58:56.156Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-006",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionDelivery.test.ts:267",
+        "covers": "AC-5",
+        "notes": "2 node:test case(s) green (decisionDelivery.test.ts); first: FR-DEC-006 AC-5 with bracketed paste off only Copy text, Choose another session, Record only and Cancel and edit are offered and nothing is ever typed"
+      },
+      "args_hash": "ad81866ea72a8381f28bc15f93a5d6ba079a0858",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:58:56.156Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-006",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionDelivery.test.ts:299",
+        "covers": "AC-6",
+        "notes": "1 node:test case(s) green (decisionDelivery.test.ts); first: FR-DEC-006 AC-6 deliveries to one session run first-in first-out, one after the other, and other sessions do not wait"
+      },
+      "args_hash": "ad21f03f8ea10adf03ce781b1c333966fdd0a62e",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:58:56.156Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-006",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionDelivery.test.ts:325",
+        "covers": "AC-7",
+        "notes": "3 node:test case(s) green (decisionDelivery.test.ts, decisionFeature.test.ts); first: FR-DEC-006 AC-7 a delivery waiting when the server stops keeps waiting from the stored delivery columns and is typed after the restart"
+      },
+      "args_hash": "517773240c3bf5a680dbbc288b848f1d28c97c7d",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:58:56.156Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-006",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionDelivery.test.ts:141",
+        "covers": "AC-8",
+        "notes": "4 node:test case(s) green (decisionDelivery.test.ts, decisionFeature.test.ts); first: FR-DEC-006 AC-1 AC-8 AC-11 index.ts factors the trusted paster out of createMessengerPaster, gives decisions their own source and retries from the one onTabUpda"
+      },
+      "args_hash": "2d6b8382e2b5897517a762f1889c51559755605e",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:58:56.156Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-006",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionDelivery.test.ts:365",
+        "covers": "AC-9",
+        "notes": "3 node:test case(s) green (decisionDelivery.test.ts, decisionRoutes.test.ts); first: FR-DEC-006 AC-9 a delivery that cannot happen fails with a one-line reason, the decision stays saved, and Retry, Choose another session and Copy text are offere"
+      },
+      "args_hash": "37fb011a9494176118e7260ceb1a422b09cbdd27",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:58:56.156Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-006",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionDelivery.test.ts:416",
+        "covers": "AC-10",
+        "notes": "3 node:test case(s) green (decisionDelivery.test.ts, decisionRoutes.test.ts); first: FR-DEC-006 AC-10 Cancel and edit returns a waiting delivery to pending with its answers as the draft, and the queued delivery drops itself"
+      },
+      "args_hash": "4ad0c77462bb95e1afc6d9fccb31259fec1ccbe7",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:58:56.156Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-006",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionDelivery.test.ts:141",
+        "covers": "AC-11",
+        "notes": "2 node:test case(s) green (decisionDelivery.test.ts); first: FR-DEC-006 AC-1 AC-8 AC-11 index.ts factors the trusted paster out of createMessengerPaster, gives decisions their own source and retries from the one onTabUpda"
+      },
+      "args_hash": "ed49c922c1b563b2f8fb83e90f262a6c64076dbe",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:58:56.156Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006"
+    },
+    {
+      "tool": "add_trace_link",
+      "args": {
+        "id": "FR-DEC-006",
+        "type": "Code",
+        "reference": "server/src/services/decision/decisionDelivery.ts:1-358",
+        "relation": "implements"
+      },
+      "args_hash": "32b0da2f1bd2e554a0340bf9db9db2ddbcc8676a",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:58:56.156Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006"
+    },
+    {
+      "tool": "add_trace_link",
+      "args": {
+        "id": "FR-DEC-006",
+        "type": "Code",
+        "reference": "server/src/services/decision/DecisionService.ts:344-417",
+        "relation": "implements"
+      },
+      "args_hash": "066c8ef826faf98f782aeb108d07b6aef55fc630",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:58:56.156Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006"
+    },
+    {
+      "tool": "add_trace_link",
+      "args": {
+        "id": "FR-DEC-006",
+        "type": "Code",
+        "reference": "server/src/routes/decisionRoutes.ts:89-105",
+        "relation": "implements"
+      },
+      "args_hash": "7600027b04d0d808f02f3b0e1c994f2630b0d6f0",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:58:56.156Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006"
+    },
+    {
+      "tool": "add_trace_link",
+      "args": {
+        "id": "FR-DEC-006",
+        "type": "Code",
+        "reference": "server/src/index.ts:696-759",
+        "relation": "implements"
+      },
+      "args_hash": "3c710fe5a2b04ac2d5845329b0c4ff7a4873c8a2",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:58:56.156Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006"
+    },
+    {
+      "tool": "update_status",
+      "args": {
+        "id": "FR-DEC-006",
+        "status": "implemented"
+      },
+      "args_hash": "a4fa87e93d4c51f6f769eaf6b84a8aad2c84b3ce",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:58:56.156Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006"
+    }
+  ],
+  "pending_mutations": [],
+  "tool_versions": {
+    "kiwi_coder": "0.1.9"
+  }
+}

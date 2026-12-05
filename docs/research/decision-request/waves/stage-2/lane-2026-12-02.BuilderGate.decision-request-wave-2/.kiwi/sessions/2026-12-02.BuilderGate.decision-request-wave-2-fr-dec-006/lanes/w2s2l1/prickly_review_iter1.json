@@ -1,0 +1,11 @@
+{
+  "round": 1,
+  "kept": [
+    {
+      "axis": "concurrency/error handling",
+      "finding": "feature close() closed decisions.db while a paste was in flight; the delivered update failed and the restart typed the result twice",
+      "resolution": "DecisionDelivery.stop() + DecisionService.stopDeliveries(); feature close() is async and awaits deliveries before db.close(); index.ts shutdown awaits it (capped by FILE_JOB_SHUTDOWN_WAIT_MS); red-first test decisionFeature.test.ts 'closing the feature while a result is being typed'"
+    }
+  ],
+  "dropped": 6
+}

@@ -1,0 +1,146 @@
+// FR-DEC-003: which decision requests are open in a window, and a reread token per request that
+// makes an open window reread its request. FR-DEC-008: whether the list is open, and which request stands in
+// for it. Immutable snapshots read through useSyncExternalStore.
+import { useSyncExternalStore } from 'react';
+import { raiseDialogById } from '../dialog/dialogStack.ts';
+
+let openIds: readonly string[] = [];
+/** FR-DEC-008 AC-6: the request opened instead of the list, until its window closes or the list opens. */
+let insteadOfList: string | null = null;
+let listOpen = false;
+/** FR-DEC-010 AC-1: the request the decision address shows as a full page; it is not opened again in a window. */
+let pageId: string | null = null;
+let changes: ReadonlyMap<string, number> = new Map();
+/** Socket connects, each of which makes every open window reread its request. */
+let connects = 0;
+const listeners = new Set<() => void>();
+
+function publish(): void {
+  for (const listener of [...listeners]) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export { subscribe as subscribeDecisionList };
+
+/** FR-DEC-010 AC-1: the request shown as the page opens no window; an open list closes so the page is in front. */
+function closeListForPageRequest(id: string): boolean {
+  if (id !== pageId) return false;
+  closeDecisionList();
+  return true;
+}
+
+// @req FR-DEC-003 AC-1
+// @req FR-DEC-010 AC-1
+/**
+ * Opens the request in a decision window; one window per request. The request shown as the page opens no window:
+ * an open list closes so the page is in front.
+ */
+export function openDecision(id: string): void {
+  if (closeListForPageRequest(id)) return;
+  if (openIds.includes(id)) return;
+  openIds = [...openIds, id];
+  publish();
+}
+
+// @req FR-DEC-003 AC-1
+export function closeDecision(id: string): void {
+  if (!openIds.includes(id)) return;
+  openIds = openIds.filter((open) => open !== id);
+  if (insteadOfList === id) insteadOfList = null;
+  publish();
+}
+
+// @req FR-DEC-003 AC-1
+// @req FR-DEC-010 AC-1
+/**
+ * The request shown as the full page, or null once the page closes. Its window, if one is open, makes way, so two
+ * views never keep a draft of the same request.
+ */
+export function showDecisionPage(id: string | null): void {
+  pageId = id;
+  if (id !== null) closeDecision(id);
+}
+
+/** The id of the modeless window a request is drawn in. */
+export function decisionWindowDialogId(id: string): string {
+  return `decision-window-${id}`;
+}
+
+// @req FR-DEC-008 AC-6
+// @req FR-DEC-010 AC-1
+/**
+ * Opens the request in place of the list, or brings its open window to the front; that window then leads to the list.
+ * The request shown as the page opens no window: the list closes so the page is in front.
+ */
+export function openDecisionInsteadOfList(id: string): void {
+  if (closeListForPageRequest(id)) return;
+  insteadOfList = id;
+  if (!openIds.includes(id)) openIds = [...openIds, id];
+  publish();
+  raiseDialogById(decisionWindowDialogId(id), 'modeless');
+}
+
+// @req FR-DEC-008 AC-1 AC-6
+/** Opens the list; no request stands in for it any more. */
+export function showDecisionList(): void {
+  if (listOpen && insteadOfList === null) return;
+  listOpen = true;
+  insteadOfList = null;
+  publish();
+}
+
+// @req FR-DEC-008 AC-1
+export function closeDecisionList(): void {
+  if (!listOpen) return;
+  listOpen = false;
+  publish();
+}
+
+export function isDecisionListOpen(): boolean {
+  return listOpen;
+}
+
+// @req FR-DEC-008 AC-6
+export function isOpenedInsteadOfList(id: string): boolean {
+  return insteadOfList === id;
+}
+
+// @req FR-DEC-008 AC-6
+export function useOpenedInsteadOfList(id: string): boolean {
+  return useSyncExternalStore(subscribe, () => insteadOfList === id);
+}
+
+export function openDecisionIds(): readonly string[] {
+  return openIds;
+}
+
+// @req FR-DEC-003 AC-1
+export function useOpenDecisions(): readonly string[] {
+  return useSyncExternalStore(subscribe, openDecisionIds);
+}
+
+// @req FR-DEC-003 AC-12
+/** The server says the request changed: a window showing it rereads it. */
+export function noteDecisionChanged(id: string): void {
+  const next = new Map(changes);
+  next.set(id, (changes.get(id) ?? 0) + 1);
+  changes = next;
+  publish();
+}
+
+// @req FR-DEC-003 AC-10 AC-12
+/** The socket connected (again): a broadcast may have been missed, so every open window rereads its request. */
+export function rereadOpenDecisions(): void {
+  connects += 1;
+  publish();
+}
+
+// @req FR-DEC-003 AC-10 AC-12
+/** A token that moves when the server announces a change of the request or the socket connects; a window rereads then. */
+export function useDecisionRereadToken(id: string): number {
+  return useSyncExternalStore(subscribe, () => (changes.get(id) ?? 0) + connects);
+}

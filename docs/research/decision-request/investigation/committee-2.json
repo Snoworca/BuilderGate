@@ -1,0 +1,143 @@
+{
+  "member": 2,
+  "votes": [
+    {
+      "id": "A1",
+      "choice": "default",
+      "confidence": 0.85,
+      "reason": "Design 10 makes dismiss a user tidy-up action; typing into the terminal would surprise the user, and get/list already expose the state."
+    },
+    {
+      "id": "A2",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "Per-item last-write-wins is the simplest rule that keeps cross-device drafts (PRD-39) without a merge UI; submit keeps its own revision check."
+    },
+    {
+      "id": "A3",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "Accepting and storing replaces_id now avoids a schema break between phases and costs nothing; supersede effects stay in #347."
+    },
+    {
+      "id": "A4",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Restored sessions get new keys (FR-AITUI-018), so binding cancel to the requester would strand requests; recording the caller keeps the audit trail."
+    },
+    {
+      "id": "A5",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "Concrete, generous limits that match the other design 5.1 limits; a minimum of 2 options is what makes a choice meaningful."
+    },
+    {
+      "id": "A6",
+      "choice": "Scheme https, host taken from the Host header of the most recent authenticated web (non-MCP) request, falling back to localhost + the configured web listener port when none has been seen yet; urlPath stays authoritative and url best-effort.",
+      "confidence": 0.55,
+      "reason": "The product goal is remote use; a localhost URL shown in a terminal viewed from a remote browser points at the wrong machine, and remembering the last seen web Host is a few lines."
+    },
+    {
+      "id": "A7",
+      "choice": "default",
+      "confidence": 0.85,
+      "reason": "Filter values should cover every status value; trivial and removes an unreachable state."
+    },
+    {
+      "id": "A8",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Longest-first token-boundary matching is the only rule that keeps AC-2 and AC-21 apart, which is the whole point of PRD-2/PRD-23."
+    },
+    {
+      "id": "A9",
+      "choice": "default",
+      "confidence": 0.7,
+      "reason": "Design 5.1 names the markdown fields; short label fields as plain text keep cards compact and fast to render."
+    },
+    {
+      "id": "A10",
+      "choice": "No one-line fallback. When the target screen has bracketed paste off, delivery stays waiting (held, same as design 6.4 \"agent not in foreground\") with the reason shown; \"Insert now\" is not available for this reason because it would type separate lines into a shell or editor; the design 3.3 actions (other session, copy text, record only) remain. The shared buildRoomPaste/FR-MSG-004 behavior is unchanged.",
+      "confidence": 0.75,
+      "reason": "No DECSET 2004 means no agent TUI (FR-MSG-004 AC-2); joining lines and typing them into a shell or vim is unsafe, and design 6.4 and 3.3 already treat that screen as hold/cannot-take-multiple-lines."
+    },
+    {
+      "id": "A11",
+      "choice": "Release the hold only when: agent app in foreground AND bracketed paste on AND tab not awaitingInput AND no replay pending AND session not running/busy AND no earlier explanation question delivered to the same session still awaiting its answer (design 6.4); otherwise hold, show elapsed wait, emphasize \"Insert now\" after 60 s, never auto-push.",
+      "confidence": 0.7,
+      "reason": "Same predicate as the default plus the fourth mandatory hold case that design 6.4 lists explicitly, so the SRS predicate is complete and testable."
+    },
+    {
+      "id": "A12",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Design puts the MCP decision.get line first exactly because of the WSL path issue; translating paths is extra work with little gain."
+    },
+    {
+      "id": "A13",
+      "choice": "Standalone full-page decision view on every device (design 3.6), reusing the mobile full-screen layout; the query stays while the view is open so refresh reopens it; closing the view removes the query with history.replaceState and shows the normal app; each browser tab works independently.",
+      "confidence": 0.6,
+      "reason": "One layout for all devices is simplest and matches design 3.6; a URL behaving like a page on refresh is expected, and dropping it on close keeps FR-UIDS-026 (panels do not reopen) for the normal app."
+    },
+    {
+      "id": "A14",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "Concrete, testable visibility rule consistent with confirmed decision 4 (open only when the session is on a visible screen)."
+    },
+    {
+      "id": "A15",
+      "choice": "default",
+      "confidence": 0.7,
+      "reason": "Failed deliveries need user action like waiting ones; the design phase-2 list already includes a new-answer indicator, and a dot avoids inflating the pending count."
+    },
+    {
+      "id": "A16",
+      "choice": "default",
+      "confidence": 0.85,
+      "reason": "Not in the PRD or design 3.3; adding it would widen scope."
+    },
+    {
+      "id": "A17",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "No stored choice means \"follow the app theme\" (PRD-40); following its resolved value live is the natural behavior and costs nothing."
+    },
+    {
+      "id": "A18",
+      "choice": "default",
+      "confidence": 0.85,
+      "reason": "Design 9.2 says answers only append; keeping the earlier answer preserves the record."
+    },
+    {
+      "id": "A19",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Re-delivering the same question keeps one question per item (design 9.2) and no auto-resend matches the 2-minute rule."
+    },
+    {
+      "id": "A20",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Only a pending request can sensibly be replaced; overwriting a decided or dismissed status would rewrite history."
+    },
+    {
+      "id": "A21",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Carry-over is unrequested scope and would blur the no-preselection rule (decision 6)."
+    },
+    {
+      "id": "A22",
+      "choice": "UX research §12 set (J/K, Alt+Up/Down, N, 1-9, Ctrl/Cmd+Enter, Esc), active only while focus is in the window; single-key shortcuts (J, K, N, 1-9) are ignored while a text field has focus, so typing is never hijacked.",
+      "confidence": 0.7,
+      "reason": "Every item has free-text inputs (PRD-9, PRD-17); without the text-field exception typing \"n\" or a digit would move focus or change a choice."
+    },
+    {
+      "id": "A23",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Client support is beta and may be disabled; protocol-level tests are reliable, and a recorded manual check covers PRD-26 without blocking on clients."
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "wave": "wave-2",
+  "round": 1,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "P1-D1",
+      "reason": "Suspected: a linked delivery whose remote result failed still gets next. Not reproducible — peerLinkManager finish() maps a remote ok:false to an outer ok:false (status failed), so handleMessageSend adds no next. No red test."
+    },
+    {
+      "id": "P1-D2",
+      "reason": "The linked-server case logs with console.log inside the test (noise only); record precision, not a functional defect."
+    },
+    {
+      "id": "P1-D3",
+      "reason": "The instructions say 'with that tag' instead of the literal '[from: …]'; the tag format is defined in the preceding sentence, so the three points are present. Wording."
+    }
+  ],
+  "residual": [
+    "The red-before-product-edit state of commit d6168520 was not re-executed (read-only verifier, no checkout); the commit order test(d6168520) -> feat(46f86390) and the absence of skip marks at the tip were confirmed.",
+    "The to: \"lead\"/\"coordinator\" route (sendToRole) was not exercised: the scratch probe got MEMORY_STORE_UNAVAILABLE without a role registry. It returns through the same handleMessageSend wrapper, so next is added by code reading only.",
+    "Real Codex/Claude Code behaviour is not checked by automation (I-008, C-024); the user tries it once."
+  ],
+  "checks": {
+    "tests": {
+      "McpMessageSendReplyWait.test.ts": "9 pass / 0 fail / 0 skipped",
+      "McpServerInstructionsLength.test.ts": "exit 0",
+      "McpAliasAndSender.test.ts": "exit 0",
+      "McpModernProtocol.test.ts": "exit 0",
+      "McpDecisionTools.test.ts": "exit 0"
+    },
+    "consumer_manifest": "npm run check:consumer-manifest exit 0",
+    "scratch_probe": "/tmp/claude-1000/s/622358901341/scratchpad/probe.test.ts — instructions length 2293 (limit 4096); message.send with keys returns USE_TERMINAL_INPUT without next; submit delivery returns exactly ok, assignmentId, auditId, status, next",
+    "design": {
+      "D-001": "ok — one wrapper adds next keyed by resolveDeliveryMode; ok:false and the mcp-peer receiving end get none",
+      "D-002": "ok",
+      "D-003": "ok — unsubmitted clause first, then the three points",
+      "D-004": "ok — description appends MESSAGE_REPLY_WAIT",
+      "D-005": "ok — receiver clause keeps the pinned substring, sender sentence added",
+      "D-006": "ok — server/src/index.ts and docs/spec not in the diff; default paste and tag format asserted",
+      "D-007": "ok — skip marks removed, both original cases and saysTheAnswerComesLaterAsTerminalInputAndToWait unchanged, every test line cites FR-MCP-011 AC-9",
+      "I-009": "ok — five files run one by one, all green"
+    },
+    "assertion_strength": "Each AC-9 clause is matched by its own regex on answer.next / description / instructions and the key set is compared exactly; removing next, either mode's text, or the description/instruction sentence turns a case red. The cheapest satisfier is the required sentence itself."
+  },
+  "regression": {
+    "command": "bash docs/research/decision-followup/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  }
+}

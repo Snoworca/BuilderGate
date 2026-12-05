@@ -1,0 +1,52 @@
+{
+  "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005",
+  "base_sha": "134b3326b0bec4061be3acc6a34e0ce1013f912b",
+  "sds_path": null,
+  "sds_sha256": null,
+  "target_slug": "decision-request",
+  "req_ids": [
+    "FR-DEC-005"
+  ],
+  "req_filter": [
+    "FR-DEC-005"
+  ],
+  "write_set": [],
+  "started_at": "2026-12-02T21:16:48.746Z",
+  "last_updated_at": "2026-12-02T21:36:03.362Z",
+  "pm_version": "0.1",
+  "run": {
+    "status": "done",
+    "started_at": "2026-12-02T21:16:48.746Z",
+    "ended_at": "2026-12-02T21:36:03.362Z",
+    "coder_run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005",
+    "result_summary": "FR-DEC-005 구현 완료: decisionTerminalText.ts formatter(ko/en 틀, 제어 문자 제거, 4,000자 초과 시 메모 300자 절단), DecisionService.resultText 로 미리보기와 전달이 같은 텍스트, PUT draft previewText, uiLang 을 decision_requests.ui_lang 에 저장. verify.sh exit 0. 레인 큐에 SRS mutation 11건(증거 6, 추적 링크 4, implemented 승급 1). red 증거 5건.",
+    "changed": true,
+    "commit_sha": "c65a5f3fa718a40989a3aff690e7291b74149d1e",
+    "commits": [
+      {
+        "req_id": "FR-DEC-005",
+        "test_sha": "8b41cd4eb1e8f10813cf41cb905ee20e989c34ad",
+        "implementation_sha": "c65a5f3fa718a40989a3aff690e7291b74149d1e"
+      }
+    ],
+    "questions": [],
+    "attempts": 1
+  },
+  "last_question": null,
+  "last_error": null,
+  "lifecycle_gate_state": {
+    "evaluated_at": "2026-12-02T21:16:48.746Z",
+    "blocked_req_ids": [],
+    "stability_snapshot": {
+      "FR-DEC-005": "evolving"
+    },
+    "status_snapshot": {
+      "FR-DEC-005": "planned"
+    }
+  },
+  "req_coverage": {},
+  "final_mutations": [],
+  "pending_mutations": [],
+  "report_path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/.kiwi/sessions/2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005/lanes/w2s2l1/reports/pm-2026-12-02T21-36-03-362Z.md",
+  "doculight_viewer_id": null
+}

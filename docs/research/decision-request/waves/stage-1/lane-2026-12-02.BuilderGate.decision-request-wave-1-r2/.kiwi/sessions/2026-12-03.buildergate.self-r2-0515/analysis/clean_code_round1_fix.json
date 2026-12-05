@@ -1,0 +1,11 @@
+{
+  "fixed": [
+    "R3-1-CC01",
+    "R3-1-CC02"
+  ],
+  "files_changed": [
+    "server/src/services/decision/decisionDocuments.ts",
+    "server/src/services/decision/DecisionService.ts"
+  ],
+  "notes": "Added exported decisionBodyHash and isWellFormedUnicode in decisionDocuments.ts; store and DecisionService.register/requestBodyProblem use them; removed DecisionService createHash import; DecisionRecord.documentUnavailable doc comment now also names the DECISION_STATE_CONFLICT current state. Store writes the same UTF-8 bytes (string with utf8 encoding). tsx --test 63/63 pass, tsc --noEmit exit 0."
+}

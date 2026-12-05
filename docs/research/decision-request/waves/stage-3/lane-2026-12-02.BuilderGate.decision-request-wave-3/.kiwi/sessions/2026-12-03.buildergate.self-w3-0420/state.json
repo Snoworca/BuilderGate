@@ -1,0 +1,122 @@
+{
+  "run_id": "2026-12-03.buildergate.self-w3-0420",
+  "skill": "kiwi-review-fix-loop",
+  "schema_version": "1.0.0",
+  "started_at": "2026-12-03T04:03:50.707Z",
+  "mode": "self",
+  "mode_flags": [
+    "--auto",
+    "--keep-clean-code",
+    "--no-pipeline-emit"
+  ],
+  "phase": "7",
+  "finding_queue": [],
+  "fix_iter": 2,
+  "recheck_iter": 2,
+  "clean_code_round": 2,
+  "clean_code_dismissed": [
+    {
+      "id": "CC-101",
+      "reason": "would reverse dependency direction; beyond lane"
+    },
+    {
+      "id": "CC-102",
+      "reason": "risk on tuned shape path"
+    },
+    {
+      "id": "CC-202",
+      "reason": "explicit guide case is an intentional marker"
+    }
+  ],
+  "clean_code_skip": false,
+  "guarantee_scope": "Lane wave-3 implementation of IR-DEC-002, IR-DEC-003, SEC-DEC-001 (MCP decision tools, request validation and limits, scopes, session binding, local-only, audit) on server/src, range 8ff24ab8..HEAD",
+  "declared_limits": [
+    {
+      "id": "FND-201",
+      "reason": "No real call path. createAuthMiddleware (server/src/middleware/authMiddleware.ts:77) calls only next(), so production never reaches next(err) or next('route') through this wrapper. Recorded as a test gap. If a later auth check starts calling next(err), add the next(err) case to the AC-7 test then.",
+      "evidence": "Mutant run (old body `origin.remember(...); next();`) with cwd=server: npx tsx --test src/services/McpDecisionTools.test.ts gave pass 44, fail 0. The probe rememberAuthenticatedOrigin((_r,_s,next)=>next(new Error('denied')), o) gave 'err forwarded: true origin: https://localhost:2222'."
+    },
+    {
+      "id": "FND-202",
+      "reason": "The behaviour (code, refusal, nothing stored) meets the contract. The mismatch is in wording only. It is reached only when an agent still runs after its own session has stopped being live, or when listSessions returns a failure record (resolveSessions). Both are rare. This is outside the block criteria. Later improvement: give the stale-key case its own message, keep the code, and narrow the test to ok and code.",
+      "evidence": "McpToolService.ts:1728 returns undefined for a non-live session key on decision.request. McpDecisionTools.ts:137 REQUESTER_REQUIRED then gives the 'not tied to a BuilderGate session' message. The new SEC-DEC-001 AC-3 test asserts deepEqual(refused, unbound)."
+    }
+  ],
+  "limits": {
+    "round_cap": 5,
+    "token_budget": null
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "tree_sha": "83b058ebe7731a222d07280d5ba02eee83770f0f",
+      "scope": "full",
+      "scope_widen_reason": null,
+      "files": [
+        "server/package.json",
+        "server/src/index.ts",
+        "server/src/services/McpDecisionTools.test.ts",
+        "server/src/services/McpDecisionTools.ts",
+        "server/src/services/McpFederation.ts",
+        "server/src/services/McpManagementTools.test.ts",
+        "server/src/services/McpSecurityContract.ts",
+        "server/src/services/McpToolService.ts",
+        "server/src/services/decision/DecisionService.ts",
+        "server/src/services/decision/decisionRequestValidation.ts",
+        "server/src/test-runner.ts"
+      ],
+      "tokens_used": 287797,
+      "residual_count": 2,
+      "coverage_passed": true,
+      "findings": []
+    },
+    {
+      "round": 2,
+      "tree_sha": "085efb56a7aefe02e0ec0eefc44b139a06efe47d",
+      "scope": "since-prev",
+      "scope_widen_reason": null,
+      "files": [
+        "server/src/services/McpDecisionTools.test.ts",
+        "server/src/services/McpDecisionTools.ts",
+        "server/src/services/McpToolService.ts",
+        "server/src/services/decision/DecisionService.ts",
+        "server/src/services/decision/decisionRequestValidation.ts"
+      ],
+      "tokens_used": 216845,
+      "residual_count": 0,
+      "coverage_passed": true,
+      "findings": [
+        {
+          "id": "FND-201",
+          "tier": "record",
+          "family": "untested-branch",
+          "introduced_by_round": 1
+        },
+        {
+          "id": "FND-202",
+          "tier": "record",
+          "family": "error-message-accuracy",
+          "introduced_by_round": 1
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "tree_sha": "c94997583a6a1b1c9538d330cd311b1e1ba47fd9",
+      "scope": "since-prev",
+      "scope_widen_reason": null,
+      "files": [
+        "server/src/services/McpDecisionTools.ts",
+        "server/src/services/McpToolService.ts"
+      ],
+      "tokens_used": 95680,
+      "residual_count": 0,
+      "coverage_passed": true,
+      "findings": []
+    }
+  ],
+  "regression_baseline": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/regression-baseline.json",
+  "regression_pass": false,
+  "pr_responded": false,
+  "failed": false
+}

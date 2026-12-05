@@ -1,0 +1,107 @@
+{
+ "graph": "docs/research/decision-followup/waves/waves.json",
+ "graph_digest": "5929611faedb3ab29a5dacb2742d1c5b19c9acaa2a09949896731fd21a6a9026",
+ "wave_count": 4,
+ "waves": [
+  {
+   "wave": "wave-1",
+   "title": "Existing failures",
+   "requirements": [
+    "FR-UIDS-018"
+   ],
+   "acs": 11,
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/UsageLimits/UsageLimits.css",
+    "frontend/src/services/apiErrorMessages.ts",
+    "server/src/test-runner.ts"
+   ],
+   "github_issues": [
+    358
+   ]
+  },
+  {
+   "wave": "wave-2",
+   "title": "message.send tells the sender to wait",
+   "requirements": [
+    "FR-MCP-011"
+   ],
+   "acs": 9,
+   "files": [
+    "server/src/services/McpToolService.ts",
+    "server/src/services/McpMessageSendReplyWait.test.ts"
+   ],
+   "github_issues": [
+    355
+   ]
+  },
+  {
+   "wave": "wave-3",
+   "title": "Declared limits of the decision window",
+   "requirements": [
+    "DR-DEC-001",
+    "FR-DEC-003",
+    "FR-DEC-007",
+    "FR-DEC-012",
+    "IR-DEC-001",
+    "IR-DEC-002"
+   ],
+   "acs": 71,
+   "files": [
+    ".gitignore",
+    "frontend/package.json",
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/decision/DecisionDeliveryBanner.tsx",
+    "frontend/src/components/decision/DecisionExplanationThread.tsx",
+    "frontend/src/components/decision/DecisionItemCard.tsx",
+    "frontend/src/components/decision/DecisionSummary.tsx",
+    "frontend/src/components/decision/DecisionWindow.css",
+    "frontend/src/components/decision/decisionModel.ts",
+    "frontend/src/services/apiErrorMessages.ts",
+    "frontend/tests/unit/decisionExplanationHold.test.ts",
+    "frontend/tests/unit/decisionModel.test.ts",
+    "frontend/tests/unit/decisionSummaryPreview.test.ts",
+    "frontend/tsconfig.test.json",
+    "server/src/routes/decisionRoutes.test.ts",
+    "server/src/routes/decisionRoutes.ts",
+    "server/src/services/McpDecisionTools.test.ts",
+    "server/src/services/decision/DecisionService.test.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/decisionDatabase.test.ts",
+    "server/src/services/decision/decisionRequestValidation.ts"
+   ],
+   "github_issues": [
+    357
+   ]
+  },
+  {
+   "wave": "wave-4",
+   "title": "Mermaid zoom, pan and separate window",
+   "requirements": [
+    "FR-DEC-011",
+    "FR-DEC-015",
+    "SEC-DEC-002"
+   ],
+   "acs": 34,
+   "files": [
+    "frontend/package.json",
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/decision/DecisionMarkdown.tsx",
+    "frontend/src/components/decision/DecisionMermaidViewer.tsx",
+    "frontend/src/components/decision/DecisionWindow.css",
+    "frontend/src/components/decision/decisionMermaidView.ts",
+    "frontend/src/components/popout/popoutStore.ts",
+    "frontend/tests/unit/decisionMermaidView.test.ts",
+    "frontend/tests/unit/decisionMermaidViewer.test.ts",
+    "frontend/tests/unit/decisionSecurity.test.ts",
+    "frontend/tsconfig.test.json"
+   ],
+   "github_issues": [
+    356
+   ]
+  }
+ ]
+}

@@ -1,0 +1,222 @@
+{
+  "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2",
+  "head_sha": "7f5656f2978e38d4749aa414254f897765b1a25e",
+  "commits": [
+    "4276271e9f8be1f2cfa3365cd0a72123bb6a07ee",
+    "f60e089a202312f36a4ee23daf7bf8e203289927",
+    "b167dac28cf95bd89f147332a877bb06a2465e9b",
+    "f649ad2f8794a62325388023e2326c417e3d8b0e",
+    "c652b545aa9bce3d08c4808ad480799a23779206",
+    "f19a1a1c933e6fb153e036f5548427d3eabd17af",
+    "8da0ec9116e4d43e10b405f928316dfc36b477e3",
+    "a1270d6091d832403b1710cc92ac9a85b2358f3c",
+    "1529eedcbba10e85be46d45db107f3a91dd30e27",
+    "baec7fe9410ce28bbd262520c14e157a95b09870",
+    "65c2b1d1e22f62f6ba15b0aaf6c125e6cbd7f638",
+    "8ae1bf6a70dac3e99a1d5b5b0f2da476440d7426",
+    "f34214cc8226591933987311ee01500e0638a2cd",
+    "930f5c710944d5f19f49110471b8f3bbfa086a07",
+    "363a0e285b407f49601b370d8d47bcb82bceba7c",
+    "4e8a80dbd0c7e8bcdc1c65541d325c495578740f",
+    "b886a176f11e2a056bb2e6e68e206fbb6124d58f",
+    "7f5656f2978e38d4749aa414254f897765b1a25e"
+  ],
+  "requirements": {
+    "landed": [
+      "DR-DEC-001",
+      "FR-DEC-001"
+    ],
+    "failed": null,
+    "held": []
+  },
+  "deferred_queue": {
+    "path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/deferred-srs-mutations.jsonl",
+    "lines": 29,
+    "note": "kiwi-coder queued evidence, Code trace links and update_status implemented per requirement; promotion is the host replay decision; the remediation worker queued no SRS mutation (its worktree has no deferred-srs-mutations.jsonl)"
+  },
+  "reports": [
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/sessions/2026-12-02.buildergate.decision-request-wave-1-dr-dec-001/lanes/w1s1l1/pm-state.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/sessions/2026-12-02.buildergate.decision-request-wave-1-fr-dec-001/lanes/w1s1l1/pm-state.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/sessions/2026-12-02.buildergate.self-w1s1l1-091026/state.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/sessions/2026-12-02.buildergate.self-w1s1l1-091026/analysis/review_round1.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/sessions/2026-12-02.buildergate.self-w1s1l1-091026/analysis/classified_round1.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/sessions/2026-12-02.buildergate.self-w1s1l1-091026/analysis/review_round2.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/sessions/2026-12-02.buildergate.self-w1s1l1-091026/analysis/classified_round2.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/sessions/2026-12-02.buildergate.self-w1s1l1-091026/verify-final.log",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r2-0515/state.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r2-0515/analysis/review_round1.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r2-0515/analysis/classified_round1.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r2-0515/analysis/review_round2.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r2-0515/analysis/classified_round2.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r2-0515/analysis/review_round3.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r2-0515/analysis/classified_round3.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r2-0515/analysis/review_round4.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r2-0515/analysis/classified_round4.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r2-0515/analysis/review_cc2.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r2-0515/analysis/classified_cc2.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r2-0515/analysis/test_sufficiency.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r2-0515/verify-final.log",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r3-0556/state.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r3-0556/analysis/review_round1.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r3-0556/analysis/classified_round1.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r3-0556/analysis/test_sufficiency.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/.kiwi/sessions/2026-12-03.buildergate.self-r3-0556/verify-final.log"
+  ],
+  "red_evidence": [
+    {
+      "test_id": "server/src/services/decision/decisionDatabase.test.ts (DR-DEC-001 AC-1..AC-9)",
+      "failure": "stub threw not implemented; 21 cases failed (before stub: ERR_MODULE_NOT_FOUND); AC-8 failed on missing .gitignore entries"
+    },
+    {
+      "test_id": "decisionDatabase.test.ts review-added AC-4/AC-5 cases",
+      "failure": "overwrite / leftover document / reused number cases failed before fix (21/24 pass)"
+    },
+    {
+      "test_id": "DecisionService.test.ts, decisionFeature.test.ts, decisionRoutes.test.ts (FR-DEC-001)",
+      "failure": "ERR_MODULE_NOT_FOUND for DecisionService.js, decisionFeature.js, decisionRoutes.js"
+    },
+    {
+      "test_id": "FR-DEC-001 review fix R1-002 (4 tests)",
+      "failure": "Error: no document for DR-0001 / ENOENT request.json (27 pass / 4 fail)"
+    },
+    {
+      "test_id": "FR-DEC-001 AC-10 resubmit after cancelDelivery (R1-004)",
+      "failure": "on mutant without DELETE: UNIQUE constraint failed: decision_answers.request_id, revision, item_no"
+    },
+    {
+      "test_id": "DecisionService.test.ts \"FR-DEC-001 AC-5 AC-10 a pending request whose document is missing or cut short can still be dismissed or cancelled, and the answer reports the document\" (R2-001)",
+      "failure": "dismiss, document missing: {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\",\"id\":\"DR-0001\",...} false !== true (8da0ec91 before a1270d60)"
+    },
+    {
+      "test_id": "DecisionService.test.ts \"FR-DEC-001 AC-10 a draft or submit on a closed request whose document is gone answers its current state, not DECISION_DOCUMENT_UNAVAILABLE\" (R3-102)",
+      "failure": "dismissed draft: 'DECISION_DOCUMENT_UNAVAILABLE' !== 'DECISION_STATE_CONFLICT' (1529eedc before baec7fe9)"
+    },
+    {
+      "test_id": "DecisionService.test.ts \"FR-DEC-001 AC-10 cancelDelivery on a request whose document is gone answers its current state unless the cancel itself would be allowed\" (R3-201)",
+      "failure": "dismissed: 'DECISION_DOCUMENT_UNAVAILABLE' !== 'DECISION_STATE_CONFLICT' (65c2b1d1 before 8ae1bf6a)"
+    },
+    {
+      "test_id": "DecisionService.test.ts \"FR-DEC-001 AC-1 AC-5 DR-DEC-001 AC-7 a stored request document that is a JSON array is unavailable on get, and dismiss still closes it\" (R3-401)",
+      "failure": "with the pre-refactor predicate restored: get returned ok:true with request [1] (mutation red, analysis/fix_r3-401_red.txt)"
+    },
+    {
+      "test_id": "PRD-47 tests (b886a176): DR-DEC-001 AC-3/AC-4/AC-7/AC-8 in decisionDatabase.test.ts, FR-DEC-001 AC-1..AC-10 in DecisionService.test.ts, decisionFeature.test.ts, decisionRoutes.test.ts",
+      "failure": "on the file-layer implementation: tests 41, pass 10, fail 31 — decisionDatabase.test.ts did not load (no export getDecisionRequestJson); DecisionService.test.ts 29 fail (TypeError reading hasRequest of the removed document store); route/feature tests failed on \"no file path in the answer\" and \"no such column: request_json\"",
+      "path": "/tmp/claude-1000/-home-beom-work-git-BuilderGate/6ee42028-d6e3-4f3d-a6eb-5556efcaf9f6/scratchpad/prd47-red.txt"
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "reason": "kiwi-review-fix-loop run 2026-12-03.buildergate.self-r3-0556 over dd2b5534..7f5656f2978e38d4749aa414254f897765b1a25e (whole lane window, round 1, full scope): check_review_round PASS, block 0, residual 0, coverage anchors matched. It was also the confirmation round for R2-001, R3-102, R3-201 and R3-401: all resolved; R3-101 (stray DR-<n> entry on disk) is gone with the file layer.",
+    "previous_runs": [
+      {
+        "run": "2026-12-03.buildergate.self-r2-0515",
+        "status": "NEEDS_USER (earlier-fix-majority on R3-401, fixed by 363a0e28; confirmed by this run)"
+      }
+    ],
+    "kept_findings": [
+      {
+        "id": "R4-101",
+        "tier": "record",
+        "title": "a pending request whose request_json is NULL and the same body uploaded again by its requester answer DECISION_DOCUMENT_UNAVAILABLE instead of duplicateOf (FR-DEC-001 AC-6); only reachable by editing decisions.db outside the server; no register caller this wave (MCP tool later)",
+        "location": "server/src/services/decision/DecisionService.ts register"
+      },
+      {
+        "id": "R1-001",
+        "tier": "record",
+        "title": "index.ts change breaks the consumer manifest seal; host reseal required"
+      },
+      {
+        "id": "R1-003",
+        "tier": "record",
+        "title": "unwritable data folder still turns the feature on; register then throws (IR-DEC-002 AC-2, later wave)"
+      }
+    ],
+    "resolved": [
+      "R2-001",
+      "R3-102",
+      "R3-201",
+      "R3-401",
+      "R3-101 (removed with the file layer)"
+    ],
+    "residual": [],
+    "out_of_lane": [
+      {
+        "id": "R1-005",
+        "decision": "carried to later waves"
+      },
+      {
+        "id": "R1-006",
+        "decision": "dropped by user"
+      },
+      {
+        "id": "R1-007",
+        "decision": "carried to wave-9"
+      },
+      {
+        "id": "R1-001",
+        "decision": "host reseals the consumer manifest"
+      }
+    ],
+    "rejected": [
+      "R4-102 (title type validation belongs to IR-DEC-002)",
+      "R4-103 (route after shutdown close, no evidence of harm)"
+    ],
+    "clean_code": {
+      "status": "1 round; both remarks dismissed, nothing to fix",
+      "dismissed": [
+        "R4-1-CC01 (rename document -> body changes the exported DecisionFailure code; overlaps R1-CC-005)",
+        "R4-1-CC02 (String.prototype.isWellFormed not typed under the server tsconfig)"
+      ],
+      "unresolved": [],
+      "earlier_runs_fixed": [
+        "R3-1-CC01",
+        "R3-1-CC02",
+        "R3-CC2-02",
+        "R3-CC2-03",
+        "R3-CC2-04",
+        "R3-CC2-05",
+        "R3-CC2-06",
+        "R3-4-CC02"
+      ]
+    },
+    "review_commits": [
+      "1529eedcbba10e85be46d45db107f3a91dd30e27",
+      "baec7fe9410ce28bbd262520c14e157a95b09870",
+      "65c2b1d1e22f62f6ba15b0aaf6c125e6cbd7f638",
+      "8ae1bf6a70dac3e99a1d5b5b0f2da476440d7426",
+      "f34214cc8226591933987311ee01500e0638a2cd",
+      "930f5c710944d5f19f49110471b8f3bbfa086a07",
+      "363a0e285b407f49601b370d8d47bcb82bceba7c",
+      "4e8a80dbd0c7e8bcdc1c65541d325c495578740f",
+      "b886a176f11e2a056bb2e6e68e206fbb6124d58f",
+      "7f5656f2978e38d4749aa414254f897765b1a25e"
+    ]
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "srs_deltas": [
+    {
+      "requirement": "FR-DEC-001",
+      "ac": "AC-2",
+      "note": "still lists a \"document store\" among the constructor interfaces; after PRD-47 the injected database holds the request body and DecisionService takes no document store. Host may reword AC-2 (lane may not write docs/spec)."
+    }
+  ],
+  "out_of_lease_paths": [],
+  "test_sufficiency": {
+    "verdict": "pass",
+    "requirements": {
+      "DR-DEC-001": {
+        "uncited": []
+      },
+      "FR-DEC-001": {
+        "uncited": []
+      }
+    }
+  },
+  "verification": {
+    "cmd": "bash docs/research/decision-request/waves/verify.sh",
+    "exit": 0,
+    "notes": "exit 0 at HEAD 7f5656f2978e38d4749aa414254f897765b1a25e (server tsc, test-runner, decision/MCP server tests, frontend tsc -b and unit tests). npm run check:consumer-manifest still needs the host reseal (R1-001)."
+  }
+}

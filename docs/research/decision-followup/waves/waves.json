@@ -1,0 +1,334 @@
+{
+ "schema_version": "2.0.0",
+ "run_id": "2026-12-05.BuilderGate.decision-followup",
+ "title": "Decision request follow-up: #355 #356 #357 #358",
+ "scope": {
+  "requirements": [
+   "FR-MCP-011",
+   "FR-DEC-015",
+   "SEC-DEC-002",
+   "FR-DEC-011",
+   "FR-DEC-012",
+   "FR-DEC-007",
+   "FR-DEC-003",
+   "IR-DEC-001",
+   "IR-DEC-002",
+   "DR-DEC-001",
+   "FR-UIDS-018"
+  ]
+ },
+ "nodes": [
+  {
+   "wave": "wave-1",
+   "title": "Existing failures",
+   "purpose": "Usage mark colour token, injected clock for three replay-queue tests, and four missing API error keys (#358)",
+   "acs": [
+    "FR-UIDS-018 AC-1",
+    "FR-UIDS-018 AC-2",
+    "FR-UIDS-018 AC-3",
+    "FR-UIDS-018 AC-4",
+    "FR-UIDS-018 AC-5",
+    "FR-UIDS-018 AC-6",
+    "FR-UIDS-018 AC-7",
+    "FR-UIDS-018 AC-8",
+    "FR-UIDS-018 AC-9",
+    "FR-UIDS-018 AC-10",
+    "FR-UIDS-018 AC-11"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "lightThemeTokens.test.ts FR-UIDS-018 AC-4 is green without an allow-list entry; the three WsRouter replay-queue runner tests run on a frozen clock and one added case shows the timeout branch"
+    },
+    {
+     "id": "DW-2",
+     "text": "server monolithic runner, server tsc, frontend tsc -b and the touched unit suites stay green"
+    }
+   ],
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/UsageLimits/UsageLimits.css",
+    "frontend/src/services/apiErrorMessages.ts",
+    "server/src/test-runner.ts"
+   ],
+   "description": "D-037, D-038, D-039",
+   "github_issues": [
+    358
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-followup/design/00.design.md and constraints.json (C-001..C-030)",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation, never assert.equal/deepEqual on DOM nodes",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts, server/src/index.ts); the host reseals the consumer manifest",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits",
+    "ACs of this node that are already checked in the SRS were verified by earlier runs and are listed only because the graph partitions whole requirements; implement the unchecked ACs and keep the checked ones true"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-2",
+   "title": "message.send tells the sender to wait",
+   "purpose": "Result field next, description and instructions state the wait contract (#355)",
+   "acs": [
+    "FR-MCP-011 AC-1",
+    "FR-MCP-011 AC-2",
+    "FR-MCP-011 AC-3",
+    "FR-MCP-011 AC-4",
+    "FR-MCP-011 AC-5",
+    "FR-MCP-011 AC-6",
+    "FR-MCP-011 AC-7",
+    "FR-MCP-011 AC-8",
+    "FR-MCP-011 AC-9"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "FR-MCP-011 AC-9 has tests citing it; the reproduction test runs without skip marks and passes"
+    },
+    {
+     "id": "DW-2",
+     "text": "server monolithic runner, server tsc, frontend tsc -b and the touched unit suites stay green"
+    }
+   ],
+   "files": [
+    "server/src/services/McpToolService.ts",
+    "server/src/services/McpMessageSendReplyWait.test.ts"
+   ],
+   "description": "D-001..D-007, I-003, I-009",
+   "github_issues": [
+    355
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-followup/design/00.design.md and constraints.json (C-001..C-030)",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation, never assert.equal/deepEqual on DOM nodes",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts, server/src/index.ts); the host reseals the consumer manifest",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits",
+    "ACs of this node that are already checked in the SRS were verified by earlier runs and are listed only because the graph partitions whole requirements; implement the unchecked ACs and keep the checked ones true"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-3",
+   "title": "Declared limits of the decision window",
+   "purpose": "Hold reason, preview position, code-point limits, text-too-long refusal, fence-aware depth, server/data ignored (#357)",
+   "acs": [
+    "DR-DEC-001 AC-1",
+    "DR-DEC-001 AC-2",
+    "DR-DEC-001 AC-3",
+    "DR-DEC-001 AC-4",
+    "DR-DEC-001 AC-5",
+    "DR-DEC-001 AC-6",
+    "DR-DEC-001 AC-7",
+    "DR-DEC-001 AC-8",
+    "DR-DEC-001 AC-9",
+    "DR-DEC-001 AC-10",
+    "DR-DEC-001 AC-11",
+    "FR-DEC-003 AC-1",
+    "FR-DEC-003 AC-2",
+    "FR-DEC-003 AC-3",
+    "FR-DEC-003 AC-4",
+    "FR-DEC-003 AC-5",
+    "FR-DEC-003 AC-6",
+    "FR-DEC-003 AC-7",
+    "FR-DEC-003 AC-8",
+    "FR-DEC-003 AC-9",
+    "FR-DEC-003 AC-10",
+    "FR-DEC-003 AC-11",
+    "FR-DEC-003 AC-12",
+    "FR-DEC-003 AC-13",
+    "FR-DEC-003 AC-14",
+    "FR-DEC-003 AC-15",
+    "FR-DEC-003 AC-16",
+    "FR-DEC-007 AC-1",
+    "FR-DEC-007 AC-2",
+    "FR-DEC-007 AC-3",
+    "FR-DEC-007 AC-4",
+    "FR-DEC-007 AC-5",
+    "FR-DEC-007 AC-6",
+    "FR-DEC-007 AC-7",
+    "FR-DEC-007 AC-8",
+    "FR-DEC-012 AC-1",
+    "FR-DEC-012 AC-2",
+    "FR-DEC-012 AC-3",
+    "FR-DEC-012 AC-4",
+    "FR-DEC-012 AC-5",
+    "FR-DEC-012 AC-6",
+    "FR-DEC-012 AC-7",
+    "FR-DEC-012 AC-8",
+    "FR-DEC-012 AC-9",
+    "FR-DEC-012 AC-10",
+    "FR-DEC-012 AC-11",
+    "FR-DEC-012 AC-12",
+    "FR-DEC-012 AC-13",
+    "FR-DEC-012 AC-14",
+    "IR-DEC-001 AC-1",
+    "IR-DEC-001 AC-2",
+    "IR-DEC-001 AC-3",
+    "IR-DEC-001 AC-4",
+    "IR-DEC-001 AC-5",
+    "IR-DEC-001 AC-6",
+    "IR-DEC-001 AC-7",
+    "IR-DEC-001 AC-8",
+    "IR-DEC-002 AC-1",
+    "IR-DEC-002 AC-2",
+    "IR-DEC-002 AC-3",
+    "IR-DEC-002 AC-4",
+    "IR-DEC-002 AC-5",
+    "IR-DEC-002 AC-6",
+    "IR-DEC-002 AC-7",
+    "IR-DEC-002 AC-8",
+    "IR-DEC-002 AC-9",
+    "IR-DEC-002 AC-10",
+    "IR-DEC-002 AC-11",
+    "IR-DEC-002 AC-12",
+    "IR-DEC-002 AC-13",
+    "IR-DEC-002 AC-14"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Each listed AC has a test citing \"<REQ-ID> AC-<n>\" and the test passes"
+    },
+    {
+     "id": "DW-2",
+     "text": "server monolithic runner, server tsc, frontend tsc -b and the touched unit suites stay green"
+    }
+   ],
+   "files": [
+    ".gitignore",
+    "frontend/package.json",
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/decision/DecisionDeliveryBanner.tsx",
+    "frontend/src/components/decision/DecisionExplanationThread.tsx",
+    "frontend/src/components/decision/DecisionItemCard.tsx",
+    "frontend/src/components/decision/DecisionSummary.tsx",
+    "frontend/src/components/decision/DecisionWindow.css",
+    "frontend/src/components/decision/decisionModel.ts",
+    "frontend/src/services/apiErrorMessages.ts",
+    "frontend/tests/unit/decisionExplanationHold.test.ts",
+    "frontend/tests/unit/decisionModel.test.ts",
+    "frontend/tests/unit/decisionSummaryPreview.test.ts",
+    "frontend/tsconfig.test.json",
+    "server/src/routes/decisionRoutes.test.ts",
+    "server/src/routes/decisionRoutes.ts",
+    "server/src/services/McpDecisionTools.test.ts",
+    "server/src/services/decision/DecisionService.test.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/decisionDatabase.test.ts",
+    "server/src/services/decision/decisionRequestValidation.ts"
+   ],
+   "description": "D-026..D-036, I-006, I-011",
+   "github_issues": [
+    357
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-followup/design/00.design.md and constraints.json (C-001..C-030)",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation, never assert.equal/deepEqual on DOM nodes",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts, server/src/index.ts); the host reseals the consumer manifest",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits",
+    "ACs of this node that are already checked in the SRS were verified by earlier runs and are listed only because the graph partitions whole requirements; implement the unchecked ACs and keep the checked ones true"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-4",
+   "title": "Mermaid zoom, pan and separate window",
+   "purpose": "Viewer controls and a diagram window for decision mermaid diagrams (#356)",
+   "acs": [
+    "FR-DEC-011 AC-1",
+    "FR-DEC-011 AC-2",
+    "FR-DEC-011 AC-3",
+    "FR-DEC-011 AC-4",
+    "FR-DEC-011 AC-5",
+    "FR-DEC-011 AC-6",
+    "FR-DEC-011 AC-7",
+    "FR-DEC-011 AC-8",
+    "FR-DEC-011 AC-9",
+    "FR-DEC-011 AC-10",
+    "FR-DEC-011 AC-11",
+    "FR-DEC-015 AC-1",
+    "FR-DEC-015 AC-2",
+    "FR-DEC-015 AC-3",
+    "FR-DEC-015 AC-4",
+    "FR-DEC-015 AC-5",
+    "FR-DEC-015 AC-6",
+    "FR-DEC-015 AC-7",
+    "FR-DEC-015 AC-8",
+    "FR-DEC-015 AC-9",
+    "FR-DEC-015 AC-10",
+    "FR-DEC-015 AC-11",
+    "FR-DEC-015 AC-12",
+    "FR-DEC-015 AC-13",
+    "FR-DEC-015 AC-14",
+    "SEC-DEC-002 AC-1",
+    "SEC-DEC-002 AC-2",
+    "SEC-DEC-002 AC-3",
+    "SEC-DEC-002 AC-4",
+    "SEC-DEC-002 AC-5",
+    "SEC-DEC-002 AC-6",
+    "SEC-DEC-002 AC-7",
+    "SEC-DEC-002 AC-8",
+    "SEC-DEC-002 AC-9"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Each listed AC has a test citing \"<REQ-ID> AC-<n>\" and the test passes; existing pop-out tests stay green"
+    },
+    {
+     "id": "DW-2",
+     "text": "server monolithic runner, server tsc, frontend tsc -b and the touched unit suites stay green"
+    }
+   ],
+   "files": [
+    "frontend/package.json",
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/decision/DecisionMarkdown.tsx",
+    "frontend/src/components/decision/DecisionMermaidViewer.tsx",
+    "frontend/src/components/decision/DecisionWindow.css",
+    "frontend/src/components/decision/decisionMermaidView.ts",
+    "frontend/src/components/popout/popoutStore.ts",
+    "frontend/tests/unit/decisionMermaidView.test.ts",
+    "frontend/tests/unit/decisionMermaidViewer.test.ts",
+    "frontend/tests/unit/decisionSecurity.test.ts",
+    "frontend/tsconfig.test.json"
+   ],
+   "description": "D-009..D-025, D-040, I-002, I-012",
+   "github_issues": [
+    356
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-followup/design/00.design.md and constraints.json (C-001..C-030)",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation, never assert.equal/deepEqual on DOM nodes",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts, server/src/index.ts); the host reseals the consumer manifest",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits",
+    "ACs of this node that are already checked in the SRS were verified by earlier runs and are listed only because the graph partitions whole requirements; implement the unchecked ACs and keep the checked ones true"
+   ],
+   "on_complete": []
+  }
+ ],
+ "edges": [
+  {
+   "from": "wave-1",
+   "to": "wave-2",
+   "reason": "I-001 serial order: the known red colour test is green before the others are measured"
+  },
+  {
+   "from": "wave-2",
+   "to": "wave-3",
+   "reason": "I-001 serial order"
+  },
+  {
+   "from": "wave-3",
+   "to": "wave-4",
+   "reason": "I-002: #356 starts from the tip holding the #357 edits to DecisionWindow.css and the catalogs"
+  }
+ ],
+ "prd": "docs/prd/2026-12-05.decision-followup.prd.md"
+}

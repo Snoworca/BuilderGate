@@ -1,0 +1,45 @@
+{
+  "wave": "wave-8",
+  "round": 1,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "P1-D01",
+      "reason": "designTokens.test.ts 'CON-ARCH-001 AC-5 the violet family stays with the editor' is red (#7c3aed/#a78bfa via --msgr-new), but both literals are already in tokens.css at base 05871d64 (lines 268/531, from e66262d6) and the wave-8 diff adds neither; not a wave-8 regression and outside the node's requirements."
+    },
+    {
+      "id": "P1-D02",
+      "reason": "lightThemeTokens.test.ts 'FR-UIDS-018 AC-4: live stylesheets draw no colour of their own' is red on components/UsageLimits/UsageLimits.css .usage-mark-claude #d97757; that file last changed in 98eebb2d (2026-11-30) and is not in the diff window; pre-existing, not caused by wave-8."
+    },
+    {
+      "id": "P1-D03",
+      "reason": "Strict grep for the literal 'FR-DEC-011 AC-8' finds no test file, but decisionLightTheme.test.ts:81 cites it in the multi-AC form 'FR-DEC-011 AC-6 AC-8' (the repo's trace-tag convention; show.json cited_count=1) and asserts the exact three dark-block selectors. Every one of the 12 ACs is cited; no gap."
+    },
+    {
+      "id": "P1-D04",
+      "reason": "Suspected that derived tokens declared only in the :root block (var() resolved at :root) would stay dark inside a light decision surface under the dark app. Measured: only --sel-bar and --focus-ring are derived and not re-declared in the light block, and both reference --accent, which is #0078d4 in both themes; no visible difference, no failing test possible."
+    },
+    {
+      "id": "P1-D05",
+      "reason": "NFR-DEC-001 independent recomputation (WCAG 2.x from the light block values): fg/muted/ok/warn/danger/accent-text on surface, raised, chosen #e0effa, hover over raised and warn-tint all >= 4.57:1 (lowest: warn-text on hover-over-raised 4.57); decision-option-key = fg-muted 5.70 on chosen; --decision-field-line #8a8a8a 3.45 on sunken, 3.06 on raised, 3.34 on surface. No value below threshold, nothing to keep."
+    },
+    {
+      "id": "P1-D06",
+      "reason": "Pop-out keeping the theme (AC-5): the surfaceAttributes go on .window-dialog-surface, which sits inside windowHost, the element popOutWindow moves; popoutDocument mirrors data-theme so the dark-under-light selector still matches. The AC-5 test pins the attribute on .window-dialog-surface; windowPopoutDom/windowDialogFit 34/34 pass. No failing behaviour found."
+    }
+  ],
+  "residual": [],
+  "regression": {
+    "command": "bash docs/research/decision-request/waves/verify.sh",
+    "exit_code": 0
+  },
+  "notes": {
+    "extra_commands": [
+      "frontend: node --experimental-strip-types --test iconGlyphs, iconCrispness, lightThemeTokens, designTokens, terminalLightTheme, workspaceTabActivity, uiDesignSystem, windowDialogContract, windowPopout -> 105/107, the 2 reds pre-existing (P1-D01, P1-D02)",
+      "frontend: tsx --test windowPopoutDom, windowDialogFit -> 34/34",
+      "server: npx tsx --test src/services/TerminalResourcePolicy.test.ts -> 21/21 (C-011)"
+    ],
+    "constraints_checked": "C-001/C-002 no sealed or pinned path in the diff; C-003 no DecisionRequest export or decisionId; C-005 frontend/src/editor untouched, mermaid theme passed per diagram via decisionMermaid; C-007 keys in en and ko, no Korean in frontend/src additions, i18nGuards green in verify.sh; exclusions PRD-43..46 not touched."
+  }
+}

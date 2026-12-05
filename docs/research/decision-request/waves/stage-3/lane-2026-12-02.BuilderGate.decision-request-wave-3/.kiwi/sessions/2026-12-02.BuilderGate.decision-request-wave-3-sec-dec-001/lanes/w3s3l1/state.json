@@ -1,0 +1,248 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001",
+  "sds_path": null,
+  "sds_sha256": null,
+  "target": "decision-request",
+  "req_ids": [
+    "SEC-DEC-001"
+  ],
+  "write_set": [
+    "server/src/index.ts",
+    "server/src/services/McpDecisionTools.test.ts",
+    "server/src/services/McpDecisionTools.ts",
+    "server/src/services/McpFederation.ts",
+    "server/src/services/McpManagementTools.test.ts",
+    "server/src/services/McpSecurityContract.ts",
+    "server/src/services/McpToolService.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/decisionRequestValidation.ts"
+  ],
+  "mode": "normal",
+  "flags": [
+    "--auto",
+    "--defer-srs-mutation",
+    "--regression-baseline"
+  ],
+  "spawn_context": "pm-child",
+  "started_at": "2026-12-03T01:11:59.063Z",
+  "updated_at": "2026-12-03T01:23:07.424Z",
+  "frozen_at": null,
+  "phase": "done",
+  "next_resume_hint": null,
+  "failed": false,
+  "loop_counters": {
+    "phase1": {
+      "kept": 4,
+      "dropped": 6,
+      "rounds": 1
+    },
+    "phase2": {
+      "kept": 0,
+      "dropped": 9,
+      "rounds": 0
+    }
+  },
+  "red_evidence": {
+    "command": "cd server && npx tsx --test src/services/McpDecisionTools.test.ts",
+    "exit_code": 1,
+    "captured_failure": "✖ failing tests:\n✖ SEC-DEC-001 AC-1: a session-bound actor gets mcp:decisions.read and mcp:decisions.write; the fixed MCP access key gets neither (12.948852ms)\n  AssertionError [ERR_ASSERTION]: session default scopes hold mcp:decisions.read\n✖ SEC-DEC-001 AC-1: get, list and guide need mcp:decisions.read; request and cancel need mcp:decisions.write (2.874887ms)\n  AssertionError [ERR_ASSERTION]: buildergate.decision.get without a decision scope\n✖ SEC-DEC-001 AC-2: every decision tool refuses an actor without a session key with DECISION_REQUESTER_REQUIRED, before the scope check (2.596392ms)\n  AssertionError [ERR_ASSERTION]: buildergate.decision.get / fixed key\n✖ SEC-DEC-001 AC-3: decision.request reads the requester (session key, alias, tab id, agent kind, workspace id and name, cwd) from the connection (3.217247ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n✖ SEC-DEC-001 AC-4: every decision tool is local only: no server property in its schema and no peer relay (1.469521ms)\n  AssertionError [ERR_ASSERTION]: buildergate.decision.request takes no server argument\n✖ SEC-DEC-001 AC-5: decision tool audit records hold ids and status only, never markdown or user text (2.485526ms)\n  AssertionError [ERR_ASSERTION]: the request names the id it created",
+    "timestamp": "2026-12-03T01:13:22.410Z"
+  },
+  "green_evidence": {
+    "command": "cd server && npx tsx --test src/services/McpDecisionTools.test.ts",
+    "exit_code": 0,
+    "timestamp": "2026-12-03T01:23:07.424Z"
+  },
+  "regression_baseline": {
+    "source": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/regression-baseline.json",
+    "head_sha": "22289e7003d1241e619023f3df5d9364f5a63860",
+    "lane_head_sha": "95928bdeba827c823bbbaf7bbac500935f302773",
+    "failed_test_ids": [
+      "frontend/tests/unit/lightThemeTokens.test.ts :: FR-UIDS-018 AC-4"
+    ]
+  },
+  "regression_summary": {
+    "last_run_at": "2026-12-03T01:23:07.424Z",
+    "scope": "impacted-only + test-runner",
+    "passed": 887,
+    "failed": 0,
+    "regressed_files": [],
+    "detail": "30 Mcp*/decision* node:test files all exit 0; test-runner 533 passed, 0 FAIL"
+  },
+  "mcp_call_log": [
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "SEC-DEC-001",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-1",
+        "notes": "McpDecisionTools.test.ts SEC-DEC-001 AC-1 tests pass (31/31 in the file)"
+      },
+      "args_hash": "b6cc366ba69d2dbda71e782ba3742ff813e6f69c",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-03T01:22:52.863Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "SEC-DEC-001",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-2",
+        "notes": "McpDecisionTools.test.ts SEC-DEC-001 AC-2 tests pass (31/31 in the file)"
+      },
+      "args_hash": "b1d9dc94abe33010586c14489e5b5e3f1b90cb7a",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-03T01:22:52.863Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "SEC-DEC-001",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-3",
+        "notes": "McpDecisionTools.test.ts SEC-DEC-001 AC-3 tests pass (31/31 in the file)"
+      },
+      "args_hash": "5e8fe28768c97c42048e850e5c68f27d74f58342",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-03T01:22:52.863Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "SEC-DEC-001",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-4",
+        "notes": "McpDecisionTools.test.ts SEC-DEC-001 AC-4 tests pass (31/31 in the file)"
+      },
+      "args_hash": "d1bb2c9efa95b3f2ca56bcf69d8009f4246e9f88",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-03T01:22:52.863Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "SEC-DEC-001",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-5",
+        "notes": "McpDecisionTools.test.ts SEC-DEC-001 AC-5 tests pass (31/31 in the file)"
+      },
+      "args_hash": "f68ef040164099ffbcb4ddafa94c1fa7f3b8a10c",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-03T01:22:52.863Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "SEC-DEC-001",
+        "type": "test",
+        "reference": "server/src/services/McpManagementTools.test.ts",
+        "covers": "AC-1",
+        "notes": "SEC-MCP-004 AC-2 exact session scope list now holds mcp:decisions.read and mcp:decisions.write; fixed key list unchanged"
+      },
+      "args_hash": "29d7b2fe7cdf1ce5ba94a0ba0bb03d362d5195c1",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-03T01:22:52.863Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001"
+    },
+    {
+      "tool": "add_trace_link",
+      "args": {
+        "id": "SEC-DEC-001",
+        "type": "Code",
+        "reference": "server/src/services/McpDecisionTools.ts",
+        "relation": "implements"
+      },
+      "args_hash": "a372f1f0c56c76e9a64381f15f57b259ae3a8585",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-03T01:22:52.863Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001"
+    },
+    {
+      "tool": "add_trace_link",
+      "args": {
+        "id": "SEC-DEC-001",
+        "type": "Code",
+        "reference": "server/src/services/McpFederation.ts",
+        "relation": "implements"
+      },
+      "args_hash": "d134256f73572143839cc3c9bf319b549d9696d9",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-03T01:22:52.863Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001"
+    },
+    {
+      "tool": "add_trace_link",
+      "args": {
+        "id": "SEC-DEC-001",
+        "type": "Code",
+        "reference": "server/src/services/McpSecurityContract.ts",
+        "relation": "implements"
+      },
+      "args_hash": "93037c07a510e453da4457b270ab1084148c0f47",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-03T01:22:52.863Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001"
+    },
+    {
+      "tool": "add_trace_link",
+      "args": {
+        "id": "SEC-DEC-001",
+        "type": "Code",
+        "reference": "server/src/services/McpToolService.ts",
+        "relation": "implements"
+      },
+      "args_hash": "deb56341890df33feb1fa403194468acd10e23bf",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-03T01:22:52.863Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001"
+    },
+    {
+      "tool": "update_status",
+      "args": {
+        "id": "SEC-DEC-001",
+        "status": "implemented"
+      },
+      "args_hash": "19fbe0818127d7656de8867e2c70231e267c932a",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-03T01:22:52.863Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001"
+    }
+  ],
+  "pending_mutations": [],
+  "tool_versions": {
+    "kiwi_coder": "0.1.9"
+  }
+}

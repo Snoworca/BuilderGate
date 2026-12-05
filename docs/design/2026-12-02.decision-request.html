@@ -1,0 +1,1393 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>결정 요청(Decision Request) 설계서와 화면 시안</title>
+<style>
+/* 값은 frontend/src/styles/tokens.css (chrome 표면) 에서 옮겨 적었다. */
+:root{
+  --bg-app:#202020;--bg-chrome:#2b2b2b;--bg-surface:#272727;--bg-raised:#2f2f2f;--bg-sunken:#1b1b1b;
+  --bg-hover:rgba(255,255,255,.055);--bg-active:rgba(0,120,212,.2);
+  --fg:#dcdcdc;--fg-strong:#f5f5f5;--fg-muted:#a0a0a0;--fg-faint:#767676;
+  --line:#3a3a3a;--line-strong:#4a4a4a;
+  --accent:#0078d4;--accent-hover:#106ebe;--accent-text:#6cb6ff;--accent-tint:rgba(0,120,212,.18);
+  --ok:#4cc38a;--ok-text:#4cc38a;--ok-tint:rgba(76,195,138,.14);
+  --warn:#d8a534;--warn-text:#e2b451;--warn-tint:rgba(216,165,52,.14);
+  --danger:#e05c5c;--danger-text:#ec8f8f;--danger-tint:rgba(224,92,92,.14);
+  --attention:#ff7a1a;--agent-claude:#d97757;--agent-codex:#8fb4ff;
+  --r-sm:6px;--r-md:8px;--r-lg:10px;--r-pill:999px;
+  --fs-2xs:11px;--fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:16px;--fs-xl:18px;
+  --ctl-sm:28px;--ctl-md:32px;--ctl-lg:36px;--ctl-touch:44px;
+  --sans:"Segoe UI","Malgun Gothic",system-ui,-apple-system,sans-serif;
+  --mono:"Cascadia Code","D2Coding",Consolas,ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--bg-app);color:var(--fg);font-family:var(--sans);font-size:var(--fs-md);line-height:1.65}
+button,input,textarea,select{font:inherit;color:inherit}
+a{color:var(--accent-text)}
+code,pre,kbd{font-family:var(--mono);font-size:.92em}
+code{background:var(--bg-raised);border:1px solid var(--line);border-radius:4px;padding:0 4px;word-break:break-word}
+pre{background:var(--bg-sunken);border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;overflow:auto;line-height:1.55;font-size:var(--fs-xs);margin:10px 0}
+pre code{background:none;border:0;padding:0}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+
+/* ---------- 문서 틀 ---------- */
+.shell{display:grid;grid-template-columns:230px minmax(0,1fr);max-width:1480px;margin:0 auto}
+nav.toc{position:sticky;top:0;align-self:start;height:100vh;overflow:auto;padding:24px 14px 24px 22px;border-right:1px solid var(--line);font-size:var(--fs-sm)}
+nav.toc b{display:block;color:var(--fg-strong);margin-bottom:10px;font-size:var(--fs-md)}
+nav.toc a{display:block;color:var(--fg-muted);text-decoration:none;padding:4px 8px;border-radius:var(--r-sm)}
+nav.toc a:hover{background:var(--bg-hover);color:var(--fg-strong)}
+nav.toc a.sub{padding-left:22px;font-size:var(--fs-xs)}
+main{padding:28px 32px 80px;min-width:0}
+main>header h1{margin:0 0 6px;font-size:26px;color:var(--fg-strong);font-weight:600}
+main>header p{margin:0;color:var(--fg-muted)}
+.meta{font-size:var(--fs-xs);color:var(--fg-faint);margin-top:8px}
+section{margin-top:44px}
+h2{font-size:20px;color:var(--fg-strong);margin:0 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line);font-weight:600}
+h3{font-size:var(--fs-lg);color:var(--fg-strong);margin:28px 0 8px;font-weight:600}
+h4{font-size:var(--fs-md);color:var(--fg-strong);margin:18px 0 6px}
+p{margin:8px 0}
+ul,ol{margin:8px 0;padding-left:22px}
+li{margin:3px 0}
+.note{border-left:3px solid var(--accent);background:var(--accent-tint);padding:8px 12px;border-radius:0 var(--r-sm) var(--r-sm) 0;margin:12px 0;font-size:var(--fs-sm)}
+.note.warn{border-color:var(--warn);background:var(--warn-tint)}
+.guess{color:var(--warn-text);font-size:var(--fs-xs);border:1px solid var(--warn);border-radius:var(--r-pill);padding:0 7px;white-space:nowrap}
+.tw{overflow-x:auto;margin:10px 0}
+table.t{border-collapse:collapse;width:100%;font-size:var(--fs-sm)}
+table.t th,table.t td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+table.t th{background:var(--bg-raised);color:var(--fg-strong);font-weight:600;white-space:nowrap}
+.lead5{list-style:none;padding:0;display:grid;gap:8px}
+.lead5 li{background:var(--bg-surface);border:1px solid var(--line);border-radius:var(--r-md);padding:10px 14px;display:flex;gap:12px;align-items:baseline}
+.lead5 li i{font-style:normal;color:var(--accent-text);font-weight:700;flex:none}
+@media (max-width:1000px){
+  .shell{display:block}
+  nav.toc{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px 14px;display:flex;gap:4px;overflow-x:auto;white-space:nowrap}
+  nav.toc b,nav.toc a.sub{display:none}
+  main{padding:20px 14px 60px}
+}
+
+/* ---------- 여정 그림 ---------- */
+.flow{display:flex;flex-wrap:wrap;gap:10px 0;align-items:stretch;margin:14px 0}
+.step{flex:1 1 150px;min-width:150px;max-width:230px;background:var(--bg-surface);border:1px solid var(--line-strong);border-radius:var(--r-md);padding:10px 12px;position:relative;margin-right:22px}
+.step:not(.last)::after{content:"→";position:absolute;right:-19px;top:50%;transform:translateY(-50%);color:var(--fg-faint);font-size:16px}
+.step .who{font-size:var(--fs-2xs);border-radius:var(--r-pill);padding:1px 8px;display:inline-block;margin-bottom:4px}
+.who.ag{background:rgba(217,119,87,.18);color:#f0a58c}
+.who.bg{background:var(--accent-tint);color:var(--accent-text)}
+.who.us{background:var(--ok-tint);color:var(--ok-text)}
+.step b{display:block;color:var(--fg-strong);font-size:var(--fs-sm)}
+.step span{font-size:var(--fs-xs);color:var(--fg-muted);line-height:1.5;display:block}
+.step .n{position:absolute;top:8px;right:10px;color:var(--fg-faint);font-size:var(--fs-xs)}
+.loop{border:1px dashed var(--line-strong);border-radius:var(--r-lg);padding:10px 14px 4px;margin-top:8px}
+.loop>em{font-style:normal;font-size:var(--fs-xs);color:var(--fg-muted)}
+
+/* ---------- 시안 공통 ---------- */
+.demo-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 14px}
+.demo-bar>span{font-size:var(--fs-xs);color:var(--fg-faint)}
+.dchip{border:1px solid var(--line-strong);background:var(--bg-raised);border-radius:var(--r-pill);padding:4px 12px;cursor:pointer;font-size:var(--fs-xs)}
+.dchip:hover{border-color:var(--accent)}
+.dchip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.stage{background:#161616;border:1px solid var(--line);border-radius:var(--r-lg);padding:18px;overflow:hidden}
+.win{background:var(--bg-chrome);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:0 18px 50px rgba(0,0,0,.5);overflow:hidden;display:flex;flex-direction:column;font-size:var(--fs-sm);line-height:1.55}
+.win-title{height:40px;flex:none;display:flex;align-items:center;gap:8px;padding:0 6px 0 14px;background:var(--bg-surface);border-bottom:1px solid var(--line)}
+.win-title b{color:var(--fg-strong);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.win-title .id{color:var(--fg-faint);font-family:var(--mono);font-size:var(--fs-xs)}
+.win-title .sp{flex:1}
+.ib{height:var(--ctl-sm);min-width:var(--ctl-sm);padding:0 8px;border:0;background:transparent;border-radius:var(--r-sm);color:var(--fg-muted);cursor:pointer;font-size:var(--fs-xs)}
+.ib:hover{background:var(--bg-hover);color:var(--fg-strong)}
+.btn{height:var(--ctl-md);padding:0 14px;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--bg-raised);cursor:pointer;font-size:var(--fs-sm);white-space:nowrap}
+.btn:hover{border-color:var(--fg-faint)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.primary:hover{background:var(--accent-hover)}
+.btn.lg{height:var(--ctl-lg);padding:0 20px;font-size:var(--fs-md)}
+.btn.sm{height:var(--ctl-sm);padding:0 10px;font-size:var(--fs-xs)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--accent-text)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible,.ib:focus-visible,.dchip:focus-visible,input:focus-visible,textarea:focus-visible,.ref:focus-visible{outline:2px solid var(--accent-text);outline-offset:1px}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:var(--r-pill);padding:1px 9px;font-size:var(--fs-xs);white-space:nowrap;border:1px solid transparent}
+.chip.acc{background:var(--accent-tint);color:var(--accent-text)}
+.chip.ok{background:var(--ok-tint);color:var(--ok-text)}
+.chip.warn{background:var(--warn-tint);color:var(--warn-text)}
+.chip.dng{background:var(--danger-tint);color:var(--danger-text)}
+.chip.neu{background:var(--bg-raised);color:var(--fg-muted);border-color:var(--line)}
+.agent{font-family:var(--mono);font-size:var(--fs-xs)}
+.agent.claude{color:var(--agent-claude)}.agent.codex{color:var(--agent-codex)}
+.field{width:100%;background:var(--bg-sunken);border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:6px 10px;min-height:var(--ctl-md);resize:vertical}
+.field::placeholder{color:var(--fg-faint)}
+.muted{color:var(--fg-muted)}.faint{color:var(--fg-faint)}.xs{font-size:var(--fs-xs)}
+
+/* ---------- 결정 페이지 ---------- */
+#dp{height:820px;max-height:92vh}
+.dp-body{flex:1;min-height:0;display:grid;grid-template-columns:210px minmax(0,1fr)}
+.dp-toc{border-right:1px solid var(--line);padding:14px 10px;overflow:auto;background:var(--bg-surface)}
+.dp-toc .prog{font-size:var(--fs-xs);color:var(--fg-muted)}
+.bar{height:6px;background:var(--bg-sunken);border-radius:3px;margin:6px 0 12px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .2s}
+.dp-toc a{display:flex;gap:8px;padding:5px 8px;border-radius:var(--r-sm);color:var(--fg);text-decoration:none;cursor:pointer;align-items:baseline}
+.dp-toc a:hover{background:var(--bg-hover)}
+.dp-toc a .m{width:14px;flex:none;text-align:center;color:var(--fg-faint)}
+.dp-toc a.done .m{color:var(--ok-text)}
+.dp-toc a .q{margin-left:auto;font-size:var(--fs-2xs);color:var(--accent-text)}
+.dp-toc .btn{width:100%;margin-top:12px}
+.dp-main{overflow:auto;padding:18px 22px 24px;scroll-behavior:smooth}
+.dp-main h1{font-size:var(--fs-xl);margin:0;color:var(--fg-strong);font-weight:600}
+.dp-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 10px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.byagent{font-size:var(--fs-2xs);color:var(--fg-faint);border:1px dashed var(--line-strong);border-radius:var(--r-sm);padding:0 6px}
+.banner{display:none;border-radius:var(--r-md);padding:9px 12px;margin:0 0 12px;gap:10px;align-items:center;flex-wrap:wrap}
+.banner.show{display:flex}
+.banner.acc{background:var(--accent-tint);border:1px solid var(--accent)}
+.banner.ok{background:var(--ok-tint);border:1px solid var(--ok)}
+.banner.dng{background:var(--danger-tint);border:1px solid var(--danger)}
+.banner.warn{background:var(--warn-tint);border:1px solid var(--warn)}
+.banner .sp{flex:1}
+.md{border-left:3px solid var(--line-strong);padding:2px 0 2px 14px;margin:8px 0 16px}
+.md h5{margin:0 0 4px;font-size:var(--fs-sm);color:var(--fg-strong)}
+.md table{border-collapse:collapse;font-size:var(--fs-xs);margin:8px 0}
+.md th,.md td{border:1px solid var(--line);padding:4px 9px;text-align:left}
+.md th{background:var(--bg-raised)}
+.fig{background:var(--bg-sunken);border:1px solid var(--line);border-radius:var(--r-md);padding:10px;margin:8px 0;overflow-x:auto}
+.fig figcaption{font-size:var(--fs-2xs);color:var(--fg-faint);margin-top:4px}
+.fig svg{max-width:100%;height:auto;display:block}
+fieldset.card{border:1px solid var(--line-strong);border-radius:var(--r-lg);background:var(--bg-surface);margin:0 0 16px;padding:14px 16px 16px;min-width:0}
+fieldset.card.need{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn)}
+.card-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.card-h .no{color:var(--fg-faint);font-family:var(--mono)}
+.card-h b{font-size:var(--fs-lg);color:var(--fg-strong);font-weight:600}
+.card-h .kind{margin-left:auto;font-size:var(--fs-xs);color:var(--fg-muted)}
+.card .qtext{margin:4px 0 8px;color:var(--fg)}
+.needmsg{display:none;color:var(--warn-text);font-size:var(--fs-xs);margin:0 0 8px}
+.card.need .needmsg{display:block}
+.refs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:var(--fs-xs);color:var(--fg-muted);margin-bottom:8px}
+.ref{border:0;background:none;border-bottom:1px dashed var(--accent-text);color:var(--accent-text);cursor:pointer;padding:0 1px;font-family:var(--mono);font-size:var(--fs-xs)}
+.refbox{display:none;background:var(--bg-raised);border:1px solid var(--accent);border-radius:var(--r-md);padding:9px 12px;margin:0 0 10px;font-size:var(--fs-xs)}
+.refbox.show{display:block}
+.refbox b{color:var(--fg-strong);font-size:var(--fs-sm)}
+.refbox .src{color:var(--fg-faint);font-family:var(--mono);margin-top:4px}
+details.more{margin:0 0 10px}
+details.more summary{cursor:pointer;color:var(--accent-text);font-size:var(--fs-xs)}
+label.opt{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px 6px;padding:9px 12px;border:1px solid var(--line);border-radius:var(--r-md);margin-bottom:6px;cursor:pointer;min-height:var(--ctl-touch);background:var(--bg-chrome)}
+label.opt:hover{border-color:var(--line-strong);background:var(--bg-raised)}
+label.opt.sel{border-color:var(--accent);background:var(--accent-tint)}
+label.opt input{margin:4px 0 0;accent-color:var(--accent);width:15px;height:15px}
+.opt .l{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.opt .l .k{color:var(--fg-faint);font-size:var(--fs-xs)}
+.opt .l b{color:var(--fg-strong);font-weight:600}
+.opt .d{grid-column:2;color:var(--fg-muted);font-size:var(--fs-xs)}
+.pc{grid-column:2;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:var(--fs-xs)}
+.pc .p{color:var(--ok-text)}.pc .c{color:var(--warn-text)}
+.why{grid-column:2;font-size:var(--fs-xs);color:var(--accent-text)}
+.opt.later{border-style:dashed;background:transparent}
+.opt.later b{color:var(--fg-muted);font-weight:400}
+.sepline{border-top:1px solid var(--line);margin:10px 0}
+.other-in{grid-column:2;display:none;margin-top:4px}
+.opt.sel .other-in{display:block}
+.lbl{display:block;font-size:var(--fs-xs);color:var(--fg-muted);margin:10px 0 4px}
+.lbl b{color:var(--fg)}
+.ask{display:flex;gap:8px;align-items:flex-start}
+.ask .field{flex:1}
+.qa{margin-top:10px;display:grid;gap:8px}
+.qa-h{font-size:var(--fs-xs);color:var(--fg-muted)}
+.qa-row{border-left:2px solid var(--line-strong);padding:1px 0 1px 10px}
+.qa-row.me{border-color:var(--ok)}
+.qa-row.ai{border-color:var(--agent-claude)}
+.qa-row .w{font-size:var(--fs-2xs);color:var(--fg-faint)}
+.qa-row.wait{border-color:var(--accent);color:var(--fg-muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:var(--fs-xs)}
+.qa-row.gone{opacity:.55;text-decoration:line-through}
+.spin{width:12px;height:12px;border:2px solid var(--line-strong);border-top-color:var(--accent-text);border-radius:50%;animation:sp 1s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.newdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent-text);margin-left:4px}
+.sum{border:1px solid var(--line-strong);border-radius:var(--r-lg);padding:14px 16px;background:var(--bg-surface)}
+.sum h5{margin:0 0 8px;font-size:var(--fs-md);color:var(--fg-strong)}
+.sum-row{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.sum-row .v.empty{color:var(--warn-text)}
+.sum-row .nt{grid-column:2/4;font-size:var(--fs-xs);color:var(--fg-muted)}
+.kv{display:grid;grid-template-columns:90px minmax(0,1fr);gap:6px 10px;margin-top:12px;align-items:center}
+.kv>span{color:var(--fg-muted);font-size:var(--fs-xs)}
+.picker{border:1px solid var(--warn);border-radius:var(--r-md);padding:8px;background:var(--bg-chrome)}
+.picker label{display:flex;gap:8px;padding:6px 8px;border-radius:var(--r-sm);cursor:pointer;align-items:baseline;flex-wrap:wrap}
+.picker label:hover{background:var(--bg-hover)}
+.dp-foot{flex:none;border-top:1px solid var(--line);background:var(--bg-surface);padding:8px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.dp-foot .sp{flex:1}
+.ro .dp-main fieldset.card,.ro .sum-row .btn,.ro #fillRec{pointer-events:none;opacity:.72}
+@media (max-width:820px){
+  #dp{height:auto;max-height:none}
+  .dp-body{grid-template-columns:1fr}.dp-toc{display:none}
+  .dp-main{padding:14px 12px}
+  .sum-row{grid-template-columns:1fr auto}.sum-row .v{grid-column:1/3}
+  .ask{flex-direction:column}.ask .btn{width:100%;height:var(--ctl-touch)}
+  .stage{padding:8px}
+}
+
+/* ---------- 헤더·탭·목록·모바일·터미널 시안 ---------- */
+.hdr{display:flex;align-items:center;gap:6px;height:40px;background:var(--bg-chrome);border:1px solid var(--line);border-radius:var(--r-md) var(--r-md) 0 0;padding:0 10px;font-size:var(--fs-sm)}
+.hdr .logo{color:var(--fg-strong);font-weight:600;margin-right:8px}
+.hb{position:relative;height:var(--ctl-sm);padding:0 10px;border-radius:var(--r-sm);border:1px solid transparent;background:transparent;color:var(--fg-muted);cursor:pointer;font-size:var(--fs-xs)}
+.hb:hover{background:var(--bg-hover)}
+.hb.new{box-shadow:0 0 0 1px var(--accent-text);color:var(--fg-strong)}
+.badge{position:absolute;top:-5px;right:-6px;min-width:16px;height:16px;border-radius:8px;background:var(--attention);color:#1b1b1b;font-size:10px;font-weight:700;display:grid;place-items:center;padding:0 4px}
+.tabs{display:flex;gap:2px;background:var(--bg-surface);border:1px solid var(--line);border-top:0;padding:4px 6px 0;overflow-x:auto}
+.tab{height:30px;padding:0 12px;display:flex;align-items:center;gap:7px;border:1px solid transparent;border-bottom:0;border-radius:var(--r-sm) var(--r-sm) 0 0;font-size:var(--fs-xs);color:var(--fg-muted);white-space:nowrap}
+.tab.on{background:var(--bg-app);border-color:var(--line);color:var(--fg-strong)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--attention);flex:none}
+.dmark{font-size:10px;border-radius:4px;padding:0 5px;background:var(--attention);color:#1b1b1b;font-weight:700}
+.termarea{background:#0c0c0c;border:1px solid var(--line);border-top:0;border-radius:0 0 var(--r-md) var(--r-md);min-height:110px;position:relative;padding:10px 12px;font-family:var(--mono);font-size:var(--fs-xs);color:#9a9a9a}
+.toast{position:absolute;right:12px;bottom:12px;max-width:340px;background:var(--bg-raised);border:1px solid var(--line-strong);border-left:3px solid var(--attention);border-radius:var(--r-md);padding:9px 12px;font-family:var(--sans);color:var(--fg);box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.toast .r{display:flex;gap:6px;margin-top:6px}
+.list-row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:2px 8px;padding:9px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.list-row:hover{background:var(--bg-hover)}
+.list-row .s2{grid-column:2/4;font-size:var(--fs-xs);color:var(--fg-muted);display:flex;gap:8px;flex-wrap:wrap}
+.list-row b{color:var(--fg-strong);font-weight:600}
+.filters{display:flex;gap:6px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line);align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;align-items:start}
+.phone{width:340px;max-width:100%;border:8px solid #111;border-radius:30px;background:var(--bg-app);overflow:hidden;margin:0 auto;font-size:var(--fs-sm);box-shadow:0 18px 50px rgba(0,0,0,.5)}
+.ph-top{height:48px;display:flex;align-items:center;gap:8px;padding:0 10px;background:var(--bg-chrome);border-bottom:1px solid var(--line)}
+.ph-top b{flex:1;color:var(--fg-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph-body{padding:12px;height:520px;overflow:auto}
+.ph-foot{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--bg-chrome);border-top:1px solid var(--line)}
+.ph-foot .btn{flex:1;height:var(--ctl-touch)}
+.phone label.opt{min-height:52px}
+.term{background:#0c0c0c;border:1px solid var(--line-strong);border-radius:var(--r-md);overflow:hidden}
+.term-h{background:var(--bg-surface);padding:5px 12px;font-size:var(--fs-xs);color:var(--fg-muted);border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.term pre{margin:0;border:0;border-radius:0;background:transparent;color:#cfcfcf;white-space:pre-wrap;word-break:break-word}
+.term .prompt{color:var(--agent-claude)}
+.term .in{background:#1a1a1a;border:1px solid #444;border-radius:6px;padding:8px 10px;margin:0 12px 12px;white-space:pre-wrap;word-break:break-word;font-family:var(--mono);font-size:var(--fs-xs);color:#e6e6e6}
+.caret{display:inline-block;width:7px;height:13px;background:#ddd;vertical-align:-2px;animation:bl 1s steps(1) infinite}
+@keyframes bl{50%{opacity:0}}
+.dec{border:1px solid var(--line-strong);border-radius:var(--r-lg);background:var(--bg-surface);padding:12px 16px;margin:12px 0}
+.dec h4{margin:0 0 4px}
+.dec .rec{color:var(--accent-text)}
+.states{display:flex;flex-wrap:wrap;gap:8px 4px;align-items:center;margin:10px 0;font-size:var(--fs-xs)}
+.states .st{border:1px solid var(--line-strong);border-radius:var(--r-md);padding:5px 10px;background:var(--bg-surface)}
+.states .ar{color:var(--fg-faint)}
+
+/* ---------- 결정 요청 창 전용 테마 (3.6절). 값은 tokens.css 의 라이트 묶음에서 옮기고 일부를 창에 맞게 고쳤다 ---------- */
+.dp-themed{color:var(--fg)}
+.dp-themed[data-dp-theme="light"]{
+  --bg-app:#f3f3f3;--bg-chrome:#f3f3f3;--bg-surface:#fbfbfb;--bg-raised:#f1f1f1;--bg-sunken:#ffffff;
+  --bg-hover:rgba(0,0,0,.05);--bg-active:rgba(0,120,212,.14);
+  --fg:#1f1f1f;--fg-strong:#000000;--fg-muted:#5c5c5c;--fg-faint:#6b6b6b;
+  --line:#d6d6d6;--line-strong:#bfbfbf;
+  --accent-text:#0a5ea8;--accent-tint:rgba(0,120,212,.12);
+  --ok:#18742f;--ok-text:#18734b;--ok-tint:rgba(26,127,55,.12);
+  --warn:#8f5f00;--warn-text:#8a5d00;--warn-tint:rgba(212,167,44,.16);
+  --danger:#c42b2b;--danger-text:#b3261e;--danger-tint:rgba(201,54,54,.1);
+  --attention:#bc4c00;--agent-claude:#a84a2a;--agent-codex:#5c5c5c;
+  box-shadow:0 16px 48px rgba(0,0,0,.2);
+}
+.dp-themed[data-dp-theme="light"] label.opt{background:#ffffff}
+.dp-themed[data-dp-theme="light"] label.opt:hover{background:var(--bg-raised)}
+.dp-themed[data-dp-theme="light"] label.opt.sel{background:rgba(0,120,212,.12)}
+.dp-themed[data-dp-theme="light"] label.opt.later{background:transparent}
+.dp-themed[data-dp-theme="light"] .field{border-color:#8a8a8a}
+.dp-themed[data-dp-theme="light"] .ph-body{background:var(--bg-app)}
+.mm-node{fill:#1e3a5f;stroke:#60a5fa}.mm-text{fill:#dbeafe}.mm-line{stroke:#94a3b8;fill:none;stroke-width:1.5}.mm-label{fill:#e5e7eb}
+.dp-themed[data-dp-theme="light"] .mm-node{fill:#dbeafe;stroke:#3b82f6}
+.dp-themed[data-dp-theme="light"] .mm-text{fill:#0f2e4d}
+.dp-themed[data-dp-theme="light"] .mm-line{stroke:#64748b}
+.dp-themed[data-dp-theme="light"] .mm-label{fill:#1f2937}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid #888;vertical-align:-1px;margin-right:5px}
+</style>
+</head>
+<body>
+<div class="shell">
+<nav class="toc" aria-label="목차">
+  <b>결정 요청 설계서</b>
+  <a href="#s1">1. 한눈에 보기</a>
+  <a href="#s2">2. 사용자 여정</a>
+  <a href="#s3">3. 화면 시안</a>
+  <a class="sub" href="#s3-1">3.1 결정 페이지</a>
+  <a class="sub" href="#s3-2">3.2 미결정 목록</a>
+  <a class="sub" href="#s3-3">3.3 세션 탭·대상 세션·상태</a>
+  <a class="sub" href="#s3-4">3.4 모바일</a>
+  <a class="sub" href="#s3-5">3.5 터미널에 입력되는 글</a>
+  <a class="sub" href="#s3-6">3.6 창 테마</a>
+  <a href="#s4">4. 더 자세히 설명해 주세요</a>
+  <a href="#s5">5. MCP 도구 계약</a>
+  <a href="#s5a">5A. 에이전트에게 작성법 알려 주기</a>
+  <a href="#s6">6. 구조 설계</a>
+  <a href="#s7">7. 보안과 한계</a>
+  <a href="#s8">8. 단계별 구현 범위</a>
+  <a href="#s9">9. 확정된 결정</a>
+</nav>
+<main>
+<header>
+  <h1>결정 요청 (Decision Request)</h1>
+  <p>코딩 에이전트가 터미널에 글로 묻던 결정을, BuilderGate 가 그리는 문서와 양식으로 받는 기능의 설계서와 화면 시안.</p>
+  <div class="meta">작성 2026-12-02 · 기준 커밋 <code>f16a2c05</code> · 상태: 9절의 결정 10개 확정(2026-12-02, 모두 권장안) — 다음은 이슈·SRS · 근거: 같은 날의 기술 조사와 UX 연구 · <span class="guess">추측</span> 표시는 코드나 문서로 확인하지 못한 내용 · 시안 속 요구사항 번호와 본문은 꾸며 낸 예시</div>
+</header>
+
+<section id="s1">
+<h2>1. 한눈에 보기</h2>
+<ul class="lead5">
+  <li><i>무엇</i><span>에이전트가 터미널에 「(가)…(권장) / (나)… / (다) 하지 않는다」로 묻던 질문을, BuilderGate 가 읽기 쉬운 문서와 양식으로 그려 준다.</span></li>
+  <li><i>올리기</i><span>에이전트는 MCP 도구로 JSON 을 올린다. 설명 칸은 마크다운(표, mermaid)이고 HTML 은 쓰지 않는다. 화면은 BuilderGate 가 그린다.</span></li>
+  <li><i>고르기</i><span>사용자는 항목마다 라디오·체크박스·글로 답하고 덧붙일 요청을 적는다. AC 번호 같은 참조는 누르면 바로 풀이가 나온다. 모르는 항목은 그 아래에서 「더 자세히 설명해 주세요」로 되묻는다.</span></li>
+  <li><i>돌려주기</i><span>「결정하기」를 누르면 결과가 그 에이전트의 터미널 입력란에 글로 들어간다. 컴팩션으로 기억을 잃은 에이전트도 알아듣도록 질문·고른 내용·원본을 다시 읽는 방법이 함께 간다.</span></li>
+  <li><i>남기기</i><span>요청·선택·질문과 답은 DB 와 데이터 디렉터리에 남는다. 세션이 바뀌거나 서버를 다시 켜도 미결정 목록에서 이어서 결정한다.</span></li>
+</ul>
+</section>
+
+<section id="s2">
+<h2>2. 사용자 여정</h2>
+<p>색 띠는 누가 하는 일인지를 뜻한다: <span class="chip" style="background:rgba(217,119,87,.18);color:#f0a58c">에이전트</span> <span class="chip acc">BuilderGate</span> <span class="chip ok">사용자</span></p>
+<div class="flow">
+  <div class="step"><i class="n">1</i><span class="who ag">에이전트</span><b>결정 요청을 올린다</b><span><code>decision.request</code> 에 JSON 을 보낸다. 도구는 기다리지 않고 id·주소를 곧바로 돌려준다.</span></div>
+  <div class="step"><i class="n">2</i><span class="who bg">BuilderGate</span><b>검사하고 저장한다</b><span>형식이 틀리면 에이전트에게 오류 위치를 돌려준다. 사용자는 통과한 요청만 본다.</span></div>
+  <div class="step"><i class="n">3</i><span class="who bg">BuilderGate</span><b>알린다</b><span>세션 탭 표시, 헤더 배지, 화면 안 알림. 그 세션이 보이는 화면이면 창을 포커스를 뺏지 않고 연다.</span></div>
+  <div class="step"><i class="n">4</i><span class="who us">사용자</span><b>읽고 고른다</b><span>배경 → 항목 카드. 고르는 즉시 초안으로 저장되어 창을 닫아도 이어서 한다.</span></div>
+  <div class="step"><i class="n">5</i><span class="who us">사용자</span><b>결정하기</b><span>요약에서 고른 내용, 넣을 세션, 넣는 방식을 보고 누른다. 확인 창은 따로 없다.</span></div>
+  <div class="step"><i class="n">6</i><span class="who bg">BuilderGate</span><b>터미널에 입력한다</b><span>넣을 수 없는 상태면 「전달 대기」로 보류했다가 넣는다.</span></div>
+  <div class="step last"><i class="n">7</i><span class="who ag">에이전트</span><b>결정대로 진행한다</b><span>기억이 흐리면 <code>decision.get</code> 으로 원본을 다시 읽는다.</span></div>
+</div>
+<div class="loop">
+  <em>4단계에서 갈라지는 곁길 — 「더 자세히 설명해 주세요」 (4절)</em>
+  <div class="flow">
+    <div class="step"><i class="n">4a</i><span class="who us">사용자</span><b>항목 아래에서 묻는다</b><span>궁금한 점을 적거나 비워 둔 채 버튼을 누른다.</span></div>
+    <div class="step"><i class="n">4b</i><span class="who bg">BuilderGate</span><b>설명 요청을 입력한다</b><span>에이전트 터미널에 글을 넣고 Enter 까지 누른다.</span></div>
+    <div class="step"><i class="n">4c</i><span class="who ag">에이전트</span><b>도구로 답한다</b><span><code>decision.explain</code> 에 마크다운을 보낸다.</span></div>
+    <div class="step last"><i class="n">4d</i><span class="who bg">BuilderGate</span><b>항목 아래에 답을 그린다</b><span>열려 있는 모든 화면에 새로고침 없이 나타난다. 사용자는 4단계로 돌아간다.</span></div>
+  </div>
+</div>
+<div class="note">나중에 돌아오는 경우: 세션을 닫았거나 서버를 다시 켰어도 요청과 초안은 남아 있다. 미결정 목록에서 열고, 요청한 세션이 없으면 5단계에서 넣을 세션을 고른다.</div>
+</section>
+
+<section id="s3">
+<h2>3. 화면 시안</h2>
+<p>아래 시안은 눌러 볼 수 있다. 창 모양은 기존 <code>WindowDialog</code>(모달리스, 제목 표시줄 40px, 꺼내기 버튼)를 따랐고 색·간격은 <code>tokens.css</code> 값을 그대로 썼다. 새 색은 만들지 않았다.</p>
+
+<h3 id="s3-1">3.1 결정 페이지</h3>
+<p>순서는 머리(제목·요청한 세션·상태) → 배경 → 항목 카드 → 요약과 「결정하기」다. 선택지를 보기 전에 왜 묻는지를 먼저 읽게 한다. 기본 선택은 두지 않는다. 미리 골라 두면 읽고 동의했는지 그냥 눌렀는지 구별할 수 없기 때문이다(UX 연구 6.3).</p>
+<div class="demo-bar" id="stBar"><span>상태 바꿔 보기</span>
+  <button class="dchip on" data-st="pending">결정 필요</button>
+  <button class="dchip" data-st="waiting">전달 대기</button>
+  <button class="dchip" data-st="delivered">입력됨</button>
+  <button class="dchip" data-st="failed">넣지 못함</button>
+  <button class="dchip" data-st="gone">요청한 세션 없음</button>
+  <button class="dchip" id="resetDemo">처음으로</button>
+</div>
+<div class="stage">
+<div class="win dp-themed" id="dp">
+  <div class="win-title"><b>결정 요청 · 로그인 유지 방식</b><span class="id">DR-0042</span><span class="sp"></span>
+    <button class="ib" data-dptheme title="결정 요청 창의 테마 바꾸기" aria-label="결정 요청 창의 테마 바꾸기"></button><button class="ib" data-go="s3-2">목록</button><button class="ib" title="별도 창으로 꺼내기">⧉</button><button class="ib" title="닫기(초안은 남는다)">✕</button></div>
+  <div class="dp-body">
+    <aside class="dp-toc" aria-label="항목 목차">
+      <div class="prog" id="tocProg">결정 0 / 3</div>
+      <div class="bar" role="progressbar" aria-label="결정한 항목"><i id="tocBar"></i></div>
+      <div id="tocList"></div>
+      <button class="btn sm" id="fillRec">권장안으로 채우기</button>
+      <div class="xs faint" style="margin-top:6px">아직 고르지 않은 항목만 채운다. 이미 고른 것은 건드리지 않는다.</div>
+    </aside>
+    <div class="dp-main" id="dpMain">
+      <h1>로그인 유지 방식</h1>
+      <div class="dp-head">
+        <span class="agent claude">[claude]</span> <span>api-server · BuilderGate</span><span>· 12분 전 요청</span>
+        <span class="chip warn" id="stChip">● 결정 필요</span>
+        <span class="byagent">아래 본문은 에이전트가 작성</span>
+      </div>
+      <div class="banner acc" id="bnWait" role="status"><span>◷ <b>전달 대기</b> · 에이전트가 선택 메뉴를 띄워 둔 상태라 아직 넣지 않았습니다. 넣을 수 있게 되면 넣습니다. <span class="faint">기다린 시간 <span id="waitSec">0</span>초</span></span><span class="sp"></span><button class="btn sm" data-act="now">지금 넣기</button><button class="btn sm" data-act="edit">전달 취소하고 고치기</button></div>
+      <div class="banner ok" id="bnOk" role="status"><span>✓ <b>입력됨 · 14:03</b> · <span id="okMsg"></span></span><span class="sp"></span><button class="btn sm" data-act="term">터미널로 가기</button><button class="btn sm" data-go="s3-5">입력된 내용 보기</button><button class="btn sm" data-act="edit" title="에이전트가 이미 진행했을 수 있습니다">다시 결정하기</button></div>
+      <div class="banner dng" id="bnFail" role="alert"><span>! <b>넣지 못함</b> · 세션이 닫혀 넣지 못했습니다. 결정은 저장돼 있습니다.</span><span class="sp"></span><button class="btn sm" data-act="now">다시 넣기</button><button class="btn sm" data-act="gone">다른 세션 고르기</button><button class="btn sm">내용 복사</button></div>
+
+      <div class="md" lang="ko">
+        <h5>배경</h5>
+        <p>새로고침하면 로그인이 풀린다는 이슈 <button class="ref" data-ref="#212">#212</button> 를 고치는 중입니다. 지금은 토큰을 메모리에만 두어서 새로고침하면 사라집니다. 토큰을 어디에 두느냐에 따라 <button class="ref" data-ref="FR-AUTH-012">FR-AUTH-012</button> 의 AC 가운데 이번에 함께 닫을 수 있는 것이 달라집니다.</p>
+        <div class="refbox" id="refbox-bg"></div>
+        <table><tr><th>방식</th><th>새로고침 뒤 유지</th><th>스크립트가 읽을 수 있나</th><th>고칠 곳</th></tr>
+          <tr><td>메모리(지금)</td><td>아니오</td><td>예</td><td>—</td></tr>
+          <tr><td>httpOnly 쿠키</td><td>예</td><td>아니오</td><td>서버 3곳, 프런트 1곳</td></tr>
+          <tr><td>localStorage</td><td>예</td><td>예</td><td>프런트 1곳</td></tr></table>
+        <figure class="fig" style="margin-left:0;margin-right:0">
+          <svg viewBox="0 0 640 96" width="640" role="img" aria-label="새로고침 뒤 쿠키로 세션을 확인하는 흐름">
+            <g class="mm-node"><rect x="6" y="28" width="130" height="40" rx="6"/><rect x="255" y="28" width="130" height="40" rx="6"/><rect x="504" y="28" width="130" height="40" rx="6"/></g>
+            <g class="mm-text" font-size="13" text-anchor="middle" font-family="Segoe UI, Malgun Gothic, sans-serif"><text x="71" y="53">브라우저 새로고침</text><text x="320" y="53">서버: 쿠키 확인</text><text x="569" y="53">로그인 유지</text></g>
+            <g class="mm-line"><path d="M136 48H249"/><path d="M243 43l7 5-7 5"/><path d="M385 48H498"/><path d="M492 43l7 5-7 5"/></g>
+            <g class="mm-label" font-size="11" text-anchor="middle" font-family="Segoe UI, Malgun Gothic, sans-serif"><text x="195" y="40">쿠키가 함께 감</text><text x="444" y="40">세션 유효</text></g>
+          </svg>
+          <figcaption>에이전트가 쓴 mermaid 블록을 BuilderGate 가 엄격 모드로 그린 그림. 이 시안에서는 SVG 로 대신 그렸다. 그리지 못하면 이 블록만 원본 코드로 바뀌고 결정은 막지 않는다.</figcaption>
+        </figure>
+      </div>
+
+      <div id="cards"></div>
+
+      <div class="sum" id="sum">
+        <h5>결정 요약</h5>
+        <div id="sumRows"></div>
+        <label class="lbl" for="allNote"><b>전체에 대한 요청</b> (선택) — 어느 항목에도 속하지 않는 말</label>
+        <textarea class="field" id="allNote" rows="1" placeholder="예: 커밋은 항목별로 나눠 주세요"></textarea>
+        <div class="banner warn" id="bnPendQ" style="margin-top:12px" role="status"><span id="pendQMsg"></span><span class="sp"></span><button class="btn sm" data-act="keepwait">기다리기</button><button class="btn sm" data-act="force">그대로 결정하기</button></div>
+        <div class="kv">
+          <span>넣을 곳</span>
+          <div id="tgtLive"><span class="agent claude">[claude]</span> api-server · <span class="chip ok">입력을 기다리는 중</span> <button class="btn sm ghost" data-act="gone">다른 세션 고르기</button></div>
+          <div id="tgtPick" style="display:none"></div>
+          <span>넣는 방식</span>
+          <label style="cursor:pointer"><input type="checkbox" id="enterChk" style="accent-color:var(--accent)"> 입력란에 넣은 뒤 Enter 까지 누르기 <span class="faint xs">(끄면 넣기만 하고 Enter 는 사용자가 누른다 · 기본은 꺼짐, 확정 9절 결정 1)</span></label>
+        </div>
+        <details class="more" style="margin-top:12px"><summary>입력될 내용 미리 보기</summary><pre id="preview"></pre></details>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap">
+          <button class="btn lg">나중에 하기</button><button class="btn primary lg" data-act="submit">결정하기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="dp-foot">
+    <span id="footProg">0 / 3 결정됨</span><button class="btn sm ghost" id="footNext"></button><span class="sp"></span>
+    <span class="xs muted">넣을 곳 <span class="agent claude">[claude]</span> api-server</span>
+    <button class="btn primary" data-act="submit">결정하기</button>
+  </div>
+</div>
+</div>
+<ul>
+  <li><b>항목 카드</b>: 질문 → 관련 참조(누르면 풀이) → 접힌 상세 → 선택지(한 줄 설명, + 장점, − 단점, 권장과 그 이유) → 덧붙일 요청 → 결정하기 전에 물어보기. 선택지 한 줄 전체가 누르는 영역이다.</li>
+  <li><b>AC 번호 풀이</b>: 요청 JSON 의 <code>references</code> 에 든 키와 같은 글자를 점선 밑줄 단추로 바꾼다. 누르면 그곳에서 제목·본문·출처가 펼쳐진다. 에이전트가 <code>references</code> 를 주지 않으면 단추가 생기지 않을 뿐이다. BuilderGate 가 <code>docs/spec</code> 을 직접 읽어 푸는 방식은 1차에 넣지 않는다.</li>
+  <li><b>「하지 않는다」와 「지금 정하지 않는다」</b>: 앞의 것은 에이전트가 넣는 선택지이고 하지 말라는 결정이다. 뒤의 것은 화면이 구분선 아래에 자동으로 붙이며 결정을 미룬다는 뜻이다. 미루기가 있어야 한 항목 때문에 전체가 묶이지 않는다.</li>
+  <li><b>「직접 적기」</b>: single·multiple 항목에 화면이 자동으로 붙인다. 에이전트가 <code>allowOther: false</code> 를 주면 뺀다.</li>
+  <li><b>결정하기</b>: 버튼은 늘 눌린다. 빈 항목이 있으면 첫 빈 항목으로 옮겨 가 그 카드에 안내를 보인다. 꺼진 버튼은 왜 안 되는지 알려 주지 않으므로 쓰지 않는다. 확인 창은 따로 띄우지 않고 요약이 확인을 겸한다.</li>
+  <li><b>초안</b>: 고르는 즉시 서버에 초안으로 저장한다. 창 닫기는 결정이 아니므로 묻지 않는다. 설명이 도착해 화면을 다시 읽을 때도 고르던 값은 그대로 둔다(이 화면에서 가장 놓치기 쉬운 결함).</li>
+  <li><b>항목이 많을 때</b>: 왼쪽 목차는 항목 6개 이상일 때만 보인다(이 시안은 보이려고 3개에서도 켰다). 고른 카드를 한 줄로 접는 동작도 6개 이상일 때만 한다.</li>
+</ul>
+
+<h3 id="s3-2">3.2 미결정 목록</h3>
+<p>헤더에 「결정 요청」 버튼과 배지를 둔다. 결정 필요나 전달 대기가 있을 때만 헤더에 나타나고, 평소에는 「도구」 메뉴에서 연다. 누르면 같은 창이 목록으로 열리고, 하나뿐이면 곧바로 그 요청이 열린다. 파란 테두리가 새로 생기는 요소다.</p>
+<div class="stage">
+  <div class="hdr"><span class="logo">BuilderGate</span><button class="hb">도구 ▾</button><span style="flex:1"></span>
+    <button class="hb">할 일</button><button class="hb">메신저</button>
+    <button class="hb new" title="결정 요청 2건">결정 요청<span class="badge">2</span></button></div>
+  <div class="win dp-themed" style="border-radius:0 0 var(--r-lg) var(--r-lg);border-top:0;box-shadow:none">
+    <div class="win-title"><b>결정 요청</b><span class="sp"></span><button class="ib">⧉</button><button class="ib">✕</button></div>
+    <div class="filters"><span class="chip warn">결정 필요 2</span><span class="chip acc">전달 대기 1</span><span class="chip neu">끝난 것 12</span><span style="flex:1"></span><label class="xs muted"><input type="checkbox" style="accent-color:var(--accent)"> 이 워크스페이스만</label></div>
+    <div class="list-row" data-go="s3-1"><span style="color:var(--attention)">●</span><b>로그인 유지 방식 <span class="newdot" title="읽지 않은 새 설명"></span></b><span class="xs muted">3개 항목 · 초안 1/3</span>
+      <span class="s2"><span class="agent claude">[claude]</span> api-server · BuilderGate<span>12분 전 요청</span><span class="chip acc">새 설명 1</span></span></div>
+    <div class="list-row"><span style="color:var(--attention)">●</span><b>DB 마이그레이션 순서</b><span class="xs muted">2개 항목</span>
+      <span class="s2"><span class="agent codex">[codex]</span> migrate<span class="chip warn">⚠ 세션 없음</span><span>3일 전 요청</span><span class="chip warn">오래됨</span></span></div>
+    <div class="list-row"><span style="color:var(--accent-text)">◷</span><b>릴리즈 노트 범위</b><span class="xs muted">전달 대기 40초</span>
+      <span class="s2"><span class="agent claude">[claude]</span> docs</span></div>
+    <div style="padding:10px 14px" class="xs faint">빈 상태 문구: 「기다리는 결정이 없습니다. 에이전트가 결정을 물으면 여기에 모입니다.」</div>
+  </div>
+</div>
+<ul>
+  <li>정렬: 「결정 필요」가 먼저이고 그 안에서는 오래 기다린 순이다. 오래된 요청일수록 에이전트가 오래 멈춰 있다. 「끝난 것」은 접어 둔다.</li>
+  <li>줄 하나에 제목, 항목 수와 초안 진행, 에이전트 종류·세션 이름·워크스페이스 이름, 기다린 시간을 보인다. 요청한 세션이 사라진 요청도 목록에 남는다.</li>
+  <li>24시간이 지나면 「오래됨」만 붙인다. 시스템이 사용자의 결정을 대신 버리지 않는다(9절 결정 10).</li>
+  <li>줄의 메뉴에 「결정하지 않고 닫기」를 둔다. 에이전트도 같은 목록을 <code>buildergate.decision.list</code> 로 본다.</li>
+</ul>
+
+<h3 id="s3-3">3.3 세션 탭 표시, 대상 세션 고르기, 제출 뒤 상태</h3>
+<div class="grid2">
+  <div>
+    <h4>세션 탭 표시와 화면 안 알림</h4>
+    <div class="hdr"><span class="logo">BuilderGate</span><span style="flex:1"></span><button class="hb new">결정 요청<span class="badge">2</span></button></div>
+    <div class="tabs"><div class="tab on"><span class="agent claude">●</span> api-server <span class="dmark" title="결정 요청 1건">결정 1</span></div><div class="tab"><span class="agent claude">●</span> docs</div><div class="tab"><span class="agent codex">●</span> migrate <span class="dmark">결정 1</span></div></div>
+    <div class="termarea">● 결정 요청 DR-0042 를 올렸습니다. 답을 기다립니다.
+      <div class="toast"><b>결정을 기다리는 세션: api-server</b><div class="xs muted">로그인 유지 방식 · 3개 항목</div><div class="r"><button class="btn sm primary" data-go="s3-1">열기</button><button class="btn sm">나중에</button></div></div>
+    </div>
+    <p class="xs muted">탭 표시는 선택 대기 표시(FR-AITUI-024)와 같은 주황 계열을 쓴다. 브라우저 탭 제목에는 <code>(2)</code> 를 붙인다. 알림 문구는 세션 이름이 들어가는 칸 바로 뒤에 조사가 오지 않게 쓴다.</p>
+  </div>
+  <div>
+    <h4>대상 세션 고르기 (요청한 세션이 없을 때)</h4>
+    <div class="sum"><div class="kv" style="margin-top:0"><span>넣을 곳</span><div id="pickStatic"></div></div></div>
+    <p class="xs muted">후보 순서: 같은 작업 폴더·같은 에이전트 종류 → 같은 작업 폴더 → 같은 워크스페이스 → 나머지. 첫 조건에 맞는 세션이 정확히 하나일 때만 미리 골라 둔다. 세션 복구는 새 탭과 새 키를 만들기 때문에 이 화면은 드문 예외가 아니라 자주 보게 된다(6.5절).</p>
+  </div>
+</div>
+<h4>제출 뒤 상태</h4>
+<div class="tw"><table class="t">
+  <tr><th>상태</th><th>화면</th><th>할 수 있는 일</th></tr>
+  <tr><td><span class="chip warn">● 결정 필요</span></td><td>양식</td><td>고르기, 묻기, 결정하기</td></tr>
+  <tr><td><span class="chip acc">◷ 전달 대기</span></td><td>양식은 읽기 전용. 위쪽 띠에 보류 이유와 기다린 시간. 60초가 지나면 「지금 넣기」를 강조한다</td><td>지금 넣기 · 전달 취소하고 고치기</td></tr>
+  <tr><td><span class="chip ok">✓ 입력됨 · 14:03</span></td><td>읽기 전용 + 입력된 내용 보기</td><td>터미널로 가기 · 다시 결정하기(정정)</td></tr>
+  <tr><td><span class="chip dng">! 넣지 못함</span></td><td>이유 한 줄(세션이 닫힘 / 여러 줄을 받지 못하는 화면 / 입력 경로가 바쁨)</td><td>다시 넣기 · 다른 세션 고르기 · 내용 복사</td></tr>
+  <tr><td><span class="chip neu">취소됨</span></td><td>「에이전트가 이 요청을 거두었습니다. 답할 필요가 없습니다.」</td><td>닫기</td></tr>
+  <tr><td><span class="chip neu">새 요청으로 바뀜</span></td><td>읽기 전용 + 「새 요청 보기」</td><td>이동</td></tr>
+</table></div>
+<p>두 화면에서 같은 요청을 열어 두었다면 한쪽이 결정하는 순간 다른 쪽은 읽기 전용이 되고 「다른 창에서 결정했습니다」를 보인다. 3.1 의 「상태 바꿔 보기」에서 각 상태를 볼 수 있다.</p>
+
+<h3 id="s3-4">3.4 모바일</h3>
+<p>767px 이하이거나 터치 기기면 창이 아니라 전체 화면이다. 자동으로 열지 않고 알림과 서랍 메뉴 배지만 쓴다. 꺼내기 버튼은 없다(기존 규칙).</p>
+<div class="grid2">
+  <div class="phone dp-themed">
+    <div class="ph-top"><button class="ib">←</button><b>로그인 유지 방식</b><button class="ib" data-dptheme title="결정 요청 창의 테마 바꾸기" aria-label="결정 요청 창의 테마 바꾸기"></button><button class="btn sm">1/3 ▾</button></div>
+    <div class="ph-body">
+      <div class="xs muted"><span class="agent claude">[claude]</span> api-server · 12분 전 · <span class="chip warn">● 결정 필요</span></div>
+      <div class="md" style="margin-top:8px"><h5>배경</h5><p style="margin:0">새로고침하면 로그인이 풀린다는 이슈 #212 를 고치는 중입니다. …</p><button class="btn sm ghost" style="padding:0">더 보기 (표 1 · 그림 1)</button></div>
+      <fieldset class="card" style="padding:12px">
+        <div class="card-h"><span class="no">1</span><b>토큰 보관 위치</b></div>
+        <div class="xs muted">하나만 고름</div>
+        <p class="qtext">로그인 토큰을 브라우저 어디에 둘까요?</p>
+        <div class="refs"><button class="ref">FR-AUTH-012 AC-2</button><span class="faint">탭하면 아래 시트로 풀이</span></div>
+        <label class="opt sel"><input type="radio" checked name="m1"><span class="l"><b>httpOnly 쿠키</b><span class="chip acc">권장</span></span><span class="pc"><span class="p">+ 스크립트가 토큰을 못 읽음</span><span class="c">− CSRF 방어 추가</span></span></label>
+        <label class="opt"><input type="radio" name="m1"><span class="l"><b>localStorage</b></span><span class="pc"><span class="p">+ 수정 1곳</span><span class="c">− XSS 에 약함</span></span></label>
+        <label class="opt"><input type="radio" name="m1"><span class="l"><b>하지 않는다</b></span></label>
+        <label class="lbl">덧붙일 요청 (선택)</label><input class="field" style="min-height:44px" placeholder="이 항목에 대해 에이전트에게 전할 말">
+        <div class="sepline"></div>
+        <label class="lbl"><b>결정하기 전에 물어보기</b></label>
+        <input class="field" style="min-height:44px" placeholder="무엇이 궁금한가요? (비워도 됩니다)">
+        <button class="btn" style="width:100%;height:44px;margin-top:6px">더 자세히 설명해 주세요</button>
+        <div class="qa"><div class="qa-row wait"><i class="spin"></i>에이전트가 설명을 쓰는 중입니다 · 20초 <button class="btn sm ghost">질문 거두기</button></div></div>
+      </fieldset>
+    </div>
+    <div class="ph-foot"><button class="btn">이전</button><span class="xs muted">1/3</span><button class="btn primary">다음 항목</button></div>
+  </div>
+  <div>
+    <div class="phone dp-themed">
+      <div class="ph-top"><button class="ib">☰</button><b>결정 요청</b><button class="ib" data-dptheme title="결정 요청 창의 테마 바꾸기" aria-label="결정 요청 창의 테마 바꾸기"></button><span class="chip warn">2</span></div>
+      <div class="ph-body" style="padding:0;height:300px">
+        <div class="list-row"><span style="color:var(--attention)">●</span><b>로그인 유지 방식</b><span class="xs muted">1/3</span><span class="s2"><span class="agent claude">[claude]</span> api-server<span>12분 전</span><span class="chip acc">새 설명 1</span></span></div>
+        <div class="list-row"><span style="color:var(--attention)">●</span><b>DB 마이그레이션 순서</b><span class="xs muted">2개</span><span class="s2"><span class="agent codex">[codex]</span> migrate<span class="chip warn">⚠ 세션 없음</span></span></div>
+        <div class="list-row"><span style="color:var(--accent-text)">◷</span><b>릴리즈 노트 범위</b><span class="xs muted">전달 대기</span><span class="s2"><span class="agent claude">[claude]</span> docs</span></div>
+      </div>
+    </div>
+    <ul>
+      <li>진입: 서랍 메뉴의 「결정 요청」 항목과 배지. 「도구」 메뉴는 모바일에서 숨으므로 쓰지 않는다.</li>
+      <li>아래 띠는 엄지가 닿는 곳의 「이전 · 다음 항목」이다. 다 고르면 「요약 보기」, 이어서 「결정하기」로 바뀐다. 화면 키보드가 올라오면 띠가 키보드 위에 붙는다.</li>
+      <li>선택지 줄 높이는 52px 이상, 버튼은 44px 이상이다. 표는 가로로 밀어 보고 「크게 보기」를 준다. 참조 풀이는 아래 시트로 뜬다.</li>
+      <li>선택지 비교표 보기는 좁은 화면에서 내지 않는다.</li>
+    </ul>
+  </div>
+</div>
+
+<h3 id="s3-5">3.5 에이전트 터미널에 입력되는 글</h3>
+<p>원칙은 다섯 가지다. 이것만 읽어도 뜻이 통한다(선택지 기호만이 아니라 레이블 전문을 적는다). 원본으로 돌아갈 길이 들어 있다. 사람도 읽을 수 있는 번호 붙은 줄글이다. 직접 고른 것·권장으로 채운 것·직접 적은 것·미룬 것을 구별한다. 붙여넣기 한 번으로 넣는다.</p>
+<div class="grid2">
+  <div class="term">
+    <div class="term-h"><span class="agent claude">[claude]</span> api-server <span class="chip neu">결정 결과 — 입력란에 들어간 모습</span><span class="faint">3.1 에서 고르면 바뀐다</span></div>
+    <pre><span class="prompt">●</span> 결정 요청 DR-0042 를 올렸습니다. 답을 기다립니다.</pre>
+    <div class="in"><span id="termResult"></span><span class="caret"></span></div>
+  </div>
+  <div class="term">
+    <div class="term-h"><span class="agent claude">[claude]</span> api-server <span class="chip neu">설명 요청 — Enter 까지 눌린 모습</span><span class="faint">3.1 에서 물으면 바뀐다</span></div>
+    <pre id="termExplain"></pre>
+  </div>
+</div>
+<div class="tw"><table class="t">
+  <tr><th>문제</th><th>처리</th><th>근거</th></tr>
+  <tr><td>여러 줄</td><td>메신저와 같은 bracketed paste 로 한 번에 넣는다. 그 화면이 bracketed paste 를 켜지 않았으면 줄 사이를 <code> ｜ </code> 로 이어 한 줄로 넣는다(UX 연구안). 기술 조사의 기존 동작은 이 경우 넣지 않고 <code>AGENT_NOT_READY</code> 를 내는 것이므로 한 줄 대체는 새로 만드는 동작이다.</td><td><code>pasteFrame.ts:19-26</code></td></tr>
+  <tr><td>머리말</td><td><code>[BuilderGate 결정 요청 DR-0042 답변]</code> 으로 시작한다. <code>[from:</code> 으로 시작하면 안 된다(서버만 쓰는 송신자 표식).</td><td><code>McpToolService.ts:1432</code></td></tr>
+  <tr><td>길이</td><td>본문이 4,000자를 넘으면 사용자 요청 글을 항목당 300자에서 자르고 「…(전문은 decision.get)」을 붙인다. 선택지 레이블은 자르지 않는다. 질문·답변 기록은 싣지 않고 건수만 적는다.</td><td>긴 붙여넣기는 접혀 보인다 <span class="guess">추측</span></td></tr>
+  <tr><td>제어 문자</td><td>사용자 글과 에이전트 레이블에서 ESC·제어 문자·paste 종료 표식을 지운다.</td><td><code>pasteFrame.ts:21-22</code>, <code>McpToolService.ts:1427</code></td></tr>
+  <tr><td>원본 안내</td><td>MCP 조회 도구를 먼저, 파일 경로를 다음에 적는다. 두 연구가 순서를 다르게 적었는데, 서버가 Windows 이고 에이전트가 WSL 이면 경로 표기가 달라 파일 읽기가 실패할 수 있어 도구를 먼저 둔다.</td><td>기술 조사 R6</td></tr>
+  <tr><td>정정</td><td>첫 줄이 <code>[… DR-0042 정정 2]</code> 로 바뀌고 「앞선 답변을 대신합니다. 바뀐 항목: 2」를 넣은 뒤 전체를 다시 적는다.</td><td>UX 연구 10.2</td></tr>
+  <tr><td>언어</td><td>틀 문구는 요청 문서의 언어(<code>lang</code>, 없으면 UI 언어)를 따른다.</td><td>UX 연구 10.3</td></tr>
+</table></div>
+
+<h3 id="s3-6">3.6 창 테마 (라이트 / 다크)</h3>
+<p>결정 요청 창만 라이트·다크를 고르고 그 선택을 기억한다. BuilderGate 의 다른 화면 테마는 건드리지 않는다. 긴 표와 글을 읽는 화면이라 밝은 바탕을 원하는 사람이 있고, 터미널 옆에 두고 쓰는 사람은 어두운 바탕을 원한다. 3.1 의 창 머리와 3.4 의 모바일 머리에 있는 ☀/☾ 버튼으로 바꿔 볼 수 있고, 새로 고쳐도 유지된다. 창 밖(헤더·탭·터미널 목업)은 바뀌지 않는다.</p>
+<h4>선택지와 처음 값</h4>
+<div class="tw"><table class="t"><tr><th>처음 값</th><th>장점</th><th>단점</th></tr>
+<tr><td>(가) 저장된 값이 없으면 앱 테마를 따른다. 버튼을 누른 뒤부터는 고른 값을 쓴다</td><td>처음 열 때 주변 화면과 어긋나지 않는다. 고른 사람만 달라진다</td><td>앱 테마를 바꾸면 아직 고르지 않은 사람의 창도 따라 바뀐다(자연스러운 동작이다)</td></tr>
+<tr><td>(나) 항상 라이트로 시작(편집기 창과 같음, <code>editorTheme.ts</code> 의 기본값)</td><td>문서 읽기에 좋다</td><td>어두운 앱에서 밝은 창이 갑자기 뜬다</td></tr>
+<tr><td>(다) 항상 다크로 시작</td><td>지금 앱 기본과 같다</td><td>앱을 라이트로 쓰는 사람에게 어긋난다</td></tr></table></div>
+<p><span class="chip ok">✓ 확정 2026-12-02</span> <b>(가).</b> 고르는 값은 라이트·다크 둘뿐이다(「시스템 따름」은 앱 테마가 이미 맡는다). 버튼 하나로 번갈아 바꾼다.</p>
+<h4>저장 위치</h4>
+<ul>
+  <li><span class="chip ok">✓ 확정 2026-12-02</span> <b>기기별 <code>localStorage</code>.</b> 키 <code>buildergate.decision.theme</code>, 값 <code>light</code> | <code>dark</code>, 없으면 앱 테마를 따름.</li>
+  <li>근거: 프런트의 테마 설정은 모두 이 방식이다. 앱 테마는 <code>buildergate.theme</code>(<code>theme/appTheme.ts:13</code>, 첫 그리기 전에 <code>public/theme-boot.js</code> 가 읽음), 편집기 창 테마는 <code>buildergate.editor.theme</code>(<code>components/editor/editorTheme.ts:8</code>)이다. 편집기 창은 이미 「앱과 따로 고르는 창 테마」의 선례다.</li>
+  <li>모양도 그 선례를 따른다: 읽기·쓰기 함수(저장소가 막혀 있으면 기본값으로 읽고, 쓰기 실패는 선택만 잃음)와 변경 알림 이벤트(<code>buildergate:decision-theme-change</code>), 훅 하나(<code>useEditorTheme.ts</code> 와 같은 모양).</li>
+  <li>서버 설정에 두지 않는다. 서버에서 받아 오기 전까지 다른 색으로 그렸다가 바뀌는 깜빡임이 생기고, 휴대폰은 다크·PC 는 라이트처럼 기기마다 다르게 쓰는 값이기 때문이다.</li>
+</ul>
+<h4>별도 창과 주소로 연 전체 페이지</h4>
+<ul>
+  <li>테마 표시는 <code>&lt;html&gt;</code> 이 아니라 <b>결정 요청 창의 가장 바깥 요소</b>에 속성으로 단다(예: <code>data-decision-theme</code>). 색 토큰을 그 요소 아래에서만 다시 묶으므로 앱의 다른 화면은 영향이 없다. 편집기의 <code>data-editor-theme</code> 와 같은 방식이다(<code>tokens.css:26</code>).</li>
+  <li>별도 브라우저 창으로 꺼내도(pop-out) 같은 값이 적용된다. 꺼내기는 React 노드를 새 창으로 옮기는 방식이라 속성이 함께 간다. 새 창의 <code>&lt;html&gt;</code> 에는 앱의 <code>data-theme</code> 만 복사되므로(<code>popoutDocument.ts:8</code>) 창 요소에 다는 것이 맞다. 꺼낸 창의 머리에도 같은 버튼이 있다.</li>
+  <li>주소로 연 전체 페이지(<code>?decision=&lt;id&gt;</code>, UX 연구의 <code>/decisions/&lt;id&gt;</code> 에 해당)도 같은 출처라 같은 키를 읽는다. 이때는 창이 화면 전체이므로 페이지 전체가 그 테마로 보인다.</li>
+  <li>다른 브라우저 탭에 열려 있는 결정 창은 <code>storage</code> 이벤트로 따라 바뀐다. 모바일 전체 화면에도 같은 버튼을 둔다.</li>
+</ul>
+<h4>mermaid 그림</h4>
+<ul>
+  <li>그림은 창 테마의 팔레트로 그리고, 테마를 바꾸면 그 창의 mermaid 블록을 다시 그린다. 팔레트는 편집기가 쓰는 것을 그대로 쓴다(<code>mermaid-render.ts</code> 의 <code>paletteFor</code>: 라이트는 노드 <code>#dbeafe</code>·글자 <code>#0f2e4d</code>·선 <code>#64748b</code>). 시안의 그림도 이 색으로 바뀐다.</li>
+  <li>주의: 지금의 기본 렌더 함수는 처음 한 번만 초기화하고, 그때 앱의 <code>&lt;html&gt;</code> 테마를 본다(<code>mermaid-render.ts:59-61, 109-122</code>. 실행 중 전환이 반영되지 않는다는 주석이 그 파일에 있다). 결정 창은 앱과 다른 테마일 수 있으므로 테마를 인자로 받는 렌더 경로가 필요하다. 그릴 때마다 초기화를 다시 해도 되는지는 구현 때 확인한다 <span class="guess">추측</span>.</li>
+  <li>엄격 모드와 실패 시 원본 코드로 바꾸는 동작은 테마와 상관없이 같다.</li>
+</ul>
+<h4>라이트 모드의 색</h4>
+<p>새 색을 만들지 않고 <code>tokens.css</code> 의 라이트 묶음(<code>:root[data-theme="light"]</code>)을 창 안에서 다시 묶는다. 창에 맞게 고친 것은 흐린 글자와 에이전트 이름 색(작은 글씨라 더 어둡게), 입력란 테두리뿐이다. 명암비는 WCAG 계산값이고 본문 글자는 4.5:1, 입력란 테두리는 3:1 이상을 기준으로 삼았다.</p>
+<div class="tw"><table class="t"><tr><th>곳</th><th>바탕</th><th>글자·선</th><th>명암비</th></tr>
+<tr><td>창 바탕 / 카드</td><td><i class="sw" style="background:#f3f3f3"></i>#f3f3f3 / <i class="sw" style="background:#fbfbfb"></i>#fbfbfb</td><td><i class="sw" style="background:#1f1f1f"></i>#1f1f1f 본문</td><td>15.9:1</td></tr>
+<tr><td>보조 글자 / 흐린 글자</td><td>카드 #fbfbfb</td><td><i class="sw" style="background:#5c5c5c"></i>#5c5c5c / <i class="sw" style="background:#6b6b6b"></i>#6b6b6b</td><td>6.5:1 / 5.1:1 (창 바탕에서 4.8:1)</td></tr>
+<tr><td>선택지 줄</td><td><i class="sw" style="background:#ffffff"></i>#ffffff, 고르면 <i class="sw" style="background:#e0effa"></i>파란 옅은 바탕 + 파란 테두리</td><td>#000000 레이블</td><td>고른 표시는 색과 테두리, 채워진 라디오로 함께 알림</td></tr>
+<tr><td>권장 표시</td><td><i class="sw" style="background:#e0effa"></i>#e0effa</td><td><i class="sw" style="background:#0a5ea8"></i>#0a5ea8</td><td>5.6:1</td></tr>
+<tr><td>장점(+) / 단점(−)</td><td>#ffffff</td><td><i class="sw" style="background:#18734b"></i>#18734b / <i class="sw" style="background:#8a5d00"></i>#8a5d00</td><td>5.8:1 / 5.8:1 (기호 +, − 를 함께 씀)</td></tr>
+<tr><td>코드 / 표 머리</td><td><i class="sw" style="background:#f1f1f1"></i>#f1f1f1</td><td>#1f1f1f / #000000</td><td>14.6:1 / 18.6:1</td></tr>
+<tr><td>mermaid 영역</td><td>#ffffff, 노드 <i class="sw" style="background:#dbeafe"></i>#dbeafe</td><td>노드 글자 <i class="sw" style="background:#0f2e4d"></i>#0f2e4d, 선 <i class="sw" style="background:#64748b"></i>#64748b</td><td>11.3:1 / 선 4.8:1</td></tr>
+<tr><td>「결정하기」 버튼</td><td><i class="sw" style="background:#0078d4"></i>#0078d4</td><td>#ffffff</td><td>4.5:1 (두 테마에서 같음)</td></tr>
+<tr><td>상태 표시(결정 필요 / 넣지 못함)</td><td>옅은 노랑 / 옅은 빨강</td><td>#8a5d00 / <i class="sw" style="background:#b3261e"></i>#b3261e</td><td>5.0:1 / 5.1:1</td></tr>
+<tr><td>에이전트 이름([claude])</td><td>카드 #fbfbfb</td><td><i class="sw" style="background:#a84a2a"></i>#a84a2a</td><td>5.5:1</td></tr>
+<tr><td>입력란</td><td>#ffffff</td><td>테두리 <i class="sw" style="background:#8a8a8a"></i>#8a8a8a</td><td>3.5:1</td></tr>
+</table></div>
+<h4>구현 범위</h4>
+<p>1차에 넣는다: 창 머리의 전환 버튼(데스크톱 창·꺼낸 창·모바일·전체 페이지), <code>localStorage</code> 저장과 변경 알림, 창 요소에 묶은 라이트 색, mermaid 테마 연동과 다시 그리기, en·ko 문구(<code>decision.theme.toLight</code>, <code>decision.theme.toDark</code>). 앱 테마와 편집기 테마의 코드는 고치지 않는다. 라이트 색이 4.5:1 을 지키는지는 기존 라이트 테마 검사(<code>lightThemeTokens.test.ts</code>)와 같은 방식의 단위 테스트로 확인한다.</p>
+</section>
+
+<section id="s4">
+<h2>4. 「더 자세히 설명해 주세요」 — 항목별 설명 요청</h2>
+<p>사용자가 항목을 읽다가 모르는 것이 있으면 터미널로 가지 않고 그 항목 아래에서 요청을 올린 에이전트에게 묻는다. 답은 같은 항목 아래에 쌓인다. 「덧붙일 요청」은 결정과 함께 가는 말이고, 이것은 결정 전에 묻는 말이어서 구분선과 레이블로 갈라 놓았다.</p>
+
+<h3>4.1 화면</h3>
+<ul>
+  <li>위치는 카드의 맨 끝, 「덧붙일 요청」 아래다. 질문 입력창 옆에 「더 자세히 설명해 주세요」 버튼이 있다(3.1 에서 눌러 볼 수 있다).</li>
+  <li>입력창을 비워 둬도 버튼이 눌린다. 무엇을 물어야 할지 모르는 경우가 가장 흔하다. 비운 채 누르면 「이 항목 전체를 더 쉽고 자세히」가 간다.</li>
+  <li>버튼은 보조 버튼 모양이다. 「결정하기」보다 약하게 보여야 한다. 입력창에서 Enter 는 보내기, Shift+Enter 는 줄바꿈이다.</li>
+  <li>기록은 시간순(오래된 것이 위)이다. 답은 본문과 같은 규칙의 마크다운이다(표·mermaid 가능, 원시 HTML 은 그리지 않음).</li>
+  <li>목차와 목록 줄에 표시한다: 답을 기다리는 항목은 ◷, 읽지 않은 새 답이 온 항목은 파란 점.</li>
+  <li>읽기 프로그램: 기록은 <code>role="log"</code> 와 <code>aria-live="polite"</code> 로 두어 「2번 항목에 설명이 도착했습니다」를 읽게 한다. 포커스는 옮기지 않는다.</li>
+</ul>
+
+<h3>4.2 에이전트 터미널에 입력되는 글</h3>
+<pre>[BuilderGate 결정 요청 DR-0042 설명 요청 Q2] 로그인 유지 방식 — 사용자가 결정하기 전에 항목 2의 설명을 요청했습니다.
+항목 2: 이번에 함께 넣을 AC — 어느 AC 까지 이번 변경에 넣을까요?
+선택지: AC-2 새로고침해도 로그인이 유지된다 [권장] / AC-3 7일 동안 쓰지 않으면 만료된다 [권장] / AC-5 다른 기기에서 로그아웃시킬 수 있다 / AC-6 로그인 기록을 설정 화면에 보인다
+사용자 질문: AC-5 를 빼면 어떤 테스트가 빠지나요?
+답하는 방법: MCP buildergate.decision.explain {"id":"DR-0042","item":2,"question":"Q2","markdown":"…"} — 터미널에 쓰지 말고 이 도구로 답하세요. 표와 mermaid 를 쓸 수 있습니다.
+원문: MCP buildergate.decision.get {"id":"DR-0042"} · 파일 &lt;데이터 디렉터리&gt;/decisions/DR-0042/request.json
+아직 결정이 아닙니다. 이 항목을 진행하지 말고 설명만 하세요.</pre>
+<ul>
+  <li>질문을 비웠으면 넷째 줄이 「사용자 질문: (없음 — 이 항목 전체를 더 쉽고 자세히 설명해 주세요. 선택지마다 무엇이 달라지는지, 권장 이유를 포함해서)」가 된다.</li>
+  <li>마지막 줄이 중요하다. 에이전트가 이 입력을 「결정이 났다」로 읽고 작업을 다시 시작하면 안 된다.</li>
+  <li><b>Enter 까지 누른다(확정, 9절 결정 2).</b> 사용자는 결정 창에 머물러 있고, 에이전트가 이 글을 프롬프트로 받아야 답이 온다. 결정 결과의 넣는 방식과 다를 수 있으므로 요구사항에 따로 적는다.</li>
+  <li>넣는 경로와 보류 규칙은 결정 결과와 같다(6.4절). 요청을 올린 에이전트는 보통 답을 기다리며 입력란이 비어 있어 대부분 곧바로 들어간다 <span class="guess">추측</span>.</li>
+  <li>여러 항목에 연달아 물으면 질문마다 따로 넣는다. 에이전트가 앞 질문에 답하는 중이면 다음 질문은 대기한다.</li>
+</ul>
+
+<h3>4.3 에이전트가 답하는 MCP 도구</h3>
+<p><code>buildergate.decision.explain</code> 하나를 둔다. 인자·반환·오류는 5.5절에 있다. 원칙은 세 가지다.</p>
+<ul>
+  <li><b>원본을 고치지 않는다.</b> 답은 그 항목의 기록에 덧붙기만 한다. 질문·선택지·권장이 사용자가 읽는 도중에 바뀌면 이미 고른 것의 뜻이 달라진다. 선택지를 바꿔야 하면 새 요청으로 대체한다(<code>replaces</code>).</li>
+  <li><b>요청한 세션과 같은 세션일 것을 강제하지 않는다.</b> 복구된 세션은 키가 달라서 강제하면 복구 뒤에 답할 수 없다. 대신 답한 세션을 기록한다.</li>
+  <li><b>늦은 답도 받는다.</b> 이미 결정됐거나 거둔 요청에 답이 오면 오류로 돌려보내지 않고 기록한 뒤 응답에 현재 상태를 알려 에이전트가 더 쓰지 않게 한다. 기술 조사는 <code>DECISION_CLOSED</code> 로 거절하는 안도 적었으나, 늦은 답도 결정 기록으로서 값이 있어 UX 연구안을 골랐다.</li>
+</ul>
+
+<h3>4.4 페이지가 답을 받아 보여 주는 방식</h3>
+<div class="tw"><table class="t">
+  <tr><th>단계</th><th>항목 아래에 보이는 것</th></tr>
+  <tr><td>누름</td><td>질문이 곧바로 기록에 나타나고(「나 · 14:05」) 입력창이 비워진다.</td></tr>
+  <tr><td>전달 대기</td><td>「◷ 아직 전달하지 못했습니다 · 12초」 [지금 넣기] [질문 거두기]</td></tr>
+  <tr><td>전달됨, 답 기다림</td><td>「◷ 에이전트가 설명을 쓰는 중입니다 · 20초」 [질문 거두기]. 2분이 지나면 「답이 늦습니다. [터미널로 가기] [다시 묻기]」. 자동으로 다시 보내지는 않는다(같은 프롬프트가 겹쳐 들어간다).</td></tr>
+  <tr><td>답 도착</td><td>서버가 <code>decisions:changed</code> 를 모든 연결에 알리고, 화면은 그 요청을 REST 로 다시 읽는다(할 일 창과 같은 방식, 짧은 묶음 지연). 열려 있는 모든 창·탭·기기에 새로고침 없이 나타난다. 그 항목이 화면 밖이면 아래 띠에 「2번 항목에 설명이 도착했습니다 [보기]」를 잠깐 보인다.</td></tr>
+  <tr><td>창이 닫혀 있을 때 답 도착</td><td>헤더 배지와 목록 줄에 새 답 표시, 화면 안 알림 한 번. 창을 자동으로 다시 띄우지는 않는다.</td></tr>
+  <tr><td>전달 실패</td><td>「! 질문을 전달하지 못했습니다(세션이 닫힘)」 [다른 세션에 묻기]</td></tr>
+  <tr><td>요청한 세션이 없음</td><td>버튼을 누르면 3.3 의 세션 고르기가 열린다. 「넣지 않고 기록만」은 여기에 없다. 다른 세션의 에이전트는 맥락이 없으므로 <code>decision.get</code> 으로 읽고 답한다(확정, 9절 결정 9).</td></tr>
+</table></div>
+<ul>
+  <li>화면을 다시 읽을 때 서버에서 받은 것으로 바꾸는 부분은 설명 기록과 상태뿐이다. 고르던 값과 적던 글은 건드리지 않는다.</li>
+  <li>WebSocket 이 다시 붙으면 한 번 다시 읽는다. 스트리밍은 쓰지 않는다.</li>
+  <li>에이전트가 도구를 쓰지 않고 터미널에 설명을 써 버리면 페이지는 알 수 없다. 그래서 2분 뒤 「터미널로 가기」를 내준다. 터미널 출력을 긁어 와 답으로 삼지 않는다.</li>
+  <li>한 항목에서 답을 기다리는 질문은 하나로 한다. 다른 항목에는 동시에 물을 수 있고, 한 세션에 들어가는 입력은 한 줄로 서서 차례로 들어간다. 기술 조사는 요청 전체에서 하나만 허용하는 안을 냈으나, 입력이 어차피 차례로 들어가므로 항목 단위 제한이면 겹침을 막을 수 있어 UX 연구안을 골랐다.</li>
+</ul>
+
+<h3>4.5 결정 제출과의 관계</h3>
+<ul>
+  <li><b>설명을 기다리는 동안에도 고를 수 있고 결정할 수 있다(확정, 9절 결정 8).</b> 에이전트가 답하지 않을 수 있으므로 막으면 화면이 잠긴다.</li>
+  <li>답을 기다리는 질문이 있는 채 「결정하기」를 누르면 요약 안에 한 줄이 나온다: 「항목 2 의 설명을 아직 기다리고 있습니다. [기다리기] [그대로 결정하기]」. 별도 창이 아니다.</li>
+  <li>「그대로 결정하기」를 고르면 기다리던 질문을 거둔다. 아직 전달되지 않은 질문은 터미널에 넣지 않고 버린다. 이미 전달된 질문은 결정 글에 한 줄을 더한다: 「항목 2 의 설명 요청 Q2 는 사용자가 거두었습니다. 답하지 않아도 됩니다.」</li>
+  <li>설명 요청이 먼저 들어가 에이전트가 답을 쓰는 중이면 결정 글은 그 뒤에 들어간다(전달 대기).</li>
+  <li>결정 글에는 질문·답변 본문을 싣지 않는다. 「결정 전 설명 요청 1건(항목 2) — 기록은 decision.get 에 있음」 한 줄만 적는다. 사용자가 적은 「덧붙일 요청」은 싣는다.</li>
+  <li>결정이 끝난 요청에서는 버튼을 내지 않는다. 결정 뒤의 대화는 터미널에서 한다. 에이전트의 취소(<code>decision.cancel</code>)도 기다리던 질문을 닫는다.</li>
+</ul>
+
+<h3>4.6 DB 기록</h3>
+<p>결정 요청 한 건 아래에 질문·답변 기록을 따로 둔다(<code>decision_explanations</code>, 열은 6.2절). 질문 id 는 요청 안의 순번(<code>Q1</code>, <code>Q2</code>)이다. 답의 마크다운은 <code>&lt;데이터 디렉터리&gt;/decisions/DR-0042/answers/Q2.md</code> 에 파일로 두고 DB 에는 경로와 상태를 둔다. 터미널에 넣은 글, 넣은 세션과 시각, 답한 세션과 시각, 사용자가 답을 본 시각(새 답 표시를 끄는 근거)을 함께 남긴다. 결정이 끝난 뒤에도 지우지 않는다. 「무엇을 물어보고 정했는가」가 남아야 결정 기록으로서 값이 있다. <code>decision.get</code> 은 항목별 기록을 함께 돌려주므로 새 세션의 에이전트도 이미 무엇을 설명했는지 안다. 감사 로그에는 id 와 상태만 남긴다.</p>
+</section>
+
+<section id="s5">
+<h2>5. MCP 도구 계약</h2>
+<p>도구 이름·scope·오류 코드는 제안이다. 모양은 기존 도구군 모듈(<code>McpTodoTools.ts</code>)을 따른다: 스키마는 <code>additionalProperties: false</code>, 예외를 던지지 않고 <code>{ ok:false, code }</code> 로 돌려준다. 호출자 세션은 인자로 받지 않고 연결에서 알아낸다(<code>actor.sessionKey</code>).</p>
+<div class="tw"><table class="t">
+  <tr><th>도구</th><th>용도</th><th>scope</th></tr>
+  <tr><td><code>buildergate.decision.request</code></td><td>결정 요청을 올린다. 기다리지 않고 id·주소를 돌려준다</td><td><code>mcp:decisions.write</code></td></tr>
+  <tr><td><code>buildergate.decision.get</code></td><td>id 로 원본·상태·사용자 선택·질문과 답 기록을 읽는다(컴팩션 뒤 다시 확인)</td><td><code>mcp:decisions.read</code></td></tr>
+  <tr><td><code>buildergate.decision.list</code></td><td>미결정 또는 전체 목록</td><td><code>mcp:decisions.read</code></td></tr>
+  <tr><td><code>buildergate.decision.explain</code></td><td>「더 자세히」 질문에 대한 설명을 항목에 덧붙인다</td><td><code>mcp:decisions.write</code></td></tr>
+  <tr><td><code>buildergate.decision.cancel</code></td><td>요청을 거둔다</td><td><code>mcp:decisions.write</code></td></tr>
+  <tr><td><code>buildergate.decision.guide</code></td><td>결정 요청을 잘 쓰는 법(SKILL.md 본문)을 돌려준다. 인자 없음. 처음 쓰는 세션이 먼저 읽는다(5A절)</td><td><code>mcp:decisions.read</code></td></tr>
+</table></div>
+<p>사용자의 답을 MCP 응답으로 돌려주는 도구(기다리는 도구)는 만들지 않는다. 답은 터미널 입력으로만 간다. 에이전트가 대신 결정하는 도구도 1차에는 없다.</p>
+
+<h3>5.1 decision.request — 인자</h3>
+<pre>{
+  "title": "로그인 유지 방식",
+  "lang": "ko",
+  "background": "새로고침하면 로그인이 풀린다는 이슈 #212 를 고치는 중입니다.\n\n| 방식 | 새로고침 뒤 유지 | 고칠 곳 |\n|---|---|---|\n| httpOnly 쿠키 | 예 | 서버 3곳, 프런트 1곳 |\n| localStorage | 예 | 프런트 1곳 |\n\n&#96;&#96;&#96;mermaid\nflowchart LR\n  A[브라우저 새로고침] --&gt;|쿠키가 함께 감| B[서버: 쿠키 확인] --&gt;|세션 유효| C[로그인 유지]\n&#96;&#96;&#96;",
+  "references": [
+    { "key": "FR-AUTH-012 AC-2",
+      "title": "새로고침해도 로그인이 유지된다",
+      "body": "WHEN 사용자가 페이지를 새로고침하면 THE SYSTEM SHALL 다시 로그인을 요구하지 않는다.",
+      "source": "docs/spec/12.auth.srs.md" }
+  ],
+  "items": [
+    { "key": "token-store", "type": "single",
+      "title": "토큰 보관 위치",
+      "question": "로그인 토큰을 브라우저 어디에 둘까요?",
+      "detail": "(선택) 접어 두는 상세 마크다운. 표와 mermaid 가능",
+      "options": [
+        { "key": "가", "label": "httpOnly 쿠키",
+          "description": "서버가 Set-Cookie 로 내려 주고 스크립트는 읽지 못합니다.",
+          "pros": ["스크립트가 토큰을 읽지 못함", "새로고침 뒤에도 유지"],
+          "cons": ["CSRF 방어 추가 필요(서버 3곳)"],
+          "recommended": true,
+          "recommendReason": "토큰을 훔칠 수 없고 AC-2·AC-3 을 함께 닫을 수 있음" },
+        { "key": "나", "label": "localStorage", "pros": ["수정 1곳"], "cons": ["XSS 에 약함"] },
+        { "key": "다", "label": "하지 않는다", "kind": "decline" }
+      ],
+      "allowOther": true },
+    { "key": "ac-scope", "type": "multiple", "min": 1,
+      "title": "이번에 함께 넣을 AC",
+      "question": "어느 AC 까지 이번 변경에 넣을까요?",
+      "options": [
+        { "key": "AC-2", "label": "새로고침해도 로그인이 유지된다", "recommended": true },
+        { "key": "AC-5", "label": "다른 기기에서 로그아웃시킬 수 있다", "cons": ["세션 표 필요(2일)"] }
+      ] },
+    { "key": "expire-copy", "type": "text",
+      "title": "만료 안내 문구",
+      "question": "7일 만료로 로그인이 풀렸을 때 보일 문구를 적어 주세요.",
+      "placeholder": "오랫동안 사용하지 않아 로그아웃되었습니다.",
+      "maxLength": 80 }
+  ],
+  "replaces": "DR-0040"
+}</pre>
+<div class="tw"><table class="t">
+  <tr><th>칸</th><th>뜻</th></tr>
+  <tr><td><code>title</code></td><td>요청 제목. 목록·창 제목·터미널 글의 첫 줄에 쓴다</td></tr>
+  <tr><td><code>background</code>, <code>detail</code>, <code>references[].body</code></td><td>마크다운. 표(GFM)와 mermaid 코드 블록을 쓸 수 있다. 원시 HTML 은 글자 그대로 보이고 실행되지 않는다</td></tr>
+  <tr><td><code>items[].type</code></td><td>입력 형식. <code>single</code>(라디오) · <code>multiple</code>(체크박스, <code>min</code>/<code>max</code>) · <code>text</code>(여러 줄 글, <code>placeholder</code>/<code>maxLength</code>)</td></tr>
+  <tr><td><code>options[].key</code></td><td>에이전트가 터미널에서 부르던 기호((가), AC-5 등). 화면에는 흐리게 보이고 터미널 글에는 레이블과 함께 들어간다</td></tr>
+  <tr><td><code>options[].kind: "decline"</code></td><td>「하지 않는다」 계열. 다른 선택지와 같은 모양으로 그린다. 빨강을 쓰지 않는다</td></tr>
+  <tr><td><code>recommended</code>, <code>recommendReason</code></td><td>권장 표시와 이유 한 줄. 권장 선택지를 위로 옮기지 않고 에이전트가 쓴 순서를 지킨다</td></tr>
+  <tr><td><code>allowOther</code></td><td>기본 true. 화면이 「직접 적기」를 붙인다</td></tr>
+  <tr><td><code>references</code></td><td>AC 번호 같은 참조의 풀이. 본문과 카드에서 같은 글자를 찾아 풀이 단추로 바꾼다</td></tr>
+  <tr><td><code>replaces</code></td><td>(선택) 앞선 요청을 이 요청으로 대체한다. 앞선 요청은 「새 요청으로 바뀜」이 된다</td></tr>
+</table></div>
+<p>크기 상한(기술 조사 제안): 항목 20개, 항목당 선택지 10개, 마크다운 칸 하나 20,000자, 전체 256KB. 가장 바깥 상한은 MCP 본문 1MiB 다(<code>McpNodeHttpBoundary.ts:5</code>). mermaid 블록 크기·개수 상한은 SRS 에서 정한다.</p>
+
+<h3>5.2 decision.request — 반환과 오류</h3>
+<pre>{
+  "ok": true,
+  "id": "DR-0042",
+  "status": "pending",
+  "urlPath": "/?decision=DR-0042",
+  "url": "https://localhost:2002/?decision=DR-0042",
+  "docPath": "&lt;데이터 디렉터리&gt;/decisions/DR-0042/request.json",
+  "openClients": 1,
+  "duplicateOf": null,
+  "hint": "사용자의 답은 이 세션의 터미널 입력으로 옵니다. 원본은 buildergate.decision.get 으로 다시 읽을 수 있습니다."
+}</pre>
+<ul>
+  <li><code>urlPath</code> 는 상대 주소, <code>url</code> 은 서버가 짐작한 절대 주소다. 프록시·원격·WSL 에서는 절대 주소가 틀릴 수 있어 둘 다 준다. 주소는 MCP 리스너가 아니라 웹 포트로 가야 하므로 조립 지점을 새로 둔다(<code>McpToolService.ts:923</code> 의 origin 은 MCP 리스너 것이다).</li>
+  <li>주소 모양은 두 연구가 달랐다(UX: <code>/decisions/DR-0042</code>, 기술: <code>?decision=&lt;id&gt;</code>). 프런트에 주소 라우팅이 하나도 없으므로 서버 쪽 변경이 적은 질의 문자열 방식을 골랐다.</li>
+  <li><code>openClients</code> 는 지금 연결된 화면 수다. 0 이면 아무에게도 알림이 닿지 않았다는 뜻이고, 요청은 목록과 배지에 남는다.</li>
+  <li><code>duplicateOf</code> 는 같은 요청자가 본문 해시값이 같은 미결정 요청을 이미 올렸을 때 그 id 다. 새로 만들지 않는다.</li>
+</ul>
+<div class="tw"><table class="t">
+  <tr><th>오류 코드(제안)</th><th>언제</th><th>에이전트가 받는 것</th></tr>
+  <tr><td><code>DECISION_INVALID</code></td><td>형식이 틀림</td><td>틀린 곳의 JSON 경로와 이유, 그리고 안내 도구 이름(<code>buildergate.decision.guide</code>, 5A절). 예: <code>items[1].options: at least 2 required</code>. 사용자 화면에는 아무것도 뜨지 않는다</td></tr>
+  <tr><td><code>DECISION_TOO_LARGE</code></td><td>상한 초과</td><td>넘은 칸과 상한</td></tr>
+  <tr><td><code>DECISION_REQUESTER_REQUIRED</code></td><td>세션에 묶이지 않은 호출(고정 접근 키, 외부)</td><td>결과를 넣을 세션이 없다는 안내</td></tr>
+  <tr><td><code>DECISION_NOT_FOUND</code></td><td>없는 id(get·explain·cancel, <code>replaces</code>)</td><td>—</td></tr>
+  <tr><td><code>MCP_DECISION_STORE_UNAVAILABLE</code></td><td>DB 를 열지 못해 기능이 꺼짐</td><td>터미널에 직접 물으라는 안내</td></tr>
+  <tr><td>scope 부족</td><td>기존 공통 처리</td><td>기존과 같음</td></tr>
+</table></div>
+
+<h3>5.3 decision.get</h3>
+<pre>// 인자
+{ "id": "DR-0042" }
+// 반환
+{ "ok": true, "id": "DR-0042", "status": "decided", "revision": 1,
+  "request": { …올린 JSON 그대로… },
+  "answers": [
+    { "item": 1, "key": "token-store", "selected": ["가"], "other": null, "note": "SameSite=Strict 로 해 주세요.", "via": "user" },
+    { "item": 2, "key": "ac-scope", "selected": ["AC-2", "AC-3"], "via": "recommended-fill" },
+    { "item": 3, "key": "expire-copy", "text": "오랫동안 사용하지 않아 로그아웃되었습니다.", "via": "user" }
+  ],
+  "overallNote": "커밋은 항목별로 나눠 주세요.",
+  "explanations": [
+    { "question": "Q1", "item": 2, "text": "AC-5 를 빼면 어떤 테스트가 빠지나요?", "state": "answered", "answer": "…마크다운…" }
+  ],
+  "delivery": { "state": "delivered", "at": "2026-12-02T14:03:10+09:00", "session": "api-server" },
+  "deliveredText": "[BuilderGate 결정 요청 DR-0042 답변] …",
+  "urlPath": "/?decision=DR-0042", "docPath": "…" }</pre>
+<p><code>via</code> 는 직접 고름(<code>user</code>) · 권장으로 채움(<code>recommended-fill</code>) · 미룸(<code>deferred</code>)을 구별한다. 조회는 요청한 세션에 묶지 않는다. 새 세션의 에이전트도 읽을 수 있어야 하기 때문이다.</p>
+
+<h3>5.4 decision.list</h3>
+<pre>// 인자 (모두 선택)
+{ "status": "pending", "limit": 20 }
+// 반환
+{ "ok": true, "decisions": [
+  { "id": "DR-0042", "title": "로그인 유지 방식", "status": "pending", "items": 3,
+    "requester": "api-server", "requesterAlive": true, "createdAt": "…", "pendingQuestions": 1, "urlPath": "/?decision=DR-0042" } ] }</pre>
+<p><code>status</code>: <code>pending</code>(기본) · <code>decided</code> · <code>cancelled</code> · <code>all</code>. 본문은 싣지 않는다.</p>
+
+<h3>5.5 decision.explain</h3>
+<pre>// 인자
+{ "id": "DR-0042", "item": 2, "question": "Q2",
+  "markdown": "AC-5 를 빼면 아래 두 테스트가 이번 범위에서 빠집니다.\n\n| 테스트 | 영향 |\n|---|---|\n| …  | … |",
+  "references": [ { "key": "AC-5", "title": "…", "body": "…" } ] }
+// 반환
+{ "ok": true, "question": "Q2", "state": "answered", "decisionStatus": "pending", "urlPath": "/?decision=DR-0042" }</pre>
+<ul>
+  <li><code>item</code> 은 항목 번호 또는 항목 <code>key</code>. <code>question</code> 을 빼면 그 항목에서 가장 오래 기다린 질문에 붙인다. 기다리는 질문이 없으면 에이전트가 스스로 덧붙이는 설명으로 기록한다(질문 칸은 빈 채). 인자 이름은 두 연구가 달랐는데(<code>explanationId</code> / <code>question</code>), 터미널 글에 찍히는 <code>Q2</code> 와 같은 말을 쓰는 쪽을 골랐다.</li>
+  <li><code>markdown</code> 은 20,000자까지. 본문과 같은 규칙으로 그린다.</li>
+  <li>요청이 이미 결정됐거나 거둬졌으면 <code>ok: true</code> 에 <code>decisionStatus: "decided"</code> 와 「답은 기록만 했습니다. 더 쓰지 않아도 됩니다」 안내를 준다(4.3절).</li>
+  <li>항목의 질문·선택지는 고치지 못한다. 범용 갱신 도구(<code>decision.update</code>)는 만들지 않는다.</li>
+</ul>
+
+<h3>5.6 decision.cancel</h3>
+<pre>{ "id": "DR-0042", "reason": "방향이 바뀌어 다시 묻겠습니다" }   →   { "ok": true, "status": "cancelled" }</pre>
+<p>이미 결정된 요청은 거두지 못한다(<code>ok:false</code>, 현재 상태를 알림). 거두면 기다리던 질문도 닫히고, 열려 있는 화면은 읽기 전용으로 바뀐다. 전달 대기 중인 입력은 버린다.</p>
+</section>
+
+<section id="s5a">
+<h2>5A. 에이전트에게 작성법 알려 주기 (Skills over MCP)</h2>
+<p>도구 스키마는 구조를 강제하지만 「언제 묻고 어떻게 잘 쓰는가」는 알려 주지 못한다. 그 안내를 MCP 서버가 직접 실어 보내는 방법을 정리한다. 근거는 같은 날의 조사 <code>docs/research/2026-12-02.skills-over-mcp.md</code> 이고, 거기서 확인하지 못한 것은 그렇게 적었다. 절 번호를 5A 로 둔 까닭은 이미 확정된 「9절 결정 n」 인용이 밀리지 않게 하려는 것이다.</p>
+
+<h3>5A.1 개념, 정식 이름, 상태</h3>
+<div class="tw"><table class="t">
+  <tr><th>항목</th><th>내용</th></tr>
+  <tr><td>정식 이름</td><td>Skills over MCP. MCP 공식 확장 Skills Extension, 식별자 <code>io.modelcontextprotocol/skills</code></td></tr>
+  <tr><td>SEP</td><td>SEP-2640. Status Final, PR 병합 2026-09-13</td></tr>
+  <tr><td>명세 단계</td><td>Beta. 프로토콜 개정판 2026-07-28 이상이 기준. SEP 승인은 끝났고 확장 명세의 수명 단계가 Beta 라서 「최종」과 「베타」가 함께 쓰인다</td></tr>
+  <tr><td>스킬 형식</td><td>Agent Skills 명세(SKILL.md + 머리말의 <code>name</code>·<code>description</code>)를 그대로 따른다. 확장은 전송 방법만 정한다</td></tr>
+  <tr><td>동작</td><td>서버가 <code>server/discover</code> 의 capabilities 에 <code>resources</code> 와 확장을 선언 → 클라이언트가 <code>skills/list</code>·<code>skills/get</code> 으로 목록을 받고 → 파일 내용은 <code>resources/read</code> 로 읽어 <code>digest</code>(sha256)·<code>size</code> 와 대조한다. URI 는 <code>skill://buildergate/decision-request/SKILL.md</code> 모양</td></tr>
+  <tr><td>컨텍스트 비용</td><td>호스트는 이름과 설명만 미리 두고 본문은 스킬을 쓸 때 읽는다</td></tr>
+  <tr><td>지원하지 않는 클라이언트</td><td><code>skill://</code> 리소스가 보통 리소스로 보일 뿐 오류는 나지 않는다</td></tr>
+  <tr><td>SDK·호스트</td><td>공식 개요가 「아직 구현 중」이라고 적는다</td></tr>
+</table></div>
+
+<h3>5A.2 지금 지원하는 클라이언트</h3>
+<div class="tw"><table class="t">
+  <tr><th>호스트</th><th>상태</th><th>비고</th></tr>
+  <tr><td>Claude Code</td><td><span class="chip acc">beta</span></td><td>v2.1.331 부터 공개 베타. 스킬 이름은 <code>&lt;server&gt;:&lt;skill&gt;</code>. Pro·Max·Ultra 로그인은 켜져 있고, <b>Team·Enterprise 로그인은 조직이 켜야 한다</b>(커넥터가 아닌 서버는 관리 설정 <code>disableDirectMcpSkills: false</code>). API 키·Console 로그인은 점진 배포 중(지금은 꺼짐). <code>claude -p</code>·Agent SDK·사용자 지정 <code>ANTHROPIC_BASE_URL</code> 등에서는 지원하지 않는다</td></tr>
+  <tr><td>Claude(claude.ai 커넥터)</td><td><span class="chip acc">beta</span></td><td>Pro·Max·Ultra 는 기본 켜짐</td></tr>
+  <tr><td>VS Code(GitHub Copilot)</td><td><span class="chip acc">beta</span></td><td>1.147 부터 기본 켜짐, 서버별 동의</td></tr>
+  <tr><td>ChatGPT 와 Codex</td><td><span class="chip warn">planned</span></td><td>아직 이 경로로 스킬을 받지 못한다</td></tr>
+  <tr><td>opencode</td><td><span class="chip neu">in progress</span></td><td><code>mcp_skills</code> 플래그 뒤</td></tr>
+  <tr><td>Goose</td><td><span class="chip warn">planned</span></td><td></td></tr>
+  <tr><td>Cursor · Gemini CLI</td><td><span class="chip neu">확인 못 함</span></td><td>구현 목록에 없다. 지원 여부를 확인하지 못했다</td></tr>
+</table></div>
+<p class="xs muted">출처: ext-skills 의 구현 목록과 Claude Code 문서(2026-12-02 에 읽음). Anthropic 공식 블로그의 발표 글과 정확한 발표일은 확인하지 못했다(2차 보도는 2026-11-24). BuilderGate 가 띄우는 에이전트 세션의 로그인 종류와 조직의 <code>disableDirectMcpSkills</code> 값도 확인하지 못했다.</p>
+
+<h3>5A.3 우리 MCP 서버의 현황</h3>
+<div class="tw"><table class="t">
+  <tr><th>항목</th><th>지금</th><th>근거(<code>McpToolService.ts</code>, f16a2c05)</th></tr>
+  <tr><td>프로토콜 개정판</td><td>2026-07-28 을 이미 처리한다(+ 옛 개정판 셋). 확장이 요구하는 조건은 갖췄다</td><td><code>:173-176</code></td></tr>
+  <tr><td>capabilities</td><td><code>tools</code> 뿐이다. <code>resources</code> 와 확장 선언이 없다</td><td><code>:2369</code>, <code>:2590-2598</code></td></tr>
+  <tr><td>처리하는 메서드</td><td><code>server/discover</code>·<code>tools/list</code>·<code>tools/call</code>. <code>skills/list</code>·<code>skills/get</code>·<code>resources/read</code> 는 없다</td><td><code>:2590-2626</code></td></tr>
+  <tr><td>instructions</td><td>보낸다. 기본 문장이 1,994자이고 Claude Code 는 4,096자에서 자른다. 기능마다 문장을 더하면 곧 잘리므로 결정 요청 안내를 여기에 길게 싣지 않는다</td><td><code>:180</code>, <code>:220</code></td></tr>
+  <tr><td>사용법을 알려 주는 장치</td><td>instructions 와 도구 description 뿐이다. 안내 도구는 없다</td><td><code>McpRoomTools.ts:47</code>, <code>McpMemoryTools.ts:97</code> 의 주의 문장 관례</td></tr>
+  <tr><td>MCP SDK</td><td>쓰지 않는다(직접 구현한 JSON-RPC). SDK 의 스킬 확장 구현을 그대로 쓸 수 없다</td><td>—</td></tr>
+</table></div>
+
+<h3>5A.4 대안 비교</h3>
+<div class="tw"><table class="t">
+  <tr><th>방식</th><th>클라이언트 지원</th><th>컨텍스트 비용</th><th>Codex</th><th>평가</th></tr>
+  <tr><td>(a) <code>instructions</code></td><td>Claude Code, Codex 모두 읽는다</td><td>항상 로드. 4,096자에서 잘림</td><td>동작</td><td>「언제 쓰는가」 한 문장만 싣는다</td></tr>
+  <tr><td>(b) 도구 description</td><td>모든 클라이언트</td><td>도구가 로드될 때마다. 4,096자(tool search 로 로드되면 16,384자)에서 잘림</td><td>동작</td><td>짧은 요약과 「먼저 안내 도구를 읽어라」</td></tr>
+  <tr><td>(c) MCP prompts</td><td>Claude Code 는 명령으로 보인다</td><td>사용자가 부를 때만</td><td>확인 못 함</td><td>사용자가 부르는 장치라 목적에 맞지 않는다</td></tr>
+  <tr><td>(d) MCP resources + 도구가 URI 를 가리킴</td><td>Claude Code 는 리소스 읽기를 제공한다</td><td>필요할 때만</td><td>확인 못 함</td><td>단독으로는 Codex 에서 읽힐지 알 수 없다</td></tr>
+  <tr><td><b>(e) 안내 도구 <code>decision.guide</code></b></td><td><code>tools/call</code> 만 되면 어디서나</td><td>필요할 때만</td><td>동작</td><td><b>1단계.</b> 가장 넓게 동작한다</td></tr>
+  <tr><td>(f) 플러그인·스킬 파일 설치</td><td>에이전트마다 설치 위치가 다르다</td><td>이름·설명만 항상</td><td>위치가 다름</td><td>사용자 기계에 파일을 써야 하고 서버와 따로 버전이 돈다. 지금은 하지 않는다</td></tr>
+  <tr><td><b>Skills over MCP</b></td><td>5A.2 의 표</td><td>이름·설명만 항상, 본문은 필요할 때</td><td>아직 안 됨</td><td><b>2단계.</b> 표준이고 서버와 스킬이 함께 버전이 돈다</td></tr>
+</table></div>
+
+<h3>5A.5 권장안 — 2단계</h3>
+<div class="tw"><table class="t">
+  <tr><th>단계</th><th>넣는 것</th><th>언제</th></tr>
+  <tr><td><b>1단계</b><br>모든 클라이언트에서 동작</td><td>
+    <ol style="margin:0">
+      <li><b>SKILL.md 원본 하나.</b> <code>server/src/mcp-skills/decision-request/SKILL.md</code>(제안). 빌드 때 <code>dist</code> 로 복사한다(<code>shell-integration</code> 을 복사하는 기존 단계와 같은 방법).</li>
+      <li><b>안내 도구 <code>buildergate.decision.guide</code>.</b> 인자 없이 SKILL.md 본문을 돌려준다. scope 는 <code>mcp:decisions.read</code>.</li>
+      <li><b>짧은 description.</b> <code>decision.request</code> 의 설명을 2~3문장으로: 언제 쓰는지, 「처음 쓰는 세션이면 <code>decision.guide</code> 를 먼저 읽는다」, 답은 터미널 입력으로 온다.</li>
+      <li><b>instructions 한 문장.</b> 「사용자의 결정이 필요하면 터미널에 묻지 말고 <code>buildergate.decision.request</code> 를 쓴다」.</li>
+      <li><b>오류에 안내 싣기.</b> <code>DECISION_INVALID</code> 가 틀린 JSON 경로·이유와 함께 안내 도구 이름을 준다. 안내를 읽지 않은 에이전트도 한 번 틀리면 고친다.</li>
+    </ol></td><td>결정 요청 1차에 포함. 더하는 공수는 반나절 안팎, 위험은 낮다</td></tr>
+  <tr><td><b>2단계</b><br>Skills 확장</td><td>같은 SKILL.md 를 확장으로도 내보낸다. 2026-07-28 경로에만 넣는다: <code>server/discover</code> 에 <code>resources</code> 와 확장 선언, <code>skills/list</code>·<code>skills/get</code>(모르는 URI 는 -32602), <code>resources/read</code>(<code>text/markdown</code>), 서버 시작 때 계산한 <code>digest</code>·<code>size</code>, <code>McpModernProtocol.test.ts</code> 에 테스트 추가. <code>resources/list</code> 도 넣되 확장이 요구하는지는 확인하지 못했다. 보조 파일과 <code>resources/directory/read</code> 는 넣지 않는다</td><td>별도 이슈. 1차 뒤에 얹는다. 테스트 포함 1~2일. IR-MCP-006 계열의 새 요구사항이 필요하다</td></tr>
+</table></div>
+<ul>
+  <li>원본이 하나라서 안내 도구와 스킬의 내용이 어긋나지 않는다.</li>
+  <li>2단계를 넣은 뒤에도 안내 도구는 남긴다. 스킬을 받은 클라이언트는 도구를 부를 필요가 없고, 받지 못한 클라이언트(Codex 등)는 도구로 읽는다.</li>
+  <li>입력 스키마가 구조를 강제하므로 안내문은 구조보다 「잘 쓰는 법」에 집중한다.</li>
+</ul>
+
+<h3>5A.6 에이전트가 작성법을 읽고 요청을 올리는 흐름</h3>
+<div class="flow">
+  <div class="step"><i class="n">1</i><span class="who bg">BuilderGate</span><b>연결할 때 알린다</b><span>instructions 한 문장과 도구 목록(짧은 description).</span></div>
+  <div class="step last"><i class="n">2</i><span class="who ag">에이전트</span><b>사용자 결정이 필요해진다</b><span>터미널에 묻지 않고 결정 요청을 쓰기로 한다. 작성법을 아래 두 길 가운데 하나로 읽는다.</span></div>
+</div>
+<div class="grid2">
+  <div class="loop"><em>길 A — 1단계: 안내 도구 (모든 클라이언트, Codex 포함)</em>
+    <div class="flow">
+      <div class="step"><i class="n">3a</i><span class="who ag">에이전트</span><b>decision.guide 호출</b><span>description 의 「먼저 읽어라」를 따른다.</span></div>
+      <div class="step last"><i class="n">4a</i><span class="who bg">BuilderGate</span><b>SKILL.md 본문 반환</b><span>도구 결과로 돌려준다.</span></div>
+    </div></div>
+  <div class="loop"><em>길 B — 2단계: Skills 확장 (지원하는 클라이언트)</em>
+    <div class="flow">
+      <div class="step"><i class="n">3b</i><span class="who ag">호스트</span><b>이름·설명을 미리 안다</b><span><code>skills/list</code> 로 받은 <code>buildergate:decision-request</code>.</span></div>
+      <div class="step last"><i class="n">4b</i><span class="who ag">호스트</span><b>쓸 때 본문을 읽는다</b><span><code>resources/read</code> 로 읽고 digest·size 와 대조한다. 모드에 따라 승인 창이 뜬다.</span></div>
+    </div></div>
+</div>
+<div class="flow" style="margin-top:14px">
+  <div class="step"><i class="n">5</i><span class="who ag">에이전트</span><b>decision.request 를 올린다</b><span>작성법대로 쓴 JSON.</span></div>
+  <div class="step"><i class="n">6</i><span class="who bg">BuilderGate</span><b>검사한다</b><span>틀리면 <code>DECISION_INVALID</code> 에 JSON 경로·이유·안내 도구 이름을 실어 돌려준다. 에이전트는 고쳐서 5로 돌아간다.</span></div>
+  <div class="step last"><i class="n">7</i><span class="who bg">BuilderGate</span><b>id·주소를 돌려준다</b><span>이후는 2절의 여정과 같다.</span></div>
+</div>
+
+<h3>5A.7 SKILL.md 초안 개요</h3>
+<p>머리말은 Agent Skills 명세의 필수 두 칸만 쓴다. MCP 로 온 스킬에서는 <code>allowed-tools</code> 등이 동작하지 않으므로 넣지 않는다. 본문은 영어로 쓴다(에이전트용, 기존 instructions 관례). 크기는 작게 유지한다.</p>
+<pre>---
+name: decision-request
+description: Ask the user for a decision through BuilderGate instead of typing a question in the terminal. Use when you need the user to choose between options, confirm scope, or supply short text before you continue. Covers when to ask, the request JSON, markdown and mermaid rules, and a full example.
+---
+
+# Decision request
+
+## When to use it (and when not to)
+## How the answer comes back (terminal input, not the tool result)
+## Request shape (title, background, references, items, replaces)
+## Writing items (one decision per item; single / multiple / text)
+## Writing options (key, label, pros, cons, recommended + reason, decline)
+## Markdown rules (GFM tables, no raw HTML, size limits)
+## Mermaid rules (allowed diagram types, keep it small, fallback to source)
+## References (AC ids and other terms the user can expand)
+## After you send it (do not wait on the tool; decision.get after compaction; explain; cancel; replaces)
+## Errors and how to fix them (DECISION_INVALID path, TOO_LARGE, REQUESTER_REQUIRED)
+## Good example (full JSON)
+## Common mistakes</pre>
+
+<h3>5A.8 위험</h3>
+<div class="tw"><table class="t">
+  <tr><th>위험</th><th>내용과 대응</th></tr>
+  <tr><td>명세가 Beta 다</td><td>칸이 바뀔 수 있고, 직접 구현이라 SDK 가 대신 따라가 주지 않는다. 그래서 2단계를 1차와 떼어 별도 이슈로 둔다</td></tr>
+  <tr><td>사내에서는 꺼져 있을 수 있다</td><td>Team·Enterprise 로그인은 관리 설정이 있어야 한다. 조직 관리자와 정보보호팀이 정할 일이다. API 키 로그인은 아직 꺼져 있다. 1단계가 이 경우를 덮는다</td></tr>
+  <tr><td>Codex 는 이 경로로 스킬을 받지 못한다</td><td>1단계의 안내 도구가 계속 필요하다</td></tr>
+  <tr><td>승인 흐름이 생긴다</td><td>Manual 모드에서는 스킬을 읽을 때 승인 창이 뜨고, SKILL.md 를 고쳐 배포하면 승인이 풀린다</td></tr>
+  <tr><td><code>server/discover</code> 응답이 1시간 캐시된다</td><td>버전을 올린 직후 클라이언트가 옛 capabilities 를 볼 수 있다</td></tr>
+  <tr><td>스킬 내용은 신뢰하지 않는 입력으로 다뤄진다</td><td>호스트가 digest 를 대조하고, 다른 출처의 같은 이름 스킬을 가리지 못하게 한다. 우리 쪽은 claim bootstrap 상태에서 스킬을 주지 않는다</td></tr>
+  <tr><td>안내를 읽지 않고 올린다</td><td>스키마 검사와 <code>DECISION_INVALID</code> 의 안내가 받쳐 준다</td></tr>
+</table></div>
+<p class="xs muted">확인하지 못한 것: Codex 가 MCP resources·prompts 를 읽는지, Skills 확장이 <code>resources/list</code> 를 요구하는지, Claude Code 가 확장 선언 없이 <code>skill://</code> 리소스만으로 스킬을 잡는지, Cursor·Gemini CLI 의 지원 여부.</p>
+</section>
+
+<section id="s6">
+<h2>6. 구조 설계</h2>
+<h3>6.1 구성 요소</h3>
+<div class="tw"><table class="t">
+  <tr><th>곳</th><th>새로 만드는 것</th><th>기대는 기존 구조(근거)</th></tr>
+  <tr><td>MCP 도구</td><td><code>McpDecisionTools.ts</code>, scope <code>mcp:decisions.read/write</code>(세션 scope 에만 넣고 고정 키에는 주지 않음), <code>LOCAL_ONLY_TOOLS</code> 지정</td><td>등록 네 곳 <code>McpToolService.ts:257-281, 441-448, 964-988, 3143-3150</code> · 호출자 세션 <code>mcpCallerSession.ts:44-65</code> · scope 표 <code>McpSecurityContract.ts:90-135</code> · <code>McpFederation.ts:30-46</code></td></tr>
+  <tr><td>서버 서비스</td><td><code>DecisionService</code>(등록·초안·제출·설명·취소·목록), 전달 큐, 결과 글 만들기. 창(REST)과 MCP 가 같은 서비스를 거친다</td><td>할 일·루프의 「서비스 하나 + 창 + MCP」 구조. 조립은 <code>memoryFeature.ts</code> 처럼 한 모듈에 묶고, 열지 못하면 이 기능만 끈다</td></tr>
+  <tr><td>저장</td><td><code>data/decisions.db</code>(새 파일), <code>data/decisions/&lt;id&gt;/</code></td><td><code>nodeSqlite.ts:1-50</code>, <code>memoryDatabase.ts:105-152</code>(던지지 않고 <code>{ok:false}</code>, <code>user_version</code>, WAL). 상태 파일은 모두 cwd 기준 <code>./data/</code></td></tr>
+  <tr><td>터미널 입력</td><td>결정 전용 입력 source</td><td>입력 관문 <code>SessionInputGateway.ts:33-45, 81</code> · bracketed paste <code>index.ts:681-715</code>, <code>pasteFrame.ts:19-26</code></td></tr>
+  <tr><td>알림</td><td>WS 이벤트 <code>decisions:changed { id }</code>, <code>decision:open { id }</code></td><td><code>WsRouter.broadcastAll</code> 을 부르기만 한다(봉인된 <code>WsRouter.ts</code> 를 고치지 않는다). 수신은 <code>registerAppEventHandler</code>(<code>useTodos.ts:21</code>)</td></tr>
+  <tr><td>REST(제안)</td><td colspan="2"><code>GET /api/decisions</code> · <code>GET /api/decisions/:id</code> · <code>PUT /api/decisions/:id/draft</code> · <code>POST /api/decisions/:id/submit</code> · <code>POST /api/decisions/:id/delivery</code>(지금 넣기·다시 넣기) · <code>DELETE /api/decisions/:id/delivery</code>(전달 취소) · <code>POST /api/decisions/:id/items/:n/explanations</code> · <code>DELETE /api/decisions/:id/explanations/:q</code>(질문 거두기) · <code>POST /api/decisions/:id/dismiss</code>(결정하지 않고 닫기). 모두 기존 로그인(JWT) 뒤에 둔다. 앞의 둘과 설명 등록 경로만 기술 조사에 있고 나머지 경로 이름은 이 문서의 제안이다.</td></tr>
+  <tr><td>프런트</td><td><code>components/decision/</code>: 창(<code>WindowDialog</code> 모달리스 + 꺼내기), 목록, 결정 페이지, 항목 카드, 질문·답변 기록, 대상 세션 고르기, 읽기 전용 마크다운 보기 · <code>hooks/useDecisions.ts</code> · 헤더 버튼과 배지 · 탭 표시 · 주소 처리(<code>?decision=</code>)</td><td><code>dialog/types.ts:23-40</code>, <code>popoutStore.ts:114</code>, <code>Header.tsx:74, 159-182, 283</code>, <code>Messenger/SessionPicker.tsx</code>, <code>mermaid-render.ts:107-134</code>(엄격 모드). 마크다운은 이미 의존성에 있으나 쓰이지 않는 <code>react-markdown</code> + <code>remark-gfm</code></td></tr>
+  <tr><td>문구</td><td><code>decision.*</code>, <code>header.tools.decisions</code> 키를 en·ko 카탈로그에</td><td>에이전트가 쓴 본문은 번역하지 않는다. 가드 <code>i18nGuards.test.ts</code></td></tr>
+</table></div>
+<div class="note">결정 화면은 HTML 뷰어(<code>open_html</code>)를 쓰지 않는다. 그 뷰어의 sandbox iframe 은 출처가 격리되어 사용자 자격으로 앱 API 를 부를 수 없고(<code>htmlViewRoutes.ts:16-17</code>), 토큰이 세션과 세션 폴더에 묶여 있어(<code>HtmlViewTokenStore.ts:18-25</code>) 세션이 사라지면 열 수 없다. 그래서 앱 본체의 React 화면으로 그린다. 「에이전트는 HTML 을 쓰지 않고 BuilderGate 가 그린다」는 요구와도 맞는다.</div>
+
+<h3>6.2 DB 와 문서 파일</h3>
+<div class="tw"><table class="t">
+  <tr><th>테이블</th><th>열</th></tr>
+  <tr><td><code>decision_requests</code></td><td><code>id</code>(DR-순번) · <code>title</code> · <code>status</code>(pending / decided / cancelled / dismissed / superseded) · <code>revision</code> · <code>form_types</code>(항목별 입력 형식 요약) · <code>requester_session_key</code> · <code>requester_alias</code> · <code>requester_tab_id</code> · <code>agent_kind</code> · <code>workspace_id</code> · <code>workspace_name</code> · <code>cwd</code> · <code>doc_path</code> · <code>doc_hash</code> · <code>url_path</code> · <code>replaces_id</code> · <code>created_at</code> · <code>decided_at</code> · <code>delivery_state</code>(none / waiting / delivered / failed / recorded) · <code>delivery_failure_code</code> · <code>delivery_target_session_key</code> · <code>delivery_enter</code> · <code>delivered_at</code> · <code>delivered_text</code></td></tr>
+  <tr><td><code>decision_answers</code></td><td><code>request_id</code> · <code>revision</code>(0 은 초안) · <code>item_no</code> · <code>item_key</code> · <code>form_type</code>(single / multiple / text) · <code>selected_option_keys</code>(JSON) · <code>other_text</code> · <code>text</code> · <code>note</code> · <code>via</code>(user / recommended-fill / deferred) · <code>updated_at</code> — 그리고 요청마다 <code>overall_note</code></td></tr>
+  <tr><td><code>decision_explanations</code></td><td><code>id</code>(Q-순번) · <code>request_id</code> · <code>item_no</code> · <code>question</code>(빈 값 허용) · <code>asked_at</code> · <code>state</code>(asked / answered / withdrawn / superseded) · <code>delivery_state</code>(waiting / delivered / failed) · <code>delivered_at</code> · <code>delivered_session_key</code> · <code>delivered_text</code> · <code>answer_path</code> · <code>answered_at</code> · <code>answered_by_session_key</code> · <code>answered_by_alias</code> · <code>read_at</code></td></tr>
+</table></div>
+<ul>
+  <li>문서: <code>data/decisions/DR-0042/request.json</code>(올린 JSON 그대로), <code>data/decisions/DR-0042/answers/Q2.md</code>(설명). 파일 배치는 두 연구가 달랐는데(<code>&lt;id&gt;.json</code> 한 파일 / 요청별 폴더), 설명 파일을 함께 모을 수 있는 폴더 방식을 골랐다.</li>
+  <li><code>memory.db</code> 에 테이블을 더하지 않는다. 그 파일은 메모리 기능의 켜고 끄기와 묶여 있고 검색 워커가 따로 쓴다.</li>
+  <li>항목 내용(질문·선택지)은 DB 에 풀어 넣지 않고 문서에서 읽는다. DB 에는 답과 상태만 둔다.</li>
+  <li>동시 제출은 <code>status='pending'</code> 조건 갱신으로 한 번만 성공하게 한다.</li>
+  <li>결정 요청의 id, 입력 형식, 사용자 선택, 문서 주소가 모두 위 열에 들어간다(사용자 요구).</li>
+</ul>
+
+<h3>6.3 상태 전이</h3>
+<h4>요청 상태</h4>
+<div class="states"><span class="st">pending<br><span class="faint">결정 필요</span></span><span class="ar">— 결정하기 →</span><span class="st">decided<br><span class="faint">결정됨</span></span><span class="ar">— 다시 결정하기(정정) →</span><span class="st">decided<br><span class="faint">revision + 1</span></span></div>
+<div class="states"><span class="st">pending</span><span class="ar">— decision.cancel →</span><span class="st">cancelled</span><span class="ar">·</span><span class="st">pending</span><span class="ar">— 결정하지 않고 닫기 →</span><span class="st">dismissed</span><span class="ar">·</span><span class="st">pending</span><span class="ar">— 새 요청의 replaces →</span><span class="st">superseded</span></div>
+<h4>전달 상태 (결정됨 안에서)</h4>
+<div class="states"><span class="st">waiting<br><span class="faint">전달 대기</span></span><span class="ar">— 넣을 수 있게 됨 / 지금 넣기 →</span><span class="st">delivered<br><span class="faint">입력됨</span></span><span class="ar">·</span><span class="st">waiting</span><span class="ar">— 세션 사라짐 등 →</span><span class="st">failed<br><span class="faint">넣지 못함</span></span><span class="ar">— 다시 넣기 / 다른 세션 →</span><span class="st">waiting</span></div>
+<div class="states"><span class="st">waiting</span><span class="ar">— 전달 취소하고 고치기 →</span><span class="st">pending 으로 되돌림</span><span class="ar">·</span><span class="st">결정하기 + 「넣지 않고 기록만」</span><span class="ar">→</span><span class="st">recorded</span></div>
+<h4>설명 요청 상태</h4>
+<div class="states"><span class="st">asked · waiting<br><span class="faint">전달 대기</span></span><span class="ar">→</span><span class="st">asked · delivered<br><span class="faint">답 기다림</span></span><span class="ar">— decision.explain →</span><span class="st">answered</span><span class="ar">·</span><span class="st">asked</span><span class="ar">— 질문 거두기 →</span><span class="st">withdrawn</span><span class="ar">·</span><span class="st">asked</span><span class="ar">— 결정·취소 →</span><span class="st">superseded</span></div>
+
+<h3>6.4 전달과 보류 규칙</h3>
+<ul>
+  <li><b>경로</b>: 메신저와 같은 bracketed paste 를 쓴다. <code>message.send</code> 경로는 줄바꿈이 든 글에 <code>mcp:message.submit</code> 이 필요하고 bracketed paste 를 쓰지 않아 여러 줄에 맞지 않는다(<code>SessionInputGateway.ts:212-232</code>, <code>submitDelivery.ts:56-76</code>). Enter 는 원할 때만 별도 쓰기로 보낸다.</li>
+  <li><b>반드시 보류하는 경우</b>: 에이전트가 선택 메뉴를 띄워 둠(<code>tab.awaitingInput</code>) · 화면 복구(replay) 중 · 에이전트가 앞에 떠 있지 않음 · 같은 세션에 먼저 들어간 설명 요청의 답을 기다리는 중. 주의: 기존의 「선택 대기」 신호는 넣어도 된다는 신호가 아니라 넣으면 안 되는 상태다. 그때 붙여 넣으면 글이 메뉴의 답으로 먹힌다.</li>
+  <li><b>에이전트가 작업 중일 때</b>: 「입력란이 비어 기다리는 중」을 바로 알려 주는 신호는 지금 없다. 여러 신호(<code>session.status</code>, 활동 상태, bracketed paste 켜짐)를 모아 판정해야 하고 화면 판독은 에이전트 UI 가 바뀌면 깨진다. 그래서 보류에는 기다린 시간을 보이고 「지금 넣기」를 항상 둔다. 에이전트가 작업 중이면 넣지 않고 입력을 기다리는 상태가 될 때까지 보류한다. 60초 뒤 「지금 넣기」를 강조하고 자동으로 밀어 넣지 않는다(확정, 9절 결정 3).</li>
+  <li><b>큐</b>: 한 세션에 들어가는 입력은 올린 순서대로 한 줄로 선다. 메신저의 큐는 내부 전용이고 저장하지 않으므로(<code>roomService.ts:234, 2741-2783</code>) 같은 모양의 작은 큐를 결정 서비스에 두고, 대기 상태를 DB 에 적어 서버를 다시 켠 뒤에도 「전달 대기」로 남게 한다.</li>
+  <li><b>다시 시도</b>: 선택 대기 변화 콜백은 지금 하나만 등록된다(<code>SessionManager.ts:1474, 4455</code>). 그 구조를 넓히지 않고 주기 점검으로 다시 시도한다 — 기존 구조 문제는 발견 사실로만 남긴다.</li>
+  <li><b>입력란에 쓰던 글</b>: 서버는 입력란 내용을 정확히 알 수 없다. 비었는지 화면 판독으로 대략 볼 수 있을지는 확인하지 못했다 <span class="guess">추측</span>. 판정할 수 없으면 Enter 를 켠 채 넣기 전에 한 번 알린다.</li>
+</ul>
+
+<h3 id="s6-5">6.5 세션 식별과 세션이 사라진 경우</h3>
+<ul>
+  <li>요청자는 <code>tab.sessionKey</code> 로 기록한다. 서버를 다시 켜거나 탭을 다시 시작해도 같다(<code>WorkspaceService.ts:615, 824-826</code>). 넣을 때 그 순간의 PTY 세션으로 푼다(<code>index.ts:611, 683</code>).</li>
+  <li><b>세션 복구는 새 탭과 새 키를 만든다</b>(<code>sessionRestoreTabOpener.ts:19-28</code>). 복구된 에이전트는 「요청한 세션 없음」으로 보이므로 대상 세션 고르기는 자주 타는 경로다. 그래서 요청 때 워크스페이스·작업 폴더·탭 이름·에이전트 종류를 함께 적어 두고 후보를 그 순서로 세운다.</li>
+  <li>탭이 닫혀도 요청을 지우지 않는다. 「세션 없음」 표시만 한다(<code>onTabsRemoved</code>, <code>WorkspaceService.ts:169-178</code>).</li>
+  <li>세션에 묶이지 않은 호출(고정 접근 키, 외부)은 결과를 넣을 곳이 없으므로 1차에는 거부한다.</li>
+  <li>조회와 목록은 서버 전체가 함께 본다(할 일·루프와 같음). 세션별 MCP 토큰이 PTY 세션 단위라 요청자에 묶으면 새 세션이 읽지 못한다(<code>mcpCallerSession.ts:28-29</code>).</li>
+</ul>
+</section>
+
+<section id="s7">
+<h2>7. 보안과 한계</h2>
+<div class="tw"><table class="t">
+  <tr><th>위험</th><th>대응</th></tr>
+  <tr><td>마크다운으로 스크립트 주입</td><td>원시 HTML 을 그리지 않는다. 링크는 http·https 만 허용하고 새 탭으로 연다. 바깥 이미지는 앱 CSP(<code>img-src 'self' data: blob:</code>, <code>securityHeaders.ts:38-52</code>)가 이미 막으므로 「이미지: 주소」 칸으로만 보인다. UX 연구의 「누르면 불러오기」는 CSP 를 풀어야 해서 넣지 않는다.</td></tr>
+  <tr><td>mermaid</td><td>엄격 모드 유지(HTML 라벨·누름 동작 끔). 블록 크기와 개수에 상한을 둔다. 그리지 못하면 그 블록만 원본 코드로 보인다.</td></tr>
+  <tr><td>사용자 글이 터미널 명령이 됨</td><td>bracketed paste 틀 안에 넣고, paste 종료 표식과 제어 문자를 지운다. 덧붙일 요청 2,000자, 질문 1,000자 상한.</td></tr>
+  <tr><td>에이전트가 쓴 문서가 사용자를 속임</td><td>BuilderGate 가 그리는 틀(요청한 세션, 시각, 「에이전트가 작성」 표시, 상태)을 본문과 눈으로 구별되게 한다. 권장 표시는 에이전트의 의견임을 이유와 함께 보인다. 메모리 기능의 위협 검사(<code>threatScan.ts</code>)를 여기에도 걸지는 1차에 넣지 않는다.</td></tr>
+  <tr><td>주소를 아는 사람의 접근</td><td>결정 페이지는 앱 본체라 기존 로그인이 지킨다. 토큰이 든 무인증 링크는 만들지 않는다 — 링크를 가진 누구나 에이전트에게 지시를 넣을 수 있게 되기 때문이다. id 는 짐작할 수 있어도 된다.</td></tr>
+  <tr><td>외부·연결 서버에서 온 호출</td><td>scope 를 세션에만 주어 고정 키 호출을 막고, 도구를 <code>LOCAL_ONLY_TOOLS</code> 에 넣어 다른 서버로 넘어가지 않게 한다.</td></tr>
+  <tr><td>감사 로그에 본문이 남음</td><td>id 와 상태만 남긴다(메모리 도구 선례, <code>McpToolService.ts:976-981</code>).</td></tr>
+</table></div>
+<h4>한계</h4>
+<ul>
+  <li>브라우저가 하나도 붙어 있지 않으면 알림은 아무에게도 닿지 않는다. 목록과 배지로 나중에 보인다.</li>
+  <li>「입력 대기」 판정은 완전하지 않다(6.4절). 잘못 판정하면 오래 보류되므로 「지금 넣기」가 안전망이다.</li>
+  <li>에이전트가 설명 요청을 무시하거나 터미널에 답을 써 버리면 페이지는 알 수 없다.</li>
+  <li>절대 주소는 프록시·원격·WSL 에서 틀릴 수 있다. 주소는 보조 수단이고 주 경로는 화면 안 알림이다.</li>
+  <li>데이터 디렉터리의 문서 경로는 에이전트의 작업 폴더 밖이라 읽을 때 권한을 물을 수 있다 <span class="guess">추측</span>. 그래서 MCP 조회를 먼저 안내한다.</li>
+  <li>파일 조작 충돌 창이 이미 「결정 요청」과 <code>decisionId</code> 라는 말을 쓴다(IR-FOP-002). 코드 이름과 SRS 에서 범위를 밝혀 겹치지 않게 한다.</li>
+  <li>주소로 화면을 여는 첫 기능이다. 로그인 전 접근, 새로고침, 여러 탭에서의 동작을 SRS 에서 정해야 한다.</li>
+</ul>
+</section>
+
+<section id="s8">
+<h2>8. 단계별 구현 범위 제안</h2>
+<div class="tw"><table class="t">
+  <tr><th>단계</th><th>넣는 것</th></tr>
+  <tr><td><b>1차</b><br>요청에서 입력까지</td><td>도구 request · get · list · cancel · guide / 작성법 안내 1단계(SKILL.md 원본, 짧은 도구 설명, instructions 한 문장, 오류에 안내 싣기 — 5A절) / DB 와 문서 저장 / 결정 창(배경, single·multiple·text 카드, 장단점, 권장, 직접 적기, 지금 정하지 않는다, 덧붙일 요청, 요약, 결정하기) / 마크다운 보기(표, mermaid 엄격 모드, 원시 HTML 안 그림) / <code>references</code> 풀이 / 서버 초안 저장 / 터미널 입력(bracketed paste)과 전달 대기·지금 넣기·넣지 못함 / 대상 세션 고르기와 「기록만」 / 미결정 목록(헤더 버튼·배지, 도구 메뉴, 모바일 서랍) / 세션 탭 표시와 화면 안 알림 / 모바일 전체 화면 / <code>?decision=</code> 주소 / 창 테마 라이트·다크(3.6절) / en·ko 문구</td></tr>
+  <tr><td><b>2차</b><br>되묻기와 고쳐 내기</td><td>「더 자세히 설명해 주세요」 전체(도구 explain, 질문·답변 기록, 대기 표시, 새 답 표시) / 다시 결정하기(정정) / <code>replaces</code> 로 요청 대체 / 권장안으로 채우기 / 고른 카드 접기와 목차(항목 6개 이상) / 키보드 바로가기 / 창 자동 열기 규칙 다듬기</td></tr>
+  <tr><td><b>뒤로</b></td><td>선택지 비교표 보기 / 항목 묶음(<code>group</code>) / 브라우저 알림·소리 / 목록 검색 / BuilderGate 가 <code>docs/spec</code> 을 직접 읽어 AC 를 푸는 기능 / 세션에 묶이지 않은 호출자의 요청 / 리더 에이전트가 대신 결정하는 도구 / 위협 검사 / 자동 만료·보존 정책 / 같은 SKILL.md 를 Skills 확장으로 내보내기(5A절 2단계, 별도 이슈)</td></tr>
+</table></div>
+<p>「더 자세히 설명해 주세요」를 2차에 둔 까닭은 결정 결과의 전달 큐와 보류 규칙이 먼저 서 있어야 그 위에 얹을 수 있기 때문이다. 사용자가 이 순서를 그대로 확정했다(2026-12-02). DB 테이블과 <code>decision.get</code> 의 <code>explanations</code> 칸은 1차부터 넣어 둔다.</p>
+<p>착수 전 절차: GitHub 이슈 등록(<code>기능로드맵</code>) → 새 SRS scope(<code>55.decision-request.srs.md</code>, 접두 예 <code>DEC</code>)와 새 target → 9절의 확정된 결정 반영. 같은 기능의 기존 요구사항은 없다.</p>
+</section>
+
+<section id="s9">
+<h2>9. 확정된 결정</h2>
+<div class="note"><b>사용자가 아래 10개를 모두 권장안대로 확정했다(2026-12-02).</b> 3.6절 창 테마의 두 가지(저장된 값이 없으면 앱 테마를 따름, 기기별 <code>localStorage</code>)도 함께 확정했다. 「더 자세히 설명해 주세요」는 8절대로 2차에 둔다. 검토했던 다른 선택지는 기록으로 남긴다.</div>
+<p>두 연구의 열린 질문 36개(기술 16, UX 20)에서 겹치는 것을 합치고, 사용자만 정할 수 있는 것 10개를 추렸다. 나머지는 9.2 의 권장안대로 진행한다.</p>
+<h3>9.1 확정된 결정 10개</h3>
+
+<div class="dec"><h4>결정 1. 「결정하기」 뒤에 Enter 까지 누르는가</h4>
+<p>「전송이 아니라 입력」을 기술 조사는 「Enter 를 누르지 않는다」로, UX 연구는 「MCP 응답이 아니라 터미널에 글자로 들어간다」로 읽었다.</p>
+<div class="tw"><table class="t"><tr><th>선택지</th><th>장점</th><th>단점</th></tr>
+<tr><td>(가) 넣기만 한다. Enter 는 사용자가 누른다. 요약에서 「Enter 까지 누르기」를 켤 수 있다</td><td>요구 문장 그대로다. 입력란에 쓰던 글이 있어도 사고가 없다. 넣기 전에 한 번 더 볼 수 있다</td><td>터미널로 가서 Enter 를 한 번 눌러야 한다. 「눌렀는데 아무 일도 없는」 듯 보일 수 있다</td></tr>
+<tr><td>(나) 넣을 수 있는 상태면 Enter 까지 누른다. 요약에서 끌 수 있다</td><td>손이 한 번 덜 간다</td><td>입력란이 비었는지 서버가 확실히 알지 못한다. 틀리면 쓰던 글과 섞여 제출된다</td></tr></table></div>
+<p class="rec"><span class="chip ok">✓ 확정 2026-12-02</span> <b>(가)</b> — 요구 문장과 맞고, 입력란 상태를 확실히 알 수 없는 지금은 잘못 제출되는 쪽이 더 큰 손해다. 입력된 뒤 「터미널로 가기」를 눈에 띄게 둔다.</p></div>
+
+<div class="dec"><h4>결정 2. 「더 자세히 설명해 주세요」는 Enter 까지 자동으로 누르는가</h4>
+<div class="tw"><table class="t"><tr><th>선택지</th><th>장점</th><th>단점</th></tr>
+<tr><td>(가) 누른다</td><td>사용자가 결정 창을 떠나지 않고 답을 받는다</td><td>결정 결과와 넣는 방식이 달라진다(요구사항에 따로 적어야 함)</td></tr>
+<tr><td>(나) 넣기만 한다</td><td>결정 1 과 같은 방식</td><td>터미널에 가서 Enter 를 눌러야 해서 기능의 뜻이 반으로 준다</td></tr></table></div>
+<p class="rec"><span class="chip ok">✓ 확정 2026-12-02</span> <b>(가)</b> — 설명 요청은 아직 결정이 아니어서 잘못 들어가도 되돌릴 일이 없다.</p></div>
+
+<div class="dec"><h4>결정 3. 에이전트가 작업 중일 때 넣는가</h4>
+<div class="tw"><table class="t"><tr><th>선택지</th><th>장점</th><th>단점</th></tr>
+<tr><td>(가) 입력을 기다리는 상태가 될 때까지 보류한다. 기다린 시간을 보이고 60초 뒤 「지금 넣기」를 강조한다. 자동으로 밀어 넣지 않는다</td><td>이미 논의한 방향. 작업 중 출력과 섞이지 않는다</td><td>「기다리는 중」 판정이 완전하지 않아 필요 없이 보류될 수 있다</td></tr>
+<tr><td>(나) Enter 를 누르지 않는 입력은 작업 중에도 곧바로 넣는다. 선택 메뉴·화면 복구·에이전트가 앞에 없을 때만 보류한다</td><td>보류가 드물다. Claude Code 는 작업 중에도 입력란 입력을 받는다</td><td>Codex 도 같은지 확인하지 못했다</td></tr>
+<tr><td>(다) n분 뒤 자동으로 넣는다</td><td>잊어도 들어간다</td><td>엉뚱한 때에 들어갈 수 있다</td></tr></table></div>
+<p class="rec"><span class="chip ok">✓ 확정 2026-12-02</span> <b>(가)</b> — 설명 요청은 Enter 가 따라가므로 작업 중에 넣을 수 없다. 두 입력에 같은 규칙을 쓰는 쪽이 단순하고, 「지금 넣기」가 판정 실수를 덮는다.</p></div>
+
+<div class="dec"><h4>결정 4. 요청이 오면 창을 자동으로 여는가</h4>
+<div class="tw"><table class="t"><tr><th>선택지</th><th>장점</th><th>단점</th></tr>
+<tr><td>(가) 그 세션이 지금 보이는 화면이고 결정 창이 열려 있지 않을 때만, 포커스를 뺏지 않고 연다. 그 밖과 모바일은 알림만</td><td>치던 글을 빼앗지 않는다. 요청이 연달아 와도 창이 쌓이지 않는다</td><td>다른 워크스페이스를 보고 있으면 알림을 놓칠 수 있다(배지는 남는다)</td></tr>
+<tr><td>(나) 항상 연다</td><td>놓치지 않는다</td><td>작업을 끊는다. 요청이 많으면 창이 계속 뜬다</td></tr>
+<tr><td>(다) 열지 않고 알림만</td><td>가장 조용하다</td><td>한 번 더 눌러야 한다</td></tr></table></div>
+<p class="rec"><span class="chip ok">✓ 확정 2026-12-02</span> <b>(가)</b> — 사용자 요구의 「내용에 문제가 없으면 띄운다」에서 「문제」는 형식 검사 통과로 본다.</p></div>
+
+<div class="dec"><h4>결정 5. 일부 항목만 정하고 내보낼 수 있는가</h4>
+<div class="tw"><table class="t"><tr><th>선택지</th><th>장점</th><th>단점</th></tr>
+<tr><td>(가) 화면이 항목마다 「지금 정하지 않는다」를 붙인다. 터미널 글에는 「미정 — 이 항목은 진행하지 말 것」으로 들어간다</td><td>한 항목 때문에 전체가 묶이지 않는다</td><td>에이전트가 미정 항목을 다시 물어야 한다</td></tr>
+<tr><td>(나) 모든 항목을 골라야 결정할 수 있다</td><td>결과가 늘 완결된다</td><td>모르는 항목 하나가 전체를 막는다</td></tr></table></div>
+<p class="rec"><span class="chip ok">✓ 확정 2026-12-02</span> <b>(가)</b></p></div>
+
+<div class="dec"><h4>결정 6. 권장안을 미리 골라 두는가</h4>
+<div class="tw"><table class="t"><tr><th>선택지</th><th>장점</th><th>단점</th></tr>
+<tr><td>(가) 비운 채 시작한다. 「권장안으로 채우기」 한 번으로 빈 항목만 채우고, 터미널 글에 직접 고른 것과 구별해 적는다</td><td>읽고 고른 것과 그냥 넘긴 것이 기록에서 구별된다</td><td>한 번 더 누른다</td></tr>
+<tr><td>(나) 권장안을 미리 골라 둔다</td><td>가장 빠르다</td><td>읽지 않고 누른 답을 에이전트가 사용자의 뜻으로 받아들인다</td></tr></table></div>
+<p class="rec"><span class="chip ok">✓ 확정 2026-12-02</span> <b>(가)</b></p></div>
+
+<div class="dec"><h4>결정 7. 입력된 뒤에 결정을 고칠 수 있는가</h4>
+<div class="tw"><table class="t"><tr><th>선택지</th><th>장점</th><th>단점</th></tr>
+<tr><td>(가) 「다시 결정하기」를 허용한다. 정정으로 기록하고 전체를 다시 넣는다(2차)</td><td>잘못 고른 것을 같은 화면에서 바로잡는다. 기록이 남는다</td><td>에이전트가 이미 앞선 결정대로 진행했을 수 있다</td></tr>
+<tr><td>(나) 입력되면 잠근다. 바꾸려면 터미널에서 말한다</td><td>단순하다</td><td>정정이 기록에 남지 않는다</td></tr></table></div>
+<p class="rec"><span class="chip ok">✓ 확정 2026-12-02</span> <b>(가)</b>, 버튼 옆에 「에이전트가 이미 진행했을 수 있습니다」를 적는다.</p></div>
+
+<div class="dec"><h4>결정 8. 설명을 기다리는 동안 결정할 수 있는가</h4>
+<div class="tw"><table class="t"><tr><th>선택지</th><th>장점</th><th>단점</th></tr>
+<tr><td>(가) 할 수 있다. 요약에서 한 줄로 알리고, 그대로 결정하면 기다리던 질문을 거둔다. 결정이 끝난 뒤에는 묻기 버튼을 내지 않는다</td><td>에이전트가 답하지 않아도 화면이 잠기지 않는다</td><td>답을 못 보고 정할 수 있다(알림 한 줄로 줄임)</td></tr>
+<tr><td>(나) 답이 오거나 질문을 거둘 때까지 막는다</td><td>물어본 것은 반드시 보고 정한다</td><td>에이전트가 답하지 않으면 묶인다</td></tr></table></div>
+<p class="rec"><span class="chip ok">✓ 확정 2026-12-02</span> <b>(가)</b></p></div>
+
+<div class="dec"><h4>결정 9. 요청한 세션이 사라졌을 때</h4>
+<p>결정 결과는 대상 세션을 고르게 하는 방향이 이미 논의됐다. 남은 것은 두 가지다: 설명 요청도 다른 세션에 보낼 수 있는가, 세션이 살아 있어도 다른 세션으로 보낼 수 있는가.</p>
+<div class="tw"><table class="t"><tr><th>선택지</th><th>장점</th><th>단점</th></tr>
+<tr><td>(가) 둘 다 허용한다. 결정 결과에는 「넣지 않고 기록만」도 둔다</td><td>세션 복구 뒤에도 묻고 답할 수 있다. 같은 고르기 화면 하나로 끝난다</td><td>다른 세션의 에이전트는 맥락이 없어 원본을 읽고 답해야 한다</td></tr>
+<tr><td>(나) 설명 요청은 세션이 없으면 버튼을 끈다</td><td>맥락 없는 답이 생기지 않는다</td><td>복구된 세션에서는 묻지 못한다</td></tr></table></div>
+<p class="rec"><span class="chip ok">✓ 확정 2026-12-02</span> <b>(가)</b> — 세션 복구가 새 키를 만들기 때문에 (나)는 묻기 기능을 자주 막는다.</p></div>
+
+<div class="dec"><h4>결정 10. 오래된 요청과 끝난 기록의 보존</h4>
+<div class="tw"><table class="t"><tr><th>선택지</th><th>장점</th><th>단점</th></tr>
+<tr><td>(가) 자동으로 지우거나 만료하지 않는다. 24시간 뒤 「오래됨」만 붙이고, 사용자가 「결정하지 않고 닫기」로 정리한다</td><td>시스템이 결정을 대신 버리지 않는다. 결정 기록이 남는다</td><td>문서가 계속 쌓인다</td></tr>
+<tr><td>(나) n일 뒤 미결정은 자동으로 닫고, 끝난 것은 n건·n일 뒤 지운다</td><td>디스크와 목록이 깔끔하다</td><td>늦게 돌아온 사용자가 요청을 잃는다</td></tr></table></div>
+<p class="rec"><span class="chip ok">✓ 확정 2026-12-02</span> <b>(가)</b>, 보존 정책은 쌓이는 양을 본 뒤에 정한다.</p></div>
+
+<h3>9.2 권장안대로 진행할 것</h3>
+<div class="tw"><table class="t">
+  <tr><th>사안</th><th>진행할 안</th></tr>
+  <tr><td>입력 형식</td><td>single · multiple(<code>min</code>/<code>max</code>) · text 로 시작. 「하지 않는다」는 <code>kind: "decline"</code> 선택지</td></tr>
+  <tr><td>참조 풀이와 항목 묶음</td><td><code>references</code> 는 1차, <code>group</code> 은 뒤로</td></tr>
+  <tr><td>식별자 모양</td><td>사람이 부를 수 있는 순번 <code>DR-0042</code>(기술 조사의 <code>D-42</code> 대신. 말로 부르기 쉽고 「결정 요청」의 머리글자다)</td></tr>
+  <tr><td>문서 저장</td><td>파일(<code>data/decisions/&lt;id&gt;/</code>) + 새 DB 파일 <code>data/decisions.db</code>. 터미널 글에는 MCP 조회를 먼저 적는다</td></tr>
+  <tr><td>주소 접근</td><td>로그인 필요. 토큰 링크는 만들지 않는다</td></tr>
+  <tr><td>조회 범위</td><td>서버의 모든 세션이 모든 요청을 본다(할 일과 같음). 목록에 「이 워크스페이스만」 거르기</td></tr>
+  <tr><td>세션에 묶이지 않은 호출자</td><td>1차에는 거부</td></tr>
+  <tr><td>내용 검사</td><td>형식·크기 검사만. 위협 검사는 넣지 않는다</td></tr>
+  <tr><td>헤더 버튼</td><td>결정 필요·전달 대기가 있을 때만 헤더에 나타나고 평소에는 도구 메뉴. 모바일은 서랍 메뉴</td></tr>
+  <tr><td>알림</td><td>탭 표시 + 헤더 배지 + 화면 안 알림 + 브라우저 탭 제목 <code>(n)</code>. 브라우저 알림·소리는 뒤로</td></tr>
+  <tr><td>고른 카드 접기</td><td>항목 6개 이상일 때만</td></tr>
+  <tr><td>바깥 이미지</td><td>불러오지 않는다(앱 CSP 가 이미 막는다)</td></tr>
+  <tr><td>결정하는 주체</td><td>로그인한 사람 한 명. 에이전트가 대신 답하는 도구는 만들지 않는다</td></tr>
+  <tr><td>한 세션의 여러 요청</td><td>요청마다 따로 결정하고 올린 순서대로 넣는다</td></tr>
+  <tr><td>설명으로 항목 고치기</td><td>못 고친다. 답은 덧붙기만 하고, 선택지를 바꾸려면 요청을 대체한다</td></tr>
+  <tr><td>기다리는 질문 수</td><td>항목마다 하나. 다른 항목과는 동시에 가능</td></tr>
+  <tr><td>질문 없이 에이전트가 먼저 설명</td><td>같은 도구로 허용(질문 칸은 빈 채)</td></tr>
+  <tr><td>설명 답변 시간 초과</td><td>2분 뒤 「답이 늦습니다」와 다시 묻기. 자동 재전송·자동 종료 없음</td></tr>
+  <tr><td>마크다운 보기</td><td><code>react-markdown</code> + <code>remark-gfm</code> 로 읽기 전용 컴포넌트를 새로 만든다(편집기를 항목마다 넣는 것보다 가볍다)</td></tr>
+</table></div>
+</section>
+</main>
+</div>
+
+<script>
+(function(){
+'use strict';
+var REFS={
+ 'FR-AUTH-012':{t:'로그인 유지 (세션 지속)',b:'AC 6개 가운데 AC-1·AC-4 는 구현됨. 이번에 다루는 것은 AC-2·3·5·6.',s:'docs/spec/12.auth.srs.md'},
+ 'FR-AUTH-012 AC-2':{t:'새로고침해도 로그인이 유지된다',b:'WHEN 사용자가 페이지를 새로고침하면 THE SYSTEM SHALL 다시 로그인을 요구하지 않고 직전 화면을 보인다.',s:'docs/spec/12.auth.srs.md'},
+ '#212':{t:'이슈 #212 — 새로고침하면 로그인이 풀린다',b:'토큰을 메모리에만 두어 새로고침하면 사라진다. 라벨: bug, 진행중.',s:'GitHub 이슈'}
+};
+var ITEMS=[
+ {no:1,type:'single',title:'토큰 보관 위치',q:'로그인 토큰을 브라우저 어디에 둘까요?',refs:['FR-AUTH-012 AC-2','#212'],
+  opts:[
+   {k:'가',l:'httpOnly 쿠키',d:'서버가 Set-Cookie 로 내려 주고 스크립트는 읽지 못합니다.',p:['스크립트가 토큰을 읽지 못함','새로고침 뒤에도 유지'],c:['CSRF 방어 추가 필요(서버 3곳)','WebSocket 인증도 바꿔야 함'],rec:'토큰을 훔칠 수 없고 AC-2·AC-3 을 함께 닫을 수 있음'},
+   {k:'나',l:'localStorage',d:'프런트만 고칩니다.',p:['수정 1곳, 반나절'],c:['XSS 한 번이면 토큰이 새어 나감']},
+   {k:'다',l:'하지 않는다',d:'지금처럼 새로고침하면 다시 로그인합니다. 이슈 #212 는 닫지 않습니다.'}
+  ],
+  ans:'쿠키 방식에서 고칠 곳은 세 군데입니다.<table><tr><th>곳</th><th>바꾸는 내용</th></tr><tr><td>로그인 응답</td><td>토큰을 본문 대신 Set-Cookie 로</td></tr><tr><td>인증 미들웨어</td><td>헤더 대신 쿠키에서 읽기</td></tr><tr><td>WebSocket 연결</td><td>연결 때 쿠키로 확인</td></tr></table>CSRF 는 SameSite=Strict 로 막습니다.'},
+ {no:2,type:'multiple',min:1,title:'이번에 함께 넣을 AC',q:'어느 AC 까지 이번 변경에 넣을까요? 고르지 않은 AC 는 planned 로 남깁니다.',refs:['FR-AUTH-012'],
+  opts:[
+   {k:'AC-2',l:'새로고침해도 로그인이 유지된다',d:'이슈 #212 의 본래 목표입니다.',p:['이번 수정으로 바로 닫힘'],rec:'이슈의 목표'},
+   {k:'AC-3',l:'7일 동안 쓰지 않으면 만료된다',d:'쿠키의 Max-Age 로 처리합니다.',p:['한 줄 추가'],c:['만료 안내 문구 필요(항목 3)'],rec:'쿠키를 쓰면 거의 공짜'},
+   {k:'AC-5',l:'다른 기기에서 로그아웃시킬 수 있다',d:'기기마다 세션을 한 줄씩 남겨야 합니다.',p:['토큰이 새어 나갔을 때 끊을 수 있음'],c:['세션 표 필요(2일)']},
+   {k:'AC-6',l:'로그인 기록을 설정 화면에 보인다',d:'AC-5 의 세션 표가 먼저 있어야 합니다.',c:['새 화면 1개(1.5일)','AC-5 에 의존']}
+  ],
+  ans:'요청하신 내용을 더 풀어 적습니다. AC-5 와 AC-6 은 세션 표가 있어야 하고, 그 표를 만들면 기존 사용자는 한 번 다시 로그인해야 합니다. AC-2·AC-3 만 넣으면 다시 로그인할 일이 없습니다.'},
+ {no:3,type:'text',title:'만료 안내 문구',q:'7일 만료로 로그인이 풀렸을 때 로그인 화면에 보일 문구를 적어 주세요.',refs:[],ph:'오랫동안 사용하지 않아 로그아웃되었습니다. 다시 로그인해 주세요.',max:80,
+  ans:'문구는 로그인 화면의 입력란 위에 한 줄로 보입니다. 80자를 넘으면 좁은 화면에서 두 줄이 됩니다. en 카탈로그에는 같은 뜻의 영어 문구를 제가 넣겠습니다.'}
+];
+var KIND={single:'하나만 고름',multiple:'여러 개 고를 수 있음 · 1개 이상',text:'글로 적음'};
+var A,QA,state,qseq,timers=[],waitT=null;
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function init(){
+ timers.forEach(clearTimeout);timers=[];
+ A={};ITEMS.forEach(function(it){A[it.no]={sel:it.type==='multiple'?[]:null,other:'',text:'',note:'',later:false,filled:false};});
+ QA={1:[],2:[{id:'Q1',text:'AC-5 를 빼면 어떤 테스트가 빠지나요?',st:'answered',at:'14:02',ansAt:'14:03',ans:'AC-5 를 빼면 아래 두 테스트가 이번 범위에서 빠집니다. 나머지는 그대로입니다.<table><tr><th>빠지는 테스트</th><th>영향</th></tr><tr><td>다른 기기 세션 끊기</td><td>AC-5 를 넣을 때 함께 작성</td></tr><tr><td>세션 표 마이그레이션</td><td>표 자체를 만들지 않음</td></tr></table>',isNew:true}],3:[]};
+ qseq=1;state='pending';
+ $('allNote').value='';$('enterChk').checked=false;
+ renderCards();ITEMS.forEach(function(it){renderQA(it.no);});
+ setState('pending');update();
+}
+function optHtml(it,o,type,val,cls){
+ var name='it'+it.no,h='<label class="opt '+(cls||'')+'" data-v="'+val+'"><input type="'+type+'" name="'+name+'" value="'+val+'" data-no="'+it.no+'">';
+ h+='<span class="l">'+(o.k?'<span class="k">'+esc(o.k)+'</span>':'')+'<b>'+esc(o.l)+'</b>'+(o.rec?'<span class="chip acc">권장</span>':'')+'</span>';
+ if(o.d)h+='<span class="d">'+esc(o.d)+'</span>';
+ if(o.p||o.c){h+='<span class="pc">';(o.p||[]).forEach(function(x){h+='<span class="p">+ '+esc(x)+'</span>';});(o.c||[]).forEach(function(x){h+='<span class="c">− '+esc(x)+'</span>';});h+='</span>';}
+ if(o.rec)h+='<span class="why">권장 이유: '+esc(o.rec)+'</span>';
+ if(val==='other')h+='<span class="other-in"><input class="field" data-other="'+it.no+'" placeholder="직접 적어 주세요"></span>';
+ return h+'</label>';
+}
+function renderCards(){
+ var h='';
+ ITEMS.forEach(function(it){
+  h+='<fieldset class="card" id="card'+it.no+'"><div class="card-h"><span class="no">'+it.no+'</span><b>'+esc(it.title)+'</b><span class="kind">'+KIND[it.type]+'</span></div>';
+  h+='<p class="qtext">'+esc(it.q)+'</p><p class="needmsg">이 항목을 고르거나 「지금 정하지 않는다」를 골라 주세요.</p>';
+  if(it.refs.length){h+='<div class="refs">관련:';it.refs.forEach(function(r){h+=' <button type="button" class="ref" data-ref="'+esc(r)+'" data-box="refbox-'+it.no+'">'+esc(r)+' ▾</button>';});h+='</div><div class="refbox" id="refbox-'+it.no+'"></div>';}
+  if(it.type==='text'){
+   h+='<textarea class="field" rows="2" data-text="'+it.no+'" maxlength="'+it.max+'" placeholder="'+esc(it.ph)+'"></textarea><div class="xs faint"><span id="cnt'+it.no+'">0</span> / '+it.max+'자 · <button type="button" class="btn sm ghost" data-useph="'+it.no+'" style="padding:0">에이전트가 제안한 문구 넣기</button></div>';
+   h+='<div class="sepline"></div>'+optHtml(it,{l:'지금 정하지 않는다'},'checkbox','later','later');
+  }else{
+   var tp=it.type==='single'?'radio':'checkbox';
+   it.opts.forEach(function(o){h+=optHtml(it,o,tp,o.k);});
+   h+=optHtml(it,{l:'직접 적기 …'},tp,'other');
+   h+='<div class="sepline"></div>'+optHtml(it,{l:'지금 정하지 않는다'},tp==='radio'?'radio':'checkbox','later','later');
+  }
+  h+='<label class="lbl" for="note'+it.no+'"><b>덧붙일 요청</b> (선택) — 결정과 함께 전달됩니다</label><textarea class="field" rows="1" id="note'+it.no+'" data-note="'+it.no+'" placeholder="이 항목에 대해 에이전트에게 전할 말"></textarea>';
+  h+='<div class="sepline"></div><label class="lbl" for="ask'+it.no+'"><b>결정하기 전에 물어보기</b> — 요청을 올린 에이전트에게 묻습니다</label>';
+  h+='<div class="ask"><input class="field" id="ask'+it.no+'" data-askin="'+it.no+'" placeholder="무엇이 궁금한가요? (비워 두면 이 항목 전체를 더 자세히)"><button type="button" class="btn" data-ask="'+it.no+'">더 자세히 설명해 주세요</button></div>';
+  h+='<div class="qa" id="qa'+it.no+'" role="log" aria-live="polite"></div></fieldset>';
+ });
+ $('cards').innerHTML=h;
+}
+function pendingQ(no){return QA[no].filter(function(q){return q.st==='queued'||q.st==='writing';})[0];}
+function allPending(){var r=[];ITEMS.forEach(function(it){var p=pendingQ(it.no);if(p)r.push({no:it.no,q:p});});return r;}
+function renderQA(no){
+ var L=QA[no],h='';
+ if(L.length)h+='<div class="qa-h">질문과 답변 '+L.length+'</div>';
+ L.forEach(function(q){
+  h+='<div class="qa-row me'+(q.st==='withdrawn'?' gone':'')+'"><div class="w">나 · '+q.at+' · '+q.id+(q.st==='withdrawn'?' · 거둠':'')+'</div>'+(q.text?esc(q.text):'<span class="muted">(질문 없음 — 이 항목 전체를 더 자세히)</span>')+'</div>';
+  if(q.st==='queued')h+='<div class="qa-row wait"><i class="spin"></i>아직 전달하지 못했습니다. 에이전트가 입력을 받을 수 있게 되면 넣습니다. <button type="button" class="btn sm ghost" data-wd="'+no+'">질문 거두기</button></div>';
+  if(q.st==='writing')h+='<div class="qa-row wait"><i class="spin"></i>에이전트가 설명을 쓰는 중입니다 · <span class="sec">0</span>초 <button type="button" class="btn sm ghost" data-wd="'+no+'">질문 거두기</button></div>';
+  if(q.st==='answered')h+='<div class="qa-row ai"><div class="w"><span class="agent claude">[claude]</span> api-server · '+q.ansAt+(q.isNew?' <span class="chip acc">새 설명</span>':'')+'</div>'+q.ans+'</div>';
+ });
+ $('qa'+no).innerHTML=h;
+ var b=document.querySelector('[data-ask="'+no+'"]'),p=pendingQ(no);
+ b.disabled=!!p||(state!=='pending'&&state!=='gone');b.textContent=p?'앞 질문의 답을 기다리는 중':'더 자세히 설명해 주세요';
+}
+function now(){var d=new Date();return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
+function later(fn,ms){timers.push(setTimeout(fn,ms));}
+function ask(no){
+ var inp=$('ask'+no),q={id:'Q'+(++qseq),text:inp.value.trim(),st:'queued',at:now()};
+ inp.value='';QA[no].push(q);renderQA(no);update();
+ later(function(){if(q.st!=='queued')return;q.st='writing';renderQA(no);update();showExplain(no,q);},1100);
+ later(function(){if(q.st!=='writing')return;var it=ITEMS[no-1];q.st='answered';q.ansAt=now();q.ans=it.ans;q.isNew=true;renderQA(no);update();},4600);
+}
+function showExplain(no,q){$('termExplain').textContent=explainText(no,q)+'\n\n● 항목 '+no+' 의 설명을 buildergate.decision.explain 으로 보냅니다…';}
+function optLabel(it,k){var o=it.opts.filter(function(x){return x.k===k;})[0];return o?o:null;}
+function explainText(no,q){
+ var it=ITEMS[no-1],L=[];
+ L.push('> [BuilderGate 결정 요청 DR-0042 설명 요청 '+q.id+'] 로그인 유지 방식 — 사용자가 결정하기 전에 항목 '+no+'의 설명을 요청했습니다.');
+ L.push('항목 '+no+': '+it.title+' — '+it.q);
+ if(it.opts)L.push('선택지: '+it.opts.map(function(o){return (it.type==='single'?'('+o.k+') ':o.k+' ')+o.l+(o.rec?' [권장]':'');}).join(' / '));
+ L.push('사용자 질문: '+(q.text||'(없음 — 이 항목 전체를 더 쉽고 자세히 설명해 주세요. 선택지마다 무엇이 달라지는지, 권장 이유를 포함해서)'));
+ L.push('답하는 방법: MCP buildergate.decision.explain {"id":"DR-0042","item":'+no+',"question":"'+q.id+'","markdown":"…"} — 터미널에 쓰지 말고 이 도구로 답하세요. 표와 mermaid 를 쓸 수 있습니다.');
+ L.push('원문: MCP buildergate.decision.get {"id":"DR-0042"} · 파일 <데이터 디렉터리>/decisions/DR-0042/request.json');
+ L.push('아직 결정이 아닙니다. 이 항목을 진행하지 말고 설명만 하세요.');
+ return L.join('\n');
+}
+function done(it){var a=A[it.no];if(a.later)return true;
+ if(it.type==='text')return !!a.text.trim();
+ if(it.type==='single')return a.sel!==null&&(a.sel!=='other'||!!a.other.trim());
+ var n=a.sel.filter(function(k){return k!=='other'||a.other.trim();}).length;return n>=(it.min||1);}
+function valText(it,forTerm){var a=A[it.no];
+ if(a.later)return forTerm?'미정 — 이 항목은 진행하지 말고, 필요하면 결정 요청을 다시 올릴 것':'지금 정하지 않는다';
+ if(it.type==='text')return a.text.trim()?(forTerm?'직접 적음: "'+a.text.trim()+'"':a.text.trim()):'';
+ var tag=a.filled?' [권장안으로 채움]':'';
+ if(it.type==='single'){if(a.sel===null)return '';if(a.sel==='other')return a.other.trim()?'직접 적음: '+a.other.trim():'';
+  var o=optLabel(it,a.sel);return '('+o.k+') '+o.l+(a.filled?tag:(o.rec?' [권장안]':''));}
+ var parts=[];a.sel.forEach(function(k){if(k==='other'){if(a.other.trim())parts.push('직접 적음: '+a.other.trim());}else{var o=optLabel(it,k);parts.push(o.k+' '+o.l);}});
+ if(!parts.length)return '';
+ return parts.join(' + ')+' ('+parts.length+'개 선택)'+tag;}
+function resultText(){
+ var n=ITEMS.filter(function(it){return done(it)&&!A[it.no].later;}).length,L=[];
+ L.push('[BuilderGate 결정 요청 DR-0042 답변] 로그인 유지 방식 — 사용자가 '+ITEMS.length+'개 항목 중 '+n+'개를 결정했습니다.');
+ ITEMS.forEach(function(it){var v=valText(it,true);L.push(it.no+'. '+it.title+' → '+(v||'(아직 고르지 않음)'));if(A[it.no].note.trim())L.push('   사용자 요청: '+A[it.no].note.trim());});
+ var all=$('allNote').value.trim();if(all)L.push('전체 요청: '+all);
+ var qn=0,qi=[];ITEMS.forEach(function(it){var c=QA[it.no].length;if(c){qn+=c;qi.push(it.no);}});
+ if(qn)L.push('결정 전 설명 요청 '+qn+'건(항목 '+qi.join(', ')+') — 기록은 decision.get 에 있음');
+ L.push('원문과 선택지 전체: MCP buildergate.decision.get {"id":"DR-0042"} · 파일 <데이터 디렉터리>/decisions/DR-0042/request.json');
+ L.push('위 결정대로 진행하세요. 여기 없는 사항은 추측하지 말고 결정 요청을 새로 올리세요.');
+ return L.join('\n');
+}
+function update(){
+ var n=0,next=null,toc='',rows='';
+ ITEMS.forEach(function(it){
+  var a=A[it.no],d=done(it),card=$('card'+it.no);if(d){n++;card.classList.remove('need');}else if(!next)next=it;
+  card.querySelectorAll('label.opt').forEach(function(l){var v=l.getAttribute('data-v'),on=v==='later'?a.later:(!a.later&&(it.type==='single'?a.sel===v:(it.type==='multiple'&&a.sel.indexOf(v)>=0)));l.classList.toggle('sel',on);l.querySelector('input').checked=on;});
+  var p=pendingQ(it.no),nw=QA[it.no].some(function(q){return q.isNew;});
+  toc+='<a data-jump="'+it.no+'" class="'+(d?'done':'')+'"><span class="m">'+(d?'✓':'○')+'</span><span>'+it.no+' '+esc(it.title)+'</span><span class="q">'+(p?'◷':(nw?'●':''))+'</span></a>';
+  var v=valText(it,false);
+  rows+='<div class="sum-row"><span class="muted">'+it.no+' '+esc(it.title)+'</span><span class="v'+(v?'':' empty')+'">'+(v?esc(v):'― 아직 고르지 않음')+'</span><button type="button" class="btn sm" data-jump="'+it.no+'">'+(v?'바꾸기':'고르기')+'</button>'+(a.note.trim()?'<span class="nt">└ 요청: '+esc(a.note.trim())+'</span>':'')+'</div>';
+ });
+ $('tocList').innerHTML=toc;$('sumRows').innerHTML=rows;
+ $('tocProg').textContent='결정 '+n+' / '+ITEMS.length;$('tocBar').style.width=(100*n/ITEMS.length)+'%';
+ $('footProg').textContent=n+' / '+ITEMS.length+' 결정됨';
+ var fn=$('footNext');fn.style.display=next?'':'none';if(next){fn.textContent='다음: '+next.no+' '+next.title;fn.setAttribute('data-jump',next.no);}
+ var t=resultText();$('preview').textContent=t;$('termResult').textContent=t+($('enterChk').checked&&state==='delivered'?'  ⏎':'');
+}
+function jump(no){var c=$('card'+no),m=$('dpMain');if(m.scrollHeight>m.clientHeight+4)m.scrollTo({top:c.offsetTop-m.offsetTop-8,behavior:'smooth'});else c.scrollIntoView({behavior:'smooth',block:'center'});}
+var PICK='<div class="picker"><div style="color:var(--warn-text);margin:0 0 6px 8px">⚠ 요청한 세션(api-server)이 닫혔습니다. 이어받을 세션을 골라 주세요.</div>'
+ +'<label><input type="radio" name="NAME" value="s1" checked><span class="agent claude">[claude]</span> api-server-2 <span class="faint xs">~/work/api</span><span class="chip acc">같은 폴더 · 추천</span></label>'
+ +'<label><input type="radio" name="NAME" value="s2"><span class="agent claude">[claude]</span> review <span class="faint xs">~/work/api</span><span class="chip neu">같은 폴더</span></label>'
+ +'<label><input type="radio" name="NAME" value="s3"><span class="agent codex">[codex]</span> migrate <span class="faint xs">~/work/db</span></label>'
+ +'<label><input type="radio" name="NAME" value="s4"><span class="muted">bash</span> scratch <span class="chip neu">에이전트 없음</span></label>'
+ +'<label><input type="radio" name="NAME" value="none">넣지 않고 기록만 한다 <span class="faint xs">새 세션의 에이전트가 decision.list 로 찾아 읽는다</span></label>'
+ +'<div class="xs muted" style="margin:6px 8px 2px">고른 세션은 요청을 올린 세션이 아닙니다. 입력 내용에 원문 조회 방법이 들어가므로 새 세션도 이어받을 수 있습니다.</div></div>';
+function setState(st){
+ state=st;if(waitT){clearInterval(waitT);waitT=null;}
+ document.querySelectorAll('#stBar [data-st]').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-st')===st);});
+ var chip=$('stChip'),m={pending:['warn','● 결정 필요'],gone:['warn','● 결정 필요 · 세션 없음'],waiting:['acc','◷ 전달 대기'],delivered:['ok','✓ 입력됨 · 14:03'],failed:['dng','! 넣지 못함']}[st];
+ chip.className='chip '+m[0];chip.textContent=m[1];
+ $('bnWait').classList.toggle('show',st==='waiting');$('bnOk').classList.toggle('show',st==='delivered');$('bnFail').classList.toggle('show',st==='failed');
+ $('dp').classList.toggle('ro',st==='waiting'||st==='delivered'||st==='failed');
+ $('tgtLive').style.display=st==='gone'?'none':'';$('tgtPick').style.display=st==='gone'?'':'none';
+ $('bnPendQ').classList.remove('show');
+ if(st==='waiting'){var s=0;$('waitSec').textContent='0';waitT=setInterval(function(){$('waitSec').textContent=++s;},1000);}
+ if(st==='delivered'){var none=(document.querySelector('input[name="tp"]:checked')||{}).value==='none'&&$('tgtPick').dataset.used==='1';
+  $('okMsg').textContent=none?'터미널에는 넣지 않고 기록만 했습니다.':('[claude] api-server 의 입력란에 들어갔습니다.'+($('enterChk').checked?' Enter 까지 눌렀습니다.':' Enter 는 누르지 않았습니다. 터미널에서 확인하고 Enter 를 눌러 주세요.'));}
+ ITEMS.forEach(function(it){if($('qa'+it.no))renderQA(it.no);});
+ if($('termResult'))update();
+}
+function submit(force){
+ if(state!=='pending'&&state!=='gone')return;
+ var miss=ITEMS.filter(function(it){return !done(it);})[0];
+ if(miss){$('card'+miss.no).classList.add('need');jump(miss.no);return;}
+ var pq=allPending();
+ if(pq.length&&!force){$('pendQMsg').textContent='항목 '+pq.map(function(x){return x.no;}).join(', ')+' 의 설명을 아직 기다리고 있습니다. 그대로 결정하면 기다리던 질문은 거둡니다.';$('bnPendQ').classList.add('show');$('bnPendQ').scrollIntoView({block:'nearest'});return;}
+ pq.forEach(function(x){x.q.st='withdrawn';});
+ $('tgtPick').dataset.used=state==='gone'?'1':'0';
+ var none=state==='gone'&&document.querySelector('input[name="tp"]:checked').value==='none';
+ if(none){setState('delivered');}else{setState('waiting');later(function(){if(state==='waiting')setState('delivered');},2600);}
+ $('dpMain').scrollTo({top:0,behavior:'smooth'});
+}
+document.addEventListener('click',function(e){
+ var t=e.target.closest('[data-st],[data-act],[data-jump],[data-ref],[data-ask],[data-wd],[data-usEph],[data-usephx],[data-go],#fillRec,#resetDemo,[data-useph]');if(!t)return;
+ if(t.id==='resetDemo'){init();return;}
+ if(t.hasAttribute('data-st')){setState(t.getAttribute('data-st'));return;}
+ if(t.hasAttribute('data-go')){var g=$(t.getAttribute('data-go'));if(g)g.scrollIntoView({behavior:'smooth'});return;}
+ if(t.hasAttribute('data-jump')){jump(t.getAttribute('data-jump'));return;}
+ if(t.hasAttribute('data-ref')){var r=REFS[t.getAttribute('data-ref')],box=$(t.getAttribute('data-box')||'refbox-bg');if(!r||!box)return;
+  var same=box.classList.contains('show')&&box.getAttribute('data-k')===t.getAttribute('data-ref');
+  box.innerHTML='<b>'+esc(t.getAttribute('data-ref'))+' — '+esc(r.t)+'</b><div>'+esc(r.b)+'</div><div class="src">출처: '+esc(r.s)+'</div>';box.setAttribute('data-k',t.getAttribute('data-ref'));box.classList.toggle('show',!same);return;}
+ if(t.hasAttribute('data-ask')){ask(+t.getAttribute('data-ask'));return;}
+ if(t.hasAttribute('data-wd')){var no=+t.getAttribute('data-wd'),p=pendingQ(no);if(p){p.st='withdrawn';renderQA(no);update();}return;}
+ if(t.hasAttribute('data-useph')){var n3=+t.getAttribute('data-useph'),ta=document.querySelector('[data-text="'+n3+'"]');ta.value=ITEMS[n3-1].ph;A[n3].text=ta.value;A[n3].later=false;$('cnt'+n3).textContent=ta.value.length;update();return;}
+ if(t.id==='fillRec'){ITEMS.forEach(function(it){var a=A[it.no];if(done(it)||!it.opts)return;var rec=it.opts.filter(function(o){return o.rec;}).map(function(o){return o.k;});if(!rec.length)return;a.sel=it.type==='single'?rec[0]:rec;a.filled=true;});update();return;}
+ var act=t.getAttribute('data-act');
+ if(act==='submit')submit(false);else if(act==='force')submit(true);else if(act==='keepwait')$('bnPendQ').classList.remove('show');
+ else if(act==='now')setState('delivered');else if(act==='edit')setState('pending');else if(act==='gone'){setState('gone');$('tgtPick').scrollIntoView({block:'center',behavior:'smooth'});}
+ else if(act==='term')$('s3-5').scrollIntoView({behavior:'smooth'});
+});
+document.addEventListener('change',function(e){
+ var t=e.target;if(t.id==='enterChk'){update();return;}
+ if(!t.hasAttribute('data-no'))return;var no=+t.getAttribute('data-no'),it=ITEMS[no-1],a=A[no],v=t.value;
+ a.filled=false;
+ if(v==='later'){a.later=t.checked;if(a.later){a.sel=it.type==='multiple'?[]:null;}}
+ else{a.later=false;if(it.type==='single')a.sel=v;else{var i=a.sel.indexOf(v);if(t.checked&&i<0)a.sel.push(v);if(!t.checked&&i>=0)a.sel.splice(i,1);a.sel.sort(function(x,y){var ks=it.opts.map(function(o){return o.k;}).concat(['other']);return ks.indexOf(x)-ks.indexOf(y);});}}
+ QA[no].forEach(function(q){q.isNew=false;});
+ update();
+ if(v==='other'&&t.checked){var f=document.querySelector('[data-other="'+no+'"]');if(f)f.focus();}
+});
+document.addEventListener('input',function(e){
+ var t=e.target;
+ if(t.hasAttribute('data-other')){A[+t.getAttribute('data-other')].other=t.value;update();}
+ else if(t.hasAttribute('data-note')){A[+t.getAttribute('data-note')].note=t.value;update();}
+ else if(t.hasAttribute('data-text')){var n=+t.getAttribute('data-text');A[n].text=t.value;if(t.value.trim())A[n].later=false;$('cnt'+n).textContent=t.value.length;update();}
+ else if(t.id==='allNote')update();
+});
+document.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey&&e.target.hasAttribute&&e.target.hasAttribute('data-askin')){e.preventDefault();var b=document.querySelector('[data-ask="'+e.target.getAttribute('data-askin')+'"]');if(!b.disabled)b.click();}});
+setInterval(function(){document.querySelectorAll('.qa-row.wait .sec').forEach(function(s){s.textContent=(+s.textContent)+1;});},1000);
+$('tgtPick').innerHTML=PICK.replace(/NAME/g,'tp');$('pickStatic').innerHTML=PICK.replace(/NAME/g,'tps');
+var TKEY='buildergate.decision.theme';
+function readTheme(){try{var v=localStorage.getItem(TKEY);return v==='light'||v==='dark'?v:'dark';}catch(e){return 'dark';}}
+function applyTheme(th){document.querySelectorAll('.dp-themed').forEach(function(el){el.setAttribute('data-dp-theme',th);});
+ document.querySelectorAll('[data-dptheme]').forEach(function(b){b.textContent=th==='light'?'☾ 다크':'☀ 라이트';b.setAttribute('aria-pressed',th==='light');});}
+document.addEventListener('click',function(e){var b=e.target.closest('[data-dptheme]');if(!b)return;var th=readThemeNow()==='light'?'dark':'light';try{localStorage.setItem(TKEY,th);}catch(err){}applyTheme(th);});
+function readThemeNow(){return document.getElementById('dp').getAttribute('data-dp-theme')||'dark';}
+window.addEventListener('storage',function(e){if(e.key===TKEY)applyTheme(readTheme());});
+applyTheme(readTheme());
+init();
+showExplain(2,{id:'Q1',text:'AC-5 를 빼면 어떤 테스트가 빠지나요?'});
+})();
+</script>
+</body>
+</html>

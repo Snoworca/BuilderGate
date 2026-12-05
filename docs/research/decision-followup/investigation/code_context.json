@@ -1,0 +1,317 @@
+{
+  "run_id": "2026-12-05.BuilderGate.decision-followup",
+  "measured_at": {
+    "head": "1ccc45a7",
+    "date": "2026-12-05"
+  },
+  "issues": [
+    {
+      "issue": "#355",
+      "files": [
+        {
+          "path": "server/src/services/McpToolService.ts",
+          "change": "edit",
+          "why": "handleMessageSend delivered result (:1676-1681) gains the wait/next-step sentence (paste vs submit per A355-1); message.send tool description (:3199-3203) says the reply arrives later as terminal input, end the turn and wait, answer with deliveryMode submit; MCP_SERVER_INSTRUCTIONS (:200-225) sender sentence + \"with deliveryMode submit\" on the receiver sentence (A355-2). Hash-pinned by the consumer manifest (sourceHashes) -> reseal after the last edit."
+        },
+        {
+          "path": "server/src/services/McpMessageSendReplyWait.test.ts",
+          "change": "edit",
+          "why": "Untracked reproduction test (2 red cases, no skip marks today). Keep both cases, add paste-vs-submit result case and the receiver submit guidance; cite FR-MCP-011 with the new AC number."
+        },
+        {
+          "path": "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json",
+          "change": "edit",
+          "why": "Reseal with tools/wave3/terminal-resource-consumer-manifest-reseal.ts --reseal after McpToolService.ts is final (sourceHashes entry for McpToolService.ts, 48896e4b... today, matches HEAD); then npm run check:consumer-manifest. Dry run first: classifications/consumer tuples must stay unchanged."
+        },
+        {
+          "path": "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.lineage.json",
+          "change": "edit",
+          "why": "Written by the same reseal run."
+        }
+      ]
+    },
+    {
+      "issue": "#356",
+      "files": [
+        {
+          "path": "frontend/src/components/decision/decisionMermaidView.ts",
+          "change": "new",
+          "why": "Pure view model (no DOM): zoom step 1.25, clamp 0.25..4 of fit, zoom-around-point, pan by keys, key map (+ = - 0 arrows), touch pan rule (A356-2), new-window size cap. Unit-testable."
+        },
+        {
+          "path": "frontend/src/components/decision/DecisionMermaidViewer.tsx",
+          "change": "new",
+          "why": "Viewer around the secured SVG: toolbar (zoom in/out, original size, open in new window), pointer drag/pinch, ctrl+wheel, keyboard on the focusable viewport, new window via window.open(/popout.html) from useOwnerDocument().window + preparePopupDocument + createPortal with OwnerDocumentContext and data-decision-theme; popup-blocked notice; closes with the block."
+        },
+        {
+          "path": "frontend/src/components/decision/DecisionMarkdown.tsx",
+          "change": "edit",
+          "why": "MermaidBlock renders the drawn SVG through DecisionMermaidViewer instead of the bare decision-md-mermaid-svg div; source fallback unchanged."
+        },
+        {
+          "path": "frontend/src/components/decision/DecisionWindow.css",
+          "change": "edit",
+          "why": "Rules for the new decision-mermaid-* classes (viewport max-height, toolbar hover/focus-within and @media (hover: none), grab cursor, new-window page layout); tokens only (FR-UIDS-018 AC-4 guard, decisionStyleCoverage.test.ts)."
+        },
+        {
+          "path": "frontend/src/components/popout/popoutStore.ts",
+          "change": "edit",
+          "why": "Only if needed: export POPOUT_PAGE_PATH (:77, now module-private) so the viewer does not copy the constant. No behaviour change."
+        },
+        {
+          "path": "frontend/public/locales/messages.en.json",
+          "change": "edit",
+          "why": "decision.mermaid.* keys (toolbar, zoomIn, zoomOut, reset, openWindow, viewport, windowTitle, windowBlocked)."
+        },
+        {
+          "path": "frontend/public/locales/messages.ko.json",
+          "change": "edit",
+          "why": "Same keys in Korean; no particle right after a placeholder."
+        },
+        {
+          "path": "frontend/tests/unit/decisionMermaidView.test.ts",
+          "change": "new",
+          "why": "Model tests (zoom range/steps, reset, pan keys, touch rule). Matches the verify glob tests/unit/decision*.test.ts."
+        },
+        {
+          "path": "frontend/tests/unit/decisionMermaidViewer.test.ts",
+          "change": "new",
+          "why": "jsdom: controls present with labels, button/keyboard zoom changes the transform, reset, new window opened with a fake window.open holds only the secured SVG in data-decision-theme, follows a theme change, closes on unmount, popup-blocked notice. No assert.equal on DOM nodes (run memory rule)."
+        },
+        {
+          "path": "frontend/tests/unit/decisionSecurity.test.ts",
+          "change": "edit",
+          "why": "Add: a diagram with an external image, style url() and a javascript: link loads nothing in the new window (SEC-DEC-002 appended AC)."
+        }
+      ]
+    },
+    {
+      "issue": "#357",
+      "files": [
+        {
+          "path": "frontend/src/components/decision/DecisionExplanationThread.tsx",
+          "change": "edit",
+          "why": "Show the first hold reason of a held (asked, not delivered, reasons.length>0) question next to its status (statusKey :60-67)."
+        },
+        {
+          "path": "frontend/src/components/decision/DecisionDeliveryBanner.tsx",
+          "change": "edit",
+          "why": "Export REASON_LABEL (:8-15) so the thread uses the same table; no second copy (CLAUDE.md §10.2)."
+        },
+        {
+          "path": "frontend/src/components/decision/DecisionSummary.tsx",
+          "change": "edit",
+          "why": "Move the preview section (:78-84) out of the scrolling .decision-summary-details into its own block above the Decide row (A357-1)."
+        },
+        {
+          "path": "frontend/src/components/decision/DecisionWindow.css",
+          "change": "edit",
+          "why": "Preview block rule (own max-height, e.g. 6 lines, own scroll), mobile surface rule; .decision-summary-details comment."
+        },
+        {
+          "path": "frontend/src/components/decision/DecisionItemCard.tsx",
+          "change": "edit",
+          "why": "Text field (:184-190) and note field (:253) count and limit by code points instead of the native maxlength/length (UTF-16); NOTE_MAX_CHARS (:26) duplicate of the model constant -> import one constant."
+        },
+        {
+          "path": "frontend/src/components/decision/decisionModel.ts",
+          "change": "edit",
+          "why": "One code-point length helper (isQuestionTooLong :659-661 already counts [...q].length) reused by questions, notes and text; export the note limit."
+        },
+        {
+          "path": "server/src/services/decision/DecisionService.ts",
+          "change": "edit",
+          "why": "checkDraft (:1220-1243) refuses a text answer longer than the stored item maxLength (code points, isLongerThan) with DECISION_TEXT_TOO_LONG; failure union (:160-180) gains the code."
+        },
+        {
+          "path": "server/src/routes/decisionRoutes.ts",
+          "change": "edit",
+          "why": "Map DECISION_TEXT_TOO_LONG to HTTP 400 beside DECISION_NOTE_TOO_LONG (:13, :26)."
+        },
+        {
+          "path": "frontend/src/services/apiErrorMessages.ts",
+          "change": "edit",
+          "why": "DECISION_TEXT_TOO_LONG -> apiError.DECISION_TEXT_TOO_LONG (IR-DEC-001 AC-2)."
+        },
+        {
+          "path": "frontend/public/locales/messages.en.json",
+          "change": "edit",
+          "why": "apiError.DECISION_TEXT_TOO_LONG (hold reason reuses decision.delivery.reason.*)."
+        },
+        {
+          "path": "frontend/public/locales/messages.ko.json",
+          "change": "edit",
+          "why": "Same key in Korean."
+        },
+        {
+          "path": "server/src/services/decision/decisionRequestValidation.ts",
+          "change": "edit",
+          "why": "fitMarkdownShape (:172-215): track an open fenced code block per container and count no list/quote markers as depth for lines inside it; never below the real container depth (A357-2)."
+        },
+        {
+          "path": ".gitignore",
+          "change": "edit",
+          "why": "Add server/data/ (today 10+ runtime files show as ?? server/data/; none is tracked)."
+        },
+        {
+          "path": "server/src/services/decision/DecisionService.test.ts",
+          "change": "edit",
+          "why": "Text over maxLength refused on draft/submit/correction, nothing stored; at maxLength accepted; astral characters counted as one."
+        },
+        {
+          "path": "server/src/routes/decisionRoutes.test.ts",
+          "change": "edit",
+          "why": "DECISION_TEXT_TOO_LONG answers 400."
+        },
+        {
+          "path": "server/src/services/McpDecisionTools.test.ts",
+          "change": "edit",
+          "why": "Existing home of the IR-DEC-002 AC-13 tests: fenced code with many markers inside a deep list is accepted; real depth 9 still refused; markers after a closed fence counted again."
+        },
+        {
+          "path": "frontend/tests/unit/decisionModel.test.ts",
+          "change": "edit",
+          "why": "Code-point length helper; hold reason label for a held question; existing FR-DEC-007 AC-1 preview tests stay."
+        },
+        {
+          "path": "frontend/tests/unit/decisionExplanationHold.test.ts",
+          "change": "new",
+          "why": "jsdom: a held question shows decision.delivery.reason.<first reason> text; a delivered one shows none."
+        },
+        {
+          "path": "frontend/tests/unit/decisionSummaryPreview.test.ts",
+          "change": "new",
+          "why": "Markup/CSS check that the preview is not inside .decision-summary-details and has its own rule; the visual part is checked on 2222."
+        }
+      ]
+    },
+    {
+      "issue": "#358",
+      "files": [
+        {
+          "path": "frontend/src/components/UsageLimits/UsageLimits.css",
+          "change": "edit",
+          "why": ":114 .usage-mark-claude { color: #d97757 } -> var(--agent-claude). Makes the existing red test green (the reproduction)."
+        },
+        {
+          "path": "server/src/test-runner.ts",
+          "change": "edit",
+          "why": "Freeze Date.now (swap and restore in finally) in testWsRouterQueuesInputWhileReplayPendingAndFlushesAfterAck (:15723), testWsRouterObserveModeQueuesReplayPendingInput (:15769), testWsRouterPreservesInputQueueAcrossReplayRefresh (:15821); add one case that moves the frozen clock past 3 s and expects the timeout reject, so the freeze is shown to control the branch."
+        }
+      ]
+    }
+  ],
+  "shared_files": [
+    {
+      "path": "frontend/src/components/decision/DecisionWindow.css",
+      "issues": [
+        "#356",
+        "#357"
+      ],
+      "note": "Serialise the two waves or merge carefully; both add decision-* rules."
+    },
+    {
+      "path": "frontend/public/locales/messages.en.json",
+      "issues": [
+        "#356",
+        "#357"
+      ],
+      "note": "Different keys; i18nGuards.test.ts checks key sync."
+    },
+    {
+      "path": "frontend/public/locales/messages.ko.json",
+      "issues": [
+        "#356",
+        "#357"
+      ],
+      "note": "Same."
+    },
+    {
+      "path": "server/src/services/McpServerInstructionsLength.test.ts",
+      "issues": [
+        "#355"
+      ],
+      "note": "Not edited; must stay green (4,096 chars with a realistic alias suffix)."
+    },
+    {
+      "path": "frontend/tests/unit/lightThemeTokens.test.ts",
+      "issues": [
+        "#356",
+        "#358"
+      ],
+      "note": "Not edited; the #358 fix turns it green and the #356 CSS must keep it green (no colour literals)."
+    },
+    {
+      "path": "frontend/tests/unit/decisionStyleCoverage.test.ts",
+      "issues": [
+        "#356",
+        "#357"
+      ],
+      "note": "Not edited; every new decision-* class needs a rule."
+    }
+  ],
+  "sealed_or_manifest_hits": [
+    {
+      "path": "server/src/services/McpToolService.ts",
+      "kind": "consumer-manifest hash pin",
+      "status": "edited by #355",
+      "action": "Allowed to edit (not a sealed source); reseal the consumer manifest after the last edit, then run npm run check:consumer-manifest (part of test:release-pipeline). Re-seal only in a quiet window, right before the commit (CLAUDE.md)."
+    },
+    {
+      "path": "server/src/index.ts",
+      "kind": "consumer-manifest hash pin",
+      "status": "not edited",
+      "action": "Default delivery stays paste (createMcpGatewayDelivery :629-633), so no edit is planned; if one becomes necessary it needs the same reseal."
+    },
+    {
+      "path": "server/src/ws/WsRouter.ts",
+      "kind": "sealed source (design constraints) + manifest pin + authority-pinned",
+      "status": "not edited",
+      "action": "The #358-2 fix is test-only; no clock parameter is added to WsRouter."
+    },
+    {
+      "path": "server/src/test-runner.ts",
+      "kind": "none",
+      "status": "edited by #358-2",
+      "action": "Not in the manifest source set."
+    },
+    {
+      "path": "frontend/src/editor/**",
+      "kind": "vendored (FR-MDE-005, lightThemeTokens NOT_SCANNED)",
+      "status": "not edited",
+      "action": "PRD-7: editor preview mermaid only reported."
+    },
+    {
+      "path": "frontend/src/components/decision/decisionMermaid.ts",
+      "kind": "NOT_SCANNED colour exception (SEC-DEC-002 AC-7)",
+      "status": "not edited",
+      "action": "Do not put viewer colours here; they go to CSS tokens."
+    }
+  ],
+  "external_paths": [
+    {
+      "path": "node_modules/mermaid (^11.4.1)",
+      "note": "read-only dependency; no new package needed for pan/zoom (Pointer Events + CSS transform)."
+    },
+    {
+      "path": "frontend/public/popout.html",
+      "note": "existing same-origin static page reused for the diagram window; not edited."
+    },
+    {
+      "path": "docs/analysis/kiwi-bug-repro-2026-12-05.buildergate.repro-080902-dce3/repro-358-2.ts",
+      "note": "evidence for #358-2; read-only."
+    }
+  ],
+  "totals": {
+    "distinct_files": 32,
+    "new_files": 6,
+    "edited_files": 26,
+    "by_issue": {
+      "#355": 4,
+      "#356": 10,
+      "#357": 19,
+      "#358": 2
+    },
+    "source_files_excluding_tests_json_gitignore": 16
+  }
+}

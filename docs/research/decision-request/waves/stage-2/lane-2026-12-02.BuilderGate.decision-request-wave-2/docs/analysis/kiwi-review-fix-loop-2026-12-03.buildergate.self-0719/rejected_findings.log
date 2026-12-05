@@ -1,0 +1,4 @@
+FND-1-003	dropped	No release tag contains this schema. Only the decision-request orch branches have it, so no deployed decisions.db can lack ui_lang. This affects development only.
+FND-1-004	already_intended	It is a design choice whether own text counts toward max. No AC decides it, and the lane's own test ('answers that fit their items are kept') expects otherText on top of max selections.
+FND-1-005	dropped	The window never sends a duplicate itemNo. Each answer is validated on its own and stored once per item with last write wins, which matches FR-DEC-005 AC-4. No item constraint can be bypassed.
+FND-1-007	dropped	The delivery routes are on the same router that index.ts mounts behind authMiddleware. IR-DEC-001 AC-1 names only the five routes it tests. No auth hole exists.

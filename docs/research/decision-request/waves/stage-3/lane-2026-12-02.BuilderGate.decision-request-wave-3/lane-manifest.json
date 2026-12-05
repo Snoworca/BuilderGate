@@ -1,0 +1,191 @@
+{
+  "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-3",
+  "head_sha": "2ed1c8a6463664e3debfa0e2e64ace5ef7cf24e5",
+  "commits": [
+    "e0b442e926b84c33e17388409cee4a128796d497",
+    "90d114214f58c76b1849e76697b16aa28dc80365",
+    "33fbe4c6c8d0eac2c8ce652d55872ab1da71bdb5",
+    "95928bdeba827c823bbbaf7bbac500935f302773",
+    "f1f90918b4679e79263c0cde39096bff09aeb00a",
+    "25e4aeccdd8951add7c7bbb5b85136264370bbbd",
+    "1c2131ddceb291e43e0998cf2ac56483dd9dbea1",
+    "ee68c9453d87c25e9d29231f025bd8b964f0bb76",
+    "1e31cea80e4d3885b597fdca79c4d2e1250b30a7",
+    "0c7d1b0aaf794dc7a149cb1c86d95a6c6ee06649",
+    "e5bdab6e801c4e136737267743a8d2a18ead90f7",
+    "04a214b171cd14f1b1c483134cff486d28ee6ac4",
+    "c60a1cca1f0e0e9725b93c65be6d4432229efa9c",
+    "2ed1c8a6463664e3debfa0e2e64ace5ef7cf24e5"
+  ],
+  "requirements": {
+    "landed": [
+      "IR-DEC-002",
+      "IR-DEC-003",
+      "SEC-DEC-001"
+    ],
+    "failed": [],
+    "held": []
+  },
+  "deferred_queue": {
+    "path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-3/.kiwi/deferred-srs-mutations.jsonl",
+    "entries": 35
+  },
+  "reports": [
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-3/.kiwi/sessions/2026-12-02.BuilderGate.decision-request-wave-3-ir-dec-002/lanes/w3s3l1/reports",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-3/.kiwi/sessions/2026-12-02.BuilderGate.decision-request-wave-3-ir-dec-003/lanes/w3s3l1/reports",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-3/.kiwi/sessions/2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001/lanes/w3s3l1/reports",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-3/.kiwi/sessions/2026-12-03.buildergate.self-w3-0130/state.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-3/docs/analysis/kiwi-review-fix-loop-2026-12-03.buildergate.self-w3-0420 (review_inventory.json, classified_findings*.json, prickly_recheck_iter2.json)",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-3/.kiwi/sessions/2026-12-03.buildergate.self-w3-0420/state.json"
+  ],
+  "red_evidence": [
+    {
+      "test_id": "IR-DEC-002 AC-1",
+      "failure": "stub module: actual [] vs expected five decision tool names"
+    },
+    {
+      "test_id": "IR-DEC-002 AC-2",
+      "failure": "actual 'UNKNOWN_TOOL' vs expected 'MCP_DECISION_STORE_UNAVAILABLE'"
+    },
+    {
+      "test_id": "IR-DEC-002 AC-3..AC-12",
+      "failure": "{ok:false, code:'UNKNOWN_TOOL'} — tool not registered (12/14 failed)"
+    },
+    {
+      "test_id": "IR-DEC-002 AC-7",
+      "failure": "origin '' vs 'https://localhost:2222'"
+    },
+    {
+      "test_id": "IR-DEC-003 AC-1",
+      "failure": "overallNote undefined !== 'Split the commits by item.'"
+    },
+    {
+      "test_id": "IR-DEC-003 AC-2",
+      "failure": "DECISION_TOOL_NOT_READY: buildergate.decision.list is not available on this server yet."
+    },
+    {
+      "test_id": "IR-DEC-003 AC-3",
+      "failure": "'DECISION_TOOL_NOT_READY' !== 'DECISION_REQUESTER_REQUIRED'"
+    },
+    {
+      "test_id": "IR-DEC-003 AC-4",
+      "failure": "'DECISION_TOOL_NOT_READY' !== 'DECISION_STATE_CONFLICT'"
+    },
+    {
+      "test_id": "SEC-DEC-001 AC-1",
+      "failure": "session default scopes hold mcp:decisions.read (actual false, expected true)"
+    },
+    {
+      "test_id": "SEC-DEC-001 AC-2",
+      "failure": "buildergate.decision.get / fixed key (ok actual true, expected false)"
+    },
+    {
+      "test_id": "SEC-DEC-001 AC-3",
+      "failure": "requester_tab_id, agent_kind, workspace_id, workspace_name, cwd were null"
+    },
+    {
+      "test_id": "SEC-DEC-001 AC-4",
+      "failure": "buildergate.decision.request takes no server argument (actual true, expected false)"
+    },
+    {
+      "test_id": "SEC-DEC-001 AC-5",
+      "failure": "targetBinding actual undefined, expected {id:'DR-0001'}"
+    },
+    {
+      "test_id": "IR-DEC-002 AC-4 (review FND-101)",
+      "failure": "tab-indented list mermaid over 20 KB answered ok:true instead of DECISION_TOO_LARGE; bypasses (a)-(d) answered ok:true where CommonMark counts 11 blocks"
+    },
+    {
+      "test_id": "IR-DEC-002 AC-4 AC-5: a large mermaid-free request full of code fences is accepted every time, however long parsing takes",
+      "failure": "DECISION_TOO_LARGE field mermaid limit 10 with a jumping clock (time-budget fallback)"
+    },
+    {
+      "test_id": "IR-DEC-002 AC-4: markdown nested deeper than 8 levels / over 3,000 lines / over 25,000 request lines / over weight 3,000,000",
+      "failure": "ok:true (no shape caps)"
+    },
+    {
+      "test_id": "SEC-DEC-001 AC-3: decision.request from a session key that matches no live session is refused with DECISION_REQUESTER_REQUIRED and stores nothing",
+      "failure": "{\"ok\":true,\"id\":\"DR-0001\",...} true !== false"
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "run_id": "2026-12-03.buildergate.self-w3-0420",
+    "check_review_round": "round 3 PASS (round 2 PASS: block 0, record 2, residual 0)",
+    "history": "previous run 2026-12-03.buildergate.self-w3-0130 stopped NEEDS_USER on FND-201 (wall-clock parse budget); resolved per user decision option (c) in 1e31cea8/0c7d1b0a; FND-103 (cancel record) dropped per user decision",
+    "kept_findings": [],
+    "declared_limits": [
+      {
+        "id": "FND-201",
+        "reason": "No real call path. createAuthMiddleware (server/src/middleware/authMiddleware.ts:77) calls only next(), so production never reaches next(err) or next('route') through this wrapper. Recorded as a test gap. If a later auth check starts calling next(err), add the next(err) case to the AC-7 test then.",
+        "evidence": "Mutant run (old body `origin.remember(...); next();`) with cwd=server: npx tsx --test src/services/McpDecisionTools.test.ts gave pass 44, fail 0. The probe rememberAuthenticatedOrigin((_r,_s,next)=>next(new Error('denied')), o) gave 'err forwarded: true origin: https://localhost:2222'."
+      },
+      {
+        "id": "FND-202",
+        "reason": "The behaviour (code, refusal, nothing stored) meets the contract. The mismatch is in wording only. It is reached only when an agent still runs after its own session has stopped being live, or when listSessions returns a failure record (resolveSessions). Both are rare. This is outside the block criteria. Later improvement: give the stale-key case its own message, keep the code, and narrow the test to ok and code.",
+        "evidence": "McpToolService.ts:1728 returns undefined for a non-live session key on decision.request. McpDecisionTools.ts:137 REQUESTER_REQUIRED then gives the 'not tied to a BuilderGate session' message. The new SEC-DEC-001 AC-3 test asserts deepEqual(refused, unbound)."
+      }
+    ],
+    "resolved": [
+      "FND-201 prev (deterministic shape caps, no wall-clock budget)",
+      "FND-101 (non-live session key refused, option A)",
+      "FND-102 (timing budgets widened to 5 s/10 s, option A)"
+    ],
+    "rejected": [
+      "FND-102 prev seal drift (host reseals)",
+      "FND-103 prev cancel record (AC-3 needs a record, audit event satisfies it)",
+      "FND-103..106 this run (not reproduced / accepted design / out of spec)"
+    ],
+    "clean_code": {
+      "fixed": [
+        "CC-103",
+        "CC-104",
+        "CC-105",
+        "CC-106",
+        "CC-201"
+      ],
+      "dismissed": [
+        "CC-101 (dependency direction; beyond lane)",
+        "CC-102 (tuned shape path)",
+        "CC-202 (intentional guide marker)"
+      ],
+      "unresolved": []
+    },
+    "coverage": "all three rounds: every denominator file has matching anchors"
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "srs_deltas": [
+    "IR-DEC-002 AC-4: mermaid blocks are counted with a CommonMark parser (mdast-util-from-markdown, inline constructs off), lang matched case-insensitively",
+    "IR-DEC-002 AC-4 (new caps for the host to add to the SRS): before parsing, each markdown field is checked in one linear, time-independent scan after the 256 KB total and 20,000-character field caps: container nesting depth at most 8 per line (list/quote markers, tabs to 4-column stops) and at most 3,000 lines per field -> DECISION_TOO_LARGE {field: <field path>, limit: 8 | 3000}; per request at most 25,000 markdown lines and structure weight at most 3,000,000 (lines before a list/quote/setext/lazy line, times depth) -> DECISION_TOO_LARGE {field: \"request\", limit: 25000 | 3000000}. No wall-clock budget. Measured worst accepted request ~1.2 s (link definitions), ordinary 250 KB docs 0.3-0.7 s; 2,750 real-doc slices all accepted.",
+    "SEC-DEC-001 AC-3: decision.request from a session key that matches no live session is refused with DECISION_REQUESTER_REQUIRED and stores nothing (get/list/cancel unchanged)"
+  ],
+  "out_of_lease_paths": [
+    {
+      "path": "server/src/test-runner.ts",
+      "commit": "f1f90918",
+      "reason": "expected default MCP scopes gain mcp:decisions.read/write (D-019, SEC-DEC-001); +3 lines, no deletions"
+    },
+    {
+      "path": "server/package.json",
+      "commit": "ee68c945",
+      "reason": "adds mdast-util-from-markdown ^2.1.0 and micromark ^4.0.3 (FND-101 family_action standard-tool)"
+    },
+    {
+      "path": "server/package-lock.json",
+      "commit": "ee68c945",
+      "reason": "lockfile for those dependencies"
+    }
+  ],
+  "test_sufficiency": "kiwi-coder ran speckiwi coverage --tests --ids SEC-DEC-001 (AC-1..AC-5 cited); IR-DEC-002/IR-DEC-003 tests cite their ACs on test lines; lane did not run the host sufficiency check",
+  "host_actions_needed": [
+    "consumer manifest reseal for server/src/index.ts and server/src/services/McpToolService.ts",
+    "add the IR-DEC-002 shape caps and the SEC-DEC-001 non-live session refusal to the SRS (srs_deltas)"
+  ],
+  "verification": {
+    "cmd": "bash docs/research/decision-request/waves/verify.sh",
+    "exit": 0,
+    "head": "2ed1c8a6463664e3debfa0e2e64ace5ef7cf24e5"
+  },
+  "signature_lines_in_commits": 0
+}

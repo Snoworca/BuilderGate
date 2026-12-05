@@ -26,6 +26,10 @@ export interface DrawerMenuInput {
   onOpenTerminalShortcutManager?: () => void;
   onOpenAgentCommandManager?: () => void;
   onOpenMcpControlManager?: () => void;
+  /** @req FR-DEC-009 AC-4 */
+  onOpenDecisionList?: () => void;
+  /** Pending decision requests, the badge of that entry. */
+  decisionPendingCount?: number;
   onOpenLoopManager?: () => void;
   loopEnabledCount?: number;
   onSessionSave?: () => void;
@@ -60,6 +64,14 @@ export function buildMobileDrawerMenuGroups(input: DrawerMenuInput): DrawerMenuG
   add('tools', input.onOpenTerminalShortcutManager, { id: 'terminalShortcuts', label: t('header.tools.terminalKeyboard'), icon: 'keyboard' });
   add('tools', input.onOpenAgentCommandManager, { id: 'agentCommands', label: t('header.tools.agentCommands'), icon: 'chat' });
   add('tools', input.onOpenMcpControlManager, { id: 'mcp', label: t('header.tools.mcp'), icon: 'plug' });
+  // @req FR-DEC-009 AC-4
+  const decisionCount = input.decisionPendingCount ?? 0;
+  add('tools', input.onOpenDecisionList, {
+    id: 'decisions',
+    label: t('header.tools.decisions'),
+    icon: 'check-circle',
+    badge: decisionCount > 0 ? String(decisionCount) : undefined,
+  });
   add('tools', input.onOpenLoopManager, {
     id: 'loop',
     label: t('header.tools.loop'),

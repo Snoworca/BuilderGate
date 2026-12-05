@@ -1,0 +1,30 @@
+{
+  "mode": "self",
+  "pr_url": null,
+  "pr_number": null,
+  "self_scope": {
+    "source": "base-head",
+    "files": [
+      "frontend/public/locales/messages.en.json",
+      "frontend/public/locales/messages.ko.json",
+      "frontend/src/services/apiErrorMessages.ts",
+      "server/src/index.ts",
+      "server/src/routes/decisionRoutes.test.ts",
+      "server/src/routes/decisionRoutes.ts",
+      "server/src/services/decision/DecisionService.test.ts",
+      "server/src/services/decision/DecisionService.ts",
+      "server/src/services/decision/decisionDatabase.ts",
+      "server/src/services/decision/decisionDelivery.test.ts",
+      "server/src/services/decision/decisionDelivery.ts",
+      "server/src/services/decision/decisionFeature.test.ts",
+      "server/src/services/decision/decisionFeature.ts",
+      "server/src/services/decision/decisionTerminalText.test.ts",
+      "server/src/services/decision/decisionTerminalText.ts"
+    ],
+    "commit_range": "134b3326b0bec4061be3acc6a34e0ce1013f912b..HEAD",
+    "diff_loc": null,
+    "excluded_prose": [],
+    "refused_artifacts": [],
+    "unclassified_files": []
+  }
+}

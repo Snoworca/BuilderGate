@@ -1,0 +1,129 @@
+{
+  "run_id": "2026-12-05.BuilderGate.decision-followup",
+  "head": "fe1908c875545166cb22203e86081a13192b74b9",
+  "server": {
+    "pid": 432021,
+    "head": "fe1908c875545166cb22203e86081a13192b74b9",
+    "dist_mtime": "2026-12-05T16:42:27+09:00 (server/dist/index.js); server/dist/public/index.html 2026-12-05T16:42:08+09:00; frontend/dist/index.html 2026-12-05T16:42:07+09:00",
+    "cmdline": "node dist/index.js (cwd /home/beom/work/git/BuilderGate/server, NODE_ENV=production PORT=2222, BUILDERGATE_CONFIG_PATH inside this checkout)",
+    "health": {
+      "status": "ok",
+      "https": true,
+      "pid": 432021,
+      "rootsForeign": false,
+      "buildId": "d1af2a5b00a3"
+    },
+    "ui_version": "v0.11.25 · fe1908c8",
+    "listeners": "WSL 2222/2221/23333(127.0.0.1)/23334(0.0.0.0) all pid 432021; nothing of ours on 3333/3334 (Windows relay PID 157576 only on 127.0.0.1:23333 and [::1]:2222)"
+  },
+  "setup": {
+    "build": "frontend then server rebuilt one at a time at HEAD fe1908c8, both EXIT=0",
+    "preflight": "pgrep \"playwright test\" empty; MCP port printed 23333 before start; WSL had 0 BUILDERGATE_* variables",
+    "config": "server/data/verify-config.json5 (mode 600, gitignored) = server/config.json5 with a random password and a new jwtSecret; encrypted on first boot; 2FA Disabled",
+    "workspace": "Recheck-WS a488e62e-dcd3-4524-becc-61b5b15ce9e8 with one bash tab sess_a5197019-b712-4c17-b941-5f4a1853c3e3",
+    "request": "DR-0005 sent from inside the bash tab with a node helper (MCP key as Bearer from a 600 file, initialize then tools/call on http://127.0.0.1:23333/mcp); one single-choice item whose detail holds a 25-node flowchart TD (viewBox 0 0 131.27 2391); openClients 1",
+    "browser": "Playwright MCP browser tools against https://localhost:2222/?decision=DR-0005 only; playwright test never run. Phone: viewport 390x844 + CDP touch emulation (5 touch points): (pointer: coarse) true, (hover: none) true, maxTouchPoints 5, surface class decision-surface-mobile; taps and swipes sent as CDP touch events. Desktop: 1280x800, touch emulation off: (pointer: coarse) false, maxTouchPoints 0"
+  },
+  "steps": [
+    {
+      "id": "A",
+      "name": "390x844 touch, fitted size: box not clipped, page swipe reaches Step 25",
+      "result": "pass",
+      "evidence": [
+        "detail opened: viewport box 322x2391 at y 383..2774, SVG 131x2391 at y 383..2774 (box height = fitted diagram height); data-decision-mermaid-height-capped absent (null), computed max-height none, touch-action pan-x pan-y, transform translate(0px, 0px) scale(1)",
+        "Step 1 at y 391..438, Step 25 at y 2719..2766 (inside the box, below the screen); page scroller .decision-view is y 61..783, scrollHeight 3120",
+        "5 one-finger swipes up inside the diagram (y 700 to 200): page scrollTop 0 → 485 → 970 → 1455 → 1940 → 2398 (its end), transform unchanged; Step 25 then at y 321..368, on screen",
+        "screenshots: /home/beom/work/git/BuilderGate/.playwright-mcp/followup-recheck-A1-phone-fitted-top.png, /home/beom/work/git/BuilderGate/.playwright-mcp/followup-recheck-A2-phone-fitted-step25.png"
+      ]
+    },
+    {
+      "id": "B",
+      "name": "390x844 touch, zoom in once: capped box, one-finger pan to Step 25, original size back to full view",
+      "result": "pass",
+      "evidence": [
+        "tap 확대 at page scrollTop 0: box 322x2391 → 322x591 (y 383..973), data-decision-mermaid-height-capped=\"true\", computed max-height 590.8px = 70 % of 844, touch-action none, transform translate(-40.25px, -298.875px) scale(1.25); page scrollHeight 3120 → 1319",
+        "8 one-finger swipes inside the box (y 740 to 420): transform y −298.875 → −2858.88 in steps of 320 px, page scrollTop stayed 0; Step 25 at y 444..502 inside the box",
+        "tap 원래 크기: box back to 322x2391, attribute absent, max-height none, transform translate(0px, 0px) scale(1), touch-action pan-x pan-y, Step 1 at y 391..438",
+        "layout: the three buttons stayed at y 392 before and after 확대 and after 원래 크기 (scrollTop 0), and at y 127 when 확대 and 원래 크기 were pressed with the page scrolled to 265; scrollTop did not change. The buttons did not jump",
+        "screenshots: /home/beom/work/git/BuilderGate/.playwright-mcp/followup-recheck-B1-phone-zoomed-capped.png, /home/beom/work/git/BuilderGate/.playwright-mcp/followup-recheck-B2-phone-zoomed-step25.png, /home/beom/work/git/BuilderGate/.playwright-mcp/followup-recheck-B3-phone-reset-uncapped.png"
+      ]
+    },
+    {
+      "id": "C",
+      "name": "390x844 touch, zoom out to the minimum: whole diagram inside the box",
+      "result": "pass",
+      "evidence": [
+        "7 taps on 축소: scale 0.8 → 0.64 → 0.512 → 0.4096 → 0.32768 → 0.262144 → 0.25, then 축소 disabled; attribute absent at every step, box stayed y 383..2774 (2391 px)",
+        "at scale 0.25: SVG 33x598 at x 174..207, y 1279..1877, inside the box x 29..351, y 383..2774; Step 1 y 1281..1293, Step 25 y 1863..1875; all inside",
+        "3 page swipes (scrollTop 1169) brought the whole small diagram on screen (Step 1 y 112..124, Step 25 y 694..706)",
+        "screenshots: /home/beom/work/git/BuilderGate/.playwright-mcp/followup-recheck-C1-phone-min-zoom-top.png, /home/beom/work/git/BuilderGate/.playwright-mcp/followup-recheck-C2-phone-min-zoom-diagram.png"
+      ]
+    },
+    {
+      "id": "D",
+      "name": "1280x800 mouse: capped box, drag to the last node, Ctrl+wheel zoom",
+      "result": "pass",
+      "evidence": [
+        "fitted size: box 1212x560 (560 = 70 % of 800), data-decision-mermaid-height-capped=\"true\", max-height 560px, SVG 131x2391; toolbar has 확대/축소/원래 크기/새 창으로 열기",
+        "mouse drag from y 545 to y 61 inside the box, 4 times: transform translate(0px, −484px) → translate(0px, −1936px) scale(1), page scrollTop stayed 294; Step 25 at y 441..488 inside the box (y 41..601)",
+        "Ctrl+wheel up on the diagram: translate(-151.5px, -67.625px) scale(1.25), wheel defaultPrevented true, visualViewport.scale 1, page scrollTop unchanged; Ctrl+wheel down: back to scale(1), defaultPrevented true; plain wheel 60: page scrollTop 284 → 344, transform unchanged, defaultPrevented false",
+        "screenshots: /home/beom/work/git/BuilderGate/.playwright-mcp/followup-recheck-D1-desktop-capped.png, /home/beom/work/git/BuilderGate/.playwright-mcp/followup-recheck-D2-desktop-step25.png"
+      ]
+    },
+    {
+      "id": "E",
+      "name": "cleanup",
+      "result": "pass",
+      "evidence": "DR-0005 cancelled with buildergate.decision.cancel from the bash tab (status cancelled; decision.list empty); workspace a488e62e-dcd3-4524-becc-61b5b15ce9e8 deleted by its exact id (HTTP 200, only Workspace-1 left); browser closed; pid 432021 checked (cmdline node dist/index.js, cwd this checkout server, PORT=2222, NODE_ENV=production) and stopped with SIGTERM, process gone; 2222/2221/23333/23334 free; Windows 2001/2002/3333/3334 still PID 74584; verify-config.json5, password, JWT and MCP key files deleted; 0 secret hits in the scratch files, server log and Playwright MCP logs"
+    }
+  ],
+  "defects": [
+    {
+      "id": "R1",
+      "issue": "#356",
+      "severity": "low",
+      "description": "On touch, 확대 at the fitted size moves the visible part of the diagram. The zoom keeps the middle of the old 2391 px box in place (transform y −298.875), then the box shrinks to 591 px, so right after the tap Step 1 is at y 94..152, about 290 px above the top edge of the box (383). The start of the diagram is hidden until the user drags down. The buttons themselves do not move.",
+      "repro": "390x844 touch. Open DR with a 25-node flowchart TD in an item detail, open 자세히, page at the top, tap 확대 once: the box shows the diagram from about Step 4, not Step 1."
+    },
+    {
+      "id": "R2",
+      "issue": "#356",
+      "severity": "low",
+      "description": "On touch the toolbar stays at the top of the uncapped 2391 px box and is not sticky. After the user scrolls down about 330 px the buttons are off screen, so from Step 25 (scrollTop 2398, toolbar at y −2011) the user must scroll back to the top to zoom.",
+      "repro": "390x844 touch, same request, swipe up to Step 25: 확대/축소/원래 크기 are not on screen."
+    },
+    {
+      "id": "R3",
+      "issue": "#356",
+      "severity": "low",
+      "description": "On touch at scale below 1 the box keeps its full 2391 px height and the diagram sits in its middle. At scale 0.25 the 598 px diagram starts 896 px below the top of the box, so the screen shows an empty box until the page is scrolled about 3 swipes.",
+      "repro": "390x844 touch, same request, tap 축소 seven times at page top: the box on screen is empty; the diagram is at y 1279..1877."
+    },
+    {
+      "id": "R4",
+      "issue": "-",
+      "severity": "low",
+      "description": "At 1280x800 the sticky summary footer (y 565..800) covers the lowest 36 px of the 560 px diagram box when the box is scrolled to the top of the view (y 41..601). A mouse drag that starts in that strip lands on the footer and does nothing. Same root as D2 of live-check.json (large summary area).",
+      "repro": "1280x800 mouse, same request, scroll the diagram box to the top of the view, start a drag at y 571: transform does not change; start at y 545: the diagram pans."
+    }
+  ],
+  "notes": [
+    "D1 of live-check.json (bottom of a tall diagram not reachable on a phone at the fitted size and at minimum zoom) is fixed at fe1908c8.",
+    "Touch was emulated through CDP on the Playwright MCP browser; no real phone was used. No real AI agent was started.",
+    "A first attempt used CDP device-metrics override; page.screenshot reset it to 1280x800, so those measurements were thrown away and steps A to C were run again with the Playwright viewport at 390x844 plus CDP touch emulation (innerWidth 390 checked in every measurement).",
+    "server/data/verify-config.json5.bak from an earlier run was left as found. Workspace-1 and the dev files in server/data were not touched; mcp-control-config.json still says port 23333.",
+    "No product code or test was edited and nothing was committed."
+  ],
+  "cleanup": {
+    "decision_requests": "DR-0005 cancelled",
+    "workspace": "a488e62e-dcd3-4524-becc-61b5b15ce9e8 deleted",
+    "server": "pid 432021 SIGTERM, gone",
+    "ports": "2222/2221/23333/23334 free",
+    "private_files": "verify-config.json5, password file, JWT file, MCP key file deleted",
+    "secret_scan": "0 hits"
+  },
+  "prod_listeners_before": "TCP 0.0.0.0:2001 LISTENING 74584; 0.0.0.0:2002 74584; 0.0.0.0:3333 74584; 0.0.0.0:3334 74584; [::]:2001 74584; [::]:2002 74584",
+  "prod_listeners_after_start": "TCP 0.0.0.0:2001 LISTENING 74584; 0.0.0.0:2002 74584; 0.0.0.0:3333 74584; 0.0.0.0:3334 74584; [::]:2001 74584; [::]:2002 74584",
+  "prod_listeners_after": "TCP 0.0.0.0:2001 LISTENING 74584; 0.0.0.0:2002 74584; 0.0.0.0:3333 74584; 0.0.0.0:3334 74584; [::]:2001 74584; [::]:2002 74584",
+  "prod_unchanged": true
+}

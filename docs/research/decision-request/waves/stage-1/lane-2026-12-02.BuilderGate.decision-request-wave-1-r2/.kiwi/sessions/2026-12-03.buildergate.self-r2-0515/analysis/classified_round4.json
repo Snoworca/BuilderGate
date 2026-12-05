@@ -1,0 +1,56 @@
+{
+  "immediate_fix": [
+    {
+      "id": "R3-401",
+      "rationale": "In-scope (DecisionService, reached by the REST GET/draft/submit/dismiss/cancel routes wired in index.ts). The round-3 refactor changed read behaviour on a real call path: a stored request.json holding a JSON array now answers DECISION_DOCUMENT_UNAVAILABLE ('the request document is not a JSON object') and dismiss/cancel close it with documentUnavailable, where before it was served as request:[...]. No test pins it: reverting the predicate keeps all 29 DecisionService tests green (reviewer mutation probe), and grep finds the reason string only in DecisionService.ts:376. The project's mandatory TDD rule requires every behaviour change to be guarded by a test, so the change can regress silently. Fix is test-only: one DecisionService test that overwrites the fake store document with '[1]', expects DECISION_DOCUMENT_UNAVAILABLE with that reason on get, and documentUnavailable on dismiss; confirm it goes red when the predicate is reverted to the pre-refactor check.",
+      "estimated_complexity": "low",
+      "is_behavioral": false,
+      "tags": [
+        "test-gap",
+        "DR-DEC-001 AC-7",
+        "FR-DEC-001 AC-5",
+        "refactor-behaviour-change"
+      ]
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    {
+      "id": "R3-401",
+      "tier": "block",
+      "family": "untested-behaviour-change-in-refactor",
+      "introduced_by_round": 3,
+      "family_action": null
+    }
+  ],
+  "discussion_needed": [],
+  "rejected": [
+    {
+      "id": "R3-402",
+      "rationale": "Reviewer dropped it: only a notifier that mutates the row could tell the old and new ordering apart; the production notifier (decisionFeature.ts) only broadcasts, and the 56-scenario differential probe shows identical outputs.",
+      "rejection_category": "unproven_speculation"
+    },
+    {
+      "id": "R3-403",
+      "rationale": "Reviewer dropped it: needs a hand-tampered row (form_types is written as JSON.stringify(array) and is NOT NULL). Both versions throw and the transaction rolls back; no real call path produces a JSON-null form_types.",
+      "rejection_category": "corrupt_data_only"
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "R3-4-CC01",
+      "decision": "dismissed",
+      "reason": "The fix removes hash from StoredDecisionDocument and changes what DecisionDocumentStore.writeRequest returns, which changes an exported interface. The only real store already uses decisionBodyHash, so doc_hash and duplicate detection share one rule in production; the restated sha256 is only in the test fake. Marginal for the cost."
+    },
+    {
+      "id": "R3-4-CC02",
+      "decision": "fix",
+      "reason": "Valid and cheap. close(id, to) is a private helper that the round-3 refactor added, and 'close' already means closing decisions.db in DecisionFeature. A name such as closeUndecided states what it does without the doc comment. The rename touches only the private method and its two call sites (DecisionService.ts 261, 266, 318); no exported signature or test changes."
+    },
+    {
+      "id": "R3-4-CC03",
+      "decision": "dismissed",
+      "reason": "Not valid as stated. isWellFormedUnicode is used by both the document store (writeRequest, decisionDocuments.ts:48) and the service (requestBodyProblem, DecisionService.ts:451). The store module is the dependency both share, so the predicate belongs there. isJsonObject is used only by the service, so keeping it in the service is consistent. Moving either would add churn for no gain."
+    }
+  ]
+}

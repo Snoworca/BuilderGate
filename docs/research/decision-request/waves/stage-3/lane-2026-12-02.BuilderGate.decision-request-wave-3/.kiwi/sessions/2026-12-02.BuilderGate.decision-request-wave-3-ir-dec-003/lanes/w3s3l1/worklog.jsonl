@@ -1,0 +1,9 @@
+{"ts":"2026-12-03T00:52:36.854Z","event":"phase_start","run_id":"2026-12-02.BuilderGate.decision-request-wave-3-ir-dec-003"}
+{"ts":"2026-12-03T00:52:36.854Z","event":"run_start","req_ids":["IR-DEC-003"]}
+{"ts":"2026-12-03T00:57:10.360Z","event":"tdd_review_done","iter":1,"finding_summary":{"kept":5,"dropped":8},"note":"kept 1-4 applied to tests; kept 5 (mcp:decisions.write scope) belongs to SEC-DEC-001 AC-1/AC-2, next in this lane"}
+{"ts":"2026-12-03T00:57:10.360Z","event":"tdd_red_confirmed","exit_code":1,"test_names":7}
+{"ts":"2026-12-03T01:03:44.932Z","event":"impl_done","iter":1}
+{"ts":"2026-12-03T01:03:44.932Z","event":"prickly_review_done","iter":1,"finding_summary":{"kept":4,"dropped":8}}
+{"ts":"2026-12-03T01:03:44.932Z","event":"test_green","exit_code":0}
+{"ts":"2026-12-03T01:03:44.932Z","event":"regression_done","passed":"all","failed":0}
+{"ts":"2026-12-03T01:03:44.932Z","event":"run_done","deferred_mutations":8}

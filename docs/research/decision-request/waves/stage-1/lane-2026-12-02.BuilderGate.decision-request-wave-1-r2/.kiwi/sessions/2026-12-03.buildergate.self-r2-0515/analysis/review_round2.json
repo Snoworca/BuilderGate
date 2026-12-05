@@ -1,0 +1,76 @@
+{
+  "findings": [
+    {
+      "id": "R3-201",
+      "axis": "P1",
+      "verdict": "keep",
+      "evidence": {
+        "command": "cd server && npx tsx --test src/services/decision/__probe_r3_cancel_delivery.test.ts  (temporary probe reusing the DecisionService.test.ts harness; deleted after run)",
+        "output": "PROBE dismissed -> {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\"} | cancelled -> {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\"} | dismissed with doc -> {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"status\":\"dismissed\"} | pending no-doc -> {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\"}  (tests 1, fail 1, AssertionError 3 !== 0)",
+        "intent_output": "FR-DEC-001 AC-10: a change outside design §6.3 (dismissed/cancelled -> pending via cancelDelivery) shall be answered with the current state: {ok:false, code:DECISION_STATE_CONFLICT, decision.status:\"dismissed\"|\"cancelled\", decision.request:null, documentUnavailable:<reason>} — the same answer the round-2 fix now gives for draft/submit on a closed request whose document is gone."
+      },
+      "drop_reason": "",
+      "title": "cancelDelivery on a closed request whose request.json is gone answers DECISION_DOCUMENT_UNAVAILABLE instead of the current state (R3-102 fixed only for draft/submit)",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "267-277, 294-297"
+      },
+      "description": "The round-2 fix routes the closed-request refusal of checkDraft through documentOrUnavailable, but transition() still calls readDocument() first for every rule without closesWithoutDocument and returns the read failure before the conditional UPDATE decides whether the transition is even allowed. cancelDelivery (the only decided->pending path, FR-DEC-001 AC-10) on a dismissed or cancelled request whose document is missing therefore answers DECISION_DOCUMENT_UNAVAILABLE instead of the current state; with the document present the same call correctly answers DECISION_STATE_CONFLICT with status dismissed. The answer for a disallowed transition now depends on whether the file exists — the same defect class as R3-102, left in the remaining caller of the same code path. cancelDelivery has no REST route yet in this wave, so no user-facing path reaches it today; it is a DecisionService contract defect.",
+      "suggested_fix": "In transition(), decide the refusal before requiring the document: read documentOrUnavailable(id); if the read failed and the row status is not one of the from-statuses (or the rule.where precondition fails), return this.refusal(id, thatStandIn); require document.ok only when the update can actually proceed. Add the cancelDelivery case (dismissed and cancelled, document deleted) to the round-2 test.",
+      "is_behavioral": true,
+      "tags": [
+        "FR-DEC-001",
+        "AC-10",
+        "incomplete-fix",
+        "R3-102-sibling"
+      ]
+    }
+  ],
+  "clean_code": [],
+  "coverage_rows": [
+    {
+      "file": "server/src/services/decision/DecisionService.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "test('FR-DEC-001 AC-10 a draft or submit on a closed request whose document is gone answers its current state, not DECISION_DOCUMENT_UNAVAILABLE', async () => {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.ts",
+      "hunks_total": 4,
+      "anchors": [
+        "    const read = this.readDocument(id);",
+        "    const document = rule.closesWithoutDocument ? this.documentOrUnavailable(id) : this.readDocument(id);",
+        "  private documentOrUnavailable(id: string): RequestDocument {",
+        "    if (request.status !== 'pending') return this.refusal(id, this.documentOrUnavailable(id));"
+      ],
+      "findings": [
+        "R3-201"
+      ]
+    }
+  ],
+  "resolved_findings": [
+    {
+      "id": "R3-102",
+      "status": "resolved",
+      "evidence": "checkDraft now returns this.refusal(id, this.documentOrUnavailable(id)) for a non-pending request; new test \"FR-DEC-001 AC-10 a draft or submit on a closed request whose document is gone answers its current state...\" covers dismissed/cancelled/decided x draft/submit and asserts DECISION_STATE_CONFLICT, status, request:null, documentUnavailable string, no answer rows changed, no notifier call. `npx tsx --test src/services/decision/DecisionService.test.ts` -> tests 28, pass 28, fail 0. The same defect class remains in cancelDelivery (R3-201)."
+    }
+  ],
+  "unresolved_findings": [
+    {
+      "id": "R3-101",
+      "status": "unresolved (record, out of this lane by instruction)",
+      "evidence": "round-2 diff does not touch register/insertDecisionRequest or decisionDocuments.ts"
+    }
+  ],
+  "notes": "Round-2 range is 2 files / 5 hunks. The pending-request paths keep answering DECISION_DOCUMENT_UNAVAILABLE for draft/submit/cancelDelivery with the document gone, which matches the existing test at DecisionService.test.ts:509 and is not raised. get() on a closed request whose document is gone still answers DECISION_DOCUMENT_UNAVAILABLE rather than the state; get is not a status change so AC-10 does not cover it — not raised, mentioned only for the host. Out-of-lane items R1-001, R1-003, R1-005, R1-006, R1-007 not re-raised. Probe file server/src/services/decision/__probe_r3_cancel_delivery.test.ts was created, run, and deleted; git status is unchanged (only the untracked .kiwi session folder).",
+  "summary": {
+    "total": 1,
+    "by_verdict": {
+      "keep": 1,
+      "residual": 0,
+      "drop": 0
+    }
+  }
+}

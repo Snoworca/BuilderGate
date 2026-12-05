@@ -1,0 +1,71 @@
+{
+  "355": {
+    "result": "reproduced",
+    "test_file": "server/src/services/McpMessageSendReplyWait.test.ts",
+    "test_name": [
+      "FR-MCP-011 #355: a delivered message.send result tells the caller the reply comes later as input in its own terminal and to wait for it",
+      "FR-MCP-011 #355: the message.send tool description says the reply comes later as input in the sender's terminal and to wait for it"
+    ],
+    "run_command": "cwd=server: timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx --test src/services/McpMessageSendReplyWait.test.ts",
+    "red_output": "tests 2 · pass 0 · fail 2\n✖ ...result tells the caller...: AssertionError: the result gives the caller no sentence about the reply arriving later in its terminal or about waiting: {\"ok\":true,\"assignmentId\":\"assignment_<uuid>\",\"auditId\":\"audit_<id>\",\"status\":\"delivered\"}\n✖ ...tool description says...: AssertionError: the description does not tell the sender that the reply arrives later in its terminal or that it should wait\n(setup asserts passed: ok === true, one delivery)",
+    "cause": "C1 (high): a successful buildergate.message.send returns only {ok, assignmentId, auditId, status:'delivered'}. Neither the result, the tool description (it says only 'so the receiver knows where to reply') nor the server instructions (they tell the RECEIVER to answer with message.send to the tagged sessionKey) tell the SENDER that the reply arrives later as input in its own terminal and that it should end its turn and wait. An agent that sees only 'delivered' has no way to know where the answer comes from, so it searches (terminal.read etc.). This is client-agnostic, so Claude Code gets the same nothing; Claude Code may simply infer it better. C2 (medium, not tested): the default deliveryMode is paste, so a reply sent back without deliveryMode submit sits in the sender's input box unsubmitted and an idle sender agent never gets a new turn; the instructions do not tell the receiver to submit replies. C3 (low): Codex reads initialize instructions per its own docs (docs/research/2026-12-02.skills-over-mcp.md:77), and the instructions lack the wait guidance anyway.",
+    "cause_file_line": "server/src/services/McpToolService.ts:1676-1681",
+    "evidence_file_lines": [
+      "server/src/services/McpToolService.ts:3199-3203 (tool description)",
+      "server/src/services/McpToolService.ts:200-225 (server instructions; 214-216 receiver-side only)",
+      "server/src/services/McpToolService.ts:1918-1919 and server/src/index.ts:633 (default paste, C2)"
+    ],
+    "related_requirements": [
+      "FR-MCP-011 (stable, implemented) — closest requirement; none of its AC-1..AC-8 covers the sender waiting, so the test cites the requirement without an AC number",
+      "FR-MSG-007 (precedent: room.send result carries a what-to-do hint)"
+    ],
+    "spec_judgement": "Independent subagent (given only FR-MCP-011, the issue text and the observed result/description/instructions): VERDICT unclear — not a violation of an existing AC, but not specified behaviour either; a requirement gap. The issue's own completion condition states the needed contract, so the run keeps the result 'reproduced' and leaves the test in place.",
+    "report_path": "docs/analysis/kiwi-bug-repro-2026-12-05.buildergate.repro-081415-4cf8/"
+  },
+  "358-1": {
+    "result": "reproduced",
+    "test_file": "frontend/tests/unit/lightThemeTokens.test.ts",
+    "test_name": "FR-UIDS-018 AC-4: live stylesheets draw no colour of their own, outside a short list with reasons",
+    "red_output": "✖ FR-UIDS-018 AC-4: live stylesheets draw no colour of their own, outside a short list with reasons\n  AssertionError [ERR_ASSERTION]: inline colours; use a token from tokens.css\n  + actual - expected\n  + [ 'components/UsageLimits/UsageLimits.css: .usage-mark-claude { color: #d97757 }' ]\n  - []\n      at TestContext.<anonymous> (tests/unit/lightThemeTokens.test.ts:447:10)\nℹ tests 1 · pass 0 · fail 1",
+    "run_command": "cwd=frontend: timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 node --experimental-strip-types --test --test-name-pattern=\"live stylesheets draw no colour\" tests/unit/lightThemeTokens.test.ts",
+    "cause": "The rule .usage-mark-claude writes the colour literal #d97757 instead of a token. The token --agent-claude already exists with the same dark value (#d97757) and a light value (#c15f3c), so the light theme keeps the dark colour. The existing guard reports exactly this line. No new test file was written: the existing red test is the reproduction.",
+    "cause_file_line": "frontend/src/components/UsageLimits/UsageLimits.css:114",
+    "evidence_file_lines": [
+      "frontend/src/styles/tokens.css:177",
+      "frontend/src/styles/tokens.css:476",
+      "frontend/tests/unit/lightThemeTokens.test.ts:429-449"
+    ],
+    "related_requirements": [
+      "FR-UIDS-018 AC-4"
+    ],
+    "report_path": "docs/analysis/kiwi-bug-repro-2026-12-05.buildergate.repro-080902-dce3/"
+  },
+  "358-2": {
+    "result": "reproduced-no-test",
+    "test_file": null,
+    "test_name": "WsRouter preserves queued input across replay refresh (server/src/test-runner.ts:479, function testWsRouterPreservesInputQueueAcrossReplayRefresh)",
+    "repro_script": "docs/analysis/kiwi-bug-repro-2026-12-05.buildergate.repro-080902-dce3/repro-358-2.ts",
+    "red_output": "Natural failure NOT reproduced: the single test, run alone 30 times with BUILDERGATE_TEST_FILTER, passed 30/30. Injected clock (repro-358-2.ts, same stubs and steps as the test, wall clock moved forward between handleInput and the ACK): advance 0 ms -> {\"writeInput\":[\"preserved\"],\"rejected\":[]} pass; 2900 ms -> pass; 3001 ms -> {\"writeInput\":[],\"rejected\":[{\"reason\":\"timeout\",\"inputSeqStart\":1}]}, which makes the test's last assert.deepEqual(calls.writeInput.map(d => d.data), ['preserved']) fail.",
+    "cause": "Timing dependency in the TEST, not a product bug (confidence medium). Queued input gets queuedAt = Date.now(); on ACK, input older than MAX_REPLAY_QUEUED_INPUT_AGE_MS (3000 ms) is rejected with reason 'timeout' and never written. The test is fully synchronous and does not freeze the clock, so if more than 3 s of wall time passes between handleInput and handleScreenSnapshotReady (process stall from GC/swap, or a WSL2 clock correction that jumps Date.now), writeInput stays [] and the test fails. This is the only clock-reading branch on the test's path (all 13 Date.now uses in WsRouter.ts checked; replayToken is uuidv4; no module-level mutable state; no other runner test patches Date.now). Rejecting expired input is designed behaviour (sibling test 'WsRouter rejects expired replay input on ACK' asserts it), so a failing test asserting flush after 3 s would contradict the contract; the fix belongs in the test (freeze or inject the clock). Not confirmed as the 2026-12-04 cause: the failure output was never recorded.",
+    "cause_file_line": "server/src/ws/WsRouter.ts:5259-5272",
+    "evidence_file_lines": [
+      "server/src/ws/WsRouter.ts:180",
+      "server/src/ws/WsRouter.ts:3614",
+      "server/src/test-runner.ts:479"
+    ],
+    "related_requirements": [
+      "FR-BGSTAB-015 AC-6 (replay input TTL setting; no requirement sentence fixes the 3 s constant itself)"
+    ],
+    "report_path": "docs/analysis/kiwi-bug-repro-2026-12-05.buildergate.repro-080902-dce3/"
+  },
+  "questions_for_user": [
+    "#355: FR-MCP-011 has no acceptance criterion for the sender-side wait. Add one (e.g. 'the message.send success result, its description and the server instructions say that the reply arrives later as input in the sender's terminal, and that the sender should end its turn and wait for it') to FR-MCP-011 or as a new requirement via kiwi-srs before the fix? The new test currently cites FR-MCP-011 without an AC number.",
+    "#355 C2: should the guidance also tell the receiver to reply with deliveryMode submit (or should replies default to submit), so that an idle sender actually gets a new turn when the reply arrives? Today the default is paste (no Enter).",
+    "#358-2: the 2026-12-04 failure output was not kept. Accept the clock-dependency finding (fix: freeze or inject the clock in the test) without a natural reproduction, or keep the issue open until a failure is captured with its output?"
+  ],
+  "notes": [
+    "report.md was not written in either analysis directory: this agent's harness refuses report files. The full report content is this JSON; input.md, causes.md, attempts.md, state.json (finished) and repro-358-2.ts are in the analysis directories.",
+    "All runs used an isolated temporary copy (no .git, server/certs, server/data, credential files) with env -i, a temporary HOME, timeout 180 and --max-old-space-size=2048, one process at a time. No server was started; ports 2001/2002/3333/3334 were not touched. The copy was deleted afterwards.",
+    "Files left in the repository: server/src/services/McpMessageSendReplyWait.test.ts (new, red, the #355 reproduction) and the two docs/analysis/kiwi-bug-repro-* directories. Nothing committed; no product code changed."
+  ]
+}

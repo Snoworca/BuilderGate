@@ -1,0 +1,50 @@
+{
+  "lane_cap": 1,
+  "depends": {
+    "2026-12-02.BuilderGate.decision-request-wave-9": []
+  },
+  "declaration": "docs/research/decision-request/waves/waves.json",
+  "declaration_digests": {
+    "2026-12-02.BuilderGate.decision-request-wave-9": "847d94a7f1a2d1513e5642c99c030f2f196a2d22df3b66ec1b801fc579b6fd6a"
+  },
+  "sds_digests": {},
+  "lane_count": 1,
+  "stage_count": 1,
+  "lanes": [
+    {
+      "laneId": "lane-2026-12-02.BuilderGate.decision-request-wave-9",
+      "stage": 1,
+      "wave": "2026-12-02.BuilderGate.decision-request-wave-9",
+      "sds": null,
+      "writeSet": [
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/components/decision/DecisionExplanationThread.tsx",
+        "frontend/src/components/decision/DecisionItemCard.tsx",
+        "frontend/src/components/decision/DecisionList.tsx",
+        "frontend/src/components/decision/DecisionSummary.tsx",
+        "frontend/src/components/decision/decisionModel.ts",
+        "frontend/src/services/api.ts",
+        "frontend/tests/e2e/decision-request.spec.ts",
+        "frontend/tests/unit/decisionModel.test.ts",
+        "server/src/routes/decisionRoutes.ts",
+        "server/src/services/McpDecisionTools.test.ts",
+        "server/src/services/McpDecisionTools.ts",
+        "server/src/services/decision/DecisionService.ts",
+        "server/src/services/decision/DecisionServiceExplain.test.ts",
+        "server/src/services/decision/decisionDelivery.ts",
+        "server/src/services/decision/decisionTerminalText.test.ts",
+        "server/src/services/decision/decisionTerminalText.ts"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "index": 1,
+      "laneIds": [
+        "lane-2026-12-02.BuilderGate.decision-request-wave-9"
+      ]
+    }
+  ],
+  "conflicts": []
+}

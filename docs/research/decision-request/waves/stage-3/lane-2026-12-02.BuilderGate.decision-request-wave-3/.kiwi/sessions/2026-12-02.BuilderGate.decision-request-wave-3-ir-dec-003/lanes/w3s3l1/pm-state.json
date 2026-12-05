@@ -1,0 +1,65 @@
+{
+  "run_id": "2026-12-02.BuilderGate.decision-request-wave-3-ir-dec-003",
+  "base_sha": "90d114214f58c76b1849e76697b16aa28dc80365",
+  "sds_path": null,
+  "sds_sha256": null,
+  "target_slug": "decision-request",
+  "req_ids": [
+    "IR-DEC-003"
+  ],
+  "req_filter": [
+    "IR-DEC-003"
+  ],
+  "write_set": [
+    "server/src/services/McpDecisionTools.test.ts",
+    "server/src/services/McpDecisionTools.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/McpToolService.ts"
+  ],
+  "started_at": "2026-12-02T23:42:14.541Z",
+  "last_updated_at": "2026-12-03T00:50:00.019Z",
+  "pm_version": "0.1",
+  "run": {
+    "status": "done",
+    "started_at": "2026-12-03T00:50:00.019Z",
+    "ended_at": "2026-12-03T01:09:33.120Z",
+    "coder_run_id": "2026-12-02.BuilderGate.decision-request-wave-3-ir-dec-003",
+    "result_summary": "IR-DEC-003: get full payload, list filters/order/rows, cancel + DECISION_STATE_CONFLICT. cancel actor recorded in audit only (decisions.db has no column; decisionDatabase.ts outside write set).",
+    "changed": true,
+    "commit_sha": "95928bdeba827c823bbbaf7bbac500935f302773",
+    "commits": [
+      {
+        "req_id": "IR-DEC-003",
+        "test_sha": "33fbe4c6c8d0eac2c8ce652d55872ab1da71bdb5",
+        "implementation_sha": "95928bdeba827c823bbbaf7bbac500935f302773"
+      }
+    ],
+    "questions": [],
+    "attempts": 2
+  },
+  "last_question": null,
+  "last_error": "resumed after WSL restart: first coder attempt lost with no changes",
+  "lifecycle_gate_state": {
+    "evaluated_at": "2026-12-02T23:42:14.541Z",
+    "blocked_req_ids": [],
+    "stability_snapshot": {
+      "IR-DEC-003": "evolving"
+    },
+    "status_snapshot": {
+      "IR-DEC-003": "planned"
+    }
+  },
+  "req_coverage": {
+    "IR-DEC-003": {
+      "status_at_start": "planned",
+      "status_at_end": "planned",
+      "stability_at_start": "evolving",
+      "all_done": true
+    }
+  },
+  "final_mutations": [],
+  "pending_mutations": [],
+  "report_path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-3/.kiwi/sessions/2026-12-02.BuilderGate.decision-request-wave-3-ir-dec-003/lanes/w3s3l1/reports/pm-2026-12-03T01-09-33-120Z.md",
+  "doculight_viewer_id": null,
+  "clean_code_skip": false
+}

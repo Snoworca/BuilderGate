@@ -1,0 +1,25 @@
+{
+  "mode": "self",
+  "pr_url": null,
+  "pr_number": null,
+  "self_scope": {
+    "source": "base-head",
+    "files": [
+      "server/src/index.ts",
+      "server/src/services/McpDecisionTools.test.ts",
+      "server/src/services/McpDecisionTools.ts",
+      "server/src/services/McpFederation.ts",
+      "server/src/services/McpManagementTools.test.ts",
+      "server/src/services/McpSecurityContract.ts",
+      "server/src/services/McpToolService.ts",
+      "server/src/services/decision/DecisionService.ts",
+      "server/src/services/decision/decisionRequestValidation.ts",
+      "server/src/test-runner.ts"
+    ],
+    "commit_range": "8ff24ab83f7ba989a11631f85749cf061c4aeb9e..HEAD",
+    "diff_loc": 1789,
+    "excluded_prose": [],
+    "refused_artifacts": [],
+    "unclassified_files": []
+  }
+}

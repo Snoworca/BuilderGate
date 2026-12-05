@@ -1,0 +1,162 @@
+{
+  "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-7",
+  "head_sha": "a1b052df783ca79f0a0963b3445cca0727f5f70a",
+  "commits": [
+    "132cf9f00e1286e2fb3140bb5b1e27e84c9573d0",
+    "c281e46aee0ba8378192659cfdd6273850527dfc",
+    "235166e0547881587b33663f59a7d53a2cf9bc0a",
+    "a0ff319b15b102a9e453703e1db55b95cea8a648",
+    "11c3aaa401882bb67d6286bf9da1648ef1e09cfd",
+    "9ad74c75bc91dc5362ccc7b3d84fb37cca8e440e",
+    "55d1b758b9822756cd1223e9a1a2b84bcd3676c4",
+    "df3591162b86eb92c482c0c02ef1de076de9a116",
+    "1a56579071944ea7edf8fa61b5ef25640572379c",
+    "a1b052df783ca79f0a0963b3445cca0727f5f70a"
+  ],
+  "requirements": {
+    "landed": [
+      "FR-DEC-008",
+      "FR-DEC-010",
+      "FR-DEC-009"
+    ],
+    "failed": null,
+    "held": []
+  },
+  "deferred_queue": {
+    "path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-7/.kiwi/deferred-srs-mutations.jsonl",
+    "entries": 27
+  },
+  "red_evidence": [
+    {
+      "test_id": "frontend/tests/unit/decisionListModel.test.ts (FR-DEC-008 AC-1..AC-7)",
+      "failure": "ERR_MODULE_NOT_FOUND: src/components/decision/decisionListModel.ts"
+    },
+    {
+      "test_id": "FR-DEC-008 AC-2 a list row carries its draft progress",
+      "failure": "AssertionError: undefined !== 2 (draftAnswered missing)"
+    },
+    {
+      "test_id": "frontend/tests/unit/decisionDeepLink.test.ts (FR-DEC-010 AC-1..AC-6)",
+      "failure": "14/15 failed before implementation: decisionDeepLink stub returned null, decisionSurfaceFor not exported, no useDecisionDeepLink in App.tsx, no .decision-mobile-bar"
+    },
+    {
+      "test_id": "decisionListModel.test.ts (FR-DEC-009 AC-1..AC-8)",
+      "failure": "Cannot find module src/components/decision/DecisionHeaderButton.tsx"
+    },
+    {
+      "test_id": "mobileDrawerMenu.test.ts FR-DEC-009 AC-4",
+      "failure": "drawer entry list lacks 'decisions' (deepEqual failed)"
+    },
+    {
+      "test_id": "DecisionService.test.ts FR-DEC-009 AC-1",
+      "failure": "list row unreadAnswers undefined (expected 1)"
+    },
+    {
+      "test_id": "DecisionService.test.ts FR-DEC-008 AC-2 whitespace-only text is blank",
+      "failure": "1 !== 0"
+    },
+    {
+      "test_id": "DecisionService.test.ts FR-DEC-008 AC-2 multiple counts only from its min",
+      "failure": "1 !== 0"
+    },
+    {
+      "test_id": "decisionListModel.test.ts FR-DEC-009 AC-7 arrival while first read in flight",
+      "failure": "'' !== 'DR-0171'"
+    },
+    {
+      "test_id": "decisionListModel.test.ts decision surface z-index above phone views",
+      "failure": ".decision-surface-page 40 below git 1200 -> false"
+    },
+    {
+      "test_id": "decisionListModel.test.ts FR-DEC-008 AC-6 all-requests link",
+      "failure": "TypeError: isOpenedInsteadOfList is not a function"
+    },
+    {
+      "test_id": "decisionListModel.test.ts FR-DEC-009 AC-7 broadcast about an already-pending request during first read raises no notice",
+      "failure": "'DR-0190' !== ''"
+    },
+    {
+      "test_id": "decisionModel.test.ts FR-DEC-008 AC-6 already-open single request comes forward with All requests",
+      "failure": "the open window comes to the front: actual 'other-window'"
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "rounds": 3,
+    "check_review_round": "PASS",
+    "state": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-7/.kiwi/sessions/2026-12-04.buildergate.self-w7s6l1/state.json",
+    "artifacts": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-7/docs/analysis/kiwi-review-fix-loop-2026-12-04.buildergate.self-w7s6l1",
+    "kept_findings": [],
+    "declared_limits": [
+      {
+        "id": "FND-004",
+        "reason": "status=all feed reread on every broadcast; PRD-44 forbids pruning, FR-DEC-008 AC-1/AC-7 require completed rows from the one feed; cost not measured",
+        "evidence": "classified_findings.json"
+      },
+      {
+        "id": "FND-005",
+        "reason": "App wiring proven by source-text tests (repository convention, 18 files at base); decision logic covered by pure-function tests",
+        "evidence": "classified_findings.json"
+      }
+    ],
+    "standing_decision_applied": [
+      "Round 2 blocking findings were all introduced by round 1 (fix-induced-defects-majority). Per the dispatch standing decision, the recommended fixes were applied test-first and one confirmation round ran (round 3 PASS).",
+      "FND-006 classified product_decision by the classifier; recommended option (a) — an All requests link in the window opened instead of the list — was applied. Options (b) narrow AC-6 / (c) leave as is remain open to the user."
+    ],
+    "rejected": [
+      "FND-008 (grid focus does not hide cells)",
+      "FND-009..FND-013 dropped by reviewer"
+    ],
+    "clean_code_unresolved": [
+      {
+        "id": "CC-R3-001",
+        "location": {
+          "file": "server/src/services/decision/DecisionService.ts",
+          "line_range": "315, 326"
+        },
+        "reason": "raised in the confirmation round; the one-confirmation-round limit ended the run before a second clean code round"
+      },
+      {
+        "id": "CC-R3-002",
+        "location": {
+          "file": "frontend/src/components/decision/decisionListModel.ts",
+          "line_range": "6"
+        },
+        "reason": "raised in the confirmation round; the one-confirmation-round limit ended the run before a second clean code round"
+      }
+    ]
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "srs_deltas": [
+    "IR-DEC-001 AC-5: decisions:changed payload now carries created:true on a registration broadcast only (FND-R2-001); the AC text says \"id and a small pending summary\" — a change note or AC clarification is needed.",
+    "IR-DEC-001 / FR-DEC-008 AC-2, FR-DEC-009 AC-1: GET /api/decisions list rows gain draftAnswered and unreadAnswers; status=all is read by the feed.",
+    "FR-DEC-008 AC-6: a window opened instead of the list shows an All requests link that opens the list without re-applying AC-6 (FND-006 option a).",
+    "FR-DEC-008/009 draft progress uses the same answered rule as submit (whitespace-only text unanswered, multiple counts from its min)."
+  ],
+  "out_of_lease_paths": [
+    "frontend/src/services/api.ts (FR-DEC-008: decisionListApi listAll/dismiss)",
+    "server/src/services/decision/DecisionService.test.ts (FR-DEC-008 AC-2 draftAnswered test)",
+    "frontend/src/components/decision/DecisionWindow.css (FR-DEC-010 AC-5/AC-6 mobile bar and touch sizes)",
+    "frontend/src/components/decision/useDecisions.ts (review fix FND-003: namedBeforeFirstRead)",
+    "frontend/tests/unit/decisionModel.test.ts (review fix FND-006 catalog test)",
+    "frontend/src/components/decision/decisionWindowStore.ts (review fix FND-R2-002, CC-002)",
+    "frontend/src/components/Workspace/WorkspaceTabBar.css (CC-004)",
+    "server/src/services/decision/decisionFeature.ts and decisionFeature.test.ts (review fix FND-R2-001: created flag on registration broadcast)"
+  ],
+  "test_sufficiency": {
+    "verdict": "pass",
+    "gaps": 0,
+    "nonTest_unevidenced": 0,
+    "file": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-7/docs/analysis/kiwi-review-fix-loop-2026-12-04.buildergate.self-w7s6l1/test_sufficiency.json"
+  },
+  "verification": {
+    "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/decision-request/waves/verify.sh",
+    "exit": 0
+  },
+  "notes": [
+    "Review artifacts under docs/analysis/kiwi-review-fix-loop-2026-12-04.buildergate.self-w7s6l1/ and .kiwi/ are left untracked.",
+    "package.json test:unit:decision does not list decisionDeepLink.test.ts or decisionListModel.test.ts (package.json is outside the write set).",
+    "FR-DEC-010 AC-6 pixel sizes and FND-007 z-index were checked by stylesheet text only; no browser run (forbidden in this lane)."
+  ]
+}

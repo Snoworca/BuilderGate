@@ -1,0 +1,61 @@
+{
+  "wave": "wave-2",
+  "round": 1,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "D-1",
+      "reason": "FR-DEC-005 AC-3: probe red-test attempt with nested 7-bit/8-bit paste markers, CR, TAB, BEL, DEL passed (sanitizeTerminalText leaves no ESC/CSI/C0 except LF); no failing evidence."
+    },
+    {
+      "id": "D-2",
+      "reason": "FR-DEC-005 AC-4/AC-5: probe with title \"[from:x]\", 12 items of 500-char labels and 2000-char notes passed (header starts \"[BuilderGate\", labels whole, notes cut to 300 with pointer, last line is buildergate.decision.get, no file path)."
+    },
+    {
+      "id": "D-3",
+      "reason": "FR-DEC-006 AC-6: probe that a rejecting job does not break per-key FIFO in DecisionDeliveryQueue passed."
+    },
+    {
+      "id": "D-4",
+      "reason": "FR-DEC-006 AC-5: probe that BRACKETED_PASTE_OFF with every other hold reason still offers no insert-now passed; attempt() also refuses force when paste is off and maps AGENT_NOT_READY back to a hold."
+    },
+    {
+      "id": "D-5",
+      "reason": "FR-DEC-006 AC-1: suspected that source \"decision-request\" with LF would be refused by the gateway Enter policy; evaluateEnterPolicy (SessionInputGateway.ts:212) only applies to MCP/agent sources, so the bracketed multi-line paste is accepted. pasteFrame.ts is not in the diff (C-004 kept)."
+    },
+    {
+      "id": "D-6",
+      "reason": "FR-DEC-006 AC-7: suspected restart resume would mark deliveries failed before sessions are live; workspaceService.initialize() runs before startDecisionFeature (index.ts:1734/1754), and a present tab with no live session yields holds (AGENT_NOT_FOREGROUND/BRACKETED_PASTE_OFF), not SESSION_GONE."
+    },
+    {
+      "id": "D-7",
+      "reason": "ui_lang added to SCHEMA_V1 without a version bump: decisions.db is not on main and no decisions.db exists in server/data, so no stored v1 file can be hit; not a failing command."
+    },
+    {
+      "id": "D-8",
+      "reason": "IR-DEC-001 AC-5 \"superseded\" broadcast: no supersede path exists yet (replaces effect is FR-DEC-013, wave-6); transition() broadcasts generically for every status change, so it will cover it."
+    },
+    {
+      "id": "D-9",
+      "reason": "FR-DEC-005 AC-1 recommended-fill mark lost on text items: design D-023/D-106 give recommended only to options, so a text item cannot be recommended-filled."
+    },
+    {
+      "id": "D-10",
+      "reason": "FR-DEC-006 AC-3 SESSION_BUSY from SessionStatus \"running\" may hold too often with live agent TUIs: this is the recorded residual FND-1-006 (live check on 2222 in final verification); no offline failing evidence."
+    },
+    {
+      "id": "D-11",
+      "reason": "FR-DEC-006 AC-11: with Press Enter on, the separate Enter write can interleave with a room paste; I-003 explicitly allows interleaving between whole bracketed pastes and each paste is one writeInput call."
+    },
+    {
+      "id": "D-12",
+      "reason": "Constraints: C-001 no sealed file in the diff; C-002 npm run check:consumer-manifest exit 0; C-003 no added decisionId/DecisionRequest type; C-008 no locks; C-011 TerminalResourcePolicy.test.ts 21/21 pass; C-007 i18nGuards passes in verify.sh. Exclusions PRD-43..46: no waiting MCP tool, no auto delete/expiry, no agent-decides tool, none of the PRD-46 items in the diff; PRD-47: result text names decision.get, no file path."
+    }
+  ],
+  "residual": [],
+  "regression": {
+    "command": "bash docs/research/decision-request/waves/verify.sh",
+    "exit_code": 0
+  }
+}

@@ -1,0 +1,24 @@
+{
+ "iter": 1,
+ "fixes": [
+  {
+   "finding_id": "R3-102",
+   "files_changed": [
+    {
+     "path": "server/src/services/decision/DecisionService.ts",
+     "line_range": "294-296, 364-369, 389",
+     "loc_changed": 13
+    },
+    {
+     "path": "server/src/services/decision/DecisionService.test.ts",
+     "line_range": "562-595",
+     "loc_changed": 34
+    }
+   ],
+   "test_title": "FR-DEC-001 AC-10 a draft or submit on a closed request whose document is gone answers its current state, not DECISION_DOCUMENT_UNAVAILABLE",
+   "rationale_full": "checkDraft refused a non-pending request with refusal(id) and no document, so outcome() re-read request.json and, when it was missing, returned DECISION_DOCUMENT_UNAVAILABLE (REST 500) instead of the current state. The fallback that transition already used for closesWithoutDocument ({ok:true, request:null, unavailable: reason}) is now one private helper, documentOrUnavailable(id), used by both transition (closesWithoutDocument) and the non-pending path of checkDraft. submit and saveDraft on a dismissed, cancelled or decided request whose document is gone now answer DECISION_STATE_CONFLICT with the status, request null and documentUnavailable, like dismiss and cancel. A pending request with a missing document still refuses submit and saveDraft with DECISION_DOCUMENT_UNAVAILABLE (existing test unchanged and passing). No exported signature changed; no exception used as control flow.",
+   "mock_scan_passed": true,
+   "external_module_touch": false
+  }
+ ]
+}

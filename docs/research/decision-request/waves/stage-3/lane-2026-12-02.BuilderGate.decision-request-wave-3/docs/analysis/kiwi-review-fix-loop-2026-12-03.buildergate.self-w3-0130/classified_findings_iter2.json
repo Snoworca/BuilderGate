@@ -1,0 +1,44 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-201",
+      "title": "A valid request with no mermaid blocks is sometimes refused with DECISION_TOO_LARGE 'at most 10 mermaid blocks'. The result depends on timing.",
+      "location": {
+        "file": "server/src/services/decision/decisionRequestValidation.ts",
+        "line_range": "57,78-84,95-104,133"
+      },
+      "classification_reason": "Block condition met. The round-1 code refuses ordinary correct input: a 255 KB request with 0 mermaid blocks, every field under 20,000 characters and the total under 256 KB, which IR-DEC-002 AC-4 accepts. Whether it is refused depends on wall-clock timing (cold JIT, GC, a loaded event loop or the host's speed). The refusal reason is also false ('at most 10 mermaid blocks', or 'a mermaid block is larger than 20480 bytes'). The agent cannot fix a request from that reason, so it also breaks the purpose of the AC-5 error shape. The code confirms the cause: when mermaidDiagrams() cannot parse in time (parsesBefore() returns false, or DEEP_NESTING matches), it returns one copy of the whole field for every FENCE_RUN match. Both the mermaid count and the size limit then read those copies.",
+      "fix_direction": "The clock must not decide whether a valid request is accepted. Bound the work by the input (per-field parser work or events, set so that ordinary markdown up to the 20,000-character and 256 KB limits never reaches the bound), or give each field its own budget scaled to its length and much larger than 200 ms. When the bound is reached, answer with a separate, true reason that names the field path ('markdown too complex to measure'). Never answer with a mermaid count or size the request does not have. Required regression test (test-first): a mermaid-free request of about 250 KB with many ts fences answers ok:true, including when the budget is forced to run out through an injected clock or budget. Also test that a large fenced field with one small diagram is not refused for the 20480-byte diagram size."
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    {
+      "id": "FND-201",
+      "tier": "block",
+      "family": "mermaid-limit-measurement",
+      "introduced_by_round": 1,
+      "family_action": null
+    }
+  ],
+  "discussion_needed": [],
+  "rejected": [
+    {
+      "id": "FND-202",
+      "title": "The re-parse in fromMarkdown and its postprocess are not counted against the parse budget",
+      "reason": "The reviewer dropped it, and the evidence supports the drop. The budget is overrun by at most about 2.5x (worst case about 0.5 s per request), latency stays under 1 s, no exception is thrown and no denial of service is shown. The real defect in this mechanism is FND-201. Its fix replaces the wall-clock budget and the double parse (CC-201), so the untimed second pass goes away with it."
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC-201",
+      "decision": "fix",
+      "reason": "Round 1 introduced this duplicate. parsesBefore() runs the micromark document tokenizer only to time it, then fromMarkdown() parses the same text again. The FND-201 fix rewrites this same bound, so one incremental pass (keep the events, then postprocess and compile them) fits that fix and does not widen its scope. It also halves the work being bounded and removes the untimed second pass behind FND-202. This is new code, so CLAUDE.md §10.2 applies without exception."
+    },
+    {
+      "id": "CC-202",
+      "decision": "fix",
+      "reason": "The PARSE_BUDGET_MS name and comment say 'how long one request may spend parsing'. In fact the deadline is a request-wide wall-clock cutoff that changes the verdict, and it also covers the re-parse, the mdast compile and the byte counting. The name and comment hide the very behavior behind FND-201. The FND-201 fix changes or removes this constant anyway, so the new name and comment must state the bound's real meaning and what happens when it is reached."
+    }
+  ]
+}

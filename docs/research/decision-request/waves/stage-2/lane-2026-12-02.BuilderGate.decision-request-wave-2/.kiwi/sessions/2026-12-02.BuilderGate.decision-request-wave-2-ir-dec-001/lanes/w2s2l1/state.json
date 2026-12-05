@@ -1,0 +1,190 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-ir-dec-001",
+  "sds_path": null,
+  "sds_sha256": null,
+  "target": "decision-request",
+  "req_ids": [
+    "IR-DEC-001"
+  ],
+  "mode": "normal",
+  "flags": [
+    "--auto",
+    "--defer-srs-mutation"
+  ],
+  "spawn_context": "pm-child",
+  "started_at": "2026-12-02T22:02:41.754Z",
+  "updated_at": "2026-12-02T22:18:19.470Z",
+  "frozen_at": null,
+  "phase": "done",
+  "next_resume_hint": null,
+  "failed": false,
+  "loop_counters": {
+    "phase1": {
+      "kept": 2,
+      "dropped": 6,
+      "rounds": 1
+    },
+    "phase2": {
+      "kept": 1,
+      "dropped": 8,
+      "rounds": 1
+    }
+  },
+  "red_evidence": {
+    "command": "cd server && npx tsx --test src/services/decision/DecisionService.test.ts src/services/decision/decisionFeature.test.ts src/routes/decisionRoutes.test.ts",
+    "exit_code": 1,
+    "captured_failure": "decisionRoutes.test.ts: SyntaxError: The requested module './decisionRoutes.js' does not provide an export named 'DECISION_ROUTE_ERROR_CODES'; DecisionService.test.ts: ✖ IR-DEC-001 AC-4 ... DECISION_ANSWER_INVALID (actual true expected false: draft accepted), ✖ IR-DEC-001 AC-4 ... DECISION_NOTE_TOO_LONG (accepted); decisionFeature.test.ts IR-DEC-001 AC-5 green (pins existing broadcast)",
+    "timestamp": "2026-12-02T22:09:15.119Z"
+  },
+  "green_evidence": {
+    "command": "cd server && npx tsx --test src/services/decision/*.test.ts src/routes/decisionRoutes.test.ts",
+    "exit_code": 0,
+    "timestamp": "2026-12-02T22:15:47.790Z"
+  },
+  "regression_baseline": {
+    "source": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/regression-baseline.json",
+    "head_sha": "22289e7003d1241e619023f3df5d9364f5a63860",
+    "failed_test_ids": [
+      "frontend/tests/unit/lightThemeTokens.test.ts :: FR-UIDS-018 AC-4"
+    ],
+    "first_edit_head": "eed4d7e9d128807a69f924f8cef219b81878f077"
+  },
+  "mcp_call_log": [
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-001",
+        "type": "test",
+        "reference": "server/src/routes/decisionRoutes.test.ts:275",
+        "covers": "AC-1",
+        "notes": "node:test green: IR-DEC-001 AC-1 behind the real authMiddleware the five decision routes answer 401 without a valid token and are served with one; also pins the index.ts mount"
+      },
+      "args_hash": "55b54fda40902e5ebe32e8debd46e5654681e896",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T22:18:08.609Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-ir-dec-001"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-001",
+        "type": "test",
+        "reference": "server/src/routes/decisionRoutes.test.ts:313",
+        "covers": "AC-2",
+        "notes": "node:test green: every decision route error code has apiError keys in both catalogs and none is DECISION_MISMATCH; i18nGuards 7/7 green"
+      },
+      "args_hash": "099dd7a57018545173a148a1ff3ea51d0219b864",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T22:18:08.654Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-ir-dec-001"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-001",
+        "type": "test",
+        "reference": "server/src/routes/decisionRoutes.test.ts:180",
+        "covers": "AC-3",
+        "notes": "node:test green: PUT draft previewText equals the text the submitted decision formats to through decisionTerminalText.ts"
+      },
+      "args_hash": "3c9fdde6c3b0ad7051ea1851a71d8af83229cfa0",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T22:18:08.700Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-ir-dec-001"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-001",
+        "type": "test",
+        "reference": "server/src/services/decision/DecisionService.test.ts:781",
+        "covers": "AC-4",
+        "notes": "node:test green: notes over 2,000 characters refused with DECISION_NOTE_TOO_LONG through draft and submit and nothing stored; 2,000 kept (code points); R1-005 answer form and option key checks in DecisionService.test.ts:739 and decisionRoutes.test.ts:350"
+      },
+      "args_hash": "ad2c6926080694bc6f50abafc49d7ab25ec25688",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T22:18:08.742Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-ir-dec-001"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-001",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionFeature.test.ts:241",
+        "covers": "AC-5",
+        "notes": "node:test green: register, draft, submit, cancel, dismiss and delivery state changes broadcast decisions:changed with id and pending; index.ts wiring through broadcastAll pinned; superseded has no producer until FR-DEC-013"
+      },
+      "args_hash": "af4da38dff712c91ebe67989846983907ce6e0c9",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T22:18:08.801Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-ir-dec-001"
+    },
+    {
+      "tool": "update_status",
+      "args": {
+        "id": "IR-DEC-001",
+        "status": "implemented"
+      },
+      "args_hash": "9f935b56e0eba69f33d3c530f1f4a67117d5dfb9",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T22:18:08.854Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-ir-dec-001"
+    },
+    {
+      "tool": "add_completed_work",
+      "args": {
+        "date": "2026-12-03",
+        "summary": "[req] IR-DEC-001 — decision REST routes: catalog keys for every route error code, 2,000 character note limit and R1-005 answer form and option key validation in DecisionService, decisions:changed broadcast pinned. green=PASS (decision server tests 140/0, verify.sh exit 0). AC: IR-DEC-001 AC-1..5 PASS",
+        "requirementIds": [
+          "IR-DEC-001"
+        ],
+        "target": "decision-request"
+      },
+      "args_hash": "ab2a9360fad2de54d6b81441191fb4e271101be2",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T22:18:08.900Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-ir-dec-001"
+    }
+  ],
+  "pending_mutations": [],
+  "tool_versions": {
+    "kiwi_coder": "0.1.9",
+    "speckiwi": "5.8.0"
+  },
+  "green_evidence_meta": {
+    "passed": 118,
+    "failed": 0,
+    "note": "server tsc --noEmit clean; verify.sh: test-runner 533 passed, server decision tests 139/0, frontend tsc -b clean, i18nGuards guard 2 red (apiErrorMessages.ts outside write set)"
+  },
+  "regression_summary": {
+    "last_run_at": "2026-12-02T22:18:19.470Z",
+    "scope": "full",
+    "command": "bash docs/research/decision-request/waves/verify.sh",
+    "exit_code": 0,
+    "notes": "test-runner 533 passed; server decision tests 140/0; frontend tsc -b clean; i18nGuards+mobileDrawerMenu 16/0. apiErrorMessages.test.ts AC-1 red at baseline (TODO_*, INPUT_LATENCY_*), still red: its scanner does not read DecisionService/FAILURE_STATUS codes",
+    "regressed_files": []
+  }
+}

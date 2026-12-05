@@ -1,0 +1,436 @@
+// DR-DEC-001: decisions.db, a node:sqlite file of its own (not memory.db), and the row-level reads and
+// writes of decision requests, their bodies and their answers. The rules about when to write belong to FR-DEC-001.
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { inTransaction, loadSqlite, type SqliteDatabase } from '../../utils/nodeSqlite.js';
+import { DECISION_ITEM_TYPES, textOrNull } from './decisionRequestText.js';
+
+// @req DR-DEC-001 AC-2 AC-3
+export const DECISION_SCHEMA_VERSION = 2;
+
+export const DECISION_STORE_UNAVAILABLE = 'DECISION_STORE_UNAVAILABLE';
+
+// @req DR-DEC-001 AC-6
+export const DECISION_STATUSES = ['pending', 'decided', 'cancelled', 'dismissed', 'superseded'] as const;
+// @req DR-DEC-001 AC-6
+export const DECISION_DELIVERY_STATES = ['none', 'waiting', 'delivered', 'failed', 'recorded'] as const;
+// @req DR-DEC-001 AC-9
+export const DECISION_FORM_TYPES = DECISION_ITEM_TYPES;
+export const DECISION_ANSWER_VIAS = ['user', 'recommended-fill', 'deferred'] as const;
+
+export type DecisionStatus = (typeof DECISION_STATUSES)[number];
+export type DecisionDeliveryState = (typeof DECISION_DELIVERY_STATES)[number];
+export type DecisionFormType = (typeof DECISION_FORM_TYPES)[number];
+export type DecisionAnswerVia = (typeof DECISION_ANSWER_VIAS)[number];
+
+export type DecisionDatabaseOpenResult =
+  | { ok: true; db: SqliteDatabase }
+  | { ok: false; code: typeof DECISION_STORE_UNAVAILABLE; reason: string };
+
+const sqlList = (values: readonly string[]): string => values.map((value) => `'${value}'`).join(', ');
+
+// @req DR-DEC-001 AC-3 AC-6 AC-9
+// decision_requests keeps the uploaded body verbatim in request_json and the latest answer summary (revision,
+// overall_note, decided_at); the answers of every revision are rows of decision_answers, revision 0 being the
+// draft. ui_lang is the UI language the client sent with the latest draft or submit call, framing the result text
+// of a request without lang (FR-DEC-005). Item and option text are read from request_json, never split into columns. request_json may be NULL
+// so that a lost body can be represented and answered. decision_explanation_answers is created now so the
+// explanation phase needs no migration.
+export const SCHEMA_V1 = `
+CREATE TABLE decision_requests (
+  id                          TEXT PRIMARY KEY CHECK (id GLOB 'DR-[0-9][0-9][0-9][0-9]*'),
+  title                       TEXT NOT NULL,
+  status                      TEXT NOT NULL DEFAULT 'pending' CHECK (status IN (${sqlList(DECISION_STATUSES)})),
+  revision                    INTEGER NOT NULL DEFAULT 0,
+  form_types                  TEXT NOT NULL,
+  requester_session_key       TEXT,
+  requester_alias             TEXT NOT NULL DEFAULT '',
+  requester_tab_id            TEXT,
+  agent_kind                  TEXT,
+  workspace_id                TEXT,
+  workspace_name              TEXT,
+  cwd                         TEXT,
+  request_json                TEXT,
+  doc_hash                    TEXT NOT NULL,
+  url_path                    TEXT NOT NULL,
+  replaces_id                 TEXT,
+  overall_note                TEXT,
+  ui_lang                     TEXT,
+  created_at                  TEXT NOT NULL,
+  decided_at                  TEXT,
+  delivery_state              TEXT NOT NULL DEFAULT 'none' CHECK (delivery_state IN (${sqlList(DECISION_DELIVERY_STATES)})),
+  delivery_failure_code       TEXT,
+  delivery_target_session_key TEXT,
+  delivery_enter              INTEGER CHECK (delivery_enter IN (0, 1)),
+  delivered_at                TEXT,
+  delivered_text              TEXT
+);
+CREATE INDEX decision_requests_status ON decision_requests (status, created_at);
+CREATE INDEX decision_requests_requester ON decision_requests (requester_session_key, doc_hash);
+CREATE TABLE decision_answers (
+  request_id           TEXT NOT NULL,
+  revision             INTEGER NOT NULL CHECK (revision >= 0),
+  item_no              INTEGER NOT NULL CHECK (item_no >= 1),
+  item_key             TEXT,
+  form_type            TEXT NOT NULL CHECK (form_type IN (${sqlList(DECISION_FORM_TYPES)})),
+  selected_option_keys TEXT NOT NULL DEFAULT '[]',
+  other_text           TEXT,
+  text                 TEXT,
+  note                 TEXT,
+  via                  TEXT NOT NULL DEFAULT 'user' CHECK (via IN (${sqlList(DECISION_ANSWER_VIAS)})),
+  updated_at           TEXT NOT NULL,
+  PRIMARY KEY (request_id, revision, item_no)
+);
+CREATE TABLE decision_explanations (
+  id                      TEXT NOT NULL,
+  request_id              TEXT NOT NULL,
+  item_no                 INTEGER NOT NULL CHECK (item_no >= 1),
+  question                TEXT NOT NULL DEFAULT '',
+  asked_at                TEXT,
+  state                   TEXT NOT NULL CHECK (state IN ('asked', 'answered', 'withdrawn', 'superseded')),
+  delivery_state          TEXT NOT NULL DEFAULT 'waiting' CHECK (delivery_state IN ('waiting', 'delivered', 'failed')),
+  delivered_at            TEXT,
+  delivered_session_key   TEXT,
+  delivered_text          TEXT,
+  answered_at             TEXT,
+  answered_by_session_key TEXT,
+  answered_by_alias       TEXT,
+  read_at                 TEXT,
+  PRIMARY KEY (request_id, id)
+);
+CREATE TABLE decision_explanation_answers (
+  request_id              TEXT NOT NULL,
+  question_id             TEXT NOT NULL,
+  seq                     INTEGER NOT NULL CHECK (seq >= 1),
+  body                    TEXT NOT NULL,
+  answered_at             TEXT NOT NULL,
+  answered_by_session_key TEXT,
+  answered_by_alias       TEXT,
+  PRIMARY KEY (request_id, question_id, seq)
+);
+`;
+
+// @req DR-DEC-001 AC-2 AC-3
+// @req FR-DEC-013 AC-3 AC-4
+// Version 2 adds to each request the request that superseded it (superseded_by) and, for a correction, the last revision
+// whose result had been typed into the agent terminal before it (delivered_revision); both stay NULL until that happens.
+const SCHEMA_V2_STEP = `
+ALTER TABLE decision_requests ADD COLUMN superseded_by TEXT;
+ALTER TABLE decision_requests ADD COLUMN delivered_revision INTEGER;
+`;
+
+const SCHEMA_TABLES = ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers'];
+
+const unavailable = (reason: string): DecisionDatabaseOpenResult => ({ ok: false, code: DECISION_STORE_UNAVAILABLE, reason });
+
+// @req DR-DEC-001 AC-1 AC-4
+/** data/decisions.db under the server working directory, as an absolute path; it is the only file the feature writes. */
+export function decisionDataPaths(cwd: string): { database: string } {
+  return { database: path.join(path.resolve(cwd, 'data'), 'decisions.db') };
+}
+
+// @req DR-DEC-001 AC-4
+/** sha256 (hex) of the body's UTF-8 bytes: the one rule for doc_hash and for duplicate detection (FR-DEC-001 AC-6). */
+export function decisionBodyHash(body: string): string {
+  return createHash('sha256').update(body, 'utf8').digest('hex');
+}
+
+// @req DR-DEC-001 AC-4
+/** False when the body holds a lone surrogate, which could not be read back as uploaded. */
+export function isWellFormedUnicode(body: string): boolean {
+  return Buffer.from(body, 'utf8').toString('utf8') === body;
+}
+
+// @req DR-DEC-001 AC-1 AC-2
+/**
+ * ':memory:' opens a private in-memory database (tests). Never throws: a file it cannot use (corrupt,
+ * unwritable, written by a newer server, half-made) is reported so that only the decision feature is off.
+ */
+export async function openDecisionDatabase(file: string): Promise<DecisionDatabaseOpenResult> {
+  const sqlite = await loadSqlite();
+  if (!sqlite) return unavailable('node:sqlite is not available in this Node.js');
+  let db: SqliteDatabase | undefined;
+  try {
+    if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+    db = new sqlite.DatabaseSync(file);
+    const refusal = prepareSchema(db);
+    if (refusal) {
+      db.close();
+      return unavailable(refusal);
+    }
+    return { ok: true, db };
+  } catch (error) {
+    db?.close();
+    return unavailable(`decisions.db could not be opened: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+// @req DR-DEC-001 AC-1 AC-2 AC-3
+/** Brings the file to DECISION_SCHEMA_VERSION; answers why it must not be touched, or undefined. */
+function prepareSchema(db: SqliteDatabase): string | undefined {
+  db.exec('PRAGMA busy_timeout = 2000');
+  const version = Number((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
+  if (version > DECISION_SCHEMA_VERSION) return `decisions.db schema ${version} is newer than this server (${DECISION_SCHEMA_VERSION})`;
+  if (version === 0) {
+    const present = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${SCHEMA_TABLES.map(() => '?').join(', ')})`)
+      .all(...SCHEMA_TABLES) as Array<{ name: string }>;
+    if (present.length > 0) return `decisions.db has tables (${present.map((row) => row.name).join(', ')}) but no schema version; left untouched`;
+  }
+  db.exec('PRAGMA journal_mode = WAL');
+  if (version < DECISION_SCHEMA_VERSION) {
+    inTransaction(db, () => {
+      if (version < 1) db.exec(SCHEMA_V1);
+      db.exec(SCHEMA_V2_STEP);
+      db.exec(`PRAGMA user_version = ${DECISION_SCHEMA_VERSION}`);
+    });
+  }
+  return undefined;
+}
+
+// @req DR-DEC-001 AC-5
+export function formatDecisionId(n: number): string {
+  return `DR-${String(n).padStart(4, '0')}`;
+}
+
+/** A validated request: body is the uploaded JSON text, stored verbatim in request_json. */
+export interface NewDecisionRequest {
+  body: string;
+  requesterSessionKey: string | null;
+  requesterAlias: string;
+  requesterTabId?: string | null;
+  agentKind?: string | null;
+  workspaceId?: string | null;
+  workspaceName?: string | null;
+  cwd?: string | null;
+  replacesId?: string | null;
+  createdAt: string;
+}
+
+export interface DecisionRequestRecord {
+  id: string;
+  title: string;
+  status: DecisionStatus;
+  revision: number;
+  formTypes: DecisionFormType[];
+  requesterSessionKey: string | null;
+  requesterAlias: string;
+  requesterTabId: string | null;
+  agentKind: string | null;
+  workspaceId: string | null;
+  workspaceName: string | null;
+  cwd: string | null;
+  docHash: string;
+  urlPath: string;
+  replacesId: string | null;
+  overallNote: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  deliveryState: DecisionDeliveryState;
+  deliveryFailureCode: string | null;
+  deliveryTargetSessionKey: string | null;
+  deliveryEnter: boolean | null;
+  deliveredAt: string | null;
+  deliveredText: string | null;
+}
+
+export interface DecisionAnswerInput {
+  /** 1-based position of the item in the request. */
+  itemNo: number;
+  itemKey?: string | null;
+  selectedOptionKeys: string[];
+  otherText?: string | null;
+  text?: string | null;
+  note?: string | null;
+  via?: DecisionAnswerVia;
+}
+
+export interface DecisionAnswerRecord {
+  requestId: string;
+  revision: number;
+  itemNo: number;
+  itemKey: string | null;
+  formType: DecisionFormType;
+  selectedOptionKeys: string[];
+  otherText: string | null;
+  text: string | null;
+  note: string | null;
+  via: DecisionAnswerVia;
+  updatedAt: string;
+}
+
+type Row = Record<string, unknown>;
+
+// @req DR-DEC-001 AC-9
+/** The title and the form type of every item, read from the body; the body itself is never parsed into columns. */
+function summarizeBody(body: string): { title: string; formTypes: DecisionFormType[] } {
+  const parsed = JSON.parse(body) as { title?: unknown; items?: Array<{ type?: unknown }> };
+  const formTypes = (parsed.items ?? []).map((item, index) => {
+    if (!DECISION_FORM_TYPES.includes(item.type as DecisionFormType)) throw new Error(`item ${index + 1} has no known form type`);
+    return item.type as DecisionFormType;
+  });
+  return { title: String(parsed.title ?? ''), formTypes };
+}
+
+// @req DR-DEC-001 AC-4 AC-5 AC-6 AC-9
+/**
+ * Gives the request the next DR-<n> and inserts its row with the body and its hash in one statement, inside a
+ * write transaction, so the number is taken under the write lock and no row ever exists without its body.
+ * A body that is not well-formed Unicode is refused, since it could not be read back as uploaded.
+ */
+export function insertDecisionRequest(db: SqliteDatabase, request: NewDecisionRequest): DecisionRequestRecord {
+  if (!isWellFormedUnicode(request.body)) throw new Error('the request body is not well-formed Unicode');
+  const { title, formTypes } = summarizeBody(request.body);
+  const id = inTransaction(db, () => {
+    const last = db.prepare("SELECT COALESCE(MAX(CAST(substr(id, 4) AS INTEGER)), 0) AS n FROM decision_requests").get() as { n: number };
+    const next = formatDecisionId(Number(last.n) + 1);
+    db.prepare(`INSERT INTO decision_requests (id, title, form_types, requester_session_key, requester_alias, requester_tab_id,
+        agent_kind, workspace_id, workspace_name, cwd, request_json, doc_hash, url_path, replaces_id, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      next, title, JSON.stringify(formTypes), request.requesterSessionKey, request.requesterAlias, request.requesterTabId ?? null,
+      request.agentKind ?? null, request.workspaceId ?? null, request.workspaceName ?? null, request.cwd ?? null,
+      request.body, decisionBodyHash(request.body), `/?decision=${next}`, request.replacesId ?? null, request.createdAt,
+    );
+    return next;
+  });
+  return getDecisionRequest(db, id) as DecisionRequestRecord;
+}
+
+// @req DR-DEC-001 AC-4 AC-7
+/** The stored body of a request as uploaded; null when it is lost, undefined when there is no such request. */
+export function getDecisionRequestJson(db: SqliteDatabase, id: string): string | null | undefined {
+  const row = db.prepare('SELECT request_json FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
+  return row ? textOrNull(row.request_json) : undefined;
+}
+
+/** Every column of a request row but its body; a record carries no request body, so a list row cannot either. */
+const RECORD_COLUMNS = `id, title, status, revision, form_types, requester_session_key, requester_alias, requester_tab_id,
+  agent_kind, workspace_id, workspace_name, cwd, doc_hash, url_path, replaces_id, overall_note, created_at, decided_at,
+  delivery_state, delivery_failure_code, delivery_target_session_key, delivery_enter, delivered_at, delivered_text`;
+
+// @req DR-DEC-001 AC-7
+export function getDecisionRequest(db: SqliteDatabase, id: string): DecisionRequestRecord | undefined {
+  const row = db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests WHERE id = ?`).get(id) as Row | undefined;
+  return row ? toDecisionRequestRecord(row) : undefined;
+}
+
+// @req FR-DEC-001 AC-7
+/** The requests in one status, or all of them, oldest first, without their bodies. */
+export function listDecisionRequests(db: SqliteDatabase, status?: DecisionStatus): DecisionRequestRecord[] {
+  const rows = status === undefined
+    ? db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests ORDER BY created_at, id`).all()
+    : db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests WHERE status = ? ORDER BY created_at, id`).all(status);
+  return (rows as Row[]).map(toDecisionRequestRecord);
+}
+
+function toDecisionRequestRecord(row: Row): DecisionRequestRecord {
+  return {
+    id: String(row.id),
+    title: String(row.title),
+    status: row.status as DecisionStatus,
+    revision: Number(row.revision),
+    formTypes: JSON.parse(String(row.form_types)) as DecisionFormType[],
+    requesterSessionKey: textOrNull(row.requester_session_key),
+    requesterAlias: String(row.requester_alias),
+    requesterTabId: textOrNull(row.requester_tab_id),
+    agentKind: textOrNull(row.agent_kind),
+    workspaceId: textOrNull(row.workspace_id),
+    workspaceName: textOrNull(row.workspace_name),
+    cwd: textOrNull(row.cwd),
+    docHash: String(row.doc_hash),
+    urlPath: String(row.url_path),
+    replacesId: textOrNull(row.replaces_id),
+    overallNote: textOrNull(row.overall_note),
+    createdAt: String(row.created_at),
+    decidedAt: textOrNull(row.decided_at),
+    deliveryState: row.delivery_state as DecisionDeliveryState,
+    deliveryFailureCode: textOrNull(row.delivery_failure_code),
+    deliveryTargetSessionKey: textOrNull(row.delivery_target_session_key),
+    deliveryEnter: row.delivery_enter === null || row.delivery_enter === undefined ? null : Number(row.delivery_enter) === 1,
+    deliveredAt: textOrNull(row.delivered_at),
+    deliveredText: textOrNull(row.delivered_text),
+  };
+}
+
+// @req DR-DEC-001 AC-7 AC-9
+/**
+ * Stores the given items of one revision (0 is the draft), each replacing that item's earlier row in the
+ * same revision. The form type comes from the request, so an answer cannot disagree with its item; an item
+ * the request does not have refuses the whole call.
+ */
+export function saveDecisionAnswers(
+  db: SqliteDatabase,
+  requestId: string,
+  revision: number,
+  answers: readonly DecisionAnswerInput[],
+  updatedAt: string,
+): void {
+  inTransaction(db, () => writeDecisionAnswers(db, requestId, revision, answers, updatedAt));
+}
+
+// @req FR-DEC-001 AC-3 AC-4
+/** saveDecisionAnswers inside a transaction the caller already holds. */
+export function writeDecisionAnswers(
+  db: SqliteDatabase,
+  requestId: string,
+  revision: number,
+  answers: readonly DecisionAnswerInput[],
+  updatedAt: string,
+): void {
+  const formTypes = getDecisionRequest(db, requestId)?.formTypes;
+  if (!formTypes) throw new Error(`no decision request ${requestId}`);
+  const upsert = db.prepare(`INSERT INTO decision_answers (request_id, revision, item_no, item_key, form_type, selected_option_keys,
+      other_text, text, note, via, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (request_id, revision, item_no) DO UPDATE SET item_key = excluded.item_key, form_type = excluded.form_type,
+      selected_option_keys = excluded.selected_option_keys, other_text = excluded.other_text, text = excluded.text,
+      note = excluded.note, via = excluded.via, updated_at = excluded.updated_at`);
+  for (const answer of answers) {
+    const formType = Number.isInteger(answer.itemNo) && answer.itemNo >= 1 ? formTypes[answer.itemNo - 1] : undefined;
+    if (!formType) throw new Error(`decision request ${requestId} has no item ${answer.itemNo}`);
+    upsert.run(
+      requestId, revision, answer.itemNo, answer.itemKey ?? null, formType, JSON.stringify(answer.selectedOptionKeys),
+      answer.otherText ?? null, answer.text ?? null, answer.note ?? null, answer.via ?? 'user', updatedAt,
+    );
+  }
+}
+
+// @req FR-DEC-005 AC-2
+/** The UI language the client sent with the latest draft or submit call, or null. */
+export function getDecisionUiLang(db: SqliteDatabase, id: string): string | null {
+  const row = db.prepare('SELECT ui_lang FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
+  return row ? textOrNull(row.ui_lang) : null;
+}
+
+// @req FR-DEC-013 AC-4
+/** The request that superseded this one, or null. */
+export function getDecisionSupersededBy(db: SqliteDatabase, id: string): string | null {
+  const row = db.prepare('SELECT superseded_by FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
+  return row ? textOrNull(row.superseded_by) : null;
+}
+
+// @req FR-DEC-013 AC-3
+/** The last revision typed into the agent terminal before the current revision was decided, or null when none was. */
+export function getDecisionDeliveredRevision(db: SqliteDatabase, id: string): number | null {
+  const row = db.prepare('SELECT delivered_revision FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
+  return row?.delivered_revision === null || row?.delivered_revision === undefined ? null : Number(row.delivered_revision);
+}
+
+// @req DR-DEC-001 AC-7 AC-9
+export function listDecisionAnswers(db: SqliteDatabase, requestId: string, revision: number): DecisionAnswerRecord[] {
+  const rows = db.prepare('SELECT * FROM decision_answers WHERE request_id = ? AND revision = ? ORDER BY item_no')
+    .all(requestId, revision) as Row[];
+  return rows.map((row) => ({
+    requestId: String(row.request_id),
+    revision: Number(row.revision),
+    itemNo: Number(row.item_no),
+    itemKey: textOrNull(row.item_key),
+    formType: row.form_type as DecisionFormType,
+    selectedOptionKeys: JSON.parse(String(row.selected_option_keys)) as string[],
+    otherText: textOrNull(row.other_text),
+    text: textOrNull(row.text),
+    note: textOrNull(row.note),
+    via: row.via as DecisionAnswerVia,
+    updatedAt: String(row.updated_at),
+  }));
+}

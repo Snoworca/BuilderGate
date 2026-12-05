@@ -1,0 +1,177 @@
+{
+  "findings": [
+    {
+      "id": "FND-2-001",
+      "axis": "P6",
+      "verdict": "drop",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": "",
+        "probe_source": ""
+      },
+      "drop_reason": "No AC is broken. FR-DEC-001 AC-10 asks for the current state only when a status change is refused, and Retry is a delivery action, not a status change. The window side that would read a decision payload belongs to FR-DEC-007, which is out of scope for this guarantee. No probe can show a requirement failing.",
+      "title": "The DECISION_TARGET_GONE 409 answer carries no current decision/delivery, unlike DECISION_STATE_CONFLICT",
+      "location": {
+        "file": "server/src/routes/decisionRoutes.ts",
+        "line_range": "47-50"
+      },
+      "description": "answer() adds `decision` only for DECISION_STATE_CONFLICT. A refused Retry with DECISION_TARGET_GONE therefore returns only the error, so the window has to fetch GET /:id/delivery again to show the state. The response tells the user to choose another session or copy the text.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "api"
+      ],
+      "family": "refusal payload"
+    },
+    {
+      "id": "FND-2-002",
+      "axis": "P2",
+      "verdict": "drop",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": "",
+        "probe_source": ""
+      },
+      "drop_reason": "I could not build a reachable state where a delivery is 'failed' while deliveryTargetSessionKey is null. The failed state is reached only through DecisionDelivery.fail on a delivery that already has a target. Without a counterexample this is speculation.",
+      "title": "DECISION_TARGET_GONE with sessionKey null would report 'the target session is closed' for a delivery that never had a target",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "387-394"
+      },
+      "description": "The code accepts sessionKey null (`typeof sessionKey === 'string' ? sessionKey : null`) and still answers 'the target session ... is closed'.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [
+        "edge-case"
+      ],
+      "family": "target gone mapping"
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC-2-001",
+      "principle": "DRY / the shape of production code follows a test scanner",
+      "location": {
+        "file": "server/src/routes/decisionRoutes.ts",
+        "line_range": "67"
+      },
+      "description": "`'DECISION_STORE_UNAVAILABLE' satisfies typeof DECISION_STORE_UNAVAILABLE` writes out again a constant the file already imports. The only reason is that the FR-I18N-007 regex scanner reads only the `code: 'X'` form. The scanner now reads the FAILURE_STATUS table too, so adding this one code to that scan, or keeping the constant, would avoid a duplicate that exists only for test tooling."
+    },
+    {
+      "id": "CC-2-002",
+      "principle": "YAGNI / dead data",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "144, 393"
+      },
+      "description": "The DECISION_TARGET_GONE failure carries a `sessionKey` field. No consumer reads it: failureMessage uses only `id`, answer() does not serialize it, and no test asserts it."
+    },
+    {
+      "id": "CC-2-003",
+      "principle": "Intention-revealing code",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "389-394"
+      },
+      "description": "The branch decides between TARGET_GONE and STATE_CONFLICT with `current.delivery.actions.includes('retry')`. It relies on `action` always being 'retry' at that line, because choose-session has already returned. Writing `action === 'retry' && current.delivery.state === 'failed'` would state the rule directly instead of deriving it from the list of offered buttons."
+    },
+    {
+      "id": "CC-2-004",
+      "principle": "DRY (test harness duplication)",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.test.ts",
+        "line_range": "820-850"
+      },
+      "description": "The new test builds its own in-memory DB plus a DecisionService with paster, notifier, sessions and terminal signals inline, next to the file's harness() (lines 42-95). harness() has no terminal option, so each delivery-flavoured test in this file has to repeat the setup. A terminal option on harness() would remove the copy."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "frontend/public/locales/messages.en.json",
+      "hunks_total": 1,
+      "anchors": [
+        "+\"apiError.DECISION_TARGET_GONE\": \"The target session is closed. Choose another session or copy the text.\","
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/public/locales/messages.ko.json",
+      "hunks_total": 1,
+      "anchors": [
+        "+\"apiError.DECISION_TARGET_GONE\": \"전달 대상 세션이 닫혀 있습니다. 다른 세션을 고르거나 텍스트를 복사하세요.\","
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/services/apiErrorMessages.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "+DECISION_TARGET_GONE: 'apiError.DECISION_TARGET_GONE',"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/tests/unit/apiErrorMessages.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "+const decisionTable = decisionRoutes.slice(decisionRoutes.indexOf('FAILURE_STATUS'), decisionRoutes.indexOf('}', decisionRoutes.indexOf('FAILURE_STATUS')));"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/routes/decisionRoutes.ts",
+      "hunks_total": 3,
+      "anchors": [
+        "+DECISION_TARGET_GONE: 409,",
+        "+case 'DECISION_TARGET_GONE': return `the target session of decision request ${failure.id} is closed`;",
+        "+res.status(503).json({ error: { code: 'DECISION_STORE_UNAVAILABLE' satisfies typeof DECISION_STORE_UNAVAILABLE, message: 'The decision store could not be opened on this server.' } });"
+      ],
+      "findings": [
+        "FND-2-001"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.test.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "+import type { DecisionTerminalSignals } from './decisionDelivery.js';",
+        "+test('FR-DEC-006 AC-9 IR-DEC-001 AC-2 Retry on a delivery that failed because its session closed answers DECISION_TARGET_GONE, not DECISION_STATE_CONFLICT, and changes nothing', async () => {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "+| { ok: false; code: 'DECISION_TARGET_GONE'; id: string; sessionKey: string | null };",
+        "+? { ok: false, code: 'DECISION_TARGET_GONE', id, sessionKey: typeof sessionKey === 'string' ? sessionKey : null }"
+      ],
+      "findings": [
+        "FND-2-002"
+      ]
+    }
+  ],
+  "resolved_findings": [
+    "FND-1-001",
+    "FND-1-002"
+  ],
+  "resolved_evidence": {
+    "FND-1-001": "cwd=frontend `node --experimental-strip-types --test tests/unit/apiErrorMessages.test.ts`: the FR-I18N-007 AC-1 differences are now only the 4 that already existed at base (INPUT_LATENCY_REPORT_RATE_LIMITED, INVALID_INPUT_LATENCY_REPORT, TODO_INVALID, TODO_NOT_FOUND). None of them is a DECISION_* code, so the scanner now sees every decision code, DECISION_TARGET_GONE included.",
+    "FND-1-002": "cwd=server `npx tsx --test src/services/decision/DecisionService.test.ts src/services/decision/decisionDelivery.test.ts src/services/decision/decisionFeature.test.ts`: 66/66 pass, including the new test where Retry on a SESSION_GONE failure answers DECISION_TARGET_GONE and leaves the delivery failed/SESSION_GONE. src/routes/decisionRoutes.test.ts: 11/11 pass. The IR-DEC-001 AC-2 catalog check includes the new code through Object.keys(FAILURE_STATUS). Server `tsc --noEmit` exit 0. The frontend i18nGuards test passes 7/7.",
+    "R1-005": "Satisfied. checkDraft runs answerFormProblem against the stored item at both draft and submit. It checks the form type, option keys the item offers, duplicate keys, one choice on a single item, max on a multiple item, allowOther and free text only on text items. Rejections are answered with DECISION_ANSWER_INVALID before anything is written. The IR-DEC-001 AC-4 tests cover refusal with nothing stored and acceptance of fitting answers, and they pass."
+  },
+  "summary": {
+    "total": 2,
+    "by_verdict": {
+      "keep": 0,
+      "drop": 2,
+      "residual": 0
+    },
+    "by_axis": {
+      "P6": 1,
+      "P2": 1
+    }
+  }
+}

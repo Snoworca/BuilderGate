@@ -1,0 +1,143 @@
+{
+  "member": 1,
+  "votes": [
+    {
+      "id": "A1",
+      "choice": "default",
+      "confidence": 0.85,
+      "reason": "PRD-44/9 decision 10: no automatic action; dismiss is a record visible via get/list, typing into a terminal would be an unrequested side effect."
+    },
+    {
+      "id": "A2",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "Per-item last-write-wins is the simplest rule that keeps PRD-39 cross-device continuity without conflict UI."
+    },
+    {
+      "id": "A3",
+      "choice": "default",
+      "confidence": 0.7,
+      "reason": "Accepting replaces from the start keeps the schema stable (additionalProperties:false) and costs only a stored column."
+    },
+    {
+      "id": "A4",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "Restored sessions get new keys (decision 9 rationale); binding cancel to the original key would make cancel fail exactly when it is needed."
+    },
+    {
+      "id": "A5",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "Concrete, generous limits under the 256 KB total; >=2 options matches the design error example."
+    },
+    {
+      "id": "A6",
+      "choice": "default",
+      "confidence": 0.7,
+      "reason": "urlPath is the real contract; localhost + web port matches the design example and needs no new config."
+    },
+    {
+      "id": "A7",
+      "choice": "default",
+      "confidence": 0.85,
+      "reason": "Filter must cover every status value; trivial and removes an inconsistency."
+    },
+    {
+      "id": "A8",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Longest-first token-boundary match is the minimum that prevents AC-2/AC-21 mislabeling."
+    },
+    {
+      "id": "A9",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "Design 5.1 names the markdown fields explicitly; short fields as plain text keep cards light."
+    },
+    {
+      "id": "A10",
+      "choice": "No \"｜\" single-line fallback. When the target screen has bracketed paste off, the delivery is held (전달 대기) with the reason shown; \"지금 넣기\" is not offered for this reason, and \"내용 복사\" and \"다른 세션 고르기\" are offered. The shared buildRoomPaste/pasteFrame keeps its AGENT_NOT_READY meaning (FR-MSG-004 AC-2).",
+      "confidence": 0.75,
+      "reason": "Bracketed paste off means the screen is likely a shell/vim, so typing a joined line there is unsafe; holding reuses the existing AGENT_NOT_READY path, needs no new behavior, and does not touch the section 9 decisions."
+    },
+    {
+      "id": "A11",
+      "choice": "default",
+      "confidence": 0.7,
+      "reason": "Testable conjunction of existing signals; decision 3 already makes \"지금 넣기\" the safety net for a wrong hold."
+    },
+    {
+      "id": "A12",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "Design already puts the MCP decision.get line first, which covers the WSL path mismatch without a translation layer."
+    },
+    {
+      "id": "A13",
+      "choice": "On desktop, ?decision=<id> opens the normal app with the decision request as the modeless window over the workspace; on mobile (<=767px or touch) it opens as full screen, as PRD-38 says. The query survives the login step, then is removed with history.replaceState once the window opens, so a refresh does not reopen it (FR-UIDS-026). Each browser tab handles its own link independently.",
+      "confidence": 0.65,
+      "reason": "PRD-38 limits full screen to mobile; reusing the existing window avoids building and theming a second standalone page, and removing the query after opening matches the existing no-reopen-on-refresh rule."
+    },
+    {
+      "id": "A14",
+      "choice": "default",
+      "confidence": 0.7,
+      "reason": "Concrete visibility test that implements decision 4 without stealing focus from other tabs."
+    },
+    {
+      "id": "A15",
+      "choice": "default",
+      "confidence": 0.7,
+      "reason": "Failed deliveries need user action, so they must surface; a dot for unread answers avoids inflating the decision count."
+    },
+    {
+      "id": "A16",
+      "choice": "default",
+      "confidence": 0.85,
+      "reason": "Not in the PRD or design 3.3; adding it would widen scope."
+    },
+    {
+      "id": "A17",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Design 3.6 confirmed \"follow the app theme when nothing is stored\"; following it live is the natural reading."
+    },
+    {
+      "id": "A18",
+      "choice": "default",
+      "confidence": 0.85,
+      "reason": "Design 9.2: answers only append; keeping earlier answers preserves the decision record."
+    },
+    {
+      "id": "A19",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "Re-delivering the same Q keeps one waiting question per item (9.2) and avoids duplicate rows."
+    },
+    {
+      "id": "A20",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "Only pending can be superseded per design 6.3; recording replaces_id elsewhere is harmless and keeps history."
+    },
+    {
+      "id": "A21",
+      "choice": "default",
+      "confidence": 0.7,
+      "reason": "Carrying drafts over would add a feature the PRD does not list and interact with the no-preselection rule (PRD-32)."
+    },
+    {
+      "id": "A22",
+      "choice": "UX research §12 set (J/K, Alt+Up/Down, N, 1-9, Ctrl/Cmd+Enter, Esc), active only while focus is in the decision window; single-key shortcuts (J/K, N, 1-9) are ignored while focus is in a text field, so typing text or 덧붙일 요청 never triggers them.",
+      "confidence": 0.7,
+      "reason": "Single letter and digit keys would otherwise fire while the user types into text/request inputs; this is a clarification of the default, not new scope."
+    },
+    {
+      "id": "A23",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Client support is beta (U-6); protocol-level automated tests are the only reliable gate, a manual client check is recorded best-effort."
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "run_id": "2026-12-03.buildergate.self-w3-0130",
+  "skill": "kiwi-review-fix-loop",
+  "schema_version": "1.0.0",
+  "started_at": "2026-12-03T01:31:25.046Z",
+  "mode": "self",
+  "mode_flags": [
+    "--auto",
+    "--keep-clean-code",
+    "--no-pipeline-emit"
+  ],
+  "phase": "8",
+  "finding_queue": [],
+  "fix_iter": 2,
+  "recheck_iter": 2,
+  "clean_code_round": 0,
+  "clean_code_dismissed": [],
+  "clean_code_skip": false,
+  "guarantee_scope": "Lane wave-3 implementation of IR-DEC-002, IR-DEC-003, SEC-DEC-001 (MCP decision tools: request/get/list/cancel/guide registration, validation, scopes, session binding, local-only, audit) on server/src, range 8ff24ab8..HEAD",
+  "declared_limits": [],
+  "limits": {
+    "round_cap": 5,
+    "token_budget": null
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "tree_sha": "8a92f0064f80bb946c2aea92081df1d0f6386b6a",
+      "scope": "full",
+      "scope_widen_reason": null,
+      "files": [
+        "server/src/index.ts",
+        "server/src/services/McpDecisionTools.test.ts",
+        "server/src/services/McpDecisionTools.ts",
+        "server/src/services/McpFederation.ts",
+        "server/src/services/McpManagementTools.test.ts",
+        "server/src/services/McpSecurityContract.ts",
+        "server/src/services/McpToolService.ts",
+        "server/src/services/decision/DecisionService.ts",
+        "server/src/services/decision/decisionRequestValidation.ts",
+        "server/src/test-runner.ts"
+      ],
+      "tokens_used": 286647,
+      "residual_count": 1,
+      "coverage_passed": true,
+      "findings": [
+        {
+          "id": "FND-101",
+          "tier": "block",
+          "family": "mermaid-limit-parsing",
+          "introduced_by_round": null
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "tree_sha": "8f78403e77f5ad412b321d7f55a2f0d54d05e5e2",
+      "scope": "since-prev",
+      "scope_widen_reason": null,
+      "files": [
+        "server/package.json",
+        "server/src/services/McpDecisionTools.test.ts",
+        "server/src/services/decision/decisionRequestValidation.ts"
+      ],
+      "tokens_used": 239560,
+      "residual_count": 1,
+      "coverage_passed": true,
+      "findings": [
+        {
+          "id": "FND-201",
+          "tier": "block",
+          "family": "mermaid-limit-measurement",
+          "introduced_by_round": 1
+        }
+      ]
+    }
+  ],
+  "regression_baseline": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/regression-baseline.json",
+  "regression_pass": true,
+  "pr_responded": false,
+  "failed": false
+}

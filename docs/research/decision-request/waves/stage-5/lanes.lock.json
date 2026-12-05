@@ -1,0 +1,165 @@
+{
+  "lane_cap": 1,
+  "depends": {
+    "2026-12-02.BuilderGate.decision-request-wave-6": [],
+    "2026-12-02.BuilderGate.decision-request-wave-7": [],
+    "2026-12-02.BuilderGate.decision-request-wave-8": []
+  },
+  "declaration": "docs/research/decision-request/waves/waves.json",
+  "declaration_digests": {
+    "2026-12-02.BuilderGate.decision-request-wave-6": "6aa5ab0212ddd9613973c9117bf46aa4f7f0e461de1c2c7364794ee99b04dffc",
+    "2026-12-02.BuilderGate.decision-request-wave-7": "017792609fab299630ed37617e74943dabaea3646fbdd0a075e6f5a102222862",
+    "2026-12-02.BuilderGate.decision-request-wave-8": "a836ae3b16aca2c1cf58ca1e23f98dfb063086106c7435887c287eddaa8b0105"
+  },
+  "sds_digests": {},
+  "lane_count": 3,
+  "stage_count": 3,
+  "lanes": [
+    {
+      "laneId": "lane-2026-12-02.BuilderGate.decision-request-wave-6",
+      "stage": 1,
+      "wave": "2026-12-02.BuilderGate.decision-request-wave-6",
+      "sds": null,
+      "writeSet": [
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/components/decision/DecisionDeliveryBanner.tsx",
+        "frontend/src/components/decision/DecisionItemCard.tsx",
+        "frontend/src/components/decision/DecisionList.tsx",
+        "frontend/src/components/decision/DecisionSummary.tsx",
+        "frontend/src/components/decision/DecisionTargetPicker.tsx",
+        "frontend/src/components/decision/DecisionToc.tsx",
+        "frontend/src/components/decision/DecisionWindow.tsx",
+        "frontend/src/components/decision/decisionKeyboard.ts",
+        "frontend/src/components/decision/decisionModel.ts",
+        "frontend/src/components/decision/decisionTargetModel.ts",
+        "frontend/src/services/api.ts",
+        "frontend/tests/e2e/decision-request.spec.ts",
+        "frontend/tests/unit/decisionKeyboard.test.ts",
+        "frontend/tests/unit/decisionModel.test.ts",
+        "frontend/tests/unit/decisionTargetModel.test.ts",
+        "frontend/tsconfig.test.json",
+        "server/src/index.ts",
+        "server/src/routes/decisionRoutes.ts",
+        "server/src/services/McpDecisionTools.ts",
+        "server/src/services/decision/DecisionService.test.ts",
+        "server/src/services/decision/DecisionService.ts",
+        "server/src/services/decision/decisionDelivery.test.ts",
+        "server/src/services/decision/decisionDelivery.ts",
+        "server/src/services/decision/decisionRequestValidation.ts",
+        "server/src/services/decision/decisionTerminalText.test.ts",
+        "server/src/services/decision/decisionTerminalText.ts",
+        "server/src/services/messenger/pasteFrame.ts"
+      ]
+    },
+    {
+      "laneId": "lane-2026-12-02.BuilderGate.decision-request-wave-7",
+      "stage": 2,
+      "wave": "2026-12-02.BuilderGate.decision-request-wave-7",
+      "sds": null,
+      "writeSet": [
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/App.tsx",
+        "frontend/src/components/Header/Header.tsx",
+        "frontend/src/components/Workspace/MobileDrawerMenu.tsx",
+        "frontend/src/components/Workspace/WorkspaceTabBar.tsx",
+        "frontend/src/components/Workspace/mobileDrawerMenuModel.ts",
+        "frontend/src/components/Workspace/terminalListModel.ts",
+        "frontend/src/components/decision/DecisionHeaderButton.tsx",
+        "frontend/src/components/decision/DecisionList.tsx",
+        "frontend/src/components/decision/DecisionNotice.tsx",
+        "frontend/src/components/decision/DecisionWindow.tsx",
+        "frontend/src/components/decision/decisionAutoOpen.ts",
+        "frontend/src/components/decision/decisionDeepLink.ts",
+        "frontend/src/components/decision/decisionListModel.ts",
+        "frontend/tests/e2e/decision-request.spec.ts",
+        "frontend/tests/unit/decisionDeepLink.test.ts",
+        "frontend/tests/unit/decisionListModel.test.ts",
+        "frontend/tests/unit/mobileDrawerMenu.test.ts",
+        "frontend/tsconfig.test.json",
+        "server/src/services/decision/DecisionService.ts"
+      ]
+    },
+    {
+      "laneId": "lane-2026-12-02.BuilderGate.decision-request-wave-8",
+      "stage": 3,
+      "wave": "2026-12-02.BuilderGate.decision-request-wave-8",
+      "sds": null,
+      "writeSet": [
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/components/decision/DecisionList.tsx",
+        "frontend/src/components/decision/DecisionMarkdown.tsx",
+        "frontend/src/components/decision/DecisionWindow.tsx",
+        "frontend/src/components/decision/decisionTheme.ts",
+        "frontend/src/components/decision/useDecisionTheme.ts",
+        "frontend/src/editor/core/mermaid-render.ts",
+        "frontend/src/styles/tokens.css",
+        "frontend/tests/unit/decisionLightTheme.test.ts",
+        "frontend/tests/unit/decisionTheme.test.ts",
+        "frontend/tsconfig.test.json"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "index": 1,
+      "laneIds": [
+        "lane-2026-12-02.BuilderGate.decision-request-wave-6"
+      ]
+    },
+    {
+      "index": 2,
+      "laneIds": [
+        "lane-2026-12-02.BuilderGate.decision-request-wave-7"
+      ]
+    },
+    {
+      "index": 3,
+      "laneIds": [
+        "lane-2026-12-02.BuilderGate.decision-request-wave-8"
+      ]
+    }
+  ],
+  "conflicts": [
+    {
+      "a": "2026-12-02.BuilderGate.decision-request-wave-6",
+      "b": "2026-12-02.BuilderGate.decision-request-wave-7",
+      "reason": "write-set-overlap",
+      "paths": [
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/components/decision/DecisionList.tsx",
+        "frontend/src/components/decision/DecisionWindow.tsx",
+        "frontend/tests/e2e/decision-request.spec.ts",
+        "frontend/tsconfig.test.json",
+        "server/src/services/decision/DecisionService.ts"
+      ]
+    },
+    {
+      "a": "2026-12-02.BuilderGate.decision-request-wave-6",
+      "b": "2026-12-02.BuilderGate.decision-request-wave-8",
+      "reason": "write-set-overlap",
+      "paths": [
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/components/decision/DecisionList.tsx",
+        "frontend/src/components/decision/DecisionWindow.tsx",
+        "frontend/tsconfig.test.json"
+      ]
+    },
+    {
+      "a": "2026-12-02.BuilderGate.decision-request-wave-7",
+      "b": "2026-12-02.BuilderGate.decision-request-wave-8",
+      "reason": "write-set-overlap",
+      "paths": [
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/components/decision/DecisionList.tsx",
+        "frontend/src/components/decision/DecisionWindow.tsx",
+        "frontend/tsconfig.test.json"
+      ]
+    }
+  ]
+}

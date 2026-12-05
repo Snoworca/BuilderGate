@@ -12,6 +12,22 @@ import { messengerErrorKey, messengerErrorParams } from '../components/Messenger
 import type { PeerLinksRejection, PeerLinksResponse } from '../components/McpControlManager/peerLinksModel.ts';
 import type { UsageSendResult, UsageSettingsUpdate, UsageState } from '../components/UsageLimits/usageLimitsTypes.ts';
 import { loopRejectionMessage } from '../components/Loop/loopMessages.ts';
+import {
+  decisionDeliveryCall,
+  readDecisionAnswer,
+  readDecisionDeliveryAnswer,
+  readDecisionPreviewAnswer,
+  readDecisionExplanationsAnswer,
+  type DecisionAskBody,
+  type DecisionCallResult,
+  type DecisionExplanationClient,
+  type DecisionClient,
+  type DecisionDeliveryCall,
+  type DecisionDraftBody,
+  type DecisionListRow,
+  type DecisionTargetCandidate,
+} from '../components/decision/decisionModel.ts';
+import type { DecisionListClient } from '../components/decision/decisionListModel.ts';
 
 import { waitForRefreshInFlight } from './refreshInFlight.ts';
 import type { FileSearchPage } from '../components/fileExplorer/fileSearchController.ts';
@@ -1183,6 +1199,103 @@ export const roleApi = {
     const data: unknown = await res.json().catch(() => null);
     return readRoleChangeAnswer(action, res.status, data);
   },
+};
+
+// FR-DEC-003: the decision window's read, draft save and submit (IR-DEC-001). A refusal is an
+// answer, not a failure; a refused change carries the current state for the window to show.
+async function decisionCall(method: 'GET' | 'PUT' | 'POST', path: string, body?: DecisionDraftBody): Promise<DecisionCallResult> {
+  return readDecisionResponse(await decisionFetch(method, path, body), readDecisionAnswer);
+}
+
+/** A decision route under /api/decisions, behind the JWT, with a JSON body when there is one. */
+function decisionFetch(method: 'GET' | 'PUT' | 'POST', path: string, body?: DecisionDraftBody): Promise<Response> {
+  return decisionRequest({ method, path: `${API_BASE}/decisions${path}`, body });
+}
+
+/** The answer of a decision route as `read` reads it; a refusal carries the server's message. */
+async function readDecisionResponse<T>(res: Response, read: (status: number, data: unknown, message: string) => T): Promise<T> {
+  const data: unknown = await res.json().catch(() => null);
+  return read(res.status, data, res.ok ? '' : parseApiErrorPayload(res.status, res.statusText, data));
+}
+
+/** FR-DEC-012: the body of an explanation route: a question, an action on one, or how far the answers were read. */
+type DecisionExplanationBody = DecisionAskBody | { action: string; sessionKey?: string } | { answeredThrough: string };
+
+const decisionPath = (id: string) => `/${encodeURIComponent(id)}`;
+
+// @req FR-DEC-007 AC-6
+/** A decision request at its whole path, behind the JWT, with a JSON body when there is one. */
+function decisionRequest(call: DecisionDeliveryCall | { method: 'GET' | 'PUT' | 'POST' | 'DELETE'; path: string; body?: DecisionDraftBody | DecisionExplanationBody }): Promise<Response> {
+  const { body } = call;
+  return authFetch(call.path, {
+    method: call.method,
+    headers: body === undefined ? getAuthHeaders() : { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+const textOrNullOf = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
+
+// @req FR-DEC-003 AC-9 AC-15
+/** GET /api/decisions with its query; null on a server that could not open its decision store (503). */
+async function listDecisionRows(query: string): Promise<DecisionListRow[] | null> {
+  const res = await authFetch(`${API_BASE}/decisions${query}`, { headers: getAuthHeaders() });
+  if (res.status === 503) return null;
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()).decisions;
+}
+
+// @req FR-DEC-012 AC-2 AC-5 AC-8 AC-9 AC-10 AC-12
+/** An explanation route of one request, behind the JWT; every answer is the request's explanations, or the refusal. */
+async function explanationCall(method: 'GET' | 'POST' | 'DELETE', id: string, path: string, body?: DecisionExplanationBody) {
+  const res = await decisionRequest({ method, path: `${API_BASE}/decisions${decisionPath(id)}${path}`, body });
+  return readDecisionResponse(res, readDecisionExplanationsAnswer);
+}
+
+const explanationApi: DecisionExplanationClient = {
+  list: (id) => explanationCall('GET', id, '/explanations'),
+  ask: (id, itemNo, body) => explanationCall('POST', id, `/items/${itemNo}/explanations`, body),
+  withdraw: (id, questionId) => explanationCall('DELETE', id, `/explanations/${encodeURIComponent(questionId)}`),
+  act: (id, questionId, action, sessionKey) => explanationCall('POST', id, `/explanations/${encodeURIComponent(questionId)}`, sessionKey === undefined ? { action } : { action, sessionKey }),
+  markRead: (id, answeredThrough) => explanationCall('POST', id, '/explanations/read', answeredThrough === undefined ? undefined : { answeredThrough }),
+};
+
+export const decisionApi: DecisionClient = {
+  /** null on a server that could not open its decision store (503). */
+  list: () => listDecisionRows(''),
+  get: (id) => decisionCall('GET', decisionPath(id)),
+  saveDraft: (id, body) => decisionCall('PUT', `${decisionPath(id)}/draft`, body),
+  submit: (id, body) => decisionCall('POST', `${decisionPath(id)}/submit`, body),
+  // @req FR-DEC-007 AC-3 AC-6
+  delivery: async (id) => readDecisionResponse(await decisionFetch('GET', `${decisionPath(id)}/delivery`), readDecisionDeliveryAnswer),
+  // @req FR-DEC-007 AC-4 AC-5 AC-6 AC-7
+  deliveryAction: async (id, action, sessionKey) => readDecisionResponse(await decisionRequest(decisionDeliveryCall(id, action, sessionKey)), readDecisionDeliveryAnswer),
+  // @req FR-DEC-007 AC-6
+  cancelDelivery: async (id) => readDecisionResponse(await decisionRequest(decisionDeliveryCall(id, 'cancel-and-edit')), readDecisionAnswer),
+  // @req FR-DEC-007 AC-1
+  correctionPreview: async (id, body) => readDecisionResponse(await decisionFetch('POST', `${decisionPath(id)}/correction-preview`, body), readDecisionPreviewAnswer),
+  // @req FR-DEC-007 AC-4 AC-7
+  /** Every session the session registry knows, as the target picker offers them. */
+  targets: async (): Promise<DecisionTargetCandidate[]> => {
+    const res = await authFetch(`${API_BASE}/mcp-control/sessions?includeSelf=true`, { headers: getAuthHeaders() });
+    if (!res.ok) throw await parseError(res);
+    const listed = (await res.json()) as { sessions?: Array<Record<string, unknown>> };
+    return (listed.sessions ?? []).filter((session) => typeof session.sessionKey === 'string').map((session) => ({
+      sessionKey: String(session.sessionKey),
+      alias: textOrNullOf(session.alias) ?? textOrNullOf(session.name) ?? String(session.sessionKey),
+      cwd: textOrNullOf(session.cwd),
+      agentKind: textOrNullOf(session.agentKind),
+      workspaceId: textOrNullOf(session.workspaceId),
+    }));
+  },
+  explanation: explanationApi,
+};
+
+// @req FR-DEC-008 AC-1 AC-5
+/** The list window's reads: requests in every state, and Close without deciding. */
+export const decisionListApi: DecisionListClient = {
+  listAll: () => listDecisionRows('?status=all'),
+  dismiss: (id) => decisionCall('POST', `${decisionPath(id)}/dismiss`),
 };
 
 // FR-MEM-021 / FR-MEM-022: the memory search state for the header indicator and the settings card.

@@ -1,0 +1,30 @@
+{
+  "wave": "wave-1",
+  "round": 1,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "P1-D1",
+      "reason": "D-039 mutation (removing clock.advance or the freeze) was not run as a scratch copy of the 16k-line runner; by reading, without the advance the queued input is flushed on the ACK, so calls.writeInput.length === 0 and reason === 'timeout' both fail. No red test, so not a finding."
+    },
+    {
+      "id": "P1-D2",
+      "reason": "withFrozenClock only supports synchronous tests (finally restores Date.now on return). The three wrapped tests and the added case are declared ': void' and synchronous, so the freeze covers them fully. Design note only, no defect."
+    },
+    {
+      "id": "P1-D3",
+      "reason": "PRD Status field reads 'unapproved' (--auto). Record precision, not a functional defect."
+    }
+  ],
+  "residual": [
+    "D-037: UsageLimits.css:114 uses var(--agent-claude) (tokens.css:177 dark #d97757, :476 light #c15f3c); lightThemeTokens.test.ts is not in the diff and passes 12/12 with FR-UIDS-018 AC-4 green and no allow-list entry. Light-theme rendering of the mark was not checked in a browser (no browser in this round).",
+    "D-038/D-039: BUILDERGATE_TEST_FILTER=replay on server/src/test-runner.ts passed 40/40 including the three frozen-clock tests, the two unchanged 'rejects expired' siblings and the added frozen-clock timeout case; server/src/ws is not in the diff (C-001, C-021 hold).",
+    "FR-I18N-007 AC-1: apiErrorMessages.test.ts 4/4 and i18nGuards.test.ts 7/7 pass; the four keys exist in en and ko catalogs and API_ERROR_KEYS."
+  ],
+  "regression": {
+    "command": "bash docs/research/decision-followup/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  }
+}

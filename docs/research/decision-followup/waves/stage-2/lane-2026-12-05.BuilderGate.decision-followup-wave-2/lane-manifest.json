@@ -1,0 +1,54 @@
+{
+ "branch": "kiwi/orch/2026-12-05.BuilderGate.decision-followup/lane-2026-12-05.BuilderGate.decision-followup-wave-2",
+ "head_sha": "5413e115fffd528b0a61e3678634f8e8412a255a",
+ "commits": [
+  "d61685207ba75fc976a80e79b90c49506216a058",
+  "46f8639094544b91c52b91e519c433bba14a5628",
+  "8aa13756698bb2fe43ea39f6a1c104882738b7d9",
+  "5413e115fffd528b0a61e3678634f8e8412a255a"
+ ],
+ "requirements": {
+  "landed": [
+   "FR-MCP-011"
+  ],
+  "failed": [],
+  "held": []
+ },
+ "deferred_queue": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-05.BuilderGate.decision-followup-wave-2/.kiwi/deferred-srs-mutations.jsonl",
+ "red_evidence": [
+  {
+   "test_id": "FR-MCP-011 AC-9 (#355): a delivered message.send result tells the caller the reply comes later as input in its own terminal and to wait for it",
+   "failure": "AssertionError: the result gives the caller no sentence about the reply arriving later in its terminal or about waiting: {\"ok\":true,\"assignmentId\":\"assignment_…\",\"auditId\":\"audit_…\",\"status\":\"delivered\"}"
+  },
+  {
+   "test_id": "FR-MCP-011 AC-9 (#355): the message.send tool description says the reply comes later as input in the sender's terminal and to wait for it",
+   "failure": "AssertionError: the description does not tell the sender that the reply arrives later in its terminal or that it should wait"
+  },
+  {
+   "test_id": "FR-MCP-011 AC-9: a submit delivery adds one string next with the three points beside the unchanged fields",
+   "failure": "AssertionError: Expected values to be strictly deep-equal: key 'next' missing from the result"
+  },
+  {
+   "test_id": "FR-MCP-011 AC-9: a delivered message to a session of a linked server carries next once, at the top level only",
+   "failure": "AssertionError: the receiving server's own result repeats next (default): [\"ok\",\"assignmentId\",\"auditId\",\"status\",\"next\"] — true !== false (review finding FND-001, red before the fix commit)"
+  }
+ ],
+ "review_outcome": {
+  "status": "PASS",
+  "kept_findings": [],
+  "notes": "One round. FND-001 (kept, blocking: relayed delivery carried next twice) fixed test-first in 8aa13756 + 5413e115. Two findings dropped (queued wording is the designed behaviour; no dedicated to:lead next test). Clean code: CC-001 applied (delivery mode resolved once), CC-002 dismissed (C-015 keeps the adopted cases as written). No second reviewer pass was run after the fix; the regression suites and verify.sh are green."
+ },
+ "intentionally_empty": null,
+ "design_refuted": [],
+ "srs_deltas": [],
+ "out_of_lease_paths": [],
+ "verification": {
+  "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/decision-followup/waves/verify.sh",
+  "exit": 0
+ },
+ "notes": [
+  "Consumer manifest not resealed (host, C-013): server/src/services/McpToolService.ts hash changed, check:consumer-manifest / test:release-pipeline will be red until the host reseals.",
+  "Reviewer saw McpFederation.test.ts \"FR-MCP-022 AC-3 … slower than 3 s\" fail twice on a timing assertion (waited 5932 ms, allowed 2900–4500); file and code path untouched by this lane, not checked at the base commit.",
+  "I-008/C-024: no real coding agent was started; the user should try a real agent once."
+ ]
+}

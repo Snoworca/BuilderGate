@@ -1,0 +1,106 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-1-001",
+      "rationale": "The lane added 7 DECISION_* keys to API_ERROR_KEYS. The FR-I18N-007 AC-1 guard cannot see them, because BROWSER_FACING does not list services/decision/DecisionService.ts and nothing reads DECISION_STORE_UNAVAILABLE in decisionDatabase.ts. The guard had 4 differences before this lane. All the new differences in that already-red guard come from this lane, and the guard covers apiError catalog keys, which are in the guarantee scope. The fix makes the scanner see more: add the decision sources or read the decisionRoutes FAILURE_STATUS table, the way GIT_ERROR_STATUS is read. That edits the existing test's scanner list without weakening any assertion, so it is allowed. Done means the remaining difference is exactly the 4 lines from before (INPUT_LATENCY_REPORT_RATE_LIMITED, INVALID_INPUT_LATENCY_REPORT, TODO_INVALID, TODO_NOT_FOUND).",
+      "estimated_complexity": "trivial",
+      "is_behavioral": false,
+      "tags": [
+        "test-regression",
+        "i18n"
+      ]
+    },
+    {
+      "id": "FND-1-002",
+      "rationale": "This happens on a real call path: the target session closes, the delivery fails with SESSION_GONE, and the user presses Retry. FR-DEC-006 AC-9 says Retry must be offered for this failure. deliveryAction('retry') still always answers DECISION_STATE_CONFLICT ('already changed') when the session is gone, so the offered button can never succeed and its message is false. That also breaks IR-DEC-001 AC-2, which asks for an error code with one clear meaning. A probe shows the failure. AC-9 says Retry must be offered for a session-closed failure, so option (a) of the suggested fix (stop offering retry) goes against the AC. Use option (b) instead: answer a separate code for a Retry whose target is gone (DECISION_INVALID with a reason, or a new code with en/ko catalog keys and an apiErrorMessages entry), keep DECISION_STATE_CONFLICT only for a real lost race, and add a regression test.",
+      "estimated_complexity": "small",
+      "is_behavioral": true,
+      "tags": [
+        "bug",
+        "contract"
+      ]
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    {
+      "id": "FND-1-001",
+      "tier": "block",
+      "family": "i18n code-table guard",
+      "introduced_by_round": null,
+      "family_action": null
+    },
+    {
+      "id": "FND-1-002",
+      "tier": "block",
+      "family": "delivery action refusal codes",
+      "introduced_by_round": null,
+      "family_action": null
+    }
+  ],
+  "discussion_needed": [
+    {
+      "id": "FND-1-006",
+      "rationale": "The review rules forbid starting a live PTY agent, so no one checked these at runtime. busy comes from SessionManager status 'running', which means output arrived recently. If an idle agent TUI keeps redrawing, the delivery may hold on SESSION_BUSY with no way out, because the 30 s backstop tick never sees the session idle. agentForeground uses detectSessionAgent !== null, which may stay true after the agent exits back to the shell. If this happens, deliveries stop under FR-DEC-006 AC-3/AC-8. It is still a hypothesis.",
+      "questions_for_user": [
+        "May we run an integration check against a real claude or codex session at idle on the 2222 verification server, with MCP on 23333, to see whether status flaps between running and idle while the TUI redraws?",
+        "If it flaps, may busy be based on the agent state from detectSessionAgent (or the awaitingInput signal) instead of raw output activity, accepting that a really busy agent with no status change may then get a paste?",
+        "Should a delivery held on SESSION_BUSY get an upper bound, so that after N minutes it moves to failed or Insert now is emphasised, so a misread signal can never hold it forever?"
+      ]
+    }
+  ],
+  "rejected": [
+    {
+      "id": "FND-1-003",
+      "rationale": "No release tag contains this schema. Only the decision-request orch branches have it, so no deployed decisions.db can lack ui_lang. This affects development only.",
+      "rejection_category": "dropped"
+    },
+    {
+      "id": "FND-1-004",
+      "rationale": "It is a design choice whether own text counts toward max. No AC decides it, and the lane's own test ('answers that fit their items are kept') expects otherText on top of max selections.",
+      "rejection_category": "already_intended"
+    },
+    {
+      "id": "FND-1-005",
+      "rationale": "The window never sends a duplicate itemNo. Each answer is validated on its own and stored once per item with last write wins, which matches FR-DEC-005 AC-4. No item constraint can be bypassed.",
+      "rejection_category": "dropped"
+    },
+    {
+      "id": "FND-1-007",
+      "rationale": "The delivery routes are on the same router that index.ts mounts behind authMiddleware. IR-DEC-001 AC-1 names only the five routes it tests. No auth hole exists.",
+      "rejection_category": "dropped"
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC-1-001",
+      "decision": "accept",
+      "reason": "Accept a narrower fix. GATEWAY_REFUSAL_REASONS and refusalReason are not exported from roomService.ts, which is outside the write set, so the two copies cannot be merged in this lane. Type the decision classification in decisionDelivery.ts as an exhaustive Record over INPUT_GATEWAY_DENIAL_CODES from SessionInputGateway.ts, a read-only import. A new gateway code then has to be classified and cannot silently become PASTE_NOT_ACCEPTED. Report full unification with roomService as out of lane."
+    },
+    {
+      "id": "CC-1-002",
+      "decision": "accept",
+      "reason": "This is in the lane (DecisionService.ts and decisionDelivery.ts) and is the root of FND-1-002. Gate deliveryAction on the same availability source that decisionDeliveryActions produces, so the offered actions and the accepted actions cannot drift apart. The conditional SQL update stays the final race judge."
+    },
+    {
+      "id": "CC-1-003",
+      "decision": "dismissed",
+      "reason": "Too large and risky for this lane. Moving the delivery state machine from DecisionService into DecisionDelivery rewrites the conditional-update transitions that the FR-DEC-006 AC-10 race tests depend on. The project policy (speed first, one review round) does not justify restructuring code that works. Record it as future work."
+    },
+    {
+      "id": "CC-1-004",
+      "decision": "accept",
+      "reason": "This is a small fix inside the write set (services/decision/*): map ui_lang in DecisionRequestRecord, or add a decisionDatabase helper for ui_lang and explanations, instead of the ad-hoc SELECTs in resultText."
+    },
+    {
+      "id": "CC-1-005",
+      "decision": "accept",
+      "reason": "This is a small fix inside services/decision/*: move textOf into a neutral request-reading helper and import it from both the formatter and the validator, so validation stops depending on the presentation module. Keep the @req tags on the code that uses it."
+    },
+    {
+      "id": "CC-1-006",
+      "decision": "accept",
+      "reason": "This is a trivial fix inside the lane: one shared code-point length helper for the 2,000, 300 and 4,000 limits keeps the unit the same. The early-exit behaviour of isLongerThanNoteLimit can stay inside that helper."
+    }
+  ]
+}

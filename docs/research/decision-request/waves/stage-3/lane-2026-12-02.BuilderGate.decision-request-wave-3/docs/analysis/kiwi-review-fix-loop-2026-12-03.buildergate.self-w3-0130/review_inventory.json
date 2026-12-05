@@ -1,0 +1,257 @@
+{
+  "findings": [
+    {
+      "id": "FND-101",
+      "axis": "P1",
+      "verdict": "keep",
+      "evidence": {
+        "command": "cd server && npx tsx <scratch>/mermaidtab.test.mts and <scratch>/mermaidcount.test.mts (scratch files deleted). Each runs checkDecisionRequest from decisionRequestValidation.ts and parses the same markdown with frontend/node_modules/remark-parse/node_modules/mdast-util-from-markdown (CommonMark). The parser counts code nodes whose lang is mermaid.",
+        "output": "tabInList chars 7952 micromark mermaid blocks 1 bytes [ 21849 ] validator {\"ok\":true,...}\nplain chars 7834 micromark mermaid blocks 1 bytes [ 21619 ] validator {\"ok\":false,\"code\":\"DECISION_TOO_LARGE\",\"field\":\"background\",\"limit\":20480,...}\nwithPhantom micromark mermaid blocks 13 validator {\"ok\":true,...}\ncontrol micromark mermaid blocks 12 validator {\"ok\":false,\"code\":\"DECISION_TOO_LARGE\",\"field\":\"mermaid\",\"limit\":10,...}",
+        "intent_output": "Both tabInList and withPhantom should answer DECISION_TOO_LARGE, the same as their controls: a mermaid block over 20 KB, and more than 10 mermaid blocks."
+      },
+      "drop_reason": "",
+      "title": "Tab-indented content in a list item gets past both mermaid limits (20 KB per block and 10 blocks)",
+      "location": {
+        "file": "server/src/services/decision/decisionRequestValidation.ts",
+        "line_range": "60-120"
+      },
+      "description": "indentOf counts a tab as 1 column, but CommonMark advances a tab to the next multiple of 4. In '- ```mermaid' followed by lines that start with a tab, the validator treats the first content line as leaving the list item (1 < column 2) and closes the diagram with almost nothing in it, so the size check does not see the diagram. CommonMark keeps the whole diagram in one block (21,849 bytes, accepted). The tab-indented closing fence is then read at top level as a new non-mermaid opening fence (OPENING_FENCE allows [ \\t]* before the fence). That phantom fence stays open, so every later ~~~mermaid block is counted as its text: 13 real mermaid blocks are accepted where 12 plain ones are refused. IR-DEC-002 AC-4 and design D-024 are violated, and the 'errs on the larger side' promise in the doc comment does not hold.",
+      "suggested_fix": "Measure indentation in columns with tabs expanded to the next multiple of 4 (CommonMark §2.2), both in indentOf and where the content is sliced. Do not open a fence at a deeper indentation than CommonMark allows (4 or more columns past the container is indented code). Add regression tests: a tab-indented list mermaid over 20 KB, and 11 or more blocks after such a list, both expecting DECISION_TOO_LARGE.",
+      "is_behavioral": true,
+      "tags": [
+        "IR-DEC-002 AC-4",
+        "limit-bypass",
+        "markdown"
+      ],
+      "family": "mermaid-limit-parsing"
+    },
+    {
+      "id": "FND-102",
+      "axis": "P1",
+      "verdict": "keep",
+      "evidence": {
+        "command": "cd <worktree> && node tools/wave3/terminal-resource-consumer-manifest.test.mjs  (= npm run check:consumer-manifest, the last step of npm run test:release-pipeline)",
+        "output": "AssertionError [ERR_ASSERTION]: source hash drift: server/src/index.ts\n+ '3c7a4a549db32c637965509f914e850356e78bfe7658d3671fb96fee9d13de46'\n- 'a6be317768079298709b0d15e94add21c4f47f33c367e5a96f47becb843acb65'  (exit 1). The sealed hash a6be3177... is git show 8ff24ab8:server/src/index.ts | sha256sum. McpToolService.ts also drifted: sealed 17eef884... (base), HEAD b24b8398...",
+        "intent_output": "The manifest check passes at the lane HEAD, after a reseal done last (IR-DEC-002 Implementation Notes: 'McpToolService.ts is hash-pinned: reseal last and pass npm run check:consumer-manifest (C-002)')."
+      },
+      "drop_reason": "",
+      "title": "The lane edits hash-pinned index.ts and McpToolService.ts without a reseal, so check:consumer-manifest and test:release-pipeline fail",
+      "location": {
+        "file": "server/src/index.ts",
+        "line_range": "55,239-240,1075,2205-2210"
+      },
+      "description": "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json still pins the base hashes of server/src/index.ts and server/src/services/McpToolService.ts. The release pipeline gate is red at HEAD. The release pipeline gate is red at HEAD. This counts only if the orchestrator does not do the reseal at integration on purpose.",
+      "suggested_fix": "After all code fixes, reseal the consumer manifest (dry-run first and check that classifications and exact tuples are unchanged), then run npm run check:consumer-manifest before the commit. If the reseal is meant to happen at integration, record that explicitly.",
+      "is_behavioral": false,
+      "tags": [
+        "C-002",
+        "release-pipeline",
+        "hash-pin"
+      ],
+      "family": "seal-drift"
+    },
+    {
+      "id": "FND-103",
+      "axis": "P1",
+      "verdict": "residual",
+      "evidence": {
+        "command": "read McpDecisionTools.ts cancel() and McpToolService.ts emitToolAudit (pushBounded(state.auditEvents, ..., MCP_HISTORY_LIMIT); deps.audit?.(...))",
+        "output": "The cancelling session appears only as actorSessionKey of the audit event. decisions.db has no column for it, and the in-memory ring is bounded.",
+        "intent_output": ""
+      },
+      "drop_reason": "",
+      "title": "'Record the cancelling session' (IR-DEC-003 AC-3, D-032) is met only by the bounded audit ring and log",
+      "location": {
+        "file": "server/src/services/McpDecisionTools.ts",
+        "line_range": "294-314"
+      },
+      "description": "The cancelling session is not stored with the request. It survives only as long as the audit ring keeps it, or in whatever deps.audit writes. No test could prove a failure, because the AC does not say where the record must be kept. It is a weak reading of the requirement.",
+      "suggested_fix": "Confirm with the requirement owner that the audit is enough. Otherwise store a cancelled_by_session_key with the transition.",
+      "is_behavioral": true,
+      "tags": [
+        "IR-DEC-003 AC-3"
+      ],
+      "family": "cancel-record"
+    },
+    {
+      "id": "FND-104",
+      "axis": "P8",
+      "verdict": "drop",
+      "evidence": {
+        "command": "read McpFederation.callFederated and the SEC-DEC-001 AC-4 test",
+        "output": "With peer links, a 'server' argument is removed before runLocal and the request runs here. Without links, the same argument reaches checkDecisionRequest and gets DECISION_INVALID.",
+        "intent_output": ""
+      },
+      "drop_reason": "The behaviour differs with and without links, but it is the existing LOCAL_ONLY_TOOLS behaviour (memory tools act the same way), and the test asserts it on purpose. It violates no AC and nothing goes over a peer link.",
+      "title": "A 'server' argument is dropped silently only when peer links exist",
+      "location": {
+        "file": "server/src/services/McpFederation.ts",
+        "line_range": "72-90"
+      },
+      "description": "",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [],
+      "family": ""
+    }
+  ],
+  "resolved_findings": [],
+  "clean_code": [
+    {
+      "id": "CC-101",
+      "principle": "One responsibility in one place (no duplicate validators)",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "702-710"
+      },
+      "description": "requestBodyProblem re-checks the request shape (JSON object, items array, item types) that checkDecisionRequest in decisionRequestValidation.ts now owns completely. The two checkers can drift, and the service version answers DECISION_INVALID without path or guide."
+    },
+    {
+      "id": "CC-102",
+      "principle": "DRY: duplicated failure literal",
+      "location": {
+        "file": "server/src/services/McpDecisionTools.ts",
+        "line_range": "221-223"
+      },
+      "description": "idRequired() builds a DECISION_INVALID object by hand ({ok,code,path,reason,guide}). That duplicates the invalid() helper in decisionRequestValidation.ts, which is not exported. Export the helper and reuse it."
+    },
+    {
+      "id": "CC-103",
+      "principle": "DRY: repeated scope extraction",
+      "location": {
+        "file": "server/src/services/McpDecisionTools.ts",
+        "line_range": "175-176"
+      },
+      "description": "'Array.isArray(actor.scopes) ? actor.scopes.map(String) : []' plus an includes() check repeats the same code in McpPeerTools.ts:102 and McpMemoryTools.ts:150, while McpToolService already has requireScope."
+    },
+    {
+      "id": "CC-104",
+      "principle": "No placeholder branches in shipped dispatch",
+      "location": {
+        "file": "server/src/services/McpDecisionTools.ts",
+        "line_range": "195-198"
+      },
+      "description": "buildergate.decision.guide is listed and needs a scope check, but dispatch answers DECISION_TOOL_NOT_READY for it (FR-DEC-002 lands later). This is acceptable for the wave split, but the default branch hides any future tool that is listed and never wired."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "server/src/index.ts",
+      "hunks_total": 4,
+      "anchors": [
+        "import { connectedScreenCount, createDecisionWebOrigin, rememberAuthenticatedOrigin } from './services/McpDecisionTools.js';",
+        "const decisionWebOrigin = createDecisionWebOrigin(PORT);",
+        "const authMiddleware = createAuthMiddleware(() => authService);",
+        "decisionControl: {"
+      ],
+      "findings": [
+        "FND-102"
+      ]
+    },
+    {
+      "file": "server/src/services/McpDecisionTools.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// IR-DEC-002: buildergate.decision.request over MCP, against a real DecisionService on an in-memory database and an"
+      ],
+      "findings": [
+        "FND-101"
+      ]
+    },
+    {
+      "file": "server/src/services/McpDecisionTools.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "callMcpDecisionTool"
+      ],
+      "findings": [
+        "FND-103",
+        "CC-102",
+        "CC-103",
+        "CC-104"
+      ]
+    },
+    {
+      "file": "server/src/services/McpFederation.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "import { MCP_DECISION_TOOL_NAMES } from './McpDecisionTools.js';",
+        "...MCP_DECISION_TOOL_NAMES,"
+      ],
+      "findings": [
+        "FND-104"
+      ]
+    },
+    {
+      "file": "server/src/services/McpManagementTools.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "'mcp:decisions.read',"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/McpSecurityContract.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// SEC-DEC-001 AC-1: session agents only, never the fixed key (a decision is typed back into a session)."
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/McpToolService.ts",
+      "hunks_total": 8,
+      "anchors": [
+        "decisionAuditExtras,",
+        "decisionControl?: McpDecisionControl;",
+        "...MCP_DECISION_TOOL_NAMES,",
+        "...MCP_DECISION_TOOL_SCHEMAS,",
+        "if (isMcpDecisionTool(name)) {",
+        "if (name === 'buildergate.peer.call' && isMcpDecisionTool(asString(args.tool) ?? '')) {",
+        "decisionRequesterOf",
+        "...MCP_DECISION_TOOL_DESCRIPTIONS,"
+      ],
+      "findings": [
+        "FND-102"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.ts",
+      "hunks_total": 8,
+      "anchors": [
+        "replacesId?: string | null;",
+        "export interface DecisionExplanationAnswerRecord {",
+        "| Extract<DecisionFailure, { code: 'DECISION_INVALID' | 'DECISION_DOCUMENT_UNAVAILABLE' | 'DECISION_NOT_FOUND' }>;",
+        "// @req IR-DEC-002 AC-8 AC-9",
+        "if (replacesId !== null && !getDecisionRequest(db, replacesId)) return { ok: false, code: 'DECISION_NOT_FOUND', id: replacesId };",
+        "replacesId,",
+        "explanations(id: string): DecisionExplanationRecord[] {",
+        "const textOrNull = (value: unknown): string | null => (value === null || value === undefined ? null : String(value));"
+      ],
+      "findings": [
+        "CC-101"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionRequestValidation.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "mermaidDiagrams"
+      ],
+      "findings": [
+        "FND-101"
+      ]
+    },
+    {
+      "file": "server/src/test-runner.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// SEC-DEC-001 AC-1: decision requests, session agents only (not the fixed key)."
+      ],
+      "findings": []
+    }
+  ],
+  "summary": {
+    "total": 4
+  }
+}

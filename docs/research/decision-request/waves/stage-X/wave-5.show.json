@@ -1,0 +1,685 @@
+{
+ "ok": true,
+ "violations": [],
+ "graph": {
+  "path": "docs/research/decision-request/waves/waves.json",
+  "digest": "c5ec94dbeef02b5c0fa4720906eb640ee5f3c181b6c3a84998a9d59c2d1d70c2"
+ },
+ "run": {
+  "runId": "2026-12-02.BuilderGate.decision-request",
+  "engine": "kiwi-orchestrator"
+ },
+ "cited_checked": true,
+ "nodes": [
+  {
+   "wave": "wave-5",
+   "title": "Decision window",
+   "purpose": "The React decision window with markdown, mermaid and references (#342)",
+   "description": "The React decision window with markdown, mermaid and references (#342)",
+   "github_issues": [
+    342
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-request/design/00.design.md and constraints.json (C-001..C-012)",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts etc.); do not reseal the consumer manifest in the lane — the host reseals after merge",
+    "No exported type DecisionRequest and no decisionId field (IR-FOP-002 clash)",
+    "i18n: same keys in messages.en.json and messages.ko.json, no Korean literals in frontend/src, no t() at module load",
+    "Tests inject clock/fs/network; run TerminalResourcePolicy.test.ts if resourceLimits code is touched"
+   ],
+   "files": [
+    "frontend/package.json",
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/App.tsx",
+    "frontend/src/components/decision/DecisionItemCard.tsx",
+    "frontend/src/components/decision/DecisionMarkdown.tsx",
+    "frontend/src/components/decision/DecisionSummary.tsx",
+    "frontend/src/components/decision/DecisionWindow.css",
+    "frontend/src/components/decision/DecisionWindow.tsx",
+    "frontend/src/components/decision/decisionModel.ts",
+    "frontend/src/components/decision/decisionReferences.ts",
+    "frontend/src/components/decision/decisionWindowStore.ts",
+    "frontend/src/components/decision/useDecisions.ts",
+    "frontend/src/services/api.ts",
+    "frontend/tests/e2e/decision-request.spec.ts",
+    "frontend/tests/unit/decisionMarkdown.test.ts",
+    "frontend/tests/unit/decisionModel.test.ts",
+    "frontend/tsconfig.test.json"
+   ],
+   "sds": [],
+   "verification_cmd": null,
+   "requirements": [
+    "FR-DEC-003",
+    "FR-DEC-004",
+    "SEC-DEC-002"
+   ],
+   "prd_items": [
+    "PRD-1",
+    "PRD-2",
+    "PRD-5",
+    "PRD-8",
+    "PRD-9",
+    "PRD-10",
+    "PRD-13",
+    "PRD-14",
+    "PRD-19",
+    "PRD-20",
+    "PRD-21",
+    "PRD-22",
+    "PRD-23",
+    "PRD-31",
+    "PRD-32",
+    "PRD-38",
+    "PRD-39",
+    "PRD-42"
+   ],
+   "acs": [
+    {
+     "ac": "FR-DEC-003 AC-1",
+     "checked": false,
+     "covered": false,
+     "cited_count": 2,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionModel.test.ts",
+      "line": 461
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-003 AC-2",
+     "checked": false,
+     "covered": false,
+     "cited_count": 1,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionModel.test.ts",
+      "line": 476
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-003 AC-3",
+     "checked": false,
+     "covered": false,
+     "cited_count": 3,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionModel.test.ts",
+      "line": 227
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-003 AC-4",
+     "checked": false,
+     "covered": false,
+     "cited_count": 6,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionModel.test.ts",
+      "line": 260
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-003 AC-5",
+     "checked": false,
+     "covered": false,
+     "cited_count": 5,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionModel.test.ts",
+      "line": 227
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-003 AC-6",
+     "checked": false,
+     "covered": false,
+     "cited_count": 1,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionModel.test.ts",
+      "line": 580
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-003 AC-7",
+     "checked": false,
+     "covered": false,
+     "cited_count": 2,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionModel.test.ts",
+      "line": 252
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-003 AC-8",
+     "checked": false,
+     "covered": false,
+     "cited_count": 4,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionModel.test.ts",
+      "line": 302
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-003 AC-9",
+     "checked": false,
+     "covered": false,
+     "cited_count": 12,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionModel.test.ts",
+      "line": 328
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-003 AC-10",
+     "checked": false,
+     "covered": false,
+     "cited_count": 7,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionModel.test.ts",
+      "line": 397
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-003 AC-11",
+     "checked": false,
+     "covered": false,
+     "cited_count": 14,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionModel.test.ts",
+      "line": 426
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-003 AC-12",
+     "checked": false,
+     "covered": false,
+     "cited_count": 2,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionModel.test.ts",
+      "line": 669
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-003 AC-13",
+     "checked": false,
+     "covered": false,
+     "cited_count": 2,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionModel.test.ts",
+      "line": 830
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-003 AC-14",
+     "checked": false,
+     "covered": false,
+     "cited_count": 1,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionModel.test.ts",
+      "line": 868
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-003 AC-15",
+     "checked": false,
+     "covered": false,
+     "cited_count": 4,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionModel.test.ts",
+      "line": 328
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-004 AC-1",
+     "checked": false,
+     "covered": false,
+     "cited_count": 11,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionMarkdown.test.ts",
+      "line": 112
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-004 AC-2",
+     "checked": false,
+     "covered": false,
+     "cited_count": 7,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionMarkdown.test.ts",
+      "line": 193
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-DEC-002 AC-1",
+     "checked": false,
+     "covered": false,
+     "cited_count": 2,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionSecurity.test.ts",
+      "line": 129
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-DEC-002 AC-2",
+     "checked": false,
+     "covered": false,
+     "cited_count": 8,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionSecurity.test.ts",
+      "line": 147
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-DEC-002 AC-3",
+     "checked": false,
+     "covered": false,
+     "cited_count": 2,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionSecurity.test.ts",
+      "line": 199
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-DEC-002 AC-4",
+     "checked": false,
+     "covered": false,
+     "cited_count": 7,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionSecurity.test.ts",
+      "line": 99
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-DEC-002 AC-5",
+     "checked": false,
+     "covered": false,
+     "cited_count": 4,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionSecurity.test.ts",
+      "line": 383
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-DEC-002 AC-6",
+     "checked": false,
+     "covered": false,
+     "cited_count": 2,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionSecurity.test.ts",
+      "line": 428
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-DEC-002 AC-7",
+     "checked": false,
+     "covered": false,
+     "cited_count": 1,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionSecurity.test.ts",
+      "line": 449
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-DEC-002 AC-8",
+     "checked": false,
+     "covered": false,
+     "cited_count": 2,
+     "first_citation": {
+      "file": "frontend/tests/unit/decisionSecurity.test.ts",
+      "line": 99
+     },
+     "expired": false,
+     "done": false
+    }
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of FR-DEC-003, FR-DEC-004, SEC-DEC-002 has a test citing \"<REQ-ID> AC-<n>\" and the test passes",
+     "confirmed": false
+    },
+    {
+     "id": "DW-2",
+     "text": "server monolithic runner, server tsc, frontend tsc -b and the touched unit suites stay green",
+     "confirmed": false
+    }
+   ],
+   "actions": [],
+   "state": "ready",
+   "started_at": null,
+   "completed_at": null,
+   "predecessors": [
+    {
+     "wave": "wave-2",
+     "reason": "FR-DEC-003 depends on IR-DEC-001"
+    }
+   ],
+   "successors": [
+    {
+     "wave": "wave-6",
+     "reason": "FR-DEC-007 depends on FR-DEC-003; FR-DEC-014 depends on FR-DEC-003"
+    },
+    {
+     "wave": "wave-7",
+     "reason": "FR-DEC-008 depends on FR-DEC-003; FR-DEC-010 depends on FR-DEC-003"
+    },
+    {
+     "wave": "wave-8",
+     "reason": "FR-DEC-011 depends on FR-DEC-003; FR-DEC-011 depends on SEC-DEC-002"
+    }
+   ],
+   "journal": [
+    {
+     "line": 277,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "freeze-lane-plan",
+     "stage": 3,
+     "outputs": {
+      "lock": "docs/research/decision-request/waves/stage-3/lanes.lock.json",
+      "freeze_ok": true
+     },
+     "proof": {
+      "kind": "digest",
+      "ref": "docs/research/decision-request/waves/stage-3/lanes.lock.json@sha256:6fb2593ddbb8e4e73a1cf2b8f14220b9415bf2f7ecfe9a9b05d942f53dabc9ea"
+     },
+     "ts": "2026-12-02T23:14:33.822Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 279,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "review-partition",
+     "stage": 3,
+     "outputs": {
+      "partition_review": {
+       "verdict": "pass",
+       "digest": "docs/research/decision-request/waves/stage-3/lanes.lock.json@sha256:6fb2593ddbb8e4e73a1cf2b8f14220b9415bf2f7ecfe9a9b05d942f53dabc9ea",
+       "rule": "disjoint-write-sets-by-tool",
+       "committee_size": 0
+      }
+     },
+     "proof": {
+      "kind": "digest",
+      "ref": "docs/research/decision-request/waves/stage-3/lanes.lock.json@sha256:6fb2593ddbb8e4e73a1cf2b8f14220b9415bf2f7ecfe9a9b05d942f53dabc9ea"
+     },
+     "ts": "2026-12-02T23:14:33.887Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 282,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-5",
+     "event": "intent",
+     "verb": "commit-wave-inputs",
+     "inputs": {
+      "stage": 3
+     },
+     "inputs_digest": "sha256:8810e8a3370a3420385f6b9cddb6b4f2a8d3f561b77b9df269ab75b6d66701aa",
+     "ts": "2026-12-02T23:14:34.211Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 283,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "commit-wave-inputs",
+     "isolation": {
+      "base_sha": "e810d2ab368cffa925900791e3708a0171083fa1"
+     },
+     "outputs": {
+      "base_sha": "e810d2ab368cffa925900791e3708a0171083fa1"
+     },
+     "proof": {
+      "kind": "git-trailer",
+      "ref": "e810d2ab Orch-Verb=commit-wave-inputs Orch-Wave=5"
+     },
+     "ts": "2026-12-02T23:14:34.404Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 286,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-5",
+     "event": "intent",
+     "verb": "dispatch-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-5",
+     "stage": 3,
+     "isolation": {
+      "base_sha": "e810d2ab368cffa925900791e3708a0171083fa1"
+     },
+     "inputs": {
+      "card": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/stage-3/lane-2026-12-02.BuilderGate.decision-request-wave-5.dispatch.json"
+     },
+     "inputs_digest": "sha256:0851d6d8820e1bd77a9dc6120d34dcccfb6e609a285a40028841e018cd60fd84",
+     "ts": "2026-12-02T23:14:44.127Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 287,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "dispatch-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-5",
+     "stage": 3,
+     "isolation": {
+      "base_sha": "e810d2ab368cffa925900791e3708a0171083fa1"
+     },
+     "outputs": {
+      "agent_status": "async_launched",
+      "worktree": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-5",
+      "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-5"
+     },
+     "proof": {
+      "kind": "git-ref",
+      "ref": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-5"
+     },
+     "ts": "2026-12-02T23:14:44.222Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 299,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "collect-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-5",
+     "stage": 3,
+     "outputs": {
+      "manifest": "docs/research/decision-request/waves/stage-3/lane-2026-12-02.BuilderGate.decision-request-wave-5/lane-manifest.json",
+      "head_sha": "20bfe955251fe34711afa20ec6f327950920f9e0"
+     },
+     "proof": {
+      "kind": "git-ref",
+      "ref": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-5@20bfe955"
+     },
+     "ts": "2026-12-04T06:02:44.238Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 300,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "verify-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-5",
+     "stage": 3,
+     "outputs": {
+      "verdict": "pass",
+      "commits": 15,
+      "red_evidence": 27,
+      "review_outcome": "PASS",
+      "outside_write_set_accepted": [
+       "frontend/src/components/decision/decisionMermaid.ts",
+       "frontend/tests/unit/decisionSecurity.test.ts",
+       "frontend/tests/unit/lightThemeTokens.test.ts"
+      ],
+      "spec_touched": [],
+      "verification_exit": 0
+     },
+     "proof": {
+      "kind": "git-ref",
+      "ref": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-5@20bfe955"
+     },
+     "ts": "2026-12-04T06:03:53.499Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 301,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-5",
+     "event": "intent",
+     "verb": "integrate-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-5",
+     "stage": 3,
+     "inputs": {
+      "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-5",
+      "head": "20bfe955251fe34711afa20ec6f327950920f9e0"
+     },
+     "inputs_digest": "sha256:f8f74b7e9edc14444bfd2973e72cdb0691103139a36580f9aae510f95f364fd1",
+     "ts": "2026-12-04T06:03:53.600Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 302,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "integrate-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-5",
+     "stage": 3,
+     "outputs": {
+      "merge": "d86f056c2bd5a6b489f7b3c7640683a0c940c202",
+      "regression_exit": 0
+     },
+     "proof": {
+      "kind": "git-ancestor",
+      "ref": "20bfe955 <= d86f056c"
+     },
+     "ts": "2026-12-04T06:05:39.892Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 304,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "release-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-5",
+     "stage": 3,
+     "outputs": {
+      "removed": 0,
+      "branch_kept": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-5"
+     },
+     "proof": {
+      "kind": "git-ref",
+      "ref": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-5"
+     },
+     "ts": "2026-12-04T06:06:07.871Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 305,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "commit-run-artifacts",
+     "stage": 3,
+     "outputs": {
+      "point": "stage-close",
+      "reseal": "wave-3 resealed earlier; wave-5 needs none (check 0)",
+      "host_review": "no-host-code-commits",
+      "duplication_audit": "wave-3 (server MCP) and wave-5 (frontend window) share no symbols: disjoint trees server/ vs frontend/"
+     },
+     "notes": "no-host-code-commits",
+     "proof": {
+      "kind": "git-trailer",
+      "ref": "9aaa5a48"
+     },
+     "ts": "2026-12-04T06:06:09.111Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    }
+   ]
+  }
+ ],
+ "warnings": [],
+ "exitCode": 0,
+ "mcpWorkspace": {
+  "workspaceRoot": "/home/beom/work/git/BuilderGate",
+  "rootSource": "server-cwd-discovery",
+  "indexPath": "docs/spec/00.index.md",
+  "packageVersion": "5.8.0"
+ }
+}

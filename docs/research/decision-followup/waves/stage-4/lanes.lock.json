@@ -1,0 +1,44 @@
+{
+  "lane_cap": 1,
+  "depends": {
+    "2026-12-05.BuilderGate.decision-followup-wave-4": []
+  },
+  "declaration": "docs/research/decision-followup/waves/waves.json",
+  "declaration_digests": {
+    "2026-12-05.BuilderGate.decision-followup-wave-4": "91cf6924fc8a08208f6271210209df6136176116a88416a8a4881b63fbc8d3ee"
+  },
+  "sds_digests": {},
+  "lane_count": 1,
+  "stage_count": 1,
+  "lanes": [
+    {
+      "laneId": "lane-2026-12-05.BuilderGate.decision-followup-wave-4",
+      "stage": 1,
+      "wave": "2026-12-05.BuilderGate.decision-followup-wave-4",
+      "sds": null,
+      "writeSet": [
+        "frontend/package.json",
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/components/decision/DecisionMarkdown.tsx",
+        "frontend/src/components/decision/DecisionMermaidViewer.tsx",
+        "frontend/src/components/decision/DecisionWindow.css",
+        "frontend/src/components/decision/decisionMermaidView.ts",
+        "frontend/src/components/popout/popoutStore.ts",
+        "frontend/tests/unit/decisionMermaidView.test.ts",
+        "frontend/tests/unit/decisionMermaidViewer.test.ts",
+        "frontend/tests/unit/decisionSecurity.test.ts",
+        "frontend/tsconfig.test.json"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "index": 1,
+      "laneIds": [
+        "lane-2026-12-05.BuilderGate.decision-followup-wave-4"
+      ]
+    }
+  ],
+  "conflicts": []
+}

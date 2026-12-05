@@ -60,6 +60,20 @@ import {
 } from './McpTodoTools.js';
 import type { TodoAuthor } from './todo/TodoService.js';
 import {
+  MCP_DECISION_TOOL_DESCRIPTIONS,
+  MCP_DECISION_TOOL_NAMES,
+  MCP_DECISION_TOOL_SCHEMAS,
+  DECISION_PEER_RELAY_REFUSED,
+  DECISION_REQUEST_TOOL,
+  callMcpDecisionTool,
+  decisionAuditExtras,
+  isMcpDecisionTool,
+  type McpDecisionControl,
+} from './McpDecisionTools.js';
+import type { DecisionRequester } from './decision/DecisionService.js';
+import { decisionSkill, type DecisionSkill } from './decision/decisionSkill.js';
+import { answerMcpSkillsRequest, mcpSkillsCapabilities } from './McpSkillsExtension.js';
+import {
   MCP_ROOM_TOOL_DESCRIPTIONS,
   MCP_ROOM_TOOL_NAMES,
   MCP_ROOM_TOOL_SCHEMAS,
@@ -114,6 +128,10 @@ type McpToolServiceDeps = {
   loopControl?: McpLoopControl;
   /** FR-TODO-005: the to-do list (buildergate.todo.*). */
   todoControl?: McpTodoControl;
+  /** IR-DEC-002: decision requests (buildergate.decision.*). */
+  decisionControl?: McpDecisionControl;
+  /** FR-DEC-002: the authoring guide buildergate.decision.guide returns; read from SKILL.md at start when not given. */
+  decisionSkill?: DecisionSkill;
   /** FR-MSG-007: messenger rooms (buildergate.room.*). */
   roomControl?: McpRoomControl;
   /** #287: long-term memory and the lead/coordinator registry; absent when memory.db could not be opened. */
@@ -140,6 +158,7 @@ type McpToolServiceState = {
   auditEvents: StringRecord[];
   validationResults: StringRecord[];
   listener: StringRecord;
+  decisionSkill: DecisionSkill;
 };
 
 type McpHttpTransportSession = {
@@ -193,7 +212,10 @@ const MCP_SERVER_INSTRUCTIONS = 'BuilderGate exposes its terminal sessions and w
   + 'so do not send a separate message just to submit. '
   // FR-MCP-011 AC-5
   + 'Input that starts with [from: <alias> · sessionKey <key> · sessionId <id>] was sent by another BuilderGate session (the server writes this tag); '
-  + 'answer with buildergate.message.send to that sessionKey. buildergate.message.send always carries your session in that tag '
+  + 'answer with buildergate.message.send to that sessionKey with deliveryMode submit. '
+  // FR-MCP-011 AC-9
+  + 'After buildergate.message.send, end your turn and wait: the reply arrives later as input in your terminal with that tag, so do not look for it with other tools. '
+  + 'buildergate.message.send always carries your session in that tag '
   + '(FR-MCP-011 AC-7); if your MCP connection is not tied to a session (a fixed access key), pass your own session as '
   + 'fromSessionKey or fromSessionId, or the message is refused. '
   // FR-MCP-023 AC-6
@@ -201,7 +223,9 @@ const MCP_SERVER_INSTRUCTIONS = 'BuilderGate exposes its terminal sessions and w
   + 'text for another agent goes through buildergate.message.send. '
   // FR-MCP-031 AC-9
   + 'To write to the lead session or to a coordinator, call buildergate.message.send with to: "lead" or to: "coordinator" '
-  + '(your workspace\'s coordinator, or give workspace) instead of looking up its sessionKey.';
+  + '(your workspace\'s coordinator, or give workspace) instead of looking up its sessionKey. '
+  // FR-DEC-002 AC-5
+  + 'When you need the user to decide something, call buildergate.decision.request instead of asking in the terminal.';
 // FR-MCP-010: the user's agent launch aliases, e.g. "claudep (Claude Code), codexp (Codex)".
 function describeAgentAliases(deps: McpToolServiceDeps): string | undefined {
   let aliases: ReturnType<NonNullable<McpToolServiceDeps['getAgentAliases']>>;
@@ -272,6 +296,7 @@ export const BUILDERGATE_MCP_TOOL_NAMES = [
   ...MCP_MANAGEMENT_TOOL_NAMES,
   ...MCP_LOOP_TOOL_NAMES,
   ...MCP_TODO_TOOL_NAMES,
+  ...MCP_DECISION_TOOL_NAMES,
   ...MCP_ROOM_TOOL_NAMES,
   ...MCP_MEMORY_TOOL_NAMES,
   ...MCP_PEER_TOOL_NAMES,
@@ -441,6 +466,7 @@ const TOOL_SCHEMAS: Record<string, StringRecord> = {
   ...MCP_MANAGEMENT_TOOL_SCHEMAS,
   ...MCP_LOOP_TOOL_SCHEMAS,
   ...MCP_TODO_TOOL_SCHEMAS,
+  ...MCP_DECISION_TOOL_SCHEMAS,
   ...MCP_ROOM_TOOL_SCHEMAS,
   ...MCP_MEMORY_TOOL_SCHEMAS,
   ...MCP_PEER_TOOL_SCHEMAS,
@@ -473,11 +499,15 @@ export function createMcpToolService(deps: McpToolServiceDeps = {}): StringRecor
     auditEvents: [],
     validationResults: [],
     listener: normalizeListenerStatus(asRecord(resolveMaybeFunction(deps.listener) ?? {})),
+    // @req FR-DEC-002 AC-2
+    decisionSkill: deps.decisionSkill ?? decisionSkill(),
   };
 
   return {
     listTools: () => listTools(deps),
     getInstructions: () => buildMcpServerInstructions(deps),
+    // IR-DEC-005: the SKILL.md the Skills over MCP extension serves, the same reading buildergate.decision.guide returns.
+    getDecisionSkill: () => state.decisionSkill,
     callTool: (request: unknown) => callTool(deps, state, asRecord(request)),
     validateClaimCode: (request: unknown) => validateClaimCode(deps, asRecord(request)),
     // FR-MCP-026: a session token for a caller the server found under that session's terminal.
@@ -971,6 +1001,11 @@ async function callLocalTool(
       if (isMcpTodoTool(name)) {
         return withAudit(deps, state, name, actor, context, {}, await callMcpTodoTool(deps.todoControl, name, actor, args, await todoAuthorOf(deps, actor)));
       }
+      // @req IR-DEC-003 AC-3
+      if (isMcpDecisionTool(name)) {
+        const result = await callMcpDecisionTool(deps.decisionControl, name, actor, args, await decisionRequesterOf(deps, actor, name), state.decisionSkill);
+        return withAudit(deps, state, name, actor, context, decisionAuditExtras(name, result), result);
+      }
       if (isMcpRoomTool(name)) {
         return withAudit(deps, state, name, actor, context, {}, await callMcpRoomTool(deps.roomControl, name, actor, args));
       }
@@ -983,6 +1018,10 @@ async function callLocalTool(
         return withAudit(deps, state, name, actor, context, {}, await callMcpFileUploadTool(deps.fileUploads, actor, args, origin));
       }
       if (isMcpPeerTool(name)) {
+        // @req SEC-DEC-001 AC-4
+        if (name === 'buildergate.peer.call' && isMcpDecisionTool(asString(args.tool) ?? '')) {
+          return withAudit(deps, state, name, actor, context, {}, { ...DECISION_PEER_RELAY_REFUSED });
+        }
         return withAudit(deps, state, name, actor, context, {}, await callMcpPeerTool(deps.peerLinks, name, actor, args));
       }
       return {
@@ -1336,14 +1375,42 @@ const USE_TERMINAL_INPUT: StringRecord = Object.freeze({
     + 'Send a shell command or keys with buildergate.terminal.input.',
 });
 
+const MESSAGE_REPLY_WAIT = 'The reply arrives later as input in your own terminal, tagged [from: …]. '
+  + 'End your turn and wait for it; do not look for it with buildergate.terminal.read or other tools. '
+  + 'Answer a message you received with deliveryMode: "submit" so it is entered.';
+
+// @req FR-MCP-011 AC-9
+function messageSendNext(deliveryMode: 'paste' | 'submit'): string {
+  return deliveryMode === 'submit'
+    ? MESSAGE_REPLY_WAIT
+    : 'Pasted, not entered: the message waits unsubmitted in the receiver\'s input and is answered only after it is entered '
+      + `(send with deliveryMode: "submit" to have it act now). ${MESSAGE_REPLY_WAIT}`;
+}
+
 // @req IR-MCP-001
 // @req OBS-MCP-001
+// @req FR-MCP-011 AC-9
 async function handleMessageSend(
   deps: McpToolServiceDeps,
   state: McpToolServiceState,
   actor: StringRecord,
   args: StringRecord,
   context: StringRecord,
+): Promise<StringRecord> {
+  const deliveryMode = resolveDeliveryMode(args);
+  const result = await routeMessageSend(deps, state, actor, args, context, deliveryMode);
+  // The sending server adds next to the result of a relayed message; the receiving end adds none.
+  if (result.ok !== true || isPeerRelay(actor)) return result;
+  return { ...result, next: messageSendNext(deliveryMode) };
+}
+
+async function routeMessageSend(
+  deps: McpToolServiceDeps,
+  state: McpToolServiceState,
+  actor: StringRecord,
+  args: StringRecord,
+  context: StringRecord,
+  deliveryMode: 'paste' | 'submit',
 ): Promise<StringRecord> {
   if (args.keys !== undefined || args.includeSender === false) {
     return { ...USE_TERMINAL_INPUT };
@@ -1352,7 +1419,6 @@ async function handleMessageSend(
   if (!prompt) {
     return validationError({ prompt: 'required' });
   }
-  const deliveryMode = resolveDeliveryMode(args);
   const scopeError = validateMessageScopes(actor, deliveryMode);
   if (scopeError) {
     return scopeError;
@@ -1689,6 +1755,29 @@ async function todoAuthorOf(deps: McpToolServiceDeps, actor: StringRecord): Prom
   if (!sessionKey) return { kind: 'session', sessionKey: null, name: 'MCP' };
   const session = await findLiveSession(deps, (entry) => asString(entry.sessionKey) === sessionKey);
   return { kind: 'session', sessionKey, name: asString(session?.alias) ?? sessionKey };
+}
+
+// @req IR-DEC-002 AC-6
+// @req SEC-DEC-001 AC-3
+/**
+ * The session a decision request comes from: the connection's own, never one named in the arguments. A request
+ * needs that session live, since its answer is typed into the session's terminal; none means no requester.
+ */
+async function decisionRequesterOf(deps: McpToolServiceDeps, actor: StringRecord, tool: string): Promise<DecisionRequester | undefined> {
+  const sessionKey = asString(actor.sessionKey);
+  if (!sessionKey) return undefined;
+  const session = await findLiveSession(deps, (entry) => asString(entry.sessionKey) === sessionKey);
+  if (!session && tool === DECISION_REQUEST_TOOL) return undefined;
+  const workspaceId = asString(session?.workspaceId) ?? null;
+  return {
+    sessionKey,
+    alias: asString(session?.alias) ?? sessionKey,
+    tabId: asString(session?.tabId) ?? null,
+    agentKind: asString(session?.agentKind) ?? null,
+    workspaceId,
+    workspaceName: workspaceId ? deps.workspaceControl?.listWorkspaces().find((workspace) => workspace.id === workspaceId)?.name ?? null : null,
+    cwd: asString(session?.cwd) ?? null,
+  };
 }
 
 async function findLiveSession(deps: McpToolServiceDeps, match: (session: StringRecord) => boolean): Promise<StringRecord | undefined> {
@@ -2520,6 +2609,11 @@ function serviceInstructions(service: StringRecord): string {
   return typeof read === 'function' ? String(read()) : MCP_SERVER_INSTRUCTIONS;
 }
 
+function serviceDecisionSkill(service: StringRecord): DecisionSkill {
+  const read = service.getDecisionSkill;
+  return typeof read === 'function' ? read() as DecisionSkill : decisionSkill();
+}
+
 function readModernProtocolVersion(body: StringRecord): string | undefined {
   const meta = asRecord(asRecord(body.params)._meta);
   return Object.prototype.hasOwnProperty.call(meta, META_PROTOCOL_VERSION)
@@ -2590,7 +2684,8 @@ async function handleModernMcpRequest(
   if (method === 'server/discover') {
     return jsonRpcResult(id, modernResult({
       supportedVersions: [...MCP_SUPPORTED_PROTOCOL_VERSIONS],
-      capabilities: { tools: {} },
+      // @req IR-DEC-005 AC-1
+      capabilities: { tools: {}, ...mcpSkillsCapabilities() },
       instructions: serviceInstructions(input.service),
       ttlMs: 60 * 60 * 1000,
       cacheScope: 'public',
@@ -2622,6 +2717,12 @@ async function handleModernMcpRequest(
     // A claimed actorToken is returned: there is no session to keep it in, so the client sends
     // it as its Bearer from the next request on.
     return jsonRpcResult(id, modernResult(toMcpToolResult(result)));
+  }
+  // @req IR-DEC-005 AC-3 AC-4 AC-5 AC-6
+  // A claim bootstrap connection never gets here: the skills methods are not in MODERN_CLAIM_BOOTSTRAP_OPERATIONS.
+  const skills = answerMcpSkillsRequest(serviceDecisionSkill(input.service), method, params);
+  if (skills) {
+    return skills.ok ? jsonRpcResult(id, modernResult(skills.result)) : modernJsonRpcError(id, 400, skills.code, skills.message);
   }
   return modernJsonRpcError(id, 404, -32601, 'Method not found');
 }
@@ -3129,7 +3230,8 @@ function toolDescription(name: string): string {
       + '([from: <alias> · sessionKey <key> · sessionId <id>]) in front so the receiver knows where to reply; if your connection is not '
       + 'tied to a session (a fixed access key), pass fromSessionKey or fromSessionId or the message is refused. '
       + 'to: "lead" or to: "coordinator" sends to the session in that role. '
-      + 'For a shell command or keys (arrows, esc, tab, ctrl+c, ...) use buildergate.terminal.input.',
+      + 'For a shell command or keys (arrows, esc, tab, ctrl+c, ...) use buildergate.terminal.input. '
+      + MESSAGE_REPLY_WAIT,
     // FR-MCP-023 AC-6
     [MCP_TERMINAL_INPUT_TOOL]: 'Control a session: type one shell command line and press Enter (command), or press keys only '
       + '(keys: arrows, esc, tab, shift+tab, enter, ctrl+c, ...). Nothing else is added. To write to another agent use buildergate.message.send.',
@@ -3144,6 +3246,7 @@ function toolDescription(name: string): string {
     ...MCP_MANAGEMENT_TOOL_DESCRIPTIONS,
     ...MCP_LOOP_TOOL_DESCRIPTIONS,
     ...MCP_TODO_TOOL_DESCRIPTIONS,
+    ...MCP_DECISION_TOOL_DESCRIPTIONS,
     ...MCP_ROOM_TOOL_DESCRIPTIONS,
     ...MCP_MEMORY_TOOL_DESCRIPTIONS,
     ...MCP_PEER_TOOL_DESCRIPTIONS,

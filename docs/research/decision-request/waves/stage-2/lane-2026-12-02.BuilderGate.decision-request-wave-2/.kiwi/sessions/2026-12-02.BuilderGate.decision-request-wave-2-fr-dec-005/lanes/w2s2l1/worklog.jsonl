@@ -1,0 +1,13 @@
+{"event":"phase_start","run_id":"2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005","target":"decision-request","mode":"normal","ts":"2026-12-02T21:21:56.002Z"}
+{"event":"run_start","sds_id":null,"ts":"2026-12-02T21:21:56.002Z"}
+{"event":"tdd_draft_done","iter":1,"file_paths":["server/src/services/decision/decisionTerminalText.test.ts","server/src/services/decision/DecisionService.test.ts","server/src/routes/decisionRoutes.test.ts"],"ts":"2026-12-02T21:21:56.002Z"}
+{"event":"tdd_review_done","iter":1,"finding_summary":{"kept":3,"dropped":6},"ts":"2026-12-02T21:30:26.038Z"}
+{"event":"tdd_red_confirmed","exit_code":1,"test_names":["FR-DEC-005 AC-1..AC-6 (decisionTerminalText.test.ts, DecisionService.test.ts, decisionRoutes.test.ts)"],"ts":"2026-12-02T21:30:26.038Z"}
+{"event":"impl_done","iter":1,"files_changed":["server/src/services/decision/decisionTerminalText.ts","server/src/services/decision/DecisionService.ts","server/src/services/decision/decisionDatabase.ts","server/src/routes/decisionRoutes.ts"],"ts":"2026-12-02T21:30:26.038Z"}
+{"event":"test_green","exit_code":0,"ts":"2026-12-02T21:30:26.038Z"}
+{"event":"regression_done","scope":"full","passed":"all","failed":0,"ts":"2026-12-02T21:30:26.038Z"}
+{"event":"prickly_review_done","iter":1,"finding_summary":{"kept":2,"dropped":10},"ts":"2026-12-02T21:35:23.662Z"}
+{"event":"impl_done","iter":2,"files_changed":["server/src/services/decision/decisionTerminalText.ts"],"ts":"2026-12-02T21:35:23.662Z"}
+{"event":"test_green","exit_code":0,"ts":"2026-12-02T21:35:23.662Z"}
+{"event":"mcp_call","tool":"deferred-queue","ok":true,"count":11,"ts":"2026-12-02T21:35:23.662Z"}
+{"event":"run_done","ts":"2026-12-02T21:35:23.662Z"}

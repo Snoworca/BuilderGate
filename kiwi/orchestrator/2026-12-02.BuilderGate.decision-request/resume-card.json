@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "2026-12-02.BuilderGate.decision-request",
+  "run_contract": "docs/research/decision-request/00.run-contract.md@sha256:4ed25de1693e18751aee7255edf9af3f72d4a8490ecf0b486d8acf76e52a9043",
+  "frozen": {
+    "engine": "kiwi-orchestrator",
+    "work_root": "docs/research/decision-request/",
+    "journal": "kiwi/waves.jsonl",
+    "run_root": {
+      "git_toplevel": "/home/beom/work/git/BuilderGate",
+      "mcp_workspace_root": "/home/beom/work/git/BuilderGate"
+    },
+    "isolation_profile": "worktree-parallel",
+    "proof_strength": "strong",
+    "base_branch": "main",
+    "integration_branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/integration",
+    "integration_base_sha": "f16a2c05f75136004bcad2cc3a11c68bf10b0a30",
+    "regression_baseline": {
+      "command": "cd server && npx tsx src/test-runner.ts",
+      "head_sha": "f16a2c05f75136004bcad2cc3a11c68bf10b0a30",
+      "failing_tests": []
+    },
+    "route": {
+      "rung": "R-ORCH",
+      "lock": "docs/research/decision-request/routing/route.lock.json@sha256:6baad2b85bfed6f95788f0fada4539e53da1409c534c95542c916b34b71377d4",
+      "probe_digest": "sha256:7adb5d68cabf1d086bbbc9ee31829629ecff8599aaa8421184ab1b2671ab803d"
+    },
+    "design_lock": "docs/research/decision-request/design/00.design.lock.json@sha256:4e2cc6494a1d5cc4be89655a1e44372f1f8a8fcd7d03e261eb2f3a2eff3847d2",
+    "waves_lock": "docs/research/decision-request/waves/waves.lock.json@sha256:bf85afa4527540a84e6a09de73ed70eddf47cc3c6b10369a58cacb54c497d56c",
+    "lane_lock": {
+      "wave-1": "docs/research/decision-request/waves/stage-1/lanes.lock.json@sha256:7b387ee4cff52d489d322ba17eaba17cb5f8db95ee9198764c99b0a87404237e"
+    },
+    "constraints": "docs/research/decision-request/design/constraints.json@sha256:8668da5be224f1e9a823d8e5eaa4a0c18729e275307f19a4fcebac236303fcf7",
+    "convergence": "docs/research/decision-request/design/convergence-registry.json@sha256:898ff22285164ca33e1616e9e530131f4aa6637b44955e8e455612ddace4fafc",
+    "counts": {
+      "design_items": 122,
+      "integration_items": 6,
+      "waves": 9
+    }
+  },
+  "done": [
+    {
+      "key": "phase-0",
+      "proof": {
+        "kind": "git-trailer",
+        "ref": "00f71e96 Orch-Verb=commit-run-artifacts"
+      }
+    }
+  ],
+  "open": [
+    {
+      "key": "wave-1/s1/lane-2026-12-02.BuilderGate.decision-request-wave-1",
+      "state": "executing",
+      "base_sha": "dd2b5534b1b83069168e636081f3289581b5984f",
+      "head_sha": "dd2b5534b1b83069168e636081f3289581b5984f",
+      "journal_line": 0
+    }
+  ],
+  "blocked_on": null,
+  "position": {
+    "wave": 1,
+    "stage": 1,
+    "phase": "execute"
+  },
+  "next_action": {
+    "verb": "collect-lane",
+    "args": {
+      "wave": 1,
+      "stage": 1,
+      "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-1"
+    },
+    "preconditions": [
+      "P-DESIGN-FROZEN",
+      "P-LANE-PLAN-FROZEN"
+    ]
+  },
+  "invariant_digest": "sha256:8608e2730be468e066bab4dd8375194b320f9e7243d641d972e9515ba90200c7",
+  "written_at": "2026-12-02T08:33:42.475Z"
+}

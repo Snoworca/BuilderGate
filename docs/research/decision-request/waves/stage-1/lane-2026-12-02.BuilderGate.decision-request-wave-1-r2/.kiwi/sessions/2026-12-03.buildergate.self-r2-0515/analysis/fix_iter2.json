@@ -1,0 +1,24 @@
+{
+ "iter": 2,
+ "fixes": [
+  {
+   "finding_id": "R3-201",
+   "files_changed": [
+    {
+     "path": "server/src/services/decision/DecisionService.ts",
+     "line_range": "143-147, 220-225, 302-308, 374-388",
+     "loc_changed": 27
+    },
+    {
+     "path": "server/src/services/decision/DecisionService.test.ts",
+     "line_range": "596-636",
+     "loc_changed": 42
+    }
+   ],
+   "test_title": "FR-DEC-001 AC-10 cancelDelivery on a request whose document is gone answers its current state unless the cancel itself would be allowed",
+   "rationale_full": "transition() read request.json with readDocument() before the conditional UPDATE decided whether the change was allowed, so cancelDelivery on a dismissed or cancelled request (and on a pending one, or a decided one whose delivery no longer waits) whose document was gone answered DECISION_DOCUMENT_UNAVAILABLE instead of the current state. One rule now covers the whole family through one private helper, requireDocument(id, allowedFrom, params): when the document cannot be read, a SELECT with the same WHERE condition the conditional UPDATE uses decides whether the change would be allowed; if it would, the answer is DECISION_DOCUMENT_UNAVAILABLE and nothing changes; otherwise refusal(id, standIn) answers DECISION_STATE_CONFLICT with the current state, request null and documentUnavailable. transition() (rules without closesWithoutDocument: submit, cancelDelivery) and saveDraft both use it; the stand-in construction is one module function (standIn) shared with documentOrUnavailable, and the pending-only condition is one constant (PENDING_ONLY) shared by saveDraft's check and update. A decided request whose delivery waits and whose document is missing refuses cancelDelivery with DECISION_DOCUMENT_UNAVAILABLE and keeps its status and answers. Red confirmed (dismissed -> DECISION_DOCUMENT_UNAVAILABLE, expected DECISION_STATE_CONFLICT; fix_r3-201_red.txt); decision service and route suites 63/63 pass, tsc --noEmit exit 0. No exported signature changed, no new public API, no exception used as control flow, no test weakened.",
+   "mock_scan_passed": true,
+   "external_module_touch": false
+  }
+ ]
+}
