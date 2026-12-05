@@ -22,6 +22,7 @@ import { openDecisionDatabase } from './decision/decisionDatabase.js';
 import { DecisionService } from './decision/DecisionService.js';
 import { decisionSkill, decisionSkillCandidates, loadDecisionSkill } from './decision/decisionSkill.js';
 import type { SqliteDatabase } from '../utils/nodeSqlite.js';
+import type { DecisionExportWriter } from './decision/decisionExportWriter.js';
 
 type Rec = Record<string, unknown>;
 
@@ -42,6 +43,8 @@ interface Harness {
   audits: Rec[];
   setNow: (at: Date) => void;
   closeSession: (sessionKey: string) => void;
+  /** What the fake export writer was handed. */
+  written: Array<{ sessionKey: string; fileName: string; html: string }>;
 }
 
 async function harness(control: Partial<McpDecisionControl> = {}, deps: Rec = {}): Promise<Harness> {
@@ -52,6 +55,13 @@ async function harness(control: Partial<McpDecisionControl> = {}, deps: Rec = {}
   const audits: Rec[] = [];
   let now = START;
   const closed = new Set<string>();
+  const written: Harness['written'] = [];
+  const exportWriter: DecisionExportWriter = {
+    write: async (input) => {
+      written.push({ ...input });
+      return { ok: true, path: '/work/a/.buildergate/mcp-docs/' + input.fileName, relativePath: '.buildergate/mcp-docs/' + input.fileName, bytes: Buffer.byteLength(input.html, 'utf8') };
+    },
+  };
   const service = new DecisionService({
     db,
     clock: { now: () => now },
@@ -65,6 +75,7 @@ async function harness(control: Partial<McpDecisionControl> = {}, deps: Rec = {}
       service: () => (on ? service : undefined),
       webOrigin: () => WEB_ORIGIN,
       openClients: () => 3,
+      exportWriter,
       ...control,
     },
     listSessions: () => [{ sessionKey: 'key-a', alias: 'Agent A', tabId: 'tab-a', agentKind: 'claude', workspaceId: 'ws-1', cwd: '/work/a' }],
@@ -82,6 +93,7 @@ async function harness(control: Partial<McpDecisionControl> = {}, deps: Rec = {}
     audits,
     setNow: (at) => { now = at; },
     closeSession: (sessionKey) => { closed.add(sessionKey); },
+    written,
   };
 }
 
@@ -161,6 +173,8 @@ test('IR-DEC-002 AC-1 IR-DEC-004 AC-1: tools/list lists the five decision tools 
     'buildergate.decision.cancel',
     'buildergate.decision.guide',
     'buildergate.decision.explain',
+    'buildergate.decision.export',
+    'buildergate.decision.import',
   ];
   assert.deepEqual([...MCP_DECISION_TOOL_NAMES].sort(), [...expected].sort());
   for (const name of expected) {
@@ -1088,13 +1102,14 @@ test('IR-DEC-003 AC-4: decision.cancel of a decided request is refused with the 
 
 
 // SEC-DEC-001: who may call the decision tools, where they run and what the audit keeps.
-const READ_TOOLS = ['buildergate.decision.get', 'buildergate.decision.list', GUIDE];
-const WRITE_TOOLS = ['buildergate.decision.request', 'buildergate.decision.cancel', 'buildergate.decision.explain'];
+const READ_TOOLS = ['buildergate.decision.get', 'buildergate.decision.list', GUIDE, 'buildergate.decision.export'];
+const WRITE_TOOLS = ['buildergate.decision.request', 'buildergate.decision.cancel', 'buildergate.decision.explain', 'buildergate.decision.import'];
 const DECISION_SCOPES = ['mcp:decisions.read', 'mcp:decisions.write'];
 
 const argsFor = (name: string, id = 'DR-0001'): Rec => {
   if (name === 'buildergate.decision.request') return minimal();
-  if (name === 'buildergate.decision.get' || name === 'buildergate.decision.cancel') return { id };
+  if (name === 'buildergate.decision.get' || name === 'buildergate.decision.cancel' || name === 'buildergate.decision.export') return { id };
+  if (name === 'buildergate.decision.import') return { id, result: 'no machine line' };
   return {};
 };
 
@@ -1827,5 +1842,198 @@ test('IR-DEC-002 AC-14: a line that looks like a closer four columns into an ite
     assert.equal(answer.field, 'background', sample.name);
     assert.equal(answer.limit, 8, sample.name);
     assert.equal(storedCount(service), 0, sample.name + ' stores nothing');
+  }
+});
+
+// IR-DEC-007: buildergate.decision.export and buildergate.decision.import.
+const EXPORT = 'buildergate.decision.export';
+const IMPORT = 'buildergate.decision.import';
+const withDiagram = (title = 'Login persistence'): Rec => ({ ...minimal(title), background: 'Why.\n\n```mermaid\ngraph TD; A-->B\n```' });
+const docHashOf = (db: SqliteDatabase, id: string): string => String((db.prepare('SELECT doc_hash FROM decision_requests WHERE id = ?').get(id) as Rec).doc_hash);
+const bgdr = (db: SqliteDatabase, id: string, over: Rec = {}): string => 'RESULT-SUMMARY-TEXT\n-----\nBGDR1:'
+  + Buffer.from(JSON.stringify({ v: 1, id, hash: docHashOf(db, id), by: 'Kim Lee', at: '2026-12-05T01:02:03.000Z', lang: 'en',
+    answers: [{ itemNo: 1, itemKey: null, selectedOptionKeys: ['cookie'], otherText: null, text: null, note: 'safer', via: 'user' }], overallNote: null, ...over }), 'utf8').toString('base64url') + ';';
+const registerOne = async (h: Harness, request: Rec = withDiagram()): Promise<string> => {
+  const registered = await h.call('buildergate.decision.request', request);
+  assert.equal(registered.ok, true, JSON.stringify(registered));
+  return String(registered.id);
+};
+
+test('IR-DEC-007 AC-1 AC-11 SEC-DEC-001 AC-7: export takes {id, lang?, theme?} under mcp:decisions.read and import takes {id, result} under mcp:decisions.write, with no parameter that fills or submits', async () => {
+  const h = await harness();
+  const tools = h.listTools().tools as Rec[];
+  const schemaOf = (name: string): Rec => (tools.find((tool) => tool.name === name) as Rec).inputSchema as Rec;
+  const exported = schemaOf(EXPORT);
+  assert.deepEqual(Object.keys(exported.properties as Rec).sort(), ['id', 'lang', 'theme']);
+  assert.deepEqual([((exported.properties as Rec).lang as Rec).enum, ((exported.properties as Rec).theme as Rec).enum, exported.required, exported.additionalProperties], [['en', 'ko'], ['light', 'dark'], ['id'], false]);
+  const imported = schemaOf(IMPORT);
+  assert.deepEqual(Object.keys(imported.properties as Rec).sort(), ['id', 'result']);
+  assert.deepEqual([[...(imported.required as string[])].sort(), imported.additionalProperties], [['id', 'result'], false]);
+  const id = await registerOne(h);
+  const filling = await h.call(IMPORT, { id, result: bgdr(h.db, id), fill: true, submit: true });
+  assert.equal(filling.ok, false, 'an argument outside the schema is refused: ' + JSON.stringify({ ok: filling.ok, code: filling.code }));
+  assert.equal(statusOf(h.db, id), 'pending');
+  assert.equal((await h.call(EXPORT, { id })).ok, true, 'a default session actor may export');
+  assert.equal((await h.call(IMPORT, { id, result: bgdr(h.db, id) })).ok, true, 'a default session actor may import');
+});
+
+test('IR-DEC-007 AC-2 AC-3 AC-4 AC-9 FR-DEC-001 AC-15: export builds the file with the one builder, no diagrams and the asked theme, hands it to the injected writer and never answers the HTML', async () => {
+  const h = await harness();
+  const id = await registerOne(h);
+  const answer = await h.call(EXPORT, { id });
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.deepEqual(Object.keys(answer).sort(), ['bytes', 'diagrams', 'documentHash', 'fileName', 'id', 'ok', 'path', 'relativePath', 'status', 'warning']);
+  const light = h.service.exportHtml(id, { theme: 'light', diagrams: [] });
+  assert.ok(light.ok);
+  assert.deepEqual(h.written, [{ sessionKey: 'key-a', fileName: light.file.fileName, html: light.file.html }], 'light without a theme, written for the caller session');
+  assert.deepEqual([answer.id, answer.status, answer.fileName, answer.bytes, answer.documentHash, answer.diagrams],
+    [id, 'pending', light.file.fileName, light.file.bytes, docHashOf(h.db, id), { drawn: 0, asSource: 1 }]);
+  assert.deepEqual([answer.path, answer.relativePath], ['/work/a/.buildergate/mcp-docs/' + light.file.fileName, '.buildergate/mcp-docs/' + light.file.fileName]);
+  assert.match(String(answer.warning), /whole request/);
+  assert.match(String(answer.warning), /source text/);
+  assert.equal(JSON.stringify(answer).includes('<!doctype'), false, 'the HTML is never in the answer');
+  assert.ok(light.file.html.includes('graph TD; A--&gt;B'), 'the mermaid block is source text');
+
+  const dark = await h.call(EXPORT, { id, theme: 'dark', lang: 'ko' });
+  assert.equal(dark.ok, true, JSON.stringify(dark));
+  const builtDark = h.service.exportHtml(id, { theme: 'dark', lang: 'ko', diagrams: [] });
+  assert.ok(builtDark.ok);
+  assert.equal(h.written[1].html, builtDark.file.html);
+  assert.notEqual(h.written[1].html, light.file.html);
+  for (const bad of [{ id, theme: 'sepia' }, { id, lang: 'fr' }, { lang: 'en' }]) assert.equal((await h.call(EXPORT, bad)).ok, false, JSON.stringify(bad));
+  assert.equal(h.written.length, 2);
+
+  assert.equal((await h.call('buildergate.decision.cancel', { id })).ok, true);
+  const cancelled = await h.call(EXPORT, { id });
+  assert.deepEqual([cancelled.ok, cancelled.status], [true, 'cancelled'], 'a request in any status is exported');
+  h.db.prepare('UPDATE decision_requests SET request_json = NULL WHERE id = ?').run(id);
+  assert.equal((await h.call(EXPORT, { id })).code, 'DECISION_DOCUMENT_UNAVAILABLE');
+  assert.equal((await h.call(EXPORT, { id: 'DR-0404' })).code, 'DECISION_NOT_FOUND');
+  assert.equal(h.written.length, 3);
+});
+
+test('IR-DEC-007 AC-6: export answers DECISION_EXPORT_NO_FOLDER when the writer finds no session folder, and when no writer is wired', async () => {
+  const refusing: DecisionExportWriter = { write: async () => ({ ok: false, code: 'DECISION_EXPORT_NO_FOLDER', reason: 'the calling session has no folder' }) };
+  for (const control of [{ exportWriter: refusing }, { exportWriter: undefined }]) {
+    const h = await harness(control);
+    const id = await registerOne(h);
+    const refused = await h.call(EXPORT, { id });
+    assert.deepEqual([refused.ok, refused.code], [false, 'DECISION_EXPORT_NO_FOLDER'], JSON.stringify(refused));
+    assert.equal('path' in refused, false);
+  }
+});
+
+test('IR-DEC-007 AC-10 SEC-DEC-003 AC-12: import stages the result as the caller session and tells that the user applies it; over a result the user staged it is refused with the current state', async () => {
+  const h = await harness();
+  const id = await registerOne(h);
+  const answer = await h.call(IMPORT, { id, result: bgdr(h.db, id) });
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.deepEqual(Object.keys(answer).sort(), ['checks', 'decidedBy', 'hint', 'id', 'ok', 'staged', 'status']);
+  assert.deepEqual([answer.id, answer.status, answer.staged, answer.decidedBy], [id, 'pending', true, 'Kim Lee']);
+  assert.match(String(answer.hint), /user[^.]*decision window/);
+  assert.deepEqual({ ...(h.db.prepare('SELECT staged_by, staged_by_alias, filled_at FROM decision_imports WHERE request_id = ?').get(id) as Rec) },
+    { staged_by: 'key-a', staged_by_alias: 'Agent A', filled_at: null });
+  const state = h.service.get(id);
+  assert.ok(state.ok);
+  assert.deepEqual([state.decision.status, state.decision.revision, state.decision.draft.length], ['pending', 0, 0]);
+
+  assert.equal(h.service.stageImportedResult(id, bgdr(h.db, id, { by: 'The user pick' }), 'user').ok, true);
+  const refused = await h.call(IMPORT, { id, result: bgdr(h.db, id, { by: 'Intruder' }) });
+  assert.deepEqual([refused.ok, refused.code, refused.id, refused.status], [false, 'DECISION_STATE_CONFLICT', id, 'pending'], JSON.stringify(refused));
+  assert.equal('decision' in refused, false, 'the refusal carries the state, not the record');
+  assert.equal((h.db.prepare('SELECT decided_by FROM decision_imports WHERE request_id = ?').get(id) as Rec).decided_by, 'The user pick');
+  assert.equal((await h.call(IMPORT, { id, result: 'no machine line' })).code, 'DECISION_RESULT_UNREADABLE');
+  assert.equal((await h.call(IMPORT, { id })).ok, false);
+});
+
+test('SEC-DEC-003 AC-13: every decision tool, import included and in repeated order, leaves a pending request pending at revision 0 with an empty draft and no terminal delivery', async () => {
+  const h = await harness();
+  const id = await registerOne(h);
+  // decision.cancel is the one tool whose purpose is a status change (to cancelled, never decided); it runs last, below.
+  const calls: Array<[string, () => Rec]> = [
+    ['buildergate.decision.request', () => minimal('Another request')],
+    ['buildergate.decision.get', () => ({ id })],
+    ['buildergate.decision.list', () => ({ status: 'all' })],
+    [GUIDE, () => ({})],
+    ['buildergate.decision.explain', () => ({ id, item: 1, markdown: 'A note from the agent.' })],
+    [EXPORT, () => ({ id })],
+    [IMPORT, () => ({ id, result: bgdr(h.db, id) })],
+  ];
+  assert.deepEqual([...calls.map(([name]) => name), 'buildergate.decision.cancel'].sort(), [...MCP_DECISION_TOOL_NAMES].sort(), 'every decision tool is run');
+  const pendingUntouched = (label: string): void => {
+    const state = h.service.get(id);
+    assert.ok(state.ok);
+    assert.deepEqual([state.decision.status, state.decision.revision, state.decision.draft.length, state.decision.answers.length, state.decision.deliveryState, state.decision.deliveredText, state.decision.decidedAt],
+      ['pending', 0, 0, 0, 'none', null, null], label);
+    assert.equal(Number((h.db.prepare('SELECT count(*) AS n FROM decision_answers WHERE request_id = ?').get(id) as Rec).n), 0, label + ': no answer of any revision');
+  };
+  for (const order of [calls, [...calls].reverse(), calls]) {
+    for (const [name, args] of order) await h.call(name, args());
+    pendingUntouched('after one pass');
+  }
+  assert.equal(h.service.stageImportedResult(id, bgdr(h.db, id, { by: 'The user pick' }), 'user').ok, true);
+  for (const [name, args] of [...calls, ...calls]) await h.call(name, args());
+  pendingUntouched('with a result the user staged');
+  const staged = h.service.get(id);
+  assert.equal(staged.ok && staged.decision.stagedImport?.decidedBy, 'The user pick', 'a later MCP import does not replace it');
+  assert.equal(h.service.fillFromImport(id).ok, true, 'only the user fills');
+  await h.call(IMPORT, { id, result: bgdr(h.db, id) });
+  const filled = h.service.get(id);
+  assert.deepEqual(filled.ok && [filled.decision.status, filled.decision.revision, filled.decision.stagedImport?.decidedBy, filled.decision.stagedImport?.filled], ['pending', 0, 'The user pick', true]);
+  assert.equal((await h.call('buildergate.decision.cancel', { id })).ok, true);
+  const closed = h.service.get(id);
+  assert.deepEqual(closed.ok && [closed.decision.status, closed.decision.revision, closed.decision.answers.length, closed.decision.deliveryState], ['cancelled', 0, 0, 'none'], 'cancel withdraws; it never decides');
+});
+
+test('SEC-DEC-001 AC-8: export and import are local only: no server argument and no relay over a peer link', async () => {
+  const relayed: Rec[] = [];
+  const h = await harness({}, { peerLinks: peerLinksStub(relayed) });
+  const id = await registerOne(h);
+  for (const name of [EXPORT, IMPORT]) {
+    assert.equal(takesServerArgument(name), false, name);
+    const viaPeerCall = await h.call('buildergate.peer.call', { peer: 'other', tool: name, arguments: argsFor(name, id) });
+    assert.deepEqual([viaPeerCall.ok, viaPeerCall.code], [false, 'PEER_RELAY_REFUSED'], name);
+  }
+  assert.deepEqual(relayed, []);
+  assert.equal(h.written.length, 0);
+});
+
+test('SEC-DEC-001 AC-9: the audit of export and import holds the request id only, never byte counts, the result text, the decider name or the file path', async () => {
+  const h = await harness();
+  const id = await registerOne(h);
+  const result = bgdr(h.db, id);
+  const exported = await h.call(EXPORT, { id });
+  await h.call(IMPORT, { id, result });
+  await h.call(IMPORT, { id, result: result.replace('BGDR1:', 'BGDR9:') });
+  const events = h.audits.filter((event) => event.action === EXPORT || event.action === IMPORT);
+  assert.equal(events.length, 3, JSON.stringify(events));
+  const machineLine = result.slice(result.indexOf('BGDR1:') + 6, result.indexOf('BGDR1:') + 40);
+  for (const event of events) {
+    const text = JSON.stringify(event);
+    for (const secret of ['Kim Lee', 'RESULT-SUMMARY-TEXT', machineLine, '/work/a', '.buildergate', String(exported.fileName), String(exported.bytes), 'bytes']) {
+      assert.equal(text.includes(secret), false, String(event.action) + ' audit holds ' + secret + ': ' + text);
+    }
+    assert.ok(event.targetBinding === undefined || JSON.stringify(event.targetBinding) === JSON.stringify({ id }), text);
+  }
+  assert.deepEqual(events.slice(0, 2).map((event) => event.targetBinding), [{ id }, { id }]);
+});
+
+test('IR-DEC-007 AC-12 FR-DEC-002 AC-7: the two descriptions and SKILL.md say when to export, that the path is a copy for sending and that import only stages, with the server instructions unchanged', async () => {
+  const h = await harness();
+  const tools = h.listTools().tools as Rec[];
+  const descriptionOf = (name: string): string => String((tools.find((tool) => tool.name === name) as Rec).description);
+  assert.match(descriptionOf(EXPORT), /cannot open|no access|without access/i, 'when to export');
+  assert.match(descriptionOf(EXPORT), /copy/i);
+  assert.match(descriptionOf(EXPORT), /send/i);
+  assert.match(descriptionOf(IMPORT), /only stages/i);
+  assert.match(descriptionOf(IMPORT), /decision window/i);
+  const skill = skillSource();
+  for (const needed of [EXPORT, IMPORT, 'copy for sending', 'only stages']) assert.ok(skill.includes(needed), 'SKILL.md tells: ' + needed);
+  const instructions = String((createMcpToolService({ getAgentAliases: () => ({ claude: ['claudep'], codex: ['codexp'] }) }) as { getInstructions: () => string }).getInstructions());
+  assert.equal(/decision\.(export|import)/.test(instructions), false, 'the server instructions name neither tool');
+  const guideSentences = skill.split('\n').map((line) => line.replace(/^(description:|[-*>#]+|\d+\.)\s*/, ''))
+    .flatMap((line) => line.split(/(?<=[.!?])\s+/)).map((sentence) => sentence.trim()).filter((sentence) => sentence.length >= 40);
+  for (const sentence of guideSentences) {
+    for (const name of [EXPORT, IMPORT]) assert.equal(descriptionOf(name).includes(sentence), false, 'guide text repeated in ' + name + ': ' + sentence);
   }
 });

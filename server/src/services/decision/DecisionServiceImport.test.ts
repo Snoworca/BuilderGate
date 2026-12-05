@@ -130,3 +130,175 @@ test('IR-DEC-006 AC-10: an exported file above 5 MiB of UTF-8 is refused with DE
   assert.equal(codeOf(h.service.exportHtml(decision.id, { theme: 'sepia' })), 'DECISION_INVALID');
   assert.equal(h.changed.filter((id) => id === decision.id).length, 1, 'an export changes nothing');
 });
+
+// W2: the staged result (FR-DEC-018, FR-DEC-001 AC-14, SEC-DEC-003 AC-12).
+type Staged = NonNullable<DecisionRecord['stagedImport']>;
+const stagedOf = (h: Awaited<ReturnType<typeof importHarness>>, id: string): Staged | null => {
+  const got = h.service.get(id);
+  assert.equal(got.ok, true, JSON.stringify(got));
+  return (got as { ok: true; decision: DecisionRecord }).decision.stagedImport;
+};
+const importRow = (h: Awaited<ReturnType<typeof importHarness>>, id: string) =>
+  h.db.prepare('SELECT decided_by, staged_by, staged_by_alias, filled_at FROM decision_imports WHERE request_id = ?').get(id) as Record<string, unknown> | undefined;
+const decidedBy = (h: Awaited<ReturnType<typeof importHarness>>, id: string) =>
+  h.db.prepare('SELECT decided_by_name, decided_by_changed FROM decision_requests WHERE id = ?').get(id) as Record<string, unknown>;
+
+test('FR-DEC-001 AC-14: staging keeps one staged result per request, the last one wins, and writes no answer, draft or status', async () => {
+  const h = await importHarness();
+  const decision = h.register();
+  const before = h.changed.length;
+  const first = h.service.stageImportedResult(decision.id, resultText(decision), 'user');
+  assert.equal(first.ok, true, JSON.stringify(first));
+  const ok = first as Extract<typeof first, { ok: true }>;
+  assert.deepEqual([ok.decidedBy, ok.decidedAt, ok.checks.length >= 3], ['Kim Lee', '2026-12-05T01:02:03.000Z', true]);
+  assert.equal(h.changed.length, before + 1, 'decisions:changed is sent');
+  assert.equal(h.service.fillFromImport(decision.id).ok, true);
+  assert.notEqual(importRow(h, decision.id)?.filled_at, null);
+  const second = h.service.stageImportedResult(decision.id, resultText(decision, { by: 'Park' }), 'user');
+  assert.equal(second.ok, true, JSON.stringify(second));
+  assert.equal(h.rows('decision_imports'), 1, 'one staged result per request');
+  assert.deepEqual([importRow(h, decision.id)?.decided_by, importRow(h, decision.id)?.filled_at], ['Park', null], 'the last staging wins and filled_at is cleared');
+  const fresh = h.register(body('Fresh'));
+  assert.equal(h.service.stageImportedResult(fresh.id, resultText(fresh), 'user').ok, true);
+  const current = h.service.get(fresh.id);
+  assert.deepEqual(current.ok && [current.decision.status, current.decision.revision, current.decision.draft.length, current.decision.overallNote], ['pending', 0, 0, null]);
+  assert.equal(h.rows('decision_answers'), 1, 'only the fill of the first request wrote an answer');
+  assert.deepEqual(h.pasted, []);
+  assert.equal(codeOf(h.service.stageImportedResult(fresh.id, 'no machine line', 'user')), 'DECISION_RESULT_UNREADABLE');
+  assert.equal(stagedOf(h, fresh.id)?.decidedBy, 'Kim Lee', 'a refused text leaves the staged result as it was');
+});
+
+test('SEC-DEC-003 AC-12 FR-DEC-001 AC-14: an MCP staging never replaces a result the user staged or filled, while a user staging replaces any', async () => {
+  const h = await importHarness();
+  const decision = h.register();
+  assert.equal(h.service.stageImportedResult(decision.id, resultText(decision, { by: 'Agent pick' }), 'key-a', 'Agent A').ok, true);
+  assert.deepEqual([stagedOf(h, decision.id)?.stagedBy, stagedOf(h, decision.id)?.stagedByAlias], ['key-a', 'Agent A']);
+  assert.equal(h.service.stageImportedResult(decision.id, resultText(decision, { by: 'Agent again' }), 'key-b', 'Agent B').ok, true, 'an MCP staging replaces an unfilled MCP staging');
+  assert.equal(h.service.fillFromImport(decision.id).ok, true);
+  const overFilled = h.service.stageImportedResult(decision.id, resultText(decision, { by: 'Intruder' }), 'key-a', 'Agent A');
+  assert.equal(codeOf(overFilled), 'DECISION_STATE_CONFLICT');
+  assert.equal((overFilled as { decision: DecisionRecord }).decision.status, 'pending', 'the current state');
+  assert.deepEqual([stagedOf(h, decision.id)?.decidedBy, stagedOf(h, decision.id)?.filled], ['Agent again', true], 'nothing changed');
+  assert.equal(h.service.stageImportedResult(decision.id, resultText(decision), 'user').ok, true, 'the user replaces a filled MCP staging');
+  const changedBefore = h.changed.length;
+  const overUser = h.service.stageImportedResult(decision.id, resultText(decision, { by: 'Intruder' }), 'key-a', 'Agent A');
+  assert.equal(codeOf(overUser), 'DECISION_STATE_CONFLICT');
+  assert.deepEqual([stagedOf(h, decision.id)?.decidedBy, stagedOf(h, decision.id)?.stagedBy, stagedOf(h, decision.id)?.stagedByAlias], ['Kim Lee', 'user', null]);
+  assert.equal(h.changed.length, changedBefore, 'a refused staging broadcasts nothing');
+});
+
+test('FR-DEC-018 AC-9: check, stage and fill answer DECISION_STATE_CONFLICT with the current state for a request that is not pending, and change nothing', async () => {
+  const h = await importHarness();
+  const decided = h.register();
+  assert.equal(h.service.submit(decided.id, { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);
+  const dismissed = h.register(body('To dismiss'));
+  assert.equal(h.service.dismiss(dismissed.id).ok, true);
+  const first = h.register(body('First take'));
+  const second = h.register(body('Second take'), first.id);
+  for (const [request, status] of [[decided, 'decided'], [dismissed, 'dismissed'], [first, 'superseded']] as const) {
+    const refusals = [
+      h.service.checkImportedResult(request.id, resultText(request)),
+      h.service.stageImportedResult(request.id, resultText(request), 'user'),
+      h.service.stageImportedResult(request.id, resultText(request), 'key-a', 'Agent A'),
+      h.service.fillFromImport(request.id),
+    ];
+    for (const refused of refusals) {
+      assert.equal(codeOf(refused), 'DECISION_STATE_CONFLICT', status);
+      const state = (refused as { decision: DecisionRecord }).decision;
+      assert.deepEqual([state.status, state.replacedBy, state.stagedImport], [status, status === 'superseded' ? second.id : null, null]);
+    }
+  }
+  assert.equal(h.rows('decision_imports'), 0);
+  assert.equal(h.rows('decision_answers'), 2, 'the draft and revision 1 of the decided request only');
+});
+
+test('FR-DEC-018 AC-10 FR-DEC-007 AC-9: filling copies the staged answers and overall note into the draft at revision 0 and the record holds the staged result with the server preview', async () => {
+  const h = await importHarness();
+  const decision = h.register();
+  assert.equal(codeOf(h.service.fillFromImport(decision.id)), 'DECISION_STATE_CONFLICT', 'nothing is staged');
+  assert.equal(h.service.stageImportedResult(decision.id, resultText(decision), 'user').ok, true);
+  const staged = stagedOf(h, decision.id);
+  assert.ok(staged);
+  assert.deepEqual(Object.keys(staged).sort(), ['answers', 'decidedAt', 'decidedBy', 'filled', 'previewText', 'stagedAt', 'stagedBy', 'stagedByAlias']);
+  assert.deepEqual([staged.decidedBy, staged.decidedAt, staged.stagedBy, staged.stagedByAlias, staged.stagedAt, staged.filled],
+    ['Kim Lee', '2026-12-05T01:02:03.000Z', 'user', null, '2026-12-05T00:00:00.000Z', false]);
+  assert.deepEqual(staged.answers.map((entry) => [entry.itemNo, entry.selectedOptionKeys, entry.note]), [[1, ['cookie'], 'safer']]);
+  const lines = staged.previewText.split('\n');
+  assert.match(lines[0], /^\[BuilderGate decision request DR-0001 answer\] Login persistence/);
+  assert.ok(lines.includes('1. Token store → (cookie) Cookie'), staged.previewText);
+  assert.ok(lines.includes('Overall note: thanks'), staged.previewText);
+  assert.ok(lines.some((line) => line.includes('Kim Lee') && line.includes('name written in the file, not verified')), staged.previewText);
+  assert.equal(staged.previewText.includes('here is my decision'), false, 'never the summary written in the file');
+
+  const filled = h.service.fillFromImport(decision.id);
+  assert.equal(filled.ok, true, JSON.stringify(filled));
+  const record = (filled as { ok: true; decision: DecisionRecord }).decision;
+  assert.deepEqual([record.status, record.revision, record.overallNote, record.stagedImport?.filled], ['pending', 0, 'thanks', true]);
+  assert.deepEqual(record.draft.map((entry) => [entry.revision, entry.itemNo, entry.selectedOptionKeys, entry.note]), [[0, 1, ['cookie'], 'safer']]);
+  assert.equal(record.stagedImport?.previewText, staged.previewText);
+  assert.deepEqual(h.db.prepare('SELECT DISTINCT revision FROM decision_answers').all().map((row) => Number((row as { revision: number }).revision)), [0]);
+  assert.deepEqual(h.pasted, []);
+});
+
+test('FR-DEC-018 AC-11: discarding deletes the staged row and stagedImport reads null', async () => {
+  const h = await importHarness();
+  const decision = h.register();
+  assert.equal(h.service.stageImportedResult(decision.id, resultText(decision), 'user').ok, true);
+  const discarded = h.service.discardImport(decision.id);
+  assert.equal(discarded.ok, true, JSON.stringify(discarded));
+  assert.equal((discarded as { ok: true; decision: DecisionRecord }).decision.stagedImport, null);
+  assert.equal(h.rows('decision_imports'), 0);
+  assert.equal(h.service.discardImport(decision.id).ok, true, 'discarding nothing is not an error');
+  assert.equal(codeOf(h.service.discardImport('DR-999')), 'DECISION_NOT_FOUND');
+});
+
+test('FR-DEC-018 AC-12 FR-DEC-005 AC-7 AC-8: submitting a filled staged result records the decider, unchanged or changed, deletes the staged row, and a correction marks it changed', async () => {
+  const h = await importHarness();
+  const same = h.register();
+  assert.equal(h.service.stageImportedResult(same.id, resultText(same), 'user').ok, true);
+  assert.equal(h.service.fillFromImport(same.id).ok, true);
+  assert.equal(h.service.submit(same.id, {}).ok, true);
+  assert.deepEqual({ ...decidedBy(h, same.id) }, { decided_by_name: 'Kim Lee', decided_by_changed: 0 });
+  assert.equal(importRow(h, same.id), undefined, 'the staged row went with the decision');
+  const typed = h.service.resultText(same.id);
+  assert.ok(typed.ok && typed.text.split('\n').includes('Decided by Kim Lee (name written in the file, not verified; result received as a file, imported by the user of this BuilderGate).'), JSON.stringify(typed));
+
+  h.db.prepare("UPDATE decision_requests SET delivery_state = 'delivered' WHERE id = ?").run(same.id);
+  assert.equal(h.service.submit(same.id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);
+  assert.deepEqual({ ...decidedBy(h, same.id) }, { decided_by_name: 'Kim Lee', decided_by_changed: 1 }, 'a later correction');
+
+  const edited = h.register(body('Edited after the fill'));
+  assert.equal(h.service.stageImportedResult(edited.id, resultText(edited), 'user').ok, true);
+  assert.equal(h.service.fillFromImport(edited.id).ok, true);
+  assert.equal(h.service.submit(edited.id, { overallNote: 'thanks, with one change' }).ok, true);
+  assert.deepEqual({ ...decidedBy(h, edited.id) }, { decided_by_name: 'Kim Lee', decided_by_changed: 1 });
+  const changedText = h.service.resultText(edited.id);
+  assert.ok(changedText.ok && changedText.text.split('\n').includes('Based on a result from Kim Lee (name written in the file, not verified), changed by the user of this BuilderGate.'), JSON.stringify(changedText));
+
+  const manual = h.register(body('Staged but never filled'));
+  assert.equal(h.service.stageImportedResult(manual.id, resultText(manual), 'user').ok, true);
+  assert.equal(h.service.submit(manual.id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+  assert.deepEqual({ ...decidedBy(h, manual.id) }, { decided_by_name: null, decided_by_changed: null }, 'a manual decision names no decider');
+  const manualText = h.service.resultText(manual.id);
+  assert.equal(manualText.ok && manualText.text.includes('Kim Lee'), false);
+});
+
+test('FR-DEC-018 AC-13: dismiss, cancel, supersede and a manual submit delete the staged result, and stagedImport is null for every request that is not pending', async () => {
+  const h = await importHarness();
+  const leave: Array<[string, (id: string) => void]> = [
+    ['dismissed', (id) => { assert.equal(h.service.dismiss(id).ok, true); }],
+    ['cancelled', (id) => { assert.equal(h.service.cancel(id).ok, true); }],
+    ['superseded', (id) => { h.register(body('Replaces ' + id), id); }],
+    ['decided', (id) => { assert.equal(h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true); }],
+  ];
+  for (const [status, act] of leave) {
+    const decision = h.register(body('Request to be ' + status));
+    assert.equal(h.service.stageImportedResult(decision.id, resultText(decision), 'user').ok, true);
+    assert.notEqual(importRow(h, decision.id), undefined, status);
+    act(decision.id);
+    assert.equal(importRow(h, decision.id), undefined, status + ': the staged row is deleted');
+    const got = h.service.get(decision.id);
+    assert.deepEqual(got.ok && [got.decision.status, got.decision.stagedImport], [status, null]);
+  }
+  assert.equal(h.rows('decision_imports'), 0);
+});
