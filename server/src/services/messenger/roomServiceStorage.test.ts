@@ -211,6 +211,29 @@ test('FR-MSG-030 AC-15 AC-16: storage-unavailable creates, accepts and joins no 
   assert.deepEqual((svc.state() as { rooms: unknown[] }).rooms, [], 'no room was made');
 });
 
+// @req FR-MSG-030 AC-2 AC-16
+test('FR-MSG-030 AC-2 AC-16: choosing a directory again still refuses a folder of the other store or one that cannot be written', async () => {
+  const store = createMemoryRoomStore();
+  await store.saveSettings(withStorageDirectory(MESSENGER_SETTINGS_DEFAULTS, 'files', path.resolve('/mnt/old'), 'st_old00001'));
+  const { fs, svc, files } = await service({ store, status: { state: 'storage-unavailable', reason: 'MISSING', path: path.resolve('/mnt/old') } });
+  const inRooms = path.join(DATA, 'rooms');
+  await fs.mkdir(inRooms);
+  const inside = await svc.patchSettings({ filesDir: inRooms }) as Rec;
+  assert.equal(inside.code, 'VALIDATION_ERROR');
+  assert.equal(inside.reason, 'INSIDE_OTHER');
+  assert.deepEqual(inside.fieldErrors, { filesDir: 'INSIDE_OTHER' });
+  assert.equal(await fs.readFile(path.join(inRooms, STORE_MARKER)), null, 'no marker is written there');
+  const readonly = path.resolve('/mnt/readonly');
+  await fs.mkdir(readonly);
+  const stop = fs.failOn('writeFile', (target) => target.startsWith(readonly));
+  const unwritable = await svc.patchSettings({ filesDir: readonly }) as Rec;
+  stop();
+  assert.equal(unwritable.reason, 'NOT_WRITABLE');
+  assert.equal(storageOf(svc.settingsView()).state, 'storage-unavailable', 'still missing');
+  assert.notEqual(files.root(), inRooms);
+  assert.equal((await store.load()).settings.filesDir, path.resolve('/mnt/old'), 'settings.json is not changed');
+});
+
 test('FR-MSG-030 AC-16: trying again uses the directory once it is back, and choosing a directory again adopts its store', async () => {
   const store = createMemoryRoomStore();
   const back = path.resolve('/mnt/back');
