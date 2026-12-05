@@ -19,7 +19,7 @@ import type { BlobFs } from './blobFs.js';
 import type { BlobStore } from './blobStore.js';
 import {
   bytesToMove, checkChosenDirectory, checkMoveTarget, createMoveSlot, moveStorage, planMove, readStoreMarker, resolveStorage, writeStoreMarker,
-  type MoveTarget, type StorageResolution,
+  type MoveTarget, type StorageResolution, type TargetCheck,
 } from './storageMove.js';
 import {
   DEFAULT_HOLD_LIMIT, JOIN_CONTACT_TIMEOUT_MS, ROOM_NAME_MAX, roomVisibility, sameNode, sessionMemberId,
@@ -263,6 +263,11 @@ function chainAfter<T>(chains: Map<string, Promise<unknown>>, key: string, work:
   const next = (chains.get(key) ?? Promise.resolve()).then(work);
   chains.set(key, next.catch(() => undefined));
   return next;
+}
+
+/** @req FR-MSG-030 AC-14: a new store id, for a moved directory or one chosen again without a marker. */
+function newStoreId(): string {
+  return `st_${randomBytes(8).toString('hex')}`;
 }
 
 function fail(code: string, extra: Rec = {}): Fail {
@@ -1145,12 +1150,16 @@ export class RoomService {
     if (this.storageProblem) return this.chooseStorageAgain(kind, key, value);
     if (!this.moves.begin({ kind, state: 'checking', copiedBytes: 0, totalBytes: 0 })) return fail('MOVE_IN_PROGRESS');
     const dirs = messengerStorageDirs(this.settings, storage.dataDir);
-    const check = async () => {
-      const bytes = await bytesToMove(storage.fs, kind, dirs);
-      return { total: bytes, checked: await checkMoveTarget(storage.fs, { kind, target: value, dirs, bytesToCopy: bytes }) };
-    };
-    // @req FR-MSG-030 AC-11: a disk error during the check starts no move, so the slot is free again.
-    const { total, checked } = await check().catch((error: unknown) => { this.moves.end(); throw error; });
+    let total: number;
+    let checked: TargetCheck;
+    try {
+      total = await bytesToMove(storage.fs, kind, dirs);
+      checked = await checkMoveTarget(storage.fs, { kind, target: value, dirs, bytesToCopy: total });
+    } catch (error) {
+      // @req FR-MSG-030 AC-11: a disk error during the check starts no move, so the slot is free again.
+      this.moves.end();
+      throw error;
+    }
     if (!checked.ok) {
       this.moves.end();
       return fail('VALIDATION_ERROR', { reason: checked.reason, fieldErrors: { [key]: checked.reason } });
@@ -1174,13 +1183,9 @@ export class RoomService {
       removal: storage.files,
       target: moved,
       // @req FR-MSG-030 AC-3: settings.json is published on the settings chain; this is the commit point.
-      commit: (storeId, dir) => chainAfter(this.settingsPatches, 'settings', async () => {
-        const next = withStorageDirectory(this.settings, kind, dir, storeId);
-        await store.saveSettings(next);
-        this.settings = next;
-      }),
+      commit: async (storeId, dir) => { await this.publishDirectory(kind, dir, storeId); },
       progress: (copiedBytes, totalBytes) => this.moveProgress(kind, copiedBytes, totalBytes),
-    }, planMove(kind, dirs, target, `st_${randomBytes(8).toString('hex')}`));
+    }, planMove(kind, dirs, target, newStoreId()));
     const ended = this.moves.current();
     this.moves.end();
     this.lastMove = result.ok
@@ -1219,22 +1224,30 @@ export class RoomService {
     const checked = await checkChosenDirectory(storage.fs, { kind, target: real, dirs: messengerStorageDirs(this.settings, storage.dataDir) });
     if (!checked.ok) return refuse(checked.reason);
     const marked = await readStoreMarker(storage.fs, real);
-    const storeId = marked ?? `st_${randomBytes(8).toString('hex')}`;
+    const storeId = marked ?? newStoreId();
     if (marked === null) await writeStoreMarker(storage.fs, real, storeId);
-    let known = true;
-    await chainAfter(this.settingsPatches, 'settings', async () => {
-      const next = withStorageDirectory(this.settings, kind, dir, storeId);
-      // @req FR-MSG-030 AC-15 AC-16: with settings.json unreadable the other directory stays unknown until it is chosen too,
-      // so nothing is saved and the default path is never taken for it.
-      known = this.storageProblem?.reason !== 'SETTINGS_UNREADABLE' || (next.filesDir !== undefined && next.logsDir !== undefined);
-      if (known) await this.deps.store.saveSettings(next);
-      this.settings = next;
-    });
+    const known = await this.publishDirectory(kind, dir, storeId);
     if (!known) {
       this.changed(undefined, 'settings');
       return this.settingsView();
     }
     return this.retryStorage();
+  }
+
+  /**
+   * @req FR-MSG-030 AC-3 AC-15 AC-16: the one place a directory and its store id are published, on the settings chain.
+   * With settings.json unreadable the other directory stays unknown until it is chosen too, so nothing is saved and the
+   * default path is never taken for it (a move starts only while the store is known, so a move always saves). Answers
+   * whether settings.json was written.
+   */
+  private publishDirectory(kind: StorageKind, dir: string, storeId: string): Promise<boolean> {
+    return chainAfter(this.settingsPatches, 'settings', async () => {
+      const next = withStorageDirectory(this.settings, kind, dir, storeId);
+      const known = this.storageProblem?.reason !== 'SETTINGS_UNREADABLE' || (next.filesDir !== undefined && next.logsDir !== undefined);
+      if (known) await this.deps.store.saveSettings(next);
+      this.settings = next;
+      return known;
+    });
   }
 
   // ---------------------------------------------------------------------------------------------
