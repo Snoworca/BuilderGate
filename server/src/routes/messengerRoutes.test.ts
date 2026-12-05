@@ -9,6 +9,9 @@ import { FakeNetwork } from '../services/messenger/testHarness.js';
 
 type Req = (method: string, path: string, body?: unknown) => Promise<{ status: number; json: any }>;
 
+/** FR-MSG-029 AC-11: the size keys of the settings view, at their defaults. */
+const SIZES = { maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824 } as const;
+
 async function withRoutes(run: (req: Req, net: FakeNetwork) => Promise<void>) {
   const net = new FakeNetwork();
   const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }]);
@@ -102,7 +105,7 @@ test('FR-MSG-024 AC-7/AC-8: a message carries an optional clientMsgId; a bad one
 test('FR-MSG-015: the webhook URL is stored but never returned', async () => {
   await withRoutes(async (req) => {
     const saved = await req('PATCH', '/api/messenger/settings', { webhookUrl: 'https://chat.example/hook?key=SECRET' });
-    assert.deepEqual(saved.json, { ok: true, hasWebhook: true, hideMoveSuggestion: false });
+    assert.deepEqual(saved.json, { ok: true, hasWebhook: true, hideMoveSuggestion: false, ...SIZES });
     const state = await req('GET', '/api/messenger/state');
     assert.equal(state.json.hasWebhook, true);
     assert.ok(!JSON.stringify(state.json).includes('SECRET'));
@@ -113,11 +116,11 @@ test('FR-MSG-026 AC-3 AC-4, FR-MSG-027 AC-4: GET answers the settings view; PATC
   await withRoutes(async (req, net) => {
     const first = await req('GET', '/api/messenger/settings');
     assert.equal(first.status, 200);
-    assert.deepEqual(first.json, { ok: true, hasWebhook: true, hideMoveSuggestion: false });
+    assert.deepEqual(first.json, { ok: true, hasWebhook: true, hideMoveSuggestion: false, ...SIZES });
     const hidden = await req('PATCH', '/api/messenger/settings', { hideMoveSuggestion: true });
-    assert.deepEqual(hidden.json, { ok: true, hasWebhook: true, hideMoveSuggestion: true });
+    assert.deepEqual(hidden.json, { ok: true, hasWebhook: true, hideMoveSuggestion: true, ...SIZES });
     const after = await req('GET', '/api/messenger/settings');
-    assert.deepEqual(after.json, { ok: true, hasWebhook: true, hideMoveSuggestion: true }, 'the webhook stays set');
+    assert.deepEqual(after.json, { ok: true, hasWebhook: true, hideMoveSuggestion: true, ...SIZES }, 'the webhook stays set');
     assert.ok(net.servers.get('alice')!.notes.some((note) => note.reason === 'settings'), 'messenger:changed is sent');
   });
 });
@@ -129,7 +132,7 @@ test('FR-MSG-026 AC-2: PATCH /settings refuses an unknown key or a bad value wit
     assert.deepEqual([unknown.json.code, Object.keys(unknown.json.fieldErrors)], ['VALIDATION_ERROR', ['colour']]);
     const bad = await req('PATCH', '/api/messenger/settings', { hideMoveSuggestion: 1 });
     assert.deepEqual([bad.status, Object.keys(bad.json.fieldErrors)], [400, ['hideMoveSuggestion']]);
-    assert.deepEqual((await req('GET', '/api/messenger/settings')).json, { ok: true, hasWebhook: true, hideMoveSuggestion: false });
+    assert.deepEqual((await req('GET', '/api/messenger/settings')).json, { ok: true, hasWebhook: true, hideMoveSuggestion: false, ...SIZES });
   });
 });
 
@@ -146,7 +149,7 @@ test('FR-MSG-026 AC-2: PATCH /settings judges the raw body; a body that is not a
     }
     assert.equal(saves, 0, 'nothing is saved');
     assert.equal(alice.notes.slice(notes).some((note) => note.reason === 'settings'), false, 'no messenger:changed');
-    assert.deepEqual((await req('GET', '/api/messenger/settings')).json, { ok: true, hasWebhook: true, hideMoveSuggestion: false });
+    assert.deepEqual((await req('GET', '/api/messenger/settings')).json, { ok: true, hasWebhook: true, hideMoveSuggestion: false, ...SIZES });
   });
 });
 
@@ -343,4 +346,18 @@ test('FR-MSG-021 AC-1 AC-2 AC-5: /state carries the local names; PUT sets and cl
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
+});
+
+// @req FR-MSG-030 AC-11 AC-16
+test('FR-MSG-030 AC-11 AC-16: a store that cannot be used answers 503 and a refused second move 409', async () => {
+  await withRoutes(async (req, net) => {
+    const alice = net.servers.get('alice')!;
+    const refused = await req('PATCH', '/api/messenger/settings', { filesDir: '/mnt/big/files' });
+    assert.deepEqual([refused.status, refused.json.code], [503, 'STORAGE_UNAVAILABLE'], 'this test server has no file store');
+    const retry = await req('POST', '/api/messenger/settings/storage/retry');
+    assert.deepEqual([retry.status, retry.json.code], [503, 'STORAGE_UNAVAILABLE'], 'the retry route calls the service');
+    alice.svc.patchSettings = async () => ({ ok: false, code: 'MOVE_IN_PROGRESS' });
+    const second = await req('PATCH', '/api/messenger/settings', { logsDir: '/mnt/big/logs' });
+    assert.deepEqual([second.status, second.json.code], [409, 'MOVE_IN_PROGRESS']);
+  });
 });

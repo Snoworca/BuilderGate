@@ -7,15 +7,17 @@ export interface ProgressBarProps {
   value: number;
   max: number;
   tone?: 'accent' | 'ok';
+  /** The words beside the label; `value / max` when left out. */
+  count?: ReactNode;
 }
 
-export function ProgressBar({ label, value, max, tone = 'accent' }: ProgressBarProps) {
+export function ProgressBar({ label, value, max, tone = 'accent', count }: ProgressBarProps) {
   const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
   return (
     <div className="ui-progress">
       <div className="ui-progress-top">
         <span className="ui-progress-label">{label}</span>
-        <span className="ui-progress-count">{value} / {max}</span>
+        <span className="ui-progress-count">{count ?? `${value} / ${max}`}</span>
       </div>
       <div
         className="ui-progress-track"

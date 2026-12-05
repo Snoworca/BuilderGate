@@ -10,7 +10,17 @@ import { resumeRoom, sequenceMessage } from './sequencing.js';
 import { rebuildRoomFromLog, rebuiltRoomName } from './roomRebuild.js';
 import type { INPUT_GATEWAY_DENIAL_CODES } from '../SessionInputGateway.js';
 import type { AnswerLetter, Approval, DirectoryEntry, Invite, JoinedRoomOptions, PendingInvite, ReceiptEntry, RoomMeta, RoomRecord, RoomStore, Ticket } from './roomStore.js';
-import { MESSENGER_SETTINGS_DEFAULTS, applyMessengerSettingsPatch, messengerSettingsView, type MessengerSettings } from './messengerSettings.js';
+import {
+  MESSENGER_SETTINGS_DEFAULTS, applyMessengerSettingsPatch, messengerSettingsView, messengerStorageDirs, withStorageDirectory,
+  type MessengerSettings, type MessengerStorageDirs, type StorageKind,
+} from './messengerSettings.js';
+import path from 'node:path';
+import type { BlobFs } from './blobFs.js';
+import type { BlobStore } from './blobStore.js';
+import {
+  bytesToMove, checkChosenDirectory, checkMoveTarget, createMoveSlot, moveStorage, planMove, readStoreMarker, resolveStorage, writeStoreMarker,
+  type MoveTarget, type StorageResolution, type TargetCheck,
+} from './storageMove.js';
 import {
   DEFAULT_HOLD_LIMIT, JOIN_CONTACT_TIMEOUT_MS, ROOM_NAME_MAX, roomVisibility, sameNode, sessionMemberId,
   type ContactLetter, type JoinCard, type JoinContactPerson,
@@ -80,7 +90,7 @@ export interface RoomServiceDeps {
   sessions: { list(): LocalSession[] };
   /** true when written; false for a write error; { ok:false, code } for a refusal (AGENT_NOT_READY, PASTE_MULTILINE_UNSUPPORTED, an input gateway code). */
   paster: { paste(sessionKey: string, text: string, submit: boolean): Promise<boolean | { ok: false; code: string }> };
-  notify: (change: { roomId?: string; reason: string }) => void;
+  notify: (change: { roomId?: string; reason: string; move?: MoveEvent }) => void;
   /** FR-MSG-015: posts `text` to the webhook at `url`. */
   webhook?: (url: string, text: string) => Promise<void> | void;
   net?: RoomNetPort;
@@ -90,7 +100,43 @@ export interface RoomServiceDeps {
   randomId?: () => string;
   sleep?: (ms: number) => Promise<void>;
   log?: (event: Rec) => void;
+  /** @req FR-MSG-029 FR-MSG-030: the file store, its disk and what the start found; absent in tests that need no files. */
+  storage?: RoomStoragePort;
 }
+
+export interface RoomStoragePort {
+  fs: BlobFs;
+  /** data/messenger, where settings.json and the state files stay. */
+  dataDir: string;
+  files: BlobStore;
+  /** @req FR-MSG-030 AC-15: what resolveStorage answered at start. */
+  status: StorageResolution;
+}
+
+/** @req FR-MSG-030 AC-12: a running move as the settings view and messenger:changed carry it. */
+interface MoveView {
+  kind: StorageKind;
+  state: 'checking' | 'copying';
+  copiedBytes: number;
+  totalBytes: number;
+}
+
+/** @req FR-MSG-030 AC-12: a move as messenger:changed carries it, from its start to its end. */
+export interface MoveEvent {
+  kind: StorageKind;
+  state: 'copying' | 'done' | 'failed';
+  copiedBytes: number;
+  totalBytes: number;
+  error?: string;
+}
+
+/** @req FR-MSG-030 AC-8 AC-9: how the last move ended; the card shows the old path, whose copy was left there. */
+type LastMove =
+  | { kind: StorageKind; state: 'done'; from: string; to: string }
+  | { kind: StorageKind; state: 'failed'; from: string; to: string; error: string; step: string };
+
+/** A move updates the view at most this often between its first and last byte. */
+const MOVE_PROGRESS_EVERY_MS = 250;
 
 export const ROOM_PEER = {
   invite: 'buildergate.room.peer.invite',
@@ -219,8 +265,24 @@ function chainAfter<T>(chains: Map<string, Promise<unknown>>, key: string, work:
   return next;
 }
 
+/** @req FR-MSG-030 AC-14: a new store id, for a moved directory or one chosen again without a marker. */
+function newStoreId(): string {
+  return `st_${randomBytes(8).toString('hex')}`;
+}
+
 function fail(code: string, extra: Rec = {}): Fail {
   return { ok: false, code, ...extra };
+}
+
+/** @req FR-MSG-030 AC-3: a settings patch that names a directory; it must name only that one key. Null for any other patch. */
+function directoryChange(patch: unknown): { ok: true; kind: StorageKind; key: string; value: string } | Fail | null {
+  const record = asRecord(patch);
+  const key = ['filesDir', 'logsDir'].find((name) => Object.prototype.hasOwnProperty.call(record, name));
+  if (key === undefined) return null;
+  const value = record[key];
+  if (Object.keys(record).length !== 1) return fail('VALIDATION_ERROR', { fieldErrors: { [key]: 'a directory is changed alone' } });
+  if (typeof value !== 'string' || value.trim() === '') return fail('VALIDATION_ERROR', { reason: 'NOT_ABSOLUTE', fieldErrors: { [key]: 'NOT_ABSOLUTE' } });
+  return { ok: true, kind: key === 'filesDir' ? 'files' : 'logs', key, value: value.trim() };
 }
 
 function asRecord(value: unknown): Rec {
@@ -291,6 +353,14 @@ export class RoomService {
   /** @req FR-MSG-024 AC-12: rooms whose periodic sync is running; a later run skips them. */
   private readonly syncing = new Set<string>();
   private timer: ReturnType<typeof setInterval> | null = null;
+  /** @req FR-MSG-030 AC-16: why the store could not be used at start; null when it is in use. */
+  private storageProblem: { reason: string; path: string } | null = null;
+  /** @req FR-MSG-030 AC-11: the one running move, checked and set in one synchronous step. */
+  private readonly moves = createMoveSlot<MoveView>();
+  private lastMove: LastMove | null = null;
+  private lastProgressAt = 0;
+  /** A retry of a missing store that is running; a second one waits for it. */
+  private retrying: Promise<Rec> | null = null;
 
   constructor(private readonly deps: RoomServiceDeps) {}
 
@@ -299,6 +369,17 @@ export class RoomService {
 
   async start(): Promise<void> {
     const loaded = await this.deps.store.load();
+    this.settings = loaded.settings;
+    const status = this.deps.storage?.status;
+    // @req FR-MSG-030 AC-16: no room is loaded, numbered or saved while the store is missing.
+    if (status?.state === 'storage-unavailable') {
+      this.storageProblem = { reason: status.reason, path: status.path };
+      return;
+    }
+    await this.loadRooms(loaded);
+  }
+
+  private async loadRooms(loaded: Awaited<ReturnType<RoomStore['load']>>): Promise<void> {
     for (const record of loaded.rooms) {
       const log = await this.deps.store.readLog(record.room.id);
       const meta = loadedMeta(record.meta, log);
@@ -311,7 +392,6 @@ export class RoomService {
     }
     this.invites = loaded.invites;
     this.approvals = loaded.approvals;
-    this.settings = loaded.settings;
     this.directory = await this.deps.store.readDirectory();
     await this.rebuildUnlistedRooms();
   }
@@ -364,6 +444,7 @@ export class RoomService {
   }
 
   async tick(): Promise<void> {
+    if (this.storageProblem) return;
     for (const sessionKey of [...this.parked]) this.startDrain(sessionKey);
     // @req FR-MSG-024 AC-12: rooms side by side, so one unreachable keeping PC delays no other room.
     await Promise.allSettled([...this.records.values()].map((record) => this.tickRoom(record)));
@@ -507,6 +588,9 @@ export class RoomService {
   // UI operations (contract §9)
 
   async createRoom(input: { name: unknown; sessions: unknown; people: unknown; message?: unknown; visibility?: unknown }): Promise<Rec> {
+    // @req FR-MSG-030 AC-15 AC-16: no room is made, numbered or logged while the store is missing.
+    const refused = this.storageRefusal();
+    if (refused) return refused;
     const name = typeof input.name === 'string' ? input.name.trim() : '';
     if (name.length < 1 || name.length > ROOM_NAME_MAX) return fail('VALIDATION_ERROR', { fieldErrors: { name: `1 to ${ROOM_NAME_MAX} characters` } });
     if (hasInvalidNameChars(name)) return fail('NAME_INVALID_CHAR', { fieldErrors: { name: 'no control characters, ] or |' } });
@@ -549,6 +633,8 @@ export class RoomService {
 
   // @req FR-MSG-024 AC-7
   postFromUi(roomId: string, text: unknown, options: { clientMsgId?: unknown } = {}): Promise<SendResult | Fail> {
+    const refused = this.storageRefusal();
+    if (refused) return Promise.resolve(refused);
     const record = this.visible(roomId);
     if (!record) return Promise.resolve(fail('ROOM_NOT_FOUND'));
     const { clientMsgId } = options;
@@ -663,6 +749,9 @@ export class RoomService {
   }
 
   async acceptInvite(inviteId: string, input: { sessions?: unknown; personOnly?: unknown; enter?: unknown; contacts?: unknown }): Promise<Rec> {
+    // @req FR-MSG-030 AC-15 AC-16
+    const refused = this.storageRefusal();
+    if (refused) return refused;
     const invite = this.invites.find((candidate) => candidate.id === inviteId && !candidate.declined);
     if (!invite) return fail('INVITE_NOT_FOUND');
     const personOnly = input.personOnly === true;
@@ -852,6 +941,9 @@ export class RoomService {
    * storage PC of the row chosen: two storage PCs may list the same room id.
    */
   async joinPublic(roomId: string, hostNode: string): Promise<Rec> {
+    // @req FR-MSG-030 AC-15 AC-16
+    const refused = this.storageRefusal();
+    if (refused) return refused;
     const entry = this.directoryEntry(roomId, hostNode, (candidate) => this.inContactScope(candidate.hostNode));
     if (!entry) return fail('ROOM_NOT_FOUND');
     // The entry may be announced again (a new object) or taken off while the call is out: match it by key afterwards.
@@ -970,25 +1062,193 @@ export class RoomService {
     return { ok: true };
   }
 
-  /** @req FR-MSG-026 AC-4: what the browser sees of the messenger settings (never the webhook address). */
+  /** @req FR-MSG-026 AC-4 FR-MSG-029 AC-8 FR-MSG-030 AC-12 AC-16: the messenger settings (never the webhook address) and the store. */
   settingsView(): Rec {
-    return { ok: true, ...messengerSettingsView(this.settings) };
+    const storage = this.storageView();
+    return { ok: true, ...messengerSettingsView(this.settings), ...(storage ? { storage } : {}) };
   }
 
   /**
    * @req FR-MSG-026 AC-2 AC-3 AC-7 FR-MSG-015 AC-3 FR-MSG-027 AC-4 AC-6 AC-7: the one writer of settings.json. Patches run one
    * after another, each computed from the settings the previous one left. The new settings replace the old by reference only
    * after the save succeeds, so memory always equals the file; a failed save rejects (the route answers 500), changes nothing
-   * and tells no browser. A refused patch changes nothing.
+   * and tells no browser. A refused patch changes nothing. @req FR-MSG-030 AC-3 AC-12: a directory, sent alone, starts a move.
    */
   patchSettings(patch: unknown): Promise<Rec> {
+    const directory = directoryChange(patch);
+    if (directory !== null) return directory.ok ? this.changeDirectory(directory.kind, directory.key, directory.value) : Promise.resolve(directory);
+    // @req FR-MSG-030 AC-15: no settings.json is written over directories that are not known now.
+    if (this.storageProblem) return Promise.resolve(fail('STORAGE_UNAVAILABLE'));
     return chainAfter(this.settingsPatches, 'settings', async () => {
       const result = applyMessengerSettingsPatch(this.settings, patch);
       if (!result.ok) return result;
+      const limitChanged = result.settings.storageLimitBytes !== this.settings.storageLimitBytes;
       await this.deps.store.saveSettings(result.settings);
       this.settings = result.settings;
+      // @req FR-MSG-029 AC-9: a new storage limit applies at once.
+      if (limitChanged && this.deps.storage) this.track(this.deps.storage.files.enforceLimit());
       this.changed(undefined, 'settings');
       return this.settingsView();
+    });
+  }
+
+  /** @req FR-MSG-030 AC-16: try the configured directories again; when they are back the rooms are loaded. */
+  retryStorage(): Promise<Rec> {
+    this.retrying ??= this.retryStorageOnce().finally(() => { this.retrying = null; });
+    return this.retrying;
+  }
+
+  private async retryStorageOnce(): Promise<Rec> {
+    const storage = this.deps.storage;
+    if (!storage) return fail('STORAGE_UNAVAILABLE');
+    if (!this.storageProblem) return this.settingsView();
+    const loaded = await this.deps.store.load();
+    const status = await resolveStorage(storage.fs, { settings: loaded.settings, dataDir: storage.dataDir, settingsUnreadable: loaded.settingsUnreadable });
+    if (status.state !== 'ready') {
+      this.storageProblem = { reason: status.reason, path: status.path };
+      this.changed(undefined, 'settings');
+      return this.settingsView();
+    }
+    this.settings = loaded.settings;
+    storage.files.switchRoot(status.dirs.filesDir);
+    this.deps.store.setLogsRoot(status.dirs.logsDir);
+    storage.files.reopen();
+    this.storageProblem = null;
+    await storage.files.start();
+    await this.loadRooms(loaded);
+    this.changed(undefined, 'settings');
+    return this.settingsView();
+  }
+
+  private storageRefusal(): Fail | null {
+    return this.storageProblem ? fail('STORAGE_UNAVAILABLE') : null;
+  }
+
+  private storageView(): Rec | undefined {
+    const storage = this.deps.storage;
+    if (!storage) return undefined;
+    const dirs = messengerStorageDirs(this.settings, storage.dataDir);
+    const move = this.moves.current();
+    // @req FR-MSG-030 AC-15: settings.json could not be read, so the directories are unknown, not the defaults.
+    const known = this.storageProblem?.reason !== 'SETTINGS_UNREADABLE';
+    return {
+      state: this.storageProblem ? 'storage-unavailable' : 'ready',
+      // @req FR-MSG-030 AC-15 AC-16: a directory chosen again since is known; the other one stays unknown.
+      ...(known || this.settings.filesDir !== undefined ? { filesDir: dirs.filesDir } : {}),
+      ...(known || this.settings.logsDir !== undefined ? { logsDir: dirs.logsDir } : {}),
+      usedBytes: storage.files.usedBytes(),
+      ...(this.storageProblem ?? {}),
+      ...(move?.state === 'copying' ? { move: { kind: move.kind, state: move.state, copiedBytes: move.copiedBytes, totalBytes: move.totalBytes } } : {}),
+      ...(this.lastMove ? { lastMove: this.lastMove } : {}),
+    };
+  }
+
+  /** @req FR-MSG-030 AC-2 AC-11 AC-12: checks the target, then answers at once while the copy runs on. */
+  private async changeDirectory(kind: StorageKind, key: string, value: string): Promise<Rec> {
+    const storage = this.deps.storage;
+    if (!storage) return fail('STORAGE_UNAVAILABLE');
+    if (this.storageProblem) return this.chooseStorageAgain(kind, key, value);
+    if (!this.moves.begin({ kind, state: 'checking', copiedBytes: 0, totalBytes: 0 })) return fail('MOVE_IN_PROGRESS');
+    const dirs = messengerStorageDirs(this.settings, storage.dataDir);
+    let total: number;
+    let checked: TargetCheck;
+    try {
+      // @req FR-MSG-030 AC-2 AC-12: the files total comes from the index in memory, so the file store is not walked before
+      // the answer; the logs total lists rooms/ (one lstat per room file). The move sends the exact total with its first progress.
+      total = kind === 'files' ? storage.files.usedBytes() : await bytesToMove(storage.fs, kind, dirs);
+      checked = await checkMoveTarget(storage.fs, { kind, target: value, dirs, bytesToCopy: total });
+    } catch (error) {
+      // @req FR-MSG-030 AC-11: a disk error during the check starts no move, so the slot is free again.
+      this.moves.end();
+      throw error;
+    }
+    if (!checked.ok) {
+      this.moves.end();
+      return fail('VALIDATION_ERROR', { reason: checked.reason, fieldErrors: { [key]: checked.reason } });
+    }
+    this.moves.update({ kind, state: 'copying', copiedBytes: 0, totalBytes: total });
+    this.track(this.runMove(kind, dirs, checked.target));
+    // @req FR-MSG-030 AC-12
+    this.changed(undefined, 'settings', { kind, state: 'copying', copiedBytes: 0, totalBytes: total });
+    return { ...this.settingsView(), move: { kind, state: 'copying' } };
+  }
+
+  private async runMove(kind: StorageKind, dirs: MessengerStorageDirs, target: string): Promise<void> {
+    const storage = this.deps.storage!;
+    const store = this.deps.store;
+    const moved: MoveTarget = kind === 'files' ? storage.files : {
+      close: () => store.closeLogs(), settled: () => store.logsSettled(), switchRoot: (dir) => store.setLogsRoot(dir), reopen: () => store.openLogs(),
+    };
+    const from = kind === 'files' ? dirs.filesDir : dirs.logsDir;
+    const result = await moveStorage({
+      fs: storage.fs,
+      removal: storage.files,
+      target: moved,
+      // @req FR-MSG-030 AC-3: settings.json is published on the settings chain; this is the commit point.
+      commit: async (storeId, dir) => { await this.publishDirectory(kind, dir, storeId); },
+      progress: (copiedBytes, totalBytes) => this.moveProgress(kind, copiedBytes, totalBytes),
+    }, planMove(kind, dirs, target, newStoreId()));
+    const ended = this.moves.current();
+    this.moves.end();
+    this.lastMove = result.ok
+      ? { kind, state: 'done', from, to: target }
+      : { kind, state: 'failed', from, to: target, error: result.code, step: result.step };
+    if (!result.ok) this.log({ event: 'messenger.storage.move.failed', kind, step: result.step, message: result.message });
+    // @req FR-MSG-030 AC-12: the end goes out with the bytes copied and, after a failure, its error.
+    this.changed(undefined, 'settings', {
+      kind, state: result.ok ? 'done' : 'failed', copiedBytes: ended?.copiedBytes ?? 0, totalBytes: ended?.totalBytes ?? 0,
+      ...(result.ok ? {} : { error: result.code }),
+    });
+  }
+
+  /** @req FR-MSG-030 AC-12: the progress goes out with messenger:changed at the start, the end and every 250 ms between. */
+  private moveProgress(kind: StorageKind, copiedBytes: number, totalBytes: number): void {
+    this.moves.update({ kind, state: 'copying', copiedBytes, totalBytes });
+    const at = (this.deps.now?.() ?? new Date()).getTime();
+    if (copiedBytes !== 0 && copiedBytes !== totalBytes && at - this.lastProgressAt < MOVE_PROGRESS_EVERY_MS) return;
+    this.lastProgressAt = at;
+    // @req FR-MSG-030 AC-12
+    this.changed(undefined, 'settings', { kind, state: 'copying', copiedBytes, totalBytes });
+  }
+
+  /**
+   * @req FR-MSG-030 AC-16: while the store is missing, a directory is chosen again instead of moved: an existing directory
+   * keeps the store its marker names (or becomes a new one), and the messenger tries again with it.
+   */
+  private async chooseStorageAgain(kind: StorageKind, key: string, value: string): Promise<Rec> {
+    const storage = this.deps.storage!;
+    const refuse = (reason: string) => fail('VALIDATION_ERROR', { reason, fieldErrors: { [key]: reason } });
+    if (!path.isAbsolute(value)) return refuse('NOT_ABSOLUTE');
+    const dir = path.resolve(value);
+    const real = await storage.fs.realpath(dir);
+    if (real === null || (await storage.fs.lstat(real))?.kind !== 'directory') return refuse('MISSING');
+    // @req FR-MSG-030 AC-2: the target checks that need no present store apply to a chosen directory too.
+    const checked = await checkChosenDirectory(storage.fs, { kind, target: real, dirs: messengerStorageDirs(this.settings, storage.dataDir) });
+    if (!checked.ok) return refuse(checked.reason);
+    const marked = await readStoreMarker(storage.fs, real);
+    const storeId = marked ?? newStoreId();
+    if (marked === null) await writeStoreMarker(storage.fs, real, storeId);
+    const known = await this.publishDirectory(kind, dir, storeId);
+    if (!known) {
+      this.changed(undefined, 'settings');
+      return this.settingsView();
+    }
+    return this.retryStorage();
+  }
+
+  /**
+   * @req FR-MSG-030 AC-3 AC-15 AC-16: the one place a directory and its store id are published, on the settings chain.
+   * With settings.json unreadable the other directory stays unknown until it is chosen too, so nothing is saved and the
+   * default path is never taken for it (a move starts only while the store is known, so a move always saves). Answers
+   * whether settings.json was written.
+   */
+  private publishDirectory(kind: StorageKind, dir: string, storeId: string): Promise<boolean> {
+    return chainAfter(this.settingsPatches, 'settings', async () => {
+      const next = withStorageDirectory(this.settings, kind, dir, storeId);
+      const known = this.storageProblem?.reason !== 'SETTINGS_UNREADABLE' || (next.filesDir !== undefined && next.logsDir !== undefined);
+      if (known) await this.deps.store.saveSettings(next);
+      this.settings = next;
+      return known;
     });
   }
 
@@ -1033,6 +1293,8 @@ export class RoomService {
   }
 
   async postFromSession(sessionKey: string, ref: string, text: unknown, to?: unknown): Promise<SendResult | Fail> {
+    const refused = this.storageRefusal();
+    if (refused) return refused;
     const found = this.roomForSession(sessionKey, ref);
     if ('code' in found) return found;
     return this.send(found, text, strings(to), { kind: 'agent', sessionKey });
@@ -1254,6 +1516,8 @@ export class RoomService {
   }
 
   async peerPost(from: string, args: Rec): Promise<Rec> {
+    const refused = this.storageRefusal();
+    if (refused) return refused;
     const record = this.hostedFor(asString(args.roomId), from);
     if ('code' in record) return record;
     const message = this.fromPeer(from, record.room.id, args.message);
@@ -2018,6 +2282,9 @@ export class RoomService {
   private async join(
     invite: Invite, choice: { sessions: string[]; personOnly: boolean; enter?: boolean }, entering: JoinedRoomOptions = {},
   ): Promise<Rec> {
+    // @req FR-MSG-030 AC-15 AC-16: every join (accepted, retried or approved) keeps a room log, so none runs without the store.
+    const refused = this.storageRefusal();
+    if (refused) return refused;
     const sessions = this.localSessions(choice.sessions);
     if ('code' in sessions) return sessions;
     const result = await this.deps.transport.call(invite.room.hostNode, ROOM_PEER.join, {
@@ -3277,15 +3544,17 @@ export class RoomService {
     return this.deps.sleep ? this.deps.sleep(ms) : new Promise<void>((resolve) => setTimeout(resolve, ms));
   }
 
-  private changed(roomId: string | undefined, reason: string): void {
+  private changed(roomId: string | undefined, reason: string, move?: MoveEvent): void {
     const record = roomId === undefined ? undefined : this.records.get(roomId);
     if (record) this.announceIfChanged(record);
     this.persist();
-    this.deps.notify(roomId ? { roomId, reason } : { reason });
+    this.deps.notify({ ...(roomId ? { roomId } : {}), reason, ...(move ? { move } : {}) });
   }
 
   /** @req FR-MSG-024 AC-10: coalesced — a burst of changes during a save adds one save; no send answer awaits it. */
   private persist(): void {
+    // @req FR-MSG-030 AC-16: rooms.json is never written over while the rooms were not loaded.
+    if (this.storageProblem) return;
     this.saving = this.saveState();
     this.track(this.saving);
   }

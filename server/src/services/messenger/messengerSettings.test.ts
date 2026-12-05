@@ -3,11 +3,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import {
   MESSENGER_SETTINGS_DEFAULTS,
   applyMessengerSettingsPatch,
   messengerSettingsView,
+  messengerStorageDirs,
   readMessengerSettings,
+  withStorageDirectory,
 } from './messengerSettings.js';
 
 test('FR-MSG-026 AC-1: reading keeps every known valid key and puts the default in place of an invalid value', () => {
@@ -84,6 +87,76 @@ test('FR-MSG-026 AC-7: the messenger settings stay out of the runtime config and
 
 test('FR-MSG-026 AC-4, FR-MSG-015 AC-1: the settings view says whether a webhook is set and never carries the address', () => {
   const view = messengerSettingsView(readMessengerSettings({ webhookUrl: 'https://chat.example/hook?key=SECRET', hideMoveSuggestion: true }));
-  assert.deepEqual(view, { hasWebhook: true, hideMoveSuggestion: true });
-  assert.deepEqual(messengerSettingsView(MESSENGER_SETTINGS_DEFAULTS), { hasWebhook: false, hideMoveSuggestion: false });
+  assert.deepEqual(view, { hasWebhook: true, hideMoveSuggestion: true, maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824 });
+  assert.deepEqual(messengerSettingsView(MESSENGER_SETTINGS_DEFAULTS), { hasWebhook: false, hideMoveSuggestion: false, maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824 });
+  assert.equal(JSON.stringify(view).includes('SECRET'), false);
+});
+
+const MiB = 1_048_576;
+const GiB = 1_073_741_824;
+const TiB = 1_099_511_627_776;
+
+test('FR-MSG-029 AC-11: unset sizes are maxFileBytes 25 MiB and storageLimitBytes 1 GiB', () => {
+  assert.equal(MESSENGER_SETTINGS_DEFAULTS.maxFileBytes, 26_214_400);
+  assert.equal(MESSENGER_SETTINGS_DEFAULTS.storageLimitBytes, 1_073_741_824);
+  const read = readMessengerSettings({ webhookUrl: 'https://chat.example/hook' });
+  assert.equal(read.maxFileBytes, 26_214_400);
+  assert.equal(read.storageLimitBytes, 1_073_741_824);
+  const bad = readMessengerSettings({ maxFileBytes: 'big', storageLimitBytes: -1 });
+  assert.deepEqual([bad.maxFileBytes, bad.storageLimitBytes], [26_214_400, 1_073_741_824], 'a bad stored value takes the default');
+});
+
+test('FR-MSG-029 AC-7: storageLimitBytes takes 100 MiB to 1 TiB, not below maxFileBytes, and refuses anything else', () => {
+  const current = MESSENGER_SETTINGS_DEFAULTS;
+  for (const ok of [100 * MiB, 5 * GiB, TiB]) {
+    const result = applyMessengerSettingsPatch(current, { storageLimitBytes: ok });
+    assert.equal(result.ok && result.settings.storageLimitBytes, ok, String(ok));
+  }
+  for (const bad of [100 * MiB - 1, TiB + 1, 1.5 * GiB + 0.5, '1073741824', null, -5]) {
+    const result = applyMessengerSettingsPatch(current, { storageLimitBytes: bad });
+    assert.deepEqual(result.ok === false ? [result.code, Object.keys(result.fieldErrors)] : [], ['VALIDATION_ERROR', ['storageLimitBytes']], String(bad));
+  }
+  const big = applyMessengerSettingsPatch(current, { maxFileBytes: 2 * GiB, storageLimitBytes: 3 * GiB });
+  assert.equal(big.ok, true);
+  if (!big.ok) return;
+  const below = applyMessengerSettingsPatch(big.settings, { storageLimitBytes: GiB });
+  assert.deepEqual(below.ok === false ? Object.keys(below.fieldErrors) : [], ['storageLimitBytes'], 'below maxFileBytes');
+});
+
+test('FR-MSG-029 AC-10: maxFileBytes takes 1 MiB to 2 GiB, not above storageLimitBytes, and refuses anything else', () => {
+  const current = MESSENGER_SETTINGS_DEFAULTS;
+  for (const ok of [MiB, 25 * MiB, GiB]) {
+    const result = applyMessengerSettingsPatch(current, { maxFileBytes: ok });
+    assert.equal(result.ok && result.settings.maxFileBytes, ok, String(ok));
+  }
+  for (const bad of [MiB - 1, 2 * GiB + 1, 0, 3.5, 'x', true]) {
+    const result = applyMessengerSettingsPatch(current, { maxFileBytes: bad });
+    assert.deepEqual(result.ok === false ? Object.keys(result.fieldErrors) : [], ['maxFileBytes'], String(bad));
+  }
+  const above = applyMessengerSettingsPatch(current, { maxFileBytes: 2 * GiB });
+  assert.deepEqual(above.ok === false ? Object.keys(above.fieldErrors) : [], ['maxFileBytes'], 'above the 1 GiB storage limit');
+  const read = readMessengerSettings({ maxFileBytes: 2 * GiB, storageLimitBytes: GiB });
+  assert.equal(read.maxFileBytes <= read.storageLimitBytes, true, 'a stored pair that breaks the rule is not kept');
+});
+
+test('FR-MSG-030 AC-1: unset directories are <data/messenger>/files and <data/messenger>, logs under <logsDir>/rooms', () => {
+  const data = path.resolve('/srv/data/messenger');
+  assert.equal(MESSENGER_SETTINGS_DEFAULTS.filesDir, undefined);
+  assert.equal(MESSENGER_SETTINGS_DEFAULTS.logsDir, undefined);
+  assert.deepEqual(messengerStorageDirs(MESSENGER_SETTINGS_DEFAULTS, data), { filesDir: path.join(data, 'files'), logsDir: data, roomsDir: path.join(data, 'rooms') });
+  const moved = withStorageDirectory(withStorageDirectory(MESSENGER_SETTINGS_DEFAULTS, 'files', path.resolve('/mnt/big/files'), 'st_files1'), 'logs', path.resolve('/mnt/big/logs'), 'st_logs1');
+  assert.deepEqual(messengerStorageDirs(moved, data), {
+    filesDir: path.resolve('/mnt/big/files'), logsDir: path.resolve('/mnt/big/logs'), roomsDir: path.join(path.resolve('/mnt/big/logs'), 'rooms'),
+  });
+  assert.equal(Object.isFrozen(moved), true);
+  const reread = readMessengerSettings(JSON.parse(JSON.stringify(moved)));
+  assert.deepEqual([reread.filesDir, reread.logsDir, reread.filesStoreId, reread.logsStoreId], [path.resolve('/mnt/big/files'), path.resolve('/mnt/big/logs'), 'st_files1', 'st_logs1']);
+  assert.equal(readMessengerSettings({ filesDir: 'relative/dir' }).filesDir, undefined, 'only an absolute path is kept');
+});
+
+test('FR-MSG-030 AC-3: a directory or a store id is never set by a plain patch; only a move changes them', () => {
+  for (const key of ['filesDir', 'logsDir', 'filesStoreId', 'logsStoreId']) {
+    const result = applyMessengerSettingsPatch(MESSENGER_SETTINGS_DEFAULTS, { [key]: path.resolve('/mnt/x') });
+    assert.deepEqual(result.ok === false ? Object.keys(result.fieldErrors) : [], [key], key);
+  }
 });

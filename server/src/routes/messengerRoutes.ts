@@ -25,6 +25,10 @@ const STATUS_BY_CODE: Record<string, number> = {
   ROOM_NOT_PUBLIC: 404,
   HOST_OFFLINE: 409,
   TARGET_OFFLINE: 409,
+  // @req FR-MSG-030 AC-11 AC-16 AC-4: a second move conflicts; a store that is missing or closed for a move is retryable.
+  MOVE_IN_PROGRESS: 409,
+  STORAGE_UNAVAILABLE: 503,
+  STORAGE_MOVING: 503,
 };
 
 function reply(res: Response, result: Rec): void {
@@ -129,6 +133,8 @@ export function createMessengerRoutes(deps: MessengerRoutesDeps): Router {
   router.get('/settings', handle(() => rooms.settingsView()));
   // @req FR-MSG-026 AC-2: the settings owner judges the raw body, so a body that is not an object is refused, not read as {}.
   router.patch('/settings', handle((req) => rooms.patchSettings(req.body)));
+  // @req FR-MSG-030 AC-16: try the configured directories again after storage-unavailable.
+  router.post('/settings/storage/retry', handle(() => rooms.retryStorage()));
   router.get('/search', handle((req) => rooms.search(typeof req.query.q === 'string' ? req.query.q : '')));
 
   return router;

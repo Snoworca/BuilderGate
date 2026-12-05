@@ -52,7 +52,11 @@ test('FR-UIDS-027 AC-1: the index covers every card and every field label the pa
 test('FR-MSG-026 AC-5: the Messenger card is found by its title and by its switch label', () => {
   const keys = SETTINGS_CARD_SEARCH_KEYS.messenger;
   assert.equal(keys.title, 'settings.messenger.title');
-  assert.deepEqual([...keys.labels], ['settings.messenger.moveSuggestion']);
+  // FR-MSG-029 AC-8 AC-10, FR-MSG-030 AC-1: the storage fields the card renders are searchable too.
+  assert.deepEqual([...keys.labels], [
+    'settings.messenger.moveSuggestion', 'settings.messenger.storageLimit', 'settings.messenger.maxFile',
+    'settings.messenger.filesDir', 'settings.messenger.logsDir',
+  ]);
   const page = readFileSync(new URL('../../src/components/Settings/SettingsPage.tsx', import.meta.url), 'utf8');
   assert.match(page, /const staticIds: SettingsSearchCardId\[\] = \[[^\]]*'messenger'/, 'the page indexes the card');
   const card = readFileSync(new URL('../../src/components/Settings/MessengerCard.tsx', import.meta.url), 'utf8');
