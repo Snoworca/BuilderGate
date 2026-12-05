@@ -1,0 +1,130 @@
+{
+  "issue": 359,
+  "run_id": "2026-12-05.BuilderGate.decision-followup",
+  "head": "1b856e05e7cf16b0b02df29ef9d95abcc9b8fc91",
+  "server": {
+    "pid": 445356,
+    "head": "1b856e05e7cf16b0b02df29ef9d95abcc9b8fc91",
+    "dist_mtime": "2026-12-05T18:00:08+09:00 (server/dist/index.js); server/dist/public/index.html 2026-12-05T17:59:49+09:00; frontend/dist/index.html 2026-12-05T17:59:48+09:00",
+    "cmdline": "node dist/index.js (cwd /home/beom/work/git/BuilderGate/server, NODE_ENV=production PORT=2222, BUILDERGATE_CONFIG_PATH inside this checkout)",
+    "health": {
+      "status": "ok",
+      "https": true,
+      "pid": 445356,
+      "rootsForeign": false,
+      "buildId": "95a8a327098b"
+    },
+    "ui_version": "v0.11.25 · 1b856e05",
+    "listeners": "WSL 2222/2221/23333(127.0.0.1)/23334(0.0.0.0) all pid 445356; nothing of ours on 3333/3334 (Windows relay PID 157576 only on 127.0.0.1:23333, 127.0.0.1:23334 and [::1]:2222)"
+  },
+  "setup": {
+    "build": "frontend then server rebuilt one at a time at HEAD 1b856e05, both EXIT=0",
+    "preflight": "pgrep \"playwright test\" empty; MCP port printed 23333 before start; WSL had 0 BUILDERGATE_* variables",
+    "config": "server/data/verify-config.json5 (mode 600, gitignored) = server/config.json5 with a random password and a new jwtSecret; encrypted on first boot; 2FA Disabled",
+    "workspace": "Recheck359-WS 4fac3451-f898-4dd5-b29b-46b30979509b with one bash tab sess_9b180365-ebf4-4287-bec9-c8f7e8fa77eb (made with MCP workspace.create and terminal.create)",
+    "requests": "DR-0006 sent from inside the bash tab (node helper, MCP key as Bearer from a 600 file, http://127.0.0.1:23333/mcp): item 1 detail = 25-node flowchart TD, item 2 detail = 15-node flowchart LR. DR-0007 (one item: the same 25-node diagram followed by 30 paragraphs) was added only for the last part of step C, because in DR-0006 the page ends before the tall box can leave the screen",
+    "browser": "Playwright MCP browser tools only; playwright test never run. Phone: viewport 390x844 + CDP touch emulation (5 touch points): (pointer: coarse) true, (hover: none) true, maxTouchPoints 5, surface class decision-surface-mobile, innerWidth 390 in every measurement; taps and swipes were CDP touch events. Desktop: 1280x800, touch emulation off, (pointer: coarse) false, maxTouchPoints 0"
+  },
+  "steps": [
+    {
+      "id": "A",
+      "name": "390x844 touch, page scroll 0, zoom in once: Step 1 near the top of the capped box, box inside the visible scroll area",
+      "result": "pass",
+      "evidence": [
+        "before: box 322x2391 at y 382..2773, Step 1 y 390..437, page scrollTop 0, not capped",
+        "after one tap on 확대: box 322x591 at y 192..783, data-decision-mermaid-height-capped=\"true\", max-height 590.8px, transform translate(-40.25px, 0px) scale(1.25); Step 1 y 202..261 (10 px under the box top), Step 2..4 also inside; visible scroll area .decision-view is y 61..783, so the whole box is inside it (page scrollTop moved 0 → 190 to bring it in)",
+        "toolbar y 196..250 inside the box, all three buttons hit-testable",
+        "screenshots: /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-A0-phone-fitted-top.png, /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-A1-phone-zoomed-top.png"
+      ]
+    },
+    {
+      "id": "B",
+      "name": "390x844 touch, Step 12 at the top of the screen, zoom in: same node stays in the box, box on screen",
+      "result": "pass",
+      "evidence": [
+        "two page swipes plus one small swipe at the fitted size: scrollTop 1380, Step 12 y 77..124 (top of the visible area is 61), Step 11 y -20..27 above it; toolbar on screen at y 81..135, 확대 hit-testable at (279,108)",
+        "after one tap on 확대: box 322x591 at y 61..652 (inside 61..783), capped true, transform translate(-40.25px, -1323.75px) scale(1.25), page scrollTop 1380 → 321; Step 12 y 81..140, 20 px under the box top (was y 77 before the tap); Step 13 y 202..261 and Step 14 y 324..382 also inside",
+        "toolbar stayed at y 81..135 before and after the tap",
+        "screenshots: /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-B0-phone-fitted-step12.png, /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-B1-phone-zoomed-step12.png"
+      ]
+    },
+    {
+      "id": "C",
+      "name": "390x844 touch, fitted size: toolbar stays on screen and tappable while scrolling; gone when the box has left",
+      "result": "pass",
+      "evidence": [
+        "scrollTop 400 / 1200 / 2000 / 2397 (end): box top y -18 / -818 / -1618 / -2015, toolbar at y 81..135 every time (position: sticky), 확대/축소/원래 크기 at y 86..130, elementFromPoint at each button centre is the button itself",
+        "at each of 400 / 1200 / 2000 a real tap on 축소 changed the transform to scale(0.8) and a tap on 원래 크기 put it back to translate(0px, 0px) scale(1); page scrollTop did not change",
+        "DR-0007 (text after the diagram): box bottom 200 px below the top of the view → toolbar y 81..135, tappable; box bottom at y 121 → toolbar pushed up to y 63..117, still tappable; box bottom at y 91 → toolbar y 33..87, under the title bar (hit test returns decision-surface-bar); box bottom at y 41 and at y -139 → toolbar y -17..37 and y -197..-143, and elementFromPoint at the old button places (279,108) (305,108) (331,108) (305,90) (305,70) returns the paragraph text, no toolbar element",
+        "phone shows one item per page (이전/다음), so the toolbar of item 1 cannot reach item 2",
+        "screenshots: /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-C-phone-fitted-scroll400.png, /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-C-phone-fitted-scroll1200.png, /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-C-phone-fitted-scroll2000.png, /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-C-phone-fitted-end.png, /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-C-phone-box-leaving-m60.png, /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-C-phone-box-leaving-p20.png, /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-C-phone-box-leaving-p200.png"
+      ]
+    },
+    {
+      "id": "D",
+      "name": "390x844 and 1280x800: wide diagram makes no horizontal scroll at the fitted size",
+      "result": "pass",
+      "evidence": [
+        "phone 390x844: wide box x 29..351 (322 wide, 62 high), SVG 322x5, node 1 x 30..47, node 15 x 332..350, transform scale(1); document scrollWidth 390 = clientWidth 390, body 390; .decision-view scrollWidth 380 = clientWidth 380; no ancestor of the viewer has scrollWidth > clientWidth; setting scrollLeft=500 on the scroller and window.scrollTo(500) both stayed 0. Same after two taps on 확대 (scale 1.5625)",
+        "desktop 1280x800 page view (/?decision=DR-0006): wide box x 29..1241, SVG 1212x20, node 15 x 1171..1238; document 1280 = 1280; .decision-view 1270 = 1270; no overflowing ancestor; scrollLeft and window.scrollX stay 0",
+        "desktop 1280x800 decision window (opened from the header button): wide box x 190..880, SVG 690x11; .decision-view 748 = 748, window-dialog-body 758 = 758, document 1280 = 1280; scrollLeft stays 0. The outer .window-dialog wrapper reports 770 vs 760 with overflow visible, the same with the wide detail closed, so it is not caused by the diagram and does not scroll",
+        "screenshots: /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-D1-phone-wide-fitted.png, /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-D2-desktop-page-wide-fitted.png, /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-D3-desktop-window-wide-fitted.png"
+      ]
+    },
+    {
+      "id": "E",
+      "name": "1280x800 mouse: toolbar on hover at the top right, zoom/drag, separate window, light and dark theme",
+      "result": "pass",
+      "evidence": [
+        "hover: toolbar opacity 0 with the mouse outside the box, 1 with the mouse on the diagram; toolbar x 766..876, y 176..208 in a box x 190..880, y 172..732 (4 px from the right and top edge); buttons 확대/축소/원래 크기/새 창으로 열기",
+        "box is capped at 560 px (70 % of 800) as before; 확대 click → translate(-86.25px, -70px) scale(1.25); 축소 → scale(1)",
+        "mouse drag inside the box (5 drags of 300 px): transform y 0 → -300 → -600 → -900 → -1200 → -1500, Step 20 then at y 523..570 inside the box",
+        "Ctrl+wheel up → scale(1.25), defaultPrevented true; Ctrl+wheel down → scale(1), defaultPrevented true; plain wheel 60 → page scrollTop 235 → 295, transform unchanged, defaultPrevented false",
+        "새 창으로 열기 opened a new browser window https://localhost:2222/popout.html titled 다이어그램 (320x719): 25 nodes, toolbar at the top right x 220..304, y 16..48 with 확대/축소/원래 크기, opacity 1; there 확대 → scale(1.25), drag → y -86.875 → -286.875, 원래 크기 → scale(1); no horizontal scroll (320 = 320)",
+        "theme: dark (stored buildergate.decision.theme=dark): surface rgb(39,39,39), toolbar rgb(47,47,47), node fill rgb(30,58,95), label rgb(219,234,254). After the theme button: light stored, surface rgb(251,251,251), toolbar rgb(241,241,241), button colour rgb(31,31,31), node fill rgb(219,234,254), label rgb(15,46,77); both diagrams drawn (2 SVGs, 0 error blocks), same box and toolbar geometry, zoom works; the separate window opened in light shows a light page and light nodes. Theme put back to dark",
+        "screenshots: /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-E1-desktop-window-hover-toolbar.png, /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-E2-desktop-window-dragged.png, /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-E3-desktop-separate-window.png, /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-E4-popup-dark.png, /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-E5-desktop-window-dark.png, /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-E6-desktop-window-light.png, /home/beom/work/git/BuilderGate/.playwright-mcp/recheck359-E7-popup-light.png"
+      ]
+    },
+    {
+      "id": "F",
+      "name": "cleanup",
+      "result": "pass",
+      "evidence": "DR-0006 and DR-0007 cancelled with buildergate.decision.cancel from the bash tab (status cancelled; decision.list empty); browser closed; workspace 4fac3451-f898-4dd5-b29b-46b30979509b deleted by its exact id (only Workspace-1 left); pid 445356 checked (cmdline node dist/index.js, cwd this checkout server, PORT=2222, NODE_ENV=production) and stopped with SIGTERM, process gone (exit 0); 2222/2221/23333/23334 free; Windows 2001/2002/3333/3334 still PID 74584; verify-config.json5, password, JWT and MCP key files deleted; 0 secret hits in the scratch files, server log, screenshots and Playwright MCP console logs"
+    }
+  ],
+  "defects": [],
+  "observations": [
+    {
+      "severity": "low",
+      "issue": "-",
+      "description": "Not a #359 defect. On a phone the 15-node flowchart LR at the fitted size is 322x5 px (a node is 17x4 px), so it looks like a dashed line until the user zooms in. This is the price of having no horizontal scroll.",
+      "repro": "390x844 touch, open DR item 2 (15-node flowchart LR) → 자세히."
+    },
+    {
+      "severity": "low",
+      "issue": "-",
+      "description": "Already known (R4 of live-recheck.json). In the 1280x800 decision window the sticky summary footer (y 516..791) lies over the lower part of a 560 px diagram box when the box is in the middle of the view; a mouse drag that starts there (for example y 672 with the box at y 172..732) lands on the footer and does not pan. A drag that starts on the visible diagram pans.",
+      "repro": "1280x800 mouse, decision window, tall diagram box centred, start a drag at y 672."
+    }
+  ],
+  "notes": [
+    "R1 and R2 of live-recheck.json (zoom in on touch hid the start of the diagram; toolbar not sticky on touch) are fixed at 1b856e05.",
+    "In step C the scroll positions 400/1200/2000 and the box-leaving positions were set with scrollTop on .decision-view, then measured and tapped with real touch events; steps A and B used touch swipes.",
+    "Touch was emulated through CDP on the Playwright MCP browser; no real phone was used. No real AI agent was started.",
+    "The light-theme screenshot E6 shows selected text in the summary footer; that is left over from a test drag that started on the footer, not a product fault.",
+    "server/data/verify-config.json5.bak from an earlier run was left as found. Workspace-1 and the dev files in server/data were not touched; mcp-control-config.json still says port 23333.",
+    "No product code or test was edited and nothing was committed."
+  ],
+  "cleanup": {
+    "decision_requests": "DR-0006 and DR-0007 cancelled",
+    "workspace": "4fac3451-f898-4dd5-b29b-46b30979509b deleted",
+    "server": "pid 445356 SIGTERM, gone",
+    "ports": "2222/2221/23333/23334 free",
+    "private_files": "verify-config.json5, password file, JWT file, MCP key file deleted",
+    "secret_scan": "0 hits"
+  },
+  "prod_listeners_before": "TCP 0.0.0.0:2001 LISTENING 74584; 0.0.0.0:2002 74584; 0.0.0.0:3333 74584; 0.0.0.0:3334 74584; [::]:2001 74584; [::]:2002 74584",
+  "prod_listeners_after_start": "TCP 0.0.0.0:2001 LISTENING 74584; 0.0.0.0:2002 74584; 0.0.0.0:3333 74584; 0.0.0.0:3334 74584; [::]:2001 74584; [::]:2002 74584",
+  "prod_listeners_after": "TCP 0.0.0.0:2001 LISTENING 74584; 0.0.0.0:2002 74584; 0.0.0.0:3333 74584; 0.0.0.0:3334 74584; [::]:2001 74584; [::]:2002 74584",
+  "prod_unchanged": true
+}
