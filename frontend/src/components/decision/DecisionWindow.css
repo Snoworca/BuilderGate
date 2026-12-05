@@ -1669,3 +1669,16 @@
 .decision-surface-mobile .decision-import-banner > button {
   min-height: 44px;
 }
+
+/* FR-DEC-010 AC-6, FR-DEC-016 AC-2: on the phone the export button is a touch target in both directions and the
+   file field of the import panel is as high as one. */
+.decision-surface-mobile .decision-export-button {
+  min-width: var(--ctl-touch);
+  min-height: var(--ctl-touch);
+}
+
+.decision-surface-mobile .decision-import-file {
+  box-sizing: border-box;
+  min-height: var(--ctl-touch);
+  padding-block: var(--sp-2);
+}
