@@ -18,6 +18,7 @@ import {
   canZoomIn,
   canZoomOut,
   diagramWindowSize,
+  heightCapApplies,
   keyAction,
   naturalSize,
   panBy,
@@ -46,6 +47,8 @@ interface SurfaceProps {
   svg: string;
   /** Drawn in the diagram's own window, where there is nothing else to scroll. */
   standalone: boolean;
+  /** The device is a touch input device. */
+  touchInput: boolean;
   /** Opens the separate window for the diagram this surface draws; no button without it. */
   onOpenWindow?: (diagram: DrawnDiagram) => void;
 }
@@ -135,7 +138,7 @@ function usePointerGestures(
 
 // @req FR-DEC-015 AC-1 AC-3 AC-4 AC-5 AC-6 AC-7 AC-8
 /** The toolbar and the viewport of one diagram, with a view of its own. */
-function DiagramSurface({ svg, standalone, onOpenWindow }: SurfaceProps) {
+function DiagramSurface({ svg, standalone, touchInput, onOpenWindow }: SurfaceProps) {
   const [view, setView] = useState<MermaidView>(FITTED_VIEW);
   const rootRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -213,6 +216,7 @@ function DiagramSurface({ svg, standalone, onOpenWindow }: SurfaceProps) {
         role="group"
         aria-label={t('decision.mermaid.viewport')}
         data-decision-mermaid-dragging={dragging ? 'true' : 'false'}
+        data-decision-mermaid-height-capped={heightCapApplies(view, { touchInput, standalone }) ? 'true' : undefined}
         style={{ touchAction: touchActionFor(view, standalone) }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -295,12 +299,12 @@ export function DecisionMermaidViewer({ svg, theme }: DecisionMermaidViewerProps
 
   return (
     <>
-      <DiagramSurface svg={svg} standalone={false} onOpenWindow={offersWindow ? openWindow : undefined} />
+      <DiagramSurface svg={svg} standalone={false} touchInput={isTouchInput} onOpenWindow={offersWindow ? openWindow : undefined} />
       {blocked && <p className="decision-mermaid-notice" role="status">{t('decision.mermaid.windowBlocked')}</p>}
       {windowOwner !== null && createPortal(
         <OwnerDocumentContext.Provider value={windowOwner}>
           <div className="decision-mermaid-window" data-decision-theme={theme}>
-            <DiagramSurface svg={svg} standalone />
+            <DiagramSurface svg={svg} standalone touchInput={isTouchInput} />
           </div>
         </OwnerDocumentContext.Provider>,
         windowOwner.document.body,

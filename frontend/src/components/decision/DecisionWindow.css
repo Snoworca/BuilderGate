@@ -1396,14 +1396,19 @@
   }
 }
 
-/* FR-DEC-015 AC-5 AC-6: the diagram is dragged inside this box, which a tall diagram does not push past 70 % of the view. */
+/* FR-DEC-015 AC-5 AC-6: the diagram is dragged inside this box. */
 .decision-mermaid-viewport {
   position: relative;
   overflow: hidden;
-  max-height: 70vh;
   border-radius: var(--r-md);
   cursor: grab;
   user-select: none;
+}
+
+/* FR-DEC-015 AC-6: while the diagram is dragged inside the box a tall one does not push it past 70 % of the view.
+   On touch input that is only above the fitted size; below it the page scroll reaches the whole diagram. */
+.decision-mermaid-viewport[data-decision-mermaid-height-capped="true"] {
+  max-height: 70vh;
 }
 
 .decision-mermaid-viewport:focus-visible {

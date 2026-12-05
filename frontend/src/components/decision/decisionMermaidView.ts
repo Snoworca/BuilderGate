@@ -124,6 +124,18 @@ export function touchActionFor(view: MermaidView, standalone: boolean): 'none' |
   return touchPans(view, standalone) ? 'none' : 'pan-x pan-y';
 }
 
+// @req FR-DEC-015 AC-6
+/**
+ * Whether the inline viewport is held to 70 % of the view height. For a fine pointer always: the
+ * diagram is dragged inside that box. On touch input only while a finger pans the diagram; at or
+ * below the fitted size the finger scrolls the page, so the box is as tall as the diagram and the
+ * page scroll reaches all of it. Never in the separate window, which fills its page.
+ */
+export function heightCapApplies(view: MermaidView, surface: { touchInput: boolean; standalone: boolean }): boolean {
+  if (surface.standalone) return false;
+  return !surface.touchInput || touchPans(view, false);
+}
+
 export type ViewKeyAction =
   | { readonly kind: 'zoomIn' }
   | { readonly kind: 'zoomOut' }
