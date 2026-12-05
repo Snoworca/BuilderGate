@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { createMemoryBlobFs } from './blobFsMemory.js';
+import type { BlobFs } from './blobFs.js';
+import { createMemoryBlobFs, type MemoryBlobFs } from './blobFsMemory.js';
 import { createBlobStore } from './blobStore.js';
 import { MESSENGER_SETTINGS_DEFAULTS, withStorageDirectory } from './messengerSettings.js';
 import { createRoomService } from './roomService.js';
@@ -17,14 +18,15 @@ const MiB = 1_048_576;
 
 async function* bytes(text: string): AsyncGenerator<Uint8Array> { yield Buffer.from(text); }
 
-async function service(options: { store?: RoomStore; status?: StorageResolution } = {}) {
+async function service(options: { store?: RoomStore; status?: StorageResolution; wrapFs?: (fs: MemoryBlobFs) => BlobFs } = {}) {
   let clock = Date.parse('2026-12-06T00:00:00Z');
   const fs = createMemoryBlobFs({ now: () => clock });
   await fs.mkdir(DATA);
+  const disk = options.wrapFs?.(fs) ?? fs;
   const store = options.store ?? createMemoryRoomStore();
   const status = options.status ?? { state: 'ready' as const, dirs: { filesDir: path.join(DATA, 'files'), logsDir: DATA, roomsDir: path.join(DATA, 'rooms') } };
   const files = createBlobStore({
-    fs, root: status.state === 'ready' ? status.dirs.filesDir : path.join(DATA, 'files'),
+    fs: disk, root: status.state === 'ready' ? status.dirs.filesDir : path.join(DATA, 'files'),
     storageLimitBytes: () => (svc.settingsView() as Rec).storageLimitBytes as number, now: () => clock,
     references: { ready: () => true, isReferenced: () => true }, schedule: () => () => undefined,
     state: status.state === 'ready' ? 'open' : 'unavailable',
@@ -37,7 +39,7 @@ async function service(options: { store?: RoomStore; status?: StorageResolution 
     paster: { paste: async () => true },
     notify: (change) => { notes.push({ reason: change.reason, view: svc.settingsView(), change: change as Rec }); },
     now: () => new Date(clock),
-    storage: { fs, dataDir: DATA, files, status },
+    storage: { fs: disk, dataDir: DATA, files, status },
   });
   await svc.start();
   await files.start();
@@ -105,6 +107,39 @@ test('FR-MSG-030 AC-12: a directory PATCH answers at once with the move copying 
   assert.deepEqual(notes.at(-1)?.change.move, { kind: 'files', state: 'done', copiedBytes: 11, totalBytes: 11 }, 'the end goes out with the event');
 });
 
+// @req FR-MSG-030 AC-12
+test('FR-MSG-030 AC-12: a directory PATCH answers without walking the store; the move walks it in the background', async () => {
+  let walk: Promise<void> | null = null;
+  let release = () => {};
+  const { files, svc } = await service({
+    wrapFs: (fs) => ({ ...fs, readdir: async (dir) => { if (walk) await walk; return fs.readdir(dir); } }),
+  });
+  for (const text of ['one', 'two', 'three']) await files.put(bytes(text), { limitBytes: 100 });
+  /** The PATCH answer while every readdir (the walk) waits; 'still walking' when it did not answer within a second. */
+  const answerWhileWalkWaits = async (patch: Rec): Promise<unknown> => {
+    walk = new Promise<void>((resolve) => { release = resolve; });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<string>((resolve) => { timer = setTimeout(() => resolve('still walking'), 1_000); });
+    const answer = await Promise.race([svc.patchSettings(patch), late]);
+    clearTimeout(timer);
+    return answer;
+  };
+  const endWalk = async () => { walk = null; release(); await svc.idle(); };
+
+  const filesAnswer = await answerWhileWalkWaits({ filesDir: path.resolve('/mnt/fast/files') });
+  assert.notEqual(filesAnswer, 'still walking', 'the files PATCH did not wait for a walk of the store');
+  assert.deepEqual((filesAnswer as Rec).move, { kind: 'files', state: 'copying' });
+  assert.deepEqual(storageOf(filesAnswer).move, { kind: 'files', state: 'copying', copiedBytes: 0, totalBytes: 11 }, 'the total comes from the index');
+  await endWalk();
+  assert.equal((storageOf(svc.settingsView()).lastMove as Rec | undefined)?.state, 'done', 'the move walked the store after the answer');
+
+  const logsAnswer = await answerWhileWalkWaits({ logsDir: path.resolve('/mnt/fast/logs') });
+  assert.notEqual(logsAnswer, 'still walking', 'the logs PATCH did not wait for a walk of rooms/');
+  assert.deepEqual((logsAnswer as Rec).move, { kind: 'logs', state: 'copying' });
+  await endWalk();
+  assert.equal((storageOf(svc.settingsView()).lastMove as Rec | undefined)?.state, 'done');
+});
+
 test('FR-MSG-030 AC-11: a directory change asked for while a move runs is refused with MOVE_IN_PROGRESS', async () => {
   const { files, svc } = await service();
   await files.put(bytes('a file'), { limitBytes: 100 });
@@ -123,11 +158,14 @@ test('FR-MSG-030 AC-11: a directory change asked for while a move runs is refuse
 
 // @req FR-MSG-030 AC-11
 test('FR-MSG-030 AC-11: a disk error while the target is checked leaves no move slot taken', async () => {
-  const { fs, files, svc } = await service();
+  // The walk of the store runs in the move now (AC-12), so the disk error goes to a check that still runs before the answer.
+  let failing = true;
+  const { files, svc } = await service({
+    wrapFs: (fs) => ({ ...fs, freeBytes: async (dir) => { if (failing) throw new Error(`EIO: freeBytes ${dir}`); return fs.freeBytes(dir); } }),
+  });
   await files.put(bytes('a file'), { limitBytes: 100 });
-  const stop = fs.failOn('readdir', (target) => target === path.join(DATA, 'files'));
-  await assert.rejects(svc.patchSettings({ filesDir: path.resolve('/mnt/a') }), /readdir/u);
-  stop();
+  await assert.rejects(svc.patchSettings({ filesDir: path.resolve('/mnt/a') }), /freeBytes/u);
+  failing = false;
   const second = await svc.patchSettings({ filesDir: path.resolve('/mnt/b') }) as Rec;
   assert.notEqual(second.code, 'MOVE_IN_PROGRESS', 'no move runs, so the next change is judged on its own');
   assert.equal(second.ok, true);
