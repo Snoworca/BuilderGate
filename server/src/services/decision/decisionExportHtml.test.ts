@@ -227,7 +227,7 @@ test('SEC-DEC-003 AC-8: an SVG over 1 MiB, beyond the fence count, not one svg e
     assert.deepEqual(built.diagrams, { drawn: 0, asSource: 1 }, svg.slice(0, 80));
     assert.equal(built.html.includes('<svg'), false, svg.slice(0, 80));
   }
-  for (const svg of [wrap('<metadata>x</metadata>'), '  ' + wrap('<a href="https://e.example/">x</a><a href="http://e.example/">y</a><a href="#f">z</a>') + '\n', wrap('<rect fill="url(#grad)"/><svg><g/></svg>')]) {
+  for (const svg of [wrap('<metadata>x</metadata>'), '  ' + wrap('<a href="#f">z</a><use xlink:href="#f"/>') + '\n', wrap('<rect fill="url(#grad)"/><svg><g/></svg>')]) {
     assert.equal(isExportableSvg(svg), true, svg.slice(0, 80));
   }
   const big = wrap('<text>' + 'x'.repeat(1024 * 1024) + '</text>');
@@ -311,4 +311,43 @@ test('SEC-DEC-003 AC-8: an SVG that an HTML parser would let run into the form (
     assert.deepEqual(built.diagrams, { drawn: 1, asSource: 0 }, svg);
     assert.deepEqual(formOf(built.html), WHOLE_FORM, svg);
   }
+});
+
+// Review findings of the final review (F-4).
+test('SEC-DEC-003 AC-8 AC-2: an SVG with an address outside the document (an href that is not #…, or CSS with url(, @import, image-set( or a backslash escape) is written as source', () => {
+  const outside = [
+    svgWrap('<use href="https://evil.example/x.svg#a"/>'), svgWrap('<use xlink:href="https://evil.example/x.svg#a"/>'), svgWrap('<pattern id="p" href="http://evil.example/p.svg#p"/>'),
+    svgWrap('<a href="https://e.example/">x</a>'), svgWrap('<a HREF = "http://e.example/">y</a>'), svgWrap('<use href="&#104;ttps://evil.example/x.svg#a"/>'), svgWrap('<use href=""/>'),
+    svgWrap('<style>.a{fill:\\75rl(https://evil.example/x)}</style>'), svgWrap('<style>@\\69mport "https://evil.example/a.css";</style>'),
+    svgWrap('<style>.a{background:image-set("https://evil.example/x.png" 1x)}</style>'), svgWrap('<style>.a{background:-webkit-image-set("https://evil.example/x.png" 1x)}</style>'),
+    svgWrap('<style>.a{fill:u&#114;l(https://evil.example/x)}</style>'), svgWrap('<style>@&#105;mport "https://evil.example/a.css";</style>'), svgWrap('<style>.a{fill:\\000075rl&#40;https://evil.example/x)}</style>'),
+    svgWrap('<rect fill="u&#114;l(https://evil.example/x)"/>'), svgWrap('<rect fill="u&#x72;l(https://evil.example/x)"/>'), svgWrap('<rect fill="url&lpar;https://evil.example/x)"/>'),
+    svgWrap('<rect style="fill:\\75rl(https://evil.example/x)"/>'), svgWrap("<rect style='background:image-set(\"https://evil.example/x.png\" 1x)'/>"), svgWrap('<rect style="fill:&#92;75rl(https://evil.example/x)"/>'),
+    svgWrap('<rect fill="\\75rl(https://evil.example/x)"/>'), svgWrap('<rect style="fill:red;\\62 ackground:blue"/>'),
+  ];
+  for (const svg of outside) {
+    assert.equal(isExportableSvg(svg), false, svg);
+    assert.deepEqual(build({ diagrams: [{ sourceHash: sha(FENCE), svg }] }).diagrams, { drawn: 0, asSource: 1 }, svg);
+  }
+});
+
+test('SEC-DEC-003 AC-8: a diagram as mermaid draws it (a style scoped by its id, markers named by url(#id) in attributes, same-document hrefs, a backslash in a label) is still drawn', () => {
+  const id = 'mermaid-1733367000000';
+  const mermaidLike = '<svg id="' + id + '" width="100%" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" class="flowchart" style="max-width: 246.5px;" viewBox="0 0 246.5 174" role="graphics-document document" aria-roledescription="flowchart-v2">'
+    + '<style>#' + id + '{font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:16px;fill:#333;}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}'
+    + '#' + id + ' .edge-animation-slow{stroke-dasharray:9,5!important;animation:dash 50s linear infinite;}#' + id + ' .error-icon{fill:#552222;}#' + id + ' .marker{fill:#333333;stroke:#333333;}'
+    + '#' + id + ' .node rect,#' + id + ' .node polygon{fill:#ECECFF;stroke:#9370DB;stroke-width:1px;}#' + id + ' .flowchart-link{stroke:#333333;fill:none;}#' + id + ' :root{--mermaid-font-family:"trebuchet ms",verdana,arial,sans-serif;}</style>'
+    + '<g><marker id="' + id + '_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto">'
+    + '<path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker>'
+    + '<defs><linearGradient id="' + id + '-gradient" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="10" y2="0"><stop offset="0%" stop-color="#333" stop-opacity="1"/></linearGradient>'
+    + '<clipPath id="' + id + '-clip"><rect x="0" y="0" width="10" height="10"/></clipPath><symbol id="' + id + '-database" fill-rule="evenodd" clip-rule="evenodd"><path transform="translate(1,-18)" d="M12.258.001l.256.004z"/></symbol></defs>'
+    + '<g class="root"><g class="clusters"/><g class="edgePaths"><path d="M60,35L60,60C60,85,60,85,60,110" id="L_A_B_0" class="edge-thickness-normal edge-pattern-solid flowchart-link" style="" '
+    + 'marker-start="url(#' + id + '_flowchart-v2-pointEnd)" marker-end="url(#' + id + '_flowchart-v2-pointEnd)" stroke="url(#' + id + '-gradient)" clip-path="url(#' + id + '-clip)" mask=\'url("#' + id + '-clip")\'/></g>'
+    + '<g class="nodes"><a xlink:href="#' + id + '-database" href="#L_A_B_0"><g class="node default" id="flowchart-A-0" transform="translate(60, 35)"><rect class="basic label-container" style="fill:#fff !important" x="-52" y="-27" width="104" height="54"/>'
+    + '<g class="label" style="" transform="translate(0, -12)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em">C:\\work (start) &amp; go</tspan></text></g></g></a>'
+    + '<use href="#' + id + '-database" x="1" y="2"/></g></g></g></svg>';
+  assert.equal(isExportableSvg(mermaidLike), true);
+  const built = build({ diagrams: [{ sourceHash: sha(FENCE), svg: mermaidLike }] });
+  assert.deepEqual(built.diagrams, { drawn: 1, asSource: 0 });
+  assert.deepEqual(formOf(built.html), WHOLE_FORM);
 });
