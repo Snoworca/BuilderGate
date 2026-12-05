@@ -205,6 +205,8 @@ test('IR-DEC-002 AC-10: the tool list has no tool that waits for the answer, dec
     'buildergate.decision.cancel': ['id', 'reason'],
     'buildergate.decision.guide': [],
     'buildergate.decision.explain': ['id', 'item', 'markdown', 'question', 'references'],
+    'buildergate.decision.export': ['id', 'lang', 'theme'],
+    'buildergate.decision.import': ['id', 'result'],
   };
   for (const name of names) {
     const properties = Object.keys(((tools.find((tool) => tool.name === name) as Rec).inputSchema as Rec).properties as Rec)

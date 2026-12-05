@@ -7,7 +7,7 @@ import { inTransaction, loadSqlite, type SqliteDatabase } from '../../utils/node
 import { DECISION_ITEM_TYPES, textOrNull } from './decisionRequestText.js';
 
 // @req DR-DEC-001 AC-2 AC-3
-export const DECISION_SCHEMA_VERSION = 2;
+export const DECISION_SCHEMA_VERSION = 3;
 
 export const DECISION_STORE_UNAVAILABLE = 'DECISION_STORE_UNAVAILABLE';
 
@@ -120,7 +120,26 @@ ALTER TABLE decision_requests ADD COLUMN superseded_by TEXT;
 ALTER TABLE decision_requests ADD COLUMN delivered_revision INTEGER;
 `;
 
-const SCHEMA_TABLES = ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers'];
+// @req DR-DEC-001 AC-12
+// Version 3 adds the staged result of a request (decision_imports: one row per request, a result that came back as a
+// file and was checked but not decided) and, on each request, the name the deciding result carried (decided_by_name)
+// with whether the user changed it before or after deciding (decided_by_changed); both stay NULL for a manual decision.
+const SCHEMA_V3_STEP = `
+CREATE TABLE decision_imports (
+  request_id TEXT PRIMARY KEY,
+  result_json TEXT NOT NULL,
+  decided_by TEXT NOT NULL,
+  decided_at TEXT NOT NULL,
+  staged_by TEXT NOT NULL,
+  staged_by_alias TEXT,
+  staged_at TEXT NOT NULL,
+  filled_at TEXT
+);
+ALTER TABLE decision_requests ADD COLUMN decided_by_name TEXT;
+ALTER TABLE decision_requests ADD COLUMN decided_by_changed INTEGER;
+`;
+
+const SCHEMA_TABLES = ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers', 'decision_imports'];
 
 const unavailable = (reason: string): DecisionDatabaseOpenResult => ({ ok: false, code: DECISION_STORE_UNAVAILABLE, reason });
 
@@ -181,7 +200,9 @@ function prepareSchema(db: SqliteDatabase): string | undefined {
   if (version < DECISION_SCHEMA_VERSION) {
     inTransaction(db, () => {
       if (version < 1) db.exec(SCHEMA_V1);
-      db.exec(SCHEMA_V2_STEP);
+      if (version < 2) db.exec(SCHEMA_V2_STEP);
+      // @req DR-DEC-001 AC-12
+      db.exec(SCHEMA_V3_STEP);
       db.exec(`PRAGMA user_version = ${DECISION_SCHEMA_VERSION}`);
     });
   }

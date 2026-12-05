@@ -142,7 +142,7 @@ test('DR-DEC-001 AC-3: schema version 1 creates the four decision tables', async
     for (const name of ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers']) {
       assert.ok(tables.includes(name), name);
     }
-    assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 2, 'a new file runs version 1, then the version 2 step');
+    assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 3, 'a new file runs version 1, then the version 2 and version 3 steps');
   } finally {
     db.close();
   }

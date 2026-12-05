@@ -2,8 +2,9 @@
 // reads the request and answers the service's outcome.
 import { Router, type Request, type Response } from 'express';
 import { DECISION_STORE_UNAVAILABLE } from '../services/decision/decisionDatabase.js';
-import type {
-  DecisionDeliveryOutcome, DecisionDraftInput, DecisionExplanationsOutcome, DecisionFailure, DecisionOutcome, DecisionService,
+import {
+  DECISION_IMPORT_BY_USER,
+  type DecisionDeliveryOutcome, type DecisionDraftInput, type DecisionExplanationsOutcome, type DecisionFailure, type DecisionOutcome, type DecisionService,
 } from '../services/decision/DecisionService.js';
 
 const FAILURE_STATUS = {
@@ -87,6 +88,10 @@ function answerExplanations(res: Response, outcome: DecisionExplanationsOutcome)
   if (outcome.ok) res.json({ explanations: outcome.explanations });
   else answer(res, outcome);
 }
+
+// @req IR-DEC-006 AC-2
+/** A file name as the value of filename* (RFC 5987): UTF-8, every byte outside attr-char percent-encoded. */
+const rfc5987 = (name: string): string => encodeURIComponent(name).replace(/['()*]/g, (char) => '%' + char.charCodeAt(0).toString(16).toUpperCase());
 
 // @req FR-DEC-001 AC-1 AC-9
 /** service() is undefined while decisions.db could not be opened; every route then answers 503. */
@@ -181,6 +186,46 @@ export function createDecisionRoutes(service: () => DecisionService | undefined)
 
   // @req FR-DEC-012 AC-10
   router.delete('/:id/explanations/:q', using((decisions, req, res) => answerExplanations(res, decisions.withdrawExplanation(req.params.id, req.params.q))));
+
+  // @req IR-DEC-006 AC-1 AC-2 AC-3
+  /**
+   * The request as one HTML file to save, for a request in any status: {theme, uiLang, diagrams: [{sourceHash, svg}]}.
+   * The file is built for this answer and stored nowhere; the two headers count the diagrams drawn and left as source.
+   */
+  router.post('/:id/export', using((decisions, req, res) => {
+    const exported = decisions.exportHtml(req.params.id, { theme: req.body?.theme, lang: req.body?.uiLang, diagrams: req.body?.diagrams });
+    if (!exported.ok) {
+      answer(res, exported);
+      return;
+    }
+    const { file } = exported;
+    res.status(200).set({
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Disposition': `attachment; filename="decision.html"; filename*=UTF-8''${rfc5987(file.fileName)}`,
+      'Cache-Control': 'no-store',
+      'X-Decision-Diagrams-Drawn': String(file.diagrams.drawn),
+      'X-Decision-Diagrams-As-Source': String(file.diagrams.asSource),
+    }).end(file.html);
+  }));
+
+  // @req IR-DEC-006 AC-4 AC-7
+  // @req FR-DEC-007 AC-9
+  /** Checks a pasted result and keeps it for the user to apply ({result}); previewText is the server text of its answers. Nothing is decided. */
+  router.post('/:id/import', using((decisions, req, res) => {
+    const staged = decisions.stageImportedResult(req.params.id, req.body?.result, DECISION_IMPORT_BY_USER);
+    if (!staged.ok) {
+      answer(res, staged);
+      return;
+    }
+    res.json({ staged: true, decidedBy: staged.decidedBy, decidedAt: staged.decidedAt, checks: staged.checks, previewText: staged.decision.stagedImport?.previewText ?? '' });
+  }));
+
+  // @req IR-DEC-006 AC-5 AC-7
+  /** Fills the draft from the staged result; the request stays pending until the user presses Decide. */
+  router.post('/:id/import/fill', using((decisions, req, res) => answer(res, decisions.fillFromImport(req.params.id))));
+
+  // @req IR-DEC-006 AC-6 AC-7
+  router.delete('/:id/import', using((decisions, req, res) => answer(res, decisions.discardImport(req.params.id))));
 
   return router;
 }

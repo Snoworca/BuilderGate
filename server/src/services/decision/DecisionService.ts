@@ -1,7 +1,7 @@
 // FR-DEC-001: the one owner of the decision request rules. REST routes and MCP tools call it and keep no
 // rule of their own, so the same input through either leaves the same stored state.
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
-import { formatDecisionResult, formatExplanationPrompt, frameLangOf, type DecisionResultAnswer, type DecisionResultSource, type DecisionWithdrawnQuestion } from './decisionTerminalText.js';
+import { formatDecisionResult, formatExplanationPrompt, frameLangOf, type DecisionDecider, type DecisionResultAnswer, type DecisionResultSource, type DecisionWithdrawnQuestion } from './decisionTerminalText.js';
 import { isFilledText, isLongerThan, textOf, textOrNull } from './decisionRequestText.js';
 import { decisionExportLang, type DecisionExportTheme } from './decisionExportForm.js';
 import { DECISION_EXPORT_MAX_BYTES, buildDecisionExportHtml, type DecisionExportDiagram, type DecisionExportFile } from './decisionExportHtml.js';
@@ -160,7 +160,29 @@ export interface DecisionRecord extends DecisionRequestRecord {
   draft: DecisionAnswerRecord[];
   /** The answers of the current revision; empty while nothing is decided. */
   answers: DecisionAnswerRecord[];
+  /** The checked result waiting to be applied; null when none is staged and for every request that is not pending (FR-DEC-018 AC-13). */
+  stagedImport: DecisionStagedImport | null;
 }
+
+// @req FR-DEC-018 AC-10
+/** A result that came back as a file and passed every check. It decides nothing: the user fills the form from it and presses Decide. */
+export interface DecisionStagedImport {
+  /** The name the file carries: text its writer typed, never a verified identity. */
+  decidedBy: string;
+  decidedAt: string;
+  /** DECISION_IMPORT_BY_USER, or the session key of the MCP caller that staged it. */
+  stagedBy: string;
+  stagedByAlias: string | null;
+  stagedAt: string;
+  /** Whether the draft was filled from it. */
+  filled: boolean;
+  /** The text deciding these answers would type, built by the delivery formatter on the server (FR-DEC-007 AC-9). */
+  previewText: string;
+  answers: DecisionAnswerInput[];
+}
+
+/** stagedBy of a result the signed-in user staged in the decision window. */
+export const DECISION_IMPORT_BY_USER = 'user';
 
 export type DecisionFailure =
   | { ok: false; code: 'DECISION_NOT_FOUND'; id: string }
@@ -205,6 +227,11 @@ export interface DecisionImportCheck {
 /** An imported result that passed every check; nothing was written. */
 export type DecisionImportChecked =
   | { ok: true; decidedBy: string; decidedAt: string; answers: DecisionAnswerInput[]; overallNote: string | null; checks: DecisionImportCheck[] }
+  | DecisionFailure;
+
+/** A staged result with the request as it now is. */
+export type DecisionStagedOutcome =
+  | { ok: true; decision: DecisionRecord; decidedBy: string; decidedAt: string; checks: DecisionImportCheck[] }
   | DecisionFailure;
 
 /** What an export is built with; every field is checked by the service. */
@@ -325,6 +352,37 @@ const draftFieldParams = (input: DecisionDraftInput): [number, string | null, st
 /** What deciding sets, for a submit and a correction alike: a new revision, decided now, waiting to be typed; parameters from decideParams. */
 const DECIDE_FIELDS = `revision = revision + 1, decided_at = ?, delivery_state = 'waiting', delivery_enter = ?, ${KEEP_OR_SET_DRAFT_FIELDS}`;
 const decideParams = (at: string, input: DecisionDraftInput): unknown[] => [at, input.pressEnter === true ? 1 : 0, ...draftFieldParams(input)];
+
+// @req FR-DEC-018 AC-12
+/** SET of a decision made without a filled result: a request that already names a decider now differs from that result. */
+const DECIDER_CHANGED = 'decided_by_changed = CASE WHEN decided_by_name IS NULL THEN NULL ELSE 1 END';
+
+/** One answer of a staged result, every field present. */
+type StagedAnswer = Required<Omit<DecisionAnswerInput, 'itemKey'>> & { itemKey: string | null };
+/** What decision_imports.result_json holds: the checked answers and the overall note of the result. */
+type StagedResult = { answers: StagedAnswer[]; overallNote: string | null };
+type StagedRow = Omit<DecisionStagedImport, 'previewText' | 'answers'> & { result: StagedResult };
+
+const stagedAnswer = (answer: DecisionAnswerInput): StagedAnswer => ({
+  itemNo: answer.itemNo, itemKey: answer.itemKey ?? null, selectedOptionKeys: [...answer.selectedOptionKeys],
+  otherText: answer.otherText ?? null, text: answer.text ?? null, note: answer.note ?? null, via: answer.via ?? 'user',
+});
+
+const textOrEmpty = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+type ComparedAnswer = Pick<DecisionAnswerInput, 'itemNo' | 'selectedOptionKeys' | 'otherText' | 'text' | 'note' | 'via'>;
+const EMPTY_ANSWER_MARK = JSON.stringify([[], '', '', '', 'user']);
+
+/** An answer as compared between a draft and a staged result; undefined for an item left empty. */
+const answerMark = (answer: ComparedAnswer): string | undefined => {
+  const mark = [[...answer.selectedOptionKeys].sort(), textOrEmpty(answer.otherText), textOrEmpty(answer.text), textOrEmpty(answer.note), answer.via ?? 'user'];
+  return JSON.stringify(mark) === EMPTY_ANSWER_MARK ? undefined : JSON.stringify([answer.itemNo, ...mark]);
+};
+
+const sameAnswers = (left: readonly ComparedAnswer[], right: readonly ComparedAnswer[]): boolean => {
+  const marks = (answers: readonly ComparedAnswer[]): string => JSON.stringify(answers.map(answerMark).filter((mark) => mark !== undefined).sort());
+  return marks(left) === marks(right);
+};
 
 /** WHERE condition of a change allowed only while the request is pending. */
 const PENDING_ONLY = "status = 'pending'";
@@ -771,6 +829,140 @@ export class DecisionService {
     };
   }
 
+  // @req FR-DEC-001 AC-14
+  // @req SEC-DEC-003 AC-12
+  // @req FR-DEC-018 AC-9
+  /**
+   * Keeps a checked result for the user to apply: one per request, the last staging winning through one conditional
+   * upsert, with no answer, draft or status written. stagedBy is DECISION_IMPORT_BY_USER or the session key of an MCP
+   * caller; an MCP staging never replaces a result the user staged or already filled, and gets the current state.
+   */
+  stageImportedResult(id: string, text: unknown, stagedBy: string, stagedByAlias: string | null = null): DecisionStagedOutcome {
+    const checked = this.checkImportedResult(id, text);
+    if (!checked.ok) return checked;
+    const { db, clock, notifier } = this.deps;
+    const result = JSON.stringify({ answers: checked.answers.map(stagedAnswer), overallNote: checked.overallNote } satisfies StagedResult);
+    const byUser = stagedBy === DECISION_IMPORT_BY_USER;
+    const changes = db.prepare(`INSERT INTO decision_imports (request_id, result_json, decided_by, decided_at, staged_by, staged_by_alias, staged_at, filled_at)
+      SELECT id, ?, ?, ?, ?, ?, ?, NULL FROM decision_requests WHERE id = ? AND ${PENDING_ONLY}
+      ON CONFLICT(request_id) DO UPDATE SET result_json = excluded.result_json, decided_by = excluded.decided_by,
+        decided_at = excluded.decided_at, staged_by = excluded.staged_by, staged_by_alias = excluded.staged_by_alias,
+        staged_at = excluded.staged_at, filled_at = NULL
+      WHERE excluded.staged_by = ? OR (decision_imports.staged_by <> ? AND decision_imports.filled_at IS NULL)`)
+      .run(result, checked.decidedBy, checked.decidedAt, stagedBy, byUser ? null : stagedByAlias, clock.now().toISOString(), id, DECISION_IMPORT_BY_USER, DECISION_IMPORT_BY_USER).changes;
+    if (Number(changes) === 0) return this.refusal(id);
+    notifier.changed(id);
+    const current = this.outcome(id);
+    if (!current.ok) return current;
+    return { ok: true, decision: current.decision, decidedBy: checked.decidedBy, decidedAt: checked.decidedAt, checks: checked.checks };
+  }
+
+  // @req FR-DEC-018 AC-9 AC-10
+  /**
+   * Fills the draft (revision 0) from the staged result through saveDraft and marks the result filled. It decides
+   * nothing. Without a staged result, or for a request that is not pending, it answers the current state.
+   */
+  fillFromImport(id: string): DecisionOutcome {
+    const { db, clock, notifier } = this.deps;
+    const row = getDecisionRequest(db, id);
+    if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };
+    const staged = this.stagedRow(id);
+    if (row.status !== 'pending' || !staged) return this.refusal(id);
+    const saved = this.saveDraft(id, { answers: staged.result.answers, overallNote: staged.result.overallNote });
+    if (!saved.ok) return saved;
+    db.prepare('UPDATE decision_imports SET filled_at = ? WHERE request_id = ?').run(clock.now().toISOString(), id);
+    notifier.changed(id);
+    return this.outcome(id);
+  }
+
+  // @req FR-DEC-018 AC-9 AC-11
+  /** Drops the staged result of a pending request; the draft stays as it is. Discarding when nothing is staged changes nothing. */
+  discardImport(id: string): DecisionOutcome {
+    const { db, notifier } = this.deps;
+    const row = getDecisionRequest(db, id);
+    if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };
+    if (row.status !== 'pending') return this.refusal(id);
+    if (this.dropImport(id)) notifier.changed(id);
+    return this.outcome(id);
+  }
+
+  /** The staged result of a request as stored, or undefined. */
+  private stagedRow(id: string): StagedRow | undefined {
+    const row = this.deps.db.prepare('SELECT result_json, decided_by, decided_at, staged_by, staged_by_alias, staged_at, filled_at FROM decision_imports WHERE request_id = ?')
+      .get(id) as Record<string, unknown> | undefined;
+    if (!row) return undefined;
+    return {
+      result: JSON.parse(String(row.result_json)) as StagedResult,
+      decidedBy: String(row.decided_by),
+      decidedAt: String(row.decided_at),
+      stagedBy: String(row.staged_by),
+      stagedByAlias: typeof row.staged_by_alias === 'string' ? row.staged_by_alias : null,
+      stagedAt: String(row.staged_at),
+      filled: typeof row.filled_at === 'string',
+    };
+  }
+
+  // @req FR-DEC-018 AC-13
+  /** Inside the transaction that takes a request out of pending, or on discard: its staged result goes. */
+  private dropImport(id: string): boolean {
+    return Number(this.deps.db.prepare('DELETE FROM decision_imports WHERE request_id = ?').run(id).changes) > 0;
+  }
+
+  // @req FR-DEC-018 AC-12
+  /**
+   * Inside the deciding transaction, after the revision is written: a decision made from a filled result records the
+   * name that result carried and whether the decided answers differ from it; any other decision of a request that
+   * already names a decider is a changed one. The staged result goes with the decision.
+   */
+  private settleImport(id: string): void {
+    const { db } = this.deps;
+    const staged = this.stagedRow(id);
+    if (staged?.filled) {
+      db.prepare('UPDATE decision_requests SET decided_by_name = ?, decided_by_changed = ? WHERE id = ?')
+        .run(staged.decidedBy, this.draftEqualsStaged(id, staged.result) ? 0 : 1, id);
+    } else {
+      db.prepare(`UPDATE decision_requests SET ${DECIDER_CHANGED} WHERE id = ?`).run(id);
+    }
+    this.dropImport(id);
+  }
+
+  /** Whether the draft and the overall note of a request are the answers and note of a staged result. */
+  private draftEqualsStaged(id: string, result: StagedResult): boolean {
+    const { db } = this.deps;
+    const note = (db.prepare('SELECT overall_note FROM decision_requests WHERE id = ?').get(id) as { overall_note: unknown } | undefined)?.overall_note;
+    return sameAnswers(listDecisionAnswers(db, id, 0), result.answers) && textOrEmpty(note) === textOrEmpty(result.overallNote);
+  }
+
+  // @req FR-DEC-005 AC-7 AC-8
+  /** The decider line of the result text: of a decided request what deciding recorded, of a pending one the filled result it would record. */
+  private deciderOf(row: DecisionRequestRecord): { decidedBy?: DecisionDecider } {
+    if (row.status === 'decided') {
+      const stored = this.deps.db.prepare('SELECT decided_by_name, decided_by_changed FROM decision_requests WHERE id = ?').get(row.id) as Record<string, unknown> | undefined;
+      return typeof stored?.decided_by_name === 'string' ? { decidedBy: { name: stored.decided_by_name, changed: Number(stored.decided_by_changed) === 1 } } : {};
+    }
+    if (row.status !== 'pending') return {};
+    const staged = this.stagedRow(row.id);
+    return staged?.filled ? { decidedBy: { name: staged.decidedBy, changed: !this.draftEqualsStaged(row.id, staged.result) } } : {};
+  }
+
+  // @req FR-DEC-018 AC-10 AC-13
+  // @req FR-DEC-007 AC-9
+  /** The staged result as the record shows it, its preview built by the delivery formatter; null unless the request is pending. */
+  private stagedImportOf(row: DecisionRequestRecord, request: unknown): DecisionStagedImport | null {
+    if (row.status !== 'pending') return null;
+    const staged = this.stagedRow(row.id);
+    if (!staged) return null;
+    const { result, ...shown } = staged;
+    return {
+      ...shown,
+      previewText: this.formatRevision(row.id, request, {
+        answers: result.answers, overallNote: result.overallNote, uiLang: getDecisionUiLang(this.deps.db, row.id),
+        decidedBy: { name: staged.decidedBy, changed: false },
+      }),
+      answers: result.answers,
+    };
+  }
+
   // @req FR-DEC-001 AC-11
   // @req IR-DEC-006 AC-10
   /**
@@ -820,6 +1012,7 @@ export class DecisionService {
       setParams: decideParams(at, input),
     }, () => {
       this.writeRevision(id, checked.answers, at);
+      this.settleImport(id);
       this.supersedeWaitingQuestions(id);
     });
     // @req FR-DEC-006 AC-1 AC-6: what the questions held goes first, so one session gets its deliveries in the order they came.
@@ -850,7 +1043,7 @@ export class DecisionService {
     const won = inTransaction(db, () => {
       const received = this.receivedBefore(getDecisionRequest(db, id), expected + 1);
       const changes = db.prepare(`UPDATE decision_requests SET ${DECIDE_FIELDS},
-          delivery_failure_code = NULL, delivered_at = NULL, delivered_text = NULL, delivered_revision = ?,
+          delivery_failure_code = NULL, delivered_at = NULL, delivered_text = NULL, delivered_revision = ?, ${DECIDER_CHANGED},
           delivery_target_session_key = COALESCE(delivery_target_session_key, requester_session_key)
         WHERE id = ? AND ${CORRECTABLE}`).run(...decideParams(at, input), received, id, expected).changes;
       if (Number(changes) === 0) return false;
@@ -886,15 +1079,23 @@ export class DecisionService {
         answers: draftAnswersAfter(listDecisionAnswers(db, id, 0), checked.answers),
         ...draftFrameAfter(input, row.overallNote, getDecisionUiLang(db, id)),
         previousAnswers: this.correctedAnswers(row, expected + 1),
+        ...this.correctedDecider(row),
       }),
     };
+  }
+
+  // @req FR-DEC-018 AC-12
+  /** The decider line of a correction preview: a correction of a decision that names a decider is a changed one. */
+  private correctedDecider(row: DecisionRequestRecord): { decidedBy?: DecisionDecider } {
+    const { decidedBy } = this.deciderOf(row);
+    return decidedBy ? { decidedBy: { name: decidedBy.name, changed: true } } : {};
   }
 
   // @req FR-DEC-005 AC-1 AC-2
   // @req FR-DEC-013 AC-3
   /** The typed text of a revision's answers: the one formatting the delivery and the correction preview share. */
   // @req FR-DEC-012 AC-11
-  private formatRevision(id: string, request: unknown, revision: Pick<DecisionResultSource, 'answers' | 'overallNote' | 'uiLang' | 'previousAnswers'>): string {
+  private formatRevision(id: string, request: unknown, revision: Pick<DecisionResultSource, 'answers' | 'overallNote' | 'uiLang' | 'previousAnswers' | 'decidedBy'>): string {
     return formatDecisionResult({ id, request, ...revision, explanationItems: this.askedExplanationItemNos(id), withdrawnQuestions: this.withdrawnByDeciding(id) });
   }
 
@@ -1008,6 +1209,7 @@ export class DecisionService {
         overallNote: row.overallNote,
         uiLang: getDecisionUiLang(db, id),
         ...(corrected ? { previousAnswers: this.correctedAnswers(row, row.revision) } : {}),
+        ...this.deciderOf(row),
       }),
     };
   }
@@ -1157,7 +1359,10 @@ export class DecisionService {
   // @req FR-DEC-012 AC-5
   private closeUndecided(id: string, to: 'dismissed' | 'cancelled'): DecisionOutcome {
     const held = this.questionSessions(id);
-    const closed = this.transition(id, to, { closesWithoutDocument: true }, () => this.supersedeWaitingQuestions(id));
+    const closed = this.transition(id, to, { closesWithoutDocument: true }, () => {
+      this.dropImport(id);
+      this.supersedeWaitingQuestions(id);
+    });
     if (closed.ok) this.releaseQuestionHolds(held);
     return closed;
   }
@@ -1173,6 +1378,7 @@ export class DecisionService {
       const changes = db.prepare(`UPDATE decision_requests SET status = 'superseded', superseded_by = ? WHERE id = ? AND ${PENDING_ONLY}`)
         .run(byId, id).changes;
       if (Number(changes) === 0) return false;
+      this.dropImport(id);
       this.supersedeWaitingQuestions(id);
       return true;
     });
@@ -1222,6 +1428,7 @@ export class DecisionService {
       ...(read.unavailable === undefined ? {} : { documentUnavailable: read.unavailable }),
       draft: listDecisionAnswers(db, row.id, 0),
       answers: row.revision > 0 ? listDecisionAnswers(db, row.id, row.revision) : [],
+      stagedImport: this.stagedImportOf(row, read.request),
     };
   }
 

@@ -99,6 +99,21 @@ When your text names something the user may not remember, such as `FR-AUTH-012 A
 - When the question no longer applies, withdraw it with `buildergate.decision.cancel`. A decided request cannot be withdrawn.
 - To change a request you sent, send a new one with `replaces` set to the old id. Do not send the same request twice: a request with the same body as one still pending returns that one as `duplicateOf`.
 
+## When the decider cannot open BuilderGate (export a file, import the result)
+
+Sometimes the person who has to decide is not at this BuilderGate: a reviewer on another network, or someone without an account. Then call `buildergate.decision.export` with the request id.
+
+- It writes one HTML file into `.buildergate/mcp-docs/` of your session folder and returns its `path`. That file is a copy for sending: tell the user where it is and let the user send it. Do not send it yourself.
+- The file carries the whole request, so name it only for a request whose content that person may read.
+- Mermaid blocks are in the file as source text. When the diagrams matter, ask the user to save the file from the decision window instead, which draws them.
+- The request in BuilderGate does not change when you export it, and it can be exported in any status.
+
+The decider fills the file in and copies a result text out of it. When that text reaches you, call `buildergate.decision.import` with the request id and the text.
+
+- Import only stages the result. The user sees it in the decision window, fills the form from it and presses Decide; until then nothing is decided.
+- Do not act on a staged result. The decision still arrives as terminal input, as every decision does.
+- A result written for another request, or for an older body of this request, is refused. Export the current request again in that case.
+
 ## Errors and how to fix them (DECISION_INVALID path, TOO_LARGE, REQUESTER_REQUIRED)
 
 - `DECISION_INVALID`: the request does not match the format. `path` shows where, like `items[0].options`, and `reason` says what is wrong. Fix that field and send again.
