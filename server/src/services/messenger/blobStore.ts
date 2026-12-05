@@ -7,7 +7,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import path from 'node:path';
-import type { Readable } from 'node:stream';
+import type { Readable, Writable } from 'node:stream';
 import type { BlobFs, BlobStat, ByteRange } from './blobFs.js';
 
 export const BLOB_ID = /^[0-9a-f]{64}$/u;
@@ -198,19 +198,13 @@ export function createBlobStore(options: BlobStoreOptions): BlobStore {
     return removeEntries(picked);
   };
 
-  /** Streams the source into a staging file while hashing; null when the limit was passed (the file is gone). */
-  const stage = async (source: AsyncIterable<Uint8Array>, staging: string, limitBytes: number) => {
-    await fs.mkdir(path.dirname(staging));
-    const out = fs.createWriteStream(staging);
+  /** Streams the source into the staging file's stream while hashing; null when the limit was passed. */
+  const stage = async (source: AsyncIterable<Uint8Array>, out: Writable, limitBytes: number) => {
     const hash = createHash('sha256');
     let size = 0;
     for await (const chunk of source) {
       size += chunk.length;
-      if (size > limitBytes) {
-        out.destroy();
-        await fs.unlink(staging);
-        return null;
-      }
+      if (size > limitBytes) return null;
       hash.update(chunk);
       if (!out.write(chunk)) await once(out, 'drain');
     }
@@ -238,11 +232,23 @@ export function createBlobStore(options: BlobStoreOptions): BlobStore {
     const staging = path.join(base, STAGING_DIR, `${randomId()}.part`);
     owned.add(staging);
     const work = (async (): Promise<BlobPutResult> => {
-      const staged = await stage(source, staging, limitBytes);
-      if (staged === null) return { ok: false, code: 'FILE_TOO_LARGE' };
-      await settle(staging, base, staged);
-      await enforceLimit(staged.id);
-      return { ok: true, id: staged.id, size: staged.size };
+      await fs.mkdir(path.dirname(staging));
+      const out = fs.createWriteStream(staging);
+      try {
+        const staged = await stage(source, out, limitBytes);
+        if (staged === null) {
+          out.destroy();
+          await fs.unlink(staging);
+          return { ok: false, code: 'FILE_TOO_LARGE' };
+        }
+        await settle(staging, base, staged);
+        await enforceLimit(staged.id);
+        return { ok: true, id: staged.id, size: staged.size };
+      } catch (error) {
+        // @req FR-MSG-028 AC-3
+        out.destroy();
+        throw error;
+      }
     })();
     running.add(work);
     try {
