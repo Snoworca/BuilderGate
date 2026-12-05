@@ -72,3 +72,15 @@ test('FR-DEC-010 AC-6 FR-DEC-016 AC-2: on the mobile surface the export button i
   assert.match(fileField, /(?<![\w-])min-height:\s*var\(--ctl-touch\)/, 'file field min-height: ' + fileField);
   assert.match(readFileSync(new URL('../../styles/tokens.css', DIR), 'utf8'), /--ctl-touch:\s*44px/, 'the token is 44 px');
 });
+
+// @req FR-DEC-007 AC-3
+test('FR-DEC-007 AC-3: the delivery banner is never squeezed below its content and its actions wrap', () => {
+  const banner = declarationsOf('.decision-delivery-banner');
+  assert.match(banner, /(?<![\w-])flex:\s*none|(?<![\w-])flex-shrink:\s*0/, 'the scrolling view does not shrink the banner: ' + banner);
+  assert.match(banner, /(?<![\w-])flex-wrap:\s*wrap/);
+  assert.doesNotMatch(banner, /(?<![\w-])(?:max-)?height\s*:/, 'no fixed or greatest height');
+  const actions = declarationsOf('.decision-delivery-banner .ui-banner-actions');
+  assert.match(actions, /(?<![\w-])flex-wrap:\s*wrap/, 'the buttons wrap: ' + actions);
+  assert.match(actions, /(?<![\w-])flex:\s*1 1 auto|(?<![\w-])flex-shrink:\s*1/, 'the button row may be narrower than its buttons in one line: ' + actions);
+  assert.doesNotMatch(actions, /(?<![\w-])(?:max-)?height\s*:/);
+});
