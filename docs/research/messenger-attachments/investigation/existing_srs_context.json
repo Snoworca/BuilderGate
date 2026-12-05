@@ -1,0 +1,368 @@
+{
+  "scope_file": "docs/spec/50.messenger.srs.md",
+  "scope": "MSG",
+  "target": "messenger (Target Map: objective, planned)",
+  "active_target_now": "decision-request — pass target messenger explicitly on every call",
+  "work_mode": "sdd",
+  "state_of_existing": "FR-MSG-001..023: Status implemented, Stability evolving (FR-MSG-005 discarded -> FR-MSG-016; FR-MSG-022 has target popout-window). No draft or deprecated requirement blocks this work.",
+  "next_free_ids": {
+    "FR-MSG": "FR-MSG-024",
+    "SEC-MSG": "SEC-MSG-001",
+    "IR-MSG": "IR-MSG-001",
+    "PERF-MSG": "PERF-MSG-001",
+    "NFR-MSG": "NFR-MSG-001"
+  },
+  "note_on_mockup": "The mock-up says new requirements start after FR-MSG-024; in this checkout FR-MSG-023 is the last one, so FR-MSG-024 is free. Re-check with list_requirements before allocating.",
+  "touched_or_contradicted": [
+    {
+      "id": "FR-MSG-002",
+      "ac": "AC-1",
+      "why": "message fields: attachments is a new field",
+      "action": "append AC"
+    },
+    {
+      "id": "FR-MSG-002",
+      "ac": "AC-3",
+      "why": "says the log is one file per room under data/messenger/rooms; the conversation directory becomes a setting",
+      "action": "supersede the path wording (expire AC, point to the new storage requirement)"
+    },
+    {
+      "id": "FR-MSG-002",
+      "ac": "AC-4",
+      "why": "three states sending/delivered/pasted; the browser now shows \"sending\" before the server knows the message",
+      "action": "append AC, no contradiction"
+    },
+    {
+      "id": "FR-MSG-004",
+      "ac": "AC-3, AC-7, AC-9",
+      "why": "AC-9 already says send must not be held by a refused paste; the new rule is stronger: send is never held by any paste. Pasted text gets one attachment line; 2,000-character rule must not cut that line",
+      "action": "append ACs"
+    },
+    {
+      "id": "FR-MSG-007",
+      "ac": "AC-2",
+      "why": "room.send returns messageId, seq, delivery, held or waiting-host. delivery.pasted will be 0 at answer time (planned counts). Contradiction with current tests",
+      "action": "expire/replace AC-2 wording; add files argument; AC-3 history returns attachments"
+    },
+    {
+      "id": "FR-MSG-011",
+      "ac": "AC-1, AC-2",
+      "why": "waiting-host answer and \"pasted on this PC\" marking: local pastes still happen but after the answer; a member answers waiting-host after a short wait instead of the 30 s call timeout",
+      "action": "append AC"
+    },
+    {
+      "id": "FR-MSG-012",
+      "ac": "AC-1",
+      "why": "move suggestion is shown when the keeping PC was off more than 1 h in 7 days: now \"unless hidden in settings\" (#362). Transfer must also move files (PRD-31)",
+      "action": "append 2 ACs"
+    },
+    {
+      "id": "FR-MSG-013",
+      "ac": "AC-5",
+      "why": "all new UI text goes through the i18n catalogs",
+      "action": "no change, applies"
+    },
+    {
+      "id": "FR-MSG-015",
+      "ac": "AC-1, AC-2",
+      "why": "AC-1: settings.json holds the webhook only — it now holds more keys and a webhook save must keep them. AC-2: webhook text for a file-only message is the file count without names (PRD-32)",
+      "action": "expire AC-1 wording, append AC"
+    },
+    {
+      "id": "FR-MSG-017",
+      "ac": "AC-2, AC-3, AC-4",
+      "why": "settings.json backup and corrupt handling must cover the new keys; rebuild from logs must accept the new system event and read logs from the configured directory",
+      "action": "append AC"
+    },
+    {
+      "id": "FR-MSG-014",
+      "ac": "-",
+      "why": "LAN listener gains a file route under the same allow-list",
+      "action": "trace link from the new IR"
+    },
+    {
+      "id": "FR-MCP-019",
+      "ac": "-",
+      "why": "peer link carries two new calls; 1 MiB frame limit bounds the chunk size",
+      "action": "trace link"
+    },
+    {
+      "id": "FR-MCP-002",
+      "ac": "AC-7, AC-8",
+      "why": "Enter delay is unchanged; it is only no longer inside the send answer",
+      "action": "none"
+    },
+    {
+      "id": "FR-FEX-023 / FR-FEX-021",
+      "ac": "-",
+      "why": "upload temp-then-rename and one-use download link are reused",
+      "action": "trace link (depends_on)"
+    },
+    {
+      "id": "FR-FEX-031",
+      "ac": "-",
+      "why": "drop cover pattern reused in the room view",
+      "action": "trace link"
+    },
+    {
+      "id": "FR-MDE-028 / SEC-MDE-002",
+      "ac": "-",
+      "why": "isolated HTML view reused for decision HTML from a room",
+      "action": "trace link"
+    },
+    {
+      "id": "FR-DEC-016..018 / SEC-DEC-003",
+      "ac": "-",
+      "why": "decision export file is the input of the decision card",
+      "action": "trace link"
+    },
+    {
+      "id": "SEC-FOP-001",
+      "ac": "-",
+      "why": "path rules for agent send-by-path and the download directory",
+      "action": "trace link"
+    },
+    {
+      "id": "OPS-BGSTAB-011",
+      "ac": "-",
+      "why": "settings inventory is NOT touched when messenger settings stay in settings.json",
+      "action": "none; becomes a change only if config.json5 is chosen"
+    }
+  ],
+  "proposed_new_requirements": [
+    {
+      "id": "FR-MSG-024",
+      "wave": 1,
+      "issue": "#363",
+      "title": "Send answers when the message is stored, not when it is pasted",
+      "acs": [
+        "answer returns before a 5 s local paste ends",
+        "paste results arrive as receipts",
+        "member answers waiting-host within the short wait when the keeping PC is slow",
+        "repeat with the same clientMsgId stores one message",
+        "one unreachable keeping PC does not delay sync of other rooms; runs do not overlap"
+      ]
+    },
+    {
+      "id": "FR-MSG-025",
+      "wave": 1,
+      "issue": "#363",
+      "title": "The room shows a message as being sent at once, with a small progress mark",
+      "acs": [
+        "box is cleared and a pending row appears before the server answers",
+        "order of rapid sends is kept",
+        "the pending row is replaced by the stored one (no duplicate)",
+        "failure shows retry and remove"
+      ]
+    },
+    {
+      "id": "FR-MSG-026",
+      "wave": 2,
+      "issue": "#361/#362",
+      "title": "Messenger settings keep every key and are edited in the Settings page",
+      "acs": [
+        "saving the webhook keeps other keys",
+        "unknown or invalid values are refused with a named error",
+        "card loads and saves through /api/messenger/settings",
+        "corrupt settings.json falls back as FR-MSG-017 AC-3"
+      ]
+    },
+    {
+      "id": "FR-MSG-027",
+      "wave": 2,
+      "issue": "#362",
+      "title": "The move suggestion can be hidden for all rooms of this PC",
+      "acs": [
+        "\"do not show again\" hides it in every room",
+        "the choice survives restart and applies to every browser of this PC",
+        "the settings switch shows it again"
+      ]
+    },
+    {
+      "id": "FR-MSG-028",
+      "wave": 3,
+      "issue": "#361",
+      "title": "Files are kept in a content-addressed store",
+      "acs": [
+        "path is <dir>/<first 4 of id>/<id>, id = SHA-256",
+        "equal bytes are stored once",
+        "bytes go to a staging file and are renamed after the hash is known",
+        "unreferenced files older than 1 h are removed, also at start"
+      ]
+    },
+    {
+      "id": "FR-MSG-029",
+      "wave": 3,
+      "issue": "#361",
+      "title": "Storage limit with oldest-first automatic removal",
+      "acs": [
+        "over the limit the oldest files go until it fits",
+        "an upload is never refused for space",
+        "logs are not counted or removed",
+        "a file being read is not removed",
+        "the keeping PC records removal as a system event"
+      ]
+    },
+    {
+      "id": "FR-MSG-030",
+      "wave": 3,
+      "issue": "#361",
+      "title": "Files directory and conversation directory can be changed; existing data is copied",
+      "acs": [
+        "change copies everything and then switches without restart",
+        "a failure before the switch keeps the old place",
+        "messages written during the copy are in the new place",
+        "keys, tickets and settings do not move",
+        "the old place is left unchanged",
+        "a second move while one runs is refused"
+      ]
+    },
+    {
+      "id": "FR-MSG-031",
+      "wave": 4,
+      "issue": "#361",
+      "title": "Upload a file to a room (raw bytes, per-file limit)",
+      "acs": [
+        "one PUT per file",
+        "over the limit is refused before bytes are read and again while streaming",
+        "answer gives id, size, detected type",
+        "only a room member may upload"
+      ]
+    },
+    {
+      "id": "FR-MSG-032",
+      "wave": 4,
+      "issue": "#361",
+      "title": "A message can carry up to 10 files with name, size, type and a small preview",
+      "acs": [
+        "text may be empty when files exist",
+        "the list is validated on every entry point including peers",
+        "preview is at most 30 KB JPEG",
+        "the log holds no address and no token"
+      ]
+    },
+    {
+      "id": "FR-MSG-033",
+      "wave": 4,
+      "issue": "#361",
+      "title": "Composer: add button, drag and drop, paste, phone picker, per-file progress and retry",
+      "acs": [
+        "each way adds to the staging row",
+        "progress and retry per file",
+        "send is possible when all files are uploaded",
+        "photo grid and file cards with the states of the mock-up"
+      ]
+    },
+    {
+      "id": "FR-MSG-034",
+      "wave": 4,
+      "issue": "#361",
+      "title": "Photos are sent as originals; large photos are resized to 2560 px when the setting is on",
+      "acs": [
+        "setting off: bytes equal the original",
+        "setting on and long side > 2560: resized, upright",
+        "location data is dropped only from resized photos"
+      ]
+    },
+    {
+      "id": "FR-MSG-035",
+      "wave": 4,
+      "issue": "#361",
+      "title": "Open or save a file through a short-lived link",
+      "acs": [
+        "link works once and for 60 s",
+        "saved under the display name",
+        "a removed or missing file gives a named state on the card"
+      ]
+    },
+    {
+      "id": "SEC-MSG-001",
+      "wave": 4,
+      "issue": "#361",
+      "title": "Received files cannot run in the app origin or leave the store directory",
+      "acs": [
+        "id shape enforced",
+        "name never used as a path",
+        "nosniff on every answer",
+        "only PNG/JPEG/GIF/WebP inline by first bytes",
+        "HTML and SVG never inline"
+      ]
+    },
+    {
+      "id": "IR-MSG-001",
+      "wave": 5,
+      "issue": "#361",
+      "title": "Server-to-server file transfer: HTTP on the LAN listener with a grant, peer-link chunks as fallback",
+      "acs": [
+        "grant call returns addresses, fingerprint, token",
+        "GET honours Range and the allow-list",
+        "fallback chunks of 512 KiB",
+        "hash is checked before the file enters the store",
+        "holder off: FILE_UNAVAILABLE at once"
+      ]
+    },
+    {
+      "id": "SEC-MSG-002",
+      "wave": 5,
+      "issue": "#361",
+      "title": "A file grant is signed, short-lived, bound to room, file and node, and never logged",
+      "acs": [
+        "expired, altered or foreign-room token is refused",
+        "non-member is refused",
+        "token only in a header",
+        "no token in logs, messages or webhook"
+      ]
+    },
+    {
+      "id": "FR-MSG-036",
+      "wave": 5,
+      "issue": "#361",
+      "title": "The keeping PC copies each file at once; other PCs fetch on demand from the keeping PC or the uploader",
+      "acs": [
+        "copy starts after numbering without delaying the message",
+        "member fetch falls back to the uploader",
+        "room transfer moves all files to the new keeping PC",
+        "removed-file event is shown on every member",
+        "webhook says the file count only"
+      ]
+    },
+    {
+      "id": "FR-MSG-037",
+      "wave": 6,
+      "issue": "#361",
+      "title": "Agents send files by path and see files in history and in pasted text",
+      "acs": [
+        "room.send files: paths inside the session directory, same limits, no confirmation",
+        "history lists attachments",
+        "pasted text ends with one attachment line that is never cut"
+      ]
+    },
+    {
+      "id": "FR-MSG-038",
+      "wave": 6,
+      "issue": "#361",
+      "title": "Agents save a room file into the download directory without asking a person",
+      "acs": [
+        "default <session dir>/downloads, setting overrides",
+        "target stays inside the allowed directory",
+        "existing file is not overwritten",
+        "holder off returns at once"
+      ]
+    },
+    {
+      "id": "FR-MSG-039",
+      "wave": 7,
+      "issue": "#361",
+      "title": "A decision HTML file in a room opens isolated and its result can be sent to the room",
+      "acs": [
+        "card with \"decide\" for decision export files",
+        "opens in the isolated view only",
+        "\"send result to this room\" posts the result file"
+      ]
+    }
+  ],
+  "appended_acs_summary": "FR-MSG-002 (attachments field; logs in configured directory), FR-MSG-004 (attachment line), FR-MSG-007 (delivery = planned counts; files; history), FR-MSG-011 (short wait), FR-MSG-012 (hidden notice; files move), FR-MSG-015 (more keys; file count text), FR-MSG-017 (new keys, new event, configured directory).",
+  "docs_to_update": [
+    "docs/design/messenger.contract.md (data §2, peer protocol §3, send §4, MCP tools §8, REST §9, webhook §10)"
+  ]
+}

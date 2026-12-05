@@ -1,0 +1,328 @@
+{
+  "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+  "head": "a78bd066 (integration branch), base main ecf8b6b8",
+  "method": "Static reading and grep only. No test, build or server was run. Line numbers are from this HEAD and will drift; symbols are the stable reference. All #363 delay figures are derived from constants in code, not measured.",
+  "messenger_store": {
+    "file": "server/src/services/messenger/roomStore.ts",
+    "data_root": "DEFAULT_MESSENGER_DIR = './data/messenger' (relative to process.cwd(), i.e. server/). createFileRoomStore(dir = DEFAULT_MESSENGER_DIR) resolves root = path.resolve(dir).",
+    "injection_point": "server/src/index.ts messenger wiring (~2034-2060): store: createFileRoomStore() with no argument",
+    "files": {
+      "rooms.json": "room records and RoomMeta; publishStoreAtomically with .bak. RoomMeta.pendingInvites holds invite tickets (secret material)",
+      "invites.json": "received invites; .bak",
+      "settings.json": "MessengerSettings { webhookUrl?: string }; load() keeps ONLY webhookUrl, every other key is dropped",
+      "rooms/<roomId>.jsonl": "message log, appendFile without fsync, one file per room",
+      "rooms/<roomId>.outbox.jsonl": "messages not yet numbered by the keeping PC",
+      "rooms/<roomId>.receipts.json": "receipt ledger, whole-file publish with fsync",
+      "directory.json": "directory cache"
+    },
+    "limits": {
+      "ROOM_ID": "/^rm_[A-Za-z0-9]{1,64}$/",
+      "RECEIPTS_KEEP": 1000,
+      "PASTED_KEEP": 2000
+    },
+    "concurrency": "per-file promise chain serial(file) in the store; RoomService.serial(roomId) per room; RoomService.saving chain for saveState. No locks.",
+    "configurable_root_hook": "roomFile() and listLogRooms() build paths from root/rooms. A second root (logsRoot) can be given to these two only; rooms.json, invites.json, settings.json stay under the fixed root. createMemoryRoomStore() is the test double.",
+    "readers_of_data_messenger": [
+      "server/src/services/messenger/roomStore.ts DEFAULT_MESSENGER_DIR",
+      "server/src/services/messenger/labels.ts (labels.json via DEFAULT_MESSENGER_DIR)",
+      "server/src/services/messenger/keys.ts ('./data/messenger/keys.json')",
+      "server/src/services/messenger/contacts.ts (contacts.json)",
+      "server/src/services/messenger/lanListener.ts (lan.json)",
+      "server/src/utils/atomicStoreWrite.ts (comment only)",
+      "server/src/services/messenger/roomRebuild.ts (rebuilds rooms.json from logs, FR-MSG-017 AC-4; must tolerate new system events)"
+    ],
+    "atomic_write": "server/src/utils/atomicStoreWrite.ts publishStoreAtomically(dest, contents, {writeBackup, mode, ensureDirectory, delay}); fsync before rename; retry waits 10/20/40/80 ms"
+  },
+  "message_type": {
+    "file": "server/src/services/messenger/types.ts",
+    "RoomMessage": "{ seq: number|null; clientMsgId; roomId; at; from:{node,sessionKey?,kind}; to: string[]; text; held?; agentRun?; localReceipt?; receipts?; system?:{event,actor?,subject?} }",
+    "SystemEvent": "'joined'|'left'|'removed'|'invited'|'declined'|'session-added'|'session-removed'|'host-moved'|'continued'",
+    "gaps_for_attachments": [
+      "no attachments field",
+      "roomService.fromPeer() rebuilds a peer message from known fields only: attachments would be silently dropped, so it must parse and validate them",
+      "roomService.isMessage() is the shape check for peer input",
+      "TEXT_MAX = 20000; a message with files and empty text must be allowed",
+      "frontend mirror: frontend/src/components/Messenger/messengerTypes.ts"
+    ]
+  },
+  "send_path_363": {
+    "steps": [
+      {
+        "n": 1,
+        "where": "frontend/src/components/Messenger/Composer.tsx send()",
+        "what": "sets sending=true, awaits onSend(text), clears the text only after it resolves; canSend is false while sending",
+        "waits_for": "whole chain below",
+        "optimistic_state": false
+      },
+      {
+        "n": 2,
+        "where": "frontend/src/components/Messenger/RoomView.tsx send",
+        "what": "await messengerApi.send(roomId, text) THEN await room.reload() (GET room) before returning to the composer",
+        "waits_for": "POST answer + one GET",
+        "sequential": true
+      },
+      {
+        "n": 3,
+        "where": "server/src/routes/messengerRoutes.ts POST /api/messenger/rooms/:id/messages",
+        "what": "rooms.postFromUi(id, text); JWT protected; body has text only (no clientMsgId)"
+      },
+      {
+        "n": 4,
+        "where": "roomService.send (keeping PC branch)",
+        "what": "await serial(roomId, hostAppend) -> then await outcomes.get(clientMsgId): the answer waits until every paste into local sessions for this message is finished",
+        "waits_for": "local pastes",
+        "timeout": "none of its own; bounded by paste time"
+      },
+      {
+        "n": 5,
+        "where": "roomService.hostAppend",
+        "what": "sequenceMessage, await store.appendLog, receipts ledger, deliverLocally, afterApply (webhook, detached), pushDeliver, changed(message)",
+        "per_target": "pushDeliver is track(transport.call(node, deliver)) per connected joined node: already concurrent, not awaited"
+      },
+      {
+        "n": 6,
+        "where": "roomService.send (member branch)",
+        "what": "await serial(writeOutbox) -> changed -> await transport.call(hostNode, room.peer.post). ok: answer sequenced. Host missed: deliverLocally + await local pastes + writeOutbox(localReceipt) -> waiting-host",
+        "waits_for": "one peer RPC",
+        "timeout": "PEER_CALL_TIMEOUT_MS 30000 (server/src/services/peer/peerLinkManager.ts call); PEER_NOT_FOUND / PEER_DISCONNECTED return at once"
+      },
+      {
+        "n": 7,
+        "where": "roomService.deliverLocally -> planDelivery -> enqueuePaste -> drainPastes -> pasteBatch -> pasteOnce -> deps.paster.paste",
+        "what": "sessions drain in parallel; inside one session pastes are sequential and batch what arrived during a running paste"
+      },
+      {
+        "n": 8,
+        "where": "server/src/index.ts createTrustedPaster -> server/src/services/submitDelivery.ts submitWithSeparateEnter",
+        "what": "writes text, sleeps baseMs 1000 + 50 ms per KB (cap SUBMIT_ENTER_MAX_DELAY_MS 10000), then sends Enter. Only for sessions with enter:true. Delay comes from currentSubmitEnterDelay() (MCP setting, FR-MCP-002 AC-7/8)",
+        "timeout": "1.0 s minimum, 10 s cap per paste"
+      },
+      {
+        "n": 9,
+        "where": "roomService.applyFromHost / peerDeliver (other servers)",
+        "what": "serial(roomId): strict seq+1, appendLog, deliverLocally, then sendReceipt per paste result (peer call to host; kept in meta.pendingReceipts when host is off). flushReceipts is a sequential for-await loop"
+      },
+      {
+        "n": 10,
+        "where": "roomService.peerReceipt -> hostReceipt",
+        "what": "inside serial(roomId): update ledger, await saveReceipts (whole receipts JSON + fsync), pushDeliver receipts view to all nodes, changed(receipt)"
+      },
+      {
+        "n": 11,
+        "where": "roomService.changed -> persist",
+        "what": "every change: deep copy + pretty JSON of all rooms and invites, 2 files each write+fsync+.bak+renames, chained on this.saving, not coalesced; then notify -> wsRouter.broadcastAll(messenger:changed)"
+      },
+      {
+        "n": 12,
+        "where": "frontend/src/components/Messenger/useMessenger.ts",
+        "what": "on messenger:changed refetch /state debounced 150 ms; useRoomDetail reloads the room; state() -> summary() scans each room log in reverse per call"
+      }
+    ],
+    "other_loops": "roomService.tick() every SYNC_INTERVAL_MS 5000 via setInterval, no re-entrancy guard; for each room sequentially awaits flushLeave, reconcileSessions, syncRoom (peer call, up to 20 pages of 500), flushInvites, flushContactOutbox, settleJoinContacts, answerWhenReceiving. One unreachable host (30 s timeout) holds back outbox flush and sync of every later room.",
+    "pending_state_today": "none in the composer. messengerModel.deliveryLabel returns 'messenger.delivery.sending' for seq===null and MessageItem adds class is-sending, but that row only appears from the server outbox after reload. mergeRoomMessages(older, latest, outbox) dedupes by clientMsgId, so an optimistic row with a client-made id would merge cleanly.",
+    "ranked_delay_sources": [
+      {
+        "rank": 1,
+        "cause": "Keeping-PC send waits for local agent pastes before answering",
+        "evidence": "roomService.send: await (outcomes.get(message.clientMsgId) ?? EMPTY_OUTCOME); submitDelivery.DEFAULT_SUBMIT_ENTER_DELAY {baseMs:1000, perKbMs:50}",
+        "size": ">= 1.0 s per send when any local enter:true session receives; more when that session already has a paste running; cap 10 s per paste"
+      },
+      {
+        "rank": 2,
+        "cause": "Browser has no pending state and waits for POST plus a room reload",
+        "evidence": "Composer.send, RoomView.send (await send; await room.reload())",
+        "size": "whole server time + one GET; text stays in the box and send stays disabled meanwhile"
+      },
+      {
+        "rank": 3,
+        "cause": "Member send waits for the keeping PC to number the message",
+        "evidence": "roomService.send member branch: await transport.call(hostNode, ROOM_PEER.post); PEER_CALL_TIMEOUT_MS 30000",
+        "size": "one RPC normally; up to 30 s with a half-dead link, then about 1 s of local paste"
+      },
+      {
+        "rank": 4,
+        "cause": "Receipts run inside the room chain with a full fsync save and a re-push each",
+        "evidence": "roomService.hostReceipt: await saveReceipts inside serial(roomId), pushDeliver to all nodes",
+        "size": "grows with number of receiving sessions; the next append in the same room queues behind"
+      },
+      {
+        "rank": 5,
+        "cause": "persist() on every change, /state recomputation, sequential tick()",
+        "evidence": "roomService.persist, state()/summary(), tick()",
+        "size": "small per event; visible with many rooms or one dead host"
+      }
+    ],
+    "not_a_cause": "Fan-out to other servers (pushDeliver) and across sessions is already concurrent. The \"one by one\" impression comes from rank 1 and 2, not from sequential fan-out.",
+    "tests_that_pin_current_behaviour": [
+      "server/src/services/messenger/roomService.test.ts: assertions on sent.delivery with real pasted counts (around lines 109, 698, 712, 804) and the \"FR-MSG-004 AC-3 (real timing)\" case",
+      "server/src/services/messenger/roomServicePasteRefusal.test.ts (around 129)",
+      "server/src/services/messenger/testHarness.ts: FakeNetwork / FakeServer (pasteMs, beforePaste, clock, dropTools, sleeps) is the in-memory multi-server harness to reuse"
+    ]
+  },
+  "peer_link": {
+    "files": [
+      "server/src/services/peer/peerLinkManager.ts",
+      "server/src/services/peer/peerWsTransport.ts",
+      "server/src/services/messenger/roomPeerTools.ts"
+    ],
+    "limits": {
+      "PEER_MAX_FRAME_BYTES": 1048576,
+      "PEER_CALL_TIMEOUT_MS": 30000,
+      "handshake_ms": 10000,
+      "heartbeat_min_ms": 1000,
+      "backoff_ms": "1000-30000",
+      "PEER_SEND_WAIT_MS": 3000
+    },
+    "calls": "ROOM_PEER (roomService.ts): invite, join, decline, sync, post, deliver, member, ticket, forward-invite, adopt, hosted, receipt, approval, hostOfflineReport, directory, contact; dispatched in callRoomPeerTool (actor must be mcp-peer, scope mcp:room)",
+    "constants": {
+      "SYNC_INTERVAL_MS": 5000,
+      "SYNC_PAGE": 500,
+      "JOIN_HISTORY": 200,
+      "JOIN_WAIT_MS": 10000,
+      "OFFLINE_CODES": [
+        "PEER_DISCONNECTED",
+        "PEER_NOT_FOUND",
+        "PEER_CALL_TIMEOUT"
+      ]
+    },
+    "consequence_for_files": "File bytes cannot ride in a message or in one call. A base64 chunk must stay well under 1 MiB: 512 KiB raw = about 683 KiB encoded."
+  },
+  "reusable_upload_download": [
+    {
+      "block": "server/src/services/upload/storeUpload.ts storeUploadBody({body,target,conflict,limit,registry,revalidateParent,openTempFile?})",
+      "gives": "streamed raw body to a hidden temp file then rename; declared Content-Length over limit is refused before any byte (FILE_TOO_LARGE); temp name .bgupload-<16hex>.part",
+      "missing": "no hashing; a hashing pass-through stream must be added in front"
+    },
+    {
+      "block": "server/src/services/upload/uploadTemp.ts",
+      "gives": "UploadTempRegistry (cleanup of leftovers at start), validateUploadRelativePath, Windows reserved names"
+    },
+    {
+      "block": "server/src/routes/uploadRoutes.ts",
+      "gives": "PUT /:id/files/upload pattern, DEFAULT_MAX_CONCURRENT_UPLOADS 6, armRequestIdleTimeout; middleware/requestBodyDeadline.ts isUploadRequest must learn the new route or the 300 s body deadline applies"
+    },
+    {
+      "block": "server/src/services/DownloadTokenStore.ts",
+      "gives": "single-use tokens, ttl 60 s, capacity 256, injectable clock; targets kind file|zip",
+      "missing": "a third target kind for a room file (or a sibling store)"
+    },
+    {
+      "block": "server/src/routes/downloadRoutes.ts",
+      "gives": "contentDisposition() per RFC 6266, attachment, nosniff, no-store, stream"
+    },
+    {
+      "block": "server/src/routes/htmlViewRoutes.ts",
+      "gives": "HTML_VIEW_SANDBOX = 'sandbox allow-scripts allow-forms allow-modals allow-popups', CSP + nosniff, HtmlViewTokenStore idle 30 min",
+      "missing": "serves session files only; needs a source that reads a blob"
+    },
+    {
+      "block": "server/src/routes/fileRoutes.ts read-image",
+      "gives": "nosniff; SVG answered with CSP sandbox"
+    },
+    {
+      "block": "server/src/services/mcpFileUpload.ts + McpFileUploadTools.ts",
+      "gives": "/mcp/fu one-use upload URL for agents, TTL 10 min (FR-MCP-021)",
+      "note": "MAX_MCP_REQUEST_BODY_BYTES is 1 MiB, so agents send files by path, not by content"
+    },
+    {
+      "block": "server/src/services/FileService.ts",
+      "gives": "getCwd(sessionId), resolveDownload(sessionId, path), resolveUploadTargetInDirectory, maxUploadFileSize (config default 2147483648), WSL path conversion"
+    },
+    {
+      "block": "frontend/src/components/fileExplorer/fileTransferClient.ts createFileTransferClient(deps)",
+      "gives": "XHR upload with progress, XhrLike injectable for tests"
+    },
+    {
+      "block": "frontend/src/editor/core/paste-upload.ts",
+      "gives": "clipboard image paste precedent"
+    },
+    {
+      "block": "server/src/services/messenger/contactHttp.ts",
+      "gives": "contactHttpClient (https, rejectUnauthorized:false + certificate fingerprint capture) and createContactRequestRawHandler (raw handler on the LAN listener with checkAccess allow-list)",
+      "missing": "JSON only; a streaming GET variant is needed"
+    },
+    {
+      "block": "server/src/services/messenger/lanListener.ts + contacts.ts connectInfo()",
+      "gives": "LAN listener on MCP port + 1 (http or https), lan.json, LAN_WHITELIST; connectInfo() returns {urls, fp} and is empty when LAN receiving is off"
+    }
+  ],
+  "settings_system": {
+    "global": {
+      "files": [
+        "server/src/schemas/config.schema.ts",
+        "server/src/services/RuntimeConfigStore.ts (FIELD_SCOPES: immediate | new_sessions | new_logins)",
+        "server/src/services/SettingsService.ts (savePatch is synchronous)",
+        "server/src/routes/settingsRoutes.ts",
+        "server/src/schemas/settingsInventory.json (101 entries, pinned by settingsInventory.test.ts, OPS-BGSTAB-011)",
+        "frontend/src/components/Settings/SettingsPage.tsx, settingsCardLayout.ts, settingsSearch.ts",
+        "frontend/src/types/settings.ts"
+      ],
+      "how_to_add": "schema field + FIELD_SCOPES entry + inventory entry + test pin + type + card field + i18n keys; the inventory test is part of release checks"
+    },
+    "messenger_own": {
+      "files": [
+        "server/src/services/messenger/roomStore.ts MessengerSettings",
+        "roomService.setWebhook (replaces the whole settings object: this.settings = value ? {webhookUrl} : {})",
+        "server/src/routes/messengerRoutes.ts PATCH /api/messenger/settings",
+        "frontend/src/components/Messenger/ContactsDialog.tsx (webhook and LAN fields)"
+      ],
+      "runtime": "applied at once, no restart"
+    },
+    "self_contained_card_precedent": "frontend/src/components/Settings/PasskeyCard.tsx: a Settings page card that loads and saves through its own API",
+    "recommendation": "Messenger settings stay in data/messenger/settings.json behind /api/messenger/settings and are shown as a self-saving card in the Settings page. This avoids the synchronous savePatch (a storage move is long and asynchronous) and the pinned inventory."
+  },
+  "mcp_room_tools": {
+    "file": "server/src/services/McpRoomTools.ts (registered in McpToolService.ts; LOCAL_ONLY_TOOLS in McpFederation.ts)",
+    "tools": "buildergate.room.list, room.members, room.send {room,text,to?} (additionalProperties:false), room.history (limit <= 100)",
+    "scopes": "mcp:sessions.list (read), mcp:message.paste (send)",
+    "service_methods": "roomsForSession, membersForSession, postFromSession(sessionKey, ref, text, to), historyForSession",
+    "paste_text": "server/src/services/messenger/delivery.ts: formatPrefix \"[BG-ROOM:<room> | <sender>( -> targets)] \", TRUNCATE_AT 2000, backlog rule (>5 messages or >30 min), stripControls, isForSession (system messages are never pasted)"
+  },
+  "webhook": {
+    "file": "server/src/services/messenger/webhookNotifier.ts",
+    "behaviour": "POST {text}, timeout 10 s, URL never logged",
+    "text": "roomService.webhook(): \"[BuilderGate 메신저] <room>: <sender> — <first 200 chars>\"",
+    "change": "file-only message needs a text: \"파일 N개\" with no names (PRD-32)"
+  },
+  "room_transfer_FR_MSG_012": {
+    "symbols": "roomService.hostTransfer, peerAdopt, offlineSummary (MOVE_SUGGEST_MS 3600000, 7-day window)",
+    "behaviour": "appends 'host-moved', then transport.call(node, adopt, {roomId, room, messages: <whole log>, ...}) in ONE frame, then 'hosted' to the others",
+    "risk": "the whole log already has to fit the 1 MiB frame; each attachment adds up to about 40 KB of preview. Files themselves are not moved today."
+  },
+  "notice_362": {
+    "rendered": "frontend/src/components/Messenger/RoomView.tsx banner (around 316-322): move = moveSuggestion(roomData, me); one button (messenger.settings.transfer -> onOpenMove); no close button",
+    "deciding_state": "server roomService.offlineSummary -> room.moveSuggested (only for the keeping PC) ; frontend messengerModel.moveSuggestion(room, me) returns it only when I am the host",
+    "i18n": "messenger.room.moveSuggested in frontend/public/locales/messages.{en,ko}.json",
+    "dismiss_precedents": "POST /rooms/:id/join-notice/dismiss and /join-contacts/notice/dismiss (per-room RoomMeta flags); banners with msgr-banner-x",
+    "preference_storage_available": [
+      "localStorage keys buildergate.* (per browser; e.g. decisionModel ENTER_WARNING_STORAGE_KEY)",
+      "RoomMeta flags (per room, per PC)",
+      "data/messenger/settings.json (per PC, all rooms) — matches PRD-33"
+    ]
+  },
+  "frontend_messenger_files": [
+    "frontend/src/components/Messenger/Composer.tsx",
+    "frontend/src/components/Messenger/RoomView.tsx",
+    "frontend/src/components/Messenger/MessageItem.tsx",
+    "frontend/src/components/Messenger/messengerModel.ts",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/src/components/Messenger/useMessenger.ts",
+    "frontend/src/components/Messenger/ContactsDialog.tsx",
+    "frontend/src/services/api.ts messengerApi",
+    "frontend/src/components/ui/BusyLabel.tsx, ProgressBar.tsx (spinner CSS in ui/ui.css)",
+    "frontend/tests/unit/i18nGuards.test.ts"
+  ],
+  "security_relevant": {
+    "csp": "server/src/index.ts helmet: imgSrc 'self' data: blob: (data: previews and blob: images already allowed)",
+    "auth": "server/src/middleware/authMiddleware.ts: Authorization: Bearer; /api/messenger is behind it",
+    "logs": "no general access log found; req.originalUrl is passed only to the webhook invocation path"
+  },
+  "decision_export_360": [
+    "server/src/services/decision/decisionExportHtml.ts",
+    "decisionExportForm.ts",
+    "decisionExportWriter.ts",
+    "frontend/src/components/decision/DecisionExportButton.tsx",
+    "DecisionImportPanel.tsx",
+    "decisionExportModel.ts"
+  ]
+}

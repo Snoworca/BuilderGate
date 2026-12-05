@@ -1,0 +1,261 @@
+{
+  "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+  "constraints": [
+    {
+      "id": "C-001",
+      "rule": "Do not edit sealed sources: server/src/ws/WsRouter.ts, server/src/ws/wsSendPolicy.ts, server/src/services/TerminalResourcePolicy.ts, server/src/services/TerminalResourcePolicyCanary.ts, server/src/benchmarks/terminalFairnessCharacterization.ts, server/src/benchmarks/fairSchedulerAuthorityLocator.ts. Do not edit SessionManager.ts, WebSocketContext.tsx or TerminalView.tsx (hash-pinned). Broadcast only through the existing messenger notifier (messenger:changed).",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-html-export"
+    },
+    {
+      "id": "C-002",
+      "rule": "server/src/index.ts and server/src/services/McpToolService.ts are hash-pinned by the consumer manifest (docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json). The host, not the worker, reseals with tools/wave3/terminal-resource-consumer-manifest-reseal.ts as the last step before each commit that touches them (W3, W4, W5; W6 only if needed): dry run (read each removed and added line; exact consumer tuples and classifications unchanged), reseal, npm run check:consumer-manifest. Any later edit repeats all three. McpToolService.ts is expected to stay unedited.",
+      "applies_to": [
+        "W3",
+        "W4",
+        "W5",
+        "W6"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-html-export"
+    },
+    {
+      "id": "C-003",
+      "rule": "Messenger settings live only in data/messenger/settings.json behind /api/messenger/settings. Do not touch config.schema.ts, settingsInventory.json, RuntimeConfigStore.ts, SettingsService.ts, settingsDraftHelpers.ts or frontend/src/types/settings.ts (pinned inventory and manifest).",
+      "applies_to": [
+        "W2",
+        "W3",
+        "W4",
+        "W6"
+      ]
+    },
+    {
+      "id": "C-004",
+      "rule": "FR-MSG-004 / FR-MCP-002: server/src/services/messenger/pasteFrame.ts, server/src/services/submitDelivery.ts and the Enter delay stay unchanged; the wait leaves the send answer, not the paste.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-html-export"
+    },
+    {
+      "id": "C-005",
+      "rule": "i18n: every UI string in both frontend/public/locales/messages.en.json and messages.ko.json with the same keys; no Korean literals in frontend/src; no t()/tn() at module load; keys are literals; no phonology-dependent particle right after a placeholder; the ko catalog does not transliterate Workspace; run frontend/tests/unit/i18nGuards.test.ts. Fixed server-side Korean strings (webhook text, attachment line of the pasted text) stay server constants beside the existing ones.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-html-export"
+    },
+    {
+      "id": "C-006",
+      "rule": "Concurrency: no locks, mutexes, semaphores or synchronized-style sections. Use per-key promise chains in a Map (serial(roomId), per-file chains), per-key Map operations, set-if-absent maps of promises for in-flight work, Promise.allSettled for fan-out, a Set of running room ids as the re-entrancy guard, and immutable state replaced by reference (settings, currentMove, the gate promise of a move). Never hold a chain across network I/O that another room needs.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-html-export"
+    },
+    {
+      "id": "C-007",
+      "rule": "No exceptions for expected branches: validation, limits, missing files, offline holders and refused moves are answered as {ok: false, code} results (the Fail shape of roomService.ts); throw only for broken invariants.",
+      "applies_to": [
+        "all"
+      ]
+    },
+    {
+      "id": "C-008",
+      "rule": "One entry point per concept, no duplicated logic: messengerSettings.ts for settings, blobPath/blobStore for file bytes, parseAttachments for the attachment list, sniffImageType for type and kind, roomFiles.ensureLocal for reading a room file, fetchFile for getting bytes from another PC, attachmentLine for the pasted line, parseDecisionResultText for a decision result, one XHR upload primitive in the browser.",
+      "applies_to": [
+        "all"
+      ]
+    },
+    {
+      "id": "C-009",
+      "rule": "Tests do not need network, a writable filesystem or the real clock: inject the BlobFs port (createMemoryBlobFs), clock, sleep, scheduler, FakeNetwork, the HTTP getter, the secret and XhrLike; route tests follow the existing temp-directory pattern only where a route test already does.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-html-export"
+    },
+    {
+      "id": "C-010",
+      "rule": "Verification server: https://localhost:2222 only, started from this checkout (server/dist/index.js with NODE_ENV=production PORT=2222, inherited BUILDERGATE_* removed from the child environment); its MCP port is 23333 (LAN 23334), never 3333/3334; never stop the process on TCP 2001/2002; one Playwright run at a time host-wide; a second server for the W5 two-server check uses 2232/2231 and 23343/23344 only after the host confirms it.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-html-export"
+    },
+    {
+      "id": "C-011",
+      "rule": "New code does not read resourceLimits.* and avoids option names the inventory matcher knows (maxEntries, maxBytes): the limits are named maxFileBytes, storageLimitBytes and limitBytes. Run server/src/services/TerminalResourcePolicy.test.ts (cwd server/, npx tsx --test) after every wave.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-html-export"
+    },
+    {
+      "id": "C-012",
+      "rule": "New frontend unit tests are registered in frontend/tsconfig.test.json and in a script of frontend/package.json: *Dom.test.ts in test:unit:messenger-dom (asset stub loader), pure tests in test:unit:messenger (created in W1). tests/unit/tsconfigTestMembership.test.ts stays green.",
+      "applies_to": [
+        "W1",
+        "W2",
+        "W4",
+        "W5",
+        "W7"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-html-export"
+    },
+    {
+      "id": "C-013",
+      "rule": "CSS uses tokens only (no colour literal); new classes are msgr-att-* and msgr-* in Messenger.css and one size modifier ui-spinner-sm in ui.css; frontend/tests/unit/lightThemeTokens.test.ts is not edited and gains no allow-list entry; reduced motion is honoured.",
+      "applies_to": [
+        "W1",
+        "W2",
+        "W4",
+        "W5",
+        "W7"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-html-export"
+    },
+    {
+      "id": "C-014",
+      "rule": "Memory safety: one test process at a time; every node/tsx/tsc/npm command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 (tsc -b and the verify script: timeout 1500, 4096); no assert.equal or deepEqual on buffers, DOM nodes, whole logs or large object graphs; large test bodies are built once and checked by length and hash; DOM tests unmount in finally; file bytes are streamed, never read whole into memory, in product code.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-html-export"
+    },
+    {
+      "id": "C-015",
+      "rule": "Automation never starts a real AI coding agent (Claude Code, Codex) with a subscription account; MCP tools are checked with unit tests and a direct MCP call from a bash session on the 2222 verification server (MCP 23333), and the report asks the user to try a real agent once.",
+      "applies_to": [
+        "W6"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-html-export"
+    },
+    {
+      "id": "C-016",
+      "rule": "Workers do not write SRS, docs/spec or docs/sds. FR-MSG-024..039, SEC-MSG-001..002, IR-MSG-001, the replaced FR-MSG-007 AC-2 and the appended ACs (FR-MSG-002, 004, 011, 012, 015, 017) are written by the host in Phase 2.a with the speckiwi CLI and --root . --target messenger (the active target is decision-request). Change Notes go after all table-row writes.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-html-export"
+    },
+    {
+      "id": "C-017",
+      "rule": "Waves run serially W1..W7, each from the tip holding the earlier ones; each is merged and verified alone; requirement dependencies point to the same or an earlier wave; a wave does not reorder or rewrite catalog lines or CSS rules of an earlier wave; no release between W4 and W5.",
+      "applies_to": [
+        "all"
+      ]
+    },
+    {
+      "id": "C-018",
+      "rule": "No API key, token, password, grant token or other secret in code, tests, fixtures, logs, documents or screenshots; a file grant travels only in an Authorization header and is never part of an address, a log line, a message, a receipt, a webhook text or an error text; the webhook address is never logged; tests use made-up names, text and files.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-html-export"
+    },
+    {
+      "id": "C-019",
+      "rule": "Send speed (W1): the answer of room send awaits only the log append (keeping PC) or the outbox write plus at most 1 s (member PC); delivery in the answer is the planned count {pasted: 0, waiting: n}; paste results are receipts; numbers are assigned only by the keeping PC inside serial(roomId); members apply strictly seq + 1; tests that pinned real counts in the answer are rewritten to assert the same facts on receipts, never weakened.",
+      "applies_to": [
+        "W1"
+      ]
+    },
+    {
+      "id": "C-020",
+      "rule": "Blob store: path <filesDir>/<first 4 characters of id>/<id>, id = lowercase hex SHA-256 of the bytes (^[0-9a-f]{64}$); a display name never becomes a path; bytes go to .staging and are renamed after hashing; equal bytes are stored once and a second upload refreshes the age; the storage limit removes oldest files first and never refuses an upload; logs are never counted or removed; a removed file is shown as removed, never as a broken link. No limit removal and no sweep of stored files before the room index is complete (ready), none during a move; staging files of running puts and files uploaded but not sent yet (under 1 hour) are exempt; the index entry goes in the same synchronous step that picks a file for removal; only regular files shaped <4 hex>/<64 hex> are touched, links are never followed.",
+      "applies_to": [
+        "W3",
+        "W4",
+        "W5",
+        "W6",
+        "W7"
+      ]
+    },
+    {
+      "id": "C-021",
+      "rule": "Directory move: only the blob store and rooms/ (logs, outboxes, receipts) move; rooms.json, invites.json, settings.json, keys.json, contacts, lan.json, labels and directory.json stay in data/messenger; the old directory is left untouched; settings.json publication is the commit point; one move at a time. The store is closed for new puts through one atomic state reference (no blocking lock): a put arriving during the move is answered with the retryable status STORAGE_MOVING and the caller tries again; running puts and appends settle before the delta copy; limit removal and sweeps pause. A marker file .bg-store.json names the store; a configured directory that is missing or carries another marker at start, or directory settings that cannot be read, give the state storage-unavailable (no numbering, sends and uploads refused with STORAGE_UNAVAILABLE), never an empty new store and never a silent fall back to the default path. Target paths are checked after realpath.",
+      "applies_to": [
+        "W3"
+      ]
+    },
+    {
+      "id": "C-022",
+      "rule": "Limits: 10 files per message; per-file limit maxFileBytes (default 25 MiB) checked from Content-Length before any byte and again while streaming, the same for agents and for fetches from other servers; a peer entry is accepted by shape up to 2 GiB and never stripped: a file above the keeping PC's limit makes the send fail with FILE_TOO_LARGE_FOR_ROOM shown to the sender, and a member PC with a lower limit shows \"larger than this PC's file limit\"; storage limit default 1 GiB; preview at most 30 KB JPEG; peer frames stay under 1 MiB (pages cut at 700 KiB, file pieces 512 KiB); grant lifetime 10 minutes, one use; download link one use, 60 s.",
+      "applies_to": [
+        "W3",
+        "W4",
+        "W5",
+        "W6"
+      ]
+    },
+    {
+      "id": "C-023",
+      "rule": "Received files are untrusted: type and kind come from the first bytes only; only PNG, JPEG, GIF and WebP are drawn inline; every file answer has nosniff, no-store, CSP sandbox and Content-Disposition attachment; HTML and SVG are never drawn in the app origin; only a file recognised as a BuilderGate decision export (name rule and the bgdr-request marker) opens in the isolated view (sandbox without allow-same-origin, CSP default-src none so the page reaches no network address); every other HTML file can only be saved; a preview is drawn only as a data:image/jpeg source of an img.",
+      "applies_to": [
+        "W4",
+        "W5",
+        "W7"
+      ]
+    },
+    {
+      "id": "C-024",
+      "rule": "No new dependency in server/package.json or frontend/package.json. No server-side image processing (PRD-38): resizing and previews are made in the browser; originals are never altered; only a resized photo loses its location data.",
+      "applies_to": [
+        "all"
+      ]
+    },
+    {
+      "id": "C-025",
+      "rule": "No identity check of a sender (PRD-39): from stays what the sending server states; a grant proves that a node is a member of a room, nothing about a person. No permanent public link, no manual file deletion, no per-room limit, no change of the Enter delay.",
+      "applies_to": [
+        "all"
+      ]
+    },
+    {
+      "id": "C-026",
+      "rule": "W4 without W5 is safe: a member on another server sees the card, the preview and the state \"not available on this PC yet\" (409 FILE_NOT_ON_THIS_PC), never an error box or a dead link; W5 replaces the null fetcher of roomFiles.ts and nothing else in that path.",
+      "applies_to": [
+        "W4",
+        "W5"
+      ]
+    },
+    {
+      "id": "C-027",
+      "rule": "Agents: room.send takes files by path inside the session folder (FileService rules), room.file.save writes into <session folder>/downloads or agentDownloadDir, never overwrites, and answers at once when the holder is off; neither waits for a person; MCP_SERVER_INSTRUCTIONS is unchanged and stays within 4,096 characters; both tools are local-only.",
+      "applies_to": [
+        "W6"
+      ]
+    },
+    {
+      "id": "C-028",
+      "rule": "Decision HTML (W7): the frame gets no cookie, storage, token or BuilderGate API; a result arrives only by postMessage from the frame's own window, at most 64 KiB, and is judged by parseDecisionResultText on the server before it becomes a message; import still only stages and the normal Decide button decides. The edit of DECISION_EXPORT_FORM_SCRIPT adds one postMessage action and no network call. The view token is issued only for an id in the room index that is a recognised decision export; the blob view answers with default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none' on top of HTML_VIEW_CSP.",
+      "applies_to": [
+        "W7"
+      ]
+    },
+    {
+      "id": "C-029",
+      "rule": "docs/design/messenger.contract.md is updated in the same commit as any change of stored data, peer calls, REST routes or MCP tools.",
+      "applies_to": [
+        "all"
+      ]
+    },
+    {
+      "id": "C-030",
+      "rule": "File addresses: GET /api/messenger/rooms/<room>/files/<id> serves the file to a logged-in member of the room (the HTTP address the message carries); the browser uses a one-use 60 s link. Between servers, HTTP is used only on an https LAN listener with the certificate hash pinned and a one-time grant bound to room, file and asking node (node checked, still a member); with a plain http LAN listener no token and no file byte uses HTTP between servers and the bytes go as peer-link pieces.",
+      "applies_to": [
+        "W4",
+        "W5"
+      ]
+    },
+    {
+      "id": "C-031",
+      "rule": "Accepted limits, written into the SRS: with the default http LAN listener cross-server transfer is the slower peer-link path; a joined member can cause the keeping PC to remove older files of any room by sending new ones (one global limit, oldest first, no per-room limit); an upload route is never open to another PC.",
+      "applies_to": [
+        "W5"
+      ]
+    }
+  ]
+}
