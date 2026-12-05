@@ -4,6 +4,7 @@
 import { memo, useEffect, useState } from 'react';
 import { t, type MessageKey } from '../../i18n/i18n.ts';
 import { Button } from '../ui';
+import { REASON_LABEL } from './DecisionDeliveryBanner.tsx';
 import { DecisionMarkdown } from './DecisionMarkdown.tsx';
 import type { DecisionReference } from './decisionReferences.ts';
 import { DecisionTargetPicker } from './DecisionTargetPicker.tsx';
@@ -17,6 +18,7 @@ import {
   type DecisionExplanationPost,
   type DecisionExplanationsResult,
   type DecisionExplanationView,
+  type DecisionHoldReason,
 } from './decisionModel.ts';
 
 /** What the window does for every thread; one object for the request, so a card is drawn again only when it changes. */
@@ -64,6 +66,12 @@ function statusKey(entry: DecisionExplanationView): MessageKey | null {
   if (entry.deliveryState === 'failed') return 'decision.explain.status.failed';
   if (entry.deliveryState === 'delivered') return 'decision.explain.status.writing';
   return entry.reasons.length > 0 ? 'decision.explain.status.notDelivered' : 'decision.explain.status.delivering';
+}
+
+// @req FR-DEC-012 AC-14
+/** Why a question is held, the first reason only; null once it is delivered, answered, failed or closed. */
+function holdReason(entry: DecisionExplanationView): DecisionHoldReason | null {
+  return statusKey(entry) === 'decision.explain.status.notDelivered' ? entry.reasons[0] : null;
 }
 
 type PickerFor = { kind: 'ask'; question: string } | { kind: 'move'; questionId: string; current: string | null };
@@ -164,6 +172,7 @@ export const DecisionExplanationThread = memo(function DecisionExplanationThread
       <div className="decision-explain-log" role="log" aria-live="polite" aria-label={t('decision.explain.logLabel', { item: itemNo })}>
         {thread.entries.map((entry) => {
           const status = statusKey(entry);
+          const reason = holdReason(entry);
           return (
             <div key={entry.id} className="decision-explain-entry" data-explain-question={entry.id} data-explain-state={entry.state}>
               {entry.askedAt !== null && (
@@ -179,7 +188,17 @@ export const DecisionExplanationThread = memo(function DecisionExplanationThread
                   <div className="decision-explain-answer-text"><DecisionMarkdown text={answer.body} references={references} /></div>
                 </div>
               ))}
-              {status !== null && <p className="decision-explain-status">{t(status)}</p>}
+              {status !== null && (
+                <p className="decision-explain-status">
+                  {t(status)}
+                  {reason !== null && (
+                    <>
+                      {' · '}
+                      <span className="decision-explain-reason">{t(REASON_LABEL[reason])}</span>
+                    </>
+                  )}
+                </p>
+              )}
             </div>
           );
         })}
