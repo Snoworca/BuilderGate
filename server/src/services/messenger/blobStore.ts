@@ -8,7 +8,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
-import type { BlobFs, ByteRange } from './blobFs.js';
+import type { BlobFs, BlobStat, ByteRange } from './blobFs.js';
 
 export const BLOB_ID = /^[0-9a-f]{64}$/u;
 const BLOB_FOLDER = /^[0-9a-f]{4}$/u;
@@ -89,6 +89,23 @@ export function blobPath(root: string, id: string): string {
   return path.join(root, id.slice(0, 4), id);
 }
 
+/**
+ * @req FR-MSG-028 AC-6: the one walk of the store layout: regular files at <4 hex>/<64 hex>, the folder being the name's
+ * first 4 characters; links are never followed. Yields each file after its lstat, in directory order.
+ */
+export async function* storedBlobFiles(fs: BlobFs, root: string): AsyncGenerator<{ id: string; stat: BlobStat }> {
+  for (const folder of await fs.readdir(root)) {
+    if (!BLOB_FOLDER.test(folder)) continue;
+    const dir = path.join(root, folder);
+    if ((await fs.lstat(dir))?.kind !== 'directory') continue;
+    for (const name of await fs.readdir(dir)) {
+      if (!BLOB_ID.test(name) || name.slice(0, 4) !== folder) continue;
+      const stat = await fs.lstat(path.join(dir, name));
+      if (stat?.kind === 'file') yield { id: name, stat };
+    }
+  }
+}
+
 export function createBlobStore(options: BlobStoreOptions): BlobStore {
   const { fs, references } = options;
   const now = options.now ?? (() => Date.now());
@@ -132,18 +149,17 @@ export function createBlobStore(options: BlobStoreOptions): BlobStore {
 
   /** @req FR-MSG-028 AC-6: only regular files at <4 hex>/<64 hex>, the folder being the name's first 4 characters. */
   const rebuild = async () => {
-    for (const folder of await fs.readdir(root)) {
-      if (!BLOB_FOLDER.test(folder)) continue;
-      const dir = path.join(root, folder);
-      if ((await fs.lstat(dir))?.kind !== 'directory') continue;
-      for (const name of await fs.readdir(dir)) {
-        if (!BLOB_ID.test(name) || name.slice(0, 4) !== folder) continue;
-        const stat = await fs.lstat(path.join(dir, name));
-        if (stat?.kind !== 'file') continue;
-        const known = index.get(name);
-        index.set(name, { size: stat.size, storedAt: known?.storedAt ?? stat.mtimeMs, readers: known?.readers ?? 0 });
-      }
+    for await (const { id, stat } of storedBlobFiles(fs, root)) {
+      const known = index.get(id);
+      index.set(id, { size: stat.size, storedAt: known?.storedAt ?? stat.mtimeMs, readers: known?.readers ?? 0 });
     }
+  };
+
+  // @req FR-MSG-029 AC-1 AC-8: the one sum of the index, for the limit and the settings view.
+  const usedBytes = (): number => {
+    let total = 0;
+    for (const entry of index.values()) total += entry.size;
+    return total;
   };
 
   const sweepStaging = async () => {
@@ -167,8 +183,7 @@ export function createBlobStore(options: BlobStoreOptions): BlobStore {
   const enforceLimit = (keep?: string): Promise<string[]> => {
     if (!mayRemoveStored()) return Promise.resolve([]);
     const limit = options.storageLimitBytes();
-    let total = 0;
-    for (const entry of index.values()) total += entry.size;
+    let total = usedBytes();
     if (total <= limit) return Promise.resolve([]);
     const youngCutoff = now() - UNSENT_GRACE_MS;
     const candidates = [...index]
@@ -284,11 +299,7 @@ export function createBlobStore(options: BlobStoreOptions): BlobStore {
     put,
     open,
     entry: (id) => index.get(id),
-    usedBytes() {
-      let total = 0;
-      for (const entry of index.values()) total += entry.size;
-      return total;
-    },
+    usedBytes,
     sweep,
     enforceLimit,
     async idle() {

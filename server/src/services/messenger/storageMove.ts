@@ -7,14 +7,13 @@
 // lan.json, labels and directory.json stay in data/messenger.
 import path from 'node:path';
 import type { BlobFs } from './blobFs.js';
-import { BLOB_ID, STAGING_DIR } from './blobStore.js';
+import { storedBlobFiles } from './blobStore.js';
 import { messengerStorageDirs, type MessengerSettings, type MessengerStorageDirs, type StorageKind } from './messengerSettings.js';
 
 /** @req FR-MSG-030 AC-14: names the store a moved directory belongs to. */
 export const STORE_MARKER = '.bg-store.json';
 const TEMPORARY_SUFFIX = '.moving';
 const PROBE_NAME = '.bg-write-check';
-const BLOB_FOLDER = /^[0-9a-f]{4}$/u;
 
 export type MoveStep = 'prepare' | 'copy' | 'close' | 'settle' | 'delta' | 'commit';
 
@@ -57,6 +56,11 @@ export interface MoveDeps {
 
 type FileStamp = { size: number; mtimeMs: number };
 
+/** @req FR-MSG-030 AC-2: a directory with its links resolved; as written (absolute) when it does not exist. */
+async function realOrResolved(fs: BlobFs, dir: string): Promise<string> {
+  return (await fs.realpath(dir)) ?? path.resolve(dir);
+}
+
 function inside(child: string, parent: string): boolean {
   const relative = path.relative(parent, child);
   return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
@@ -88,18 +92,15 @@ export function createMoveSlot<T>() {
 /** The files a move copies, by path relative to the root, with their size and time; regular files only, links never followed. */
 async function listMoveFiles(fs: BlobFs, kind: StorageKind, root: string): Promise<Map<string, FileStamp>> {
   const found = new Map<string, FileStamp>();
-  const add = async (relative: string) => {
-    const stat = await fs.lstat(path.join(root, relative));
-    if (stat?.kind === 'file') found.set(relative, { size: stat.size, mtimeMs: stat.mtimeMs });
-  };
+  if (kind === 'files') {
+    // @req FR-MSG-030 AC-3 FR-MSG-028 AC-6: the file store's layout is walked by blobStore alone.
+    for await (const { id, stat } of storedBlobFiles(fs, root)) found.set(path.join(id.slice(0, 4), id), { size: stat.size, mtimeMs: stat.mtimeMs });
+    return found;
+  }
   for (const name of await fs.readdir(root)) {
-    if (kind === 'logs') {
-      if (!name.endsWith(TEMPORARY_SUFFIX)) await add(name);
-      continue;
-    }
-    if (name === STAGING_DIR || !BLOB_FOLDER.test(name)) continue;
-    if ((await fs.lstat(path.join(root, name)))?.kind !== 'directory') continue;
-    for (const id of await fs.readdir(path.join(root, name))) if (BLOB_ID.test(id) && id.slice(0, 4) === name) await add(path.join(name, id));
+    if (name.endsWith(TEMPORARY_SUFFIX)) continue;
+    const stat = await fs.lstat(path.join(root, name));
+    if (stat?.kind === 'file') found.set(name, { size: stat.size, mtimeMs: stat.mtimeMs });
   }
   return found;
 }
@@ -185,11 +186,10 @@ async function writable(fs: BlobFs, dir: string): Promise<boolean> {
 
 /** @req FR-MSG-030 AC-2: the other store's folder a target may not be in; files never take the logs root, which holds its marker. */
 async function otherStoreRefusal(fs: BlobFs, kind: StorageKind, resolved: string, dirs: MessengerStorageDirs): Promise<TargetRefusal | null> {
-  const real = async (dir: string) => (await fs.realpath(dir)) ?? path.resolve(dir);
-  const other = await real(kind === 'files' ? dirs.roomsDir : dirs.filesDir);
+  const other = await realOrResolved(fs, kind === 'files' ? dirs.roomsDir : dirs.filesDir);
   if (resolved === other || inside(resolved, other)) return 'INSIDE_OTHER';
   // @req FR-MSG-030 AC-2 AC-14: both stores keep .bg-store.json at their root, so files never share the logs directory.
-  if (kind === 'files' && resolved === await real(dirs.logsDir)) return 'INSIDE_OTHER';
+  if (kind === 'files' && resolved === await realOrResolved(fs, dirs.logsDir)) return 'INSIDE_OTHER';
   return null;
 }
 
@@ -201,8 +201,7 @@ export async function checkMoveTarget(
   const refuse = (reason: TargetRefusal): TargetCheck => ({ ok: false, code: 'VALIDATION_ERROR', reason });
   if (!path.isAbsolute(input.target)) return refuse('NOT_ABSOLUTE');
   const { resolved, existing } = await resolveThroughLinks(fs, input.target);
-  const real = async (dir: string) => (await fs.realpath(dir)) ?? path.resolve(dir);
-  const present = await real(input.kind === 'files' ? input.dirs.filesDir : input.dirs.logsDir);
+  const present = await realOrResolved(fs, input.kind === 'files' ? input.dirs.filesDir : input.dirs.logsDir);
   if (resolved === present) return refuse('SAME_DIRECTORY');
   const overlap = await otherStoreRefusal(fs, input.kind, resolved, input.dirs);
   if (overlap !== null) return refuse(overlap);
