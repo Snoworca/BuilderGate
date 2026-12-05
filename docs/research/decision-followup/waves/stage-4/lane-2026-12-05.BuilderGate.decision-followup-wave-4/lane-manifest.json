@@ -1,0 +1,121 @@
+{
+ "branch": "kiwi/orch/2026-12-05.BuilderGate.decision-followup/lane-2026-12-05.BuilderGate.decision-followup-wave-4",
+ "head_sha": "27a504b06c06af194cdc743bab506791aaebf71c",
+ "commits": [
+  "5482d9bca0689ba88d0efa08811fa5d8e550d476 test: cover zoom, pan and the separate window of decision mermaid diagrams",
+  "33b9d00bffda85070a2f8790d198d860fdbadf63 test: pin the secured SVG and the theme of the decision diagram window",
+  "ebbcdd4d35198041ae14ce806ff177fd6701d24a feat: zoom, pan and open decision mermaid diagrams in a separate window",
+  "18b426d370bd6ea36b81f6829bb4e1c1a626f666 test: a pointer that never ended must not turn the next drag into a pinch",
+  "26bd2f28d9515c2b15210f04533ebe484a3ad036 fix: drop stale pointers so a diagram drag is not read as a pinch",
+  "27a504b06c06af194cdc743bab506791aaebf71c refactor: give the diagram viewer one pointer-gesture hook and the pop-out entry one window field"
+ ],
+ "requirements": {
+  "landed": [
+   "FR-DEC-015",
+   "SEC-DEC-002",
+   "FR-DEC-011"
+  ],
+  "failed": [],
+  "held": []
+ },
+ "deferred_queue": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-05.BuilderGate.decision-followup-wave-4/.kiwi/deferred-srs-mutations.jsonl",
+ "red_evidence": [
+  {
+   "test_id": "frontend/tests/unit/decisionMermaidView.test.ts (FR-DEC-015 AC-3..AC-8)",
+   "failure": "ERR_MODULE_NOT_FOUND: cannot find module src/components/decision/decisionMermaidView.ts — pass 0, fail 1"
+  },
+  {
+   "test_id": "frontend/tests/unit/decisionMermaidViewer.test.ts (FR-DEC-015 AC-1..AC-14, FR-DEC-011 AC-11, SEC-DEC-002 AC-9)",
+   "failure": "ERR_MODULE_NOT_FOUND: cannot find module src/components/decision/DecisionMermaidViewer.tsx; the AC-14 case failed with ENOENT"
+  },
+  {
+   "test_id": "decisionSecurity.test.ts :: FR-DEC-015 AC-1: a mermaid block that drew gets the diagram toolbar",
+   "failure": "AssertionError: 0 !== 1"
+  },
+  {
+   "test_id": "decisionSecurity.test.ts :: SEC-DEC-002 AC-9: an external image, a style url() and a javascript: link ... in the diagram window",
+   "failure": "AssertionError: the open-in-a-new-window button (actual false)"
+  },
+  {
+   "test_id": "decisionSecurity.test.ts :: FR-DEC-011 AC-11: the diagram window carries the decision theme ... without reopening",
+   "failure": "AssertionError: the open-in-a-new-window button (actual false)"
+  },
+  {
+   "test_id": "decisionMermaidViewer.test.ts :: FR-DEC-015 AC-9: after the user closed the window (pagehide) the next press opens a new one",
+   "failure": "AssertionError: a window that only reloaded is closed too: 0 !== 1"
+  },
+  {
+   "test_id": "decisionMermaidViewer.test.ts :: FR-DEC-015 AC-5: a mouse drag pans, and does not pinch, after a touch that never ended (review FND-001)",
+   "failure": "AssertionError: 'translate(5px, 5px) scale(0.95)' !== 'translate(5px, 5px) scale(1)'; sibling case 'a pointer whose capture is lost has ended': dragging 'true' !== 'false'"
+  }
+ ],
+ "review_outcome": {
+  "status": "PASS",
+  "kept_findings": [],
+  "rounds": 1,
+  "fixed": [
+   {
+    "id": "FND-001",
+    "title": "a pointer left in the map turned the next drag into a pinch",
+    "commits": [
+     "18b426d370bd6ea36b81f6829bb4e1c1a626f666",
+     "26bd2f28d9515c2b15210f04533ebe484a3ad036"
+    ]
+   }
+  ],
+  "clean_code": {
+   "applied": [
+    "CC-002",
+    "CC-004",
+    "CC-005",
+    "CC-006"
+   ],
+   "commit": "27a504b06c06af194cdc743bab506791aaebf71c",
+   "dismissed": [
+    {
+     "id": "CC-001",
+     "reason": "the shared test helper would be a new file outside the lane write set"
+    },
+    {
+     "id": "CC-003",
+     "reason": "release() stops the page before its other cleanups on purpose, keeping the order popOutWindow had before the helper was factored out"
+    }
+   ],
+   "unresolved": []
+  },
+  "not_defects_reported": [
+   {
+    "id": "FND-002",
+    "note": "When the decision window is popped out or docked (owner document changes) an open diagram window closes; when the device flips to touch after opening, the diagram window stays. No AC covers either case (AC-10 lists unmount, decision window close, main tab unload). Left as is; a host/SRS follow-up if a rule is wanted."
+   },
+   {
+    "id": "FND-003",
+    "note": "On touch at the fitted size a diagram taller than 70vh is clipped and one-finger drag scrolls the page, so the lower part needs a pinch or zoom first. This is FR-DEC-015 AC-6 / D-014 as written; not verifiable in jsdom. Candidate AC-6 refinement for the browser check (I-007)."
+   },
+   {
+    "id": "FND-004",
+    "note": "dropped: zoom-out and original-size reuse the minimize/maximize glyphs because iconGlyphs.ts is outside the write set; labels and tooltips are correct."
+   }
+  ]
+ },
+ "intentionally_empty": null,
+ "design_refuted": [],
+ "srs_deltas": [
+  {
+   "queue_lines": 13,
+   "note": "trace links, evidence and status calls deferred by kiwi-coder; replay plan reported ok, 0 violations"
+  }
+ ],
+ "out_of_lease_paths": [],
+ "verification": {
+  "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/decision-followup/waves/verify.sh",
+  "exit": 0
+ },
+ "notes": [
+  "Commit shape: the viewer is one inseparable implementation, so SEC-DEC-002 and FR-DEC-011 share one test commit and the FR-DEC-015 implementation commit (three REQ trailers); every test commit precedes its implementation commit.",
+  "The four pop-out npm scripts of I-012 were run file by file with the same flags (each script starts several test files at once, which the one-process rule forbids); all pop-out files passed before and after the refactor commit.",
+  "No browser check was run (forbidden for the worker); I-007 at 1280 px and 390 px remains for the host.",
+  "I-010: offering the same controls in the vendored editor preview would need an edit of frontend/src/editor/core/mermaid-render.ts or wrapping its widget DOM from outside; not changed (C-005).",
+  "Known limit: a same-type touch pointer that never reports pointerup/pointercancel/lostpointercapture still pairs with the next touch; the fitted-size one-finger touch relies on the browser sending pointercancel when it starts scrolling."
+ ]
+}
