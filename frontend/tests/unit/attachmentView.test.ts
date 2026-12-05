@@ -1,7 +1,7 @@
 // FR-MSG-033 AC-10 AC-11, FR-MSG-035 AC-9 AC-10, FR-MSG-031 AC-8: what a file card and a photo grid show, as plain data.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cardState, failureLine, formatFileSize, photoSource, splitAttachments, typeMark } from '../../src/components/Messenger/attachmentView.ts';
+import { cardState, failureLine, fetchedState, formatFileSize, photoSource, splitAttachments, typeMark } from '../../src/components/Messenger/attachmentView.ts';
 import type { RoomAttachment } from '../../src/components/Messenger/messengerTypes.ts';
 
 const ID = 'a'.repeat(64);
@@ -48,4 +48,20 @@ test('FR-MSG-031 AC-8: FILE_TOO_LARGE_FOR_ROOM names the limit of the keeping PC
   assert.deepEqual(failureLine({ code: 'FILE_TOO_LARGE_FOR_ROOM', limitBytes: 50 * 1024 * 1024 }), { key: 'messenger.attachment.tooLargeForRoom', params: { size: '50 MB' } });
   assert.deepEqual(failureLine({ code: 'FILE_NOT_FOUND' }), { key: 'messenger.error.FILE_NOT_FOUND', params: {} });
   assert.deepEqual(failureLine({ code: 'SOMETHING_NEW' }), { key: 'messenger.delivery.failed', params: {} });
+});
+
+test("FR-MSG-036 AC-5 AC-8: a file on another PC is remote and can be saved; one above this PC's limit is too-large", () => {
+  assert.equal(cardState(doc('remote')), 'remote');
+  assert.equal(cardState(doc('too-large')), 'too-large');
+  assert.equal(cardState(photo('remote')), 'remote');
+});
+
+test('FR-MSG-036 AC-6 AC-7 AC-8: the answer of a fetch decides what the card shows next', () => {
+  assert.equal(fetchedState('FILE_UNAVAILABLE'), 'off');
+  assert.equal(fetchedState('FILE_TOO_LARGE'), 'too-large');
+  assert.equal(fetchedState('FILE_NOT_ON_THIS_PC'), 'not-here');
+  assert.equal(fetchedState('FILE_REMOVED'), 'removed');
+  assert.equal(fetchedState('STORAGE_UNAVAILABLE'), 'unavailable');
+  assert.equal(fetchedState('INTERNAL_ERROR'), null, 'any other failure keeps the card and shows the error line');
+  assert.equal(fetchedState(undefined), null);
 });

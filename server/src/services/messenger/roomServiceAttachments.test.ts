@@ -137,15 +137,18 @@ test('FR-MSG-035 AC-2 FR-MSG-032 AC-1: the room view gives each file a computed 
 
 test('FR-MSG-035 AC-6 AC-10: a file that reached a second server as metadata only is not-here there, and the link is refused', async () => {
   const { net, alice, bob, roomId } = await hostAndMember();
+  // The PC holding the file runs a build without file transfer (I-014): the fetch of wave 5 finds the file on no PC, so
+  // ensureLocal answers not-here, and from then on the view says so too.
+  net.refuseTools.set(ROOM_PEER.fileGrant, 'UNKNOWN_TOOL');
   const id = await upload(alice, roomId, 'only on alice');
   await alice.svc.postFromUi(roomId, '', { clientMsgId: 'cm_nothere001', attachments: [{ id, name: 'a.txt', thumb: thumbOf(1) }] });
   await net.idle();
+  assert.equal((await bob.svc.roomFile(roomId, id) as Rec).state, 'not-here');
   const [file] = filesOf((await messages(bob, roomId)).find((candidate) => candidate.clientMsgId === 'cm_nothere001'));
   assert.equal(file?.name, 'a.txt');
   assert.equal(file?.size, 13);
   assert.equal(typeof file?.thumb, 'string', 'the preview arrived');
   assert.equal(file?.state, 'not-here');
-  assert.equal((await bob.svc.roomFile(roomId, id) as Rec).state, 'not-here');
   assert.equal((await bob.svc.openRoomFile(roomId, id) as Rec).code, 'FILE_NOT_ON_THIS_PC');
   assert.equal(filesOf((await messages(alice, roomId)).find((candidate) => candidate.clientMsgId === 'cm_nothere001'))[0]?.state, 'here');
 });
