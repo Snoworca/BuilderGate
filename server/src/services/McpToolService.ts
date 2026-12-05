@@ -1397,8 +1397,11 @@ async function handleMessageSend(
   args: StringRecord,
   context: StringRecord,
 ): Promise<StringRecord> {
-  const result = await routeMessageSend(deps, state, actor, args, context);
-  return result.ok === true ? { ...result, next: messageSendNext(resolveDeliveryMode(args)) } : result;
+  const deliveryMode = resolveDeliveryMode(args);
+  const result = await routeMessageSend(deps, state, actor, args, context, deliveryMode);
+  // The sending server adds next to the result of a relayed message; the receiving end adds none.
+  if (result.ok !== true || isPeerRelay(actor)) return result;
+  return { ...result, next: messageSendNext(deliveryMode) };
 }
 
 async function routeMessageSend(
@@ -1407,6 +1410,7 @@ async function routeMessageSend(
   actor: StringRecord,
   args: StringRecord,
   context: StringRecord,
+  deliveryMode: 'paste' | 'submit',
 ): Promise<StringRecord> {
   if (args.keys !== undefined || args.includeSender === false) {
     return { ...USE_TERMINAL_INPUT };
@@ -1415,7 +1419,6 @@ async function routeMessageSend(
   if (!prompt) {
     return validationError({ prompt: 'required' });
   }
-  const deliveryMode = resolveDeliveryMode(args);
   const scopeError = validateMessageScopes(actor, deliveryMode);
   if (scopeError) {
     return scopeError;
