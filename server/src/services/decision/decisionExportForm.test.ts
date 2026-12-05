@@ -192,6 +192,34 @@ test('FR-DEC-017 AC-8 AC-9 AC-10: the result buttons stay off for a missing name
   }
 });
 
+test('FR-DEC-017 AC-3 AC-9: a text item shows its count next to the field and marks the field when the text is over maxLength', async () => {
+  const { file } = await registered();
+  const opened = openFile(file.html);
+  try {
+    const doc = opened.window.document;
+    const field = doc.querySelector('textarea[data-bgdr-text="3"]') as HTMLTextAreaElement;
+    const counter = doc.querySelector('[data-bgdr-count="3"]') as HTMLElement | null;
+    assert.ok(counter, 'the count element of item 3');
+    assert.equal(field.getAttribute('aria-describedby'), counter.id);
+    assert.equal(field.closest('fieldset') === counter.closest('fieldset'), true, 'next to the field, inside the item');
+    assert.equal(counter.textContent, '0 / 5');
+    fill(opened, 'textarea[data-bgdr-text="3"]', 'sixsix');
+    assert.equal(counter.textContent, 'Too long: 6 / 5. Shorten it by 1.');
+    assert.equal(field.getAttribute('aria-invalid'), 'true');
+    assert.equal(counter.hasAttribute('data-bgdr-over'), true);
+    fill(opened, 'textarea[data-bgdr-text="3"]', '\u{1F600}'.repeat(5));
+    assert.equal(counter.textContent, '5 / 5', 'counted in code points');
+    assert.equal(field.hasAttribute('aria-invalid'), false);
+    assert.equal(counter.hasAttribute('data-bgdr-over'), false);
+    assert.equal(doc.querySelectorAll('[data-bgdr-count]').length, 1, 'only an item with maxLength has a count');
+  } finally {
+    opened.close();
+  }
+  const ko = DECISION_EXPORT_STRINGS.ko.labels as unknown as Record<string, string>;
+  assert.equal(ko.textCount, '{count} / {max}자');
+  assert.match(ko.textOver, /\{count\} \/ \{max\}자/);
+});
+
 test('FR-DEC-017 AC-9: a result above 64 KiB keeps the buttons off and asks to shorten the notes', async () => {
   const { file } = await registered();
   const opened = openFile(file.html);
