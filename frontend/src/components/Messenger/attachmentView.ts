@@ -11,6 +11,14 @@ import type { RoomAttachment, RoomMessageFailure } from './messengerTypes.ts';
 export type CardState = 'uploading' | 'available' | 'not-here' | 'removed' | 'unavailable';
 
 const CARD_STATES = { here: 'available', 'not-here': 'not-here', removed: 'removed', unavailable: 'unavailable' } as const;
+
+/** What a file card and a photo say for each state but available. */
+export const STATE_KEYS = {
+  uploading: 'messenger.attachment.uploading',
+  'not-here': 'messenger.attachment.notHere',
+  removed: 'messenger.attachment.removed',
+  unavailable: 'messenger.attachment.unavailable',
+} as const satisfies Record<Exclude<CardState, 'available'>, MessageKey>;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const TYPE_MARK = /\.([A-Za-z0-9]{1,4})$/;
 const KB = 1024;

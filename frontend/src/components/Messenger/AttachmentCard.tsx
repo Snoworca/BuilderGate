@@ -8,17 +8,10 @@ import { useState } from 'react';
 import { Button } from '../ui';
 import { t } from '../../i18n/i18n.ts';
 import { messengerApi } from '../../services/api.ts';
-import { cardState, formatFileSize, splitAttachments, typeMark } from './attachmentView.ts';
+import { STATE_KEYS, cardState, formatFileSize, splitAttachments, typeMark } from './attachmentView.ts';
 import { errorText } from './messengerFormat.ts';
 import type { RoomAttachment } from './messengerTypes.ts';
 import { PhotoGrid } from './PhotoGrid.tsx';
-
-const STATE_KEYS = {
-  uploading: 'messenger.attachment.uploading',
-  'not-here': 'messenger.attachment.notHere',
-  removed: 'messenger.attachment.removed',
-  unavailable: 'messenger.attachment.unavailable',
-} as const;
 
 /** Spends a one-use link: a photo opens in a new tab, any other file is saved under its name. */
 async function openRoomFile(roomId: string, file: RoomAttachment, inline: boolean, element: HTMLElement): Promise<void> {

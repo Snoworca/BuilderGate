@@ -84,7 +84,8 @@ export function createMessengerFileRoutes(deps: MessengerFileRoutesDeps): Router
     }
     uploads += 1;
     try {
-      const result = await rooms.uploadFile(req.params.id, req, { ...(declaredBytes(req) !== undefined ? { declaredBytes: declaredBytes(req)! } : {}) });
+      const declared = declaredBytes(req);
+      const result = await rooms.uploadFile(req.params.id, req, declared === undefined ? {} : { declaredBytes: declared });
       // A refused body is not read: the connection closes instead of draining it.
       if (result.ok !== true && !req.complete) res.setHeader('Connection', 'close');
       messengerReply(res, result);

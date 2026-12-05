@@ -2,15 +2,8 @@
 // @req FR-MSG-033 AC-10
 // @req FR-MSG-035 AC-9
 import { t } from '../../i18n/i18n.ts';
-import { cardState, photoSource } from './attachmentView.ts';
+import { STATE_KEYS, cardState, photoSource } from './attachmentView.ts';
 import type { RoomAttachment } from './messengerTypes.ts';
-
-const STATE_KEYS = {
-  uploading: 'messenger.attachment.uploading',
-  'not-here': 'messenger.attachment.notHere',
-  removed: 'messenger.attachment.removed',
-  unavailable: 'messenger.attachment.unavailable',
-} as const;
 
 interface PhotoGridProps {
   photos: readonly RoomAttachment[];
