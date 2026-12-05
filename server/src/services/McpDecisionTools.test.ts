@@ -1781,3 +1781,51 @@ test('IR-DEC-002 AC-14: markers inside a fenced block of a list item, of a list 
     assert.equal(answer.ok, true, sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
   }
 });
+
+test('IR-DEC-002 AC-13 AC-14: list items a later marker closes are not counted as open: tight lists of five to eight real levels with no blank line between them are accepted', async () => {
+  const samples: Array<{ name: string; background: string }> = [
+    { name: 'bullets and numbers by turns, four columns a level, five levels', background: '- Setup\n1.  Prepare\n    - Tools\n    1.  Install node\n        - Check version\n        1.  Use nvm\n            - Pick LTS\n            1.  Run nvm install\n                - Verify\n' },
+    { name: 'an outline of eight levels, a heading, then a list of five levels four columns apart', background: '## Deep outline\n' + nestedList(8, (n) => '  '.repeat(n)) + '\n## Other\n' + nestedList(5, (n) => '    '.repeat(n)) + '\n' },
+    { name: 'an outline of eight levels, then a list of five levels four columns apart', background: nestedList(8, (n) => '  '.repeat(n)) + '\n' + nestedList(5, (n) => '    '.repeat(n)) },
+    { name: 'a task list of six levels with sibling items of other markers', background: '2)  [x] and user user tab the to server browser\n    1)  [x] then a over session\n- [x] and to and config browser a user opens over when\n    - session and starts starts is and websocket starts\n        1.  starts when browser when\n        - session user server terminal the terminal when over\n            1. **a**: then output when output to terminal\n                - and config browser session websocket websocket the\n                    -  **user**: opens config browser and starts server opens' },
+    { name: 'an outline of seven levels in a quote, then a list of five levels four columns apart in the quote', background: nestedList(7, (n) => '> ' + '  '.repeat(n)) + '\n' + nestedList(5, (n) => '> ' + '    '.repeat(n)) },
+  ];
+  const { call } = await harness();
+  for (const sample of samples) {
+    const answer = await call('buildergate.decision.request', { ...minimal(sample.name), background: sample.background });
+    assert.equal(answer.ok, true, sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
+  }
+});
+
+test('IR-DEC-002 AC-13 AC-14: a tight list weighs what its real levels weigh: 1,146 lines of four levels with sibling markers are accepted and 1,300 are over the weight limit', async () => {
+  const unit = ['- a', '1.  b', '    - c', '    1.  d', '        - e', '        1.  f', '            - g'];
+  const tight = (lines: number): string => Array.from({ length: lines }, (_, n) => unit[n % unit.length]).join('\n');
+  const { call, service } = await harness();
+  const within = await call('buildergate.decision.request', { ...minimal(), background: tight(1_146) });
+  assert.equal(within.ok, true, JSON.stringify(within).slice(0, 300));
+  const stored = storedCount(service);
+  const over = await call('buildergate.decision.request', { ...minimal(), background: tight(1_300) });
+  assert.equal(over.code, 'DECISION_TOO_LARGE', JSON.stringify(over).slice(0, 300));
+  assert.equal(over.field, 'request');
+  assert.equal(over.limit, 3_000_000);
+  assert.equal(storedCount(service), stored, 'the request over the limit stores nothing');
+});
+
+test('IR-DEC-002 AC-14: a line that looks like a closer four columns into an item is text and closes nothing: nine real levels after it are refused', async () => {
+  const seven = '> - > - > - > x';
+  const samples: Array<{ name: string; background: string }> = [
+    { name: 'a list marker before the content of an open item', background: '- a\n     - b\n      - c\n       ' + seven },
+    { name: 'a list marker before the content of an open item, in a quote', background: '> - a\n>      - b\n>       - c\n>        > - > - > - x' },
+    { name: 'a quote marker before the content of an open item', background: '- a\n     - b\n      > c\n       ' + seven },
+    { name: 'a heading before the content of an open item', background: '- a\n     - b\n      # h\n       ' + seven },
+    { name: 'a list marker four columns in while a quote holds the paragraph', background: '- a\n  > - para\n      - c\n  >   > - > - > - x' },
+  ];
+  for (const sample of samples) {
+    const { call, service } = await harness();
+    const answer = await call('buildergate.decision.request', { ...minimal(sample.name), background: sample.background });
+    assert.equal(answer.code, 'DECISION_TOO_LARGE', sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
+    assert.equal(answer.field, 'background', sample.name);
+    assert.equal(answer.limit, 8, sample.name);
+    assert.equal(storedCount(service), 0, sample.name + ' stores nothing');
+  }
+});
