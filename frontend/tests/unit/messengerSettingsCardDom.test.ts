@@ -5,33 +5,56 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { React, act, cleanupAll, render, settle, stateOf, type } from './msgrDomHarness.ts';
+import { React, act, assertAbsent, cleanupAll, render, settle, stateOf, type } from './msgrDomHarness.ts';
 
 const en = JSON.parse(readFileSync(new URL('../../public/locales/messages.en.json', import.meta.url), 'utf8')) as Record<string, string>;
 const { MessengerCard } = await import('../../src/components/Settings/MessengerCard.tsx');
 const { ContactsDialog } = await import('../../src/components/Messenger/ContactsDialog.tsx');
 const { messengerApi } = await import('../../src/services/api.ts');
 
-let stored = { hasWebhook: false, hideMoveSuggestion: true };
+const MiB = 1_048_576;
+type StorageView = Record<string, unknown>;
+const readyStorage = (): StorageView => ({ state: 'ready', filesDir: '/data/messenger/files', logsDir: '/data/messenger', usedBytes: 5 * MiB });
+let stored: { hasWebhook: boolean; hideMoveSuggestion: boolean; maxFileBytes: number; storageLimitBytes: number; storage: StorageView } = {
+  hasWebhook: false, hideMoveSuggestion: true, maxFileBytes: 25 * MiB, storageLimitBytes: 1024 * MiB, storage: readyStorage(),
+};
 let requests: string[] = [];
 let refuse = false;
+/** What the next PATCH of a directory answers, and what the GET after it shows. */
+let moveAnswer: StorageView | null = null;
+let afterMove: StorageView | null = null;
 let restore = () => {};
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 test.beforeEach(() => {
-  stored = { hasWebhook: false, hideMoveSuggestion: true };
+  stored = { hasWebhook: false, hideMoveSuggestion: true, maxFileBytes: 25 * MiB, storageLimitBytes: 1024 * MiB, storage: readyStorage() };
   requests = [];
   refuse = false;
+  moveAnswer = null;
+  afterMove = null;
   const previous = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
     requests.push(`${method} ${url}${init?.body ? ` ${String(init.body)}` : ''}`);
+    if (url.endsWith('/api/messenger/settings/storage/retry')) {
+      stored = { ...stored, storage: readyStorage() };
+      return json({ ok: true, ...stored });
+    }
     if (url.endsWith('/api/messenger/settings')) {
-      if (method === 'GET') return json({ ok: true, ...stored });
+      if (method === 'GET') {
+        if (afterMove !== null) stored = { ...stored, storage: afterMove };
+        return json({ ok: true, ...stored });
+      }
       if (refuse) return json({ ok: false, code: 'VALIDATION_ERROR', fieldErrors: { hideMoveSuggestion: 'true or false' } }, 400);
       const patch = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      if ('filesDir' in patch && moveAnswer !== null) {
+        stored = { ...stored, storage: moveAnswer };
+        return json({ ok: true, ...stored, move: { kind: 'files', state: 'copying' } });
+      }
+      if (typeof patch.storageLimitBytes === 'number') stored = { ...stored, storageLimitBytes: patch.storageLimitBytes };
+      if (typeof patch.maxFileBytes === 'number') stored = { ...stored, maxFileBytes: patch.maxFileBytes };
       if ('hideMoveSuggestion' in patch) stored = { ...stored, hideMoveSuggestion: patch.hideMoveSuggestion === true };
       if ('webhookUrl' in patch) stored = { ...stored, hasWebhook: patch.webhookUrl !== '' };
       return json({ ok: true, ...stored });
@@ -94,4 +117,80 @@ test('FR-MSG-026 AC-6: the contacts dialog saves the webhook as {webhookUrl} thr
   await settle(20);
   assert.deepEqual(requests.filter((request) => request.startsWith('PATCH')), ['PATCH /api/messenger/settings {"webhookUrl":"https://chat.example/hook"}']);
   assert.equal(document.body.textContent?.includes(en['messenger.webhook.set'] ?? '(missing key)'), true, 'the dialog shows the webhook as set');
+});
+
+const field = (id: string) => document.querySelector<HTMLInputElement>(`[data-testid="${id}"]`);
+const cardText = () => document.querySelector('[data-settings-card="messenger"]')?.textContent ?? '';
+const fill = (template: string | undefined, params: Record<string, string>) =>
+  Object.entries(params).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, value), template ?? '(missing key)');
+
+async function commitNumber(input: HTMLInputElement, value: string): Promise<void> {
+  await type(input, value);
+  await act(async () => { input.dispatchEvent(new (document.defaultView as Window & typeof globalThis).FocusEvent('blur', { bubbles: true })); });
+  await settle(20);
+}
+
+// @req FR-MSG-029 AC-8 AC-10
+test('FR-MSG-029 AC-8 AC-10: the card shows the storage limit with the space used now and the largest file', async () => {
+  await render(React.createElement(MessengerCard, {}));
+  await settle(20);
+  assert.equal(field('settings-messenger-storage-limit')?.value, '1024');
+  assert.equal(field('settings-messenger-max-file')?.value, '25');
+  const usage = document.querySelector('[data-testid="settings-messenger-storage-usage"]')?.textContent ?? '';
+  assert.equal(usage.includes('5'), true, usage);
+  assert.equal(usage.includes('1'), true, usage);
+  assert.equal(cardText().includes(en['settings.messenger.storageLimit'] ?? '(missing key)'), true);
+  assert.equal(cardText().includes(en['settings.messenger.maxFile'] ?? '(missing key)'), true);
+});
+
+// @req FR-MSG-029 AC-7 AC-10
+test('FR-MSG-029 AC-7 AC-10: a new storage limit or largest file is saved in bytes when the field is left', async () => {
+  await render(React.createElement(MessengerCard, {}));
+  await settle(20);
+  await commitNumber(field('settings-messenger-storage-limit')!, '2048');
+  await commitNumber(field('settings-messenger-max-file')!, '50');
+  assert.deepEqual(requests.filter((request) => request.startsWith('PATCH')), [
+    `PATCH /api/messenger/settings {"storageLimitBytes":${2048 * MiB}}`,
+    `PATCH /api/messenger/settings {"maxFileBytes":${50 * MiB}}`,
+  ]);
+  assert.equal(field('settings-messenger-storage-limit')?.value, '2048');
+});
+
+// @req FR-MSG-030 AC-1 AC-12 AC-8
+test('FR-MSG-030 AC-1 AC-12 AC-8: a new files folder starts a move, the card draws its progress and then the old path line', async () => {
+  moveAnswer = { ...readyStorage(), move: { kind: 'files', state: 'copying', copiedBytes: 2 * MiB, totalBytes: 5 * MiB } };
+  afterMove = { ...readyStorage(), filesDir: '/mnt/big/files', lastMove: { kind: 'files', state: 'done', from: '/data/messenger/files', to: '/mnt/big/files' } };
+  await render(React.createElement(MessengerCard, {}));
+  await settle(20);
+  assert.equal(field('settings-messenger-files-dir')?.value, '/data/messenger/files');
+  assert.equal(field('settings-messenger-logs-dir')?.value, '/data/messenger', 'both folders can be edited');
+  await type(field('settings-messenger-files-dir')!, '/mnt/big/files');
+  const move = document.querySelector<HTMLButtonElement>('[data-testid="settings-messenger-files-dir-move"]');
+  await act(async () => { move!.click(); });
+  await settle(20);
+  assert.deepEqual(requests.filter((request) => request.startsWith('PATCH')), ['PATCH /api/messenger/settings {"filesDir":"/mnt/big/files"}']);
+  const bar = document.querySelector('[data-settings-card="messenger"] [role="progressbar"]');
+  assert.equal(bar?.getAttribute('aria-valuenow'), '2', 'copied MiB');
+  assert.equal(bar?.getAttribute('aria-valuemax'), '5', 'total MiB');
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 700)); });
+  await settle(20);
+  assertAbsent(document.querySelector('[data-settings-card="messenger"] [role="progressbar"]'), 'the bar is gone at the end');
+  const result = document.querySelector('[data-testid="settings-messenger-move-result"]')?.textContent ?? '';
+  assert.equal(result, fill(en['settings.messenger.moveDone'], { from: '/data/messenger/files' }));
+});
+
+// @req FR-MSG-030 AC-16
+test('FR-MSG-030 AC-16: a missing store shows its path and reason and offers to try again or choose the folder again', async () => {
+  stored = { ...stored, storage: { state: 'storage-unavailable', filesDir: '/mnt/gone', logsDir: '/data/messenger', usedBytes: 0, reason: 'MISSING', path: '/mnt/gone' } };
+  await render(React.createElement(MessengerCard, {}));
+  await settle(20);
+  const alert = document.querySelector('[data-testid="settings-messenger-storage-unavailable"]')?.textContent ?? '';
+  assert.equal(alert.includes('/mnt/gone'), true, alert);
+  assert.equal(alert.includes(en['settings.messenger.dirReason.MISSING'] ?? '(missing key)'), true, alert);
+  assert.equal(document.querySelector('[data-testid="settings-messenger-files-dir-move"]')?.textContent, en['settings.messenger.choose'], 'choose the folder again');
+  const retry = document.querySelector<HTMLButtonElement>('[data-testid="settings-messenger-storage-retry"]');
+  await act(async () => { retry!.click(); });
+  await settle(20);
+  assert.equal(requests.includes('POST /api/messenger/settings/storage/retry'), true);
+  assertAbsent(document.querySelector('[data-testid="settings-messenger-storage-unavailable"]'), 'back in use');
 });
