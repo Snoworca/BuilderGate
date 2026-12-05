@@ -1,0 +1,320 @@
+{
+  "round": 2,
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "implementable",
+      "note": "handleMessageSend success paths (sendToRole :1404, sendToPeer :1407, deliverMcpMessage :1421) all return through handleMessageSend, so one wrap point covers them; reply_to_leader (:1577) is separate and stays unchanged. No outputSchema on the tool (only structuredContent :2758), and no test deep-equals a message.send result (test-runner :6970 and :7617 check fields only)."
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "note": "Text only. McpMessageSendReplyWait.test.ts reads every string value of the result and needs reply|answer, terminal and wait; a next string satisfies it. See F-02 for the PRD-9 clauses the result text leaves out."
+    },
+    {
+      "id": "D-003",
+      "verdict": "implementable",
+      "note": "Default paste (resolveDeliveryMode :1918-1920) is the reproduction case. See F-02."
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "note": "toolDescription entry :3199-3203. McpAliasAndSender.test.ts:155-165 checks always, fromSessionKey|fromSessionId, terminal.input and no includeSender, so appending text keeps it passing. McpDecisionTools.test.ts:1427-1440 also scans tool and schema descriptions for copied SKILL.md sentences (I-009)."
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "note": "The extended clause keeps the substring pinned at McpAliasAndSender.test.ts:145. The FR-DEC-002 AC-5 test needs exactly one sentence that names decision.request, and the new sentences do not name it. The submit sentence at :211-212 that McpModernProtocol.test.ts:95 pins is untouched. Round 1 measured about 2,492 characters with the alias suffix, so the room under 4,096 is enough."
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "note": "index.ts unedited; reply_to_leader goes through handleReplyToLeader and not through handleMessageSend."
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "note": "Precondition confirmed: git status shows the file as ?? (untracked) and it has no skip marks at 1ccc45a7, so the Phase 1 commit with skip marks is still pending and must be checked as D-007 says."
+    },
+    {
+      "id": "D-008",
+      "verdict": "implementable",
+      "note": "FR-MCP-011 (docs/spec/40.mcp-session-orchestration.srs.md:1647, target mcp-management-tools, stable) ends at AC-8, so AC-9 is free."
+    },
+    {
+      "id": "D-009",
+      "verdict": "implementable",
+      "note": "Pure module; no conflict."
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "note": "MermaidBlock already holds the secured SVG string (DecisionMarkdown.tsx:147-153)."
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "note": "Tests that read the drawn box: decisionSecurity.test.ts:374-378 (one DRAWN, no pre, light palette) and :421 (svg count 0 for a source block), and decisionLightTheme.test.ts:447-453 (innerHTML palette marks). They stay valid if the toolbar holds no pre and no palette colour, and if a source block gets no controls as D-011 says."
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "note": "decision.mermaid.toolbar is now used (role=toolbar aria-label)."
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "note": "Implementable; see F-03 (React onWheel is passive, so ctrl+wheel needs a native non-passive listener)."
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "note": "A356-2 answers it; see F-03 for the touch-action timing."
+    },
+    {
+      "id": "D-015",
+      "verdict": "implementable",
+      "note": "DecisionWindow.tsx:651-660 adds a native keydown listener on .window-dialog-surface (or the section on the page surface). A listener on the viewport element that calls stopPropagation runs first and stops it. decisionShortcut uses no plain +, -, = or 0 key."
+    },
+    {
+      "id": "D-016",
+      "verdict": "implementable",
+      "note": "popOutWindow (popoutStore.ts:114-159) has open, load listener, CLOSED_POLL_MS poll and moveOut gated by isPopoutPageReady (:165); POPOUT_PAGE_PATH is module-private (:77) and the helper lives in the same module. useOwnerDocument and OwnerDocumentContext exist (popout/ownerDocument.ts:16,27). public/popout.html loads no script."
+    },
+    {
+      "id": "D-017",
+      "verdict": "implementable",
+      "note": "pagehide and closed poll exist in popoutStore (:141-150, :175); watchHome closes on home pagehide (:321-324). See F-07 for the missing test of a user-closed window."
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "note": "Same pattern as FR-UIDS-028 AC-3 (popOutWindow returns blocked on null or closed)."
+    },
+    {
+      "id": "D-019",
+      "verdict": "implementable",
+      "note": "useResponsive().isTouchInput (hooks/useResponsive.ts:53) and popoutControls (popoutModel.ts:22-31) exist. FR-UIDS-028 AC-1 (44.ui-design-system.srs.md:1770ff) hides pop-out on mobile and touch-primary devices. The override of adopted default A356-1 is a coordinator decision that the journal does not record (F-06)."
+    },
+    {
+      "id": "D-020",
+      "verdict": "implementable",
+      "note": "preparePopupDocument mirrors only data-theme and lang (popoutDocument.ts:8), so the wrapper needs data-decision-theme. The token selectors at tokens.css:28,416 and index.css:37,41 key on it."
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "note": "Consistent with C-016; decisionMermaid.ts stays unedited (secureDiagram :88 is private, its output comes through renderDecisionMermaid :139-150)."
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "note": "decisionStyleCoverage.test.ts compares the className literals in components/decision/*.tsx with every .css file in that folder."
+    },
+    {
+      "id": "D-023",
+      "verdict": "implementable",
+      "note": "Eight keys; ko values from intent.json plus toolbar; i18nGuards dead-key rule satisfied by D-012."
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "note": "The highest FR-DEC id in docs/spec is FR-DEC-014, so FR-DEC-015 is free. SEC-DEC-002 (55.decision-request.srs.md:825) and FR-DEC-011 (:1374) exist."
+    },
+    {
+      "id": "D-025",
+      "verdict": "implementable",
+      "note": "All eight named pop-out test files exist. The four new files do not exist yet and are registered by I-004. See F-05 for how the pop-out tests are run."
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "note": "REASON_LABEL is module-private at DecisionDeliveryBanner.tsx:8-15, so it needs an export. statusKey (DecisionExplanationThread.tsx:60-66) returns notDelivered when reasons is not empty. decisionModel.test.ts:2511 checks with has(), so a reason added to the text keeps it passing."
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "note": "DecisionSummary.tsx:55-86: the preview section is the last child of .decision-summary-details, and the enter warning follows at :87. decisionModel.test.ts:1641 queries .decision-summary-preview under the summary root, which still holds after the move. Mobile CSS (DecisionWindow.css:760) uncaps the details."
+    },
+    {
+      "id": "D-028",
+      "verdict": "implementable",
+      "note": "checkDraft (DecisionService.ts:1220-1243) serves draft (:683), submit and correction through checkDecision (:1193), and correctionPreview (:770-773). items is undefined when readDocument fails (:1226-1227). isLongerThan counts code points (decisionRequestText.ts:17)."
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "note": "FAILURE_STATUS uses satisfies Record<DecisionFailure[code]> (decisionRoutes.ts:9-19), and DECISION_ROUTE_ERROR_CODES is derived from it (:37). decisionRoutes.test.ts:365/371 and frontend apiErrorMessages.test.ts:59 stay green when both sides add the code (F-04)."
+    },
+    {
+      "id": "D-030",
+      "verdict": "implementable",
+      "note": "NOTE_MAX_CHARS copy at DecisionItemCard.tsx:26; native maxLength at :184 and :253; count uses choice.text.length (UTF-16) at :190; isQuestionTooLong (decisionModel.ts:659-662) is the code-point rule. See F-08 for where the one note constant lives."
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "note": "MUST now matches C-018."
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "note": "fitMarkdownShape (decisionRequestValidation.ts:172-) is a line scan that runs containerPrefix per line, so adding fence state fits. See F-01: \"count no marker on lines inside it\" conflicts with D-033 for fences nested in quotes."
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "note": "IR-DEC-002 AC-13 tests are at McpDecisionTools.test.ts:520-552."
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "note": ".gitignore lists server/data entries at lines 54-74 and 78 (totp.secret). decisionDatabase.test.ts:553-558 pins decisions.db* right after memory.db-shm. git ls-files server/data is empty. retiredSettingsResidue.test.ts uses --others --exclude-standard but has no root under server/data."
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "note": "All target requirements exist (55.decision-request.srs.md: DR-DEC-001 :65, IR-DEC-001 :234, IR-DEC-002 :312, FR-DEC-003 :672, FR-DEC-007 :1073, FR-DEC-012 :1517). FR-DEC-003 AC-4 currently says maxLength (:714)."
+    },
+    {
+      "id": "D-036",
+      "verdict": "implementable",
+      "note": "Names the decisionModel.test.ts:604 replacement; new test files go through I-004."
+    },
+    {
+      "id": "D-037",
+      "verdict": "implementable",
+      "note": "UsageLimits.css:114 #d97757; tokens.css:177 (dark) #d97757 and :476 (light) #c15f3c. #c15f3c on #fbfbfb is about 4.09:1 by computation."
+    },
+    {
+      "id": "D-038",
+      "verdict": "implementable",
+      "note": "The three functions exist (test-runner.ts:15723, :15769, :15821; registered :473, :474, :479) and are synchronous. WsRouter.ts:3614 stamps queuedAt with Date.now and :5259 reads Date.now. No Date.now helper exists in test-runner.ts yet, so one new helper duplicates nothing."
+    },
+    {
+      "id": "D-039",
+      "verdict": "implementable",
+      "note": "MAX_REPLAY_QUEUED_INPUT_AGE_MS 3_000 (WsRouter.ts:180) and timeout rejection (:5261-5270). The new case needs its own entry in the runner list (:473-482)."
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "note": "Matches C-023."
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "note": "Matches C-023."
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "note": "The consumer manifest pins McpToolService.ts. No other file this design edits is in its source list (checked against terminal-resource-consumer-manifest.current.json)."
+    },
+    {
+      "id": "I-004",
+      "verdict": "implementable",
+      "note": "test:unit:decision lists files explicitly (frontend/package.json:37); tsconfig.test.json decision block :452-459."
+    },
+    {
+      "id": "I-005",
+      "verdict": "implementable",
+      "note": "Process rule; matches C-022."
+    },
+    {
+      "id": "I-006",
+      "verdict": "implementable",
+      "note": "Covers decision CSS, i18n and colour guards and the release pipeline. It misses apiErrorMessages.test.ts and the pop-out scripts (F-04, F-05)."
+    },
+    {
+      "id": "I-007",
+      "verdict": "implementable",
+      "note": "Matches C-010 and CLAUDE.local.md."
+    },
+    {
+      "id": "I-008",
+      "verdict": "implementable",
+      "note": "Matches C-024 and the organisation rule."
+    },
+    {
+      "id": "I-009",
+      "verdict": "implementable",
+      "note": "All named guard tests exist; the pins were checked (McpAliasAndSender:145, McpModernProtocol:95, McpDecisionTools:1427-1440)."
+    },
+    {
+      "id": "I-010",
+      "verdict": "implementable",
+      "note": "Report-only feasibility line for PRD-7; no code item touches frontend/src/editor (C-005, C-028)."
+    }
+  ],
+  "open_questions_unresolved": [],
+  "constraint_violations": [],
+  "cross_item_conflicts": [
+    {
+      "items": [
+        "D-032",
+        "D-033"
+      ],
+      "note": "D-032 ignores every list or quote marker on lines inside a fence. D-033 and C-019 forbid counting below the real container depth, which interior lines of a fence nested in a quote still carry (see F-01)."
+    }
+  ],
+  "uncovered_prd": [],
+  "findings": [
+    {
+      "id": "F-01",
+      "item": "D-032, D-033",
+      "kind": "cross-item conflict / under-count risk (medium)",
+      "evidence": "D-032 says no list or quote marker counts on lines inside a fence. D-033 and C-019 say the counted depth never falls below the real container depth. Inside a quote, the lines of a fenced block must repeat their quote markers (\"> > ```\", \"> > code\"); fenced code has no lazy continuation, so a line without the markers closes the quote and the fence. Read literally, D-032 gives those lines depth 0 although their real container depth is 2, and drops their weight from the IR-DEC-002 AC-13 structure weight (55.decision-request.srs.md, AC-13). D-032 also needs those markers to detect \"closed by the end of the containing item or quote\". fitMarkdownShape already runs containerPrefix on every line (decisionRequestValidation.ts:185-195).",
+      "fix": "Reword D-032 as follows. On a line inside an open fence, the container prefix that continues the fence's own container (its quote markers and list-item indentation) still counts toward depth and weight. Only markers after that prefix, which are the code content, are ignored. Add a D-033 test case: a fence inside a 2-level quote whose interior lines carry \"> >\", with an AC-13 weight that is not reduced."
+    },
+    {
+      "id": "F-02",
+      "item": "D-002, D-003",
+      "kind": "PRD coverage gap (medium)",
+      "evidence": "PRD-9 (confirmed, U-2 (2)) says that the message.send result and the tool description both state three things: the reply arrives later as terminal input; end your turn and wait; when answering, submit with Enter. D-004 and D-005 carry all three in the description and the instructions. The result text does not: D-002 (submit) has no \"answer with deliveryMode submit\" clause, and D-003 (paste, the default) says only that the sender \"waits for it\", with neither \"end your turn\" nor the submit-reply clause.",
+      "fix": "Make both next texts say \"end your turn and wait\" and add one short clause: an answer to a message you received is sent with deliveryMode submit so it is entered. Make D-007 assert both clauses for paste and for submit."
+    },
+    {
+      "id": "F-03",
+      "item": "D-013, D-014",
+      "kind": "implementation detail / feasibility (low)",
+      "evidence": "React 17+ registers onWheel as a passive listener, so preventDefault in a React wheel handler does not stop the browser's own ctrl+wheel page zoom. A ctrl+wheel or trackpad pinch would then zoom the diagram and the whole page. touch-action is decided at pointerdown and cannot change during a gesture. If page scrolling has already started from the first finger, the browser sends pointercancel and the script can no longer handle a pinch.",
+      "fix": "State that the viewport attaches a native wheel listener with passive:false on its own element (the same as D-015 does for keydown). Set touch-action to pan-x pan-y at the fitted size and none when zoomed in, before the gesture starts. Accept that a pinch that starts after the page began scrolling is handled by the browser."
+    },
+    {
+      "id": "F-04",
+      "item": "D-029, I-006",
+      "kind": "unnamed guard test (low)",
+      "evidence": "frontend/tests/unit/apiErrorMessages.test.ts:59 (FR-I18N-007 AC-1) requires deepEqual between Object.keys(API_ERROR_KEYS) and the codes parsed from the FAILURE_STATUS table in decisionRoutes.ts (:46-49). D-029 adds the code on both sides, so the test stays green, but no #357 check runs it.",
+      "fix": "Add apiErrorMessages.test.ts and server/src/routes/decisionRoutes.test.ts to the #357 checks in I-006."
+    },
+    {
+      "id": "F-05",
+      "item": "D-025, I-006",
+      "kind": "unnamed run commands (low)",
+      "evidence": "The eight pop-out tests run under different commands. windowPopoutDom runs under test:unit:window-popout-dom, editorWindowPopoutDom under test:unit:editor-window-dom, gitWindowPopoutDom under test:unit:git-viewer and msgrPopoutDom under test:unit:messenger-dom. windowPopout, editorWindowPopout, fileExplorerPopout and gitWindowPopout are in no npm script (frontend/package.json:29-37). D-025 asks that they stay green, but I-006 does not say how to run them.",
+      "fix": "List the four npm scripts and the plain node --test commands for the other four in I-006, one process at a time under I-005."
+    },
+    {
+      "id": "F-06",
+      "item": "D-019",
+      "kind": "decision record (low)",
+      "evidence": "01.intake.md A356-1 and the journal (kiwi/waves.jsonl:425, origin intake) still record \"on phones the browser opens it as a new tab\". D-019 reverses this to follow FR-UIDS-028 AC-1 and calls it a coordinator decision, but no journal event records that decision.",
+      "fix": "Append a journal decision event (origin coordinator) that supersedes A356-1 for touch devices, so the SRS author (D-024) and the report read one answer."
+    },
+    {
+      "id": "F-07",
+      "item": "D-017, D-025",
+      "kind": "untested behaviour (low)",
+      "evidence": "D-017 requires that a window the user closed frees the slot, and that the next press opens a new window. D-025 tests close-on-unmount and the blocked notice, but not this case. The helper detects it with a CLOSED_POLL_MS (500 ms) setInterval or pagehide (popoutStore.ts:141-150, :175), and C-009 forbids a real clock in tests.",
+      "fix": "Add a viewer case in which the fake window dispatches pagehide (or the poll runs on an injected scheduler), and the next press calls window.open again."
+    },
+    {
+      "id": "F-08",
+      "item": "D-030",
+      "kind": "ambiguity (low)",
+      "evidence": "D-030 says to import \"the one note limit constant\", but the only frontend note limit is the private copy at DecisionItemCard.tsx:26. decisionModel.ts exports only DECISION_QUESTION_MAX_CHARS (:639). The server constant DECISION_NOTE_MAX_CHARS (DecisionService.ts:113) cannot be imported by the frontend.",
+      "fix": "Name the home: export DECISION_NOTE_MAX_CHARS = 2000 from decisionModel.ts next to DECISION_QUESTION_MAX_CHARS, and have DecisionItemCard import it."
+    }
+  ]
+}

@@ -1,0 +1,271 @@
+{
+ "design_items": [
+  {
+   "id": "D-001",
+   "text": "`handleMessageSend` in `server/src/services/McpToolService.ts` MUST add one string field `next` to a successful (`ok: true`) result, built by one function keyed by the mode `resolveDeliveryMode` resolved (so a message routed to a linked server, FR-MCP-011 AC-8 and FR-MCP-019, gets the same sentence), keeping `ok`, `assignmentId`, `auditId` and `status` unchanged, while a failed result (`ok: false`) carries no `next`.",
+   "ground": "PRD-9"
+  },
+  {
+   "id": "D-002",
+   "text": "For a `submit` delivery the `next` text MUST state the three points of PRD-9 in short clauses: the reply arrives later as input in your own terminal, tagged `[from: …]`; end your turn and wait for it instead of looking for it with `buildergate.terminal.read` or other tools; and an answer to a message you received is sent with `deliveryMode: \"submit\"` so it is entered.",
+   "ground": "PRD-9"
+  },
+  {
+   "id": "D-003",
+   "text": "For a `paste` delivery (the default) the `next` text MUST say in short clauses that the message waits unsubmitted in the receiver's input and is answered only after it is entered (send with `deliveryMode: \"submit\"` to have it act now), then carry the same three points as D-002 (the reply arrives later as input in your own terminal; end your turn and wait; answer a received message with `deliveryMode: \"submit\"`), so the existing reproduction case (default paste) passes unweakened.",
+   "ground": "fills: PRD-9 / hole / A355-1: a bare \"wait\" after a paste can wait forever, which is the #355 symptom"
+  },
+  {
+   "id": "D-004",
+   "text": "The `buildergate.message.send` entry of `toolDescription` MUST append that the reply arrives later as input in your own terminal tagged `[from: …]`, that you end your turn and wait for it rather than look for it elsewhere, and that an answer to a received message is sent with `deliveryMode: \"submit\"` so it is entered.",
+   "ground": "PRD-9"
+  },
+  {
+   "id": "D-005",
+   "text": "`MCP_SERVER_INSTRUCTIONS` MUST gain one sender sentence (after buildergate.message.send, end your turn; the reply arrives later as input in your terminal) and extend the receiver clause to \"answer with buildergate.message.send to that sessionKey with deliveryMode submit\", so the substring \"answer with buildergate.message.send to that sessionKey\" pinned by `server/src/services/McpAliasAndSender.test.ts` survives, kept within the 4,096-character limit with a realistic alias suffix that `server/src/services/McpServerInstructionsLength.test.ts` guards unedited.",
+   "ground": "fills: PRD-9 / hole / A355-2: the instructions are the only text Codex and Claude Code read before the first call"
+  },
+  {
+   "id": "D-006",
+   "text": "The default delivery mode (`paste`, `createMcpGatewayDelivery` in `server/src/index.ts`), the sender tag format and the `reply_to_leader` result MUST NOT change, and `server/src/index.ts` stays unedited.",
+   "ground": "PRD-9"
+  },
+  {
+   "id": "D-007",
+   "text": "The host commits `server/src/services/McpMessageSendReplyWait.test.ts` with skip marks at the end of Phase 1 and checks that commit before the #355 wave starts (the file is untracked and unmarked at HEAD 1ccc45a7); the #355 wave MUST then adopt it: remove the skip marks, keep both existing cases and their regular expressions unweakened, cite the new FR-MCP-011 AC on each test line, and add cases asserting, for both the paste and the submit `next` text, the end-your-turn-and-wait clause and the answer-with-`deliveryMode submit` clause, a failed delivery without `next`, and the `deliveryMode submit` receiver clause in the description and the instructions.",
+   "ground": "PRD-2"
+  },
+  {
+   "id": "D-008",
+   "text": "The wait contract SHALL be one appended AC on FR-MCP-011 (target mcp-management-tools, Stability stable; proposed AC-9) with a Change Note, and no new requirement is created.",
+   "ground": "PRD-10"
+  },
+  {
+   "id": "D-009",
+   "text": "A new pure module `frontend/src/components/decision/decisionMermaidView.ts` (no DOM, no React) MUST own the view state `{scale, x, y}` relative to the fitted size and every transition: zoom step 1.25, scale range 0.25 to 4, zoom around a point, pan, reset, the key map, the touch-pan rule and the new-window size cap.",
+   "ground": "PRD-3"
+  },
+  {
+   "id": "D-010",
+   "text": "A new `frontend/src/components/decision/DecisionMermaidViewer.tsx` MUST wrap the already secured SVG and apply the view with a CSS `transform` on one wrapper, so zooming or panning never renders mermaid again.",
+   "ground": "PRD-3"
+  },
+  {
+   "id": "D-011",
+   "text": "`MermaidBlock` in `frontend/src/components/decision/DecisionMarkdown.tsx` MUST draw a rendered diagram through `DecisionMermaidViewer`, while a block shown as source (parse or render failure, `$$`) gets no controls.",
+   "ground": "PRD-3"
+  },
+  {
+   "id": "D-012",
+   "text": "The viewer MUST show a toolbar (`role=\"toolbar\"`, aria-label `t(\"decision.mermaid.toolbar\")`) of icon buttons (zoom in, zoom out, original size, and open in a new window except under D-019) at the top-right of the diagram box, each with an i18n aria-label and tooltip, shown on hover and focus-within for a fine pointer and always under `@media (hover: none)`, with zoom in and zoom out disabled at the range ends and \"original size\" returning to the fitted view (SVG at most the box width, centred) that is also the first view.",
+   "ground": "PRD-3"
+  },
+  {
+   "id": "D-013",
+   "text": "With a mouse, a left-button drag MUST pan (grab and grabbing cursor, Pointer Events with `setPointerCapture`), Ctrl or Cmd with the wheel (and a trackpad pinch, which arrives as ctrl+wheel) zooms around the pointer through a native `wheel` listener registered on the viewport element with `passive: false` (React `onWheel` is passive and cannot `preventDefault` the browser's page zoom), and the plain wheel scrolls the page untouched.",
+   "ground": "PRD-3"
+  },
+  {
+   "id": "D-014",
+   "text": "On touch, a pinch MUST zoom around the gesture centre and a one-finger drag pans only while the scale is above the fitted size, with `touch-action` set ahead of the gesture from the zoom state (`pan-x pan-y` at the fitted size, `none` when zoomed in) because the browser fixes it at `pointerdown`, a pinch that starts after the page already began scrolling being left to the browser; the inline viewport is capped at about 70 % of the view height, and in the separate diagram window, which opens only on a non-touch device (D-019), the plain wheel zooms around the pointer.",
+   "ground": "fills: PRD-3 / hole / A356-2: a phone page has to stay scrollable past a tall diagram, while the window has nothing else to scroll"
+  },
+  {
+   "id": "D-015",
+   "text": "The diagram viewport MUST be focusable (`tabindex 0`, role `group`, aria-label `decision.mermaid.viewport`) and, only while it has focus, take + or = to zoom in, - to zoom out, 0 to reset and the arrow keys to pan by 40 px (Shift: 160 px), consuming the keys it handles with a native `keydown` listener on its own element (`preventDefault` and `stopPropagation`), which runs before the native listener `DecisionWindow.tsx` attaches on `.window-dialog-surface`, so the decision window's own shortcuts do not also fire.",
+   "ground": "PRD-3"
+  },
+  {
+   "id": "D-016",
+   "text": "\"Open in a new window\" MUST go through one open-and-lifecycle helper factored out of `frontend/src/components/popout/popoutStore.ts` and used by `popOutWindow` as well (one owner): `window.open` of `POPOUT_PAGE_PATH` with `popupFeatures` on the owner window from `useOwnerDocument()`, waiting for the pop-out page (the `load` event backed by the `CLOSED_POLL_MS` poll and `isPopoutPageReady`) before `preparePopupDocument` runs and `createPortal` fills the body inside `OwnerDocumentContext`, so nothing is drawn into the initial about:blank document, no script runs in that window, and it also works from a popped-out decision window.",
+   "ground": "PRD-3"
+  },
+  {
+   "id": "D-017",
+   "text": "Each diagram SHALL have at most one window: pressing the button again focuses it, a window the user closed is detected through the helper's `pagehide` and `closed` poll and frees the slot so the next press opens a new one, its size is the diagram's natural size plus chrome capped to 90 % of the screen, its title is `decision.mermaid.windowTitle`, and it closes when the diagram unmounts, the decision window closes or the main tab unloads.",
+   "ground": "PRD-3"
+  },
+  {
+   "id": "D-018",
+   "text": "When the browser blocks the window (`window.open` returns null) the viewer MUST show the inline notice `decision.mermaid.windowBlocked` under the diagram and throw nothing.",
+   "ground": "fills: PRD-3 / hole / a popup blocker is a normal browser state (FR-UIDS-028 AC-3 precedent)"
+  },
+  {
+   "id": "D-019",
+   "text": "Following FR-UIDS-028 AC-1, the open-in-a-new-window button MUST be hidden on touch devices (the `isTouchInput` condition of `useResponsive()` that `popoutControls` in `frontend/src/components/popout/popoutModel.ts` uses), while zoom, pan and original size stay, and no new-tab path exists.",
+   "ground": "fills: PRD-3 / contradiction / A356-1 proposed a new tab on phones against FR-UIDS-028 AC-1; the coordinator decided to follow FR-UIDS-028, and this replaces intake default A356-1 for touch devices"
+  },
+  {
+   "id": "D-020",
+   "text": "The wrapper in the diagram window MUST carry the decision window's current `data-decision-theme` and follow a theme change live through the portal re-render, showing the SVG that `MermaidBlock` rendered for that theme (FR-DEC-011 AC-10).",
+   "ground": "PRD-3"
+  },
+  {
+   "id": "D-021",
+   "text": "The diagram window MUST show only the SVG string that `renderDecisionMermaid` returned after `secureDiagram`, inserted through the same component tree as the inline viewer and never through `document.write`, a blob URL, a data URL or the agent's mermaid source.",
+   "ground": "PRD-3"
+  },
+  {
+   "id": "D-022",
+   "text": "Every new `decision-mermaid-*` class MUST have a rule in `frontend/src/components/decision/DecisionWindow.css` that uses tokens only, with no colour literal.",
+   "ground": "fills: PRD-3 / hole / FR-UIDS-018 AC-4 colour guard and decisionStyleCoverage.test.ts"
+  },
+  {
+   "id": "D-023",
+   "text": "The keys `decision.mermaid.toolbar`, `.zoomIn`, `.zoomOut`, `.reset`, `.openWindow`, `.viewport`, `.windowTitle` and `.windowBlocked` MUST be added to both `frontend/public/locales/messages.en.json` and `messages.ko.json` (ko values from intent.json, and `decision.mermaid.toolbar` = 다이어그램 도구), called with `t()` only at render time.",
+   "ground": "PRD-3"
+  },
+  {
+   "id": "D-024",
+   "text": "The SRS SHALL get one new requirement in target decision-request with the next free FR-DEC id (FR-DEC-015 at HEAD 1ccc45a7) for the controls (stating that the new-window control follows FR-UIDS-028 AC-1 on touch devices), an appended AC on SEC-DEC-002 (the window shows only the secured SVG, loads nothing and runs no script) and an appended AC on FR-DEC-011 (the window follows the decision theme).",
+   "ground": "fills: PRD-3 / hole / A356-3: no requirement describes diagram zoom, pan or a diagram window"
+  },
+  {
+   "id": "D-025",
+   "text": "Tests MUST cover the model (`frontend/tests/unit/decisionMermaidView.test.ts`: steps, range ends, reset, key map, touch rule, size cap), the viewer (`frontend/tests/unit/decisionMermaidViewer.test.ts`, jsdom with a fake `window.open`: labelled controls, transform after buttons and keys, reset, window content and theme, close on unmount, blocked notice) and security (`frontend/tests/unit/decisionSecurity.test.ts`: an external image, a style `url()` and a `javascript:` link leave no img or image element, no `url(` and no script in the window), with the existing pop-out tests (`frontend/tests/unit/editorWindowPopout.test.ts`, `frontend/tests/unit/editorWindowPopoutDom.test.ts`, `frontend/tests/unit/fileExplorerPopout.test.ts`, `frontend/tests/unit/gitWindowPopout.test.ts`, `frontend/tests/unit/gitWindowPopoutDom.test.ts`, `frontend/tests/unit/msgrPopoutDom.test.ts`, `frontend/tests/unit/windowPopout.test.ts`, `frontend/tests/unit/windowPopoutDom.test.ts`) kept green after the helper is factored out.",
+   "ground": "PRD-3"
+  },
+  {
+   "id": "D-026",
+   "text": "A held explanation question (asked, not delivered, `entry.reasons` not empty) in `frontend/src/components/decision/DecisionExplanationThread.tsx` MUST show its first reason beside its status through `t(REASON_LABEL[reason])`, with `REASON_LABEL` exported from `frontend/src/components/decision/DecisionDeliveryBanner.tsx` as the only reason-to-key table (imported, not copied), and a delivered or answered question shows no reason.",
+   "ground": "PRD-4"
+  },
+  {
+   "id": "D-027",
+   "text": "`frontend/src/components/decision/DecisionSummary.tsx` MUST move the `.decision-summary-preview` section out of `.decision-summary-details` to the position right after `.decision-summary-details` and before the enter warning, in the editable and the read-only summary alike (the read-only summary has no Decide button, so the preview is the last block before the progress line), showing up to about 6 lines and scrolling inside its own box when longer, with answers, target and the press-Enter switch left in the scrolling details, at 1280 px and on the 390 px surface.",
+   "ground": "fills: PRD-4 / hole / A357-1: raising the details height would take room from the item cards (FR-DEC-003 AC-2)"
+  },
+  {
+   "id": "D-028",
+   "text": "`DecisionService.checkDraft` in `server/src/services/decision/DecisionService.ts` MUST refuse a text answer longer than the stored item's `maxLength`, counted in code points with `isLongerThan`, with the failure code `DECISION_TEXT_TOO_LONG`, so draft, submit, correction and correction preview store nothing, while a stored request document that cannot be read skips this per-item check and keeps only the checks that need no stored items (form types and the `DECISION_NOTE_MAX_CHARS` note cap), as `checkDraft` does today.",
+   "ground": "PRD-4"
+  },
+  {
+   "id": "D-029",
+   "text": "`server/src/routes/decisionRoutes.ts` MUST answer `DECISION_TEXT_TOO_LONG` with HTTP 400 like `DECISION_NOTE_TOO_LONG`, and `frontend/src/services/apiErrorMessages.ts` maps it to `apiError.DECISION_TEXT_TOO_LONG`, present in both catalogs.",
+   "ground": "fills: PRD-4 / hole / A357-3 and IR-DEC-001 AC-2: every decision error code maps to a catalog key"
+  },
+  {
+   "id": "D-030",
+   "text": "`frontend/src/components/decision/decisionModel.ts` MUST export `DECISION_NOTE_MAX_CHARS = 2000` next to `DECISION_QUESTION_MAX_CHARS` and one code-point length helper (the rule `isQuestionTooLong` already uses) that serves questions, notes and text answers, with `DecisionItemCard.tsx` importing that constant instead of its private `NOTE_MAX_CHARS` copy and limiting and counting text and note by code points instead of the native `maxlength` (UTF-16).",
+   "ground": "PRD-4"
+  },
+  {
+   "id": "D-031",
+   "text": "The window MUST cut over-limit input only after an IME composition ends, never during it, so Korean input is not broken.",
+   "ground": "fills: PRD-4 / hole / replacing the native maxlength with a script limit meets IME composition"
+  },
+  {
+   "id": "D-032",
+   "text": "`fitMarkdownShape` in `server/src/services/decision/decisionRequestValidation.ts` MUST track an open fenced code block (three or more backticks or tildes after the container prefix with up to 3 spaces, closed by the same character at least as long, or by the end of the containing item or quote) and, on each line inside it, keep counting the container prefix that continues the fence's own container (its quote markers and list-item indentation) toward depth and structure weight while ignoring only the markers after that prefix, which are code content.",
+   "ground": "fills: PRD-4 / hole / A357-2: fenced blocks only"
+  },
+  {
+   "id": "D-033",
+   "text": "The counted depth MUST NOT fall below the real container depth: indented code keeps being counted, the container prefix in front of a fence still counts, and tests in `server/src/services/McpDecisionTools.test.ts` show that a real depth of 9 is refused with and without fences, that markers after a closed fence count again, and that a fence inside a 2-level quote whose interior lines carry `> >` keeps its depth and its IR-DEC-002 AC-13 structure weight.",
+   "ground": "PRD-4"
+  },
+  {
+   "id": "D-034",
+   "text": "`.gitignore` MUST gain one line `server/data/` after the end of the existing server/data entries (after `server/data/totp.secret`, never between `server/data/memory.db-shm` and `server/data/decisions.db*`) and keep every existing `server/data/*` line, so DR-DEC-001 AC-8 and its pin in `server/src/services/decision/decisionDatabase.test.ts` stay true.",
+   "ground": "PRD-4"
+  },
+  {
+   "id": "D-035",
+   "text": "The SRS SHALL get appended ACs on FR-DEC-012 (hold reason), FR-DEC-007 (preview visible without scrolling the summary), FR-DEC-003 (code points in the window, with a Change Note on AC-4 that `maxLength` is now enforced by script in code points), IR-DEC-001 (`DECISION_TEXT_TOO_LONG`, nothing stored), IR-DEC-002 (fence rule, never below the real depth) and DR-DEC-001 (`server/data/` ignored).",
+   "ground": "PRD-4"
+  },
+  {
+   "id": "D-036",
+   "text": "Tests MUST cover the server refusal at, above and with astral characters on draft, submit and correction (`DecisionService.test.ts`, `decisionRoutes.test.ts`), the code-point helper and the replacement of the FR-DEC-003 AC-4 assertion `text.maxLength === 40` in `frontend/tests/unit/decisionModel.test.ts` by a code-point assertion (40 astral characters accepted, a 41st cut after composition), the hold reason (`frontend/tests/unit/decisionExplanationHold.test.ts`) and the preview position (`frontend/tests/unit/decisionSummaryPreview.test.ts`).",
+   "ground": "PRD-4"
+  },
+  {
+   "id": "D-037",
+   "text": "`.usage-mark-claude` in `frontend/src/components/UsageLimits/UsageLimits.css` MUST use `var(--agent-claude)` instead of `#d97757`, without editing `frontend/tests/unit/lightThemeTokens.test.ts` or adding an allow-list entry.",
+   "ground": "PRD-4"
+  },
+  {
+   "id": "D-038",
+   "text": "In `server/src/test-runner.ts` the tests `testWsRouterQueuesInputWhileReplayPendingAndFlushesAfterAck`, `testWsRouterObserveModeQueuesReplayPendingInput` and `testWsRouterPreservesInputQueueAcrossReplayRefresh` MUST run with `Date.now` frozen by one shared helper that swaps it and restores it in `finally`, leaving the \"rejects expired\" siblings, `server/src/ws/WsRouter.ts` and `MAX_REPLAY_QUEUED_INPUT_AGE_MS` unchanged.",
+   "ground": "PRD-8"
+  },
+  {
+   "id": "D-039",
+   "text": "One added runner case SHALL move the frozen clock past 3,000 ms between `handleInput` and the ACK and expect the `timeout` rejection, showing that the freeze reaches the branch it controls.",
+   "ground": "fills: PRD-8 / hole / a freeze that misses the branch would pass vacuously"
+  },
+  {
+   "id": "D-040",
+   "text": "`frontend/tests/unit/decisionMermaidViewer.test.ts` MUST include a case in which the fake window dispatches `pagehide` (or the closed poll runs on an injected scheduler, never the real clock) and the next press of the button calls `window.open` again instead of focusing the closed window.",
+   "ground": "fills: PRD-3 / hole / D-017 user-closed window rule had no test (C-009 forbids a real clock)"
+  }
+ ],
+ "integration_items": [
+  {
+   "id": "I-001",
+   "text": "Waves SHALL run one at a time in the order #358, #355, #357, #356, #358 first so the known red colour test is green before the others are measured.",
+   "ground": "fills: PRD-4 / hole / --serial run; architecture.md ordering"
+  },
+  {
+   "id": "I-002",
+   "text": "The #356 wave MUST start from the integration tip that already holds the #357 edits to `frontend/src/components/decision/DecisionWindow.css`, `frontend/public/locales/messages.en.json` and `messages.ko.json`, adding its rules and keys without reordering or rewriting the #357 lines.",
+   "ground": "fills: PRD-3 / hole / shared files between #356 and #357"
+  },
+  {
+   "id": "I-003",
+   "text": "The host, not the worker, MUST reseal the consumer manifest once after the last edit to `server/src/services/McpToolService.ts` and right before the #355 commit: dry run with `tools/wave3/terminal-resource-consumer-manifest-reseal.ts` (exact consumer tuples and classifications unchanged), reseal, then `npm run check:consumer-manifest`, repeating all three after any later edit of that file.",
+   "ground": "fills: PRD-2 / hole / McpToolService.ts is hash-pinned (C-002)"
+  },
+  {
+   "id": "I-004",
+   "text": "Every new frontend test file MUST be registered in `frontend/tsconfig.test.json` and added to the explicit file list of the `test:unit:decision` script in `frontend/package.json`, which runs with the asset stub loader.",
+   "ground": "fills: PRD-3 / hole / that script lists files, it does not glob (C-012)"
+  },
+  {
+   "id": "I-005",
+   "text": "Every test command MUST run one process at a time under `timeout 180 env NODE_OPTIONS=--max-old-space-size=2048` (tsc -b and the verify script: 1500 and 4096), and no test compares DOM nodes or large object graphs with `assert.equal` or `deepEqual`; jsdom tests close fake windows and unmount in `finally`.",
+   "ground": "fills: PRD-4 / hole / run memory-safety rule after three WSL out-of-memory events"
+  },
+  {
+   "id": "I-006",
+   "text": "After the #357 and #356 waves the worker MUST run `frontend/tests/unit/i18nGuards.test.ts`, `decisionStyleCoverage.test.ts` and `lightThemeTokens.test.ts`, run `server/src/services/TerminalResourcePolicy.test.ts` after every frontend wave (cwd server/, `npx tsx --test`), and after the #355 wave `npm run test:release-pipeline`, which includes the manifest check.",
+   "ground": "fills: PRD-4 / hole / both waves add decision classes and catalog keys; C-011 and the release guard"
+  },
+  {
+   "id": "I-007",
+   "text": "Browser checks of the #357 hold reason and preview and the #356 controls and window at 1280 px and 390 px (where touch emulation hides the new-window button) MUST use only `https://localhost:2222` with the verification server's MCP port 23333 (LAN 23334), never 3333 or 3334, and never stop the process on TCP 2001 or 2002.",
+   "ground": "fills: PRD-3 / hole / CLAUDE.local.md port split (C-010)"
+  },
+  {
+   "id": "I-008",
+   "text": "Automation MUST NOT start a real coding agent (Claude Code, Codex) with a subscription account to check #355; the check is the unit tests plus a bash session on 2222, and the report asks the user to try a real agent once.",
+   "ground": "fills: PRD-2 / hole / organisation rule on subscription accounts in automation"
+  },
+  {
+   "id": "I-009",
+   "text": "After the #355 wave the worker MUST run `server/src/services/McpMessageSendReplyWait.test.ts`, `McpServerInstructionsLength.test.ts`, `McpAliasAndSender.test.ts` (pins the receiver clause), `McpModernProtocol.test.ts` (pins \"already presses Enter, so do not send a separate message just to submit\") and `McpDecisionTools.test.ts` (refuses any sentence of 40 or more characters copied from `server/src/mcp-skills/decision-request/SKILL.md`), and no wait sentence is copied from that SKILL.md.",
+   "ground": "fills: PRD-2 / hole / guard tests that pin the description and instructions text"
+  },
+  {
+   "id": "I-010",
+   "text": "The run report SHALL state whether the same zoom, pan, original-size and new-window controls could be offered in the vendored editor preview mermaid (`frontend/src/editor/core/mermaid-render.ts`) and why it was not changed in this run, as a report line only with no code.",
+   "ground": "fills: PRD-3 / hole / coordinator decision F-11 on the PRD-7 proposal of a feasibility report"
+  },
+  {
+   "id": "I-011",
+   "text": "After the #357 wave the worker MUST also run `frontend/tests/unit/apiErrorMessages.test.ts` (FR-I18N-007 AC-1 compares `API_ERROR_KEYS` with the `FAILURE_STATUS` codes of `decisionRoutes.ts`) and `server/src/routes/decisionRoutes.test.ts`.",
+   "ground": "fills: PRD-4 / hole / D-029 adds a code on both sides of a guarded table"
+  },
+  {
+   "id": "I-012",
+   "text": "After the #356 wave the worker MUST run the existing pop-out tests one process at a time under I-005: the npm scripts `test:unit:window-popout-dom`, `test:unit:editor-window-dom`, `test:unit:git-viewer` and `test:unit:messenger-dom` (cwd `frontend/`), and `windowPopout.test.ts`, `editorWindowPopout.test.ts`, `fileExplorerPopout.test.ts` and `gitWindowPopout.test.ts`, which no npm script lists, each by `node --experimental-strip-types --test tests/unit/<file>` (cwd `frontend/`).",
+   "ground": "fills: PRD-3 / hole / D-016 refactors popoutStore.ts that these tests guard"
+  }
+ ],
+ "out_of_scope": [],
+ "counts": {
+  "design_items": 40,
+  "integration_items": 12
+ }
+}
