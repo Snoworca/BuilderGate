@@ -239,6 +239,25 @@ test('FR-MSG-029 AC-7 AC-10: leaving a size field without typing saves nothing, 
   assert.equal(stored.storageLimitBytes, 100 * MiB + 400_000, 'the stored limit is untouched');
 });
 
+// @req FR-MSG-029 AC-7 AC-10
+test('FR-MSG-029 AC-7 AC-10: typing the rounded value of a size that is not whole MiB saves that whole MiB', async () => {
+  stored = { ...stored, storageLimitBytes: 100 * MiB + 400_000, maxFileBytes: 25 * MiB + 1 };
+  await render(React.createElement(MessengerCard, {}));
+  await settle(20);
+  assert.equal(field('settings-messenger-storage-limit')?.value, '100');
+  // The field shows 100: the user clears it and types 100, or types 200 and then 100 again.
+  await type(field('settings-messenger-storage-limit')!, '');
+  await commitNumber(field('settings-messenger-storage-limit')!, '100');
+  await type(field('settings-messenger-max-file')!, '200');
+  await commitNumber(field('settings-messenger-max-file')!, '25');
+  assert.deepEqual(requests.filter((request) => request.startsWith('PATCH')), [
+    `PATCH /api/messenger/settings {"storageLimitBytes":${100 * MiB}}`,
+    `PATCH /api/messenger/settings {"maxFileBytes":${25 * MiB}}`,
+  ]);
+  await leaveUntouched(field('settings-messenger-storage-limit')!);
+  assert.equal(requests.filter((request) => request.startsWith('PATCH')).length, 2, 'leaving the field again after the save saves nothing more');
+});
+
 // @req FR-MSG-030 AC-12
 test('FR-MSG-030 AC-12: a logs move of 300 KB draws a progress bar that moves', async () => {
   stored = { ...stored, storage: { ...readyStorage(), move: { kind: 'logs', state: 'copying', copiedBytes: 150_000, totalBytes: 300_000 } } };
