@@ -53,3 +53,22 @@ test('FR-DEC-016 AC-14: every decision-export-* and decision-import-* class the 
   const literal = /#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|oklch|oklab)\(|(?<![\w-])(?:white|black|red|blue|green|gray|grey|orange|yellow)(?![\w-])/;
   assert.equal(rules.filter((match) => literal.test(match[2])).map((match) => match[1].trim()).join(' | '), '', 'rules with a colour literal');
 });
+
+/** The declarations of every rule of DecisionWindow.css that lists exactly this selector, comments removed. */
+function declarationsOf(selector: string): string {
+  const css = read('DecisionWindow.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter((match) => match[1].split(',').map((part) => part.trim().replace(/\s+/g, ' ')).includes(selector))
+    .map((match) => match[2]).join('\n');
+}
+
+// @req FR-DEC-010 AC-6
+// @req FR-DEC-016 AC-2
+test('FR-DEC-010 AC-6 FR-DEC-016 AC-2: on the mobile surface the export button is a touch target in both directions and the file field of the import panel is touch high, from the token', () => {
+  const button = declarationsOf('.decision-surface-mobile .decision-export-button');
+  assert.match(button, /(?<![\w-])min-width:\s*var\(--ctl-touch\)/, 'export button min-width: ' + button);
+  assert.match(button, /(?<![\w-])min-height:\s*var\(--ctl-touch\)/, 'export button min-height: ' + button);
+  const fileField = declarationsOf('.decision-surface-mobile .decision-import-file');
+  assert.match(fileField, /(?<![\w-])min-height:\s*var\(--ctl-touch\)/, 'file field min-height: ' + fileField);
+  assert.match(readFileSync(new URL('../../styles/tokens.css', DIR), 'utf8'), /--ctl-touch:\s*44px/, 'the token is 44 px');
+});
