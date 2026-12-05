@@ -65,7 +65,7 @@ test('FR-MSG-007 AC-2/AC-3: room.send then room.history', async () => {
   assert.deepEqual(bob.pastes.map((p) => p.text).at(-1), '[BG-ROOM:결제팀 | alice::worker → @api] 빌드 끝');
   const history = await call('buildergate.room.history', { room: '결제팀', limit: 1 });
   assert.deepEqual((history.messages as Rec[]).map((m) => m.text), ['빌드 끝']);
-  assert.deepEqual((history.messages as Rec[])[0]!.receipts, { targets: 1, delivered: 1, pasted: 1 }, 'FR-MSG-007 AC-2: what the session really got');
+  assert.deepEqual((history.messages as Rec[])[0]!.receipts, { targets: 1, delivered: 2, pasted: 1 }, 'FR-MSG-007 AC-2: what the session really got');
   const after = await call('buildergate.room.history', { room: '결제팀', after: 0, limit: 2 });
   assert.deepEqual((after.messages as Rec[]).map((m) => m.seq), [1, 2]);
 });

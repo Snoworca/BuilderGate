@@ -163,7 +163,7 @@ test('FR-MSG-024 AC-5, FR-MSG-011 AC-5/AC-6: after the 1 s wait a member answers
   assert.deepEqual(texts(bob, 'b2'), ['[BG-ROOM:팀 | api] 반쯤 끊긴 링크']);
   const after = await view(bob, roomId);
   assert.deepEqual((after.outbox as Rec[]).map((message) => [message.clientMsgId, message.localReceipt]), [[sent.messageId, { pasted: 1 }]]);
-  assert.equal((after.host as Rec).online, false, 'the host-missed handling ran');
+  assert.equal(typeof (after.host as Rec).offlineSince, 'string', 'the host-missed handling ran');
 });
 
 // @req FR-MSG-024 AC-5
