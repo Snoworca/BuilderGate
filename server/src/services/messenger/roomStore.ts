@@ -290,7 +290,11 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR, options
     const text = await fs.readFile(file, 'utf8').catch(() => null);
     if (text !== null) {
       try {
-        return JSON.parse(text) as T;
+        const value = JSON.parse(text) as T;
+        // @req FR-MSG-030 AC-15 AC-16: a file repaired on disk is readable again, so trying again can succeed.
+        unreadable.delete(file);
+        lostFiles.delete(file);
+        return value;
       } catch {
         unreadable.add(file);
         const kept = `${file}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`;
@@ -305,6 +309,8 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR, options
     }
     try {
       const value = JSON.parse(backup) as T;
+      // @req FR-MSG-030 AC-15 AC-16: the .bak was read, so the state is not lost any more.
+      lostFiles.delete(file);
       if (text !== null) console.warn(`[Messenger] Restored ${path.basename(file)} from ${path.basename(file)}.bak`);
       return value;
     } catch {
