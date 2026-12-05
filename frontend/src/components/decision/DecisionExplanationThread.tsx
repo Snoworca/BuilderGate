@@ -71,7 +71,7 @@ function statusKey(entry: DecisionExplanationView): MessageKey | null {
 // @req FR-DEC-012 AC-14
 /** Why a question is held, the first reason only; null once it is delivered, answered, failed or closed. */
 function holdReason(entry: DecisionExplanationView): DecisionHoldReason | null {
-  return statusKey(entry) === 'decision.explain.status.notDelivered' ? entry.reasons[0] : null;
+  return statusKey(entry) === 'decision.explain.status.notDelivered' ? entry.reasons[0] ?? null : null;
 }
 
 type PickerFor = { kind: 'ask'; question: string } | { kind: 'move'; questionId: string; current: string | null };
