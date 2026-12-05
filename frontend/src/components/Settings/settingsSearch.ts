@@ -75,6 +75,8 @@ export const SETTINGS_CARD_SEARCH_KEYS = {
     labels: ['settings.redraw.onWorkspaceSwitch', 'settings.redraw.onTabSwitch', 'settings.redraw.delay'],
   },
   mobileScroll: { title: 'settings.mobileScroll.title', labels: ['settings.mobileScroll.speed', 'settings.mobileScroll.tabLabel'] },
+  // @req FR-MSG-026 AC-5
+  messenger: { title: 'settings.messenger.title', labels: ['settings.messenger.moveSuggestion'] },
 } as const satisfies Record<string, CardSearchKeys>;
 
 export type SettingsSearchCardId = keyof typeof SETTINGS_CARD_SEARCH_KEYS;

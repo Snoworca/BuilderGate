@@ -7,7 +7,7 @@ import type { TodoItem } from '../components/Todo/todoModel.ts';
 import type { RoleSnapshot } from '../components/SessionRoles/roleTypes.ts';
 import { readRoleChangeAnswer, roleChangeRequest, type RoleChangeAnswer, type RoleMenuAction } from '../components/SessionRoles/roleModel.ts';
 import { readSearchStatus, type MemorySearchStatus } from '../components/MemoryIndex/memorySearchModel.ts';
-import type { Contact, Invite, InvitePolicy, LanStatus, MessengerState, Room, RoomDetail, RoomSummary, RoomVisibility, SearchResult, SendResult } from '../components/Messenger/messengerTypes.ts';
+import type { Contact, Invite, InvitePolicy, LanStatus, MessengerSettingsView, MessengerState, Room, RoomDetail, RoomSummary, RoomVisibility, SearchResult, SendResult } from '../components/Messenger/messengerTypes.ts';
 import { messengerErrorKey, messengerErrorParams } from '../components/Messenger/messengerErrors.ts';
 import type { PeerLinksRejection, PeerLinksResponse } from '../components/McpControlManager/peerLinksModel.ts';
 import type { UsageSendResult, UsageSettingsUpdate, UsageState } from '../components/UsageLimits/usageLimitsTypes.ts';
@@ -1511,6 +1511,9 @@ export const messengerApi = {
   // FR-MSG-014 AC-3/AC-4: protocol and allowList are sent only when they change.
   setLan: (body: { receiving: boolean; port?: number; protocol?: 'http' | 'https'; allowList?: string[] }) =>
     messengerCall<{ ok: true } & LanStatus>('PATCH', '/lan', body),
-  setWebhook: (webhookUrl: string) => messengerCall<{ ok: true; hasWebhook: boolean }>('PATCH', '/settings', { webhookUrl }),
+  // @req FR-MSG-026 AC-4 AC-5 AC-6: the one browser entry point of the messenger settings; a patch names only the keys it changes.
+  settings: () => messengerCall<{ ok: true } & MessengerSettingsView>('GET', '/settings'),
+  patchSettings: (patch: { webhookUrl?: string; hideMoveSuggestion?: boolean }) =>
+    messengerCall<{ ok: true } & MessengerSettingsView>('PATCH', '/settings', patch),
   search: (query: string) => messengerCall<SearchResult & { ok: true }>('GET', `/search?q=${encodeURIComponent(query)}`),
 };

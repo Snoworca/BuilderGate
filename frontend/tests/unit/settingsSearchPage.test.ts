@@ -52,6 +52,10 @@ mock.module('../../src/services/api.ts', {
     usageLimitsApi: { get: () => new Promise(() => {}) },
     // The passkey card (FR-PASSKEY-001) also stays on its loading line.
     passkeyApi: { getStatus: () => new Promise(() => {}), list: () => new Promise(() => {}) },
+    // FR-MSG-026 AC-5: the Messenger card loads on its own; left pending like the passkey card.
+    messengerApi: { settings: () => new Promise(() => {}) },
+    // MessengerCard takes errorText from messengerFormat.ts, which imports mcpControlApi.
+    mcpControlApi: {},
   },
 });
 

@@ -232,6 +232,12 @@ export interface LanStatus {
   receivingByDefault?: true;
 }
 
+/** @req FR-MSG-026 AC-4: GET and PATCH /api/messenger/settings; the webhook address itself never comes back. */
+export interface MessengerSettingsView {
+  hasWebhook: boolean;
+  hideMoveSuggestion: boolean;
+}
+
 export interface MessengerState {
   me: { name: string };
   lan: LanStatus;

@@ -2410,6 +2410,8 @@
   "messenger.picker.personOnly": "Person only",
   "messenger.picker.personOnlyHint": "Name the person, not a session: nothing is pasted; their unread count turns red.",
   "messenger.room.moveSuggested": "This PC was off for {hours} hours in the last 7 days, so other members' messages waited. Moving the room to a PC that stays on overnight would help.",
+  "messenger.room.moveSuggestedHide": "Don't show again",
+  "messenger.room.moveSuggestedHidden": "The move suggestion is now hidden in every room. You can turn it back on in Settings > Messenger.",
   "messenger.delivery.skippedNotReady.one": "{count} session's agent screen was not ready",
   "messenger.delivery.skippedNotReady.other": "{count} sessions' agent screens were not ready",
   "messenger.delivery.skippedInputBusy.one": "{count} session was busy restoring its screen and took no input",
@@ -2568,5 +2570,10 @@
   "settings.diagnostics.title": "Diagnostics",
   "settings.diagnostics.description": "Records for finding the cause of a problem.",
   "settings.diagnostics.inputLatencyLog": "Input latency log",
-  "settings.diagnostics.inputLatencyLogHelp": "While you type in a terminal, writes the input latency to the server log once a minute. Turn it on to find out why input is slow."
+  "settings.diagnostics.inputLatencyLogHelp": "While you type in a terminal, writes the input latency to the server log once a minute. Turn it on to find out why input is slow.",
+  "settings.messenger.title": "Messenger",
+  "settings.messenger.description": "Messenger choices of this PC. A change applies at once.",
+  "settings.messenger.loading": "Loading the messenger settings…",
+  "settings.messenger.moveSuggestion": "Suggest moving a room when this PC was off",
+  "settings.messenger.moveSuggestionHelp": "When this PC keeps a room and was off for more than 1 hour in the last 7 days, the room suggests moving it to a PC that stays on."
 }

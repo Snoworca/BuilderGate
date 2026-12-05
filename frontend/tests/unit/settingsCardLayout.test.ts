@@ -7,11 +7,13 @@ import { SETTINGS_CARD_PAIRS, settingsCardOrder } from '../../src/components/Set
 // FR-MEM-026 AC-4: the lead and coordinator card is gone, so the memory card has no partner; with an
 // odd number of cards the shortest one ends the grid alone, where it leaves the smallest empty half.
 // OBS-BGSTAB-012 AC-8 (#330): the diagnostics card, one check box like memory, pairs with memory.
+// FR-MSG-026 AC-5 (#362): the Messenger card, one switch like memory, ends the grid alone.
 
 test('FR-UIDS-021 AC-8: every card has one place and the rows pair cards of similar size', () => {
   const ids = SETTINGS_CARD_PAIRS.flat();
   assert.equal(new Set(ids).size, ids.length, 'a card appears twice');
-  assert.equal(ids.length, 20);
+  assert.equal(ids.length, 21);
+  assert.ok((ids as readonly string[]).includes('messenger'), 'FR-MSG-026 AC-5: the messenger card has a place');
   assert.ok((ids as readonly string[]).includes('diagnostics'), 'OBS-BGSTAB-012 AC-8: the diagnostics card has a place');
   assert.equal((ids as readonly string[]).includes('sessionRoles'), false, 'FR-MEM-026 AC-4: no lead and coordinator card');
   // measured natural heights (px, 1268px window, ko) on 2026-11-30
@@ -27,6 +29,8 @@ test('FR-UIDS-021 AC-8: every card has one place and the rows pair cards of simi
     // OBS-BGSTAB-012 AC-8: not measured in a browser. One check box with a one-line help, the same
     // shape as the memory card, so it is taken to be the memory card's height.
     diagnostics: 114,
+    // FR-MSG-026 AC-5: not measured in a browser. One switch with a one-line help, the memory card's shape.
+    messenger: 114,
   };
   const rows = SETTINGS_CARD_PAIRS as readonly (readonly string[])[];
   rows.forEach((row, index) => {
@@ -50,4 +54,6 @@ test('FR-UIDS-021 AC-8: the settings page places every card by that order', () =
   assert.ok(cards.length >= 13);
   for (const tag of cards) assert.match(tag, /\border=\{settingsCardOrder\(/, tag);
   assert.match(source, /<PasskeyCard order=\{settingsCardOrder\('passkey'\)\}/);
+  // FR-MSG-026 AC-5: the self-saving Messenger card, placed and searchable like the passkey card.
+  assert.match(source, /<MessengerCard order=\{settingsCardOrder\('messenger'\)\} hidden=\{!shownCardIds\.has\('messenger'\)\}/);
 });
