@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "run_id": "2026-12-05.BuilderGate.decision-followup",
-  "run_contract": "docs/research/decision-followup/00.run-contract.md@sha256:bc15d91518eed1529d358134a045d629b42ee62bb0b32bc6145191d4dac74aec",
+  "run_contract": "docs/research/decision-followup/00.run-contract.md@sha256:42d96357d3b4cc0d888635489906d96802bd0f14f6e1bb4b23003810a3a6422a",
   "frozen": {
     "engine": "kiwi-orchestrator",
     "work_root": "docs/research/decision-followup/",
@@ -48,24 +48,36 @@
         "kind": "git-trailer",
         "ref": "32ad8f53 Orch-Verb=commit-run-artifacts"
       }
+    },
+    {
+      "key": "waves-1..4",
+      "proof": {
+        "kind": "git-ref",
+        "ref": "kiwi/orch/2026-12-05.BuilderGate.decision-followup/integration"
+      }
+    },
+    {
+      "key": "final",
+      "proof": {
+        "kind": "fs-exists",
+        "ref": "docs/research/decision-followup/final/live-recheck.json"
+      }
     }
   ],
   "open": [],
   "blocked_on": null,
   "position": {
-    "wave": 0,
-    "stage": 0,
-    "phase": "srs"
+    "wave": 4,
+    "stage": 4,
+    "phase": "done"
   },
   "next_action": {
-    "verb": "register-wave-srs",
+    "verb": "final-verify",
     "args": {
-      "prd": "docs/prd/2026-12-05.decision-followup.prd.md"
+      "note": "run complete; integration branch awaits the user merge decision"
     },
-    "preconditions": [
-      "P-DESIGN-FROZEN"
-    ]
+    "preconditions": []
   },
   "invariant_digest": "sha256:2e001dc53a4c897c367dc09cff1d457cfae854c6d56c7ac3056f2f5ac63ee649",
-  "written_at": "2026-12-05T00:21:08.502Z"
+  "written_at": "2026-12-05T07:56:25.486Z"
 }
