@@ -68,7 +68,7 @@ const mibText = (bytes: number) => {
 
 /** A size in MiB, saved in bytes when the field is left with a new value. */
 function SizeField({ testId, label, help, bytes, disabled, onSave }: {
-  testId: string; label: string; help: string; bytes: number; disabled: boolean; onSave: (bytes: number) => void;
+  testId: string; label: string; help: string; bytes: number; disabled: boolean; onSave: (bytes: number) => Promise<boolean>;
 }) {
   const [draft, setDraft] = useState(String(mib(bytes)));
   // @req FR-MSG-029 AC-7 AC-10: whether the user edited the field since the server's value arrived or since a save.
@@ -79,8 +79,8 @@ function SizeField({ testId, label, help, bytes, disabled, onSave }: {
     if (!edited) return;
     const value = Number(draft);
     if (!Number.isFinite(value) || value <= 0 || value * MiB === bytes) return;
-    setEdited(false);
-    onSave(Math.round(value * MiB));
+    // @req FR-MSG-029 AC-7: a refused save keeps the field edited, so leaving it again tries again.
+    void onSave(Math.round(value * MiB)).then((saved) => { if (saved) setEdited(false); });
   };
   return (
     <Field className="settings-field-row" label={label} htmlFor={testId} help={help}>
@@ -120,7 +120,7 @@ function FolderField({ testId, label, value, unavailable, disabled, onMove }: {
 
 function StorageSection({ settings, storage, busy, onPatch, onRetry }: {
   settings: MessengerSettingsView; storage: MessengerStorageView; busy: boolean;
-  onPatch: (patch: MessengerSettingsPatch) => void; onRetry: () => void;
+  onPatch: (patch: MessengerSettingsPatch) => Promise<boolean>; onRetry: () => void;
 }) {
   const unavailable = storage.state === 'storage-unavailable';
   const moving = storage.move !== undefined;
@@ -159,7 +159,7 @@ function StorageSection({ settings, storage, busy, onPatch, onRetry }: {
         value={storage.filesDir ?? ''}
         unavailable={unavailable}
         disabled={busy || moving}
-        onMove={(folder) => onPatch({ filesDir: folder })}
+        onMove={(folder) => void onPatch({ filesDir: folder })}
       />
       <FolderField
         testId="settings-messenger-logs-dir"
@@ -167,7 +167,7 @@ function StorageSection({ settings, storage, busy, onPatch, onRetry }: {
         value={storage.logsDir ?? ''}
         unavailable={unavailable}
         disabled={busy || moving}
-        onMove={(folder) => onPatch({ logsDir: folder })}
+        onMove={(folder) => void onPatch({ logsDir: folder })}
       />
       {storage.move && (
         <ProgressBar
@@ -225,13 +225,16 @@ export function MessengerCard({ order, hidden }: { order?: number; /** FR-UIDS-0
     }
   };
 
-  const saveStorage = async (work: () => Promise<MessengerSettingsView>) => {
+  /** @req FR-MSG-029 AC-7: true when the server took the change. */
+  const saveStorage = async (work: () => Promise<MessengerSettingsView>): Promise<boolean> => {
     setBusy(true);
     setStorageError(null);
     try {
       setSettings(await work());
+      return true;
     } catch (reason) {
       setStorageError(refusalText(reason));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -272,7 +275,7 @@ export function MessengerCard({ order, hidden }: { order?: number; /** FR-UIDS-0
             settings={settings}
             storage={settings.storage}
             busy={busy}
-            onPatch={(patch) => void saveStorage(() => messengerApi.patchSettings(patch))}
+            onPatch={(patch) => saveStorage(() => messengerApi.patchSettings(patch))}
             onRetry={() => void saveStorage(() => messengerApi.retryStorage())}
           />
         )}
