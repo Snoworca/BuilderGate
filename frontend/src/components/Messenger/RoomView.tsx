@@ -80,8 +80,9 @@ export function RoomView({
   const [actionError, setActionError] = useState<string | null>(null);
   const [noticeClosed, setNoticeClosed] = useState(false);
   const [contactsNoticeClosed, setContactsNoticeClosed] = useState(false);
-  // @req FR-MSG-027 AC-4 AC-5: hidden from this view at once; the server's broadcast hides it in every other room and browser.
-  const [moveHidden, setMoveHidden] = useState(false);
+  // @req FR-MSG-027 AC-4 AC-5 AC-7: 'saving' hides the banner while the choice is sent and the room reloads; once saved the
+  // server's moveSuggested drives the banner, so turning the suggestion back on in Settings shows it again here.
+  const [moveHide, setMoveHide] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [cardBusy, setCardBusy] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
@@ -191,17 +192,17 @@ export function RoomView({
       setActionError(errorText(reason));
     }
   };
-  // @req FR-MSG-027 AC-4: nothing is hidden unless the server saved the choice.
+  // @req FR-MSG-027 AC-4 AC-7: hidden at once, shown again if the save fails; after the save the server's answer decides.
   const hideMoveSuggestion = () => {
-    setMoveHidden(true);
+    setMoveHide('saving');
     void run(async () => {
       try {
         await messengerApi.patchSettings({ hideMoveSuggestion: true });
       } catch (reason) {
-        setMoveHidden(false);
+        setMoveHide('idle');
         throw reason;
       }
-    });
+    }).then(() => setMoveHide((current) => (current === 'saving' ? 'saved' : current)));
   };
   // One answer at a time: the server drops the card with the first, so a second press would only report it gone.
   const answerCard = (newcomer: string, accept: boolean) => {
@@ -355,7 +356,7 @@ export function RoomView({
           </span>
         </div>
       )}
-      {move !== null && !moveHidden && (
+      {move !== null && moveHide !== 'saving' && (
         <div className="msgr-banner msgr-banner-info" role="status">
           <span aria-hidden="true">ⓘ</span>
           <span>{t('messenger.room.moveSuggested', { hours: move.hours })}</span>
@@ -364,7 +365,7 @@ export function RoomView({
           <Button size="sm" variant="secondary" onClick={hideMoveSuggestion}>{t('messenger.room.moveSuggestedHide')}</Button>
         </div>
       )}
-      {moveHidden && <div className="msgr-ok msgr-err-pad" role="status">{t('messenger.room.moveSuggestedHidden')}</div>}
+      {moveHide === 'saved' && move === null && <div className="msgr-ok msgr-err-pad" role="status">{t('messenger.room.moveSuggestedHidden')}</div>}
       {(summary?.invitesWaitingHost?.length ?? 0) > 0 && (
         <div className="msgr-banner msgr-banner-warn" role="status">
           <span aria-hidden="true">⏾</span>

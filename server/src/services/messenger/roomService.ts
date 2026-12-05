@@ -259,6 +259,8 @@ export class RoomService {
   private directory: DirectoryEntry[] = [];
   /** @req FR-MSG-026 AC-3: replaced by reference, never changed in place. */
   private settings: MessengerSettings = MESSENGER_SETTINGS_DEFAULTS;
+  /** @req FR-MSG-026 AC-3: settings patches, one after another; each starts from what the previous one left. */
+  private readonly settingsPatches = new Map<string, Promise<unknown>>();
   private readonly chains = new Map<string, Promise<unknown>>();
   /** @req FR-MSG-024 AC-13 FR-MSG-025 AC-3: each room's last post to its keeping PC; the room's next post starts after it settles. */
   private readonly postChains = new Map<string, Promise<unknown>>();
@@ -431,7 +433,7 @@ export class RoomService {
     }
     return {
       me: { name: self },
-      hasWebhook: Boolean(this.settings.webhookUrl),
+      hasWebhook: messengerSettingsView(this.settings).hasWebhook,
       rooms,
       invites: this.invites.filter((invite) => !invite.declined).map((invite) => ({
         id: invite.id, room: invite.room, invitedBy: invite.invitedBy, at: invite.at,
@@ -974,17 +976,20 @@ export class RoomService {
   }
 
   /**
-   * @req FR-MSG-026 AC-2 AC-3 AC-7 FR-MSG-015 AC-3 FR-MSG-027 AC-4 AC-7: the one writer of settings.json. The new settings
-   * replace the old by reference before the save, so a second patch builds on the first; the store's per-file chain keeps
-   * the writes in order. A refused patch changes nothing.
+   * @req FR-MSG-026 AC-2 AC-3 AC-7 FR-MSG-015 AC-3 FR-MSG-027 AC-4 AC-6 AC-7: the one writer of settings.json. Patches run one
+   * after another, each computed from the settings the previous one left. The new settings replace the old by reference only
+   * after the save succeeds, so memory always equals the file; a failed save rejects (the route answers 500), changes nothing
+   * and tells no browser. A refused patch changes nothing.
    */
-  async patchSettings(patch: unknown): Promise<Rec> {
-    const result = applyMessengerSettingsPatch(this.settings, patch);
-    if (!result.ok) return result;
-    this.settings = result.settings;
-    await this.deps.store.saveSettings(result.settings);
-    this.changed(undefined, 'settings');
-    return this.settingsView();
+  patchSettings(patch: unknown): Promise<Rec> {
+    return chainAfter(this.settingsPatches, 'settings', async () => {
+      const result = applyMessengerSettingsPatch(this.settings, patch);
+      if (!result.ok) return result;
+      await this.deps.store.saveSettings(result.settings);
+      this.settings = result.settings;
+      this.changed(undefined, 'settings');
+      return this.settingsView();
+    });
   }
 
   // ---------------------------------------------------------------------------------------------

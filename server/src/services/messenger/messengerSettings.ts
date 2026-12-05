@@ -32,7 +32,9 @@ interface KeySpec<K extends keyof MessengerSettings> {
   parse(value: unknown): Parsed<MessengerSettings[K]>;
 }
 
-const KEYS: { [K in keyof MessengerSettings]-?: KeySpec<K> } = {
+type SettingKey = keyof MessengerSettings;
+
+const KEYS: { [K in SettingKey]: KeySpec<K> } = {
   webhookUrl: {
     expected: 'an http(s) URL, or empty to clear',
     parse: (value) => {
@@ -50,6 +52,9 @@ const KEYS: { [K in keyof MessengerSettings]-?: KeySpec<K> } = {
 
 const KEY_NAMES = Object.keys(KEYS) as Array<keyof MessengerSettings>;
 
+/** Settings being built: known keys only, each with its own type. */
+type SettingsDraft = { -readonly [K in keyof MessengerSettings]: MessengerSettings[K] };
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -58,40 +63,45 @@ function isKnownKey(key: string): key is keyof MessengerSettings {
   return Object.prototype.hasOwnProperty.call(KEYS, key);
 }
 
-function freeze(fields: Record<string, unknown>): MessengerSettings {
-  const settings: Record<string, unknown> = {};
-  for (const key of KEY_NAMES) if (fields[key] !== undefined) settings[key] = fields[key];
-  return Object.freeze(settings) as unknown as MessengerSettings;
+/** Puts the parsed value of `key` into the draft; answers false, changing nothing, when the value is not valid. */
+function setParsed<K extends keyof MessengerSettings>(draft: SettingsDraft, key: K, value: unknown): boolean {
+  const parsed = KEYS[key].parse(value);
+  if (parsed.valid) draft[key] = parsed.value;
+  return parsed.valid;
+}
+
+function copyDefined<K extends keyof MessengerSettings>(to: SettingsDraft, from: SettingsDraft, key: K): void {
+  const value = from[key];
+  if (value !== undefined) to[key] = value;
+}
+
+/** Settings with only the known keys whose value is defined, frozen. */
+function freezeDefinedKnownKeys(draft: SettingsDraft): MessengerSettings {
+  const settings: SettingsDraft = { ...MESSENGER_SETTINGS_DEFAULTS };
+  for (const key of KEY_NAMES) copyDefined(settings, draft, key);
+  return Object.freeze(settings);
 }
 
 /** Keeps every known key with a valid value; an invalid or missing value takes the default, an unknown key is dropped. */
 export function readMessengerSettings(raw: unknown): MessengerSettings {
   const stored = isRecord(raw) ? raw : {};
-  const fields: Record<string, unknown> = { ...MESSENGER_SETTINGS_DEFAULTS };
-  for (const key of KEY_NAMES) {
-    if (!(key in stored)) continue;
-    const parsed = KEYS[key].parse(stored[key]);
-    if (parsed.valid) fields[key] = parsed.value;
-  }
-  return freeze(fields);
+  const draft: SettingsDraft = { ...MESSENGER_SETTINGS_DEFAULTS };
+  for (const key of KEY_NAMES) if (key in stored) setParsed(draft, key, stored[key]);
+  return freezeDefinedKnownKeys(draft);
 }
 
 /** A new settings object with the patch applied, or VALIDATION_ERROR naming every unknown key and bad value. */
 export function applyMessengerSettingsPatch(current: MessengerSettings, patch: unknown): MessengerSettingsPatchResult {
   if (!isRecord(patch)) return { ok: false, code: 'VALIDATION_ERROR', fieldErrors: { settings: 'an object of settings' } };
-  const fields: Record<string, unknown> = { ...current };
-  const fieldErrors: Record<string, string> = {};
+  const draft: SettingsDraft = { ...current };
+  // @req FR-MSG-026 AC-2: errors are gathered as entries, so a key such as "__proto__" becomes an own key of fieldErrors.
+  const errors: Array<[string, string]> = [];
   for (const [key, value] of Object.entries(patch)) {
-    if (!isKnownKey(key)) {
-      fieldErrors[key] = 'not a messenger setting';
-      continue;
-    }
-    const parsed = KEYS[key].parse(value);
-    if (parsed.valid) fields[key] = parsed.value;
-    else fieldErrors[key] = KEYS[key].expected;
+    if (!isKnownKey(key)) errors.push([key, 'not a messenger setting']);
+    else if (!setParsed(draft, key, value)) errors.push([key, KEYS[key].expected]);
   }
-  if (Object.keys(fieldErrors).length > 0) return { ok: false, code: 'VALIDATION_ERROR', fieldErrors };
-  return { ok: true, settings: freeze(fields) };
+  if (errors.length > 0) return { ok: false, code: 'VALIDATION_ERROR', fieldErrors: Object.fromEntries(errors) };
+  return { ok: true, settings: freezeDefinedKnownKeys(draft) };
 }
 
 export function messengerSettingsView(settings: MessengerSettings): MessengerSettingsView {
