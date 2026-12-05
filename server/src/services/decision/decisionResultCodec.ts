@@ -146,6 +146,15 @@ export function deciderNameProblem(by: unknown): string | undefined {
 
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/;
 const AT_MAX_CHARS = 30;
+const AT_SECONDS_CHARS = 'YYYY-MM-DDTHH:MM:SS'.length;
+
+// @req SEC-DEC-003 AC-10
+/** Whether at is a UTC time that exists: Date rolls a day such as 02-30 over, so the fields must come back as written. */
+function isRealUtcTime(at: string): boolean {
+  if (at.length > AT_MAX_CHARS || !ISO_UTC.test(at)) return false;
+  const time = Date.parse(at);
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, AT_SECONDS_CHARS) === at.slice(0, AT_SECONDS_CHARS);
+}
 const HASH = /^[0-9a-f]{64}$/i;
 const MACHINE_LINE = /BGDR(\d+):/g;
 const RESULT_FIELDS = ['v', 'id', 'hash', 'by', 'at', 'lang', 'answers', 'overallNote'] as const;
@@ -200,7 +209,7 @@ export function parseDecisionResultText(text: unknown): DecisionResultParse {
   if (typeof hash !== 'string' || !HASH.test(hash)) return unreadable('hash must be 64 hex characters');
   const nameProblem = deciderNameProblem(by);
   if (nameProblem) return unreadable(nameProblem);
-  if (typeof at !== 'string' || at.length > AT_MAX_CHARS || !ISO_UTC.test(at) || Number.isNaN(Date.parse(at))) return unreadable('at must be an ISO 8601 UTC time');
+  if (typeof at !== 'string' || !isRealUtcTime(at)) return unreadable('at must be an ISO 8601 UTC time');
   if (typeof lang !== 'string') return unreadable('lang must be text');
   if (!Array.isArray(answers)) return unreadable('answers must be an array');
   if (overallNote !== null && typeof overallNote !== 'string') return unreadable('overallNote must be text or null');
