@@ -1663,3 +1663,65 @@ test('IR-DEC-004 AC-2 SEC-DEC-001 AC-5: the explain audit names the request id a
   assert.doesNotMatch(JSON.stringify(event), new RegExp(secret));
   assert.deepEqual(event.targetBinding, { id });
 });
+
+const BACKTICKS = '\u0060\u0060\u0060';
+const NINE_MARKERS = '> - > - > - > - > x';
+
+test('IR-DEC-002 AC-14: list and quote markers inside a fenced code block do not count toward nesting depth', async () => {
+  const samples: Array<{ name: string; background: string }> = [
+    { name: 'nine quote and list markers on a line of a backtick block', background: 'intro\n\n' + BACKTICKS + 'text\n' + NINE_MARKERS + '\n' + BACKTICKS },
+    { name: 'nine list levels by indentation in a tilde block closed by a longer run', background: '~~~\n' + nestedList(9, (n) => '  '.repeat(n)) + '\n~~~~' },
+    { name: 'a shorter run inside the block does not close it', background: BACKTICKS + '\u0060\n' + BACKTICKS + '\n' + NINE_MARKERS + '\n' + BACKTICKS + '\u0060' },
+    { name: 'a block inside a two-level quote: the markers after the quote prefix are code', background: '> > ' + BACKTICKS + '\n> > - - - - - - - x\n> > ' + BACKTICKS },
+    { name: 'a block indented into a list item: the markers after the indentation are code', background: '- step\n\n  ' + BACKTICKS + 'yaml\n  - - - - - - - - - x\n  ' + BACKTICKS },
+    { name: 'a block right after a paragraph line', background: 'Config:\n' + BACKTICKS + '\n' + NINE_MARKERS + '\n' + BACKTICKS + '\nDone.' },
+    { name: 'CRLF line ends', background: BACKTICKS + '\r\n' + NINE_MARKERS + '\r\n' + BACKTICKS + '\r\n' },
+  ];
+  const { call } = await harness();
+  for (const sample of samples) {
+    const answer = await call('buildergate.decision.request', { ...minimal(sample.name), background: sample.background });
+    assert.equal(answer.ok, true, sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
+  }
+});
+
+test('IR-DEC-002 AC-14: the counted depth is never below the real depth: nine real levels are refused with and without fences, and markers after a closed fence count again', async () => {
+  const fenced = BACKTICKS + '\ncode\n' + BACKTICKS;
+  const samples: Array<{ name: string; background: string }> = [
+    { name: 'nine levels with no fence', background: NINE_MARKERS },
+    { name: 'nine levels after a closed fence', background: fenced + '\n\n' + NINE_MARKERS },
+    { name: 'nine levels after a closed fence that held markers', background: BACKTICKS + '\n' + NINE_MARKERS + '\n' + BACKTICKS + '\n' + NINE_MARKERS },
+    { name: 'nine levels before a fence', background: nestedList(9, (n) => '  '.repeat(n)) + '\n\n' + fenced },
+    { name: 'a fence that opens under nine quote markers', background: '> > > > > > > > > ' + BACKTICKS + '\n> > > > > > > > > x\n> > > > > > > > > ' + BACKTICKS },
+    { name: 'an unclosed fence in a quote ends with the quote', background: '> ' + BACKTICKS + '\n> code\n\n' + NINE_MARKERS },
+    { name: 'an unclosed fence in a list item ends with the item', background: '- a\n  ' + BACKTICKS + '\n- - - - - - - - - x' },
+    { name: 'a backtick run with a backtick in its info string opens nothing', background: BACKTICKS + 'a\u0060b\n' + NINE_MARKERS },
+    { name: 'a fence run indented as code opens nothing', background: 'intro\n\n    ' + BACKTICKS + '\n\n' + NINE_MARKERS },
+    { name: 'a fence run inside an HTML block opens nothing', background: '<div>\n' + BACKTICKS + '\n</div>\n\n' + NINE_MARKERS },
+    { name: 'a fence run inside an HTML comment opens nothing', background: '<!--\n' + BACKTICKS + '\n-->\n\n' + NINE_MARKERS },
+    { name: 'a run of the other fence character does not close the block', background: '~~~\n' + BACKTICKS + '\n~~~\n' + NINE_MARKERS + '\n' + BACKTICKS },
+  ];
+  for (const sample of samples) {
+    const { call, service } = await harness();
+    const answer = await call('buildergate.decision.request', { ...minimal(sample.name), background: sample.background });
+    assert.equal(answer.code, 'DECISION_TOO_LARGE', sample.name + ': ' + JSON.stringify(answer).slice(0, 300));
+    assert.equal(answer.field, 'background', sample.name);
+    assert.equal(answer.limit, 8, sample.name);
+    assert.equal(storedCount(service), 0, sample.name + ' stores nothing');
+  }
+});
+
+test('IR-DEC-002 AC-14: the quote prefix of the lines inside a fenced block in a two-level quote keeps its depth and its structure weight', async () => {
+  // Each line inside weighs its depth (2) times the lines and markers before it (3 a line): 1,000 lines weigh 3,003,000.
+  const quoted = (lines: number) => '> > ' + BACKTICKS + '\n' + '> > x\n'.repeat(lines) + '> > ' + BACKTICKS;
+  const { call, service } = await harness();
+  const over = await call('buildergate.decision.request', { ...minimal(), background: quoted(1_000) });
+  assert.equal(over.code, 'DECISION_TOO_LARGE', JSON.stringify(over).slice(0, 300));
+  assert.equal(over.field, 'request');
+  assert.equal(over.limit, 3_000_000);
+  assert.equal(storedCount(service), 0);
+  const within = await call('buildergate.decision.request', { ...minimal(), background: quoted(900) });
+  assert.equal(within.ok, true, JSON.stringify(within).slice(0, 300));
+  // The same lines with markers after the prefix weigh the same: the markers are code, the prefix is not.
+  const marked = await call('buildergate.decision.request', { ...minimal(), background: '> > ' + BACKTICKS + '\n' + '> > - - - - - - - x\n'.repeat(900) + '> > ' + BACKTICKS });
+  assert.equal(marked.ok, true, JSON.stringify(marked).slice(0, 300));
+});
