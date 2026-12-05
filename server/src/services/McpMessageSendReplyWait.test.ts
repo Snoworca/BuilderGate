@@ -144,3 +144,51 @@ test('FR-MCP-011 AC-9: the server instructions tell the sender to end its turn a
   assert.match(instructions, /\breply arrives later as input in your terminal\b/);
   assert.match(instructions, /\bwait\b/);
 });
+
+// @req FR-MCP-011 AC-9
+test('FR-MCP-011 AC-9: a delivered message to a session of a linked server carries next once, at the top level only', async () => {
+  for (const deliveryMode of [undefined, 'submit']) {
+    const mode = deliveryMode ? { deliveryMode } : {};
+    const label = String(deliveryMode ?? 'default');
+    const receiverDelivered: Rec[] = [];
+    const receiver = createMcpToolService({
+      listSessions: () => [{ sessionKey: 'k-x', sessionId: 's-x', alias: 'remote', workspaceId: 'ws-9', bindingLifecycle: 'live' }],
+      deliverMessage: (delivery: Rec) => { receiverDelivered.push(delivery); return { ok: true, status: 'delivered' }; },
+    } as never) as { callTool: (r: unknown) => Promise<Rec> };
+    const peerLinks = {
+      nodeName: () => 'master',
+      hasPeer: (name: string) => name === 'pc-a',
+      // What the receiving end of a link does with a queued frame (peerLinkManager): run the tool as an mcp-peer actor.
+      sendMessage: async (input: Rec) => {
+        const scopes = input.scopes as string[];
+        const result = await receiver.callTool({
+          name: input.tool,
+          arguments: input.args,
+          actor: { type: 'mcp-peer', peer: 'master', scopes, linkScopes: scopes },
+        });
+        return { ok: true, status: 'delivered', messageId: 'm-1', peer: input.peer, seq: 1, result };
+      },
+      call: async () => ({ ok: false, code: 'UNKNOWN_TOOL' }),
+      list: () => [{ name: 'pc-a', direction: 'outbound', state: 'connected', queued: 0 }],
+      messageStatus: () => undefined,
+    };
+    const sender = createMcpToolService({
+      listSessions: () => SESSIONS,
+      deliverMessage: () => ({ ok: true, status: 'delivered' }),
+      peerLinks,
+    } as never) as { callTool: (r: unknown) => Promise<Rec> };
+    const send = (args: Rec) => sender.callTool({ name: 'buildergate.message.send', arguments: { prompt: 'status?', ...args }, actor: SENDER });
+
+    const local = await send({ sessionKey: 'R', ...mode });
+    const answer = await send({ target: 'pc-a/k-x', ...mode });
+    console.log(label, 'linked result keys:', Object.keys(answer).sort().join(', '), '| result keys:', Object.keys(answer.result ?? {}).sort().join(', '));
+    assert.equal(answer.ok, true, JSON.stringify(answer));
+    assert.equal(answer.status, 'delivered', label);
+    assert.equal(receiverDelivered.length, 1, `the receiving server delivered the message (${label})`);
+    assert.equal(receiverDelivered[0]!.deliveryMode, deliveryMode ?? 'paste', label);
+    assert.equal(answer.result.ok, true, JSON.stringify(answer.result));
+    assert.equal(typeof answer.next, 'string', label);
+    assert.equal(answer.next, local.next, label);
+    assert.equal('next' in answer.result, false, `the receiving server's own result repeats next (${label}): ${JSON.stringify(Object.keys(answer.result))}`);
+  }
+});
