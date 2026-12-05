@@ -574,6 +574,9 @@ export class RoomService {
   // UI operations (contract §9)
 
   async createRoom(input: { name: unknown; sessions: unknown; people: unknown; message?: unknown; visibility?: unknown }): Promise<Rec> {
+    // @req FR-MSG-030 AC-15 AC-16: no room is made, numbered or logged while the store is missing.
+    const refused = this.storageRefusal();
+    if (refused) return refused;
     const name = typeof input.name === 'string' ? input.name.trim() : '';
     if (name.length < 1 || name.length > ROOM_NAME_MAX) return fail('VALIDATION_ERROR', { fieldErrors: { name: `1 to ${ROOM_NAME_MAX} characters` } });
     if (hasInvalidNameChars(name)) return fail('NAME_INVALID_CHAR', { fieldErrors: { name: 'no control characters, ] or |' } });
@@ -732,6 +735,9 @@ export class RoomService {
   }
 
   async acceptInvite(inviteId: string, input: { sessions?: unknown; personOnly?: unknown; enter?: unknown; contacts?: unknown }): Promise<Rec> {
+    // @req FR-MSG-030 AC-15 AC-16
+    const refused = this.storageRefusal();
+    if (refused) return refused;
     const invite = this.invites.find((candidate) => candidate.id === inviteId && !candidate.declined);
     if (!invite) return fail('INVITE_NOT_FOUND');
     const personOnly = input.personOnly === true;
@@ -921,6 +927,9 @@ export class RoomService {
    * storage PC of the row chosen: two storage PCs may list the same room id.
    */
   async joinPublic(roomId: string, hostNode: string): Promise<Rec> {
+    // @req FR-MSG-030 AC-15 AC-16
+    const refused = this.storageRefusal();
+    if (refused) return refused;
     const entry = this.directoryEntry(roomId, hostNode, (candidate) => this.inContactScope(candidate.hostNode));
     if (!entry) return fail('ROOM_NOT_FOUND');
     // The entry may be announced again (a new object) or taken off while the call is out: match it by key afterwards.
@@ -2228,6 +2237,9 @@ export class RoomService {
   private async join(
     invite: Invite, choice: { sessions: string[]; personOnly: boolean; enter?: boolean }, entering: JoinedRoomOptions = {},
   ): Promise<Rec> {
+    // @req FR-MSG-030 AC-15 AC-16: every join (accepted, retried or approved) keeps a room log, so none runs without the store.
+    const refused = this.storageRefusal();
+    if (refused) return refused;
     const sessions = this.localSessions(choice.sessions);
     if ('code' in sessions) return sessions;
     const result = await this.deps.transport.call(invite.room.hostNode, ROOM_PEER.join, {
