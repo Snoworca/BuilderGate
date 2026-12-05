@@ -234,6 +234,7 @@ for (const [label, make] of [
       const store = make(dir);
       await store.appendLog('rm_abc', [message(1)]);
       const running = store.appendLog('rm_abc', [message(2)]);
+      await new Promise((resolve) => setImmediate(resolve));
       store.closeLogs();
       await store.logsSettled();
       await running;
