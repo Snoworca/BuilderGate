@@ -200,6 +200,10 @@ function fakeClient(initial: DecisionRecord = record()): FakeClient {
       client.correctionPreviews.push({ id, answers: structuredClone(input.answers), ...(input.expectedRevision === undefined ? {} : { expectedRevision: input.expectedRevision }) });
       return { ok: true, previewText: client.correctionPreviewText };
     },
+    exportHtml: async () => ({ ok: false, code: 'UNUSED', message: '' }),
+    importResult: async () => ({ ok: false, code: 'UNUSED', message: '' }),
+    fillImport: async () => ({ ok: false, code: 'UNUSED', message: '' }),
+    discardImport: async () => ({ ok: false, code: 'UNUSED', message: '' }),
   };
   return client;
 }

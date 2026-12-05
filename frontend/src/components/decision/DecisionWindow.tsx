@@ -12,13 +12,18 @@
 // FR-DEC-010: on a phone or touch device the view fills the screen and pages through the items one at a time, with a
 // bottom bar whose Next becomes View summary and then Decide; every item stays in the tree, only hidden.
 // FR-DEC-011: every surface draws in the decision theme, light or dark on its own, toggled from its header.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { activeLanguage, t, type MessageKey } from '../../i18n/i18n.ts';
+import { Icon } from '../common/Icon.tsx';
 import { IconButton } from '../common/IconButton';
 import { WindowDialog } from '../dialog/WindowDialog';
 import { Button, Chip } from '../ui';
 import type { ChipTone } from '../ui';
+import { useResponsive } from '../../hooks/useResponsive';
 import { DecisionDeliveryBanner } from './DecisionDeliveryBanner.tsx';
+import { DecisionExportButton, DecisionExportLine, useDecisionExport } from './DecisionExportButton.tsx';
+import { collectMermaidSources } from './decisionExportModel.ts';
+import { DecisionImportPanel, readFileText } from './DecisionImportPanel.tsx';
 import type { DecisionExplainActions } from './DecisionExplanationThread.tsx';
 import { DecisionItemCard } from './DecisionItemCard.tsx';
 import { DecisionList } from './DecisionList.tsx';
@@ -42,6 +47,7 @@ import {
   rememberEnterWarning,
   EMPTY_CHOICE,
   firstUnanswered,
+  DECISION_IMPORT_BY_USER,
   isDecidedElsewhere,
   isUnanswered,
   isUnreadExplanation,
@@ -135,6 +141,8 @@ function formatRequestTime(iso: string): string {
   if (Number.isNaN(date.getTime())) return iso;
   return new Intl.DateTimeFormat(activeLanguage(), { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
+
+const allowDrop = (event: DragEvent<HTMLElement>) => { event.preventDefault(); };
 
 /** The browser storage that remembers the one-time Press Enter too warning; null where there is none. */
 const warningStorage = (): DecisionWarningStorage | null => (typeof localStorage === 'undefined' ? null : localStorage);
@@ -335,6 +343,53 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     if (result.decision) applyRecord(result.decision);
     else setError(result.message);
   }, [applyRecord]);
+
+  // @req FR-DEC-016 AC-1 AC-3 AC-8
+  /** The export of this request as one file: every mermaid source is drawn again for it, in the theme of the surface. */
+  const { isTouchInput } = useResponsive();
+  const exporter = useDecisionExport({
+    id,
+    client: () => clientRef.current,
+    sources: () => collectMermaidSources(readDecisionDocument(recordRef.current?.request), explanationsRef.current ?? NO_EXPLANATIONS),
+    isTouchInput,
+  });
+
+  // @req FR-DEC-018 AC-1 AC-4 AC-7
+  /** The import panel while it is open: the text a dropped file brought, and whether it opens on the waiting result. */
+  const [importPanel, setImportPanel] = useState<{ key: number; text: string; preview: boolean } | null>(null);
+  const openImport = useCallback((text: string, preview: boolean) => {
+    setImportPanel((before) => ({ key: (before?.key ?? 0) + 1, text, preview }));
+  }, []);
+  const closeImport = useCallback(() => setImportPanel(null), []);
+  /** Reads the request again after the server took a result, so the preview shows what the server keeps. */
+  const rereadRecord = useCallback(() => {
+    const seq = ++readSeqRef.current;
+    clientRef.current.get(id).then((result) => {
+      if (seq === readSeqRef.current && result.decision) applyRecord(result.decision);
+    }, () => undefined);
+  }, [id, applyRecord]);
+  /** A state that came with a refused import; a read sent before it cannot overwrite it. */
+  const takeImportState = useCallback((decision: DecisionRecord) => {
+    readSeqRef.current += 1;
+    applyRecord(decision);
+  }, [applyRecord]);
+  /** Fill with this: the server copies the result into the draft and the form shows it; deciding stays with Decide. */
+  const fillImport = useCallback(async () => {
+    const result = await clientRef.current.fillImport(id);
+    takeAnswer(result);
+    if (result.ok) putChoices(choicesFromAnswers(readDecisionDocument(result.decision.request), result.decision.draft));
+    return result;
+  }, [id, takeAnswer, putChoices]);
+  const discardImport = useCallback(() => {
+    clientRef.current.discardImport(id).then(takeAnswer, () => undefined);
+  }, [id, takeAnswer]);
+  /** A file dropped on the window opens the panel with its text; only a pending request takes a result. */
+  const dropResult = useCallback((event: DragEvent<HTMLElement>) => {
+    const file = event.dataTransfer?.files?.[0];
+    if (!file || recordRef.current?.status !== 'pending') return;
+    event.preventDefault();
+    readFileText(file).then((text) => openImport(text, false), () => undefined);
+  }, [openImport]);
 
   // @req FR-DEC-003 AC-9
   /** Made on the first change: one draft request at a time for this window. */
@@ -752,6 +807,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
 
   const titleText = t('decision.window.titleWithId', { id });
 
+  // @req FR-DEC-018 AC-4: the result that waits for the user, on a request that can still take it.
+  const stagedImport = record?.status === 'pending' && record.stagedImport && !record.stagedImport.filled ? record.stagedImport : null;
   let body;
   let bar: ReactNode = null;
   if (record === null || choices === null) {
@@ -817,7 +874,12 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
       />
     );
     body = (
-      <div className="decision-view" onScroll={unvisited.length > 0 ? noteScrolled : undefined}>
+      <div
+        className="decision-view"
+        onScroll={unvisited.length > 0 ? noteScrolled : undefined}
+        onDragOver={record.status === 'pending' ? allowDrop : undefined}
+        onDrop={dropResult}
+      >
         <header className="decision-header">
           <div className="decision-title">{record.title || doc.title}</div>
           <div className="decision-meta">
@@ -834,6 +896,36 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
           </div>
         </header>
         {elsewhere && <p className="decision-elsewhere" role="status">{t('decision.readOnly.decidedElsewhere')}</p>}
+        {stagedImport !== null && (
+          <p className="decision-import-banner" role="status">
+            <Icon name="alert" />
+            <span className="decision-import-banner-text">
+              {stagedImport.stagedBy === DECISION_IMPORT_BY_USER
+                ? t('decision.import.waiting')
+                : t('decision.import.waitingFromAgent', { alias: stagedImport.stagedByAlias ?? stagedImport.stagedBy })}
+            </span>
+            <Button size="md" className="decision-import-banner-review" onClick={() => openImport('', true)}>{t('decision.import.review')}</Button>
+            <Button size="md" className="decision-import-banner-discard" onClick={discardImport}>{t('decision.import.discard')}</Button>
+          </p>
+        )}
+        {importPanel !== null && (
+          <DecisionImportPanel
+            key={importPanel.key}
+            id={id}
+            client={client}
+            doc={doc}
+            choices={choices}
+            staged={stagedImport}
+            initialText={importPanel.text}
+            startInPreview={importPanel.preview}
+            formatTime={formatRequestTime}
+            onImported={rereadRecord}
+            onState={takeImportState}
+            onOpenReplacement={openDecision}
+            onFill={fillImport}
+            onClose={closeImport}
+          />
+        )}
         {record.status === 'superseded' && record.replacedBy ? (
           <p className="decision-replaced" role="status">
             {t('decision.replaced.notice')}
@@ -932,8 +1024,14 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     ) : null;
   }
 
+  // @req FR-DEC-016 AC-1: no export before the request is on screen.
+  const exportActions = record === null || choices === null ? undefined : (theme: DecisionTheme) => (
+    <DecisionExportButton state={exporter.state} pending={record.status === 'pending'} onDownload={() => exporter.start(theme)} onImport={() => openImport('', false)} />
+  );
+
   return (
-    <DecisionFrame surface={surface} frameId={decisionWindowDialogId(id)} popoutId={`decision-${id}`} popoutTitleKey="decision.window.title" title={titleText} onClose={onClose} surfaceRef={surfaceRef}>
+    <DecisionFrame surface={surface} frameId={decisionWindowDialogId(id)} popoutId={`decision-${id}`} popoutTitleKey="decision.window.title" title={titleText} onClose={onClose} surfaceRef={surfaceRef} actions={exportActions}>
+      <DecisionExportLine exporter={exporter} />
       {body}
       {bar}
     </DecisionFrame>
@@ -948,6 +1046,8 @@ interface DecisionFrameProps {
   title: string;
   onClose: () => void;
   surfaceRef?: (element: HTMLElement | null) => void;
+  /** The header actions of this surface, drawn directly left of the theme toggle in the theme they are given. */
+  actions?: (theme: DecisionTheme) => ReactNode;
   children: ReactNode;
 }
 
@@ -972,10 +1072,10 @@ function DecisionThemeToggle({ theme, onToggle }: { theme: DecisionTheme; onTogg
  * screen. Its outermost element carries the decision theme, so only the surface changes and a window
  * keeps the theme when it goes out; the mermaid blocks inside read it from the context.
  */
-function DecisionFrame({ surface, frameId, popoutId, popoutTitleKey, title, onClose, surfaceRef, children }: DecisionFrameProps) {
+function DecisionFrame({ surface, frameId, popoutId, popoutTitleKey, title, onClose, surfaceRef, actions, children }: DecisionFrameProps) {
   const [theme, toggleTheme] = useDecisionTheme();
   const themed = <DecisionThemeContext.Provider value={theme}>{children}</DecisionThemeContext.Provider>;
-  const toggle = <DecisionThemeToggle theme={theme} onToggle={toggleTheme} />;
+  const toggle = <>{actions?.(theme)}<DecisionThemeToggle theme={theme} onToggle={toggleTheme} /></>;
   if (surface === 'window') {
     return (
       <WindowDialog

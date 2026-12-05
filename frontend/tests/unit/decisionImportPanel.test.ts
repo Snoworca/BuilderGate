@@ -17,13 +17,12 @@ installCatalog('en', en);
 const React = await import('react');
 const { act } = React;
 const { createRoot } = await import('react-dom/client');
-const { DecisionWindow, DecisionListWindow } = await import('../../src/components/decision/DecisionWindow.tsx');
+const { DecisionWindow } = await import('../../src/components/decision/DecisionWindow.tsx');
 type DecisionRecord = import('../../src/components/decision/decisionModel.ts').DecisionRecord;
 type DecisionClient = import('../../src/components/decision/decisionModel.ts').DecisionClient;
 type DecisionExportResult = import('../../src/components/decision/decisionModel.ts').DecisionExportResult;
 type DecisionImportResult = import('../../src/components/decision/decisionModel.ts').DecisionImportResult;
 type DecisionStagedImport = import('../../src/components/decision/decisionModel.ts').DecisionStagedImport;
-type DecisionListClient = import('../../src/components/decision/decisionListModel.ts').DecisionListClient;
 
 const h = React.createElement;
 const request = {
@@ -118,7 +117,6 @@ const press = async (element: Element | null) => {
 };
 const close = () => undefined;
 const windowOf = (state: Fake, surface: 'window' | 'page' | 'mobile' = 'page') => h(DecisionWindow, { id: 'DR-0042', surface, client: state.client, onClose: close });
-const menuRows = (): string[] => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((row) => row.textContent ?? '');
 const menuRow = (text: string): Element | null => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((row) => (row.textContent ?? '').includes(text)) ?? null;
 
 const staged = (over: Partial<DecisionStagedImport> = {}): DecisionStagedImport => ({

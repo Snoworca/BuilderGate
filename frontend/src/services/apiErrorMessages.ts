@@ -169,3 +169,13 @@ export function localizeApiError(code: string | undefined, serverMessage: string
   if (activeLanguage() === 'en' && serverMessage) return serverMessage;
   return key ? t(key) : serverMessage;
 }
+
+// @req FR-DEC-018 AC-3
+/**
+ * The one catalog line of a known code, in every language; the server message only for a code the catalog
+ * does not know. For a place that shows a fixed line per refusal, where localizeApiError would keep the English server text.
+ */
+export function apiErrorLine(code: string | undefined, serverMessage: string | undefined): string | undefined {
+  const key = code !== undefined ? (API_ERROR_KEYS as Record<string, MessageKey>)[code] : undefined;
+  return key ? t(key) : serverMessage;
+}

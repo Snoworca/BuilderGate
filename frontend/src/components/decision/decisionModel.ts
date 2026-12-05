@@ -56,7 +56,31 @@ export interface DecisionRecord {
   request: unknown;
   draft: DecisionAnswerRecord[];
   answers: DecisionAnswerRecord[];
+  /** FR-DEC-018: the imported result that waits for the user, or was filled into the draft; null or absent when there is none. */
+  stagedImport?: DecisionStagedImport | null;
 }
+
+/** One answer of an imported result: an answer without the request, revision and time the server adds when it is stored. */
+export type DecisionStagedAnswer = Pick<DecisionAnswerRecord, 'itemNo' | 'itemKey' | 'selectedOptionKeys' | 'otherText' | 'text' | 'note' | 'via'>;
+
+// @req FR-DEC-018 AC-4 AC-5 AC-6
+/** FR-DEC-018: a result read from a decision file and kept by the server until the user fills the form with it or discards it. */
+export interface DecisionStagedImport {
+  /** The name written in the file; nobody verified it. */
+  decidedBy: string;
+  decidedAt: string;
+  /** 'user' when this BuilderGate user imported it, else the session key of the agent that did over MCP. */
+  stagedBy: string;
+  stagedByAlias: string | null;
+  stagedAt: string;
+  filled: boolean;
+  /** The result as the server would type it, plain text. */
+  previewText: string;
+  answers: DecisionStagedAnswer[];
+}
+
+/** 'user' in stagedBy: the result was imported in the decision window, not by an agent session. */
+export const DECISION_IMPORT_BY_USER = 'user';
 
 /** A list row of GET /api/decisions: no request body and no answers. */
 export interface DecisionListRow {
@@ -104,6 +128,34 @@ export type DecisionCallResult =
 export type DecisionPreviewResult =
   | { ok: true; previewText: string }
   | Extract<DecisionCallResult, { ok: false }>;
+
+/** FR-DEC-016: a diagram the browser drew, named by the sha256 of its mermaid source. */
+export interface DecisionExportDiagram {
+  sourceHash: string;
+  svg: string;
+}
+
+export interface DecisionExportBody {
+  theme: 'light' | 'dark';
+  uiLang: string;
+  diagrams: DecisionExportDiagram[];
+}
+
+export type DecisionExportResult =
+  | { ok: true; blob: Blob; fileName: string; diagrams: { drawn: number; asSource: number } }
+  | { ok: false; code: string; message: string };
+
+/** FR-DEC-018 AC-3: one check the server made on a result text. */
+export interface DecisionImportCheck {
+  check: string;
+  ok: boolean;
+  answered?: number;
+  total?: number;
+}
+
+export type DecisionImportResult =
+  | { ok: true; decidedBy: string; decidedAt: string; checks: DecisionImportCheck[]; previewText: string }
+  | { ok: false; code: string; message: string; decision?: DecisionRecord };
 
 export type DecisionHoldReason = 'AGENT_NOT_FOREGROUND' | 'BRACKETED_PASTE_OFF' | 'AWAITING_INPUT' | 'REPLAY_PENDING' | 'SESSION_BUSY' | 'EXPLANATION_UNANSWERED';
 export type DecisionDeliveryFailure = 'SESSION_GONE' | 'PASTE_NOT_ACCEPTED' | 'INPUT_BUSY';
@@ -162,6 +214,14 @@ export interface DecisionClient {
   targets(): Promise<DecisionTargetCandidate[]>;
   /** The text Decide again would type for these answers (expectedRevision set), built by the server; nothing is saved. */
   correctionPreview(id: string, body: DecisionDraftBody): Promise<DecisionPreviewResult>;
+  /** FR-DEC-016: the request as one HTML file, with the diagrams the browser drew for it. */
+  exportHtml(id: string, body: DecisionExportBody): Promise<DecisionExportResult>;
+  /** FR-DEC-018: checks a result text and keeps it for the user to confirm; nothing is decided. */
+  importResult(id: string, result: string): Promise<DecisionImportResult>;
+  /** FR-DEC-018: copies the kept result into the draft. */
+  fillImport(id: string): Promise<DecisionCallResult>;
+  /** FR-DEC-018: drops the kept result. */
+  discardImport(id: string): Promise<DecisionCallResult>;
   /** FR-DEC-012: the explanation calls; absent where the window offers no Explain more. */
   explanation?: DecisionExplanationClient;
 }
@@ -347,7 +407,7 @@ export function readDecisionDocument(request: unknown): DecisionDocument {
 
 // @req FR-DEC-003 AC-7 AC-9
 /** The choices stored answers stand for; an item with no answer starts empty, the recommendation not chosen. */
-export function choicesFromAnswers(doc: DecisionDocument, answers: readonly DecisionAnswerRecord[]): DecisionChoice[] {
+export function choicesFromAnswers(doc: DecisionDocument, answers: readonly DecisionStagedAnswer[]): DecisionChoice[] {
   return doc.items.map((item) => {
     const answer = answers.find((candidate) => candidate.itemNo === item.no);
     if (!answer) return EMPTY_CHOICE;
@@ -556,6 +616,43 @@ export function readDecisionAnswer(status: number, data: unknown, message: strin
     message,
     ...(decision ? { decision } : {}),
   };
+}
+
+// @req FR-DEC-018 AC-8
+/** The answer of the import route: the checks with the preview, or the refusal as readDecisionAnswer reads it. */
+export function readDecisionImportAnswer(status: number, data: unknown, message: string): DecisionImportResult {
+  const body = recordOf(data);
+  if (status >= 200 && status < 300 && body.staged === true) {
+    return {
+      ok: true,
+      decidedBy: typeof body.decidedBy === 'string' ? body.decidedBy : '',
+      decidedAt: typeof body.decidedAt === 'string' ? body.decidedAt : '',
+      checks: Array.isArray(body.checks) ? body.checks as DecisionImportCheck[] : [],
+      previewText: typeof body.previewText === 'string' ? body.previewText : '',
+    };
+  }
+  const code = recordOf(body.error).code;
+  const decision = recordOf(body.decision).id === undefined ? undefined : body.decision as DecisionRecord;
+  return { ok: false, code: typeof code === 'string' ? code : 'HTTP_' + status, message, ...(decision ? { decision } : {}) };
+}
+
+// @req FR-DEC-016 AC-10
+/** The file name of an export answer: filename* decoded, else filename, else the id; never a path. */
+export function exportFileNameOf(contentDisposition: string | null, id: string): string {
+  const header = contentDisposition ?? '';
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header)?.[1];
+  const plain = /filename="([^"]*)"/i.exec(header)?.[1];
+  const name = (encoded === undefined ? plain : decodedOrNull(encoded) ?? plain) ?? '';
+  const safe = name.replace(/[\\/]/g, '-').trim();
+  return safe === '' ? id + '.html' : safe;
+}
+
+function decodedOrNull(text: string): string | null {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return null;
+  }
 }
 
 // @req FR-DEC-007 AC-3 AC-6

@@ -298,6 +298,10 @@ function fakeClient(): FakeClient {
     cancelDelivery: async () => ({ ok: true, decision: structuredClone(current) }),
     targets: async () => [],
     correctionPreview: async () => ({ ok: true, previewText: '' }),
+    exportHtml: async () => ({ ok: false, code: 'UNUSED', message: '' }),
+    importResult: async () => ({ ok: false, code: 'UNUSED', message: '' }),
+    fillImport: async () => ({ ok: false, code: 'UNUSED', message: '' }),
+    discardImport: async () => ({ ok: false, code: 'UNUSED', message: '' }),
   };
   return client;
 }

@@ -305,6 +305,10 @@ const client: DecisionClient = {
   cancelDelivery: async () => ({ ok: true, decision: record() }),
   targets: async () => [],
   correctionPreview: async () => ({ ok: true, previewText: '' }),
+  exportHtml: async () => ({ ok: false, code: 'UNUSED', message: '' }),
+  importResult: async () => ({ ok: false, code: 'UNUSED', message: '' }),
+  fillImport: async () => ({ ok: false, code: 'UNUSED', message: '' }),
+  discardImport: async () => ({ ok: false, code: 'UNUSED', message: '' }),
 } as DecisionClient;
 const listClient: DecisionListClient = { listAll: async () => [], dismiss: async () => ({ ok: true, decision: record() }) } as DecisionListClient;
 

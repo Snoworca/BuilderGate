@@ -22,7 +22,6 @@ type DecisionRecord = import('../../src/components/decision/decisionModel.ts').D
 type DecisionClient = import('../../src/components/decision/decisionModel.ts').DecisionClient;
 type DecisionExportResult = import('../../src/components/decision/decisionModel.ts').DecisionExportResult;
 type DecisionImportResult = import('../../src/components/decision/decisionModel.ts').DecisionImportResult;
-type DecisionStagedImport = import('../../src/components/decision/decisionModel.ts').DecisionStagedImport;
 type DecisionListClient = import('../../src/components/decision/decisionListModel.ts').DecisionListClient;
 
 const h = React.createElement;
@@ -175,7 +174,7 @@ test('FR-DEC-016 AC-2 AC-14: the menu names itself, warns that the file holds th
   await act(async () => { document.dispatchEvent(new (view().KeyboardEvent)('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
   await settle();
   assert.equal(document.querySelector('[role="menu"]'), null, 'Escape closes the menu');
-  assert.equal(document.activeElement, exportButton(), 'the focus is back on the export button');
+  assert.ok(document.activeElement === exportButton(), 'the focus is back on the export button');
 
   for (const cleanup of [...mounted]) await cleanup();
   await render(windowOf(fake(record({ status: 'decided', revision: 1, decidedAt: '2026-12-02T04:00:00.000Z', deliveryState: 'delivered' }))));
