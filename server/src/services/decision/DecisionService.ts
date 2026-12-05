@@ -812,15 +812,18 @@ export class DecisionService {
     if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };
     if (result.id !== id) return { ok: false, code: 'DECISION_RESULT_OTHER_REQUEST', id: result.id };
     if (result.hash !== row.docHash.toLowerCase()) return { ok: false, code: 'DECISION_RESULT_STALE', id };
-    const checked = this.checkDecision(id, { answers: result.answers as DecisionAnswerInput[], overallNote: result.overallNote }, 'pending');
+    // @req FR-DEC-018 AC-3: the result is judged on its own answers; what the user has in the draft is not part of it.
+    const checked = this.checkDecision(id, { answers: result.answers as DecisionAnswerInput[], overallNote: result.overallNote }, 'pending', false);
     if (!checked.ok) return checked;
     const items = Array.isArray(checked.items) ? checked.items : [];
-    const answered = new Set(checked.answers.filter((answer) => answersItem(answer, items[answer.itemNo - 1])).map((answer) => answer.itemNo)).size;
+    // @req SEC-DEC-003 AC-9: the item key is the stored request's; the one written in the file is not read.
+    const answers = checked.answers.map((answer) => ({ ...answer, itemKey: storedItemKey(items[answer.itemNo - 1]) }));
+    const answered = new Set(answers.filter((answer) => answersItem(answer, items[answer.itemNo - 1])).map((answer) => answer.itemNo)).size;
     return {
       ok: true,
       decidedBy: result.by,
       decidedAt: result.at,
-      answers: checked.answers,
+      answers,
       overallNote: result.overallNote,
       checks: [
         { check: 'request', ok: true }, { check: 'document', ok: true }, { check: 'pending', ok: true },
@@ -1498,14 +1501,15 @@ export class DecisionService {
    * and written own text count toward min (max counts options only), and Decide later is an answer whatever min is.
    * An item with nothing chosen is unanswered, which the server leaves to the window as it does for every item type,
    * so only an answer with at least one and fewer than min is refused. A draft is not held to min: it may be half done.
+   * Without withDraft only the input is judged: an item the input does not name is unanswered.
    */
-  private checkDecision(id: string, input: DecisionDraftInput, status: DecisionStatus): CheckedAnswers | DecisionFailure {
+  private checkDecision(id: string, input: DecisionDraftInput, status: DecisionStatus, withDraft = true): CheckedAnswers | DecisionFailure {
     const checked = this.checkDraft(id, input, status);
     if (!checked.ok) return checked;
     if (input.pressEnter !== undefined && typeof input.pressEnter !== 'boolean') return invalid('pressEnter must be true or false');
     const { items } = checked;
     if (!Array.isArray(items)) return checked;
-    const draft = listDecisionAnswers(this.deps.db, id, 0);
+    const draft = withDraft ? listDecisionAnswers(this.deps.db, id, 0) : [];
     for (const [index, item] of items.entries()) {
       const min = multipleMinOf(item);
       if (min === undefined) continue;
@@ -1633,6 +1637,9 @@ function isLongerThanItemLimit(text: unknown, maxLength: unknown): boolean {
 /** What min counts: the options chosen and written own text (max counts options only). */
 const chosenCount = (answer: Pick<DecisionAnswerInput, 'selectedOptionKeys' | 'otherText'>): number =>
   answer.selectedOptionKeys.length + (isFilledText(answer.otherText) ? 1 : 0);
+
+/** The key the stored request gives an item, or null for an item without one. */
+const storedItemKey = (item: unknown): string | null => (isJsonObject(item) && typeof item.key === 'string' ? item.key : null);
 
 /** The min of a multiple item; undefined for any other item and for a min below one. */
 function multipleMinOf(item: unknown): number | undefined {

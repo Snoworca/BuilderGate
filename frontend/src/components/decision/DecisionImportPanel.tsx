@@ -7,7 +7,7 @@ import { t, type MessageKey } from '../../i18n/i18n.ts';
 import { apiErrorLine } from '../../services/apiErrorMessages.ts';
 import { Icon } from '../common/Icon.tsx';
 import { Button } from '../ui';
-import { isResultTooLarge, stagedDiffItemNos } from './decisionExportModel.ts';
+import { DECISION_RESULT_TOO_LARGE, isResultFileTooLarge, isResultTooLarge, stagedDiffItemNos } from './decisionExportModel.ts';
 import {
   DECISION_IMPORT_BY_USER,
   type DecisionCallResult,
@@ -53,6 +53,8 @@ export interface DecisionImportPanelProps {
   staged: DecisionStagedImport | null;
   /** The text a dropped file brought. */
   initialText: string;
+  /** Why the dropped file was not taken: the panel opens showing the line of this code. */
+  initialProblemCode?: string | null;
   /** Opened from the waiting banner: the preview shows at once. */
   startInPreview: boolean;
   formatTime: (iso: string) => string;
@@ -68,11 +70,11 @@ export interface DecisionImportPanelProps {
 
 // @req FR-DEC-018 AC-1 AC-2 AC-3 AC-5 AC-6 AC-7
 // @req SEC-DEC-003 AC-14
-export function DecisionImportPanel({ id, client, doc, choices, staged, initialText, startInPreview, formatTime, onImported, onState, onOpenReplacement, onFill, onClose }: DecisionImportPanelProps) {
+export function DecisionImportPanel({ id, client, doc, choices, staged, initialText, initialProblemCode = null, startInPreview, formatTime, onImported, onState, onOpenReplacement, onFill, onClose }: DecisionImportPanelProps) {
   const [text, setText] = useState(initialText);
   const [preview, setPreview] = useState(startInPreview);
   const [checks, setChecks] = useState<DecisionImportCheck[] | null>(null);
-  const [problem, setProblem] = useState<ImportProblem | null>(null);
+  const [problem, setProblem] = useState<ImportProblem | null>(initialProblemCode === null ? null : { code: initialProblemCode, message: '', replacedBy: null });
   const [busy, setBusy] = useState(false);
 
   const refuse = (code: string, message: string, decision?: DecisionRecord) => {
@@ -82,7 +84,7 @@ export function DecisionImportPanel({ id, client, doc, choices, staged, initialT
 
   const check = async () => {
     if (isResultTooLarge(text)) {
-      refuse('DECISION_RESULT_TOO_LARGE', '');
+      refuse(DECISION_RESULT_TOO_LARGE, '');
       return;
     }
     setBusy(true);
@@ -101,6 +103,11 @@ export function DecisionImportPanel({ id, client, doc, choices, staged, initialT
   const takeFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
     if (!file) return;
+    // @req FR-DEC-018 AC-2: a file above the limit is refused by its size and is not read.
+    if (isResultFileTooLarge(file)) {
+      refuse(DECISION_RESULT_TOO_LARGE, '');
+      return;
+    }
     readFileText(file).then((read) => { setText(read); setProblem(null); }, () => undefined);
   };
 

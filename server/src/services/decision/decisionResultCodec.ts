@@ -79,8 +79,9 @@ export type DecisionResultParse =
   | { ok: true; result: DecisionResultPayload }
   | { ok: false; code: 'DECISION_RESULT_TOO_LARGE' | 'DECISION_RESULT_UNREADABLE'; reason: string };
 
-const fillTemplate = (template: string, values: Readonly<Record<string, string>>): string =>
-  template.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
+/** A catalog line with each {name} it holds written as the value of that name; a name without a value stays as written. */
+export const fillTemplate = (template: string, values: Readonly<Record<string, string | number>>): string =>
+  template.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
 
 const textOrNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value === '' ? null : value);
 

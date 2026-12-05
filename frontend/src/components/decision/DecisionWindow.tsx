@@ -22,7 +22,7 @@ import type { ChipTone } from '../ui';
 import { useResponsive } from '../../hooks/useResponsive';
 import { DecisionDeliveryBanner } from './DecisionDeliveryBanner.tsx';
 import { DecisionExportButton, DecisionExportLine, useDecisionExport } from './DecisionExportButton.tsx';
-import { collectMermaidSources } from './decisionExportModel.ts';
+import { DECISION_RESULT_TOO_LARGE, collectMermaidSources, isResultFileTooLarge } from './decisionExportModel.ts';
 import { DecisionImportPanel, readFileText } from './DecisionImportPanel.tsx';
 import type { DecisionExplainActions } from './DecisionExplanationThread.tsx';
 import { DecisionItemCard } from './DecisionItemCard.tsx';
@@ -356,9 +356,9 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
 
   // @req FR-DEC-018 AC-1 AC-4 AC-7
   /** The import panel while it is open: the text a dropped file brought, and whether it opens on the waiting result. */
-  const [importPanel, setImportPanel] = useState<{ key: number; text: string; preview: boolean } | null>(null);
-  const openImport = useCallback((text: string, preview: boolean) => {
-    setImportPanel((before) => ({ key: (before?.key ?? 0) + 1, text, preview }));
+  const [importPanel, setImportPanel] = useState<{ key: number; text: string; preview: boolean; problemCode: string | null } | null>(null);
+  const openImport = useCallback((text: string, preview: boolean, problemCode: string | null = null) => {
+    setImportPanel((before) => ({ key: (before?.key ?? 0) + 1, text, preview, problemCode }));
   }, []);
   const closeImport = useCallback(() => setImportPanel(null), []);
   /** Reads the request again after the server took a result, so the preview shows what the server keeps. */
@@ -388,6 +388,11 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     const file = event.dataTransfer?.files?.[0];
     if (!file || recordRef.current?.status !== 'pending') return;
     event.preventDefault();
+    // @req FR-DEC-018 AC-2: a file above the limit is refused by its size and is not read.
+    if (isResultFileTooLarge(file)) {
+      openImport('', false, DECISION_RESULT_TOO_LARGE);
+      return;
+    }
     readFileText(file).then((text) => openImport(text, false), () => undefined);
   }, [openImport]);
 
@@ -917,6 +922,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
             choices={choices}
             staged={stagedImport}
             initialText={importPanel.text}
+            initialProblemCode={importPanel.problemCode}
             startInPreview={importPanel.preview}
             formatTime={formatRequestTime}
             onImported={rereadRecord}

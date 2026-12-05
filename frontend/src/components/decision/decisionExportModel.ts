@@ -1,6 +1,8 @@
 // FR-DEC-016, FR-DEC-018: the rules of the export button and the import panel, with no DOM and no network: which
 // mermaid fences are drawn for the file, the export sequence, the phase of the button, share or download, and the
 // checks an imported result gets before it is uploaded.
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
   choicesFromAnswers,
   EMPTY_CHOICE,
@@ -19,30 +21,33 @@ export const EXPORT_DRAW_DELAY_MS = 300;
 export const EXPORT_DONE_MS = 2000;
 /** FR-DEC-018 AC-2: the largest result text the server takes, in UTF-8 bytes. */
 export const DECISION_RESULT_MAX_BYTES = 64 * 1024;
+/** The code of a result text or file above DECISION_RESULT_MAX_BYTES. */
+export const DECISION_RESULT_TOO_LARGE = 'DECISION_RESULT_TOO_LARGE';
 /** The code of an export that failed in the browser or on its way, not refused by the server. */
 export const DECISION_EXPORT_FAILED = 'DECISION_EXPORT_FAILED';
 
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)/;
+interface MarkdownNode {
+  type: string;
+  lang?: string | null;
+  value?: string;
+  children?: MarkdownNode[];
+}
 
-/** The mermaid fences of one markdown text, in order. */
+// @req FR-DEC-016 AC-3
+/**
+ * The mermaid fences of one markdown text, in order, as the server finds them (mermaidFencesOf): the code nodes of the
+ * markdown tree whose language is mermaid, read by the parser the decision window draws with. A fence inside a list
+ * item or a block quote so comes without the indentation and the quote marks of its container. No DOM is used:
+ * the tree is taken from a plugin and the element the call returns is dropped.
+ */
 function mermaidFences(markdown: string | null | undefined): string[] {
   if (!markdown) return [];
   const found: string[] = [];
-  let open: { mark: string; mermaid: boolean; lines: string[] } | null = null;
-  for (const line of markdown.split(/\r?\n/)) {
-    if (open === null) {
-      const match = FENCE_OPEN.exec(line);
-      if (match) open = { mark: match[1], mermaid: match[2] === 'mermaid', lines: [] };
-      continue;
-    }
-    const closing = line.trim();
-    if (closing.length >= open.mark.length && closing === open.mark[0].repeat(closing.length)) {
-      if (open.mermaid) found.push(open.lines.join('\n'));
-      open = null;
-      continue;
-    }
-    open.lines.push(line);
-  }
+  const walk = (node: MarkdownNode): void => {
+    if (node.type === 'code' && node.lang === 'mermaid') found.push(node.value ?? '');
+    for (const child of node.children ?? []) walk(child);
+  };
+  Markdown({ children: markdown, remarkPlugins: [remarkGfm, () => (tree: unknown) => { walk(tree as MarkdownNode); }] });
   return found;
 }
 
@@ -189,6 +194,12 @@ export async function saveExportFile({ blob, fileName }: ExportFile, device: Exp
 // @req FR-DEC-018 AC-2
 export function isResultTooLarge(text: string): boolean {
   return new TextEncoder().encode(text).length > DECISION_RESULT_MAX_BYTES;
+}
+
+// @req FR-DEC-018 AC-2
+/** Whether a file is above the limit by its size alone; such a file is refused without being read. */
+export function isResultFileTooLarge(file: Pick<File, 'size'>): boolean {
+  return file.size > DECISION_RESULT_MAX_BYTES;
 }
 
 const comparable = (choice: DecisionChoice): string =>

@@ -11,7 +11,7 @@ import {
   type DecisionExportStrings, type DecisionExportTheme,
 } from './decisionExportForm.js';
 import { escapeHtml, mermaidFencesOf, renderDecisionExportMarkdown, type DecisionExportMarkdownContext, type DecisionExportReference } from './decisionExportMarkdown.js';
-import type { DecisionExportManifest, DecisionExportManifestItem } from './decisionResultCodec.js';
+import { fillTemplate, type DecisionExportManifest, type DecisionExportManifestItem } from './decisionResultCodec.js';
 
 // @req IR-DEC-006 AC-10
 /** The largest exported file, in bytes of UTF-8; a caller refuses a larger one with DECISION_EXPORT_TOO_LARGE. */
@@ -71,6 +71,35 @@ const HREF = /(?:xlink:)?href\s*=\s*["']?\s*([^"'\s>]*)/gi;
 const SAFE_HREF = /^(?:#|https?:\/\/)/i;
 const OUTSIDE_URL = /url\(\s*(?!["']?#)/i;
 const SVG_TAG = /<\s*(\/?)\s*svg(?![\w:.-])/gi;
+// @req SEC-DEC-003 AC-8
+/** Markup that a browser reads to the end of the file, or as raw text, so the form after the diagram would be lost. */
+const SWALLOWING = /<!--|<!\[CDATA\[|<\s*\/?\s*(?:plaintext|xmp|noscript|template|noembed|noframes)(?![\w:.-])/i;
+/** A title or desc element: a browser reads its content as HTML, so only text is taken there. */
+const TEXT_ONLY_ELEMENT = /<\s*(desc|title)(?![\w:.-])([^>]*)>/gi;
+const ID_ATTRIBUTE = /[\s"'/]id\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*))/gi;
+/** What the form script looks its own elements up by: ids starting with bgdr- and data-bgdr- attributes. */
+const FORM_ID = /^\s*bgdr-/i;
+const FORM_DATA_ATTRIBUTE = /[\s"'/]data-bgdr-/i;
+
+/** Whether every title and desc element holds text only and is closed by its own end tag. */
+function hasOnlyTextDescriptions(svg: string): boolean {
+  for (const open of svg.matchAll(TEXT_ONLY_ELEMENT)) {
+    if (open[2].endsWith('/')) continue;
+    const close = /^[^<]*<\/(desc|title)\s*>/i.exec(svg.slice(open.index + open[0].length));
+    if (!close || close[1].toLowerCase() !== open[1].toLowerCase()) return false;
+  }
+  return true;
+}
+
+/** Whether the SVG names an id or an attribute of the form, which would let it stand in for a form element. */
+function namesFormElement(svg: string): boolean {
+  if (FORM_DATA_ATTRIBUTE.test(svg)) return true;
+  for (const id of svg.matchAll(ID_ATTRIBUTE)) {
+    const value = id[1] ?? id[2] ?? id[3] ?? '';
+    if (FORM_ID.test(value) || value.includes('&')) return true;
+  }
+  return false;
+}
 
 /** Whether the text is exactly one svg element: the outermost svg opens first and closes last. */
 function isOneSvgElement(svg: string): boolean {
@@ -87,7 +116,8 @@ function isOneSvgElement(svg: string): boolean {
 // @req SEC-DEC-003 AC-8
 /**
  * The second check of a diagram the browser secured, done without a DOM because the file leaves the machine: one svg
- * element of at most 1 MiB that names no denied element, event attribute, script address, outside address or import.
+ * element of at most 1 MiB that names no denied element, event attribute, script address, outside address or import,
+ * nothing that would swallow the form written after it, and no id or attribute the form script looks up.
  * A refused diagram is written as its source; nothing in an SVG is ever rewritten.
  */
 export function isExportableSvg(svg: unknown): svg is string {
@@ -96,6 +126,7 @@ export function isExportableSvg(svg: unknown): svg is string {
   if (!isOneSvgElement(text)) return false;
   if (DENIED_ELEMENT.test(text) || EVENT_ATTRIBUTE.test(text) || /javascript:/i.test(text) || /@import/i.test(text) || OUTSIDE_URL.test(text)) return false;
   for (const href of text.matchAll(HREF)) if (!SAFE_HREF.test(href[1])) return false;
+  if (SWALLOWING.test(text) || !hasOnlyTextDescriptions(text) || namesFormElement(text)) return false;
   return true;
 }
 
@@ -149,13 +180,10 @@ function readReferences(request: Rec): DecisionExportReference[] {
   });
 }
 
-const fill = (template: string, values: Readonly<Record<string, string | number>>): string =>
-  template.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
-
 function ruleHint(item: ExportItem, strings: DecisionExportStrings): string {
   if (item.type === 'single') return strings.pickOne;
-  if (item.type === 'text') return item.maxLength === null ? '' : fill(strings.textLimit, { max: item.maxLength });
-  const parts = [item.min === null ? '' : fill(strings.pickAtLeast, { min: item.min }), item.max === null ? '' : fill(strings.pickAtMost, { max: item.max })].filter((part) => part !== '');
+  if (item.type === 'text') return item.maxLength === null ? '' : fillTemplate(strings.textLimit, { max: item.maxLength });
+  const parts = [item.min === null ? '' : fillTemplate(strings.pickAtLeast, { min: item.min }), item.max === null ? '' : fillTemplate(strings.pickAtMost, { max: item.max })].filter((part) => part !== '');
   return parts.length === 0 ? strings.pickSome : parts.join(' ');
 }
 
