@@ -1,7 +1,7 @@
 // @req FR-MSG-026 AC-5 FR-MSG-027 AC-7 FR-MSG-029 AC-7 AC-8 AC-10 FR-MSG-030 AC-1 AC-8 AC-12 AC-15 AC-16
 // The messenger settings in Settings. Each change is saved at once through the messenger settings
 // API, not through the page's Save button: these settings live in data/messenger/settings.json.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { messengerApi } from '../../services/api';
 import type { MessengerSettingsPatch, MessengerSettingsView, MessengerStorageView } from '../Messenger/messengerTypes.ts';
 import { errorText } from '../Messenger/messengerFormat.ts';
@@ -73,14 +73,18 @@ function SizeField({ testId, label, help, bytes, disabled, onSave }: {
   const [draft, setDraft] = useState(String(mib(bytes)));
   // @req FR-MSG-029 AC-7 AC-10: whether the user edited the field since the server's value arrived or since a save.
   const [edited, setEdited] = useState(false);
+  // @req FR-MSG-029 AC-7
+  const saving = useRef(false);
   useEffect(() => { setDraft(String(mib(bytes))); setEdited(false); }, [bytes]);
   const commit = () => {
     // @req FR-MSG-029 AC-7 AC-10: an untouched field never rewrites a stored value that is not a whole MiB.
-    if (!edited) return;
+    if (!edited || saving.current) return;
     const value = Number(draft);
     if (!Number.isFinite(value) || value <= 0 || value * MiB === bytes) return;
     // @req FR-MSG-029 AC-7: a refused save keeps the field edited, so leaving it again tries again.
-    void onSave(Math.round(value * MiB)).then((saved) => { if (saved) setEdited(false); });
+    // @req FR-MSG-029 AC-7
+    saving.current = true;
+    void onSave(Math.round(value * MiB)).then((saved) => { if (saved) setEdited(false); }).finally(() => { saving.current = false; });
   };
   return (
     <Field className="settings-field-row" label={label} htmlFor={testId} help={help}>
