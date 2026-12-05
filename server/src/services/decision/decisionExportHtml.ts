@@ -76,7 +76,8 @@ const OUTSIDE_CSS = /@import|image-set\(/i;
 const CHARACTER_REFERENCE = /&(?:#x([0-9a-f]+)|#([0-9]+)|(lpar|bsol|commat));?/gi;
 const NAMED_CHARACTERS: Readonly<Record<string, string>> = { lpar: '(', bsol: '\\', commat: '@' };
 const STYLE_TEXT = /<style(?![\w:.-])[^>]*>([^<]*)/gi;
-const ATTRIBUTE = /([^\s"'<>\/=`]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>=`]+))/g;
+/** One attribute at lastIndex (sticky) of the attribute text of a tag, as SVG_TAG_TOKEN reads it. */
+const TAG_ATTRIBUTE = /\s+([^\s"'<>\/=`]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>=`]+)))?/y;
 const SVG_TAG = /<\s*(\/?)\s*svg(?![\w:.-])/gi;
 // @req SEC-DEC-003 AC-8
 /** Markup that a browser reads to the end of the file, or as raw text, so the form after the diagram would be lost. */
@@ -110,14 +111,18 @@ const decodeReferences = (text: string): string => text.replace(CHARACTER_REFERE
  * Whether CSS of the SVG can name an address outside the file once its character references are read: @import,
  * image-set(, a url( that is not url(#…), or a backslash escape (which can spell any of them) in a style element, a
  * style attribute or an attribute value that calls a function. url(#id) in an attribute stays, as markers need it.
+ * Attributes are read tag by tag from the tags already found, so the time stays in step with the size.
  */
-function hasOutsideCss(svg: string): boolean {
+function hasOutsideCss(svg: string, tags: readonly RegExpExecArray[]): boolean {
   const decoded = decodeReferences(svg);
   if (OUTSIDE_CSS.test(decoded) || OUTSIDE_URL.test(decoded)) return true;
   for (const style of svg.matchAll(STYLE_TEXT)) if (decodeReferences(style[1]).includes('\\')) return true;
-  for (const attribute of svg.matchAll(ATTRIBUTE)) {
-    const value = decodeReferences(attribute[2] ?? attribute[3] ?? attribute[4] ?? '');
-    if (value.includes('\\') && (attribute[1].toLowerCase() === 'style' || value.includes('('))) return true;
+  for (const tag of tags) {
+    TAG_ATTRIBUTE.lastIndex = 0;
+    for (let attribute = TAG_ATTRIBUTE.exec(tag[3]); attribute !== null; attribute = TAG_ATTRIBUTE.exec(tag[3])) {
+      const value = decodeReferences(attribute[2] ?? attribute[3] ?? attribute[4] ?? '');
+      if (value.includes('\\') && (attribute[1].toLowerCase() === 'style' || value.includes('('))) return true;
+    }
   }
   return false;
 }
@@ -162,17 +167,26 @@ const SVG_ELEMENT_NAMES: ReadonlySet<string> = new Set([
 const SVG_TAG_TOKEN = /<(\/?)([A-Za-z][A-Za-z0-9]*)((?:\s+[^\s"'<>\/=`]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>=`]+))?)*)\s*(\/?)>/y;
 
 // @req SEC-DEC-003 AC-8
-/**
- * Whether the text reads as tags of the closed SVG element list only, each opened element closed by its own end tag in
- * order. Every < must start such a tag, so an unclosed attribute quote, a comment or an HTML element is refused.
- */
-function isWellNestedSvgMarkup(svg: string): boolean {
-  const open: string[] = [];
-  let at = svg.indexOf('<');
-  while (at !== -1) {
+/** Every tag of the text in order, or null when some < does not start a whole tag (an unclosed attribute quote, a comment). */
+function svgTagsOf(svg: string): RegExpExecArray[] | null {
+  const tags: RegExpExecArray[] = [];
+  for (let at = svg.indexOf('<'); at !== -1; at = svg.indexOf('<', at + tags[tags.length - 1][0].length)) {
     SVG_TAG_TOKEN.lastIndex = at;
     const tag = SVG_TAG_TOKEN.exec(svg);
-    if (tag === null) return false;
+    if (tag === null) return null;
+    tags.push(tag);
+  }
+  return tags;
+}
+
+// @req SEC-DEC-003 AC-8
+/**
+ * Whether the tags are of the closed SVG element list only, each opened element closed by its own end tag in order,
+ * so an HTML element is refused.
+ */
+function isWellNestedSvgMarkup(tags: readonly RegExpExecArray[]): boolean {
+  const open: string[] = [];
+  for (const tag of tags) {
     const name = tag[2].toLowerCase();
     if (!SVG_ELEMENT_NAMES.has(name)) return false;
     if (tag[1] === '/') {
@@ -180,7 +194,6 @@ function isWellNestedSvgMarkup(svg: string): boolean {
     } else if (tag[4] === '') {
       open.push(name);
     }
-    at = svg.indexOf('<', at + tag[0].length);
   }
   return open.length === 0;
 }
@@ -199,9 +212,9 @@ export function isExportableSvg(svg: unknown): svg is string {
   if (!isOneSvgElement(text)) return false;
   if (DENIED_ELEMENT.test(text) || EVENT_ATTRIBUTE.test(text) || /javascript:/i.test(text) || /@import/i.test(text) || OUTSIDE_URL.test(text)) return false;
   for (const href of text.matchAll(HREF)) if (!SAME_DOCUMENT_HREF.test(href[1])) return false;
-  if (hasOutsideCss(text)) return false;
   if (SWALLOWING.test(text) || !hasOnlyTextDescriptions(text) || namesFormElement(text)) return false;
-  return isWellNestedSvgMarkup(text);
+  const tags = svgTagsOf(text);
+  return tags !== null && isWellNestedSvgMarkup(tags) && !hasOutsideCss(text, tags);
 }
 
 type Rec = Record<string, unknown>;
