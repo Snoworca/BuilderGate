@@ -123,8 +123,7 @@ export async function moveStorage(deps: MoveDeps, plan: MovePlan): Promise<MoveR
   removal.pauseRemoval();
   try {
     await fs.mkdir(plan.to);
-    await fs.mkdir(plan.dir);
-    await fs.writeFile(path.join(plan.dir, STORE_MARKER), JSON.stringify({ storeId: plan.storeId }));
+    await writeStoreMarker(fs, plan.dir, plan.storeId);
 
     step = 'copy';
     const copied = await listMoveFiles(fs, plan.kind, plan.from);
@@ -223,6 +222,17 @@ function markerId(text: string | null): string | null {
   return typeof id === 'string' ? id : null;
 }
 
+/** @req FR-MSG-030 AC-14: the store id a directory's marker names; null when it has none. */
+export async function readStoreMarker(fs: BlobFs, dir: string): Promise<string | null> {
+  return markerId(await fs.readFile(path.join(dir, STORE_MARKER)));
+}
+
+/** @req FR-MSG-030 AC-14: creates the directory and names its store. */
+export async function writeStoreMarker(fs: BlobFs, dir: string, storeId: string): Promise<void> {
+  await fs.mkdir(dir);
+  await fs.writeFile(path.join(dir, STORE_MARKER), JSON.stringify({ storeId }));
+}
+
 /**
  * @req FR-MSG-030 AC-10 AC-15: the directories to use at start. A configured directory must exist and carry its marker;
  * otherwise, or when settings.json could not be read, the messenger is storage-unavailable and nothing is created.
@@ -240,7 +250,7 @@ export async function resolveStorage(
     if (dir === undefined) continue;
     const real = await fs.realpath(dir);
     if (real === null || (await fs.lstat(real))?.kind !== 'directory') return { state: 'storage-unavailable', reason: 'MISSING', path: dir };
-    const marker = markerId(await fs.readFile(path.join(real, STORE_MARKER)));
+    const marker = await readStoreMarker(fs, real);
     if (marker === null || marker !== id) return { state: 'storage-unavailable', reason: 'MARKER_MISMATCH', path: dir };
   }
   return { state: 'ready', dirs: messengerStorageDirs(input.settings, input.dataDir) };
