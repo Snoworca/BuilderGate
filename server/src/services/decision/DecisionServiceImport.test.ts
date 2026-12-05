@@ -305,6 +305,28 @@ test('FR-DEC-018 AC-12 FR-DEC-005 AC-7 AC-8: submitting a filled staged result r
   assert.equal(manualText.ok && manualText.text.includes('Kim Lee'), false);
 });
 
+test('FR-DEC-005 AC-7 FR-DEC-007 AC-9: a result staged by an agent session through MCP names that session in the preview and in the typed text, also after deciding', async () => {
+  const h = await importHarness();
+  const decision = h.register();
+  assert.equal(h.service.stageImportedResult(decision.id, resultText(decision), 'key-a', 'Agent A').ok, true);
+  const line = 'Decided by Kim Lee (name written in the file, not verified; result received as a file, handed in through MCP by agent session Agent A).';
+  assert.ok(stagedOf(h, decision.id)?.previewText.split('\n').includes(line), stagedOf(h, decision.id)?.previewText);
+  assert.equal(h.service.fillFromImport(decision.id).ok, true);
+  assert.equal(h.service.submit(decision.id, {}).ok, true);
+  const typed = h.service.resultText(decision.id);
+  assert.ok(typed.ok && typed.text.split('\n').includes(line), JSON.stringify(typed));
+  assert.equal(typed.ok && typed.text.includes('the user of this BuilderGate'), false);
+
+  const unnamed = h.register(body('No alias'));
+  assert.equal(h.service.stageImportedResult(unnamed.id, resultText(unnamed), 'key-b').ok, true);
+  assert.ok(stagedOf(h, unnamed.id)?.previewText.includes('by agent session key-b)'), 'a session without an alias is named by its key');
+
+  const byUser = h.register(body('Then the user'));
+  assert.equal(h.service.stageImportedResult(byUser.id, resultText(byUser), 'key-a', 'Agent A').ok, true);
+  assert.equal(h.service.stageImportedResult(byUser.id, resultText(byUser), 'user').ok, true);
+  assert.ok(stagedOf(h, byUser.id)?.previewText.includes('imported by the user of this BuilderGate'), 'a user staging keeps the user wording');
+});
+
 test('FR-DEC-018 AC-13: dismiss, cancel, supersede and a manual submit delete the staged result, and stagedImport is null for every request that is not pending', async () => {
   const h = await importHarness();
   const leave: Array<[string, (id: string) => void]> = [

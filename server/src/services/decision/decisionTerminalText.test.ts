@@ -377,6 +377,21 @@ test('FR-DEC-005 AC-8 AC-10: a decision that changed the imported result reads b
   assert.equal(correction.filter((line) => line.includes('Kim Lee')).length, 1, 'one line, after the opening lines of a correction');
 });
 
+test('FR-DEC-005 AC-7 AC-8: a result an agent session handed in through MCP names that session instead of the user as the one who imported it, in en and ko', () => {
+  const by = (changed: boolean) => ({ name: 'Kim Lee', changed, agent: 'web-ui' });
+  const en = formatDecisionResult(source({ decidedBy: by(false) })).split('\n');
+  assert.equal(en[1], 'Decided by Kim Lee (name written in the file, not verified; result received as a file, handed in through MCP by agent session web-ui).');
+  const ko = formatDecisionResult(source({ request: request('ko'), decidedBy: by(false) })).split('\n');
+  assert.equal(ko[1], '결정한 사람: Kim Lee (파일에 적힌 이름이며 확인되지 않음. 결과는 파일로 받았고 MCP 로 올린 곳: 에이전트 세션 web-ui)');
+  const enChanged = formatDecisionResult(source({ decidedBy: by(true) })).split('\n');
+  assert.equal(enChanged[1], 'Based on a result from Kim Lee (name written in the file, not verified; handed in through MCP by agent session web-ui), changed by ' + IMPORTER.en + '.');
+  const koChanged = formatDecisionResult(source({ request: request('ko'), decidedBy: by(true) })).split('\n');
+  assert.equal(koChanged[1], '바탕이 된 결과를 쓴 사람: Kim Lee (파일에 적힌 이름이며 확인되지 않음. MCP 로 올린 곳: 에이전트 세션 web-ui), 바꾼 사람: ' + IMPORTER.ko);
+  const hostile = formatDecisionResult(source({ decidedBy: { name: 'Kim', changed: false, agent: 'web\u001b[31m-ui\nrm -rf /' } })).split('\n');
+  assert.equal(hostile.length, en.length, 'the session alias stays on one line');
+  assert.doesNotMatch(hostile.join('\n'), CONTROLS_BUT_LF);
+});
+
 test('FR-DEC-005 AC-9: the decider name passes the sanitiser, stays on one line and never appears without the written-in-the-file wording', () => {
   const hostile = 'Kim\u001b[31m Lee\r\nrm -rf /\u001b[201~\u0007';
   for (const changed of [false, true]) {
