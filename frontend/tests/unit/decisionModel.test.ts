@@ -2781,3 +2781,54 @@ test('FR-DEC-003 AC-16: a note is limited to 2,000 code points, cut only after a
   await compose(note, 'compositionend');
   assert.equal(note.value === ASTRAL.repeat(2000), true, 'cut once the composition ended');
 });
+
+test('FR-DEC-003 AC-16: an edit over the limit loses only what it inserted: the text already in the field is kept', () => {
+  const limit = model.limitInsertedCodePoints;
+  assert.equal(limit('abcde', 'abXcde', 5), 'abcde', 'a character typed into the middle of a full field is not taken');
+  assert.equal(limit('abcde', 'PASTEabcde', 5), 'abcde', 'a paste in front of a full field is not taken');
+  assert.equal(limit('abc', 'aXYZbc', 5), 'aXYbc', 'an insertion is cut to the room that is left');
+  assert.equal(limit('abc', 'abcXYZ', 5), 'abcXY', 'text added at the end is cut at the limit');
+  assert.equal(limit('', 'abcdefg', 5), 'abcde', 'a paste into an empty field is cut at the limit');
+  assert.equal(limit('abcde', 'aXYe', 5), 'aXYe', 'a selection replaced by less text is taken whole');
+  assert.equal(limit('abcde', 'aWXYZde', 5), 'aWXde', 'a selection replaced by more text keeps the text around it');
+  assert.equal(limit('abcde', 'abde', 5), 'abde', 'a deletion is taken');
+  assert.equal(limit('aaaa', 'aaaaa', 4), 'aaaa', 'a repeated character over the limit is not taken');
+  assert.equal(limit('abc', 'abXc', null), 'abXc', 'no limit');
+  const full = ASTRAL.repeat(3);
+  assert.equal(limit(full, ASTRAL + 'x' + ASTRAL.repeat(2), 3) === full, true, 'code points are counted, not UTF-16 units');
+  assert.equal(limit(ASTRAL + 'b', ASTRAL + ASTRAL + ASTRAL + 'b', 3) === ASTRAL + ASTRAL + 'b', true, 'an insertion is never cut inside a surrogate pair');
+  assert.equal(limit('a' + ASTRAL, 'a\u{1F601}' + ASTRAL, 2) === 'a' + ASTRAL, true, 'characters that share a first surrogate are told apart');
+  assert.equal(limit('abcdefg', 'abXcdefg', 5), 'abcde', 'a field already over the limit takes nothing new and is cut at the limit');
+  assert.equal(limit('abcdefg', 'abcdef', 5), 'abcde', 'a field already over the limit is cut at the limit when it shrinks');
+});
+
+test('FR-DEC-003 AC-16: typing or pasting into the middle of a full text answer or note keeps the answer already written', async () => {
+  await openWindow(fakeClient());
+  const text = card(document, 3)?.querySelector('textarea.decision-item-text') as HTMLTextAreaElement | null;
+  assert.ok(text);
+  const answer = 'abcdefghij'.repeat(4);
+  await type(text, answer);
+  await type(text, answer.slice(0, 20) + 'X' + answer.slice(20));
+  assert.equal(text.value, answer, 'a character typed into the middle is not taken');
+  await type(text, 'PASTE' + answer);
+  assert.equal(text.value, answer, 'a paste in front does not push the answer out');
+  await type(text, answer.slice(0, 10) + answer.slice(15));
+  await type(text, answer.slice(0, 10) + 'PASTED TEXT' + answer.slice(15));
+  assert.equal(text.value, answer.slice(0, 10) + 'PASTE' + answer.slice(15), 'a paste into the middle is cut to the room that is left');
+  // An IME composition in the middle of a full field: nothing is cut while it composes, then only the composed text goes.
+  await type(text, answer);
+  await compose(text, 'compositionstart');
+  await type(text, answer.slice(0, 20) + '\uD55C' + answer.slice(20));
+  assert.equal([...text.value].length, 41, 'nothing is cut while the IME composes');
+  await compose(text, 'compositionend');
+  assert.equal(text.value, answer, 'the composed character goes, the answer stays');
+  await type(text, '');
+
+  const note = card(document, 1)?.querySelector('textarea.decision-item-note') as HTMLTextAreaElement | null;
+  assert.ok(note);
+  const written = 'n'.repeat(1000) + 'm'.repeat(1000);
+  await type(note, written);
+  await type(note, written.slice(0, 1000) + 'X' + written.slice(1000));
+  assert.equal(note.value === written, true, 'a character typed into the middle of a full note is not taken');
+  await type(note, '');
+});
