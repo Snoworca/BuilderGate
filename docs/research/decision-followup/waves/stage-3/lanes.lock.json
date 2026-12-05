@@ -1,0 +1,54 @@
+{
+  "lane_cap": 1,
+  "depends": {
+    "2026-12-05.BuilderGate.decision-followup-wave-3": []
+  },
+  "declaration": "docs/research/decision-followup/waves/waves.json",
+  "declaration_digests": {
+    "2026-12-05.BuilderGate.decision-followup-wave-3": "c4863c776c6ab9d3f20a011d5e990025baee28804d68b1d7bc19a4a6625c1d12"
+  },
+  "sds_digests": {},
+  "lane_count": 1,
+  "stage_count": 1,
+  "lanes": [
+    {
+      "laneId": "lane-2026-12-05.BuilderGate.decision-followup-wave-3",
+      "stage": 1,
+      "wave": "2026-12-05.BuilderGate.decision-followup-wave-3",
+      "sds": null,
+      "writeSet": [
+        ".gitignore",
+        "frontend/package.json",
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/components/decision/DecisionDeliveryBanner.tsx",
+        "frontend/src/components/decision/DecisionExplanationThread.tsx",
+        "frontend/src/components/decision/DecisionItemCard.tsx",
+        "frontend/src/components/decision/DecisionSummary.tsx",
+        "frontend/src/components/decision/DecisionWindow.css",
+        "frontend/src/components/decision/decisionModel.ts",
+        "frontend/src/services/apiErrorMessages.ts",
+        "frontend/tests/unit/decisionExplanationHold.test.ts",
+        "frontend/tests/unit/decisionModel.test.ts",
+        "frontend/tests/unit/decisionSummaryPreview.test.ts",
+        "frontend/tsconfig.test.json",
+        "server/src/routes/decisionRoutes.test.ts",
+        "server/src/routes/decisionRoutes.ts",
+        "server/src/services/McpDecisionTools.test.ts",
+        "server/src/services/decision/DecisionService.test.ts",
+        "server/src/services/decision/DecisionService.ts",
+        "server/src/services/decision/decisionDatabase.test.ts",
+        "server/src/services/decision/decisionRequestValidation.ts"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "index": 1,
+      "laneIds": [
+        "lane-2026-12-05.BuilderGate.decision-followup-wave-3"
+      ]
+    }
+  ],
+  "conflicts": []
+}
