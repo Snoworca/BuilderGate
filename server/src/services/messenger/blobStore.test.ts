@@ -401,3 +401,40 @@ test('FR-MSG-028 AC-6: storedBlobFiles walks only regular files at <4 hex>/<64 h
   for await (const { id, stat } of storedBlobFiles(fs, ROOT)) walked.push([id, stat.kind, stat.size]);
   assert.deepEqual(walked, [[put.id, 'file', put.size]]);
 });
+
+// @req FR-MSG-028 AC-4
+test('FR-MSG-028 AC-4: a re-upload of equal bytes keeps the one stored copy even when a limit removal picks it meanwhile', async () => {
+  let clock = Date.parse('2026-12-06T00:00:00Z');
+  const mem = createMemoryBlobFs({ now: () => clock });
+  let holdStagingUnlink: Promise<void> | null = null;
+  let stagingUnlinkStarted!: () => void;
+  const started = new Promise<void>((resolve) => { stagingUnlinkStarted = resolve; });
+  const fs: BlobFs = { ...mem, async unlink(file) {
+    if (holdStagingUnlink && file.includes(path.sep + '.staging' + path.sep)) { stagingUnlinkStarted(); await holdStagingUnlink; }
+    return mem.unlink(file);
+  } };
+  let limit = 1_000_000;
+  const store = createBlobStore({ fs, root: ROOT, now: () => clock, storageLimitBytes: () => limit,
+    references: { ready: () => true, isReferenced: () => false }, schedule: () => () => undefined });
+  const x = await store.put(chunks('old bytes X'), { limitBytes: 100 });
+  assert.equal(x.ok, true);
+  if (!x.ok) return;
+  clock += 2 * HOUR;
+  await store.put(chunks('newer Y bytes'), { limitBytes: 100 });
+  let release!: () => void;
+  holdStagingUnlink = new Promise<void>((resolve) => { release = resolve; });
+  // The user uploads X again: equal bytes, so the put deletes its staging file (a disk step that takes time).
+  const again = store.put(chunks('old bytes X'), { limitBytes: 100 });
+  await started;
+  // Meanwhile a lower storage limit (FR-MSG-029 AC-9) runs the limit removal: X is the oldest file.
+  limit = 15;
+  const removing = store.enforceLimit();
+  release();
+  const answer = await again;
+  await removing;
+  assert.equal(answer.ok, true);
+  const inIndex = stored(store, x.id);
+  const onDisk = (await mem.lstat(blobPath(ROOT, x.id)))?.kind === 'file';
+  assert.equal(inIndex, onDisk, `the index and the disk agree about the re-uploaded file: ${JSON.stringify({ inIndex, onDisk })}`);
+  if (inIndex) assert.equal(onDisk, true, 'the put answered ok and the index holds X, so its one stored copy must exist');
+});
