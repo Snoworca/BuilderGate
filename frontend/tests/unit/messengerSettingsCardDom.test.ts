@@ -25,6 +25,8 @@ let moveAnswer: StorageView | null = null;
 let afterMove: StorageView | null = null;
 let moved = false;
 let restore = () => {};
+/** How long a PATCH waits before it answers. */
+let patchDelayMs = 0;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -35,6 +37,7 @@ test.beforeEach(() => {
   moveAnswer = null;
   afterMove = null;
   moved = false;
+  patchDelayMs = 0;
   const previous = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -45,6 +48,7 @@ test.beforeEach(() => {
       return json({ ok: true, ...stored });
     }
     if (url.endsWith('/api/messenger/settings')) {
+      if (method === 'PATCH' && patchDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, patchDelayMs));
       if (method === 'GET') {
         if (afterMove !== null && moved) stored = { ...stored, storage: afterMove };
         return json({ ok: true, ...stored });
@@ -275,6 +279,48 @@ test('FR-MSG-029 AC-7: after a refused size save, leaving the field again tries 
   assert.equal(stored.storageLimitBytes, 50 * MiB);
   await leaveUntouched(field('settings-messenger-storage-limit')!);
   assert.equal(requests.filter((request) => request.startsWith('PATCH')).length, 2, 'after the save succeeds, leaving the field saves nothing more');
+});
+
+const pressEnter = (input: HTMLInputElement) => {
+  const view = document.defaultView as Window & typeof globalThis;
+  input.dispatchEvent(new view.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+};
+const leave = (input: HTMLInputElement) => {
+  const view = document.defaultView as Window & typeof globalThis;
+  input.dispatchEvent(new view.FocusEvent('blur'));
+  input.dispatchEvent(new view.FocusEvent('focusout', { bubbles: true }));
+};
+
+// @req FR-MSG-029 AC-7
+test('FR-MSG-029 AC-7: Enter and then leaving the size field before the answer sends one PATCH', async () => {
+  await render(React.createElement(MessengerCard, {}));
+  await settle(20);
+  patchDelayMs = 300;
+  const input = field('settings-messenger-storage-limit')!;
+  await type(input, '2048');
+  await act(async () => { pressEnter(input); });
+  await settle(20);
+  await act(async () => { leave(input); });
+  await settle(700);
+  assert.deepEqual(requests.filter((request) => request.startsWith('PATCH')), [
+    `PATCH /api/messenger/settings {"storageLimitBytes":${2048 * MiB}}`,
+  ]);
+  assert.equal(stored.storageLimitBytes, 2048 * MiB);
+});
+
+// @req FR-MSG-029 AC-7
+test('FR-MSG-029 AC-7: Enter and leaving the size field in the same tick sends one PATCH', async () => {
+  await render(React.createElement(MessengerCard, {}));
+  await settle(20);
+  patchDelayMs = 300;
+  const input = field('settings-messenger-storage-limit')!;
+  await type(input, '2048');
+  await act(async () => { pressEnter(input); leave(input); });
+  await settle(700);
+  assert.deepEqual(requests.filter((request) => request.startsWith('PATCH')), [
+    `PATCH /api/messenger/settings {"storageLimitBytes":${2048 * MiB}}`,
+  ]);
+  assert.equal(stored.storageLimitBytes, 2048 * MiB);
 });
 
 // @req FR-MSG-030 AC-12
