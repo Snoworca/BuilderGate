@@ -212,7 +212,10 @@ const MCP_SERVER_INSTRUCTIONS = 'BuilderGate exposes its terminal sessions and w
   + 'so do not send a separate message just to submit. '
   // FR-MCP-011 AC-5
   + 'Input that starts with [from: <alias> · sessionKey <key> · sessionId <id>] was sent by another BuilderGate session (the server writes this tag); '
-  + 'answer with buildergate.message.send to that sessionKey. buildergate.message.send always carries your session in that tag '
+  + 'answer with buildergate.message.send to that sessionKey with deliveryMode submit. '
+  // FR-MCP-011 AC-9
+  + 'After buildergate.message.send, end your turn and wait: the reply arrives later as input in your terminal with that tag, so do not look for it with other tools. '
+  + 'buildergate.message.send always carries your session in that tag '
   + '(FR-MCP-011 AC-7); if your MCP connection is not tied to a session (a fixed access key), pass your own session as '
   + 'fromSessionKey or fromSessionId, or the message is refused. '
   // FR-MCP-023 AC-6
@@ -1372,9 +1375,33 @@ const USE_TERMINAL_INPUT: StringRecord = Object.freeze({
     + 'Send a shell command or keys with buildergate.terminal.input.',
 });
 
+const MESSAGE_REPLY_WAIT = 'The reply arrives later as input in your own terminal, tagged [from: …]. '
+  + 'End your turn and wait for it; do not look for it with buildergate.terminal.read or other tools. '
+  + 'Answer a message you received with deliveryMode: "submit" so it is entered.';
+
+// @req FR-MCP-011 AC-9
+function messageSendNext(deliveryMode: 'paste' | 'submit'): string {
+  return deliveryMode === 'submit'
+    ? MESSAGE_REPLY_WAIT
+    : 'Pasted, not entered: the message waits unsubmitted in the receiver\'s input and is answered only after it is entered '
+      + `(send with deliveryMode: "submit" to have it act now). ${MESSAGE_REPLY_WAIT}`;
+}
+
 // @req IR-MCP-001
 // @req OBS-MCP-001
+// @req FR-MCP-011 AC-9
 async function handleMessageSend(
+  deps: McpToolServiceDeps,
+  state: McpToolServiceState,
+  actor: StringRecord,
+  args: StringRecord,
+  context: StringRecord,
+): Promise<StringRecord> {
+  const result = await routeMessageSend(deps, state, actor, args, context);
+  return result.ok === true ? { ...result, next: messageSendNext(resolveDeliveryMode(args)) } : result;
+}
+
+async function routeMessageSend(
   deps: McpToolServiceDeps,
   state: McpToolServiceState,
   actor: StringRecord,
@@ -3200,7 +3227,8 @@ function toolDescription(name: string): string {
       + '([from: <alias> · sessionKey <key> · sessionId <id>]) in front so the receiver knows where to reply; if your connection is not '
       + 'tied to a session (a fixed access key), pass fromSessionKey or fromSessionId or the message is refused. '
       + 'to: "lead" or to: "coordinator" sends to the session in that role. '
-      + 'For a shell command or keys (arrows, esc, tab, ctrl+c, ...) use buildergate.terminal.input.',
+      + 'For a shell command or keys (arrows, esc, tab, ctrl+c, ...) use buildergate.terminal.input. '
+      + MESSAGE_REPLY_WAIT,
     // FR-MCP-023 AC-6
     [MCP_TERMINAL_INPUT_TOOL]: 'Control a session: type one shell command line and press Enter (command), or press keys only '
       + '(keys: arrows, esc, tab, shift+tab, enter, ctrl+c, ...). Nothing else is added. To write to another agent use buildergate.message.send.',
