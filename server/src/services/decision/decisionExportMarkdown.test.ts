@@ -51,6 +51,49 @@ test('IR-DEC-006 AC-12: a mermaid fence is the diagram the caller resolves in a 
   assert.match(source, /<pre><code[^>]*>graph TD; A--&gt;B\n?<\/code><\/pre>/);
 });
 
+test('SEC-DEC-003 AC-6 IR-DEC-006 AC-10: the body of a reference is written once however often its key stands, each place keeping its details, key and title', () => {
+  const reference = { key: 'AC-1', title: 'Rule one', body: 'The LONGBODY text', source: 'spec.md' };
+  const html = render('AC-1 first.\n\nThen AC-1 and AC-1 again.', [reference]);
+  assert.equal((html.match(/LONGBODY/g) ?? []).length, 1, html);
+  assert.equal((html.match(/<details/g) ?? []).length, 3, html);
+  assert.equal((html.match(/<summary>AC-1<\/summary>/g) ?? []).length, 3, html);
+  assert.equal((html.match(/Rule one/g) ?? []).length, 3, html);
+  assert.ok(html.indexOf('LONGBODY') < html.indexOf('Then'), 'the body stands at the first place: ' + html);
+  const context = { references: [reference], strings };
+  const first = renderDecisionExportMarkdown('See AC-1.', context);
+  const second = renderDecisionExportMarkdown('Again AC-1.', context);
+  assert.deepEqual([first.includes('LONGBODY'), second.includes('LONGBODY'), second.includes('<details')], [true, false, true], 'texts rendered with one context are one document');
+  const large = render(Array.from({ length: 400 }, () => 'AC-1').join(' and '), [{ ...reference, body: 'x'.repeat(15000) }]);
+  assert.ok(large.length < 100000, 'size ' + large.length);
+});
+
+test('SEC-DEC-003 AC-6: nesting beyond the bound is written as escaped text: a 2000 deep quote and a 350 deep list neither throw nor take a second', () => {
+  const timed = (text: string): { html: string; ms: number } => {
+    const from = performance.now();
+    const html = render(text);
+    return { html, ms: performance.now() - from };
+  };
+  const quote = timed('before <b>\n\n' + '> '.repeat(2000) + 'deep <i>quote</i>');
+  assert.ok(quote.ms < 1000, 'quote took ' + quote.ms + ' ms');
+  assert.ok(quote.html.includes('<p>before &lt;b&gt;</p>'), quote.html.slice(0, 200));
+  assert.ok(quote.html.includes('deep &lt;i&gt;quote&lt;/i&gt;') && !quote.html.includes('<i>'), quote.html.slice(-200));
+  assert.ok((quote.html.match(/<blockquote>/g) ?? []).length === 0, 'the line beyond the bound is text, not 2000 elements');
+
+  const list = timed(Array.from({ length: 350 }, (_, level) => ' '.repeat(level * 2) + '- item-' + level + ' <u>').join('\n'));
+  assert.ok(list.ms < 1000, 'list took ' + list.ms + ' ms');
+  assert.ok(list.html.startsWith('<ul><li>') && list.html.includes('item-0 &lt;u&gt;') && list.html.includes('item-349 &lt;u&gt;') && !list.html.includes('<u>'), list.html.slice(0, 200));
+  assert.ok((list.html.match(/<ul>/g) ?? []).length < 100, 'the levels beyond the bound are text');
+
+  const inline = '*'.repeat(8000) + 'a' + '*'.repeat(8000);
+  assert.doesNotThrow(() => render(inline));
+  assert.doesNotThrow(() => render('See AC-1', [{ key: 'AC-1', title: 't', body: '> '.repeat(2000) + 'x', source: null }]));
+
+  const usual = render(Array.from({ length: 12 }, (_, level) => ' '.repeat(level * 2) + '- level ' + level).join('\n') + '\n\n> > > three\n\n```\n' + ' '.repeat(40) + 'indented code\n```');
+  assert.equal((usual.match(/<ul>/g) ?? []).length, 12, usual);
+  assert.equal((usual.match(/<blockquote>/g) ?? []).length, 3, usual);
+  assert.ok(usual.includes(' '.repeat(40) + 'indented code'), usual);
+});
+
 interface ParityCase { name: string; markdown: string; text: string[]; links: string[]; headerCells?: number }
 
 test('SEC-DEC-002 AC-10: the serializer meets the shared parity fixture', () => {
