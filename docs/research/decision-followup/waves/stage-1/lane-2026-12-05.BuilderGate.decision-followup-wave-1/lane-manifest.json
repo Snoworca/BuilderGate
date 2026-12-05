@@ -1,0 +1,67 @@
+{
+  "branch": "kiwi/orch/2026-12-05.BuilderGate.decision-followup/lane-2026-12-05.BuilderGate.decision-followup-wave-1",
+  "head_sha": "65b1c4f0df2c4f94071c9bbd575fdd6dc09cba31",
+  "commits": [
+    "ad01a972edb5e95481def79d37f714f611dfb403",
+    "5dd3c880bb8ab03024eef30dd736e49f32cdfa0d",
+    "6c194c80b0ae76b8923922f316b6a92dbfdf4c3b",
+    "65b1c4f0df2c4f94071c9bbd575fdd6dc09cba31"
+  ],
+  "requirements": {
+    "landed": [],
+    "failed": null,
+    "held": []
+  },
+  "deferred_queue": null,
+  "red_evidence": [
+    {
+      "test_id": "frontend/tests/unit/lightThemeTokens.test.ts :: FR-UIDS-018 AC-4: live stylesheets draw no colour of their own, outside a short list with reasons",
+      "failure": "failed at base de951a2e (UsageLimits.css held #d97757); passes after ad01a972"
+    },
+    {
+      "test_id": "frontend/tests/unit/apiErrorMessages.test.ts :: FR-I18N-007 AC-1: the code table is exactly the codes the server can answer the browser with",
+      "failure": "failed at 6c194c80: INPUT_LATENCY_REPORT_RATE_LIMITED, INVALID_INPUT_LATENCY_REPORT, TODO_INVALID, TODO_NOT_FOUND missing from API_ERROR_KEYS; passes after 65b1c4f0"
+    },
+    {
+      "test_id": "server/src/test-runner.ts :: WsRouter rejects replay input when the frozen clock passes the queue age limit before the ACK",
+      "failure": "mutation probe: with clock.advance(3_000) the case fails (writeInput 1 !== 0, exit 1); with 3_001 it passes. It tests existing WsRouter behaviour, so it was not red against product code."
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "kept_findings": [],
+    "dropped": 4,
+    "residual": 0,
+    "clean_code": {
+      "fixed": [],
+      "unresolved": [],
+      "dismissed": [
+        {
+          "id": "CC-001",
+          "reason": "duplicate body is forced by D-038/C-021: the \"rejects expired\" siblings stay unchanged"
+        },
+        {
+          "id": "CC-002",
+          "reason": "the new case needs the clock handle; the three existing tests are wrapped at registration to leave their bodies unchanged"
+        },
+        {
+          "id": "CC-003",
+          "reason": "no async caller exists; all wrapped tests are synchronous and the helper comment states it"
+        },
+        {
+          "id": "CC-004",
+          "reason": "the comment carries the synchronous constraint; codeComments is on"
+        }
+      ]
+    },
+    "note": "One round. Reviewer was a separate subagent; the lane worker classified its output itself (no kept finding, so no fixer ran). No .kiwi/sessions state or check_review_round call was made."
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "srs_deltas": [],
+  "out_of_lease_paths": [],
+  "verification": {
+    "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/decision-followup/waves/verify.sh",
+    "exit": 0
+  }
+}
