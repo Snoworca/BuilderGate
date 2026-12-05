@@ -433,6 +433,7 @@
     "./tests/unit/attachmentStaging.test.ts",
     "./tests/unit/attachmentTransport.test.ts",
     "./tests/unit/attachmentView.test.ts",
+    "./tests/unit/msgrAttachmentsDom.test.ts",
     "./tests/unit/appTheme.test.ts",
     "./tests/unit/lightThemeTokens.test.ts",
     "./tests/unit/terminalLightTheme.test.ts",
