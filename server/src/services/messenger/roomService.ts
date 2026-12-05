@@ -264,7 +264,10 @@ export class RoomService {
   private readonly mailAcks = new Map<string, string[]>();
   /** FR-MSG-001 AC-7: refused session removals already logged (`roomId|sessionId`). */
   private readonly removalFailLogged = new Set<string>();
+  /** The full-state save persist() started last; start() awaits it. */
   private saving: Promise<unknown> = Promise.resolve();
+  /** Directory writes, one after another (updateDirectory). */
+  private directoryWrites: Promise<unknown> = Promise.resolve();
   private readonly saveState = coalescedWriter(
     () => this.deps.store.saveState(JSON.parse(JSON.stringify(this.stateSnapshot()))),
     (error) => this.log({ event: 'messenger.save.failed', message: error instanceof Error ? error.message : String(error) }),
@@ -1499,10 +1502,8 @@ export class RoomService {
     this.track(posting.then((posted) => this.afterPost(record, message, posted)));
     const posted = await Promise.race([posting, this.sleep(HOST_ANSWER_WAIT_MS).then(() => null)]);
     if (posted?.ok !== true) return sendAnswer(message, planned(message));
-    return {
-      ok: true, messageId: message.clientMsgId, seq: typeof posted.seq === 'number' ? posted.seq : null,
-      held: posted.held === true, status: 'sequenced', delivery: planned(message),
-    };
+    const seq = typeof posted.seq === 'number' ? posted.seq : null;
+    return sendAnswer({ ...message, seq, held: posted.held === true }, planned(message));
   }
 
   /** @req FR-MSG-024 AC-13 FR-MSG-025 AC-3: a member's posts of one room reach the keeping PC in the order sent. */
@@ -2501,9 +2502,9 @@ export class RoomService {
   private updateDirectory(change: (entries: DirectoryEntry[]) => DirectoryEntry[]): void {
     this.directory = change(this.directory);
     const snapshot = JSON.parse(JSON.stringify(this.directory)) as DirectoryEntry[];
-    this.saving = this.saving.then(() => this.deps.store.writeDirectory(snapshot))
+    this.directoryWrites = this.directoryWrites.then(() => this.deps.store.writeDirectory(snapshot))
       .catch((error: unknown) => this.log({ event: 'messenger.save.failed', message: error instanceof Error ? error.message : String(error) }));
-    this.track(this.saving);
+    this.track(this.directoryWrites);
     this.deps.notify({ reason: 'directory' });
   }
 

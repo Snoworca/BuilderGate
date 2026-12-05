@@ -33,15 +33,18 @@ export function newClientMsgId(): string {
   return `cm_${Array.from(bytes, (byte) => ID_CHARS[byte % ID_CHARS.length]).join('')}`;
 }
 
+function sendFailure(code: unknown, message: string): SendFailure {
+  return { ...(typeof code === 'string' ? { code } : {}), message };
+}
+
 function failureOf(reason: unknown): SendFailure {
-  const code = (reason as { code?: unknown } | null)?.code;
-  return { ...(typeof code === 'string' ? { code } : {}), message: reason instanceof Error ? reason.message : '' };
+  return sendFailure((reason as { code?: unknown } | null)?.code, reason instanceof Error ? reason.message : '');
 }
 
 function refusal(answer: unknown): SendFailure | null {
   const record = answer as { ok?: unknown; code?: unknown } | null;
   if (record === null || typeof record !== 'object' || record.ok !== false) return null;
-  return { ...(typeof record.code === 'string' ? { code: record.code } : {}), message: '' };
+  return sendFailure(record.code, '');
 }
 
 export function createRoomSendQueue<R>(options: RoomSendQueueOptions<R>): RoomSendQueue<R> {
