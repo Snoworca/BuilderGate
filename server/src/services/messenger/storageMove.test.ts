@@ -121,9 +121,12 @@ test('FR-MSG-030 AC-6 AC-7: a logs move copies rooms/ with what is written durin
   await fs.mkdir(rooms);
   for (const name of ['rm_one.jsonl', 'rm_one.outbox.jsonl', 'rm_one.receipts.json', 'rm_two.jsonl']) await fs.writeFile(path.join(rooms, name), 'line 1\n');
   let root = DATA;
+  let written = false;
   const result = await moveStorage(deps({
-    progress: (copied, total) => {
-      if (copied === 1 && total > 1) void fs.writeFile(path.join(root, 'rooms', 'rm_two.jsonl'), 'line 1\nline 2 written during the copy\n');
+    progress: (copiedBytes) => {
+      if (copiedBytes === 0 || written) return;
+      written = true;
+      void fs.writeFile(path.join(root, 'rooms', 'rm_two.jsonl'), 'line 1\nline 2 written during the copy\n');
     },
     target: { close: () => undefined, settled: async () => undefined, switchRoot: (dir) => { root = dir; }, reopen: () => undefined },
   }), planMove('logs', DIRS, NEW_LOGS, 'st_logs01'));
