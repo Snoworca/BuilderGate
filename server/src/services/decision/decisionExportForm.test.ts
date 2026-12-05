@@ -111,6 +111,16 @@ test('FR-DEC-017 AC-13: the script writes the same bytes as formatDecisionResult
   }
 });
 
+test('FR-DEC-017 AC-13: an option key that already has brackets is written once, by the script and by the server codec alike', async () => {
+  const { manifest } = await registered();
+  const bracketed: DecisionExportManifest = { ...manifest, items: [{ ...manifest.items[1], no: 1, min: null, max: null,
+    options: [{ key: '(a)', label: 'Blue' }, { key: '[b]', label: 'Green' }, { key: 'c', label: 'Red' }] }] };
+  const state: DecisionResultState = { by: 'Kim', at: AT, answers: [answer(1, { selectedOptionKeys: ['(a)', '[b]', 'c'] })], overallNote: null };
+  const fromServer = formatDecisionResultText(bracketed, state);
+  assert.equal(fromServer.split('\n')[2], '1. (a) Blue + [b] Green + (c) Red');
+  assert.equal(scriptApi().bgdrResultText(bracketed, state) === fromServer, true, 'the script writes the same bytes');
+});
+
 interface Opened { window: JSDOM['window']; copied: string[]; downloads: Array<{ name: string; size: number }>; close(): void }
 function openFile(html: string, clipboard: 'works' | 'refuses' = 'works'): Opened {
   const copied: string[] = [];

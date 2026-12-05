@@ -353,6 +353,13 @@ test('FR-DEC-012 AC-11 a result whose delivered questions were withdrawn by deci
   assert.equal(formatDecisionResult(source()).includes('withdrawn'), false, 'no line without withdrawn questions');
 });
 
+test('FR-DEC-005 AC-1: an option key that already has brackets is not wrapped in brackets again', () => {
+  const bracketed = { title: 'Deploy', lang: 'en', items: [{ type: 'multiple', title: 'Way',
+    options: [{ key: '(a)', label: 'Blue' }, { key: '[b]', label: 'Green' }, { key: 'c', label: 'Red' }, { key: '(d', label: 'Odd' }] }] };
+  const text = formatDecisionResult({ id: 'DR-0001', request: bracketed, answers: [answer(1, { selectedOptionKeys: ['(a)', '[b]', 'c', '(d'] })], overallNote: null, explanationItems: [] });
+  assert.equal(text.split('\n')[1], '1. Way → (a) Blue + [b] Green + (c) Red + ((d) Odd (4 selected)');
+});
+
 // FR-DEC-005 AC-7..AC-10: the decided-by line of a decision that came from an imported result.
 const IMPORTER = { en: 'the user of this BuilderGate', ko: '이 BuilderGate 의 사용자' } as const;
 
