@@ -256,6 +256,16 @@ async function type(element: Element | null | undefined, value: string) {
   await settle();
 }
 
+/** One character outside the Basic Multilingual Plane: one code point, two UTF-16 units. */
+const ASTRAL = '\u{1F600}';
+
+/** Starts or ends an IME composition in a field. */
+async function compose(element: Element, kind: 'compositionstart' | 'compositionend') {
+  const win = element.ownerDocument.defaultView as View;
+  await act(async () => { element.dispatchEvent(new win.CompositionEvent(kind, { bubbles: true })); });
+  await settle();
+}
+
 const card = (root: ParentNode, itemNo: number) => root.querySelector('[data-decision-item="' + itemNo + '"]');
 const option = (root: ParentNode, itemNo: number, key: string) => card(root, itemNo)?.querySelector('[data-option-key="' + key + '"]');
 const inputOf = (row: Element | null | undefined) => row?.querySelector('input') as HTMLInputElement | null | undefined;
@@ -601,7 +611,13 @@ test('FR-DEC-003 AC-4: radio rows, checkboxes within max, a text field with plac
   const text = card(document, 3)?.querySelector('textarea.decision-item-text') as HTMLTextAreaElement | null;
   assert.ok(text);
   assert.equal(text.placeholder, 'Notice text');
-  assert.equal(text.maxLength, 40);
+  // FR-DEC-003 AC-16: maxLength is held by script in Unicode code points, not by the native attribute, which counts UTF-16 units.
+  assert.equal(text.hasAttribute('maxlength'), false, 'no native maxlength');
+  await type(text, ASTRAL.repeat(40));
+  assert.equal(text.value === ASTRAL.repeat(40), true, '40 astral characters fit maxLength 40');
+  await type(text, ASTRAL.repeat(41));
+  assert.equal([...text.value].length, 40, 'a 41st character is cut');
+  await type(text, '');
 
   await click(option(document, 1, 'b')?.querySelector('.decision-option-description'));
   assert.equal(inputOf(option(document, 1, 'b'))?.checked, true, 'a click on the description chose the row');
@@ -2724,4 +2740,44 @@ test('FR-DEC-012 AC-8: the HTTP client sends the bound of the answers shown in t
     globalThis.fetch = originalFetch;
     view().localStorage.removeItem('cws_auth_token');
   }
+});
+
+test('FR-DEC-003 AC-16: one helper counts and limits text in Unicode code points, and the note limit is 2,000', () => {
+  assert.equal(model.DECISION_NOTE_MAX_CHARS, 2000);
+  assert.deepEqual([model.codePointLength(''), model.codePointLength('abc'), model.codePointLength(ASTRAL + 'a' + ASTRAL)], [0, 3, 3]);
+  assert.equal(model.limitCodePoints(ASTRAL.repeat(41), 40), ASTRAL.repeat(40));
+  assert.equal(model.limitCodePoints('abc', 3), 'abc');
+  assert.equal(model.limitCodePoints('abc', null), 'abc', 'no limit');
+  assert.equal(model.limitCodePoints('a' + ASTRAL + 'b', 2), 'a' + ASTRAL, 'never cuts inside a surrogate pair');
+});
+
+test('FR-DEC-003 AC-16: a text item over its maxLength is cut only after an IME composition ends, never during it', async () => {
+  await openWindow(fakeClient());
+  const text = card(document, 3)?.querySelector('textarea.decision-item-text') as HTMLTextAreaElement | null;
+  assert.ok(text);
+  const count = () => card(document, 3)?.querySelector('.decision-item-count')?.textContent;
+  await type(text, ASTRAL.repeat(39));
+  assert.equal(count(), fill('decision.item.textCount', { count: 39, max: 40 }), 'the count is in code points');
+  await compose(text, 'compositionstart');
+  await type(text, ASTRAL.repeat(39) + '\uD55C\uAE00');
+  assert.equal([...text.value].length, 41, 'nothing is cut while the IME composes');
+  await compose(text, 'compositionend');
+  assert.equal(text.value === ASTRAL.repeat(39) + '\uD55C', true, 'cut to 40 code points once the composition ended');
+  assert.equal(count(), fill('decision.item.textCount', { count: 40, max: 40 }));
+});
+
+test('FR-DEC-003 AC-16: a note is limited to 2,000 code points, cut only after an IME composition ends', async () => {
+  await openWindow(fakeClient());
+  const note = card(document, 1)?.querySelector('textarea.decision-item-note') as HTMLTextAreaElement | null;
+  assert.ok(note);
+  assert.equal(note.hasAttribute('maxlength'), false, 'no native maxlength');
+  await type(note, ASTRAL.repeat(2000));
+  assert.equal(note.value === ASTRAL.repeat(2000), true, '2,000 astral characters fit');
+  await type(note, ASTRAL.repeat(2001));
+  assert.equal([...note.value].length, 2000, 'a 2,001st character is cut');
+  await compose(note, 'compositionstart');
+  await type(note, ASTRAL.repeat(2000) + 'x');
+  assert.equal([...note.value].length, 2001, 'nothing is cut while the IME composes');
+  await compose(note, 'compositionend');
+  assert.equal(note.value === ASTRAL.repeat(2000), true, 'cut once the composition ended');
 });
