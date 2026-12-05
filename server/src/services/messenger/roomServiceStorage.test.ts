@@ -192,6 +192,25 @@ test('FR-MSG-030 AC-16: storage-unavailable numbers nothing, refuses sends and p
   assert.equal(saves, 0, 'rooms.json is never written');
 });
 
+// @req FR-MSG-030 AC-15 AC-16
+test('FR-MSG-030 AC-15 AC-16: storage-unavailable creates, accepts and joins no room, so nothing is numbered or logged', async () => {
+  const store = createMemoryRoomStore();
+  let appended = 0;
+  const watched: RoomStore = {
+    ...store,
+    appendLog: async (roomId, messages) => { appended += messages.length; return store.appendLog(roomId, messages); },
+    writeLog: async (roomId, messages) => { appended += messages.length; return store.writeLog(roomId, messages); },
+  };
+  const status: StorageResolution = { state: 'storage-unavailable', reason: 'MISSING', path: path.resolve('/mnt/gone') };
+  const { svc } = await service({ store: watched, status });
+  assert.deepEqual(await svc.createRoom({ name: 'room', sessions: [], people: ['bob'] }), { ok: false, code: 'STORAGE_UNAVAILABLE' });
+  assert.deepEqual(await svc.acceptInvite('inv_none', { personOnly: true }), { ok: false, code: 'STORAGE_UNAVAILABLE' });
+  assert.deepEqual(await svc.joinPublic('rm_abc', 'bob'), { ok: false, code: 'STORAGE_UNAVAILABLE' });
+  await svc.idle();
+  assert.equal(appended, 0, 'no message was numbered or written');
+  assert.deepEqual((svc.state() as { rooms: unknown[] }).rooms, [], 'no room was made');
+});
+
 test('FR-MSG-030 AC-16: trying again uses the directory once it is back, and choosing a directory again adopts its store', async () => {
   const store = createMemoryRoomStore();
   const back = path.resolve('/mnt/back');
