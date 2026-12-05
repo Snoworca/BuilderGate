@@ -1303,3 +1303,63 @@ test('FR-DEC-013 AC-3 the changed-items line of a correction is relative to the 
   assert.equal(typed[typed.length - 1].split('\n')[1], DECISION_TERMINAL_FRAME.en.changedItems([3]));
   await service.stopDeliveries();
 });
+
+const limitedTextBody = JSON.stringify({
+  title: 'Text limit',
+  items: [
+    { title: 'Notice', type: 'text', maxLength: 5 },
+    { title: 'Free', type: 'text' },
+  ],
+});
+/** One character outside the Basic Multilingual Plane: one code point, two UTF-16 units. */
+const ASTRAL = '\u{1F600}';
+const textAnswer = (text: string, itemNo = 1) => ({ answers: [{ itemNo, selectedOptionKeys: [], text }] });
+
+test('IR-DEC-001 AC-8 a text answer longer than its item maxLength, counted in code points, is refused with DECISION_TEXT_TOO_LONG through draft and submit, and nothing is stored', async () => {
+  const h = await harness();
+  const id = h.register(requesterA, limitedTextBody);
+  const before = untouched(h, id);
+  for (const over of ['abcdef', ASTRAL.repeat(6)]) {
+    for (const [route, result] of [['draft', h.service.saveDraft(id, textAnswer(over))], ['submit', h.service.submit(id, textAnswer(over))]] as const) {
+      assert.equal(result.ok, false, route);
+      assert.equal((result as { code: string }).code, 'DECISION_TEXT_TOO_LONG', route);
+      assert.deepEqual(untouched(h, id), before, route + ' stores nothing');
+    }
+  }
+  for (const fits of ['abcde', ASTRAL.repeat(5)]) {
+    const saved = h.service.saveDraft(id, textAnswer(fits));
+    assert.equal(saved.ok, true, 'five code points fit maxLength 5: ' + JSON.stringify(saved).slice(0, 300));
+  }
+  assert.equal(listDecisionAnswers(h.db, id, 0).find((answer) => answer.itemNo === 1)?.text, ASTRAL.repeat(5), 'five astral characters are ten UTF-16 units and still fit');
+  const unlimited = h.service.saveDraft(id, textAnswer('x'.repeat(5000), 2));
+  assert.equal(unlimited.ok, true, 'an item without maxLength takes any length: ' + JSON.stringify(unlimited).slice(0, 300));
+});
+
+test('IR-DEC-001 AC-8 a correction and a correction preview with a text answer over the item maxLength are refused with DECISION_TEXT_TOO_LONG, and the decision keeps its revision', async () => {
+  const h = await harness();
+  const id = h.register(requesterA, limitedTextBody);
+  assert.equal(h.service.submit(id, { answers: [...textAnswer('abcde').answers, ...textAnswer('free', 2).answers] }).ok, true);
+  h.realPrepare('UPDATE decision_requests SET delivery_state = ? WHERE id = ?').run('delivered', id);
+  const before = JSON.stringify([untouched(h, id), answerRows(h.db, id, 1)]);
+  for (const over of ['abcdef', ASTRAL.repeat(6)]) {
+    const input = { expectedRevision: 1, uiLang: 'en', ...textAnswer(over) };
+    for (const [route, result] of [['correction', h.service.submit(id, input)], ['correction preview', h.service.correctionPreview(id, input)]] as const) {
+      assert.equal(result.ok, false, route);
+      assert.equal((result as { code: string }).code, 'DECISION_TEXT_TOO_LONG', route);
+      assert.equal(JSON.stringify([untouched(h, id), answerRows(h.db, id, 1)]), before, route + ' stores nothing');
+      assert.equal(listDecisionAnswers(h.db, id, 2).length, 0, route + ' writes no correction revision');
+    }
+  }
+  const previewed = h.service.correctionPreview(id, { expectedRevision: 1, uiLang: 'en', ...textAnswer(ASTRAL.repeat(5)) });
+  assert.equal(previewed.ok, true, 'a correction at the limit is previewed: ' + JSON.stringify(previewed).slice(0, 300));
+});
+
+test('IR-DEC-001 AC-8 while the stored request cannot be read the per-item text limit is skipped, and the form type and note checks stay', async () => {
+  const h = await harness();
+  const id = h.register(requesterA, limitedTextBody);
+  h.setBody(id, null);
+  const codeOf = (result: { ok: boolean }) => (result as { code?: string }).code;
+  assert.equal(codeOf(h.service.saveDraft(id, textAnswer('abcdef'))), 'DECISION_DOCUMENT_UNAVAILABLE', 'the over-long text is not judged without the stored item');
+  assert.equal(codeOf(h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: [], text: 'abcdef', note: 'n'.repeat(2001) }] })), 'DECISION_NOTE_TOO_LONG');
+  assert.equal(codeOf(h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'], text: 'abcdef' }] })), 'DECISION_ANSWER_INVALID');
+});
