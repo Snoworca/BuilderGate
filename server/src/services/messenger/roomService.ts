@@ -9,7 +9,8 @@ import { resolveMentions, resolveTargets, type MentionRoster } from './mentions.
 import { resumeRoom, sequenceMessage } from './sequencing.js';
 import { rebuildRoomFromLog, rebuiltRoomName } from './roomRebuild.js';
 import type { INPUT_GATEWAY_DENIAL_CODES } from '../SessionInputGateway.js';
-import type { AnswerLetter, Approval, DirectoryEntry, Invite, JoinedRoomOptions, MessengerSettings, PendingInvite, ReceiptEntry, RoomMeta, RoomRecord, RoomStore, Ticket } from './roomStore.js';
+import type { AnswerLetter, Approval, DirectoryEntry, Invite, JoinedRoomOptions, PendingInvite, ReceiptEntry, RoomMeta, RoomRecord, RoomStore, Ticket } from './roomStore.js';
+import { MESSENGER_SETTINGS_DEFAULTS, applyMessengerSettingsPatch, messengerSettingsView, type MessengerSettings } from './messengerSettings.js';
 import {
   DEFAULT_HOLD_LIMIT, JOIN_CONTACT_TIMEOUT_MS, ROOM_NAME_MAX, roomVisibility, sameNode, sessionMemberId,
   type ContactLetter, type JoinCard, type JoinContactPerson,
@@ -256,7 +257,8 @@ export class RoomService {
   private approvals: Approval[] = [];
   /** FR-MSG-020 AC-19: public rooms contacts' storage PCs announced here, joined or not. */
   private directory: DirectoryEntry[] = [];
-  private settings: MessengerSettings = {};
+  /** @req FR-MSG-026 AC-3: replaced by reference, never changed in place. */
+  private settings: MessengerSettings = MESSENGER_SETTINGS_DEFAULTS;
   private readonly chains = new Map<string, Promise<unknown>>();
   /** @req FR-MSG-024 AC-13 FR-MSG-025 AC-3: each room's last post to its keeping PC; the room's next post starts after it settles. */
   private readonly postChains = new Map<string, Promise<unknown>>();
@@ -966,13 +968,23 @@ export class RoomService {
     return { ok: true };
   }
 
-  async setWebhook(url: unknown): Promise<Rec> {
-    const value = typeof url === 'string' ? url.trim() : '';
-    if (value && !/^https?:\/\/\S+$/u.test(value)) return fail('VALIDATION_ERROR', { fieldErrors: { webhookUrl: 'an http(s) URL' } });
-    this.settings = value ? { webhookUrl: value } : {};
-    await this.deps.store.saveSettings(this.settings);
+  /** @req FR-MSG-026 AC-4: what the browser sees of the messenger settings (never the webhook address). */
+  settingsView(): Rec {
+    return { ok: true, ...messengerSettingsView(this.settings) };
+  }
+
+  /**
+   * @req FR-MSG-026 AC-2 AC-3 AC-7 FR-MSG-015 AC-3 FR-MSG-027 AC-4 AC-7: the one writer of settings.json. The new settings
+   * replace the old by reference before the save, so a second patch builds on the first; the store's per-file chain keeps
+   * the writes in order. A refused patch changes nothing.
+   */
+  async patchSettings(patch: unknown): Promise<Rec> {
+    const result = applyMessengerSettingsPatch(this.settings, patch);
+    if (!result.ok) return result;
+    this.settings = result.settings;
+    await this.deps.store.saveSettings(result.settings);
     this.changed(undefined, 'settings');
-    return { ok: true, hasWebhook: Boolean(value) };
+    return this.settingsView();
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -3084,7 +3096,8 @@ export class RoomService {
       if (end > from) total += end - from;
       cursor = Math.max(cursor, end);
     }
-    return { offlineHours7d: Math.round(total / 360_000) / 10, moveSuggested: total > MOVE_SUGGEST_MS };
+    // @req FR-MSG-027 AC-1 FR-MSG-012 AC-4: the server is the one judge; hidden in the settings, no room suggests a move.
+    return { offlineHours7d: Math.round(total / 360_000) / 10, moveSuggested: !this.settings.hideMoveSuggestion && total > MOVE_SUGGEST_MS };
   }
 
   private hostReached(record: RoomRecord): void {

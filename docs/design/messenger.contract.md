@@ -44,7 +44,7 @@ Files under `data/messenger/` (relative to cwd like the other stores, `publishSt
 - `rooms/<roomId>.outbox.jsonl` — this server's messages with `seq:null` waiting for the host. Removed when the host returns them with a seq.
 - `invites.json` — invitations received and approvals waiting (see §6).
 - `keys.json` — contact keys, pairing tokens, room tickets/keys (hashed, see §7).
-- `settings.json` — `{ webhookUrl?: string }` (never logged, never returned to the browser in full; return `hasWebhook`).
+- `settings.json` — `{ webhookUrl?: string; hideMoveSuggestion: boolean }` (FR-MSG-026). One owner, `messengerSettings.ts`, reads it (every known valid key kept, an invalid value replaced by its default, an unknown key dropped) and patches it (`VALIDATION_ERROR` naming each unknown key or bad value; the whole patch is refused). `RoomService.patchSettings` is its only writer. The webhook address is never logged and never returned to the browser; the view is `{ hasWebhook, hideMoveSuggestion }`. Not part of the runtime config (`config.schema.ts`, `settingsInventory.json`). With `hideMoveSuggestion` true, `moveSuggested` is false in every room of this PC (FR-MSG-027).
 
 ## 3. Peer protocol (server to server)
 
@@ -148,7 +148,8 @@ Descriptions must state: input starting with `[BG-ROOM:` is a room message; repl
 | DELETE `/contacts/:name` | | `{ok}` |
 | POST `/requests/:id/accept` · `/decline` | | `{ok}` |
 | GET/PATCH `/lan` | `{receiving}` | `{ok, receiving}` or `LAN_TLS_UNAVAILABLE` |
-| PATCH `/settings` | `{webhookUrl}` | `{ok, hasWebhook}` |
+| GET `/settings` | — | `{ok, hasWebhook, hideMoveSuggestion}` |
+| PATCH `/settings` | any of `{webhookUrl, hideMoveSuggestion}` (`webhookUrl: ''` clears it; keys not named are kept) | `{ok, hasWebhook, hideMoveSuggestion}`, or 400 `VALIDATION_ERROR` with `fieldErrors` by key; `messenger:changed` with no room |
 | GET `/search` | `?q=` | `{ok, rooms: [{id,name}], messages: [{roomId, roomName, seq, text}]}` |
 
 `RoomSummary = {id, name, hostNode, isHost, hostOnline, lastAt, lastText, lastFrom, unread, mention, held, invitedPending: string[]}`. `Contact = {name, state: 'connected'|'disconnected'|'requested'|'pending-in', lastSeen?, address?}`. `Invite = {id, room: {id, name, hostNode, people, sessions}, invitedBy, message?, at}`.

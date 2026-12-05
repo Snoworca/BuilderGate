@@ -125,7 +125,9 @@ export function createMessengerRoutes(deps: MessengerRoutesDeps): Router {
   router.post('/invites/:id/accept', handle((req) => rooms.acceptInvite(req.params.id, body(req))));
   router.post('/invites/:id/decline', handle((req) => rooms.declineInvite(req.params.id)));
   router.post('/approvals/:id', handle((req) => rooms.decideApproval(req.params.id, body(req).approve === true)));
-  router.patch('/settings', handle((req) => rooms.setWebhook(body(req).webhookUrl)));
+  // @req FR-MSG-026 AC-3 AC-4: the messenger settings (data/messenger/settings.json), one writer.
+  router.get('/settings', handle(() => rooms.settingsView()));
+  router.patch('/settings', handle((req) => rooms.patchSettings(body(req))));
   router.get('/search', handle((req) => rooms.search(typeof req.query.q === 'string' ? req.query.q : '')));
 
   return router;

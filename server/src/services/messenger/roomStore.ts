@@ -3,6 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
+import { MESSENGER_SETTINGS_DEFAULTS, readMessengerSettings, type MessengerSettings } from './messengerSettings.js';
 import type { ContactLetter, DirectoryRequest, JoinCard, JoinContacts, JoinMode, Room, RoomMessage } from './types.js';
 
 export const DEFAULT_MESSENGER_DIR = './data/messenger';
@@ -176,10 +177,6 @@ function isStoredDirectoryEntry(value: unknown): value is DirectoryEntry {
     && typeof entry.name === 'string' && typeof entry.people === 'number' && (entry.joinMode === 'open' || entry.joinMode === 'approve');
 }
 
-export interface MessengerSettings {
-  webhookUrl?: string;
-}
-
 export interface MessengerState {
   rooms: RoomRecord[];
   invites: Invite[];
@@ -189,6 +186,7 @@ export interface MessengerState {
 export interface RoomStore {
   load(): Promise<MessengerState & { settings: MessengerSettings }>;
   saveState(state: MessengerState): Promise<void>;
+  /** @req FR-MSG-026 AC-3: the whole file, written by RoomService.patchSettings only. */
   saveSettings(settings: MessengerSettings): Promise<void>;
   readLog(roomId: string): Promise<RoomMessage[]>;
   appendLog(roomId: string, messages: RoomMessage[]): Promise<void>;
@@ -288,12 +286,13 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomSt
     async load() {
       const state = await readState<Partial<MessengerState>>(path.join(root, 'rooms.json'), {});
       const invites = await readState<Partial<MessengerState>>(path.join(root, 'invites.json'), {});
-      const settings = await readState<MessengerSettings>(path.join(root, 'settings.json'), {});
+      // @req FR-MSG-026 AC-1 AC-8 FR-MSG-017 AC-6: every key, from the file or its .bak, read by the settings owner.
+      const settings = await readState<unknown>(path.join(root, 'settings.json'), {});
       return {
         rooms: Array.isArray(state.rooms) ? state.rooms : [],
         invites: Array.isArray(invites.invites) ? invites.invites : [],
         approvals: Array.isArray(invites.approvals) ? invites.approvals : [],
-        settings: typeof settings.webhookUrl === 'string' ? { webhookUrl: settings.webhookUrl } : {},
+        settings: readMessengerSettings(settings),
       };
     },
     async saveState(state) {
@@ -340,13 +339,13 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomSt
 export function createMemoryRoomStore(): RoomStore {
   const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
   let state: MessengerState = { rooms: [], invites: [], approvals: [] };
-  let settings: MessengerSettings = {};
+  let settings: MessengerSettings = MESSENGER_SETTINGS_DEFAULTS;
   const logs = new Map<string, RoomMessage[]>();
   const outboxes = new Map<string, RoomMessage[]>();
   const receipts = new Map<string, Record<string, ReceiptEntry>>();
   let directory: DirectoryEntry[] = [];
   return {
-    load: async () => copy({ ...state, settings }),
+    load: async () => ({ ...copy(state), settings: readMessengerSettings(copy(settings)) }),
     saveState: async (next) => { state = copy(next); },
     saveSettings: async (next) => { settings = copy(next); },
     readLog: async (roomId) => copy(logs.get(roomId) ?? []),

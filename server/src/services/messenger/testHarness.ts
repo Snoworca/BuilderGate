@@ -232,7 +232,7 @@ export class FakeNetwork {
       log: (event) => { server.logs.push(event); },
     });
     await server.svc.start();
-    await server.svc.setWebhook('https://chat.example/hook');
+    await server.svc.patchSettings({ webhookUrl: 'https://chat.example/hook' });
     this.servers.set(name, server);
     this.online.add(name);
     return server;
