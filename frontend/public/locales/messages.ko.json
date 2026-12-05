@@ -28,6 +28,7 @@
   "apiError.DECISION_STATE_CONFLICT": "결정 요청이 이미 바뀌었습니다. 현재 상태를 보여 줍니다.",
   "apiError.DECISION_STORE_UNAVAILABLE": "이 서버에서 결정 요청 저장소를 열 수 없습니다.",
   "apiError.DECISION_TARGET_GONE": "전달 대상 세션이 닫혀 있습니다. 다른 세션을 고르거나 텍스트를 복사하세요.",
+  "apiError.DECISION_TEXT_TOO_LONG": "직접 쓴 답변이 질문에서 정한 길이를 넘었습니다.",
   "apiError.DECRYPTION_ERROR": "복호화에 실패했습니다.",
   "apiError.DIRECTORY_TOO_LARGE": "폴더에 항목이 너무 많습니다.",
   "apiError.DOWNLOAD_TOKEN_INVALID": "다운로드 링크가 잘못되었거나, 이미 쓰였거나, 만료되었습니다.",
