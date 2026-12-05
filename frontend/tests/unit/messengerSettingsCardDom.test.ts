@@ -23,6 +23,7 @@ let refuse = false;
 /** What the next PATCH of a directory answers, and what the GET after it shows. */
 let moveAnswer: StorageView | null = null;
 let afterMove: StorageView | null = null;
+let moved = false;
 let restore = () => {};
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -33,6 +34,7 @@ test.beforeEach(() => {
   refuse = false;
   moveAnswer = null;
   afterMove = null;
+  moved = false;
   const previous = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -44,13 +46,14 @@ test.beforeEach(() => {
     }
     if (url.endsWith('/api/messenger/settings')) {
       if (method === 'GET') {
-        if (afterMove !== null) stored = { ...stored, storage: afterMove };
+        if (afterMove !== null && moved) stored = { ...stored, storage: afterMove };
         return json({ ok: true, ...stored });
       }
       if (refuse) return json({ ok: false, code: 'VALIDATION_ERROR', fieldErrors: { hideMoveSuggestion: 'true or false' } }, 400);
       const patch = JSON.parse(String(init?.body)) as Record<string, unknown>;
       if ('filesDir' in patch && moveAnswer !== null) {
         stored = { ...stored, storage: moveAnswer };
+        moved = true;
         return json({ ok: true, ...stored, move: { kind: 'files', state: 'copying' } });
       }
       if (typeof patch.storageLimitBytes === 'number') stored = { ...stored, storageLimitBytes: patch.storageLimitBytes };
@@ -126,7 +129,12 @@ const fill = (template: string | undefined, params: Record<string, string>) =>
 
 async function commitNumber(input: HTMLInputElement, value: string): Promise<void> {
   await type(input, value);
-  await act(async () => { input.dispatchEvent(new (document.defaultView as Window & typeof globalThis).FocusEvent('blur', { bubbles: true })); });
+  // A browser fires blur and then focusout when focus leaves; React's onBlur listens to focusout.
+  const view = document.defaultView as Window & typeof globalThis;
+  await act(async () => {
+    input.dispatchEvent(new view.FocusEvent('blur'));
+    input.dispatchEvent(new view.FocusEvent('focusout', { bubbles: true }));
+  });
   await settle(20);
 }
 
