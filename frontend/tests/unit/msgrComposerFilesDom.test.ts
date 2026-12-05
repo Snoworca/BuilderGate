@@ -120,6 +120,18 @@ test('FR-MSG-033 AC-3: files pasted into the box are staged', async () => {
   assert.deepEqual(stagedNames(), ['shot.txt']);
 });
 
+test('FR-MSG-033 AC-3: a paste that carries text pastes the text and stages no image rendition of it', async () => {
+  await openRoom();
+  const paste = new (view().Event)('paste', { bubbles: true, cancelable: true });
+  const image = new File([new Uint8Array(4)], 'image.png', { type: 'image/png' });
+  Object.defineProperty(paste, 'clipboardData', { value: { files: [image], getData: (type: string) => (type === 'text/plain' ? 'copied cells' : '') } });
+  await fire(document.querySelector('.msgr-ta')!, paste);
+  await settle(20);
+  assert.deepEqual(stagedNames(), []);
+  assert.equal(FakeXhr.all.length, 0);
+  assert.equal(paste.defaultPrevented, false, 'the browser pastes the text');
+});
+
 test('FR-MSG-033 AC-2: dragging files over the room shows the drop cover and dropping stages them', async () => {
   await openRoom();
   const chat = document.querySelector('.msgr-chat')!;
@@ -150,6 +162,18 @@ test('FR-MSG-033 AC-8 AC-9: a failed upload offers retry and remove; removing a 
   await act(async () => { retry?.click(); });
   await settle(10);
   assert.equal(FakeXhr.all.length, 3, 'the retry sent the file again');
+});
+
+test('FR-MSG-033 AC-8 FR-MSG-034 AC-2: a photo that cannot be prepared turns failed with retry and remove instead of uploading forever', async () => {
+  await openRoom();
+  await choose([new File([new Uint8Array(4)], 'p.png', { type: 'image/png' })]);
+  assert.equal(FakeXhr.all.length, 0);
+  assert.equal(document.querySelectorAll('.msgr-att-chip.is-failed').length, 1);
+  assert.deepEqual(stagedButtons(), [en['messenger.attachment.retry'], en['messenger.attachment.remove']]);
+  const retry = document.querySelectorAll<HTMLButtonElement>('.msgr-att-staged button')[0];
+  await act(async () => { retry?.click(); });
+  await settle(10);
+  assert.equal(FakeXhr.all.length, 1, 'the retry uploads the file as it is');
 });
 
 test('carried finding FR-MSG-030: a messenger whose folders are unusable says so with a way to choose them, and uploads nothing', async () => {
