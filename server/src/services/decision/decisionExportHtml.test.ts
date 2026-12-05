@@ -351,3 +351,20 @@ test('SEC-DEC-003 AC-8: a diagram as mermaid draws it (a style scoped by its id,
   assert.deepEqual(built.diagrams, { drawn: 1, asSource: 0 });
   assert.deepEqual(formOf(built.html), WHOLE_FORM);
 });
+
+test('SEC-DEC-003 AC-8: the check takes time in step with the size: a diagram near 1 MiB of label text, of one attribute name or of one attribute value is judged within a second', () => {
+  const near = 900_000;
+  const judged = (svg: string): { taken: boolean; ms: number } => {
+    const from = performance.now();
+    const taken = isExportableSvg(svg);
+    return { taken, ms: performance.now() - from };
+  };
+  const label = judged(svgWrap('<text>' + 'x'.repeat(near) + '</text>'));
+  assert.deepEqual([label.taken, label.ms < 1000], [true, true], 'label text took ' + label.ms + ' ms');
+  const value = judged(svgWrap('<path d="' + 'M0,0L1,1'.repeat(near / 8) + '"/>'));
+  assert.deepEqual([value.taken, value.ms < 1000], [true, true], 'an attribute value took ' + value.ms + ' ms');
+  const name = judged(svgWrap('<g ' + 'x'.repeat(near) + '></g>'));
+  assert.ok(name.ms < 1000, 'an attribute name took ' + name.ms + ' ms');
+  const escaped = judged(svgWrap('<text>' + 'x'.repeat(near) + '</text><rect style="fill:\\75rl(https://evil.example/x)"/>'));
+  assert.deepEqual([escaped.taken, escaped.ms < 1000], [false, true], 'a late escape took ' + escaped.ms + ' ms');
+});
