@@ -340,6 +340,7 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR, options
     const writeBackup = !unreadable.has(file);
     await publishStoreAtomically(file, contents, { writeBackup, ensureDirectory: true });
     unreadable.delete(file);
+    lostFiles.delete(file);
   });
 
   return {
