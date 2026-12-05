@@ -739,6 +739,16 @@
 .decision-notice-open,
 .decision-notice-later,
 .decision-theme-toggle,
+.decision-export-button,
+.decision-export-retry,
+.decision-export-share,
+.decision-export-dismiss,
+.decision-import-check,
+.decision-import-cancel,
+.decision-import-fill,
+.decision-import-replaced,
+.decision-import-banner-review,
+.decision-import-banner-discard,
 .decision-list-menu-button {
   flex: none;
   white-space: nowrap;
@@ -1476,4 +1486,186 @@
   right: var(--sp-1);
   margin: 0;
   opacity: 1;
+}
+
+/* FR-DEC-016: how the export went, above the request: preparing, the saved file, or the reason it failed. Each state
+   pairs its colour with an icon or its text. */
+.decision-export-line {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-raised);
+}
+
+.decision-export-text {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.decision-export-preparing {
+  color: var(--accent-text);
+}
+
+.decision-export-status {
+  color: var(--ok-text);
+}
+
+.decision-export-failure {
+  color: var(--danger-text);
+}
+
+.decision-export-button[aria-busy='true'] {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.decision-export-button[data-export-phase='done'] {
+  color: var(--ok-text);
+}
+
+/* FR-DEC-018: the result that came back from a decision file: the waiting banner, the panel that takes the text and
+   the preview of what the server read. The result is untrusted text and is drawn as text only. */
+.decision-import-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-md);
+  background: var(--warn-tint);
+  color: var(--warn-text);
+}
+
+.decision-import-banner-text {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.decision-import-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+}
+
+.decision-import-title {
+  font-weight: 600;
+}
+
+.decision-import-hint,
+.decision-import-decider,
+.decision-import-when,
+.decision-import-diff,
+.decision-import-origin,
+.decision-import-problem {
+  margin: 0;
+}
+
+.decision-import-text {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 6rem;
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.decision-import-file {
+  max-width: 100%;
+  color: inherit;
+  font: inherit;
+}
+
+.decision-import-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decision-import-checks li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--ok-text);
+}
+
+.decision-import-checks li[data-import-check='failed'],
+.decision-import-problem {
+  color: var(--danger-text);
+}
+
+.decision-import-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.decision-import-unverified,
+.decision-import-time {
+  color: var(--warn-text);
+}
+
+.decision-import-preview-text {
+  max-height: 16rem;
+  margin: 0;
+  padding: var(--sp-2);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.decision-import-diff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.decision-import-diff-item {
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-md);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.decision-import-origin-agent {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--warn-text);
+}
+
+.decision-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+.decision-surface-mobile .decision-import-actions > *,
+.decision-surface-mobile .decision-import-banner > button {
+  min-height: 44px;
 }

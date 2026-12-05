@@ -30,6 +30,12 @@ export interface DecisionTerminalFrame {
   cut: string;
   /** FR-DEC-012 AC-11: a question delivered before the decision, which deciding withdrew. */
   withdrawnQuestion(questionId: string, itemNo: number): string;
+  /** FR-DEC-005 AC-7: the decision equals the result a file carried; name is what that file says, importer who brought it in. */
+  decidedBy(name: string, importer: string): string;
+  /** FR-DEC-005 AC-8: the decision started from the result a file carried and was changed by the importer. */
+  basedOn(name: string, importer: string): string;
+  /** FR-DEC-005 AC-10: who imports a result; the signed-in user has no account name. */
+  importer: string;
   /** FR-DEC-012 AC-3: the lines of an explanation prompt (design §4.2). */
   prompt: DecisionPromptFrame;
 }
@@ -67,6 +73,9 @@ export const DECISION_TERMINAL_FRAME: Readonly<Record<DecisionTerminalLang, Deci
     reread: (id) => `Original request and every option: MCP buildergate.decision.get {"id":"${id}"}`,
     cut: '…(full text: decision.get)',
     withdrawnQuestion: (questionId, itemNo) => `Explanation request ${questionId} of item ${itemNo} was withdrawn by the user; no answer is needed.`,
+    decidedBy: (name, importer) => `Decided by ${name} (name written in the file, not verified; result received as a file, imported by ${importer}).`,
+    basedOn: (name, importer) => `Based on a result from ${name} (name written in the file, not verified), changed by ${importer}.`,
+    importer: 'the user of this BuilderGate',
     prompt: {
       header: (id, questionId, title, itemNo) =>
         `[BuilderGate decision request ${id} explanation request ${questionId}] ${title} — before deciding, the user asked for an explanation of item ${itemNo}.`,
@@ -96,6 +105,9 @@ export const DECISION_TERMINAL_FRAME: Readonly<Record<DecisionTerminalLang, Deci
     reread: (id) => `원문과 선택지 전체: MCP buildergate.decision.get {"id":"${id}"}`,
     cut: '…(전문은 decision.get)',
     withdrawnQuestion: (questionId, itemNo) => `항목 ${itemNo} 의 설명 요청 ${questionId} 는 사용자가 거두었습니다. 답하지 않아도 됩니다.`,
+    decidedBy: (name, importer) => `결정한 사람: ${name} (파일에 적힌 이름이며 확인되지 않음. 결과는 파일로 받았고 ${importer}가 가져옴)`,
+    basedOn: (name, importer) => `바탕이 된 결과를 쓴 사람: ${name} (파일에 적힌 이름이며 확인되지 않음), 바꾼 사람: ${importer}`,
+    importer: '이 BuilderGate 의 사용자',
     prompt: {
       header: (id, questionId, title, itemNo) => `[BuilderGate 결정 요청 ${id} 설명 요청 ${questionId}] ${title} — 사용자가 결정하기 전에 항목 ${itemNo}의 설명을 요청했습니다.`,
       item: (itemNo, title) => `항목 ${itemNo}: ${title}`,
@@ -127,6 +139,14 @@ export interface DecisionResultSource {
   previousAnswers?: readonly DecisionResultAnswer[];
   /** FR-DEC-012 AC-11: the questions delivered before deciding that deciding withdrew. */
   withdrawnQuestions?: readonly DecisionWithdrawnQuestion[];
+  /** FR-DEC-005 AC-7 AC-8: the name an imported result carried, and whether the decision differs from that result. */
+  decidedBy?: DecisionDecider;
+}
+
+/** The decider a result file names. The name is text from the file, never a verified identity. */
+export interface DecisionDecider {
+  name: string;
+  changed: boolean;
 }
 
 export interface DecisionWithdrawnQuestion {
@@ -246,8 +266,12 @@ export function formatDecisionResult(source: DecisionResultSource): string {
   const opening = previous === undefined
     ? [frame.header(id, title, decided, items.length)]
     : [frame.correctionHeader(id, title, decided, items.length), frame.changedItems(changedItemNos(items.length, previous, source.answers))];
+  // @req FR-DEC-005 AC-7 AC-8 AC-9 AC-10
+  const decider = source.decidedBy === undefined ? [] : [(source.decidedBy.changed ? frame.basedOn : frame.decidedBy)(
+    sanitizeTerminalText(source.decidedBy.name).replace(/\s*\n\s*/g, ' ').trim(), frame.importer)];
   const build = (note: (text: string) => string): string => [
     ...opening,
+    ...decider,
     ...rows.flatMap((row) => (row.note ? [row.line, `   ${frame.note}${note(row.note)}`] : [row.line])),
     ...(overall ? [`${frame.overallNote}${overall}`] : []),
     ...(source.explanationItems.length > 0 ? [frame.explanations(source.explanationItems.length, explained)] : []),

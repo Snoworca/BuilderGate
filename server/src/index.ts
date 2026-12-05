@@ -11,7 +11,7 @@ import cors from 'cors';
 import https from 'https';
 import http, { type ServerResponse } from 'http';
 import { existsSync, readFileSync } from 'fs';
-import { stat } from 'fs/promises';
+import { mkdir, stat, writeFile } from 'fs/promises';
 import crypto from 'node:crypto';
 import os from 'os';
 import httpProxy from 'http-proxy';
@@ -44,6 +44,7 @@ import { serverInputLatencyTelemetry } from './services/inputLatencyTelemetry.js
 import { TodoService } from './services/todo/TodoService.js';
 import { startMemoryFeature, type MemoryFeature } from './services/memory/memoryFeature.js';
 import { startDecisionFeature, type DecisionFeature } from './services/decision/decisionFeature.js';
+import { createDecisionExportWriter } from './services/decision/decisionExportWriter.js';
 import {
   createDecisionPaster,
   DECISION_PASTE_SOURCE,
@@ -2207,6 +2208,15 @@ async function startServer(): Promise<void> {
         service: () => (decisionFeature?.ok ? decisionFeature.service : undefined),
         webOrigin: () => decisionWebOrigin.origin(),
         openClients: () => connectedScreenCount(app.get('wsRouter') as WsRouter | undefined),
+        // IR-DEC-007 AC-5: buildergate.decision.export writes into the folder of the calling session, behind the write check of open_html.
+        exportWriter: createDecisionExportWriter({
+          resolveTarget: async (sessionKey, relativePath) => {
+            const sessionId = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey)?.sessionId;
+            return sessionId ? (await fileService.inspectPath(sessionId, relativePath)).path : undefined;
+          },
+          mkdir: (dir) => mkdir(dir, { recursive: true }),
+          writeFile: (file, text) => writeFile(file, text, 'utf8'),
+        }),
       },
       // FR-MSG-007: buildergate.room.* for session agents.
       roomControl: messengerRooms,

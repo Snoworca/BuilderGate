@@ -25,12 +25,18 @@ export const API_ERROR_KEYS = {
   DECISION_ANSWER_INVALID: 'apiError.DECISION_ANSWER_INVALID',
   DECISION_DELIVERY_FAILED: 'apiError.DECISION_DELIVERY_FAILED',
   DECISION_DOCUMENT_UNAVAILABLE: 'apiError.DECISION_DOCUMENT_UNAVAILABLE',
+  DECISION_EXPORT_NO_FOLDER: 'apiError.DECISION_EXPORT_NO_FOLDER',
+  DECISION_EXPORT_TOO_LARGE: 'apiError.DECISION_EXPORT_TOO_LARGE',
   DECISION_INVALID: 'apiError.DECISION_INVALID',
   DECISION_MISMATCH: 'apiError.DECISION_MISMATCH',
   DECISION_NOTE_TOO_LONG: 'apiError.DECISION_NOTE_TOO_LONG',
   DECISION_QUESTION_TOO_LONG: 'apiError.DECISION_QUESTION_TOO_LONG',
   DECISION_QUESTION_WAITING: 'apiError.DECISION_QUESTION_WAITING',
   DECISION_NOT_FOUND: 'apiError.DECISION_NOT_FOUND',
+  DECISION_RESULT_OTHER_REQUEST: 'apiError.DECISION_RESULT_OTHER_REQUEST',
+  DECISION_RESULT_STALE: 'apiError.DECISION_RESULT_STALE',
+  DECISION_RESULT_TOO_LARGE: 'apiError.DECISION_RESULT_TOO_LARGE',
+  DECISION_RESULT_UNREADABLE: 'apiError.DECISION_RESULT_UNREADABLE',
   DECISION_STATE_CONFLICT: 'apiError.DECISION_STATE_CONFLICT',
   DECISION_STORE_UNAVAILABLE: 'apiError.DECISION_STORE_UNAVAILABLE',
   DECISION_TARGET_GONE: 'apiError.DECISION_TARGET_GONE',
@@ -161,5 +167,15 @@ export const API_ERROR_KEYS = {
 export function localizeApiError(code: string | undefined, serverMessage: string | undefined): string | undefined {
   const key = code !== undefined ? (API_ERROR_KEYS as Record<string, MessageKey>)[code] : undefined;
   if (activeLanguage() === 'en' && serverMessage) return serverMessage;
+  return key ? t(key) : serverMessage;
+}
+
+// @req FR-DEC-018 AC-3
+/**
+ * The one catalog line of a known code, in every language; the server message only for a code the catalog
+ * does not know. For a place that shows a fixed line per refusal, where localizeApiError would keep the English server text.
+ */
+export function apiErrorLine(code: string | undefined, serverMessage: string | undefined): string | undefined {
+  const key = code !== undefined ? (API_ERROR_KEYS as Record<string, MessageKey>)[code] : undefined;
   return key ? t(key) : serverMessage;
 }
