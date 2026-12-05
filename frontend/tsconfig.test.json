@@ -430,6 +430,7 @@
     "./tests/unit/messengerSettingsCardDom.test.ts",
     "./tests/unit/roomSendQueue.test.ts",
     "./tests/unit/photoResize.test.ts",
+    "./tests/unit/attachmentStaging.test.ts",
     "./tests/unit/appTheme.test.ts",
     "./tests/unit/lightThemeTokens.test.ts",
     "./tests/unit/terminalLightTheme.test.ts",
