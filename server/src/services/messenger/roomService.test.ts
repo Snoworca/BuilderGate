@@ -840,6 +840,58 @@ test('FR-MSG-015 AC-3, FR-MSG-026 AC-2 AC-3: a webhook save keeps the other keys
   assert.deepEqual((await alice.store.load()).settings, { hideMoveSuggestion: true }, 'the stored file holds the same');
 });
 
+// @req FR-MSG-026 AC-3 FR-MSG-027 AC-6
+test('FR-MSG-026 AC-3, FR-MSG-027 AC-6: a failed save leaves the settings in memory equal to the file and tells no browser', async () => {
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }]);
+  const before = alice.svc.settingsView();
+  const file = (await alice.store.load()).settings;
+  const save = alice.store.saveSettings;
+  alice.store.saveSettings = async () => { throw new Error('disk full'); };
+  const notes = alice.notes.length;
+  const outcome = await alice.svc.patchSettings({ hideMoveSuggestion: true }).then((value) => value, (error: unknown) => ({ thrown: String(error) }));
+  assert.notEqual((outcome as Rec).ok, true, `the failed save is not answered as saved: ${JSON.stringify(outcome)}`);
+  assert.deepEqual(alice.svc.settingsView(), before, 'memory keeps what the file holds');
+  assert.deepEqual((await alice.store.load()).settings, file, 'the file is unchanged');
+  assert.equal(alice.notes.slice(notes).some((note) => (note as Rec).reason === 'settings'), false, 'no messenger:changed');
+  alice.store.saveSettings = save;
+  const next = await alice.svc.patchSettings({ webhookUrl: '' });
+  assert.deepEqual(next, { ok: true, hasWebhook: false, hideMoveSuggestion: false }, 'the next patch builds on the saved settings');
+});
+
+// @req FR-MSG-026 AC-3 FR-MSG-027 AC-6
+test('FR-MSG-026 AC-3: two patches sent at once both land, the second built on the first', async () => {
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }]);
+  const save = alice.store.saveSettings;
+  alice.store.saveSettings = async (settings) => { await new Promise((resolve) => setTimeout(resolve, 5)); await save(settings); };
+  const [hidden, cleared] = await Promise.all([alice.svc.patchSettings({ hideMoveSuggestion: true }), alice.svc.patchSettings({ webhookUrl: '' })]);
+  assert.deepEqual(hidden, { ok: true, hasWebhook: true, hideMoveSuggestion: true });
+  assert.deepEqual(cleared, { ok: true, hasWebhook: false, hideMoveSuggestion: true });
+  assert.deepEqual(alice.svc.settingsView(), { ok: true, hasWebhook: false, hideMoveSuggestion: true });
+  assert.deepEqual((await alice.store.load()).settings, { hideMoveSuggestion: true }, 'the file holds both');
+});
+
+// @req FR-MSG-026 AC-3
+test('FR-MSG-026 AC-3: a patch sent while an earlier save fails builds on the settings that failure left', async () => {
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }]);
+  const save = alice.store.saveSettings;
+  let fail = true;
+  alice.store.saveSettings = async (settings) => {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    if (fail) { fail = false; throw new Error('disk full'); }
+    await save(settings);
+  };
+  const [first, second] = await Promise.all([
+    alice.svc.patchSettings({ hideMoveSuggestion: true }).then((value) => value, (error: unknown) => ({ thrown: String(error) })),
+    alice.svc.patchSettings({ webhookUrl: '' }),
+  ]);
+  assert.notEqual((first as Rec).ok, true, 'the first save failed');
+  assert.deepEqual(second, { ok: true, hasWebhook: false, hideMoveSuggestion: false }, 'the failed choice is not carried by the second');
+  assert.deepEqual((await alice.store.load()).settings, { hideMoveSuggestion: false });
+});
+
 test('FR-MSG-004 AC-3 (real timing): messages arriving while a paste is in flight go as one block right after it; the first is never delayed', async () => {
   const net = new FakeNetwork();
   const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'one' }]);

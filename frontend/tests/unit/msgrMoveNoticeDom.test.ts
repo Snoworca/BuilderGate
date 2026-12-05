@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { act, cleanupAll, fakeServer, message, pick, renderMessenger, roomOf, roomRow, settle, stateOf, summaryOf } from './msgrDomHarness.ts';
+import { React, act, cleanupAll, fakeServer, message, messengerLayer, pick, renderMessenger, roomOf, roomRow, settle, stateOf, summaryOf } from './msgrDomHarness.ts';
 import type { RoomDetail } from '../../src/components/Messenger/messengerTypes.ts';
 
 const en = JSON.parse(readFileSync(new URL('../../public/locales/messages.en.json', import.meta.url), 'utf8')) as Record<string, string>;
@@ -13,6 +13,7 @@ const room = roomOf('mv', 'Moving room', { moveSuggested: true, offlineHours7d: 
 let detail: RoomDetail;
 let patches: string[] = [];
 let refuse = false;
+let roomLoads = 0;
 let restore = () => {};
 
 function install() {
@@ -28,6 +29,7 @@ function install() {
       return new Response(JSON.stringify({ ok: true, hasWebhook: false, hideMoveSuggestion: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (url.startsWith('/api/messenger/rooms/mv') && method === 'GET') {
+      roomLoads += 1;
       return new Response(JSON.stringify({ ok: true, ...detail }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     return base.fetch(input, init);
@@ -44,9 +46,11 @@ test.beforeEach(() => {
 test.afterEach(async () => { await cleanupAll(); restore(); });
 
 async function openRoom() {
-  await renderMessenger(stateOf([summaryOf(room)]));
+  const state = stateOf([summaryOf(room)]);
+  const rendered = await renderMessenger(state);
   await pick(roomRow('Moving room'), 'Open');
   await settle(20);
+  return { state, rendered };
 }
 
 const bannerText = () => Array.from(document.querySelectorAll<HTMLElement>('.msgr-banner')).map((banner) => banner.textContent ?? '');
@@ -85,4 +89,21 @@ test('FR-MSG-027 AC-4: a refused save keeps the banner and says why', async () =
   assert.equal(moveBannerShown(), true, 'the suggestion stays when nothing was saved');
   assert.equal(document.querySelector('.msgr-err[role="alert"]') !== null, true, 'the failure is shown');
   assert.equal(Array.from(document.querySelectorAll<HTMLElement>('[role="status"]')).some((line) => line.textContent === en['messenger.room.moveSuggestedHidden']), false, 'no hidden line');
+});
+
+// @req FR-MSG-027 AC-7
+test('FR-MSG-027 AC-7: turned back on while the room stays open, the reloaded room shows the suggestion again and the hidden line leaves', async () => {
+  const { state, rendered } = await openRoom();
+  await act(async () => { hideButton()!.click(); });
+  await settle(20);
+  assert.equal(moveBannerShown(), false, 'precondition: hidden');
+  detail = { ...detail, room: { ...detail.room, moveSuggested: true } };
+  const loads = roomLoads;
+  const layer = messengerLayer(state);
+  await rendered.rerender(React.cloneElement(layer, { messenger: { ...layer.props.messenger, change: { seq: 1 } } }));
+  await settle(20);
+  assert.equal(roomLoads > loads, true, 'precondition: the broadcast reloaded the room');
+  assert.equal(moveBannerShown(), true, `the suggestion is back: ${JSON.stringify(bannerText())}`);
+  const hiddenLines = Array.from(document.querySelectorAll<HTMLElement>('[role="status"]')).filter((line) => line.textContent === en['messenger.room.moveSuggestedHidden']);
+  assert.equal(hiddenLines.length, 0, 'the hidden line is gone');
 });

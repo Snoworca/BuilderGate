@@ -47,6 +47,16 @@ test('FR-MSG-026 AC-2: a patch with an unknown key or a bad value is refused by 
   assert.equal(JSON.stringify(current), before, 'the current settings are untouched');
 });
 
+test('FR-MSG-026 AC-2: a patch parsed from JSON with the own key "__proto__" is refused by name', () => {
+  const current = readMessengerSettings({ webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: true });
+  const patch: unknown = JSON.parse('{"__proto__":1}');
+  const refused = applyMessengerSettingsPatch(current, patch);
+  assert.equal(refused.ok, false, 'the key is not a messenger setting');
+  assert.deepEqual(refused.ok === false ? [refused.code, Object.keys(refused.fieldErrors)] : [], ['VALIDATION_ERROR', ['__proto__']]);
+  const mixed = applyMessengerSettingsPatch(current, JSON.parse('{"__proto__":{"hideMoveSuggestion":false},"colour":"red"}'));
+  assert.deepEqual(mixed.ok === false ? Object.keys(mixed.fieldErrors).sort() : [], ['__proto__', 'colour']);
+});
+
 test('FR-MSG-026 AC-3, FR-MSG-015 AC-3: a valid patch returns new settings that keep every key it does not name', () => {
   const current = readMessengerSettings({ webhookUrl: 'https://chat.example/hook', hideMoveSuggestion: true });
   const webhook = applyMessengerSettingsPatch(current, { webhookUrl: '  https://chat.example/other  ' });

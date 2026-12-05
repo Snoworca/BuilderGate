@@ -133,6 +133,23 @@ test('FR-MSG-026 AC-2: PATCH /settings refuses an unknown key or a bad value wit
   });
 });
 
+test('FR-MSG-026 AC-2: PATCH /settings judges the raw body; a body that is not an object is refused, not saved and not broadcast', async () => {
+  await withRoutes(async (req, net) => {
+    const alice = net.servers.get('alice')!;
+    const notes = alice.notes.length;
+    let saves = 0;
+    const save = alice.store.saveSettings;
+    alice.store.saveSettings = async (settings) => { saves += 1; await save(settings); };
+    for (const notObject of [[true], []]) {
+      const refused = await req('PATCH', '/api/messenger/settings', notObject);
+      assert.deepEqual([refused.status, refused.json?.code], [400, 'VALIDATION_ERROR'], JSON.stringify(notObject));
+    }
+    assert.equal(saves, 0, 'nothing is saved');
+    assert.equal(alice.notes.slice(notes).some((note) => note.reason === 'settings'), false, 'no messenger:changed');
+    assert.deepEqual((await req('GET', '/api/messenger/settings')).json, { ok: true, hasWebhook: true, hideMoveSuggestion: false });
+  });
+});
+
 test('FR-MSG-010 AC-2, FR-MSG-005 AC-3, FR-MSG-012: invite, session settings, resume, transfer, continue, leave', async () => {
   await withRoutes(async (req, net) => {
     const created = await req('POST', '/api/messenger/rooms', { name: '팀', sessions: [], people: [] });
