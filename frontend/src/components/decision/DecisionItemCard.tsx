@@ -14,7 +14,7 @@ import {
   canPickOther,
   codePointLength,
   DECISION_NOTE_MAX_CHARS,
-  limitCodePoints,
+  limitInsertedCodePoints,
   pickLater,
   pickOption,
   pickOther,
@@ -110,18 +110,21 @@ function OptionRow({ item, option, choice, readOnly, name, onChange }: {
 
 // @req FR-DEC-003 AC-16
 /**
- * The handlers of a field held to max code points (null: any length). The native maxlength counts UTF-16 units, so the
- * limit is kept here: input over it is cut, but only once an IME composition has ended, never while text is composed.
+ * The handlers of a field that shows value, held to max code points (null: any length). The native maxlength counts
+ * UTF-16 units, so the limit is kept here: of an edit over it only what was inserted is cut, never the text already in
+ * the field, and only once an IME composition has ended, never while text is composed.
  */
-function useLimitedInput(max: number | null, apply: (value: string) => void) {
-  const composing = useRef(false);
+function useLimitedInput(value: string, max: number | null, apply: (value: string) => void) {
+  /** The text of the field when the IME composition under way began; null while none is. */
+  const composedFrom = useRef<string | null>(null);
   return {
-    onChange: (event: ChangeEvent<HTMLTextAreaElement>) => apply(composing.current ? event.target.value : limitCodePoints(event.target.value, max)),
-    onCompositionStart: () => { composing.current = true; },
+    onChange: (event: ChangeEvent<HTMLTextAreaElement>) => apply(composedFrom.current === null ? limitInsertedCodePoints(value, event.target.value, max) : event.target.value),
+    onCompositionStart: () => { composedFrom.current = value; },
     onCompositionEnd: (event: CompositionEvent<HTMLTextAreaElement>) => {
-      composing.current = false;
+      const before = composedFrom.current ?? value;
+      composedFrom.current = null;
       const typed = event.currentTarget.value;
-      const kept = limitCodePoints(typed, max);
+      const kept = limitInsertedCodePoints(before, typed, max);
       if (kept !== typed) apply(kept);
     },
   };
@@ -142,8 +145,8 @@ export const DecisionItemCard = memo(function DecisionItemCard({
   const otherInput = useRef<HTMLInputElement>(null);
   /** Set when the user chooses Write my own, so a reread that shows it chosen does not take the focus. */
   const focusOther = useRef(false);
-  const textInput = useLimitedInput(item.maxLength, (text) => onChange({ ...choice, text, later: false }));
-  const noteInput = useLimitedInput(DECISION_NOTE_MAX_CHARS, (note) => onChange({ ...choice, note }));
+  const textInput = useLimitedInput(choice.text, item.maxLength, (text) => onChange({ ...choice, text, later: false }));
+  const noteInput = useLimitedInput(choice.note, DECISION_NOTE_MAX_CHARS, (note) => onChange({ ...choice, note }));
 
   // @req FR-DEC-003 AC-5 AC-10: choosing Write my own opens its field and moves there.
   useEffect(() => {

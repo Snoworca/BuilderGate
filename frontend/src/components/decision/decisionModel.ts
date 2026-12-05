@@ -656,6 +656,28 @@ export function limitCodePoints(text: string, max: number | null): string {
   return points.length <= max ? text : points.slice(0, max).join('');
 }
 
+// @req FR-DEC-003 AC-16
+/**
+ * The text a field keeps after an edit took it from previous to next, held to max code points (null takes any length):
+ * over the limit, only what the edit inserted is cut, to the room the text around it leaves, so the text already there
+ * stays. The inserted run is what lies between the code points the two texts share at their start and at their end. A
+ * previous text that is itself over the limit takes nothing new and is cut at its end.
+ */
+export function limitInsertedCodePoints(previous: string, next: string, max: number | null): string {
+  if (max === null || next.length <= max) return next;
+  const after = [...next];
+  if (after.length <= max) return next;
+  const before = [...previous];
+  const shorter = Math.min(before.length, after.length);
+  let head = 0;
+  while (head < shorter && before[head] === after[head]) head += 1;
+  let tail = 0;
+  while (tail < shorter - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1;
+  const room = Math.max(max - head - tail, 0);
+  const kept = [...after.slice(0, head), ...after.slice(head, after.length - tail).slice(0, room), ...after.slice(after.length - tail)];
+  return kept.slice(0, max).join('');
+}
+
 // @req FR-DEC-012 AC-9
 /** A question delivered this long ago without an answer is late. */
 export const DECISION_EXPLANATION_LATE_MS = 120_000;
