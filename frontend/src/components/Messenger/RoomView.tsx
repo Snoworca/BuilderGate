@@ -224,6 +224,8 @@ export function RoomView({
     atBottomRef.current = true;
     void roomSends.submit(roomData.id, text).then(afterSend);
   };
+  // @req FR-MSG-031 AC-8: a row the keeping PC refused leaves the outbox and the log.
+  const discardRefused = (clientMsgId: string) => { void run(() => messengerApi.discardFailed(roomData.id, clientMsgId)); };
   const failedRow = {
     onRetry: (clientMsgId: string) => { void roomSends.retry(roomData.id, clientMsgId).then(afterSend); },
     onRemove: (clientMsgId: string) => roomSends.remove(roomData.id, clientMsgId),
@@ -419,7 +421,7 @@ export function RoomView({
               {separator}
               {message.system !== undefined || message.from.kind === 'system'
                 ? <SystemLine message={message} me={me} sessions={sessions} onKick={kickable ? (node) => void run(() => messengerActions.removePerson(roomData.id, node)) : undefined} rowProps={navProps(index, systemMenu(message), systemLineText(message, me, sessions))} />
-                : <MessageItem message={message} room={mentionRoom} me={me} sessions={sessions} delivery={{ hostOnline, hostNode }} rowProps={navProps(index, messageMenu(message), messageLabel(message))} {...(message.pending?.state === 'failed' ? failedRow : {})} />}
+                : <MessageItem message={message} room={mentionRoom} me={me} sessions={sessions} delivery={{ hostOnline, hostNode }} rowProps={navProps(index, messageMenu(message), messageLabel(message))} {...(message.pending?.state === 'failed' ? failedRow : {})} onDiscard={discardRefused} />}
             </Fragment>
           );
         })}

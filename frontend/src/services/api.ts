@@ -9,6 +9,8 @@ import { readRoleChangeAnswer, roleChangeRequest, type RoleChangeAnswer, type Ro
 import { readSearchStatus, type MemorySearchStatus } from '../components/MemoryIndex/memorySearchModel.ts';
 import type { Contact, Invite, InvitePolicy, LanStatus, MessengerSettingsPatch, MessengerSettingsView, MessengerState, Room, RoomDetail, RoomSummary, RoomVisibility, SearchResult, SendResult } from '../components/Messenger/messengerTypes.ts';
 import { messengerErrorKey, messengerErrorParams } from '../components/Messenger/messengerErrors.ts';
+import type { PostAttachment } from '../components/Messenger/attachmentModel.ts';
+import { createRoomFileUploadPort } from '../components/Messenger/attachmentTransport.ts';
 import type { PeerLinksRejection, PeerLinksResponse } from '../components/McpControlManager/peerLinksModel.ts';
 import type { UsageSendResult, UsageSettingsUpdate, UsageState } from '../components/UsageLimits/usageLimitsTypes.ts';
 import { loopRejectionMessage } from '../components/Loop/loopMessages.ts';
@@ -597,6 +599,12 @@ export const fileTransferApi = createFileTransferClient({
   getAuthHeaders,
   parseError,
   apiBase: API_BASE,
+  createXhr: () => new XMLHttpRequest() as unknown as XhrLike,
+});
+// FR-MSG-033 AC-4: room file uploads go through the same XHR upload primitive as the explorer.
+export const roomFileUploadPort = createRoomFileUploadPort({
+  apiBase: API_BASE,
+  getAuthHeaders,
   createXhr: () => new XMLHttpRequest() as unknown as XhrLike,
 });
 // HTML view tokens and the resources a page requested -- FR-MDE-028, SEC-MDE-002.
@@ -1457,8 +1465,18 @@ export const messengerApi = {
   room: (id: string, before?: number) =>
     messengerCall<RoomDetail & { ok: true }>('GET', `${roomPath(id)}?limit=50${before === undefined ? '' : `&before=${before}`}`),
   // @req FR-MSG-024 AC-7 FR-MSG-025 AC-8: the clientMsgId makes a retry safe.
-  send: (id: string, text: string, clientMsgId?: string) =>
-    messengerCall<SendResult>('POST', `${roomPath(id)}/messages`, clientMsgId === undefined ? { text } : { text, clientMsgId }),
+  // @req FR-MSG-033 AC-12: the uploaded files go with the text as {id, name, width?, height?, thumb?}.
+  send: (id: string, text: string, clientMsgId?: string, attachments: readonly PostAttachment[] = []) =>
+    messengerCall<SendResult>('POST', `${roomPath(id)}/messages`, {
+      ...(clientMsgId === undefined ? { text } : { text, clientMsgId }),
+      ...(attachments.length === 0 ? {} : { attachments }),
+    }),
+  // @req FR-MSG-035 AC-4: a one-use 60 s link to a room file; inline only for a photo.
+  fileLink: (id: string, fileId: string, inline: boolean) =>
+    messengerCall<{ ok: true; url: string }>('POST', `${roomPath(id)}/files/${encodeURIComponent(fileId)}/link${inline ? '?inline=1' : ''}`),
+  // @req FR-MSG-031 AC-8: drops an outbox row the keeping PC refused.
+  discardFailed: (id: string, clientMsgId: string) =>
+    messengerCall<{ ok: true }>('DELETE', `${roomPath(id)}/outbox/${encodeURIComponent(clientMsgId)}`),
   markRead: (id: string, seq?: number) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/read`, { seq }),
   invite: (id: string, input: { sessions?: Array<{ sessionKey: string; enter: boolean }>; people?: string[]; message?: string }) =>
     messengerCall<{ ok: true; status?: 'waiting-host' }>('POST', `${roomPath(id)}/invite`, input),

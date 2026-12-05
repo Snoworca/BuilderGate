@@ -9,15 +9,26 @@ export interface RoomFileUploadDeps {
   createXhr: () => XhrLike;
 }
 
-function answerOf(status: number, text: string): UploadOutcome {
-  let body: { ok?: unknown; id?: unknown; code?: unknown } | null = null;
+interface UploadAnswer {
+  ok?: unknown;
+  id?: unknown;
+  code?: unknown;
+}
+
+function readAnswer(text: string): UploadAnswer | null {
   try {
-    body = JSON.parse(text) as typeof body;
+    const value = JSON.parse(text) as unknown;
+    return typeof value === 'object' && value !== null ? value as UploadAnswer : null;
   } catch {
-    return { ok: false, code: 'BAD_RESPONSE' };
+    return null;
   }
-  if (status >= 200 && status < 300 && body?.ok === true && typeof body.id === 'string') return { ok: true, id: body.id };
-  return { ok: false, code: typeof body?.code === 'string' ? body.code : `HTTP_${status}` };
+}
+
+function answerOf(status: number, text: string): UploadOutcome {
+  const body = readAnswer(text);
+  if (body === null) return { ok: false, code: 'BAD_RESPONSE' };
+  if (status >= 200 && status < 300 && body.ok === true && typeof body.id === 'string') return { ok: true, id: body.id };
+  return { ok: false, code: typeof body.code === 'string' ? body.code : `HTTP_${status}` };
 }
 
 export function createRoomFileUploadPort(deps: RoomFileUploadDeps): AttachmentUploadPort {
