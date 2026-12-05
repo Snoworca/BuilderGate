@@ -281,3 +281,26 @@ test('FR-MSG-030 AC-15: load says when settings.json exists and neither it nor i
     for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// @req FR-MSG-030 AC-15 AC-16
+test('FR-MSG-030 AC-15 AC-16: a settings.json repaired on disk is readable at the next load, so trying again can succeed', async () => {
+  const dirs = [0, 1].map(() => mkdtempSync(path.join(os.tmpdir(), 'bg-rooms-')));
+  try {
+    const [fixedFile, fixedBackup] = dirs as [string, string];
+    const store = createFileRoomStore(fixedFile);
+    writeFileSync(path.join(fixedFile, 'settings.json'), Buffer.alloc(16));
+    assert.equal((await store.load()).settingsUnreadable, true);
+    writeFileSync(path.join(fixedFile, 'settings.json'), JSON.stringify({ hideMoveSuggestion: true }));
+    const again = await store.load();
+    assert.equal(again.settings.hideMoveSuggestion, true, 'the repaired file is read');
+    assert.equal(again.settingsUnreadable, false, 'and it is no longer unreadable');
+    const viaBackup = createFileRoomStore(fixedBackup);
+    writeFileSync(path.join(fixedBackup, 'settings.json'), Buffer.alloc(16));
+    assert.equal((await viaBackup.load()).settingsUnreadable, true);
+    writeFileSync(path.join(fixedBackup, 'settings.json'), Buffer.alloc(16));
+    writeFileSync(path.join(fixedBackup, 'settings.json.bak'), JSON.stringify({ hideMoveSuggestion: true }));
+    assert.equal((await viaBackup.load()).settingsUnreadable, false, 'a .bak put back is read too');
+  } finally {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  }
+});
