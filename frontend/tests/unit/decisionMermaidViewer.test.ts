@@ -291,6 +291,33 @@ test('FR-DEC-015 AC-5: another mouse button does not pan', async () => {
   assert.equal(transformOf(container), FITTED);
 });
 
+test('FR-DEC-015 AC-5: a mouse drag pans, and does not pinch, after a touch that never ended', async () => {
+  const { container } = await mount({ svg: SVG('a'), theme: 'dark' });
+  const viewport = viewportOf(container);
+  await pointer(viewport, 'pointerdown', { pointerType: 'touch', pointerId: 7, clientX: 100, clientY: 100 });
+  await pointer(viewport, 'pointerdown', { clientX: 0, clientY: 0 });
+  await pointer(viewport, 'pointermove', { clientX: 5, clientY: 5 });
+  assert.equal(transformOf(container), 'translate(5px, 5px) scale(1)');
+  await pointer(viewport, 'pointerup', { clientX: 5, clientY: 5 });
+  assert.equal(viewport.getAttribute('data-decision-mermaid-dragging'), 'false');
+});
+
+test('FR-DEC-015 AC-5: a pointer whose capture is lost has ended', async () => {
+  const { container } = await mount({ svg: SVG('a'), theme: 'dark' });
+  const viewport = viewportOf(container);
+  await pointer(viewport, 'pointerdown', { clientX: 10, clientY: 10 });
+  await pointer(viewport, 'lostpointercapture', { clientX: 10, clientY: 10 });
+  assert.equal(viewport.getAttribute('data-decision-mermaid-dragging'), 'false');
+  await pointer(viewport, 'pointermove', { clientX: 60, clientY: 60 });
+  assert.equal(transformOf(container), FITTED, 'a move after the capture is lost pans nothing');
+  await click(button(container, 'zoomIn'));
+  await pointer(viewport, 'pointerdown', { pointerType: 'touch', pointerId: 7, clientX: 100, clientY: 100 });
+  await pointer(viewport, 'lostpointercapture', { pointerType: 'touch', pointerId: 7, clientX: 100, clientY: 100 });
+  await pointer(viewport, 'pointerdown', { pointerType: 'touch', pointerId: 8, clientX: 0, clientY: 0 });
+  await pointer(viewport, 'pointermove', { pointerType: 'touch', pointerId: 8, clientX: 5, clientY: 5 });
+  assert.equal(transformOf(container), 'translate(5px, 5px) scale(1.25)', 'the next finger pans alone');
+});
+
 test('FR-DEC-015 AC-5: Ctrl or Cmd with the wheel zooms and keeps the browser from zooming the page; the plain wheel is left to scroll the page', async () => {
   const { container } = await mount({ svg: SVG('a'), theme: 'dark' });
   const viewport = viewportOf(container);
