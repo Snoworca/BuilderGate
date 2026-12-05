@@ -2,7 +2,7 @@
 // 3 uploads at a time with progress, cancel, retry and the STORAGE_MOVING wait.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ATTACHMENTS_MAX, applyUpload, canSendStaged, markUploadAgain, postAttachments, stageFiles, unstage, type StagedFile } from '../../src/components/Messenger/attachmentModel.ts';
+import { ATTACHMENTS_MAX, applyUpload, canSendStaged, markUploadAgain, postAttachments, stageFiles, unstage, uploadedFiles, type StagedFile } from '../../src/components/Messenger/attachmentModel.ts';
 import { STORAGE_MOVING_RETRIES, UPLOADS_AT_ONCE, createAttachmentUploader, type UploadEvent, type UploadOutcome } from '../../src/components/Messenger/attachmentUpload.ts';
 
 let counter = 0;
@@ -156,4 +156,16 @@ test('FR-MSG-033 AC-5: STORAGE_MOVING is sent again after a short wait, at most 
   createAttachmentUploader(recovering.port, (event) => later.push(event)).start('a', 'room-1', new Blob(['x']));
   for (let turn = 0; turn < 10; turn += 1) await flush();
   assert.deepEqual(later, [{ key: 'a', kind: 'uploaded', id: ID }]);
+});
+
+test('FR-MSG-033 AC-7 AC-12: the same file staged twice uploads to one id and a send carries it once, the first kept', () => {
+  const { staged } = stageFiles([], [fileOf('first.txt', 3), fileOf('second.txt', 3), fileOf('other.txt', 3)], { maxFileBytes: 10, newKey });
+  const [first, second, other] = staged as [StagedFile, StagedFile, StagedFile];
+  const OTHER = 'b'.repeat(64);
+  let uploaded: readonly StagedFile[] = staged;
+  uploaded = applyUpload(uploaded, { key: first.key, kind: 'uploaded', id: ID });
+  uploaded = applyUpload(uploaded, { key: second.key, kind: 'uploaded', id: ID });
+  uploaded = applyUpload(uploaded, { key: other.key, kind: 'uploaded', id: OTHER });
+  assert.deepEqual(uploadedFiles(uploaded).map((file) => file.key), [first.key, other.key]);
+  assert.deepEqual(postAttachments(uploaded), [{ id: ID, name: 'first.txt' }, { id: OTHER, name: 'other.txt' }]);
 });
