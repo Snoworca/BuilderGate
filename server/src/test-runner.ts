@@ -480,6 +480,7 @@ async function main(): Promise<void> {
     { name: 'WsRouter does not flush queued input for stale ACK', run: testWsRouterDoesNotFlushInputForStaleAck },
     { name: 'WsRouter rejects expired replay input on ACK', run: testWsRouterRejectsExpiredReplayInputOnAck },
     { name: 'WsRouter rejects expired replay input on timeout', run: testWsRouterRejectsExpiredReplayInputOnTimeout },
+    { name: 'WsRouter rejects replay input when the frozen clock passes the queue age limit before the ACK', run: testWsRouterRejectsReplayInputOnceFrozenClockPassesAgeLimit },
     { name: 'WsRouter rejects Enter input on replay timeout', run: testWsRouterRejectsEnterInputOnReplayTimeout },
     { name: 'WsRouter rejects safe input on replay timeout without ready', run: testWsRouterRejectsSafeInputOnReplayTimeout },
     { name: 'WsRouter exposes replay input queue overflow', run: testWsRouterQueuedInputOverflowIsObservable },
@@ -15189,6 +15190,21 @@ function createFakeWs(options: { bufferedAmount?: number; nextSendError?: Error;
   };
 }
 
+/**
+ * Runs a synchronous test with Date.now frozen, so machine load between two
+ * steps cannot age a value. Only advance() moves the clock.
+ */
+function withFrozenClock(run: (clock: { advance: (ms: number) => void }) => void): void {
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    run({ advance: (ms) => { now += ms; } });
+  } finally {
+    Date.now = realNow;
+  }
+}
+
 function createWsRouterHarness(options?: {
   snapshotData?: string;
   snapshotTruncated?: boolean;
@@ -15982,6 +15998,31 @@ function testWsRouterRejectsExpiredReplayInputOnTimeout(): void {
   assert.equal(sent.at(-1)?.type, 'screen-repair:reconnect-required');
 
   router.destroy();
+}
+
+function testWsRouterRejectsReplayInputOnceFrozenClockPassesAgeLimit(): void {
+  withFrozenClock((clock) => {
+    const { router, ws, sent, calls } = createWsRouterHarness();
+
+    (router as any).handleSubscribe(ws, ['session-1']);
+    const replayToken = String(sent[0].replayToken);
+    (router as any).handleInput(ws, {
+      type: 'input',
+      sessionId: 'session-1',
+      data: 'aged-by-the-clock',
+      inputSeqStart: 1,
+      inputSeqEnd: 1,
+    });
+    clock.advance(3_001);
+
+    (router as any).handleScreenSnapshotReady(ws, 'session-1', replayToken);
+
+    assert.equal(calls.writeInput.length, 0);
+    const rejected = sent.find((message) => message.type === 'input:rejected');
+    assert.equal(rejected?.reason, 'timeout');
+
+    router.destroy();
+  });
 }
 
 function testWsRouterRejectsEnterInputOnReplayTimeout(): void {
