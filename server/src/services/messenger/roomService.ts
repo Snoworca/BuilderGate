@@ -393,6 +393,8 @@ export class RoomService {
   private readonly filesPending = new Map<string, Set<string>>();
   /** @req FR-MSG-036 AC-2: per file id, how long the last failed copy waits and when the next try may start. Memory only. */
   private readonly copyWaits = new Map<string, { waitMs: number; nextAt: number }>();
+  /** @req FR-MSG-036 AC-2: per file id, the copy now running, so a tick does not start a second one beside it. Memory only. */
+  private readonly copying = new Map<string, Promise<void>>();
 
   constructor(private readonly deps: RoomServiceDeps) {
     this.grants = deps.grants;
@@ -874,11 +876,13 @@ export class RoomService {
       if (message.from.kind === 'system' || sameNode(message.from.node, self)) continue;
       for (const { id } of message.attachments ?? []) {
         if (this.roomFiles?.localState(roomId, id) !== 'not-here') continue;
-        if ((this.copyWaits.get(id)?.nextAt ?? 0) > this.now().getTime()) continue;
-        this.track(this.pullFile(record, id, [message.from.node]).then((got) => {
+        if (this.copying.has(id) || (this.copyWaits.get(id)?.nextAt ?? 0) > this.now().getTime()) continue;
+        const copy = this.pullFile(record, id, [message.from.node]).then((got) => {
           if (failedWith(got, 'FILE_REMOVED')) this.recordFilesRemoved(roomId, [id]);
           else if (!got.ok) this.waitBeforeNextCopy(id);
-        }));
+        }).finally(() => { this.copying.delete(id); });
+        this.copying.set(id, copy);
+        this.track(copy);
       }
     }
   }
