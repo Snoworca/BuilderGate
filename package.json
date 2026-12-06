@@ -18,6 +18,7 @@
       "tools/daemon/runtime-paths.js",
       "tools/daemon/sentinel-entry.js",
       "tools/daemon/sentinel.js",
+      "tools/daemon/startup-console.js",
       "tools/daemon/state-store.js",
       "tools/daemon/stop-client.js",
       "tools/daemon/totp-preflight.js",
