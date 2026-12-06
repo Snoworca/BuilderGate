@@ -21,10 +21,6 @@ export interface DecisionSummaryProps {
   preview: string | null;
   /** The decision was recorded without typing, so there is nothing to preview. */
   recorded: boolean;
-  /** The one-time warning before the first insert with Press Enter too is shown. */
-  enterWarning: boolean;
-  onEnterConfirm: () => void;
-  onEnterBack: () => void;
   /** FR-DEC-013 AC-1: Decide again is offered, or the correction it opened is being made; null otherwise. */
   correction?: 'offered' | 'correcting' | null;
   onDecideAgain?: () => void;
@@ -41,6 +37,10 @@ const NO_ITEMS: readonly number[] = Object.freeze([]);
 /** FR-DEC-007 AC-11: whether the chosen answers are folded, one value for the whole browser. */
 export const decisionSummaryCollapsed = createDecisionStoredFlag('buildergate.decision.summaryCollapsed');
 
+// @req FR-DEC-007 AC-2
+/** The last Press Enter too choice, kept for every later request; on when nothing valid is stored. */
+export const decisionPressEnterDefault = createDecisionStoredFlag('buildergate.decision.pressEnter', true);
+
 // @req FR-DEC-003 AC-2 AC-8
 // @req FR-DEC-007 AC-1 AC-2
 // @req FR-DEC-007 AC-8
@@ -49,7 +49,7 @@ export const decisionSummaryCollapsed = createDecisionStoredFlag('buildergate.de
 // @req FR-DEC-012 AC-11
 // @req FR-DEC-007 AC-10 AC-11 AC-12
 export function DecisionSummary({
-  readOnly, busy, answers, targetAlias, pressEnter, onPressEnterChange, preview, recorded, enterWarning, onEnterConfirm, onEnterBack,
+  readOnly, busy, answers, targetAlias, pressEnter, onPressEnterChange, preview, recorded,
   correction = null, onDecideAgain, onKeepEarlier, fillable = 0, onFillRecommended, waitingQuestions = NO_ITEMS,
 }: DecisionSummaryProps) {
   const [collapsed, setCollapsed] = useDecisionStoredFlag(decisionSummaryCollapsed);
@@ -105,13 +105,6 @@ export function DecisionSummary({
             ? <p className="decision-preview-unavailable">{t('decision.summary.previewUnavailable')}</p>
             : <pre className="decision-preview">{preview}</pre>}
       </section>
-      {enterWarning && (
-        <div className="decision-enter-warning" role="alert">
-          <p>{t('decision.summary.enterWarning')}</p>
-          <Button variant="primary" size="md" className="decision-enter-confirm" onClick={onEnterConfirm}>{t('decision.summary.enterConfirm')}</Button>
-          <Button size="md" className="decision-enter-back" onClick={onEnterBack}>{t('decision.summary.enterBack')}</Button>
-        </div>
-      )}
       {correction !== null && (
         <div className="decision-correction" role={correction === 'correcting' ? 'status' : undefined}>
           <p className="decision-correction-note">{t('decision.correction.note')}</p>

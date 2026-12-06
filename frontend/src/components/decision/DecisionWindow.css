@@ -822,7 +822,6 @@
 }
 
 /* The notices sit above the row with Decide, whatever their order in the markup. */
-.decision-enter-warning,
 .decision-correction,
 .decision-summary-questions-waiting,
 .decision-error {
@@ -834,24 +833,6 @@
 .decision-fill,
 .decision-decide {
   order: 2;
-}
-
-.decision-enter-warning {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--warn-line);
-  border-radius: var(--r-md);
-  background: var(--warn-tint);
-  color: var(--warn-text);
-  font-size: var(--fs-sm);
-}
-
-.decision-enter-warning p {
-  flex: 1 1 16rem;
-  margin: 0;
 }
 
 .decision-correction {
@@ -906,8 +887,6 @@
 .decision-decide,
 .decision-decide-again,
 .decision-correction-keep,
-.decision-enter-confirm,
-.decision-enter-back,
 .decision-fill-recommended,
 .decision-go-to-terminal,
 .decision-view-typed,

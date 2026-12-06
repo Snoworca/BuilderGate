@@ -36,7 +36,7 @@ import { DecisionItemCard } from './DecisionItemCard.tsx';
 import { DecisionList } from './DecisionList.tsx';
 import { showAllDecisions, type DecisionListClient } from './decisionListModel.ts';
 import { DecisionMarkdown } from './DecisionMarkdown.tsx';
-import { DecisionDecideBar, DecisionSummary } from './DecisionSummary.tsx';
+import { DecisionDecideBar, DecisionSummary, decisionPressEnterDefault } from './DecisionSummary.tsx';
 import { DecisionTargetPicker } from './DecisionTargetPicker.tsx';
 import { DecisionToc, type DecisionTocEntry } from './DecisionToc.tsx';
 import { decisionShortcut, isTextField, itemAfter, nextUnansweredItem, type DecisionShortcut } from './decisionKeyboard.ts';
@@ -47,11 +47,10 @@ import {
   chosenAnswers,
   choicesFromAnswers,
   createDraftSaver,
-  enterWarningDue,
+  deliveredFromThisScreen,
   explanationAnswerKey,
   fillWithRecommendations,
   pickOption,
-  rememberEnterWarning,
   EMPTY_CHOICE,
   firstUnanswered,
   DECISION_IMPORT_BY_USER,
@@ -77,7 +76,6 @@ import {
   type DecisionRecord,
   type DecisionStatus,
   type DecisionTargetCandidate,
-  type DecisionWarningStorage,
   type DraftSaver,
 } from './decisionModel.ts';
 import { isDeliveryTargetGone, rankDecisionTargets, showsTargetPicker } from './decisionTargetModel.ts';
@@ -152,9 +150,6 @@ function formatRequestTime(iso: string): string {
 
 const allowDrop = (event: DragEvent<HTMLElement>) => { event.preventDefault(); };
 
-/** The browser storage that remembers the one-time Press Enter too warning; null where there is none. */
-const warningStorage = (): DecisionWarningStorage | null => (typeof localStorage === 'undefined' ? null : localStorage);
-
 // @req FR-DEC-003 AC-8
 /** The hint an unanswered item shows: the min of a multiple item that has fewer, else the empty hint. */
 function hintFor(item: DecisionDocItem, choice: DecisionChoice): string {
@@ -185,8 +180,10 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   const [now, setNow] = useState(() => Date.now());
   // @req FR-DEC-008 AC-6: opened instead of the list, the window leads to the whole list.
   const insteadOfList = useOpenedInsteadOfList(id);
-  const [pressEnter, setPressEnter] = useState(false);
-  const [enterWarning, setEnterWarning] = useState(false);
+  // @req FR-DEC-007 AC-2: a pending request starts from the last choice, kept for the browser.
+  const [rememberedEnter, setRememberedEnter] = useDecisionStoredFlag(decisionPressEnterDefault);
+  // @req FR-DEC-013 AC-8: a correction starts from the earlier decision's deliveryEnter and keeps its own choice.
+  const [correctionEnter, setCorrectionEnter] = useState(false);
   const [pickerAsked, setPickerAsked] = useState(false);
   const [targets, setTargets] = useState<DecisionTargetCandidate[]>([]);
   const [correcting, setCorrecting] = useState(false);
@@ -197,7 +194,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   const [activeItem, setActiveItem] = useState<number | null>(null);
   /** FR-DEC-013 AC-2: the revision of the decision being decided again, sent as expectedRevision; null when not correcting. */
   const correctingRef = useRef<number | null>(null);
-  const pressEnterRef = useRef(false);
+  const correctionEnterRef = useRef(false);
   const deliverySeqRef = useRef(0);
 
   const clientRef = useRef(client);
@@ -580,8 +577,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
 
   // @req FR-DEC-003 AC-8 AC-15
   // @req FR-DEC-007 AC-2
-  /** enterConfirmed: the user went past the one-time Press Enter too warning. */
-  const decide = useCallback(async (enterConfirmed = false) => {
+  const decide = useCallback(async () => {
     const current = choicesRef.current;
     const expectedRevision = correctingRef.current;
     if (current === null || (recordRef.current?.status !== 'pending' && expectedRevision === null) || submittingRef.current) return;
@@ -593,19 +589,12 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
       return;
     }
     setHintItem(null);
-    if (!enterConfirmed && enterWarningDue(pressEnterRef.current, warningStorage())) {
-      setEnterWarning(true);
-      // @req FR-DEC-010 AC-5: the warning is in the summary, so the phone view turns to it.
-      if (paged) setStep(doc.items.length);
-      return;
-    }
-    setEnterWarning(false);
     setBusy(true);
     submittingRef.current = true;
     const answers = doc.items.map((item, index) => answerOf(item, current[index] ?? EMPTY_CHOICE));
     lastSubmittedRef.current = answers;
     const result = await clientRef.current.submit(id, {
-      answers, uiLang: activeLanguage(), pressEnter: pressEnterRef.current, ...(expectedRevision === null ? {} : { expectedRevision }),
+      answers, uiLang: activeLanguage(), pressEnter: expectedRevision === null ? decisionPressEnterDefault.read() : correctionEnterRef.current, ...(expectedRevision === null ? {} : { expectedRevision }),
     })
       .catch((failure: unknown): DecisionCallResult => ({ ok: false, code: 'NETWORK', message: messageOf(failure) }));
     submittingRef.current = false;
@@ -626,16 +615,15 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   }, [doc, id, takeAnswer, applyRecord, readDelivery, goToItem, paged]);
 
   // @req FR-DEC-007 AC-2
-  const confirmEnter = useCallback(() => {
-    rememberEnterWarning(warningStorage());
-    void decide(true);
-  }, [decide]);
-
+  // @req FR-DEC-013 AC-8
   const changePressEnter = useCallback((on: boolean) => {
-    pressEnterRef.current = on;
-    setPressEnter(on);
-    setEnterWarning(false);
-  }, []);
+    if (correctingRef.current === null) {
+      setRememberedEnter(on);
+      return;
+    }
+    correctionEnterRef.current = on;
+    setCorrectionEnter(on);
+  }, [setRememberedEnter]);
 
   // @req FR-DEC-013 AC-1 AC-2
   /** Decide again: the choices open from the decision on screen, and its Press Enter too, until Decide or Keep. */
@@ -648,9 +636,10 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     setPickerAsked(false);
     setHintItem(null);
     setError(null);
-    changePressEnter(current.deliveryEnter === true);
+    correctionEnterRef.current = current.deliveryEnter === true;
+    setCorrectionEnter(current.deliveryEnter === true);
     if (choicesRef.current !== null) readCorrectionPreview(choicesRef.current);
-  }, [changePressEnter, readCorrectionPreview]);
+  }, [readCorrectionPreview]);
 
   // @req FR-DEC-013 AC-1
   /** Keep the earlier decision: the correction is dropped and the decided answers come back on screen. */
@@ -661,7 +650,6 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     setCorrecting(false);
     setCorrectionPreview(null);
     setHintItem(null);
-    setEnterWarning(false);
     if (current !== null) putChoices(choicesFromAnswers(readDecisionDocument(current.request), current.answers));
   }, [putChoices]);
 
@@ -673,12 +661,25 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     else onClose();
   }, [onClose]);
 
+  // @req FR-DEC-007 AC-13 AC-14 AC-15
+  // @req FR-DEC-010 AC-7
+  // @req FR-DEC-013 AC-8
+  /** A decision of this screen, a correction included, typed while the surface is open: it closes and goes to that terminal, once. */
+  const movedForRef = useRef<string | null>(null);
+  useEffect(() => {
+    const own = ownDecidedAtRef.current;
+    if (record === null || delivery === null || elsewhere || !deliveredFromThisScreen(record, delivery, own) || movedForRef.current === own) return;
+    movedForRef.current = own;
+    const target = delivery.targetSessionKey;
+    closeByKey();
+    if (target !== null) onGoToTerminal?.(target);
+  }, [record, delivery, elsewhere, closeByKey, onGoToTerminal]);
+
   // @req FR-DEC-014 AC-4
   /** Does what a shortcut asks, in the item that has the focus (else the item the user is on); false when it does not apply. */
   const runShortcut = useCallback((shortcut: DecisionShortcut, target: Element): boolean => {
     if (shortcut.kind === 'close') {
-      if (enterWarning) setEnterWarning(false);
-      else closeByKey();
+      closeByKey();
       return true;
     }
     if (choices === null || record === null) return false;
@@ -702,7 +703,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     if (no === null) return false;
     goToItem(no);
     return true;
-  }, [enterWarning, closeByKey, choices, record, readOnly, locked, decide, activeItem, doc, change, goToItem]);
+  }, [closeByKey, choices, record, readOnly, locked, decide, activeItem, doc, change, goToItem]);
 
   // @req FR-DEC-014 AC-4 AC-5
   /** A key pressed with the focus anywhere in the window, its own frame included; keys pressed elsewhere in the app never reach it. */
@@ -884,13 +885,10 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
         busy={busy}
         answers={chosen}
         targetAlias={targetAlias}
-        pressEnter={record.status === 'pending' || correcting ? pressEnter : record.deliveryEnter === true}
+        pressEnter={record.status === 'pending' ? rememberedEnter : correcting ? correctionEnter : record.deliveryEnter === true}
         onPressEnterChange={changePressEnter}
         preview={correcting ? correctionPreview : delivery?.text ?? null}
         recorded={!correcting && decidedDelivery?.state === 'recorded'}
-        enterWarning={enterWarning && !readOnly}
-        onEnterConfirm={confirmEnter}
-        onEnterBack={() => setEnterWarning(false)}
         correction={correcting ? 'correcting' : offersDecideAgain(record) ? 'offered' : null}
         onDecideAgain={startCorrection}
         onKeepEarlier={keepEarlier}
