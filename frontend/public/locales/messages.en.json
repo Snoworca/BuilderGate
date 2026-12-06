@@ -2194,7 +2194,7 @@
   "messenger.contact.remoteMcpLink": "They must remove their MCP remote link to this PC first",
   "messenger.contact.authFailed": "Authentication failed · remove this contact on the other PC too, then add it again",
   "messenger.contact.refused": "Connection refused · BuilderGate or company-network receiving may be off on that PC",
-  "messenger.contact.timedOut": "No response · that PC may be off, or a firewall or the network may be blocking the connection",
+  "messenger.contact.authFailedPlain": "Authentication failed · that PC does not accept this link's key",
   "messenger.error.MCP_LINK_FIRST": "This PC has an MCP remote link to that contact. Remove that MCP remote link first, then accept again.",
   "messenger.error.PEER_HAS_MCP_LINK": "The other PC has an MCP remote link to this PC. They need to remove it first.",
   "messenger.connect.error.remoteMcpLink": "{name}'s PC has an MCP remote link to this PC. They need to remove it before you can connect.",

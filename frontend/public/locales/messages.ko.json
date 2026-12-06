@@ -2140,7 +2140,7 @@
   "messenger.contact.remoteMcpLink": "상대가 먼저 이 PC로 가는 MCP 원격 링크를 지워야 합니다",
   "messenger.contact.authFailed": "인증 실패 · 상대 PC에서도 이 연락처를 지운 뒤 다시 추가하세요",
   "messenger.contact.refused": "연결 거부됨 · 상대 PC의 BuilderGate나 「사내망 연결 받기」가 꺼져 있을 수 있습니다",
-  "messenger.contact.timedOut": "응답 없음 · 상대 PC가 꺼져 있거나 방화벽·네트워크가 연결을 막고 있을 수 있습니다",
+  "messenger.contact.authFailedPlain": "인증 실패 · 상대 PC가 이 링크의 키를 받지 않습니다",
   "messenger.error.MCP_LINK_FIRST": "이 PC에 그 연락처로 가는 MCP 원격 링크가 있습니다. 그 MCP 원격 링크를 먼저 지운 뒤 다시 수락하세요.",
   "messenger.error.PEER_HAS_MCP_LINK": "상대 PC에 이 PC로 가는 MCP 원격 링크가 있습니다. 상대가 먼저 그 링크를 지워야 합니다.",
   "messenger.connect.error.remoteMcpLink": "{name} 님의 PC에 이 PC로 가는 MCP 원격 링크가 있습니다. 상대가 먼저 그 링크를 지워야 연결할 수 있습니다.",

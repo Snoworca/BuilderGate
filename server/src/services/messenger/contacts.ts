@@ -453,9 +453,9 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   const linkError = (name: string, lastError: string | undefined): string | undefined => {
     if (lastError === 'PEER_TLS_FINGERPRINT_MISMATCH') return 'TLS_FINGERPRINT_CHANGED';
     if (lastError === 'LAN_ADDRESS_DENIED') return 'LAN_ADDRESS_DENIED';
-    if (lastError === 'PEER_AUTH_FAILED') return 'PEER_AUTH_FAILED';
+    // A timeout stays PC off with its last-seen time: it is how a PC that is off mostly fails.
+    if (lastError === 'PEER_AUTH_FAILED') return findLink(name)?.kind === 'contact' ? 'PEER_AUTH_FAILED' : 'LINK_AUTH_FAILED';
     if (lastError === 'ECONNREFUSED') return 'CONNECTION_REFUSED';
-    if (lastError === 'ETIMEDOUT' || lastError === 'PEER_TIMEOUT' || /timed out/iu.test(lastError ?? '')) return 'CONNECTION_TIMEOUT';
     return lastError === 'PEER_NAME_IN_USE' && refusals.get(name.toLowerCase()) === 'none' ? 'PEER_HAS_MCP_LINK' : undefined;
   };
 
@@ -556,7 +556,9 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const code = checkContactName(name, { myName: '', taken: takenNames() });
     if (code) return code;
     // FR-MSG-008 AC-2 (review H4): contacts and room hosts bind the keys they gave me to my name; a new name would lock me out.
-    return links().length > 0 || deps.keys.contactNodes().length > 0 ? 'NAME_HAS_CONTACTS' : null;
+    // An MCP remote link (no messenger kind) uses the fixed MCP key, which is not bound to my name (FR-MCP-020 AC-6).
+    const messengerLinks = links().filter((link) => link.kind !== undefined);
+    return messengerLinks.length > 0 || deps.keys.contactNodes().length > 0 ? 'NAME_HAS_CONTACTS' : null;
   };
 
   const renameMe = async (name: string): Promise<NetResult> => {
@@ -1063,10 +1065,10 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
 
   const fetchKeyAndSave = async (attempt: AcceptAttempt): Promise<NetResult> => {
     const { request } = attempt;
+    // FR-MSG-008 AC-20 (#281 FND-901): a removal or decline that came first ends the accept before anything else is checked.
+    if (attempt.cancelled) return endCancelledAccept(request);
     const conversion = conversionOf(request);
     if (!conversion.ok) return conversion;
-    // FR-MSG-008 AC-20 (#281 FND-901): a removal or decline that came first ends the accept before any key is asked for.
-    if (attempt.cancelled) return endCancelledAccept(request);
     const answer = await deps.peers.call({ peer: request.fromNode, tool: MESSENGER_CONTACT_KEY_TOOL, arguments: { name: myName() }, scopes: [] });
     if (answer.ok === false || typeof answer.key !== 'string' || answer.key === '') {
       const code = refusalCode(answer);
