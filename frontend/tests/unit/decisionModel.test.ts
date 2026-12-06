@@ -275,7 +275,7 @@ const option = (root: ParentNode, itemNo: number, key: string) => card(root, ite
 const inputOf = (row: Element | null | undefined) => row?.querySelector('input') as HTMLInputElement | null | undefined;
 // FR-DEC-007 AC-12: Decide sits on the line fixed at the bottom, outside the summary.
 const decide = (root: ParentNode) => root.querySelector('.decision-decide-bar button.decision-decide') as HTMLButtonElement | null;
-const checkedKeys = (root: ParentNode) => [...root.querySelectorAll('input:checked')].map((input) => input.closest('[data-option-key]')?.getAttribute('data-option-key'));
+const checkedKeys = (root: ParentNode) => [...root.querySelectorAll('[data-option-key] input:checked')].map((input) => input.closest('[data-option-key]')?.getAttribute('data-option-key'));
 
 // ---- pure model ------------------------------------------------------------------------------
 
@@ -2882,8 +2882,11 @@ test('FR-DEC-010 AC-7 FR-DEC-007 AC-13 AC-15: the decision page and the phone vi
     const client = fakeClient(record({ draft: fullDraft() }));
     client.deliveryView = waitingView();
     const tracked = await openTracked(client, surface);
-    if (surface === 'mobile') await click(document.querySelector('.decision-decide-bar button.decision-decide') ?? decide(document));
-    else await click(decide(document));
+    if (surface === 'mobile') {
+      // The phone view decides from its summary step, after the items.
+      for (let step = 0; step < 10 && document.querySelector('button.decision-mobile-next'); step += 1) await click(document.querySelector('button.decision-mobile-next'));
+      await click(document.querySelector('button.decision-mobile-decide'));
+    } else await click(decide(document));
     assert.equal(client.submits.length, 1, surface + ' decided');
     assert.deepEqual(tracked.closes, [], surface);
     deliverTo(client, 'k-api');
