@@ -6,7 +6,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { agentRootsForCwd, defaultAgentRoots } from '../agentSession/agentRoots.js';
 import type { AgentRoots } from '../agentSession/agentSessionResolver.js';
-import { CLAUDE_RELAY_STATE_FILE, installClaudeRelay, readClaudeUsage, relayStatus, uninstallClaudeRelay, type ClaudeConfigRef } from './claudeUsageRelay.js';
+import { CLAUDE_RELAY_STATE_FILE, CLAUDE_USAGE_FILE, installClaudeRelay, readClaudeUsage, relayStatus, uninstallClaudeRelay, type ClaudeConfigRef } from './claudeUsageRelay.js';
 import { createCodexUsageReader, type CodexHomeRef } from './codexUsageReader.js';
 import type { ClaudeCollectionDirStatus } from './UsageLimitsService.js';
 import type { UsageReading, UsageSource } from './usageModel.js';
@@ -123,26 +123,97 @@ async function defaultNodeExists(ref: ClaudeConfigRef, nodeCommand: string): Pro
 export function bareNodeLookup(ref: ClaudeConfigRef, platform: NodeJS.Platform, shell: string | undefined): [string, string[]] {
   if (ref.source === 'wsl') {
     // The distro is the one the folder is on.
-    const distro = /^\\\\wsl(?:\.localhost|\$)\\([^\\]+)/iu.exec(ref.configDir)?.[1];
+    const distro = wslDistroOf(ref.configDir);
     return ['wsl.exe', [...(distro ? ['-d', distro] : []), '-e', 'bash', '-lc', 'command -v node']];
   }
   if (platform === 'win32') return ['where', ['node']];
   return [shell || 'bash', ['-lc', 'command -v node']];
 }
 
+/**
+ * FR-USAGE-005 AC-5: watches one file for changes; returns what stops watching. While canRead
+ * answers false the file is not touched.
+ */
+export type PollFile = (file: string, intervalMs: number, onChange: () => void, canRead?: () => Promise<boolean>) => () => void;
+
+/** With the read delay this keeps a new record on screen within 2 seconds. */
+export const USAGE_POLL_MS = 1000;
+
+/**
+ * @req FR-USAGE-005 AC-5: stat polling, because change events do not arrive over \\wsl.localhost.
+ * The guard is asked before every look (FR-USAGE-008). The timer never keeps the server from exiting.
+ */
+export const pollFileByStat: PollFile = (file, intervalMs, onChange, canRead) => {
+  let last: string | null = null;
+  let busy = false;
+  const look = async () => {
+    if (canRead && !(await canRead())) return;
+    const stat = await fs.stat(file).catch(() => null);
+    const mark = stat ? `${stat.mtimeMs}:${stat.size}` : '';
+    if (last !== null && mark !== last) onChange();
+    last = mark;
+  };
+  const timer = setInterval(() => {
+    if (busy) return;
+    busy = true;
+    void look().catch(() => { /* the next tick looks again */ }).finally(() => { busy = false; });
+  }, intervalMs);
+  timer.unref();
+  return () => clearInterval(timer);
+};
+
+/** `\\\\wsl.localhost\\Ubuntu\\home\\dev\\.claude` → `Ubuntu`; null for a Windows path. */
+function wslDistroOf(configDir: string): string | null {
+  return /^\\\\wsl(?:\.localhost|\$)\\([^\\]+)/iu.exec(configDir)?.[1] ?? null;
+}
+
 export interface UsageSourcesDeps {
   locations?: () => Promise<Locations>;
   nodeExists?: (ref: ClaudeConfigRef, nodeCommand: string) => Promise<boolean>;
+  pollFile?: PollFile;
+  runningDistros?: () => Promise<string[]>;
 }
 
 export function createUsageSources(deps: UsageSourcesDeps = {}) {
   const codex = createCodexUsageReader();
   const locations = deps.locations ?? createUsageLocations({ platform: process.platform, local: defaultAgentRoots(), wsl: defaultWslProbe });
   const nodeExists = deps.nodeExists ?? defaultNodeExists;
+  const pollFile = deps.pollFile ?? pollFileByStat;
+  const runningDistros = deps.runningDistros ?? defaultWslProbe.runningDistros;
+  const distroRuns = (distro: string) => async () => (await runningDistros()).some((name) => name.toLowerCase() === distro.toLowerCase());
   let heldWsl: UsageReading[] = [];
+  // @req FR-USAGE-005 AC-5: the relay files of the folders the last read reached are watched, so a
+  // stopped WSL distribution, which is not read (FR-USAGE-008), is not watched either.
+  let onUsageChange: (() => void) | null = null;
+  let claudeRead: ClaudeConfigRef[] = [];
+  const polls = new Map<string, () => void>();
+  const syncPolls = () => {
+    const wanted = new Map(onUsageChange ? claudeRead.map((ref) => [path.join(ref.configDir, CLAUDE_USAGE_FILE), ref] as const) : []);
+    for (const [file, stop] of polls) {
+      if (wanted.has(file)) continue;
+      stop();
+      polls.delete(file);
+    }
+    for (const [file, ref] of wanted) {
+      if (polls.has(file)) continue;
+      const distro = ref.source === 'wsl' ? wslDistroOf(ref.configDir) : null;
+      if (ref.source === 'wsl' && !distro) continue;
+      polls.set(file, pollFile(file, USAGE_POLL_MS, () => onUsageChange?.(), distro ? distroRuns(distro) : undefined));
+    }
+  };
   return {
+    watchUsage(onChange: () => void): () => void {
+      onUsageChange = onChange;
+      syncPolls();
+      return () => {
+        onUsageChange = null;
+        syncPolls();
+      };
+    },
     async readReadings(): Promise<UsageReading[]> {
       const where = await locations();
+      claudeRead = where.claude;
+      syncPolls();
       const [codexReadings, claudeReadings] = await Promise.all([
         codex.read(where.codex).catch(() => []),
         readClaudeUsage(where.claude).catch(() => []),

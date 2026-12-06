@@ -4,6 +4,7 @@ import { WindowDialog } from '../dialog';
 import { Icon } from '../common/Icon';
 import { t } from '../../i18n/i18n.ts';
 import { usageLimitsApi } from '../../services/api.ts';
+import { useWebSocketActions } from '../../contexts/WebSocketContext';
 import { activeAgents, agentClassName, compactUsage, durationParts, loggedOutAgents, type CompactUsageCell } from './usageLimitsModel.ts';
 import { AgentMark } from './AgentMark.tsx';
 import { AGENT_KEYS, SOURCE_KEYS, WINDOW_KEYS } from './usageLimitsMessages.ts';
@@ -12,6 +13,8 @@ import { USAGE_CHANGED_EVENT, UsageLimitsForm } from './UsageLimitsForm.tsx';
 import './UsageLimits.css';
 
 const DEFAULT_POLL_MS = 60_000;
+/** FR-USAGE-005 AC-5: the server's broadcast when it has read new values. */
+export const USAGE_PUSH_EVENT = 'usage:changed';
 
 function resetText(window: Pick<UsageWindowView, 'reset' | 'resetsAt'>, now: number): string {
   if (window.reset) return t('usage.reset.done');
@@ -82,9 +85,12 @@ export function UsageLimitsPanel() {
   const [loggedOutOpen, setLoggedOutOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
 
-  const load = useCallback(() => {
-    usageLimitsApi.get().then((next) => { setState(next); setNow(Date.now()); }).catch(() => { /* keep the last view */ });
-  }, []);
+  const { registerAppEventHandler } = useWebSocketActions();
+
+  const apply = useCallback((request: Promise<UsageState>) =>
+    request.then((next) => { setState(next); setNow(Date.now()); }).catch(() => { /* keep the last view */ }), []);
+  const load = useCallback(() => apply(usageLimitsApi.get()), [apply]);
+  const reread = useCallback(() => apply(usageLimitsApi.refresh()), [apply]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -94,23 +100,26 @@ export function UsageLimitsPanel() {
     return () => window.removeEventListener(USAGE_CHANGED_EVENT, load);
   }, [load]);
 
-  // @req FR-USAGE-005 AC-4: a background tab's timers are throttled, so coming back reads at once,
-  // and the ages and countdowns tick between reads.
+  // @req FR-USAGE-005 AC-3: the server announces new values as soon as it has read them.
+  useEffect(() => registerAppEventHandler(USAGE_PUSH_EVENT, load), [registerAppEventHandler, load]);
+
+  // @req FR-USAGE-005 AC-4: a background tab's timers are throttled, so coming back has the server
+  // read the records again, and the ages and countdowns tick between reads.
   useEffect(() => {
-    const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') reread(); };
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', load);
+    window.addEventListener('focus', reread);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', load);
+      window.removeEventListener('focus', reread);
     };
-  }, [load]);
+  }, [reread]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
 
-  // FR-USAGE-005 AC-3: the browser follows the server's refresh interval.
+  // FR-USAGE-005 AC-3: the browser also follows the server's refresh interval, should an announcement be missed.
   const pollMs = (state?.settings.refreshSeconds ?? DEFAULT_POLL_MS / 1000) * 1000;
   useEffect(() => {
     const timer = window.setInterval(load, pollMs);
@@ -119,10 +128,7 @@ export function UsageLimitsPanel() {
 
   const refresh = () => {
     setSpinning(true);
-    usageLimitsApi.refresh()
-      .then((next) => { setState(next); setNow(Date.now()); })
-      .catch(() => { /* keep the last view */ })
-      .finally(() => setSpinning(false));
+    void reread().finally(() => setSpinning(false));
   };
 
   if (!state || !state.settings.showInSidebar) return null;

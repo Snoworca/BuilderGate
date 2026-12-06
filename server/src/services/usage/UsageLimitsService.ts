@@ -45,10 +45,16 @@ export interface UsageLimitsDeps {
   sendTelegram: (config: { botToken: string; chatId: string }, text: string) => Promise<SendResult>;
   /** Off in tests, which call refresh() themselves. */
   startTimer?: boolean;
+  /** FR-USAGE-005 AC-5: calls onChange when a usage file changes; returns what stops watching. */
+  watchUsage?: (onChange: () => void) => () => void;
+  /** FR-USAGE-005 AC-5: a refresh found values other than the last ones. */
+  onUsageChanged?: () => void;
 }
 
 export const REFRESH_SECONDS_MIN = 15;
 export const REFRESH_SECONDS_MAX = 3600;
+/** FR-USAGE-005 AC-5: a burst of writes (several Claude sessions) is read once, this long after the first. */
+export const USAGE_CHANGE_DELAY_MS = 500;
 const AGENTS: readonly UsageAgent[] = ['claude', 'codex'];
 const WINDOWS: readonly UsageWindowKind[] = ['fiveHour', 'weekly'];
 
@@ -123,6 +129,8 @@ export class UsageLimitsService {
   /** FR-USAGE-003: the last install or removal per folder, so a failure shows in the state. */
   private collectionResults: ClaudeCollectionDirStatus[] = [];
   private timer: NodeJS.Timeout | null = null;
+  private changeTimer: NodeJS.Timeout | null = null;
+  private stopWatching: (() => void) | null = null;
   private disposed = false;
 
   constructor(private readonly deps: UsageLimitsDeps) {
@@ -141,6 +149,7 @@ export class UsageLimitsService {
       });
     }
     this.arm();
+    this.stopWatching = this.deps.watchUsage?.(() => this.onUsageFileChanged()) ?? null;
     if (this.deps.startTimer ?? true) void this.refresh().catch((error) => console.warn('[Usage] first refresh failed:', error));
   }
 
@@ -148,6 +157,25 @@ export class UsageLimitsService {
     this.disposed = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (this.changeTimer) clearTimeout(this.changeTimer);
+    this.changeTimer = null;
+    this.stopWatching?.();
+    this.stopWatching = null;
+  }
+
+  /**
+   * @req FR-USAGE-005 AC-5: the read waits for the rest of the burst but is not pushed back by it,
+   * so a file that keeps changing is still read within the delay.
+   */
+  private onUsageFileChanged(): void {
+    if (this.changeTimer || this.disposed) return;
+    this.changeTimer = setTimeout(() => {
+      this.changeTimer = null;
+      const reread = () => this.refresh().catch((error) => console.warn('[Usage] refresh after a file change failed:', error));
+      // A refresh already under way may have read the file before this change; read again after it.
+      void (this.refreshing ? this.refreshing.then(reread, reread) : reread());
+    }, USAGE_CHANGE_DELAY_MS);
+    this.changeTimer.unref?.();
   }
 
   /** FR-USAGE-005 AC-2: one refresh at a time; a caller during one waits for it. */
@@ -242,8 +270,11 @@ export class UsageLimitsService {
   }
 
   private async runRefresh(): Promise<void> {
+    const before = JSON.stringify(this.readings);
     this.readings = await this.deps.readReadings();
     this.lastRefreshAt = this.now();
+    // @req FR-USAGE-005 AC-5: the browsers read again only when there is something new.
+    if (JSON.stringify(this.readings) !== before) this.deps.onUsageChanged?.();
     const decision = decideAlerts(this.readings, this.settings.lastUsed, { ...this.settings.alerts, hidden: this.settings.hidden }, this.now());
     this.settings.lastUsed = decision.lastUsed;
     await this.persist();

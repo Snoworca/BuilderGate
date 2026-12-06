@@ -121,11 +121,12 @@ test('FR-USAGE-005 AC-5: the Claude usage files of the folders read are polled a
   const path = await import('node:path');
   const { createUsageSources } = await import('./usageSources.js');
   const local = { configDir: path.join('/nonexistent-bg', 'win', '.claude'), source: 'windows' as const };
-  const wsl = { configDir: path.join('/nonexistent-bg', 'wsl', '.claude'), source: 'wsl' as const };
+  const wsl = { configDir: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\.claude', source: 'wsl' as const };
   let claude = [local, wsl];
   const polled = new Map<string, { intervalMs: number; onChange: () => void }>();
   const sources = createUsageSources({
     locations: async () => ({ codex: [], claude }),
+    runningDistros: async () => ['Ubuntu'],
     pollFile: (file, intervalMs, onChange) => {
       polled.set(file, { intervalMs, onChange });
       return () => { polled.delete(file); };

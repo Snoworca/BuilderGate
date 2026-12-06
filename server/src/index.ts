@@ -1788,6 +1788,9 @@ async function startServer(): Promise<void> {
       claudeCollectionStatus: () => usageSources.claudeCollectionStatus(),
       sendGoogleChat: (config, text) => sendGoogleChat(config, text),
       sendTelegram: (config, text) => sendTelegram(config, text),
+      watchUsage: (onChange) => usageSources.watchUsage(onChange),
+      // @req FR-USAGE-005 AC-5: the browsers read the new values at once.
+      onUsageChanged: () => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll('usage:changed', {}),
     });
     await usageLimitsService.initialize();
     // FR-AITUI-007/008: load the saved sessions before orphan recovery so the
