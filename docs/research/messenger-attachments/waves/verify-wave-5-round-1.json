@@ -1,0 +1,56 @@
+{
+  "wave": "wave-5",
+  "round": 1,
+  "verdict": "fail",
+  "kept": [
+    {
+      "id": "W5-R1-K1",
+      "ac": "FR-MSG-036 AC-2",
+      "evidence": {
+        "kind": "red-test",
+        "detail": "A copy that is still running when tick() fires gets one more follower per tick: retryCopies -> copyFiles checks only copyWaits.nextAt (no entry while the first copy runs) and calls pullFile again; fetchFile hands back the same running promise, and every follower .then() calls waitBeforeNextCopy on failure. One failed copy therefore doubles the wait once per tick it lasted (4 ticks -> 5 calls -> 80 s; a 30 s transfer over 512 KiB pieces reaches the 10-minute cap), instead of the 5 s first wait. Scratch test (run: cd server && timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx --test --test-concurrency=1 /tmp/claude-1000/s/622358901341/scratchpad/ac2-backoff.test.ts) fails with \"AC-2: after one failed copy the next try waits 5 s\" (grant calls 1 -> 1); the same test with zero ticks while the copy runs (/tmp/claude-1000/s/622358901341/scratchpad/ac2-control.test.ts) passes (1 -> 2), so the ticks are the cause.\n\nimport test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { FakeNetwork } from '/home/beom/work/git/BuilderGate/server/src/services/messenger/testHarness.js';\nimport { ROOM_PEER } from '/home/beom/work/git/BuilderGate/server/src/services/messenger/roomService.js';\ntype Rec = Record<string, unknown>;\nasync function* chunks(...parts: Uint8Array[]) { for (const p of parts) yield p; }\nasync function settle(n = 30) { for (let i = 0; i < n; i += 1) await new Promise<void>((r) => { setImmediate(r); }); }\ntest('FR-MSG-036 AC-2 (scratch): a copy that fails once after running across several ticks waits 5 s, not longer', async () => {\n  const net = new FakeNetwork();\n  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'w' }], undefined, { files: true });\n  const bob = await net.add('bob', [{ sessionKey: 'b1', name: 'a' }], undefined, { files: true });\n  net.befriend('alice', 'bob');\n  const created = await alice.svc.createRoom({ name: 't', sessions: ['a1'], people: ['bob'] }) as Rec;\n  const roomId = (created.room as Rec).id as string;\n  await net.idle();\n  const invite = bob.svc.state().invites.find((c) => c.room.id === roomId)!;\n  assert.equal((await bob.svc.acceptInvite(invite.id, { sessions: ['b1'], personOnly: false }) as Rec).ok, true);\n  await net.idle();\n  const put = await bob.svc.uploadFile(roomId, chunks(Buffer.from('slow copy'))) as Rec;\n  const id = put.id as string;\n  net.hold = (call) => call.tool === ROOM_PEER.fileGrant && call.from === 'alice';\n  assert.equal((await bob.svc.postFromUi(roomId, '', { clientMsgId: 'cm_slowcopy01', attachments: [{ id, name: 's.txt' }] }) as Rec).ok, true);\n  await settle();\n  assert.equal(net.heldCount, 1, 'the first copy is running (its grant call is open)');\n  // the copy runs across four ticks (a long transfer), uploader connected all along\n  for (let i = 0; i < 4; i += 1) { net.clock += 1_000; await alice.svc.tick(); await settle(); }\n  const grants = () => net.calls.filter((c) => c.tool === ROOM_PEER.fileGrant && c.from === 'alice' && c.args.id === id).length;\n  const before = grants();\n  console.log('grant calls while running', before, 'held', net.heldCount);\n  net.hold = null;\n  net.releaseHeld(false); // the one running copy fails once (PEER_CALL_TIMEOUT)\n  await settle(60);\n  net.clock += 5_000;\n  await alice.svc.tick();\n  await settle(60);\n  console.log('grant calls 5 s after the single failure', grants());\n  assert.ok(grants() > before, 'AC-2: after one failed copy the next try waits 5 s');\n  assert.ok(alice.files!.entry(id), 'copied on the 5 s retry');\n});\n"
+      },
+      "fix_hint": "In copyFiles skip an id whose copy is already running (e.g. keep the ids of running copies in a Set, or ask fetcher for a running fetch of that id) so tick() does not attach followers; or call waitBeforeNextCopy only from the call that started the copy. Add the scratch case to roomServiceFileTransfer.test.ts."
+    }
+  ],
+  "dropped": [
+    {
+      "id": "D1",
+      "reason": "pullAdopted / member fetch stop at FILE_UNAVAILABLE from an offline old keeping PC without asking the uploader: this is what IR-MSG-001 AC-8/AC-9 and D-083 specify (uploader only on FILE_NOT_HERE; offline -> FILE_UNAVAILABLE at once). Not a defect."
+    },
+    {
+      "id": "D2",
+      "reason": "Many recordFilesRemoved calls from tick followers on FILE_REMOVED: recordFilesRemoved re-checks fileGone inside serial(roomId) after roomFiles.append marks the id removed, so only one files-removed line is appended. No red test possible."
+    },
+    {
+      "id": "D3",
+      "reason": "index.ts closure references roomFileRequests (const declared later): the handler runs only on a request after start-up, the same pattern as the existing contactRequests. No failing command."
+    },
+    {
+      "id": "D4",
+      "reason": "A card left in the not-here state after a fetch that found the file on no PC offers no retry: the state is reachable only when both the keeping PC and the uploader answer FILE_NOT_HERE, which the uploader does not do (it answers FILE_REMOVED). Not reproduced."
+    },
+    {
+      "id": "D5",
+      "reason": "Token leak check: peer link audit logs only {peer, tool}; the room-file route answers codes only and logs error.message; no logging of call results found. SEC-MSG-002 AC-6 holds; test in roomServiceFileTransfer.test.ts scans calls, logs, webhooks, pastes and the room view."
+    },
+    {
+      "id": "D6",
+      "reason": "Each unreachable LAN address of a grant costs up to the 10 s connect timeout before the next address or the pieces path: accepted by the design (D-080/D-081 try each address, then pieces). Performance remark, not a functional defect."
+    },
+    {
+      "id": "D7",
+      "reason": "peerLinkManager now gives mcp:room to the other side of a dialed contact link: symmetric with the accepting side (CONTACT_SCOPES); room file calls still check joined membership. No security regression found."
+    },
+    {
+      "id": "D8",
+      "reason": "JSON.parse inside try/catch in fileGrant.parseJson (C-007): parsing untrusted text has no non-throwing API in Node; the payload is MAC-verified first. Style, not a defect."
+    }
+  ],
+  "residual": [],
+  "regression": {
+    "command": "bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  }
+}
