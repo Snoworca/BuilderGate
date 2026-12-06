@@ -2414,6 +2414,7 @@ function createForegroundSessionHarness(
 ) {
   let onDataHandler: ((data: string) => void) | null = null;
   let killCalled = false;
+  let cwdHookTyped = false;
   const writes: string[] = [];
   const { writeError, ...timingOverrides } = sessionOverrides;
   const manager = new SessionManager({
@@ -2446,7 +2447,7 @@ function createForegroundSessionHarness(
         },
         onExit() { return { dispose() {} }; },
         write(input: string) {
-          if (writeError) {
+          if (writeError && cwdHookTyped) {
             throw writeError;
           }
           writes.push(input);
@@ -2465,11 +2466,16 @@ function createForegroundSessionHarness(
   };
 
   const session = manager.createSession('Foreground Session', shell, process.cwd());
+  const sessionData = (manager as any).sessions.get(session.id);
+  // FR-BGSTAB-045: these tests write to a shell whose cwd hook is already typed, so nothing is held.
+  (manager as any).typePendingCwdHook(sessionData);
+  writes.length = 0;
+  cwdHookTyped = true;
 
   return {
     manager,
     session,
-    sessionData: (manager as any).sessions.get(session.id),
+    sessionData,
     getHandler() {
       if (!onDataHandler) {
         throw new Error('Expected PTY onData handler to be registered');
