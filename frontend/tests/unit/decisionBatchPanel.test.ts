@@ -404,3 +404,24 @@ test('FR-DEC-019 AC-7 Send all from a delivery bar brings the list in front of t
   assert.equal(surface()?.classList.contains('decision-surface-front'), false, 'a decision opened afterwards comes over it again');
   await phone.unmount();
 });
+
+test('FR-DEC-019 AC-10 opening a decision whose window is already open brings that window in front of the list', async () => {
+  const dialogStack = await import('../../src/components/dialog/dialogStack.ts');
+  store.openDecision('h7');
+  const unregisterWindow = dialogStack.registerDialogStackEntry({ token: 'h7-token', dialogId: store.decisionWindowDialogId('h7'), mode: 'modeless' });
+  const unregisterList = dialogStack.registerDialogStackEntry({ token: 'list-token-2', dialogId: 'decision-list', mode: 'modeless' });
+  const front = () => dialogStack.getDialogStackEntries('modeless').at(-1)?.dialogId;
+  try {
+    store.openDecisionBatch('h7');
+    assert.equal(front(), 'decision-list', 'Send all raised the list over the open window');
+    store.openDecision('h7');
+    assert.equal(front(), store.decisionWindowDialogId('h7'), 'Open on the batch screen raises the window already open');
+    dialogStack.raiseDialogById('decision-list', 'modeless');
+    store.openDecision('h7');
+    assert.equal(front(), store.decisionWindowDialogId('h7'), 'and again when the list was raised by a click');
+  } finally {
+    unregisterList();
+    unregisterWindow();
+    store.closeDecision('h7');
+  }
+});
