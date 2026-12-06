@@ -1729,16 +1729,19 @@ export class RoomService {
       const file = await agentReadableFile({ fs: storage.fs, host }, sessionKey, filePath);
       if (!file.ok) return file;
       if (file.size > limitBytes) return fail('FILE_TOO_LARGE', { path: filePath, limitBytes });
+      if (file.size === 0) return fail('VALIDATION_ERROR', { path: filePath, fieldErrors: { files: 'files of 1 byte or more' } });
       found.push(file);
     }
     const entries: Rec[] = [];
     for (const file of found) {
-      const stored = await this.storeFile(storage.files, storage.fs.createReadStream(file.path), file.size);
+      const source = storage.fs.createReadStream(file.path);
+      const stored = await this.storeFile(storage.files, source, file.size).finally(() => source.destroy());
       if (stored.ok !== true) return { ...(stored as Fail), path: file.path };
       entries.push({ id: stored.id, name: file.name, size: stored.size, mime: stored.mime, kind: stored.kind });
     }
     const parsed = parseAttachments(entries, { maxFileBytes: limitBytes });
     if (!parsed.ok) return fail(parsed.code);
+    if (parsed.dropped > 0) return fail('VALIDATION_ERROR', { fieldErrors: { files: 'each file once, with a name of 1 to 255 characters' } });
     return { ok: true, attachments: parsed.attachments };
   }
 

@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import type { BlobFs } from './blobFs.js';
 import { cleanDisplayName } from './attachments.js';
 import { validateUploadRelativePath } from '../upload/uploadTemp.js';
+import { AppError } from '../../utils/errors.js';
 
 export type AgentFileFail = { ok: false; code: string; [key: string]: unknown };
 
@@ -19,10 +20,48 @@ export interface AgentFileHost {
   resolveFile(sessionKey: string, filePath: string): Promise<{ ok: true; path: string } | AgentFileFail>;
 }
 
+/**
+ * @req FR-MSG-037 AC-2 FR-MSG-038 AC-4: the host port over FileService, as index.ts binds it. A FileService refusal (AppError) is
+ * the answer's code; any other error is unexpected and propagates.
+ */
+export function fileServiceAgentHost(deps: {
+  sessionIdOf: (sessionKey: string) => string | undefined;
+  realCwd: (sessionId: string) => Promise<string>;
+  resolveDownload: (sessionId: string, filePath: string) => Promise<{ path: string }>;
+}): AgentFileHost {
+  return {
+    folderOf: async (sessionKey) => {
+      const sessionId = deps.sessionIdOf(sessionKey);
+      if (!sessionId) return null;
+      const folder = await answered(() => deps.realCwd(sessionId));
+      return folder.ok ? folder.value : null;
+    },
+    resolveFile: async (sessionKey, filePath) => {
+      const sessionId = deps.sessionIdOf(sessionKey);
+      if (!sessionId) return refuse('SESSION_NOT_FOUND');
+      const found = await answered(() => deps.resolveDownload(sessionId, filePath));
+      return found.ok ? { ok: true, path: found.value.path } : found;
+    },
+  };
+}
+
+/** FileService answers a refusal by throwing an AppError; here it becomes {ok: false, code}. */
+async function answered<T>(work: () => Promise<T>): Promise<{ ok: true; value: T } | AgentFileFail> {
+  try {
+    return { ok: true, value: await work() };
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    return refuse(String(error.code));
+  }
+}
+
 /** The default folder under the session folder. */
 export const DOWNLOADS_DIR = 'downloads';
 /** How many numbered names a save tries before it gives up. */
 const NAME_TRIES = 1_000;
+/** File systems allow 255 bytes in a name; a saved name keeps room for a leading '_' and " (1000)". */
+const NAME_BYTES_MAX = 240;
+const EXTENSION_BYTES_MAX = 32;
 
 function refuse(code: string, extra: Record<string, unknown> = {}): AgentFileFail {
   return { ok: false, code, ...extra };
@@ -61,9 +100,29 @@ export async function agentReadableFile(
  * and a name the reserved-name rule of uploadTemp.ts refuses (a Windows device, an upload temp name) gets a leading '_'.
  */
 export function downloadName(raw: string): string {
-  const cleaned = cleanDisplayName(raw).replace(/:/gu, '_').replace(/[. ]+$/u, '');
+  const cleaned = withinNameBytes(cleanDisplayName(raw).replace(/:/gu, '_')).replace(/[. ]+$/u, '');
   if (cleaned === '') return 'file';
   return validateUploadRelativePath(cleaned) === null ? `_${cleaned}` : cleaned;
+}
+
+/** @req FR-MSG-038 AC-7: a name over NAME_BYTES_MAX keeps its extension (itself cut to EXTENSION_BYTES_MAX) and cuts its stem. */
+function withinNameBytes(name: string): string {
+  if (Buffer.byteLength(name) <= NAME_BYTES_MAX) return name;
+  const extension = path.extname(name);
+  const kept = leadingBytes(extension, EXTENSION_BYTES_MAX);
+  return leadingBytes(name.slice(0, name.length - extension.length), NAME_BYTES_MAX - Buffer.byteLength(kept)) + kept;
+}
+
+/** The longest start of text within budget UTF-8 bytes, cut between characters. */
+function leadingBytes(text: string, budget: number): string {
+  let kept = '';
+  let used = 0;
+  for (const char of text) {
+    used += Buffer.byteLength(char);
+    if (used > budget) break;
+    kept += char;
+  }
+  return kept;
 }
 
 function escapes(dir: string): boolean {
@@ -91,7 +150,10 @@ export async function downloadDirectory(
     if (parsed === null) return refuse('VALIDATION_ERROR', { fieldErrors: { dir: 'a relative folder of valid names' } });
     segments = parsed;
   }
-  if (await fs.realpath(root) === null) await fs.mkdir(root);
+  if (await fs.realpath(root) === null) {
+    const refused = await madeFolder(fs, root);
+    if (refused) return refused;
+  }
   const realRoot = (await fs.realpath(root)) ?? root;
   let current = realRoot;
   for (const [index, segment] of segments.entries()) {
@@ -99,7 +161,8 @@ export async function downloadDirectory(
     const stat = await fs.lstat(next);
     if (stat === null) {
       current = path.join(current, ...segments.slice(index));
-      await fs.mkdir(current);
+      const refused = await madeFolder(fs, current);
+      if (refused) return refused;
       break;
     }
     if (stat.kind === 'link') {
@@ -114,6 +177,14 @@ export async function downloadDirectory(
   }
   if ((await fs.lstat(current))?.kind !== 'directory') return refuse('NOT_A_DIRECTORY', { dir: input.dir ?? DOWNLOADS_DIR });
   return { ok: true, dir: current };
+}
+
+/** @req FR-MSG-038 AC-4 AC-6: mkdir as an answer: null when made, NOT_A_DIRECTORY when a file is in the way, else SAVE_FAILED. */
+async function madeFolder(fs: Pick<BlobFs, 'mkdir'>, dir: string): Promise<AgentFileFail | null> {
+  return fs.mkdir(dir).then(() => null, (error: unknown) => {
+    const code = (error as NodeJS.ErrnoException | null)?.code;
+    return refuse(code === 'ENOTDIR' || code === 'EEXIST' ? 'NOT_A_DIRECTORY' : 'SAVE_FAILED', { dir });
+  });
 }
 
 /** "plan.txt" → "plan (n).txt"; a name without an extension gets " (n)" at the end. */
@@ -133,7 +204,8 @@ export async function saveAgentFile(
 ): Promise<{ ok: true; path: string; size: number } | AgentFileFail> {
   for (let n = 1; n <= NAME_TRIES; n += 1) {
     const target = path.join(input.dir, numbered(input.name, n));
-    const out = await deps.fs.createExclusive(target);
+    const out = await deps.fs.createExclusive(target).catch(() => undefined);
+    if (out === undefined) return refuse('SAVE_FAILED');
     if (out === null) continue;
     let size = 0;
     const counted = async function* (): AsyncGenerator<Uint8Array> {

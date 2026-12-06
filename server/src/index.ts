@@ -169,7 +169,7 @@ import { createMessengerNetRoutes } from './routes/messengerNetRoutes.js';
 import { createRoomService, pasterAnswer, pasterTargetAnswer, type RoomService } from './services/messenger/roomService.js';
 import { createFileRoomStore, DEFAULT_MESSENGER_DIR } from './services/messenger/roomStore.js';
 import { createNodeBlobFs } from './services/messenger/blobFs.js';
-import type { AgentFileHost } from './services/messenger/agentFiles.js';
+import { fileServiceAgentHost, type AgentFileHost } from './services/messenger/agentFiles.js';
 import { createBlobStore } from './services/messenger/blobStore.js';
 import { MESSENGER_SETTINGS_DEFAULTS, messengerStorageDirs } from './services/messenger/messengerSettings.js';
 import { resolveStorage } from './services/messenger/storageMove.js';
@@ -756,22 +756,11 @@ function createMessengerPaster(): (sessionKey: string, text: string, submit: boo
 // @req FR-MSG-037 AC-2 FR-MSG-038 AC-4: the folders of room agents' sessions, by the FileService rules of resolveDownload. A
 // FileService refusal (AppError) becomes the answer's code.
 function createMessengerAgentFiles(): AgentFileHost {
-  const sessionIdOf = (sessionKey: string) => workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey)?.sessionId;
-  const refusal = (error: unknown) => {
-    if (error instanceof AppError) return { ok: false as const, code: String(error.code) };
-    throw error;
-  };
-  return {
-    folderOf: async (sessionKey) => {
-      const sessionId = sessionIdOf(sessionKey);
-      return sessionId ? fileService.realCwd(sessionId).catch((error: unknown) => { refusal(error); return null; }) : null;
-    },
-    resolveFile: async (sessionKey, filePath) => {
-      const sessionId = sessionIdOf(sessionKey);
-      if (!sessionId) return { ok: false, code: 'SESSION_NOT_FOUND' };
-      return fileService.resolveDownload(sessionId, filePath).then((found) => ({ ok: true as const, path: found.path }), refusal);
-    },
-  };
+  return fileServiceAgentHost({
+    sessionIdOf: (sessionKey) => workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey)?.sessionId,
+    realCwd: (sessionId) => fileService.realCwd(sessionId),
+    resolveDownload: (sessionId, filePath) => fileService.resolveDownload(sessionId, filePath),
+  });
 }
 
 // FR-DEC-006 AC-3: what decision delivery holds on, read at every attempt.
