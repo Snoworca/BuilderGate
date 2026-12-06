@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-06T06:23:30.609Z",
+  "generatedAt": "2026-12-06T06:45:03.558Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "17bd54264e7a86c149467ea6e9001aefb2d2d26902b6f6121da3364eb72eb4ea",
+    "value": "92782fda39186b4dfdbb510987ee99f3223aa9763e8fbcf847e292f0db44ed4a",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -122,9 +122,9 @@
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
-        "sha256": "7288e0d24c7e885dd0c1cdc2c8538ee3056682c4b0972456f025e77a4c6a9a1f",
-        "size": 319178,
-        "mtimeMs": 1796538210405.49
+        "sha256": "aa56f3e78ad2716873d0053add77d06416986729fa021ebe373fec0b2264f25e",
+        "size": 325442,
+        "mtimeMs": 1796539502410.621
       },
       {
         "path": "docs/spec/90.appendix.md",
