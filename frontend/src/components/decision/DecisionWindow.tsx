@@ -752,10 +752,12 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   // @req FR-DEC-007 AC-3 AC-4 AC-5 AC-6 AC-7 AC-19
   /** An action submitted from the delivery bar: Copy text stays in the browser, the others are a server call; true once done. */
   const deliveryAction = useCallback(async (action: DecisionDeliveryAction, sessionKey?: string): Promise<boolean> => {
+    // @req FR-DEC-007 AC-28: true only once the clipboard took the text.
     if (action === 'copy-text') {
       const text = delivery?.text;
-      if (text) void navigator.clipboard?.writeText(text).catch(() => undefined);
-      return true;
+      const clipboard = navigator.clipboard as Clipboard | undefined;
+      if (!text || clipboard === undefined) return false;
+      return clipboard.writeText(text).then(() => true, () => false);
     }
     setBusy(true);
     const failed = (failure: unknown) => ({ ok: false as const, code: 'NETWORK', message: messageOf(failure) });
@@ -900,6 +902,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
         busy={busy}
         error={error}
         targetGone={targetGone}
+        targetAlias={targetAlias}
         targets={targetList}
         focusTitle={focusDeliveryBar}
         onAction={deliveryAction}

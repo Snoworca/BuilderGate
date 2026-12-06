@@ -1296,6 +1296,16 @@
   flex: none;
 }
 
+/* FR-DEC-007 AC-19: the session the delivery types into. */
+.decision-delivery-target {
+  overflow-wrap: anywhere;
+}
+
+/* FR-DEC-007 AC-28: the Copy text confirmation; a failed copy warns. */
+.decision-delivery-copied[data-tone="warning"] {
+  color: var(--warn-text);
+}
+
 /* FR-DEC-007 AC-24: the title takes the focus after Decide; a ring shows only for keyboard focus. */
 .decision-delivery-title:focus:not(:focus-visible) {
   outline: none;
