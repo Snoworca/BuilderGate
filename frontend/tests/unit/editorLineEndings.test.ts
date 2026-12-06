@@ -330,6 +330,23 @@ test('소수 종류 줄바꿈을 지웠다가 실행 취소하면 저장 바이�
   assert.equal(save(state), MIXED);
 });
 
+test('연달아 지운 소수 종류 줄바꿈 둘을 한 번에 실행 취소해도 원래 바이트로 돌아간다 (FR-MDE-015 AC-1 AC-3)', async () => {
+  const { analyzeText, encodeForSave, lineEndingExtension, sliceWithLineEndings } = await loadLineEndings();
+  // An empty LF line in a CRLF file.
+  const raw = 'a\n\nb\r\nc\r\nd\r\n';
+  const layout = analyzeText(raw);
+  let state = EditorState.create({ doc: layout.body, extensions: [lineEndingExtension(layout.body, layout.eol), history()] });
+  // Backspace twice at the start of "b": both LFs go, and history joins the
+  // two adjacent deletions into one undo step.
+  for (let i = 0; i < 2; i++) {
+    const at = state.doc.line(3 - i).from;
+    state = state.update({ changes: { from: at - 1, to: at }, userEvent: 'delete.backward' }).state;
+  }
+  assert.equal(state.doc.line(1).text, 'ab');
+  state = runCommand(state, undo);
+  assert.equal(encodeForSave(sliceWithLineEndings(state), layout), raw);
+});
+
 // Counts what sliceWithLineEndings asks of the document. Only sliceString is
 // a bulk native copy; any per-line call (line, iterLines, lineAt) costs a JS
 // step per line on every save.
@@ -386,11 +403,9 @@ test('복사한 텍스트는 파일의 다수 종류 줄바꿈으로 이어진�
   const { analyzeText, clipboardText, lineEndingExtension } = await loadLineEndings();
   assert.equal(typeof clipboardText, 'function', 'lineEndings exports clipboardText');
   const layout = analyzeText(MIXED);
-  const state = EditorState.create({
-    doc: layout.body,
-    extensions: [lineEndingExtension(layout.body, layout.eol)],
-    selection: { anchor: 0, head: layout.body.indexOf('c') + 1 },
-  });
+  const opened = EditorState.create({ doc: layout.body, extensions: [lineEndingExtension(layout.body, layout.eol)] });
+  // Select from the start through "c" (line 4), addressed in editor positions.
+  const state = opened.update({ selection: { anchor: 0, head: opened.doc.line(4).to } }).state;
   assert.equal(clipboardText('# H\n- a', state), '# H\r\n- a');
 
   // The editor's own copy (Ctrl+C) runs the clipboard output filters.

@@ -417,10 +417,12 @@ export function EditorDocumentPanel({
   useEffect(() => rememberEditorView(filePath, 'raw', raw), [filePath, raw]);
   const view = effectiveDocumentComponent(component, raw);
   const shown = component === 'markdown' && raw ? 'markdown-raw' : component;
-  const liveBodyRef = useRef(layout.body);
+  // Read on demand: building the saved form of a large document on every
+  // keystroke would cost a full copy each time (FR-MDE-015).
+  const liveBodyRef = useRef<() => string>(() => layout.body);
   const [mountBody, setMountBody] = useState(layout.body);
   const toggleRaw = useCallback(() => {
-    setMountBody(liveBodyRef.current);
+    setMountBody(liveBodyRef.current());
     setRaw(current => !current);
   }, []);
 
@@ -480,7 +482,7 @@ export function EditorDocumentPanel({
     const recalled = reloaded ? recallEditorView(filePath, 'html') : undefined;
     htmlViewRef.current = recalled === 'source' || recalled === 'rendered' ? recalled : consumeHtmlViewHint(filePath);
   }
-  const getLiveBody = useCallback(() => liveBodyRef.current, []);
+  const getLiveBody = useCallback(() => liveBodyRef.current(), []);
   // FR-MDE-028 AC-5: the HTML tab follows the text to send drafts of it.
   const textListenersRef = useRef(new Set<(text: string) => void>());
   const subscribeText = useCallback((listener: (text: string) => void) => {
@@ -532,9 +534,12 @@ export function EditorDocumentPanel({
     lineEndingExtension(mountBody, layout.eol),
     EditorView.updateListener.of((update) => {
       if (!update.docChanged) return;
-      liveBodyRef.current = sliceWithLineEndings(update.state);
-      controllerRef.current?.handleEditorChange(encodeForSave(liveBodyRef.current, layout));
-      for (const listener of textListenersRef.current) listener(liveBodyRef.current);
+      const { state } = update;
+      liveBodyRef.current = () => sliceWithLineEndings(state);
+      controllerRef.current?.handleEditorChange(() => encodeForSave(sliceWithLineEndings(state), layout));
+      if (textListenersRef.current.size === 0) return;
+      const text = liveBodyRef.current();
+      for (const listener of textListenersRef.current) listener(text);
     }),
   ], [view, layout, mountBody]);
 
