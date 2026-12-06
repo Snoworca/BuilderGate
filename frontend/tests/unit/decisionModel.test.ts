@@ -2120,6 +2120,58 @@ test('FR-DEC-007 AC-19: a successful Submit of Choose another session collapses 
   assert.equal(boxSelected(), '', 'held under a minute in the new session: nothing selected');
 });
 
+test('FR-DEC-007 AC-19: the bar names the session the delivery waits for, the requester session and a chosen one alike, and Submit of another session collapses the picker', async () => {
+  for (const key of ['decision.delivery.targetSession']) { msg(key); msg(key, ko); }
+  const client = fakeClient(decidedRecord());
+  client.deliveryView = heldView();
+  client.sessions = [session('k-1', { alias: 'live-other' })];
+  await openWindow(client);
+  assert.ok(deliveryBar()?.textContent?.includes(fill('decision.delivery.targetSession', { session: 'api-server' })), 'the requester session: ' + deliveryBar()?.textContent);
+  await selectAction('choose-session');
+  await click(picker()?.querySelector('[data-target-session="k-1"] input'));
+  client.current = decidedRecord({ deliveryTargetSessionKey: 'k-1' });
+  client.deliveryView = heldView({ targetSessionKey: 'k-1', elapsedMs: 0 });
+  await click(submitButton());
+  assert.deepEqual(client.deliveryCalls, [{ id: 'DR-0042', action: 'choose-session', sessionKey: 'k-1' }]);
+  assert.equal(picker() === null, true, 'the picker is collapsed');
+  assert.equal(banner()?.getAttribute('data-delivery-state'), 'waiting', 'the chosen session may be held too');
+  const status = deliveryBar()?.querySelector('[role="status"]');
+  assert.ok(status?.textContent?.includes(fill('decision.delivery.targetSession', { session: 'live-other' })), 'the chosen session is named where it is announced: ' + status?.textContent);
+  assert.equal(deliveryBar()?.textContent?.includes('api-server'), false, 'the requester session is no longer named');
+});
+
+test('FR-DEC-007 AC-28: Copy text submitted from the box copies the result and confirms it in the bar for a few seconds, a failed copy says so, and the delivery stays as it was', async () => {
+  for (const key of ['decision.delivery.copied', 'decision.delivery.copyFailed']) { msg(key); msg(key, ko); }
+  const copied: string[] = [];
+  let refuse = false;
+  const clipboard = { writeText: async (text: string) => { if (refuse) throw new Error('denied'); copied.push(text); } };
+  const owner = navigator as unknown as Record<string, unknown>;
+  const before = Object.getOwnPropertyDescriptor(owner, 'clipboard');
+  Object.defineProperty(owner, 'clipboard', { configurable: true, value: clipboard });
+  try {
+    const client = fakeClient(decidedRecord());
+    client.deliveryView = heldView({ text: 'THE RESULT' });
+    await openWindow(client);
+    await selectAction('copy-text');
+    await click(submitButton());
+    await settle();
+    assert.deepEqual(copied, ['THE RESULT']);
+    has(deliveryBar()?.querySelector('.decision-delivery-copied')?.textContent, 'decision.delivery.copied');
+    assert.equal(banner()?.getAttribute('data-delivery-state'), 'waiting', 'the delivery is unchanged');
+    assert.deepEqual(client.deliveryCalls, [], 'no server call');
+    await settle(3_200);
+    assert.equal(deliveryBar()?.querySelector('.decision-delivery-copied') === null, true, 'the confirmation goes after a few seconds');
+    refuse = true;
+    await click(submitButton());
+    await settle();
+    has(deliveryBar()?.querySelector('.decision-delivery-copied')?.textContent, 'decision.delivery.copyFailed');
+    assert.equal(banner()?.getAttribute('data-delivery-state'), 'waiting');
+  } finally {
+    if (before === undefined) delete owner.clipboard;
+    else Object.defineProperty(owner, 'clipboard', before);
+  }
+});
+
 // ---- FR-DEC-013: Decide again, and a request replaced by a new one ---------------------------------------------------
 
 const deliveredRecord = (fields: Partial<DecisionRecord> = {}) => decidedRecord({
