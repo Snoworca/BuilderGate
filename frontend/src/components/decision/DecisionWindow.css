@@ -732,6 +732,11 @@
   min-width: 0;
 }
 
+/* Folded, the list carries hidden, which its display: flex would otherwise override. */
+.decision-summary-answer-list[hidden] {
+  display: none;
+}
+
 .decision-summary-answer-list {
   display: flex;
   flex-direction: column;
