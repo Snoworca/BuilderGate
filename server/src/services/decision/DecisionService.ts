@@ -1274,8 +1274,8 @@ export class DecisionService {
   // @req FR-DEC-007 AC-4 AC-5
   /**
    * Insert now, Retry, Choose another session or Record only; any other value is DECISION_INVALID. An action is accepted
-   * when the delivery view offers it, and Record only also wherever Choose another session is, because the target picker
-   * carries it. An action not accepted, or any action while the result is being typed, is refused with the current state.
+   * when the delivery view offers it. An action not accepted, or any action while the result is being typed, is refused
+   * with the current state.
    * Insert now only queues a forced attempt; the others change the delivery through one conditional update.
    */
   async deliveryAction(id: string, input: DecisionDeliveryActionInput): Promise<DecisionDeliveryOutcome> {

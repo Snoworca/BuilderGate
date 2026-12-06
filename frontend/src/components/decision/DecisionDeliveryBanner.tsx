@@ -1,6 +1,6 @@
 // FR-DEC-007: the delivery of a decided request as the bar in the bottom row: waiting with its reason, the elapsed wait
 // and the action box; delivered with the time, Go to terminal and View typed text; failed with its reason and the box.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { t, type MessageKey } from '../../i18n/i18n.ts';
 import { Button, Select } from '../ui';
 import {
@@ -52,6 +52,9 @@ const ACTION_HELP = {
 /** FR-DEC-007 AC-20: the action the user selected last, for the next action box. */
 const rememberedAction = createDecisionStoredChoice('buildergate.decision.deliveryAction', DECISION_DELIVERY_ACTIONS);
 
+/** FR-DEC-007 AC-28: how long the bar confirms a Copy text. */
+export const COPY_NOTICE_MS = 3_000;
+
 const SHOWN_STATES: readonly string[] = ['waiting', 'delivered', 'failed', 'recorded'];
 
 /** The delivery states the bar shows; any other leaves the Decide row in place. */
@@ -77,33 +80,47 @@ export interface DecisionDeliveryBannerProps {
   error: string | null;
   /** The delivery types into a session that is gone. */
   targetGone: boolean;
+  /** The name of the session the delivery types into; null where that session is gone. */
+  targetAlias: string | null;
   /** The sessions Choose another session offers, ranked; null where the delivery does not offer it. */
   targets: DecisionTargetList | null;
   /** The user decided on this screen, so the title takes the focus as the bar appears. */
   focusTitle: boolean;
-  onAction: (action: DecisionDeliveryAction, sessionKey?: string) => void;
+  /** Runs a submitted action; resolves true once it was done (for Copy text, once the clipboard took the text). */
+  onAction: (action: DecisionDeliveryAction, sessionKey?: string) => Promise<boolean>;
   /** Reads the sessions again as the picker opens. */
   onReadTargets: () => void;
   /** Absent where the window cannot reach the terminal tabs; the button is then shown disabled. */
   onGoToTerminal?: () => void;
 }
 
-// @req FR-DEC-007 AC-3 AC-4 AC-5 AC-6 AC-16 AC-17 AC-18 AC-19 AC-20 AC-21 AC-22 AC-24 AC-25 AC-26
+// @req FR-DEC-007 AC-3 AC-4 AC-5 AC-6 AC-16 AC-17 AC-18 AC-19 AC-20 AC-21 AC-22 AC-24 AC-25 AC-26 AC-28
 export function DecisionDeliveryBanner({
-  delivery, elapsedMs, deliveredAtLabel, busy, error, targetGone, targets, focusTitle, onAction, onReadTargets, onGoToTerminal,
+  delivery, elapsedMs, deliveredAtLabel, busy, error, targetGone, targetAlias, targets, focusTitle, onAction, onReadTargets, onGoToTerminal,
 }: DecisionDeliveryBannerProps) {
   const [showTyped, setShowTyped] = useState(false);
   /** What the user selected in the box; it stands while the delivery offers it (AC-21). */
   const [userChoice, setUserChoice] = useState<DecisionDeliveryAction | null>(null);
   const [pickedTarget, setPickedTarget] = useState<string | undefined>(undefined);
+  /** AC-28: the outcome of the last Copy text, a new object per copy so the timer starts over. */
+  const [copyNotice, setCopyNotice] = useState<{ copied: boolean } | null>(null);
+  const { state, actions } = delivery;
+  /** AC-20: the remembered action, read as the box appears and again when its actions change, so another window's choice leaves an untouched box alone. */
+  const actionsKey = actions.join(' ');
+  const [remembered, setRemembered] = useState(() => rememberedAction.read());
+  const [rememberedFor, setRememberedFor] = useState(actionsKey);
+  if (rememberedFor !== actionsKey) {
+    setRememberedFor(actionsKey);
+    setRemembered(rememberedAction.read());
+  }
+  const helpId = useId();
   const barRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);
   const focusOnShow = useRef(focusTitle);
-  const { state, actions } = delivery;
 
   const kept = userChoice !== null && actions.includes(userChoice) ? userChoice : null;
   if (userChoice !== null && kept === null) setUserChoice(null);
-  const selected = kept ?? preselectedDeliveryAction(delivery, { elapsedMs, targetGone, remembered: rememberedAction.read() });
+  const selected = kept ?? preselectedDeliveryAction(delivery, { elapsedMs, targetGone, remembered });
   const pickerList = selected === 'choose-session' ? targets : null;
   const chosenTarget = pickerList === null ? null : pickedOrPreselected(pickerList, pickedTarget);
   const pickerShown = pickerList !== null;
@@ -115,6 +132,12 @@ export function DecisionDeliveryBanner({
   useEffect(() => {
     if (pickerShown) onReadTargets();
   }, [pickerShown, onReadTargets]);
+
+  useEffect(() => {
+    if (copyNotice === null) return undefined;
+    const timer = setTimeout(() => setCopyNotice(null), COPY_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [copyNotice]);
 
   // AC-26: what the bar covers at the bottom of the scrolling view is kept clear of scrolled-to and focused content.
   useLayoutEffect(() => {
@@ -136,10 +159,16 @@ export function DecisionDeliveryBanner({
     setUserChoice(action);
     rememberedAction.write(action);
   };
-  const submit = () => {
+  const submit = async () => {
     if (selected === 'choose-session') {
-      if (chosenTarget !== null) onAction('choose-session', chosenTarget);
-    } else if (selected !== null) onAction(selected);
+      if (chosenTarget === null || !(await onAction('choose-session', chosenTarget))) return;
+      // AC-19: typed into the chosen session, the picker collapses and the box selects again by the AC-18 defaults.
+      setUserChoice(null);
+      setPickedTarget(undefined);
+      setRemembered(null);
+    } else if (selected === 'copy-text') {
+      setCopyNotice({ copied: await onAction('copy-text') });
+    } else if (selected !== null) await onAction(selected);
   };
 
   let title: string;
@@ -159,17 +188,25 @@ export function DecisionDeliveryBanner({
           <span className="decision-delivery-status" role="status">
             <span ref={titleRef} className="ui-banner-title decision-delivery-title" tabIndex={-1}>{title}</span>
             {reason !== null && <span className="ui-banner-description decision-delivery-detail">{reason}</span>}
+            {targetAlias !== null && (
+              <span className="ui-banner-description decision-delivery-target">{t('decision.delivery.targetSession', { session: targetAlias })}</span>
+            )}
           </span>
           {failure !== null && <span className="ui-banner-description decision-delivery-detail" role="alert">{failure}</span>}
           {elapsed !== null && <span className="ui-banner-description decision-delivery-elapsed" aria-live="off">{elapsed}</span>}
           {state === 'delivered' && delivery.deliveredAt !== null && (
             <time className="ui-banner-description decision-delivery-time" dateTime={delivery.deliveredAt}>{deliveredAtLabel ?? delivery.deliveredAt}</time>
           )}
+          {copyNotice !== null && (
+            <span className="ui-banner-description decision-delivery-copied" role="status" data-tone={copyNotice.copied ? undefined : 'warning'}>
+              {t(copyNotice.copied ? 'decision.delivery.copied' : 'decision.delivery.copyFailed')}
+            </span>
+          )}
           {error !== null && <span className="decision-error" role="alert">{error}</span>}
         </span>
         <span className="ui-banner-actions">
           {actions.length === 1 && (
-            <Button size="sm" data-delivery-action={actions[0]} disabled={busy} onClick={() => onAction(actions[0])}>
+            <Button size="sm" data-delivery-action={actions[0]} disabled={busy} onClick={() => { void onAction(actions[0]); }}>
               {t(ACTION_LABEL[actions[0]])}
             </Button>
           )}
@@ -178,6 +215,7 @@ export function DecisionDeliveryBanner({
               <Select
                 className="decision-delivery-select"
                 aria-label={t('decision.delivery.actionBox')}
+                aria-describedby={helpId}
                 value={selected ?? ''}
                 disabled={busy}
                 onChange={(event) => choose(event.target.value as DecisionDeliveryAction)}
@@ -190,7 +228,7 @@ export function DecisionDeliveryBanner({
                 size="sm"
                 className="decision-delivery-submit"
                 disabled={busy || selected === null || (selected === 'choose-session' && chosenTarget === null)}
-                onClick={submit}
+                onClick={() => { void submit(); }}
               >
                 {t('decision.delivery.submit')}
               </Button>
@@ -208,7 +246,7 @@ export function DecisionDeliveryBanner({
           )}
         </span>
         {actions.length > 1 && (
-          <span className="decision-delivery-help" data-tone={selected === 'insert-now' ? 'warning' : undefined}>
+          <span id={helpId} className="decision-delivery-help" data-tone={selected === 'insert-now' ? 'warning' : undefined}>
             {t(selected === null ? 'decision.delivery.actionHelp.none' : ACTION_HELP[selected])}
           </span>
         )}
