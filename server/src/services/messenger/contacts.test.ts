@@ -1932,3 +1932,21 @@ test('FR-MCP-020 AC-6, FR-MSG-008 AC-1, AC-2 (#267): nodeNameRefusal answers wha
   assert.equal(lonely.net.nodeNameRefusal('erin'), null);
   assert.deepEqual(await lonely.net.renameMe('erin'), { ok: true, name: 'erin' });
 });
+
+// #266: FR-MSG-008 AC-21 -- auth failure, refusal and timeout each get their own cause; only other socket failures read as PC off.
+test('FR-MSG-008 AC-21 (#266): a contact row tells an auth failure, a refused connection and a timeout apart', async () => {
+  const alice = await makeSide('alice');
+  const bob = await makeSide('bob');
+  await bob.net.redeemCode(alice.net.connectionCode().code as string);
+  const errorFor = (lastError: string) => {
+    bob.peers[0] = { name: 'alice', direction: 'outbound', state: 'disconnected', queued: 0, lastError };
+    return bob.net.contactsView().find((contact) => contact.name === 'alice')?.error;
+  };
+  bob.peers.push({ name: 'alice', direction: 'outbound', state: 'disconnected', queued: 0 });
+  assert.equal(errorFor('PEER_AUTH_FAILED'), 'PEER_AUTH_FAILED');
+  assert.equal(errorFor('ECONNREFUSED'), 'CONNECTION_REFUSED');
+  assert.equal(errorFor('ETIMEDOUT'), 'CONNECTION_TIMEOUT');
+  assert.equal(errorFor('PEER_TIMEOUT'), 'CONNECTION_TIMEOUT');
+  assert.equal(errorFor('Opening handshake has timed out'), 'CONNECTION_TIMEOUT');
+  assert.equal(errorFor('EHOSTUNREACH'), undefined, 'any other socket failure stays PC off');
+});
