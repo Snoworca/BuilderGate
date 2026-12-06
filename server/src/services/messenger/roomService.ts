@@ -2870,14 +2870,21 @@ export class RoomService {
     const room = asRecord(result.room) as unknown as Room;
     const recent = Array.isArray(result.messages) ? result.messages.filter(isMessage).map(fromHost) : [];
     const { messages, receipts } = await this.fetchHistory(hostNode, room.id, recent);
-    const lastSeq = Math.max(room.lastSeq, ...messages.map((message) => message.seq ?? 0));
-    const history = messages.map((message) => message.clientMsgId);
+    // @req FR-MSG-010 AC-5 AC-6 AC-7
+    // The host put the joining sessions in the room before it answered, so what it numbered after the answer is for them too,
+    // and its push of that found no room record here. An answer without a number has no such part: all of it is history.
+    const answeredSeq = typeof room.lastSeq === 'number' && Number.isFinite(room.lastSeq) ? room.lastSeq : null;
+    const isLater = (message: RoomMessage) => answeredSeq !== null && message.seq !== null && message.seq > answeredSeq;
+    const later = messages.filter(isLater);
+    const earlier = messages.filter((message) => !isLater(message));
+    const lastSeq = Math.max(answeredSeq ?? 0, ...messages.map((message) => message.seq ?? 0));
+    const history = earlier.map((message) => message.clientMsgId);
     // FR-MSG-020 AC-8: an approved request reads as unread what was said after it was sent.
     // The host's sequence number is preferred: `readAfter` compares the host's times with this server's clock.
     const readSeq = options.readSeq !== undefined ? Math.min(options.readSeq, lastSeq)
       : options.readAfter === undefined ? lastSeq
         : Math.max(0, ...messages.filter((message) => message.at <= options.readAfter!).map((message) => message.seq ?? 0));
-    const record: RoomRecord = { room, meta: metaWithSettledLog(messages, { mySeq: lastSeq, readSeq, pasted: history }) };
+    const record: RoomRecord = { room, meta: metaWithSettledLog(earlier, { mySeq: lastSeq, readSeq, pasted: history }) };
     if (options.joinNotice) record.meta.joinNotice = true;
     if (options.contacts) record.meta.joinContacts = { asked: true };
     this.records.set(room.id, record);
@@ -2887,7 +2894,15 @@ export class RoomService {
     this.roomFiles?.indexRoom(room.id, this.logOf(room.id), []);
     await this.mergeReceipts(room.id, [receiptsFromMessages(messages), receipts]);
     if (options.inviteId !== undefined) this.invites = this.invites.filter((candidate) => candidate.id !== options.inviteId);
-    this.deliverLocally(record, []);
+    await this.serial(room.id, async () => {
+      this.deliverLocally(record, later);
+      // @req FR-MSG-010 AC-5: the paste outcome goes to the room as a receipt, as for a message the host pushed.
+      for (const message of later) {
+        if (message.from.kind === 'system' || message.seq === null) continue;
+        const seq = message.seq;
+        this.track(this.pastedInto(message.clientMsgId).then((outcome) => this.receiptFor(record, seq, outcome)));
+      }
+    });
     this.changed(room.id, 'room');
     if (options.contacts === 'add') this.track(this.startJoinContacts(record));
     return { ok: true, room: this.summary(record) };
