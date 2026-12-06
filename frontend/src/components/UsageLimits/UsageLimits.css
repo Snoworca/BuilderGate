@@ -47,9 +47,9 @@
 .usage-win-label { grid-row: span 2; color: var(--fg-faint); }
 .usage-bar { height: 4px; overflow: hidden; border-radius: 2px; background: var(--line); }
 .usage-bar-fill { height: 100%; border-radius: 2px; transition: width 0.3s, background-color 0.3s; }
-.usage-plenty { background: var(--ok); }
-.usage-low { background: var(--warn); }
-.usage-critical { background: var(--danger); }
+.usage-bar-fill.usage-plenty { background: var(--ok); }
+.usage-bar-fill.usage-low { background: var(--warn); }
+.usage-bar-fill.usage-critical { background: var(--danger); }
 .usage-win-text { display: flex; justify-content: space-between; gap: 6px; color: var(--fg-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .usage-win-text > span:first-child { color: var(--fg); font-weight: 600; }
 .usage-reset { color: var(--fg-faint); }
@@ -83,33 +83,155 @@
   .usage-account-row .ui-input { grid-column: 1 / -1; grid-row: 2; }
 }
 
-/* @req FR-USAGE-007 AC-1 AC-2: the sidebar row -- per agent a mark, a thin bar and the percent. */
-.usage-panel-compact { padding: 8px 6px; gap: 0; }
-.usage-compact {
-  display: flex;
-  flex-wrap: nowrap;
+/* @req FR-USAGE-007 AC-1 AC-2 AC-7 AC-9: per account a cell -- mark, 6 px bars (5-hour on top,
+   weekly below) and their percentages -- two to a row (docs/design/2026-12-06.usage-5h-1w.html). */
+.usage-panel-compact { padding: var(--sp-1); gap: 0; }
+.usage-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 var(--sp-1); }
+.usage-cell {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) 26px;
+  grid-template-rows: 12px 12px;
+  column-gap: var(--sp-1);
+  row-gap: 2px;
   align-items: center;
-  gap: 14px;
-  width: 100%;
-  min-height: 28px;
-  padding: 4px 6px;
+  min-width: 0;
+  padding: var(--sp-1);
   border: 0;
   border-radius: var(--r-sm);
   background: transparent;
-  color: var(--fg-muted);
+  color: var(--fg);
   font: inherit;
+  font-size: var(--fs-2xs);
+  line-height: 12px;
   text-align: left;
   cursor: pointer;
 }
-.usage-compact:hover { background: var(--bg-hover); }
-.usage-compact:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.usage-cell { display: flex; flex: 1 1 0; align-items: center; gap: 6px; min-width: 0; }
-.usage-cell-bar { position: relative; flex: 1 1 auto; min-width: 20px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--line); }
-.usage-cell-bar .usage-bar-fill { position: absolute; inset: 0 auto 0 0; }
-.usage-cell-bar .usage-plenty { background: var(--fg-muted); }
-.usage-cell-pct { flex-shrink: 0; min-width: 3ch; color: var(--fg); font-variant-numeric: tabular-nums; text-align: right; }
-.usage-cell.usage-stale { opacity: 0.55; }
-.usage-cell-unknown .usage-cell-pct { color: var(--fg-faint); }
+.usage-cell:hover,
+.usage-rail-cell:hover,
+.usage-empty:hover { background: var(--bg-hover); }
+.usage-cell:focus-visible,
+.usage-rail-cell:focus-visible,
+.usage-empty:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+/* AC-7: one window left -- one 26 px row, so the cell keeps its 34 px and everything sits on its centre line. */
+.usage-cell.usage-cell-single { grid-template-rows: 26px; row-gap: 0; }
+.usage-cell-id { grid-column: 1; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.usage-cell-single .usage-cell-id { grid-row: 1; }
+.usage-cell-idx { color: var(--fg-muted); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; line-height: 11px; }
+.usage-cell-idx-unknown { color: var(--fg-faint); }
+.usage-cell-bar { position: relative; grid-column: 2; height: 6px; overflow: hidden; border-radius: 3px; background: var(--line); }
+.usage-cell-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; transition: width 0.3s, background-color 0.3s; }
+.usage-cell-bar.usage-plenty .usage-cell-fill,
+.usage-rail-bar.usage-plenty .usage-cell-fill { background: var(--fg-muted); }
+.usage-cell-bar.usage-low .usage-cell-fill,
+.usage-rail-bar.usage-low .usage-cell-fill { background: var(--warn); }
+.usage-cell-bar.usage-critical .usage-cell-fill,
+.usage-rail-bar.usage-critical .usage-cell-fill { background: var(--danger); }
+.usage-cell-pct { grid-column: 3; color: var(--fg); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.usage-cell-pct.usage-low { color: var(--warn-text); }
+.usage-cell-pct.usage-critical { color: var(--danger-text); font-weight: var(--fw-semibold); }
+.usage-cell.usage-stale,
+.usage-rail-cell.usage-stale { opacity: 0.55; }
+@media (prefers-reduced-motion: reduce) { .usage-cell-fill { transition: none; } }
+/* AC-9: nothing recorded -- one thin line that opens the detail. */
+.usage-empty {
+  width: 100%;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg-faint);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* @req FR-UIDS-016 AC-4: folded, one column of 46 x 36 cells -- the mark and two 28 x 4 bars, no %. */
+.usage-panel-rail { align-items: center; padding: var(--sp-1) var(--sp-1) var(--sp-2); gap: 0; }
+.usage-panel-rail .usage-grid { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.usage-panel-rail .usage-empty { width: 46px; text-align: center; }
+.usage-rail-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 46px;
+  min-height: 36px;
+  padding: 5px 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+}
+.usage-rail-top { display: flex; align-items: center; gap: 2px; height: 14px; line-height: 11px; }
+.usage-rail-bars { display: flex; flex-direction: column; justify-content: center; gap: 3px; height: 11px; }
+.usage-rail-bar { position: relative; width: 28px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--line); }
+
+/* @req FR-USAGE-007 AC-8: the tooltip -- above the cell, or right of the rail. */
+.usage-tip {
+  position: fixed;
+  z-index: 10000;
+  width: max-content;
+  max-width: 244px;
+  padding: var(--sp-2) 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-popover);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  pointer-events: none;
+}
+.usage-tip-pinned { pointer-events: auto; }
+.usage-tip-head { display: flex; align-items: flex-start; gap: 6px; }
+.usage-tip-head .usage-mark { margin-top: 2px; }
+.usage-tip-name { color: var(--fg-strong); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.usage-tip-name.usage-unknown { color: var(--fg-muted); font-weight: var(--fw-regular); }
+.usage-tip-sub { margin: 1px 0 6px 20px; color: var(--fg-muted); font-size: var(--fs-2xs); }
+.usage-tip-stale { color: var(--warn-text); }
+.usage-tip-rows { display: grid; grid-template-columns: auto auto 1fr; column-gap: 10px; row-gap: 2px; margin-left: 20px; }
+.usage-tip-k { color: var(--fg-muted); }
+.usage-tip-v { color: var(--fg); font-variant-numeric: tabular-nums; text-align: right; }
+.usage-tip-v.usage-low { color: var(--warn-text); }
+.usage-tip-v.usage-critical { color: var(--danger-text); font-weight: var(--fw-semibold); }
+.usage-tip-r { color: var(--fg-faint); }
+.usage-tip-foot { margin: 6px 0 0 20px; color: var(--fg-faint); font-size: var(--fs-2xs); }
+.usage-tip-open {
+  height: var(--ctl-md);
+  margin: var(--sp-2) 0 0 20px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg-surface);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+/* Phone: cells as tall as a touch target, 16 px rows and mark, the % at --fs-xs; bars stay 6 px. */
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) and (max-width: 950px) {
+  .usage-panel-compact { padding: var(--sp-1) var(--sp-2) var(--sp-2); }
+  .usage-panel-compact .usage-grid { gap: var(--sp-1) var(--sp-2); }
+  .usage-cell {
+    min-height: var(--ctl-touch);
+    grid-template-columns: 16px minmax(0, 1fr) 32px;
+    grid-template-rows: 16px 16px;
+    row-gap: var(--sp-1);
+    column-gap: var(--sp-2);
+    padding: var(--sp-1) var(--sp-2);
+    font-size: var(--fs-xs);
+    line-height: 16px;
+  }
+  .usage-cell.usage-cell-single { grid-template-rows: 36px; }
+  .usage-cell .usage-mark { width: 16px; height: 16px; }
+  .usage-empty { min-height: var(--ctl-touch); }
+}
 .usage-mark { flex-shrink: 0; }
 .usage-mark-claude { color: var(--agent-claude); }
 .usage-mark-codex { color: var(--fg); }

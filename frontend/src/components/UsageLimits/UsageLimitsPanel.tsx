@@ -1,10 +1,15 @@
 // FR-USAGE-007: usage bars under the workspace list, with refresh and settings.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { FocusEvent, PointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { WindowDialog } from '../dialog';
 import { Icon } from '../common/Icon';
 import { t } from '../../i18n/i18n.ts';
 import { usageLimitsApi } from '../../services/api.ts';
-import { activeAgents, agentClassName, compactUsage, durationParts, loggedOutAgents, type CompactUsageCell } from './usageLimitsModel.ts';
+import { useWebSocketActions } from '../../contexts/WebSocketContext';
+import { activeAgents, agentClassName, loggedOutAgents } from './usageLimitsModel.ts';
+import { ageText, nextTip, resetText, tipPlacement, TIP_ESTIMATED_SIZE, TIP_HOVER_DELAY_MS, usageCells, type TipEvent, type TipState } from './usageCellModel.ts';
+import { UsageCellView, UsageTip, type UsageCellHandlers, type UsageCellVariant } from './UsageCells.tsx';
 import { AgentMark } from './AgentMark.tsx';
 import { AGENT_KEYS, SOURCE_KEYS, WINDOW_KEYS } from './usageLimitsMessages.ts';
 import type { UsageAccountView, UsageState, UsageWindowView } from './usageLimitsTypes.ts';
@@ -12,22 +17,8 @@ import { USAGE_CHANGED_EVENT, UsageLimitsForm } from './UsageLimitsForm.tsx';
 import './UsageLimits.css';
 
 const DEFAULT_POLL_MS = 60_000;
-
-function resetText(window: Pick<UsageWindowView, 'reset' | 'resetsAt'>, now: number): string {
-  if (window.reset) return t('usage.reset.done');
-  if (window.resetsAt === null) return '';
-  const { days, hours, minutes } = durationParts(window.resetsAt - now);
-  const span = days > 0 ? t('usage.duration.daysHours', { days, hours }) : hours > 0 ? t('usage.duration.hoursMinutes', { hours, minutes }) : t('usage.duration.minutes', { minutes });
-  return t('usage.reset.in', { time: span });
-}
-
-function ageText(observedAt: number, now: number): string {
-  const minutes = Math.floor((now - observedAt) / 60_000);
-  if (minutes < 1) return t('usage.age.now');
-  if (minutes < 60) return t('usage.age.minutes', { minutes });
-  const hours = Math.floor(minutes / 60);
-  return hours < 24 ? t('usage.age.hours', { hours }) : t('usage.age.days', { days: Math.floor(hours / 24) });
-}
+/** FR-USAGE-005 AC-5: the server's broadcast when it has read new values. */
+export const USAGE_PUSH_EVENT = 'usage:changed';
 
 function WindowBar({ window, now }: { window: UsageWindowView; now: number }) {
   const used = Math.round(window.usedPercent);
@@ -40,16 +31,6 @@ function WindowBar({ window, now }: { window: UsageWindowView; now: number }) {
       <div className="usage-win-text"><span>{used}%</span><span className="usage-reset">{resetText(window, now)}</span></div>
     </div>
   );
-}
-
-/** @req FR-USAGE-007 AC-1: what hovering a cell tells -- agent, window, percent, time to reset. */
-function cellTitle(cell: CompactUsageCell, now: number, claudeOff: boolean): string {
-  const agent = t(AGENT_KEYS[cell.agent]);
-  if (cell.kind === null || cell.usedPercent === null) {
-    return t('usage.compact.unknownTitle', { agent, reason: cell.agent === 'claude' && claudeOff ? t('usage.panel.claudeOff') : t('usage.compact.noRecord') });
-  }
-  const reset = resetText({ reset: false, resetsAt: cell.resetsAt }, now);
-  return t('usage.compact.cellTitle', { agent, window: t(WINDOW_KEYS[cell.kind]), percent: cell.usedPercent, reset });
 }
 
 function AccountRows({ accounts, now, alwaysNamed = false }: { accounts: UsageAccountView[]; now: number; alwaysNamed?: boolean }) {
@@ -74,17 +55,27 @@ function AccountRows({ accounts, now, alwaysNamed = false }: { accounts: UsageAc
   );
 }
 
-export function UsageLimitsPanel() {
+/** @req FR-USAGE-007 AC-1 AC-3 AC-8 AC-9 FR-UIDS-016 AC-4: the grid under the workspace list, or the rail when the sidebar is folded. */
+export function UsageLimitsPanel({ variant = 'grid' }: { variant?: UsageCellVariant }) {
   const [state, setState] = useState<UsageState | null>(null);
   const [spinning, setSpinning] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [loggedOutOpen, setLoggedOutOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [tip, setTip] = useState<TipState>(null);
+  const [anchor, setAnchor] = useState<{ key: string; rect: DOMRect } | null>(null);
+  const tipRef = useRef<HTMLDivElement | null>(null);
+  const [tipSize, setTipSize] = useState(TIP_ESTIMATED_SIZE);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const pointerType = useRef('mouse');
 
-  const load = useCallback(() => {
-    usageLimitsApi.get().then((next) => { setState(next); setNow(Date.now()); }).catch(() => { /* keep the last view */ });
-  }, []);
+  const { registerAppEventHandler } = useWebSocketActions();
+
+  const apply = useCallback((request: Promise<UsageState>) =>
+    request.then((next) => { setState(next); setNow(Date.now()); }).catch(() => { /* keep the last view */ }), []);
+  const load = useCallback(() => apply(usageLimitsApi.get()), [apply]);
+  const reread = useCallback(() => apply(usageLimitsApi.refresh()), [apply]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -94,35 +85,80 @@ export function UsageLimitsPanel() {
     return () => window.removeEventListener(USAGE_CHANGED_EVENT, load);
   }, [load]);
 
-  // @req FR-USAGE-005 AC-4: a background tab's timers are throttled, so coming back reads at once,
-  // and the ages and countdowns tick between reads.
+  // @req FR-USAGE-005 AC-3: the server announces new values as soon as it has read them.
+  useEffect(() => registerAppEventHandler(USAGE_PUSH_EVENT, load), [registerAppEventHandler, load]);
+
+  // @req FR-USAGE-005 AC-4: a background tab's timers are throttled, so coming back has the server
+  // read the records again, and the ages and countdowns tick between reads.
   useEffect(() => {
-    const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') reread(); };
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', load);
+    window.addEventListener('focus', reread);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', load);
+      window.removeEventListener('focus', reread);
     };
-  }, [load]);
+  }, [reread]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
 
-  // FR-USAGE-005 AC-3: the browser follows the server's refresh interval.
+  // FR-USAGE-005 AC-3: the browser also follows the server's refresh interval, should an announcement be missed.
   const pollMs = (state?.settings.refreshSeconds ?? DEFAULT_POLL_MS / 1000) * 1000;
   useEffect(() => {
     const timer = window.setInterval(load, pollMs);
     return () => window.clearInterval(timer);
   }, [load, pollMs]);
 
+  // @req FR-USAGE-007 AC-8: the tooltip. A pinned one closes on a tap outside it and its cells; any closes on Esc.
+  const showTip = useCallback((event: TipEvent, rect?: DOMRect) => {
+    if (rect && 'key' in event) setAnchor({ key: event.key, rect });
+    setTip((current) => nextTip(current, event));
+  }, []);
+  const tipOpen = tip !== null;
+  const tipPinned = tip?.pinned === true;
+  useEffect(() => {
+    if (!tipOpen) return undefined;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') showTip({ type: 'escape' }); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [tipOpen, showTip]);
+  useEffect(() => {
+    if (!tipPinned) return undefined;
+    const onDown = (event: Event) => {
+      const target = event.target as Element | null;
+      if (target && (tipRef.current?.contains(target) || target.closest?.('[data-usage-cell]'))) return;
+      showTip({ type: 'outside' });
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [tipPinned, showTip]);
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
+  // Scrolling moves the cell: a hovering tooltip closes, a pinned one follows its cell.
+  useEffect(() => {
+    if (!tip) return undefined;
+    const onScroll = () => {
+      window.clearTimeout(hoverTimer.current);
+      if (!tip.pinned) { showTip({ type: 'scroll' }); return; }
+      const button = [...document.querySelectorAll<HTMLButtonElement>('[data-usage-cell]')].find((el) => el.dataset.usageCell === tip.key);
+      if (button) setAnchor({ key: tip.key, rect: button.getBoundingClientRect() });
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', onScroll, { capture: true });
+  }, [tip, showTip]);
+  // The tooltip is placed with its measured size, so one near the window's edge stays inside it.
+  useLayoutEffect(() => {
+    const el = tipRef.current;
+    if (!el) return;
+    const width = el.offsetWidth;
+    const height = el.offsetHeight;
+    if (width > 0 && height > 0 && (width !== tipSize.width || height !== tipSize.height)) setTipSize({ width, height });
+  });
+
   const refresh = () => {
     setSpinning(true);
-    usageLimitsApi.refresh()
-      .then((next) => { setState(next); setNow(Date.now()); })
-      .catch(() => { /* keep the last view */ })
-      .finally(() => setSpinning(false));
+    void reread().finally(() => setSpinning(false));
   };
 
   if (!state || !state.settings.showInSidebar) return null;
@@ -132,24 +168,50 @@ export function UsageLimitsPanel() {
   const anyLoggedOut = loggedOut.length > 0;
   const hasClaude = agents.some((agent) => agent.agent === 'claude');
 
-  const cells = compactUsage(state.view);
+  const cells = usageCells(state.view);
   const showClaudeOff = claudeOff && !hasClaude;
+  const openDetail = () => { window.clearTimeout(hoverTimer.current); showTip({ type: 'open' }); load(); setDetailOpen(true); };
+  const handlers: UsageCellHandlers = {
+    onPointerEnter: (key, event: PointerEvent<HTMLButtonElement>) => {
+      if (event.pointerType !== 'mouse') return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      window.clearTimeout(hoverTimer.current);
+      hoverTimer.current = window.setTimeout(() => showTip({ type: 'hoverElapsed', key }, rect), TIP_HOVER_DELAY_MS);
+    },
+    onPointerLeave: (key) => { window.clearTimeout(hoverTimer.current); showTip({ type: 'leave', key }); },
+    onPointerDown: (event) => { pointerType.current = event.pointerType; },
+    onFocus: (key, event: FocusEvent<HTMLButtonElement>) => {
+      if (event.currentTarget.matches(':focus-visible')) showTip({ type: 'focus', key }, event.currentTarget.getBoundingClientRect());
+    },
+    onBlur: (key) => showTip({ type: 'blur', key }),
+    // A tap on a phone pins the tooltip; its button opens the detail. A click or Enter opens the detail.
+    onClick: (key, event) => {
+      const tapped = event.detail !== 0 && pointerType.current === 'touch';
+      if (tapped) showTip({ type: 'tap', key }, event.currentTarget.getBoundingClientRect());
+      else openDetail();
+    },
+  };
+  const tipCell = tip && anchor?.key === tip.key ? cells.find((cell) => cell.key === tip.key) : undefined;
+  const placement = tipCell && anchor ? tipPlacement(anchor.rect, variant, { width: window.innerWidth, height: window.innerHeight }, tipSize) : null;
 
   return (
-    <div className="usage-panel usage-panel-compact" data-testid="usage-limits-panel">
-      {/* @req FR-USAGE-007 AC-1 AC-3: one row of agent cells; pressing it opens the detail. */}
-      <button type="button" className="usage-compact" aria-label={t('usage.compact.open')}
-        onClick={() => { load(); setDetailOpen(true); }}>
-        {cells.map((cell) => (
-          <span key={cell.agent} className={`usage-cell${cell.stale ? ' usage-stale' : ''}${cell.usedPercent === null ? ' usage-cell-unknown' : ''}`} title={cellTitle(cell, now, claudeOff)}>
-            <AgentMark agent={cell.agent} />
-            <span className="usage-cell-bar" aria-hidden="true">
-              <span className={`usage-bar-fill usage-${cell.level}`} style={{ width: `${cell.usedPercent ?? 0}%` }} />
-            </span>
-            <span className="usage-cell-pct">{cell.usedPercent === null ? '-%' : `${cell.usedPercent}%`}</span>
-          </span>
-        ))}
-      </button>
+    <div className={variant === 'rail' ? 'usage-panel usage-panel-rail' : 'usage-panel usage-panel-compact'} data-testid="usage-limits-panel">
+      {/* @req FR-USAGE-007 AC-9: nothing recorded keeps one line that opens the detail. */}
+      {cells.length === 0 ? (
+        <button type="button" className="usage-empty" onClick={openDetail}
+          title={variant === 'rail' ? t('usage.cell.noRecords') : undefined} aria-label={variant === 'rail' ? t('usage.cell.noRecords') : undefined}>
+          {variant === 'rail' ? '-' : t('usage.cell.noRecords')}
+        </button>
+      ) : (
+        <div className="usage-grid" role="group" aria-label={t('usage.cell.group')}>
+          {cells.map((cell) => <UsageCellView key={cell.key} cell={cell} variant={variant} now={now} handlers={handlers} />)}
+        </div>
+      )}
+      {tipCell && placement && createPortal(
+        <UsageTip cell={tipCell} now={now} pinned={tip?.pinned === true} tipRef={tipRef} onOpenDetail={openDetail}
+          style={{ left: placement.left, top: placement.top }} />,
+        document.body,
+      )}
       {detailOpen && (
         <WindowDialog fitContent dialogId="usage-limits-detail" title={t('usage.panel.title')} mode="modal"
           defaultRect={{ x: 160, y: 80, width: 420, height: 480 }} minSize={{ width: 300, height: 200 }} onClose={() => setDetailOpen(false)}>
@@ -169,7 +231,10 @@ export function UsageLimitsPanel() {
                 <div className="usage-off">{t('usage.panel.claudeOff')} <button type="button" className="usage-link" onClick={() => setSettingsOpen(true)}>{t('usage.panel.turnOn')}</button></div>
               </div>
             )}
-            {agents.length === 0 && !claudeOff && <div className="usage-off">{t('usage.panel.onlyLoggedOut')}</div>}
+            {/* @req FR-USAGE-007 AC-9: with nothing recorded the detail says how to get records. */}
+            {cells.length === 0 && !claudeOff && (
+              <div className="usage-off">{t('usage.panel.onlyLoggedOut')} <button type="button" className="usage-link" onClick={() => setSettingsOpen(true)}>{t('usage.panel.openSettings')}</button></div>
+            )}
             {agents.map((group) => (
               <div key={group.agent} className={agentClassName(group.accounts)}>
                 <div className="usage-agent-head">

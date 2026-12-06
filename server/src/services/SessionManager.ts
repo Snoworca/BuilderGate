@@ -1491,6 +1491,7 @@ export class SessionManager {
   });
   private sessionFinalizedCallback: ((event: SessionFinalizedEvent) => void) | null = null;
   private readonly sessionFinalizedListeners = new Set<(event: SessionFinalizedEvent) => void>();
+  private readonly shellStartListeners = new Set<(launch: { command: string; args: readonly string[] }) => void>();
   private commandSubmittedCallback: ((event: SessionCommandSubmittedEvent) => void | Promise<void>) | null = null;
   private observability: Omit<SessionManagerObservability, 'totalSessions' | 'healthySessions' | 'degradedSessions' | 'headlessOutput' | 'cleanup' | 'eventLoopDelay' | 'processCpuPercentOfOneCore' | 'memory'> = {
     snapshotRequests: 0,
@@ -1725,6 +1726,13 @@ export class SessionManager {
     };
 
     this.sessions.set(id, sessionData);
+    for (const listener of this.shellStartListeners) {
+      try {
+        listener({ command: processMetadata.shellCommand, args: processMetadata.shellArgs });
+      } catch (error) {
+        console.warn('[SessionManager] shell start listener failed:', error);
+      }
+    }
     this.scheduleProcessStartIdentityCapture(id, sessionData);
     this.initializeHeadlessState(id, sessionData);
     this.captureDebugEvent(id, 'pty', 'backend_resolved', {
@@ -4479,6 +4487,11 @@ export class SessionManager {
     return this.sessions.get(sessionId)?.processMetadata.shellCommand ?? null;
   }
 
+  /** How each live session's shell was started, so usage can tell which WSL distribution is held. @req FR-USAGE-005 AC-5 */
+  listShellLaunches(): Array<{ command: string; args: readonly string[] }> {
+    return Array.from(this.sessions.values(), (data) => ({ command: data.processMetadata.shellCommand, args: data.processMetadata.shellArgs }));
+  }
+
   getCwdFilePath(sessionId: string): string | null {
     const data = this.sessions.get(sessionId);
     return data?.cwdFilePath ?? null;
@@ -4526,6 +4539,12 @@ export class SessionManager {
   addSessionFinalizedListener(cb: (event: SessionFinalizedEvent) => void): () => void {
     this.sessionFinalizedListeners.add(cb);
     return () => this.sessionFinalizedListeners.delete(cb);
+  }
+
+  /** Called with how each new session's shell was started. @req FR-USAGE-005 AC-5 */
+  addShellStartListener(cb: (launch: { command: string; args: readonly string[] }) => void): () => void {
+    this.shellStartListeners.add(cb);
+    return () => this.shellStartListeners.delete(cb);
   }
 
   /** Register a callback to be invoked when a shell-level command is submitted. */
