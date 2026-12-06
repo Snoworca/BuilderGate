@@ -273,7 +273,8 @@ async function compose(element: Element, kind: 'compositionstart' | 'composition
 const card = (root: ParentNode, itemNo: number) => root.querySelector('[data-decision-item="' + itemNo + '"]');
 const option = (root: ParentNode, itemNo: number, key: string) => card(root, itemNo)?.querySelector('[data-option-key="' + key + '"]');
 const inputOf = (row: Element | null | undefined) => row?.querySelector('input') as HTMLInputElement | null | undefined;
-const decide = (root: ParentNode) => root.querySelector('.decision-summary button.decision-decide') as HTMLButtonElement | null;
+// FR-DEC-007 AC-12: Decide sits on the line fixed at the bottom, outside the summary.
+const decide = (root: ParentNode) => root.querySelector('.decision-decide-bar button.decision-decide') as HTMLButtonElement | null;
 const checkedKeys = (root: ParentNode) => [...root.querySelectorAll('input:checked')].map((input) => input.closest('[data-option-key]')?.getAttribute('data-option-key'));
 
 // ---- pure model ------------------------------------------------------------------------------

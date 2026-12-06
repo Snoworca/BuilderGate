@@ -57,14 +57,14 @@ test('FR-DEC-007 AC-8: the editable summary shows the preview outside the scroll
   assert.equal(drawn.afterPreview?.split(/\s+/).includes('decision-enter-warning'), true, 'the Enter warning follows the preview: ' + drawn.afterPreview);
   assert.equal(drawn.previewText.startsWith('line 1\nline 2'), true, 'the server-built text is shown as it is');
   assert.deepEqual(drawn.detailsHold, [true, true, true], 'the answers, the target and the press-Enter switch stay in the scrolling details');
-  assert.equal(drawn.decide, true);
+  assert.equal(drawn.decide, false, 'Decide is on the line fixed at the bottom, not in the summary (AC-12)');
 });
 
-test('FR-DEC-007 AC-8: the read-only summary shows the preview in the same place, the last block before the progress line', async () => {
+test('FR-DEC-007 AC-8: the read-only summary shows the preview in the same place, the last block of the summary', async () => {
   const drawn = await layout({ readOnly: true });
   assert.equal(drawn.previewInDetails, false);
   assert.equal(drawn.previewRightAfterDetails, true);
-  assert.equal(drawn.afterPreview?.split(/\s+/).includes('decision-progress'), true, 'the progress line follows the preview: ' + drawn.afterPreview);
+  assert.equal(drawn.afterPreview, null, 'nothing follows the preview; the progress line is on the fixed decide line (AC-12): ' + drawn.afterPreview);
   assert.deepEqual(drawn.detailsHold, [true, true, true]);
   assert.equal(drawn.decide, false, 'a read-only summary has no Decide');
   const recorded = await layout({ readOnly: true, recorded: true, preview: null });
