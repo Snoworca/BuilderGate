@@ -78,8 +78,10 @@ function fakeRunner(deliveries: Record<string, Partial<FakeDelivery> & { session
     },
   };
   let ids = 0;
+  const notified: string[] = [];
   const batches = new DecisionBatches({
     port,
+    notifier: { changed: (id) => { notified.push(id); } },
     clock: { now: () => new Date(now) },
     sleep: async (ms) => {
       slept.push(ms);
@@ -89,7 +91,7 @@ function fakeRunner(deliveries: Record<string, Partial<FakeDelivery> & { session
     },
     newId: () => 'batch-' + (ids += 1),
   });
-  return { batches, rows, holds, log, slept, hooks, now: () => now };
+  return { batches, rows, holds, log, slept, hooks, notified, now: () => now };
 }
 
 function started(outcome: ReturnType<DecisionBatches['start']>): DecisionBatchView {
@@ -236,6 +238,7 @@ async function serviceHarness(options: { terminal?: boolean; db?: SqliteDatabase
   const pasteAnswers: Array<{ ok: true } | { ok: false; reason: string }> = [];
   const onSleep: Array<() => void> = [];
   const onPaste: Array<() => void> = [];
+  const changed: string[] = [];
   const paster: DecisionPaster = {
     paste: async (sessionKey) => {
       for (const hook of onPaste) hook();
@@ -247,7 +250,7 @@ async function serviceHarness(options: { terminal?: boolean; db?: SqliteDatabase
     db,
     clock: { now: () => new Date(now) },
     paster,
-    notifier: { changed: () => undefined },
+    notifier: { changed: (id: string) => { changed.push(id); } },
     sessions: { isOpen: (key) => signals.get(key)?.open === true },
     ...(options.terminal === false ? {} : { terminal: { read: (key: string) => signals.get(key) ?? { ...READY, open: false } } }),
     sleep: async (ms: number) => {
@@ -272,7 +275,7 @@ async function serviceHarness(options: { terminal?: boolean; db?: SqliteDatabase
     assert.equal(listed.ok, true);
     return (listed as unknown as { ok: true; decisions: Array<Record<string, unknown>> }).decisions;
   };
-  return { db, service, signals, set, pasted, pasteAnswers, onSleep, onPaste, decide, rows, advance: (ms: number) => { now += ms; } };
+  return { db, service, signals, set, pasted, pasteAnswers, onSleep, onPaste, changed, decide, rows, advance: (ms: number) => { now += ms; } };
 }
 
 test('IR-DEC-008 AC-1 a list row of a waiting or failed delivery carries its hold reason and batch action or exclusion, with no result text', { timeout: 10_000 }, async () => {
@@ -427,16 +430,38 @@ test('IR-DEC-008 AC-9 a port that throws fails the result at hand, leaves the re
   started(f.batches.start({ ids: ['a1', 'a2', 'a3', 'b1'], modes: { A: 'right-away' } }));
   f.hooks.throwOn = (call, key) => call === 'delivery' && key === 'a2';
   await f.batches.settled();
-  assert.deepEqual(statusOf(f.batches.get('batch-1')), { a1: 'delivered', a2: 'failed', a3: 'left-waiting:AFTER_EARLIER', b1: 'delivered' });
-  assert.equal(f.batches.get('batch-1')?.items.find((item) => item.id === 'a2')?.failure, 'PASTE_NOT_ACCEPTED');
+  assert.deepEqual(statusOf(f.batches.get('batch-1')), { a1: 'delivered', a2: 'left-waiting:READ_FAILED', a3: 'left-waiting:AFTER_EARLIER', b1: 'delivered' },
+    'a2 was never acted on, so it is left waiting, not failed');
   assert.equal(f.batches.get('batch-1')?.done, true, 'the batch ends');
 
   const g = fakeRunner({ a1: { session: 'A' }, a2: { session: 'A' } });
   started(g.batches.start({ ids: ['a1', 'a2'] }));
   g.hooks.throwOn = (call) => call === 'sessionHolds';
   await g.batches.settled();
-  assert.deepEqual(statusOf(g.batches.get('batch-1')), { a1: 'delivered', a2: 'failed' }, 'a throw while waiting fails the next result');
+  assert.deepEqual(statusOf(g.batches.get('batch-1')), { a1: 'delivered', a2: 'left-waiting:READ_FAILED' }, 'a throw while waiting leaves the next result waiting');
   assert.equal(g.batches.get('batch-1')?.done, true);
+
+  // The store fails only after a2 was acted on: its outcome is unknown, so it is failed and offers Retry.
+  const k = fakeRunner({ a1: { session: 'A' }, a2: { session: 'A' }, a3: { session: 'A' } });
+  started(k.batches.start({ ids: ['a1', 'a2', 'a3'], modes: { A: 'right-away' } }));
+  k.hooks.throwOn = (call, key) => call === 'delivery' && key === 'a2' && k.log.some((entry) => entry.id === 'a2');
+  await k.batches.settled();
+  assert.deepEqual(statusOf(k.batches.get('batch-1')), { a1: 'delivered', a2: 'failed', a3: 'left-waiting:AFTER_EARLIER' });
+  assert.equal(k.batches.get('batch-1')?.items.find((item) => item.id === 'a2')?.failure, 'PASTE_NOT_ACCEPTED');
+});
+
+test('IR-DEC-008 AC-10 a batch announces its results when it starts and when each stops belonging to it', { timeout: 10_000 }, async () => {
+  const f = fakeRunner({ a1: { session: 'A' }, a2: { session: 'A' }, a3: { session: 'A' }, b1: { session: 'B', reasons: [] } });
+  let release = () => undefined as void;
+  f.hooks.gate = new Promise<void>((resolve) => { release = resolve; });
+  started(f.batches.start({ ids: ['a1', 'a2', 'a3', 'b1'] }));
+  assert.deepEqual([...new Set(f.notified)].sort(), ['a1', 'a2', 'a3'], 'every result the batch takes is announced at once; the excluded b1 is not');
+  f.notified.length = 0;
+  f.batches.stop('batch-1');
+  release();
+  await f.batches.settled();
+  assert.deepEqual(statusOf(f.batches.get('batch-1')), { a1: 'delivered', a2: 'left-waiting:STOPPED', a3: 'left-waiting:STOPPED' });
+  for (const id of ['a1', 'a2', 'a3']) assert.ok(f.notified.includes(id), id + ' is announced when it stops belonging to the batch');
 });
 
 test('IR-DEC-008 AC-1 AC-2 AC-3 through the service: a running batch marks its untyped results ALREADY_SENDING in the list and the plan, and lists itself', { timeout: 10_000 }, async () => {
@@ -506,4 +531,25 @@ test('IR-DEC-008 AC-8 through the service: a result left waiting by Stop the res
   h.service.retryHeldDeliveries();
   await h.service.deliveriesSettled();
   assert.equal(h.pasted.length, 2, 'a2 is back in the normal wait and typed once its agent is ready');
+});
+
+test('IR-DEC-008 AC-10 through the service: starting a batch and stopping it announce the results, though no delivery column changed', { timeout: 10_000 }, async () => {
+  const h = await serviceHarness();
+  h.set('key-a', { busy: true });
+  const a1 = await h.decide('key-a');
+  const a2 = await h.decide('key-a');
+  let batchId = '';
+  let afterStart: string[] = [];
+  h.onSleep.push(() => {
+    afterStart = [...h.changed];
+    h.changed.length = 0;
+    h.service.stopDeliveryBatch(batchId);
+  });
+  h.changed.length = 0;
+  const started = h.service.startDeliveryBatch({ ids: [a1, a2] });
+  batchId = (started as { ok: true; batch: DecisionBatchView }).batch.id;
+  assert.ok(h.changed.includes(a2), 'a2 is announced when the batch takes it, before anything is typed');
+  await h.service.deliveriesSettled();
+  assert.ok(afterStart.includes(a2));
+  assert.ok(h.changed.includes(a2), 'a2 is announced again when Stop the rest leaves it waiting');
 });

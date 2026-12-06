@@ -303,6 +303,7 @@
   "decision.batch.open": "열기",
   "decision.batch.note.AGENT_AWAY": "에이전트가 앞에 없음",
   "decision.batch.note.NO_ENTER": "앞 결과가 Enter 없이 입력됨",
+  "decision.batch.note.READ_FAILED": "세션 상태를 읽지 못함",
   "decision.batch.readRetrying": "진행 상황을 읽지 못해 다시 읽는 중…",
   "decisionBatch.link.sendWithOthers.other": "다른 대기 결과 {count}개도 함께 보내기 ›",
   "decision.headerButton.unread": "읽지 않은 답변",

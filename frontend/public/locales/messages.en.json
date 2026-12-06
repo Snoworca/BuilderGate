@@ -307,6 +307,7 @@
   "decision.batch.open": "Open",
   "decision.batch.note.AGENT_AWAY": "the agent is not in front",
   "decision.batch.note.NO_ENTER": "the result before was typed without Enter",
+  "decision.batch.note.READ_FAILED": "the session could not be read",
   "decision.batch.readRetrying": "Could not read the progress. Trying again…",
   "decisionBatch.link.sendWithOthers.one": "Send the other {count} waiting result too ›",
   "decisionBatch.link.sendWithOthers.other": "Send the other {count} waiting results too ›",

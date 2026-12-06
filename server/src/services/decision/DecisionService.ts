@@ -528,6 +528,7 @@ export class DecisionService {
       clock,
       sleep: deps.sleep ?? timerSleep,
       newId: () => randomUUID(),
+      notifier: deps.notifier,
     });
   }
 
