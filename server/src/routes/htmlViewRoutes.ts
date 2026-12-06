@@ -8,11 +8,11 @@
 // call its API as the user. The application keeps frame-ancestors 'none' everywhere else.
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import type { FileService } from '../services/FileService.js';
 import { isBlobTarget, type HtmlViewBlobToken, type HtmlViewResult, type HtmlViewTokenStore } from '../services/HtmlViewTokenStore.js';
+import type { OpenedRoomFile } from '../services/messenger/roomService.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
 
 export const HTML_VIEW_SANDBOX = 'sandbox allow-scripts allow-forms allow-modals allow-popups';
@@ -26,12 +26,6 @@ export const HTML_VIEW_BLOB_CSP = `${HTML_VIEW_CSP}; default-src 'none'; script-
 /** @req FR-MSG-039 AC-3: the room files a blob-source token reads (RoomService.openRoomFile). */
 export interface HtmlViewBlobSource {
   openRoomFile(roomId: string, fileId: string): Promise<Record<string, unknown>>;
-}
-
-interface OpenedBlob {
-  size: number;
-  read(): Readable;
-  release(): void;
 }
 
 const HTML_EXTENSIONS = new Set(['.html', '.htm']);
@@ -129,7 +123,8 @@ function sendError(res: Response, err: unknown): void {
   res.status(500).json(new AppError(ErrorCode.INTERNAL_ERROR).toJSON());
 }
 
-function userOf(req: Request): string {
+/** The login's user id the auth middleware put on the request, or '' without one. */
+export function userOf(req: Request): string {
   return (req as Request & { user?: { sub?: string } }).user?.sub ?? '';
 }
 
@@ -163,7 +158,7 @@ async function sendBlob(req: Request, res: Response, target: HtmlViewBlobToken, 
     sendError(res, new AppError(ErrorCode.PATH_NOT_FOUND));
     return;
   }
-  const blob = opened as unknown as OpenedBlob;
+  const blob = opened as unknown as OpenedRoomFile;
   res.status(200);
   res.set({ 'Content-Security-Policy': HTML_VIEW_BLOB_CSP, 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': String(blob.size) });
   try {

@@ -153,11 +153,15 @@ export function useDecisionRereadToken(id: string): number {
 }
 
 // @req FR-MSG-039 AC-9
-/** Opens the request's window with its import panel filled with this text (a result file from a room). */
+/**
+ * Opens the request's window with its import panel filled with this text (a result file from a room), or brings its open
+ * window to the front. The request shown as the page opens no window; its page hears of the text all the same.
+ */
 export function openDecisionWithImport(id: string, text: string): void {
   importCount += 1;
   pendingImports = new Map(pendingImports).set(id, { text, n: importCount });
-  if (openIds.includes(id)) publish();
+  publish();
+  if (openIds.includes(id)) raiseDialogById(decisionWindowDialogId(id), 'modeless');
   else openDecision(id);
 }
 

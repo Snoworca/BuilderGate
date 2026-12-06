@@ -275,7 +275,7 @@ export const DECISION_EXPORT_CSS: Readonly<Record<DecisionExportTheme, string>> 
 };
 
 /** The characters a result file name replaces with '-': path and shell marks, controls, bidi controls and white space. */
-const FILE_NAME_UNSAFE = String.raw`[<>:"\/\\|?*\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩\s]`;
+const FILE_NAME_UNSAFE = String.raw`[<>:"\/\\|?*\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\s]`;
 
 // @req FR-DEC-017 AC-12
 // @req FR-MSG-039 AC-8
@@ -285,9 +285,16 @@ export function decisionResultFileName(id: string, by: string): string {
   return part(id) + '-결과-' + part(by.trim()) + '.txt';
 }
 
+// @req FR-MSG-039 AC-7
+/**
+ * The mark only a form script with the send action carries: its send button has the attribute data-<mark>. The room route
+ * reads it to tell a current export from an older one, whose result box is also spelled bgdr-result.
+ */
+export const DECISION_SEND_ACTION_MARK = 'bgdr-send-action';
+
 // @req SEC-DEC-003 AC-3 AC-4 AC-11
 // @req FR-DEC-017 AC-8 AC-9 AC-10 AC-11 AC-12 AC-13
-// @req FR-MSG-039 AC-5
+// @req FR-MSG-039 AC-5 AC-7
 /**
  * The one script of an exported file. It reads the inputs, builds the result text, sets textContent, copies to the
  * clipboard and offers one Blob download; it calls no network API. The answer rules live in bgdrCheck(manifest, state),
@@ -471,6 +478,7 @@ function bgdrFileNamePart(text) {
     send = document.createElement('button');
     send.type = 'button';
     send.id = 'bgdr-send';
+    send.setAttribute('data-${DECISION_SEND_ACTION_MARK}', '');
     send.className = 'bgdr-primary';
     send.textContent = labels.sendToRoom;
     copy.parentNode.appendChild(send);

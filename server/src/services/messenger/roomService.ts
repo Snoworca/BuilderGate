@@ -36,6 +36,10 @@ import {
 type Rec = Record<string, unknown>;
 type Fail = { ok: false; code: string; [key: string]: unknown };
 
+// @req FR-MSG-035 AC-3 FR-MSG-039 AC-2
+/** What openRoomFile answers for a room file that is here; whoever opened it releases it. */
+export type OpenedRoomFile = Extract<BlobOpenResult, { ok: true }> & { attachment: Attachment };
+
 export interface RoomTransport {
   nodeName(): string;
   isConnected(node: string): boolean;

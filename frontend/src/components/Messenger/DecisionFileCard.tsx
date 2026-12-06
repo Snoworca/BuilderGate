@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Button } from '../ui';
 import { t } from '../../i18n/i18n.ts';
-import { messengerApi } from '../../services/api.ts';
+import { MessengerError, messengerApi } from '../../services/api.ts';
 import { openDecisionWithImport } from '../decision/decisionWindowStore.ts';
 import { DECISION_RESULT_MAX_BYTES, decisionIdOfResultFile, readTextPrefix, type DecisionFileKind } from './decisionFileModel.ts';
 import { DecisionFileWindow } from './DecisionFileWindow.tsx';
@@ -14,7 +14,7 @@ import type { RoomAttachment } from './messengerTypes.ts';
 async function fillDecisionWindow(roomId: string, file: RoomAttachment, id: string): Promise<void> {
   const { url } = await messengerApi.fileLink(roomId, file.id, false);
   const response = await fetch(url);
-  if (!response.ok) throw new Error(t('messenger.error.LINK_NOT_FOUND'));
+  if (!response.ok) throw new MessengerError(t('messenger.error.LINK_NOT_FOUND'), 'LINK_NOT_FOUND', { ok: false, code: 'LINK_NOT_FOUND' });
   openDecisionWithImport(id, await readTextPrefix(response.body, DECISION_RESULT_MAX_BYTES));
 }
 

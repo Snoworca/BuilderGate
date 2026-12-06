@@ -169,14 +169,19 @@ export function RoomView({
     markReadIfAtBottom();
   });
 
-  // @req FR-MSG-033 AC-10: a photo that loads after the render grows the log; a log that was at the bottom stays there.
+  // @req FR-MSG-033 AC-10: a photo that loads, or fails and shows its fallback, after the render changes the log's height; a
+  // log that was at the bottom stays there.
   const logMounted = Boolean(detail && roomData);
   useEffect(() => {
     const log = logRef.current;
     if (!log) return undefined;
     const followNewest = () => { if (atBottomRef.current) log.scrollTop = log.scrollHeight; };
     log.addEventListener('load', followNewest, true);
-    return () => log.removeEventListener('load', followNewest, true);
+    log.addEventListener('error', followNewest, true);
+    return () => {
+      log.removeEventListener('load', followNewest, true);
+      log.removeEventListener('error', followNewest, true);
+    };
   }, [logMounted]);
 
   if (!detail || !roomData) {
