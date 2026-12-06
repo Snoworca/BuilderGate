@@ -84,6 +84,29 @@ test('FR-MSG-038 AC-5: dir is a relative folder inside the session folder; one t
   assert.equal(codeOf(await downloadDirectory({ fs, host: hostOn(fs) }, { folder: FOLDER, dir: 5 })), 'VALIDATION_ERROR');
 });
 
+test('FR-MSG-038 AC-5: dir spelled with ./, a trailing slash or . segments is the same relative folder; . is the base folder', async () => {
+  const fs = await disk();
+  const deps = { fs, host: hostOn(fs) };
+  const inbox = path.join(FOLDER, 'inbox');
+  const inBox = path.join(FOLDER, 'in', 'box');
+  for (const [dir, want] of [['./inbox', inbox], ['inbox/', inbox], ['.\\inbox', inbox], ['in/./box', inBox], ['./in/box/', inBox], ['in//box', inBox]]) {
+    assert.deepEqual(await downloadDirectory(deps, { folder: FOLDER, dir }), { ok: true, dir: want }, dir);
+  }
+  for (const dir of ['.', './', './.']) {
+    assert.deepEqual(await downloadDirectory(deps, { folder: FOLDER, dir }), { ok: true, dir: FOLDER }, dir);
+  }
+  const shared = path.resolve('/shared/agents');
+  assert.deepEqual(await downloadDirectory(deps, { folder: FOLDER, agentDownloadDir: shared, dir: '.' }), { ok: true, dir: shared });
+  assert.deepEqual(await downloadDirectory(deps, { folder: FOLDER, agentDownloadDir: shared, dir: './x/' }), { ok: true, dir: path.join(shared, 'x') });
+  for (const dir of ['./..', './../a2', 'in/./../../a2', '/./etc']) {
+    assert.equal(codeOf(await downloadDirectory(deps, { folder: FOLDER, dir })), 'OUTSIDE_SESSION_FOLDER', dir);
+  }
+  for (const dir of ['./con', 'in/./con/']) {
+    assert.equal(codeOf(await downloadDirectory(deps, { folder: FOLDER, dir })), 'VALIDATION_ERROR', dir);
+  }
+  assert.deepEqual(await downloadDirectory(deps, { folder: FOLDER, dir: './.ssh' }), { ok: false, code: 'PATH_BLOCKED', dir: './.ssh' });
+});
+
 test('FR-MSG-038 AC-5: a dir on the FileService blocked list is refused PATH_BLOCKED and nothing is made', async () => {
   const fs = await disk();
   const deps = { fs, host: hostOn(fs) };
