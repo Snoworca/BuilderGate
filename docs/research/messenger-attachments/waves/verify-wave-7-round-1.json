@@ -1,0 +1,38 @@
+{
+  "wave": "wave-7",
+  "round": 1,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "D-1",
+      "reason": "POST /rooms/:id/files/:fileId/html-view for an id that is in no message of the room answers the openRoomFile refusal (FILE_NOT_FOUND 404) rather than NOT_A_DECISION_FILE as the AC-2 text reads. No token is issued either way, and the UI only asks for ids it got from room messages. This is how the refusal is worded, not a defect a user meets."
+    },
+    {
+      "id": "D-2",
+      "reason": "Older export (AC-7 paste path) in a frame with no allow=\"clipboard-write\": in a real browser the file's Copy button may be refused inside the opaque-origin frame. The old form then selects the text so the user can copy it by hand, so the flow still finishes. jsdom cannot show this, the task forbids a browser, and the AC asks only for the paste box, which is present. No red test."
+    },
+    {
+      "id": "D-3",
+      "reason": "The wave-7 lane also edited server/src/index.ts (mounts the shared HtmlViewTokenStore and the blob source) and RoomView.tsx (FR-MSG-033 AC-10: keep the log at the bottom while photos load). Neither file is on the design's W7 list. The index.ts change is the wiring the routes need, and the host resealed after it (f3898db1). The RoomView change has its own green tests in msgrAttachmentsDom.test.ts. No functional defect."
+    },
+    {
+      "id": "D-4",
+      "reason": "The diff window also holds merges from other features (#364/#365 usage, #372 editor line endings, #373 buildergate.usage.get), including edits to SessionManager.ts and McpToolService.ts. These are not wave-7 lane commits (8ba26411..a6c8e30e), and the host's verify.sh run on the merged tip passed. Outside this wave's scope."
+    },
+    {
+      "id": "D-5",
+      "reason": "verify.sh's server globs do not include src/services/HtmlViewTokenStore.test.ts (it cites FR-MSG-039 AC-2). I ran it separately with `timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx --test --test-concurrency=1 src/services/HtmlViewTokenStore.test.ts`, cwd=server: all pass. This is about record precision only."
+    },
+    {
+      "id": "D-6",
+      "reason": "Blob-source tokens and session HTML-viewer tokens now share one HtmlViewTokenStore, so they share its capacity. The design asks for one store, and least-recently-used eviction only starts at capacity. No failing command or red test."
+    }
+  ],
+  "residual": [],
+  "regression": {
+    "command": "bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  }
+}
