@@ -1,10 +1,11 @@
-// @req FR-MSG-037 AC-2 AC-3 FR-MSG-038 AC-4 AC-5 AC-6 AC-7
+// @req FR-MSG-037 AC-2 AC-3 FR-MSG-038 AC-1 AC-4 AC-5 AC-6 AC-7
 // Agent files on the memory file system: the files an agent sends from its session folder and the folder it saves room
 // files into. No disk, no session, no clock: the session folder comes from a fake host, the bytes from a memory BlobFs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createMemoryBlobFs, type MemoryBlobFs } from './blobFsMemory.js';
+import type { BlobFs } from './blobFs.js';
 import { agentReadableFile, downloadDirectory, downloadName, saveAgentFile, type AgentFileHost } from './agentFiles.js';
 
 const FOLDER = path.resolve('/work/a1');
@@ -134,4 +135,51 @@ test('FR-MSG-038 AC-7: a copy that breaks leaves no half file', async () => {
   assert.equal(saved.ok, false);
   assert.equal(saved.ok === false && saved.code, 'SAVE_FAILED');
   assert.deepEqual(await fs.readdir(dir), []);
+});
+
+test('FR-MSG-038 AC-7: a long name is cut to fit a file name, on a character boundary, keeping its extension', () => {
+  const korean = downloadName('가'.repeat(100) + '.txt');
+  assert.equal(Buffer.byteLength(korean) <= 240, true, `${Buffer.byteLength(korean)} bytes`);
+  assert.match(korean, /^가+\.txt$/u, 'whole characters and the extension');
+  const ascii = downloadName('a'.repeat(251) + '.txt');
+  assert.equal(Buffer.byteLength(ascii) <= 240, true, `${Buffer.byteLength(ascii)} bytes`);
+  assert.match(ascii, /^a+\.txt$/u);
+  const absurd = downloadName('a.' + 'b'.repeat(300));
+  assert.equal(Buffer.byteLength(absurd) <= 240, true, 'an absurd extension is cut too');
+  assert.equal(downloadName('report.pdf'), 'report.pdf', 'a short name is kept as it is');
+});
+
+test('FR-MSG-038 AC-7: the numbered copy of a long name still fits in a 255-byte file name', async () => {
+  const fs = await disk();
+  const dir = path.join(FOLDER, 'downloads');
+  await fs.mkdir(dir);
+  const name = downloadName('a'.repeat(251) + '.txt');
+  const first = await saveAgentFile({ fs }, { dir, name, read: () => bytesOf('x') });
+  const second = await saveAgentFile({ fs }, { dir, name, read: () => bytesOf('y') });
+  assert.equal(first.ok && second.ok, true);
+  const copy = second.ok ? path.basename(second.path) : '';
+  assert.equal(copy.endsWith(' (2).txt'), true, copy);
+  assert.equal(Buffer.byteLength(copy) <= 255, true, `${Buffer.byteLength(copy)} bytes`);
+});
+
+test('FR-MSG-038 AC-1 AC-7: a disk that refuses the new file is answered SAVE_FAILED, not thrown', async () => {
+  for (const code of ['ENAMETOOLONG', 'EACCES']) {
+    const refusing: Pick<BlobFs, 'createExclusive' | 'unlink'> = {
+      createExclusive: async () => { throw Object.assign(new Error(code), { code }); },
+      unlink: async () => {},
+    };
+    const saved = await saveAgentFile({ fs: refusing }, { dir: FOLDER, name: 'plan.txt', read: () => bytesOf('x') });
+    assert.deepEqual(saved, { ok: false, code: 'SAVE_FAILED' }, code);
+  }
+});
+
+test('FR-MSG-038 AC-4 AC-6: a folder the disk will not make is answered, not thrown', async () => {
+  const fs = await disk();
+  const shared = path.resolve('/shared/agents');
+  const restore = fs.failOn('mkdir', () => true);
+  assert.deepEqual(await downloadDirectory({ fs }, { folder: FOLDER }), { ok: false, code: 'SAVE_FAILED', dir: path.join(FOLDER, 'downloads') });
+  assert.deepEqual(await downloadDirectory({ fs }, { folder: FOLDER, agentDownloadDir: shared }), { ok: false, code: 'SAVE_FAILED', dir: shared });
+  restore();
+  await fs.writeFile(path.resolve('/shared'), 'a file in the way');
+  assert.equal(codeOf(await downloadDirectory({ fs }, { folder: FOLDER, agentDownloadDir: shared })), 'NOT_A_DIRECTORY');
 });

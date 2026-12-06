@@ -8,6 +8,7 @@ import { takesServerArgument } from './McpFederation.js';
 import { MCP_ROOM_TOOL_DESCRIPTIONS, MCP_ROOM_TOOL_NAMES } from './McpRoomTools.js';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
+import type { Readable } from 'node:stream';
 
 type Rec = Record<string, unknown>;
 
@@ -182,6 +183,40 @@ test('FR-MSG-037 AC-3: a file above maxFileBytes is refused FILE_TOO_LARGE and n
   assert.equal(sent.code, 'FILE_TOO_LARGE');
   assert.equal(sent.limitBytes, MiB);
   assert.equal(alice.files!.usedBytes(), 0);
+});
+
+test('FR-MSG-037 AC-3: an empty file is refused, naming its path, before any file is stored, and nothing is sent', async () => {
+  const { call, alice } = await filesSetup();
+  await alice.blobFs!.writeFile('/work/a1/empty.txt', '');
+  const sent = await call('buildergate.room.send', { room: 'team', text: 'x', files: ['plan.txt', 'empty.txt'] });
+  assert.equal(sent.ok, false, JSON.stringify(sent));
+  assert.equal(sent.code, 'VALIDATION_ERROR');
+  assert.equal(sent.path, 'empty.txt');
+  assert.equal(alice.files!.usedBytes(), 0, 'every file is checked before the first is stored');
+  assert.equal(((await call('buildergate.room.history', { room: 'team' })).messages as Rec[]).some((m) => m.text === 'x'), false);
+});
+
+test('FR-MSG-037 AC-3: a list the attachment validator would shorten is refused, not sent with fewer files', async () => {
+  const { call } = await filesSetup();
+  const sent = await call('buildergate.room.send', { room: 'team', text: 'twice', files: ['plan.txt', 'plan.txt'] });
+  assert.equal(sent.code, 'VALIDATION_ERROR', JSON.stringify(sent));
+  assert.equal(((await call('buildergate.room.history', { room: 'team' })).messages as Rec[]).some((m) => m.text === 'twice'), false);
+});
+
+test('FR-MSG-037 AC-3: a store that refuses before reading leaves no agent file open', async () => {
+  const { call, alice } = await filesSetup();
+  const opened: Readable[] = [];
+  const open = alice.blobFs!.createReadStream.bind(alice.blobFs!);
+  alice.blobFs!.createReadStream = (file, range) => {
+    const stream = open(file, range);
+    opened.push(stream);
+    return stream;
+  };
+  alice.files!.put = async () => ({ ok: false, code: 'STORAGE_MOVING' }) as never;
+  const sent = await call('buildergate.room.send', { room: 'team', text: 'x', files: ['plan.txt'] });
+  assert.equal(sent.code, 'STORAGE_MOVING');
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0]!.destroyed, true, 'the read stream of the refused file is closed');
 });
 
 test('FR-MSG-037 AC-3 AC-4: files by path are stored, named by base name with no preview, and sent without asking a person', async () => {
