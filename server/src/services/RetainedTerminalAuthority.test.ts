@@ -588,6 +588,9 @@ function createHarness(options: {
   manager.onTerminalTitleChange((_sessionId, title) => titleEvents.push(title));
   const sessionId = options.sessionId ?? `retained-authority-${nextPid}`;
   manager.createSession('retained authority contract', 'bash', process.cwd(), { sessionId });
+  // FR-BGSTAB-045: these tests write to a shell whose cwd hook is already typed, so nothing is held.
+  const internals = manager as unknown as { sessions: Map<string, unknown>; typePendingCwdHook(data: unknown): void };
+  internals.typePendingCwdHook(internals.sessions.get(sessionId));
   const pty = ptys[0]!;
   pty.writes.length = 0;
   pty.resizeObserver = () => resizeStatesAtPty.push(structuredClone(readState(sessionId)));
@@ -609,6 +612,7 @@ function createHarness(options: {
     },
     createAdditionalSession(additionalSessionId: string) {
       manager.createSession('retained authority sibling', 'bash', process.cwd(), { sessionId: additionalSessionId });
+      internals.typePendingCwdHook(internals.sessions.get(additionalSessionId));
       const additionalPty = ptys.at(-1)!;
       additionalPty.writes.length = 0;
       additionalPty.resizeObserver = () => resizeStatesAtPty.push(structuredClone(readState(additionalSessionId)));

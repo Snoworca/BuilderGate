@@ -46,6 +46,9 @@ function createHarness() {
   } as never);
   (manager as unknown as { isCommandAvailable: (cmd: string) => boolean }).isCommandAvailable = cmd => cmd === 'bash' || cmd === 'sh';
   const session = manager.createSession('input latency', 'bash', process.cwd());
+  // FR-BGSTAB-045: the keys timed here are typed after the cwd hook, so nothing is held.
+  const internals = manager as unknown as { sessions: Map<string, unknown>; typePendingCwdHook(data: unknown): void };
+  internals.typePendingCwdHook(internals.sessions.get(session.id));
   return {
     manager,
     id: session.id,

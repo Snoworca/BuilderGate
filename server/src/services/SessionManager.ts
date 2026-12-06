@@ -300,6 +300,8 @@ const MAX_DEBUG_CAPTURE_EVENTS = 400;
 const DEBUG_CAPTURE_PREVIEW_CHARS = 320;
 const DEBUG_INPUT_CORRELATION_WINDOW_MS = 500;
 const DEBUG_INPUT_SAMPLE_LIMIT = 8;
+/** FR-BGSTAB-045 AC-2: how long after session start the typed cwd hook is written. */
+const CWD_HOOK_DELAY_MS = 500;
 const MAX_RESIZE_REPLAY_DELAY_MS = 400;
 const RESIZE_REPLAY_QUIET_WINDOW_MS = 120;
 const SCREEN_REPAIR_HEADLESS_DRAIN_TIMEOUT_MS = 250;
@@ -710,6 +712,13 @@ interface PendingRestoreInput {
   queuedAt: number;
 }
 
+/** @req FR-BGSTAB-045 AC-1: the cwd hook still to be typed, and the input that waits for it. */
+interface PendingCwdHook {
+  timer: NodeJS.Timeout;
+  script: string;
+  heldInputs: string[];
+}
+
 type RetainedProjectionAxis = 'match' | 'mismatch' | 'unavailable';
 
 interface RetainedTerminalOperationRecord {
@@ -1062,6 +1071,8 @@ interface SessionData {
   typedAheadRestoreCommand?: string;
   startupReadyTimer: NodeJS.Timeout | null;
   pendingRestoreInputs: PendingRestoreInput[];
+  /** @req FR-BGSTAB-045 AC-1: present until the typed cwd hook is written. */
+  pendingCwdHook?: PendingCwdHook;
 
   // === Step 9: Idle Detection ===
   echoTracker: EchoTracker;
@@ -1777,7 +1788,7 @@ export class SessionManager {
     });
 
     // Inject CWD tracking hook based on shell type
-    this.injectCwdHook(id, sessionData, ptyProcess, shellType);
+    this.injectCwdHook(id, sessionData, shellType);
     this.scheduleStartupReadyFallback(id, shellType);
 
     // Handle PTY output (Step 9: Phase 3 통합 최종 버전)
@@ -4111,7 +4122,9 @@ export class SessionManager {
     // FR-BGSTAB-020: Codex 감지 명령에 한해 tui 억제 -c 설정을 주입한다 (감지/추적은 원본 명령 기준 유지).
     const inputToWrite = this.maybeInjectCodexTuiSuppression(input, submittedCommand, hintedAppId, hasEnter);
     try {
-      data.pty.write(inputToWrite);
+      // @req FR-BGSTAB-045 AC-1 AC-3 AC-5
+      if (data.pendingCwdHook) data.pendingCwdHook.heldInputs.push(inputToWrite);
+      else data.pty.write(inputToWrite);
       // @req OBS-BGSTAB-012 AC-2
       if (source === 'user') this.inputLatency.noteInputWritten(data.inputEcho, inputLatencyStartMs, input);
       else this.inputLatency.noteInjectedInput();
@@ -5840,6 +5853,22 @@ export class SessionManager {
     }
   }
 
+  // @req FR-BGSTAB-045 AC-1 AC-2
+  private scheduleCwdHook(data: SessionData, script: string): void {
+    const timer = setTimeout(() => this.typePendingCwdHook(data), CWD_HOOK_DELAY_MS);
+    data.pendingCwdHook = { timer, script, heldInputs: [] };
+  }
+
+  // @req FR-BGSTAB-045 AC-1 AC-2
+  private typePendingCwdHook(data: SessionData): void {
+    const pending = data.pendingCwdHook;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    delete data.pendingCwdHook;
+    data.pty.write(pending.script);
+    for (const input of pending.heldInputs) data.pty.write(input);
+  }
+
   /**
    * Inject CWD tracking hook into the shell session.
    * - PowerShell / cmd: override prompt function to write $PWD to temp file
@@ -5848,7 +5877,6 @@ export class SessionManager {
   private injectCwdHook(
     id: string,
     sessionData: SessionData,
-    ptyProcess: pty.IPty,
     shellType: 'powershell' | 'bash' | 'zsh' | 'sh' | 'cmd'
   ): void {
     const cwdFile = sessionData.cwdFilePath ?? this.getCwdTrackingFilePath(id);
@@ -5859,9 +5887,7 @@ export class SessionManager {
     } else if (shellType === 'cmd') {
       const escapedPath = cwdFile.replace(/\\/g, '\\\\');
       const hookScript = `$Global:__OrigPrompt = $function:prompt; function Global:prompt { $pwd.Path | Out-File -FilePath '${escapedPath}' -Encoding utf8 -NoNewline; if ($Global:__OrigPrompt) { & $Global:__OrigPrompt } else { "PS $($pwd.Path)> " } }\r`;
-      setTimeout(() => {
-        ptyProcess.write(hookScript);
-      }, 500);
+      this.scheduleCwdHook(sessionData, hookScript);
     } else {
       // Bash / zsh / sh / WSL: CWD tracking hook
       // Convert Windows temp path to WSL path if needed
@@ -5884,10 +5910,7 @@ export class SessionManager {
         hookScript = ` PROMPT_COMMAND='printf "%s" "$PWD" > "${wslPath}"'\r`;
       }
       if (hookScript !== null) {
-        const script = hookScript;
-        setTimeout(() => {
-          ptyProcess.write(script);
-        }, 500);
+        this.scheduleCwdHook(sessionData, hookScript);
       }
     }
 
@@ -7758,6 +7781,11 @@ export class SessionManager {
       data.startupReadyTimer = null;
     }
     data.pendingRestoreInputs = [];
+    // @req FR-BGSTAB-045 AC-4
+    if (data.pendingCwdHook) {
+      clearTimeout(data.pendingCwdHook.timer);
+      delete data.pendingCwdHook;
+    }
     this.cancelPendingRunningTransition(data);
     this.clearDeferredBareUnsubmittedPrintableEcho(data);
 

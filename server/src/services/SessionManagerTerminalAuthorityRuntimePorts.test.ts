@@ -86,6 +86,10 @@ function createHarness(options: {
   manager.createSession('MIG-BGSTAB-002 authority runtime ports', 'bash', process.cwd(), {
     sessionId: SESSION_ID,
   });
+  // FR-BGSTAB-045: these tests write to a shell whose cwd hook is already typed, so nothing is held.
+  const internals = manager as unknown as { sessions: Map<string, unknown>; typePendingCwdHook(data: unknown): void };
+  internals.typePendingCwdHook(internals.sessions.get(SESSION_ID));
+  pty.writes.length = 0;
   return {
     manager,
     pty,
