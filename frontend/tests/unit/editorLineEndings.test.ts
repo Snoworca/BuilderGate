@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { EditorState } from '@codemirror/state';
+import { EditorState, type Transaction } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { history, redo, undo } from '@codemirror/commands';
 import { ensureSyntaxTree } from '@codemirror/language';
 import { markdown } from '@codemirror/lang-markdown';
 import type * as LineEndingsModule from '../../src/editor/lineEndings.ts';
@@ -28,6 +30,9 @@ import type * as LineEndingsModule from '../../src/editor/lineEndings.ts';
 //       the document joined with each recorded break, new breaks with eol
 //   encodeForSave(editorText, { eol, bom }) -> string
 //       editorText is sliceWithLineEndings(state); the result goes to disk.
+//   clipboardText(text, state) -> string
+//       copied text joined with the file's most frequent kind; the editor's
+//       copy filter and the context-menu copy both use it.
 //
 // The module is loaded inside each test: a static import of a missing module
 // kills the runner before any test is named. The `import type` line is erased
@@ -190,10 +195,10 @@ test('CRLF 문서에 LF 가 든 텍스트를 삽입하면 새 줄로 나뉘고 C
 });
 
 test('BOM 있던 본문은 BOM 을 떼고 편집기에 넣고 저장 시 다시 붙인다; 없던 본문은 붙이지 않는다 (FR-MDE-015 AC-4)', async () => {
-  const withBom = '﻿# Title\r\nbody\r\n';
+  const withBom = '\uFEFF# Title\r\nbody\r\n';
   const bomRun = await openEditSave(withBom);
   assert.equal(bomRun.bom, true);
-  assert.equal(bomRun.body.startsWith('﻿'), false, 'the editor must not receive the BOM');
+  assert.equal(bomRun.body.startsWith('\uFEFF'), false, 'the editor must not receive the BOM');
   assert.equal(bomRun.body, '# Title\r\nbody\r\n');
   assert.equal(bomRun.saved, withBom);
 
@@ -288,4 +293,121 @@ test('소스 가드: 편집 패널과 SVG 소스 탭이 같은 줄바꿈 확장�
     assert.equal(/EditorState\.lineSeparator/.test(code), false, `${rel} must not split on one line-break kind only`);
     assert.equal(/\.sliceDoc\(\s*\)/.test(code), false, `${rel} must not save the "\\n"-joined text`);
   }
+});
+
+// Runs a history command against a bare state, the way a view would.
+function runCommand(state: EditorState, command: typeof undo): EditorState {
+  let current = state;
+  command({ state: current, dispatch: (tr: Transaction) => { current = tr.state; } });
+  return current;
+}
+
+test('소수 종류 줄바꿈을 지웠다가 실행 취소하면 저장 바이트가 원본과 같다 (FR-MDE-015 AC-1 AC-3)', async () => {
+  const { analyzeText, encodeForSave, lineEndingExtension, sliceWithLineEndings } = await loadLineEndings();
+  const layout = analyzeText(MIXED);
+  const save = (s: EditorState) => encodeForSave(sliceWithLineEndings(s), layout);
+  let state = EditorState.create({ doc: layout.body, extensions: [lineEndingExtension(layout.body, layout.eol), history()] });
+
+  // Delete the LF after "# H", then undo: the LF comes back, not a CRLF.
+  const at = state.doc.line(1).to;
+  state = state.update({ changes: { from: at, to: at + 1 }, userEvent: 'delete' }).state;
+  assert.equal(save(state), '# H- a\n1. b\r\nc\r\nd\r\n');
+  state = runCommand(state, undo);
+  assert.equal(save(state), MIXED, 'undo brings back the break as it was read');
+  state = runCommand(state, redo);
+  assert.equal(save(state), '# H- a\n1. b\r\nc\r\nd\r\n');
+  state = runCommand(state, undo);
+  assert.equal(save(state), MIXED);
+
+  // A deletion over several breaks of different kinds, with a later edit in
+  // between, still undoes to the original bytes.
+  const from = state.doc.line(1).from + 1;
+  const to = state.doc.line(4).from + 1;
+  state = state.update({ changes: { from, to }, userEvent: 'delete' }).state;
+  state = state.update({ changes: { from: state.doc.length, insert: 'tail' }, userEvent: 'input.type' }).state;
+  state = runCommand(state, undo);
+  state = runCommand(state, undo);
+  assert.equal(save(state), MIXED);
+});
+
+// Counts what sliceWithLineEndings asks of the document. Only sliceString is
+// a bulk native copy; any per-line call (line, iterLines, lineAt) costs a JS
+// step per line on every save.
+function countingState(state: EditorState): { state: EditorState; calls: Map<string, number> } {
+  const calls = new Map<string, number>();
+  const doc = new Proxy(state.doc, {
+    get(target, key, receiver) {
+      const value = Reflect.get(target, key, receiver);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]) => {
+        calls.set(String(key), (calls.get(String(key)) ?? 0) + 1);
+        return (value as (...a: unknown[]) => unknown).apply(target, args);
+      };
+    },
+  });
+  const counted = new Proxy(state, {
+    get(target, key) {
+      if (key === 'doc') return doc;
+      const value = Reflect.get(target, key, target);
+      return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+    },
+  });
+  return { state: counted, calls };
+}
+
+test('줄바꿈이 섞이지 않은 큰 문서는 줄마다 잇지 않고 한 번에 잘라 낸다 (FR-MDE-015 AC-1)', async () => {
+  const { analyzeText, lineEndingExtension, sliceWithLineEndings } = await loadLineEndings();
+  const raw = Array.from({ length: 100_000 }, (_, i) => 'line ' + i).join('\r\n') + '\r\n';
+  const layout = analyzeText(raw);
+  let state = EditorState.create({ doc: layout.body, extensions: [lineEndingExtension(layout.body, layout.eol)] });
+  state = state.update({ changes: { from: state.doc.line(50_000).to, insert: '\nnew' } }).state;
+
+  const { state: counted, calls } = countingState(state);
+  const saved = sliceWithLineEndings(counted);
+  assert.deepEqual([...calls.keys()], ['sliceString'], `document calls: ${JSON.stringify([...calls])}`);
+  assert.equal(calls.get('sliceString'), 1);
+  assert.equal(saved.length, raw.length + 'new\r\n'.length);
+});
+
+test('섞인 문서는 소수 종류 줄바꿈 수만큼만 잘라 잇는다 (FR-MDE-015 AC-3)', async () => {
+  const { analyzeText, lineEndingExtension, sliceWithLineEndings } = await loadLineEndings();
+  const lines = Array.from({ length: 20_000 }, (_, i) => 'line ' + i);
+  // Every 1000th break is a lone LF in a CRLF file: 20 minority breaks.
+  const raw = lines.map((text, i) => text + (i % 1000 === 0 ? '\n' : '\r\n')).join('');
+  const layout = analyzeText(raw);
+  const state = EditorState.create({ doc: layout.body, extensions: [lineEndingExtension(layout.body, layout.eol)] });
+  const { state: counted, calls } = countingState(state);
+  assert.equal(sliceWithLineEndings(counted), raw);
+  assert.deepEqual([...calls.keys()], ['sliceString'], `document calls: ${JSON.stringify([...calls])}`);
+  assert.equal(calls.get('sliceString'), 21);
+});
+
+test('복사한 텍스트는 파일의 다수 종류 줄바꿈으로 이어진다 — 편집기 복사와 문맥 메뉴 복사 (FR-MDE-015 AC-3)', async () => {
+  const { analyzeText, clipboardText, lineEndingExtension } = await loadLineEndings();
+  assert.equal(typeof clipboardText, 'function', 'lineEndings exports clipboardText');
+  const layout = analyzeText(MIXED);
+  const state = EditorState.create({
+    doc: layout.body,
+    extensions: [lineEndingExtension(layout.body, layout.eol)],
+    selection: { anchor: 0, head: layout.body.indexOf('c') + 1 },
+  });
+  assert.equal(clipboardText('# H\n- a', state), '# H\r\n- a');
+
+  // The editor's own copy (Ctrl+C) runs the clipboard output filters.
+  const filters = state.facet(EditorView.clipboardOutputFilter);
+  assert.equal(filters.includes(clipboardText), true, 'the extension registers clipboardText as the copy filter');
+
+  // The context-menu copy goes through the same function.
+  const menu = await import('../../src/components/editor/editorEditMenu.ts');
+  let copied = '';
+  await menu.runEditorEditCommand(
+    { state, dispatch: () => {}, focus: () => {} },
+    'copy',
+    { readText: async () => '', writeText: async (text: string) => { copied = text; } },
+  );
+  assert.equal(copied, '# H\r\n- a\r\n1. b\r\nc');
+
+  // An LF file copies LF.
+  const lf = EditorState.create({ doc: 'a\nb', extensions: [lineEndingExtension('a\nb', '\n')] });
+  assert.equal(clipboardText('a\nb', lf), 'a\nb');
 });
