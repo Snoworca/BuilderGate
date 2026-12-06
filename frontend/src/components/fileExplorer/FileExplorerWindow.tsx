@@ -50,9 +50,8 @@ import { ContextMenu } from '../ContextMenu/ContextMenu';
 import { buildTabCloseMenuItems } from '../../utils/tabCloseMenu.ts';
 import { WindowDialog } from '../dialog/WindowDialog';
 import type { DialogRect, DialogSize } from '../dialog/types';
-import { EDITOR_WINDOW_BOUNDS_SELECTOR, windowFillSelector } from '../editor/editorWindowBounds.ts';
+import { windowFillSelector } from '../editor/editorWindowBounds.ts';
 import type { EditorWindowPlacement } from '../editor/editorWindowPlacement.ts';
-import { toStageRect } from '../editor/editorWindowRect.ts';
 import { useWebSocketActions } from '../../contexts/WebSocketContext';
 import { useFileTree } from '../../hooks/useFileTree.ts';
 import type { FileExplorerTabView, FileExplorerWindowActions } from '../../hooks/useFileExplorerWindows.ts';
@@ -60,6 +59,7 @@ import { useFileTreeOperations, type FileTreeShortcutAction } from '../../hooks/
 import { useDoubleTap } from '../../hooks/useDoubleTap.ts';
 import { useLongPress } from '../../hooks/useLongPress.ts';
 import { useResponsive } from '../../hooks/useResponsive.ts';
+import { useStageRect } from '../../hooks/useStageRect';
 import { fileJobApi } from '../../services/api.ts';
 import './FileExplorer.css';
 import { getFileExplorerClipboard, subscribeFileExplorerClipboard } from './fileExplorerClipboard.ts';
@@ -1227,39 +1227,6 @@ const FileExplorerTabPanel = memo(function FileExplorerTabPanel({ workspaceId, t
   );
 });
 
-/**
- * The terminal stage in dialog coordinates while `active`, or null when it is
- * not measured (inactive, or no stage element on screen). Re-measured as the
- * stage resizes, since the sidebar and the window size both move it.
- * @req FR-FEX-004
- */
-function useStageRect(active: boolean, selector: string = EDITOR_WINDOW_BOUNDS_SELECTOR): DialogRect | null {
-  const [rect, setRect] = useState<DialogRect | null>(null);
-  useLayoutEffect(() => {
-    if (!active) return undefined;
-    const stage = document.querySelector<HTMLElement>(selector);
-    if (stage === null) return undefined;
-    const measure = () => {
-      const next = toStageRect(stage.getBoundingClientRect());
-      setRect((current) => (current !== null
-        && current.x === next.x && current.y === next.y
-        && current.width === next.width && current.height === next.height ? current : next));
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(stage);
-    return () => {
-      window.removeEventListener('resize', measure);
-      observer?.disconnect();
-    };
-  }, [active, selector]);
-  // Derived rather than cleared from the effect: an inactive window has no
-  // stage rect, and the last measurement is replaced before paint when it is
-  // active again.
-  return active ? rect : null;
-}
-
 // @req FR-FEX-003
 export function FileExplorerWindow({ workspaceId, tabs, activeTabId, hidden: hiddenInPage, placement, actions, onOpenFile, openFileKeys, terminalKeyboardOpen = false }: FileExplorerWindowProps) {
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -1523,6 +1490,7 @@ export function FileExplorerWindow({ workspaceId, tabs, activeTabId, hidden: hid
       surfaceClassName="fx-window"
       popout={{ id: popoutId, titleKey: 'fileExplorer.window.title' }}
       titlebarActions={titlebarActions}
+      onTitlebarDoubleClick={layout.showMaximizeToggle ? () => actions.toggleMaximizeFileExplorer(workspaceId) : undefined}
     >
       {/* Focusable so that a click on a row puts focus inside the surface, which
           is what the shortcut handler checks. */}

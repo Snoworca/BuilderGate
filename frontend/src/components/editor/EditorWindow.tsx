@@ -907,6 +907,7 @@ export function EditorWindow({
       popout={{ id: popoutId, titleKey: 'editor.window.title' }}
       onPopOutRefused={onShowInPage}
       titlebarActions={titlebarActions}
+      onTitlebarDoubleClick={placementControls.showMaximizeToggle ? onToggleMaximize : undefined}
       dirty={activeTab?.dirty === true}
     >
       {/* The pane sits left of the tab bar rather than under it: the tabs

@@ -16,10 +16,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { activeLanguage, t, type MessageKey } from '../../i18n/i18n.ts';
 import { Icon } from '../common/Icon.tsx';
 import { IconButton } from '../common/IconButton';
+import { IconToggleButton } from '../common/IconToggleButton';
 import { WindowDialog } from '../dialog/WindowDialog';
 import { Button, Chip } from '../ui';
 import type { ChipTone } from '../ui';
 import { useResponsive } from '../../hooks/useResponsive';
+import { useStageRect } from '../../hooks/useStageRect';
+import { toggleMaximize, type EditorWindowPlacementState } from '../editor/editorWindowPlacement.ts';
+import { usePoppedWindow } from '../popout/popoutStore.ts';
 import { DecisionDeliveryBanner } from './DecisionDeliveryBanner.tsx';
 import { DecisionExportButton, DecisionExportLine, useDecisionExport } from './DecisionExportButton.tsx';
 import { DECISION_RESULT_TOO_LARGE, collectMermaidSources, isResultFileTooLarge } from './decisionExportModel.ts';
@@ -119,6 +123,7 @@ const TOC_MIN_ITEMS = 6;
 
 const DEFAULT_RECT = { x: 160, y: 72, width: 760, height: 720 };
 const MIN_SIZE = { width: 420, height: 360 };
+const FLOATING: EditorWindowPlacementState = { placement: 'floating', placementBeforeStage: null, floatingRect: null };
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -1080,9 +1085,29 @@ function DecisionThemeToggle({ theme, onToggle }: { theme: DecisionTheme; onTogg
  */
 function DecisionFrame({ surface, frameId, popoutId, popoutTitleKey, title, onClose, surfaceRef, actions, children }: DecisionFrameProps) {
   const [theme, toggleTheme] = useDecisionTheme();
+  // @req FR-DEC-003 AC-17 AC-18 AC-19 AC-20: each window holds its own maximize, the editor's placement rule, and
+  // never stores it; while it is out the control is hidden and the state waits for its return.
+  const [placement, setPlacement] = useState<EditorWindowPlacementState>(FLOATING);
+  const popped = usePoppedWindow(popoutId) !== null;
+  const maximized = surface === 'window' && placement.placement === 'stage';
+  const stageRect = useStageRect(maximized && !popped);
+  const toggleMaximized = useCallback(() => setPlacement(toggleMaximize), []);
   const themed = <DecisionThemeContext.Provider value={theme}>{children}</DecisionThemeContext.Provider>;
   const toggle = <>{actions?.(theme)}<DecisionThemeToggle theme={theme} onToggle={toggleTheme} /></>;
   if (surface === 'window') {
+    const windowActions = (
+      <>
+        {toggle}
+        {!popped && (
+          <IconToggleButton
+            pressed={maximized}
+            icons={{ on: 'restore', off: 'maximize' }}
+            label={t('decision.window.maximize')}
+            onToggle={toggleMaximized}
+          />
+        )}
+      </>
+    );
     return (
       <WindowDialog
         dialogId={frameId}
@@ -1094,8 +1119,12 @@ function DecisionFrame({ surface, frameId, popoutId, popoutTitleKey, title, onCl
         showCloseButton
         surfaceClassName="decision-window"
         surfaceAttributes={{ 'data-decision-theme': theme }}
-        titlebarActions={toggle}
+        titlebarActions={windowActions}
         popout={{ id: popoutId, titleKey: popoutTitleKey }}
+        rect={maximized ? stageRect ?? undefined : undefined}
+        movable={!maximized}
+        resizable={!maximized}
+        onTitlebarDoubleClick={toggleMaximized}
       >
         <div className="decision-surface decision-surface-window" data-decision-surface="window" ref={surfaceRef}>{themed}</div>
       </WindowDialog>

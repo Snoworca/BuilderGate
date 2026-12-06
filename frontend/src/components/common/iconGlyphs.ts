@@ -13,6 +13,7 @@ export type IconName =
   | 'terminal'
   | 'maximize'
   | 'restore'
+  | 'fit'
   | 'minimize'
   | 'document'
   | 'close'
@@ -112,6 +113,13 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
       'M21 8h-3a2 2 0 0 1-2-2V3',
       'M3 16h3a2 2 0 0 1 2 2v3',
       'M16 21v-3a2 2 0 0 1 2-2h3',
+    ],
+  },
+  // A smaller square centred in a frame: back to the size that fits. Kept apart from `maximize`.
+  fit: {
+    paths: [
+      'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z',
+      'M9 9h6v6H9z',
     ],
   },
   // The window collapses onto the bar it will sit in.

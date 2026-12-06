@@ -576,10 +576,14 @@ test('TC-REQ-FR-FEX-004-AC6-02 FileExplorerWindow 제목 표시줄에 최대화 
   assert.ok(onToggle, `${where(win, toggles[0].start)}: the 최대화 toggle needs onToggle=`);
   has(resolve(win, onToggle).bare, /\btoggleMaximizeFileExplorer\s*\(/, `${where(win, toggles[0].start)}: onToggle must call toggleMaximizeFileExplorer`);
 
-  assertImports(win, 'toStageRect', 'editor/editorWindowRect');
-  assertImports(win, 'EDITOR_WINDOW_BOUNDS_SELECTOR', 'editor/editorWindowBounds');
-  has(win.bare, /\btoStageRect\s*\(/, `${win.path}: the stage rect must be converted with toStageRect`);
-  has(win.bare, /\bEDITOR_WINDOW_BOUNDS_SELECTOR\b/, `${win.path}: the stage must be measured at EDITOR_WINDOW_BOUNDS_SELECTOR`);
+  // FR-DEC-003 AC-18 moved the stage measurement into the shared hook the decision window uses too.
+  assertImports(win, 'useStageRect', 'hooks/useStageRect');
+  const stageHook = read('hooks/useStageRect.ts');
+  assertImports(stageHook, 'toStageRect', 'components/editor/editorWindowRect');
+  assertImports(stageHook, 'EDITOR_WINDOW_BOUNDS_SELECTOR', 'components/editor/editorWindowBounds');
+  has(stageHook.bare, /\btoStageRect\s*\(/, `${stageHook.path}: the stage rect must be converted with toStageRect`);
+  has(stageHook.bare, /\bEDITOR_WINDOW_BOUNDS_SELECTOR\b/, `${stageHook.path}: the stage must be measured at EDITOR_WINDOW_BOUNDS_SELECTOR`);
+  has(win.bare, /\buseStageRect\s*\(/, `${win.path}: the window must measure the stage through useStageRect`);
   // FR-FEX-028 moved the decision into fileExplorerPlacement.ts (a phone fills the stage too); the
   // window must still feed the record's placement into it, and the module must still read 'stage'.
   has(win.code, /resolveFileExplorerWindowLayout\(\{[^}]*\bplacement\b/, `${win.path}: the controlled rect must depend on the record's placement through resolveFileExplorerWindowLayout`);
