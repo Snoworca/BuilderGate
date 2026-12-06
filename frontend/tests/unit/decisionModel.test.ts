@@ -1895,7 +1895,8 @@ test('FR-DEC-007 AC-20: the action the user selects is stored under buildergate.
   try {
     const blocked = fakeClient(decidedRecord());
     blocked.deliveryView = heldView({ elapsedMs: 75_000, insertNowEmphasised: true });
-    await openWindow(blocked);
+    // The page surface: the window frame reads its own geometry from the storage, which this test blocks too.
+    await openWindow(blocked, 'page');
     assert.equal(boxSelected(), 'insert-now', 'a blocked storage falls back to AC-18');
   } finally {
     Object.defineProperty(proto, 'getItem', getItem);
@@ -2146,8 +2147,8 @@ test('FR-DEC-013 AC-2: a correction that lost to another screen shows the decisi
   await click(decide(document));
   assert.equal(decide(document), null, 'read-only');
   assert.deepEqual(checkedKeys(document).slice(0, 1), ['c'], 'the winning correction is shown');
-  // FR-DEC-007 AC-12: the error of Decide shows on the fixed line beside it.
-  assert.equal(document.querySelector('.decision-decide-bar .decision-error')?.textContent, 'conflict', 'the user is told the correction was not taken');
+  // FR-DEC-007 AC-12 AC-16: the request is decided, so the error of Decide shows in the delivery bar that holds the bottom row.
+  assert.equal(document.querySelector('.decision-delivery-bar .decision-error')?.textContent, 'conflict', 'the user is told the correction was not taken');
 });
 
 test('FR-DEC-007 AC-1 FR-DEC-013 AC-3: while deciding again the summary shows the server-built preview of the correction it will type', async () => {
