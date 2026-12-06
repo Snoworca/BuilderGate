@@ -55,7 +55,7 @@ export const MCP_ROOM_TOOL_SCHEMAS: Record<McpRoomToolName, Rec> = {
       room: roomRef,
       seq: { type: 'integer', description: 'The seq of the message that carries the file (from room.history).' },
       file: { type: 'string', description: 'The file id, or its exact name within that message.' },
-      dir: { type: 'string', description: 'A folder inside your session folder, relative to it. Leave it out for downloads/.' },
+      dir: { type: 'string', description: 'A folder relative to the folder set for agents, or to your session folder when none is set. Leave it out for downloads/.' },
     },
     required: ['room', 'seq', 'file'],
     additionalProperties: false,
@@ -77,7 +77,7 @@ export const MCP_ROOM_TOOL_DESCRIPTIONS: Record<McpRoomToolName, string> = {
   'buildergate.room.history': 'Read earlier room messages by sequence number (before/after, limit ≤ 100). Long messages are cut when '
     + 'pasted; read the full text here. Each attachment has a state: here, not-here (on another PC) or removed.',
   'buildergate.room.file.save': 'Save a file of a room message into downloads/ under your session folder (or the folder set for agents), '
-    + 'or into dir inside your session folder. An existing file is kept: the copy is named "name (2).ext". Answers {ok, path, size}; '
+    + 'or into dir relative to that same base folder. An existing file is kept: the copy is named "name (2).ext". Answers {ok, path, size}; '
     + 'FILE_UNAVAILABLE when the PC that has the file is off (try later), FILE_REMOVED when it is gone.',
 };
 
