@@ -199,6 +199,8 @@ interface NegotiationOutcome {
   type: string;
   accepted?: boolean;
   reason?: string;
+  /** The transport mode the server's `connected` frame reported for this socket. */
+  servedAs?: string;
 }
 
 /**
@@ -291,17 +293,19 @@ ${realtimeBlock}}
           acceptedFlagMask: 0xff,
         }));
       });
+      let servedAs: string | undefined;
       ws.on('message', (raw: unknown) => {
-        let message: NegotiationOutcome;
+        let message: NegotiationOutcome & { wsTransportMode?: string };
         try {
-          message = JSON.parse(String(raw)) as NegotiationOutcome;
+          message = JSON.parse(String(raw)) as NegotiationOutcome & { wsTransportMode?: string };
         } catch {
           return;
         }
+        if (message.type === 'connected') servedAs = message.wsTransportMode;
         if (message.type === 'terminal-binary:capability' || message.type === 'terminal-binary:rejected') {
           clearTimeout(timer);
           try { ws.close(); } catch { /* closing a dead socket */ }
-          resolve(message);
+          resolve({ ...message, servedAs });
         }
       });
       ws.on('error', (error: Error) => {
@@ -384,17 +388,29 @@ test('IR-BGSTAB-001 a split-shadow transport mode also refuses binary negotiatio
   assert.notEqual(answer.accepted, true);
 });
 
-test('IR-BGSTAB-001 a client asking for split cannot negotiate binary on a unified server', async () => {
-  // The other half of the gate. The cases above pin the configured side; this
-  // one pins the connection side, so a gate that drops the connection term and
-  // reads the setting alone no longer goes unobserved.
+test('IR-BGSTAB-001 a client asking for split on a unified server is served unified and negotiates binary', async () => {
+  // This case used to assert the opposite ('terminal-binary:rejected'), from the
+  // time the upgrade took `?wsTransportMode=` at face value and the request put
+  // the connection into split. #76 (942f2d14) made the configured mode the
+  // ceiling: a request above it falls back to the configured mode, exactly so
+  // that a client cannot switch binary off for itself on a unified server. Do
+  // not restore the old expectation; it describes the defect #76 removed.
+  //
+  // What the old case was written to pin -- the connection term of the gate --
+  // cannot be reached through a booted server any more: production never feeds
+  // the configured mode into routing (REL-BGSTAB-024 AC-1), so every connection
+  // here is unified. That term is pinned where a non-unified connection can
+  // still exist, in WsRouterTransportModeAdmission.test.ts.
   const answer = await negotiateWithServerConfigured(
     '  realtime: { wsTransportMode: "unified", terminalWireFormat: "binary-optin" },\n',
     '&wsTransportMode=split',
   );
 
-  assert.equal(answer.type, 'terminal-binary:rejected');
-  assert.notEqual(answer.accepted, true);
+  // The mode comes first: an acceptance alone would also come from a server
+  // that put the connection into split and then ignored that in the gate.
+  assert.equal(answer.servedAs, 'unified', `expected a unified connection, got ${JSON.stringify(answer)}`);
+  assert.equal(answer.type, 'terminal-binary:capability');
+  assert.equal(answer.accepted, true);
 });
 
 /**
