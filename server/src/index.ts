@@ -62,7 +62,7 @@ import { LoopService, type LoopRuntimePort, type LoopTabInfo } from './services/
 import { loopDirectoryExists } from './services/loop/loopDirectory.js';
 import { createUsageLimitsRoutes } from './routes/usageLimitsRoutes.js';
 import { UsageLimitsService } from './services/usage/UsageLimitsService.js';
-import { createUsageSources } from './services/usage/usageSources.js';
+import { createUsageSources, sessionsHoldDistro } from './services/usage/usageSources.js';
 import { sendGoogleChat, sendTelegram } from './services/usage/usageNotifier.js';
 import { createTerminalShortcutRoutes } from './routes/terminalShortcutRoutes.js';
 import { createRecoveryOptionRoutes } from './routes/recoveryOptionRoutes.js';
@@ -1791,7 +1791,12 @@ async function startServer(): Promise<void> {
     if (decisionFeature.ok) console.log('[Decision] decisions.db opened');
     else console.warn(`[Decision] decision requests are off: ${decisionFeature.reason}`);
     // FR-USAGE-005: polls local usage files; FR-USAGE-006 AC-4: alert secrets go through the config cipher.
-    const usageSources = createUsageSources();
+    const usageSources = createUsageSources({
+      // @req FR-USAGE-005 AC-5 FR-USAGE-008: the WSL folder is the default distribution's home unless
+      // BUILDERGATE_AGENT_WSL_HOME names another, so only then does a default-distribution session hold it.
+      wslHeld: (distro) => sessionsHoldDistro(sessionManager.listShellLaunches(), distro, process.env.BUILDERGATE_AGENT_WSL_HOME ? null : distro),
+      shellStarts: (listener) => sessionManager.addShellStartListener(listener),
+    });
     usageLimitsService = new UsageLimitsService({
       machine: os.hostname(),
       cipher: { encrypt: (plain) => cryptoService.encrypt(plain), decrypt: (stored) => cryptoService.decrypt(stored) },
@@ -1800,6 +1805,9 @@ async function startServer(): Promise<void> {
       claudeCollectionStatus: () => usageSources.claudeCollectionStatus(),
       sendGoogleChat: (config, text) => sendGoogleChat(config, text),
       sendTelegram: (config, text) => sendTelegram(config, text),
+      watchUsage: (onChange) => usageSources.watchUsage(onChange),
+      // @req FR-USAGE-005 AC-5: the browsers read the new values at once.
+      onUsageChanged: () => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll('usage:changed', {}),
     });
     await usageLimitsService.initialize();
     // FR-AITUI-007/008: load the saved sessions before orphan recovery so the

@@ -10,7 +10,7 @@ const NOW = Date.parse('2026-10-31T09:00:00.000Z');
 const WEBHOOK = 'https://chat.googleapis.com/v1/spaces/AAA/messages?key=K&token=TOKENQk3d';
 const BOT = '123456:BOT-SECRET-wxyz';
 
-function harness(readings: () => UsageReading[]) {
+function harness(readings: () => UsageReading[], extra: Partial<UsageLimitsDeps> = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-usage-svc-'));
   const sent: Array<{ channel: string; text: string; target: string }> = [];
   const relayCalls: boolean[] = [];
@@ -29,6 +29,7 @@ function harness(readings: () => UsageReading[]) {
     },
     sendTelegram: async (config, text) => { sent.push({ channel: 'tg', text, target: `${config.botToken}|${config.chatId}` }); return { ok: true, status: 200 }; },
     startTimer: false,
+    ...extra,
   };
   const service = new UsageLimitsService(deps);
   return { service, sent, relayCalls, dir, failChat: (on: boolean) => { failChat = on; }, done: () => { service.dispose(); rmSync(dir, { recursive: true, force: true }); } };
@@ -247,6 +248,81 @@ test('FR-USAGE-003 AC-3: with collection on, a server start writes the current r
     await again.initialize();
     assert.deepEqual(h.relayCalls, [true, true]);
     again.dispose();
+  } finally {
+    h.done();
+  }
+});
+
+// FR-USAGE-005 AC-5 (#365): the relay writes its file at once; the server follows it within 2 s
+// instead of waiting for the refresh interval, and tells the browsers once.
+test('FR-USAGE-005 AC-5: a watched file change re-reads within 2 s and announces usage:changed once', async () => {
+  let used = 50;
+  let reads = 0;
+  let announced = 0;
+  const watch = { active: false, fire: () => {} };
+  let stopped = false;
+  const h = harness(() => { reads += 1; return [codex(used)]; }, {
+    watchUsage: (onChange) => { watch.active = true; watch.fire = onChange; return () => { stopped = true; }; },
+    onUsageChanged: () => { announced += 1; },
+  });
+  try {
+    await h.service.initialize();
+    await h.service.refresh();
+    assert.ok(watch.active, 'the service watches the usage files');
+    const readsBefore = reads;
+    const announcedBefore = announced;
+
+    used = 70;
+    watch.fire();
+    watch.fire();
+    watch.fire(); // one burst of writes
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    assert.equal(reads - readsBefore, 1, 'a burst of changes is read once');
+    assert.equal(announced - announcedBefore, 1, 'usage:changed is announced once');
+    const state = await h.service.getState();
+    assert.equal(state.view.agents[0].accounts[0].windows[0].usedPercent, 70);
+
+    watch.fire(); // the file was touched, but the values are the same
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    assert.equal(announced - announcedBefore, 1, 'unchanged values are not announced');
+
+    used = 75;
+    await h.service.refresh(); // the interval refresh stays and announces a change it finds
+    assert.equal(announced - announcedBefore, 2);
+  } finally {
+    h.done();
+  }
+  assert.equal(stopped, true, 'dispose stops watching');
+});
+
+test('FR-USAGE-005 AC-5: a change while a refresh is already reading is read again once that refresh ends', async () => {
+  let used = 50;
+  let reads = 0;
+  let hold: Promise<void> | null = null;
+  let release = () => {};
+  const watch = { fire: () => {} };
+  const h = harness(() => { throw new Error('unused'); }, {
+    readReadings: async () => {
+      reads += 1;
+      const value = used; // read before the relay writes again
+      if (hold) { const waiting = hold; hold = null; await waiting; }
+      return [codex(value)];
+    },
+    watchUsage: (onChange) => { watch.fire = onChange; return () => {}; },
+  });
+  try {
+    await h.service.initialize();
+    hold = new Promise<void>((resolve) => { release = resolve; });
+    const inFlight = h.service.refresh(); // reads 50 and waits
+    used = 80;
+    watch.fire(); // the relay wrote 80 after that read
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    release();
+    await inFlight;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(reads, 2, 'the change is read after the refresh that missed it');
+    const state = await h.service.getState();
+    assert.equal(state.view.agents[0].accounts[0].windows[0].usedPercent, 80);
   } finally {
     h.done();
   }
