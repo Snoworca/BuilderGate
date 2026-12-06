@@ -1933,6 +1933,15 @@ test('FR-MCP-020 AC-6, FR-MSG-008 AC-1, AC-2 (#267): nodeNameRefusal answers wha
   assert.deepEqual(await lonely.net.renameMe('erin'), { ok: true, name: 'erin' });
 });
 
+// Review of #267: FR-MCP-020 AC-6 -- an MCP remote link (no messenger kind) binds no key to my name, so it does not block a rename.
+test('FR-MCP-020 AC-6, FR-MSG-008 AC-2 (#267): an MCP remote link alone does not block a rename; a room link does', async () => {
+  const mcpOnly = await makeSide('bob', { links: [{ name: 'azure', url: 'wss://10.0.0.8:3333/mcp/peer', accessKey: 'k', enabled: true }] });
+  assert.equal(mcpOnly.net.nodeNameRefusal('carol'), null);
+  assert.deepEqual(await mcpOnly.net.renameMe('carol'), { ok: true, name: 'carol' });
+  const roomOnly = await makeSide('dave', { links: [ROOM_LINK('host1')] });
+  assert.equal(roomOnly.net.nodeNameRefusal('erin'), 'NAME_HAS_CONTACTS');
+});
+
 // #266: FR-MSG-008 AC-21 -- auth failure, refusal and timeout each get their own cause; only other socket failures read as PC off.
 test('FR-MSG-008 AC-21 (#266): a contact row tells an auth failure, a refused connection and a timeout apart', async () => {
   const alice = await makeSide('alice');
@@ -1945,8 +1954,37 @@ test('FR-MSG-008 AC-21 (#266): a contact row tells an auth failure, a refused co
   bob.peers.push({ name: 'alice', direction: 'outbound', state: 'disconnected', queued: 0 });
   assert.equal(errorFor('PEER_AUTH_FAILED'), 'PEER_AUTH_FAILED');
   assert.equal(errorFor('ECONNREFUSED'), 'CONNECTION_REFUSED');
-  assert.equal(errorFor('ETIMEDOUT'), 'CONNECTION_TIMEOUT');
-  assert.equal(errorFor('PEER_TIMEOUT'), 'CONNECTION_TIMEOUT');
-  assert.equal(errorFor('Opening handshake has timed out'), 'CONNECTION_TIMEOUT');
+  // A PC that is off mostly ends in a timeout: it stays PC off with its last-seen time.
+  assert.equal(errorFor('ETIMEDOUT'), undefined, 'a connect timeout stays PC off');
+  assert.equal(errorFor('PEER_TIMEOUT'), undefined, 'a heartbeat timeout stays PC off');
+  assert.equal(errorFor('Opening handshake has timed out'), undefined, 'a handshake timeout stays PC off');
   assert.equal(errorFor('EHOSTUNREACH'), undefined, 'any other socket failure stays PC off');
+});
+
+// Review of #266: FR-MSG-008 AC-21 -- the re-add hint is for a messenger contact link only.
+test('FR-MSG-008 AC-21 (#266): an auth failure on a link that is not a messenger contact link carries no re-add code', async () => {
+  const carl = await makeSide('carl', { links: [{ name: 'azure', url: 'wss://10.0.0.8:3333/mcp/peer', accessKey: 'k', enabled: true }] });
+  carl.peers.push({ name: 'azure', direction: 'outbound', state: 'disconnected', queued: 0, lastError: 'PEER_AUTH_FAILED' });
+  assert.equal(carl.net.contactsView().find((contact) => contact.name === 'azure')?.error, 'LINK_AUTH_FAILED');
+});
+
+// Review of #281: FR-MSG-008 AC-20 -- the cancel is checked before anything else, so a removal is declined even when the
+// accept could not have gone on anyway (no address to reach the sender).
+test('FR-MSG-008 AC-20 (#281): a consented sender with no address, removed before the accept starts, is still told it was declined', async () => {
+  const bob = await makeSide('bob', {
+    callAnswer: (call) => (call.tool === MESSENGER_CONTACT_KEY_TOOL ? { ok: true, key: 'contact-key-from-alice' } : { ok: true }),
+  });
+  bob.peers.push({ name: 'alice', direction: 'outbound', state: 'connected', queued: 0 });
+  await bob.net.addParticipantContact('alice');
+  const answer = await bob.net.receiveContactRequest('alice', { name: 'alice', urls: [], fp: '' });
+  assert.equal(answer.state, 'accepted');
+  bob.calls.length = 0;
+  assert.deepEqual(await bob.net.removeContact('alice'), { ok: true });
+  await bob.net.whenIdle();
+  await settleMany();
+  assert.equal(bob.calls.filter((call) => call.tool === MESSENGER_CONTACT_KEY_TOOL).length, 0);
+  assert.ok(
+    bob.calls.some((call) => call.tool === MESSENGER_CONTACT_REQUEST_ANSWER_TOOL && call.arguments.state === 'declined'),
+    'the sender of the cancelled accept is told it was declined',
+  );
 });

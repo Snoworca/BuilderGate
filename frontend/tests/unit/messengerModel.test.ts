@@ -582,8 +582,9 @@ test('FR-MSG-008 AC-21 (#266): an auth failure, a refusal and a timeout each hav
   const seen = '2026-11-07T09:00:00Z';
   assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'PEER_AUTH_FAILED', lastSeen: seen }, now), { key: 'messenger.contact.authFailed' });
   assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'CONNECTION_REFUSED', lastSeen: seen }, now), { key: 'messenger.contact.refused' });
-  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'CONNECTION_TIMEOUT', lastSeen: seen }, now), { key: 'messenger.contact.timedOut' });
+  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'LINK_AUTH_FAILED', lastSeen: seen }, now), { key: 'messenger.contact.authFailedPlain' });
   assert.match(koMessages['messenger.contact.authFailed'] ?? '', /상대 PC에서도/);
+  assert.doesNotMatch(koMessages['messenger.contact.authFailedPlain'] ?? '상대 PC에서도', /상대 PC에서도/, 'only a messenger contact link gets the re-add hint');
 });
 
 test('FR-MSG-008 AC-22 (#266): a pasted connection code says it is connecting, not connected', () => {
