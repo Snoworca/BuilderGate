@@ -1731,15 +1731,34 @@ test('FR-BGSTAB-016 AC-7 the JSON expansion constant is the worst case of the sn
     worstCase = Math.max(worstCase, wireBytes / Buffer.byteLength(character, 'utf8'));
   }
   assert.equal(RECOVERY_SNAPSHOT_JSON_WORST_CASE_EXPANSION, worstCase);
-  assert.equal(
-    createWsTransportMessage(
-      { type: 'screen-snapshot', sessionId: 'session-1', data: 'plain' },
-      1,
-      {},
-      { binding: { codec: 'binary', codecEpoch: 1 }, encodeBinary: () => undefined },
-    ).payload.codec,
-    'json',
-  );
+
+  // The production frame builder decides, not a stub: it frames OUTPUT only, so a snapshot
+  // offered to a socket that negotiated binary still goes out as JSON.
+  const router = createRouter();
+  const production = router as unknown as {
+    buildTerminalBinaryFrame(group: unknown, message: object, opcode: number): Uint8Array | undefined;
+  };
+  try {
+    for (const type of ['screen-snapshot', 'screen-repair']) {
+      let offered = 0;
+      const queued = createWsTransportMessage(
+        { type, sessionId: 'session-1', data: 'plain' },
+        1,
+        {},
+        {
+          binding: { codec: 'binary', codecEpoch: 1 },
+          encodeBinary: (candidate, opcode) => {
+            offered += 1;
+            return production.buildTerminalBinaryFrame(undefined, candidate, opcode);
+          },
+        },
+      );
+      assert.equal(offered, 1, `${type} must reach the production frame builder`);
+      assert.equal(queued.payload.codec, 'json', `${type} has no binary frame`);
+    }
+  } finally {
+    router.destroy();
+  }
 
   const controlQueueMaxBytes = 262_144;
   assert.equal(
