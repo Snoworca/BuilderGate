@@ -2907,7 +2907,7 @@ test('FR-DEC-007 AC-14: failed and recorded deliveries keep the window open and 
     await click(decide(document));
     client.current = decidedRecord({ deliveryState: state });
     await reread();
-    assert.equal(banner()?.getAttribute('data-delivery-state') ?? state, state);
+    assert.equal(banner()?.getAttribute('data-delivery-state'), state, 'the banner shows the ' + state + ' delivery');
     assert.deepEqual(tracked.closes, [], state);
     assert.deepEqual(tracked.went, [], state);
     await tracked.cleanup();

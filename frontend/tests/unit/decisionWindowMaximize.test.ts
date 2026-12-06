@@ -25,6 +25,7 @@ const { createRoot } = await import('react-dom/client');
 const { DecisionWindow, DecisionListWindow } = await import('../../src/components/decision/DecisionWindow.tsx');
 const { ICON_GLYPHS } = await import('../../src/components/common/iconGlyphs.ts');
 const { readDialogGeometry, writeDialogGeometry } = await import('../../src/components/dialog/dialogGeometry.ts');
+const { MOBILE_LAYOUT_QUERY } = await import('../../src/utils/layoutMode.ts');
 type DecisionRecord = import('../../src/components/decision/decisionModel.ts').DecisionRecord;
 type DecisionClient = import('../../src/components/decision/decisionModel.ts').DecisionClient;
 type DecisionListClient = import('../../src/components/decision/decisionListModel.ts').DecisionListClient;
@@ -280,6 +281,7 @@ test('FR-DEC-003 AC-20: each decision window maximizes on its own, and Escape do
   const escape = () => act(async () => { windowOf('decision-window-DR-7')?.querySelector('.decision-surface')?.dispatchEvent(new (view().KeyboardEvent)('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
   await escape();
   const closesNormal = closes;
+  assert.equal(closesNormal, 1, 'Escape closed the normal window once');
   await press(maximizeIn(windowOf('decision-window-DR-7')));
   assert.equal(maximizeIn(windowOf('decision-window-DR-7'))?.getAttribute('aria-pressed'), 'true');
   assert.equal(maximizeIn(windowOf('decision-window-DR-8'))?.getAttribute('aria-pressed'), 'false', 'the other window stays as it was');
@@ -316,4 +318,83 @@ test('FR-UIDS-033 AC-1 AC-3: double-clicking the decision title bar toggles maxi
   await press(popup.document.querySelector('[aria-label="' + en['dialog.popout.dock'] + '"]'));
   await settle();
   assert.equal(maximizeIn(windowOf('decision-list'))?.getAttribute('aria-pressed'), 'false', 'the double click out of the page changed nothing');
+});
+
+/** Runs with the phone layout matched by width, a mouse still the pointer. */
+async function inMobileLayout(run: () => Promise<void>): Promise<void> {
+  const original = view().matchMedia;
+  const matchMedia = (query: string) => ({ matches: query === MOBILE_LAYOUT_QUERY, media: query, onchange: null,
+    addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false; } });
+  view().matchMedia = matchMedia as never;
+  (globalThis as Record<string, unknown>).matchMedia = matchMedia;
+  try {
+    await run();
+  } finally {
+    view().matchMedia = original;
+    (globalThis as Record<string, unknown>).matchMedia = original;
+  }
+}
+async function doubleClickTitle(dialogId: string) {
+  const title = windowOf(dialogId)?.querySelector('.window-dialog-title');
+  assert.ok(title, 'the title');
+  await act(async () => {
+    title.dispatchEvent(new (view().PointerEvent ?? view().MouseEvent)('pointerdown', { bubbles: true, cancelable: true, clientX: 200, clientY: 20 }));
+    title.dispatchEvent(new (view().MouseEvent)('dblclick', { bubbles: true, cancelable: true, clientX: 200, clientY: 20 }));
+  });
+  await settle();
+}
+
+// @req FR-UIDS-033 AC-3
+// @req FR-DEC-003 AC-17
+test('FR-UIDS-033 AC-3 FR-DEC-003 AC-17: in the mobile layout, as for the file explorer, a decision or list window drawn as a window has no maximize control and a title double click changes nothing', async () => {
+  await inMobileLayout(async () => {
+    const listRect = storeAtOrigin('decision-list');
+    await render(listWindow());
+    assert.equal(maximizeIn(windowOf('decision-list')) === null, true, 'no maximize control');
+    await doubleClickTitle('decision-list');
+    assert.deepEqual(drawnRect(windowOf('decision-list')), listRect, 'not maximized over the stage');
+    const decisionRect = storeAtOrigin('decision-window-DR-3');
+    await render(decisionWindow('DR-3'));
+    assert.ok(await eventually(() => windowOf('decision-window-DR-3')?.querySelector('.decision-export-button') != null), 'the request loaded');
+    assert.equal(maximizeIn(windowOf('decision-window-DR-3')) === null, true, 'no maximize control on the request');
+    await doubleClickTitle('decision-window-DR-3');
+    assert.deepEqual(drawnRect(windowOf('decision-window-DR-3')), decisionRect);
+  });
+});
+
+// @req FR-DEC-003 AC-18
+test('FR-DEC-003 AC-18: a maximized window whose stage turns 0 by 0 (the Settings screen hides it) keeps the last stage rect instead of vanishing', async () => {
+  storeAtOrigin('decision-list');
+  await render(listWindow());
+  await press(maximizeIn(windowOf('decision-list')));
+  assert.deepEqual(drawnRect(windowOf('decision-list')), { x: 240, y: 80, width: 1000, height: 600 });
+  stageBox = { left: 0, top: 0, width: 0, height: 0 };
+  await act(async () => { view().dispatchEvent(new (view().Event)('resize')); });
+  await settle();
+  assert.deepEqual(drawnRect(windowOf('decision-list')), { x: 240, y: 80, width: 1000, height: 600 }, 'the last good stage rect');
+  stageBox = { left: 0, top: 80, width: 1240, height: 640 };
+  await act(async () => { view().dispatchEvent(new (view().Event)('resize')); });
+  await settle();
+  assert.deepEqual(drawnRect(windowOf('decision-list')), { x: 0, y: 80, width: 1240, height: 640 }, 'the stage is back and followed');
+});
+
+// @req FR-DEC-003 AC-18
+test('FR-DEC-003 AC-18: with a 0 by 0 stage or no stage at all, maximize does nothing and the window keeps its rect', async () => {
+  const stored = storeAtOrigin('decision-list');
+  stageBox = { left: 0, top: 0, width: 0, height: 0 };
+  const cleanup = await render(listWindow());
+  await press(maximizeIn(windowOf('decision-list')));
+  assert.equal(maximizeIn(windowOf('decision-list'))?.getAttribute('aria-pressed'), 'false', 'not maximized over a hidden stage');
+  assert.deepEqual(drawnRect(windowOf('decision-list')), stored);
+  await cleanup();
+  stageBox = { left: 240, top: 80, width: 1000, height: 600 };
+  stage.remove();
+  try {
+    await render(listWindow());
+    await press(maximizeIn(windowOf('decision-list')));
+    assert.equal(maximizeIn(windowOf('decision-list'))?.getAttribute('aria-pressed'), 'false', 'not maximized without a stage');
+    assert.deepEqual(drawnRect(windowOf('decision-list')), stored);
+  } finally {
+    document.body.appendChild(stage);
+  }
 });

@@ -33,16 +33,26 @@ test('FR-DEC-007 AC-13: the session is found by its tab sessionKey; Settings giv
   assert.deepEqual(calls, ['focus-main', 'workspace-screen', 'workspace w2', 'tab w2/t3', 'terminal t3']);
 });
 
-test('FR-DEC-007 AC-13: the terminal is focused once its tab is active', async () => {
-  let activated = () => undefined as void;
-  const activation = new Promise<void>((resolve) => { activated = resolve; });
-  const { calls, goTo } = recorder({ activation });
+test('FR-DEC-007 AC-13: the tab shows at once and its terminal is focused right away, without waiting for the server to save the tab choice', () => {
+  const { calls, goTo } = recorder({ activation: new Promise<void>(() => undefined) });
   goTo('k-web');
-  await flush();
-  assert.equal(calls.includes('terminal t1'), false, 'not before the tab is active');
-  activated();
-  await flush();
-  assert.equal(calls.at(-1), 'terminal t1');
+  assert.deepEqual(calls, ['focus-main', 'workspace-screen', 'workspace w1', 'tab w1/t1', 'terminal t1'], 'all in the same turn');
+});
+
+test('FR-DEC-007 AC-13: a failed save of the tab choice neither stops the move nor surfaces as an unhandled rejection', async () => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    const { calls, goTo } = recorder({ activation: Promise.reject(new Error('save failed')) });
+    goTo('k-api');
+    await flush();
+    await flush();
+    assert.equal(calls.at(-1), 'terminal t3');
+    assert.deepEqual(unhandled, []);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
 });
 
 test('FR-DEC-007 AC-15: focusing the main window is only tried; a refusal does not stop the move', async () => {
