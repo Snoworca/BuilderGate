@@ -126,7 +126,7 @@ test('FR-USAGE-005 AC-5: the Claude usage files of the folders read are polled a
   const polled = new Map<string, { intervalMs: number; onChange: () => void }>();
   const sources = createUsageSources({
     locations: async () => ({ codex: [], claude }),
-    runningDistros: async () => ['Ubuntu'],
+    wslHeld: () => true,
     pollFile: (file, intervalMs, onChange) => {
       polled.set(file, { intervalMs, onChange });
       return () => { polled.delete(file); };
@@ -150,15 +150,17 @@ test('FR-USAGE-005 AC-5: the Claude usage files of the folders read are polled a
   assert.equal(polled.size, 0, 'stopping ends every poll');
 });
 
-test('FR-USAGE-005 AC-5 / FR-USAGE-008: a WSL usage file is polled only while its distribution runs', async () => {
+// Team decision 2026-12-06 (#365): no wsl.exe on the watch path. A WSL folder is polled only while
+// BuilderGate itself holds a live terminal session in that distribution, which keeps it running.
+test('FR-USAGE-005 AC-5 / FR-USAGE-008: a WSL usage file is stat-polled only while a BuilderGate session holds its distribution, and stops when it ends', async () => {
   const { createUsageSources } = await import('./usageSources.js');
   const local = { configDir: 'C:\\Users\\dev\\.claude', source: 'windows' as const };
   const wsl = { configDir: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\.claude', source: 'wsl' as const };
-  let running = ['Ubuntu'];
-  const guards = new Map<string, (() => Promise<boolean>) | undefined>();
+  let held = new Set(['ubuntu']);
+  const guards = new Map<string, (() => boolean) | undefined>();
   const sources = createUsageSources({
     locations: async () => ({ codex: [], claude: [local, wsl] }),
-    runningDistros: async () => running,
+    wslHeld: (distro) => held.has(distro.toLowerCase()),
     pollFile: (file, _intervalMs, _onChange, canRead) => {
       guards.set(file, canRead);
       return () => {};
@@ -170,9 +172,56 @@ test('FR-USAGE-005 AC-5 / FR-USAGE-008: a WSL usage file is polled only while it
   const localGuard = [...guards].find(([file]) => file.startsWith('C:'))?.[1];
   assert.equal(localGuard, undefined, 'a local file needs no guard');
   assert.ok(wslGuard, 'a WSL file is guarded');
-  assert.equal(await wslGuard!(), true);
-  running = [];
-  assert.equal(await wslGuard!(), false, 'a stopped distribution is not touched');
+  assert.equal(wslGuard!(), true, 'a session in Ubuntu: the file is looked at');
+  held = new Set();
+  assert.equal(wslGuard!(), false, 'the session ended: the file is not touched');
+  held = new Set(['debian']);
+  assert.equal(wslGuard!(), false, 'a session in another distribution does not count');
+});
+
+test('FR-USAGE-005 AC-5 / FR-USAGE-008: the watch path never asks wsl.exe which distributions run', async () => {
+  const { createUsageLocations, createUsageSources } = await import('./usageSources.js');
+  const { wslAgentRoots } = await import('../agentSession/agentRoots.js');
+  let probes = 0;
+  const guards: Array<() => boolean> = [];
+  const sources = createUsageSources({
+    locations: createUsageLocations({
+      platform: 'win32',
+      local: { claudeHome: 'C:\\Users\\dev\\.claude', codexHome: 'C:\\Users\\dev\\.codex', opencodeData: 'x', hermesHome: 'y' },
+      wsl: {
+        runningDistros: async () => { probes += 1; return ['Ubuntu']; },
+        homeRoots: async () => { probes += 1; return wslAgentRoots('\\\\wsl.localhost\\Ubuntu\\home\\dev', {}); },
+      },
+    }),
+    wslHeld: () => true,
+    pollFile: (_file, _intervalMs, _onChange, canRead) => {
+      if (canRead) guards.push(canRead);
+      return () => {};
+    },
+  });
+  sources.watchUsage(() => {});
+  await sources.readReadings().catch(() => []);
+  const afterRead = probes;
+  assert.equal(guards.length, 1, 'the WSL file is watched');
+  for (let tick = 0; tick < 5; tick += 1) assert.equal(guards[0](), true);
+  assert.equal(probes, afterRead, 'no wsl.exe probe per tick');
+});
+
+test('FR-USAGE-005 AC-5 / FR-USAGE-008: which distribution a session holds is read from how its shell was launched', async () => {
+  const { sessionsHoldDistro } = await import('./usageSources.js');
+  const wsl = (args: string[] = []) => ({ command: 'wsl.exe', args });
+  // an explicit distribution
+  assert.equal(sessionsHoldDistro([wsl(['-d', 'Ubuntu', '-e', 'zsh'])], 'ubuntu', null), true);
+  assert.equal(sessionsHoldDistro([wsl(['--distribution', 'Debian'])], 'Ubuntu', 'Ubuntu'), false);
+  // the default distribution counts only when it is known to be the folder's
+  assert.equal(sessionsHoldDistro([wsl(['-e', 'zsh'])], 'Ubuntu', 'Ubuntu'), true);
+  assert.equal(sessionsHoldDistro([wsl()], 'Ubuntu', null), false, 'an unknown default is not assumed');
+  assert.equal(sessionsHoldDistro([wsl()], 'Ubuntu', 'Debian'), false);
+  // unclear or not WSL at all
+  assert.equal(sessionsHoldDistro([wsl(['-d'])], 'Ubuntu', 'Ubuntu'), false, 'a -d without a name is unclear');
+  assert.equal(sessionsHoldDistro([{ command: 'powershell.exe', args: [] }, { command: 'bash', args: [] }], 'Ubuntu', 'Ubuntu'), false);
+  assert.equal(sessionsHoldDistro([{ command: 'C:\\Windows\\System32\\wsl.exe', args: [] }], 'Ubuntu', 'Ubuntu'), true);
+  assert.equal(sessionsHoldDistro([], 'Ubuntu', 'Ubuntu'), false);
 });
 
 test('FR-USAGE-005 AC-5: polling by stat reports a change, skips while the guard says no, and survives a missing file', async () => {
@@ -185,7 +234,7 @@ test('FR-USAGE-005 AC-5: polling by stat reports a change, skips while the guard
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   let allowed = false;
   let changes = 0;
-  const stop = pollFileByStat(file, 40, () => { changes += 1; }, async () => allowed);
+  const stop = pollFileByStat(file, 40, () => { changes += 1; }, () => allowed);
   try {
     await wait(150);
     writeFileSync(file, '{"a":1}');
