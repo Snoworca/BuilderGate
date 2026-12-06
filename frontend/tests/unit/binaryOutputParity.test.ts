@@ -97,3 +97,16 @@ test('SDS-AC-9 a chunkIdBase of 0 is absent, matching a JSON message with no chu
   assert.equal(binary.whole.chunkId, undefined);
   assert.equal(json.whole.chunkId, undefined);
 });
+
+test('SDS-AC-9 a screenSeq of 0 is absent, matching a JSON message with no screenSeq', () => {
+  // #385: the shape of every output the terminal-authority path delivers.
+  const data = 'x';
+  const binary = fromBinaryOutputFrame(frameFor(data, '0', '0', 0), {});
+  const json = fromJsonOutputMessage(
+    data,
+    { type: 'output', sessionId: 's', data } as unknown as TerminalOutputMessage,
+  );
+  assert.equal(json.whole.screenSeq, undefined);
+  assert.equal(binary.whole.screenSeq, json.whole.screenSeq);
+  assert.equal(binary.chunks?.[0]?.screenSeq, json.chunks?.[0]?.screenSeq);
+});

@@ -161,7 +161,12 @@ export function fromBinaryOutputFrame(
   identity: BinaryOutputIdentity = {},
 ): TerminalOutputDelivery {
   const { prologue, segments, body } = message;
-  const screenSeq = narrowOrdinal(prologue.screenSeq, 'screenSeq');
+  // `screenSeq` 0 is the encoder's "absent" value too. The server numbers an
+  // output only after it bumps the counter, so 0 never numbers one, and output on
+  // the terminal-authority delivery path is sent with no screenSeq at all. Read
+  // as a number it would place every such chunk before any snapshot.
+  const screenSeqBase = narrowOrdinal(prologue.screenSeq, 'screenSeq');
+  const screenSeq = screenSeqBase === 0 ? undefined : screenSeqBase;
   const ack = identity.ackConnectionEpoch === undefined ? undefined : {
     connectionEpoch: identity.ackConnectionEpoch,
     kind: 'sourceSeq' as const,
@@ -178,7 +183,7 @@ export function fromBinaryOutputFrame(
   const whole: TerminalOutputDeliveryChunk = {
     data: body,
     byteLength: body.byteLength,
-    screenSeq,
+    ...optional('screenSeq', screenSeq),
     ...optional('authorityEpoch', identity.authorityEpoch),
     authorityRevision: prologue.authorityRevision,
     ...optional('chunkId', chunkIdBase),
@@ -206,7 +211,7 @@ export function fromBinaryOutputFrame(
   const resolved: VisibleOutputSourceSegment[] = segments.map(segment => ({
     byteStart: segment.byteStart,
     byteEnd: segment.byteEnd,
-    screenSeq: screenSeq + segment.screenSeqDelta,
+    screenSeq: screenSeqBase + segment.screenSeqDelta,
     ...optional('authorityEpoch', identity.authorityEpoch),
     authorityRevision: prologue.authorityRevision + segment.authorityRevisionDelta,
     chunkId: chunkIdBase === undefined

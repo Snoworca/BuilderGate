@@ -17,6 +17,8 @@ import {
   splitVisibleOutputSourceSegments,
 } from '../../src/utils/visibleOutputRecovery.ts';
 import * as visibleOutputRecoveryModule from '../../src/utils/visibleOutputRecovery.ts';
+import { fromBinaryOutputFrame } from '../../src/utils/terminalOutputDelivery.ts';
+import { DATA_PLANE_OPCODE } from '../../src/utils/binaryFrameCodec.ts';
 import {
   beginRecovery,
   createRecordingRecoveryAdapter,
@@ -245,6 +247,115 @@ test('compatibility post-ACK convergence rejects duplicate and descending screen
   });
   assert.equal(laterGap.accepted, true);
   assert.equal(laterGap.state.lastAcceptedScreenSeq, 44);
+});
+
+test('FR-BGSTAB-022 compatibility post-ACK convergence holds an output that carries no screen sequence in arrival order', () => {
+  // #385. Output on the terminal-authority delivery path has no screen sequence, so
+  // there is nothing to compare with the snapshot. It is sent after the snapshot on
+  // the same socket, and the convergence keeps it in the order it arrived.
+  let state = createTerminalCompatibilityPostAckConvergence(
+    COMPATIBILITY_POST_ACK_IDENTITY,
+    { maxHeldBytes: 64, maxHeldChunks: 8 },
+  );
+  const snapshotSeq = COMPATIBILITY_POST_ACK_IDENTITY.snapshotSeq;
+  const unsequenced = (current: typeof state, outputId: string) => (
+    advanceTerminalCompatibilityPostAckConvergence(current, {
+      type: 'output-arrived',
+      ...COMPATIBILITY_POST_ACK_IDENTITY,
+      outputId,
+      byteLength: 4,
+    })
+  );
+
+  const first = unsequenced(state, 'live-1');
+  assert.equal(first.rejection, null);
+  assert.equal(first.accepted, true);
+  assert.equal(first.converged, false);
+  assert.deepEqual(first.state.pendingOutputIds, ['live-1']);
+  assert.equal(first.state.heldOutputBytes, 4);
+  assert.equal(first.state.lastAcceptedScreenSeq, snapshotSeq);
+  state = first.state;
+
+  // A numbered chunk still obeys the snapshot: at or below it is refused, above it is taken.
+  const covered = advanceTerminalCompatibilityPostAckConvergence(state, {
+    type: 'output-arrived',
+    ...COMPATIBILITY_POST_ACK_IDENTITY,
+    outputId: 'tail-covered',
+    screenSeq: snapshotSeq,
+    byteLength: 4,
+  });
+  assert.equal(covered.rejection, 'covered-screen-seq');
+  assert.equal(covered.state, state);
+  const numbered = advanceTerminalCompatibilityPostAckConvergence(state, {
+    type: 'output-arrived',
+    ...COMPATIBILITY_POST_ACK_IDENTITY,
+    outputId: 'tail-numbered',
+    screenSeq: snapshotSeq + 2,
+    byteLength: 4,
+  });
+  assert.equal(numbered.rejection, null);
+  state = numbered.state;
+  assert.equal(state.lastAcceptedScreenSeq, snapshotSeq + 2);
+
+  // An unnumbered chunk after a numbered one does not move the sequence back.
+  const second = unsequenced(state, 'live-2');
+  assert.equal(second.rejection, null);
+  state = second.state;
+  assert.equal(state.lastAcceptedScreenSeq, snapshotSeq + 2);
+  assert.deepEqual(state.pendingOutputIds, ['live-1', 'tail-numbered', 'live-2']);
+
+  // The same id is still refused, numbered or not.
+  assert.equal(unsequenced(state, 'live-2').rejection, 'duplicate-output-id');
+
+  state = advanceTerminalCompatibilityPostAckConvergence(state, {
+    type: 'server-ready-latched',
+    ...COMPATIBILITY_POST_ACK_IDENTITY,
+  }).state;
+  let converged = false;
+  for (const outputId of ['live-1', 'tail-numbered', 'live-2']) {
+    const drained = advanceTerminalCompatibilityPostAckConvergence(state, {
+      type: 'output-drained',
+      ...COMPATIBILITY_POST_ACK_IDENTITY,
+      outputId,
+    });
+    assert.equal(drained.rejection, null);
+    state = drained.state;
+    converged = drained.converged;
+  }
+  assert.equal(converged, true);
+  assert.equal(state.heldOutputBytes, 0);
+});
+
+test('FR-BGSTAB-022 an authority-path binary frame that arrives after the snapshot is held, not refused as covered', () => {
+  // #385, as measured on the wire: snapshot seq 1227, then an OUTPUT frame whose
+  // header says sourceSeq 1219 and whose prologue says screenSeq 0 and chunkIdBase 0.
+  const identity = { ...COMPATIBILITY_POST_ACK_IDENTITY, snapshotSeq: 1227 };
+  const delivery = fromBinaryOutputFrame({
+    opcode: DATA_PLANE_OPCODE.OUTPUT,
+    flags: 0x000b,
+    channelId: 13,
+    streamEpoch: '1',
+    sourceSeq: '1219',
+    prologue: { screenSeq: '0', chunkIdBase: '0', authorityRevision: 0, authorityEpochIndex: 0 },
+    segments: [],
+    body: new TextEncoder().encode('r3 line 12 ..........\r\n'),
+  }, { replayToken: identity.replayToken });
+  assert.equal(delivery.chunks?.length, 1);
+  const chunk = delivery.chunks![0]!;
+
+  const arrival = advanceTerminalCompatibilityPostAckConvergence(
+    createTerminalCompatibilityPostAckConvergence(identity, { maxHeldBytes: 4096, maxHeldChunks: 8 }),
+    {
+      type: 'output-arrived',
+      ...identity,
+      outputId: 'connection-5:1',
+      screenSeq: chunk.screenSeq,
+      byteLength: chunk.byteLength,
+    },
+  );
+  assert.equal(arrival.rejection, null);
+  assert.equal(arrival.accepted, true);
+  assert.deepEqual(arrival.state.pendingOutputIds, ['connection-5:1']);
 });
 
 test('FR-BGSTAB-022 AC-8 compatibility post-ACK convergence names the condition that refused an event', () => {
