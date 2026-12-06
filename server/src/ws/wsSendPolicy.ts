@@ -537,6 +537,24 @@ function getTransportBudgetCounter(
   return isRecoverySnapshotMessage(message) ? 'recoveryBytes' : 'controlBytes';
 }
 
+// screen-snapshot and screen-repair have no binary frame, and JSON.stringify writes a control byte such as ESC as \u001b: one byte becomes six.
+// @req FR-BGSTAB-016 AC-7
+export const RECOVERY_SNAPSHOT_JSON_WORST_CASE_EXPANSION = 6;
+
+// A snapshot can still be queued for a session the socket has just left, so the budget keeps one
+// session, and it never falls below the control budget the snapshots used to share.
+// @req FR-BGSTAB-016 AC-7
+export function getRecoverySnapshotQueueMaxBytes(input: {
+  subscribedSessionCount: number;
+  maxSnapshotBytes: number;
+  controlQueueMaxBytes: number;
+}): number {
+  return Math.max(
+    input.controlQueueMaxBytes,
+    Math.max(1, input.subscribedSessionCount) * input.maxSnapshotBytes * RECOVERY_SNAPSHOT_JSON_WORST_CASE_EXPANSION,
+  );
+}
+
 // @req FR-BGSTAB-016 AC-7
 export function chargeTransportMessageBytes(state: WsTransportQueueState, message: WsTransportMessage): void {
   state[getTransportBudgetCounter(message)] += message.byteLength;

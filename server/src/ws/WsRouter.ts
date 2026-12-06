@@ -64,6 +64,7 @@ import {
   createWsTransportQueueState,
   dequeueNextTransportMessage,
   getLastTerminalTransportMessage,
+  getRecoverySnapshotQueueMaxBytes,
   getTransportMessagesInPriorityOrder,
   hasTransportQueuedMessages,
   isRecoverySnapshotMessage,
@@ -3321,6 +3322,7 @@ export class WsRouter {
         ? this.splitSocketGroups.get(ws)?.control
         : ws;
       if (control) this.terminateFairDeliverySession(control, sessionId);
+      this.discardQueuedRecoverySnapshots(ws, sessionId);
 
       const subscribers = this.sessionSubscribers.get(sessionId);
       if (subscribers) {
@@ -7298,7 +7300,12 @@ export class WsRouter {
 
     // @req FR-BGSTAB-016 AC-6 AC-7
     if (isRecoverySnapshotMessage(message)) {
-      if (state.recoveryBytes + message.byteLength > this.getRecoverySnapshotQueueMaxBytes(ws)) {
+      const recoveryQueueMaxBytes = getRecoverySnapshotQueueMaxBytes({
+        subscribedSessionCount: this.clients.get(ws)?.subscribedSessions.size ?? 0,
+        maxSnapshotBytes: this.sessionManager.getMaxSnapshotBytes(),
+        controlQueueMaxBytes: limits.perClientControlQueueMaxBytes,
+      });
+      if (state.recoveryBytes + message.byteLength > recoveryQueueMaxBytes) {
         this.transportQueueOverflowCount += 1;
         this.closeBackpressuredClient(ws, 'recovery-queue-overflow');
         return false;
@@ -7313,14 +7320,6 @@ export class WsRouter {
     this.updateTransportQueueHighWater(state);
     this.scheduleTransportFlush(ws, state);
     return true;
-  }
-
-  // A snapshot can still be queued for a session the socket has just left, so the budget never
-  // falls below one session.
-  // @req FR-BGSTAB-016 AC-7
-  private getRecoverySnapshotQueueMaxBytes(ws: WebSocket): number {
-    const subscribedSessionCount = this.clients.get(ws)?.subscribedSessions.size ?? 0;
-    return Math.max(1, subscribedSessionCount) * this.sessionManager.getMaxSnapshotBytes();
   }
 
   private flushTransportQueue(ws: WebSocket): void {
@@ -7793,6 +7792,17 @@ export class WsRouter {
         snapshotSeq: pending.snapshotSeq,
       });
     }
+  }
+
+  // @req FR-BGSTAB-016 AC-7
+  private discardQueuedRecoverySnapshots(ws: WebSocket, sessionId: string): void {
+    const state = this.transportQueues.get(ws);
+    if (!state) {
+      return;
+    }
+    removeTransportMessages(state, message => (
+      message.sessionId === sessionId && isRecoverySnapshotMessage(message)
+    ));
   }
 
   // @req REL-BGSTAB-008
