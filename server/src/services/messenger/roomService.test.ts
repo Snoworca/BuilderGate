@@ -1947,6 +1947,52 @@ test('FR-MSG-010 AC-6 #384: a message still being retried in one session when an
   }
 });
 
+/** alice keeps a room with bob's b1 in it; bob also has b2, which is not in the room. */
+async function roomWithOneOfTwoSessions() {
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }]);
+  const bob = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }, { sessionKey: 'b2', name: 'helper' }]);
+  net.befriend('alice', 'bob');
+  const roomId = await roomWithBob(net, alice, bob, ['b1']);
+  return { net, alice, bob, roomId };
+}
+
+test('FR-MSG-010 AC-5 #384: a session that only went missing from the room here, because an older room of the keeping PC was applied over a newer one, still gets the next message', async () => {
+  const { net, alice, bob, roomId } = await roomWithOneOfTwoSessions();
+  await alice.svc.postFromUi(roomId, '처음 글');
+  await net.idle();
+  // The room as the keeping PC had it before b2 came in, as an answer made then and applied late carries it.
+  const older = net.calls.filter((call) => call.tool === DELIVER_TOOL && call.to === 'bob').at(-1)!.args.room as Rec;
+  assert.deepEqual((older.sessions as Rec[]).filter((session) => session.node === 'bob').map((session) => session.id), ['bob::b1']);
+  assert.equal((await bob.svc.invite(roomId, { sessions: ['b2'] }) as Rec).ok, true);
+  await net.idle();
+  await bob.svc.peerDeliver('alice', { roomId, room: older, messages: [] });
+  await net.idle();
+  const sessionsHere = async () => (((await bob.svc.getRoom(roomId, {}) as Rec).room as Rec).sessions as Rec[]).filter((session) => session.node === 'bob').map((session) => session.id);
+  assert.deepEqual(await sessionsHere(), ['bob::b1'], 'the older room took b2 out of the room here');
+  await alice.svc.postFromUi(roomId, '다시 보인 뒤 글');
+  await net.idle();
+  assert.deepEqual(await sessionsHere(), ['bob::b1', 'bob::b2'], 'the next push brings b2 back');
+  const pasted = JSON.stringify(bob.pastes);
+  for (const key of ['b1', 'b2']) assert.equal(pastesOf(bob, key, '다시 보인 뒤 글'), 1, `${key}: ${pasted}`);
+  assert.equal(pastesOf(bob, 'b2', '처음 글') + pastesOf(bob, 'b2', '자리를 비운 동안'), 0, `a message from before the session came in was pasted: ${pasted}`);
+});
+
+test('FR-MSG-010 AC-6 #384: a session taken out of the room and added again while this server is behind is not given the message from before it came back', async () => {
+  const { net, alice, bob, roomId } = await roomWithOneOfTwoSessions();
+  assert.equal((await bob.svc.removeMember(roomId, 'bob::b1') as Rec).ok, true);
+  await net.idle();
+  bob.pastes.length = 0;
+  await missOneMessage(net, alice, roomId);
+  assert.equal((await bob.svc.invite(roomId, { sessions: ['b1'] }) as Rec).ok, true);
+  await net.idle();
+  await alice.svc.postFromUi(roomId, '다시 들어온 뒤 글');
+  await net.idle();
+  const pasted = JSON.stringify(bob.pastes);
+  assert.equal(pastesOf(bob, 'b1', '놓친 글') + pastesOf(bob, 'b1', '자리를 비운 동안'), 0, `a message from while the session was out of the room was pasted: ${pasted}`);
+  assert.equal(pastesOf(bob, 'b1', '다시 들어온 뒤 글'), 1, pasted);
+});
+
 test('FR-MSG-010 AC-6 #384: a room stored before the join numbers of its sessions were kept still gives a session what this server missed', async () => {
   const net = new FakeNetwork();
   const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }]);
