@@ -71,7 +71,7 @@ test('SEC-DEC-004 AC-5: one shared function finds script elements, on…= attrib
 // @req SEC-DEC-004 AC-5
 test('SEC-DEC-004 AC-5: the check takes time in line with the text, also on tags that never close', () => {
   const started = Date.now();
-  for (const html of ['<a'.repeat(DECISION_BACKGROUND_HTML_MAX_BYTES / 2), '<a ' + 'x '.repeat(DECISION_BACKGROUND_HTML_MAX_BYTES / 2 - 2), '= '.repeat(DECISION_BACKGROUND_HTML_MAX_BYTES / 2)]) {
+  for (const html of ['<a'.repeat(DECISION_BACKGROUND_HTML_MAX_BYTES / 2), '<a ' + 'x '.repeat(DECISION_BACKGROUND_HTML_MAX_BYTES / 2 - 2), '= '.repeat(DECISION_BACKGROUND_HTML_MAX_BYTES / 2), '=' + ' '.repeat(DECISION_BACKGROUND_HTML_MAX_BYTES - 1)]) {
     assert.equal(decisionHtmlHasScripts(html), false);
   }
   assert.ok(Date.now() - started < 1_000, 'took ' + (Date.now() - started) + ' ms');

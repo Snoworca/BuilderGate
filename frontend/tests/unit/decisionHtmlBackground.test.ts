@@ -59,7 +59,10 @@ async function eventually(condition: () => boolean, rounds = 200): Promise<boole
 }
 
 interface Shape { background?: string; html?: 'plain' | 'scripted' | null }
-function record({ background = 'Why **now**.', html = 'plain' }: Shape = {}): DecisionRecord {
+function record(shape: Shape = {}): DecisionRecord {
+  // An explicit undefined background means none; only a missing one takes the default.
+  const background = 'background' in shape ? shape.background : 'Why **now**.';
+  const html = shape.html === undefined ? 'plain' : shape.html;
   return {
     id: 'DR-9', title: 'Login persistence', status: 'pending', revision: 0, formTypes: ['single'],
     requesterSessionKey: 'k-api', requesterAlias: 'api-server', requesterTabId: null, agentKind: 'claude',
@@ -103,7 +106,8 @@ test('SEC-DEC-004 AC-1: the HTML background shows in one iframe of the server do
   const frame = frameOf(container);
   assert.ok(frame, 'the frame sits in the background section');
   assert.equal(frame.getAttribute('sandbox'), SANDBOX);
-  for (const token of ['allow-same-origin', 'allow-top-navigation', 'allow-forms', 'allow-modals']) assert.equal(frame.sandbox.contains(token), false, token);
+  const tokens = (frame.getAttribute('sandbox') ?? '').split(/\s+/);
+  for (const token of ['allow-same-origin', 'allow-top-navigation', 'allow-forms', 'allow-modals']) assert.equal(tokens.includes(token), false, token);
   assert.equal(frame.getAttribute('srcdoc'), BLOCKED);
   assert.equal(frame.getAttribute('title'), en['decision.background.htmlFrameTitle']);
   const { DECISION_HTML_FRAME_SANDBOX } = await loadFrame();
@@ -119,31 +123,31 @@ test('FR-DEC-003 AC-23: the markdown background comes first and the HTML frame b
   const frame = frameOf(both.container);
   assert.ok(markdown && frame);
   assert.ok(markdown.compareDocumentPosition(frame) & view().Node.DOCUMENT_POSITION_FOLLOWING, 'the frame follows the markdown');
-  assert.equal(both.container.querySelector('.decision-items iframe'), null, 'no frame in an item');
+  assert.equal(both.container.querySelector('.decision-items iframe') === null, true, 'no frame in an item');
   assert.ok(both.container.querySelector('.decision-items .decision-md'), 'the item detail is markdown');
   await both.cleanup();
 
   const htmlOnly = await openWindow({ background: undefined });
   assert.ok(frameOf(htmlOnly.container), 'the HTML background alone still shows in the background section');
-  assert.equal(htmlOnly.container.querySelector('.decision-background .decision-md'), null);
+  assert.equal(htmlOnly.container.querySelector('.decision-background .decision-md') === null, true);
   await htmlOnly.cleanup();
 
   const markdownOnly = await openWindow({ html: null });
   assert.ok(markdownOnly.container.querySelector('.decision-background .decision-md'));
-  assert.equal(markdownOnly.container.querySelector('iframe'), null);
+  assert.equal(markdownOnly.container.querySelector('iframe') === null, true);
 });
 
 // @req SEC-DEC-004 AC-5 AC-6
 test('SEC-DEC-004 AC-5 AC-6: HTML with scripts shows a warning bar at the top with Allow this time and Always allow, and the frame stays blocked', async () => {
   const plain = await openWindow();
-  assert.equal(warningOf(plain.container), null, 'HTML without scripts shows no warning');
+  assert.equal(warningOf(plain.container) === null, true, 'HTML without scripts shows no warning');
   await plain.cleanup();
 
   const { container } = await openWindow({ html: 'scripted' });
   const warning = warningOf(container);
   assert.ok(warning, 'the warning bar');
   const scroller = container.querySelector('.decision-view');
-  assert.equal(scroller?.firstElementChild, warning, 'at the top of the window');
+  assert.equal(scroller?.firstElementChild === warning, true, 'at the top of the window');
   assert.ok(warning.textContent?.includes(en['decision.htmlScripts.warning']));
   const labels = [...warning.querySelectorAll('button')].map((button) => button.textContent);
   assert.deepEqual(labels, [en['decision.htmlScripts.allowOnce'], en['decision.htmlScripts.allowAlways']]);
@@ -154,7 +158,7 @@ test('SEC-DEC-004 AC-5 AC-6: HTML with scripts shows a warning bar at the top wi
 test('SEC-DEC-004 AC-7: Allow this time runs the scripts in this window only and asks again on the next showing', async () => {
   const first = await openWindow({ html: 'scripted' });
   await press(warningOf(first.container)?.querySelector('.decision-html-allow-once'));
-  assert.equal(warningOf(first.container), null);
+  assert.equal(warningOf(first.container) === null, true);
   assert.equal(frameOf(first.container)?.getAttribute('srcdoc'), ALLOWED);
   assert.equal(view().localStorage.getItem(KEY), null, 'nothing stored');
   await first.cleanup();
@@ -170,13 +174,13 @@ test('SEC-DEC-004 AC-7: Always allow stores the choice and every window shows sc
   await press(warningOf(first.container)?.querySelector('.decision-html-allow-always'));
   assert.equal(view().localStorage.getItem(KEY), 'true');
   for (const shown of [first, second]) {
-    assert.equal(warningOf(shown.container), null);
+    assert.equal(warningOf(shown.container) === null, true);
     assert.equal(frameOf(shown.container)?.getAttribute('srcdoc'), ALLOWED);
   }
   await first.cleanup();
   await second.cleanup();
   const later = await openWindow({ html: 'scripted' });
-  assert.equal(warningOf(later.container), null, 'remembered');
+  assert.equal(warningOf(later.container) === null, true, 'remembered');
 });
 
 // @req SEC-DEC-004 AC-8
@@ -189,7 +193,7 @@ test('SEC-DEC-004 AC-8: a stored false, an invalid value or a blocked storage as
   }
   view().localStorage.setItem(KEY, 'true');
   const shown = await openWindow({ html: 'scripted' });
-  assert.equal(warningOf(shown.container), null);
+  assert.equal(warningOf(shown.container) === null, true);
   const { decisionHtmlScriptsAlways } = await loadFrame();
   await act(async () => { decisionHtmlScriptsAlways.write(false); });
   await settle();
@@ -244,7 +248,7 @@ test('FR-DEC-011 AC-14: the frame starts in the window theme and gets {type: bgd
   await act(async () => { chooseDecisionTheme('light'); });
   await settle();
   assert.deepEqual(posted, [{ data: { type: 'bgdr-theme', theme: 'light' }, origin: '*' }]);
-  assert.equal(frameOf(container), frame, 'the same frame');
+  assert.equal(frameOf(container) === frame, true, 'the same frame');
   assert.equal(frame.getAttribute('srcdoc'), BLOCKED, 'not rebuilt');
 });
 
