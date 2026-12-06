@@ -38,7 +38,7 @@ const props = (fields: Partial<DecisionSummaryProps> = {}): DecisionSummaryProps
     { no: 2, title: 'Notes', later: false, parts: [] },
     { no: 3, title: 'Expiry', later: false, parts: [] },
   ],
-  targetAlias: 'api-server', pressEnter: true, onPressEnterChange: nothing,
+  targetAlias: 'api-server',
   preview: 'line 1\nline 2', recorded: false,
   waitingQuestions: [2], ...fields,
 });

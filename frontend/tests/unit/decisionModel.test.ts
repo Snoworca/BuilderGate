@@ -1389,7 +1389,7 @@ const session = (sessionKey: string, fields: Partial<DecisionTargetCandidate> = 
   sessionKey, alias: 'alias-' + sessionKey, cwd: null, agentKind: null, workspaceId: null, ...fields,
 });
 
-test('FR-DEC-007 AC-1: the summary shows the chosen answers, the target session, the Press Enter too toggle and the server preview verbatim', async () => {
+test('FR-DEC-007 AC-1: the summary shows the chosen answers, the target session and the server preview verbatim, and no Press Enter too switch', async () => {
   const client = fakeClient(record({ draft: [answerRow(1, { selectedOptionKeys: ['a'] }), answerRow(3, { text: 'Signed out' }), answerRow(4, { via: 'deferred' })] }));
   await openWindow(client);
   const answers = summary()?.querySelector('.decision-summary-answers');
@@ -1398,10 +1398,7 @@ test('FR-DEC-007 AC-1: the summary shows the chosen answers, the target session,
   assert.match(answers.textContent ?? '', /Signed out/);
   has(answers.textContent, 'decision.option.decideLater');
   assert.match(summary()?.querySelector('.decision-summary-target')?.textContent ?? '', /api-server/);
-  const enter = summary()?.querySelector('.decision-summary-enter input[type="checkbox"]') as HTMLInputElement | null;
-  assert.ok(enter, 'the Press Enter too toggle');
-  assert.equal(enter.checked, true, 'on by default (AC-2)');
-  has(summary()?.querySelector('.decision-summary-enter')?.textContent, 'decision.summary.pressEnter');
+  assert.equal(noEnterSwitch(), true, 'no Press Enter too switch');
   assert.equal(summary()?.querySelector('.decision-preview')?.textContent, SERVER_PREVIEW, 'the preview is the text the server built');
   client.deliveryView = deliveryOf({ text: 'second server preview' });
   await click(option(document, 2, 'p')?.querySelector('.decision-option-label'));
@@ -1424,46 +1421,52 @@ test('FR-DEC-007 AC-1: a request whose requester session is gone shows its targe
 });
 
 const PRESS_ENTER_KEY = 'buildergate.decision.pressEnter';
-const enterSwitch = () => summary()?.querySelector('.decision-summary-enter input[type="checkbox"]') as HTMLInputElement | null;
+/** No switch or checkbox in the summary: it has no Press Enter too switch, nor anything to turn Enter off with. */
+function noEnterSwitch(): boolean {
+  const shown = summary();
+  return shown !== null && shown !== undefined && shown.querySelector('.decision-summary-enter, input[type="checkbox"], [role="switch"]') === null;
+}
 
-test('FR-DEC-007 AC-2: Press Enter too starts on, and inserting with it on asks nothing first and submits with Enter', async () => {
+test('FR-DEC-007 AC-2: Decide submits with pressEnter true, asks nothing first and offers no switch to turn Enter off', async () => {
   const client = fakeClient(record({ draft: fullDraft() }));
   await openWindow(client);
-  assert.equal(enterSwitch()?.checked, true, 'on by default');
+  assert.equal(noEnterSwitch(), true, 'no switch');
   await click(decide(document));
   assert.ok(document.querySelector('.decision-enter-warning') === null, 'no warning before inserting');
   assert.equal(client.submits.length, 1, 'submitted at once');
-  assert.deepEqual(client.submitEnters, [true], 'with Press Enter too');
+  assert.deepEqual(client.submitEnters, [true], 'always with Enter');
 });
 
-test('FR-DEC-007 AC-2: the last choice, off or on again, is kept in localStorage buildergate.decision.pressEnter for every later request', async () => {
-  const client = fakeClient(record({ draft: fullDraft() }));
-  const first = await openWindow(client);
-  await click(enterSwitch());
-  assert.equal(view().localStorage.getItem(PRESS_ENTER_KEY), 'false');
-  await click(decide(document));
-  assert.deepEqual(client.submitEnters, [false], 'the decision went without Enter');
-  await first.cleanup();
-  const later = fakeClient(record({ draft: fullDraft() }));
-  const second = await openWindow(later);
-  assert.equal(enterSwitch()?.checked, false, 'the next request starts from the last choice');
-  await click(decide(document));
-  assert.deepEqual(later.submitEnters, [false]);
-  await second.cleanup();
-  await openWindow(fakeClient(record({ draft: fullDraft() })));
-  await click(enterSwitch());
-  assert.equal(view().localStorage.getItem(PRESS_ENTER_KEY), 'true', 'turned on again, on is kept');
-  assert.equal(enterSwitch()?.checked, true);
+test('FR-DEC-007 AC-2: a value left in localStorage buildergate.decision.pressEnter, false or anything else, is ignored', async () => {
+  for (const stored of ['false', 'maybe', 'true']) {
+    view().localStorage.setItem(PRESS_ENTER_KEY, stored);
+    const client = fakeClient(record({ draft: fullDraft() }));
+    const shown = await openWindow(client);
+    assert.equal(noEnterSwitch(), true, 'no switch with ' + stored);
+    await click(decide(document));
+    assert.deepEqual(client.submitEnters, [true], 'with Enter whatever was stored: ' + stored);
+    assert.equal(view().localStorage.getItem(PRESS_ENTER_KEY), stored, 'the stored value is neither read nor rewritten');
+    await shown.cleanup();
+  }
 });
 
-test('FR-DEC-007 AC-2: a stored value that is not true or false, or a blocked storage, starts the switch on', async () => {
-  view().localStorage.setItem(PRESS_ENTER_KEY, 'maybe');
-  await openWindow(fakeClient(record({ draft: fullDraft() })));
-  assert.equal(enterSwitch()?.checked, true);
-  const { readStoredFlag } = await import('../../src/components/decision/decisionStoredFlag.ts');
-  const blocked = { getItem: () => { throw new Error('SecurityError'); } };
-  assert.equal(readStoredFlag(blocked, PRESS_ENTER_KEY, true), true, 'a storage that throws reads as on');
-  assert.equal(readStoredFlag(null, PRESS_ENTER_KEY, true), true, 'no storage reads as on');
+test('FR-DEC-007 AC-2: the decision window, the address page and the phone all submit with pressEnter true', async () => {
+  view().localStorage.setItem(PRESS_ENTER_KEY, 'false');
+  for (const surface of ['window', 'page', 'mobile'] as const) {
+    const client = fakeClient(record({ draft: fullDraft() }));
+    const shown = await openWindow(client, surface);
+    if (surface === 'mobile') {
+      // The phone view decides from its summary step, after the items.
+      for (let step = 0; step < 10 && document.querySelector('button.decision-mobile-next'); step += 1) await click(document.querySelector('button.decision-mobile-next'));
+      assert.equal(noEnterSwitch(), true, 'no switch on the phone');
+      await click(document.querySelector('button.decision-mobile-decide'));
+    } else {
+      assert.equal(noEnterSwitch(), true, 'no switch on ' + surface);
+      await click(decide(document));
+    }
+    assert.deepEqual(client.submitEnters, [true], surface);
+    await shown.cleanup();
+  }
 });
 
 test('FR-DEC-007 AC-3: a waiting delivery is a banner with its reason, the elapsed wait and the actions offered', async () => {
@@ -2960,23 +2963,22 @@ test('FR-DEC-007 AC-15: of several open windows only the one whose decision was 
   assert.deepEqual([...a.went, ...b.went], ['k-api']);
 });
 
-test('FR-DEC-013 AC-8: Decide again starts Press Enter too from the earlier decision and leaves the remembered choice alone', async () => {
+test('FR-DEC-013 AC-8 FR-DEC-007 AC-2: Decide again shows no Press Enter too switch and submits the correction with pressEnter true, whatever the earlier decision or the stored value said', async () => {
   view().localStorage.setItem(PRESS_ENTER_KEY, 'false');
-  const onBefore = fakeClient(deliveredRecord({ deliveryEnter: true }));
-  onBefore.deliveryView = deliveryOf({ state: 'delivered', targetSessionKey: 'k-api', deliveredAt: '2026-12-02T03:06:00.000Z', text: 'TYPED TEXT' });
-  const first = await openTracked(onBefore);
-  await click(decideAgain());
-  assert.equal(enterSwitch()?.checked, true, 'from deliveryEnter, not the remembered off');
-  await first.cleanup();
-  view().localStorage.removeItem(PRESS_ENTER_KEY);
-  const offBefore = fakeClient(deliveredRecord({ deliveryEnter: false }));
-  offBefore.deliveryView = deliveryOf({ state: 'delivered', targetSessionKey: 'k-api', deliveredAt: '2026-12-02T03:06:00.000Z', text: 'TYPED TEXT' });
-  const second = await openTracked(offBefore);
-  await click(decideAgain());
-  assert.equal(enterSwitch()?.checked, false, 'from deliveryEnter, not the default on');
-  await second.cleanup();
-  await openWindow(fakeClient(record({ draft: fullDraft() })));
-  assert.equal(enterSwitch()?.checked, true, 'a new request still starts from the default');
+  for (const deliveryEnter of [false, true]) {
+    const client = fakeClient(deliveredRecord({ deliveryEnter }));
+    client.deliveryView = deliveryOf({ state: 'delivered', targetSessionKey: 'k-api', deliveredAt: '2026-12-02T03:06:00.000Z', text: 'TYPED TEXT' });
+    const shown = await openTracked(client);
+    assert.equal(noEnterSwitch(), true, 'no switch on the decided request');
+    await click(decideAgain());
+    assert.equal(noEnterSwitch(), true, 'no switch while deciding again');
+    await click(option(document, 1, 'b')?.querySelector('.decision-option-label'));
+    await click(decide(document));
+    assert.equal(client.submits.length, 1, 'the correction was submitted');
+    assert.equal(client.submits[0].expectedRevision !== undefined, true, 'as a correction');
+    assert.deepEqual(client.submitEnters, [true], 'with Enter after an earlier decision with deliveryEnter ' + deliveryEnter);
+    await shown.cleanup();
+  }
 });
 
 test('FR-DEC-013 AC-8 FR-DEC-007 AC-13: a correction made here closes and moves only once the correction itself is delivered', async () => {
