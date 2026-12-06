@@ -9,7 +9,7 @@ import { isIP } from 'node:net';
 import { finished, pipeline, type Readable } from 'node:stream';
 import tls, { type TLSSocket } from 'node:tls';
 import { normalizeFingerprint } from '../peer/peerLinkSettings.js';
-import type { ByteRange } from './blobFs.js';
+import type { BlobOpenResult } from './blobStore.js';
 import { FILE_GRANT_SCHEME, type FileGrants } from './fileGrant.js';
 
 export const ROOM_FILE_PATH = '/mcp/room-file';
@@ -18,10 +18,7 @@ const CONNECT_TIMEOUT_MS = 10_000;
 
 /** @req SEC-MSG-002 AC-1 AC-5: what the room service answers for a node asking for a file of a room. */
 export interface PeerFileSource {
-  openFileForPeer(node: string, roomId: string, id: string): Promise<
-    | { ok: true; size: number; read(range?: ByteRange): Readable; release(): void }
-    | { ok: false; code: string }
-  >;
+  openFileForPeer(node: string, roomId: string, id: string): Promise<Extract<BlobOpenResult, { ok: true }> | { ok: false; code: string }>;
 }
 
 export type RoomFileAnswer =

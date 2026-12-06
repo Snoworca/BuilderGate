@@ -487,6 +487,8 @@
 .msgr-att-tile.is-removed img, .msgr-att-tile.is-not-here img, .msgr-att-tile.is-unavailable img { opacity: 0.5; }
 .msgr-att-open { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
 .msgr-att-tile .msgr-att-state { position: absolute; left: var(--sp-1); bottom: var(--sp-1); padding: 1px 6px; border-radius: var(--r-pill); background: var(--bg-raised); }
+/* @req FR-MSG-036 AC-6: the spinner of a photo being fetched sits over its corner, so the tile keeps its size. */
+.msgr-att-tile .ui-spinner { position: absolute; top: var(--sp-1); right: var(--sp-1); }
 .msgr-att-card { display: flex; align-items: center; gap: var(--sp-2); padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); }
 .msgr-att-card.is-removed, .msgr-att-card.is-not-here, .msgr-att-card.is-unavailable { background: var(--bg-sunken); }
 .msgr-att-mark { flex: none; min-width: 36px; padding: 2px 4px; border-radius: var(--r-sm); background: var(--accent-tint); color: var(--accent-text); font-size: var(--fs-2xs); font-weight: var(--fw-bold); text-align: center; }

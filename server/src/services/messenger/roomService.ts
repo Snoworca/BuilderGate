@@ -18,10 +18,10 @@ import path from 'node:path';
 import type { BlobFs } from './blobFs.js';
 import { BLOB_ID, type BlobOpenResult, type BlobReferences, type BlobStore } from './blobStore.js';
 import { ATTACHMENTS_MAX, PEER_FILE_BYTES_MAX, SNIFF_BYTES, parseAttachments, sniffImageType, type Attachment } from './attachments.js';
-import { createRoomFiles, type RoomFileState, type RoomFiles } from './roomFiles.js';
-import { createFileFetcher, FILE_CHUNK_BYTES, FILE_PEER_TOOLS, type FileFetcher } from './fileFetch.js';
-import { createFileGrants, type FileGrants } from './fileGrant.js';
-import { createFileHttpGet, ROOM_FILE_PATH, type FileHttpGet } from './fileHttp.js';
+import { createRoomFiles, type RoomFileFetched, type RoomFileState, type RoomFiles } from './roomFiles.js';
+import { createFileFetcher, FILE_CHUNK_BYTES, FILE_PEER_TOOLS, type FileFetchCode, type FileFetcher, type FileFetchResult } from './fileFetch.js';
+import type { FileGrants } from './fileGrant.js';
+import { ROOM_FILE_PATH, type FileHttpGet } from './fileHttp.js';
 import {
   bytesToMove, checkChosenDirectory, checkMoveTarget, createMoveSlot, moveStorage, planMove, readStoreMarker, resolveStorage, writeStoreMarker,
   type MoveTarget, type StorageResolution, type TargetCheck,
@@ -107,10 +107,10 @@ export interface RoomServiceDeps {
   log?: (event: Rec) => void;
   /** @req FR-MSG-029 FR-MSG-030: the file store, its disk and what the start found; absent in tests that need no files. */
   storage?: RoomStoragePort;
-  /** @req SEC-MSG-002 AC-2: the file grants this server issues (keys.json fileGrantKey); an in-memory key when absent. */
-  grants?: FileGrants;
+  /** @req SEC-MSG-002 AC-2: the file grants this server issues (keys.json fileGrantKey). */
+  grants: FileGrants;
   /** @req IR-MSG-001 AC-4 SEC-MSG-002 AC-7: the getter for another server's https file address, pinned to its fingerprint. */
-  httpGet?: FileHttpGet;
+  httpGet: FileHttpGet;
 }
 
 export interface RoomStoragePort {
@@ -390,14 +390,13 @@ export class RoomService {
   private readonly filesPending = new Map<string, Set<string>>();
 
   constructor(private readonly deps: RoomServiceDeps) {
-    const secret = randomBytes(32);
-    this.grants = deps.grants ?? createFileGrants({ secret: () => secret, now: () => this.now().getTime() });
+    this.grants = deps.grants;
     const files = deps.storage?.files;
     this.fetcher = files ? createFileFetcher({
       files,
       call: (node, tool, args) => deps.transport.call(node, tool, args),
       isConnected: (node) => deps.transport.isConnected(node),
-      httpGet: deps.httpGet ?? createFileHttpGet(),
+      httpGet: deps.httpGet,
       maxFileBytes: () => this.settings.maxFileBytes,
     }) : null;
     // @req FR-MSG-036 AC-5: the fetcher port of the room files is fetchFile, asked in the D-083 order.
@@ -760,18 +759,9 @@ export class RoomService {
     if (!BLOB_ID.test(fileId)) return fail('VALIDATION_ERROR', { fieldErrors: { fileId: '64 hex characters' } });
     const attachment = this.roomFiles?.attachment(roomId, fileId);
     if (!this.roomFiles || !attachment) return fail('FILE_NOT_FOUND');
-    const state = await this.roomFiles.ensureLocal(roomId, fileId);
-    const refusal = this.fileRefusal(roomId, fileId, state);
+    // @req FR-MSG-035 AC-6 IR-MSG-001 AC-5 AC-6 AC-9: a failed fetch is refused with its own code, any other state by its refusal.
+    const { state, refusal = FILE_STATE_REFUSALS[state as keyof typeof FILE_STATE_REFUSALS] } = await this.roomFiles.ensure(roomId, fileId);
     return { ok: true, attachment, state, ...(refusal ? { refusal } : {}) };
-  }
-
-  /**
-   * @req FR-MSG-035 AC-6 IR-MSG-001 AC-6 AC-9: why a file in that state cannot be read here. Unavailable while the store is open
-   * comes from a fetch: the PC that has the file is off.
-   */
-  private fileRefusal(roomId: string, fileId: string, state: RoomFileState): string | undefined {
-    if (state === 'unavailable' && this.roomFiles?.localState(roomId, fileId) === 'not-here') return 'FILE_UNAVAILABLE';
-    return FILE_STATE_REFUSALS[state as keyof typeof FILE_STATE_REFUSALS];
   }
 
   /**
@@ -836,23 +826,24 @@ export class RoomService {
    * @req FR-MSG-036 AC-5 IR-MSG-001 AC-8: the fetcher port of the room files. A member asks the keeping PC first and, on
    * FILE_NOT_HERE, the uploader; the keeping PC asks the uploader, and records the file removed when the uploader lost it.
    */
-  private async fetchOnDemand(roomId: string, id: string): Promise<RoomFileState> {
+  private async fetchOnDemand(roomId: string, id: string): Promise<RoomFileFetched> {
     const record = this.visible(roomId);
-    if (!record) return 'unavailable';
+    if (!record) return fetchedFile(UNAVAILABLE);
     const host = this.isHost(record.room);
-    const outcome = await this.pullFile(record, id, [host ? undefined : record.room.hostNode, this.roomFiles?.uploader(roomId, id)]);
-    if (outcome === 'removed' && host) this.recordFilesRemoved(roomId, [id]);
-    return outcome === 'nowhere' ? 'not-here' : outcome;
+    const got = await this.pullFile(record, id, [host ? undefined : record.room.hostNode, this.roomFiles?.uploader(roomId, id)]);
+    if (failedWith(got, 'FILE_REMOVED') && host) this.recordFilesRemoved(roomId, [id]);
+    return fetchedFile(got);
   }
 
   /**
    * @req IR-MSG-001 AC-8 AC-9 FR-MSG-036 AC-4: asks each holder in turn (this PC and repeats skipped) until one gives the file.
-   * nowhere and removed mean no holder had it (removed: the uploader lost it); an offline holder ends the turn as unavailable.
+   * FILE_NOT_HERE and FILE_REMOVED mean no holder had it (removed: the uploader lost it); any other failure ends the turn with
+   * its own code (an offline holder FILE_UNAVAILABLE, bytes that are not the file FILE_HASH_MISMATCH).
    */
-  private async pullFile(record: RoomRecord, id: string, holders: ReadonlyArray<string | undefined>): Promise<'here' | 'nowhere' | 'removed' | 'too-large' | 'unavailable'> {
+  private async pullFile(record: RoomRecord, id: string, holders: ReadonlyArray<string | undefined>): Promise<FileFetchResult> {
     const roomId = record.room.id;
     const attachment = this.roomFiles?.attachment(roomId, id);
-    if (!this.fetcher || !attachment) return 'unavailable';
+    if (!this.fetcher || !attachment) return UNAVAILABLE;
     const self = this.self();
     const asked: string[] = [];
     let removed = false;
@@ -860,11 +851,11 @@ export class RoomService {
       if (!from || sameNode(from, self) || asked.some((node) => sameNode(node, from))) continue;
       asked.push(from);
       const got = await this.fetcher.fetchFile({ roomId, id, from, size: attachment.size });
-      if (got.ok) return 'here';
+      if (got.ok) return got;
       if (got.code === 'FILE_REMOVED') removed = true;
-      else if (got.code !== 'FILE_NOT_HERE') return got.code === 'FILE_TOO_LARGE' ? 'too-large' : 'unavailable';
+      else if (got.code !== 'FILE_NOT_HERE') return got;
     }
-    return removed ? 'removed' : 'nowhere';
+    return { ok: false, code: removed ? 'FILE_REMOVED' : 'FILE_NOT_HERE' };
   }
 
   /** @req FR-MSG-036 AC-1 AC-3: the keeping PC copies each file of these messages from another node that it lacks, in the background. */
@@ -875,8 +866,8 @@ export class RoomService {
       if (message.from.kind === 'system' || sameNode(message.from.node, self)) continue;
       for (const { id } of message.attachments ?? []) {
         if (this.roomFiles?.localState(roomId, id) !== 'not-here') continue;
-        this.track(this.pullFile(record, id, [message.from.node]).then((outcome) => {
-          if (outcome === 'removed') this.recordFilesRemoved(roomId, [id]);
+        this.track(this.pullFile(record, id, [message.from.node]).then((got) => {
+          if (failedWith(got, 'FILE_REMOVED')) this.recordFilesRemoved(roomId, [id]);
         }));
       }
     }
@@ -911,8 +902,8 @@ export class RoomService {
       const nowhere: string[] = [];
       try {
         for (const id of missing) {
-          const outcome = await this.pullFile(record, id, [oldHost, index.uploader(roomId, id)]);
-          if (outcome === 'nowhere' || outcome === 'removed') nowhere.push(id);
+          const got = await this.pullFile(record, id, [oldHost, index.uploader(roomId, id)]);
+          if (failedWith(got, 'FILE_NOT_HERE') || failedWith(got, 'FILE_REMOVED')) nowhere.push(id);
           pending.delete(id);
           this.changed(roomId, 'room');
         }
@@ -3871,6 +3862,7 @@ export class RoomService {
       unread += 1;
       if (message.to.some((id) => sameNode(id, self) || mine.has(id))) mention += 1;
     }
+    const filesPending = this.filesPending.get(record.room.id)?.size ?? 0;
     return {
       id: record.room.id,
       name: record.room.name,
@@ -3888,7 +3880,7 @@ export class RoomService {
       invitesWaitingHost: record.meta.pendingInvites.filter((pending) => pending.needsTicket).map((pending) => pending.invitee),
       visibility: roomVisibility(record.room),
       ...(record.meta.joinNotice ? { joinNotice: true as const } : {}),
-      ...(this.filesPending.get(record.room.id)?.size ? { filesPending: this.filesPending.get(record.room.id)!.size } : {}),
+      ...(filesPending > 0 ? { filesPending } : {}),
     };
   }
 
@@ -4362,6 +4354,23 @@ async function* keepingHead(source: AsyncIterable<Uint8Array>, head: { bytes: Ui
 const FILE_STATE_REFUSALS = {
   'not-here': 'FILE_NOT_ON_THIS_PC', removed: 'FILE_REMOVED', unavailable: 'STORAGE_UNAVAILABLE', 'too-large': 'FILE_TOO_LARGE',
 } as const;
+
+const UNAVAILABLE: FileFetchResult = Object.freeze({ ok: false, code: 'FILE_UNAVAILABLE' });
+
+/** @req IR-MSG-001 AC-5 AC-6 AC-9: the state a fetch failure leaves; the two failures of the fetch itself keep their code. */
+const FETCH_FAILURE_STATES = {
+  FILE_NOT_HERE: 'not-here', FILE_REMOVED: 'removed', FILE_TOO_LARGE: 'too-large', FILE_UNAVAILABLE: 'unavailable', FILE_HASH_MISMATCH: 'unavailable',
+} as const satisfies Record<FileFetchCode, RoomFileState>;
+
+function failedWith(got: FileFetchResult, code: FileFetchCode): boolean {
+  return !got.ok && got.code === code;
+}
+
+function fetchedFile(got: FileFetchResult): RoomFileFetched {
+  if (got.ok) return { state: 'here' };
+  const state = FETCH_FAILURE_STATES[got.code];
+  return state === 'unavailable' ? { state, refusal: got.code } : { state };
+}
 
 /** @req IR-MSG-001 AC-1 AC-4 SEC-MSG-002 AC-8: the https file address on each wss address of the LAN listener; a ws one offers none. */
 function fileUrls(peerUrls: readonly string[], roomId: string, id: string): string[] {

@@ -30,6 +30,8 @@ export const MESSENGER_STATUS_BY_CODE: Readonly<Record<string, number>> = {
   STORAGE_UNAVAILABLE: 503,
   /** @req IR-MSG-001 AC-9: the PC that has the file is off; asked again on the next request. */
   FILE_UNAVAILABLE: 503,
+  /** @req IR-MSG-001 AC-5: the PC that has the file answered with bytes that are not the file; nothing was stored. */
+  FILE_HASH_MISMATCH: 502,
   STORAGE_MOVING: 503,
   // @req FR-MSG-031 AC-9: the file codes.
   FILE_TOO_LARGE: 413,

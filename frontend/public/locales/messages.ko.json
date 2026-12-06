@@ -2546,6 +2546,7 @@
   "messenger.error.FILE_NOT_ON_THIS_PC": "이 파일은 아직 이 PC에 없습니다. 잠시 뒤에 다시 시도하세요.",
   "messenger.error.FILE_REMOVED": "공간을 확보하려고 지운 파일입니다. 보낸 사람에게 다시 보내 달라고 하세요.",
   "messenger.error.FILE_UNAVAILABLE": "이 파일이 있는 PC가 꺼져 있습니다. 그 PC가 켜지면 다시 시도하세요.",
+  "messenger.error.FILE_HASH_MISMATCH": "받은 파일이 원본과 달라서 저장하지 않았습니다. 나중에 다시 시도하세요.",
   "messenger.error.TOO_MANY_FILES": "메시지 하나에 파일을 10개까지 보낼 수 있습니다. 파일을 몇 개 빼세요.",
   "messenger.error.TOO_MANY_UPLOADS": "올리는 중인 파일이 너무 많습니다. 잠시 뒤에 다시 시도하세요.",
   "messenger.error.FILE_TOO_LARGE_FOR_ROOM": "이 방을 보관하는 PC의 파일 크기 한도보다 큰 파일이 있습니다. 그 파일을 빼고 다시 보내세요.",

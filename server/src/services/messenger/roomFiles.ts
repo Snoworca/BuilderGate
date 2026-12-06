@@ -10,8 +10,14 @@ export type RoomFileState = 'here' | 'not-here' | 'removed' | 'unavailable' | 't
 /** @req FR-MSG-036 AC-5: what the room view shows; remote is a file on another PC that a fetch has not missed yet. */
 export type RoomFileView = RoomFileState | 'remote';
 
+/** @req IR-MSG-001 AC-5 AC-9: what a fetch left, with the code a read is refused with when the fetch itself failed. */
+export interface RoomFileFetched {
+  state: RoomFileState;
+  refusal?: string;
+}
+
 export interface RoomFileFetcher {
-  fetch(roomId: string, id: string): Promise<RoomFileState>;
+  fetch(roomId: string, id: string): Promise<RoomFileState | RoomFileFetched>;
 }
 
 /** @req FR-MSG-035 AC-10 C-026: until a server-to-server path exists, a file that is not here stays not-here. */
@@ -33,6 +39,8 @@ export interface RoomFiles extends BlobReferences {
   /** What this PC can say without asking another one; ensureLocal asks the fetcher when this is not-here. */
   localState(roomId: string, id: string): RoomFileState;
   ensureLocal(roomId: string, id: string): Promise<RoomFileState>;
+  /** @req IR-MSG-001 AC-5 AC-9: ensureLocal with the code of a failed fetch, so a read is refused for what happened. */
+  ensure(roomId: string, id: string): Promise<RoomFileFetched>;
   /** @req FR-MSG-036 AC-5: localState for the room view, where not-here reads remote until a fetch found the file on no PC. */
   viewState(roomId: string, id: string): RoomFileView;
 }
@@ -86,6 +94,17 @@ export function createRoomFiles(deps: {
     return attachment.size > maxFileBytes() ? 'too-large' : 'not-here';
   };
 
+  const ensure = async (roomId: string, id: string): Promise<RoomFileFetched> => {
+    const local = localState(roomId, id);
+    if (local !== 'not-here') return { state: local };
+    const answer = await fetcher.fetch(roomId, id);
+    const fetched = typeof answer === 'string' ? { state: answer } : answer;
+    const missed = rooms.get(roomId)?.missed;
+    if (fetched.state === 'not-here' || fetched.state === 'removed') missed?.add(id);
+    else if (fetched.state === 'here') missed?.delete(id);
+    return fetched;
+  };
+
   return {
     indexRoom(roomId, log, outbox) {
       const index = emptyIndex();
@@ -107,15 +126,8 @@ export function createRoomFiles(deps: {
     ids: (roomId) => [...(rooms.get(roomId)?.files.keys() ?? [])],
     uploader: (roomId, id) => rooms.get(roomId)?.uploaders.get(id),
     localState,
-    async ensureLocal(roomId, id) {
-      const local = localState(roomId, id);
-      if (local !== 'not-here') return local;
-      const fetched = await fetcher.fetch(roomId, id);
-      const missed = rooms.get(roomId)?.missed;
-      if (fetched === 'not-here' || fetched === 'removed') missed?.add(id);
-      else if (fetched === 'here') missed?.delete(id);
-      return fetched;
-    },
+    ensureLocal: async (roomId, id) => (await ensure(roomId, id)).state,
+    ensure,
     viewState(roomId, id) {
       const local = localState(roomId, id);
       if (local !== 'not-here') return local;

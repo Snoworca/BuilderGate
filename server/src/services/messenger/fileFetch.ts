@@ -5,6 +5,7 @@
 // hash is the id. One running fetch per id, kept in a Map of promises: two readers of one file share one download.
 import type { BlobStore } from './blobStore.js';
 import type { FileHttpGet } from './fileHttp.js';
+import { sameNode } from './types.js';
 
 type Rec = Record<string, unknown>;
 
@@ -62,7 +63,8 @@ function readGrant(answer: Rec): Grant | null {
 }
 
 export function createFileFetcher(deps: FileFetchDeps): FileFetcher {
-  const running = new Map<string, Promise<FileFetchResult>>();
+  /** By id: the running download and the holder it asks. */
+  const running = new Map<string, { from: string; result: Promise<FileFetchResult> }>();
 
   /** A grant, or why there is none: the holder's FILE_NOT_HERE and FILE_REMOVED are passed on, an offline holder is unavailable. */
   const askGrant = async (request: FileFetchRequest): Promise<Grant | FileFetchResult> => {
@@ -130,14 +132,18 @@ export function createFileFetcher(deps: FileFetchDeps): FileFetcher {
     return failure('FILE_HASH_MISMATCH');
   };
 
+  // @req FR-MSG-036 AC-4 IR-MSG-001 AC-8: a reader of another holder shares the download, not that holder's failure; when the
+  // shared one fails it asks its own holder once the entry is gone.
+  const fetchFile = (request: FileFetchRequest): Promise<FileFetchResult> => {
+    const known = running.get(request.id);
+    if (known) return sameNode(known.from, request.from) ? known.result : known.result.then((got) => (got.ok ? got : fetchFile(request)));
+    const result = download(request).finally(() => running.delete(request.id));
+    running.set(request.id, { from: request.from, result });
+    return result;
+  };
+
   return {
-    fetchFile(request) {
-      const known = running.get(request.id);
-      if (known) return known;
-      const started = download(request).finally(() => running.delete(request.id));
-      running.set(request.id, started);
-      return started;
-    },
+    fetchFile,
     running: () => running.size,
   };
 }

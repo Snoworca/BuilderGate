@@ -2,6 +2,7 @@
 // @req FR-MSG-033 AC-10
 // @req FR-MSG-035 AC-9
 // @req FR-MSG-036 AC-6 AC-7
+import { Spinner } from '../ui';
 import { t } from '../../i18n/i18n.ts';
 import { STATE_KEYS, canOpen, photoSource, type CardState } from './attachmentView.ts';
 import type { RoomAttachment } from './messengerTypes.ts';
@@ -24,6 +25,7 @@ export function PhotoGrid({ photos, stateOf, onOpen }: PhotoGridProps) {
             {canOpen(state) || state === 'off'
               ? <button type="button" className="msgr-att-open" title={file.name} onClick={(event) => onOpen(file, event.currentTarget)}>{image}</button>
               : image}
+            {state === 'fetching' && <Spinner />}
             {!canOpen(state) && <span className="msgr-att-state">{t(STATE_KEYS[state])}</span>}
           </div>
         );

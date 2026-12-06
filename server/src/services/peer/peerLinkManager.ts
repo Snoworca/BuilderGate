@@ -15,6 +15,7 @@ import {
   effectivePeerTimeoutMs,
   PEER_NAME_PATTERN,
   type PeerLinkEntry,
+  type PeerLinkKind,
   type PeerLinkSettings,
 } from './peerLinkSettings.js';
 
@@ -436,8 +437,7 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
       ready: false,
       closed: false,
       peer,
-      // FR-MSG-009 AC-2: over a room link the room host reaches room tools only.
-      linkScopes: () => (link.kind === 'room' ? ['mcp:room'] : settings.inboundScopes),
+      linkScopes: () => dialedLinkScopes(link.kind, settings.inboundScopes),
       heartbeatMs: settings.heartbeatMs,
       request: undefined,
     };
@@ -898,6 +898,18 @@ function refusingKindOf(code: string, kind: unknown): PeerRefusingKind {
 function sameLink(a: PeerLinkEntry, b: PeerLinkEntry): boolean {
   return a.url === b.url && a.accessKey === b.accessKey && a.tlsFingerprintSha256 === b.tlsFingerprintSha256;
 }
+
+/**
+ * @req FR-MSG-009 AC-2 IR-MSG-001 AC-1: what the other side of a link this server dialed may reach. Over a room link the room
+ * host reaches room tools only; over a messenger contact link it holds mcp:room besides the inbound scopes, as the side that
+ * accepted the link gives it (CONTACT_SCOPES), so the room calls that check mcp:room answer in both directions.
+ */
+function dialedLinkScopes(kind: PeerLinkKind | undefined, inboundScopes: string[]): string[] {
+  if (kind === 'room') return [ROOM_SCOPE];
+  return kind === 'contact' ? [...inboundScopes, ROOM_SCOPE] : inboundScopes;
+}
+
+const ROOM_SCOPE = 'mcp:room';
 
 /** FR-MCP-019 AC-5: the caller's scopes only narrow the link's. */
 function intersect(linkScopes: string[], callerScopes: unknown): string[] {
