@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-06T16:17:44.832Z",
+  "generatedAt": "2026-12-06T16:21:11.433Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "88d5420978ee358a4d139ed81789b16e7fe15a7369b27b7cb79a5ba0d5b15c47",
+    "value": "c51b5a31206500c4f070b2e9d26c08a4864ba93823e4c7d408125a6f162e6665",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -26,9 +26,9 @@
       },
       {
         "path": "docs/spec/30.buildergate-stability.srs.md",
-        "sha256": "71c0537ec821d18cfd996010c58f75f19a92732bb368814e399cdfaedcf4832a",
-        "size": 1657430,
-        "mtimeMs": 1796573864625.7441
+        "sha256": "8221731aaf6541ae93c06060e66ddbc18bfc3c2201fa9d4b8c91d329ce9bd01a",
+        "size": 1659211,
+        "mtimeMs": 1796574070791.659
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
