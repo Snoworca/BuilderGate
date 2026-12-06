@@ -9,6 +9,8 @@ import type { RoomServiceDeps, RoomStoragePort } from './roomService.js';
 import { PEER_MAX_FRAME_BYTES } from '../peer/peerWsTransport.js';
 import { createFileGrants, type FileGrants } from './fileGrant.js';
 import { answerRoomFileRequest, type FileHttpGet } from './fileHttp.js';
+import path from 'node:path';
+import type { AgentFileHost } from './agentFiles.js';
 
 type Rec = Record<string, unknown>;
 
@@ -78,6 +80,8 @@ export interface FakeServer {
   lanProtocol: 'https' | 'http';
   /** @req FR-MSG-029: the storage limit of this server's file store, read at each removal. */
   storageLimitBytes: number;
+  /** @req FR-MSG-037 FR-MSG-038: session key → working folder on this server's memory disk (servers added with { files: true }). */
+  agentFolders: Map<string, string>;
 }
 
 /** @req SEC-MSG-002 AC-2 IR-MSG-001 AC-4: the file grants and HTTP getter of a test server that reaches no other server. */
@@ -148,7 +152,7 @@ export class FakeNetwork {
     name: string,
     sessions: Array<{ sessionKey: string; name: string; agent?: { kind: string; status: string } | null }>,
     store = createMemoryRoomStore(),
-    options: { files?: boolean } = {},
+    options: { files?: boolean; agentFolders?: Record<string, string> } = {},
   ): Promise<FakeServer> {
     const server: FakeServer = {
       name, store, pastes: [], webhooks: [], notes: [], roomLinks: [], dropped: [], revoked: [], tickets: [],
@@ -158,11 +162,12 @@ export class FakeNetwork {
       svc: undefined as unknown as RoomService,
       grants: createFileGrants({ secret: () => Buffer.alloc(32, name.length + 1), now: () => this.clock }),
       lanProtocol: 'https', storageLimitBytes: 1_073_741_824,
+      agentFolders: new Map(Object.entries(options.agentFolders ?? {}).map(([key, folder]) => [key, path.resolve(folder)])),
     };
     let ids = 0;
     const storage = options.files ? await this.fileStorage(name, server) : undefined;
     server.svc = createRoomService({
-      ...(storage ? { storage } : {}),
+      ...(storage ? { storage, agentFiles: this.agentHost(server) } : {}),
       grants: server.grants,
       httpGet: this.httpGetFor(name),
       store,
@@ -284,6 +289,22 @@ export class FakeNetwork {
     this.servers.set(name, server);
     this.online.add(name);
     return server;
+  }
+
+  /**
+   * @req FR-MSG-037 AC-2: the session folders of a server, as index.ts binds them to FileService. Like resolveDownload it gives the
+   * real path of a regular file; unlike it, it does not hold the path to the folder, so the rule of agentFiles.ts is what a test sees.
+   */
+  private agentHost(server: FakeServer): AgentFileHost {
+    return {
+      folderOf: async (sessionKey) => server.agentFolders.get(sessionKey) ?? null,
+      resolveFile: async (sessionKey, filePath) => {
+        const folder = server.agentFolders.get(sessionKey);
+        if (!folder) return { ok: false, code: 'SESSION_NOT_FOUND' };
+        const real = await server.blobFs!.realpath(path.resolve(folder, filePath));
+        return real === null ? { ok: false, code: 'PATH_NOT_FOUND' } : { ok: true, path: real };
+      },
+    };
   }
 
   /** A memory file store whose references and removals go to the server's room service, as index.ts wires them. */
