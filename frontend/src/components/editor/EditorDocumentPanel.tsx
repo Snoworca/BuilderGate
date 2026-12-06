@@ -10,9 +10,10 @@
 // with it. `extensions` is captured at mount too, so its reference is pinned.
 //
 // The body the save controller holds is never doc.toString(): that joins lines
-// with "\n" and would rewrite every CRLF on save. The editor is told the file's
-// own line ending, the save body is read with state.sliceDoc() by a listener
-// among the extensions, and the BOM the file opened with is put back.
+// with "\n" and would rewrite every CRLF on save. The editor records the
+// break that ended each line, the save body is joined with those breaks by
+// sliceWithLineEndings() in a listener among the extensions, and the BOM the
+// file opened with is put back.
 //
 // A panel is never unmounted to hide it. Several documents are open in one
 // window and only one is on screen; the others keep their editor instances and
@@ -45,11 +46,10 @@ import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
-import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { AtomicCodeMirrorEditor, CODE_BLOCK_LANGUAGES, doculightExtensions } from '../../editor';
 import type { AtomicCodeMirrorEditorHandle } from '../../editor';
-import { analyzeText, encodeForSave, normalizeInsertedLineBreaks } from '../../editor/lineEndings.ts';
+import { analyzeText, encodeForSave, lineEndingExtension, sliceWithLineEndings } from '../../editor/lineEndings.ts';
 import { resolveEditorMode } from '../../editor/editorMode.ts';
 import { resolveMarkdownLink } from './markdownLinkTarget.ts';
 import { CodeFileEditor } from './CodeFileEditor.tsx';
@@ -518,24 +518,25 @@ export function EditorDocumentPanel({
   // callbacks of doculightExtensions are left unpassed: attachment upload and
   // wiki links stay inert, which is the intended state for this scope.
   //
-  // The line separator and the save listener ride here too, so the vendor
+  // The line-ending record and the save listener ride here too, so the vendor
   // editor is extended rather than edited. The listener is the only source of
-  // the save body: sliceDoc() joins lines with the file's own ending. Code mode
-  // takes the same two without the markdown extensions (FR-MDE-014 AC-2).
+  // the save body: sliceWithLineEndings() joins each line with the break it was
+  // read with. The record is built from the text the editor mounts with, so a
+  // switch to raw source carries it over. Code mode takes the same two without
+  // the markdown extensions (FR-MDE-014 AC-2).
   // @req FR-MDE-015
   // @req FR-MDE-014
   const extensions = useMemo(() => [
     ...(view === 'markdown' ? doculightExtensions() : []),
     editorPhrases(), // FR-I18N-003 AC-3: CodeMirror and vendor panel text from the catalog
-    EditorState.lineSeparator.of(layout.eol),
-    normalizeInsertedLineBreaks(layout.eol),
+    lineEndingExtension(mountBody, layout.eol),
     EditorView.updateListener.of((update) => {
       if (!update.docChanged) return;
-      liveBodyRef.current = update.state.sliceDoc();
+      liveBodyRef.current = sliceWithLineEndings(update.state);
       controllerRef.current?.handleEditorChange(encodeForSave(liveBodyRef.current, layout));
       for (const listener of textListenersRef.current) listener(liveBodyRef.current);
     }),
-  ], [view, layout]);
+  ], [view, layout, mountBody]);
 
   // The three mount-time props in one object, so the editor and the probe read
   // the same value rather than each restating the same three expressions.

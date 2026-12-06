@@ -233,8 +233,11 @@ test('마크다운 제목·목록 노드는 섞인 파일에서도 각 줄에서
     // The line decoration of a block covers lineAt(from)..lineAt(to); a block
     // that does not start its own line drags its neighbours' styling along.
     assert.equal(line.from, block.from, `${block.name} starts its own line`);
-    assert.equal(state.doc.lineAt(block.to).number, line.number, `${block.name} stays on one line`);
   }
+  // The heading is its line and no more, so its h1 styling covers only it. The
+  // second list item runs on over "c" and "d": lazy continuation lines are part
+  // of a list paragraph in markdown, in any editor.
+  assert.equal(state.doc.line(1).to, blocks[0].to, 'the heading ends at the end of line 1');
 });
 
 test('바깥에서 바뀐 내용으로 다시 열면 줄바꿈 기록과 다수 종류를 새 내용으로 계산한다 (FR-MDE-015 AC-8)', async () => {

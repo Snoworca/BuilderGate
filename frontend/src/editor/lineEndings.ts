@@ -1,16 +1,16 @@
 // Keeps the line endings and the BOM a file was opened with when it is saved.
 //
 // CodeMirror 6 joins lines with "\n" in doc.toString(), so writing that string
-// back turned every CRLF into LF. The editor is instead told the file's
-// dominant ending through EditorState.lineSeparator; the document is then split
-// on that ending only, any other line-break character stays inside the line
-// text, and state.sliceDoc() joins with that same ending -- byte for byte what
-// was read, plus the user's edits.
+// back turned every CRLF into LF. The editor splits lines on every kind of
+// break (its default), and lineEndingExtension records the break that ended
+// each line of the opened text, mapped through every edit. On save,
+// sliceWithLineEndings joins each line with its recorded break and a break the
+// user made with the file's most frequent kind -- byte for byte what was read,
+// plus the user's edits, and no break character ever stays inside a line.
 //
 // @req FR-MDE-015
 
-import { EditorState, Transaction, type ChangeSpec, type Extension } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
+import { Facet, StateField, type ChangeSet, type EditorState, type Extension, type Text } from '@codemirror/state';
 
 /** The three line endings a text file can use. */
 export type LineEnding = '\r\n' | '\n' | '\r';
@@ -26,6 +26,25 @@ export interface TextLayout {
 
 const BOM = '﻿';
 
+/** Every line break of text in order, split the way CodeMirror splits lines. */
+function lineBreaksOf(text: string): LineEnding[] {
+  const breaks: LineEnding[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 13) {
+      if (text.charCodeAt(i + 1) === 10) {
+        breaks.push('\r\n');
+        i += 1;
+      } else {
+        breaks.push('\r');
+      }
+    } else if (c === 10) {
+      breaks.push('\n');
+    }
+  }
+  return breaks;
+}
+
 /**
  * Splits a file as read from disk into what the editor shows and what saving
  * has to put back. Ties between endings go to CRLF, then LF, then CR.
@@ -38,18 +57,10 @@ export function analyzeText(raw: string): TextLayout {
   let crlf = 0;
   let lf = 0;
   let cr = 0;
-  for (let i = 0; i < body.length; i++) {
-    const c = body.charCodeAt(i);
-    if (c === 13) {
-      if (body.charCodeAt(i + 1) === 10) {
-        crlf += 1;
-        i += 1;
-      } else {
-        cr += 1;
-      }
-    } else if (c === 10) {
-      lf += 1;
-    }
+  for (const kind of lineBreaksOf(body)) {
+    if (kind === '\r\n') crlf += 1;
+    else if (kind === '\n') lf += 1;
+    else cr += 1;
   }
 
   let eol: LineEnding = '\n';
@@ -63,55 +74,88 @@ export function analyzeText(raw: string): TextLayout {
 }
 
 /**
- * The bytes to write for `editorText`, which must be state.sliceDoc() of a
- * state created with EditorState.lineSeparator.of(layout.eol) -- that call has
- * already joined the lines with the file's ending, so only the BOM is left to
- * restore. `eol` is part of the input so a caller passes the same layout it
- * configured the editor with.
+ * The bytes to write for `editorText`, which must be sliceWithLineEndings() of
+ * the editor state -- that call has already joined the lines with the file's
+ * breaks, so only the BOM is left to restore. `eol` is part of the input so a
+ * caller passes the same layout it configured the editor with.
  * @req FR-MDE-015
  */
 export function encodeForSave(editorText: string, layout: { eol: LineEnding; bom: boolean }): string {
   return layout.bom ? BOM + editorText : editorText;
 }
 
-const ANY_LINE_BREAK = /\r\n|\r|\n/g;
+interface LineBreakRecord {
+  /** The kind a break the user made is saved with. */
+  eol: LineEnding;
+  /** The break after line n + 1, for every line but the last; null for a new break. */
+  breaks: readonly (LineEnding | null)[];
+}
+
+const lineEndingSource = Facet.define<{ text: string; eol: LineEnding }, { text: string; eol: LineEnding } | null>({
+  combine: (values) => values[0] ?? null,
+});
+
+// Drops the record of every break inside a replaced range and adds a new
+// (null) one for every break the inserted text carries. An edit inside one
+// line touches nothing, so typing costs no copy.
+function mapLineBreaks(record: LineBreakRecord, doc: Text, changes: ChangeSet): LineBreakRecord {
+  const old = record.breaks;
+  const next: (LineEnding | null)[] = [];
+  let kept = 0;
+  let touched = false;
+  changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+    const first = doc.lineAt(fromA).number;
+    const last = doc.lineAt(toA).number;
+    if (first === last && inserted.lines === 1) return;
+    touched = true;
+    for (; kept < first - 1; kept++) next.push(old[kept]);
+    for (let i = 1; i < inserted.lines; i++) next.push(null);
+    kept = last - 1;
+  });
+  if (!touched) return record;
+  for (; kept < old.length; kept++) next.push(old[kept]);
+  return { eol: record.eol, breaks: next };
+}
+
+const lineBreakField = StateField.define<LineBreakRecord>({
+  create(state) {
+    const source = state.facet(lineEndingSource);
+    const eol = source?.eol ?? '\n';
+    const breaks = source === null ? [] : lineBreaksOf(source.text);
+    // The record describes the opened text; a document that is not that text
+    // gets no record, and every break is saved with eol.
+    return breaks.length === state.doc.lines - 1
+      ? { eol, breaks }
+      : { eol, breaks: new Array<null>(state.doc.lines - 1).fill(null) };
+  },
+  update(record, tr) {
+    return tr.docChanged ? mapLineBreaks(record, tr.startState.doc, tr.changes) : record;
+  },
+});
 
 /**
- * Makes line breaks the user types or pastes into the file's own ending.
- *
- * With EditorState.lineSeparator set, CodeMirror splits inserted text on that
- * exact separator only, so a plain "\n" inserted into a CRLF file (Enter in a
- * list, a code-fence auto-close, the table widget, a paste from another OS)
- * stayed inside one editor line and was saved as a stray LF. This rewrites the
- * inserted text of every change; what was already in the file -- including
- * minority endings kept as bytes -- is never touched.
- * @req FR-MDE-015
+ * The line-ending extension of an editor state created with `text` as its
+ * document: records the break that ended each line of `text` and follows it
+ * through edits. `eol` is the kind a break the user makes is saved with.
+ * @req FR-MDE-015 AC-3 AC-7
  */
-export function normalizeInsertedLineBreaks(eol: LineEnding): Extension {
-  return [
-    EditorState.transactionFilter.of((tr) => {
-      if (!tr.docChanged) return tr;
-      const changes: ChangeSpec[] = [];
-      let rewritten = false;
-      let sameLength = true;
-      tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-        const text = inserted.sliceString(0, inserted.length, eol);
-        const normalized = text.replace(ANY_LINE_BREAK, eol);
-        if (normalized !== text) rewritten = true;
-        changes.push({ from: fromA, to: toA, insert: normalized });
-      });
-      if (!rewritten) return tr;
-      const next = tr.startState.changes(changes);
-      if (next.newLength !== tr.changes.newLength) sameLength = false;
-      const userEvent = tr.annotation(Transaction.userEvent);
-      return {
-        changes: next,
-        selection: sameLength ? tr.selection : tr.startState.selection.map(next, 1),
-        effects: tr.effects,
-        scrollIntoView: tr.scrollIntoView,
-        ...(userEvent === undefined ? {} : { userEvent }),
-      };
-    }),
-    EditorView.clipboardInputFilter.of((text) => text.replace(ANY_LINE_BREAK, eol)),
-  ];
+export function lineEndingExtension(text: string, eol: LineEnding): Extension {
+  return [lineEndingSource.of({ text, eol }), lineBreakField];
+}
+
+/**
+ * The document of a state carrying lineEndingExtension, each line joined with
+ * the break it was read with, and a new break with the file's most frequent
+ * kind.
+ * @req FR-MDE-015 AC-1 AC-3
+ */
+export function sliceWithLineEndings(state: EditorState): string {
+  const record = state.field(lineBreakField);
+  const { doc } = state;
+  const parts: string[] = [];
+  for (let n = 1; n <= doc.lines; n++) {
+    parts.push(doc.line(n).text);
+    if (n < doc.lines) parts.push(record.breaks[n - 1] ?? record.eol);
+  }
+  return parts.join('');
 }
