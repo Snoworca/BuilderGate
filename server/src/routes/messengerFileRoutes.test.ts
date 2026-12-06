@@ -9,7 +9,7 @@ import { createMessengerRoutes, MESSENGER_STATUS_BY_CODE } from './messengerRout
 import { createMessengerFileLinkRoutes, createMessengerFileRoutes, MESSENGER_UPLOADS_MAX } from './messengerFileRoutes.js';
 import { DownloadTokenStore } from '../services/DownloadTokenStore.js';
 import { FakeNetwork, type FakeServer } from '../services/messenger/testHarness.js';
-import { STAGING_DIR } from '../services/messenger/blobStore.js';
+import { blobPath, STAGING_DIR } from '../services/messenger/blobStore.js';
 import { isUploadRequest } from '../middleware/requestBodyDeadline.js';
 import { ROOM_PEER, type RoomService } from '../services/messenger/roomService.js';
 
@@ -285,6 +285,20 @@ test('IR-MSG-001 AC-9 FR-MSG-036 AC-7: when the PC that has the file is off the 
     assert.equal(linked.status, 503);
     assert.equal(linked.json.code, 'FILE_UNAVAILABLE');
     assert.equal(MESSENGER_STATUS_BY_CODE.FILE_UNAVAILABLE, 503);
+  });
+});
+
+test('IR-MSG-001 AC-5 FR-MSG-036 AC-7: bytes that are not the file are answered 502 FILE_HASH_MISMATCH, not as a PC that is off', async () => {
+  await withFiles(async (fixture) => {
+    const onBob = await fixture.bob.svc.uploadFile(fixture.roomId, (async function* () { yield Buffer.from('the real bytes'); })()) as Rec;
+    await fixture.bob.blobFs!.writeFile(blobPath(fixture.bob.files!.root(), onBob.id as string), 'the fake bytes');
+    await fixture.bob.svc.postFromUi(fixture.roomId, 'b', { attachments: [{ id: onBob.id, name: 'm.txt' }] });
+    await fixture.net.idle();
+    assert.equal(fixture.net.online.has('bob'), true, 'the PC that has the file is on');
+    const linked = await link(fixture, onBob.id as string);
+    assert.equal(linked.json.code, 'FILE_HASH_MISMATCH', JSON.stringify(linked.json));
+    assert.equal(linked.status, 502);
+    assert.equal(fixture.alice.files!.entry(onBob.id as string), undefined, 'nothing was stored');
   });
 });
 

@@ -205,6 +205,36 @@ test('FR-MSG-036 AC-4: two readers of one file share one download', async () => 
   assert.equal(f.calls.filter((c) => c.tool === FILE_PEER_TOOLS.grant).length, 1, 'a file that is here is not fetched again');
 });
 
+test('IR-MSG-001 AC-8 FR-MSG-036 AC-4: a reader that asks another holder is not given the first holder\'s FILE_NOT_HERE', async () => {
+  const store = await memoryStore();
+  const asked: string[] = [];
+  let answerA = () => {};
+  const aAnswers = new Promise<void>((resolve) => { answerA = resolve; });
+  const fetch = createFileFetcher({
+    files: store.files,
+    call: async (node, tool) => {
+      asked.push(`${node} ${tool}`);
+      if (node === 'A') {
+        await aAnswers;
+        return { ok: false, code: 'FILE_NOT_HERE' };
+      }
+      if (tool === FILE_PEER_TOOLS.grant) return { ok: true, urls: [], fp: '', token: 'token-b', size: BODY.length };
+      return { ok: true, data: BODY.toString('base64'), eof: true };
+    },
+    isConnected: () => true,
+    httpGet: async () => ({ ok: false, code: 'FILE_HTTP_UNREACHABLE' }),
+    maxFileBytes: () => 25 * MiB,
+  });
+  const fromA = fetch.fetchFile({ roomId: 'rm_1', id: ID, from: 'A', size: BODY.length });
+  const fromB = fetch.fetchFile({ roomId: 'rm_1', id: ID, from: 'B', size: BODY.length });
+  answerA();
+  assert.deepEqual(await fromA, { ok: false, code: 'FILE_NOT_HERE' });
+  assert.deepEqual(await fromB, { ok: true });
+  assert.deepEqual(asked.filter((entry) => entry.endsWith(FILE_PEER_TOOLS.grant)), [`A ${FILE_PEER_TOOLS.grant}`, `B ${FILE_PEER_TOOLS.grant}`]);
+  assert.ok(store.files.entry(ID));
+  assert.equal(fetch.running(), 0);
+});
+
 test('IR-MSG-001 AC-4: a grant answer is read by shape; a bad answer is FILE_UNAVAILABLE', async () => {
   const store = await memoryStore();
   const fetch = createFileFetcher({

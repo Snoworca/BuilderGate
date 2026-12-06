@@ -166,6 +166,30 @@ test('FR-MSG-036 AC-5 AC-6: a file on another PC offers Save; while it is fetche
   assert.equal(cardOf('far.txt')?.classList.contains('is-remote'), true, 'back to its own state');
 });
 
+test('FR-MSG-036 AC-6: while a photo is fetched its tile shows a spinner beside the fetching text', async () => {
+  let open = () => {};
+  linkGate = new Promise<void>((resolve) => { open = resolve; });
+  await openRoom();
+  await act(async () => { tiles()[0]?.querySelector('button')?.click(); });
+  await settle(5);
+  const fetching = tiles()[0];
+  assert.equal(fetching?.classList.contains('is-fetching'), true);
+  assert.equal(fetching?.querySelector('.msgr-att-state')?.textContent, en['messenger.attachment.fetching']);
+  assert.equal(fetching?.querySelectorAll('.ui-spinner').length, 1);
+  await act(async () => { open(); });
+  await settle(10);
+  assert.equal(tiles()[0]?.querySelectorAll('.ui-spinner').length, 0, 'the spinner goes with the fetch');
+});
+
+test('IR-MSG-001 AC-5: bytes that were not the file are worded as such, not as a PC that is off', async () => {
+  linkAnswers = [{ status: 502, body: { ok: false, code: 'FILE_HASH_MISMATCH' } }];
+  await openRoom();
+  await act(async () => { cardOf('far.txt')?.querySelector('button')?.click(); });
+  await settle(10);
+  assert.equal(document.querySelector('.msgr-att-error')?.textContent, en['messenger.error.FILE_HASH_MISMATCH']);
+  assert.equal(cardOf('far.txt')?.classList.contains('is-off'), false);
+});
+
 test('FR-MSG-036 AC-7: when the PC that has the file is off the card says so and offers retry', async () => {
   linkAnswers = [{ status: 503, body: { ok: false, code: 'FILE_UNAVAILABLE' } }];
   await openRoom();

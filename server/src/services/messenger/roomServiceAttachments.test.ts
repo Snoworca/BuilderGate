@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { FakeNetwork, type FakeServer } from './testHarness.js';
+import { FakeNetwork, standaloneFileTransfer, type FakeServer } from './testHarness.js';
 import { createMemoryRoomStore } from './roomStore.js';
 import { createMemoryBlobFs } from './blobFsMemory.js';
 import { createBlobStore } from './blobStore.js';
@@ -290,6 +290,7 @@ test('FR-MSG-035 AC-1 FR-MSG-028 AC-9: no stored file is counted unreferenced be
     store, transport: { nodeName: () => 'alice', isConnected: () => false, call: async () => ({ ok: false, code: 'PEER_NOT_FOUND' }) },
     sessions: { list: () => [] }, paster: { paste: async () => true }, notify: () => undefined,
     storage: { fs, dataDir: '/data', files, status: { state: 'ready', dirs: { filesDir: '/data/files', logsDir: '/data', roomsDir: '/data/rooms' } } },
+    ...standaloneFileTransfer(() => 0),
   });
   assert.equal(svc.fileReferences().ready(), false);
   await svc.start();

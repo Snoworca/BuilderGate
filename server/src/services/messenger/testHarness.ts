@@ -5,7 +5,7 @@ import { createRoomService, HOST_ANSWER_WAIT_MS, type RoomService } from './room
 import { callRoomPeerTool } from './roomPeerTools.js';
 import { createMemoryBlobFs, type MemoryBlobFs } from './blobFsMemory.js';
 import { createBlobStore, type BlobStore } from './blobStore.js';
-import type { RoomStoragePort } from './roomService.js';
+import type { RoomServiceDeps, RoomStoragePort } from './roomService.js';
 import { PEER_MAX_FRAME_BYTES } from '../peer/peerWsTransport.js';
 import { createFileGrants, type FileGrants } from './fileGrant.js';
 import { answerRoomFileRequest, type FileHttpGet } from './fileHttp.js';
@@ -78,6 +78,14 @@ export interface FakeServer {
   lanProtocol: 'https' | 'http';
   /** @req FR-MSG-029: the storage limit of this server's file store, read at each removal. */
   storageLimitBytes: number;
+}
+
+/** @req SEC-MSG-002 AC-2 IR-MSG-001 AC-4: the file grants and HTTP getter of a test server that reaches no other server. */
+export function standaloneFileTransfer(now: () => number): Pick<RoomServiceDeps, 'grants' | 'httpGet'> {
+  return {
+    grants: createFileGrants({ secret: () => Buffer.alloc(32, 1), now }),
+    httpGet: async () => ({ ok: false, code: 'FILE_HTTP_UNREACHABLE' }),
+  };
 }
 
 export class FakeNetwork {
