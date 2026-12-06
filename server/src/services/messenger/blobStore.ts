@@ -36,7 +36,7 @@ export type BlobStoreState = 'open' | 'moving' | 'unavailable';
 
 export type BlobPutResult =
   | { ok: true; id: string; size: number }
-  | { ok: false; code: 'FILE_TOO_LARGE' | 'STORAGE_MOVING' | 'STORAGE_UNAVAILABLE' };
+  | { ok: false; code: 'FILE_TOO_LARGE' | 'STORAGE_MOVING' | 'STORAGE_UNAVAILABLE' | 'FILE_HASH_MISMATCH' };
 
 export type BlobOpenResult =
   | { ok: true; size: number; read(range?: ByteRange): Readable; release(): void }
@@ -60,7 +60,8 @@ export interface BlobStore {
   /** Rebuilds the index from the directory, sweeps once and starts the 10-minute sweep. */
   start(): Promise<void>;
   stop(): void;
-  put(source: AsyncIterable<Uint8Array>, options: { limitBytes: number }): Promise<BlobPutResult>;
+  /** `expectId`: bytes whose hash is another id are not stored (@req IR-MSG-001 AC-5). */
+  put(source: AsyncIterable<Uint8Array>, options: { limitBytes: number; expectId?: string }): Promise<BlobPutResult>;
   open(id: string): BlobOpenResult;
   entry(id: string): Readonly<BlobEntry> | undefined;
   usedBytes(): number;
@@ -238,7 +239,7 @@ export function createBlobStore(options: BlobStoreOptions): BlobStore {
     index.set(staged.id, { size: staged.size, storedAt: now(), readers: known?.readers ?? 0 });
   });
 
-  const put = async (source: AsyncIterable<Uint8Array>, { limitBytes }: { limitBytes: number }): Promise<BlobPutResult> => {
+  const put = async (source: AsyncIterable<Uint8Array>, { limitBytes, expectId }: { limitBytes: number; expectId?: string }): Promise<BlobPutResult> => {
     if (state === 'moving') return { ok: false, code: 'STORAGE_MOVING' };
     if (state === 'unavailable') return { ok: false, code: 'STORAGE_UNAVAILABLE' };
     const base = root;
@@ -253,6 +254,11 @@ export function createBlobStore(options: BlobStoreOptions): BlobStore {
           out.destroy();
           await fs.unlink(staging);
           return { ok: false, code: 'FILE_TOO_LARGE' };
+        }
+        // @req IR-MSG-001 AC-5: fetched bytes enter the store only under the id they were asked for.
+        if (expectId !== undefined && staged.id !== expectId) {
+          await fs.unlink(staging);
+          return { ok: false, code: 'FILE_HASH_MISMATCH' };
         }
         await settle(staging, base, staged);
         await enforceLimit(staged.id);

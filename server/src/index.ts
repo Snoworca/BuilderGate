@@ -160,6 +160,9 @@ import { normalizeFingerprint } from './services/peer/peerLinkSettings.js';
 import { createMessengerKeys, guardMessengerPeerCall } from './services/messenger/keys.js';
 import { createMessengerNet, MESSENGER_CONTACT_KEY_TOOL, MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, MESSENGER_CONTACT_REQUEST_TOOL, type MessengerNet, type PeerHello } from './services/messenger/contacts.js';
 import { createContactRequestRawHandler, contactHttpClient } from './services/messenger/contactHttp.js';
+import type { IncomingMessage } from 'node:http';
+import { createFileGrants } from './services/messenger/fileGrant.js';
+import { createFileHttpGet, createRoomFileRawHandler } from './services/messenger/fileHttp.js';
 import { createPeerHelloAuthenticator } from './services/messenger/peerAuth.js';
 import { createLanReceiver, lanAddressAllowed, lanStateView, openLanPeerListener, type LanReceiver } from './services/messenger/lanListener.js';
 import { createMessengerNetRoutes } from './routes/messengerNetRoutes.js';
@@ -2020,7 +2023,8 @@ async function startServer(): Promise<void> {
         sslConfig: config.ssl || { certPath: '', keyPath: '', caPath: '' },
         isAllowed: (address) => messengerLan.isAllowed(address),
         accept: (socket, request) => peerLinkManager.accept(socket, request),
-        contactRequest: (req, res) => contactRequests(req, res),
+        // @req IR-MSG-001 AC-3: the https file address of a room file shares the LAN listener with the contact requests.
+        contactRequest: (req, res) => roomFileRequests(req, res) || contactRequests(req, res),
       }),
       // FR-MSG-014 AC-6 (M2): an open contacts window refreshes when a retry opens the listener.
       onChange: () => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll('messenger:changed', { reason: 'lan-changed' }),
@@ -2069,6 +2073,7 @@ async function startServer(): Promise<void> {
       state: messengerStorage.state === 'ready' ? 'open' : 'unavailable',
       log: (event) => console.warn('[Messenger]', JSON.stringify(event)),
     });
+    const messengerFileGrants = createFileGrants({ secret: () => messengerKeys.fileGrantKey(), now: Date.now });
     const messengerRooms = createRoomService({
       store: messengerRoomStore,
       storage: { fs: messengerFs, dataDir: messengerDataDir, files: messengerFiles, status: messengerStorage },
@@ -2091,6 +2096,9 @@ async function startServer(): Promise<void> {
       webhook: createWebhookNotifier(),
       net: messengerNet,
       keys: messengerKeys,
+      // @req SEC-MSG-002 AC-2 AC-3: file grants signed with keys.json fileGrantKey; IR-MSG-001 AC-4: the pinned https getter.
+      grants: messengerFileGrants,
+      httpGet: createFileHttpGet(),
     });
     await messengerRooms.start();
     messengerRoomsRef = messengerRooms;
@@ -2104,9 +2112,16 @@ async function startServer(): Promise<void> {
     messengerNet.setInviteRedeemer((payload) => messengerRooms.redeemInvite(payload));
     app.set('messengerKeys', messengerKeys);
     app.set('messengerNet', messengerNet);
+    const lanAccess = (req: IncomingMessage) => (messengerLan.isAllowed(req.socket.remoteAddress ?? '') ? null : 'LAN_ADDRESS_DENIED');
     const contactRequests = createContactRequestRawHandler({
       handle: (call) => messengerNet.handleContactRequest(call),
-      checkAccess: (req) => (messengerLan.isAllowed(req.socket.remoteAddress ?? '') ? null : 'LAN_ADDRESS_DENIED'),
+      checkAccess: lanAccess,
+    });
+    // @req IR-MSG-001 AC-3 SEC-MSG-002 AC-3 AC-5: GET /mcp/room-file with a one-time grant, on the https LAN listener only.
+    const roomFileRequests = createRoomFileRawHandler({
+      grants: messengerFileGrants,
+      files: messengerRooms,
+      checkAccess: lanAccess,
     });
     // FR-MCP-021: one-use upload URLs, served by the MCP listener at /mcp/fu.
     const mcpFileUploads = createMcpFileUploads({

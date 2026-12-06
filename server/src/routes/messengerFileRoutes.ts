@@ -111,9 +111,8 @@ export function createMessengerFileRoutes(deps: MessengerFileRoutesDeps): Router
     const fileId = req.params.fileId as string;
     const found = await rooms.roomFile(roomId, fileId);
     if (found.ok !== true) return found;
-    if (found.state === 'not-here') return refusal('FILE_NOT_ON_THIS_PC');
-    if (found.state === 'removed') return refusal('FILE_REMOVED');
-    if (found.state === 'unavailable') return refusal('STORAGE_UNAVAILABLE');
+    // @req FR-MSG-036 AC-5 IR-MSG-001 AC-6 AC-9: roomFile fetched a missing file first; what is still missing says why.
+    if (typeof found.refusal === 'string') return refusal(found.refusal);
     const name = (found.attachment as Attachment).name;
     const token = tokens.issue({ kind: 'room-file', roomId, fileId, name, inline: req.query.inline === '1' });
     return { ok: true, url: `/api/messenger/file-links/${token}` } as Rec;

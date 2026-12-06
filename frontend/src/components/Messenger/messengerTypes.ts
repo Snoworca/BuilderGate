@@ -61,7 +61,7 @@ export interface RoomAttachment {
   height?: number;
   thumb?: string;
   href?: string;
-  state?: 'here' | 'not-here' | 'removed' | 'unavailable';
+  state?: 'here' | 'remote' | 'too-large' | 'not-here' | 'removed' | 'unavailable';
 }
 
 /** @req FR-MSG-031 AC-8: why the keeping PC refused an outbox row. */

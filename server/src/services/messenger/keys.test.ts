@@ -122,6 +122,20 @@ test('FR-MSG-008/009: keys are stored hashed and survive a restart', async () =>
   assert.deepEqual(again.authenticate(pairing.token, 'home'), { kind: 'contact', scopes: CONTACT_SCOPES });
 });
 
+test('SEC-MSG-002 AC-2: fileGrantKey is 32 random bytes created once by createMessengerKeys and kept in keys.json', async () => {
+  const { keys, keysPath } = await makeKeys();
+  const key = keys.fileGrantKey();
+  assert.equal(key.length, 32);
+  assert.equal(Buffer.compare(keys.fileGrantKey(), key), 0, 'the same key on every read');
+  await keys.whenSaved();
+  const raw = JSON.parse(await fs.readFile(keysPath, 'utf8')) as Record<string, unknown>;
+  assert.equal(Buffer.from(String(raw.fileGrantKey), 'base64').length, 32);
+  const again = createMessengerKeys({ path: keysPath, now: () => 0 });
+  assert.equal(Buffer.compare(again.fileGrantKey(), key), 0, 'kept across a restart');
+  const other = await makeKeys();
+  assert.notEqual(Buffer.compare(other.keys.fileGrantKey(), key), 0, 'random per store');
+});
+
 const roomActor = { type: 'mcp-peer', peer: 'guest', scopes: ['mcp:room'] };
 
 test('FR-MSG-009 AC-2: a room-key link may call room peer tools only', () => {

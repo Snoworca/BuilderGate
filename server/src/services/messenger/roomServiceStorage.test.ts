@@ -10,6 +10,7 @@ import { createBlobStore } from './blobStore.js';
 import { MESSENGER_SETTINGS_DEFAULTS, withStorageDirectory } from './messengerSettings.js';
 import { createRoomService } from './roomService.js';
 import { createMemoryRoomStore, type RoomStore } from './roomStore.js';
+import { standaloneFileTransfer } from './testHarness.js';
 import { STORE_MARKER, resolveStorage, type StorageResolution } from './storageMove.js';
 
 type Rec = Record<string, unknown>;
@@ -40,6 +41,7 @@ async function service(options: { store?: RoomStore; status?: StorageResolution;
     notify: (change) => { notes.push({ reason: change.reason, view: svc.settingsView(), change: change as Rec }); },
     now: () => new Date(clock),
     storage: { fs: disk, dataDir: DATA, files, status },
+    ...standaloneFileTransfer(() => clock),
   });
   await svc.start();
   await files.start();

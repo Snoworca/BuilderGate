@@ -9,9 +9,9 @@ import { createMessengerRoutes, MESSENGER_STATUS_BY_CODE } from './messengerRout
 import { createMessengerFileLinkRoutes, createMessengerFileRoutes, MESSENGER_UPLOADS_MAX } from './messengerFileRoutes.js';
 import { DownloadTokenStore } from '../services/DownloadTokenStore.js';
 import { FakeNetwork, type FakeServer } from '../services/messenger/testHarness.js';
-import { STAGING_DIR } from '../services/messenger/blobStore.js';
+import { blobPath, STAGING_DIR } from '../services/messenger/blobStore.js';
 import { isUploadRequest } from '../middleware/requestBodyDeadline.js';
-import type { RoomService } from '../services/messenger/roomService.js';
+import { ROOM_PEER, type RoomService } from '../services/messenger/roomService.js';
 
 type Rec = Record<string, unknown>;
 const LOGIN = { authorization: 'Bearer test-login' };
@@ -241,6 +241,8 @@ test('SEC-MSG-001 AC-6: an HTML or SVG file is never answered as a page', async 
 
 test('FR-MSG-035 AC-6: the link of a file that is not on this PC is 409 FILE_NOT_ON_THIS_PC; a removed one is 410', async () => {
   await withFiles(async (fixture) => {
+    // The PC holding the file runs a build without file transfer (I-014), so ensureLocal finds it on no PC and answers not-here.
+    fixture.net.refuseTools.set(ROOM_PEER.fileGrant, 'UNKNOWN_TOOL');
     const onBob = await fixture.bob.svc.uploadFile(fixture.roomId, (async function* () { yield Buffer.from('bob only'); })()) as Rec;
     await fixture.bob.svc.postFromUi(fixture.roomId, 'b', { attachments: [{ id: onBob.id, name: 'b.txt' }] });
     await fixture.net.idle();
@@ -252,6 +254,67 @@ test('FR-MSG-035 AC-6: the link of a file that is not on this PC is 409 FILE_NOT
     const removed = await link(fixture, onBob.id as string);
     assert.equal(removed.status, 410);
     assert.equal(removed.json.code, 'FILE_REMOVED');
+  });
+});
+
+test('FR-MSG-036 AC-5: the link route fetches a file that is not on this PC before it issues the link', async () => {
+  await withFiles(async (fixture) => {
+    fixture.net.dropTools.add(ROOM_PEER.fileGrant);
+    const onBob = await fixture.bob.svc.uploadFile(fixture.roomId, (async function* () { yield Buffer.from('fetched for the link'); })()) as Rec;
+    await fixture.bob.svc.postFromUi(fixture.roomId, 'b', { attachments: [{ id: onBob.id, name: 'f.txt' }] });
+    await fixture.net.idle();
+    fixture.net.dropTools.delete(ROOM_PEER.fileGrant);
+    assert.equal(fixture.alice.files!.entry(onBob.id as string), undefined, 'the copy at append failed');
+    const linked = await link(fixture, onBob.id as string);
+    assert.equal(linked.status, 200, JSON.stringify(linked.json));
+    assert.ok(fixture.alice.files!.entry(onBob.id as string), 'fetched before the link was issued');
+    const served = await fixture.http.request({ method: 'GET', path: linked.json.url as string });
+    assert.equal(served.body, 'fetched for the link');
+  });
+});
+
+test('IR-MSG-001 AC-9 FR-MSG-036 AC-7: when the PC that has the file is off the link route answers 503 FILE_UNAVAILABLE at once', async () => {
+  await withFiles(async (fixture) => {
+    fixture.net.dropTools.add(ROOM_PEER.fileGrant);
+    const onBob = await fixture.bob.svc.uploadFile(fixture.roomId, (async function* () { yield Buffer.from('bob is off'); })()) as Rec;
+    await fixture.bob.svc.postFromUi(fixture.roomId, 'b', { attachments: [{ id: onBob.id, name: 'o.txt' }] });
+    await fixture.net.idle();
+    fixture.net.dropTools.delete(ROOM_PEER.fileGrant);
+    fixture.net.online.delete('bob');
+    const linked = await link(fixture, onBob.id as string);
+    assert.equal(linked.status, 503);
+    assert.equal(linked.json.code, 'FILE_UNAVAILABLE');
+    assert.equal(MESSENGER_STATUS_BY_CODE.FILE_UNAVAILABLE, 503);
+  });
+});
+
+test('IR-MSG-001 AC-5 FR-MSG-036 AC-7: bytes that are not the file are answered 502 FILE_HASH_MISMATCH, not as a PC that is off', async () => {
+  await withFiles(async (fixture) => {
+    const onBob = await fixture.bob.svc.uploadFile(fixture.roomId, (async function* () { yield Buffer.from('the real bytes'); })()) as Rec;
+    await fixture.bob.blobFs!.writeFile(blobPath(fixture.bob.files!.root(), onBob.id as string), 'the fake bytes');
+    await fixture.bob.svc.postFromUi(fixture.roomId, 'b', { attachments: [{ id: onBob.id, name: 'm.txt' }] });
+    await fixture.net.idle();
+    assert.equal(fixture.net.online.has('bob'), true, 'the PC that has the file is on');
+    const linked = await link(fixture, onBob.id as string);
+    assert.equal(linked.json.code, 'FILE_HASH_MISMATCH', JSON.stringify(linked.json));
+    assert.equal(linked.status, 502);
+    assert.equal(fixture.alice.files!.entry(onBob.id as string), undefined, 'nothing was stored');
+  });
+});
+
+test("IR-MSG-001 AC-6 FR-MSG-036 AC-8: a file above this PC's limit is answered 413 FILE_TOO_LARGE and not fetched", async () => {
+  await withFiles(async (fixture) => {
+    fixture.net.dropTools.add(ROOM_PEER.fileGrant);
+    const onBob = await fixture.bob.svc.uploadFile(fixture.roomId, (async function* () { yield Buffer.alloc(2 * 1_048_576, 2); })()) as Rec;
+    await fixture.bob.svc.postFromUi(fixture.roomId, 'b', { attachments: [{ id: onBob.id, name: 'big.bin' }] });
+    await fixture.net.idle();
+    fixture.net.dropTools.delete(ROOM_PEER.fileGrant);
+    assert.equal((await fixture.alice.svc.patchSettings({ maxFileBytes: 1_048_576 }) as Rec).ok, true);
+    const before = fixture.net.calls.length;
+    const linked = await link(fixture, onBob.id as string);
+    assert.equal(linked.status, 413);
+    assert.equal(linked.json.code, 'FILE_TOO_LARGE');
+    assert.equal(fixture.net.calls.slice(before).filter((call) => call.tool === ROOM_PEER.fileGrant).length, 0);
   });
 });
 

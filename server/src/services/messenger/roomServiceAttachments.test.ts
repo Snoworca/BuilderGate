@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { FakeNetwork, type FakeServer } from './testHarness.js';
+import { FakeNetwork, standaloneFileTransfer, type FakeServer } from './testHarness.js';
 import { createMemoryRoomStore } from './roomStore.js';
 import { createMemoryBlobFs } from './blobFsMemory.js';
 import { createBlobStore } from './blobStore.js';
@@ -137,15 +137,18 @@ test('FR-MSG-035 AC-2 FR-MSG-032 AC-1: the room view gives each file a computed 
 
 test('FR-MSG-035 AC-6 AC-10: a file that reached a second server as metadata only is not-here there, and the link is refused', async () => {
   const { net, alice, bob, roomId } = await hostAndMember();
+  // The PC holding the file runs a build without file transfer (I-014): the fetch of wave 5 finds the file on no PC, so
+  // ensureLocal answers not-here, and from then on the view says so too.
+  net.refuseTools.set(ROOM_PEER.fileGrant, 'UNKNOWN_TOOL');
   const id = await upload(alice, roomId, 'only on alice');
   await alice.svc.postFromUi(roomId, '', { clientMsgId: 'cm_nothere001', attachments: [{ id, name: 'a.txt', thumb: thumbOf(1) }] });
   await net.idle();
+  assert.equal((await bob.svc.roomFile(roomId, id) as Rec).state, 'not-here');
   const [file] = filesOf((await messages(bob, roomId)).find((candidate) => candidate.clientMsgId === 'cm_nothere001'));
   assert.equal(file?.name, 'a.txt');
   assert.equal(file?.size, 13);
   assert.equal(typeof file?.thumb, 'string', 'the preview arrived');
   assert.equal(file?.state, 'not-here');
-  assert.equal((await bob.svc.roomFile(roomId, id) as Rec).state, 'not-here');
   assert.equal((await bob.svc.openRoomFile(roomId, id) as Rec).code, 'FILE_NOT_ON_THIS_PC');
   assert.equal(filesOf((await messages(alice, roomId)).find((candidate) => candidate.clientMsgId === 'cm_nothere001'))[0]?.state, 'here');
 });
@@ -227,6 +230,9 @@ test('FR-MSG-031 AC-8: the sender gets FILE_TOO_LARGE_FOR_ROOM in its answer and
 
 test('FR-MSG-035 AC-7 AC-9: a removal from the store appends files-removed for referenced ids that are still gone, and every PC draws them removed', async () => {
   const { net, alice, bob, roomId } = await hostAndMember();
+  // Bob runs a build without file transfer (I-014), so the keeping PC's copy at append (FR-MSG-036 AC-1) finds nothing and
+  // alice never holds onBob: the removal below reports a file that is gone from her store.
+  net.refuseTools.set(ROOM_PEER.fileGrant, 'UNKNOWN_TOOL');
   const onBob = await upload(bob, roomId, 'bytes kept by bob');
   const onAlice = await upload(alice, roomId, 'bytes kept by alice');
   await bob.svc.postFromUi(roomId, 'b', { clientMsgId: 'cm_removal0001', attachments: [{ id: onBob, name: 'b.txt' }] });
@@ -284,6 +290,7 @@ test('FR-MSG-035 AC-1 FR-MSG-028 AC-9: no stored file is counted unreferenced be
     store, transport: { nodeName: () => 'alice', isConnected: () => false, call: async () => ({ ok: false, code: 'PEER_NOT_FOUND' }) },
     sessions: { list: () => [] }, paster: { paste: async () => true }, notify: () => undefined,
     storage: { fs, dataDir: '/data', files, status: { state: 'ready', dirs: { filesDir: '/data/files', logsDir: '/data', roomsDir: '/data/rooms' } } },
+    ...standaloneFileTransfer(() => 0),
   });
   assert.equal(svc.fileReferences().ready(), false);
   await svc.start();
