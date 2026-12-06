@@ -611,11 +611,37 @@ export type TerminalCompatibilityPostAckConvergenceEvent =
       readonly type: 'server-ready-latched';
     });
 
-export interface TerminalCompatibilityPostAckConvergenceResult {
-  readonly accepted: boolean;
-  readonly converged: boolean;
-  readonly state: TerminalCompatibilityPostAckConvergenceState;
-}
+// @req FR-BGSTAB-022 AC-8
+export const TERMINAL_COMPATIBILITY_POST_ACK_REJECTIONS = [
+  'already-converged',
+  'identity-mismatch',
+  'invalid-output-id',
+  'invalid-screen-seq',
+  'covered-screen-seq',
+  'invalid-byte-length',
+  'held-byte-cap',
+  'pending-chunk-cap',
+  'seen-chunk-cap',
+  'duplicate-output-id',
+  'output-not-pending',
+] as const;
+
+export type TerminalCompatibilityPostAckRejection =
+  typeof TERMINAL_COMPATIBILITY_POST_ACK_REJECTIONS[number];
+
+export type TerminalCompatibilityPostAckConvergenceResult =
+  | {
+      readonly accepted: true;
+      readonly rejection: null;
+      readonly converged: boolean;
+      readonly state: TerminalCompatibilityPostAckConvergenceState;
+    }
+  | {
+      readonly accepted: false;
+      readonly rejection: TerminalCompatibilityPostAckRejection;
+      readonly converged: false;
+      readonly state: TerminalCompatibilityPostAckConvergenceState;
+    };
 
 function hasSameTerminalCompatibilityPostAckIdentity(
   state: TerminalCompatibilityPostAckIdentity,
@@ -659,32 +685,48 @@ export function createTerminalCompatibilityPostAckConvergence(
   };
 }
 
+function refuseTerminalCompatibilityPostAckEvent(
+  state: TerminalCompatibilityPostAckConvergenceState,
+  rejection: TerminalCompatibilityPostAckRejection,
+): TerminalCompatibilityPostAckConvergenceResult {
+  return { accepted: false, rejection, converged: false, state };
+}
+
+// @req FR-BGSTAB-022 AC-8
+function findTerminalCompatibilityPostAckOutputRejection(
+  state: TerminalCompatibilityPostAckConvergenceState,
+  output: { readonly outputId: string; readonly screenSeq: number; readonly byteLength: number },
+  nextHeldOutputBytes: number,
+): TerminalCompatibilityPostAckRejection | null {
+  if (output.outputId.length === 0) return 'invalid-output-id';
+  if (!Number.isSafeInteger(output.screenSeq)) return 'invalid-screen-seq';
+  if (output.screenSeq <= state.lastAcceptedScreenSeq) return 'covered-screen-seq';
+  if (!Number.isSafeInteger(output.byteLength) || output.byteLength < 0) return 'invalid-byte-length';
+  if (!Number.isSafeInteger(nextHeldOutputBytes) || nextHeldOutputBytes > state.maxHeldBytes) {
+    return 'held-byte-cap';
+  }
+  if (state.pendingOutputs.length >= state.maxHeldChunks) return 'pending-chunk-cap';
+  if (state.seenOutputIds.length >= state.maxHeldChunks) return 'seen-chunk-cap';
+  if (state.seenOutputIds.includes(output.outputId)) return 'duplicate-output-id';
+  return null;
+}
+
 export function advanceTerminalCompatibilityPostAckConvergence(
   state: TerminalCompatibilityPostAckConvergenceState,
   event: TerminalCompatibilityPostAckConvergenceEvent,
 ): TerminalCompatibilityPostAckConvergenceResult {
-  if (
-    state.currentViewTransactionReady
-    || !hasSameTerminalCompatibilityPostAckIdentity(state, event)
-  ) {
-    return { accepted: false, converged: false, state };
+  if (state.currentViewTransactionReady) {
+    return refuseTerminalCompatibilityPostAckEvent(state, 'already-converged');
+  }
+  if (!hasSameTerminalCompatibilityPostAckIdentity(state, event)) {
+    return refuseTerminalCompatibilityPostAckEvent(state, 'identity-mismatch');
   }
 
   if (event.type === 'output-arrived') {
     const nextHeldOutputBytes = state.heldOutputBytes + event.byteLength;
-    if (
-      event.outputId.length === 0
-      || !Number.isSafeInteger(event.screenSeq)
-      || event.screenSeq <= state.lastAcceptedScreenSeq
-      || !Number.isSafeInteger(event.byteLength)
-      || event.byteLength < 0
-      || !Number.isSafeInteger(nextHeldOutputBytes)
-      || nextHeldOutputBytes > state.maxHeldBytes
-      || state.pendingOutputs.length >= state.maxHeldChunks
-      || state.seenOutputIds.length >= state.maxHeldChunks
-      || state.seenOutputIds.includes(event.outputId)
-    ) {
-      return { accepted: false, converged: false, state };
+    const rejection = findTerminalCompatibilityPostAckOutputRejection(state, event, nextHeldOutputBytes);
+    if (rejection !== null) {
+      return refuseTerminalCompatibilityPostAckEvent(state, rejection);
     }
     const next = {
       ...state,
@@ -699,7 +741,7 @@ export function advanceTerminalCompatibilityPostAckConvergence(
       receivedOutputChunks: state.receivedOutputChunks + 1,
       receivedOutputBytes: state.receivedOutputBytes + event.byteLength,
     };
-    return { accepted: true, converged: false, state: next };
+    return { accepted: true, rejection: null, converged: false, state: next };
   }
 
   if (event.type === 'output-drained') {
@@ -707,11 +749,11 @@ export function advanceTerminalCompatibilityPostAckConvergence(
       pending => pending.outputId === event.outputId,
     );
     if (outputIndex < 0) {
-      return { accepted: false, converged: false, state };
+      return refuseTerminalCompatibilityPostAckEvent(state, 'output-not-pending');
     }
     const drainedOutput = state.pendingOutputs[outputIndex];
     if (!drainedOutput) {
-      return { accepted: false, converged: false, state };
+      return refuseTerminalCompatibilityPostAckEvent(state, 'output-not-pending');
     }
     const pendingOutputIds = state.pendingOutputIds.filter((_, index) => index !== outputIndex);
     const pendingOutputs = state.pendingOutputs.filter((_, index) => index !== outputIndex);
@@ -724,7 +766,7 @@ export function advanceTerminalCompatibilityPostAckConvergence(
       heldOutputBytes,
       currentViewTransactionReady: converged,
     };
-    return { accepted: true, converged, state: next };
+    return { accepted: true, rejection: null, converged, state: next };
   }
 
   const converged = state.pendingOutputIds.length === 0;
@@ -733,7 +775,7 @@ export function advanceTerminalCompatibilityPostAckConvergence(
     serverReadyLatched: true,
     currentViewTransactionReady: converged,
   };
-  return { accepted: true, converged, state: next };
+  return { accepted: true, rejection: null, converged, state: next };
 }
 
 export interface TerminalCompatibilityProgressTimeout {

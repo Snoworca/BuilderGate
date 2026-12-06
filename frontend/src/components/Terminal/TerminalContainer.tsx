@@ -3561,8 +3561,9 @@ export const TerminalContainer = memo(
                 screenSeq: chunk.screenSeq!,
                 byteLength: chunk.byteLength,
               });
+              // @req FR-BGSTAB-022 AC-8
               if (!arrival.accepted) {
-                failCompatibilityPostAckConvergence('stale-or-covered-output');
+                failCompatibilityPostAckConvergence(`stale-or-covered-output:${arrival.rejection}`);
                 return;
               }
               compatibilityPostAckConvergenceRef.current = arrival.state;
