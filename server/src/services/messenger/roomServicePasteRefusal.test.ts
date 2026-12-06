@@ -822,11 +822,10 @@ function pasteCount(server: FakeServer, sessionKey: string, text: string): numbe
   return server.pastes.filter((paste) => paste.sessionKey === sessionKey && paste.text.includes(text)).length;
 }
 
-/**
- * alice keeps a room that already holds '참여 전 글'. bob accepts with b1 and b2; his first history fetch is held, so `between`
- * runs on alice after her join answer and before bob has the history. `answer` rewrites the join answer bob gets.
- */
-async function joinWithHistoryHeld(between: (alice: FakeServer, roomId: string) => Promise<void>, answer: (joined: Rec) => Rec = (joined) => joined) {
+const WITH_SESSIONS = { sessions: ['b1', 'b2'], personOnly: false };
+
+/** alice keeps a room that already holds '참여 전 글'; bob has its invitation and has not answered it. */
+async function invitedToRoom() {
   const net = new FakeNetwork();
   const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }]);
   const bob = await net.add('bob', JOINING);
@@ -837,10 +836,24 @@ async function joinWithHistoryHeld(between: (alice: FakeServer, roomId: string) 
   await net.idle();
   await alice.svc.postFromUi(roomId, '참여 전 글');
   await net.idle();
+  return { net, alice, bob, roomId, inviteId: bob.svc.state().invites[0]!.id };
+}
+
+/** Picks the calls that fetch history or sync from `node`, for FakeNetwork.hold. */
+function historyFetchOf(node: string): (call: { from: string; tool: string }) => boolean {
+  return (call) => call.from === node && call.tool === 'buildergate.room.peer.sync';
+}
+
+/**
+ * alice keeps a room that already holds '참여 전 글'. bob accepts with b1 and b2; his first history fetch is held, so `between`
+ * runs on alice after her join answer and before bob has the history. `answer` rewrites the join answer bob gets.
+ */
+async function joinWithHistoryHeld(between: (alice: FakeServer, roomId: string) => Promise<void>, answer: (joined: Rec) => Rec = (joined) => joined) {
+  const { net, alice, bob, roomId, inviteId } = await invitedToRoom();
   const peerJoin = alice.svc.peerJoin.bind(alice.svc);
   alice.svc.peerJoin = async (from: string, args: Rec) => answer(await peerJoin(from, args));
-  net.hold = (call) => call.from === 'bob' && call.tool === 'buildergate.room.peer.sync';
-  const accepting = bob.svc.acceptInvite(bob.svc.state().invites[0]!.id, { sessions: ['b1', 'b2'], personOnly: false });
+  net.hold = historyFetchOf('bob');
+  const accepting = bob.svc.acceptInvite(inviteId, WITH_SESSIONS);
   await turns();
   assert.equal(net.heldCount, 1, 'the join is answered and the first history fetch waits');
   await between(alice, roomId);
@@ -930,3 +943,176 @@ for (const [label, lastSeq] of NO_USABLE_SEQ) {
     }
   });
 }
+
+// Review of #380 (M-1): a second join of the same room — the same invitation accepted twice, or its retry started by the link
+// coming up and by the tick — must not write the later message, or the entrance notice, a second time.
+const NOTICE = '이 세션이 방에 들어왔습니다';
+
+function assertPastedOnce(server: FakeServer, text: string, why: string): void {
+  for (const key of ['b1', 'b2']) {
+    assert.equal(pasteCount(server, key, text), 1, `${key}: '${text}' not pasted exactly once (${why}): ${JSON.stringify(server.pastes)}`);
+    assert.equal(pasteCount(server, key, NOTICE), 1, `${key}: the entrance notice not pasted exactly once (${why}): ${JSON.stringify(server.pastes)}`);
+  }
+}
+
+/** After a restart of bob and one new message: the new message is pasted once and `text` not again. */
+async function assertNotPastedAfterRestart(net: FakeNetwork, alice: FakeServer, bob: FakeServer, roomId: string, text: string): Promise<void> {
+  const restarted = await restartJoining(net, bob);
+  await alice.svc.postFromUi(roomId, '재시작 뒤 글');
+  await net.idle();
+  for (const key of ['b1', 'b2']) {
+    assert.equal(pasteCount(restarted, key, '재시작 뒤 글'), 1, `${key}: ${JSON.stringify(restarted.pastes)}`);
+    assert.equal(pasteCount(restarted, key, text) + pasteCount(restarted, key, '자리를 비운 동안'), 0,
+      `${key}: '${text}' pasted again after the restart: ${JSON.stringify(restarted.pastes)}`);
+  }
+}
+
+/** bob accepted while alice was off, so the invitation waits to be joined again; alice is back on. */
+async function acceptedWhileHostOff() {
+  const made = await invitedToRoom();
+  const { net, bob, inviteId } = made;
+  net.online.delete('alice');
+  const waiting = await bob.svc.acceptInvite(inviteId, WITH_SESSIONS) as Rec;
+  assert.equal(waiting.pending, true, JSON.stringify(waiting));
+  net.online.add('alice');
+  return made;
+}
+
+test('FR-MSG-010 AC-5 AC-6: an accepted invitation joined again by the link coming up and by the tick at once pastes the later message once, also after a restart', async () => {
+  const { net, alice, bob, roomId } = await acceptedWhileHostOff();
+  net.hold = historyFetchOf('bob');
+  bob.svc.onLinkConnected('alice');
+  const ticking = bob.svc.tick();
+  await turns(40);
+  assert.ok(net.heldCount >= 1, 'the join is answered and a history fetch waits');
+  await alice.svc.postFromUi(roomId, '참여 응답 뒤 글');
+  await alice.svc.idle();
+  net.hold = null;
+  net.releaseHeld(true);
+  await ticking;
+  await net.idle();
+  assertPastedOnce(bob, '참여 응답 뒤 글', 'two joins inside the window');
+  assert.deepEqual(await receiptsOfText(alice, roomId, '참여 응답 뒤 글'), { targets: 3, delivered: 2, pasted: 3 });
+  await assertNotPastedAfterRestart(net, alice, bob, roomId, '참여 응답 뒤 글');
+});
+
+test('FR-MSG-010 AC-5: a second join whose history fetch ends after the first join does not paste again a message the first one already got', async () => {
+  const { net, alice, bob, roomId } = await acceptedWhileHostOff();
+  let fetches = 0;
+  net.hold = (call) => historyFetchOf('bob')(call) && (fetches += 1) === 2;
+  bob.svc.onLinkConnected('alice');
+  const ticking = bob.svc.tick();
+  await turns(40);
+  assert.equal(bob.svc.state().rooms.length, 1, 'the first join is done');
+  await alice.svc.postFromUi(roomId, '첫 참여 뒤 글');
+  await alice.svc.idle();
+  await turns(50);
+  assert.equal(pasteCount(bob, 'b1', '첫 참여 뒤 글'), 1, `the push was not pasted: ${JSON.stringify(bob.pastes)}`);
+  net.hold = null;
+  net.releaseHeld(true);
+  await ticking;
+  await net.idle();
+  assertPastedOnce(bob, '첫 참여 뒤 글', 'the second join ended later');
+  await assertNotPastedAfterRestart(net, alice, bob, roomId, '첫 참여 뒤 글');
+});
+
+test('FR-MSG-010 AC-5: a join answer that arrives for a room already entered keeps the room record, so nothing it pasted is pasted again', async () => {
+  const { net, alice, bob, roomId, inviteId } = await invitedToRoom();
+  const peerJoin = alice.svc.peerJoin.bind(alice.svc);
+  let answers = 0;
+  let deliverSecond: () => void = () => undefined;
+  const secondHeld = new Promise<void>((resolve) => { deliverSecond = resolve; });
+  // The second answer is made before the message below is numbered and reaches bob after the first join is done.
+  alice.svc.peerJoin = async (from: string, args: Rec) => {
+    const answer = await peerJoin(from, args);
+    if ((answers += 1) === 2) await secondHeld;
+    return answer;
+  };
+  const first = bob.svc.acceptInvite(inviteId, WITH_SESSIONS);
+  const second = bob.svc.acceptInvite(inviteId, WITH_SESSIONS);
+  assert.equal((await first as Rec).ok, true);
+  await turns();
+  assert.equal(answers, 2, 'the second join is answered and its answer waits');
+  await alice.svc.postFromUi(roomId, '첫 참여 뒤 글');
+  await alice.svc.idle();
+  await turns(50);
+  assert.equal(pasteCount(bob, 'b1', '첫 참여 뒤 글'), 1, `the push was not pasted: ${JSON.stringify(bob.pastes)}`);
+  deliverSecond();
+  assert.equal((await second as Rec).ok, true);
+  await net.idle();
+  assertPastedOnce(bob, '첫 참여 뒤 글', 'the second answer came after the first join');
+  assert.deepEqual(bob.svc.state().invites, [], 'the invitation is gone');
+  await assertNotPastedAfterRestart(net, alice, bob, roomId, '첫 참여 뒤 글');
+});
+
+test('FR-MSG-010 AC-5 AC-6: the same invitation accepted twice at once pastes the later message once, also after a restart', async () => {
+  const { net, alice, bob, roomId, inviteId } = await invitedToRoom();
+  net.hold = historyFetchOf('bob');
+  const first = bob.svc.acceptInvite(inviteId, WITH_SESSIONS);
+  const second = bob.svc.acceptInvite(inviteId, WITH_SESSIONS);
+  await turns();
+  assert.ok(net.heldCount >= 1, 'the join is answered and a history fetch waits');
+  await alice.svc.postFromUi(roomId, '참여 응답 뒤 글');
+  await alice.svc.idle();
+  net.hold = null;
+  net.releaseHeld(true);
+  assert.deepEqual([(await first as Rec).ok, (await second as Rec).ok], [true, true]);
+  await net.idle();
+  assertPastedOnce(bob, '참여 응답 뒤 글', 'two accepts at once');
+  assert.deepEqual(await receiptsOfText(alice, roomId, '참여 응답 뒤 글'), { targets: 3, delivered: 2, pasted: 3 });
+  await assertNotPastedAfterRestart(net, alice, bob, roomId, '참여 응답 뒤 글');
+});
+
+// Review of #380 (L-1): a push that arrives while the join is still keeping the room must not get ahead of the later message.
+test('FR-MSG-010 AC-5: a message pushed while the joined room is being kept is pasted after the message numbered before it, and both stay in the log', async () => {
+  const { net, alice, bob, roomId, inviteId } = await invitedToRoom();
+  net.hold = historyFetchOf('bob');
+  const accepting = bob.svc.acceptInvite(inviteId, WITH_SESSIONS);
+  await turns();
+  await alice.svc.postFromUi(roomId, '참여 응답 뒤 글');
+  await alice.svc.idle();
+  const writeLog = bob.store.writeLog.bind(bob.store);
+  let pushed = false;
+  bob.store.writeLog = async (id, log) => {
+    await writeLog(id, log);
+    if (pushed) return;
+    pushed = true;
+    await alice.svc.postFromUi(roomId, '보관 중에 온 글');
+    await turns(30);
+  };
+  net.hold = null;
+  net.releaseHeld(true);
+  assert.equal((await accepting as Rec).ok, true);
+  await net.idle();
+  assert.equal(pushed, true, 'the push happened while the room was being kept');
+  for (const key of ['b1', 'b2']) {
+    const pasted = pastedText(bob, key);
+    assert.equal(pasteCount(bob, key, '참여 응답 뒤 글'), 1, pasted);
+    assert.equal(pasteCount(bob, key, '보관 중에 온 글'), 1, pasted);
+    assert.ok(pasted.indexOf(NOTICE) < pasted.indexOf('참여 응답 뒤 글') && pasted.indexOf('참여 응답 뒤 글') < pasted.indexOf('보관 중에 온 글'), `${key}: order lost: ${pasted}`);
+  }
+  const texts = (log: Rec[]) => log.map((message) => message.text).filter((text) => text === '참여 응답 뒤 글' || text === '보관 중에 온 글');
+  assert.deepEqual(texts((await bob.svc.getRoom(roomId, {}) as Rec).messages as Rec[]), ['참여 응답 뒤 글', '보관 중에 온 글'], 'the room log shown');
+  assert.deepEqual(texts(await bob.store.readLog(roomId) as unknown as Rec[]), ['참여 응답 뒤 글', '보관 중에 온 글'], 'the room log stored');
+});
+
+// Review of #380 (L-5): joining as a person only pastes nothing, and the keeping PC counts the later message as delivered
+// here exactly like a message it pushes after the join.
+test('FR-MSG-010 AC-5: after a person-only join the later message is pasted nowhere here and its receipt equals that of a pushed message', async () => {
+  const { net, alice, bob, roomId, inviteId } = await invitedToRoom();
+  net.hold = historyFetchOf('bob');
+  const accepting = bob.svc.acceptInvite(inviteId, { sessions: [], personOnly: true });
+  await turns();
+  assert.equal(net.heldCount, 1, 'the join is answered and the first history fetch waits');
+  await alice.svc.postFromUi(roomId, '참여 응답 뒤 글');
+  await alice.svc.idle();
+  net.hold = null;
+  net.releaseHeld(true);
+  assert.equal((await accepting as Rec).ok, true);
+  await net.idle();
+  await alice.svc.postFromUi(roomId, '참여 뒤 글');
+  await net.idle();
+  assert.deepEqual(bob.pastes, []);
+  assert.deepEqual(await receiptsOfText(alice, roomId, '참여 뒤 글'), { targets: 1, delivered: 2, pasted: 1 }, 'a pushed message');
+  assert.deepEqual(await receiptsOfText(alice, roomId, '참여 응답 뒤 글'), { targets: 1, delivered: 2, pasted: 1 }, 'the later message');
+});
