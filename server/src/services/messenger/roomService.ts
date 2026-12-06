@@ -2712,9 +2712,10 @@ export class RoomService {
       record.room = room;
       // @req FR-MSG-010 AC-5 AC-6
       // The host put a session this room brings in at or before the room's newest number; its session-added line, applied
-      // below or later, gives the exact number. What was applied here after that number went by without the session.
-      const applied = record.meta.mySeq;
-      this.noteJoinSeq(record, arrived.map((session) => ({ sessionKey: session.sessionKey, handledTo: applied })), answeredSeqOf(room) ?? applied);
+      // below or later, gives the exact number. A room older than what is applied here (made earlier, applied late) says
+      // nothing of what was applied since, so the session gets none of it; only a join answer does (joinedByAnswer).
+      const by = Math.max(answeredSeqOf(room) ?? record.meta.mySeq, record.meta.mySeq);
+      this.noteJoinSeq(record, arrived.map((session) => ({ sessionKey: session.sessionKey, handledTo: by })), by);
       if (record.meta.rebuiltFrom) {
         // FR-MSG-017 AC-4: these sessions were in the room before the rebuild and were greeted then.
         const self = this.self();
