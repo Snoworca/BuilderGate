@@ -343,6 +343,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     recordRef.current = next;
     setRecord(next);
     setElsewhere(decidedElsewhere);
+    // @req FR-DEC-007 AC-24: only a decision of this screen moves the focus to the delivery bar.
+    if (decidedElsewhere) setFocusDeliveryBar(false);
     setLoadError(null);
     // @req FR-DEC-013 AC-2: a correction ends once the decision it corrects is no longer the current one.
     if (correctingRef.current !== null && (next.status !== 'decided' || next.revision !== correctingRef.current)) {
@@ -748,31 +750,34 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   }, []);
 
   // @req FR-DEC-007 AC-3 AC-4 AC-5 AC-6 AC-7 AC-19
-  /** An action submitted from the delivery bar: Copy text stays in the browser, the others are a server call. */
-  const deliveryAction = useCallback(async (action: DecisionDeliveryAction, sessionKey?: string) => {
+  /** An action submitted from the delivery bar: Copy text stays in the browser, the others are a server call; true once done. */
+  const deliveryAction = useCallback(async (action: DecisionDeliveryAction, sessionKey?: string): Promise<boolean> => {
     if (action === 'copy-text') {
       const text = delivery?.text;
       if (text) void navigator.clipboard?.writeText(text).catch(() => undefined);
-      return;
+      return true;
     }
     setBusy(true);
     const failed = (failure: unknown) => ({ ok: false as const, code: 'NETWORK', message: messageOf(failure) });
     if (action === 'cancel-and-edit') {
       const result = await clientRef.current.cancelDelivery(id).catch(failed);
       setBusy(false);
+      // @req FR-DEC-007 AC-24: back to pending, a later decision is not this screen's until it decides again.
+      setFocusDeliveryBar(false);
       takeAnswer(result);
       readDelivery();
-      return;
+      return result.ok;
     }
     const result = await clientRef.current.deliveryAction(id, action, sessionKey).catch(failed);
     setBusy(false);
     if (result.ok) {
       takeDelivery(result.delivery);
       takeAnswer({ ok: true, decision: result.decision });
-      return;
+      return true;
     }
     takeAnswer({ ...result, message: result.message || result.code });
     readDelivery();
+    return false;
   }, [delivery, id, takeAnswer, takeDelivery, readDelivery]);
 
   // @req FR-DEC-012 AC-2 AC-5 AC-9 AC-10 AC-12
@@ -897,7 +902,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
         targetGone={targetGone}
         targets={targetList}
         focusTitle={focusDeliveryBar}
-        onAction={(action, sessionKey) => { void deliveryAction(action, sessionKey); }}
+        onAction={deliveryAction}
         onReadTargets={readTargets}
         onGoToTerminal={onGoToTerminal === undefined || targetKey === null ? undefined : () => onGoToTerminal(targetKey)}
       />

@@ -907,7 +907,6 @@
 .decision-explain-ask-again,
 .decision-explain-arrived-view,
 .decision-target-choose,
-.decision-target-record-only,
 .decision-target-close,
 .decision-mobile-previous,
 .decision-mobile-next,
@@ -962,6 +961,11 @@
   flex: none;
   margin: 0;
   padding: var(--sp-2) var(--sp-3);
+}
+
+/* A phone held sideways is about 360 px high: the session list takes a share of it, so the content keeps room. */
+.decision-surface-mobile .decision-delivery-bar .decision-target-list {
+  max-height: min(14rem, 30dvh);
 }
 
 .decision-surface-mobile .decision-preview {
