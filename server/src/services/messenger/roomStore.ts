@@ -44,6 +44,12 @@ export interface RoomMeta {
   settled?: string[];
   /** Local sessions that got the entrance notice. */
   greeted: string[];
+  /**
+   * @req FR-MSG-010 AC-6: local session key → the keeping PC's number at which that session came into the room. What is numbered
+   * up to it is never pasted into the session. A session without an entry (in the room from its start here, or a file written
+   * before this was kept) gets every message.
+   */
+  sessionJoinSeq?: Record<string, number>;
   pendingInvites: PendingInvite[];
   /** This server left, or was removed from, the room. */
   left?: boolean;
