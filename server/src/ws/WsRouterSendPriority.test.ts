@@ -3484,6 +3484,236 @@ test('REL-BGSTAB-012 settles revoked delivery interest exactly once without paus
   }
 });
 
+function createStaleVisibilityHarness() {
+  // The capability admission that installs the scheduler is covered by the tests above; this
+  // fixture starts after it, with a visibility entry the socket recorded while it was hidden.
+  const router = createRouter(undefined, 'safe-send-enforce', {
+    seq: 7,
+    cols: 120,
+    rows: 40,
+    data: 'snapshot',
+    truncated: false,
+    generatedAt: 1,
+    health: 'healthy',
+    authorityEpoch: 'authority-7',
+    authorityRevision: 7,
+  }, RECOVERY_BUDGET_WS_LIMITS);
+  const socket = createFakeWs();
+  const sessionId = 'visibility-resubscribe-session';
+  const connectionEpoch = 'visibility-resubscribe-epoch';
+  const internals = router as unknown as {
+    handleMessage(target: typeof socket.ws, raw: string): void;
+    createFairDeliveryScheduler(target: typeof socket.ws, epoch: string): ReturnType<typeof createFairTerminalDeliveryScheduler>;
+    fairDeliverySchedulers: Map<typeof socket.ws, {
+      connectionEpoch: string;
+      scheduler: ReturnType<typeof createFairTerminalDeliveryScheduler>;
+    }>;
+    terminalDeliveryVisibilityBySocket: Map<typeof socket.ws, Map<string, Record<string, unknown>>>;
+  };
+  const ensureFairScheduler = (): void => {
+    if (internals.fairDeliverySchedulers.has(socket.ws)) return;
+    internals.fairDeliverySchedulers.set(socket.ws, {
+      connectionEpoch,
+      scheduler: internals.createFairDeliveryScheduler(socket.ws, connectionEpoch),
+    });
+  };
+  subscribeForTest(router, socket.ws, 'visibility-resubscribe-client', [sessionId]);
+  ensureFairScheduler();
+  internals.terminalDeliveryVisibilityBySocket.set(socket.ws, new Map([[sessionId, {
+    visibilityGeneration: 5n,
+    visibilityGenerationWire: '5',
+    isVisible: false,
+    deliveryInterestRefCount: 1,
+    dataGapLatched: false,
+  }]]));
+  return {
+    router,
+    socket,
+    sessionId,
+    internals,
+    ensureFairScheduler,
+    wasDelivered: (data: string): boolean => socket.sent.some(message => (
+      message.type === 'output' && message.sessionId === sessionId && message.data === data
+    )),
+  };
+}
+
+// @req REL-BGSTAB-012
+test('REL-BGSTAB-012 AC-10: unsubscribe removes the delivery visibility entry of that socket for that session', () => {
+  const h = createStaleVisibilityHarness();
+  try {
+    h.internals.terminalDeliveryVisibilityBySocket.get(h.socket.ws)!.set('still-subscribed-session', {
+      visibilityGeneration: 6n,
+      visibilityGenerationWire: '6',
+      isVisible: false,
+      deliveryInterestRefCount: 1,
+      dataGapLatched: false,
+    });
+
+    h.internals.handleMessage(h.socket.ws, JSON.stringify({ type: 'unsubscribe', sessionIds: [h.sessionId] }));
+
+    const remaining = [...(h.internals.terminalDeliveryVisibilityBySocket.get(h.socket.ws)?.keys() ?? [])];
+    assert.deepEqual(remaining, ['still-subscribed-session'],
+      'REL-BGSTAB-012 AC-10: only the unsubscribed session loses its visibility entry');
+  } finally {
+    h.router.destroy();
+  }
+});
+
+test('REL-BGSTAB-012 AC-10: unsubscribe on a split output socket removes the entry its control socket holds', () => {
+  const h = createStaleVisibilityHarness();
+  const output = createFakeWs();
+  const internals = h.router as unknown as {
+    clients: Map<typeof output.ws, Record<string, unknown>>;
+    splitSocketGroups: Map<typeof output.ws, Record<string, unknown>>;
+  };
+  try {
+    internals.clients.set(output.ws, {
+      clientId: 'visibility-resubscribe-client',
+      connectionId: 'connection-visibility-resubscribe-client',
+      channelRole: 'output',
+      isAlive: true,
+      subscribedSessions: new Set([h.sessionId]),
+      replayPendingSessions: new Map(),
+      screenRepairPendingSessions: new Map(),
+    });
+    internals.splitSocketGroups.set(output.ws, {
+      clientGroupId: 'visibility-resubscribe-group',
+      connectionId: 'connection-visibility-resubscribe-client',
+      pairToken: 'pair',
+      pairTokenExpiresAt: Date.now() + 60_000,
+      mode: 'split',
+      control: h.socket.ws,
+      output: output.ws,
+    });
+
+    h.internals.handleMessage(output.ws, JSON.stringify({ type: 'unsubscribe', sessionIds: [h.sessionId] }));
+
+    assert.equal(h.internals.terminalDeliveryVisibilityBySocket.get(h.socket.ws)?.has(h.sessionId) ?? false, false,
+      'REL-BGSTAB-012 AC-10: the control socket of the pair must not keep the entry');
+  } finally {
+    h.router.destroy();
+  }
+});
+
+test('REL-BGSTAB-012 AC-10: a later subscribe to the same session does not withhold output for the earlier isVisible:false', () => {
+  const h = createStaleVisibilityHarness();
+  try {
+    h.router.routeSessionOutput(h.sessionId, 'withheld-while-hidden');
+    assert.equal(h.wasDelivered('withheld-while-hidden'), false,
+      'precondition: the recorded isVisible:false withholds output of the first subscription');
+
+    h.internals.handleMessage(h.socket.ws, JSON.stringify({ type: 'unsubscribe', sessionIds: [h.sessionId] }));
+    h.socket.sent.length = 0;
+    h.internals.handleMessage(h.socket.ws, JSON.stringify({ type: 'subscribe', sessionIds: [h.sessionId] }));
+    const snapshot = h.socket.sent.find(message => (
+      message.type === 'screen-snapshot' && message.sessionId === h.sessionId
+    ));
+    assert.ok(snapshot, 'precondition: the new subscription starts with its recovery snapshot');
+    h.internals.handleMessage(h.socket.ws, JSON.stringify({
+      type: 'screen-snapshot:ready', sessionId: h.sessionId, replayToken: snapshot.replayToken,
+    }));
+    // The fair path must be live for the hold to apply at all, so the assertion below cannot pass
+    // because the scheduler was released by the unsubscribe.
+    h.ensureFairScheduler();
+    const fair = h.internals.fairDeliverySchedulers.get(h.socket.ws)!;
+    assert.equal(fair.scheduler.getFallbackReason({ connectionEpoch: fair.connectionEpoch, sessionId: h.sessionId }), undefined,
+      'precondition: fair delivery is active for the new subscription');
+
+    h.router.routeSessionOutput(h.sessionId, 'delivered-after-resubscribe');
+
+    assert.equal(h.wasDelivered('delivered-after-resubscribe'), true,
+      'REL-BGSTAB-012 AC-10: the new subscription must not see the earlier isVisible value');
+    assert.equal(
+      h.socket.sent.some(message => message.type === 'terminal-checkpoint:fresh-checkpoint-required'),
+      false,
+      'REL-BGSTAB-012 AC-10: no hidden-view recovery may start for a view that never said it is hidden',
+    );
+  } finally {
+    h.router.destroy();
+  }
+});
+
+test('REL-BGSTAB-012 AC-11: a visibility message the server drops records no generation, so the same generation is accepted after the view negotiation', () => {
+  const router = createRouter();
+  const { ws } = createFakeWs();
+  const sessionId = 'visibility-resend-session';
+  const issued = {
+    sessionId,
+    connectionId: 'visibility-resend-connection',
+    viewGeneration: 5,
+    visibilityGeneration: '5',
+    lastDeliveredSeq: '40',
+    streamEpoch: '11',
+    checkpointEpoch: '9',
+    snapshotSeq: '39',
+    oldestRetainedSeq: '12',
+    retentionPolicyId: 'retained-scrollback:10000',
+    expiresAt: Date.now() + 60_000,
+  };
+  const internals = router as unknown as {
+    clients: Map<typeof ws, Record<string, unknown>>;
+    sessionSubscribers: Map<string, Set<typeof ws>>;
+    handleMessage(socket: typeof ws, raw: string): void;
+    createFairDeliveryScheduler(target: typeof ws, epoch: string): ReturnType<typeof createFairTerminalDeliveryScheduler>;
+    fairDeliverySchedulers: Map<typeof ws, {
+      connectionEpoch: string;
+      scheduler: ReturnType<typeof createFairTerminalDeliveryScheduler>;
+    }>;
+    terminalDeliveryVisibilityBySocket: Map<typeof ws, Map<string, Record<string, unknown>>>;
+  };
+  const subscribedSessions = new Set<string>();
+  const sendVisibility = (): void => internals.handleMessage(ws, JSON.stringify({
+    type: 'terminal-delivery:visibility',
+    sessionId,
+    visibilityGeneration: '5',
+    isVisible: false,
+  }));
+  const recorded = () => internals.terminalDeliveryVisibilityBySocket.get(ws)?.get(sessionId);
+  try {
+    installIssuedContinuityFixture(router, issued);
+    internals.clients.set(ws, {
+      clientId: 'visibility-resend-client',
+      connectionId: issued.connectionId,
+      reconnectGeneration: 5,
+      outputChannel: true,
+      isAlive: true,
+      subscribedSessions,
+      replayPendingSessions: new Map(),
+      screenRepairPendingSessions: new Map(),
+    });
+    internals.fairDeliverySchedulers.set(ws, {
+      connectionEpoch: 'visibility-resend-epoch',
+      scheduler: internals.createFairDeliveryScheduler(ws, 'visibility-resend-epoch'),
+    });
+
+    sendVisibility();
+    assert.equal(recorded(), undefined, 'a message before the subscribe must record nothing');
+
+    subscribedSessions.add(sessionId);
+    internals.sessionSubscribers.set(sessionId, new Set([ws]));
+    sendVisibility();
+    assert.equal(recorded(), undefined, 'a message before the view negotiation must record nothing');
+
+    internals.handleMessage(ws, JSON.stringify({
+      type: 'terminal-checkpoint:negotiate',
+      protocolVersion: 1,
+      views: [{
+        sessionId,
+        viewGeneration: issued.viewGeneration,
+        queryReplyCapability: 'terminal.query-reply-input.v1',
+        parserResponderCapability: 'terminal.parser-responder-disable.v1',
+      }],
+    }));
+    sendVisibility();
+    assert.equal(recorded()?.visibilityGenerationWire, '5',
+      'REL-BGSTAB-012 AC-11: the resent message with the same generation replaces the dropped one');
+    assert.equal(recorded()?.isVisible, false);
+  } finally {
+    router.destroy();
+  }
+});
+
 function installIssuedContinuityFixture(router: WsRouter, issued: TerminalAuthorityContinuityRecord): void {
   router.installTerminalAuthorityHooks({
     queryReplyIngress: { handle: () => ({ handled: false, accepted: false }) } as never,
