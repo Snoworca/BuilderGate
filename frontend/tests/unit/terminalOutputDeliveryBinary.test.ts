@@ -64,6 +64,19 @@ test('chunkIdBase 0 means absent, because the generator never issues 0', () => {
   assert.equal('chunkId' in delivery.whole, false, 'absence must be a missing key, not "0"');
 });
 
+test('screenSeq 0 means absent, because an output is numbered from 1', () => {
+  // #385. Output on the terminal-authority delivery path carries no screenSeq, and
+  // the encoder writes that as 0 (`WsRouter.buildTerminalBinaryFrame`). The
+  // counter is bumped before an output is routed, so 0 never numbers a real one.
+  // Read as a number, it makes every such chunk look older than any snapshot.
+  const delivery = fromBinaryOutputFrame(
+    outputFrame({ prologue: { screenSeq: '0', chunkIdBase: '0', authorityRevision: 0, authorityEpochIndex: 0 } }),
+  );
+  assert.equal('screenSeq' in delivery.whole, false, 'absence must be a missing key, not 0');
+  assert.equal(delivery.chunks?.length, 1);
+  assert.equal(delivery.chunks?.[0]?.screenSeq, undefined);
+});
+
 // ---------------------------------------------------------------------------
 // 2. Parity with the JSON adapter.
 // ---------------------------------------------------------------------------

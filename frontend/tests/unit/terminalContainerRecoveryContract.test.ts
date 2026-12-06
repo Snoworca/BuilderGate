@@ -681,6 +681,25 @@ test('TerminalContainer keeps compatibility input fenced through matching post-A
   );
 });
 
+test('FR-BGSTAB-022 a post-ACK output chunk without a screen sequence reaches the convergence instead of closing the socket', () => {
+  // #385. Output on the terminal-authority delivery path has no screen sequence. Failing the
+  // convergence on its absence closed the socket on every reload made while output was flowing.
+  const signature = 'FR-BGSTAB-022: a post-ACK output chunk without a screen sequence failed the convergence';
+  const outputStart = source.indexOf('const compatibilityPostAckConvergence = compatibilityPostAckConvergenceRef.current');
+  assert.notEqual(outputStart, -1, signature);
+  const outputChunk = source.slice(outputStart, source.indexOf('const activeResync = activeVisibleOutputResyncRef.current', outputStart));
+  assert.match(outputChunk, /type: 'output-arrived'/u, signature);
+  assert.doesNotMatch(source, /missing-screen-sequence/u, signature);
+  assert.doesNotMatch(outputChunk, /chunk\.screenSeq === undefined/u, signature);
+  assert.doesNotMatch(outputChunk, /chunk\.screenSeq!/u, signature);
+  assert.match(outputChunk, /screenSeq: chunk\.screenSeq,/u, signature);
+  assert.match(
+    outputChunk,
+    /if \(postAckChunks === null\) \{\s*failCompatibilityPostAckConvergence\('invalid-source-segments'\);\s*return;\s*\}/u,
+    signature,
+  );
+});
+
 test('FR-BGSTAB-022 AC-8 the close reason of a refused post-ACK output chunk names the refusing condition', () => {
   const signature = 'FR-BGSTAB-022 AC-8: a refused post-ACK output chunk closed without naming the refusing condition';
   const failStart = source.indexOf('const failCompatibilityPostAckConvergence = useCallback((reason: string) => {');
