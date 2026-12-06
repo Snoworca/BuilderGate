@@ -24,7 +24,7 @@ const { act } = React;
 const { createRoot } = await import('react-dom/client');
 const { DecisionWindow, DecisionListWindow } = await import('../../src/components/decision/DecisionWindow.tsx');
 const { ICON_GLYPHS } = await import('../../src/components/common/iconGlyphs.ts');
-const { readDialogGeometry } = await import('../../src/components/dialog/dialogGeometry.ts');
+const { readDialogGeometry, writeDialogGeometry } = await import('../../src/components/dialog/dialogGeometry.ts');
 type DecisionRecord = import('../../src/components/decision/decisionModel.ts').DecisionRecord;
 type DecisionClient = import('../../src/components/decision/decisionModel.ts').DecisionClient;
 type DecisionListClient = import('../../src/components/decision/decisionListModel.ts').DecisionListClient;
@@ -76,6 +76,23 @@ function fakePopup(): View {
 }
 let nextPopup: View | null = null;
 view().open = (() => nextPopup) as View['open'];
+
+// ---- the screen ----
+
+// A desktop screen the stage fits in, so no window is fitted to the viewport while the test reads it.
+Object.defineProperty(view(), 'innerWidth', { configurable: true, value: 1600 });
+Object.defineProperty(view(), 'innerHeight', { configurable: true, value: 1000 });
+
+/**
+ * Rnd measures its offset from its parent once, at mount, from the position it mounts at; jsdom lays nothing out,
+ * so the drawn translate is that position plus the window's rect. A window stored at the origin mounts there, and
+ * its translate is then its rect.
+ */
+function storeAtOrigin(dialogId: string, size = { width: 760, height: 560 }): { x: number; y: number; width: number; height: number } {
+  const rect = { x: 0, y: 0, ...size };
+  writeDialogGeometry(dialogId, rect);
+  return rect;
+}
 
 // ---- the stage the window maximizes over ----
 
@@ -187,6 +204,7 @@ test('FR-DEC-003 AC-17: the phone and page surfaces show no maximize control', a
 
 // @req FR-DEC-003 AC-18
 test('FR-DEC-003 AC-18: maximized, the window fills the terminal stage, follows it when it resizes, and cannot be resized', async () => {
+  storeAtOrigin('decision-list');
   await render(listWindow());
   const win = () => windowOf('decision-list');
   assert.ok(resizeHandles(win()) > 0, 'a normal window has resize handles');
@@ -215,9 +233,11 @@ test('FR-DEC-003 AC-18: one shared stage-rect hook serves the file explorer and 
 
 // @req FR-DEC-003 AC-19
 test('FR-DEC-003 AC-19: restore returns to the rect from before maximizing, and closing a maximized window stores that rect, so it reopens normal', async () => {
+  const stored = storeAtOrigin('decision-list');
   const cleanup = await render(listWindow());
   const win = () => windowOf('decision-list');
   const before = drawnRect(win());
+  assert.deepEqual(before, stored, 'the window opened where it was stored');
   await press(maximizeIn(win()));
   await press(maximizeIn(win()));
   assert.deepEqual(drawnRect(win()), before, 'restored');
@@ -233,6 +253,7 @@ test('FR-DEC-003 AC-19: restore returns to the rect from before maximizing, and 
 
 // @req FR-DEC-003 AC-17 AC-20
 test('FR-DEC-003 AC-17 AC-20: while out the control is hidden, and a window maximized before it went out is maximized again back in the page', async () => {
+  storeAtOrigin('decision-list');
   await render(listWindow());
   await press(maximizeIn(windowOf('decision-list')));
   const popup = fakePopup();
