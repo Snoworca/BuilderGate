@@ -30,6 +30,7 @@ import { CryptoService } from '../services/CryptoService.js';
 import { createAuthMiddleware } from '../middleware/authMiddleware.js';
 import { createSecurityHeadersMiddleware } from '../middleware/securityHeaders.js';
 import { ErrorCode } from '../utils/errors.js';
+import { DECISION_HTML_FRAME_SCRIPT_CSP_SOURCE } from '../services/decision/decisionHtmlFrame.js';
 
 const SESSION = 'session-1';
 const SVG_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'";
@@ -274,7 +275,8 @@ test('securityHeaders 기본 CSP img-src 에 blob: 이 있고 나머지 지시�
     // 다른 지시어는 바뀌지 않는다 (AC-6) — 현재 값의 스냅샷.
     const expectedOthers: Record<string, string[]> = {
       'default-src': ["'self'"],
-      'script-src': ["'self'"],
+      // SEC-DEC-004 AC-3 AC-9: the hash of the decision frame height script is the one inline script admitted.
+      'script-src': ["'self'", DECISION_HTML_FRAME_SCRIPT_CSP_SOURCE],
       'style-src': ["'self'", "'unsafe-inline'"],
       'connect-src': ["'self'"],
       'font-src': ["'self'"],
