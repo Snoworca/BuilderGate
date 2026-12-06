@@ -16,6 +16,8 @@ export interface MessengerSettings {
   readonly storageLimitBytes: number;
   /** @req FR-MSG-034 AC-1: large photos are resized to 2,560 px in the uploading browser. */
   readonly photoResize: boolean;
+  /** @req FR-MSG-038 AC-6: absolute; absent means the downloads folder of each calling session. */
+  readonly agentDownloadDir?: string;
   /** @req FR-MSG-030 AC-1: absolute; absent means <data/messenger>/files. Changed only by a move. */
   readonly filesDir?: string;
   /** @req FR-MSG-030 AC-1: absolute; absent means <data/messenger>, the logs being under <logsDir>/rooms. Changed only by a move. */
@@ -33,6 +35,8 @@ export interface MessengerSettingsView {
   maxFileBytes: number;
   storageLimitBytes: number;
   photoResize: boolean;
+  /** @req FR-MSG-038 AC-6: empty means the downloads folder of each calling session. */
+  agentDownloadDir: string;
 }
 
 export type StorageKind = 'files' | 'logs';
@@ -112,6 +116,12 @@ const KEYS: { [K in SettingKey]: KeySpec<K> } = {
   },
   maxFileBytes: { expected: 'a whole number of bytes from 1 MiB to 2 GiB, not above storageLimitBytes', parse: byteCount(MiB, 2 * GiB), patchable: true },
   storageLimitBytes: { expected: 'a whole number of bytes from 100 MiB to 1 TiB, not below maxFileBytes', parse: byteCount(100 * MiB, TiB), patchable: true },
+  // @req FR-MSG-038 AC-6
+  agentDownloadDir: {
+    expected: 'an absolute folder, or empty for the downloads folder of each session',
+    parse: (value) => (value === '' ? { valid: true, value: undefined } : absolutePath(value)),
+    patchable: true,
+  },
   filesDir: { expected: 'changed by a directory move', parse: absolutePath, patchable: false },
   logsDir: { expected: 'changed by a directory move', parse: absolutePath, patchable: false },
   filesStoreId: { expected: 'set by a directory move', parse: storeId, patchable: false },
@@ -189,6 +199,7 @@ export function messengerSettingsView(settings: MessengerSettings): MessengerSet
     maxFileBytes: settings.maxFileBytes,
     storageLimitBytes: settings.storageLimitBytes,
     photoResize: settings.photoResize,
+    agentDownloadDir: settings.agentDownloadDir ?? '',
   };
 }
 

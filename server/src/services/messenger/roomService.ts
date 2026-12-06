@@ -19,6 +19,7 @@ import type { BlobFs } from './blobFs.js';
 import { BLOB_ID, type BlobOpenResult, type BlobReferences, type BlobStore } from './blobStore.js';
 import { ATTACHMENTS_MAX, PEER_FILE_BYTES_MAX, SNIFF_BYTES, parseAttachments, sniffImageType, type Attachment } from './attachments.js';
 import { createRoomFiles, type RoomFileFetched, type RoomFileState, type RoomFiles } from './roomFiles.js';
+import { agentReadableFile, downloadDirectory, downloadName, saveAgentFile, type AgentFileHost } from './agentFiles.js';
 import { createFileFetcher, FILE_CHUNK_BYTES, FILE_PEER_TOOLS, type FileFetchCode, type FileFetcher, type FileFetchResult } from './fileFetch.js';
 import type { FileGrants } from './fileGrant.js';
 import { ROOM_FILE_PATH, type FileHttpGet } from './fileHttp.js';
@@ -111,6 +112,8 @@ export interface RoomServiceDeps {
   grants: FileGrants;
   /** @req IR-MSG-001 AC-4 SEC-MSG-002 AC-7: the getter for another server's https file address, pinned to its fingerprint. */
   httpGet: FileHttpGet;
+  /** @req FR-MSG-037 AC-2 FR-MSG-038 AC-4: the session folders agents send from and save into; absent where no agent has files. */
+  agentFiles?: AgentFileHost;
 }
 
 export interface RoomStoragePort {
@@ -752,8 +755,13 @@ export class RoomService {
     const files = this.deps.storage?.files;
     if (!files) return fail('STORAGE_UNAVAILABLE');
     if (!this.visible(roomId)) return fail('ROOM_NOT_FOUND');
+    return this.storeFile(files, source, options.declaredBytes);
+  }
+
+  /** @req FR-MSG-031 AC-5 AC-6 FR-MSG-037 AC-3: the one way bytes enter the store, for the browser and for agents. */
+  private async storeFile(files: BlobStore, source: AsyncIterable<Uint8Array>, declaredBytes?: number): Promise<Rec> {
     const limitBytes = this.settings.maxFileBytes;
-    if (options.declaredBytes !== undefined && options.declaredBytes > limitBytes) return fail('FILE_TOO_LARGE', { limitBytes });
+    if (declaredBytes !== undefined && declaredBytes > limitBytes) return fail('FILE_TOO_LARGE', { limitBytes });
     const head: { bytes: Uint8Array } = { bytes: new Uint8Array(0) };
     const put = await files.put(keepingHead(source, head), { limitBytes });
     if (!put.ok) return put.code === 'FILE_TOO_LARGE' ? fail(put.code, { limitBytes }) : fail(put.code);
@@ -1692,12 +1700,80 @@ export class RoomService {
     };
   }
 
-  async postFromSession(sessionKey: string, ref: string, text: unknown, to?: unknown): Promise<SendResult | Fail> {
+  // @req FR-MSG-037 AC-1 AC-4: files by path go with the message; nothing waits for a person.
+  async postFromSession(sessionKey: string, ref: string, text: unknown, to?: unknown, files?: unknown): Promise<SendResult | Fail> {
     const refused = this.storageRefusal();
     if (refused) return refused;
     const found = this.roomForSession(sessionKey, ref);
     if ('code' in found) return found;
-    return this.send(found, text, strings(to), { kind: 'agent', sessionKey });
+    const attached = await this.agentAttachments(sessionKey, files);
+    if (!attached.ok) return attached;
+    return this.send(found, text, strings(to), { kind: 'agent', sessionKey }, undefined, attached.attachments);
+  }
+
+  /**
+   * @req FR-MSG-037 AC-1 AC-2 AC-3: at most 10 paths in the calling session's folder, each a regular file within maxFileBytes; all
+   * are checked before the first is read. Each is streamed into the store and named by its base name, with no preview.
+   */
+  private async agentAttachments(sessionKey: string, raw: unknown): Promise<{ ok: true; attachments: Attachment[] } | Fail> {
+    if (raw === undefined) return { ok: true, attachments: [] };
+    if (!Array.isArray(raw)) return fail('VALIDATION_ERROR', { fieldErrors: { files: 'a list of paths in your session folder' } });
+    if (raw.length > ATTACHMENTS_MAX) return fail('TOO_MANY_FILES');
+    if (raw.length === 0) return { ok: true, attachments: [] };
+    const storage = this.deps.storage;
+    const host = this.deps.agentFiles;
+    if (!storage || !host) return fail('STORAGE_UNAVAILABLE');
+    const limitBytes = this.settings.maxFileBytes;
+    const found: Array<{ path: string; name: string; size: number }> = [];
+    for (const filePath of raw) {
+      const file = await agentReadableFile({ fs: storage.fs, host }, sessionKey, filePath);
+      if (!file.ok) return file;
+      if (file.size > limitBytes) return fail('FILE_TOO_LARGE', { path: filePath, limitBytes });
+      found.push(file);
+    }
+    const entries: Rec[] = [];
+    for (const file of found) {
+      const stored = await this.storeFile(storage.files, storage.fs.createReadStream(file.path), file.size);
+      if (stored.ok !== true) return { ...(stored as Fail), path: file.path };
+      entries.push({ id: stored.id, name: file.name, size: stored.size, mime: stored.mime, kind: stored.kind });
+    }
+    const parsed = parseAttachments(entries, { maxFileBytes: limitBytes });
+    if (!parsed.ok) return fail(parsed.code);
+    return { ok: true, attachments: parsed.attachments };
+  }
+
+  /**
+   * @req FR-MSG-038 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6: a file of a message (by id or exact name) copied into the download folder,
+   * answered {ok, path, size} without asking a person; FILE_UNAVAILABLE at once when the PC that has it is off, FILE_REMOVED when
+   * it is gone.
+   */
+  async saveFileForSession(sessionKey: string, ref: string, args: { seq?: unknown; file?: unknown; dir?: unknown }): Promise<Rec> {
+    const found = this.roomForSession(sessionKey, ref);
+    if ('code' in found) return found;
+    if (typeof args.seq !== 'number' || !Number.isInteger(args.seq)) return fail('VALIDATION_ERROR', { fieldErrors: { seq: 'a message seq' } });
+    if (typeof args.file !== 'string' || args.file === '') return fail('VALIDATION_ERROR', { fieldErrors: { file: 'a file id or name' } });
+    const roomId = found.room.id;
+    const message = this.logOf(roomId).find((candidate) => candidate.seq === args.seq);
+    if (!message) return fail('MESSAGE_NOT_FOUND');
+    const files = message.attachments ?? [];
+    const attachment = files.find((candidate) => candidate.id === args.file) ?? files.find((candidate) => candidate.name === args.file);
+    if (!attachment) return fail('FILE_NOT_FOUND');
+    const storage = this.deps.storage;
+    const host = this.deps.agentFiles;
+    if (!storage || !host || !this.roomFiles) return fail('STORAGE_UNAVAILABLE');
+    const folder = await host.folderOf(sessionKey);
+    if (folder === null) return fail('SESSION_NOT_FOUND');
+    const target = await downloadDirectory({ fs: storage.fs }, { folder, agentDownloadDir: this.settings.agentDownloadDir, dir: args.dir });
+    if (!target.ok) return target;
+    const { state, refusal } = await this.roomFiles.ensure(roomId, attachment.id);
+    if (state !== 'here') return fail(AGENT_SAVE_REFUSALS[state] ?? refusal ?? 'STORAGE_UNAVAILABLE');
+    const opened = storage.files.open(attachment.id);
+    if (!opened.ok) return fail('FILE_UNAVAILABLE');
+    try {
+      return await saveAgentFile({ fs: storage.fs }, { dir: target.dir, name: downloadName(attachment.name), read: () => opened.read() });
+    } finally {
+      opened.release();
+    }
   }
 
   historyForSession(sessionKey: string, ref: string, query: { before?: unknown; after?: unknown; limit?: unknown }): Rec {
@@ -1709,7 +1785,20 @@ export class RoomService {
     let messages = this.logOf(found.room.id).filter((message) => message.seq !== null
       && (before === undefined || message.seq < before) && (after === undefined || message.seq > after));
     messages = after !== undefined && before === undefined ? messages.slice(0, limit) : messages.slice(-limit);
-    return { ok: true, room: { id: found.room.id, name: found.room.name }, messages: this.withReceipts(found.room.id, messages) };
+    const roomId = found.room.id;
+    return { ok: true, room: { id: roomId, name: found.room.name }, messages: this.withReceipts(roomId, messages).map((message) => this.forAgent(roomId, message)) };
+  }
+
+  /** @req FR-MSG-037 AC-5: an agent sees each file without its preview and with here, not-here or removed. */
+  private forAgent(roomId: string, message: RoomMessage): RoomMessage {
+    if (!message.attachments) return message;
+    return {
+      ...message,
+      attachments: message.attachments.map(({ thumb: _thumb, ...file }) => {
+        const state = this.roomFiles?.localState(roomId, file.id);
+        return { ...file, state: state === 'here' || state === 'removed' ? state : 'not-here' };
+      }),
+    };
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -4377,6 +4466,11 @@ const FILE_STATE_REFUSALS = {
 } as const;
 
 const UNAVAILABLE: FileFetchResult = Object.freeze({ ok: false, code: 'FILE_UNAVAILABLE' });
+
+/** @req FR-MSG-038 AC-2 AC-3: how a save answers a file that is not here after ensureLocal; unavailable keeps the fetch's code. */
+const AGENT_SAVE_REFUSALS: Partial<Record<RoomFileState, string>> = {
+  'not-here': 'FILE_UNAVAILABLE', removed: 'FILE_REMOVED', 'too-large': 'FILE_TOO_LARGE',
+};
 
 /** @req IR-MSG-001 AC-5 AC-6 AC-9: the state a fetch failure leaves; the two failures of the fetch itself keep their code. */
 const FETCH_FAILURE_STATES = {

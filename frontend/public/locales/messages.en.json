@@ -2644,5 +2644,7 @@
   "messenger.attachment.photo": "Photo: {name}",
   "messenger.attachment.storageUnavailable": "Files cannot be sent: the messenger cannot use its folders. Choose the folders again in Settings.",
   "messenger.attachment.chooseFolders": "Choose folders",
-  "settings.messenger.photoResize": "Resize large photos to 2560 px"
+  "settings.messenger.photoResize": "Resize large photos to 2560 px",
+  "settings.messenger.agentDownloadDir": "Agent download folder",
+  "settings.messenger.agentDownloadDirHelp": "Where agents save room files. Leave it empty to use the downloads folder in each session's working folder. Enter an absolute path."
 }

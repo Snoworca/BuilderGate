@@ -37,6 +37,8 @@ const LOCAL_ONLY_TOOLS = new Set([
   'buildergate.room.members',
   'buildergate.room.send',
   'buildergate.room.history',
+  // @req FR-MSG-038 AC-8
+  'buildergate.room.file.save',
   // SEC-MEM-002 AC-8: memories and roles stay on this server.
   ...MCP_MEMORY_TOOL_NAMES,
   // SEC-DEC-001 AC-4: a decision is typed back into a session of this server.
