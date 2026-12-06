@@ -153,12 +153,14 @@ export const pollFileByStat: PollFile = (file, intervalMs, onChange, canRead) =>
     if (last !== null && mark !== last) onChange();
     last = mark;
   };
-  const timer = setInterval(() => {
+  const tick = () => {
     if (busy) return;
     busy = true;
     void look().catch(() => { /* the next tick looks again */ }).finally(() => { busy = false; });
-  }, intervalMs);
+  };
+  const timer = setInterval(tick, intervalMs);
   timer.unref();
+  tick(); // the baseline, so a write before the first interval is a change
   return () => clearInterval(timer);
 };
 
