@@ -1978,18 +1978,24 @@ test('FR-MSG-010 AC-5 #384: a session that only went missing from the room here,
   assert.equal(pastesOf(bob, 'b2', '처음 글') + pastesOf(bob, 'b2', '자리를 비운 동안'), 0, `a message from before the session came in was pasted: ${pasted}`);
 });
 
-test('FR-MSG-010 AC-6 #384: a session taken out of the room and added again while this server is behind is not given the message from before it came back', async () => {
+test('FR-MSG-010 AC-6 #384: a session taken out of the room and added again while this server is behind by more than one sync page is not given the messages from before it came back', async () => {
   const { net, alice, bob, roomId } = await roomWithOneOfTwoSessions();
   assert.equal((await bob.svc.removeMember(roomId, 'bob::b1') as Rec).ok, true);
   await net.idle();
   bob.pastes.length = 0;
-  await missOneMessage(net, alice, roomId);
+  // More than one sync page (500), so the first page is applied before the session-added line of the second.
+  net.dropTools.add(DELIVER_TOOL);
+  for (let i = 0; i < 501; i += 1) await alice.svc.postFromUi(roomId, `놓친 글 ${i}`);
+  await net.idle();
+  net.dropTools.delete(DELIVER_TOOL);
   assert.equal((await bob.svc.invite(roomId, { sessions: ['b1'] }) as Rec).ok, true);
   await net.idle();
   await alice.svc.postFromUi(roomId, '다시 들어온 뒤 글');
   await net.idle();
+  const caughtUp = (await bob.store.readLog(roomId)).filter((message) => message.text.startsWith('놓친 글')).length;
+  assert.equal(caughtUp, 501, 'this server caught up');
   const pasted = JSON.stringify(bob.pastes);
-  assert.equal(pastesOf(bob, 'b1', '놓친 글') + pastesOf(bob, 'b1', '자리를 비운 동안'), 0, `a message from while the session was out of the room was pasted: ${pasted}`);
+  assert.equal(pastesOf(bob, 'b1', '놓친 글') + pastesOf(bob, 'b1', '자리를 비운 동안'), 0, `messages from while the session was out of the room were pasted: ${pasted}`);
   assert.equal(pastesOf(bob, 'b1', '다시 들어온 뒤 글'), 1, pasted);
 });
 
