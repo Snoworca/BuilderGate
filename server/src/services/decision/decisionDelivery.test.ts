@@ -115,7 +115,7 @@ const releaseAll = async (h: Harness) => {
 
 test('FR-DEC-006 AC-1 a multi-line result is typed as one paste of the whole server-built text into the requester terminal', { timeout: 10_000 }, async () => {
   const h = await harness();
-  const id = h.decide();
+  const id = h.decide('key-a', { pressEnter: false });
   await h.service.deliveriesSettled();
   const text = resultTextOf(h, id);
   assert.ok(text.includes('\n'), 'the result has several lines');
@@ -163,14 +163,17 @@ test('FR-DEC-006 AC-1 AC-8 AC-11 FR-MCP-002 AC-10 index.ts factors the trusted p
     'the retry is called from inside the existing callback body, for the session key awaitingInput turned false on');
 });
 
-test('FR-DEC-006 AC-2 FR-MCP-002 AC-10 no Enter by default; with Press Enter too on, Enter is asked for as its own write after the paste', { timeout: 10_000 }, async () => {
+test('FR-DEC-006 AC-2 FR-MCP-002 AC-10 Enter by default, a submit that omits pressEnter included; Enter is its own write after the paste, and with Press Enter too off none is asked for', { timeout: 10_000 }, async () => {
   const h = await harness();
-  const plain = h.decide('key-a');
-  const withEnter = h.decide('key-b', { pressEnter: true });
+  const omitted = h.decide('key-a');
+  const off = h.decide('key-b', { pressEnter: false });
   await h.service.deliveriesSettled();
-  assert.deepEqual(h.pasted.map((p) => [p.sessionKey, p.enter]), [['key-a', false], ['key-b', true]]);
-  assert.equal(h.view(plain).enter, false);
-  assert.equal(h.view(withEnter).enter, true);
+  assert.deepEqual(h.pasted.map((p) => [p.sessionKey, p.enter]), [['key-a', true], ['key-b', false]]);
+  assert.equal(h.view(omitted).enter, true, 'a submit without pressEnter presses Enter');
+  assert.equal(h.view(off).enter, false);
+  const on = h.decide('key-a', { pressEnter: true });
+  await h.service.deliveriesSettled();
+  assert.equal(h.view(on).enter, true);
   const calls: boolean[] = [];
   const paster = createDecisionPaster(async (_key, _text, submit) => { calls.push(submit); return true; });
   await paster.paste('key-a', 'x', { enter: true });
@@ -182,6 +185,22 @@ test('FR-DEC-006 AC-2 FR-MCP-002 AC-10 no Enter by default; with Press Enter too
   const refused = h2.service.submit(id, { answers, pressEnter: 'yes' });
   assert.equal(refused.ok, false);
   assert.equal(!refused.ok && refused.code, 'DECISION_INVALID');
+});
+
+test('FR-DEC-006 AC-15 an accepted paste whose separate Enter write was refused is delivered without typing the text again', { timeout: 10_000 }, async () => {
+  const writes: string[] = [];
+  const paster = createDecisionPaster(async (_key, text) => { writes.push(text); return false; });
+  assert.deepEqual(await paster.paste('key-a', 'typed', { enter: true }), { ok: true }, 'the text is in the input field; only its Enter was refused');
+  const h = await harness();
+  h.answersQueue.push(await paster.paste('key-a', 'typed', { enter: true }));
+  const id = h.decide('key-a');
+  await h.service.deliveriesSettled();
+  h.advance(DECISION_DELIVERY_BACKSTOP_MS * 2);
+  h.service.sessionReady('key-a');
+  await h.service.deliveriesSettled();
+  assert.equal(h.row(id).delivery_state, 'delivered');
+  assert.equal(h.pasted.length, 1, 'typed once, never again');
+  assert.deepEqual(writes, ['typed', 'typed'], 'the decision paster itself never retried');
 });
 
 test('FR-DEC-006 AC-3 each signal that the agent is not ready holds the delivery and reports its reason and the elapsed wait', { timeout: 10_000 }, async () => {

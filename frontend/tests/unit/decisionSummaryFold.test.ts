@@ -40,7 +40,7 @@ const props = (fields: Partial<DecisionSummaryProps> = {}): DecisionSummaryProps
   ],
   targetAlias: 'api-server', pressEnter: true, onPressEnterChange: nothing,
   preview: 'line 1\nline 2', recorded: false,
-  enterWarning: false, onEnterConfirm: nothing, onEnterBack: nothing, waitingQuestions: [2], ...fields,
+  waitingQuestions: [2], ...fields,
 });
 
 const mounted = new Set<() => Promise<void>>();
