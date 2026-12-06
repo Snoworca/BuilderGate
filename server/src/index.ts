@@ -2038,6 +2038,8 @@ async function startServer(): Promise<void> {
       initial: initialPeerLinkSettings,
       apply: (settings) => peerLinkManager.applySettings(settings),
       status: () => peerLinkManager.list(),
+      // FR-MCP-020 AC-6 (#267): the remote links tab renames this server under the messenger's rename check.
+      checkNodeName: (name) => messengerNetRef?.nodeNameRefusal(name) ?? null,
     });
     peerLinkControl = peerLinks;
     // FR-MSG-014 (decision A): a second listener on its own port, http or https (AC-3); the MCP listener is untouched.

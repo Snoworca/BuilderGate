@@ -146,6 +146,8 @@ export interface MessengerNet {
   /** FR-MSG-020 AC-5: nodes holding a contact key I issued, and my contact-kind links; never room-key or MCP remote links, nor a name whose connection here came with the fixed MCP key. */
   contactScope(): string[];
   renameMe(name: string): Promise<NetResult>;
+  /** FR-MCP-020 AC-6: what renameMe would refuse for `name`, for the remote links tab of the MCP settings; null when it may be used. */
+  nodeNameRefusal(name: string): ContactNameCode | 'NAME_HAS_CONTACTS' | null;
   /** LAN_OFF when receiving is off: a code without addresses could not be used. */
   connectionCode(): { ok: true; code: string; expiresAt: string } | { ok: false; code: 'LAN_OFF' };
   /** FR-MSG-018 AC-4, AC-5: a connection code made right before connecting, single-use and good for the 20-second connect timeout. */
@@ -546,12 +548,18 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   // -------------------------------------------------------------------------------------------
   // Me, codes
 
+  // @req FR-MSG-008 AC-1 AC-2, FR-MCP-020 AC-6
+  const nodeNameRefusal = (name: string): ContactNameCode | 'NAME_HAS_CONTACTS' | null => {
+    const code = checkContactName(name, { myName: '', taken: takenNames() });
+    if (code) return code;
+    // FR-MSG-008 AC-2 (review H4): contacts and room hosts bind the keys they gave me to my name; a new name would lock me out.
+    return links().length > 0 || deps.keys.contactNodes().length > 0 ? 'NAME_HAS_CONTACTS' : null;
+  };
+
   const renameMe = async (name: string): Promise<NetResult> => {
     if (name === myName()) return { ok: true, name };
-    const code = checkContactName(name, { myName: '', taken: takenNames() });
+    const code = nodeNameRefusal(name);
     if (code) return { ok: false, code };
-    // FR-MSG-008 AC-2 (review H4): contacts and room hosts bind the keys they gave me to my name; a new name would lock me out.
-    if (links().length > 0 || deps.keys.contactNodes().length > 0) return { ok: false, code: 'NAME_HAS_CONTACTS' };
     const result = await deps.peerSettings.update({ nodeName: name });
     if (result.ok === false) return { ok: false, code: 'NAME_INVALID_CHAR', fieldErrors: result.fieldErrors };
     notify('me-renamed');
@@ -1353,6 +1361,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     isContact,
     contactScope,
     renameMe,
+    nodeNameRefusal,
     connectionCode,
     relayCode,
     consentsTo: hasConsent,
