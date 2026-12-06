@@ -124,6 +124,7 @@ test('FR-MSG-039 AC-4: Decide opens the isolated window: a frame with only allow
   assert.equal(element.getAttribute('srcdoc'), null);
   assert.deepEqual(opened, [], 'no new tab and no link of the app origin');
   await cleanupAll();
+  await new Promise((resolve) => setTimeout(resolve, 20));
   assert.deepEqual(requests.filter((request) => request.method === 'DELETE').map((request) => request.url), ['/api/html-view/tok123'], 'closing revokes the token');
 });
 

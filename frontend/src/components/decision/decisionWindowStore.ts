@@ -13,6 +13,13 @@ let pageId: string | null = null;
 let changes: ReadonlyMap<string, number> = new Map();
 /** Socket connects, each of which makes every open window reread its request. */
 let connects = 0;
+/** @req FR-MSG-039 AC-9: result text a request's window opens its import panel with, numbered so the same text twice is two fills. */
+export interface PendingDecisionImport {
+  text: string;
+  n: number;
+}
+let pendingImports: ReadonlyMap<string, PendingDecisionImport> = new Map();
+let importCount = 0;
 const listeners = new Set<() => void>();
 
 function publish(): void {
@@ -143,4 +150,33 @@ export function rereadOpenDecisions(): void {
 /** A token that moves when the server announces a change of the request or the socket connects; a window rereads then. */
 export function useDecisionRereadToken(id: string): number {
   return useSyncExternalStore(subscribe, () => (changes.get(id) ?? 0) + connects);
+}
+
+// @req FR-MSG-039 AC-9
+/** Opens the request's window with its import panel filled with this text (a result file from a room). */
+export function openDecisionWithImport(id: string, text: string): void {
+  importCount += 1;
+  pendingImports = new Map(pendingImports).set(id, { text, n: importCount });
+  if (openIds.includes(id)) publish();
+  else openDecision(id);
+}
+
+// @req FR-MSG-039 AC-9
+export function pendingDecisionImport(id: string): PendingDecisionImport | null {
+  return pendingImports.get(id) ?? null;
+}
+
+// @req FR-MSG-039 AC-9
+export function usePendingDecisionImport(id: string): PendingDecisionImport | null {
+  return useSyncExternalStore(subscribe, () => pendingDecisionImport(id));
+}
+
+// @req FR-MSG-039 AC-9
+/** The window took the text; a newer text for the same request stays. */
+export function takeDecisionImport(id: string, n: number): void {
+  if (pendingImports.get(id)?.n !== n) return;
+  const next = new Map(pendingImports);
+  next.delete(id);
+  pendingImports = next;
+  publish();
 }

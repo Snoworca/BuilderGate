@@ -509,3 +509,11 @@
 .msgr-att-refused { color: var(--danger-text); font-size: var(--fs-2xs); }
 .msgr-att-storage { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); padding: 6px 8px; border: 1px solid var(--msgr-warn-line); border-radius: var(--r-md); background: var(--msgr-warn-bg); color: var(--msgr-warn-fg); font-size: var(--fs-xs); }
 .msgr-att-drop { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: var(--r-lg); background: var(--accent-tint); color: var(--accent-text); font-size: var(--fs-md); font-weight: var(--fw-semibold); pointer-events: none; }
+
+/* @req FR-MSG-039 AC-4 AC-6 AC-7: the isolated window of a decision file: the frame fills it, the result and the paste box sit under it. */
+.msgr-decision-window { display: flex; flex-direction: column; gap: var(--sp-1); height: 100%; min-height: 0; }
+.msgr-decision-frame { flex: 1 1 auto; min-height: 240px; width: 100%; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunken); }
+.msgr-decision-result, .msgr-decision-paste-field { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-xs); color: var(--fg-muted); }
+.msgr-decision-preview { max-height: 160px; overflow: auto; margin: 0; padding: var(--sp-1); white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--fg); background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.msgr-decision-paste { width: 100%; resize: vertical; font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--fg); background: var(--bg-raised); border: 1px solid var(--line-strong); border-radius: var(--r-sm); }
+.msgr-decision-actions { display: flex; justify-content: flex-end; }
