@@ -148,3 +148,55 @@ test('FR-USAGE-005 AC-5: the Claude usage files of the folders read are polled a
   stop();
   assert.equal(polled.size, 0, 'stopping ends every poll');
 });
+
+test('FR-USAGE-005 AC-5 / FR-USAGE-008: a WSL usage file is polled only while its distribution runs', async () => {
+  const { createUsageSources } = await import('./usageSources.js');
+  const local = { configDir: 'C:\\Users\\dev\\.claude', source: 'windows' as const };
+  const wsl = { configDir: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\.claude', source: 'wsl' as const };
+  let running = ['Ubuntu'];
+  const guards = new Map<string, (() => Promise<boolean>) | undefined>();
+  const sources = createUsageSources({
+    locations: async () => ({ codex: [], claude: [local, wsl] }),
+    runningDistros: async () => running,
+    pollFile: (file, _intervalMs, _onChange, canRead) => {
+      guards.set(file, canRead);
+      return () => {};
+    },
+  });
+  sources.watchUsage(() => {});
+  await sources.readReadings().catch(() => []);
+  const wslGuard = [...guards].find(([file]) => file.startsWith('\\\\wsl'))?.[1];
+  const localGuard = [...guards].find(([file]) => file.startsWith('C:'))?.[1];
+  assert.equal(localGuard, undefined, 'a local file needs no guard');
+  assert.ok(wslGuard, 'a WSL file is guarded');
+  assert.equal(await wslGuard!(), true);
+  running = [];
+  assert.equal(await wslGuard!(), false, 'a stopped distribution is not touched');
+});
+
+test('FR-USAGE-005 AC-5: polling by stat reports a change, skips while the guard says no, and survives a missing file', async () => {
+  const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { pollFileByStat } = await import('./usageSources.js');
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-usage-poll-'));
+  const file = path.join(dir, 'buildergate-usage.json');
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  let allowed = false;
+  let changes = 0;
+  const stop = pollFileByStat(file, 40, () => { changes += 1; }, async () => allowed);
+  try {
+    await wait(150);
+    writeFileSync(file, '{"a":1}');
+    await wait(200);
+    assert.equal(changes, 0, 'nothing is read while the guard says no');
+    allowed = true;
+    await wait(200); // first look: the baseline
+    writeFileSync(file, '{"a":22}');
+    await wait(200);
+    assert.equal(changes, 1);
+  } finally {
+    stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -451,3 +451,17 @@ test('FR-USAGE-002 AC-7: turning on removes temp files earlier relays left behin
     c.done();
   }
 });
+
+test('FR-USAGE-002 AC-7: a session that rendered before its first call has that call recorded, with or without a transcript', () => {
+  const c = configDir();
+  try {
+    const week = Math.floor(Date.now() / 1000) + 4 * 86400;
+    const recorded = () => (Object.values(JSON.parse(readFileSync(path.join(c.dir, CLAUDE_USAGE_FILE), 'utf8')).accounts)[0] as any).seven_day.used_percentage;
+    runRelay(c.dir, JSON.stringify({ session_id: 's1', rate_limits: { seven_day: { used_percentage: 50, resets_at: week } } }));
+    runRelay(c.dir, JSON.stringify({ session_id: 's2' })); // a new session's statusline before its first call
+    runRelay(c.dir, JSON.stringify({ session_id: 's2', rate_limits: { seven_day: { used_percentage: 55, resets_at: week } } }));
+    assert.equal(recorded(), 55);
+  } finally {
+    c.done();
+  }
+});
