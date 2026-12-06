@@ -773,10 +773,7 @@ function emitClientFrame(socket: ExecutableAuthoritySocket, frame: object): void
   socket.emit('message', JSON.stringify(frame));
 }
 
-function negotiateProductionView(
-  control: ExecutableAuthoritySocket,
-  viewGeneration: number,
-): Readonly<Record<string, unknown>> {
+function emitProductionViewNegotiation(control: ExecutableAuthoritySocket, viewGeneration: number): void {
   const declaration = Object.freeze({
     sessionId: SESSION_ID,
     viewGeneration,
@@ -788,6 +785,36 @@ function negotiateProductionView(
     protocolVersion: 1,
     views: [declaration],
   });
+}
+
+/**
+ * The grant for a negotiation that was sent while an earlier send on the same socket was still
+ * in flight. The default send mode (MIG-BGSTAB-007, safe-send-enforce) writes it after that
+ * send settles, so a test in that position emits the negotiation, releases the held callback
+ * and then waits here instead of reading the grant in the turn it negotiated.
+ */
+async function waitForProductionViewGrant(
+  control: ExecutableAuthoritySocket,
+  viewGeneration: number,
+): Promise<Readonly<Record<string, unknown>>> {
+  let registration: Record<string, unknown> | undefined;
+  for (let attempt = 0; attempt < 40 && !registration; attempt += 1) {
+    registration = control.sentFrames.flatMap(frame => (
+      frame.type === 'terminal-checkpoint:capability' && Array.isArray(frame.registeredViews)
+        ? frame.registeredViews as Array<Record<string, unknown>>
+        : []
+    )).find(view => view.sessionId === SESSION_ID && view.viewGeneration === viewGeneration);
+    if (!registration) await new Promise<void>(resolve => setTimeout(resolve, 5));
+  }
+  assert.ok(registration, 'server-derived responder authority grant must be present');
+  return Object.freeze({ ...registration });
+}
+
+function negotiateProductionView(
+  control: ExecutableAuthoritySocket,
+  viewGeneration: number,
+): Readonly<Record<string, unknown>> {
+  emitProductionViewNegotiation(control, viewGeneration);
   const capability = [...control.sentFrames].reverse().find(frame => (
     frame.type === 'terminal-checkpoint:capability'
   ));
@@ -1077,10 +1104,9 @@ function createProductionIntegrationFixture(
     checkpointReadyHandshakeTimeoutMs?: number;
     viewAttributesHandshakeTimeoutMs?: number;
     /**
-     * `direct` for a scenario that keeps several sends in flight on one socket, or that fails a
-     * send callback and goes on using the same socket. The default send mode (MIG-BGSTAB-007,
-     * safe-send-enforce) sends one frame at a time and closes the client on a failed callback,
-     * so it cannot reach either state. Every other fixture runs in the default mode.
+     * `direct` for a scenario that fails a send callback and goes on using the same socket. The
+     * default send mode (MIG-BGSTAB-007, safe-send-enforce) closes the client on a failed
+     * callback, so that state does not exist in it. Every other fixture runs in the default mode.
      */
     wsSendMode?: 'direct';
   } = {},
@@ -2707,6 +2733,10 @@ test('MIG-BGSTAB-002 promotion begin accepts a boundary ACK that wins the send-c
 test('MIG-BGSTAB-002 checkpoint send callback failure revokes server authority and starts fresh rollback', async () => {
   const productionModule = await loadProductionIntegration('MIG-AC-3');
   const fakePty = new AuthorityIntegrationFakePty();
+  // Stays in `direct`. In safe-send-enforce the failed callback closes the output socket, and
+  // the outcome then follows the timing of its close event: measured 2026-12-07, a fake that
+  // emits it inside close() or in a microtask reaches 'rolling-back', and one that emits it a
+  // macrotask later, as a real socket does, ends in 'server'. Reported with #377, not asserted.
   const integration = createProductionIntegrationFixture(productionModule, 'split', fakePty, { wsSendMode: 'direct' });
   const manager = integration.sessionManager;
   (manager as unknown as { isCommandAvailable(command: string): boolean }).isCommandAvailable = () => true;
@@ -3836,7 +3866,7 @@ test('MIG-BGSTAB-002 production rollback overflow coalesces one fresh compatibil
 test('MIG-BGSTAB-002 topology replacement during rollback does not reset the fresh parser again', async () => {
   const productionModule = await loadProductionIntegration('MIG-AC-5');
   const fakePty = new AuthorityIntegrationFakePty();
-  const integration = createProductionIntegrationFixture(productionModule, 'split', fakePty, { wsSendMode: 'direct' });
+  const integration = createProductionIntegrationFixture(productionModule, 'split', fakePty);
   const manager = integration.sessionManager;
   (manager as unknown as { isCommandAvailable(command: string): boolean }).isCommandAvailable = () => true;
   try {
@@ -3986,7 +4016,7 @@ test('MIG-BGSTAB-002 topology replacement during rollback does not reset the fre
     assert.equal(integration.getAuthorityState(SESSION_ID)?.mode, 'rolling-back');
 
     const atomicReplacementStart = view.output.sentFrames.length;
-    negotiateProductionView(view.control, 14);
+    emitProductionViewNegotiation(view.control, 14);
     assert.equal(
       integration.getAuthorityState(SESSION_ID)?.mode,
       'rolling-back',
@@ -4003,6 +4033,7 @@ test('MIG-BGSTAB-002 topology replacement during rollback does not reset the fre
     assert.equal(integration.getAuthorityAuditTrail(SESSION_ID).some(event => (
       event.type === 'legacy-responder-identity-committed'
     )), false, 'an invalidated legacy enable settlement must not mutate adapter responder identity');
+    await waitForProductionViewGrant(view.control, 14);
 
     for (let attempt = 0; attempt < 50; attempt += 1) {
       await new Promise<void>(resolve => setTimeout(resolve, 5));
@@ -6178,7 +6209,7 @@ test('MIG-BGSTAB-002 destructive split output change fences a generation-retarge
       productionModule,
       'split',
       new AuthorityIntegrationFakePty(),
-      { viewAttributesHandshakeTimeoutMs: 500, wsSendMode: 'direct' },
+      { viewAttributesHandshakeTimeoutMs: 500 },
     );
     const manager = integration.sessionManager;
     (manager as unknown as { isCommandAvailable(command: string): boolean }).isCommandAvailable = () => true;
@@ -6224,7 +6255,7 @@ test('MIG-BGSTAB-002 destructive split output change fences a generation-retarge
       ));
       assert.ok(initialRegistration);
 
-      negotiateProductionView(view.control, viewGeneration + 1);
+      emitProductionViewNegotiation(view.control, viewGeneration + 1);
       const routerInternals = router as unknown as {
         terminalAuthorityTopologyObserver: ((change: {
           sessionId: string;
@@ -6249,6 +6280,7 @@ test('MIG-BGSTAB-002 destructive split output change fences a generation-retarge
 
       view.control.holdSendPredicate = null;
       view.control.releaseNextSend();
+      await waitForProductionViewGrant(view.control, viewGeneration + 1);
       emitClientFrame(view.control, {
         type: 'terminal-authority:view-attributes',
         sessionId: SESSION_ID,
@@ -6469,7 +6501,7 @@ test('MIG-BGSTAB-002 held successor rebind resumes the latest generation with on
     productionModule,
     'unified',
     new AuthorityIntegrationFakePty(),
-    { viewAttributesHandshakeTimeoutMs: 500, wsSendMode: 'direct' },
+    { viewAttributesHandshakeTimeoutMs: 500 },
   );
   const manager = integration.sessionManager;
   (manager as unknown as { isCommandAvailable(command: string): boolean }).isCommandAvailable = () => true;
@@ -6561,9 +6593,10 @@ test('MIG-BGSTAB-002 held successor rebind resumes the latest generation with on
       await new Promise<void>(resolve => setImmediate(resolve));
     }
     assert.equal(view.control.heldSendCallbackCount, 1, 'the N+1 legacy rebind must be physically held');
-    negotiateProductionView(view.control, 403);
+    emitProductionViewNegotiation(view.control, 403);
     view.control.holdSendPredicate = null;
     view.control.releaseNextSend();
+    await waitForProductionViewGrant(view.control, 403);
 
     let currentRegistration: Record<string, unknown> | undefined;
     for (let attempt = 0; attempt < 40 && !currentRegistration; attempt += 1) {
