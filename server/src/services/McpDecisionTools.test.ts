@@ -1493,15 +1493,21 @@ test('FR-DEC-002 AC-3: buildergate.decision.guide with no arguments returns the 
   assert.equal(Buffer.compare(Buffer.from(String(served.text), 'utf8'), readFileSync(SKILL_URL)), 0, 'the SKILL.md file, byte for byte');
 });
 
-test('FR-DEC-002 AC-4: decision.request is described in two or three sentences and no guide content is repeated in tool descriptions or instructions', async () => {
+test('FR-DEC-002 AC-4: decision.request is described in three or four sentences and no guide content is repeated in tool descriptions or instructions', async () => {
   const { listTools } = await harness();
   const tools = listTools().tools as Rec[];
   const description = String((tools.find((tool) => tool.name === 'buildergate.decision.request') as Rec).description);
   const sentences = description.split(/(?<=[.!?])\s+/).filter((sentence) => sentence.trim() !== '');
-  assert.equal(sentences.length >= 2 && sentences.length <= 3, true, sentences.length + ' sentences: ' + description);
+  assert.equal(sentences.length >= 3 && sentences.length <= 4, true, sentences.length + ' sentences: ' + description);
   assert.match(description, /instead of asking in the terminal/, 'when to use it');
   assert.match(description, /new session[^.]*buildergate\.decision\.guide/, 'read decision.guide first in a new session');
   assert.match(description, /answer arrives[^.]*terminal/, 'the answer arrives as terminal input');
+  const htmlLine = sentences.find((sentence) => sentence.includes('backgroundHtml'));
+  assert.ok(htmlLine, 'one line on backgroundHtml: ' + description);
+  assert.match(htmlLine, /tables/);
+  assert.match(htmlLine, /diagrams/);
+  assert.match(htmlLine, /when (?:you )?(?:can|possible)/);
+  assert.ok(htmlLine.length <= 140, 'a short line: ' + htmlLine.length);
 
   const instructions = String((createMcpToolService({ getAgentAliases: () => ({ claude: ['claudep'], codex: ['codexp'] }) }) as { getInstructions: () => string }).getInstructions());
   const schemaDescriptions = (node: unknown): string[] => {
@@ -1516,6 +1522,46 @@ test('FR-DEC-002 AC-4: decision.request is described in two or three sentences a
   for (const sentence of guideSentences) {
     for (const surface of surfaces) assert.equal(surface.includes(sentence), false, 'guide text repeated outside SKILL.md: ' + sentence);
   }
+});
+
+// @req FR-DEC-002 AC-8
+test('FR-DEC-002 AC-8: SKILL.md says in one short line to write the background as backgroundHtml with tables and diagrams when possible', () => {
+  const lines = skillSource().split('\n').filter((line) => line.includes('`backgroundHtml`') && /tables/.test(line) && /diagrams/.test(line) && /when (?:you )?(?:can|possible)/.test(line));
+  assert.ok(lines.length >= 1, 'a line that asks for backgroundHtml with tables and diagrams');
+  assert.ok(lines.some((line) => line.length <= 160), 'one of them is short: ' + lines.join(' | '));
+  assert.match(skillSection('Request shape'), /`backgroundHtml`/, 'Request shape names backgroundHtml');
+});
+
+// @req FR-DEC-002 AC-8
+test('FR-DEC-002 AC-8: the markdown rules say HTML inside background still shows as text and a styled background goes in backgroundHtml', () => {
+  const rules = skillSection('Markdown rules');
+  assert.doesNotMatch(skillSource(), /Do not write HTML/);
+  assert.doesNotMatch(rules, /No raw HTML/);
+  const line = rules.split('\n').find((entry) => /raw HTML/i.test(entry));
+  assert.ok(line, 'a line on raw HTML in markdown');
+  assert.match(line, /shows as text|appears as text/);
+  assert.match(line, /`backgroundHtml`/);
+  assert.doesNotMatch(skillSection('Common mistakes'), /Writing HTML/, 'HTML is no longer a mistake');
+});
+
+// @req FR-DEC-002 AC-8
+test('FR-DEC-002 AC-8: SKILL.md gives the backgroundHtml rules with a short example', () => {
+  const section = skillSection('HTML background');
+  for (const [rule, pattern] of [
+    ['external resources and network never load', /network/i],
+    ['scripts run only after the user allows them', /scripts?[^.]*(?:only )?after the user allows/i],
+    ['the page reads well without scripts', /without (?:them|scripts|its scripts)/i],
+    ['colours through the provided CSS variables', /var\(--fg\)|CSS variables/],
+    ['pictures as inline SVG or data: images', /inline SVG[^.]*data:|data:[^.]*inline SVG/],
+    ['the 128 KiB limit', /128 KiB/],
+    ['mermaid only in the markdown background', /mermaid[^.]*(?:only|markdown)/i],
+  ] as const) assert.match(section, pattern, rule);
+  for (const variable of ['--bg', '--fg', '--muted', '--line', '--accent', '--raised']) assert.ok(section.includes(variable), variable);
+  const example = /```html\n([\s\S]*?)\n```/.exec(section);
+  assert.ok(example, 'an html example block');
+  assert.ok(example[1].split('\n').length <= 20, 'a short example');
+  assert.match(example[1], /<table|<svg/);
+  assert.doesNotMatch(example[1], /<script|https?:/, 'the example loads nothing and runs nothing');
 });
 
 test('FR-DEC-002 AC-6: the good example request in SKILL.md, and every other request example outside Common mistakes, is accepted by buildergate.decision.request', async () => {
