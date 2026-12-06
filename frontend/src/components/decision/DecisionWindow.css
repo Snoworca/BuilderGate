@@ -1348,16 +1348,21 @@
   font-size: var(--fs-sm);
 }
 
+/* FR-DEC-012 AC-15: the button stretches with the field, also after the user resizes the field. */
 .decision-explain-ask {
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   gap: var(--sp-2);
 }
 
 .decision-explain-question {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: var(--ctl-md);
+  min-height: calc(3lh + 2 * var(--sp-2) + 2px);
+}
+
+.decision-explain-ask .decision-explain-more {
+  height: auto;
 }
 
 .decision-explain-error {

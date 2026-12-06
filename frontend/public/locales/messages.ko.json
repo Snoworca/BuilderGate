@@ -363,7 +363,7 @@
   "decision.delivery.goToTerminal": "터미널로 이동",
   "decision.delivery.viewTyped": "입력한 내용 보기",
   "decision.explain.button": "더 자세히 설명해 주세요",
-  "decision.explain.placeholder": "무엇이 궁금한지 적어 주세요(비워 두어도 됩니다)",
+  "decision.explain.placeholder": "더 궁금한 것이 있나요?",
   "decision.explain.questionLabel": "항목 {item}에 대한 질문",
   "decision.explain.logLabel": "항목 {item}의 질문과 답",
   "decision.explain.me": "나",
