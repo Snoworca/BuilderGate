@@ -63,7 +63,8 @@ export const TERMINAL_PATH_GATE_KEYS: ReadonlyMap<TerminalPathGateKeyName, Termi
   }],
   ['wsSendMode', {
     path: 'stabilityModes.wsSendMode',
-    schemaDefault: 'direct',
+    // @req MIG-BGSTAB-007 AC-3
+    schemaDefault: 'safe-send-enforce',
     consumer: 'server/src/ws/WsRouter.ts',
     gating: true,
   }],

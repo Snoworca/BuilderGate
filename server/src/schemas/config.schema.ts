@@ -251,7 +251,8 @@ export const resourceLimitsSchema = defaultObject(z.object({
 
 export const stabilityModesSchema = defaultObject(z.object({
   headlessQueueMode: z.enum(['observe', 'bounded']).default('observe'),
-  wsSendMode: z.enum(['direct', 'safe-send-observe', 'safe-send-enforce']).default('direct'),
+  // @req MIG-BGSTAB-007 AC-1
+  wsSendMode: z.enum(['direct', 'safe-send-observe', 'safe-send-enforce']).default('safe-send-enforce'),
   frontendRuntimeResidency: z.enum(['legacy', 'bounded', 'off']).default('bounded'),
 }).strict());
 
