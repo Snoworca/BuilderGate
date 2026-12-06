@@ -55,12 +55,17 @@ export interface DecisionHtmlDocumentOptions {
   theme?: DecisionExportTheme;
 }
 
+// @req SEC-DEC-004 AC-3 AC-4
+/** The policy of the frame document: only the height script when scripts are blocked, every inline script when allowed. */
+export function decisionHtmlFramePolicy(scripts: boolean): string {
+  return FIXED_POLICY + '; script-src ' + (scripts ? "'unsafe-inline'" : DECISION_HTML_FRAME_SCRIPT_CSP_SOURCE);
+}
+
 // @req SEC-DEC-004 AC-2 AC-3 AC-4
 // @req FR-DEC-011 AC-14
 export function buildDecisionHtmlDocument(html: string, options: DecisionHtmlDocumentOptions): string {
-  const scriptSrc = options.scripts ? "'unsafe-inline'" : DECISION_HTML_FRAME_SCRIPT_CSP_SOURCE;
   return '<!doctype html>\n<html' + (options.theme === undefined ? '' : ' data-theme="' + options.theme + '"') + '><head>'
-    + '<meta http-equiv="Content-Security-Policy" content="' + FIXED_POLICY + '; script-src ' + scriptSrc + '">'
+    + '<meta http-equiv="Content-Security-Policy" content="' + decisionHtmlFramePolicy(options.scripts) + '">'
     + '<style>' + BASE_STYLESHEET + '</style>'
     + '<script>' + DECISION_HTML_FRAME_SCRIPT + '</script>'
     + '</head><body>' + html + '</body></html>';
@@ -81,24 +86,4 @@ export function decisionBackgroundHtml(request: unknown): string | null {
   if (typeof request !== 'object' || request === null) return null;
   const html = (request as { backgroundHtml?: unknown }).backgroundHtml;
   return typeof html === 'string' && html.trim() !== '' ? html : null;
-}
-
-/** The frame of a request as the window shows it: the blocked document always, the allowed one only when there are scripts to allow. */
-export interface DecisionBackgroundFrame {
-  scripted: boolean;
-  blocked: string;
-  allowed: string | null;
-}
-
-// @req SEC-DEC-004 AC-2 AC-5 AC-7
-// @req FR-DEC-003 AC-23
-export function decisionBackgroundFrame(request: unknown): DecisionBackgroundFrame | null {
-  const html = decisionBackgroundHtml(request);
-  if (html === null) return null;
-  const scripted = decisionHtmlHasScripts(html);
-  return {
-    scripted,
-    blocked: buildDecisionHtmlDocument(html, { scripts: false }),
-    allowed: scripted ? buildDecisionHtmlDocument(html, { scripts: true }) : null,
-  };
 }

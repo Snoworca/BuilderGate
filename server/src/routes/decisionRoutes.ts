@@ -2,7 +2,8 @@
 // reads the request and answers the service's outcome.
 import { Router, type Request, type Response } from 'express';
 import { DECISION_STORE_UNAVAILABLE } from '../services/decision/decisionDatabase.js';
-import { decisionBackgroundFrame } from '../services/decision/decisionHtmlFrame.js';
+import type { DecisionFrameTokens } from '../services/decision/decisionFrameTokens.js';
+import { buildDecisionHtmlDocument, decisionBackgroundHtml, decisionHtmlFramePolicy, decisionHtmlHasScripts } from '../services/decision/decisionHtmlFrame.js';
 import {
   DECISION_IMPORT_BY_USER,
   type DecisionDeliveryOutcome, type DecisionDraftInput, type DecisionExplanationsOutcome, type DecisionFailure, type DecisionOutcome, type DecisionService,
@@ -63,31 +64,23 @@ const draftOf = (req: Request): DecisionDraftInput => ({
   expectedRevision: req.body?.expectedRevision,
 });
 
-// @req SEC-DEC-004 AC-2
-// @req FR-DEC-003 AC-23
-/** The decision as the window takes it: with the frame of its HTML background, when it has one. */
-function forWindow<T extends { request: unknown }>(decision: T): T {
-  const frame = decisionBackgroundFrame(decision.request);
-  return frame === null ? decision : { ...decision, backgroundFrame: frame };
-}
-
 // @req FR-DEC-001 AC-1 AC-10
 /** A refused change also carries the current state, so the screen can show it. */
 function answer(res: Response, outcome: DecisionOutcome): void {
   if (outcome.ok) {
-    res.json({ decision: forWindow(outcome.decision) });
+    res.json({ decision: outcome.decision });
     return;
   }
   res.status(FAILURE_STATUS[outcome.code]).json({
     error: { code: outcome.code, message: failureMessage(outcome) },
-    ...(outcome.code === 'DECISION_STATE_CONFLICT' ? { decision: forWindow(outcome.decision) } : {}),
+    ...(outcome.code === 'DECISION_STATE_CONFLICT' ? { decision: outcome.decision } : {}),
   });
 }
 
 // @req FR-DEC-006 AC-3 AC-4 AC-5 AC-9
 /** The decision with its delivery as the window shows it. */
 function answerDelivery(res: Response, outcome: DecisionDeliveryOutcome): void {
-  if (outcome.ok) res.json({ decision: forWindow(outcome.decision), delivery: outcome.delivery });
+  if (outcome.ok) res.json({ decision: outcome.decision, delivery: outcome.delivery });
   else answer(res, outcome);
 }
 
@@ -102,18 +95,53 @@ function answerExplanations(res: Response, outcome: DecisionExplanationsOutcome)
 /** A file name as the value of filename* (RFC 5987): UTF-8, every byte outside attr-char percent-encoded. */
 const rfc5987 = (name: string): string => encodeURIComponent(name).replace(/['()*]/g, (char) => '%' + char.charCodeAt(0).toString(16).toUpperCase());
 
-// @req FR-DEC-001 AC-1 AC-9
-/** service() is undefined while decisions.db could not be opened; every route then answers 503. */
-export function createDecisionRoutes(service: () => DecisionService | undefined): Router {
+type DecisionHandler = (decisions: DecisionService, req: Request, res: Response) => void;
+
+/** service() is undefined while decisions.db could not be opened; the handler then answers 503. */
+const withService = (service: () => DecisionService | undefined) => (handle: DecisionHandler) => (req: Request, res: Response) => {
+  const decisions = service();
+  if (!decisions) {
+    res.status(503).json({ error: { code: 'DECISION_STORE_UNAVAILABLE' satisfies typeof DECISION_STORE_UNAVAILABLE, message: 'The decision store could not be opened on this server.' } });
+    return;
+  }
+  handle(decisions, req, res);
+};
+
+// @req SEC-DEC-004 AC-1 AC-4
+/** Set on a frame answer only: the frame keeps an opaque origin even opened on its own, and only this origin may frame it. */
+const FRAME_SANDBOX = 'sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox';
+
+// @req SEC-DEC-004 AC-1 AC-2 AC-3 AC-4
+// @req FR-DEC-003 AC-23
+/**
+ * GET /:id/:token without a JWT: the document of the request's HTML background, built by the one builder, for a live
+ * token issued for that request. The answer carries its own CSP; anything refused keeps the app headers.
+ */
+export function createDecisionFrameRoutes(service: () => DecisionService | undefined, frames: DecisionFrameTokens): Router {
   const router = Router();
-  const using = (handle: (decisions: DecisionService, req: Request, res: Response) => void) => (req: Request, res: Response) => {
-    const decisions = service();
-    if (!decisions) {
-      res.status(503).json({ error: { code: 'DECISION_STORE_UNAVAILABLE' satisfies typeof DECISION_STORE_UNAVAILABLE, message: 'The decision store could not be opened on this server.' } });
+  router.get('/:id/:token', withService(service)((decisions, req, res) => {
+    const grant = frames.use(req.params.token, req.params.id);
+    const found = grant === null ? null : decisions.get(req.params.id);
+    const html = found?.ok ? decisionBackgroundHtml(found.decision.request) : null;
+    if (grant === null || html === null) {
+      res.status(404).json({ error: { code: 'DECISION_NOT_FOUND', message: 'decision frame not found' } });
       return;
     }
-    handle(decisions, req, res);
-  };
+    res.status(200).set({
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy': decisionHtmlFramePolicy(grant.scripts) + "; frame-ancestors 'self'; " + FRAME_SANDBOX,
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Cache-Control': 'no-store',
+    }).end(buildDecisionHtmlDocument(html, { scripts: grant.scripts }));
+  }));
+  return router;
+}
+
+// @req FR-DEC-001 AC-1 AC-9
+/** service() is undefined while decisions.db could not be opened; every route then answers 503. */
+export function createDecisionRoutes(service: () => DecisionService | undefined, frames: DecisionFrameTokens): Router {
+  const router = Router();
+  const using = withService(service);
 
   router.get('/', using((decisions, req, res) => {
     const listed = decisions.list(req.query.status);
@@ -122,6 +150,31 @@ export function createDecisionRoutes(service: () => DecisionService | undefined)
   }));
 
   router.get('/:id', using((decisions, req, res) => answer(res, decisions.get(req.params.id))));
+
+  // @req SEC-DEC-004 AC-1 AC-5 AC-7
+  // @req FR-DEC-003 AC-23
+  /** Fresh frame tokens for one window: the blocked document always, the allowed one only when there are scripts to allow. */
+  router.post('/:id/background-frame', using((decisions, req, res) => {
+    const found = decisions.get(req.params.id);
+    if (!found.ok) {
+      answer(res, found);
+      return;
+    }
+    const html = decisionBackgroundHtml(found.decision.request);
+    if (html === null) {
+      res.json({ frame: null });
+      return;
+    }
+    const scripted = decisionHtmlHasScripts(html);
+    const decisionId = req.params.id;
+    res.json({
+      frame: {
+        scripted,
+        blocked: frames.issue({ decisionId, scripts: false }),
+        allowed: scripted ? frames.issue({ decisionId, scripts: true }) : null,
+      },
+    });
+  }));
 
   // @req FR-DEC-005 AC-6
   /** previewText is the text delivery would type for these answers, built by the same formatter. */
@@ -132,7 +185,7 @@ export function createDecisionRoutes(service: () => DecisionService | undefined)
       return;
     }
     const preview = decisions.resultText(req.params.id);
-    res.json({ decision: forWindow(saved.decision), ...(preview.ok ? { previewText: preview.text } : {}) });
+    res.json({ decision: saved.decision, ...(preview.ok ? { previewText: preview.text } : {}) });
   }));
 
   // @req FR-DEC-007 AC-1

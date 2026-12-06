@@ -11,6 +11,7 @@ import express from 'express';
 import { withLocalHttpServer } from '../../testing/localHttpTestServer.js';
 import { createDecisionRoutes, DECISION_ROUTE_ERROR_CODES } from '../../routes/decisionRoutes.js';
 import { openDecisionDatabase } from './decisionDatabase.js';
+import { DecisionFrameTokens } from './decisionFrameTokens.js';
 import type { DecisionTerminalSignals } from './decisionDelivery.js';
 import { DECISION_QUESTION_MAX_CHARS, DecisionService, type DecisionPaster, type DecisionRequester } from './DecisionService.js';
 
@@ -640,7 +641,7 @@ async function withExplainRoutes(run: (h: DeliveryHarness, call: (method: string
   const h = await deliveryHarness();
   const app = express();
   app.use(express.json());
-  app.use('/api/decisions', createDecisionRoutes(() => h.service));
+  app.use('/api/decisions', createDecisionRoutes(() => h.service, new DecisionFrameTokens()));
   await withLocalHttpServer(app, async (fixture) => {
     await run(h, async (method, path, data) => {
       const response = await fixture.request({

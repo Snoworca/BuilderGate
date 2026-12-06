@@ -54,7 +54,7 @@ async function withFeature(run: (service: DecisionService, cwd: string) => Promi
 async function withRoutes(service: DecisionService | undefined, run: (call: Call) => Promise<void>): Promise<void> {
   const app = express();
   app.use(express.json());
-  app.use('/api/decisions', createDecisionRoutes(() => service));
+  app.use('/api/decisions', createDecisionRoutes(() => service, new DecisionFrameTokens()));
   await withLocalHttpServer(app, async (fixture) => {
     await run(async (method, p, data) => {
       const response = await fixture.request({
@@ -296,7 +296,7 @@ test('IR-DEC-001 AC-1 behind the real authMiddleware the five decision routes an
     const authService = new AuthService({ password: 'unused-password', durationMs: 60000, jwtSecret: 'decision-routes-auth-jwt-secret' }, new CryptoService('decision-routes-auth-test'));
     const app = express();
     app.use(express.json());
-    app.use('/api/decisions', createAuthMiddleware(() => authService), createDecisionRoutes(() => service));
+    app.use('/api/decisions', createAuthMiddleware(() => authService), createDecisionRoutes(() => service, new DecisionFrameTokens()));
     const { token } = authService.issueToken();
     const routes: Array<[string, string, unknown]> = [
       ['GET', '/api/decisions', undefined],
@@ -336,7 +336,7 @@ test('IR-DEC-001 AC-6 behind the real authMiddleware POST correction-preview ans
     const authService = new AuthService({ password: 'unused-password', durationMs: 60000, jwtSecret: 'decision-routes-auth-jwt-secret' }, new CryptoService('decision-routes-auth-test'));
     const app = express();
     app.use(express.json());
-    app.use('/api/decisions', createAuthMiddleware(() => authService), createDecisionRoutes(() => service));
+    app.use('/api/decisions', createAuthMiddleware(() => authService), createDecisionRoutes(() => service, new DecisionFrameTokens()));
     const { token } = authService.issueToken();
     const correction = { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }], uiLang: 'en', expectedRevision: 1 };
     const before = JSON.stringify(storedState(service, 'DR-0001'));
@@ -465,7 +465,7 @@ type Raw = { status: number; headers: Record<string, string | string[] | undefin
 async function withRawRoutes(service: DecisionService, run: (post: (path: string, data?: unknown) => Promise<Raw>) => Promise<void>): Promise<void> {
   const app = express();
   app.use(express.json({ limit: '8mb' }));
-  app.use('/api/decisions', createDecisionRoutes(() => service));
+  app.use('/api/decisions', createDecisionRoutes(() => service, new DecisionFrameTokens()));
   await withLocalHttpServer(app, async (fixture) => {
     await run(async (p, data = {}) => {
       const response = await fixture.request({ method: 'POST', path: p, headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
