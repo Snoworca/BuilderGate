@@ -395,3 +395,23 @@ test('readOnly 바인딩의 저장 컨트롤러는 save() 에서 writeFile 을 �
     'FR-MDE-016 AC-2: 읽기 전용 문서의 save() 는 쓰기를 보내면 안 된다',
   );
 });
+
+test('FR-MDE-015 AC-1: a body handed over as a function is read only when it is saved', async () => {
+  const writer = recordingWriter();
+  const controller = createEditorWindowSaveController({
+    binding: { tabId: 'tab-1', filePath: '/repo/CLAUDE.md' },
+    bodyAtOpen: 'a\r\n',
+    deps: { resolveTabSession: () => 'S1', writeFile: writer.writeFile },
+  });
+  let reads = 0;
+  controller.handleEditorChange(() => {
+    reads += 1;
+    return 'ab\r\n';
+  });
+  assert.equal(controller.isDirty(), true, 'a change marks the document dirty');
+  assert.equal(reads, 0, 'typing does not build the whole body');
+  await controller.save();
+  assert.equal(reads, 1);
+  assert.deepEqual(writer.writes, [{ sessionId: 'S1', path: '/repo/CLAUDE.md', content: 'ab\r\n' }]);
+  assert.equal(controller.getBody(), 'ab\r\n');
+});

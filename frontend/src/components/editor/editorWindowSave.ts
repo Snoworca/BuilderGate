@@ -61,8 +61,11 @@ export interface EditorWindowSaveController {
   isDirty: () => boolean;
   /** The banner text under the title bar, or null when there is none. */
   getError: () => string | null;
-  /** The editor's change callback. */
-  handleEditorChange: (nextBody: string) => void;
+  /**
+   * The editor's change callback. A function is read only when the body is
+   * needed -- at save or getBody -- so a keystroke does not build the whole text.
+   */
+  handleEditorChange: (nextBody: string | (() => string)) => void;
   save: () => Promise<EditorWindowSaveOutcome>;
 }
 
@@ -100,7 +103,11 @@ export function createEditorWindowSaveController(
 ): EditorWindowSaveController {
   const { binding, deps, onStateChange } = input;
 
-  let body = input.bodyAtOpen;
+  let body: string | (() => string) = input.bodyAtOpen;
+  const readBody = (): string => {
+    if (typeof body === 'function') body = body();
+    return body;
+  };
   let dirty = false;
   let error: string | null = null;
 
@@ -111,7 +118,7 @@ export function createEditorWindowSaveController(
     onStateChange?.();
   };
 
-  const handleEditorChange = (nextBody: string) => {
+  const handleEditorChange = (nextBody: string | (() => string)) => {
     // A read-only document never becomes dirty: the editor refuses input, and
     // a change that got here anyway is not something that can be saved.
     // @req FR-MDE-016
@@ -164,14 +171,14 @@ export function createEditorWindowSaveController(
     if (binding.readOnly === true) {
       return Promise.resolve({ status: 'read-only' });
     }
-    const written = body;
+    const written = readBody();
     const run = () => runSave(written);
     queue = queue.then(run, run);
     return queue;
   };
 
   return {
-    getBody: () => body,
+    getBody: readBody,
     isDirty: () => dirty,
     getError: () => error,
     handleEditorChange,
