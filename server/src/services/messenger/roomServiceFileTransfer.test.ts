@@ -171,9 +171,10 @@ test('FR-MSG-036 AC-2: tick tries the copy again for messages of the last 7 days
   await net.idle();
   assert.equal(grantCalls(net, 'alice').length, before, 'an uploader that is not connected is not asked');
   net.online.add('bob');
+  net.clock += 5_000;
   await alice.svc.tick();
   await net.idle();
-  assert.ok(alice.files!.entry(fresh), 'the fresh file was copied');
+  assert.ok(alice.files!.entry(fresh), 'the fresh file was copied once its wait after the failed first copy was over');
   assert.equal(alice.files!.entry(old), undefined, 'a message older than 7 days is left');
   assert.deepEqual(grantCalls(net, 'alice').slice(before).map((call) => call.args.id), [fresh]);
 });

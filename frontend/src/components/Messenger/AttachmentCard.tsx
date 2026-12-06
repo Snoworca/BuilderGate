@@ -47,22 +47,28 @@ function AttachmentCard({ file, state, onSave }: { file: RoomAttachment; state: 
 
 export function MessageAttachments({ roomId, files }: { roomId: string; files: readonly RoomAttachment[] }) {
   const [error, setError] = useState<string | null>(null);
-  /** The state a click left on this screen (fetching, then what the link route answered), over the server's view. */
-  const [clickedStates, setClickedStates] = useState<ReadonlyMap<string, CardState>>(() => new Map());
+  /**
+   * The state a click left on this screen (fetching, then what the link route answered), and the server's view it was
+   * left over. A newer server view of the file replaces it.
+   */
+  const [clickedStates, setClickedStates] = useState<ReadonlyMap<string, { state: CardState; over: RoomAttachment['state'] }>>(() => new Map());
   const split = splitAttachments(files);
-  const mark = (id: string, state: CardState | null) => setClickedStates((previous) => {
+  const mark = (file: RoomAttachment, state: CardState | null) => setClickedStates((previous) => {
     const next = new Map(previous);
-    if (state === null) next.delete(id);
-    else next.set(id, state);
+    if (state === null) next.delete(file.id);
+    else next.set(file.id, { state, over: file.state });
     return next;
   });
-  const stateOf = (file: RoomAttachment) => clickedStates.get(file.id) ?? cardState(file);
+  const stateOf = (file: RoomAttachment) => {
+    const clicked = clickedStates.get(file.id);
+    return clicked !== undefined && clicked.over === file.state ? clicked.state : cardState(file);
+  };
   const open = (file: RoomAttachment, inline: boolean) => (element: HTMLElement) => {
     setError(null);
-    mark(file.id, 'fetching');
-    openRoomFile(roomId, file, inline, element).then(() => mark(file.id, null), (reason: unknown) => {
+    mark(file, 'fetching');
+    openRoomFile(roomId, file, inline, element).then(() => mark(file, null), (reason: unknown) => {
       const next = fetchedState(reason instanceof MessengerError ? reason.code : undefined);
-      mark(file.id, next);
+      mark(file, next);
       if (next === null) setError(errorText(reason));
     });
   };

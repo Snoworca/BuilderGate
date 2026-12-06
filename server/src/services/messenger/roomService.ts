@@ -190,6 +190,9 @@ const DIRECTORY_PER_HOST_MAX = 200;
 const OFFLINE_CODES = new Set(['PEER_DISCONNECTED', 'PEER_NOT_FOUND', 'PEER_CALL_TIMEOUT']);
 /** @req FR-MSG-036 AC-2: the keeping PC tries the copy again for messages this recent. */
 const COPY_RETRY_MS = 7 * 24 * 3_600_000;
+/** @req FR-MSG-036 AC-2: after a failed copy the next try of that file waits this long, doubling per failure up to the cap. */
+const COPY_WAIT_FIRST_MS = 5_000;
+const COPY_WAIT_MAX_MS = 10 * 60_000;
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567';
 
 export interface RoomSummary {
@@ -388,6 +391,8 @@ export class RoomService {
   private readonly grants: FileGrants;
   /** @req FR-MSG-036 AC-10: per adopted room, the ids still being pulled. */
   private readonly filesPending = new Map<string, Set<string>>();
+  /** @req FR-MSG-036 AC-2: per file id, how long the last failed copy waits and when the next try may start. Memory only. */
+  private readonly copyWaits = new Map<string, { waitMs: number; nextAt: number }>();
 
   constructor(private readonly deps: RoomServiceDeps) {
     this.grants = deps.grants;
@@ -851,7 +856,10 @@ export class RoomService {
       if (!from || sameNode(from, self) || asked.some((node) => sameNode(node, from))) continue;
       asked.push(from);
       const got = await this.fetcher.fetchFile({ roomId, id, from, size: attachment.size });
-      if (got.ok) return got;
+      if (got.ok) {
+        this.copyWaits.delete(id);
+        return got;
+      }
       if (got.code === 'FILE_REMOVED') removed = true;
       else if (got.code !== 'FILE_NOT_HERE') return got;
     }
@@ -866,11 +874,20 @@ export class RoomService {
       if (message.from.kind === 'system' || sameNode(message.from.node, self)) continue;
       for (const { id } of message.attachments ?? []) {
         if (this.roomFiles?.localState(roomId, id) !== 'not-here') continue;
+        if ((this.copyWaits.get(id)?.nextAt ?? 0) > this.now().getTime()) continue;
         this.track(this.pullFile(record, id, [message.from.node]).then((got) => {
           if (failedWith(got, 'FILE_REMOVED')) this.recordFilesRemoved(roomId, [id]);
+          else if (!got.ok) this.waitBeforeNextCopy(id);
         }));
       }
     }
+  }
+
+  /** @req FR-MSG-036 AC-2: a failed copy of this file waits 5 s before its next try, twice as long after each further failure, at most 10 minutes. */
+  private waitBeforeNextCopy(id: string): void {
+    const previous = this.copyWaits.get(id);
+    const waitMs = previous === undefined ? COPY_WAIT_FIRST_MS : Math.min(previous.waitMs * 2, COPY_WAIT_MAX_MS);
+    this.copyWaits.set(id, { waitMs, nextAt: this.now().getTime() + waitMs });
   }
 
   /** @req FR-MSG-036 AC-2: on each tick the keeping PC tries the copy again for messages of the last 7 days from connected uploaders. */
