@@ -1174,3 +1174,50 @@ test('FR-BGSTAB-044 AC-9: the TOTP check and the daemon launch are one console l
     launchLineBeforeSpawn: true,
   });
 });
+
+// Review of #379: the last read of the log happens after the app is ready. When it threw, startDaemon
+// fell into its failure path, killed the sentinel and the app it had just started, and wrote a fatal state.
+test('FR-BGSTAB-044 AC-5: a daemon log that cannot be read once the app is ready does not undo the start', async () => {
+  const paths = createFixturePaths('buildergate-startup-console-unreadable-');
+  const timers = createFakeTimers();
+  const captured = captureConsole();
+  const killed = [];
+  let logUnreadable = false;
+  const fileSystem = {
+    statSync(target, options) {
+      if (logUnreadable) {
+        const error = new Error("EACCES: permission denied, stat '" + target + "'");
+        error.code = 'EACCES';
+        throw error;
+      }
+      return fs.statSync(target, options);
+    },
+    openSync: (...args) => fs.openSync(...args),
+    readSync: (...args) => fs.readSync(...args),
+    closeSync: (fd) => fs.closeSync(fd),
+  };
+  let exitCode;
+  try {
+    exitCode = await startDaemon(2002, 'cli', [], paths, {
+      spawnDetached: (launch) => ({ pid: launch.role === 'app' ? 47001 : 47002 }),
+      waitForReadiness: async ({ state }) => {
+        logUnreadable = true;
+        timers.fireAll();
+        return { ok: true, identity: state };
+      },
+      processExists: () => true,
+      killProcess: (pid) => killed.push(pid),
+      startupConsole: { timers, fileSystem },
+    });
+  } finally {
+    captured.restore();
+  }
+
+  const shown = captured.all.join('\n');
+  assert.equal(exitCode, 0, shown);
+  assert.deepEqual(killed, []);
+  assert.equal(readState(paths.statePath).status, 'running');
+  assert.ok(shown.includes('https://localhost:2002'), shown);
+  assert.equal(captured.all.filter((line) => /^\[start\] Cannot read the daemon log/.test(line)).length, 1, shown);
+  assert.equal(timers.active.size, 0);
+});

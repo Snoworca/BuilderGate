@@ -634,20 +634,23 @@ test('FR-BGSTAB-044 AC-9: the build check is one console line when the deploymen
   assert.deepEqual(lines, ['[start] Deployment dist already exists. Skipping install/build.']);
 });
 
-test('FR-BGSTAB-044 AC-4 AC-6: a failed daemon preflight shows the reason masked and the log file path', () => {
+test('FR-BGSTAB-044 AC-4 AC-6: a failed daemon preflight shows the reason masked and the log file path, and ends with exit code 1', () => {
   const fixture = createRuntimeRootFixture({ prefix: 'buildergate-preflight-console-' });
   const logPath = path.join(fixture.root, 'runtime', 'buildergate-daemon.log');
   const { startRuntime, restore } = loadStartRuntimeWithEnv({ BUILDERGATE_ROOT: fixture.root });
   const lines = [];
+  let exitCode;
   try {
-    startRuntime.reportDaemonStartFailure(
+    exitCode = startRuntime.reportPreflightFailure(
       new Error('Invalid config: auth.password="hunter2-plain" is too short'),
+      'daemon',
       { write: (line) => lines.push(line) },
     );
   } finally {
     restore();
   }
 
+  assert.equal(exitCode, 1);
   assert.match(lines[0], /^\[start\] Failed: Invalid config: auth\.password=/);
   assert.equal(lines[lines.length - 1], '[start] Log file: ' + logPath);
   assert.equal(lines.join('\n').includes('hunter2-plain'), false);
@@ -655,6 +658,25 @@ test('FR-BGSTAB-044 AC-4 AC-6: a failed daemon preflight shows the reason masked
   const log = fs.readFileSync(logPath, 'utf8');
   assert.match(log, /\[daemon\] preflight failed: Invalid config/);
   assert.equal(log.includes('hunter2-plain'), false);
+});
+
+test('FR-BGSTAB-044 AC-8: a failed foreground preflight is thrown on unchanged and nothing is reported', () => {
+  const fixture = createRuntimeRootFixture({ prefix: 'buildergate-preflight-foreground-' });
+  const logPath = path.join(fixture.root, 'runtime', 'buildergate-daemon.log');
+  const { startRuntime, restore } = loadStartRuntimeWithEnv({ BUILDERGATE_ROOT: fixture.root });
+  const lines = [];
+  const failure = new Error('Invalid config: server.port must be a number');
+  try {
+    assert.throws(
+      () => startRuntime.reportPreflightFailure(failure, 'foreground', { write: (line) => lines.push(line) }),
+      (thrown) => thrown === failure,
+    );
+  } finally {
+    restore();
+  }
+
+  assert.deepEqual(lines, []);
+  assert.equal(fs.existsSync(logPath), false);
 });
 
 // Wiring. main cannot be run in a unit test without starting a daemon (see already-running.test.js),
@@ -670,9 +692,15 @@ test('FR-BGSTAB-044 AC-4 AC-7 AC-9: main reports a failed preflight and shows th
     return index;
   };
 
-  // AC-4: a preflight that throws in daemon mode is reported with the log path, before anything else runs.
-  assert.ok(at('runStrictConfigPreflight(') < at('reportDaemonStartFailure(error)'));
-  assert.ok(at('reportDaemonStartFailure(error)') < at('detectRunningBuilderGateOnPort('));
+  // AC-4: a preflight that throws ends main with the exit code reportPreflightFailure decides,
+  // before anything else runs. What that function reports and returns is tested above.
+  assert.match(
+    main,
+    /catch \(error\) \{\s*(?:\/\/[^\n]*\n\s*)*process\.exitCode = reportPreflightFailure\(error, parsedArgs\.mode\);\s*return;\s*\}/,
+    'main must set the exit code from reportPreflightFailure and return',
+  );
+  assert.ok(at('runStrictConfigPreflight(') < at('reportPreflightFailure(error, parsedArgs.mode)'));
+  assert.ok(at('reportPreflightFailure(error, parsedArgs.mode)') < at('detectRunningBuilderGateOnPort('));
   // AC-7: both already-running exits come before the first new step line, so a second start still prints one line.
   assert.ok(at('reportRunning(own.port)') < at('[start] Config check passed'));
   assert.ok(at('reportRunning(onPort.port)') < at('[start] Config check passed'));

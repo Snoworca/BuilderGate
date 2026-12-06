@@ -51,7 +51,39 @@ function createClock() {
   };
 }
 
-function follow(logPath) {
+function accessDenied(syscall, target) {
+  const error = new Error('EACCES: permission denied, ' + syscall + " '" + target + "'");
+  error.code = 'EACCES';
+  error.syscall = syscall;
+  return error;
+}
+
+// The real file system, with switches that make the log unreadable the way a locked-down
+// directory does: every stat or every open fails with EACCES.
+function createSwitchableFs() {
+  const state = { failStat: false, failOpen: false };
+  return {
+    state,
+    statSync(target, options) {
+      if (state.failStat) {
+        throw accessDenied('stat', target);
+      }
+      return fs.statSync(target, options);
+    },
+    openSync(target, flags) {
+      if (state.failOpen) {
+        throw accessDenied('open', target);
+      }
+      return fs.openSync(target, flags);
+    },
+    readSync: (...args) => fs.readSync(...args),
+    closeSync: (fd) => fs.closeSync(fd),
+  };
+}
+
+const isUnreadableNotice = (line) => /^\[start\] Cannot read the daemon log/.test(line);
+
+function follow(logPath, options = {}) {
   const lines = [];
   const timers = createFakeTimers();
   const clock = createClock();
@@ -60,6 +92,7 @@ function follow(logPath) {
     write: (line) => lines.push(line),
     now: clock.now,
     timers,
+    ...options,
   });
   assert.equal(timers.created.length, 1, 'following the log schedules exactly one poll timer');
   return { lines, timers, clock, startupConsole, poll: timers.created[0] };
@@ -261,3 +294,95 @@ test('FR-BGSTAB-044 AC-6: a failure report masks secrets in the reason and the e
   assert.equal(shown.includes('abc123tokenvalue'), false);
   assert.match(shown, /\[REDACTED\]/);
 });
+
+// Following the log is a convenience. Review of #379 found that a log that could not be read made
+// stop() throw after the app was ready, and the launcher then cleaned up a healthy daemon.
+test('FR-BGSTAB-044 AC-5: a log whose size cannot be read never throws from start, poll or stop, and says so once', () => {
+  const logPath = createLogFixture('');
+  const fileSystem = createSwitchableFs();
+  fileSystem.state.failStat = true;
+
+  const { lines, timers, poll, startupConsole } = follow(logPath, { fileSystem });
+  poll.fn();
+  poll.fn();
+  startupConsole.stop();
+
+  assert.equal(lines.length, 1, lines.join('\n'));
+  assert.ok(isUnreadableNotice(lines[0]), lines[0]);
+  assert.match(lines[0], /EACCES/);
+  assert.equal(timers.active.size, 0);
+});
+
+test('FR-BGSTAB-044 AC-5: a log that becomes unreadable while it is followed does not throw from poll or stop', () => {
+  const logPath = createLogFixture('');
+  const fileSystem = createSwitchableFs();
+  const { lines, poll, startupConsole } = follow(logPath, { fileSystem });
+
+  fs.appendFileSync(logPath, '[Crypto] Master key loaded\n');
+  poll.fn();
+  fileSystem.state.failStat = true;
+  poll.fn();
+  startupConsole.stop();
+
+  assert.equal(lines[0], '[Crypto] Master key loaded');
+  assert.equal(lines.filter(isUnreadableNotice).length, 1, lines.join('\n'));
+  assert.equal(lines.length, 2);
+});
+
+test('FR-BGSTAB-044 AC-5: a log that cannot be opened is reported once, not on every poll', () => {
+  const logPath = createLogFixture('');
+  const fileSystem = createSwitchableFs();
+  const { lines, poll, startupConsole } = follow(logPath, { fileSystem });
+
+  fs.appendFileSync(logPath, '[Crypto] Master key loaded\n');
+  fileSystem.state.failOpen = true;
+  poll.fn();
+  poll.fn();
+  startupConsole.stop();
+
+  assert.equal(lines.length, 1, lines.join('\n'));
+  assert.ok(isUnreadableNotice(lines[0]), lines[0]);
+});
+
+test('FR-BGSTAB-044 AC-1: a log that becomes readable again is followed from where it stopped', () => {
+  const logPath = createLogFixture('');
+  const fileSystem = createSwitchableFs();
+  const { lines, poll, startupConsole } = follow(logPath, { fileSystem });
+
+  fileSystem.state.failStat = true;
+  fs.appendFileSync(logPath, 'written while the log could not be read\n');
+  poll.fn();
+  fileSystem.state.failStat = false;
+  poll.fn();
+  startupConsole.stop();
+
+  assert.deepEqual(lines.filter((line) => !isUnreadableNotice(line)), ['written while the log could not be read']);
+});
+
+// Which log lines the failure summary repeats as "Last error". The old pattern was the word
+// "error" in any case: it missed every exception class but Error and took telemetry for errors.
+const ERROR_LINE_CASES = [
+  ['[Fatal] Failed to start server: Error: listen EADDRINUSE: address already in use :::2002', true],
+  ['[Fatal] Uncaught exception: the server could not start', true],
+  ["TypeError: Cannot read properties of undefined (reading 'port')", true],
+  ['SyntaxError: Unexpected token } in JSON at position 12', true],
+  ['ReferenceError: config is not defined', true],
+  ["Error: ENOENT: no such file or directory, open '/srv/buildergate/certs/server.pem'", true],
+  ['[Config] Failed to load: ZodError: server.port must be a number', true],
+  ['  error: null,', false],
+  ['[WS] error handler registered', false],
+  ['  lastError: null,', false],
+  ['[Crypto] Master key loaded', false],
+];
+
+for (const [line, isError] of ERROR_LINE_CASES) {
+  test('FR-BGSTAB-044 AC-3: ' + (isError ? 'an error line' : 'a harmless line') + ' is ' + (isError ? '' : 'not ') + 'kept for the failure summary: ' + line.trim(), () => {
+    const logPath = createLogFixture('');
+    const { startupConsole } = follow(logPath);
+
+    fs.appendFileSync(logPath, line + '\n');
+    startupConsole.stop();
+
+    assert.deepEqual(startupConsole.lastErrorLines(), isError ? [line] : []);
+  });
+}
