@@ -1,136 +1,136 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-06T00:39:24.850Z",
+  "generatedAt": "2026-12-06T07:03:32.909Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "09fb81f1aab7d9bab53509c32a97aeab14935e829f17f4e5e425fdeb9d050766",
+    "value": "d701a3a30f22aa8ce590d3bf948ba7ad5595e8937bef117431ae77a375d399f6",
     "files": [
       {
         "path": "docs/spec/00.index.md",
-        "sha256": "fe1c130157c9d705fbb8bf9ef9af4f5a410bac5d1cbf9426904117f620dc03a1",
-        "size": 20933,
-        "mtimeMs": 1796461721752.444
+        "sha256": "ad0149f854e85ac43bc3a3551c938ad4108115984c3ace0a41d4246a4e051ced",
+        "size": 21182,
+        "mtimeMs": 1796538735852.6199
       },
       {
         "path": "docs/spec/10.product-architecture.srs.md",
         "sha256": "1bdcf2e8c71d99f4c9e89065a7ecbe3a8218f2a93f73835541d65071ebe13bcb",
         "size": 110475,
-        "mtimeMs": 1796090192058.3232
+        "mtimeMs": 1796121905050.764
       },
       {
         "path": "docs/spec/20.ai-tui-recovery.srs.md",
         "sha256": "ccd5f38e440496c8cf90d4f8edd15c5836de9aade1ff5bb7db7e2fbbaf556ca0",
         "size": 144474,
-        "mtimeMs": 1796461721187.7776
+        "mtimeMs": 1796371105912.8953
       },
       {
         "path": "docs/spec/30.buildergate-stability.srs.md",
         "sha256": "0965baf2ee46c9f14fcee92afe54e5ce9a34260970f5d377761a13e385f27865",
         "size": 1646878,
-        "mtimeMs": 1796461721202.444
+        "mtimeMs": 1796391408328.6658
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
         "sha256": "99b8e4f9a11ec489783b1d1a24a8517b02106ef6984b0ca83b8bdb4ab72ba6ef",
         "size": 251797,
-        "mtimeMs": 1796461721752.444
+        "mtimeMs": 1796531939334.3733
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
         "sha256": "b7eac867acd158675404136a158eead5f039f94c9eb42faba21461bbfa1a5782",
         "size": 351045,
-        "mtimeMs": 1796189496856.6335
+        "mtimeMs": 1796123523293.4053
       },
       {
         "path": "docs/spec/42.file-explorer.srs.md",
         "sha256": "9c2de968c396c8fdd742a7204af79281f2d74a423f6e22e3f9e50ad8df075234",
         "size": 166102,
-        "mtimeMs": 1796189496856.6335
+        "mtimeMs": 1796123523294.4053
       },
       {
         "path": "docs/spec/43.file-operations.srs.md",
         "sha256": "db78bd0deef62655355160c265e9bd289b7a0a9ac0271b707728035068ea144d",
         "size": 86365,
-        "mtimeMs": 1796090192069.3232
+        "mtimeMs": 1796121905059.7637
       },
       {
         "path": "docs/spec/44.ui-design-system.srs.md",
         "sha256": "5e33fcefb512b8ed29f469644de7c550a1640fdc082f4d709706353f88756c32",
         "size": 125657,
-        "mtimeMs": 1796461721752.444
+        "mtimeMs": 1796531939335.3738
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
-        "sha256": "03098df4eacc1eec225eff5789f9e23da9e9608d61946abd225bd4ebe8f35c56",
-        "size": 18127,
-        "mtimeMs": 1795752968968.3032
+        "sha256": "45f355e7d7204a7597cc5e7884ac1b322556feb5885f193aadad1f552bc5f4d1",
+        "size": 18716,
+        "mtimeMs": 1795752010745.5542
       },
       {
         "path": "docs/spec/46.mobile-terminal-keyboard.srs.md",
-        "sha256": "455b912fbf1e37cf1dbc4ce5e0ec9f28c1a538e1d2f2595f36323424e2abecf2",
-        "size": 91478,
-        "mtimeMs": 1795752968968.3032
+        "sha256": "5aaa6451cdc2ceb22f9cee5da348a5b31060e8770c372083c89692aa5337274f",
+        "size": 92609,
+        "mtimeMs": 1795752010746.555
       },
       {
         "path": "docs/spec/47.git-viewer.srs.md",
-        "sha256": "04eb9ba94fc5c2edd1fb775cd62066634f44747d5e9cc6baee8a1d1beb9c54d7",
-        "size": 48636,
-        "mtimeMs": 1796189496856.6335
+        "sha256": "63ff3c7b8914f75a1b5ac89741e27fc34edd575477144b7931ab9132ba252a2c",
+        "size": 105704,
+        "mtimeMs": 1796540609982.921
       },
       {
         "path": "docs/spec/48.loop-scheduler.srs.md",
-        "sha256": "3ef5110ce579a60a90778015b89ee3ecd14e2cbfecdc29aab8161133d0cdac04",
-        "size": 29900,
-        "mtimeMs": 1795752968968.3032
+        "sha256": "01148009d544cc981ddde2b01f9214d27082e15143886433602e1a7f983d82c9",
+        "size": 30429,
+        "mtimeMs": 1795752010747.5537
       },
       {
         "path": "docs/spec/49.usage-limits.srs.md",
-        "sha256": "7bff481c5e99699cf287aab09a0c0706bc1644c1e246364732631bc76559e8c7",
-        "size": 26076,
-        "mtimeMs": 1796049919469.6262
+        "sha256": "8643b22ae77cee5247eff0efb96f0996121e0ffad0d0c65a6aa8dbf32c83fe90",
+        "size": 26571,
+        "mtimeMs": 1796039659794.956
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
         "sha256": "49e08092772363e7f8e1ec23b1f6d8b4f261eccc93012202002586cb62b5da16",
         "size": 304800,
-        "mtimeMs": 1796517564650.8337
+        "mtimeMs": 1796531939336.3745
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",
-        "sha256": "957e1d8f97609a0ffbfb608c9acac204e9129b27c4249616c68bab80cee9f893",
-        "size": 8333,
-        "mtimeMs": 1795752968968.3032
+        "sha256": "d8b2f0a1e8bd99f5851b9cd62550fda8eaf532061a216aa04551a7bbcdac97c4",
+        "size": 8536,
+        "mtimeMs": 1795752010748.554
       },
       {
         "path": "docs/spec/52.todo-panel.srs.md",
-        "sha256": "0c1e7d377017f428945a00172c601f12dc09aed91c9d295d06b9ca1d24a63d66",
-        "size": 27956,
-        "mtimeMs": 1796010855309.6523
+        "sha256": "747a8f5b9592873620d4caeca30dd4a8ee55b24e418e88a92d7b4f653581053c",
+        "size": 28486,
+        "mtimeMs": 1795789723692.48
       },
       {
         "path": "docs/spec/53.passkey-login.srs.md",
-        "sha256": "93f9441127d51f3ee8567eecf6eff9b4be80fcaaaa90cfc5b67de54793b9e16e",
-        "size": 6635,
-        "mtimeMs": 1796049919469.6262
+        "sha256": "86a0caeed2338baf47a645b941a5d60ff106bc8d4ccc3489e3f1c4c81af6aeba",
+        "size": 6729,
+        "mtimeMs": 1796039659795.9558
       },
       {
         "path": "docs/spec/54.agent-memory.srs.md",
         "sha256": "a19a70306697393547e258a58ca88dd95a2f5a8f85e7d4c4cec94d629b79cc63",
         "size": 267303,
-        "mtimeMs": 1796080669054.4834
+        "mtimeMs": 1796082100507.13
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
         "sha256": "5b1d5bf9ea3e62828fd79fe805342d754fbd54f2c740fba88a2aff77f12dc086",
         "size": 269115,
-        "mtimeMs": 1796483974917.1926
+        "mtimeMs": 1796531939337.3745
       },
       {
         "path": "docs/spec/90.appendix.md",
-        "sha256": "f212b5924f51cffb3d4ecc714282a4e0c4a5c4ab25d3f154864ef1b333125c5c",
-        "size": 121,
-        "mtimeMs": 1795752968968.3032
+        "sha256": "feaa2ea621cc7f9585b3f6e2a258d70a49bae19271a81384f88af71d7f041693",
+        "size": 126,
+        "mtimeMs": 1795752010748.554
       }
     ]
   },
@@ -145,7 +145,7 @@
       "FOP": 8,
       "UIDS": 32,
       "MKB": 15,
-      "GIT": 14,
+      "GIT": 24,
       "LOOP": 8,
       "USAGE": 8,
       "MSG": 39,
@@ -170,7 +170,7 @@
       "MCP": 4,
       "MDE": 2,
       "FOP": 3,
-      "GIT": 1,
+      "GIT": 2,
       "MSG": 2,
       "MEM": 3,
       "DEC": 3
@@ -178,12 +178,13 @@
     "reliability": {
       "AITUI": 1,
       "BGSTAB": 62,
-      "MCP": 1
+      "MCP": 1,
+      "GIT": 1
     },
     "non_functional": {
       "AITUI": 1,
       "UIDS": 1,
-      "GIT": 2,
+      "GIT": 3,
       "DEC": 1
     },
     "observability": {
