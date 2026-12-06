@@ -173,6 +173,9 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   // @req SEC-DEC-004 AC-1: the frame addresses this window was issued; fresh ones when the scripts choice changes, so none has expired.
   // The scripts choice is the one the addresses were issued for, so the frame changes once, to fresh addresses.
   const [htmlFrame, setHtmlFrame] = useState<{ frame: DecisionBackgroundFrame; scripts: boolean } | null>(null);
+  /** Bumped when a frame drawn again asks for fresh addresses. */
+  const [frameIssue, setFrameIssue] = useState(0);
+  const reissueFrame = useCallback(() => setFrameIssue((issue) => issue + 1), []);
   const [choices, setChoices] = useState<DecisionChoice[] | null>(null);
   const [elsewhere, setElsewhere] = useState(false);
   const [hintItem, setHintItem] = useState<number | null>(null);
@@ -314,7 +317,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
       .then(() => clientRef.current.backgroundFrame(id))
       .then((issued) => { if (current && issued.ok) setHtmlFrame(issued.frame === null ? null : { frame: issued.frame, scripts: scriptsWanted }); }, () => undefined);
     return () => { current = false; };
-  }, [id, backgroundHtml, scriptsWanted]);
+  }, [id, backgroundHtml, scriptsWanted, frameIssue]);
 
   const putChoices = useCallback((next: DecisionChoice[]) => {
     choicesRef.current = next;
@@ -1011,7 +1014,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
           <section className="decision-background" hidden={paged && currentStep !== 0}>
             <h3 className="decision-section-title">{t('decision.background.title')}</h3>
             {doc.background !== null && <div className="decision-background-text"><DecisionMarkdown text={doc.background} references={doc.references} /></div>}
-            {backgroundFrame !== null && <DecisionHtmlBackground src={scriptsOn && backgroundFrame.allowed !== null ? backgroundFrame.allowed : backgroundFrame.blocked} />}
+            {backgroundFrame !== null && <DecisionHtmlBackground frame={backgroundFrame} scriptsOn={scriptsOn} onReissue={reissueFrame} />}
           </section>
         )}
         {arrived.length > 0 && (
