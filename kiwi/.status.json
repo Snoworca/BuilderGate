@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-06T02:14:55.034Z",
+  "generatedAt": "2026-12-06T02:20:28.128Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "bf0df79a2756f2c51dbb8f357768095c5aa507c3f09a9891b02beb01794d9460",
+    "value": "769c21b1f967569b43465f5897645aa39b6d3f1563b769b605f846f880bd8fd3",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -92,9 +92,9 @@
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
-        "sha256": "49e08092772363e7f8e1ec23b1f6d8b4f261eccc93012202002586cb62b5da16",
-        "size": 304800,
-        "mtimeMs": 1796517564650.8337
+        "sha256": "15eeda419bdb10f5b7abf74229da02c95478d8a1788847349f7ec425022b6edb",
+        "size": 305316,
+        "mtimeMs": 1796523384128.2312
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",
@@ -122,9 +122,9 @@
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
-        "sha256": "4f363975fdf559f1c197159efd306f3e6cefadfc015ad7064f7a201ab74f253f",
-        "size": 288820,
-        "mtimeMs": 1796523294918.074
+        "sha256": "7749686e1944b3a67bc4bf826f80f95fde836bd16682ff2d453f32c36b4169a8",
+        "size": 293581,
+        "mtimeMs": 1796523627862.9885
       },
       {
         "path": "docs/spec/90.appendix.md",
