@@ -87,8 +87,8 @@ test('FR-MSG-026 AC-7: the messenger settings stay out of the runtime config and
 
 test('FR-MSG-026 AC-4, FR-MSG-015 AC-1: the settings view says whether a webhook is set and never carries the address', () => {
   const view = messengerSettingsView(readMessengerSettings({ webhookUrl: 'https://chat.example/hook?key=SECRET', hideMoveSuggestion: true }));
-  assert.deepEqual(view, { hasWebhook: true, hideMoveSuggestion: true, maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824, photoResize: true });
-  assert.deepEqual(messengerSettingsView(MESSENGER_SETTINGS_DEFAULTS), { hasWebhook: false, hideMoveSuggestion: false, maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824, photoResize: true });
+  assert.deepEqual(view, { hasWebhook: true, hideMoveSuggestion: true, maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824, photoResize: true, agentDownloadDir: '' });
+  assert.deepEqual(messengerSettingsView(MESSENGER_SETTINGS_DEFAULTS), { hasWebhook: false, hideMoveSuggestion: false, maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824, photoResize: true, agentDownloadDir: '' });
   assert.equal(JSON.stringify(view).includes('SECRET'), false);
 });
 
@@ -171,4 +171,19 @@ test('FR-MSG-034 AC-1: photoResize is on when it was never set, is a boolean key
   assert.equal(applyMessengerSettingsPatch(readMessengerSettings({}), { photoResize: 1 }).ok, false);
   assert.equal(messengerSettingsView(readMessengerSettings({ photoResize: false })).photoResize, false);
   assert.equal(messengerSettingsView(readMessengerSettings({})).photoResize, true);
+});
+
+// @req FR-MSG-038 AC-6
+test('FR-MSG-038 AC-6: agentDownloadDir is empty by default, takes an absolute directory, and is cleared by an empty value', () => {
+  assert.equal(MESSENGER_SETTINGS_DEFAULTS.agentDownloadDir, undefined);
+  assert.equal(messengerSettingsView(readMessengerSettings({})).agentDownloadDir, '');
+  const set = applyMessengerSettingsPatch(readMessengerSettings({}), { agentDownloadDir: path.resolve('/mnt/agents') });
+  assert.equal(set.ok && set.settings.agentDownloadDir, path.resolve('/mnt/agents'));
+  assert.equal(set.ok && messengerSettingsView(set.settings).agentDownloadDir, path.resolve('/mnt/agents'));
+  const relative = applyMessengerSettingsPatch(readMessengerSettings({}), { agentDownloadDir: 'downloads' });
+  assert.deepEqual(relative.ok === false ? Object.keys(relative.fieldErrors) : [], ['agentDownloadDir']);
+  const cleared = set.ok ? applyMessengerSettingsPatch(set.settings, { agentDownloadDir: '' }) : set;
+  assert.equal(cleared.ok && cleared.settings.agentDownloadDir, undefined);
+  assert.equal(readMessengerSettings({ agentDownloadDir: path.resolve('/mnt/agents') }).agentDownloadDir, path.resolve('/mnt/agents'));
+  assert.equal(readMessengerSettings({ agentDownloadDir: 'relative' }).agentDownloadDir, undefined, 'only an absolute path is kept');
 });

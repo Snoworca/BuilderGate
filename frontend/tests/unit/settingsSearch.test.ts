@@ -56,6 +56,8 @@ test('FR-MSG-026 AC-5: the Messenger card is found by its title and by its switc
   assert.deepEqual([...keys.labels], [
     'settings.messenger.moveSuggestion', 'settings.messenger.storageLimit', 'settings.messenger.maxFile',
     'settings.messenger.filesDir', 'settings.messenger.logsDir',
+    // FR-MSG-038 AC-6: the agent download folder field is searchable too.
+    'settings.messenger.agentDownloadDir',
   ]);
   const page = readFileSync(new URL('../../src/components/Settings/SettingsPage.tsx', import.meta.url), 'utf8');
   assert.match(page, /const staticIds: SettingsSearchCardId\[\] = \[[^\]]*'messenger'/, 'the page indexes the card');

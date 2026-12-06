@@ -112,21 +112,22 @@ test('security (H-3): room, sender and target names lose control characters, "]"
 
 // @req FR-MSG-032 AC-11
 const FILE_ID = 'f'.repeat(64);
+const SAVE_HINT = ' — buildergate.room.file.save 로 받으세요';
 function filesOf(names: string[], size = 2048) {
   return names.map((name, index) => ({ id: `${index}`.padStart(64, 'e'), name, size, mime: 'application/octet-stream', kind: 'file' as const }));
 }
 
-test('FR-MSG-032 AC-11: attachmentLine lists count, names and sizes, with controls stripped from the names', () => {
+test('FR-MSG-032 AC-11 FR-MSG-037 AC-6: attachmentLine lists count, names and sizes, with controls stripped from the names', () => {
   const line = attachmentLine(filesOf(['plan.txt', 'a\u001b[31mb.png']));
-  assert.equal(line, '(첨부 2개: plan.txt 2 KB, a[31mb.png 2 KB)');
+  assert.equal(line, '(첨부 2개: plan.txt 2 KB, a[31mb.png 2 KB) — buildergate.room.file.save 로 받으세요');
 });
 
 test('FR-MSG-032 AC-11: attachmentLine stops at 500 characters and tells how many more there are', () => {
   const line = attachmentLine(filesOf(Array.from({ length: 10 }, (_, index) => `${String(index).repeat(80)}.bin`)));
-  assert.ok(line.length <= 500 + ' 외 10개'.length, String(line.length));
-  assert.match(line, / 외 \d+개\)$/u);
+  assert.ok(line.length <= 500 + ' 외 10개'.length + SAVE_HINT.length, String(line.length));
+  assert.match(line, / 외 \d+개\) — buildergate\.room\.file\.save 로 받으세요$/u);
   const listed = (line.match(/\.bin/gu) ?? []).length;
-  const more = Number(/ 외 (\d+)개\)$/u.exec(line)?.[1]);
+  const more = Number(/ 외 (\d+)개\)/u.exec(line)?.[1]);
   assert.equal(listed + more, 10);
 });
 
@@ -134,7 +135,7 @@ test('FR-MSG-032 AC-11: the line is added after the 2,000-character cut, so it i
   const room = { ...baseRoom, sessions: [session('alice', 's1', 'worker')] };
   const message = msg({ text: 'x'.repeat(TRUNCATE_AT + 500), attachments: [{ id: FILE_ID, name: 'plan.txt', size: 10, mime: 'application/octet-stream', kind: 'file' }] });
   const [job] = planDelivery({ room, messages: [message], selfNode: 'alice', pasted: new Set(), now: NOW });
-  assert.ok(job!.text.endsWith('(첨부 1개: plan.txt 10 B)'), job!.text.slice(-80));
+  assert.ok(job!.text.endsWith('(첨부 1개: plan.txt 10 B) — buildergate.room.file.save 로 받으세요'), job!.text.slice(-80));
   assert.ok(job!.text.includes('buildergate.room.history'), 'the text itself is still cut');
 });
 
@@ -142,5 +143,17 @@ test('FR-MSG-032 AC-11: a message with files only is pasted as the prefix and th
   const room = { ...baseRoom, sessions: [session('alice', 's1', 'worker')] };
   const message = msg({ text: '', attachments: [{ id: FILE_ID, name: 'photo.jpg', size: 3 * 1_048_576, mime: 'image/jpeg', kind: 'image' }] });
   const [job] = planDelivery({ room, messages: [message], selfNode: 'alice', pasted: new Set(), now: NOW });
-  assert.equal(job!.text, `${formatPrefix(room, message, 'alice')}(첨부 1개: photo.jpg 3.0 MB)`);
+  assert.equal(job!.text, `${formatPrefix(room, message, 'alice')}(첨부 1개: photo.jpg 3.0 MB) — buildergate.room.file.save 로 받으세요`);
+});
+
+
+// @req FR-MSG-037 AC-6
+test('FR-MSG-037 AC-6: the attachment line ends with the room.file.save hint, and the 2,000-character cut never reaches it', () => {
+  const room = { ...baseRoom, sessions: [session('alice', 's1', 'worker')] };
+  const files = filesOf(Array.from({ length: 10 }, (_, index) => `${String(index).repeat(80)}.bin`));
+  const message = msg({ text: 'y'.repeat(TRUNCATE_AT * 2), attachments: files.map((file) => ({ ...file, mime: 'application/octet-stream' as const })) });
+  const [job] = planDelivery({ room, messages: [message], selfNode: 'alice', pasted: new Set(), now: NOW });
+  assert.ok(job!.text.endsWith(`${SAVE_HINT}`), job!.text.slice(-80));
+  assert.ok(job!.text.includes(`… (전문은 buildergate.room.history 로 읽으세요) (첨부 10개: `), 'the cut text comes first, then the whole line');
+  assert.ok(attachmentLine(files.slice(0, 1)).endsWith(SAVE_HINT));
 });

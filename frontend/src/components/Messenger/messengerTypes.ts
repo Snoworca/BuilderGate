@@ -313,6 +313,8 @@ export interface MessengerSettingsView {
   storageLimitBytes: number;
   /** @req FR-MSG-034 AC-1: absent from an older server, which means on. */
   photoResize?: boolean;
+  /** @req FR-MSG-038 AC-6: empty means the downloads folder of each session; absent from an older server. */
+  agentDownloadDir?: string;
   /** Absent from a server without a file store. */
   storage?: MessengerStorageView;
 }
@@ -324,6 +326,8 @@ export interface MessengerSettingsPatch {
   maxFileBytes?: number;
   storageLimitBytes?: number;
   photoResize?: boolean;
+  /** @req FR-MSG-038 AC-6: an absolute folder, or empty for the default. */
+  agentDownloadDir?: string;
   filesDir?: string;
   logsDir?: string;
 }

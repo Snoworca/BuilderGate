@@ -64,6 +64,8 @@ function truncate(raw: string): string {
 
 /** @req FR-MSG-032 AC-11: the pasted line of a message with files is at most this long, before " 외 k개". */
 export const ATTACHMENT_LINE_MAX = 500;
+/** @req FR-MSG-037 AC-6: how an agent gets the files; after the list and its cut. */
+const ATTACHMENT_SAVE_HINT = ' — buildergate.room.file.save 로 받으세요';
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -72,7 +74,10 @@ function formatSize(bytes: number): string {
   return `${(bytes / 1_073_741_824).toFixed(1)} GB`;
 }
 
-/** @req FR-MSG-032 AC-11: "(첨부 N개: <name> <size>, …)", the names without controls, cut at 500 characters with " 외 k개". */
+/**
+ * @req FR-MSG-032 AC-11 FR-MSG-037 AC-6: "(첨부 N개: <name> <size>, …) — buildergate.room.file.save 로 받으세요", the names without
+ * controls, the list cut at 500 characters with " 외 k개".
+ */
 export function attachmentLine(files: readonly Pick<Attachment, 'name' | 'size'>[]): string {
   const head = `(첨부 ${files.length}개: `;
   let body = '';
@@ -84,9 +89,9 @@ export function attachmentLine(files: readonly Pick<Attachment, 'name' | 'size'>
     body = next;
     listed += 1;
   }
-  if (listed === 0) return `(첨부 ${files.length}개)`;
+  if (listed === 0) return `(첨부 ${files.length}개)${ATTACHMENT_SAVE_HINT}`;
   const more = files.length - listed;
-  return `${head}${body}${more > 0 ? ` 외 ${more}개` : ''})`;
+  return `${head}${body}${more > 0 ? ` 외 ${more}개` : ''})${ATTACHMENT_SAVE_HINT}`;
 }
 
 /** @req FR-MSG-032 AC-11: the line goes after the cut text, so the cut never reaches it. */

@@ -91,6 +91,9 @@ export function createMemoryBlobFs(options: { now?: () => number } = {}): Memory
         final(done) { done(opened); },
       });
     },
+    async createExclusive(file) {
+      return nodes.has(norm(file)) ? null : memory.createWriteStream(file);
+    },
     createReadStream(file, range) {
       const node = fileAt(file);
       if (!node) return new Readable({ read() { this.destroy(ioError('read', file, 'ENOENT')); } });
