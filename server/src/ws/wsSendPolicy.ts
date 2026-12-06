@@ -64,6 +64,7 @@ export interface WsTransportQueueState {
   terminalHead: number;
   outputBytes: number;
   controlBytes: number;
+  recoveryBytes: number;
   sending: boolean;
   flushTimer: NodeJS.Timeout | null;
 }
@@ -76,6 +77,7 @@ export function createWsTransportQueueState(): WsTransportQueueState {
     terminalHead: 0,
     outputBytes: 0,
     controlBytes: 0,
+    recoveryBytes: 0,
     sending: false,
     flushTimer: null,
   };
@@ -242,8 +244,9 @@ export function removeTransportMessages(
   const removedControlBytes = removed
     .filter(message => !isOutputBudgetMessage(message))
     .reduce((total, message) => total + message.byteLength, 0);
-  state.outputBytes = Math.max(0, state.outputBytes - removedOutputBytes);
-  state.controlBytes = Math.max(0, state.controlBytes - removedControlBytes);
+  for (const message of removed) {
+    releaseTransportMessageBytes(state, message);
+  }
 
   return {
     removedCount: removed.length,
@@ -518,6 +521,31 @@ function getControlMessageKind(message: object): Exclude<WsTransportMessageKind,
 
 export function isOutputBudgetMessage(message: Pick<WsTransportMessage, 'kind'>): boolean {
   return message.kind === 'output' || message.kind === 'terminal-bulk';
+}
+
+// @req FR-BGSTAB-016 AC-7
+export function isRecoverySnapshotMessage(message: Pick<WsTransportMessage, 'type'>): boolean {
+  return message.type === 'screen-snapshot' || message.type === 'screen-repair';
+}
+
+function getTransportBudgetCounter(
+  message: Pick<WsTransportMessage, 'kind' | 'type'>,
+): 'outputBytes' | 'recoveryBytes' | 'controlBytes' {
+  if (isOutputBudgetMessage(message)) {
+    return 'outputBytes';
+  }
+  return isRecoverySnapshotMessage(message) ? 'recoveryBytes' : 'controlBytes';
+}
+
+// @req FR-BGSTAB-016 AC-7
+export function chargeTransportMessageBytes(state: WsTransportQueueState, message: WsTransportMessage): void {
+  state[getTransportBudgetCounter(message)] += message.byteLength;
+}
+
+// @req FR-BGSTAB-016 AC-7
+export function releaseTransportMessageBytes(state: WsTransportQueueState, message: WsTransportMessage): void {
+  const counter = getTransportBudgetCounter(message);
+  state[counter] = Math.max(0, state[counter] - message.byteLength);
 }
 
 function isTerminalOrderedControlMessage(record: Record<string, unknown>, type: string): boolean {
