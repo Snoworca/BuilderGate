@@ -200,6 +200,19 @@ test('FR-DEC-015 AC-1 AC-13: the diagram has a labelled toolbar of four icon but
   assert.equal(count(container, '.decision-mermaid-canvas svg#m-a'), 1, 'the diagram it was given');
 });
 
+// @req FR-DEC-015 AC-17
+test('FR-DEC-015 AC-17: the original size button draws a shared glyph other than maximize, so it is not mistaken for the window maximize control', async () => {
+  const { ICON_GLYPHS } = await import('../../src/components/common/iconGlyphs.ts');
+  const { container } = await mount({ svg: SVG('a'), theme: 'dark' });
+  const reset = button(container, 'reset');
+  assert.ok(reset !== null, 'the original size button');
+  const drawn = [...reset.querySelectorAll('path')].map((path) => path.getAttribute('d') ?? '');
+  assert.notDeepEqual(drawn, [...ICON_GLYPHS.maximize.paths], 'not the maximize glyph');
+  assert.notDeepEqual(drawn, [...ICON_GLYPHS.restore.paths], 'not the restore glyph either');
+  const glyph = Object.entries(ICON_GLYPHS).find(([, value]) => JSON.stringify(value.paths) === JSON.stringify(drawn));
+  assert.ok(glyph !== undefined, 'a glyph of the shared icon set');
+});
+
 test('FR-DEC-015 AC-13: the eight viewer keys are in both catalogs', () => {
   for (const name of ['toolbar', 'zoomIn', 'zoomOut', 'reset', 'openWindow', 'viewport', 'windowTitle', 'windowBlocked']) {
     const key = 'decision.mermaid.' + name;
