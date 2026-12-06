@@ -1881,6 +1881,22 @@ test('FR-MSG-010 AC-6 #384: when a second session comes into a room already here
   for (const key of ['b1', 'b2']) assert.equal(pastesOf(bob, key, '둘째 세션이 들어온 뒤 글'), 1, `${key}: ${pasted}`);
 });
 
+test('FR-MSG-010 AC-6 #384: a session with no agent that comes into a room already here while this server is behind is not counted as skipped for the message from before it', async () => {
+  const { net, alice, bob, roomId } = await joinedFromDirectoryWithInvite();
+  bob.sessions[0]!.agent = null;
+  await missOneMessage(net, alice, roomId);
+  assert.equal((await bob.svc.invite(roomId, { sessions: ['b1'] }) as Rec).ok, true);
+  await net.idle();
+  await alice.svc.postFromUi(roomId, '세션이 들어온 뒤 글');
+  await net.idle();
+  const receipts = async (text: string) => ((await alice.svc.getRoom(roomId, {}) as Rec).messages as Rec[]).find((message) => message.text === text)?.receipts as Rec;
+  const before = await receipts('놓친 글');
+  assert.equal(before.skipped, undefined, `the session was not in the room when the message was numbered: ${JSON.stringify(before)}`);
+  // Without this the line above holds for a server that reports no skipped session at all.
+  const after = await receipts('세션이 들어온 뒤 글');
+  assert.deepEqual([after.skipped, after.skippedReasons], [1, { NO_AGENT: 1 }], JSON.stringify(after));
+});
+
 test('FR-MSG-010 AC-6 #384: a server restarted between the push of a new session and the sync of what it missed does not give the session the message from before it', async () => {
   const { net, alice, bob, roomId } = await joinedFromDirectoryWithInvite();
   await missOneMessage(net, alice, roomId);
