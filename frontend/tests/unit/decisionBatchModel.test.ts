@@ -105,3 +105,11 @@ test('FR-DEC-019 AC-7 the delivery bar link counts the other included results on
   assert.equal(decisionBatchOthers(rows, 's1'), 3);
   assert.equal(decisionBatchOthers(rows.filter((entry) => entry.id !== 'h2' && entry.id !== 'f1'), 'h1'), 0);
 });
+
+test('FR-DEC-019 AC-9 a result a running batch has not typed yet is marked as being sent, and the plan answer carries the running batches', async () => {
+  const { readDecisionBatchPlanAnswer } = await import('../../src/components/decision/decisionBatchModel.ts');
+  assert.deepEqual(decisionRowDeliveryMark(row({ id: 'r1', deliveryState: 'waiting', deliveryReason: 'SESSION_BUSY', batchAction: null, batchExclusion: 'ALREADY_SENDING' })), { kind: 'sending' });
+  const running: DecisionBatchView = { id: 'b1', startedAt: ago(1000), done: false, stopped: false, items: [], excluded: [] };
+  assert.deepEqual(readDecisionBatchPlanAnswer(200, { plan: [], running: [running] }, ''), { ok: true, plan: [], running: [running] });
+  assert.deepEqual(readDecisionBatchPlanAnswer(200, { plan: [] }, ''), { ok: true, plan: [], running: [] }, 'an older server answers no running batches');
+});

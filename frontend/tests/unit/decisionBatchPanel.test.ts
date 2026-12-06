@@ -1,6 +1,6 @@
 // FR-DEC-019: Send all in the decision list, rendered under jsdom with a fake batch client: the button and row marks,
 // the confirm screen, Send, the progress, Stop the rest, the result screen and the delivery bar link.
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { installJsdomEnvironment } from './jsdomEnvironment.ts';
@@ -83,17 +83,33 @@ function fakeClient(progress: DecisionBatchView[]) {
   return { client, calls };
 }
 
+/** What a test left mounted when it failed early; unmounted after each test so no timer of it outlives the test. */
+const live = new Set<() => Promise<void>>();
+
 async function mount(element: React.ReactElement) {
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
   await act(async () => { root.render(element); });
+  const unmount = async () => {
+    if (!live.delete(unmount)) return;
+    await act(async () => { root.unmount(); });
+    host.remove();
+  };
+  live.add(unmount);
   return {
     host,
     rerender: async (next: React.ReactElement) => { await act(async () => { root.render(next); }); },
-    unmount: async () => { await act(async () => { root.unmount(); }); host.remove(); },
+    unmount,
   };
 }
+
+afterEach(async () => {
+  for (const unmount of [...live]) await unmount();
+  // A Send all request no list took (the store test below) would open the next test's list on its confirm screen.
+  const pending = store.decisionBatchRequest();
+  if (pending !== null) store.takeDecisionBatchRequest(pending.n);
+});
 
 const settle = async () => { for (let i = 0; i < 5; i += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); }); };
 const click = async (element: Element | null | undefined) => {
@@ -253,4 +269,138 @@ test('FR-DEC-019 AC-8 every Send all string is in both catalogs under the same k
     if (plural && key.endsWith('.one')) continue;
     assert.ok(typeof ko[key] === 'string' && ko[key] !== '', 'ko lacks ' + key);
   }
+});
+
+const listClientStub = { listAll: async () => [], dismiss: async () => ({ ok: false as const, code: 'x', message: 'x' }) };
+
+/** A client whose progress reads answer in turn from a script, the last answer repeating; the plan may carry running batches. */
+function scriptedClient(options: { planItems?: DecisionBatchPlanItem[]; running?: DecisionBatchView[]; start?: DecisionBatchView; reads: Array<'reject' | { ok: false; code: string } | DecisionBatchView> }) {
+  const calls: Array<[string, ...unknown[]]> = [];
+  const reads = [...options.reads];
+  const base = fakeClient([]).client;
+  const client: DecisionBatchClient = {
+    ...base,
+    plan: async () => ({ ok: true, plan: options.planItems ?? plan, running: options.running ?? [] }),
+    start: async (ids, modes) => { calls.push(['start', ids, modes]); return { ok: true, batch: options.start as DecisionBatchView }; },
+    get: async (id) => {
+      calls.push(['get', id]);
+      const next = reads.length > 1 ? reads.shift() : reads[0];
+      if (next === 'reject') throw new Error('network down');
+      if (next !== undefined && 'ok' in next) return { ...next, message: next.code };
+      return { ok: true, batch: next as DecisionBatchView };
+    },
+    stop: async (id) => { calls.push(['stop', id]); return { ok: true, batch: { ...(options.running?.[0] ?? options.start) as DecisionBatchView, stopped: true } }; },
+  };
+  return { client, calls };
+}
+
+test('FR-DEC-019 AC-5 a failed progress read is read again, and the batch still reaches its result screen', async () => {
+  const running = batchView([['h1', 'key-a', 'typing', null]], false);
+  const finished = batchView([['h1', 'key-a', 'delivered', null]], true);
+  const { client, calls } = scriptedClient({ start: running, reads: [{ ok: false, code: 'HTTP_500' }, 'reject', running, finished] });
+  const view = await mount(h(DecisionList, { rows, workspaceId: null, client: listClientStub, nowMs: NOW, batch: { client, pollMs: 0 } }));
+  await click(view.host.querySelector('.decision-batch-send-all'));
+  await click(view.host.querySelector('.decision-batch-send'));
+  for (let i = 0; i < 10 && view.host.querySelector('[data-batch-stage="done"]') === null; i += 1) await settle();
+  assert.ok(view.host.querySelector('[data-batch-stage="done"]'), 'the reads go on after a refusal and a network failure: ' + calls.filter((call) => call[0] === 'get').length + ' reads');
+  await view.unmount();
+});
+
+test('FR-DEC-019 AC-5 a batch the server no longer knows says the server restarted and leads back to the list; the List link works while it runs', async () => {
+  const running = batchView([['h1', 'key-a', 'typing', null], ['h2', 'key-a', 'queued', null]], false);
+  const lost = scriptedClient({ start: running, reads: [{ ok: false, code: 'DECISION_BATCH_NOT_FOUND' }] });
+  const view = await mount(h(DecisionList, { rows, workspaceId: null, client: listClientStub, nowMs: NOW, batch: { client: lost.client, pollMs: 0 } }));
+  await click(view.host.querySelector('.decision-batch-send-all'));
+  await click(view.host.querySelector('.decision-batch-send'));
+  await settle();
+  const notice = view.host.querySelector('.decision-batch-lost');
+  assert.ok(notice, 'the lost batch is said');
+  assert.equal(notice?.getAttribute('role'), 'alert');
+  assert.equal(textOf(notice), msg('apiError.DECISION_BATCH_NOT_FOUND'));
+  const reads = lost.calls.filter((call) => call[0] === 'get').length;
+  await settle();
+  assert.equal(lost.calls.filter((call) => call[0] === 'get').length, reads, 'a lost batch is not read again');
+  await click(view.host.querySelector('.decision-batch-back'));
+  assert.ok(view.host.querySelector('.decision-list-rows'), 'back to the list');
+  await view.unmount();
+
+  const slow = scriptedClient({ start: running, reads: [running] });
+  const again = await mount(h(DecisionList, { rows, workspaceId: null, client: slow.client, nowMs: NOW, batch: { client: slow.client, pollMs: 60_000 } }));
+  await click(again.host.querySelector('.decision-batch-send-all'));
+  await click(again.host.querySelector('.decision-batch-send'));
+  assert.ok(again.host.querySelector('[data-batch-stage="running"]'));
+  await click(again.host.querySelector('.decision-batch-back'));
+  assert.ok(again.host.querySelector('.decision-list-rows'), 'the List link leaves a running batch');
+  await again.unmount();
+});
+
+test('FR-DEC-019 AC-9 rows a running batch has not typed are marked, left out of Send all, and View sending shows that batch with Stop the rest', async () => {
+  const running = batchView([['h1', 'key-a', 'typing', null], ['h2', 'key-a', 'queued', null]], false);
+  const sendingRows = rows.map((entry) => (entry.id === 'h1' || entry.id === 'h2' ? { ...entry, batchAction: null, batchExclusion: 'ALREADY_SENDING' as const } : entry));
+  const { client, calls } = scriptedClient({ running: [running], reads: [running] });
+  const view = await mount(h(DecisionList, { rows: sendingRows, workspaceId: null, client: listClientStub, nowMs: NOW, batch: { client, pollMs: 60_000 } }));
+  const viewSending = view.host.querySelector('.decision-batch-view-running');
+  assert.ok(viewSending, 'View sending is offered');
+  assert.equal(textOf(view.host.querySelector('.decision-batch-send-all')), msg('decision.batch.sendAll', { count: 1 }), 'only f1 is left to send');
+  assert.ok(textOf(view.host.querySelector('[data-decision-row="h1"] .decision-list-delivery')).includes(msg('decision.batch.mark.sending')));
+  await click(viewSending);
+  assert.ok(view.host.querySelector('[data-batch-stage="running"]'), 'the progress screen of the running batch');
+  await click(view.host.querySelector('.decision-batch-stop'));
+  assert.deepEqual(calls.find((call) => call[0] === 'stop'), ['stop', 'batch-1']);
+  await view.unmount();
+});
+
+test('FR-DEC-019 AC-3 AC-9 the confirm screen names a sending still running and opens it; the agent-not-in-front and already-sending results are excluded with what to do', async () => {
+  const running = batchView([['h9', 'key-c', 'typing', null]], false);
+  const planItems = [
+    ...plan,
+    planItem({ id: 'n1', targetSessionKey: 'key-n', reason: 'AGENT_NOT_FOREGROUND', action: null, exclusion: 'AGENT_NOT_FOREGROUND' as never }),
+    planItem({ id: 'r1', targetSessionKey: 'key-c', action: null, exclusion: 'ALREADY_SENDING' as never }),
+  ];
+  const { client } = scriptedClient({ planItems, running: [running], reads: [running] });
+  const view = await mount(h(DecisionList, { rows, workspaceId: null, client: listClientStub, nowMs: NOW, batch: { client, pollMs: 60_000 } }));
+  await click(view.host.querySelector('.decision-batch-send-all'));
+  const excluded = view.host.querySelector('.decision-batch-excluded');
+  const line = (id: string) => excluded?.querySelector('[data-batch-item="' + id + '"]');
+  assert.ok(line('n1')?.querySelector('.decision-batch-open'), 'a result whose agent is not in front can be opened');
+  assert.ok(textOf(line('n1')).includes(msg('decision.batch.exclusion.AGENT_NOT_FOREGROUND')), textOf(line('n1')));
+  assert.ok(textOf(line('r1')).includes(msg('decision.batch.exclusion.ALREADY_SENDING')), textOf(line('r1')));
+  const notice = view.host.querySelector('.decision-batch-running');
+  assert.ok(notice, 'the running sending is named');
+  await click(notice?.querySelector('.decision-batch-view'));
+  assert.ok(view.host.querySelector('[data-batch-stage="running"]'), 'and opened');
+  await view.unmount();
+});
+
+test('FR-DEC-019 AC-3 with This workspace only on, the confirm screen holds only that workspace\'s results, the ones Send all counts', async () => {
+  const scoped = rows.map((entry) => ({ ...entry, workspaceId: entry.id === 'h2' ? 'w2' : 'w1' }));
+  const { client } = scriptedClient({ reads: [] });
+  const view = await mount(h(DecisionList, { rows: scoped, workspaceId: 'w1', client: listClientStub, nowMs: NOW, batch: { client } }));
+  await click(view.host.querySelector('.decision-list-filter'));
+  assert.equal(textOf(view.host.querySelector('.decision-batch-send-all')), msg('decision.batch.sendAll', { count: 2 }));
+  await click(view.host.querySelector('.decision-batch-send-all'));
+  assert.ok(view.host.querySelector('[data-batch-item="h1"]'));
+  assert.equal(view.host.querySelector('[data-batch-item="h2"]') === null, true, 'the other workspace\'s result is not on the confirm screen');
+  assert.equal(textOf(view.host.querySelector('.decision-batch-send')), msg('decision.batch.send', { count: 2 }));
+  await view.unmount();
+});
+
+test('FR-DEC-019 AC-7 Send all from a delivery bar brings the list in front of the decision windows, on a phone too', async () => {
+  const dialogStack = await import('../../src/components/dialog/dialogStack.ts');
+  const unregisterList = dialogStack.registerDialogStackEntry({ token: 'list-token', dialogId: 'decision-list', mode: 'modeless' });
+  const unregisterWindow = dialogStack.registerDialogStackEntry({ token: 'window-token', dialogId: store.decisionWindowDialogId('h1'), mode: 'modeless' });
+  store.openDecisionBatch('h1');
+  assert.equal(dialogStack.getDialogStackEntries('modeless').at(-1)?.dialogId, 'decision-list', 'the list window comes to the front');
+  unregisterList();
+  unregisterWindow();
+
+  const { DecisionListWindow } = await import('../../src/components/decision/DecisionWindow.tsx');
+  const { client } = scriptedClient({ reads: [] });
+  const phone = await mount(h(DecisionListWindow, { surface: 'mobile', rows, workspaceId: null, client: listClientStub, onClose: () => undefined, batch: { client } }));
+  await settle();
+  const surface = () => phone.host.querySelector('.decision-surface');
+  assert.equal(surface()?.classList.contains('decision-surface-front'), true, 'the phone list stands over the decision screens');
+  await act(async () => { store.openDecision('h1'); });
+  assert.equal(surface()?.classList.contains('decision-surface-front'), false, 'a decision opened afterwards comes over it again');
+  await phone.unmount();
 });

@@ -711,6 +711,7 @@ test('IR-DEC-008 AC-1 AC-2 AC-3 AC-6 AC-7 the batch routes: the plan, a start th
       assert.equal(plan.status, 200, JSON.stringify(plan.json));
       assert.deepEqual(plan.json.plan.map((item: { id: string; exclusion: string; targetSessionKey: string }) => [item.id, item.exclusion, item.targetSessionKey]), [['DR-0001', 'TYPING_SOON', 'A']]);
       assert.ok(typeof plan.json.plan[0].firstLine === 'string' && plan.json.plan[0].firstLine !== '');
+      assert.deepEqual(plan.json.running, [], 'IR-DEC-008 AC-2: the plan lists the running batches, none here');
       const startedBatch = await call('POST', '/api/decisions/delivery/batch', { ids: ['DR-0001'], modes: { A: 'after-previous' } });
       assert.equal(startedBatch.status, 200, JSON.stringify(startedBatch.json));
       assert.deepEqual(startedBatch.json.batch.items, []);
