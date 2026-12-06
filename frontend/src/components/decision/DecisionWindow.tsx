@@ -34,7 +34,7 @@ import { DECISION_RESULT_TOO_LARGE, collectMermaidSources, isResultFileTooLarge 
 import { DecisionImportPanel, readFileText } from './DecisionImportPanel.tsx';
 import type { DecisionExplainActions } from './DecisionExplanationThread.tsx';
 import { DecisionItemCard } from './DecisionItemCard.tsx';
-import { DecisionList } from './DecisionList.tsx';
+import { DecisionList, type DecisionListBatch } from './DecisionList.tsx';
 import { showAllDecisions, type DecisionListClient } from './decisionListModel.ts';
 import { DecisionMarkdown } from './DecisionMarkdown.tsx';
 import { DecisionDecideBar, DecisionSummary } from './DecisionSummary.tsx';
@@ -80,7 +80,7 @@ import {
   type DraftSaver,
 } from './decisionModel.ts';
 import { isDeliveryTargetGone, rankDecisionTargets } from './decisionTargetModel.ts';
-import { decisionWindowDialogId, openDecision, takeDecisionImport, useDecisionRereadToken, useOpenedInsteadOfList, usePendingDecisionImport } from './decisionWindowStore.ts';
+import { decisionWindowDialogId, openDecision, openDecisionBatch, takeDecisionImport, useDecisionRereadToken, useOpenedInsteadOfList, usePendingDecisionImport } from './decisionWindowStore.ts';
 import type { DecisionTheme } from './decisionTheme.ts';
 import { DecisionThemeContext, useDecisionTheme } from './useDecisionTheme.ts';
 import './DecisionWindow.css';
@@ -102,6 +102,8 @@ export interface DecisionWindowProps {
   onClose: () => void;
   /** Brings the terminal of a session forward (FR-DEC-007 AC-3); without it Go to terminal is disabled. */
   onGoToTerminal?: (sessionKey: string) => void;
+  /** FR-DEC-019 AC-7: the other results Send all would send; without it the delivery bar shows no link to it. */
+  batchOthers?: number;
 }
 
 const STATUS_LABEL = {
@@ -164,7 +166,7 @@ function hintFor(item: DecisionDocItem, choice: DecisionChoice): string {
 // @req FR-DEC-013 AC-1 AC-2 AC-4 AC-6
 // @req FR-DEC-014 AC-1 AC-3 AC-4 AC-5
 // @req FR-DEC-010 AC-5
-export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }: DecisionWindowProps) {
+export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, batchOthers }: DecisionWindowProps) {
   const [record, setRecord] = useState<DecisionRecord | null>(null);
   // @req SEC-DEC-004 AC-6 AC-7: Allow this time lasts while this window is open; Always allow is the browser's choice.
   const [scriptsAllowedOnce, setScriptsAllowedOnce] = useState(false);
@@ -908,6 +910,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
         onAction={deliveryAction}
         onReadTargets={readTargets}
         onGoToTerminal={onGoToTerminal === undefined || targetKey === null ? undefined : () => onGoToTerminal(targetKey)}
+        sendWithOthers={batchOthers === undefined ? undefined : { count: batchOthers, onOpen: () => openDecisionBatch(id) }}
       />
     ) : null;
     const summary = (
@@ -1195,15 +1198,17 @@ export interface DecisionListWindowProps {
   workspaceId: string | null;
   client: DecisionListClient;
   onClose: () => void;
+  /** FR-DEC-019: Send all of the waiting results. */
+  batch?: DecisionListBatch;
 }
 
 // @req FR-DEC-008 AC-1 AC-7
 /** The list of decision requests, a surface mode of the decision window. */
-export function DecisionListWindow({ surface, rows, workspaceId, client, onClose }: DecisionListWindowProps) {
+export function DecisionListWindow({ surface, rows, workspaceId, client, onClose, batch }: DecisionListWindowProps) {
   return (
     <DecisionFrame surface={surface} frameId="decision-list" popoutId="decision-list" popoutTitleKey="decision.list.title" title={t('decision.list.title')} onClose={onClose}>
       <div className="decision-view">
-        <DecisionList rows={rows} workspaceId={workspaceId} client={client} />
+        <DecisionList rows={rows} workspaceId={workspaceId} client={client} batch={batch} phone={surface === 'mobile'} />
       </div>
     </DecisionFrame>
   );

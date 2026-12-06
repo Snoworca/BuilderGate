@@ -107,6 +107,41 @@ export function closeDecisionList(): void {
   publish();
 }
 
+// @req FR-DEC-019 AC-7
+/** A request to show the list on its Send all confirm screen, numbered so the same request twice opens it twice. */
+export interface DecisionBatchRequest {
+  firstId: string | null;
+  n: number;
+}
+let batchRequest: DecisionBatchRequest | null = null;
+let batchRequests = 0;
+
+// @req FR-DEC-019 AC-7
+/** Opens the list on its Send all confirm screen, the session of firstId first. */
+export function openDecisionBatch(firstId: string | null): void {
+  batchRequests += 1;
+  batchRequest = { firstId, n: batchRequests };
+  listOpen = true;
+  insteadOfList = null;
+  publish();
+}
+
+export function decisionBatchRequest(): DecisionBatchRequest | null {
+  return batchRequest;
+}
+
+// @req FR-DEC-019 AC-7
+export function useDecisionBatchRequest(): DecisionBatchRequest | null {
+  return useSyncExternalStore(subscribe, decisionBatchRequest);
+}
+
+/** The list took the request; a newer one stays. */
+export function takeDecisionBatchRequest(n: number): void {
+  if (batchRequest?.n !== n) return;
+  batchRequest = null;
+  publish();
+}
+
 export function isDecisionListOpen(): boolean {
   return listOpen;
 }

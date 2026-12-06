@@ -380,6 +380,20 @@ export class DecisionDelivery {
     return this.typing.has(id);
   }
 
+  // @req IR-DEC-008 AC-1
+  /** Why the waiting delivery of a request was held at its last attempt; empty before any attempt. */
+  heldBy(id: string): DecisionHoldReason[] {
+    return [...(this.holds.get(id) ?? [])];
+  }
+
+  // @req IR-DEC-008 AC-4
+  /** The one hold predicate as a session sees it now; null when there is no terminal or the session is closed. */
+  sessionHolds(sessionKey: string): DecisionHoldReason[] | null {
+    const signals = this.deps.terminal?.read(sessionKey);
+    if (signals === undefined || !signals.open) return null;
+    return this.holdReasons(sessionKey, signals);
+  }
+
   /** A new wait begins now (retry, another session); the elapsed wait counts from here. */
   restartWait(id: string): void {
     this.holds.delete(id);

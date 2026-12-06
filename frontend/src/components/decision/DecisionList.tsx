@@ -2,6 +2,7 @@
 // rows it is given, which App reads from the one feed of useDecisions, and opens or closes requests.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { activeLanguage, t } from '../../i18n/i18n.ts';
+import { Button } from '../ui';
 import { IconButton } from '../common/IconButton';
 import { Chip } from '../ui';
 import {
@@ -15,7 +16,9 @@ import {
 } from './decisionListModel.ts';
 import { DecisionExplanationMark } from './DecisionExplanationMark.tsx';
 import { decisionRowMarks } from './decisionModel.ts';
-import { openDecision } from './decisionWindowStore.ts';
+import { openDecision, takeDecisionBatchRequest, useDecisionBatchRequest } from './decisionWindowStore.ts';
+import { decisionBatchCount, decisionRowDeliveryMark, type DecisionBatchClient, type DecisionRowDeliveryMark } from './decisionBatchModel.ts';
+import { DecisionBatchPanel, FAILURE_SHORT, HOLD_SHORT } from './DecisionBatchPanel.tsx';
 import './DecisionWindow.css';
 
 export interface DecisionListProps {
@@ -25,6 +28,17 @@ export interface DecisionListProps {
   client: DecisionListClient;
   /** The clock the wait times count from; without it the list reads the time every minute. */
   nowMs?: number;
+  /** FR-DEC-019: Send all; without it the list offers no batch. */
+  batch?: DecisionListBatch;
+  /** FR-DEC-019 AC-1: on a phone Send all sits in a bar at the bottom of the list. */
+  phone?: boolean;
+}
+
+export interface DecisionListBatch {
+  client: DecisionBatchClient;
+  onGoToTerminal?: (sessionKey: string) => void;
+  /** How often the progress of a running batch is read. */
+  pollMs?: number;
 }
 
 const WAIT_TICK_MS = 60_000;
@@ -37,6 +51,8 @@ export function useDecisionListOpen(): boolean {
 
 interface DecisionListRowViewProps {
   entry: DecisionListEntry;
+  /** FR-DEC-019 AC-2: the delivery state of a waiting delivery row. */
+  delivery: DecisionRowDeliveryMark | null;
   /** FR-DEC-012 AC-8: an answer not read, and a question waiting for its answer. */
   marks: { unread: boolean; waiting: boolean };
   menuOpen: boolean;
@@ -47,7 +63,20 @@ interface DecisionListRowViewProps {
 
 // @req FR-DEC-008 AC-2 AC-3 AC-4 AC-5
 // @req FR-DEC-012 AC-8
-function DecisionListRowView({ entry, marks, menuOpen, busy, onToggleMenu, onDismiss }: DecisionListRowViewProps) {
+const DELIVERY_SYMBOL = { held: '◷', failed: '✕', soon: '↻' } as const;
+
+// @req FR-DEC-019 AC-2
+/** Held with its reason, failed with its failure, or typing soon: a symbol beside the words. */
+function deliveryMarkText(mark: DecisionRowDeliveryMark): string {
+  if (mark.kind === 'held') return t('decision.batch.mark.held', { reason: mark.reason in HOLD_SHORT ? t(HOLD_SHORT[mark.reason as keyof typeof HOLD_SHORT]) : mark.reason });
+  if (mark.kind === 'failed') {
+    const failure = mark.failure !== null && mark.failure in FAILURE_SHORT ? t(FAILURE_SHORT[mark.failure as keyof typeof FAILURE_SHORT]) : mark.failure ?? '';
+    return t('decision.batch.mark.failed', { failure });
+  }
+  return t('decision.batch.mark.soon');
+}
+
+function DecisionListRowView({ entry, delivery, marks, menuOpen, busy, onToggleMenu, onDismiss }: DecisionListRowViewProps) {
   return (
     <li className="decision-list-row" data-decision-row={entry.id}>
       <button type="button" className="decision-list-open" onClick={() => openDecision(entry.id)}>
@@ -61,6 +90,11 @@ function DecisionListRowView({ entry, marks, menuOpen, busy, onToggleMenu, onDis
           {entry.workspaceName !== null && <span className="decision-list-workspace">{entry.workspaceName}</span>}
           <span className="decision-list-wait">{decisionWaitText(entry.waitMs, activeLanguage())}</span>
         </span>
+        {delivery !== null && (
+          <span className="decision-list-delivery" data-delivery-mark={delivery.kind}>
+            <span aria-hidden="true">{DELIVERY_SYMBOL[delivery.kind]}</span> {deliveryMarkText(delivery)}
+          </span>
+        )}
       </button>
       {entry.noSession && <Chip tone="neutral" className="decision-list-no-session">{t('decision.list.row.noSession')}</Chip>}
       {entry.stale && <Chip tone="warn" className="decision-list-stale">{t('decision.list.row.stale')}</Chip>}
@@ -85,12 +119,22 @@ function DecisionListRowView({ entry, marks, menuOpen, busy, onToggleMenu, onDis
 }
 
 // @req FR-DEC-008 AC-1 AC-2 AC-3 AC-4 AC-5 AC-7
-export function DecisionList({ rows, workspaceId, client, nowMs }: DecisionListProps) {
+export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = false }: DecisionListProps) {
   const [onlyHere, setOnlyHere] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(() => Date.now());
+  /** FR-DEC-019 AC-3: the Send all screen in place of the list, with the request whose session goes first. */
+  const [batchFrom, setBatchFrom] = useState<{ firstId: string | null } | null>(null);
+  const batchRequest = useDecisionBatchRequest();
+
+  // @req FR-DEC-019 AC-7: the delivery bar link opens the list on its confirm screen.
+  useEffect(() => {
+    if (batchRequest === null || batch === undefined) return;
+    setBatchFrom({ firstId: batchRequest.firstId });
+    takeDecisionBatchRequest(batchRequest.n);
+  }, [batchRequest, batch]);
 
   useEffect(() => {
     if (nowMs !== undefined) return undefined;
@@ -116,12 +160,36 @@ export function DecisionList({ rows, workspaceId, client, nowMs }: DecisionListP
     }).finally(() => setBusy(false));
   };
 
+  if (batch !== undefined && batchFrom !== null) {
+    return (
+      <div className="decision-list">
+        <DecisionBatchPanel
+          client={batch.client}
+          firstId={batchFrom.firstId}
+          nowMs={nowMs}
+          pollMs={batch.pollMs}
+          onGoToTerminal={batch.onGoToTerminal}
+          onBack={() => setBatchFrom(null)}
+        />
+      </div>
+    );
+  }
+
+  // @req FR-DEC-019 AC-1
+  const sendable = batch === undefined ? 0 : decisionBatchCount(rows.filter((row) => view.waitingDelivery.some((entry) => entry.id === row.id)));
+  const sendAll = sendable > 0 ? (
+    <Button size="sm" variant={phone ? 'primary' : 'secondary'} className="decision-batch-send-all" onClick={() => setBatchFrom({ firstId: null })}>
+      {t('decision.batch.sendAll', { count: sendable })}
+    </Button>
+  ) : null;
+
   const drawRows = (entries: readonly DecisionListEntry[]) => (
     <ul className="decision-list-rows">
       {entries.map((entry) => (
         <DecisionListRowView
           key={entry.id}
           entry={entry}
+          delivery={decisionRowDeliveryMark(rows.find((row) => row.id === entry.id) ?? { id: entry.id, title: entry.title, status: 'pending' })}
           marks={decisionRowMarks(rows.find((row) => row.id === entry.id) ?? {})}
           menuOpen={menuFor === entry.id}
           busy={busy}
@@ -155,7 +223,10 @@ export function DecisionList({ rows, workspaceId, client, nowMs }: DecisionListP
       )}
       {view.waitingDelivery.length > 0 && (
         <section className="decision-list-group">
-          <h3 className="decision-list-group-title">{t('decision.list.group.waitingDelivery')} ({view.waitingDelivery.length})</h3>
+          <div className="decision-list-group-head">
+            <h3 className="decision-list-group-title">{t('decision.list.group.waitingDelivery')} ({view.waitingDelivery.length})</h3>
+            {!phone && sendAll}
+          </div>
           {drawRows(view.waitingDelivery)}
         </section>
       )}
@@ -165,6 +236,7 @@ export function DecisionList({ rows, workspaceId, client, nowMs }: DecisionListP
           {drawRows(view.finished)}
         </details>
       )}
+      {phone && sendAll !== null && <div className="decision-list-batch-bar">{sendAll}</div>}
     </div>
   );
 }

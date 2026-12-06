@@ -263,7 +263,7 @@ async function serviceHarness(options: { terminal?: boolean; db?: SqliteDatabase
   const rows = () => {
     const listed = service.list('all');
     assert.equal(listed.ok, true);
-    return (listed as { ok: true; decisions: Array<Record<string, unknown>> }).decisions;
+    return (listed as unknown as { ok: true; decisions: Array<Record<string, unknown>> }).decisions;
   };
   return { db, service, signals, set, pasted, pasteAnswers, onSleep, decide, rows, advance: (ms: number) => { now += ms; } };
 }
@@ -322,7 +322,7 @@ test('IR-DEC-008 AC-4 through the service: the second result of a busy session i
   const a1 = await h.decide('key-a');
   const a2 = await h.decide('key-a');
   const b1 = await h.decide('key-b');
-  assert.deepEqual(h.pasted, [], 'all three are held');
+  assert.equal(h.pasted.length, 0, 'all three are held');
   // The agent of key-a finishes its work after a few polls.
   let polls = 0;
   h.onSleep.push(() => { if ((polls += 1) === 5) h.set('key-a', { busy: false }); });

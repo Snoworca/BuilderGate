@@ -1,7 +1,7 @@
 // FR-DEC-007: the delivery of a decided request as the bar in the bottom row: waiting with its reason, the elapsed wait
 // and the action box; delivered with the time, Go to terminal and View typed text; failed with its reason and the box.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { t, type MessageKey } from '../../i18n/i18n.ts';
+import { t, tn, type MessageKey } from '../../i18n/i18n.ts';
 import { Button, Select } from '../ui';
 import {
   DECISION_DELIVERY_ACTIONS,
@@ -92,11 +92,13 @@ export interface DecisionDeliveryBannerProps {
   onReadTargets: () => void;
   /** Absent where the window cannot reach the terminal tabs; the button is then shown disabled. */
   onGoToTerminal?: () => void;
+  /** FR-DEC-019 AC-7: the other results Send all would send, and the opening of its confirm screen with this request first. */
+  sendWithOthers?: { count: number; onOpen: () => void };
 }
 
 // @req FR-DEC-007 AC-3 AC-4 AC-5 AC-6 AC-16 AC-17 AC-18 AC-19 AC-20 AC-21 AC-22 AC-24 AC-25 AC-26 AC-28
 export function DecisionDeliveryBanner({
-  delivery, elapsedMs, deliveredAtLabel, busy, error, targetGone, targetAlias, targets, focusTitle, onAction, onReadTargets, onGoToTerminal,
+  delivery, elapsedMs, deliveredAtLabel, busy, error, targetGone, targetAlias, targets, focusTitle, onAction, onReadTargets, onGoToTerminal, sendWithOthers,
 }: DecisionDeliveryBannerProps) {
   const [showTyped, setShowTyped] = useState(false);
   /** What the user selected in the box; it stands while the delivery offers it (AC-21). */
@@ -251,6 +253,11 @@ export function DecisionDeliveryBanner({
           </span>
         )}
         {state === 'delivered' && showTyped && <pre className="decision-typed-text">{delivery.text ?? ''}</pre>}
+        {(state === 'waiting' || state === 'failed') && sendWithOthers !== undefined && sendWithOthers.count > 0 && (
+          <button type="button" className="decision-batch-link" onClick={sendWithOthers.onOpen}>
+            {tn('decisionBatch.link.sendWithOthers', sendWithOthers.count)}
+          </button>
+        )}
       </div>
     </div>
   );

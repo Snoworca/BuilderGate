@@ -105,7 +105,7 @@ const textOf = (element: Element | null | undefined) => (element?.textContent ??
 
 test('FR-DEC-019 AC-1 AC-2 the waiting delivery group shows Send all with the included count and each row its delivery mark; no includable result, no button', async () => {
   const { client } = fakeClient([]);
-  const view = await mount(h(DecisionList, { rows, workspaceId: null, client: { listAll: async () => [], dismiss: async () => ({ ok: false, code: 'x', message: 'x' }) }, nowMs: NOW, batch: { client } }));
+  const view = await mount(h(DecisionList, { rows, workspaceId: null, client: { listAll: async () => [], dismiss: async () => ({ ok: false as const, code: 'x', message: 'x' }) }, nowMs: NOW, batch: { client } }));
   const button = view.host.querySelector('.decision-batch-send-all');
   assert.equal(textOf(button), msg('decision.batch.sendAll', { count: 3 }));
   assert.equal(button?.closest('section')?.querySelector('.decision-list-group-title')?.textContent?.includes(msg('decision.list.group.waitingDelivery')), true, 'on the waiting delivery group header');
@@ -113,14 +113,14 @@ test('FR-DEC-019 AC-1 AC-2 the waiting delivery group shows Send all with the in
   assert.ok(mark('h1').includes(msg('decision.batch.mark.held', { reason: msg('decision.batch.holdShort.SESSION_BUSY') })), mark('h1'));
   assert.ok(mark('f1').includes(msg('decision.batch.mark.failed', { failure: msg('decision.batch.failureShort.PASTE_NOT_ACCEPTED') })), mark('f1'));
   assert.ok(mark('s1').includes(msg('decision.batch.mark.soon')), mark('s1'));
-  await view.rerender(h(DecisionList, { rows: rows.filter((entry) => entry.batchAction == null), workspaceId: null, client: { listAll: async () => [], dismiss: async () => ({ ok: false, code: 'x', message: 'x' }) }, nowMs: NOW, batch: { client } }));
+  await view.rerender(h(DecisionList, { rows: rows.filter((entry) => entry.batchAction == null), workspaceId: null, client: { listAll: async () => [], dismiss: async () => ({ ok: false as const, code: 'x', message: 'x' }) }, nowMs: NOW, batch: { client } }));
   assert.equal(view.host.querySelector('.decision-batch-send-all'), null, 'nothing to send, no button');
   await view.unmount();
 });
 
 test('FR-DEC-019 AC-1 on a phone the button sits in a bar at the bottom of the list instead of the group header', async () => {
   const { client } = fakeClient([]);
-  const view = await mount(h(DecisionList, { rows, workspaceId: null, client: { listAll: async () => [], dismiss: async () => ({ ok: false, code: 'x', message: 'x' }) }, nowMs: NOW, batch: { client }, phone: true }));
+  const view = await mount(h(DecisionList, { rows, workspaceId: null, client: { listAll: async () => [], dismiss: async () => ({ ok: false as const, code: 'x', message: 'x' }) }, nowMs: NOW, batch: { client }, phone: true }));
   const bar = view.host.querySelector('.decision-list-batch-bar');
   assert.ok(bar, 'the bottom bar is there');
   assert.equal(textOf(bar?.querySelector('.decision-batch-send-all')), msg('decision.batch.sendAll', { count: 3 }));
@@ -232,7 +232,7 @@ test('FR-DEC-019 AC-7 the delivery bar links to Send all when another result wai
   };
   const view = await mount(h(DecisionDeliveryBanner, { ...props, sendWithOthers: { count: 2, onOpen: () => opened.push(1) } }));
   const link = view.host.querySelector('.decision-batch-link');
-  assert.equal(textOf(link), en['decision.batch.sendWithOthers.other'].replace('{count}', '2'));
+  assert.equal(textOf(link), en['decisionBatch.link.sendWithOthers.other'].replace('{count}', '2'));
   await click(link);
   assert.deepEqual(opened, [1]);
   await view.rerender(h(DecisionDeliveryBanner, { ...props, sendWithOthers: { count: 0, onOpen: () => opened.push(1) } }));
