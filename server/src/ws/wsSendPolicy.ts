@@ -10,6 +10,9 @@ import {
 
 export type WsTransportMessageKind = 'output' | 'terminal-bulk' | 'control' | 'terminal-control';
 
+// @req FR-BGSTAB-016 AC-8
+export type WsNegotiationReplyKind = 'terminal-checkpoint' | 'terminal-binary';
+
 export interface WsOutputSourceSegment {
   byteStart: number;
   byteEnd: number;
@@ -54,6 +57,9 @@ export interface WsTransportMessage {
     lane: 'control' | 'terminal';
     bindingId: string;
   };
+  // Set on a reply to a client negotiation, which the reply to the next negotiation replaces.
+  // @req FR-BGSTAB-016 AC-8
+  negotiationReply?: WsNegotiationReplyKind;
   onSettled?: (error?: Error) => void;
 }
 

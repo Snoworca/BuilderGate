@@ -80,6 +80,7 @@ import {
   tryCoalesceOutputMessage,
   type WsTransportCodec,
   type FairTerminalDelivery,
+  type WsNegotiationReplyKind,
   type WsTransportMessage,
   type WsTransportQueueState,
 } from './wsSendPolicy.js';
@@ -2462,7 +2463,7 @@ export class WsRouter {
       });
     }
 
-    this.sendTo(ws, group.reannounce() ?? result);
+    this.sendNegotiationReplies(ws, 'terminal-binary', [group.reannounce() ?? result]);
   }
 
   // @req PERF-BGSTAB-010 AC-5 AC-6
@@ -2981,7 +2982,7 @@ export class WsRouter {
         });
       }
       if (registeredViews.length === 0) {
-        this.sendTo(ws, {
+        this.sendNegotiationReplies(ws, 'terminal-checkpoint', [{
           type: 'terminal-checkpoint:capability',
           protocolVersion: TERMINAL_CHECKPOINT_PROTOCOL_VERSION,
           accepted: true,
@@ -2989,8 +2990,9 @@ export class WsRouter {
           checkpointDeliveryActive: false,
           ordinalEncoding: 'canonical-uint64-decimal',
           digestAlgorithms: ['sha256'],
-        });
+        }]);
       } else {
+        const replies: object[] = [];
         for (const registeredView of registeredViews) {
           const authorityView = authorityRegisteredViews.find(view => (
             view.sessionId === registeredView.sessionId
@@ -3003,7 +3005,7 @@ export class WsRouter {
             refusal.sessionId === registeredView.sessionId
             && refusal.viewGeneration === registeredView.viewGeneration
           ));
-          this.sendTo(ws, {
+          replies.push({
             type: 'terminal-checkpoint:capability',
             protocolVersion: TERMINAL_CHECKPOINT_PROTOCOL_VERSION,
             accepted: true,
@@ -3019,6 +3021,7 @@ export class WsRouter {
             ...(viewRefusals.length > 0 ? { mutationLeaseRefusals: viewRefusals } : {}),
           });
         }
+        this.sendNegotiationReplies(ws, 'terminal-checkpoint', replies);
       }
       for (const view of authorityReadyViews) {
         this.terminalAuthorityViewReadyObserver?.(view);
@@ -7797,6 +7800,20 @@ export class WsRouter {
     }
   }
 
+  // A negotiation is answered for every view or channel of the connection, so the replies that
+  // still wait from the negotiations before it are stale. Without this a client that negotiates
+  // once per session:ready queues the square of its session count.
+  // @req FR-BGSTAB-016 AC-8
+  private sendNegotiationReplies(ws: WebSocket, kind: WsNegotiationReplyKind, replies: readonly object[]): void {
+    const state = this.transportQueues.get(ws);
+    if (state) {
+      removeTransportMessages(state, message => message.negotiationReply === kind);
+    }
+    for (const reply of replies) {
+      this.sendTo(ws, reply, undefined, undefined, kind);
+    }
+  }
+
   // @req FR-BGSTAB-016 AC-7
   private discardQueuedRecoverySnapshots(ws: WebSocket, sessionId: string): void {
     const state = this.transportQueues.get(ws);
@@ -7923,6 +7940,7 @@ export class WsRouter {
     msg: object,
     onSettled?: (error?: Error) => void,
     terminalAuthorityTransportBinding?: WsTransportMessage['terminalAuthorityTransportBinding'],
+    negotiationReply?: WsNegotiationReplyKind,
   ): boolean {
     if (ws.readyState === WebSocket.OPEN) {
       const now = Date.now();
@@ -7955,6 +7973,10 @@ export class WsRouter {
       if (terminalAuthorityTransportBinding ?? implicitTransportBinding) {
         transportMessage.terminalAuthorityTransportBinding = terminalAuthorityTransportBinding
           ?? implicitTransportBinding;
+      }
+      // @req FR-BGSTAB-016 AC-8
+      if (negotiationReply) {
+        transportMessage.negotiationReply = negotiationReply;
       }
       transportMessage.onSettled = onSettled;
       const sent = this.sendTransportMessage(ws, transportMessage);
