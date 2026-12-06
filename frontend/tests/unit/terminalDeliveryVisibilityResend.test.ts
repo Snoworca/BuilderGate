@@ -94,68 +94,97 @@ function harness(options: { deliveryAccepted?: boolean; checkpointApplied?: bool
   };
 }
 
-const subscribed = {
-  type: 'subscribed',
-  sessions: [{ sessionId: 'session-a', status: 'running', ready: true }],
-};
-const checkpointCapability = { type: 'terminal-checkpoint:capability', protocolVersion: 1 };
+const visibilityOf = (sessionId: string, generation: string, isVisible: boolean) => ({
+  type: 'terminal-delivery:visibility',
+  sessionId,
+  visibilityGeneration: generation,
+  isVisible,
+  deliveryInterestRefCount: 1,
+});
 
-test('REL-BGSTAB-012 AC-11 the subscribed reply sends the current delivery visibility of every session again', () => {
-  const h = harness();
+// Three sessions are on the ledger and each reply names only session-b.
+function harnessWithThreeSessions(options: Parameters<typeof harness>[0] = {}) {
+  const h = harness(options);
   h.ledger.publish('session-a', false, 1);
-  h.ledger.publish('session-b', true, 2);
+  h.ledger.publish('session-b', false, 1);
+  h.ledger.publish('session-c', true, 1);
+  return h;
+}
 
-  h.dispatch(subscribed);
+const subscribedForSessionB = {
+  type: 'subscribed',
+  sessions: [{ sessionId: 'session-b', status: 'running', ready: true }],
+};
+const checkpointCapabilityForSessionB = {
+  type: 'terminal-checkpoint:capability',
+  protocolVersion: 1,
+  registeredViews: [{ sessionId: 'session-b', viewGeneration: 1 }],
+};
+
+test('REL-BGSTAB-012 AC-11 the subscribed reply sends the delivery visibility of its sessions again and of no other session', () => {
+  const h = harnessWithThreeSessions();
+
+  h.dispatch(subscribedForSessionB);
 
   // The generation is the one the ledger already holds: the server recorded nothing for a
   // message it dropped before the subscribe, so the same generation replaces it.
-  assert.deepEqual(h.sent, [
-    {
-      type: 'terminal-delivery:visibility',
-      sessionId: 'session-a',
-      visibilityGeneration: '1',
-      isVisible: false,
-      deliveryInterestRefCount: 1,
-    },
-    {
-      type: 'terminal-delivery:visibility',
-      sessionId: 'session-b',
-      visibilityGeneration: '2',
-      isVisible: true,
-      deliveryInterestRefCount: 2,
-    },
-  ]);
+  assert.deepEqual(h.sent, [visibilityOf('session-b', '2', false)]);
 });
 
-test('REL-BGSTAB-012 AC-11 a finished view negotiation sends the current delivery visibility again', () => {
-  const h = harness();
-  h.ledger.publish('session-a', false, 1);
+test('REL-BGSTAB-012 AC-11 a session the subscribed reply reports as an error sends no visibility', () => {
+  const h = harnessWithThreeSessions();
 
-  h.dispatch(checkpointCapability);
+  h.dispatch({
+    type: 'subscribed',
+    sessions: [
+      { sessionId: 'session-a', status: 'error', ready: false },
+      { sessionId: 'session-b', status: 'running', ready: true },
+    ],
+  });
 
-  assert.deepEqual(h.sent, [{
-    type: 'terminal-delivery:visibility',
-    sessionId: 'session-a',
-    visibilityGeneration: '1',
-    isVisible: false,
-    deliveryInterestRefCount: 1,
-  }]);
+  assert.deepEqual(h.sent, [visibilityOf('session-b', '2', false)]);
+});
+
+test('REL-BGSTAB-012 AC-11 a finished view negotiation sends the delivery visibility of its registered views again and of no other session', () => {
+  const h = harnessWithThreeSessions();
+
+  h.dispatch(checkpointCapabilityForSessionB);
+
+  assert.deepEqual(h.sent, [visibilityOf('session-b', '2', false)]);
+});
+
+test('REL-BGSTAB-012 AC-11 a view negotiation that registered no view sends no visibility', () => {
+  const h = harnessWithThreeSessions();
+
+  h.dispatch({ type: 'terminal-checkpoint:capability', protocolVersion: 1 });
+
+  assert.deepEqual(h.sent, []);
 });
 
 test('REL-BGSTAB-012 AC-11 a view negotiation that was not applied sends no visibility', () => {
-  const h = harness({ checkpointApplied: false });
-  h.ledger.publish('session-a', false, 1);
+  const h = harnessWithThreeSessions({ checkpointApplied: false });
 
-  h.dispatch(checkpointCapability);
+  h.dispatch(checkpointCapabilityForSessionB);
 
   assert.deepEqual(h.sent, []);
 });
 
 test('REL-BGSTAB-012 AC-11 a connection without the delivery capability sends no visibility on subscribed', () => {
-  const h = harness({ deliveryAccepted: false });
-  h.ledger.publish('session-a', false, 1);
+  const h = harnessWithThreeSessions({ deliveryAccepted: false });
 
-  h.dispatch(subscribed);
+  h.dispatch(subscribedForSessionB);
 
   assert.deepEqual(h.sent, []);
+});
+
+test('REL-BGSTAB-012 AC-1 an accepted delivery capability still sends the visibility of every session', () => {
+  const h = harnessWithThreeSessions({ deliveryAccepted: false });
+
+  h.dispatch({ type: 'terminal-delivery:capability', accepted: true, connectionEpoch: 'epoch-b' });
+
+  assert.deepEqual(h.sent, [
+    visibilityOf('session-a', '1', false),
+    visibilityOf('session-b', '2', false),
+    visibilityOf('session-c', '3', true),
+  ]);
 });
