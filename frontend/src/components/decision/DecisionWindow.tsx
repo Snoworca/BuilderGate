@@ -34,7 +34,7 @@ import { DECISION_RESULT_TOO_LARGE, collectMermaidSources, isResultFileTooLarge 
 import { DecisionImportPanel, readFileText } from './DecisionImportPanel.tsx';
 import type { DecisionExplainActions } from './DecisionExplanationThread.tsx';
 import { DecisionItemCard } from './DecisionItemCard.tsx';
-import { DecisionList } from './DecisionList.tsx';
+import { DecisionList, type DecisionListBatch } from './DecisionList.tsx';
 import { showAllDecisions, type DecisionListClient } from './decisionListModel.ts';
 import { DecisionMarkdown } from './DecisionMarkdown.tsx';
 import { DecisionDecideBar, DecisionSummary } from './DecisionSummary.tsx';
@@ -80,7 +80,7 @@ import {
   type DraftSaver,
 } from './decisionModel.ts';
 import { isDeliveryTargetGone, rankDecisionTargets } from './decisionTargetModel.ts';
-import { decisionWindowDialogId, openDecision, takeDecisionImport, useDecisionRereadToken, useOpenedInsteadOfList, usePendingDecisionImport } from './decisionWindowStore.ts';
+import { DECISION_LIST_DIALOG_ID, decisionWindowDialogId, openDecision, openDecisionBatch, takeDecisionImport, useDecisionListInFront, useDecisionRereadToken, useOpenedInsteadOfList, usePendingDecisionImport } from './decisionWindowStore.ts';
 import type { DecisionTheme } from './decisionTheme.ts';
 import { DecisionThemeContext, useDecisionTheme } from './useDecisionTheme.ts';
 import './DecisionWindow.css';
@@ -102,6 +102,8 @@ export interface DecisionWindowProps {
   onClose: () => void;
   /** Brings the terminal of a session forward (FR-DEC-007 AC-3); without it Go to terminal is disabled. */
   onGoToTerminal?: (sessionKey: string) => void;
+  /** FR-DEC-019 AC-7: the other results Send all would send; without it the delivery bar shows no link to it. */
+  batchOthers?: number;
 }
 
 const STATUS_LABEL = {
@@ -164,7 +166,7 @@ function hintFor(item: DecisionDocItem, choice: DecisionChoice): string {
 // @req FR-DEC-013 AC-1 AC-2 AC-4 AC-6
 // @req FR-DEC-014 AC-1 AC-3 AC-4 AC-5
 // @req FR-DEC-010 AC-5
-export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }: DecisionWindowProps) {
+export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, batchOthers }: DecisionWindowProps) {
   const [record, setRecord] = useState<DecisionRecord | null>(null);
   // @req SEC-DEC-004 AC-6 AC-7: Allow this time lasts while this window is open; Always allow is the browser's choice.
   const [scriptsAllowedOnce, setScriptsAllowedOnce] = useState(false);
@@ -908,6 +910,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
         onAction={deliveryAction}
         onReadTargets={readTargets}
         onGoToTerminal={onGoToTerminal === undefined || targetKey === null ? undefined : () => onGoToTerminal(targetKey)}
+        sendWithOthers={batchOthers === undefined ? undefined : { count: batchOthers, onOpen: () => openDecisionBatch(id) }}
       />
     ) : null;
     const summary = (
@@ -1097,6 +1100,8 @@ interface DecisionFrameProps {
   surfaceRef?: (element: HTMLElement | null) => void;
   /** The header actions of this surface, drawn directly left of the theme toggle in the theme they are given. */
   actions?: (theme: DecisionTheme) => ReactNode;
+  /** FR-DEC-019 AC-7: a page or phone surface drawn over the others (a modeless window is raised instead). */
+  front?: boolean;
   children: ReactNode;
 }
 
@@ -1121,7 +1126,7 @@ function DecisionThemeToggle({ theme, onToggle }: { theme: DecisionTheme; onTogg
  * screen. Its outermost element carries the decision theme, so only the surface changes and a window
  * keeps the theme when it goes out; the mermaid blocks inside read it from the context.
  */
-function DecisionFrame({ surface, frameId, popoutId, popoutTitleKey, title, onClose, surfaceRef, actions, children }: DecisionFrameProps) {
+function DecisionFrame({ surface, frameId, popoutId, popoutTitleKey, title, onClose, surfaceRef, actions, front = false, children }: DecisionFrameProps) {
   const [theme, toggleTheme] = useDecisionTheme();
   // @req FR-DEC-003 AC-17 AC-18 AC-19 AC-20: each window holds its own maximize, the editor's placement rule, and
   // never stores it; while it is out the control is hidden and the state waits for its return.
@@ -1177,7 +1182,7 @@ function DecisionFrame({ surface, frameId, popoutId, popoutTitleKey, title, onCl
   }
 
   return (
-    <section className={`decision-surface decision-surface-${surface}`} data-decision-surface={surface} data-decision-theme={theme} role="dialog" aria-modal="false" aria-label={title} ref={surfaceRef}>
+    <section className={`decision-surface decision-surface-${surface}${front ? ' decision-surface-front' : ''}`} data-decision-surface={surface} data-decision-theme={theme} role="dialog" aria-modal="false" aria-label={title} ref={surfaceRef}>
       <div className="decision-surface-bar">
         <span className="decision-surface-title">{title}</span>
         {toggle}
@@ -1195,15 +1200,18 @@ export interface DecisionListWindowProps {
   workspaceId: string | null;
   client: DecisionListClient;
   onClose: () => void;
+  /** FR-DEC-019: Send all of the waiting results. */
+  batch?: DecisionListBatch;
 }
 
 // @req FR-DEC-008 AC-1 AC-7
 /** The list of decision requests, a surface mode of the decision window. */
-export function DecisionListWindow({ surface, rows, workspaceId, client, onClose }: DecisionListWindowProps) {
+export function DecisionListWindow({ surface, rows, workspaceId, client, onClose, batch }: DecisionListWindowProps) {
+  const front = useDecisionListInFront();
   return (
-    <DecisionFrame surface={surface} frameId="decision-list" popoutId="decision-list" popoutTitleKey="decision.list.title" title={t('decision.list.title')} onClose={onClose}>
+    <DecisionFrame surface={surface} front={front} frameId={DECISION_LIST_DIALOG_ID} popoutId="decision-list" popoutTitleKey="decision.list.title" title={t('decision.list.title')} onClose={onClose}>
       <div className="decision-view">
-        <DecisionList rows={rows} workspaceId={workspaceId} client={client} />
+        <DecisionList rows={rows} workspaceId={workspaceId} client={client} batch={batch} phone={surface === 'mobile'} />
       </div>
     </DecisionFrame>
   );

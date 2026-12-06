@@ -33,6 +33,7 @@ import {
   type DecisionTargetCandidate,
 } from '../components/decision/decisionModel.ts';
 import type { DecisionListClient } from '../components/decision/decisionListModel.ts';
+import { readDecisionBatchAnswer, readDecisionBatchPlanAnswer, type DecisionBatchClient } from '../components/decision/decisionBatchModel.ts';
 import { readDecisionBackgroundFrameAnswer } from '../components/decision/decisionHtmlFrame.ts';
 
 import { waitForRefreshInFlight } from './refreshInFlight.ts';
@@ -1237,7 +1238,7 @@ const decisionPath = (id: string) => `/${encodeURIComponent(id)}`;
 
 // @req FR-DEC-007 AC-6
 /** A decision request at its whole path, behind the JWT, with a JSON body when there is one. */
-function decisionRequest(call: DecisionDeliveryCall | { method: 'GET' | 'PUT' | 'POST' | 'DELETE'; path: string; body?: DecisionDraftBody | DecisionExplanationBody | DecisionExportBody | { result: string } }): Promise<Response> {
+function decisionRequest(call: DecisionDeliveryCall | { method: 'GET' | 'PUT' | 'POST' | 'DELETE'; path: string; body?: DecisionDraftBody | DecisionExplanationBody | DecisionExportBody | { result: string } | { ids: string[]; modes: Record<string, string> } }): Promise<Response> {
   const { body } = call;
   return authFetch(call.path, {
     method: call.method,
@@ -1331,6 +1332,26 @@ export const decisionApi: DecisionClient = {
 export const decisionListApi: DecisionListClient = {
   listAll: () => listDecisionRows('?status=all'),
   dismiss: (id) => decisionCall('POST', `${decisionPath(id)}/dismiss`),
+};
+
+const batchPath = (path = '') => `${API_BASE}/decisions/delivery/batch${path}`;
+
+// @req FR-DEC-019 AC-3 AC-5 AC-6
+/** Send all: the plan, a batch and its progress, and the delivery calls of one failed line. */
+export const decisionBatchApi: DecisionBatchClient = {
+  plan: async () => readDecisionResponse(await decisionRequest({ method: 'GET', path: batchPath('/plan') }), readDecisionBatchPlanAnswer),
+  start: async (ids, modes) => readDecisionResponse(await decisionRequest({ method: 'POST', path: batchPath(), body: { ids, modes } }), readDecisionBatchAnswer),
+  get: async (batchId) => readDecisionResponse(await decisionRequest({ method: 'GET', path: batchPath('/' + encodeURIComponent(batchId)) }), readDecisionBatchAnswer),
+  stop: async (batchId) => readDecisionResponse(await decisionRequest({ method: 'POST', path: batchPath('/' + encodeURIComponent(batchId) + '/stop') }), readDecisionBatchAnswer),
+  retry: async (id) => {
+    const answer = await decisionApi.deliveryAction(id, 'retry');
+    return answer.ok ? { ok: true } : { ok: false, code: answer.code, message: answer.message };
+  },
+  text: async (id) => {
+    const answer = await decisionApi.delivery(id);
+    return answer.ok ? answer.delivery.text : null;
+  },
+  targets: () => decisionApi.targets(),
 };
 
 // FR-MEM-021 / FR-MEM-022: the memory search state for the header indicator and the settings card.

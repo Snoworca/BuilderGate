@@ -16,6 +16,13 @@ export interface DecisionListSource extends DecisionListRow {
   draftAnswered?: number;
   /** Answered explanation questions not yet read. */
   unreadAnswers?: number;
+  deliveryFailureCode?: string | null;
+  /** IR-DEC-008 AC-1: the first hold reason of a waiting delivery. */
+  deliveryReason?: string | null;
+  /** IR-DEC-008 AC-1: what Send all calls for this request, or null when it is not sent. */
+  batchAction?: 'insert-now' | 'retry' | null;
+  /** IR-DEC-008 AC-1: why Send all leaves this waiting or failed delivery out. */
+  batchExclusion?: string | null;
 }
 
 /** The list window's own calls; services/api.ts provides the real one. */

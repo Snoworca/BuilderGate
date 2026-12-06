@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-06T08:55:56.235Z",
+  "generatedAt": "2026-12-06T09:46:49.446Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "e77796e1e409a30cd6ebb1c3fcae46e9217a310876663c9725d07f78b011383d",
+    "value": "f94fd667a7ed4761da0fea604747c71c716f4b123f2928752bfa1f361404c752",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -122,9 +122,9 @@
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
-        "sha256": "aa56f3e78ad2716873d0053add77d06416986729fa021ebe373fec0b2264f25e",
-        "size": 325442,
-        "mtimeMs": 1796539548141.604
+        "sha256": "65e8c0d194ad94d309a3732da9fdcdc5ee5ed9fced2a67b3de9100610e040812",
+        "size": 336966,
+        "mtimeMs": 1796550407928.596
       },
       {
         "path": "docs/spec/90.appendix.md",
@@ -153,7 +153,7 @@
       "TODO": 9,
       "PASSKEY": 1,
       "MEM": 28,
-      "DEC": 18
+      "DEC": 19
     },
     "constraint": {
       "ARCH": 1,
@@ -210,7 +210,7 @@
       "FOP": 2,
       "MKB": 1,
       "MSG": 1,
-      "DEC": 7
+      "DEC": 8
     },
     "data": {
       "MEM": 2,

@@ -6,7 +6,7 @@ import type { DecisionFrameTokens } from '../services/decision/decisionFrameToke
 import { buildDecisionHtmlDocument, decisionBackgroundHtml, decisionHtmlFramePolicy, decisionHtmlHasScripts } from '../services/decision/decisionHtmlFrame.js';
 import {
   DECISION_IMPORT_BY_USER,
-  type DecisionDeliveryOutcome, type DecisionDraftInput, type DecisionExplanationsOutcome, type DecisionFailure, type DecisionOutcome, type DecisionService,
+  type DecisionBatchOutcome, type DecisionDeliveryOutcome, type DecisionDraftInput, type DecisionExplanationsOutcome, type DecisionFailure, type DecisionOutcome, type DecisionService,
 } from '../services/decision/DecisionService.js';
 
 const FAILURE_STATUS = {
@@ -26,6 +26,7 @@ const FAILURE_STATUS = {
   DECISION_RESULT_TOO_LARGE: 413,
   DECISION_EXPORT_TOO_LARGE: 413,
   DECISION_EXPORT_NO_FOLDER: 409,
+  DECISION_BATCH_NOT_FOUND: 404,
 } satisfies Record<DecisionFailure['code'], number>;
 
 const failureMessage = (failure: DecisionFailure): string => {
@@ -46,6 +47,7 @@ const failureMessage = (failure: DecisionFailure): string => {
     case 'DECISION_QUESTION_WAITING': return `item ${failure.itemNo} of decision request ${failure.id} already has a question waiting for its answer`;
     case 'DECISION_STATE_CONFLICT': return `decision request ${failure.decision.id} is ${failure.decision.status}`;
     case 'DECISION_TARGET_GONE': return `the target session of decision request ${failure.id} is closed`;
+    case 'DECISION_BATCH_NOT_FOUND': return `no Send all batch has the id ${failure.id}`;
   }
 };
 
@@ -81,6 +83,13 @@ function answer(res: Response, outcome: DecisionOutcome): void {
 /** The decision with its delivery as the window shows it. */
 function answerDelivery(res: Response, outcome: DecisionDeliveryOutcome): void {
   if (outcome.ok) res.json({ decision: outcome.decision, delivery: outcome.delivery });
+  else answer(res, outcome);
+}
+
+// @req IR-DEC-008 AC-3 AC-6 AC-7
+/** A Send all batch with its progress. */
+function answerBatch(res: Response, outcome: DecisionBatchOutcome): void {
+  if (outcome.ok) res.json({ batch: outcome.batch });
   else answer(res, outcome);
 }
 
@@ -142,6 +151,22 @@ export function createDecisionFrameRoutes(service: () => DecisionService | undef
 export function createDecisionRoutes(service: () => DecisionService | undefined, frames: DecisionFrameTokens): Router {
   const router = Router();
   const using = withService(service);
+
+  // @req IR-DEC-008 AC-2
+  // Declared before every /:id route, so delivery is never read as a request id.
+  router.get('/delivery/batch/plan', using((decisions, _req, res) => {
+    res.json({ plan: decisions.deliveryBatchPlan(), running: decisions.runningDeliveryBatches() });
+  }));
+
+  // @req IR-DEC-008 AC-3
+  /** Send all: {ids, modes}; answered at once with the batch, which runs on. */
+  router.post('/delivery/batch', using((decisions, req, res) => answerBatch(res, decisions.startDeliveryBatch({ ids: req.body?.ids, modes: req.body?.modes }))));
+
+  // @req IR-DEC-008 AC-6
+  router.get('/delivery/batch/:batchId', using((decisions, req, res) => answerBatch(res, decisions.deliveryBatch(req.params.batchId))));
+
+  // @req IR-DEC-008 AC-7
+  router.post('/delivery/batch/:batchId/stop', using((decisions, req, res) => answerBatch(res, decisions.stopDeliveryBatch(req.params.batchId))));
 
   router.get('/', using((decisions, req, res) => {
     const listed = decisions.list(req.query.status);
