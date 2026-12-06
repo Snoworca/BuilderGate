@@ -268,12 +268,12 @@ test('FR-DEC-018 AC-7: fill with this calls the fill route, sets the form from t
   };
   await render(windowOf(state));
   assert.equal(await eventually(() => one('.decision-import-banner') !== null), true);
-  assert.equal(document.querySelectorAll('input:checked').length, 0);
+  assert.equal(document.querySelectorAll('[data-option-key] input:checked').length, 0, 'no option chosen; the Press Enter too switch is not an answer');
   await press(one('.decision-import-banner-review'));
   await press(one('.decision-import-fill'));
   assert.equal(await eventually(() => panel() === null), true, 'the panel closes');
   assert.deepEqual(state.calls.filter(([name]) => name === 'fillImport'), [['fillImport', 'DR-0042']]);
-  const checked = [...document.querySelectorAll<HTMLInputElement>('input:checked')];
+  const checked = [...document.querySelectorAll<HTMLInputElement>('[data-option-key] input:checked')];
   assert.equal(checked.length, 1, 'the form shows the filled choice');
   assert.ok(checked[0].closest('label, li, div')?.textContent?.includes('Cookie'));
   assert.equal(one('.decision-import-banner'), null);
