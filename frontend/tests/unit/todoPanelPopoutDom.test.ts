@@ -44,9 +44,10 @@ installCatalog('en', en);
 const React = await import('react');
 const { act } = React;
 const { createRoot } = await import('react-dom/client');
-const { TodoButton, TodoPanel } = await import('../../src/components/Todo/TodoPanel.tsx');
+const { TodoButton, TodoPanel, TODO_WINDOW_WAIT_MS } = await import('../../src/components/Todo/TodoPanel.tsx');
 const { todoPanelStore } = await import('../../src/components/Todo/todoPanelStore.ts');
 const { TOUCH_INPUT_QUERY } = await import('../../src/utils/touchInput.ts');
+const { MOBILE_LAYOUT_QUERY } = await import('../../src/utils/layoutMode.ts');
 
 type View = Window & typeof globalThis;
 const view = () => document.defaultView as View;
@@ -87,7 +88,7 @@ async function setMedia(query: string, matches: boolean) {
 
 // ---- the separate window ----
 
-interface FakePopup { win: View; closes: number }
+interface FakePopup { win: View; closes: number; observed: Element[] }
 const POPOUT_PAGE = '<!DOCTYPE html><html data-popout><head><meta charset="UTF-8"><title>BuilderGate</title></head><body></body></html>';
 /** The window before the pop-out page has replaced its first empty page. */
 const BLANK_PAGE = '<html><head></head><body></body></html>';
@@ -95,11 +96,11 @@ const BLANK_PAGE = '<html><head></head><body></body></html>';
 function fakePopup(page = POPOUT_PAGE): FakePopup {
   const win = new JSDOM(page, { url: 'https://localhost:2222/popout.html', pretendToBeVisual: true }).window as unknown as View;
   let closed = false;
-  const popup: FakePopup = { win, closes: 0 };
+  const popup: FakePopup = { win, closes: 0, observed: [] };
   Object.defineProperty(win, 'closed', { configurable: true, get: () => closed });
   win.close = () => { popup.closes += 1; closed = true; };
   win.focus = () => undefined;
-  (win as unknown as Record<string, unknown>).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  (win as unknown as Record<string, unknown>).ResizeObserver = class { observe(target: Element) { popup.observed.push(target); } unobserve() {} disconnect() {} };
   return popup;
 }
 
@@ -310,4 +311,38 @@ test('FR-TODO-009 AC-7: a blocked pop-up leaves the panel in place with the noti
   const close = Array.from(panel.querySelectorAll('button')).find((button) => button.textContent === en['common.close']);
   await click(close);
   assert.equal((panelOf(document)?.textContent ?? '').includes(en['dialog.popout.blocked']), false, 'Close takes the notice away');
+});
+
+// @req FR-TODO-009 AC-2
+test('FR-TODO-009 AC-2: out in the separate window the list is measured by that window, so its tree lines follow its size', async () => {
+  await renderTodo();
+  const popup = await popOut();
+  const tree = treeOf(popup.win.document);
+  assert.ok(tree);
+  assert.ok(popup.observed.includes(tree), "the separate window's ResizeObserver watches the list");
+});
+
+// @req FR-TODO-009 AC-3
+test('FR-TODO-009 AC-3: a separate window closed before its page arrived does not leave the list nowhere', async () => {
+  assert.ok(TODO_WINDOW_WAIT_MS > 0 && TODO_WINDOW_WAIT_MS <= 5000, 'a bounded wait');
+  await renderTodo();
+  const popup = fakePopup(BLANK_PAGE);
+  nextPopup = popup;
+  await click(panelOf(document)?.querySelector(OPEN));
+  assertAbsent(panelOf(document), 'out, waiting for the page');
+  await act(async () => { popup.win.close(); });
+  await settle(TODO_WINDOW_WAIT_MS + 700);
+  assert.ok(panelOf(document), 'the list came back to the panel');
+  assert.equal(todoPanelStore.getState().open, true);
+  assert.equal(headerButton()?.getAttribute('aria-label'), en['todo.button']);
+});
+
+// @req FR-TODO-009 AC-6
+test('FR-TODO-009 AC-6: the main tab turning into a phone brings a list that is out back', async () => {
+  await renderTodo();
+  const popup = await popOut();
+  await setMedia(MOBILE_LAYOUT_QUERY, true);
+  await settle();
+  assert.ok(panelOf(document), 'the list came back');
+  assert.equal(popup.closes, 1, 'the separate window closed');
 });
