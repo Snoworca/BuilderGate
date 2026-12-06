@@ -1753,7 +1753,8 @@ test('FR-DEC-013 AC-2: a correction that lost to another screen shows the decisi
   await click(decide(document));
   assert.equal(decide(document), null, 'read-only');
   assert.deepEqual(checkedKeys(document).slice(0, 1), ['c'], 'the winning correction is shown');
-  assert.equal(summary()?.querySelector('.decision-error')?.textContent, 'conflict', 'the user is told the correction was not taken');
+  // FR-DEC-007 AC-12: the error of Decide shows on the fixed line beside it.
+  assert.equal(document.querySelector('.decision-decide-bar .decision-error')?.textContent, 'conflict', 'the user is told the correction was not taken');
 });
 
 test('FR-DEC-007 AC-1 FR-DEC-013 AC-3: while deciding again the summary shows the server-built preview of the correction it will type', async () => {

@@ -512,10 +512,57 @@
   width: 100%;
 }
 
-/* FR-DEC-003 AC-2: the summary stays at the bottom of the view, as small as its content. The answers and the
-   target scroll on their own under a fixed height, so the items keep the room; the preview (FR-DEC-007 AC-8),
-   the notices and the row with Decide stay in view. */
+/* FR-DEC-007 AC-12: the summary is the last section of the scrolling content, after the item cards; it appears
+   when the user scrolls to the end and never covers the cards. */
 .decision-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line-strong);
+}
+
+.decision-summary-details {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  min-width: 0;
+}
+
+/* FR-DEC-007 AC-10: the heading of the chosen answers is the fold button; folded, the line names what is open. */
+.decision-summary-answers-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+}
+
+.decision-summary-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.decision-summary-fold[aria-expanded="false"] .decision-summary-fold-chevron {
+  transform: rotate(-90deg);
+}
+
+.decision-summary-unanswered {
+  font-weight: var(--fw-regular);
+  color: var(--fg-muted);
+}
+
+/* FR-DEC-007 AC-12: the one line that stays at the bottom of the view: the answered progress and Decide. */
+.decision-decide-bar {
   position: sticky;
   bottom: calc(-1 * var(--sp-4));
   z-index: 1;
@@ -527,18 +574,6 @@
   padding: var(--sp-2) var(--sp-4) var(--sp-3);
   border-top: 1px solid var(--line-strong);
   background: var(--bg-surface);
-}
-
-.decision-summary-details {
-  flex: 1 1 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2) var(--sp-4);
-  min-width: 0;
-  max-height: 8.5rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .decision-summary-answers,
@@ -773,21 +808,11 @@
   min-height: var(--ctl-touch);
 }
 
-.decision-surface-mobile .decision-summary {
+/* The pager carries Decide on the summary step; the line only reports there, in the flow of the step. */
+.decision-surface-mobile .decision-decide-bar {
   position: static;
   margin: 0;
   padding: var(--sp-3) 0;
-}
-
-/* The summary is a step of its own on the phone, so it shows whole. */
-.decision-surface-mobile .decision-summary-details {
-  max-height: none;
-  overflow: visible;
-}
-
-/* The bar carries Decide on the summary step, so the summary's own button would be a second one. */
-.decision-surface-mobile .decision-summary .decision-decide {
-  display: none;
 }
 
 .decision-surface-mobile .decision-preview {

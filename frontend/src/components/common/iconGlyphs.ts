@@ -14,6 +14,7 @@ export type IconName =
   | 'maximize'
   | 'restore'
   | 'fit'
+  | 'chevron'
   | 'minimize'
   | 'document'
   | 'close'
@@ -113,6 +114,12 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
       'M21 8h-3a2 2 0 0 1-2-2V3',
       'M3 16h3a2 2 0 0 1 2 2v3',
       'M16 21v-3a2 2 0 0 1 2-2h3',
+    ],
+  },
+  // A downward chevron: the open state of something that folds; turned when it is folded.
+  chevron: {
+    paths: [
+      'M6 9l6 6 6-6',
     ],
   },
   // A smaller square centred in a frame: back to the size that fits. Kept apart from `maximize`.

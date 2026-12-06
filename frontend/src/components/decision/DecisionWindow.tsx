@@ -33,7 +33,7 @@ import { DecisionItemCard } from './DecisionItemCard.tsx';
 import { DecisionList } from './DecisionList.tsx';
 import { showAllDecisions, type DecisionListClient } from './decisionListModel.ts';
 import { DecisionMarkdown } from './DecisionMarkdown.tsx';
-import { DecisionSummary } from './DecisionSummary.tsx';
+import { DecisionDecideBar, DecisionSummary } from './DecisionSummary.tsx';
 import { DecisionTargetPicker } from './DecisionTargetPicker.tsx';
 import { DecisionToc, type DecisionTocEntry } from './DecisionToc.tsx';
 import { decisionShortcut, isTextField, itemAfter, nextUnansweredItem, type DecisionShortcut } from './decisionKeyboard.ts';
@@ -858,14 +858,20 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
       waiting: waitingItems.includes(item.no),
     }));
     const fillable = readOnly ? 0 : fillWithRecommendations(doc, choices).filled.length;
-    const summary = (
-      <DecisionSummary
+    // @req FR-DEC-007 AC-12: on the phone the pager carries Decide, so the line there only reports.
+    const decideBar = (
+      <DecisionDecideBar
         answered={answered}
         total={doc.items.length}
-        readOnly={readOnly}
         busy={busy}
         error={error}
-        onDecide={() => { void decide(); }}
+        onDecide={readOnly || paged ? undefined : () => { void decide(); }}
+      />
+    );
+    const summary = (
+      <DecisionSummary
+        readOnly={readOnly}
+        busy={busy}
         answers={chosen}
         targetAlias={targetAlias}
         pressEnter={record.status === 'pending' || correcting ? pressEnter : record.deliveryEnter === true}
@@ -1013,7 +1019,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
             return paged ? <div key={item.no} className="decision-step" hidden={currentStep !== index}>{itemCard}</div> : itemCard;
           })}
         </div>
-        {paged ? <div className="decision-step" hidden={currentStep !== summaryStep}>{summary}</div> : summary}
+        {paged ? <div className="decision-step" hidden={currentStep !== summaryStep}>{summary}{decideBar}</div> : <>{summary}{decideBar}</>}
       </div>
     );
     // @req FR-DEC-010 AC-5

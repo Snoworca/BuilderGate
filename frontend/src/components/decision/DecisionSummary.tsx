@@ -1,19 +1,17 @@
-// FR-DEC-003: the summary at the end of the decision window, with Decide. Decide is never
-// disabled: on an unanswered item it moves there instead (AC-8).
+// FR-DEC-003: the summary at the end of the decision window, and the line with Decide fixed below it. Decide is
+// never disabled: on an unanswered item it moves there instead (AC-8).
 // FR-DEC-007: before deciding it shows what will be typed and where: the chosen answers, the target
 // session, Press Enter too and the preview the server built, which the browser never formats itself.
 // FR-DEC-014: Fill with recommendations fills the unanswered items that have a recommended option.
 import { t } from '../../i18n/i18n.ts';
+import { Icon } from '../common/Icon.tsx';
 import { Button, Switch } from '../ui';
+import { createDecisionStoredFlag, useDecisionStoredFlag } from './decisionStoredFlag.ts';
 import type { DecisionChosenAnswer } from './decisionModel.ts';
 
 export interface DecisionSummaryProps {
-  answered: number;
-  total: number;
   readOnly: boolean;
   busy: boolean;
-  error: string | null;
-  onDecide: () => void;
   answers: readonly DecisionChosenAnswer[];
   /** The alias of the session the result is typed into; null when that session is gone. */
   targetAlias: string | null;
@@ -40,23 +38,44 @@ export interface DecisionSummaryProps {
 
 const NO_ITEMS: readonly number[] = Object.freeze([]);
 
+/** FR-DEC-007 AC-11: whether the chosen answers are folded, one value for the whole browser. */
+export const decisionSummaryCollapsed = createDecisionStoredFlag('buildergate.decision.summaryCollapsed');
+
 // @req FR-DEC-003 AC-2 AC-8
 // @req FR-DEC-007 AC-1 AC-2
 // @req FR-DEC-007 AC-8
 // @req FR-DEC-013 AC-1
 // @req FR-DEC-014 AC-1
 // @req FR-DEC-012 AC-11
+// @req FR-DEC-007 AC-10 AC-11 AC-12
 export function DecisionSummary({
-  answered, total, readOnly, busy, error, onDecide, answers, targetAlias, pressEnter, onPressEnterChange, preview, recorded, enterWarning, onEnterConfirm, onEnterBack,
+  readOnly, busy, answers, targetAlias, pressEnter, onPressEnterChange, preview, recorded, enterWarning, onEnterConfirm, onEnterBack,
   correction = null, onDecideAgain, onKeepEarlier, fillable = 0, onFillRecommended, waitingQuestions = NO_ITEMS,
 }: DecisionSummaryProps) {
+  const [collapsed, setCollapsed] = useDecisionStoredFlag(decisionSummaryCollapsed);
+  const unanswered = answers.filter((answer) => !answer.later && answer.parts.length === 0).map((answer) => answer.no);
   return (
-    <footer className="decision-summary">
-      {/* The answers and the target scroll on their own, so the items keep the room and Decide stays in view. */}
+    <section className="decision-summary">
       <div className="decision-summary-details">
         <section className="decision-summary-answers">
-          <h3 className="decision-section-title">{t('decision.summary.answersTitle')}</h3>
-          <ol className="decision-summary-answer-list">
+          <h3 className="decision-section-title decision-summary-answers-title">
+            <button
+              type="button"
+              className="decision-summary-fold"
+              aria-expanded={!collapsed}
+              title={t(collapsed ? 'decision.summary.expandAnswers' : 'decision.summary.collapseAnswers')}
+              onClick={() => setCollapsed(!collapsed)}
+            >
+              <Icon name="chevron" className="decision-summary-fold-chevron" />
+              {t('decision.summary.answersTitle')}
+            </button>
+            {collapsed && (
+              <span className="decision-summary-unanswered">
+                {unanswered.length > 0 ? t('decision.summary.unansweredItems', { items: unanswered.join(', ') }) : t('decision.summary.allAnswered')}
+              </span>
+            )}
+          </h3>
+          <ol className="decision-summary-answer-list" hidden={collapsed}>
             {answers.map((answer) => (
               <li key={answer.no} className="decision-summary-answer">
                 <span className="decision-summary-question">{answer.title}</span>
@@ -93,8 +112,6 @@ export function DecisionSummary({
           <Button size="md" className="decision-enter-back" onClick={onEnterBack}>{t('decision.summary.enterBack')}</Button>
         </div>
       )}
-      <span className="decision-progress">{t('decision.summary.progress', { decided: answered, total })}</span>
-      {error !== null && <span className="decision-error" role="alert">{error}</span>}
       {correction !== null && (
         <div className="decision-correction" role={correction === 'correcting' ? 'status' : undefined}>
           <p className="decision-correction-note">{t('decision.correction.note')}</p>
@@ -112,11 +129,32 @@ export function DecisionSummary({
       {!readOnly && waitingQuestions.length > 0 && (
         <p className="decision-summary-questions-waiting">{t('decision.summary.questionsWaiting', { items: waitingQuestions.join(', ') })}</p>
       )}
-      {!readOnly && (
+    </section>
+  );
+}
+
+export interface DecisionDecideBarProps {
+  answered: number;
+  total: number;
+  busy: boolean;
+  error: string | null;
+  /** Absent where there is nothing to decide, or where another bar carries Decide (the phone pager). */
+  onDecide?: () => void;
+}
+
+// @req FR-DEC-007 AC-12
+// @req FR-DEC-003 AC-8
+/** The one line fixed at the bottom of the window and page surfaces: the answered progress and Decide. */
+export function DecisionDecideBar({ answered, total, busy, error, onDecide }: DecisionDecideBarProps) {
+  return (
+    <div className="decision-decide-bar">
+      {error !== null && <span className="decision-error" role="alert">{error}</span>}
+      <span className="decision-progress">{t('decision.summary.progress', { decided: answered, total })}</span>
+      {onDecide !== undefined && (
         <Button variant="primary" size="md" className="decision-decide" aria-busy={busy} onClick={onDecide}>
           {t('decision.summary.decide')}
         </Button>
       )}
-    </footer>
+    </div>
   );
 }
