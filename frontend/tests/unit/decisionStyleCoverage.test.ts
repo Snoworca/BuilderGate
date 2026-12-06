@@ -85,6 +85,22 @@ test('FR-DEC-007 AC-3: the delivery banner is never squeezed below its content a
   assert.doesNotMatch(actions, /(?<![\w-])(?:max-)?height\s*:/);
 });
 
+// @req FR-DEC-007 AC-12 AC-16
+// @req FR-DEC-010 AC-5
+test('FR-DEC-007 AC-12 AC-16 FR-DEC-010 AC-5: the delivery bar sticks to the bottom of the scrolling view as the Decide row does, and stands in the flow on the phone', () => {
+  const bar = declarationsOf('.decision-delivery-bar');
+  assert.match(bar, /(?<![\w-])position:\s*sticky/, 'sticky: ' + bar);
+  assert.match(bar, /(?<![\w-])bottom:/, 'at the bottom: ' + bar);
+  const phone = declarationsOf('.decision-surface-mobile .decision-delivery-bar');
+  assert.match(phone, /(?<![\w-])position:\s*static/, 'outside the scrolling area on the phone it needs no sticking: ' + phone);
+});
+
+// @req FR-DEC-007 AC-22
+test('FR-DEC-007 AC-22: the description line of Insert now is drawn in the warning text colour', () => {
+  const help = declarationsOf('.decision-delivery-help[data-tone="warning"]');
+  assert.match(help, /(?<![\w-])color:\s*var\(--warn-text\)/, help);
+});
+
 /** The decision-* classes of every element the decision components draw with a hidden attribute. */
 function classesDrawnHidden(tsx: string): Set<string> {
   const found = new Set<string>();

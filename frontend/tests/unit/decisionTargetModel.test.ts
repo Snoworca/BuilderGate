@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import {
   isDeliveryTargetGone,
   rankDecisionTargets,
-  showsTargetPicker,
 } from '../../src/components/decision/decisionTargetModel.ts';
 import type { DecisionDeliveryView, DecisionTargetCandidate } from '../../src/components/decision/decisionModel.ts';
 
@@ -16,7 +15,7 @@ const candidate = (sessionKey: string, fields: Partial<DecisionTargetCandidate> 
 
 const delivery = (fields: Partial<DecisionDeliveryView> = {}): DecisionDeliveryView => ({
   id: 'DR-0042', state: 'failed', targetSessionKey: 'k-api', enter: false, reason: null, reasons: [], waitingSince: null,
-  elapsedMs: null, insertNowEmphasised: false, failure: 'SESSION_GONE', deliveredAt: null, text: 'typed', actions: ['retry', 'choose-session', 'copy-text'],
+  elapsedMs: null, insertNowEmphasised: false, failure: 'SESSION_GONE', deliveredAt: null, text: 'typed', actions: ['retry', 'choose-session', 'record-only', 'copy-text'],
   ...fields,
 });
 
@@ -75,21 +74,4 @@ test('FR-DEC-007 AC-4: the target is gone when the delivery failed because its s
   assert.equal(isDeliveryTargetGone({ requesterAlive: false, requesterSessionKey: 'k-api' }, delivery({ state: 'waiting', failure: null, targetSessionKey: 'k-new' })), false,
     'the delivery already types into another session');
   assert.equal(isDeliveryTargetGone({ requesterAlive: true, requesterSessionKey: 'k-api' }, delivery({ failure: 'PASTE_NOT_ACCEPTED' })), false);
-});
-
-test('FR-DEC-007 AC-4: the picker shows when the target is gone or the user asked, and only where the delivery offers Choose another session', () => {
-  const alive = { requesterAlive: true, requesterSessionKey: 'k-api' };
-  const gone = { requesterAlive: false, requesterSessionKey: 'k-api' };
-  const held = delivery({ state: 'waiting', failure: null, reasons: ['AGENT_NOT_FOREGROUND'], actions: ['insert-now', 'copy-text', 'choose-session', 'record-only', 'cancel-and-edit'] });
-  assert.equal(showsTargetPicker(alive, held, false), false);
-  assert.equal(showsTargetPicker(alive, held, true), true, 'held: the user asked for another session');
-  assert.equal(showsTargetPicker(gone, held, false), true, 'the requester session is gone');
-  const pasteOff = delivery({ state: 'waiting', failure: null, reasons: ['BRACKETED_PASTE_OFF'], actions: ['copy-text', 'choose-session', 'record-only', 'cancel-and-edit'] });
-  assert.equal(showsTargetPicker(alive, pasteOff, true), true, 'bracketed paste off: the user asked');
-  assert.equal(showsTargetPicker(alive, delivery(), false), true, 'failed because the session closed');
-  assert.equal(showsTargetPicker(alive, delivery({ failure: 'PASTE_NOT_ACCEPTED' }), false), false, 'failed with the session there: not until asked');
-  assert.equal(showsTargetPicker(alive, delivery({ failure: 'PASTE_NOT_ACCEPTED' }), true), true, 'failed: the user asked for another session');
-  assert.equal(showsTargetPicker(gone, delivery({ state: 'waiting', failure: null, actions: ['cancel-and-edit'] }), true), false, 'not offered while typing is under way');
-  assert.equal(showsTargetPicker(gone, delivery({ state: 'delivered', failure: null, actions: [] }), true), false);
-  assert.equal(showsTargetPicker(gone, null, true), false, 'no delivery yet');
 });
