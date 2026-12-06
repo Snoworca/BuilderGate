@@ -660,7 +660,8 @@ test('SEC-DEC-004 AC-1 AC-3 AC-4: the frame route serves the shared document wit
       assert.equal(shown.status, 200);
       assert.match(String(shown.headers['content-type']), /^text\/html/);
       assert.equal(shown.body, buildDecisionHtmlDocument(html, { scripts: false }), 'the one shared builder');
-      assert.equal(shown.headers['content-security-policy'], decisionHtmlFramePolicy(false) + "; frame-ancestors 'self'");
+      assert.equal(shown.headers['content-security-policy'], decisionHtmlFramePolicy(false) + "; frame-ancestors 'self'; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox",
+        'opened outside its frame (a popup of its own address), the document still runs in an opaque origin');
       assert.equal(scriptSrcOf(shown.headers['content-security-policy']), 'script-src ' + DECISION_HTML_FRAME_SCRIPT_CSP_SOURCE, 'only the height script');
       assert.equal(shown.headers['x-frame-options'], 'SAMEORIGIN', 'the app DENY is eased for this answer only');
       assert.equal(shown.headers['cache-control'], 'no-store');
@@ -669,6 +670,7 @@ test('SEC-DEC-004 AC-1 AC-3 AC-4: the frame route serves the shared document wit
       assert.equal(scriptSrcOf(open.headers['content-security-policy']), "script-src 'unsafe-inline'", 'no hash or nonce beside it');
       assert.match(String(open.headers['content-security-policy']), /default-src 'none'/);
       assert.match(String(open.headers['content-security-policy']), /frame-ancestors 'self'/);
+      assert.match(String(open.headers['content-security-policy']), /; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox$/, 'never allow-same-origin');
     });
   });
 });
