@@ -1999,6 +1999,57 @@ test('FR-MSG-010 AC-6 #384: a session taken out of the room and added again whil
   assert.equal(pastesOf(bob, 'b1', '다시 들어온 뒤 글'), 1, pasted);
 });
 
+test('FR-MSG-010 AC-6 #384: an older room of the keeping PC that still has a session since taken out, applied late, does not give that session what was applied here since', async () => {
+  const { net, alice, bob, roomId } = await roomWithOneOfTwoSessions();
+  await alice.svc.postFromUi(roomId, '처음 글');
+  await net.idle();
+  // The room as the keeping PC had it while b1 was in it, as an answer made then and applied late carries it.
+  const withB1 = net.calls.filter((call) => call.tool === DELIVER_TOOL && call.to === 'bob').at(-1)!.args.room as Rec;
+  assert.deepEqual((withB1.sessions as Rec[]).filter((session) => session.node === 'bob').map((session) => session.id), ['bob::b1']);
+  assert.equal((await bob.svc.removeMember(roomId, 'bob::b1') as Rec).ok, true);
+  await net.idle();
+  await alice.svc.postFromUi(roomId, '빠진 뒤 글');
+  await net.idle();
+  assert.ok((await bob.store.readLog(roomId)).some((message) => message.text === '빠진 뒤 글'), 'the message was applied here with b1 out of the room');
+  bob.pastes.length = 0;
+  await bob.svc.peerDeliver('alice', { roomId, room: withB1, messages: [] });
+  await net.idle();
+  const pasted = JSON.stringify(bob.pastes);
+  assert.equal(pastesOf(bob, 'b1', '빠진 뒤 글') + pastesOf(bob, 'b1', '자리를 비운 동안'), 0, `a message from while the session was out of the room was pasted: ${pasted}`);
+});
+
+test('FR-MSG-010 AC-5 #384: a session brought here by a room newer than its session-added line gets what was numbered after that line', async () => {
+  const { net, alice, bob, roomId } = await joinedFromDirectoryWithInvite();
+  // The keeping PC takes the session; neither its push nor a sync reaches this server, so a later push brings the session.
+  net.dropTools.add(DELIVER_TOOL);
+  net.dropTools.add(SYNC_TOOL);
+  assert.equal((await bob.svc.invite(roomId, { sessions: ['b1'] }) as Rec).ok, true);
+  await net.idle();
+  await alice.svc.postFromUi(roomId, '들어온 뒤 첫 글');
+  await net.idle();
+  net.dropTools.delete(DELIVER_TOOL);
+  net.dropTools.delete(SYNC_TOOL);
+  await alice.svc.postFromUi(roomId, '들어온 뒤 둘째 글');
+  await net.idle();
+  const pasted = JSON.stringify(bob.pastes);
+  for (const text of ['들어온 뒤 첫 글', '들어온 뒤 둘째 글']) assert.equal(pastesOf(bob, 'b1', text), 1, `'${text}' not pasted exactly once: ${pasted}`);
+});
+
+test('FR-MSG-017 AC-4 FR-MSG-010 AC-6 #384: a member rebuilt from its log gives the sessions it had in the room what was posted while it was down', async () => {
+  const { net, alice, bob } = await trio();
+  const roomId = await roomWithBob(net, alice, bob);
+  await bob.store.saveState({ rooms: [], invites: [], approvals: [] });
+  net.dropTools.add(DELIVER_TOOL);
+  await alice.svc.postFromUi(roomId, '정전 중 글');
+  await net.idle();
+  net.dropTools.delete(DELIVER_TOOL);
+  const rebuilt = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }, { sessionKey: 'b2', name: 'helper' }], bob.store);
+  await rebuilt.svc.tick();
+  await net.idle();
+  const pasted = JSON.stringify(rebuilt.pastes);
+  for (const key of ['b1', 'b2']) assert.equal(pastesOf(rebuilt, key, '정전 중 글'), 1, `${key}: ${pasted}`);
+});
+
 test('FR-MSG-010 AC-6 #384: a room stored before the join numbers of its sessions were kept still gives a session what this server missed', async () => {
   const net = new FakeNetwork();
   const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }]);
