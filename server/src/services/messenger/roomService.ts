@@ -2708,7 +2708,7 @@ export class RoomService {
     const wasHeld = record.room.held;
     if (room && typeof room.id === 'string' && room.id === record.room.id) {
       // FR-MSG-017 AC-4: the sessions the first room after a rebuild brings were in the room before it; none of them is new.
-      const arrived = record.meta.rebuiltFrom ? [] : this.localSessionsMissingIn(record.room, room);
+      const arrived = record.meta.rebuiltFrom ? [] : this.localSessionsMissingIn(record.room, room).filter((session) => !this.onlyMissingHere(record, session));
       record.room = room;
       // @req FR-MSG-010 AC-5 AC-6
       // The host put a session this room brings in at or before the room's newest number; its session-added line, applied
@@ -2934,6 +2934,19 @@ export class RoomService {
   private localSessionsMissingIn(known: Room, room: Room): RoomSession[] {
     const self = this.self();
     return room.sessions.filter((session) => sameNode(session.node, self) && !known.sessions.some((candidate) => candidate.id === session.id));
+  }
+
+  // @req FR-MSG-010 AC-5 AC-6
+  /**
+   * Whether a session a host room brings never left the room and only went missing from the room here (an older room of the
+   * host was applied over a newer one): its number is noted and no session-removed line applied here follows that number.
+   * Such a session keeps its number; one that left came back at a later one.
+   */
+  private onlyMissingHere(record: RoomRecord, session: RoomSession): boolean {
+    const noted = record.meta.sessionJoinSeq?.[session.sessionKey];
+    if (noted === undefined) return false;
+    return !this.logOf(record.room.id).some((message) => message.seq !== null && message.seq > noted
+      && message.system?.event === 'session-removed' && message.system.subject === session.id);
   }
 
   // @req FR-MSG-010 AC-5 AC-6
