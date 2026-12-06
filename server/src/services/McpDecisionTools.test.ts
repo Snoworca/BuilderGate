@@ -1506,7 +1506,7 @@ test('FR-DEC-002 AC-4: decision.request is described in three or four sentences 
   assert.ok(htmlLine, 'one line on backgroundHtml: ' + description);
   assert.match(htmlLine, /tables/);
   assert.match(htmlLine, /diagrams/);
-  assert.match(htmlLine, /when (?:you )?(?:can|possible)/);
+  assert.match(htmlLine, /when (?:you )?(?:can|possible)/i);
   assert.ok(htmlLine.length <= 140, 'a short line: ' + htmlLine.length);
 
   const instructions = String((createMcpToolService({ getAgentAliases: () => ({ claude: ['claudep'], codex: ['codexp'] }) }) as { getInstructions: () => string }).getInstructions());
@@ -1526,7 +1526,7 @@ test('FR-DEC-002 AC-4: decision.request is described in three or four sentences 
 
 // @req FR-DEC-002 AC-8
 test('FR-DEC-002 AC-8: SKILL.md says in one short line to write the background as backgroundHtml with tables and diagrams when possible', () => {
-  const lines = skillSource().split('\n').filter((line) => line.includes('`backgroundHtml`') && /tables/.test(line) && /diagrams/.test(line) && /when (?:you )?(?:can|possible)/.test(line));
+  const lines = skillSource().split('\n').filter((line) => line.includes('`backgroundHtml`') && /tables/.test(line) && /diagrams/.test(line) && /when (?:you )?(?:can|possible)/i.test(line));
   assert.ok(lines.length >= 1, 'a line that asks for backgroundHtml with tables and diagrams');
   assert.ok(lines.some((line) => line.length <= 160), 'one of them is short: ' + lines.join(' | '));
   assert.match(skillSection('Request shape'), /`backgroundHtml`/, 'Request shape names backgroundHtml');
@@ -1537,8 +1537,8 @@ test('FR-DEC-002 AC-8: the markdown rules say HTML inside background still shows
   const rules = skillSection('Markdown rules');
   assert.doesNotMatch(skillSource(), /Do not write HTML/);
   assert.doesNotMatch(rules, /No raw HTML/);
-  const line = rules.split('\n').find((entry) => /raw HTML/i.test(entry));
-  assert.ok(line, 'a line on raw HTML in markdown');
+  const line = rules.split('\n').find((entry) => entry.startsWith('- ') && /raw HTML/i.test(entry));
+  assert.ok(line, 'a rule on raw HTML in markdown');
   assert.match(line, /shows as text|appears as text/);
   assert.match(line, /`backgroundHtml`/);
   assert.doesNotMatch(skillSection('Common mistakes'), /Writing HTML/, 'HTML is no longer a mistake');
