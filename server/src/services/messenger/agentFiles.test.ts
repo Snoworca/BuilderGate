@@ -173,6 +173,14 @@ test('FR-MSG-038 AC-1 AC-7: a disk that refuses the new file is answered SAVE_FA
   }
 });
 
+test('FR-MSG-038 AC-7: an error without a disk error code is not answered SAVE_FAILED; it propagates', async () => {
+  const broken: Pick<BlobFs, 'createExclusive' | 'unlink'> = {
+    createExclusive: async () => { throw new TypeError('a bug, not a disk refusal'); },
+    unlink: async () => {},
+  };
+  await assert.rejects(saveAgentFile({ fs: broken }, { dir: FOLDER, name: 'plan.txt', read: () => bytesOf('x') }), /a bug, not a disk refusal/u);
+});
+
 test('FR-MSG-038 AC-4 AC-6: a folder the disk will not make is answered, not thrown', async () => {
   const fs = await disk();
   const shared = path.resolve('/shared/agents');

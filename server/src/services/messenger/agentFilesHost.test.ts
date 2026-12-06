@@ -21,6 +21,7 @@ async function bound(t: TestContext) {
   await fs.mkdir(folder);
   await fs.writeFile(path.join(folder, 'plan.txt'), 'the plan');
   await fs.writeFile(path.join(root, 'x'), 'outside');
+  await fs.symlink(path.join(root, 'x'), path.join(folder, 'link.txt'));
   const sessionManager = {
     getSession: (id: string): unknown => (id === SESSION_ID ? { id } : null),
     getPtyPid: (): number | null => null,
@@ -39,7 +40,7 @@ async function bound(t: TestContext) {
     realCwd: (sessionId) => service.realCwd(sessionId),
     resolveDownload: (sessionId, filePath) => service.resolveDownload(sessionId, filePath),
   });
-  return { folder, host };
+  return { root, folder, host };
 }
 
 test('FR-MSG-037 AC-2 FR-MSG-038 AC-4: the session folder is FileService.realCwd; no tab or no session is null', async (t) => {
@@ -58,12 +59,23 @@ test('FR-MSG-037 AC-2: a path that escapes the session folder is refused with a 
   const { host } = await bound(t);
   const escaped = await host.resolveFile('a1', '../x');
   assert.equal(escaped.ok, false, JSON.stringify(escaped));
-  assert.equal(typeof (escaped as { code: unknown }).code, 'string');
+  assert.equal((escaped as { code?: unknown }).code, 'OUTSIDE_SESSION_FOLDER', 'contract §8: the code room.send answers');
   assert.equal((await host.resolveFile('a1', 'missing.txt') as { code?: unknown }).code, 'PATH_NOT_FOUND');
   assert.equal((await host.resolveFile('zz', 'plan.txt') as { code?: unknown }).code, 'SESSION_NOT_FOUND');
   assert.equal((await host.resolveFile('gone', 'plan.txt') as { code?: unknown }).code, 'SESSION_NOT_FOUND');
   const read = await agentReadableFile({ fs: createNodeBlobFs(), host }, 'a1', '../x');
   assert.equal(read.ok, false, 'room.send refuses it as well');
+  assert.equal((read as { code?: unknown }).code, 'OUTSIDE_SESSION_FOLDER');
+});
+
+test('FR-MSG-037 AC-2: a link to a file outside and an absolute path outside are OUTSIDE_SESSION_FOLDER; a blocked path stays PATH_BLOCKED', async (t) => {
+  const { root, host } = await bound(t);
+  const code = async (filePath: string) => (await host.resolveFile('a1', filePath) as { code?: unknown }).code;
+  assert.equal(await code('link.txt'), 'OUTSIDE_SESSION_FOLDER', 'a link in the folder to a file outside');
+  assert.equal(await code(path.join(root, 'x')), 'OUTSIDE_SESSION_FOLDER', 'an absolute path outside the folder');
+  assert.equal(await code('.ssh/id'), 'PATH_BLOCKED', 'a path on the FileService blocked list');
+  const read = await agentReadableFile({ fs: createNodeBlobFs(), host }, 'a1', 'link.txt');
+  assert.deepEqual(read, { ok: false, code: 'OUTSIDE_SESSION_FOLDER', path: 'link.txt' });
 });
 
 test('FR-MSG-037 AC-2: an error that is not a FileService refusal is not hidden', async () => {

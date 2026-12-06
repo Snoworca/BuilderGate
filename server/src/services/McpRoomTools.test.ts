@@ -199,8 +199,36 @@ test('FR-MSG-037 AC-3: an empty file is refused, naming its path, before any fil
 test('FR-MSG-037 AC-3: a list the attachment validator would shorten is refused, not sent with fewer files', async () => {
   const { call } = await filesSetup();
   const sent = await call('buildergate.room.send', { room: 'team', text: 'twice', files: ['plan.txt', 'plan.txt'] });
-  assert.equal(sent.code, 'VALIDATION_ERROR', JSON.stringify(sent));
+  assert.equal(sent.code, 'DUPLICATE_FILE', JSON.stringify(sent));
+  assert.deepEqual(sent.paths, ['plan.txt', 'plan.txt']);
   assert.equal(((await call('buildergate.room.history', { room: 'team' })).messages as Rec[]).some((m) => m.text === 'twice'), false);
+});
+
+test('FR-MSG-037 AC-3: one file named by two spellings is refused DUPLICATE_FILE naming both, before any file is stored', async () => {
+  const { call, alice } = await filesSetup();
+  const sent = await call('buildergate.room.send', { room: 'team', text: 'twice', files: ['plan.txt', './plan.txt'] });
+  assert.deepEqual(sent, { ok: false, code: 'DUPLICATE_FILE', paths: ['plan.txt', './plan.txt'] });
+  assert.equal(alice.files!.usedBytes(), 0, 'the same file is found by its real path before anything is stored');
+  assert.equal(((await call('buildergate.room.history', { room: 'team' })).messages as Rec[]).some((m) => m.text === 'twice'), false);
+});
+
+test('FR-MSG-037 AC-3: two files with the same bytes are refused DUPLICATE_FILE naming both paths, and nothing is sent', async () => {
+  const { call, alice } = await filesSetup();
+  await alice.blobFs!.writeFile('/work/a1/a.txt', 'same bytes');
+  await alice.blobFs!.writeFile('/work/a1/b.txt', 'same bytes');
+  const sent = await call('buildergate.room.send', { room: 'team', text: 'same', files: ['a.txt', 'b.txt'] });
+  assert.deepEqual(sent, { ok: false, code: 'DUPLICATE_FILE', paths: ['a.txt', 'b.txt'] });
+  assert.equal(((await call('buildergate.room.history', { room: 'team' })).messages as Rec[]).some((m) => m.text === 'same'), false);
+});
+
+test('FR-MSG-037 AC-3: a file whose name cleans to nothing is refused naming its path, not as a duplicate', async () => {
+  const { call, alice } = await filesSetup();
+  await alice.blobFs!.writeFile('/work/a1/\u0007', 'bell');
+  const sent = await call('buildergate.room.send', { room: 'team', text: 'bell', files: ['plan.txt', '\u0007'] });
+  assert.equal(sent.code, 'VALIDATION_ERROR', JSON.stringify(sent));
+  assert.equal(sent.path, '\u0007');
+  assert.deepEqual(sent.fieldErrors, { files: 'a file name of 1 to 255 characters' });
+  assert.equal(((await call('buildergate.room.history', { room: 'team' })).messages as Rec[]).some((m) => m.text === 'bell'), false);
 });
 
 test('FR-MSG-037 AC-3: a store that refuses before reading leaves no agent file open', async () => {
