@@ -327,3 +327,161 @@ test('FR-USAGE-005 AC-5: a change while a refresh is already reading is read aga
     h.done();
   }
 });
+
+test('FR-MCP-032 AC-1: the snapshot names the machine and gives ISO times and seconds counted by the server clock', async () => {
+  const reading: UsageReading = {
+    agent: 'claude', accountKey: '3f9a1c0d2b7e8a41', email: 'a@b.com', plan: 'max', source: 'wsl', observedAt: NOW - 13_400,
+    windows: { fiveHour: { usedPercent: 62, resetsAt: NOW + 8_388_796 }, weekly: { usedPercent: 18, resetsAt: null } },
+  };
+  const h = harness(() => [reading, codex(30)]);
+  try {
+    await h.service.initialize();
+    const snap = await h.service.agentSnapshot({});
+    assert.equal(snap.hostname, 'DESKTOP-1');
+    assert.equal(snap.refreshed, true);
+    assert.equal(snap.lastRefreshAt, new Date(NOW).toISOString());
+    const claude = snap.accounts.find((account) => account.agent === 'claude')!;
+    assert.deepEqual({ ...claude, windows: undefined }, {
+      agent: 'claude', accountKey: '3f9a1c0d2b7e8a41', label: 'Max · a@b.com', email: 'a@b.com', plan: 'max', source: 'wsl',
+      observedAt: new Date(NOW - 13_400).toISOString(), ageSeconds: 13, stale: false, loggedOut: false, windows: undefined,
+    });
+    assert.deepEqual(claude.windows, [
+      { kind: 'fiveHour', usedPercent: 62, remainingPercent: 38, level: 'low', resetsAt: new Date(NOW + 8_388_796).toISOString(), resetsInSeconds: 8389, reset: false },
+      { kind: 'weekly', usedPercent: 18, remainingPercent: 82, level: 'plenty', resetsAt: null, resetsInSeconds: null, reset: false },
+    ]);
+    const codexAccount = snap.accounts.find((account) => account.agent === 'codex')!;
+    assert.equal(codexAccount.email, null);
+    assert.equal(codexAccount.label, 'Pro');
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-MCP-032 AC-1: a passed reset reads 0 % with 0 seconds left; an old record is stale', async () => {
+  const old: UsageReading = { ...codex(70), observedAt: NOW - 2 * 3_600_000, windows: { fiveHour: { usedPercent: 70, resetsAt: NOW - 60_000 } } };
+  const h = harness(() => [old]);
+  try {
+    await h.service.initialize();
+    const [account] = (await h.service.agentSnapshot({})).accounts;
+    assert.equal(account!.stale, true);
+    assert.equal(account!.ageSeconds, 7200);
+    assert.deepEqual(account!.windows[0], { kind: 'fiveHour', usedPercent: 0, remainingPercent: 100, level: 'plenty', resetsAt: new Date(NOW - 60_000).toISOString(), resetsInSeconds: 0, reset: true });
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-MCP-032 AC-2 AC-3: a call reads again unless the last read is under 3 s old; refresh false never reads', async () => {
+  let now = NOW;
+  let reads = 0;
+  const h = harness(() => { reads += 1; return [codex(30)]; }, { now: () => now });
+  try {
+    await h.service.initialize();
+    assert.equal((await h.service.agentSnapshot({ refresh: false })).refreshed, false);
+    assert.equal(reads, 0, 'refresh false does not read');
+    assert.equal((await h.service.agentSnapshot({ refresh: false })).lastRefreshAt, null);
+    assert.equal((await h.service.agentSnapshot({})).refreshed, true);
+    assert.equal(reads, 1);
+    now += 2_999;
+    const reused = await h.service.agentSnapshot({ refresh: true });
+    assert.equal(reused.refreshed, false);
+    assert.equal(reads, 1, 'under 3 s the last values answer');
+    assert.equal(reused.accounts.length, 1);
+    now += 1;
+    assert.equal((await h.service.agentSnapshot({})).refreshed, true);
+    assert.equal(reads, 2, 'at 3 s it reads again');
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-MCP-032 AC-2: a call during a refresh waits for that refresh and reads once', async () => {
+  let reads = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const h = harness(() => [codex(30)], { readReadings: async () => { reads += 1; await gate; return [codex(30)]; } });
+  try {
+    await h.service.initialize();
+    const running = h.service.refresh();
+    const asked = h.service.agentSnapshot({});
+    release();
+    await running;
+    const snap = await asked;
+    assert.equal(reads, 1);
+    assert.equal(snap.refreshed, true);
+    assert.equal(snap.accounts.length, 1);
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-MCP-032 AC-4 AC-5: agent filter, hidden accounts left out, logged-out only on request, showInSidebar off does not matter', async () => {
+  const out: UsageReading = { agent: 'claude', accountKey: 'old', email: 'old@b.com', plan: 'pro', source: 'windows', observedAt: NOW - 1000, loggedOut: true, windows: { weekly: { usedPercent: 10, resetsAt: NOW + 86_400_000 } } };
+  const live: UsageReading = { agent: 'claude', accountKey: 'now', email: 'now@b.com', plan: 'max', source: 'windows', observedAt: NOW - 1000, windows: { weekly: { usedPercent: 20, resetsAt: NOW + 86_400_000 } } };
+  const h = harness(() => [out, live, codex(30), { ...codex(40), accountKey: 'k2', windows: { weekly: { usedPercent: 40, resetsAt: NOW + 3 * 86_400_000 } } }]);
+  try {
+    await h.service.initialize();
+    await h.service.updateSettings({ showInSidebar: false, hidden: { k2: true } });
+    const keys = (snap: Awaited<ReturnType<typeof h.service.agentSnapshot>>) => snap.accounts.map((account) => `${account.agent}:${account.accountKey}`);
+    assert.deepEqual(keys(await h.service.agentSnapshot({})), ['claude:now', 'codex:k1']);
+    assert.deepEqual(keys(await h.service.agentSnapshot({ refresh: false, agent: 'claude' })), ['claude:now']);
+    assert.deepEqual(keys(await h.service.agentSnapshot({ refresh: false, agent: 'codex' })), ['codex:k1']);
+    const withOut = await h.service.agentSnapshot({ refresh: false, includeLoggedOut: true });
+    assert.deepEqual(keys(withOut), ['claude:now', 'claude:old', 'codex:k1']);
+    assert.equal(withOut.accounts.find((account) => account.accountKey === 'old')!.loggedOut, true);
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-MCP-032 AC-6: a nickname is the label; the snapshot holds no folder, channel setting or secret', async () => {
+  const h = harness(() => [{ ...codex(30), email: 'c@d.com' }]);
+  try {
+    await h.service.initialize();
+    await h.service.updateSettings({
+      claudeCollection: true,
+      nicknames: { k1: '업무용 Pro' },
+      alerts: { googleChat: { enabled: true, webhookUrl: WEBHOOK }, telegram: { enabled: true, botToken: BOT, chatId: '-100' } },
+    });
+    const snap = await h.service.agentSnapshot({});
+    assert.equal(snap.accounts[0]!.label, '업무용 Pro');
+    assert.equal(snap.accounts[0]!.email, 'c@d.com');
+    const text = JSON.stringify(snap);
+    for (const forbidden of ['C:/u/.claude', 'configDir', 'TOKENQk3d', 'Qk3d', 'BOT-SECRET', 'wxyz', 'chatId', 'webhook', 'settings']) {
+      assert.equal(text.includes(forbidden), false, forbidden);
+    }
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-MCP-032 AC-8: a read that throws rejects the snapshot so the tool can say USAGE_REFRESH_FAILED', async () => {
+  const h = harness(() => [], { readReadings: async () => { throw new Error('boom'); } });
+  try {
+    await h.service.initialize();
+    await assert.rejects(h.service.agentSnapshot({}), /boom/);
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-MCP-032 AC-9: a read for MCP goes through refresh, so the alert rule holds (a repeat value is not sent again)', async () => {
+  let now = NOW;
+  let used = 85;
+  const h = harness(() => [codex(used)], { now: () => now });
+  try {
+    await h.service.initialize();
+    await h.service.updateSettings({ alerts: { telegram: { enabled: true, botToken: BOT, chatId: '-100' } } });
+    await h.service.agentSnapshot({});
+    assert.equal(h.sent.length, 1);
+    now += 5_000;
+    await h.service.agentSnapshot({});
+    assert.equal(h.sent.length, 1, 'same used percent, no second alert');
+    used = 90;
+    now += 5_000;
+    await h.service.agentSnapshot({});
+    assert.equal(h.sent.length, 2);
+  } finally {
+    h.done();
+  }
+});
