@@ -7,7 +7,7 @@ export const DECISION_FRAME_TOKEN_TTL_MS = 5 * 60_000;
 const DEFAULT_CAPACITY = 512;
 
 export interface DecisionFrameGrant {
-  decisionId: string;
+  requestId: string;
   scripts: boolean;
 }
 
@@ -38,19 +38,19 @@ export class DecisionFrameTokens {
       this.grants.delete(oldest.value);
     }
     const token = randomBytes(32).toString('base64url');
-    this.grants.set(token, { decisionId: grant.decisionId, scripts: grant.scripts, expiresAt: this.now() + this.ttlMs });
+    this.grants.set(token, { requestId: grant.requestId, scripts: grant.scripts, expiresAt: this.now() + this.ttlMs });
     return token;
   }
 
   /** The grant of a live token issued for this request, or null. */
-  use(token: string, decisionId: string): DecisionFrameGrant | null {
+  use(token: string, requestId: string): DecisionFrameGrant | null {
     const grant = this.grants.get(token);
     if (grant === undefined) return null;
     if (this.now() >= grant.expiresAt) {
       this.grants.delete(token);
       return null;
     }
-    return grant.decisionId === decisionId ? { decisionId: grant.decisionId, scripts: grant.scripts } : null;
+    return grant.requestId === requestId ? { requestId: grant.requestId, scripts: grant.scripts } : null;
   }
 
   private dropExpired(): void {

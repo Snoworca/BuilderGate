@@ -634,8 +634,8 @@ test('SEC-DEC-004 AC-1: frame tokens are issued only to a JWT request, name the 
       const scripted = await call('POST', '/api/decisions/DR-0002/background-frame', jwt);
       assert.equal(scripted.status, 200);
       assert.equal(scripted.json.frame.scripted, true);
-      assert.deepEqual(tokens.use(scripted.json.frame.blocked, 'DR-0002'), { decisionId: 'DR-0002', scripts: false });
-      assert.deepEqual(tokens.use(scripted.json.frame.allowed, 'DR-0002'), { decisionId: 'DR-0002', scripts: true });
+      assert.deepEqual(tokens.use(scripted.json.frame.blocked, 'DR-0002'), { requestId: 'DR-0002', scripts: false });
+      assert.deepEqual(tokens.use(scripted.json.frame.allowed, 'DR-0002'), { requestId: 'DR-0002', scripts: true });
       const plain = await call('POST', '/api/decisions/DR-0003/background-frame', jwt);
       assert.deepEqual([plain.json.frame.scripted, plain.json.frame.allowed], [false, null], 'nothing to allow');
       assert.equal((await call('POST', '/api/decisions/DR-0099/background-frame', jwt)).status, 404);
@@ -654,8 +654,8 @@ test('SEC-DEC-004 AC-1 AC-3 AC-4: the frame route serves the shared document wit
     const html = '<p onclick="go()">Hi</p><script>x()</script>';
     assert.equal(service.register({ body: JSON.stringify({ ...JSON.parse(body), backgroundHtml: html }), requester }).ok, true);
     await withFrameRoutes(service, async (fixture, tokens) => {
-      const blocked = tokens.issue({ decisionId: 'DR-0001', scripts: false });
-      const allowed = tokens.issue({ decisionId: 'DR-0001', scripts: true });
+      const blocked = tokens.issue({ requestId: 'DR-0001', scripts: false });
+      const allowed = tokens.issue({ requestId: 'DR-0001', scripts: true });
       const shown = await fixture.request('GET', '/api/decision-frames/DR-0001/' + blocked);
       assert.equal(shown.status, 200);
       assert.match(String(shown.headers['content-type']), /^text\/html/);
@@ -679,7 +679,7 @@ test('SEC-DEC-004 AC-1: the frame route refuses an unknown, expired or other-req
   await withFeature(async (service) => {
     for (const n of [1, 2]) assert.equal(service.register({ body: JSON.stringify({ ...JSON.parse(body), backgroundHtml: '<p>' + n + '</p>' }), requester }).ok, true);
     await withFrameRoutes(service, async (fixture, tokens, clock) => {
-      const token = tokens.issue({ decisionId: 'DR-0002', scripts: false });
+      const token = tokens.issue({ requestId: 'DR-0002', scripts: false });
       assert.equal((await fixture.request('GET', '/api/decision-frames/DR-0001/' + token)).status, 404, 'another request');
       assert.equal((await fixture.request('GET', '/api/decision-frames/DR-0002/unknown-token')).status, 404);
       assert.equal((await fixture.request('GET', '/api/decision-frames/DR-0002/' + token)).status, 200, 'no Authorization header needed');

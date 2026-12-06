@@ -166,12 +166,12 @@ export function createDecisionRoutes(service: () => DecisionService | undefined,
       return;
     }
     const scripted = decisionHtmlHasScripts(html);
-    const decisionId = req.params.id;
+    const requestId = req.params.id;
     res.json({
       frame: {
         scripted,
-        blocked: frames.issue({ decisionId, scripts: false }),
-        allowed: scripted ? frames.issue({ decisionId, scripts: true }) : null,
+        blocked: frames.issue({ requestId, scripts: false }),
+        allowed: scripted ? frames.issue({ requestId, scripts: true }) : null,
       },
     });
   }));
