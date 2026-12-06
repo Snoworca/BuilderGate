@@ -645,7 +645,7 @@ test('TerminalContainer keeps compatibility input fenced through matching post-A
   assert.match(outputChunk, /type: 'output-drained'/u, signature);
   assert.match(
     outputChunk,
-    /if \(!arrival\.accepted\) \{[\s\S]*failCompatibilityPostAckConvergence\('stale-or-covered-output'\);\s*return;[\s\S]*writeRecoveryTailAndWait/u,
+    /if \(!arrival\.accepted\) \{[\s\S]*failCompatibilityPostAckConvergence\(`stale-or-covered-output:\$\{arrival\.rejection\}`\);\s*return;[\s\S]*writeRecoveryTailAndWait/u,
     'FR-BGSTAB-022 AC-4/5: non-monotonic post-ACK output reached xterm instead of failing before write',
   );
 
@@ -679,6 +679,35 @@ test('TerminalContainer keeps compatibility input fenced through matching post-A
     /sessionReadyRef\.current[\s\S]*compatibilityPostAckConvergenceRef\.current === null[\s\S]*visibleRecoveryBarrier === 'none'/u,
     signature,
   );
+});
+
+test('FR-BGSTAB-022 AC-8 the close reason of a refused post-ACK output chunk names the refusing condition', () => {
+  const signature = 'FR-BGSTAB-022 AC-8: a refused post-ACK output chunk closed without naming the refusing condition';
+  const failStart = source.indexOf('const failCompatibilityPostAckConvergence = useCallback((reason: string) => {');
+  assert.notEqual(failStart, -1, signature);
+  const failChunk = source.slice(failStart, source.indexOf('const armCompatibilityPostAckTimeout', failStart));
+  assert.match(
+    failChunk,
+    /requestBoundedVisibleRecoveryReconnect\(`compatibility-post-ack-failed:\$\{reason\}`\);/u,
+    signature,
+  );
+  assert.match(
+    source,
+    /if \(!arrival\.accepted\) \{\s*failCompatibilityPostAckConvergence\(`stale-or-covered-output:\$\{arrival\.rejection\}`\);\s*return;\s*\}/u,
+    signature,
+  );
+  assert.doesNotMatch(source, /failCompatibilityPostAckConvergence\('stale-or-covered-output'\)/u, signature);
+
+  const rejections = visibleOutputRecoveryModule.TERMINAL_COMPATIBILITY_POST_ACK_REJECTIONS;
+  assert.ok(Array.isArray(rejections) && rejections.length > 0, signature);
+  const closeReasonBytes = rejections.map(rejection => Buffer.byteLength(
+    `compatibility-post-ack-failed:stale-or-covered-output:${rejection}`,
+    'utf8',
+  ));
+  // A WebSocket close reason holds at most 123 UTF-8 bytes; WebSocketContext cuts a longer one,
+  // and the cut would take the refusing condition off the end.
+  assert.equal(Math.max(...closeReasonBytes), 73, signature);
+  assert.ok(Math.max(...closeReasonBytes) <= 123, signature);
 });
 
 test('TerminalContainer bounds and clears compatibility post-ACK convergence timeout', () => {

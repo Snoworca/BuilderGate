@@ -247,6 +247,102 @@ test('compatibility post-ACK convergence rejects duplicate and descending screen
   assert.equal(laterGap.state.lastAcceptedScreenSeq, 44);
 });
 
+test('FR-BGSTAB-022 AC-8 compatibility post-ACK convergence names the condition that refused an event', () => {
+  const fresh = createTerminalCompatibilityPostAckConvergence(
+    COMPATIBILITY_POST_ACK_IDENTITY,
+    { maxHeldBytes: 32, maxHeldChunks: 2 },
+  );
+  const arrive = (
+    state: typeof fresh,
+    output: { outputId: string; screenSeq: number; byteLength?: number; replayToken?: string },
+  ) => advanceTerminalCompatibilityPostAckConvergence(state, {
+    type: 'output-arrived',
+    ...COMPATIBILITY_POST_ACK_IDENTITY,
+    byteLength: 4,
+    ...output,
+  });
+  const drain = (state: typeof fresh, outputId: string) => (
+    advanceTerminalCompatibilityPostAckConvergence(state, {
+      type: 'output-drained',
+      ...COMPATIBILITY_POST_ACK_IDENTITY,
+      outputId,
+    })
+  );
+  const accepted = arrive(fresh, { outputId: 'tail-a', screenSeq: 41 });
+  assert.equal(accepted.accepted, true);
+  assert.equal(accepted.rejection, null, 'FR-BGSTAB-022 AC-8: an accepted event carries no rejection');
+  const oneHeld = accepted.state;
+  const twoHeld = arrive(oneHeld, { outputId: 'tail-b', screenSeq: 42 }).state;
+  const oneWritten = drain(oneHeld, 'tail-a').state;
+  const twoWritten = drain(drain(twoHeld, 'tail-a').state, 'tail-b').state;
+  const converged = advanceTerminalCompatibilityPostAckConvergence(fresh, {
+    type: 'server-ready-latched',
+    ...COMPATIBILITY_POST_ACK_IDENTITY,
+  }).state;
+  assert.equal(converged.currentViewTransactionReady, true);
+
+  const refusedOutputs = [
+    ['already-converged', converged, { outputId: 'tail-late', screenSeq: 41 }],
+    ['identity-mismatch', fresh, { outputId: 'tail-a', screenSeq: 41, replayToken: 'stale-replay' }],
+    ['invalid-output-id', fresh, { outputId: '', screenSeq: 41 }],
+    ['invalid-screen-seq', fresh, { outputId: 'tail-a', screenSeq: 41.5 }],
+    ['covered-screen-seq', fresh, { outputId: 'tail-covered', screenSeq: 40 }],
+    ['covered-screen-seq', oneHeld, { outputId: 'tail-repeated-seq', screenSeq: 41 }],
+    ['invalid-byte-length', fresh, { outputId: 'tail-a', screenSeq: 41, byteLength: -1 }],
+    ['held-byte-cap', oneHeld, { outputId: 'tail-b', screenSeq: 42, byteLength: 29 }],
+    ['pending-chunk-cap', twoHeld, { outputId: 'tail-c', screenSeq: 43 }],
+    ['seen-chunk-cap', twoWritten, { outputId: 'tail-c', screenSeq: 43 }],
+    ['duplicate-output-id', oneWritten, { outputId: 'tail-a', screenSeq: 42 }],
+  ] as const;
+  for (const [expected, state, output] of refusedOutputs) {
+    const result = arrive(state, output);
+    assert.equal(result.accepted, false, expected);
+    assert.equal(result.rejection, expected, `FR-BGSTAB-022 AC-8: ${expected} was reported as another condition`);
+    assert.equal(result.converged, false, expected);
+    assert.equal(result.state, state, expected);
+  }
+  const conditionsNamedByTheRequirement = [
+    'identity-mismatch',
+    'covered-screen-seq',
+    'held-byte-cap',
+    'pending-chunk-cap',
+    'seen-chunk-cap',
+    'duplicate-output-id',
+  ] as const;
+  assert.equal(new Set(conditionsNamedByTheRequirement).size, 6);
+  for (const condition of conditionsNamedByTheRequirement) {
+    assert.ok(
+      refusedOutputs.some(([expected]) => expected === condition),
+      `FR-BGSTAB-022 AC-8: no refused output exercises ${condition}`,
+    );
+  }
+
+  const strayDrain = drain(oneHeld, 'tail-never-arrived');
+  assert.equal(strayDrain.accepted, false);
+  assert.equal(strayDrain.rejection, 'output-not-pending');
+  const staleReady = advanceTerminalCompatibilityPostAckConvergence(fresh, {
+    type: 'server-ready-latched',
+    ...COMPATIBILITY_POST_ACK_IDENTITY,
+    viewGeneration: 10,
+  });
+  assert.equal(staleReady.accepted, false);
+  assert.equal(staleReady.rejection, 'identity-mismatch');
+
+  assert.deepEqual([...visibleOutputRecoveryModule.TERMINAL_COMPATIBILITY_POST_ACK_REJECTIONS].sort(), [
+    'already-converged',
+    'covered-screen-seq',
+    'duplicate-output-id',
+    'held-byte-cap',
+    'identity-mismatch',
+    'invalid-byte-length',
+    'invalid-output-id',
+    'invalid-screen-seq',
+    'output-not-pending',
+    'pending-chunk-cap',
+    'seen-chunk-cap',
+  ], 'FR-BGSTAB-022 AC-8: the rejection values are a closed set');
+});
+
 test('compatibility progress timeout permits long draining tails but fails bounded inactivity', () => {
   let now = 0;
   let nextId = 0;
