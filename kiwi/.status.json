@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-06T02:20:28.128Z",
+  "generatedAt": "2026-12-06T02:21:31.633Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "769c21b1f967569b43465f5897645aa39b6d3f1563b769b605f846f880bd8fd3",
+    "value": "dab3be66ecaae1e8f35ee655af27f5e123aa5da3312123fa699042e456f70ee0",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -38,9 +38,9 @@
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
-        "sha256": "b7eac867acd158675404136a158eead5f039f94c9eb42faba21461bbfa1a5782",
-        "size": 351045,
-        "mtimeMs": 1796189496856.6335
+        "sha256": "11281e914ca17745ac37eb22465cfac820332e677ef0b6220127270720371863",
+        "size": 352020,
+        "mtimeMs": 1796523692296.9668
       },
       {
         "path": "docs/spec/42.file-explorer.srs.md",
