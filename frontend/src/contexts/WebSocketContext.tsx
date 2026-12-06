@@ -458,12 +458,14 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     }
   }, [terminalViewAttributesPin]);
 
-  // @req REL-BGSTAB-012 AC-1 AC-7
-  const flushTerminalDeliveryVisibility = useCallback((): void => {
+  // Sends every session on the ledger, or only the sessions named.
+  // @req REL-BGSTAB-012 AC-1 AC-7 AC-11
+  const flushTerminalDeliveryVisibility = useCallback((onlySessionIds?: ReadonlySet<string>): void => {
     if (!terminalDeliveryCapabilityRef.current.accepted) return;
     const socket = wsRef.current;
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
     for (const [sessionId, visibility] of terminalDeliveryVisibilityRef.current.entries()) {
+      if (onlySessionIds && !onlySessionIds.has(sessionId)) continue;
       sendOpenBrowserWebSocketMessage({
         message: {
           type: 'terminal-delivery:visibility',
@@ -770,7 +772,9 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
           }
         }
         // @req REL-BGSTAB-012 AC-11
-        flushTerminalDeliveryVisibility();
+        flushTerminalDeliveryVisibility(new Set(
+          (appliedCheckpoint.registeredViews ?? []).map(view => view.sessionId),
+        ));
         return;
       }
       if (checkpoint.type === 'terminal-checkpoint:lease-revoked') {
@@ -981,7 +985,9 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
         console.warn('[WS] refused channel rebind', refused);
       }
       // @req REL-BGSTAB-012 AC-11
-      flushTerminalDeliveryVisibility();
+      flushTerminalDeliveryVisibility(new Set(
+        msg.sessions.filter(info => info.status !== 'error').map(info => info.sessionId),
+      ));
       return;
     }
 
