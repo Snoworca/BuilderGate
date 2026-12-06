@@ -276,6 +276,17 @@ test('FR-MSG-033 AC-10: a log at the bottom stays at the bottom while photos loa
   assert.equal(log.scrollTop, 698 - 345, 'scrolled to the new bottom');
 });
 
+test('FR-MSG-033 AC-10: a log at the bottom stays at the bottom when a photo fails to load and its fallback grows the content', async () => {
+  await openRoom();
+  const { log, grow } = measurableLog();
+  await act(async () => { log.dispatchEvent(new (view().Event)('scroll')); });
+  grow(698);
+  const photo = log.querySelector('img');
+  assert.ok(photo, 'a photo in the log');
+  await act(async () => { photo.dispatchEvent(new (view().Event)('error')); });
+  assert.equal(log.scrollTop, 698 - 345, 'scrolled to the new bottom');
+});
+
 test('FR-MSG-033 AC-10: a log the user scrolled up stays where it is while photos load', async () => {
   await openRoom();
   const { log, grow } = measurableLog();

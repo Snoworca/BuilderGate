@@ -16,7 +16,11 @@ import { HtmlViewTokenStore } from '../services/HtmlViewTokenStore.js';
 import { createHtmlViewRoutes, HTML_VIEW_BLOB_PATH } from './htmlViewRoutes.js';
 import type { FileService } from '../services/FileService.js';
 import { DECISION_VIEW_MAX_BYTES } from '../services/messenger/attachments.js';
-import { DECISION_EXPORT_STRINGS } from '../services/decision/decisionExportForm.js';
+import { DECISION_EXPORT_CSS, DECISION_EXPORT_STRINGS } from '../services/decision/decisionExportForm.js';
+import { openDecisionDatabase } from '../services/decision/decisionDatabase.js';
+import { DecisionService, type DecisionRecord } from '../services/decision/DecisionService.js';
+import { buildDecisionExportHtml } from '../services/decision/decisionExportHtml.js';
+import type { SqliteDatabase } from '../utils/nodeSqlite.js';
 import { DECISION_RESULT_MAX_BYTES, formatDecisionResultText, type DecisionExportManifest } from '../services/decision/decisionResultCodec.js';
 
 type Rec = Record<string, unknown>;
@@ -336,7 +340,31 @@ test('FR-MSG-031 AC-8: DELETE on a failed outbox row removes it; any other id is
 // FR-MSG-039: the decision HTML card's two routes. A decision export is recognised by its name and the request block marker.
 const DECISION_HTML = '<!doctype html><html><body><script type="application/json" id="bgdr-request">{"v":1}</script>'
   + "<script>window.parent.postMessage({ type: 'bgdr-result', text: '' }, '*');</script></body></html>";
-const OLD_DECISION_HTML = '<!doctype html><html><body><script type="application/json" id="bgdr-request">{"v":1}</script></body></html>';
+/**
+ * An export made before the send action: like every export it has the result box (its CSS rules, the textarea id and the
+ * script that reads it, all spelled bgdr-result), but nothing that sends the result to a parent frame.
+ */
+const OLD_DECISION_HTML = '<!doctype html><html><head><style>' + DECISION_EXPORT_CSS.light + '</style></head><body>'
+  + '<script type="application/json" id="bgdr-request">{"v":1}</script>'
+  + '<section class="bgdr-result"><textarea id="bgdr-result" readonly></textarea></section>'
+  + "<script>var result = document.getElementById('bgdr-result');</script></body></html>";
+
+/** FR-MSG-039 AC-7: the export this build writes for a registered request. */
+async function currentExportHtml(): Promise<string> {
+  const opened = await openDecisionDatabase(':memory:');
+  assert.equal(opened.ok, true, JSON.stringify(opened));
+  const db = (opened as { ok: true; db: SqliteDatabase }).db;
+  const service = new DecisionService({
+    db, clock: { now: () => new Date('2026-12-06T00:00:00.000Z') },
+    paster: { paste: () => { throw new Error('no test types into a terminal'); } },
+    notifier: { changed: () => undefined }, sessions: { isOpen: () => true },
+  });
+  const request = { title: 'Login plan', lang: 'en', items: [{ key: 'store', type: 'single', title: 'Token store', options: [{ key: 'a', label: 'Cookie' }, { key: 'b', label: 'Local' }] }] };
+  const made = service.register({ body: JSON.stringify(request), requester: { sessionKey: 'k', alias: 'Agent' } });
+  assert.equal(made.ok, true, JSON.stringify(made));
+  const decision = (made as { ok: true; decision: DecisionRecord }).decision;
+  return buildDecisionExportHtml({ record: decision, request: decision.request, explanations: [], senderDraft: null, theme: 'light', lang: 'en', savedAt: '2026-12-06T00:00:00.000Z', diagrams: [] }).html;
+}
 
 async function htmlView(fixture: Fixture, id: string) {
   const response = await fixture.http.request({ method: 'POST', path: `/api/messenger/rooms/${fixture.roomId}/files/${id}/html-view`, headers: LOGIN });
@@ -377,7 +405,7 @@ test('FR-MSG-039 AC-2: html-view answers NOT_A_DECISION_FILE for other HTML, a f
 
 test('FR-MSG-039 AC-7: html-view says whether the file has the send action, so an older file gets the paste box', async () => {
   await withFiles(async (fixture) => {
-    const fresh = await htmlView(fixture, await sent(fixture, DECISION_HTML, 'DR-0004-new.html'));
+    const fresh = await htmlView(fixture, await sent(fixture, await currentExportHtml(), 'DR-0004-new.html'));
     const old = await htmlView(fixture, await sent(fixture, OLD_DECISION_HTML, 'DR-0005-old.html'));
     assert.equal(fresh.json.canSend, true);
     assert.equal(old.status, 200);
