@@ -45,7 +45,7 @@ export function UsageCellView({ cell, variant, now, handlers }: UsageCellViewPro
       onClick={(event) => handlers.onClick?.(key, event)}>
       <span className={rail ? 'usage-rail-top' : 'usage-cell-id'} aria-hidden="true">
         <AgentMark agent={cell.agent} />
-        {cell.index && <span className={cell.index === '?' ? 'usage-cell-idx usage-unknown' : 'usage-cell-idx'}>{cell.index}</span>}
+        {cell.index && <span className={cell.index === '?' ? 'usage-cell-idx usage-cell-idx-unknown' : 'usage-cell-idx'}>{cell.index}</span>}
       </span>
       {rail ? (
         <span className="usage-rail-bars" aria-hidden="true">

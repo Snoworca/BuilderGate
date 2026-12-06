@@ -138,22 +138,37 @@ export function cellLabel(cell: UsageCell, now: number): string {
   });
 }
 
-const TIP_MAX_WIDTH = 244;
 const TIP_GAP = 6;
-/** Room a tooltip needs above its cell before it goes below instead. */
-const TIP_ROOM_ABOVE = 140;
+
+/** The size a tooltip is drawn at before it has been measured. */
+export const TIP_ESTIMATED_SIZE = { width: 244, height: 120 };
+
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
 
 /**
  * @req FR-USAGE-007 AC-8
  * @req FR-UIDS-016 AC-4
- * Where the tooltip goes: above the cell (below when there is no room), kept inside the window;
- * from the folded rail, to its right.
+ * Where the tooltip goes: above the cell, below it when there is no room; from the folded rail, to
+ * its right. Either way it is kept inside the window, so the bottom cell's tooltip moves up.
  */
-export function tipPlacement(cell: Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>, variant: 'grid' | 'rail', viewportWidth: number): { left: number; top: number; above: boolean } {
-  if (variant === 'rail') return { left: cell.right + TIP_GAP, top: cell.top, above: false };
-  const left = Math.max(TIP_GAP, Math.min(cell.left, viewportWidth - TIP_MAX_WIDTH - TIP_GAP));
-  const above = cell.top >= TIP_ROOM_ABOVE;
-  return { left, top: above ? cell.top - TIP_GAP : cell.bottom + TIP_GAP, above };
+export function tipPlacement(
+  cell: Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>,
+  variant: 'grid' | 'rail',
+  viewport: { width: number; height: number },
+  tip: { width: number; height: number },
+): { left: number; top: number } {
+  let left = cell.left;
+  let top = cell.top;
+  if (variant === 'rail') {
+    left = cell.right + TIP_GAP;
+  } else {
+    const above = cell.top - TIP_GAP - tip.height;
+    top = above >= TIP_GAP ? above : cell.bottom + TIP_GAP;
+  }
+  return {
+    left: clamp(left, TIP_GAP, viewport.width - tip.width - TIP_GAP),
+    top: clamp(top, TIP_GAP, viewport.height - tip.height - TIP_GAP),
+  };
 }
 
 /** @req FR-USAGE-007 AC-8: how long the mouse rests on a cell before its tooltip shows. */
@@ -162,12 +177,13 @@ export const TIP_HOVER_DELAY_MS = 300;
 export type TipState = { key: string; pinned: boolean } | null;
 export type TipEvent =
   | { type: 'hoverElapsed' | 'focus' | 'tap' | 'leave' | 'blur'; key: string }
-  | { type: 'outside' | 'escape' | 'open' };
+  | { type: 'outside' | 'escape' | 'open' | 'scroll' };
 
 /**
  * @req FR-USAGE-007 AC-8
  * The tooltip: a resting mouse or keyboard focus shows it, leaving hides it; a tap pins it (a
- * second tap on the same cell, a tap outside, Esc or opening the detail closes it).
+ * second tap on the same cell, a tap outside, Esc or opening the detail closes it). Scrolling closes
+ * a tooltip that is not pinned.
  */
 export function nextTip(state: TipState, event: TipEvent): TipState {
   switch (event.type) {
@@ -179,6 +195,8 @@ export function nextTip(state: TipState, event: TipEvent): TipState {
       return state && !state.pinned && state.key === event.key ? null : state;
     case 'tap':
       return state?.pinned && state.key === event.key ? null : { key: event.key, pinned: true };
+    case 'scroll':
+      return state?.pinned ? state : null;
     default:
       return null;
   }

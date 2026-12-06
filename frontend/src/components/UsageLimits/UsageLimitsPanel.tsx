@@ -1,5 +1,5 @@
 // FR-USAGE-007: usage bars under the workspace list, with refresh and settings.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FocusEvent, PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { WindowDialog } from '../dialog';
@@ -8,7 +8,7 @@ import { t } from '../../i18n/i18n.ts';
 import { usageLimitsApi } from '../../services/api.ts';
 import { useWebSocketActions } from '../../contexts/WebSocketContext';
 import { activeAgents, agentClassName, loggedOutAgents } from './usageLimitsModel.ts';
-import { ageText, nextTip, resetText, tipPlacement, TIP_HOVER_DELAY_MS, usageCells, type TipEvent, type TipState } from './usageCellModel.ts';
+import { ageText, nextTip, resetText, tipPlacement, TIP_ESTIMATED_SIZE, TIP_HOVER_DELAY_MS, usageCells, type TipEvent, type TipState } from './usageCellModel.ts';
 import { UsageCellView, UsageTip, type UsageCellHandlers, type UsageCellVariant } from './UsageCells.tsx';
 import { AgentMark } from './AgentMark.tsx';
 import { AGENT_KEYS, SOURCE_KEYS, WINDOW_KEYS } from './usageLimitsMessages.ts';
@@ -66,6 +66,7 @@ export function UsageLimitsPanel({ variant = 'grid' }: { variant?: UsageCellVari
   const [tip, setTip] = useState<TipState>(null);
   const [anchor, setAnchor] = useState<{ key: string; rect: DOMRect } | null>(null);
   const tipRef = useRef<HTMLDivElement | null>(null);
+  const [tipSize, setTipSize] = useState(TIP_ESTIMATED_SIZE);
   const hoverTimer = useRef<number | undefined>(undefined);
   const pointerType = useRef('mouse');
 
@@ -134,6 +135,26 @@ export function UsageLimitsPanel({ variant = 'grid' }: { variant?: UsageCellVari
     return () => document.removeEventListener('pointerdown', onDown, true);
   }, [tipPinned, showTip]);
   useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
+  // Scrolling moves the cell: a hovering tooltip closes, a pinned one follows its cell.
+  useEffect(() => {
+    if (!tip) return undefined;
+    const onScroll = () => {
+      window.clearTimeout(hoverTimer.current);
+      if (!tip.pinned) { showTip({ type: 'scroll' }); return; }
+      const button = [...document.querySelectorAll<HTMLButtonElement>('[data-usage-cell]')].find((el) => el.dataset.usageCell === tip.key);
+      if (button) setAnchor({ key: tip.key, rect: button.getBoundingClientRect() });
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', onScroll, { capture: true });
+  }, [tip, showTip]);
+  // The tooltip is placed with its measured size, so one near the window's edge stays inside it.
+  useLayoutEffect(() => {
+    const el = tipRef.current;
+    if (!el) return;
+    const width = el.offsetWidth;
+    const height = el.offsetHeight;
+    if (width > 0 && height > 0 && (width !== tipSize.width || height !== tipSize.height)) setTipSize({ width, height });
+  });
 
   const refresh = () => {
     setSpinning(true);
@@ -149,7 +170,7 @@ export function UsageLimitsPanel({ variant = 'grid' }: { variant?: UsageCellVari
 
   const cells = usageCells(state.view);
   const showClaudeOff = claudeOff && !hasClaude;
-  const openDetail = () => { showTip({ type: 'open' }); load(); setDetailOpen(true); };
+  const openDetail = () => { window.clearTimeout(hoverTimer.current); showTip({ type: 'open' }); load(); setDetailOpen(true); };
   const handlers: UsageCellHandlers = {
     onPointerEnter: (key, event: PointerEvent<HTMLButtonElement>) => {
       if (event.pointerType !== 'mouse') return;
@@ -171,7 +192,7 @@ export function UsageLimitsPanel({ variant = 'grid' }: { variant?: UsageCellVari
     },
   };
   const tipCell = tip && anchor?.key === tip.key ? cells.find((cell) => cell.key === tip.key) : undefined;
-  const placement = tipCell && anchor ? tipPlacement(anchor.rect, variant, window.innerWidth) : null;
+  const placement = tipCell && anchor ? tipPlacement(anchor.rect, variant, { width: window.innerWidth, height: window.innerHeight }, tipSize) : null;
 
   return (
     <div className={variant === 'rail' ? 'usage-panel usage-panel-rail' : 'usage-panel usage-panel-compact'} data-testid="usage-limits-panel">
@@ -188,7 +209,7 @@ export function UsageLimitsPanel({ variant = 'grid' }: { variant?: UsageCellVari
       )}
       {tipCell && placement && createPortal(
         <UsageTip cell={tipCell} now={now} pinned={tip?.pinned === true} tipRef={tipRef} onOpenDetail={openDetail}
-          style={{ left: placement.left, top: placement.top, transform: placement.above ? 'translateY(-100%)' : undefined }} />,
+          style={{ left: placement.left, top: placement.top }} />,
         document.body,
       )}
       {detailOpen && (
