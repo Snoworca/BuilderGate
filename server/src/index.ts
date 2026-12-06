@@ -1783,6 +1783,7 @@ async function startServer(): Promise<void> {
       // @req FR-USAGE-005 AC-5 FR-USAGE-008: the WSL folder is the default distribution's home unless
       // BUILDERGATE_AGENT_WSL_HOME names another, so only then does a default-distribution session hold it.
       wslHeld: (distro) => sessionsHoldDistro(sessionManager.listShellLaunches(), distro, process.env.BUILDERGATE_AGENT_WSL_HOME ? null : distro),
+      shellStarts: (listener) => sessionManager.addShellStartListener(listener),
     });
     usageLimitsService = new UsageLimitsService({
       machine: os.hostname(),

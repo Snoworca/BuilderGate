@@ -169,6 +169,8 @@ function wslDistroOf(configDir: string): string | null {
   return /^\\\\wsl(?:\.localhost|\$)\\([^\\]+)/iu.exec(configDir)?.[1] ?? null;
 }
 
+const isWslCommand = (command: string) => /(^|[\\/])wsl(\.exe)?$/iu.test(command.replace(/^['"]|['"]$/g, ''));
+
 /** How a terminal session's shell was started. */
 export interface ShellLaunch {
   command: string;
@@ -180,7 +182,7 @@ export interface ShellLaunch {
  * undefined when it is not a WSL session or the name cannot be told.
  */
 function launchDistro(launch: ShellLaunch): string | null | undefined {
-  if (!/(^|[\\/])wsl(\.exe)?$/iu.test(launch.command.replace(/^['"]|['"]$/g, ''))) return undefined;
+  if (!isWslCommand(launch.command)) return undefined;
   const at = launch.args.findIndex((arg) => arg === '-d' || arg === '--distribution');
   if (at < 0) return null;
   return launch.args[at + 1] || undefined;
@@ -205,6 +207,8 @@ export interface UsageSourcesDeps {
   pollFile?: PollFile;
   /** FR-USAGE-005 AC-5: whether a live BuilderGate session holds this WSL distribution. */
   wslHeld?: (distro: string) => boolean;
+  /** FR-USAGE-005 AC-5: calls the listener as each BuilderGate session starts; returns what unsubscribes. */
+  shellStarts?: (listener: (launch: ShellLaunch) => void) => () => void;
 }
 
 export function createUsageSources(deps: UsageSourcesDeps = {}) {
@@ -238,7 +242,13 @@ export function createUsageSources(deps: UsageSourcesDeps = {}) {
     watchUsage(onChange: () => void): () => void {
       onUsageChange = onChange;
       syncPolls();
+      // @req FR-USAGE-005 AC-5: a WSL session may start a distribution the last read skipped; one
+      // reread puts its folder in the watch list without waiting for the interval.
+      const unsubscribe = deps.shellStarts?.((launch) => {
+        if (isWslCommand(launch.command)) onUsageChange?.();
+      });
       return () => {
+        unsubscribe?.();
         onUsageChange = null;
         syncPolls();
       };

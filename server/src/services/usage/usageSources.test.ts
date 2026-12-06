@@ -285,12 +285,12 @@ test('FR-USAGE-005 AC-5: a WSL session starting after the last read refreshes on
   let distroRuns = false;
   let locationReads = 0;
   const launches: Array<{ command: string; args: string[] }> = [];
-  let startListener: ((launch: { command: string; args: readonly string[] }) => void) | null = null;
+  const starts = { listener: null as ((launch: { command: string; args: readonly string[] }) => void) | null };
   const polled = new Map<string, () => void>();
   const sources = createUsageSources({
     locations: async () => { locationReads += 1; return { codex: [], claude: distroRuns ? [local, wsl] : [local] }; },
     wslHeld: () => launches.length > 0,
-    shellStarts: (listener) => { startListener = listener; return () => { startListener = null; }; },
+    shellStarts: (listener) => { starts.listener = listener; return () => { starts.listener = null; }; },
     pollFile: (file, _intervalMs, onChange) => { polled.set(file, onChange); return () => { polled.delete(file); }; },
   });
   const wslFile = path.join(wsl.configDir, 'buildergate-usage.json');
@@ -321,8 +321,8 @@ test('FR-USAGE-005 AC-5: a WSL session starting after the last read refreshes on
 
     distroRuns = true; // a WSL tab opens in BuilderGate
     launches.push({ command: 'wsl.exe', args: [] });
-    assert.ok(startListener, 'the sources listen for session starts');
-    startListener!(launches[0]);
+    assert.ok(starts.listener, 'the sources listen for session starts');
+    starts.listener(launches[0]);
     await wait(1000);
     assert.equal(locationReads - readsBefore, 1, 'one refresh on the session start');
     assert.equal(polled.has(wslFile), true, 'the WSL folder is watched now');
@@ -333,7 +333,7 @@ test('FR-USAGE-005 AC-5: a WSL session starting after the last read refreshes on
     await wait(2000);
     assert.equal(announced - announcedBefore, 1, 'the change is announced within 2 s');
 
-    startListener!({ command: 'powershell.exe', args: [] });
+    starts.listener({ command: 'powershell.exe', args: [] });
     await wait(800);
     assert.equal(locationReads - readsBefore, 2, 'a non-WSL session start reads nothing');
   } finally {
