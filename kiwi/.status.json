@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-06T06:59:22.084Z",
+  "generatedAt": "2026-12-06T07:01:00.130Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "feefec73604974f43bda41608b20ffbb3e86230e22292c7a41c4b7115f1c5df7",
+    "value": "66c9bb5ffba1fb2afd87f0a80fac172c818121ac126e0d8e73af96c0e64446f1",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -92,9 +92,9 @@
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
-        "sha256": "544a6d53249056c136723830798f28cbd71b7599cef8224b4ebb1f96bf1a2c36",
-        "size": 314872,
-        "mtimeMs": 1796540361798.7373
+        "sha256": "025ac1397f7585ad1d026246211475024a8dca99063b41c73b2f4f0944d3d314",
+        "size": 315314,
+        "mtimeMs": 1796540459858.6423
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",

@@ -248,6 +248,12 @@ export function connectFailureKey(code: string | undefined): ConnectFailureKey |
   }
 }
 
+// @req FR-MSG-008 AC-22
+/** What a redeemed code says: an invite opened, or a contact link saved and now connecting (it is not connected yet). */
+export function codeRedeemedKey(kind: 'contact' | 'invite'): 'messenger.contacts.codeConnecting' | 'messenger.contacts.inviteRedeemed' {
+  return kind === 'invite' ? 'messenger.contacts.inviteRedeemed' : 'messenger.contacts.codeConnecting';
+}
+
 /**
  * FR-MSG-008 AC-10 (FND-302): an add the server refused because the participant's connection here is its MCP remote link
  * stays in the members panel, which says that link must go first; any other failure falls back to the contacts dialog.
@@ -394,6 +400,9 @@ export type ContactStatusKey =
   | 'messenger.contact.pendingIn'
   | 'messenger.contact.fingerprintChanged'
   | 'messenger.contact.remoteMcpLink'
+  | 'messenger.contact.authFailed'
+  | 'messenger.contact.refused'
+  | 'messenger.contact.timedOut'
   | 'messenger.error.LINK_SAVE_FAILED'
   | 'messenger.error.LAN_ADDRESS_DENIED';
 
@@ -404,6 +413,10 @@ export function contactStatus(contact: Contact, now: Date): { key: ContactStatus
   if (contact.error === 'PEER_HAS_MCP_LINK') return { key: 'messenger.contact.remoteMcpLink' };
   // FR-MSG-008 AC-16: the other PC's allow list refused the link -- the same cause an address add shows.
   if (contact.error === 'LAN_ADDRESS_DENIED') return { key: 'messenger.error.LAN_ADDRESS_DENIED' };
+  // FR-MSG-008 AC-21 (#266): these causes are not "PC off"; an auth failure means the other PC still holds the old key.
+  if (contact.error === 'PEER_AUTH_FAILED') return { key: 'messenger.contact.authFailed' };
+  if (contact.error === 'CONNECTION_REFUSED') return { key: 'messenger.contact.refused' };
+  if (contact.error === 'CONNECTION_TIMEOUT') return { key: 'messenger.contact.timedOut' };
   if (contact.awaitingAcceptance === true) return { key: 'messenger.contact.awaitingAcceptance' };
   switch (contact.state) {
     case 'connected': return { key: 'messenger.contact.connected' };
