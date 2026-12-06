@@ -85,6 +85,20 @@ async function reserveAdjacentPortPair(attempts = 50): Promise<number> {
   throw new Error(`no adjacent free port pair after ${attempts} attempts`);
 }
 
+/**
+ * index.ts opens the MCP listener on BUILDERGATE_MCP_PORT (3333 without it) and, by default, the
+ * messenger LAN listener on that port + 1. Without a port of its own every child of this suite
+ * would open 3333 and 3334, which an installed BuilderGate uses on the same machine. The pair
+ * handed out here stays clear of the child's PORT pair.
+ */
+async function reserveMcpPort(serverPort: number, attempts = 50): Promise<number> {
+  for (let i = 0; i < attempts; i += 1) {
+    const lanPort = await reserveAdjacentPortPair();
+    if (Math.abs(lanPort - serverPort) >= 2) return lanPort - 1;
+  }
+  throw new Error(`no MCP port pair clear of ${serverPort} after ${attempts} attempts`);
+}
+
 function get(port: number, at: string): Promise<number | null> {
   return new Promise((resolve) => {
     const req = https.request(
@@ -141,7 +155,7 @@ async function waitHealthy(port: number, cancelled: { done: boolean }): Promise<
   return false;
 }
 
-function childEnv(configPath: string, root: string, port: number): NodeJS.ProcessEnv {
+function childEnv(configPath: string, root: string, port: number, mcpPort: number): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
   // The shell running the suite may carry any of these, and one of them
   // silently redirects the child away from the fixture. Drop the whole prefix
@@ -150,6 +164,8 @@ function childEnv(configPath: string, root: string, port: number): NodeJS.Proces
     if (key.startsWith('BUILDERGATE_')) delete env[key];
   }
   delete env.DEV_FRONTEND_PORT;
+  // Set after the loop above, which would otherwise remove it with the rest of the prefix.
+  env.BUILDERGATE_MCP_PORT = String(mcpPort);
   env.BUILDERGATE_CONFIG_PATH = configPath;
   // Read by both SSLService and the config loader. Without it the child writes
   // certificates and state into the checked-out server/ directory.
@@ -212,7 +228,7 @@ async function negotiateWithServerConfigured(
 ${realtimeBlock}}
 `, 'utf-8');
 
-  const env = childEnv(configPath, root, port);
+  const env = childEnv(configPath, root, port, await reserveMcpPort(port));
   assert.equal(env.BUILDERGATE_SERVER_ROOT, root, 'the child must be pointed away from the checked-out server root');
 
   const child = spawn(process.execPath, [TSX_CLI, ENTRY], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -410,7 +426,7 @@ async function readFirstBinaryOutputOnDefaultConfig(): Promise<{
 }
 `, 'utf-8');
 
-  const env = childEnv(configPath, root, port);
+  const env = childEnv(configPath, root, port, await reserveMcpPort(port));
   const child = spawn(process.execPath, [TSX_CLI, ENTRY], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
   live.add(child);
   const log: string[] = [];
