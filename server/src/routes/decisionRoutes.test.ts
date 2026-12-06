@@ -17,6 +17,7 @@ import type { SqliteDatabase } from '../utils/nodeSqlite.js';
 import type { DecisionService } from '../services/decision/DecisionService.js';
 import { decisionExportFileName } from '../services/decision/decisionExportHtml.js';
 import { createHash } from 'node:crypto';
+import { decisionBackgroundFrame } from '../services/decision/decisionHtmlFrame.js';
 
 const body = JSON.stringify({
   title: 'Login persistence',
@@ -579,6 +580,29 @@ test('IR-DEC-006 AC-4 AC-5 AC-6 AC-7 FR-DEC-007 AC-9: the import routes stage as
         const refused = await call(method, '/api/decisions/' + id + route, data);
         assert.deepEqual([refused.status, refused.json.error.code, refused.json.decision.status], [409, 'DECISION_STATE_CONFLICT', 'dismissed'], method + ' ' + route);
       }
+    });
+  });
+});
+
+// @req SEC-DEC-004 AC-2
+// @req FR-DEC-003 AC-23
+test('SEC-DEC-004 AC-2 FR-DEC-003 AC-23: the window REST answer carries the frame of the shared wrapper only for a request with backgroundHtml', async () => {
+  await withFeature(async (service) => {
+    const html = '<p onclick="go()">Hi</p>';
+    const framedBody = JSON.stringify({ ...JSON.parse(body), backgroundHtml: html });
+    assert.equal(service.register({ body, requester }).ok, true);
+    const registered = service.register({ body: framedBody, requester });
+    assert.equal(registered.ok, true, JSON.stringify(registered));
+    await withRoutes(service, async (call) => {
+      const plain = await call('GET', '/api/decisions/DR-0001');
+      assert.equal('backgroundFrame' in plain.json.decision, false);
+      const framed = await call('GET', '/api/decisions/DR-0002');
+      assert.equal(framed.status, 200);
+      assert.deepEqual(framed.json.decision.backgroundFrame, decisionBackgroundFrame(JSON.parse(framedBody)));
+      assert.equal(framed.json.decision.request.backgroundHtml, html, 'the stored HTML as it is');
+      const saved = await call('PUT', '/api/decisions/DR-0002/draft', draft);
+      assert.equal(saved.status, 200);
+      assert.deepEqual(saved.json.decision.backgroundFrame, framed.json.decision.backgroundFrame, 'every decision answer keeps the frame');
     });
   });
 });

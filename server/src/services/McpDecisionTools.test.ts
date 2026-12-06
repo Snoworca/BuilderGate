@@ -199,7 +199,7 @@ test('IR-DEC-002 AC-10: the tool list has no tool that waits for the answer, dec
   }
   // No argument turns a tool into one that waits or decides. The peer-link argument server is SEC-DEC-001 AC-4's concern.
   const expectedArguments: Record<string, string[]> = {
-    'buildergate.decision.request': ['background', 'items', 'lang', 'references', 'replaces', 'title'],
+    'buildergate.decision.request': ['background', 'backgroundHtml', 'items', 'lang', 'references', 'replaces', 'title'],
     'buildergate.decision.get': ['id'],
     'buildergate.decision.list': ['status'],
     'buildergate.decision.cancel': ['id', 'reason'],
@@ -265,6 +265,68 @@ test('IR-DEC-002 AC-3: decision.request accepts every field of the request forma
 
   const noAllowOther = await call('buildergate.decision.request', minimal('allowOther left out'));
   assert.equal(noAllowOther.ok, true, 'allowOther is optional (default true)');
+});
+
+// @req IR-DEC-002 AC-3 AC-15
+test('IR-DEC-002 AC-3 AC-15: the request schema describes an optional backgroundHtml string and still refuses unknown fields', async () => {
+  const { listTools } = await harness();
+  const tool = (listTools().tools as Rec[]).find((entry) => entry.name === 'buildergate.decision.request') as Rec;
+  const schema = tool.inputSchema as Rec;
+  assert.equal(schema.additionalProperties, false);
+  const property = (schema.properties as Rec).backgroundHtml as Rec;
+  assert.equal(property?.type, 'string');
+  assert.match(String(property.description), /HTML/);
+  assert.ok(!(schema.required as string[]).includes('backgroundHtml'), 'optional');
+});
+
+// @req IR-DEC-002 AC-15
+test('IR-DEC-002 AC-15: backgroundHtml up to 131,072 UTF-8 bytes is stored unchanged and is not checked as a markdown field', async () => {
+  const { call, service } = await harness();
+  // Read as markdown this would break the 20,000-character and 3,000-line limits of a markdown field.
+  const html = '<style>td{color:red}</style>\n<table><tr><td onclick="x()">a &amp; b</td></tr></table>\n' + '- not a list\n'.repeat(3_500);
+  const answer = await call('buildergate.decision.request', { ...minimal(), background: 'Short **markdown**.', backgroundHtml: html });
+  assert.equal(answer.ok, true, JSON.stringify(answer).slice(0, 300));
+  const stored = service.get(String(answer.id));
+  assert.equal((stored as { decision: { request: Rec } }).decision.request.backgroundHtml, html);
+  const full = await call('buildergate.decision.request', { ...minimal('at the limit'), backgroundHtml: 'a'.repeat(131_072) });
+  assert.equal(full.ok, true, 'exactly 131,072 bytes');
+});
+
+// @req IR-DEC-002 AC-15
+test('IR-DEC-002 AC-15: backgroundHtml over 131,072 UTF-8 bytes answers DECISION_TOO_LARGE, a non-string or NUL answers DECISION_INVALID, and nothing is stored', async () => {
+  const { call, service } = await harness();
+  const before = storedCount(service);
+  // 131,072 characters, one of them two bytes: counted in bytes, not characters.
+  const over = await call('buildergate.decision.request', { ...minimal(), backgroundHtml: 'a'.repeat(131_071) + 'é' });
+  assert.equal(over.ok, false);
+  assert.equal(over.code, 'DECISION_TOO_LARGE');
+  assert.equal(over.field, 'backgroundHtml');
+  assert.equal(over.limit, 131_072);
+  for (const value of [42, null, ['<p>x</p>'], { html: 'x' }, true, '<p>a\u0000b</p>']) {
+    const refused = await call('buildergate.decision.request', { ...minimal(), backgroundHtml: value });
+    assert.equal(refused.ok, false, JSON.stringify(value));
+    assert.equal(refused.code, 'DECISION_INVALID', JSON.stringify(value));
+    assert.equal(refused.path, 'backgroundHtml', JSON.stringify(value));
+  }
+  // Within its own limit, but counted inside the 256 KB of the whole request.
+  const total = await call('buildergate.decision.request', {
+    title: 't', backgroundHtml: 'a'.repeat(131_072),
+    items: Array.from({ length: 7 }, (_, n) => ({ title: 'i' + n, type: 'text', detail: 'y'.repeat(19_000) })),
+  });
+  assert.equal(total.code, 'DECISION_TOO_LARGE');
+  assert.equal(total.field, 'request');
+  assert.equal(storedCount(service), before);
+});
+
+// @req SEC-DEC-004 AC-11
+test('SEC-DEC-004 AC-11: decision.get returns backgroundHtml as stored, scripts and all', async () => {
+  const { call } = await harness();
+  const html = '<script>document.title = "x"</script><p onmouseover="y()">Hi</p><a href="javascript:z()">z</a>';
+  const answer = await call('buildergate.decision.request', { ...minimal(), backgroundHtml: html });
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  const read = await call('buildergate.decision.get', { id: answer.id });
+  assert.equal(read.ok, true);
+  assert.equal((read.request as Rec).backgroundHtml, html);
 });
 
 test('IR-DEC-002 AC-4: a request over a size limit answers DECISION_TOO_LARGE with the field and the limit and stores nothing', async () => {
