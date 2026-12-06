@@ -2464,7 +2464,7 @@
   "shortcut.action.newTab": "Open a new tab",
   "contextMenu.todo.show": "Open to-do list",
   "contextMenu.todo.hide": "Close to-do list",
-  "contextMenu.todo.dock": "Bring the to-do list back to the page",
+  "contextMenu.todo.dock": "Return the to-do list to the page",
   "todo.title": "To-do",
   "todo.button": "To-do list",
   "todo.buttonPoppedOut": "To-do list · open in a separate window",

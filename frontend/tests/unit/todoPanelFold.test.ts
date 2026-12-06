@@ -331,6 +331,8 @@ function panelHarness(items: TodoItem[], panel: Record<string, unknown> = {}) {
     useResponsive: () => ({ isTouchInput: false }), popoutControls: () => ({ popOut: true, dock: false }), usePoppedWindow: () => null,
     requestPopOut: noop, usePopOutRequest: () => null, TODO_WINDOW_WAIT_MS: 5000, panelRect: () => ({ x: 0, y: 0, width: 320, height: 600 }), TODO_POPOUT: { id: 'todo', titleKey: 'todo.title' },
     TODO_WINDOW_MIN_SIZE: { width: 240, height: 200 }, WindowDialog: 'window-dialog', Banner: 'ui-banner',
+    // FR-TODO-009 AC-10: the list drawn into its own container; here it stays in the tree.
+    createPortal: (node: unknown) => node, PopoutCompanions: 'popout-companions', TodoContentSlot: 'todo-content-slot',
   });
   const draw = () => { next = 0; return render({ isMobile: false }); };
   const rowOf = (tree: React.ReactNode, id: number) =>

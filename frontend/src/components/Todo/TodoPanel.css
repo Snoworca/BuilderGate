@@ -617,3 +617,15 @@
   display: inline-flex;
   pointer-events: none;
 }
+
+/* @req FR-TODO-009 AC-10: the list's own container, moved between the panel and the separate window,
+   takes the room under the header like the list did. */
+.todo-panel__slot,
+.todo-panel__body,
+.todo-panel__content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}

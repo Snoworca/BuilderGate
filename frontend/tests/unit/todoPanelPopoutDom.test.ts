@@ -386,6 +386,9 @@ test('FR-TODO-009 AC-10: detaching and docking move the same list, with the entr
     input.dispatchEvent(new (view().Event)('input', { bubbles: true }));
   });
   const list = treeOf(document) as HTMLElement;
+  // jsdom lays nothing out; a list taller than its box, scrolled part of the way, as in a browser.
+  Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 1000 });
+  Object.defineProperty(list, 'clientHeight', { configurable: true, value: 200 });
   list.scrollTop = 40;
 
   const popup = await popOut();
