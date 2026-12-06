@@ -8007,6 +8007,11 @@ export class SessionManager {
     return Math.min(this.runtimePtyConfig.maxSnapshotBytes, 262_144);
   }
 
+  // @req FR-BGSTAB-016 AC-7
+  getMaxSnapshotBytes(): number {
+    return this.runtimePtyConfig.maxSnapshotBytes;
+  }
+
   // @req REL-BGSTAB-008
   getScreenRepairQueuePolicy(): {
     maxBytes: number;

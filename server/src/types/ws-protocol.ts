@@ -1181,7 +1181,10 @@ export interface WsRouterObservabilitySnapshot {
   maxReplayQueueLengthObserved: number;
   transportQueuedClientCount: number;
   transportOutputQueuedBytes: number;
+  /** Every waiting byte outside the output budget, recovery snapshots included. */
   transportControlQueuedBytes: number;
+  /** FR-BGSTAB-016 AC-7: the share of transportControlQueuedBytes held by screen-snapshot and screen-repair. */
+  transportRecoveryQueuedBytes: number;
   maxTransportQueuedBytesObserved: number;
   maxServerBufferedAmountObserved: number;
   transportBackpressureObserveCount: number;

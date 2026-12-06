@@ -58,19 +58,23 @@ import {
 import { buildInputDebugDetails, sanitizeClientInputDebugMetadata } from '../utils/inputDebugMetadata.js';
 import { inputReliabilityMode as configuredInputReliabilityMode } from '../utils/inputReliabilityMode.js';
 import {
+  chargeTransportMessageBytes,
   clearTransportMessages,
   createWsTransportMessage,
   createWsTransportQueueState,
   dequeueNextTransportMessage,
   getLastTerminalTransportMessage,
+  getRecoverySnapshotQueueMaxBytes,
   getTransportMessagesInPriorityOrder,
   hasTransportQueuedMessages,
+  isRecoverySnapshotMessage,
   isSupersededRepairTransportMessage,
   isSupersededRecoveryTransportMessage,
   isOutputBudgetMessage,
   peekNextTransportMessage,
   prependTransportMessage,
   pushTransportMessage,
+  releaseTransportMessageBytes,
   removeTransportMessages,
   replaceLastTerminalTransportMessage,
   tryCoalesceOutputMessage,
@@ -3318,6 +3322,7 @@ export class WsRouter {
         ? this.splitSocketGroups.get(ws)?.control
         : ws;
       if (control) this.terminateFairDeliverySession(control, sessionId);
+      this.discardQueuedRecoverySnapshots(ws, sessionId);
 
       const subscribers = this.sessionSubscribers.get(sessionId);
       if (subscribers) {
@@ -3328,6 +3333,9 @@ export class WsRouter {
       }
 
       meta.subscribedSessions.delete(sessionId);
+      // @req REL-BGSTAB-012 AC-10
+      this.terminalDeliveryVisibilityBySocket.get(ws)?.delete(sessionId);
+      if (control) this.terminalDeliveryVisibilityBySocket.get(control)?.delete(sessionId);
       this.retireTerminalBinaryChannels(ws, sessionId, 'unsubscribed');
       meta.terminalAuthorityRecoveryEvidence?.delete(sessionId);
       if (viewGeneration !== undefined) {
@@ -6649,6 +6657,7 @@ export class WsRouter {
     let transportQueuedClientCount = 0;
     let transportOutputQueuedBytes = 0;
     let transportControlQueuedBytes = 0;
+    let transportRecoveryQueuedBytes = 0;
     for (const meta of this.clients.values()) {
       replayPendingCount += meta.replayPendingSessions.size;
       screenRepairPendingCount += this.getScreenRepairPendingSessions(meta).size;
@@ -6662,7 +6671,8 @@ export class WsRouter {
         transportQueuedClientCount += 1;
       }
       transportOutputQueuedBytes += transport.outputBytes;
-      transportControlQueuedBytes += transport.controlBytes;
+      transportControlQueuedBytes += transport.controlBytes + transport.recoveryBytes;
+      transportRecoveryQueuedBytes += transport.recoveryBytes;
     }
 
     return {
@@ -6677,6 +6687,7 @@ export class WsRouter {
       transportQueuedClientCount,
       transportOutputQueuedBytes,
       transportControlQueuedBytes,
+      transportRecoveryQueuedBytes,
       maxTransportQueuedBytesObserved: this.maxTransportQueuedBytesObserved,
       maxServerBufferedAmountObserved: this.maxServerBufferedAmountObserved,
       transportBackpressureObserveCount: this.transportBackpressureObserveCount,
@@ -7290,12 +7301,24 @@ export class WsRouter {
       return true;
     }
 
-    if (state.controlBytes + message.byteLength > limits.perClientControlQueueMaxBytes) {
+    // @req FR-BGSTAB-016 AC-6 AC-7
+    if (isRecoverySnapshotMessage(message)) {
+      const recoveryQueueMaxBytes = getRecoverySnapshotQueueMaxBytes({
+        subscribedSessionCount: this.clients.get(ws)?.subscribedSessions.size ?? 0,
+        maxSnapshotBytes: this.sessionManager.getMaxSnapshotBytes(),
+        controlQueueMaxBytes: limits.perClientControlQueueMaxBytes,
+      });
+      if (state.recoveryBytes + message.byteLength > recoveryQueueMaxBytes) {
+        this.transportQueueOverflowCount += 1;
+        this.closeBackpressuredClient(ws, 'recovery-queue-overflow');
+        return false;
+      }
+    } else if (state.controlBytes + message.byteLength > limits.perClientControlQueueMaxBytes) {
       this.transportQueueOverflowCount += 1;
       this.closeBackpressuredClient(ws, 'control-queue-overflow');
       return false;
     }
-    state.controlBytes += message.byteLength;
+    chargeTransportMessageBytes(state, message);
     pushTransportMessage(state, message);
     this.updateTransportQueueHighWater(state);
     this.scheduleTransportFlush(ws, state);
@@ -7328,11 +7351,7 @@ export class WsRouter {
     if (!next) {
       return;
     }
-    if (isOutputBudgetMessage(next)) {
-      state.outputBytes = Math.max(0, state.outputBytes - next.byteLength);
-    } else {
-      state.controlBytes = Math.max(0, state.controlBytes - next.byteLength);
-    }
+    releaseTransportMessageBytes(state, next);
     this.sendRawTransportMessage(ws, next, state);
   }
 
@@ -7537,8 +7556,7 @@ export class WsRouter {
     }
     message.canarySendFailureCount = (message.canarySendFailureCount ?? 0) + 1;
     prependTransportMessage(state, message);
-    if (isOutputBudgetMessage(message)) state.outputBytes += message.byteLength;
-    else state.controlBytes += message.byteLength;
+    chargeTransportMessageBytes(state, message);
     this.updateTransportQueueHighWater(state);
     return message.canarySendFailureCount;
   }
@@ -7668,6 +7686,7 @@ export class WsRouter {
     clearTransportMessages(state);
     state.outputBytes = 0;
     state.controlBytes = 0;
+    state.recoveryBytes = 0;
     state.sending = false;
     state.flushTimer = null;
     this.transportQueues.delete(ws);
@@ -7687,7 +7706,7 @@ export class WsRouter {
   private updateTransportQueueHighWater(state: WsTransportQueueState): void {
     this.maxTransportQueuedBytesObserved = Math.max(
       this.maxTransportQueuedBytesObserved,
-      state.outputBytes + state.controlBytes,
+      state.outputBytes + state.controlBytes + state.recoveryBytes,
     );
   }
 
@@ -7735,11 +7754,7 @@ export class WsRouter {
       this.clearTransportQueueState(ws);
       return;
     }
-    if (isOutputBudgetMessage(next)) {
-      state.outputBytes = Math.max(0, state.outputBytes - next.byteLength);
-    } else {
-      state.controlBytes = Math.max(0, state.controlBytes - next.byteLength);
-    }
+    releaseTransportMessageBytes(state, next);
     this.sendRawTransportMessage(ws, next, state);
   }
 
@@ -7752,11 +7767,7 @@ export class WsRouter {
       this.clearTransportQueueState(ws);
       return;
     }
-    if (isOutputBudgetMessage(next)) {
-      state.outputBytes = Math.max(0, state.outputBytes - next.byteLength);
-    } else {
-      state.controlBytes = Math.max(0, state.controlBytes - next.byteLength);
-    }
+    releaseTransportMessageBytes(state, next);
     this.sendRawTransportMessage(ws, next, state);
   }
 
@@ -7784,6 +7795,17 @@ export class WsRouter {
         snapshotSeq: pending.snapshotSeq,
       });
     }
+  }
+
+  // @req FR-BGSTAB-016 AC-7
+  private discardQueuedRecoverySnapshots(ws: WebSocket, sessionId: string): void {
+    const state = this.transportQueues.get(ws);
+    if (!state) {
+      return;
+    }
+    removeTransportMessages(state, message => (
+      message.sessionId === sessionId && isRecoverySnapshotMessage(message)
+    ));
   }
 
   // @req REL-BGSTAB-008

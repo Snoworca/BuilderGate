@@ -14,7 +14,9 @@ import {
 import {
   createWsTransportMessage,
   createFairTerminalDeliveryScheduler,
+  getRecoverySnapshotQueueMaxBytes,
   getTransportMessagesInPriorityOrder,
+  RECOVERY_SNAPSHOT_JSON_WORST_CASE_EXPANSION,
   type WsTransportMessage,
   type WsTransportQueueState,
 } from './wsSendPolicy.js';
@@ -123,6 +125,7 @@ function createRouter(terminalResourcePolicyAuthority?: {
     isSessionReady: () => true,
     getScreenSnapshot: () => screenSnapshot,
     getReplayQueueLimit: () => 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     registerRetainedTerminalClientView: () => ({ ok: true }),
     establishRetainedTerminalMutationLease: (
       sessionId: string,
@@ -1505,6 +1508,464 @@ test('safe-send preserves output queued while a previous output send is in fligh
         .transportOutputQueuedBytes,
       0,
     );
+  } finally {
+    router.destroy();
+  }
+});
+
+const RECOVERY_BUDGET_WS_LIMITS = {
+  serverBufferedHighWaterBytes: 8 * 1024 * 1024,
+  serverBufferedHardLimitBytes: 32 * 1024 * 1024,
+  perClientOutputQueueMaxBytes: 2 * 1024 * 1024,
+  perClientControlQueueMaxBytes: 262_144,
+  outputCoalesceWindowMs: 1,
+};
+
+function createRecoveryBudgetRouter(snapshotData: string, maxSnapshotBytes = 2_097_152): WsRouter {
+  const router = createRouter(undefined, 'safe-send-enforce', {
+    seq: 7,
+    cols: 120,
+    rows: 40,
+    data: snapshotData,
+    truncated: false,
+    generatedAt: 1,
+    health: 'healthy',
+    authorityEpoch: 'authority-7',
+    authorityRevision: 7,
+  }, RECOVERY_BUDGET_WS_LIMITS);
+  (router as unknown as { sessionManager: { getMaxSnapshotBytes(): number } })
+    .sessionManager.getMaxSnapshotBytes = () => maxSnapshotBytes;
+  return router;
+}
+
+function readTransportQueuedBytes(router: WsRouter): { recovery: number; control: number } {
+  const snapshot = router.getObservabilitySnapshot() as unknown as {
+    transportRecoveryQueuedBytes: number;
+    transportControlQueuedBytes: number;
+  };
+  return { recovery: snapshot.transportRecoveryQueuedBytes, control: snapshot.transportControlQueuedBytes };
+}
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-6 a 16-session subscribe behind an in-flight send queues every recovery snapshot and delivers them in subscription order', () => {
+  // One session of budget (6 x 100 KiB) holds nine 64 KiB snapshots, so only a budget that grows
+  // with every subscribed session lets fifteen wait.
+  const router = createRecoveryBudgetRouter('x'.repeat(64 * 1024), 100 * 1024);
+  const socket = createFakeWs({ deferSendCallbacks: true });
+  const sessionIds = Array.from({ length: 16 }, (_, index) => `session-${index + 1}`);
+
+  try {
+    subscribeForTest(router, socket.ws, 'client-recovery', []);
+    (router as unknown as { handleMessage(ws: typeof socket.ws, raw: string): void })
+      .handleMessage(socket.ws, JSON.stringify({ type: 'subscribe', sessionIds }));
+
+    assert.equal(socket.getCloseCode(), undefined,
+      `a multi-session subscribe must not close the client: ${socket.getCloseReason()}`);
+    assert.equal(socket.sent.length, 1, 'the first snapshot is in flight and the rest wait in the queue');
+    const queuedRecoveryBytes = readTransportQueuedBytes(router).recovery;
+    assert.ok(queuedRecoveryBytes > RECOVERY_BUDGET_WS_LIMITS.perClientControlQueueMaxBytes,
+      'the waiting snapshots are larger than the control budget, so this run exercises the overflow case');
+
+    for (let drained = 0; drained < sessionIds.length + 8; drained += 1) {
+      socket.flushNextSendCallback();
+    }
+
+    const delivered = socket.successful
+      .filter(message => message.type === 'screen-snapshot' || message.type === 'subscribed');
+    assert.deepEqual(
+      delivered.map(message => (message.type === 'subscribed' ? 'subscribed' : message.sessionId)),
+      [...sessionIds, 'subscribed'],
+    );
+    assert.deepEqual(
+      (delivered.at(-1)?.sessions as Array<{ sessionId: string }>).map(entry => entry.sessionId),
+      sessionIds,
+    );
+    assert.equal(
+      queuedRecoveryBytes,
+      delivered.slice(1, -1).reduce((total, message) => total + Buffer.byteLength(JSON.stringify(message)), 0),
+      'the recovery budget held exactly the fifteen snapshots that waited behind the first',
+    );
+    assert.equal(socket.getCloseCode(), undefined);
+    assert.deepEqual(readTransportQueuedBytes(router), { recovery: 0, control: 0 });
+  } finally {
+    router.destroy();
+  }
+});
+
+for (const recoveryType of ['screen-snapshot', 'screen-repair'] as const) {
+  // @req FR-BGSTAB-016
+  test(`FR-BGSTAB-016 AC-7 a waiting ${recoveryType} is counted in the recovery budget and leaves the control budget whole`, () => {
+    const router = createRecoveryBudgetRouter('');
+    const socket = createFakeWs({ deferSendCallbacks: true });
+    const recovery = { type: recoveryType, sessionId: 'session-1', data: 'r'.repeat(300 * 1024) };
+    const recoveryBytes = createWsTransportMessage(recovery).byteLength;
+    const control = { type: 'workspace:updated', data: 'c'.repeat(200 * 1024) };
+    const controlBytes = createWsTransportMessage(control).byteLength;
+
+    try {
+      subscribeForTest(router, socket.ws);
+      router.sendTo(socket.ws, { type: 'pong' });
+      assert.equal(socket.sent.length, 1, 'one send is in flight');
+
+      router.sendTo(socket.ws, recovery);
+      assert.equal(socket.getCloseCode(), undefined,
+        `a recovery snapshot above the control budget must wait, not close: ${socket.getCloseReason()}`);
+      assert.deepEqual(readTransportQueuedBytes(router), { recovery: recoveryBytes, control: recoveryBytes },
+        'transportControlQueuedBytes keeps counting every waiting non-output byte');
+
+      router.sendTo(socket.ws, control);
+      assert.equal(socket.getCloseCode(), undefined,
+        `control below perClientControlQueueMaxBytes must still queue: ${socket.getCloseReason()}`);
+      assert.deepEqual(readTransportQueuedBytes(router), {
+        recovery: recoveryBytes,
+        control: recoveryBytes + controlBytes,
+      });
+
+      router.sendTo(socket.ws, control);
+      assert.equal(socket.getCloseCode(), 1013);
+      assert.match(socket.getCloseReason() ?? '', /control-queue-overflow/);
+    } finally {
+      router.destroy();
+    }
+  });
+}
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-7 control messages that are not recovery snapshots keep lossless-or-close at perClientControlQueueMaxBytes', () => {
+  const router = createRecoveryBudgetRouter('');
+  const socket = createFakeWs({ deferSendCallbacks: true });
+  const control = { type: 'workspace:updated', data: 'c'.repeat(100 * 1024) };
+
+  try {
+    subscribeForTest(router, socket.ws);
+    router.sendTo(socket.ws, { type: 'pong' });
+    router.sendTo(socket.ws, control);
+    router.sendTo(socket.ws, control);
+    assert.equal(socket.getCloseCode(), undefined);
+
+    router.sendTo(socket.ws, control);
+    assert.equal(socket.getCloseCode(), 1013);
+    assert.match(socket.getCloseReason() ?? '', /control-queue-overflow/);
+  } finally {
+    router.destroy();
+  }
+});
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-7 the recovery budget is the subscribed session count times pty.maxSnapshotBytes times the JSON expansion', () => {
+  const maxSnapshotBytes = 100 * 1024;
+  // 90 KiB of ESC is within pty.maxSnapshotBytes and takes 540 KiB on the wire.
+  const snapshot = (replayToken: string) => ({
+    type: 'screen-snapshot',
+    sessionId: 'session-1',
+    replayToken,
+    data: '\x1b'.repeat(90 * 1024),
+  });
+
+  const oneSession = createRecoveryBudgetRouter('', maxSnapshotBytes);
+  const oneSocket = createFakeWs({ deferSendCallbacks: true });
+  try {
+    subscribeForTest(oneSession, oneSocket.ws, 'client-one', ['session-1']);
+    oneSession.sendTo(oneSocket.ws, { type: 'pong' });
+    oneSession.sendTo(oneSocket.ws, snapshot('replay-1'));
+    assert.equal(oneSocket.getCloseCode(), undefined, 'one snapshot fits one session of budget');
+
+    oneSession.sendTo(oneSocket.ws, snapshot('replay-2'));
+    assert.equal(oneSocket.getCloseCode(), 1013);
+    assert.match(oneSocket.getCloseReason() ?? '', /recovery-queue-overflow/);
+  } finally {
+    oneSession.destroy();
+  }
+
+  const twoSessions = createRecoveryBudgetRouter('', maxSnapshotBytes);
+  const twoSocket = createFakeWs({ deferSendCallbacks: true });
+  try {
+    subscribeForTest(twoSessions, twoSocket.ws, 'client-two', ['session-1', 'session-2']);
+    twoSessions.sendTo(twoSocket.ws, { type: 'pong' });
+    twoSessions.sendTo(twoSocket.ws, snapshot('replay-1'));
+    twoSessions.sendTo(twoSocket.ws, snapshot('replay-2'));
+    assert.equal(twoSocket.getCloseCode(), undefined,
+      `two sessions of budget hold both snapshots: ${twoSocket.getCloseReason()}`);
+
+    twoSessions.sendTo(twoSocket.ws, snapshot('replay-3'));
+    assert.equal(twoSocket.getCloseCode(), 1013);
+    assert.match(twoSocket.getCloseReason() ?? '', /recovery-queue-overflow/);
+  } finally {
+    twoSessions.destroy();
+  }
+});
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-7 a snapshot queued for a socket that holds no subscribed session keeps one session of recovery budget', () => {
+  const router = createRecoveryBudgetRouter('', 100 * 1024);
+  const socket = createFakeWs({ deferSendCallbacks: true });
+  const repair = (repairToken: string) => ({
+    type: 'screen-repair',
+    sessionId: 'session-1',
+    repairToken,
+    data: '\x1b'.repeat(90 * 1024),
+  });
+
+  try {
+    subscribeForTest(router, socket.ws, 'client-left', []);
+    router.sendTo(socket.ws, { type: 'pong' });
+    router.sendTo(socket.ws, repair('repair-1'));
+    assert.equal(socket.getCloseCode(), undefined,
+      `a late snapshot below pty.maxSnapshotBytes must wait, not close: ${socket.getCloseReason()}`);
+
+    router.sendTo(socket.ws, repair('repair-2'));
+    assert.equal(socket.getCloseCode(), 1013);
+    assert.match(socket.getCloseReason() ?? '', /recovery-queue-overflow/);
+  } finally {
+    router.destroy();
+  }
+});
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-7 the JSON expansion constant is the worst case of the snapshot serialization', () => {
+  // screen-snapshot and screen-repair have no binary frame, so JSON.stringify is the only encoder.
+  let worstCase = 0;
+  for (let codeUnit = 0; codeUnit <= 0xffff; codeUnit += 1) {
+    const character = String.fromCharCode(codeUnit);
+    const wireBytes = Buffer.byteLength(JSON.stringify(character), 'utf8') - 2;
+    worstCase = Math.max(worstCase, wireBytes / Buffer.byteLength(character, 'utf8'));
+  }
+  assert.equal(RECOVERY_SNAPSHOT_JSON_WORST_CASE_EXPANSION, worstCase);
+
+  // The production frame builder decides, not a stub: it frames OUTPUT only, so a snapshot
+  // offered to a socket that negotiated binary still goes out as JSON.
+  const router = createRouter();
+  const production = router as unknown as {
+    buildTerminalBinaryFrame(group: unknown, message: object, opcode: number): Uint8Array | undefined;
+  };
+  try {
+    for (const type of ['screen-snapshot', 'screen-repair']) {
+      let offered = 0;
+      const queued = createWsTransportMessage(
+        { type, sessionId: 'session-1', data: 'plain' },
+        1,
+        {},
+        {
+          binding: { codec: 'binary', codecEpoch: 1 },
+          encodeBinary: (candidate, opcode) => {
+            offered += 1;
+            return production.buildTerminalBinaryFrame(undefined, candidate, opcode);
+          },
+        },
+      );
+      assert.equal(offered, 1, `${type} must reach the production frame builder`);
+      assert.equal(queued.payload.codec, 'json', `${type} has no binary frame`);
+    }
+  } finally {
+    router.destroy();
+  }
+
+  const controlQueueMaxBytes = 262_144;
+  assert.equal(
+    getRecoverySnapshotQueueMaxBytes({ subscribedSessionCount: 1, maxSnapshotBytes: 2_097_152, controlQueueMaxBytes }),
+    12_582_912,
+  );
+  assert.equal(
+    getRecoverySnapshotQueueMaxBytes({ subscribedSessionCount: 3, maxSnapshotBytes: 102_400, controlQueueMaxBytes }),
+    1_843_200,
+  );
+  assert.equal(
+    getRecoverySnapshotQueueMaxBytes({ subscribedSessionCount: 0, maxSnapshotBytes: 102_400, controlQueueMaxBytes }),
+    614_400,
+    'a socket with no subscribed session keeps one session of budget',
+  );
+  assert.equal(
+    getRecoverySnapshotQueueMaxBytes({ subscribedSessionCount: 1, maxSnapshotBytes: 1024, controlQueueMaxBytes }),
+    controlQueueMaxBytes,
+    'the budget never falls below perClientControlQueueMaxBytes',
+  );
+});
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-7 one snapshot close to pty.maxSnapshotBytes that is mostly ESC waits behind an in-flight send', () => {
+  const maxSnapshotBytes = 300 * 1024;
+  const data = '\x1b'.repeat(maxSnapshotBytes - 1024);
+  const router = createRecoveryBudgetRouter(data, maxSnapshotBytes);
+  const socket = createFakeWs({ deferSendCallbacks: true });
+
+  try {
+    subscribeForTest(router, socket.ws, 'client-escape', []);
+    router.sendTo(socket.ws, { type: 'pong' });
+    (router as unknown as { handleMessage(ws: typeof socket.ws, raw: string): void })
+      .handleMessage(socket.ws, JSON.stringify({ type: 'subscribe', sessionIds: ['session-1'] }));
+
+    assert.equal(socket.getCloseCode(), undefined,
+      `a snapshot within pty.maxSnapshotBytes must not close the client: ${socket.getCloseReason()}`);
+    assert.ok(readTransportQueuedBytes(router).recovery > 5 * maxSnapshotBytes,
+      'the waiting snapshot takes several times its raw size on the wire');
+
+    for (let drained = 0; drained < 4; drained += 1) {
+      socket.flushNextSendCallback();
+    }
+    const snapshot = socket.successful.find(message => message.type === 'screen-snapshot');
+    assert.equal(snapshot?.data, data);
+    assert.equal(socket.getCloseCode(), undefined);
+  } finally {
+    router.destroy();
+  }
+});
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-7 a 60 KiB snapshot under pty.maxSnapshotBytes 65536 waits behind an in-flight send', () => {
+  const router = createRecoveryBudgetRouter('\x1b[m'.repeat(20 * 1024), 65_536);
+  const socket = createFakeWs({ deferSendCallbacks: true });
+
+  try {
+    subscribeForTest(router, socket.ws, 'client-small-cap', []);
+    router.sendTo(socket.ws, { type: 'pong' });
+    (router as unknown as { handleMessage(ws: typeof socket.ws, raw: string): void })
+      .handleMessage(socket.ws, JSON.stringify({ type: 'subscribe', sessionIds: ['session-1'] }));
+
+    assert.equal(socket.getCloseCode(), undefined,
+      `the snapshot must wait, not close: ${socket.getCloseReason()}`);
+    assert.ok(readTransportQueuedBytes(router).recovery > 65_536);
+  } finally {
+    router.destroy();
+  }
+});
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-7 the recovery budget never falls below perClientControlQueueMaxBytes', () => {
+  const maxSnapshotBytes = 1024;
+  const router = createRecoveryBudgetRouter('', maxSnapshotBytes);
+  const socket = createFakeWs({ deferSendCallbacks: true });
+  const repair = (index: number) => ({
+    type: 'screen-repair',
+    sessionId: 'session-1',
+    repairToken: `repair-${index}`,
+    data: '\x1b'.repeat(maxSnapshotBytes),
+  });
+  const repairBytes = createWsTransportMessage(repair(10)).byteLength;
+  const fitting = Math.floor(RECOVERY_BUDGET_WS_LIMITS.perClientControlQueueMaxBytes / repairBytes);
+
+  try {
+    assert.ok(repairBytes > maxSnapshotBytes * RECOVERY_SNAPSHOT_JSON_WORST_CASE_EXPANSION,
+      'the envelope alone puts this snapshot over one session of the scaled budget');
+    subscribeForTest(router, socket.ws);
+    router.sendTo(socket.ws, { type: 'pong' });
+    for (let index = 0; index < fitting; index += 1) {
+      router.sendTo(socket.ws, repair(10 + index));
+    }
+    assert.equal(socket.getCloseCode(), undefined,
+      `snapshots within perClientControlQueueMaxBytes must wait: ${socket.getCloseReason()}`);
+    assert.equal(readTransportQueuedBytes(router).recovery, fitting * repairBytes);
+
+    router.sendTo(socket.ws, repair(10 + fitting));
+    assert.equal(socket.getCloseCode(), 1013);
+    assert.match(socket.getCloseReason() ?? '', /recovery-queue-overflow/);
+  } finally {
+    router.destroy();
+  }
+});
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-7 unsubscribing drops the waiting recovery snapshots of that session and frees their budget', () => {
+  const maxSnapshotBytes = 100 * 1024;
+  const data = '\x1b'.repeat(90 * 1024);
+  const router = createRecoveryBudgetRouter(data, maxSnapshotBytes);
+  const socket = createFakeWs({ deferSendCallbacks: true });
+  const internals = router as unknown as { handleMessage(ws: typeof socket.ws, raw: string): void };
+  const sessionIds = ['session-1', 'session-2', 'session-3', 'session-4'];
+
+  try {
+    subscribeForTest(router, socket.ws, 'client-unsubscribe', []);
+    internals.handleMessage(socket.ws, JSON.stringify({ type: 'subscribe', sessionIds }));
+    assert.equal(socket.sent.length, 1, 'the first snapshot is in flight and three wait');
+    const queuedBeforeUnsubscribe = readTransportQueuedBytes(router).recovery;
+
+    internals.handleMessage(socket.ws, JSON.stringify({
+      type: 'unsubscribe',
+      sessionIds: ['session-2', 'session-3'],
+    }));
+    const queuedAfterUnsubscribe = readTransportQueuedBytes(router).recovery;
+    assert.ok(queuedAfterUnsubscribe < queuedBeforeUnsubscribe);
+
+    // Two sessions stay subscribed. Their budget holds the waiting session-4 snapshot and this
+    // repair, but not the two dropped snapshots as well.
+    router.sendTo(socket.ws, { type: 'screen-repair', sessionId: 'session-4', repairToken: 'repair-4', data });
+    assert.equal(socket.getCloseCode(), undefined,
+      `the freed budget must hold the next snapshot: ${socket.getCloseReason()}`);
+
+    for (let drained = 0; drained < 12; drained += 1) {
+      socket.flushNextSendCallback();
+    }
+    const delivered = socket.successful.filter(message => (
+      message.type === 'screen-snapshot'
+      || message.type === 'screen-repair'
+      || message.type === 'subscribed'
+      || message.type === 'unsubscribed'
+    ));
+    assert.deepEqual(
+      delivered.map(message => `${String(message.type)}:${String(message.sessionId ?? '')}`),
+      [
+        'screen-snapshot:session-1',
+        'screen-snapshot:session-4',
+        'subscribed:',
+        'unsubscribed:session-2',
+        'unsubscribed:session-3',
+        'screen-repair:session-4',
+      ],
+    );
+    assert.equal(queuedAfterUnsubscribe, Buffer.byteLength(JSON.stringify(delivered[1])),
+      'only the session-4 snapshot kept waiting after the unsubscribe');
+    assert.equal(socket.getCloseCode(), undefined);
+    assert.deepEqual(readTransportQueuedBytes(router), { recovery: 0, control: 0 });
+  } finally {
+    router.destroy();
+  }
+});
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-7 direct mode with no transport queue sends recovery snapshots straight out', () => {
+  const router = createRouter(undefined, 'direct', null, RECOVERY_BUDGET_WS_LIMITS);
+  const socket = createFakeWs({ deferSendCallbacks: true });
+  const snapshot = (replayToken: string) => ({
+    type: 'screen-snapshot',
+    sessionId: 'session-1',
+    replayToken,
+    data: 'r'.repeat(300 * 1024),
+  });
+
+  try {
+    subscribeForTest(router, socket.ws);
+    router.sendTo(socket.ws, snapshot('replay-1'));
+    router.sendTo(socket.ws, snapshot('replay-2'));
+    router.sendTo(socket.ws, snapshot('replay-3'));
+
+    assert.equal(socket.sent.length, 3, 'direct mode does not hold snapshots behind an in-flight send');
+    assert.equal(socket.getCloseCode(), undefined);
+    assert.deepEqual(readTransportQueuedBytes(router), { recovery: 0, control: 0 });
+  } finally {
+    router.destroy();
+  }
+});
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-7 a snapshot sent in direct mode while a safe-send queue still drains uses the recovery budget', () => {
+  const router = createRecoveryBudgetRouter('');
+  const socket = createFakeWs({ deferSendCallbacks: true });
+  const snapshot = { type: 'screen-snapshot', sessionId: 'session-1', replayToken: 'replay-1', data: 'r'.repeat(300 * 1024) };
+
+  try {
+    subscribeForTest(router, socket.ws);
+    router.sendTo(socket.ws, { type: 'pong' });
+    router.updateRuntimeConfig({ stabilityModes: { wsSendMode: 'direct' } });
+
+    router.sendTo(socket.ws, snapshot);
+    assert.equal(socket.getCloseCode(), undefined,
+      `the snapshot must wait behind the in-flight send: ${socket.getCloseReason()}`);
+    assert.equal(socket.sent.length, 1);
+    assert.equal(readTransportQueuedBytes(router).recovery, createWsTransportMessage(snapshot).byteLength);
+
+    socket.flushNextSendCallback();
+    socket.flushNextSendCallback();
+    assert.deepEqual(socket.successful.map(message => message.type), ['pong', 'screen-snapshot']);
+    assert.equal(socket.getCloseCode(), undefined);
   } finally {
     router.destroy();
   }
@@ -3037,6 +3498,236 @@ test('REL-BGSTAB-012 settles revoked delivery interest exactly once without paus
       signature,
     );
     assert.equal(internals.sessionSubscribers.get('rel012-revoked-interest-session')?.has(ws) ?? false, true, signature);
+  } finally {
+    router.destroy();
+  }
+});
+
+function createStaleVisibilityHarness() {
+  // The capability admission that installs the scheduler is covered by the tests above; this
+  // fixture starts after it, with a visibility entry the socket recorded while it was hidden.
+  const router = createRouter(undefined, 'safe-send-enforce', {
+    seq: 7,
+    cols: 120,
+    rows: 40,
+    data: 'snapshot',
+    truncated: false,
+    generatedAt: 1,
+    health: 'healthy',
+    authorityEpoch: 'authority-7',
+    authorityRevision: 7,
+  }, RECOVERY_BUDGET_WS_LIMITS);
+  const socket = createFakeWs();
+  const sessionId = 'visibility-resubscribe-session';
+  const connectionEpoch = 'visibility-resubscribe-epoch';
+  const internals = router as unknown as {
+    handleMessage(target: typeof socket.ws, raw: string): void;
+    createFairDeliveryScheduler(target: typeof socket.ws, epoch: string): ReturnType<typeof createFairTerminalDeliveryScheduler>;
+    fairDeliverySchedulers: Map<typeof socket.ws, {
+      connectionEpoch: string;
+      scheduler: ReturnType<typeof createFairTerminalDeliveryScheduler>;
+    }>;
+    terminalDeliveryVisibilityBySocket: Map<typeof socket.ws, Map<string, Record<string, unknown>>>;
+  };
+  const ensureFairScheduler = (): void => {
+    if (internals.fairDeliverySchedulers.has(socket.ws)) return;
+    internals.fairDeliverySchedulers.set(socket.ws, {
+      connectionEpoch,
+      scheduler: internals.createFairDeliveryScheduler(socket.ws, connectionEpoch),
+    });
+  };
+  subscribeForTest(router, socket.ws, 'visibility-resubscribe-client', [sessionId]);
+  ensureFairScheduler();
+  internals.terminalDeliveryVisibilityBySocket.set(socket.ws, new Map([[sessionId, {
+    visibilityGeneration: 5n,
+    visibilityGenerationWire: '5',
+    isVisible: false,
+    deliveryInterestRefCount: 1,
+    dataGapLatched: false,
+  }]]));
+  return {
+    router,
+    socket,
+    sessionId,
+    internals,
+    ensureFairScheduler,
+    wasDelivered: (data: string): boolean => socket.sent.some(message => (
+      message.type === 'output' && message.sessionId === sessionId && message.data === data
+    )),
+  };
+}
+
+// @req REL-BGSTAB-012
+test('REL-BGSTAB-012 AC-10: unsubscribe removes the delivery visibility entry of that socket for that session', () => {
+  const h = createStaleVisibilityHarness();
+  try {
+    h.internals.terminalDeliveryVisibilityBySocket.get(h.socket.ws)!.set('still-subscribed-session', {
+      visibilityGeneration: 6n,
+      visibilityGenerationWire: '6',
+      isVisible: false,
+      deliveryInterestRefCount: 1,
+      dataGapLatched: false,
+    });
+
+    h.internals.handleMessage(h.socket.ws, JSON.stringify({ type: 'unsubscribe', sessionIds: [h.sessionId] }));
+
+    const remaining = [...(h.internals.terminalDeliveryVisibilityBySocket.get(h.socket.ws)?.keys() ?? [])];
+    assert.deepEqual(remaining, ['still-subscribed-session'],
+      'REL-BGSTAB-012 AC-10: only the unsubscribed session loses its visibility entry');
+  } finally {
+    h.router.destroy();
+  }
+});
+
+test('REL-BGSTAB-012 AC-10: unsubscribe on a split output socket removes the entry its control socket holds', () => {
+  const h = createStaleVisibilityHarness();
+  const output = createFakeWs();
+  const internals = h.router as unknown as {
+    clients: Map<typeof output.ws, Record<string, unknown>>;
+    splitSocketGroups: Map<typeof output.ws, Record<string, unknown>>;
+  };
+  try {
+    internals.clients.set(output.ws, {
+      clientId: 'visibility-resubscribe-client',
+      connectionId: 'connection-visibility-resubscribe-client',
+      channelRole: 'output',
+      isAlive: true,
+      subscribedSessions: new Set([h.sessionId]),
+      replayPendingSessions: new Map(),
+      screenRepairPendingSessions: new Map(),
+    });
+    internals.splitSocketGroups.set(output.ws, {
+      clientGroupId: 'visibility-resubscribe-group',
+      connectionId: 'connection-visibility-resubscribe-client',
+      pairToken: 'pair',
+      pairTokenExpiresAt: Date.now() + 60_000,
+      mode: 'split',
+      control: h.socket.ws,
+      output: output.ws,
+    });
+
+    h.internals.handleMessage(output.ws, JSON.stringify({ type: 'unsubscribe', sessionIds: [h.sessionId] }));
+
+    assert.equal(h.internals.terminalDeliveryVisibilityBySocket.get(h.socket.ws)?.has(h.sessionId) ?? false, false,
+      'REL-BGSTAB-012 AC-10: the control socket of the pair must not keep the entry');
+  } finally {
+    h.router.destroy();
+  }
+});
+
+test('REL-BGSTAB-012 AC-10: a later subscribe to the same session does not withhold output for the earlier isVisible:false', () => {
+  const h = createStaleVisibilityHarness();
+  try {
+    h.router.routeSessionOutput(h.sessionId, 'withheld-while-hidden');
+    assert.equal(h.wasDelivered('withheld-while-hidden'), false,
+      'precondition: the recorded isVisible:false withholds output of the first subscription');
+
+    h.internals.handleMessage(h.socket.ws, JSON.stringify({ type: 'unsubscribe', sessionIds: [h.sessionId] }));
+    h.socket.sent.length = 0;
+    h.internals.handleMessage(h.socket.ws, JSON.stringify({ type: 'subscribe', sessionIds: [h.sessionId] }));
+    const snapshot = h.socket.sent.find(message => (
+      message.type === 'screen-snapshot' && message.sessionId === h.sessionId
+    ));
+    assert.ok(snapshot, 'precondition: the new subscription starts with its recovery snapshot');
+    h.internals.handleMessage(h.socket.ws, JSON.stringify({
+      type: 'screen-snapshot:ready', sessionId: h.sessionId, replayToken: snapshot.replayToken,
+    }));
+    // The fair path must be live for the hold to apply at all, so the assertion below cannot pass
+    // because the scheduler was released by the unsubscribe.
+    h.ensureFairScheduler();
+    const fair = h.internals.fairDeliverySchedulers.get(h.socket.ws)!;
+    assert.equal(fair.scheduler.getFallbackReason({ connectionEpoch: fair.connectionEpoch, sessionId: h.sessionId }), undefined,
+      'precondition: fair delivery is active for the new subscription');
+
+    h.router.routeSessionOutput(h.sessionId, 'delivered-after-resubscribe');
+
+    assert.equal(h.wasDelivered('delivered-after-resubscribe'), true,
+      'REL-BGSTAB-012 AC-10: the new subscription must not see the earlier isVisible value');
+    assert.equal(
+      h.socket.sent.some(message => message.type === 'terminal-checkpoint:fresh-checkpoint-required'),
+      false,
+      'REL-BGSTAB-012 AC-10: no hidden-view recovery may start for a view that never said it is hidden',
+    );
+  } finally {
+    h.router.destroy();
+  }
+});
+
+test('REL-BGSTAB-012 AC-11: a visibility message the server drops records no generation, so the same generation is accepted after the view negotiation', () => {
+  const router = createRouter();
+  const { ws } = createFakeWs();
+  const sessionId = 'visibility-resend-session';
+  const issued = {
+    sessionId,
+    connectionId: 'visibility-resend-connection',
+    viewGeneration: 5,
+    visibilityGeneration: '5',
+    lastDeliveredSeq: '40',
+    streamEpoch: '11',
+    checkpointEpoch: '9',
+    snapshotSeq: '39',
+    oldestRetainedSeq: '12',
+    retentionPolicyId: 'retained-scrollback:10000',
+    expiresAt: Date.now() + 60_000,
+  };
+  const internals = router as unknown as {
+    clients: Map<typeof ws, Record<string, unknown>>;
+    sessionSubscribers: Map<string, Set<typeof ws>>;
+    handleMessage(socket: typeof ws, raw: string): void;
+    createFairDeliveryScheduler(target: typeof ws, epoch: string): ReturnType<typeof createFairTerminalDeliveryScheduler>;
+    fairDeliverySchedulers: Map<typeof ws, {
+      connectionEpoch: string;
+      scheduler: ReturnType<typeof createFairTerminalDeliveryScheduler>;
+    }>;
+    terminalDeliveryVisibilityBySocket: Map<typeof ws, Map<string, Record<string, unknown>>>;
+  };
+  const subscribedSessions = new Set<string>();
+  const sendVisibility = (): void => internals.handleMessage(ws, JSON.stringify({
+    type: 'terminal-delivery:visibility',
+    sessionId,
+    visibilityGeneration: '5',
+    isVisible: false,
+  }));
+  const recorded = () => internals.terminalDeliveryVisibilityBySocket.get(ws)?.get(sessionId);
+  try {
+    installIssuedContinuityFixture(router, issued);
+    internals.clients.set(ws, {
+      clientId: 'visibility-resend-client',
+      connectionId: issued.connectionId,
+      reconnectGeneration: 5,
+      outputChannel: true,
+      isAlive: true,
+      subscribedSessions,
+      replayPendingSessions: new Map(),
+      screenRepairPendingSessions: new Map(),
+    });
+    internals.fairDeliverySchedulers.set(ws, {
+      connectionEpoch: 'visibility-resend-epoch',
+      scheduler: internals.createFairDeliveryScheduler(ws, 'visibility-resend-epoch'),
+    });
+
+    sendVisibility();
+    assert.equal(recorded(), undefined, 'a message before the subscribe must record nothing');
+
+    subscribedSessions.add(sessionId);
+    internals.sessionSubscribers.set(sessionId, new Set([ws]));
+    sendVisibility();
+    assert.equal(recorded(), undefined, 'a message before the view negotiation must record nothing');
+
+    internals.handleMessage(ws, JSON.stringify({
+      type: 'terminal-checkpoint:negotiate',
+      protocolVersion: 1,
+      views: [{
+        sessionId,
+        viewGeneration: issued.viewGeneration,
+        queryReplyCapability: 'terminal.query-reply-input.v1',
+        parserResponderCapability: 'terminal.parser-responder-disable.v1',
+      }],
+    }));
+    sendVisibility();
+    assert.equal(recorded()?.visibilityGenerationWire, '5',
+      'REL-BGSTAB-012 AC-11: the resent message with the same generation replaces the dropped one');
+    assert.equal(recorded()?.isVisible, false);
   } finally {
     router.destroy();
   }
