@@ -341,3 +341,79 @@ test('FR-USAGE-005 AC-5: a WSL session starting after the last read refreshes on
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// FR-USAGE-005 AC-5 (#365): a distribution booted by a BuilderGate WSL tab can take seconds to show
+// as running, so the reread after a WSL session start is tried a fixed few times, never per tick.
+function fakeClock() {
+  const timers: Array<{ at: number; fn: () => void; cancelled: boolean }> = [];
+  return {
+    timers,
+    schedule: (fn: () => void, ms: number) => {
+      const timer = { at: ms, fn, cancelled: false };
+      timers.push(timer);
+      return () => { timer.cancelled = true; };
+    },
+    /** Runs the next live timer in time order; false when none is left. */
+    next: () => {
+      const timer = timers.filter((t) => !t.cancelled).sort((a, b) => a.at - b.at)[0];
+      if (!timer) return false;
+      timer.cancelled = true;
+      timer.fn();
+      return true;
+    },
+  };
+}
+
+async function wslStartHarness(runningFrom: number) {
+  const { createUsageSources } = await import('./usageSources.js');
+  const local = { configDir: 'C:\\Users\\dev\\.claude', source: 'windows' as const };
+  const wsl = { configDir: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\.claude', source: 'wsl' as const };
+  const clock = fakeClock();
+  let reads = 0;
+  const starts = { listener: null as ((launch: { command: string; args: readonly string[] }) => void) | null };
+  const polled = new Set<string>();
+  const sources = createUsageSources({
+    locations: async () => { reads += 1; return { codex: [], claude: reads >= runningFrom ? [local, wsl] : [local] }; },
+    wslHeld: () => true,
+    shellStarts: (listener) => { starts.listener = listener; return () => { starts.listener = null; }; },
+    pollFile: (file) => { polled.add(file); return () => { polled.delete(file); }; },
+    schedule: clock.schedule,
+  });
+  let rereads = 0;
+  // stands in for the service: each change asks for a reread
+  let pending: Promise<unknown> = Promise.resolve();
+  const stop = sources.watchUsage(() => { rereads += 1; pending = sources.readReadings(); });
+  const step = async () => { const ran = clock.next(); await pending; return ran; };
+  return { sources, clock, starts, polled, stop, step, rereads: () => rereads };
+}
+
+test('FR-USAGE-005 AC-5: a distribution that shows as running only on the second try is watched then, and the last try is cancelled', async () => {
+  const h = await wslStartHarness(2); // the 1st reread after the start finds it still booting
+  try {
+    h.starts.listener!({ command: 'wsl.exe', args: [] });
+    assert.ok(await h.step());
+    assert.equal(h.rereads(), 1);
+    assert.equal([...h.polled].some((file) => file.startsWith('\\\\wsl')), false, 'not running yet: not watched');
+    assert.ok(await h.step());
+    assert.equal(h.rereads(), 2);
+    assert.equal([...h.polled].some((file) => file.startsWith('\\\\wsl')), true, 'running now: watched');
+    while (await h.step()) { /* nothing else may reread */ }
+    assert.equal(h.rereads(), 2, 'the remaining try is cancelled');
+  } finally {
+    h.stop();
+  }
+});
+
+test('FR-USAGE-005 AC-5: a distribution that never shows as running is reread at most three times after a WSL session start', async () => {
+  const h = await wslStartHarness(Number.POSITIVE_INFINITY);
+  try {
+    h.starts.listener!({ command: 'wsl.exe', args: [] });
+    const delays = h.clock.timers.map((timer) => timer.at);
+    while (await h.step()) { /* run every try */ }
+    assert.equal(h.rereads(), 3);
+    assert.equal(h.clock.timers.length, 3, 'no try schedules another');
+    assert.ok(Math.max(...delays) <= 10_000, `tries end by 10 s (${delays.join(', ')})`);
+  } finally {
+    h.stop();
+  }
+});
