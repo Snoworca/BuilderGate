@@ -1971,6 +1971,239 @@ test('FR-BGSTAB-016 AC-7 a snapshot sent in direct mode while a safe-send queue 
   }
 });
 
+// The shapes a browser sends after a reconnect: one negotiation names every view it holds.
+function createNegotiationBurstHarness(sessionCount: number) {
+  const router = createRecoveryBudgetRouter('');
+  router.applyTerminalWireFormat('binary');
+  const socket = createFakeWs({ deferSendCallbacks: true });
+  const sessionIds = Array.from({ length: sessionCount }, (_, index) => (
+    `6f1c2a9e-3b7d-4e58-9a10-${String(index + 1).padStart(12, '0')}`
+  ));
+  const internals = router as unknown as {
+    handleMessage(ws: typeof socket.ws, raw: string): void;
+    transportQueues: Map<typeof socket.ws, WsTransportQueueState>;
+    sessionManager: { getTerminalAuthorityState(sessionId: string): unknown };
+    terminalAuthorityStreamEpochReader: ((sessionId: string) => string | null) | null;
+    terminalAuthorityViewAttributesChallengeReader: ((input: { sessionId: string }) => string | null) | null;
+  };
+  internals.sessionManager.getTerminalAuthorityState = sessionId => ({
+    sessionId,
+    streamEpoch: '4',
+    authorityEpoch: `authority-${sessionId}`,
+  });
+  internals.terminalAuthorityStreamEpochReader = () => '4';
+  internals.terminalAuthorityViewAttributesChallengeReader = input => `challenge-${input.sessionId}`;
+  subscribeForTest(router, socket.ws, 'client-negotiate', sessionIds);
+  const viewOf = (sessionId: string, viewGeneration = 1) => ({
+    sessionId,
+    viewGeneration,
+    queryReplyCapability: 'terminal.query-reply-input.v1',
+    parserResponderCapability: 'terminal.parser-responder-disable.v1',
+  });
+  return {
+    router,
+    socket,
+    sessionIds,
+    viewOf,
+    negotiateCheckpoint(views: ReadonlyArray<ReturnType<typeof viewOf>> = sessionIds.map(id => viewOf(id))): void {
+      internals.handleMessage(socket.ws, JSON.stringify({
+        type: 'terminal-checkpoint:negotiate',
+        protocolVersion: 1,
+        views,
+      }));
+    },
+    answerViewAttributesChallengesWith(prefix: string): void {
+      internals.terminalAuthorityViewAttributesChallengeReader = input => `${prefix}-${input.sessionId}`;
+    },
+    negotiateBinary(): void {
+      internals.handleMessage(socket.ws, JSON.stringify({
+        type: 'terminal-binary:negotiate',
+        supportedFrameVersions: [1],
+        acceptedFlagMask: 0x0001 | 0x0008,
+      }));
+    },
+    waiting(type: string): Array<Record<string, unknown>> {
+      const state = internals.transportQueues.get(socket.ws);
+      assert.ok(state, 'the socket must hold a transport queue');
+      return getTransportMessagesInPriorityOrder(state)
+        .filter(message => message.type === type)
+        .map(message => JSON.parse(jsonWirePayloadText(message.payload)) as Record<string, unknown>);
+    },
+    drain(): void {
+      for (let drained = 0; drained < 4 * sessionCount + 16; drained += 1) {
+        socket.flushNextSendCallback();
+      }
+    },
+  };
+}
+
+const registeredSessionIdsOf = (capability: Record<string, unknown>): string[] => (
+  (capability.registeredViews as Array<{ sessionId: string }> | undefined ?? []).map(view => view.sessionId)
+);
+
+for (const sessionCount of [20, 40]) {
+  // @req FR-BGSTAB-016
+  test(`FR-BGSTAB-016 AC-8 ${sessionCount} negotiations of ${sessionCount} views behind an in-flight send keep one waiting reply per view and do not close`, () => {
+    const h = createNegotiationBurstHarness(sessionCount);
+
+    try {
+      h.router.sendTo(h.socket.ws, { type: 'pong' });
+      assert.equal(h.socket.sent.length, 1, 'one send is in flight');
+
+      h.negotiateCheckpoint();
+      h.negotiateBinary();
+      const oneNegotiationBytes = readTransportQueuedBytes(h.router).control;
+      assert.equal(h.waiting('terminal-checkpoint:capability').length, sessionCount,
+        'the server answers one negotiation with one capability per view');
+      assert.equal(h.waiting('terminal-binary:capability').length, 1,
+        `the binary offer must be accepted: ${JSON.stringify(h.waiting('terminal-binary:rejected'))}`);
+      assert.ok(oneNegotiationBytes * sessionCount > RECOVERY_BUDGET_WS_LIMITS.perClientControlQueueMaxBytes,
+        `the replies to every negotiation together must exceed the control budget for this run to exercise the overflow: ${oneNegotiationBytes} x ${sessionCount}`);
+
+      for (let negotiation = 1; negotiation < sessionCount; negotiation += 1) {
+        h.negotiateCheckpoint();
+        h.negotiateBinary();
+      }
+
+      assert.equal(h.socket.getCloseCode(), undefined,
+        `a burst of negotiations must not close the client: ${h.socket.getCloseReason()}`);
+      assert.deepEqual(h.waiting('terminal-checkpoint:capability').flatMap(registeredSessionIdsOf), h.sessionIds,
+        'one capability reply per view waits, whatever the number of negotiations');
+      assert.equal(h.waiting('terminal-binary:capability').length, 1,
+        'one channel table waits, whatever the number of negotiations');
+      assert.equal(readTransportQueuedBytes(h.router).control, oneNegotiationBytes,
+        'the waiting replies cost what the replies to one negotiation cost');
+
+      h.drain();
+
+      const capabilities = h.socket.successful.filter(message => message.type === 'terminal-checkpoint:capability');
+      assert.deepEqual(capabilities.flatMap(registeredSessionIdsOf), h.sessionIds,
+        'every view receives its capability');
+      assert.deepEqual(
+        capabilities.flatMap(capability => (
+          (capability.mutationLeases as Array<{ sessionId: string }>).map(lease => lease.sessionId)
+        )),
+        h.sessionIds,
+        'every capability carries the mutation lease of its view',
+      );
+      const tables = h.socket.successful.filter(message => message.type === 'terminal-binary:capability');
+      assert.equal(tables.length, 1);
+      assert.deepEqual(
+        (tables[0].channels as Array<{ sessionId: string }>).map(channel => channel.sessionId),
+        h.sessionIds,
+        'the channel table names every subscribed session',
+      );
+      assert.equal(h.socket.getCloseCode(), undefined);
+      assert.deepEqual(readTransportQueuedBytes(h.router), { recovery: 0, control: 0 });
+    } finally {
+      h.router.destroy();
+    }
+  });
+}
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-8 the waiting replies are those of the latest negotiation', () => {
+  const h = createNegotiationBurstHarness(2);
+  const [first, second] = h.sessionIds;
+
+  try {
+    h.router.sendTo(h.socket.ws, { type: 'pong' });
+    h.negotiateCheckpoint([h.viewOf(first, 1), h.viewOf(second, 1)]);
+    h.negotiateCheckpoint([h.viewOf(first, 2)]);
+
+    assert.deepEqual(
+      h.waiting('terminal-checkpoint:capability').map(capability => capability.registeredViews),
+      [[{
+        ...h.viewOf(first, 2),
+        authorityStreamEpoch: '4',
+        driverLeaseGeneration: '4',
+        acceptedViewAttributesGeneration: '4',
+        viewAttributesChallengeId: `challenge-${first}`,
+      }]],
+      'the reply for the replaced generation and the reply for the view the client dropped do not wait',
+    );
+  } finally {
+    h.router.destroy();
+  }
+});
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-8 a negotiation of the same views keeps the replies the server built last', () => {
+  const h = createNegotiationBurstHarness(2);
+
+  try {
+    h.router.sendTo(h.socket.ws, { type: 'pong' });
+    h.negotiateCheckpoint();
+    h.answerViewAttributesChallengesWith('later-challenge');
+    h.negotiateCheckpoint();
+
+    assert.deepEqual(
+      h.waiting('terminal-checkpoint:capability').flatMap(capability => (
+        (capability.registeredViews as Array<{ viewAttributesChallengeId: string }>)
+          .map(view => view.viewAttributesChallengeId)
+      )),
+      h.sessionIds.map(sessionId => `later-challenge-${sessionId}`),
+      'the replies of the negotiation before do not wait, and those of the latest one are not dropped',
+    );
+  } finally {
+    h.router.destroy();
+  }
+});
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-8 negotiations that name no view keep one waiting reply', () => {
+  const h = createNegotiationBurstHarness(1);
+
+  try {
+    h.router.sendTo(h.socket.ws, { type: 'pong' });
+    for (let negotiation = 0; negotiation < 400; negotiation += 1) {
+      h.negotiateCheckpoint([]);
+    }
+
+    assert.equal(h.socket.getCloseCode(), undefined);
+    assert.equal(h.waiting('terminal-checkpoint:capability').length, 1);
+  } finally {
+    h.router.destroy();
+  }
+});
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-8 a capability the server sent outside a negotiation keeps waiting when a negotiation follows', () => {
+  const h = createNegotiationBurstHarness(1);
+  const [sessionId] = h.sessionIds;
+  const adopted = {
+    type: 'terminal-checkpoint:capability',
+    protocolVersion: 1,
+    accepted: true,
+    authorityMode: 'legacy',
+    checkpointDeliveryActive: false,
+    ordinalEncoding: 'canonical-uint64-decimal',
+    digestAlgorithms: ['sha256'],
+    registeredViews: [{ sessionId, viewGeneration: 1 }],
+    mutationLeases: [{
+      sessionId,
+      authorityEpoch: 'adopted-authority-epoch',
+      viewGeneration: 1,
+      leaseGeneration: 'adopted-lease',
+    }],
+  };
+
+  try {
+    h.router.sendTo(h.socket.ws, { type: 'pong' });
+    h.router.sendTo(h.socket.ws, adopted);
+    h.negotiateCheckpoint();
+
+    assert.deepEqual(
+      h.waiting('terminal-checkpoint:capability').map(capability => (
+        (capability.mutationLeases as Array<{ leaseGeneration: string }>)[0].leaseGeneration
+      )),
+      ['adopted-lease', 'test-retained-mutation-lease'],
+    );
+  } finally {
+    h.router.destroy();
+  }
+});
+
 // @req REL-BGSTAB-010
 test('REL-BGSTAB-010 AC-6 RED — policy rollback does not direct-flush queued output past an in-flight callback', () => {
   const signature = 'REL-BGSTAB-010 AC-6 deferred WS rollback drain 계약 부재 때문에 실패';
