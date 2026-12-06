@@ -15274,6 +15274,7 @@ function createWsRouterHarness(options?: {
       } : { ok: false as const, reason: 'headless-degraded' as const };
     },
     getReplayQueueLimit: () => options?.replayQueueLimit ?? 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     getScreenRepairQueuePolicy: () => ({
       maxBytes: options?.replayQueueLimit ?? 64,
       maxChunks: options?.pendingOutputMaxChunks ?? 8,
@@ -15861,6 +15862,7 @@ function testWsRouterPreservesInputQueueAcrossReplayRefresh(): void {
     isSessionReady: (id: string) => id === session.id,
     getScreenSnapshot: () => snapshotState,
     getReplayQueueLimit: () => 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     writeInput: (sessionId: string, data: string, metadata?: unknown) => {
       calls.writeInput.push({ sessionId, data, metadata });
       return true;
@@ -16488,6 +16490,7 @@ function testWsRouterRefreshesReplaySnapshotsOnResize(): void {
     isSessionReady: (id: string) => id === session.id,
     getScreenSnapshot: () => snapshotState,
     getReplayQueueLimit: () => 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     writeInput: () => true,
     // #112: WsRouter's websocket input path now calls writeInputDetailed(), not
     // writeInput() -- keep this stub answering both so a future call into the write
@@ -16564,6 +16567,7 @@ function testWsRouterPreservesQueuedOutputAcrossFallbackReplayRefresh(): void {
     isSessionReady: (id: string) => id === session.id,
     getScreenSnapshot: () => snapshotState,
     getReplayQueueLimit: () => 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     writeInput: () => true,
     // #112: WsRouter's websocket input path now calls writeInputDetailed(), not
     // writeInput() -- keep this stub answering both so a future call into the write
@@ -16659,6 +16663,7 @@ function testWsRouterFlushesSnapshotCoveredOutputOnRefreshTimeout(): void {
     isSessionReady: (id: string) => id === session.id,
     getScreenSnapshot: () => snapshotState,
     getReplayQueueLimit: () => 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     writeInput: () => true,
     // #112: WsRouter's websocket input path now calls writeInputDetailed(), not
     // writeInput() -- keep this stub answering both so a future call into the write
@@ -16735,6 +16740,7 @@ function createMutableSnapshotWsRouterHarness(snapshotState: {
     isSessionReady: (id: string) => id === session.id,
     getScreenSnapshot: () => snapshotState,
     getReplayQueueLimit: () => options?.replayQueueLimit ?? 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     writeInput: () => true,
     // #112: WsRouter's websocket input path now calls writeInputDetailed(), not
     // writeInput() -- keep this stub answering both so a future call into the write
@@ -16998,6 +17004,7 @@ function testWsRouterSuppressesUnchangedEmptyFallbackReplayRefresh(): void {
     isSessionReady: (id: string) => id === session.id,
     getScreenSnapshot: () => snapshotState,
     getReplayQueueLimit: () => 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     writeInput: () => true,
     // #112: WsRouter's websocket input path now calls writeInputDetailed(), not
     // writeInput() -- keep this stub answering both so a future call into the write

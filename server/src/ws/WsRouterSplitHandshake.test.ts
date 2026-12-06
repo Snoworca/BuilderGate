@@ -89,6 +89,7 @@ function createRouter(options: {
     }),
     isSessionReady: () => true,
     getReplayQueueLimit: () => 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     getScreenRepairQueuePolicy: () => ({
       maxBytes: 64,
       maxChunks: 8,

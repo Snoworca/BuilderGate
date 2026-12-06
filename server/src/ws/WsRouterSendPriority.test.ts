@@ -123,6 +123,7 @@ function createRouter(terminalResourcePolicyAuthority?: {
     isSessionReady: () => true,
     getScreenSnapshot: () => screenSnapshot,
     getReplayQueueLimit: () => 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     registerRetainedTerminalClientView: () => ({ ok: true }),
     establishRetainedTerminalMutationLease: (
       sessionId: string,
@@ -1647,7 +1648,7 @@ test('FR-BGSTAB-016 AC-7 the recovery budget is the subscribed session count tim
     type: 'screen-snapshot',
     sessionId: 'session-1',
     replayToken,
-    data: 'r'.repeat(64 * 1024),
+    data: 'r'.repeat(80 * 1024),
   });
 
   const oneSession = createRecoveryBudgetRouter(0, maxSnapshotBytes);
@@ -1680,6 +1681,32 @@ test('FR-BGSTAB-016 AC-7 the recovery budget is the subscribed session count tim
     assert.match(twoSocket.getCloseReason() ?? '', /recovery-queue-overflow/);
   } finally {
     twoSessions.destroy();
+  }
+});
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-7 a snapshot queued for a socket that holds no subscribed session keeps one session of recovery budget', () => {
+  const router = createRecoveryBudgetRouter(0, 100 * 1024);
+  const socket = createFakeWs({ deferSendCallbacks: true });
+  const repair = (repairToken: string) => ({
+    type: 'screen-repair',
+    sessionId: 'session-1',
+    repairToken,
+    data: 'r'.repeat(80 * 1024),
+  });
+
+  try {
+    subscribeForTest(router, socket.ws, 'client-left', []);
+    router.sendTo(socket.ws, { type: 'pong' });
+    router.sendTo(socket.ws, repair('repair-1'));
+    assert.equal(socket.getCloseCode(), undefined,
+      `a late snapshot below pty.maxSnapshotBytes must wait, not close: ${socket.getCloseReason()}`);
+
+    router.sendTo(socket.ws, repair('repair-2'));
+    assert.equal(socket.getCloseCode(), 1013);
+    assert.match(socket.getCloseReason() ?? '', /recovery-queue-overflow/);
+  } finally {
+    router.destroy();
   }
 });
 
