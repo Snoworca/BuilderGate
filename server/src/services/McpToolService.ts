@@ -101,6 +101,8 @@ type StringRecord = Record<string, unknown>;
 type McpToolServiceDeps = {
   /** FR-MCP-028: CPU, memory and disk figures of this server. */
   systemStats?: { snapshot: () => Promise<unknown> };
+  /** FR-MCP-032: agent account usage of this server, read again unless refresh is false. */
+  usage?: { snapshot: (input: { refresh: boolean; agent?: 'claude' | 'codex'; includeLoggedOut: boolean }) => Promise<unknown> };
   now?: () => string;
   audit?: (event: StringRecord) => void;
   log?: (event: StringRecord) => void;
@@ -276,6 +278,8 @@ type ListenerControllerDeps = {
 
 /** FR-MCP-028. */
 export const MCP_SYSTEM_STATS_TOOL = 'buildergate.system.stats';
+/** FR-MCP-032. */
+export const MCP_USAGE_TOOL = 'buildergate.usage.get';
 
 export const BUILDERGATE_MCP_TOOL_NAMES = [
   'buildergate.session.whoami',
@@ -302,6 +306,7 @@ export const BUILDERGATE_MCP_TOOL_NAMES = [
   ...MCP_PEER_TOOL_NAMES,
   MCP_FILE_UPLOAD_TOOL,
   MCP_SYSTEM_STATS_TOOL,
+  MCP_USAGE_TOOL,
 ] as const;
 
 const SECRET_FIELD_NAMES = new Set([
@@ -335,6 +340,15 @@ const TOOL_SCHEMAS: Record<string, StringRecord> = {
     additionalProperties: false,
   },
   [MCP_SYSTEM_STATS_TOOL]: { type: 'object', properties: {}, additionalProperties: false },
+  [MCP_USAGE_TOOL]: {
+    type: 'object',
+    properties: {
+      refresh: { type: 'boolean', description: 'Read the usage records again before answering (default true; a call within 3 s of the last read reuses it).' },
+      agent: { type: 'string', enum: ['claude', 'codex'], description: 'Only this agent\'s accounts.' },
+      includeLoggedOut: { type: 'boolean', description: 'Also list accounts no longer logged in (default false).' },
+    },
+    additionalProperties: false,
+  },
   'buildergate.session.list': {
     type: 'object',
     properties: {
@@ -961,6 +975,8 @@ async function callLocalTool(
       return withAudit(deps, state, 'buildergate.session.list', actor, context, {}, await handleSessionList(deps, actor, args));
     case MCP_SYSTEM_STATS_TOOL:
       return withAudit(deps, state, MCP_SYSTEM_STATS_TOOL, actor, context, {}, await handleSystemStats(deps, actor));
+    case MCP_USAGE_TOOL:
+      return withAudit(deps, state, MCP_USAGE_TOOL, actor, context, {}, await handleUsage(deps, actor, args));
     case 'buildergate.session.search':
       return withAudit(deps, state, 'buildergate.session.search', actor, context, {}, await handleSessionSearch(deps, actor, args));
     case 'buildergate.session.set_alias':
@@ -1172,6 +1188,25 @@ async function handleSystemStats(deps: McpToolServiceDeps, actor: StringRecord):
   if (!deps.systemStats) return { ok: false, code: 'SYSTEM_STATS_UNAVAILABLE' };
   const stats = await deps.systemStats.snapshot().then(asRecord, () => undefined);
   return stats ? { ok: true, servers: [stats] } : { ok: false, code: 'SYSTEM_STATS_FAILED' };
+}
+
+// @req IR-MCP-001
+/** FR-MCP-032 AC-1..AC-4 AC-8: this server's usage as the one item of servers (McpFederation merges the rest). */
+async function handleUsage(deps: McpToolServiceDeps, actor: StringRecord, args: StringRecord): Promise<StringRecord> {
+  const scope = requireScope(actor, 'mcp:sessions.list');
+  if (scope) return scope;
+  const fieldErrors: Record<string, string> = {};
+  if (args.refresh !== undefined && typeof args.refresh !== 'boolean') fieldErrors.refresh = 'true or false';
+  if (args.includeLoggedOut !== undefined && typeof args.includeLoggedOut !== 'boolean') fieldErrors.includeLoggedOut = 'true or false';
+  if (args.agent !== undefined && args.agent !== 'claude' && args.agent !== 'codex') fieldErrors.agent = 'claude or codex';
+  if (Object.keys(fieldErrors).length > 0) return { ok: false, code: 'VALIDATION_ERROR', fieldErrors };
+  if (!deps.usage) return { ok: false, code: 'USAGE_UNAVAILABLE' };
+  const snapshot = await deps.usage.snapshot({
+    refresh: args.refresh !== false,
+    agent: args.agent as 'claude' | 'codex' | undefined,
+    includeLoggedOut: args.includeLoggedOut === true,
+  }).then(asRecord, () => undefined);
+  return snapshot ? { ok: true, servers: [snapshot] } : { ok: false, code: 'USAGE_REFRESH_FAILED' };
 }
 
 async function handleSessionList(deps: McpToolServiceDeps, actor: StringRecord, args: StringRecord): Promise<StringRecord> {
@@ -3219,6 +3254,9 @@ function toolDescription(name: string): string {
     [MCP_SYSTEM_STATS_TOOL]: 'CPU (model, cores, usage now and over the last minute, load average), memory, volume space, '
       + 'disk read/write speed and busy share, and how many sessions and agents run -- for this server and every connected '
       + 'linked server, one item each in servers. Use it to pick the least loaded server before starting work there.',
+    [MCP_USAGE_TOOL]: 'Claude and Codex usage per account (label with the full email, plan, 5-hour and weekly used/remaining percent, '
+      + 'level, reset time and seconds left), read again on call -- for this server and every connected linked server, one item each '
+      + 'in servers. Use it to send work to an account with quota left.',
     'buildergate.session.list': 'List live sessions of this server and of every connected linked server. Each item names its server, '
       + 'and its target ("<server>/<sessionKey>") goes into buildergate.message.send as is.',
     'buildergate.session.search': 'Find a session on this server and every connected linked server in one call. Pass the words of '

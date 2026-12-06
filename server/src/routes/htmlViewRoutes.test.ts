@@ -11,7 +11,8 @@ import { request, type IncomingHttpHeaders } from 'node:http';
 import express, { type RequestHandler } from 'express';
 import { FileService } from '../services/FileService.js';
 import { HtmlViewTokenStore } from '../services/HtmlViewTokenStore.js';
-import { createHtmlViewRoutes } from './htmlViewRoutes.js';
+import { createHtmlViewRoutes, HTML_VIEW_BLOB_CSP, HTML_VIEW_BLOB_PATH } from './htmlViewRoutes.js';
+import { Readable } from 'node:stream';
 import { createSecurityHeadersMiddleware } from '../middleware/securityHeaders.js';
 import { withLocalHttpServer } from '../testing/localHttpTestServer.js';
 import { initRepo } from '../services/git/testRepo.js';
@@ -468,4 +469,66 @@ test('SEC-FOP-003 AC-2: an HTML file in the session folder carries no outside fi
     assert.equal(res.status, 200);
     assert.equal('outside' in json(res), false);
   }, { allowOutsideSessionFiles: true });
+});
+
+// FR-MSG-039 AC-3: a blob-source token serves one room file through a port; no session folder is involved.
+const BLOB_ROOM = 'rm_decide';
+const BLOB_ID = 'b'.repeat(64);
+const BLOB_HTML = Buffer.from('<!doctype html><html><body><script type="application/json" id="bgdr-request">{}</script></body></html>');
+
+async function withBlobApp(run: (ctx: { store: HtmlViewTokenStore; get: (url: string, method?: string) => Promise<Res>; released: () => number }) => Promise<void>): Promise<void> {
+  const store = new HtmlViewTokenStore();
+  let released = 0;
+  const blobs = {
+    openRoomFile: async (roomId: string, fileId: string): Promise<Record<string, unknown>> => (roomId === BLOB_ROOM && fileId === BLOB_ID
+      ? { ok: true, size: BLOB_HTML.length, read: () => Readable.from([BLOB_HTML]), release: () => { released += 1; } }
+      : { ok: false, code: 'FILE_NOT_FOUND' }),
+  };
+  const auth: RequestHandler = (_req, _res, next) => next();
+  const routes = createHtmlViewRoutes({} as FileService, store, { auth, blobs });
+  const app = express();
+  app.use(createSecurityHeadersMiddleware({ enableHSTS: true }));
+  app.use('/api/html-view', routes.viewRouter);
+  await withLocalHttpServer(app, async (fixture) => {
+    const get = (url: string, method = 'GET') => new Promise<Res>((resolve, reject) => {
+      const req = request({ socketPath: fixture.endpoint, agent: false, method, path: url }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    await run({ store, get, released: () => released });
+  });
+}
+
+test('FR-MSG-039 AC-3: a blob-source token answers its one document with nosniff, the sandbox CSP and a CSP that reaches no network', async () => {
+  await withBlobApp(async ({ store, get, released }) => {
+    assert.equal(HTML_VIEW_BLOB_PATH, 'decision.html');
+    const token = store.issue({ kind: 'blob', userId: 'u', roomId: BLOB_ROOM, id: BLOB_ID });
+    const res = await get(`/api/html-view/${token}/${HTML_VIEW_BLOB_PATH}`);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.equals(BLOB_HTML), true);
+    assert.equal(res.headers['content-type'], 'text/html; charset=utf-8');
+    assert.equal(res.headers['x-content-type-options'], 'nosniff');
+    assert.equal(res.headers['content-security-policy'], HTML_VIEW_BLOB_CSP);
+    assert.equal(HTML_VIEW_BLOB_CSP, `${SANDBOX}; frame-ancestors 'self'; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'`);
+    assert.equal(res.headers['x-frame-options'], undefined);
+    assert.equal(released(), 1, 'the opened file is released');
+  });
+});
+
+test('FR-MSG-039 AC-3: any other path under a blob-source token is 404, and a file that is gone is 404', async () => {
+  await withBlobApp(async ({ store, get }) => {
+    const token = store.issue({ kind: 'blob', userId: 'u', roomId: BLOB_ROOM, id: BLOB_ID });
+    for (const tail of ['', '/', '/style.css', '/sub/decision.html', '/decision.html/x', '/..%2Fdecision.html']) {
+      const res = await get(`/api/html-view/${token}${tail}`);
+      assert.equal(res.status, 404, tail);
+      assert.equal(res.headers['x-content-type-options'], 'nosniff', tail);
+      assert.equal(res.body.includes('bgdr-request'), false, tail);
+    }
+    const gone = store.issue({ kind: 'blob', userId: 'u', roomId: BLOB_ROOM, id: 'c'.repeat(64) });
+    assert.equal((await get(`/api/html-view/${gone}/${HTML_VIEW_BLOB_PATH}`)).status, 404);
+  });
 });

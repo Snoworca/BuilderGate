@@ -10,7 +10,7 @@ const NOW = Date.parse('2026-10-31T09:00:00.000Z');
 const WEBHOOK = 'https://chat.googleapis.com/v1/spaces/AAA/messages?key=K&token=TOKENQk3d';
 const BOT = '123456:BOT-SECRET-wxyz';
 
-function harness(readings: () => UsageReading[]) {
+function harness(readings: () => UsageReading[], extra: Partial<UsageLimitsDeps> = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-usage-svc-'));
   const sent: Array<{ channel: string; text: string; target: string }> = [];
   const relayCalls: boolean[] = [];
@@ -29,6 +29,7 @@ function harness(readings: () => UsageReading[]) {
     },
     sendTelegram: async (config, text) => { sent.push({ channel: 'tg', text, target: `${config.botToken}|${config.chatId}` }); return { ok: true, status: 200 }; },
     startTimer: false,
+    ...extra,
   };
   const service = new UsageLimitsService(deps);
   return { service, sent, relayCalls, dir, failChat: (on: boolean) => { failChat = on; }, done: () => { service.dispose(); rmSync(dir, { recursive: true, force: true }); } };
@@ -247,6 +248,239 @@ test('FR-USAGE-003 AC-3: with collection on, a server start writes the current r
     await again.initialize();
     assert.deepEqual(h.relayCalls, [true, true]);
     again.dispose();
+  } finally {
+    h.done();
+  }
+});
+
+// FR-USAGE-005 AC-5 (#365): the relay writes its file at once; the server follows it within 2 s
+// instead of waiting for the refresh interval, and tells the browsers once.
+test('FR-USAGE-005 AC-5: a watched file change re-reads within 2 s and announces usage:changed once', async () => {
+  let used = 50;
+  let reads = 0;
+  let announced = 0;
+  const watch = { active: false, fire: () => {} };
+  let stopped = false;
+  const h = harness(() => { reads += 1; return [codex(used)]; }, {
+    watchUsage: (onChange) => { watch.active = true; watch.fire = onChange; return () => { stopped = true; }; },
+    onUsageChanged: () => { announced += 1; },
+  });
+  try {
+    await h.service.initialize();
+    await h.service.refresh();
+    assert.ok(watch.active, 'the service watches the usage files');
+    const readsBefore = reads;
+    const announcedBefore = announced;
+
+    used = 70;
+    watch.fire();
+    watch.fire();
+    watch.fire(); // one burst of writes
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    assert.equal(reads - readsBefore, 1, 'a burst of changes is read once');
+    assert.equal(announced - announcedBefore, 1, 'usage:changed is announced once');
+    const state = await h.service.getState();
+    assert.equal(state.view.agents[0].accounts[0].windows[0].usedPercent, 70);
+
+    watch.fire(); // the file was touched, but the values are the same
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    assert.equal(announced - announcedBefore, 1, 'unchanged values are not announced');
+
+    used = 75;
+    await h.service.refresh(); // the interval refresh stays and announces a change it finds
+    assert.equal(announced - announcedBefore, 2);
+  } finally {
+    h.done();
+  }
+  assert.equal(stopped, true, 'dispose stops watching');
+});
+
+test('FR-USAGE-005 AC-5: a change while a refresh is already reading is read again once that refresh ends', async () => {
+  let used = 50;
+  let reads = 0;
+  let hold: Promise<void> | null = null;
+  let release = () => {};
+  const watch = { fire: () => {} };
+  const h = harness(() => { throw new Error('unused'); }, {
+    readReadings: async () => {
+      reads += 1;
+      const value = used; // read before the relay writes again
+      if (hold) { const waiting = hold; hold = null; await waiting; }
+      return [codex(value)];
+    },
+    watchUsage: (onChange) => { watch.fire = onChange; return () => {}; },
+  });
+  try {
+    await h.service.initialize();
+    hold = new Promise<void>((resolve) => { release = resolve; });
+    const inFlight = h.service.refresh(); // reads 50 and waits
+    used = 80;
+    watch.fire(); // the relay wrote 80 after that read
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    release();
+    await inFlight;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(reads, 2, 'the change is read after the refresh that missed it');
+    const state = await h.service.getState();
+    assert.equal(state.view.agents[0].accounts[0].windows[0].usedPercent, 80);
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-MCP-032 AC-1: the snapshot names the machine and gives ISO times and seconds counted by the server clock', async () => {
+  const reading: UsageReading = {
+    agent: 'claude', accountKey: '3f9a1c0d2b7e8a41', email: 'a@b.com', plan: 'max', source: 'wsl', observedAt: NOW - 13_400,
+    windows: { fiveHour: { usedPercent: 62, resetsAt: NOW + 8_388_796 }, weekly: { usedPercent: 18, resetsAt: null } },
+  };
+  const h = harness(() => [reading, codex(30)]);
+  try {
+    await h.service.initialize();
+    const snap = await h.service.agentSnapshot({});
+    assert.equal(snap.hostname, 'DESKTOP-1');
+    assert.equal(snap.refreshed, true);
+    assert.equal(snap.lastRefreshAt, new Date(NOW).toISOString());
+    const claude = snap.accounts.find((account) => account.agent === 'claude')!;
+    assert.deepEqual({ ...claude, windows: undefined }, {
+      agent: 'claude', accountKey: '3f9a1c0d2b7e8a41', label: 'Max · a@b.com', email: 'a@b.com', plan: 'max', source: 'wsl',
+      observedAt: new Date(NOW - 13_400).toISOString(), ageSeconds: 13, stale: false, loggedOut: false, windows: undefined,
+    });
+    assert.deepEqual(claude.windows, [
+      { kind: 'fiveHour', usedPercent: 62, remainingPercent: 38, level: 'low', resetsAt: new Date(NOW + 8_388_796).toISOString(), resetsInSeconds: 8389, reset: false },
+      { kind: 'weekly', usedPercent: 18, remainingPercent: 82, level: 'plenty', resetsAt: null, resetsInSeconds: null, reset: false },
+    ]);
+    const codexAccount = snap.accounts.find((account) => account.agent === 'codex')!;
+    assert.equal(codexAccount.email, null);
+    assert.equal(codexAccount.label, 'Pro');
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-MCP-032 AC-1: a passed reset reads 0 % with 0 seconds left; an old record is stale', async () => {
+  const old: UsageReading = { ...codex(70), observedAt: NOW - 2 * 3_600_000, windows: { fiveHour: { usedPercent: 70, resetsAt: NOW - 60_000 } } };
+  const h = harness(() => [old]);
+  try {
+    await h.service.initialize();
+    const [account] = (await h.service.agentSnapshot({})).accounts;
+    assert.equal(account!.stale, true);
+    assert.equal(account!.ageSeconds, 7200);
+    assert.deepEqual(account!.windows[0], { kind: 'fiveHour', usedPercent: 0, remainingPercent: 100, level: 'plenty', resetsAt: new Date(NOW - 60_000).toISOString(), resetsInSeconds: 0, reset: true });
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-MCP-032 AC-2 AC-3: a call reads again unless the last read is under 3 s old; refresh false never reads', async () => {
+  let now = NOW;
+  let reads = 0;
+  const h = harness(() => { reads += 1; return [codex(30)]; }, { now: () => now });
+  try {
+    await h.service.initialize();
+    assert.equal((await h.service.agentSnapshot({ refresh: false })).refreshed, false);
+    assert.equal(reads, 0, 'refresh false does not read');
+    assert.equal((await h.service.agentSnapshot({ refresh: false })).lastRefreshAt, null);
+    assert.equal((await h.service.agentSnapshot({})).refreshed, true);
+    assert.equal(reads, 1);
+    now += 2_999;
+    const reused = await h.service.agentSnapshot({ refresh: true });
+    assert.equal(reused.refreshed, false);
+    assert.equal(reads, 1, 'under 3 s the last values answer');
+    assert.equal(reused.accounts.length, 1);
+    now += 1;
+    assert.equal((await h.service.agentSnapshot({})).refreshed, true);
+    assert.equal(reads, 2, 'at 3 s it reads again');
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-MCP-032 AC-2: a call during a refresh waits for that refresh and reads once', async () => {
+  let reads = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const h = harness(() => [codex(30)], { readReadings: async () => { reads += 1; await gate; return [codex(30)]; } });
+  try {
+    await h.service.initialize();
+    const running = h.service.refresh();
+    const asked = h.service.agentSnapshot({});
+    release();
+    await running;
+    const snap = await asked;
+    assert.equal(reads, 1);
+    assert.equal(snap.refreshed, true);
+    assert.equal(snap.accounts.length, 1);
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-MCP-032 AC-4 AC-5: agent filter, hidden accounts left out, logged-out only on request, showInSidebar off does not matter', async () => {
+  const out: UsageReading = { agent: 'claude', accountKey: 'old', email: 'old@b.com', plan: 'pro', source: 'windows', observedAt: NOW - 1000, loggedOut: true, windows: { weekly: { usedPercent: 10, resetsAt: NOW + 86_400_000 } } };
+  const live: UsageReading = { agent: 'claude', accountKey: 'now', email: 'now@b.com', plan: 'max', source: 'windows', observedAt: NOW - 1000, windows: { weekly: { usedPercent: 20, resetsAt: NOW + 86_400_000 } } };
+  const h = harness(() => [out, live, codex(30), { ...codex(40), accountKey: 'k2', windows: { weekly: { usedPercent: 40, resetsAt: NOW + 3 * 86_400_000 } } }]);
+  try {
+    await h.service.initialize();
+    await h.service.updateSettings({ showInSidebar: false, hidden: { k2: true } });
+    const keys = (snap: Awaited<ReturnType<typeof h.service.agentSnapshot>>) => snap.accounts.map((account) => `${account.agent}:${account.accountKey}`);
+    assert.deepEqual(keys(await h.service.agentSnapshot({})), ['claude:now', 'codex:k1']);
+    assert.deepEqual(keys(await h.service.agentSnapshot({ refresh: false, agent: 'claude' })), ['claude:now']);
+    assert.deepEqual(keys(await h.service.agentSnapshot({ refresh: false, agent: 'codex' })), ['codex:k1']);
+    const withOut = await h.service.agentSnapshot({ refresh: false, includeLoggedOut: true });
+    assert.deepEqual(keys(withOut), ['claude:now', 'claude:old', 'codex:k1']);
+    assert.equal(withOut.accounts.find((account) => account.accountKey === 'old')!.loggedOut, true);
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-MCP-032 AC-6: a nickname is the label; the snapshot holds no folder, channel setting or secret', async () => {
+  const h = harness(() => [{ ...codex(30), email: 'c@d.com' }]);
+  try {
+    await h.service.initialize();
+    await h.service.updateSettings({
+      claudeCollection: true,
+      nicknames: { k1: '업무용 Pro' },
+      alerts: { googleChat: { enabled: true, webhookUrl: WEBHOOK }, telegram: { enabled: true, botToken: BOT, chatId: '-100' } },
+    });
+    const snap = await h.service.agentSnapshot({});
+    assert.equal(snap.accounts[0]!.label, '업무용 Pro');
+    assert.equal(snap.accounts[0]!.email, 'c@d.com');
+    const text = JSON.stringify(snap);
+    for (const forbidden of ['C:/u/.claude', 'configDir', 'TOKENQk3d', 'Qk3d', 'BOT-SECRET', 'wxyz', 'chatId', 'webhook', 'settings']) {
+      assert.equal(text.includes(forbidden), false, forbidden);
+    }
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-MCP-032 AC-8: a read that throws rejects the snapshot so the tool can say USAGE_REFRESH_FAILED', async () => {
+  const h = harness(() => [], { readReadings: async () => { throw new Error('boom'); } });
+  try {
+    await h.service.initialize();
+    await assert.rejects(h.service.agentSnapshot({}), /boom/);
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-MCP-032 AC-9: a read for MCP goes through refresh, so the alert rule holds (a repeat value is not sent again)', async () => {
+  let now = NOW;
+  let used = 85;
+  const h = harness(() => [codex(used)], { now: () => now });
+  try {
+    await h.service.initialize();
+    await h.service.updateSettings({ alerts: { telegram: { enabled: true, botToken: BOT, chatId: '-100' } } });
+    await h.service.agentSnapshot({});
+    assert.equal(h.sent.length, 1);
+    now += 5_000;
+    await h.service.agentSnapshot({});
+    assert.equal(h.sent.length, 1, 'same used percent, no second alert');
+    used = 90;
+    now += 5_000;
+    await h.service.agentSnapshot({});
+    assert.equal(h.sent.length, 2);
   } finally {
     h.done();
   }

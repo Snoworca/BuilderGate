@@ -106,7 +106,7 @@ test('FR-MSG-024 AC-7/AC-8: a message carries an optional clientMsgId; a bad one
 test('FR-MSG-015: the webhook URL is stored but never returned', async () => {
   await withRoutes(async (req) => {
     const saved = await req('PATCH', '/api/messenger/settings', { webhookUrl: 'https://chat.example/hook?key=SECRET' });
-    assert.deepEqual(saved.json, { ok: true, hasWebhook: true, hideMoveSuggestion: false, ...SIZES });
+    assert.deepEqual(saved.json, { ok: true, hasWebhook: true, hideMoveSuggestion: false, ...SIZES, agentDownloadDir: '' });
     const state = await req('GET', '/api/messenger/state');
     assert.equal(state.json.hasWebhook, true);
     assert.ok(!JSON.stringify(state.json).includes('SECRET'));
@@ -117,11 +117,11 @@ test('FR-MSG-026 AC-3 AC-4, FR-MSG-027 AC-4: GET answers the settings view; PATC
   await withRoutes(async (req, net) => {
     const first = await req('GET', '/api/messenger/settings');
     assert.equal(first.status, 200);
-    assert.deepEqual(first.json, { ok: true, hasWebhook: true, hideMoveSuggestion: false, ...SIZES });
+    assert.deepEqual(first.json, { ok: true, hasWebhook: true, hideMoveSuggestion: false, ...SIZES, agentDownloadDir: '' });
     const hidden = await req('PATCH', '/api/messenger/settings', { hideMoveSuggestion: true });
-    assert.deepEqual(hidden.json, { ok: true, hasWebhook: true, hideMoveSuggestion: true, ...SIZES });
+    assert.deepEqual(hidden.json, { ok: true, hasWebhook: true, hideMoveSuggestion: true, ...SIZES, agentDownloadDir: '' });
     const after = await req('GET', '/api/messenger/settings');
-    assert.deepEqual(after.json, { ok: true, hasWebhook: true, hideMoveSuggestion: true, ...SIZES }, 'the webhook stays set');
+    assert.deepEqual(after.json, { ok: true, hasWebhook: true, hideMoveSuggestion: true, ...SIZES, agentDownloadDir: '' }, 'the webhook stays set');
     assert.ok(net.servers.get('alice')!.notes.some((note) => note.reason === 'settings'), 'messenger:changed is sent');
   });
 });
@@ -133,7 +133,7 @@ test('FR-MSG-026 AC-2: PATCH /settings refuses an unknown key or a bad value wit
     assert.deepEqual([unknown.json.code, Object.keys(unknown.json.fieldErrors)], ['VALIDATION_ERROR', ['colour']]);
     const bad = await req('PATCH', '/api/messenger/settings', { hideMoveSuggestion: 1 });
     assert.deepEqual([bad.status, Object.keys(bad.json.fieldErrors)], [400, ['hideMoveSuggestion']]);
-    assert.deepEqual((await req('GET', '/api/messenger/settings')).json, { ok: true, hasWebhook: true, hideMoveSuggestion: false, ...SIZES });
+    assert.deepEqual((await req('GET', '/api/messenger/settings')).json, { ok: true, hasWebhook: true, hideMoveSuggestion: false, ...SIZES, agentDownloadDir: '' });
   });
 });
 
@@ -150,7 +150,7 @@ test('FR-MSG-026 AC-2: PATCH /settings judges the raw body; a body that is not a
     }
     assert.equal(saves, 0, 'nothing is saved');
     assert.equal(alice.notes.slice(notes).some((note) => note.reason === 'settings'), false, 'no messenger:changed');
-    assert.deepEqual((await req('GET', '/api/messenger/settings')).json, { ok: true, hasWebhook: true, hideMoveSuggestion: false, ...SIZES });
+    assert.deepEqual((await req('GET', '/api/messenger/settings')).json, { ok: true, hasWebhook: true, hideMoveSuggestion: false, ...SIZES, agentDownloadDir: '' });
   });
 });
 

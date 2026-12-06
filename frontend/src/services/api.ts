@@ -33,6 +33,7 @@ import {
   type DecisionTargetCandidate,
 } from '../components/decision/decisionModel.ts';
 import type { DecisionListClient } from '../components/decision/decisionListModel.ts';
+import { readDecisionBackgroundFrameAnswer } from '../components/decision/decisionHtmlFrame.ts';
 
 import { waitForRefreshInFlight } from './refreshInFlight.ts';
 import type { FileSearchPage } from '../components/fileExplorer/fileSearchController.ts';
@@ -1317,6 +1318,11 @@ export const decisionApi: DecisionClient = {
   importResult: async (id, result) => readDecisionResponse(await decisionRequest({ method: 'POST', path: API_BASE + '/decisions' + decisionPath(id) + '/import', body: { result } }), readDecisionImportAnswer),
   fillImport: async (id) => readDecisionResponse(await decisionRequest({ method: 'POST', path: API_BASE + '/decisions' + decisionPath(id) + '/import/fill' }), readDecisionAnswer),
   discardImport: async (id) => readDecisionResponse(await decisionRequest({ method: 'DELETE', path: API_BASE + '/decisions' + decisionPath(id) + '/import' }), readDecisionAnswer),
+  // @req SEC-DEC-004 AC-1
+  backgroundFrame: async (id) => readDecisionResponse(
+    await decisionRequest({ method: 'POST', path: API_BASE + '/decisions' + decisionPath(id) + '/background-frame' }),
+    (status, data, message) => readDecisionBackgroundFrameAnswer(id, status, data, message),
+  ),
   explanation: explanationApi,
 };
 
@@ -1474,6 +1480,12 @@ export const messengerApi = {
   // @req FR-MSG-035 AC-4: a one-use 60 s link to a room file; inline only for a photo.
   fileLink: (id: string, fileId: string, inline: boolean) =>
     messengerCall<{ ok: true; url: string }>('POST', `${roomPath(id)}/files/${encodeURIComponent(fileId)}/link${inline ? '?inline=1' : ''}`),
+  // @req FR-MSG-039 AC-2 AC-7: a view token for a decision file of the room; canSend is false for a file of an older build.
+  decisionView: (id: string, fileId: string) =>
+    messengerCall<{ ok: true; token: string; url: string; canSend: boolean }>('POST', `${roomPath(id)}/files/${encodeURIComponent(fileId)}/html-view`),
+  // @req FR-MSG-039 AC-8: the server checks the result text and sends it to the room as a result file.
+  decisionResult: (id: string, text: string, clientMsgId: string) =>
+    messengerCall<SendResult>('POST', `${roomPath(id)}/decision-result`, { text, clientMsgId }),
   // @req FR-MSG-031 AC-8: drops an outbox row the keeping PC refused.
   discardFailed: (id: string, clientMsgId: string) =>
     messengerCall<{ ok: true }>('DELETE', `${roomPath(id)}/outbox/${encodeURIComponent(clientMsgId)}`),

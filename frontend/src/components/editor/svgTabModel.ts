@@ -5,7 +5,7 @@
 // code-mode path exactly: analyzeText splits off the BOM and line ending,
 // decideDocumentAccess makes a non-UTF-8 file read-only, and the save controller
 // is bound with documentSaveBinding and fed encodeForSave of the editor's
-// sliceDoc. Nothing here hands the raw read back to a write.
+// sliceWithLineEndings. Nothing here hands the raw read back to a write.
 //
 // Returning to the viewer draws the unsaved edit, as a Blob behind a blob: URL
 // shown in an <img> -- never markup inserted into the page (SEC-MDE-001).

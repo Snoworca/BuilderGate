@@ -14,6 +14,8 @@ import { dayLabelOf, timeLabelOf } from '../SessionSave/sessionRestoreModel.ts';
 import type { SnapshotStatus } from '../SessionSave/sessionSnapshotModel.ts';
 import { ConfirmModal } from '../Modal';
 import { PasskeyCard } from './PasskeyCard';
+import { decisionHtmlScriptsAlways } from '../decision/decisionHtmlFrame';
+import { useDecisionStoredFlag } from '../decision/decisionStoredFlag';
 import { MessengerCard } from './MessengerCard';
 import { settingsCardOrder } from './settingsCardLayout';
 import { filterSettingsCards, settingsSearchEntry, type SettingsSearchCardId, type SettingsSearchEntry } from './settingsSearch';
@@ -452,7 +454,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
   if (snapshot && draft) {
     const staticIds: SettingsSearchCardId[] = [
       'language', 'theme', 'auth', 'twoFactor', 'passkey', 'cors', 'pty', 'sessionFiles', 'sessionSave',
-      'grid', 'usage', 'redraw', 'mobileScroll', 'messenger',
+      'grid', 'usage', 'redraw', 'mobileScroll', 'messenger', 'decision',
     ];
     if (snapshot.capabilities['memory.enabled']?.available && draft.memory) staticIds.push('memory');
     if (snapshot.capabilities['diagnostics.inputLatencyLog']?.available && draft.diagnostics) staticIds.push('diagnostics');
@@ -704,6 +706,11 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
 
             {/* @req FR-MSG-026 AC-5: the messenger settings, saved at once outside the page's Save button. */}
             <MessengerCard order={settingsCardOrder('messenger')} hidden={!shownCardIds.has('messenger')} />
+
+            {/* @req SEC-DEC-004 AC-8: kept in this browser and applied at once, outside the page's Save button. */}
+            <Card cardId="decision" order={settingsCardOrder('decision')} title={t('settings.decision.title')} icon="check-circle" description={t('settings.decision.description')}>
+              <DecisionHtmlScriptsField />
+            </Card>
 
             <Card cardId="cors" order={settingsCardOrder('cors')} title="CORS" icon="plug" description={t('settings.cors.description')}>
               <SettingField htmlFor="settings-cors-origins" label={t('settings.cors.allowedOrigins')} scope={scope(snapshot, 'security.cors.allowedOrigins')} help={t('settings.cors.allowedOriginsHelp')} error={fieldErrors.allowedOrigins}>
@@ -1157,6 +1164,22 @@ function CheckField({
     >
       {null}
     </Field>
+  );
+}
+
+// @req SEC-DEC-004 AC-8
+/** Running scripts in decision HTML backgrounds: the stored Always allow; off, or unreadable, asks each time. */
+function DecisionHtmlScriptsField() {
+  const [on, setOn] = useDecisionStoredFlag(decisionHtmlScriptsAlways);
+  return (
+    <CheckField
+      label={t('settings.decision.htmlScripts')}
+      local
+      help={t('settings.decision.htmlScriptsHelp')}
+      checked={on}
+      onChange={setOn}
+      testId="settings-decision-html-scripts"
+    />
   );
 }
 

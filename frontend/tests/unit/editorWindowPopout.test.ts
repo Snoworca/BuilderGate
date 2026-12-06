@@ -63,8 +63,13 @@ test('FR-MDE-036 AC-5: whether the editor is seen is read from the document it i
 
 // @req FR-MDE-036 AC-3
 test('FR-MDE-036 AC-3: out, the title bar has neither the maximize toggle nor minimize', () => {
-  assert.deepEqual(editorPlacementControls({ detached: false }), { showMaximizeToggle: true, showMinimize: true });
-  assert.deepEqual(editorPlacementControls({ detached: true }), { showMaximizeToggle: false, showMinimize: false });
+  assert.deepEqual(editorPlacementControls({ detached: false, isMobile: false }), { showMaximizeToggle: true, showMinimize: true });
+  assert.deepEqual(editorPlacementControls({ detached: true, isMobile: false }), { showMaximizeToggle: false, showMinimize: false });
+});
+
+test('FR-UIDS-033 AC-3: in the mobile layout the editor has no maximize toggle, as the file explorer has none, so a title double click changes nothing', () => {
+  assert.deepEqual(editorPlacementControls({ detached: false, isMobile: true }), { showMaximizeToggle: false, showMinimize: true });
+  assert.deepEqual(editorPlacementControls({ detached: true, isMobile: true }), { showMaximizeToggle: false, showMinimize: false });
 });
 
 // @req FR-MDE-036 AC-6 AC-7 AC-8

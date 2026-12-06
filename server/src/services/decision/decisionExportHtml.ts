@@ -10,6 +10,7 @@ import {
   DECISION_EXPORT_CSS, DECISION_EXPORT_FORM_SCRIPT, DECISION_EXPORT_SCRIPT_CSP_SOURCE, DECISION_EXPORT_STRINGS, decisionExportLang,
   type DecisionExportStrings, type DecisionExportTheme,
 } from './decisionExportForm.js';
+import { buildDecisionHtmlDocument, decisionBackgroundHtml } from './decisionHtmlFrame.js';
 import { escapeHtml, mermaidFencesOf, renderDecisionExportMarkdown, type DecisionExportMarkdownContext, type DecisionExportReference } from './decisionExportMarkdown.js';
 import { fillTemplate, type DecisionExportManifest, type DecisionExportManifestItem } from './decisionResultCodec.js';
 
@@ -390,6 +391,8 @@ export function buildDecisionExportHtml(input: DecisionExportInput): DecisionExp
   const archive = record.status !== 'pending';
   const explanations = input.explanations.filter((entry) => entry.itemNo >= 1 && entry.itemNo <= items.length);
   const background = filled(request.background);
+  // @req FR-DEC-017 AC-15 SEC-DEC-003 AC-2: the one frame of the file, script-less whatever the sender allowed.
+  const backgroundHtml = decisionBackgroundHtml(request);
 
   const markdownTexts = [
     ...(background === null ? [] : [background]),
@@ -428,7 +431,11 @@ export function buildDecisionExportHtml(input: DecisionExportInput): DecisionExp
     '<header class="bgdr-notice">' + (archive ? '<p>' + escapeHtml(strings.archiveNotice) + '</p>' : strings.notice.map((line) => '<p>' + escapeHtml(line) + '</p>').join('')) + '</header>',
     '<h1>' + escapeHtml(record.id + ' · ' + title) + '</h1>',
     '<p class="bgdr-meta">' + escapeHtml(strings.savedAt + ' ' + savedAt) + '</p>',
-    background === null ? '' : '<section class="bgdr-background"><h2>' + escapeHtml(strings.background) + '</h2>' + markdown(background) + '</section>',
+    background === null && backgroundHtml === null ? '' : '<section class="bgdr-background"><h2>' + escapeHtml(strings.background) + '</h2>'
+      + (background === null ? '' : markdown(background))
+      + (backgroundHtml === null ? '' : '<iframe class="bgdr-background-html" sandbox="" title="' + escapeHtml(strings.backgroundHtmlTitle) + '" srcdoc="'
+        + escapeHtml(buildDecisionHtmlDocument(backgroundHtml, { scripts: false, theme })) + '"></iframe>')
+      + '</section>',
     ...items.map((item) => writer.item(item, current.find((answer) => answer.itemNo === item.no), senderDraft?.answers.find((answer) => answer.itemNo === item.no),
       explanations.filter((entry) => entry.itemNo === item.no))),
     writer.closing(record.overallNote, archive ? null : senderDraft),

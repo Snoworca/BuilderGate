@@ -349,9 +349,10 @@ const draftFieldParams = (input: DecisionDraftInput): [number, string | null, st
 
 // @req FR-DEC-001 AC-3
 // @req FR-DEC-013 AC-2
+// @req FR-DEC-006 AC-2: Enter unless the submit turned it off.
 /** What deciding sets, for a submit and a correction alike: a new revision, decided now, waiting to be typed; parameters from decideParams. */
 const DECIDE_FIELDS = `revision = revision + 1, decided_at = ?, delivery_state = 'waiting', delivery_enter = ?, ${KEEP_OR_SET_DRAFT_FIELDS}`;
-const decideParams = (at: string, input: DecisionDraftInput): unknown[] => [at, input.pressEnter === true ? 1 : 0, ...draftFieldParams(input)];
+const decideParams = (at: string, input: DecisionDraftInput): unknown[] => [at, input.pressEnter === false ? 0 : 1, ...draftFieldParams(input)];
 
 // @req FR-DEC-018 AC-12
 /** SET of a decision made without a filled result: a request that already names a decider now differs from that result. */

@@ -69,6 +69,10 @@ const MESSENGER_ERROR_KEYS = {
   FILE_TOO_LARGE: 'messenger.error.FILE_TOO_LARGE',
   FILE_NOT_FOUND: 'messenger.error.FILE_NOT_FOUND',
   FILE_NOT_ON_THIS_PC: 'messenger.error.FILE_NOT_ON_THIS_PC',
+  // @req FR-MSG-039 AC-2 AC-8: a file that is not a decision export; the result parser's refusals keep their decision wording.
+  NOT_A_DECISION_FILE: 'messenger.error.NOT_A_DECISION_FILE',
+  DECISION_RESULT_UNREADABLE: 'apiError.DECISION_RESULT_UNREADABLE',
+  DECISION_RESULT_TOO_LARGE: 'apiError.DECISION_RESULT_TOO_LARGE',
   FILE_REMOVED: 'messenger.error.FILE_REMOVED',
   FILE_UNAVAILABLE: 'messenger.error.FILE_UNAVAILABLE',
   // @req IR-MSG-001 AC-5

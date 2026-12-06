@@ -15,7 +15,7 @@ const { messengerApi } = await import('../../src/services/api.ts');
 const MiB = 1_048_576;
 type StorageView = Record<string, unknown>;
 const readyStorage = (): StorageView => ({ state: 'ready', filesDir: '/data/messenger/files', logsDir: '/data/messenger', usedBytes: 5 * MiB });
-let stored: { hasWebhook: boolean; hideMoveSuggestion: boolean; maxFileBytes: number; storageLimitBytes: number; storage: StorageView } = {
+let stored: { hasWebhook: boolean; hideMoveSuggestion: boolean; maxFileBytes: number; storageLimitBytes: number; storage: StorageView; agentDownloadDir?: string } = {
   hasWebhook: false, hideMoveSuggestion: true, maxFileBytes: 25 * MiB, storageLimitBytes: 1024 * MiB, storage: readyStorage(),
 };
 let requests: string[] = [];
@@ -64,6 +64,7 @@ test.beforeEach(() => {
       if (typeof patch.maxFileBytes === 'number') stored = { ...stored, maxFileBytes: patch.maxFileBytes };
       if ('hideMoveSuggestion' in patch) stored = { ...stored, hideMoveSuggestion: patch.hideMoveSuggestion === true };
       if ('webhookUrl' in patch) stored = { ...stored, hasWebhook: patch.webhookUrl !== '' };
+      if (typeof patch.agentDownloadDir === 'string') stored = { ...stored, agentDownloadDir: patch.agentDownloadDir };
       return json({ ok: true, ...stored });
     }
     if (url.endsWith('/api/messenger/lan')) return json({ ok: true, receiving: false });
@@ -365,4 +366,31 @@ test('FR-MSG-034 AC-1: the card shows "resize large photos to 2560 px", on while
   await act(async () => { resize()!.click(); });
   await settle(20);
   assert.deepEqual(requests.filter((request) => request.startsWith('PATCH')), ['PATCH /api/messenger/settings {"photoResize":false}']);
+});
+
+// @req FR-MSG-038 AC-6
+test('FR-MSG-038 AC-6: the card shows the agent download folder, empty by default, and saves a new one', async () => {
+  const ko = JSON.parse(readFileSync(new URL('../../public/locales/messages.ko.json', import.meta.url), 'utf8')) as Record<string, string>;
+  for (const key of ['settings.messenger.agentDownloadDir', 'settings.messenger.agentDownloadDirHelp']) {
+    assert.equal(typeof en[key], 'string', `en has ${key}`);
+    assert.equal(typeof ko[key], 'string', `ko has ${key}`);
+  }
+  stored = { ...stored, agentDownloadDir: '' };
+  await render(React.createElement(MessengerCard, {}));
+  await settle(20);
+  const input = field('settings-messenger-agent-download-dir');
+  assert.equal(input?.value, '', 'empty: the downloads folder of each session');
+  assert.equal(cardText().includes(en['settings.messenger.agentDownloadDir'] ?? '(missing key)'), true);
+  const save = () => document.querySelector<HTMLButtonElement>('[data-testid="settings-messenger-agent-download-dir-save"]');
+  assert.equal(save()?.disabled, true, 'nothing to save yet');
+  await type(input!, '/mnt/agents');
+  assert.equal(save()?.disabled, false);
+  await act(async () => { save()!.click(); });
+  await settle(20);
+  assert.deepEqual(requests.filter((request) => request.startsWith('PATCH')), ['PATCH /api/messenger/settings {"agentDownloadDir":"/mnt/agents"}']);
+  assert.equal(field('settings-messenger-agent-download-dir')?.value, '/mnt/agents');
+  await type(field('settings-messenger-agent-download-dir')!, '');
+  await act(async () => { save()!.click(); });
+  await settle(20);
+  assert.equal(requests.filter((request) => request.startsWith('PATCH')).at(-1), 'PATCH /api/messenger/settings {"agentDownloadDir":""}', 'emptying the field goes back to the default');
 });

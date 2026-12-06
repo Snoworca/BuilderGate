@@ -166,7 +166,7 @@ test('FR-MDE-001 persistGeometry=false writes no geometry and a controlled rect 
 
   // The injected controls sit to the left of the close button the component
   // renders itself.
-  const titlebar = sliceBetween(source, '<div className="window-dialog-titlebar">', '</div>');
+  const titlebar = sliceBetween(source, 'className="window-dialog-titlebar"', '</div>');
   const actionsIndex = titlebar.indexOf('titlebarActions');
   const closeIndex = titlebar.indexOf('window-dialog-close');
   assert.notEqual(actionsIndex, -1, 'the titlebar does not render titlebarActions');

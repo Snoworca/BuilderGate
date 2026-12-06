@@ -234,7 +234,7 @@ function DiagramSurface({ svg, standalone, touchInput, onOpenWindow }: SurfacePr
       <div className="decision-mermaid-toolbar" role="toolbar" aria-label={t('decision.mermaid.toolbar')}>
         <IconButton icon="plus" label={t('decision.mermaid.zoomIn')} data-decision-mermaid-action="zoomIn" disabled={!canZoomIn(view)} onClick={() => changeView((current) => zoomIn(current, centre()))} />
         <IconButton icon="minimize" label={t('decision.mermaid.zoomOut')} data-decision-mermaid-action="zoomOut" disabled={!canZoomOut(view)} onClick={() => changeView((current) => zoomOut(current, centre()))} />
-        <IconButton icon="maximize" label={t('decision.mermaid.reset')} data-decision-mermaid-action="reset" onClick={() => setView(FITTED_VIEW)} />
+        <IconButton icon="fit" label={t('decision.mermaid.reset')} data-decision-mermaid-action="reset" onClick={() => setView(FITTED_VIEW)} />
         {onOpenWindow !== undefined && (
           <IconButton
             icon="external"

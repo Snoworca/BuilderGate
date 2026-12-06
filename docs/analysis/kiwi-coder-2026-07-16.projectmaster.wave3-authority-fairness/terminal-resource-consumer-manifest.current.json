@@ -42,13 +42,13 @@
       "frontend/src/utils/terminalWriteCoordinator.ts": "e9cc89993d03388524a6bb3204290b41bbd5a44d04f6f566ac2d28f4cf8a69aa",
       "frontend/src/utils/visibleOutputRecovery.ts": "4492bf93de52ab0e2e780fc9e6b3f3b3b1947f63c458bb16653ed8dbf0a1c628",
       "frontend/src/utils/webSocketBackpressure.ts": "6b1267425a009da86ed03cccfe8caa80520dcd65b82fff63ffe5e6886e132f29",
-      "server/src/index.ts": "99bcc591f9ad368d06a9351c2ac4d5aba393f36d69a05cc59505c2454b88de1d",
+      "server/src/index.ts": "741b582c6f4086d10367c585808c8c429e8246afe0b30b1cec293eedf8349d42",
       "server/src/schemas/config.schema.ts": "6f0adddadae5f30a1f1fd502ca9efd9886e68ac1ba9ab5724ace04b18e6c56a2",
       "server/src/services/ConfigFileRepository.ts": "4f07ee74ef1f761e71903b802ba5dfa3dd162bfdcae28a862fa7b89f67a8dda5",
-      "server/src/services/McpToolService.ts": "6e7551c1d2a4c2df4f199b469a17edbb3b1c81e4347e63778c88a24d4e107c4e",
+      "server/src/services/McpToolService.ts": "a90934cac3f4b0d25a0d3a02c50d70e72c5b78a68dee5d51cc14f1bf7e0231f9",
       "server/src/services/RuntimeConfigStore.test.ts": "3c9a3dc28a807e0ba40320770140ff12c63a7a329b877a99f2afb9314cf0a75f",
       "server/src/services/RuntimeConfigStore.ts": "659181b2917a8a3d0689c34fdc9fe9982726af3d31882ba2a1d2f0721c7bada5",
-      "server/src/services/SessionManager.ts": "6682a1f0e700058b6d2c79fccc2b83b5e60be02eca9244899f8b6d5c3e52c97d",
+      "server/src/services/SessionManager.ts": "b7778c8cacef5a9e378cd2177965e2b03399104560fe345ce8abdd985474e291",
       "server/src/services/SettingsService.ts": "7676cfc0b1f55117b1f1a0aac6df4777ab4ae63f26bc23561a2be001c153b023",
       "server/src/services/TerminalAuthorityProductionAdapter.ts": "0e3eed03ed554b729851cdec3493621ef432b509cc8428daa9a9e26e056dc331",
       "server/src/services/TerminalResourcePolicy.test.ts": "2a0a3226dda66d201a8fe1d28909d407774dbbf3fce1e0aed03be2b3ec1a9d91",
@@ -66,7 +66,7 @@
       "tools/wave3/terminal-resource-consumer-manifest.test.mjs": "1951ebfc4b7d5ff0917d115d8c2c04c71340d145c77a19ae10ddab04cf84ca70",
       "tools/wave3/terminal-resource-policy-differential.ts": "8b361e3593526d0e0ab8215af60d71ea3c0ca30bab4c3351ac8883c54c9736d2"
     },
-    "sourceSetSha256": "5138781818f5af79b26c7e7c34ad070dfaaa70c1bb9f2de5e958af8e52b6d296",
+    "sourceSetSha256": "c8a3f1b9cfff0eebc933b9b4b8a2ae24cca0328b85376d8fd9daee16e102e07c",
     "rawGreenEvidence": {
       "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/ph-001/differential-green-output.json": "e721dbb196ac3a82ad30b2095e55b894a358df6bee73a6a6fd9bea3a8b7a01d1",
       "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/ph-001/focused-green-output.txt": "c10f00e503ac73eaf5296b02ecd224f81968697192991bfe5dd62bd2ebd5a23f"

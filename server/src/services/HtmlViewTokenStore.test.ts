@@ -2,7 +2,7 @@
 // Run: cwd=server/, npx tsx --test src/services/HtmlViewTokenStore.test.ts
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HTML_VIEW_DRAFT_BUDGET_BYTES, HtmlViewTokenStore } from './HtmlViewTokenStore.js';
+import { HTML_VIEW_DRAFT_BUDGET_BYTES, HtmlViewTokenStore, isBlobTarget } from './HtmlViewTokenStore.js';
 
 const target = (n: number) => ({ sessionId: 's', userId: 'u', root: '/r', filePath: `p${n}.html` });
 
@@ -39,4 +39,19 @@ test('SEC-MDE-002 AC-6: over the total draft budget the least recently used toke
   store.setDraft(a, 's', 'u', Buffer.alloc(80));
   assert.notEqual(store.draft(a), null);
   assert.notEqual(store.draft(b), null, '10 + 80 fits');
+});
+
+test('FR-MSG-039 AC-2: a blob-source token names one room file, is used and revoked like any token, and is never a session token', () => {
+  const store = new HtmlViewTokenStore();
+  const token = store.issue({ kind: 'blob', userId: 'u', roomId: 'rm_1', id: 'f'.repeat(64) });
+  const used = store.use(token);
+  assert.ok(used !== null && isBlobTarget(used));
+  assert.equal(isBlobTarget(used) ? `${used.roomId}/${used.id}` : '', `rm_1/${'f'.repeat(64)}`);
+  assert.equal(store.peek(token, null, 'u'), null, 'the session routes never see a blob token');
+  assert.equal(store.setDraft(token, '', 'u', Buffer.from('x')), null, 'no draft replaces the room file');
+  assert.equal(store.revoke(token, 'someone else'), false);
+  assert.equal(store.revoke(token, 'u'), true);
+  assert.equal(store.use(token), null);
+  const session = store.issue(target(9));
+  assert.equal(isBlobTarget(store.use(session)!), false);
 });

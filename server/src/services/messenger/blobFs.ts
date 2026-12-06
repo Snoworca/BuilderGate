@@ -25,6 +25,8 @@ export interface BlobFs {
   mkdir(dir: string): Promise<void>;
   /** A new file (an existing one is replaced); its parent must exist. */
   createWriteStream(file: string): Writable;
+  /** @req FR-MSG-038 AC-7: a new file only where nothing is (not even a link); null when something is there. */
+  createExclusive(file: string): Promise<Writable | null>;
   createReadStream(file: string, range?: ByteRange): Readable;
   rename(from: string, to: string): Promise<void>;
   /** The entry itself, never what a link points to; null when nothing is there. */
@@ -66,6 +68,13 @@ export function createNodeBlobFs(): BlobFs {
   return {
     mkdir: async (dir) => { await fs.mkdir(dir, { recursive: true }); },
     createWriteStream: (file) => createWriteStream(file),
+    createExclusive: async (file) => {
+      const handle = await fs.open(file, 'wx').catch((error: unknown) => {
+        if ((error as NodeJS.ErrnoException | null)?.code === 'EEXIST') return null;
+        throw error;
+      });
+      return handle === null ? null : handle.createWriteStream();
+    },
     createReadStream: (file, range) => createReadStream(file, range ? { start: range.start, ...(range.end === undefined ? {} : { end: range.end }) } : {}),
     rename: (from, to) => fs.rename(from, to),
     lstat: (target) => orWhenMissing(fs.lstat(target).then((stat) => ({ kind: kindOf(stat), size: stat.size, mtimeMs: stat.mtimeMs })), null),

@@ -1,0 +1,44 @@
+{
+  "wave": "wave-6",
+  "round": 4,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "W6R4-D1",
+      "reason": "Round-3 finding W6R3-K1 (dir \"./inbox\", \"inbox/\", \"in/./box\", \".\" refused) is fixed by c44fc5f3: scratch /tmp/claude-1000/s/622358901341/scratchpad/w6r4-dir.test.ts run end to end through McpToolService (cd server && timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx --test --test-concurrency=1 <file>) passes 2/2: \"./inbox\", \"inbox/\", \"inbox\\\\\", \".\\\\inbox\", \"in/./box\", \".\", \"./\" all save inside the base folder; \"./.ssh\" is PATH_BLOCKED; \"../x\" and \"/etc\" are OUTSIDE_SESSION_FOLDER; with agentDownloadDir set, no dir, \"./x/\" and \".\" go under it, \"../y\" is refused; clearing the setting with \"\" returns to <session>/downloads; a relative agentDownloadDir is refused. The committed test in agentFiles.test.ts (466ded60) pins these spellings."
+    },
+    {
+      "id": "W6R4-D2",
+      "reason": "dir \"a/../b\" (stays inside the base folder) is refused OUTSIDE_SESSION_FOLDER because escapes() refuses any \"..\" segment. Conservative; an agent rarely writes it and the answer names the dir, so the agent can retry with \"b\". Not a functional defect a user would meet in practice."
+    },
+    {
+      "id": "W6R4-D3",
+      "reason": "FR-MSG-038 AC-7 \"exclusive create, not an exists check\": the sequential numbering tests alone would also pass an lstat-then-write implementation, but saveAgentFile receives only Pick<BlobFs, \"createExclusive\" | \"unlink\"> and the SAVE_FAILED/propagation tests stub exactly those two, so a version using an exists check fails them; production createNodeBlobFs uses fs.open(file, \"wx\"). No defect."
+    },
+    {
+      "id": "W6R4-D4",
+      "reason": "FR-MSG-037 AC-4 (no approval step) is cited by a test that checks status \"sequenced\" right after the tool call; the cheapest satisfier is any send, but no approval code path exists that could be removed. Weak citation, no defect (same as W6R3-D7)."
+    },
+    {
+      "id": "W6R4-D5",
+      "reason": "Items dropped in rounds 2-3 (empty download folder left on FILE_UNAVAILABLE, blobs left in the store when send() refuses after storing, memory createExclusive not atomic, tabs[].sessionId mapping, Windows-only case folding) were rechecked against the current code: unchanged and still not shown as functional failures."
+    },
+    {
+      "id": "W6R4-D6",
+      "reason": "SRS FR-MSG-038 AC-5 now says dir is relative to agentDownloadDir when it is set (d943a8dd), which matches downloadDirectory and the tool description; round-2 finding W6R2-K1 is closed by that agreed text, not by code."
+    }
+  ],
+  "residual": [],
+  "checks_run": [
+    "scratch w6r4-dir.test.ts (MCP room.file.save dir spellings, with and without agentDownloadDir, clearing and relative setting): 2/2 pass",
+    "read diff 1c48a55c..c44fc5f3 for McpRoomTools.ts, McpFederation.ts, roomService.ts, agentFiles.ts, delivery.ts, messengerSettings.ts, blobFs*.ts, index.ts, MessengerCard.tsx, contract §8/§10",
+    "git log ab72bcff..c44fc5f3 -- server/src/index.ts server/src/services/McpToolService.ts: empty (no edit after the last reseal); McpToolService.ts not in the diff window; MCP_SERVER_INSTRUCTIONS pinned by hash test",
+    "PRD exclusions (PRD-38 no server photo dependency, PRD-39 no sender identity check, PRD-32 no file names in webhook): not touched by the W6 diff"
+  ],
+  "regression": {
+    "command": "bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  }
+}

@@ -1,0 +1,192 @@
+{
+  "branch": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-6",
+  "head_sha": "4c1ba9d83cc62711d43f8b451750e94743f4954a",
+  "commits": [
+    "817f7d219777ed944852005d1c5b614d9ff78fdc",
+    "a1b699b638158c71ed47fc3cf050b98829e8de07",
+    "cfe613f574c60f348f0c95f866a07783bfca4279",
+    "240da9c4b83022e53ce325a11a0d2293b7872235",
+    "32bc32ec325e98c096b63760d8a462b73e370413",
+    "5521723f1cb4fd785041c64d2ed985936d149152",
+    "1a2f0ce270685ce45d984fe9d83b5843219610a9",
+    "b5a1952a526c892e26570faf63f4eb1e22e99ed5",
+    "4c1ba9d83cc62711d43f8b451750e94743f4954a"
+  ],
+  "requirements": {
+    "landed": [
+      "FR-MSG-037",
+      "FR-MSG-038"
+    ],
+    "failed": [],
+    "held": []
+  },
+  "deferred_queue": {
+    "path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-6/.kiwi/deferred-srs-mutations.jsonl",
+    "exists": false,
+    "entries": 0,
+    "note": "no SRS mutation was needed or queued"
+  },
+  "red_evidence": [
+    {
+      "test_id": "server/src/services/messenger/agentFiles.test.ts (new file)",
+      "failure": "commit 817f7d21 (tests only): module ./agentFiles.js did not exist (ERR_MODULE_NOT_FOUND)"
+    },
+    {
+      "test_id": "server/src/services/McpRoomTools.test.ts :: FR-MSG-037 AC-1..AC-6 and FR-MSG-038 AC-1..AC-8 room.send files / room.file.save / history state tests; FR-MSG-007 AC-4 tool list",
+      "failure": "commit 817f7d21: tool buildergate.room.file.save unknown and send ignored files (tool list had four tools, send answered ok without attachments, history carried no state)"
+    },
+    {
+      "test_id": "server/src/services/messenger/delivery.test.ts :: FR-MSG-037 AC-6 attachment line hint",
+      "failure": "commit 817f7d21: attachmentLine had no ' — buildergate.room.file.save 로 받으세요' hint (strict equal mismatch)"
+    },
+    {
+      "test_id": "server/src/services/messenger/messengerSettings.test.ts :: FR-MSG-038 AC-6 agentDownloadDir",
+      "failure": "commit 817f7d21: view had no agentDownloadDir and the patch key was refused as unknown"
+    },
+    {
+      "test_id": "frontend/tests/unit/messengerSettingsCardDom.test.ts :: FR-MSG-038 AC-6 agent download folder field",
+      "failure": "commit 817f7d21: testid settings-messenger-agent-download-dir not rendered; i18n key settings.messenger.agentDownloadDir missing from messages.en.json"
+    },
+    {
+      "test_id": "server/src/services/McpRoomTools.test.ts :: FR-MSG-037 AC-3: an empty file is refused, naming its path, before any file is stored, and nothing is sent",
+      "failure": "review fix commit 240da9c4: AssertionError, actual {ok:true, status:'sequenced'} (0-byte file silently dropped)"
+    },
+    {
+      "test_id": "server/src/services/McpRoomTools.test.ts :: FR-MSG-037 AC-3: a store that refuses before reading leaves no agent file open",
+      "failure": "commit 240da9c4: AssertionError: the read stream of the refused file is closed"
+    },
+    {
+      "test_id": "server/src/services/messenger/agentFiles.test.ts :: FR-MSG-038 AC-7 long name / numbered copy fit; FR-MSG-038 AC-1 AC-7 disk refusal; FR-MSG-038 AC-4 AC-6 folder the disk will not make",
+      "failure": "commit 240da9c4: 304 bytes / 259 bytes; Error: ENAMETOOLONG at saveAgentFile; Error: EIO: mkdir at downloadDirectory"
+    },
+    {
+      "test_id": "server/src/services/messenger/agentFilesHost.test.ts (new file, real FileService)",
+      "failure": "commit 240da9c4: SyntaxError: './agentFiles.js' does not provide an export named 'fileServiceAgentHost'"
+    },
+    {
+      "test_id": "server/src/services/McpRoomTools.test.ts :: FR-MSG-037 AC-3 two files with the same bytes / one file by two spellings are refused DUPLICATE_FILE",
+      "failure": "commit 5521723f: actual {ok:false, code:'VALIDATION_ERROR', fieldErrors:{files:'each file once, ...'}}, expected DUPLICATE_FILE with paths"
+    },
+    {
+      "test_id": "server/src/services/messenger/agentFilesHost.test.ts :: FR-MSG-037 AC-2 escaping path / link out / absolute path",
+      "failure": "commit 5521723f: actual 'PATH_TRAVERSAL', expected 'OUTSIDE_SESSION_FOLDER'"
+    },
+    {
+      "test_id": "server/src/services/messenger/agentFiles.test.ts :: FR-MSG-038 AC-7: an error without a disk error code is not answered SAVE_FAILED; it propagates",
+      "failure": "commit 5521723f: Missing expected rejection."
+    },
+    {
+      "test_id": "server/src/services/messenger/roomService.test.ts (6 settings tests) and server/src/routes/messengerRoutes.test.ts (4 settings tests)",
+      "failure": "regression from cfe613f5 caught in review and by verify.sh: deepStrictEqual of the settings view missed the new agentDownloadDir: '' key; expectations updated in 5521723f and b5a1952a"
+    },
+    {
+      "test_id": "frontend/tests/unit/settingsSearch.test.ts :: FR-UIDS-027 AC-1: the index covers every card and every field label the page renders",
+      "failure": "verify.sh run 2: label settings.messenger.agentDownloadDir is not searchable; fixed in 4c1ba9d8"
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "rounds": 3,
+    "kept_findings": [],
+    "resolved": [
+      "FND-001 empty file silently dropped",
+      "FND-002 ENAMETOOLONG thrown for long names",
+      "FND-003 mkdir failure thrown",
+      "FND-004 read stream leak on refused put",
+      "FND-006 FileService binding untested / PATH_TRAVERSAL vs OUTSIDE_SESSION_FOLDER",
+      "NEW-001 identical-bytes files refused with a false message",
+      "regression: settings view deepEqual in roomService.test.ts and messengerRoutes.test.ts"
+    ],
+    "declared_limits": [
+      {
+        "id": "FND-005",
+        "reason": "outside_guarantee_scope",
+        "evidence": "not executed; check-then-use window between realpath/lstat and open by path. The agent runs as the same OS user as the server, so the folder rule guards path inputs, not a concurrent same-user filesystem race"
+      },
+      {
+        "id": "R3-RES-001",
+        "reason": "existing behaviour",
+        "evidence": "a send refused after storing (DUPLICATE_FILE by content) leaves the stored bytes until the store sweep/eviction; nothing is sent"
+      },
+      {
+        "id": "R3-RES-002",
+        "reason": "contract-conformant",
+        "evidence": "a dangling link inside the folder answers OUTSIDE_SESSION_FOLDER (FileService answers PATH_TRAVERSAL for any dangling link; contract §8 maps it)"
+      },
+      {
+        "id": "R3-RES-003",
+        "reason": "low impact",
+        "evidence": "a store refusal names the resolved real path (inside the agent's own folder) instead of the given path"
+      },
+      {
+        "id": "NEW-001-model",
+        "reason": "attachment model",
+        "evidence": "two different files with identical bytes cannot be two attachments (content-addressed blob ids, same as the browser upload path); answered DUPLICATE_FILE {paths}"
+      }
+    ],
+    "clean_code": {
+      "fixed": [
+        "CC-003 refusal() return+rethrow removed via fileServiceAgentHost",
+        "createExclusive catch-all narrowed to errno errors"
+      ],
+      "dismissed": [
+        {
+          "id": "CC-001",
+          "reason": "agentFiles works on the BlobFs port; FileService containment helpers are class-bound"
+        },
+        {
+          "id": "CC-002",
+          "reason": "OUTSIDE_SESSION_FOLDER is the contract code"
+        },
+        {
+          "id": "NAME_BYTES_MAX derivation",
+          "reason": "derived value would be 247 > 240 and loosen the existing AC-7 bound; 240 kept"
+        }
+      ],
+      "unresolved": [
+        "madeFolder and the copy pipeline still map any error to SAVE_FAILED",
+        "hasErrnoCode accepts any string code",
+        "bad-name check runs after storing"
+      ]
+    }
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "srs_deltas": [
+    "FR-MSG-037: room.send refusals now include VALIDATION_ERROR {path} for an empty file and DUPLICATE_FILE {paths}; FileService PATH_TRAVERSAL is answered OUTSIDE_SESSION_FOLDER, PATH_BLOCKED passes through (documented in docs/design/messenger.contract.md §8; SRS AC text unchanged)",
+    "FR-MSG-038: room.file.save refusals now include SAVE_FAILED {dir?} and NOT_A_DIRECTORY {dir}; saved names are cut to 240 UTF-8 bytes keeping the extension"
+  ],
+  "out_of_lease_paths": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/Settings/settingsSearch.ts",
+    "frontend/tests/unit/messengerSettingsCardDom.test.ts",
+    "frontend/tests/unit/settingsSearch.test.ts",
+    "server/src/routes/messengerRoutes.test.ts",
+    "server/src/services/McpRoomTools.test.ts",
+    "server/src/services/messenger/agentFiles.test.ts",
+    "server/src/services/messenger/agentFilesHost.test.ts",
+    "server/src/services/messenger/blobFs.ts",
+    "server/src/services/messenger/blobFsMemory.ts",
+    "server/src/services/messenger/delivery.test.ts",
+    "server/src/services/messenger/delivery.ts",
+    "server/src/services/messenger/messengerSettings.test.ts",
+    "server/src/services/messenger/messengerSettings.ts",
+    "server/src/services/messenger/roomService.test.ts",
+    "server/src/services/messenger/testHarness.ts"
+  ],
+  "notes": [
+    "server/src/index.ts changed and is hash-pinned by the terminal resource consumer manifest: the host must reseal (C-002). TerminalResourcePolicy.test fails 2 tests until then; it is not in verify.sh.",
+    "verify.sh run 1 (exit 1) caught 4 messengerRoutes settings tests; run 2 (exit 1) caught settingsSearch FR-UIDS-027 AC-1; both fixed; run 3 exit 0 at head 4c1ba9d8."
+  ],
+  "verification": {
+    "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit": 0,
+    "head": "4c1ba9d83cc62711d43f8b451750e94743f4954a",
+    "counts": {
+      "server_runner": "1082/1082",
+      "node_test_frontend_guards": "23/23",
+      "frontend": "740/740"
+    }
+  }
+}

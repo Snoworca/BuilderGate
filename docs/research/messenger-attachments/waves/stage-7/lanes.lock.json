@@ -1,0 +1,45 @@
+{
+  "lane_cap": 1,
+  "depends": {
+    "2026-12-06.BuilderGate.messenger-attachments-wave-7": []
+  },
+  "declaration": "docs/research/messenger-attachments/waves/waves.json",
+  "declaration_digests": {
+    "2026-12-06.BuilderGate.messenger-attachments-wave-7": "0cd3264ab9aa879fb26f4407b9b080a9111e0c506f9525279b0f7d81ceff0870"
+  },
+  "sds_digests": {},
+  "lane_count": 1,
+  "stage_count": 1,
+  "lanes": [
+    {
+      "laneId": "lane-2026-12-06.BuilderGate.messenger-attachments-wave-7",
+      "stage": 1,
+      "wave": "2026-12-06.BuilderGate.messenger-attachments-wave-7",
+      "sds": null,
+      "writeSet": [
+        "frontend/package.json",
+        "frontend/src/components/Messenger/AttachmentCard.tsx",
+        "frontend/src/components/Messenger/DecisionFileCard.tsx",
+        "frontend/src/components/decision/DecisionWindow.tsx",
+        "frontend/src/services/api.ts",
+        "frontend/tests/unit/decisionFileModel.test.ts",
+        "frontend/tests/unit/msgrDecisionFileDom.test.ts",
+        "frontend/tsconfig.test.json",
+        "server/src/routes/htmlViewRoutes.ts",
+        "server/src/routes/messengerFileRoutes.ts",
+        "server/src/services/HtmlViewTokenStore.ts",
+        "server/src/services/decision/decisionExportForm.ts",
+        "server/src/services/messenger/roomService.ts"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "index": 1,
+      "laneIds": [
+        "lane-2026-12-06.BuilderGate.messenger-attachments-wave-7"
+      ]
+    }
+  ],
+  "conflicts": []
+}

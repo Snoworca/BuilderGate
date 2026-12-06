@@ -24,6 +24,8 @@ const MERGED_LISTS: Readonly<Record<string, readonly string[]>> = {
   'buildergate.terminal.list': ['terminals'],
   // FR-MCP-028 AC-5: every server's load in one call.
   'buildergate.system.stats': ['servers'],
+  // FR-MCP-032 AC-7: every server's agent usage in one call, per server.
+  'buildergate.usage.get': ['servers'],
 };
 
 /** FR-MCP-022 AC-6: tools that never run elsewhere. */
@@ -37,6 +39,8 @@ const LOCAL_ONLY_TOOLS = new Set([
   'buildergate.room.members',
   'buildergate.room.send',
   'buildergate.room.history',
+  // @req FR-MSG-038 AC-8
+  'buildergate.room.file.save',
   // SEC-MEM-002 AC-8: memories and roles stay on this server.
   ...MCP_MEMORY_TOOL_NAMES,
   // SEC-DEC-001 AC-4: a decision is typed back into a session of this server.

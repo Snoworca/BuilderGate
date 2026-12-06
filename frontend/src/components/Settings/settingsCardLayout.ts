@@ -5,7 +5,8 @@
 // groups are named by their title key. With an odd number of cards the shortest one ends the grid
 // alone: a lone card leaves the empty half beside it, and the shortest card leaves the least.
 // OBS-BGSTAB-012 AC-8: diagnostics, one check box like memory, ends the grid beside it.
-// FR-MSG-026 AC-5: the Messenger card, one switch like memory, is the odd card and ends the grid alone.
+// FR-MSG-026 AC-5: the Messenger card, one switch like memory, ends the grid.
+// SEC-DEC-004 AC-8: the decision card, one switch like memory, ends the grid beside it.
 export const SETTINGS_CARD_PAIRS = [
   ['language', 'theme'],
   ['auth', 'twoFactor'],
@@ -17,7 +18,7 @@ export const SETTINGS_CARD_PAIRS = [
   ['sessionSave', 'settings.resourceGroup.runtimeLimits'],
   ['sessionFiles', 'usage'],
   ['memory', 'diagnostics'],
-  ['messenger'],
+  ['messenger', 'decision'],
 ] as const;
 
 const ORDER = new Map<string, number>(

@@ -30,7 +30,6 @@ import { CryptoService } from '../services/CryptoService.js';
 import { createAuthMiddleware } from '../middleware/authMiddleware.js';
 import { createSecurityHeadersMiddleware } from '../middleware/securityHeaders.js';
 import { ErrorCode } from '../utils/errors.js';
-
 const SESSION = 'session-1';
 const SVG_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'";
 

@@ -1,0 +1,56 @@
+{
+  "wave": "wave-6",
+  "round": 2,
+  "verdict": "fail",
+  "kept": [
+    {
+      "id": "W6R2-K1",
+      "ac": "FR-MSG-038 AC-5",
+      "evidence": {
+        "kind": "red-test",
+        "detail": "With agentDownloadDir set, room.file.save {dir:'inbox'} writes to <agentDownloadDir>/inbox, not inside the calling session folder. AC-5 ('a relative path that has to stay inside that folder by the FileService rules', no carve-out for agentDownloadDir), D-093 and the tool's own schema text ('dir: A folder inside your session folder, relative to it') all say the session folder. An agent that passes dir to put a file into its project tree finds it outside the tree. Cause: downloadDirectory() in server/src/services/messenger/agentFiles.ts uses `const root = input.agentDownloadDir ?? input.folder` for the dir branch too. Scratch test (/tmp/claude-1000/s/622358901341/scratchpad/probe-dir.test.ts), run with `cd server && timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx --test --test-concurrency=1 <file>`, fails with actual {ok:true,path:'/shared/agents/inbox/plan.txt',size:8} where {path:'/work/a1/inbox/plan.txt'} was expected. Code:\nimport test from 'node:test';\nimport assert from 'node:assert/strict';\nimport path from 'node:path';\nimport { createMcpToolService } from '/home/beom/work/git/BuilderGate/server/src/services/McpToolService.ts';\nimport { getDefaultMcpSessionScopes } from '/home/beom/work/git/BuilderGate/server/src/services/McpSecurityContract.ts';\nimport { FakeNetwork } from '/home/beom/work/git/BuilderGate/server/src/services/messenger/testHarness.ts';\ntype Rec = Record<string, unknown>;\ntest('FR-MSG-038 AC-5 (probe): with agentDownloadDir set, dir still stays inside the calling session folder', async () => {\n  const net = new FakeNetwork();\n  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }], undefined, { files: true, agentFolders: { a1: '/work/a1' } });\n  await alice.blobFs!.mkdir('/work/a1');\n  await alice.blobFs!.writeFile('/work/a1/plan.txt', 'the plan');\n  await alice.svc.createRoom({ name: 'team', sessions: ['a1'], people: [] });\n  await net.idle();\n  const tools = createMcpToolService({ roomControl: alice.svc }) as { callTool: (r: unknown) => Promise<Rec> };\n  const call = (name: string, args: Rec) => tools.callTool({ name, arguments: args, actor: { type: 'mcp', sessionKey: 'a1', scopes: getDefaultMcpSessionScopes() } });\n  const sent = await call('buildergate.room.send', { room: 'team', text: 'here', files: ['plan.txt'] });\n  assert.equal(sent.ok, true, JSON.stringify(sent));\n  const msg = ((await call('buildergate.room.history', { room: 'team', limit: 1 })).messages as Rec[])[0]!;\n  assert.equal((await alice.svc.patchSettings({ agentDownloadDir: path.resolve('/shared/agents') }) as Rec).ok, true);\n  const saved = await call('buildergate.room.file.save', { room: 'team', seq: msg.seq, file: 'plan.txt', dir: 'inbox' });\n  self_log: console.log('saved', JSON.stringify(saved));\n  assert.deepEqual(saved, { ok: true, path: path.resolve('/work/a1/inbox/plan.txt'), size: 8 });\n});\n"
+      },
+      "fix_hint": "In downloadDirectory, when dir is given use the session folder (input.folder) as the root whatever agentDownloadDir is; keep agentDownloadDir only as the folder used when no dir is given. Update contract §8 ('dir is a relative folder inside that root'). Add this case to McpRoomTools.test.ts / agentFiles.test.ts. If the intent really is that dir goes under agentDownloadDir, the SRS AC-5 text and the tool schema description have to say so first."
+    }
+  ],
+  "dropped": [
+    {
+      "id": "W6R2-D1",
+      "reason": "saveFileForSession makes the downloads folder before ensureLocal, so a FILE_UNAVAILABLE answer leaves an empty downloads/. No AC forbids this, and no file is written (the existing test checks readdir === [])."
+    },
+    {
+      "id": "W6R2-D2",
+      "reason": "createExclusive in blobFsMemory.ts is not atomic against two concurrent saves. Only the test fake is affected; the production createNodeBlobFs uses fs.open(file,'wx'), which is atomic. No user-facing defect."
+    },
+    {
+      "id": "W6R2-D3",
+      "reason": "Files stored by room.send are left in the store when send() refuses after storing (for example a mention error). No AC covers this, and the store's limit removal reclaims them. No functional failure was shown."
+    },
+    {
+      "id": "W6R2-D4",
+      "reason": "The 'no preview' part of FR-MSG-037 AC-3 is checked only through history, which strips thumb anyway. The agent upload path has no thumbnail code at all, so there is no behaviour that could be removed. The citation is weak but no defect exists."
+    },
+    {
+      "id": "W6R2-D5",
+      "reason": "createMessengerAgentFiles maps sessionKey with tabs[].sessionId, while resolveMcpGatewayTarget prefers currentSessionId. A divergence could not be shown without starting a server (not allowed), and readDecisionTerminal uses the same tab mapping. No red test."
+    },
+    {
+      "id": "W6R2-D6",
+      "reason": "Saved files are not checked against FileService blockedExtensions. No W6 AC requires it, and the folder block list is enforced (PATH_BLOCKED tests)."
+    },
+    {
+      "id": "W6R2-D7",
+      "reason": "With agentDownloadDir set, a session whose folder cannot be read still gets SESSION_NOT_FOUND. A live session always has a cwd. No red test."
+    }
+  ],
+  "residual": [],
+  "checks_run": [
+    "server: McpRoomTools.test.ts 23/23, agentFiles.test.ts 17/17, agentFilesHost.test.ts 6/6, delivery.test.ts 17/17, messengerSettings.test.ts 14/14 (each alone, timeout 180, 2 GiB heap)",
+    "frontend: messengerSettingsCardDom.test.ts 18/18"
+  ],
+  "regression": {
+    "command": "bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  }
+}

@@ -12,6 +12,16 @@ import { FakeNetwork, type FakeServer } from '../services/messenger/testHarness.
 import { blobPath, STAGING_DIR } from '../services/messenger/blobStore.js';
 import { isUploadRequest } from '../middleware/requestBodyDeadline.js';
 import { ROOM_PEER, type RoomService } from '../services/messenger/roomService.js';
+import { HtmlViewTokenStore } from '../services/HtmlViewTokenStore.js';
+import { createHtmlViewRoutes, HTML_VIEW_BLOB_PATH } from './htmlViewRoutes.js';
+import type { FileService } from '../services/FileService.js';
+import { DECISION_VIEW_MAX_BYTES } from '../services/messenger/attachments.js';
+import { DECISION_EXPORT_CSS, DECISION_EXPORT_STRINGS } from '../services/decision/decisionExportForm.js';
+import { openDecisionDatabase } from '../services/decision/decisionDatabase.js';
+import { DecisionService, type DecisionRecord } from '../services/decision/DecisionService.js';
+import { buildDecisionExportHtml } from '../services/decision/decisionExportHtml.js';
+import type { SqliteDatabase } from '../utils/nodeSqlite.js';
+import { DECISION_RESULT_MAX_BYTES, formatDecisionResultText, type DecisionExportManifest } from '../services/decision/decisionResultCodec.js';
 
 type Rec = Record<string, unknown>;
 const LOGIN = { authorization: 'Bearer test-login' };
@@ -32,11 +42,13 @@ interface Fixture {
   clock: { now: number };
 }
 
-function app(rooms: RoomService, tokens: DownloadTokenStore, fileRooms: Parameters<typeof createMessengerFileRoutes>[0]['rooms'] = rooms) {
+function app(rooms: RoomService, tokens: DownloadTokenStore, fileRooms: Parameters<typeof createMessengerFileRoutes>[0]['rooms'] = rooms, htmlViews = new HtmlViewTokenStore()) {
   const server = express();
   server.use('/api/messenger/file-links', createMessengerFileLinkRoutes({ rooms, tokens }));
+  // FR-MSG-039 AC-3: the view route a decision file's token opens, served from the room's files.
+  server.use('/api/html-view', createHtmlViewRoutes({} as FileService, htmlViews, { auth: login, blobs: rooms }).viewRouter);
   server.use(express.json());
-  server.use('/api/messenger', login, createMessengerFileRoutes({ rooms: fileRooms, tokens }));
+  server.use('/api/messenger', login, createMessengerFileRoutes({ rooms: fileRooms, tokens, htmlViews }));
   server.use('/api/messenger', login, createMessengerRoutes({ rooms }));
   return server;
 }
@@ -322,5 +334,138 @@ test('FR-MSG-031 AC-8: DELETE on a failed outbox row removes it; any other id is
   await withFiles(async (fixture) => {
     const answer = await fixture.http.request({ method: 'DELETE', path: `/api/messenger/rooms/${fixture.roomId}/outbox/cm_unknown0001`, headers: LOGIN });
     assert.equal(answer.statusCode, 404);
+  });
+});
+
+// FR-MSG-039: the decision HTML card's two routes. A decision export is recognised by its name and the request block marker.
+const DECISION_HTML = '<!doctype html><html><body><script type="application/json" id="bgdr-request">{"v":1}</script>'
+  + "<script>window.parent.postMessage({ type: 'bgdr-result', text: '' }, '*');</script></body></html>";
+/**
+ * An export made before the send action: like every export it has the result box (its CSS rules, the textarea id and the
+ * script that reads it, all spelled bgdr-result), but nothing that sends the result to a parent frame.
+ */
+const OLD_DECISION_HTML = '<!doctype html><html><head><style>' + DECISION_EXPORT_CSS.light + '</style></head><body>'
+  + '<script type="application/json" id="bgdr-request">{"v":1}</script>'
+  + '<section class="bgdr-result"><textarea id="bgdr-result" readonly></textarea></section>'
+  + "<script>var result = document.getElementById('bgdr-result');</script></body></html>";
+
+/** FR-MSG-039 AC-7: the export this build writes for a registered request. */
+async function currentExportHtml(): Promise<string> {
+  const opened = await openDecisionDatabase(':memory:');
+  assert.equal(opened.ok, true, JSON.stringify(opened));
+  const db = (opened as { ok: true; db: SqliteDatabase }).db;
+  const service = new DecisionService({
+    db, clock: { now: () => new Date('2026-12-06T00:00:00.000Z') },
+    paster: { paste: () => { throw new Error('no test types into a terminal'); } },
+    notifier: { changed: () => undefined }, sessions: { isOpen: () => true },
+  });
+  const request = { title: 'Login plan', lang: 'en', items: [{ key: 'store', type: 'single', title: 'Token store', options: [{ key: 'a', label: 'Cookie' }, { key: 'b', label: 'Local' }] }] };
+  const made = service.register({ body: JSON.stringify(request), requester: { sessionKey: 'k', alias: 'Agent' } });
+  assert.equal(made.ok, true, JSON.stringify(made));
+  const decision = (made as { ok: true; decision: DecisionRecord }).decision;
+  return buildDecisionExportHtml({ record: decision, request: decision.request, explanations: [], senderDraft: null, theme: 'light', lang: 'en', savedAt: '2026-12-06T00:00:00.000Z', diagrams: [] }).html;
+}
+
+async function htmlView(fixture: Fixture, id: string) {
+  const response = await fixture.http.request({ method: 'POST', path: `/api/messenger/rooms/${fixture.roomId}/files/${id}/html-view`, headers: LOGIN });
+  return { status: response.statusCode, json: JSON.parse(response.body || 'null') as Rec };
+}
+
+test('FR-MSG-039 AC-2: html-view issues a blob token for a decision export of the room, and its URL serves that one document', async () => {
+  await withFiles(async (fixture) => {
+    const id = await sent(fixture, DECISION_HTML, 'DR-0001-Login plan.html');
+    const issued = await htmlView(fixture, id);
+    assert.equal(issued.status, 200, JSON.stringify(issued.json));
+    assert.match(issued.json.token as string, /^[A-Za-z0-9_-]{20,}$/u);
+    assert.equal(issued.json.url, `/api/html-view/${issued.json.token}/${HTML_VIEW_BLOB_PATH}`);
+    const page = await fixture.http.request({ method: 'GET', path: issued.json.url as string });
+    assert.equal(page.statusCode, 200);
+    assert.equal(page.body, DECISION_HTML);
+    assert.equal(page.headers['x-content-type-options'], 'nosniff');
+    assert.match(String(page.headers['content-security-policy']), /default-src 'none'.*form-action 'none'/u);
+  });
+});
+
+test('FR-MSG-039 AC-2: html-view answers NOT_A_DECISION_FILE for other HTML, a file without the marker and one above 5 MiB', async () => {
+  await withFiles(async (fixture) => {
+    assert.equal(DECISION_VIEW_MAX_BYTES, 5 * 1024 * 1024);
+    const plain = await sent(fixture, DECISION_HTML, 'page.html');
+    const unmarked = await sent(fixture, '<!doctype html><p>DR-0002</p>', 'DR-0002-x.html');
+    const big = await sent(fixture, DECISION_HTML + ' '.repeat(DECISION_VIEW_MAX_BYTES), 'DR-0003-big.html');
+    for (const id of [plain, unmarked, big]) {
+      const answer = await htmlView(fixture, id);
+      assert.equal(answer.json.code, 'NOT_A_DECISION_FILE', id);
+      assert.equal(answer.json.token, undefined);
+    }
+    const unsent = await put(fixture, DECISION_HTML + '<!-- never sent -->');
+    assert.equal((await htmlView(fixture, unsent.json.id as string)).status, 404, 'an id in no message of the room');
+    assert.equal((await fixture.http.request({ method: 'POST', path: `/api/messenger/rooms/${fixture.roomId}/files/${plain}/html-view` })).statusCode, 401);
+  });
+});
+
+test('FR-MSG-039 AC-7: html-view says whether the file has the send action, so an older file gets the paste box', async () => {
+  await withFiles(async (fixture) => {
+    const fresh = await htmlView(fixture, await sent(fixture, await currentExportHtml(), 'DR-0004-new.html'));
+    const old = await htmlView(fixture, await sent(fixture, OLD_DECISION_HTML, 'DR-0005-old.html'));
+    assert.equal(fresh.json.canSend, true);
+    assert.equal(old.status, 200);
+    assert.equal(old.json.canSend, false);
+  });
+});
+
+const manifest: DecisionExportManifest = {
+  v: 1, id: 'DR-0007', hash: 'a'.repeat(64), title: 'Login plan', lang: 'en', savedAt: '2026-12-06T00:00:00.000Z', items: [],
+  labels: DECISION_EXPORT_STRINGS.en.labels,
+};
+const goodResult = formatDecisionResultText(manifest, { by: 'Kim Lee', at: '2026-12-06T01:02:03.000Z', answers: [], overallNote: null });
+
+async function postResult(fixture: Fixture, body: unknown) {
+  const response = await fixture.http.request({
+    method: 'POST', path: `/api/messenger/rooms/${fixture.roomId}/decision-result`, headers: { ...LOGIN, 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: response.statusCode, json: JSON.parse(response.body || 'null') as Rec };
+}
+
+async function roomMessages(fixture: Fixture): Promise<Rec[]> {
+  const response = await fixture.http.request({ method: 'GET', path: `/api/messenger/rooms/${fixture.roomId}?limit=50`, headers: LOGIN });
+  return (JSON.parse(response.body) as Rec).messages as Rec[];
+}
+
+test('FR-MSG-039 AC-8: decision-result answers the parser refusal codes for unreadable, cut off and oversized text and stores nothing', async () => {
+  await withFiles(async (fixture) => {
+    const before = (await roomMessages(fixture)).length;
+    const cut = goodResult.slice(0, goodResult.lastIndexOf(';'));
+    const cases: Array<[unknown, string]> = [
+      ['hello', 'DECISION_RESULT_UNREADABLE'],
+      [cut, 'DECISION_RESULT_UNREADABLE'],
+      [42, 'DECISION_RESULT_UNREADABLE'],
+      [goodResult + 'x'.repeat(DECISION_RESULT_MAX_BYTES), 'DECISION_RESULT_TOO_LARGE'],
+    ];
+    for (const [text, code] of cases) {
+      const answer = await postResult(fixture, { text });
+      assert.equal(answer.json.code, code, String(text).slice(0, 40));
+      assert.equal(answer.json.ok, false);
+      assert.equal(typeof answer.json.reason, 'string');
+    }
+    assert.equal(fixture.alice.files!.usedBytes(), 0, 'no file stored');
+    assert.equal((await roomMessages(fixture)).length, before, 'no message sent');
+  });
+});
+
+test('FR-MSG-039 AC-8: a good result is stored once as DR-<n>-결과-<name>.txt and sent to the room as a normal message with that file', async () => {
+  await withFiles(async (fixture) => {
+    const first = await postResult(fixture, { text: goodResult, clientMsgId: 'cm_decide0001' });
+    assert.equal(first.status, 200, JSON.stringify(first.json));
+    const again = await postResult(fixture, { text: goodResult, clientMsgId: 'cm_decide0001' });
+    assert.equal(again.status, 200, JSON.stringify(again.json));
+    const withFile = (await roomMessages(fixture)).filter((entry) => Array.isArray(entry.attachments) && (entry.attachments as Rec[]).length > 0);
+    assert.equal(withFile.length, 1, 'one message for one clientMsgId');
+    const attachments = withFile[0].attachments as Rec[];
+    assert.equal(attachments.length, 1);
+    assert.equal(attachments[0].name, 'DR-0007-결과-Kim-Lee.txt');
+    assert.equal(attachments[0].size, Buffer.byteLength(goodResult, 'utf8'));
+    assert.equal(fixture.alice.files!.usedBytes(), Buffer.byteLength(goodResult, 'utf8'), 'the bytes are stored once');
+    const served = await fixture.http.request({ method: 'GET', path: `/api/messenger/rooms/${fixture.roomId}/files/${attachments[0].id}`, headers: LOGIN });
+    assert.equal(served.body, goodResult);
   });
 });

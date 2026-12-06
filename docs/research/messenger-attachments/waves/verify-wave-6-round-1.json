@@ -1,0 +1,59 @@
+{
+  "wave": "wave-6",
+  "round": 1,
+  "verdict": "fail",
+  "kept": [
+    {
+      "id": "W6-R1-K1",
+      "ac": "FR-MSG-038 AC-5",
+      "evidence": {
+        "kind": "red-test",
+        "detail": "downloadDirectory (server/src/services/messenger/agentFiles.ts) checks dir only with escapes() and validateUploadRelativePath; it never applies the FileService block list (configTemplate default blockedPaths [\".ssh\", \".gnupg\", \".aws\"]), and AgentFileHost exposes no target-folder check, so the same holds in production. AC-5 and D-093 require dir to stay inside the folder \"by the FileService rules\"; room.send already refuses blocked paths (PATH_BLOCKED via resolveDownload), room.file.save does not. A received file (any room member chooses the name) saves into <session folder>/.ssh/ when an agent is told dir \".ssh\"; with no existing authorized_keys the first save takes the exact name. Red test:\n// scratch: /tmp/claude-1000/s/622358901341/scratchpad/w6.scratch.test.ts (run: cd server && timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx --test --test-concurrency=1 <file>)\nasync function filesSetup() {\n  const net = new FakeNetwork();\n  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }], undefined, { files: true, agentFolders: { a1: '/home/u' } });\n  await alice.blobFs!.mkdir('/home/u');\n  await alice.blobFs!.writeFile('/home/u/authorized_keys', 'ssh-ed25519 AAAA attacker');\n  await alice.svc.createRoom({ name: 'team', sessions: ['a1'], people: [] });\n  await net.idle();\n  const call = (name, args) => createMcpToolService({ roomControl: alice.svc })\n    .callTool({ name, arguments: args, actor: { type: 'mcp', sessionKey: 'a1', scopes: getDefaultMcpSessionScopes() } });\n  return { alice, call };\n}\ntest('scratch FR-MSG-038 AC-5: dir on the FileService blocked list (.ssh, default blockedPaths) is refused', async () => {\n  const { call, alice } = await filesSetup();\n  assert.equal((await call('buildergate.room.send', { room: 'team', text: 'k', files: ['authorized_keys'] })).ok, true);\n  const m = (await call('buildergate.room.history', { room: 'team', limit: 1 })).messages[0];\n  const saved = await call('buildergate.room.file.save', { room: 'team', seq: m.seq, file: 'authorized_keys', dir: '.ssh' });\n  assert.notEqual(saved.ok, true, JSON.stringify(saved));\n});\n// RED: AssertionError: saved into a FileService-blocked folder: {\"ok\":true,\"path\":\"/home/u/.ssh/authorized_keys\",\"size\":25} written=true"
+      },
+      "fix_hint": "Add a target-folder method to AgentFileHost that index.ts binds to FileService (resolveAndValidate / inspectPath rules with config.blockedPaths) and call it for the save root + dir before mkdir; answer PATH_BLOCKED {dir} for a blocked folder. Add the case to McpRoomTools.test.ts / agentFilesHost.test.ts."
+    },
+    {
+      "id": "W6-R1-K2",
+      "ac": "FR-MSG-038 AC-1, AC-7",
+      "evidence": {
+        "kind": "red-test",
+        "detail": "downloadName replaces only \":\" and keeps the other characters Windows refuses in a file name (< > \" | ? *). The server runs on Windows (the deployed daemon), where fs.open(...,\"wx\") fails with an errno code for such a name, and saveAgentFile answers SAVE_FAILED on every try. A file named e.g. \"what?.txt\" or 'say \"hi\".md', sent from a member PC on Linux/macOS or by an agent, can then never be saved by room.file.save on a Windows PC. Red test:\nimport { downloadName } from '../server/src/services/messenger/agentFiles.ts';\ntest('scratch FR-MSG-038 AC-1 AC-7: a received name keeps no character Windows refuses in a file name', () => {\n  for (const raw of ['what?.txt', 'say \"hi\".md', 'a*b.log', 'x<y>.txt', 'a|b.txt']) {\n    assert.doesNotMatch(downloadName(raw), /[<>:\"|?*]/u, raw + ' -> ' + downloadName(raw));\n  }\n});\n// RED: AssertionError: what?.txt -> what?.txt"
+      },
+      "fix_hint": "In downloadName replace [<>\"|?*] with \"_\" next to the existing \":\" replacement (the same on every host, like the uploadTemp rule), and add these names to the AC-7 test in agentFiles.test.ts."
+    }
+  ],
+  "dropped": [
+    {
+      "id": "W6-R1-D1",
+      "reason": "With agentDownloadDir set, dir is resolved inside agentDownloadDir, while the room.file.save description says \"into dir inside your session folder\". The contract (messenger.contract.md §8) explicitly states dir is relative to that root and the answer returns the real path; the remaining mismatch is tool-description wording, not a defect."
+    },
+    {
+      "id": "W6-R1-D2",
+      "reason": "saveFileForSession creates the downloads folder before ensureLocal, so an empty downloads/ can remain after FILE_UNAVAILABLE/FILE_REMOVED. No file is written and the answer is still immediate; no user-facing defect."
+    },
+    {
+      "id": "W6-R1-D3",
+      "reason": "room.send stores agent files in the blob store before send(); if send then refuses (e.g. mention error) the blobs stay unreferenced. The sweep of D-036 removes unreferenced files after 1 hour; no functional defect."
+    },
+    {
+      "id": "W6-R1-D4",
+      "reason": "saveFileForSession does not call storageRefusal(); while the store is moving or unavailable, open()/ensure answer FILE_UNAVAILABLE or STORAGE_UNAVAILABLE as an answer, not an exception. No red test could show a wrong outcome beyond the code name."
+    },
+    {
+      "id": "W6-R1-D5",
+      "reason": "Test strength: every in-scope AC (FR-MSG-037 AC-1..6, FR-MSG-038 AC-1..8) is cited by assertions that would fail if the behaviour were removed (schema maxItems/additionalProperties, OUTSIDE_SESSION_FOLDER incl. link, FILE_TOO_LARGE with usedBytes 0, attachments without thumb with here/not-here/removed, hint suffix after the 2,000-char cut, {ok,path,size}, FILE_UNAVAILABLE with no sleeps, FILE_REMOVED, downloads/dir/agentDownloadDir paths, \"(2)\" by exclusive create, scope/LOCAL_ONLY/instructions hash, card DOM PATCH). FR-MSG-037 AC-4 is asserted only as status \"sequenced\" with no approval record; the absence of an approval step is structural and the assertion is adequate."
+    },
+    {
+      "id": "W6-R1-D6",
+      "reason": "Constraints checked without finding: McpToolService.ts and MCP_SERVER_INSTRUCTIONS unedited (hash test); index.ts edit resealed in 394cdc65 (C-002); no edit of config.schema/settingsInventory/RuntimeConfigStore (C-003); i18n keys in both catalogs (C-005); no new dependency (C-024); contract updated in the wave (C-029); offline holder answered at once by fileFetch (IR-MSG-001 AC-9)."
+    }
+  ],
+  "residual": [
+    "C-015: a real agent has not been run against room.send files / room.file.save; the user should try one once on the 2222 verification server (MCP 23333)."
+  ],
+  "regression": {
+    "command": "bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  }
+}

@@ -11,6 +11,7 @@ import {
 } from './dialogGeometry';
 import { useDialogStack } from './dialogStack';
 import { createWindowDialogBehaviorModel, fitDialogPlacement, fitWindowRectToViewport, selectGeometryToPersist, WINDOW_DIALOG_DRAG_CANCEL, windowDialogTitleText } from './windowDialogModel';
+import { isTitlebarControl, titlebarDoubleClickToggles, type TitlebarPoint } from './titlebarDoubleClick';
 import { isDialogRectMoved } from './dialogDragCommit';
 import type { DialogRect, DialogSize, WindowDialogProps } from './types';
 import './WindowDialog.css';
@@ -82,6 +83,12 @@ export interface WindowDialogHostProps extends WindowDialogProps {
    * @req FR-MDE-036 AC-11
    */
   onPopOutRefused?: () => void;
+  /**
+   * A double click on the title bar itself, not on one of its buttons, not after a drag and not while the
+   * window is out. The host decides what it means; a host that leaves it out gets nothing.
+   * @req FR-UIDS-033 AC-1 AC-4
+   */
+  onTitlebarDoubleClick?: () => void;
 }
 
 export function WindowDialog({
@@ -109,6 +116,7 @@ export function WindowDialog({
   fitContent,
   popout,
   onPopOutRefused,
+  onTitlebarDoubleClick,
 }: WindowDialogHostProps) {
   // The page this window sits in while it is not out. Its rect is measured against that page's
   // viewport, also while the window is out. A window opened inside a separate window is given
@@ -167,6 +175,8 @@ export function WindowDialog({
   const [fitMaxHeight, setFitMaxHeight] = useState<number | null>(null);
   const fitPlacedRef = useRef(false);
   const rectRef = useRef(rect);
+  // @req FR-UIDS-033 AC-2: where the last press on the title bar began, to tell a double click from a drag.
+  const titlebarPressRef = useRef<TitlebarPoint | null>(null);
   const fittedRef = useRef(fitted);
   fittedRef.current = fitted;
   // Bumped on a viewport change so a controlled rect is re-fitted when drawn (FR-UIDS-026 AC-3).
@@ -669,7 +679,20 @@ export function WindowDialog({
             data-dirty={dirty ? 'true' : undefined}
             tabIndex={-1}
           >
-            <div className="window-dialog-titlebar">
+            <div
+              className="window-dialog-titlebar"
+              onPointerDown={(event) => { titlebarPressRef.current = { x: event.clientX, y: event.clientY }; }}
+              onDoubleClick={(event) => {
+                if (onTitlebarDoubleClick === undefined) return;
+                const toggles = titlebarDoubleClickToggles({
+                  onControl: isTitlebarControl(event.target),
+                  pressedAt: titlebarPressRef.current,
+                  at: { x: event.clientX, y: event.clientY },
+                  popped: isPopped,
+                });
+                if (toggles) onTitlebarDoubleClick();
+              }}
+            >
               <h2 id={`${dialogId}-title`} className="window-dialog-title">
                 {windowDialogTitleText(title, dirty)}
               </h2>

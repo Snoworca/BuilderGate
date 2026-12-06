@@ -77,13 +77,16 @@ export const SETTINGS_CARD_SEARCH_KEYS = {
   mobileScroll: { title: 'settings.mobileScroll.title', labels: ['settings.mobileScroll.speed', 'settings.mobileScroll.tabLabel'] },
   // @req FR-MSG-026 AC-5
   // @req FR-MSG-029 AC-8 AC-10 FR-MSG-030 AC-1
+  // @req FR-MSG-038 AC-6
   messenger: {
     title: 'settings.messenger.title',
     labels: [
       'settings.messenger.moveSuggestion', 'settings.messenger.storageLimit', 'settings.messenger.maxFile',
-      'settings.messenger.filesDir', 'settings.messenger.logsDir',
+      'settings.messenger.filesDir', 'settings.messenger.logsDir', 'settings.messenger.agentDownloadDir',
     ],
   },
+  // @req SEC-DEC-004 AC-8
+  decision: { title: 'settings.decision.title', labels: ['settings.decision.htmlScripts'] },
 } as const satisfies Record<string, CardSearchKeys>;
 
 export type SettingsSearchCardId = keyof typeof SETTINGS_CARD_SEARCH_KEYS;

@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-06T00:39:24.850Z",
+  "generatedAt": "2026-12-06T04:51:17.672Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "09fb81f1aab7d9bab53509c32a97aeab14935e829f17f4e5e425fdeb9d050766",
+    "value": "83abcf1f2bf86579d06a9ecbd8705131dc1958e8a5db96cea0935d3d863d3e70",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -32,15 +32,15 @@
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
-        "sha256": "99b8e4f9a11ec489783b1d1a24a8517b02106ef6984b0ca83b8bdb4ab72ba6ef",
-        "size": 251797,
-        "mtimeMs": 1796461721752.444
+        "sha256": "c9344dd3d5c5ce03b4bc2f3b3dadb0a13bd52621a8a5bd9acd6c7a2f3f933a36",
+        "size": 259212,
+        "mtimeMs": 1796532394776.5027
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
-        "sha256": "b7eac867acd158675404136a158eead5f039f94c9eb42faba21461bbfa1a5782",
-        "size": 351045,
-        "mtimeMs": 1796189496856.6335
+        "sha256": "d65d8e657cfdfa809f72ef83f24171274680b6f4272803598b7ede9ad33d9b08",
+        "size": 353046,
+        "mtimeMs": 1796532397058.983
       },
       {
         "path": "docs/spec/42.file-explorer.srs.md",
@@ -56,9 +56,9 @@
       },
       {
         "path": "docs/spec/44.ui-design-system.srs.md",
-        "sha256": "5e33fcefb512b8ed29f469644de7c550a1640fdc082f4d709706353f88756c32",
-        "size": 125657,
-        "mtimeMs": 1796461721752.444
+        "sha256": "e19f551e4ea6e5d6273e8fec9895032128384a7b191fe8b8a6a81ebe36307e2f",
+        "size": 131550,
+        "mtimeMs": 1796532404825.7908
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
@@ -86,15 +86,15 @@
       },
       {
         "path": "docs/spec/49.usage-limits.srs.md",
-        "sha256": "7bff481c5e99699cf287aab09a0c0706bc1644c1e246364732631bc76559e8c7",
-        "size": 26076,
-        "mtimeMs": 1796049919469.6262
+        "sha256": "e354865db691b6071f61141e1cd5c2903886926502c83ee856b1229402fa4cc2",
+        "size": 32753,
+        "mtimeMs": 1796532417612.7288
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
-        "sha256": "49e08092772363e7f8e1ec23b1f6d8b4f261eccc93012202002586cb62b5da16",
-        "size": 304800,
-        "mtimeMs": 1796517564650.8337
+        "sha256": "70c8ba328461530a518b2f54e4e9f3e2b26638950dfede92c5f37b5682f3bde7",
+        "size": 311861,
+        "mtimeMs": 1796528272501.581
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",
@@ -122,9 +122,9 @@
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
-        "sha256": "5b1d5bf9ea3e62828fd79fe805342d754fbd54f2c740fba88a2aff77f12dc086",
-        "size": 269115,
-        "mtimeMs": 1796483974917.1926
+        "sha256": "c727508d32636aa606d85b9126f9ee280104e0f7e9fe9276b35c298b43fe2da0",
+        "size": 308852,
+        "mtimeMs": 1796532415895.8657
       },
       {
         "path": "docs/spec/90.appendix.md",
@@ -139,11 +139,11 @@
       "ARCH": 19,
       "AITUI": 25,
       "BGSTAB": 43,
-      "MCP": 31,
+      "MCP": 32,
       "MDE": 36,
       "FEX": 34,
       "FOP": 8,
-      "UIDS": 32,
+      "UIDS": 33,
       "MKB": 15,
       "GIT": 14,
       "LOOP": 8,
@@ -173,7 +173,7 @@
       "GIT": 1,
       "MSG": 2,
       "MEM": 3,
-      "DEC": 3
+      "DEC": 4
     },
     "reliability": {
       "AITUI": 1,
