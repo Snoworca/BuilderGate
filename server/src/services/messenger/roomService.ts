@@ -2422,12 +2422,7 @@ export class RoomService {
     this.afterApply(record, fresh, wasHeld);
     this.pushDeliver(record, fresh);
     this.copyFiles(record, fresh);
-    for (const message of fresh) {
-      if (message.from.kind === 'system' || message.seq === null) continue;
-      const seq = message.seq;
-      // @req FR-MSG-024 AC-3 FR-MSG-004 AC-15: every paste outcome, a refusal at once included, becomes a receipt.
-      this.track(this.pastedInto(message.clientMsgId).then((outcome) => this.receiptFor(record, seq, outcome)));
-    }
+    this.receiptsAfterPaste(record, fresh);
     this.changed(record.room.id, fresh.length > 0 ? 'message' : 'room');
     return stored;
   }
@@ -2737,15 +2732,21 @@ export class RoomService {
     if (this.dropFromOutbox(record, applied)) await this.deps.store.writeOutbox(record.room.id, this.outboxOf(record.room.id));
     this.deliverLocally(record, applied);
     this.afterApply(record, applied, wasHeld);
-    for (const message of applied) {
-      if (message.from.kind === 'system' || message.seq === null) continue;
-      const seq = message.seq;
-      this.track(this.pastedInto(message.clientMsgId).then((outcome) => this.receiptFor(record, seq, outcome)));
-    }
+    this.receiptsAfterPaste(record, applied);
     const self = this.self();
     if (!record.room.people.some((person) => sameNode(person.node, self))) this.markLeft(record);
     this.changed(record.room.id, applied.length > 0 ? 'message' : 'room');
     return gap;
+  }
+
+  // @req FR-MSG-024 AC-3 FR-MSG-004 AC-15 FR-MSG-010 AC-5
+  /** Every paste outcome of `messages` here, a refusal at once included, becomes a receipt; a system line has none. */
+  private receiptsAfterPaste(record: RoomRecord, messages: readonly RoomMessage[]): void {
+    for (const message of messages) {
+      if (message.from.kind === 'system' || message.seq === null) continue;
+      const seq = message.seq;
+      this.track(this.pastedInto(message.clientMsgId).then((outcome) => this.receiptFor(record, seq, outcome)));
+    }
   }
 
   /** FR-MSG-002 AC-4: what this server pasted `seq` into — on the host it is recorded, a member tells the host. */
@@ -2897,11 +2898,7 @@ export class RoomService {
     await this.serial(room.id, async () => {
       this.deliverLocally(record, later);
       // @req FR-MSG-010 AC-5: the paste outcome goes to the room as a receipt, as for a message the host pushed.
-      for (const message of later) {
-        if (message.from.kind === 'system' || message.seq === null) continue;
-        const seq = message.seq;
-        this.track(this.pastedInto(message.clientMsgId).then((outcome) => this.receiptFor(record, seq, outcome)));
-      }
+      this.receiptsAfterPaste(record, later);
     });
     this.changed(room.id, 'room');
     if (options.contacts === 'add') this.track(this.startJoinContacts(record));
