@@ -262,19 +262,19 @@ export function writePublicGroupCollapsed(storage: Pick<CollapsedStorage, 'setIt
   }
 }
 
-export type PublicRowAction = 'join' | 'request' | 'joining' | 'waiting' | 'hostOff';
+export type PublicRowAction = 'join' | 'request' | 'joining' | 'waiting' | 'waitingHostOff' | 'hostOff';
 
-// @req FR-MSG-020 AC-7 AC-10 AC-15
-/** What the row button says: a waiting request (which the user can cancel) wins, then an offline storage PC. */
+// @req FR-MSG-020 AC-7 AC-10 AC-15 AC-26
+/** What the row button says: a waiting request wins (cancellable only while the storage PC is on), then an offline storage PC. */
 export function publicRowAction(entry: DirectoryEntry, joining: boolean): PublicRowAction {
-  if (entry.request === 'pending') return 'waiting';
+  if (entry.request === 'pending') return entry.hostOnline ? 'waiting' : 'waitingHostOff';
   if (!entry.hostOnline) return 'hostOff';
   if (joining) return 'joining';
   return entry.joinMode === 'approve' ? 'request' : 'join';
 }
 
 export type JoinFailure = 'hostOffline' | 'gone';
-export type PublicRowNote = 'hostOff' | 'joinFailed' | 'rejected' | 'gone' | null;
+export type PublicRowNote = 'hostOff' | 'cancelHostOff' | 'joinFailed' | 'rejected' | 'gone' | null;
 
 // @req FR-MSG-020 AC-18 AC-21
 /** A failed join the row explains in one line instead of a dialog, or null for an error shown as one. */
@@ -284,12 +284,12 @@ export function joinFailure(code: string | undefined): JoinFailure | null {
   return null;
 }
 
-// @req FR-MSG-020 AC-16 AC-18
+// @req FR-MSG-020 AC-16 AC-18 AC-26
 /** The one line under a row: no longer public, a retry note, why it is off (once clicked), or a refused request. */
 export function publicRowNote(entry: DirectoryEntry, ui: { clickedOff: boolean; failure: JoinFailure | null }): PublicRowNote {
   if (ui.failure === 'gone') return 'gone';
   if (ui.failure === 'hostOffline') return 'joinFailed';
-  if (ui.clickedOff && !entry.hostOnline) return 'hostOff';
+  if (ui.clickedOff && !entry.hostOnline) return entry.request === 'pending' ? 'cancelHostOff' : 'hostOff';
   return entry.request === 'refused' ? 'rejected' : null;
 }
 

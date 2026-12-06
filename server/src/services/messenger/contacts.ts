@@ -1054,6 +1054,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const { request } = attempt;
     const conversion = conversionOf(request);
     if (!conversion.ok) return conversion;
+    // FR-MSG-008 AC-20 (#281 FND-901): a removal or decline that came first ends the accept before any key is asked for.
+    if (attempt.cancelled) return endCancelledAccept(request);
     const answer = await deps.peers.call({ peer: request.fromNode, tool: MESSENGER_CONTACT_KEY_TOOL, arguments: { name: myName() }, scopes: [] });
     if (answer.ok === false || typeof answer.key !== 'string' || answer.key === '') {
       const code = refusalCode(answer);
@@ -1069,10 +1071,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
    */
   const saveAcceptedLink = async (attempt: AcceptAttempt, key: string): Promise<NetResult> => {
     const { request } = attempt;
-    if (attempt.cancelled) {
-      sendDecline(request.fromNode);
-      return acceptCancelled();
-    }
+    if (attempt.cancelled) return endCancelledAccept(request);
     const conversion = conversionOf(request);
     if (!conversion.ok) return conversion;
     const { keep, url } = conversion;
@@ -1088,11 +1087,18 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const saved = await saveLinks([...links().filter((entry) => entry !== keep), next]);
     if (!saved.ok) return saved;
     if (!keep) setCandidates(next.name, request.urls);
-    state.participantRequests = state.participantRequests.filter((entry) => entry !== request);
+    // FR-MSG-008 AC-20 (#281 FND-902): every card from that node ends, so declining an older one cannot revoke this key.
+    state.participantRequests = state.participantRequests.filter((entry) => !sameName(entry.fromNode, request.fromNode));
     giveConsent(request.fromNode);
     save();
     notify('contact-added');
     return { ok: true };
+  };
+
+  /** FR-MSG-008 AC-10, AC-20: a cancelled accept saves nothing and tells the sender its request was declined. */
+  const endCancelledAccept = (request: ParticipantRequest): NetResult => {
+    sendDecline(request.fromNode);
+    return acceptCancelled();
   };
 
   const acceptRequest: MessengerNet['acceptRequest'] = (id) => {

@@ -374,7 +374,7 @@ function PublicRoomRow({ entry, isNew, gone = false, onGone, onJoined, onChanged
   const press = () => {
     if (menu.justLongPressed()) return;
     if (gone) return;
-    if (action === 'hostOff') { setClickedOff(true); return; }
+    if (action === 'hostOff' || action === 'waitingHostOff') { setClickedOff(true); return; }
     if (action === 'waiting') { setCancelOpen((open) => !open); return; }
     if (action === 'joining') return;
     void join();
@@ -382,15 +382,16 @@ function PublicRoomRow({ entry, isNew, gone = false, onGone, onJoined, onChanged
 
   const label = {
     join: 'messenger.public.join', request: 'messenger.public.request', joining: 'messenger.public.joining',
-    waiting: 'messenger.public.waiting', hostOff: 'messenger.public.hostOff',
+    waiting: 'messenger.public.waiting', waitingHostOff: 'messenger.public.waiting', hostOff: 'messenger.public.hostOff',
   } as const;
   const noteText = note === null ? null : {
     hostOff: t('messenger.public.hostOffNote', { host: entry.hostNode }),
+    cancelHostOff: t('messenger.public.cancelHostOffNote', { host: entry.hostNode }),
     joinFailed: t('messenger.public.joinFailed', { host: entry.hostNode }),
     rejected: t('messenger.public.rejected'),
     gone: t('messenger.public.gone'),
   }[note];
-  const meta = action === 'waiting'
+  const meta = action === 'waiting' || action === 'waitingHostOff'
     ? t('messenger.public.waitingLine')
     : t(entry.hostOnline ? 'messenger.public.meta' : 'messenger.public.metaOff', { host: entry.hostNode, people: entry.people });
   return (
