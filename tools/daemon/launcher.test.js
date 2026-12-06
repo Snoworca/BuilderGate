@@ -19,6 +19,7 @@ const {
   startForeground,
   withPkgExecPathClearedForSpawn,
 } = require('./launcher');
+const { waitForReadiness } = require('./readiness');
 const { createRandomToken, readState, writeStateAtomic } = require('./state-store');
 
 function createFixturePaths(prefix = 'buildergate-foreground-launcher-') {
@@ -813,4 +814,363 @@ test('REL-BGSTAB-059 AC-4: a manual start waits 180 seconds for readiness by def
     processExists: () => false,
   });
   assert.deepEqual(timeouts, [180000]);
+});
+
+// ---------------------------------------------------------------------------------------------
+// FR-BGSTAB-044 (#379): a daemon start shows its steps and the app's log lines on the console.
+// Every test uses fake children, a log file under os.tmpdir(), injected timers and an injected
+// clock. Nothing here launches a process or waits on a real timer.
+// ---------------------------------------------------------------------------------------------
+
+function createFakeTimers() {
+  const active = new Map();
+  const created = [];
+  let nextId = 1;
+  return {
+    active,
+    created,
+    setInterval(fn, ms) {
+      const timer = { id: nextId, fn, ms };
+      nextId += 1;
+      active.set(timer.id, timer);
+      created.push(timer);
+      return timer.id;
+    },
+    clearInterval(id) {
+      active.delete(id);
+    },
+    fireAll() {
+      for (const timer of [...active.values()]) {
+        timer.fn();
+      }
+    },
+  };
+}
+
+function captureConsole() {
+  const lines = [];
+  const errors = [];
+  const all = [];
+  const originalLog = console.log;
+  const originalError = console.error;
+  console.log = (...args) => {
+    lines.push(args.join(' '));
+    all.push(args.join(' '));
+  };
+  console.error = (...args) => {
+    errors.push(args.join(' '));
+    all.push(args.join(' '));
+  };
+  return {
+    lines,
+    errors,
+    all,
+    restore() {
+      console.log = originalLog;
+      console.error = originalError;
+    },
+  };
+}
+
+function appendToLog(logPath, text) {
+  fs.mkdirSync(path.dirname(logPath), { recursive: true });
+  fs.appendFileSync(logPath, text);
+}
+
+test('FR-BGSTAB-044 AC-1: startDaemon shows the lines the app logs while it waits for readiness', async () => {
+  const paths = createFixturePaths('buildergate-startup-console-follow-');
+  appendToLog(paths.logPath, 'line from an earlier run\n');
+  const timers = createFakeTimers();
+  const captured = captureConsole();
+  const shownWhileWaiting = [];
+  let exitCode;
+  try {
+    exitCode = await startDaemon(2002, 'cli', [], paths, {
+      spawnDetached: (launch) => ({ pid: launch.role === 'app' ? 41001 : 41002 }),
+      waitForReadiness: async ({ state }) => {
+        appendToLog(paths.logPath, '[Crypto] Master key loaded\n');
+        timers.fireAll();
+        shownWhileWaiting.push(...captured.lines);
+        return { ok: true, identity: state };
+      },
+      processExists: () => false,
+      startupConsole: { timers },
+    });
+  } finally {
+    captured.restore();
+  }
+
+  assert.equal(exitCode, 0);
+  assert.equal(timers.created.length, 1);
+  assert.ok(timers.created[0].ms <= 1000, 'the log is polled at least once a second');
+  assert.ok(shownWhileWaiting.includes('[Crypto] Master key loaded'), shownWhileWaiting.join('\n'));
+  assert.equal(shownWhileWaiting.includes('line from an earlier run'), false);
+});
+
+test('FR-BGSTAB-044 AC-2: startDaemon says it is still waiting after ten quiet seconds', async () => {
+  const paths = createFixturePaths('buildergate-startup-console-quiet-');
+  const timers = createFakeTimers();
+  const captured = captureConsole();
+  let clock = 1_700_000_000_000;
+  try {
+    await startDaemon(2002, 'cli', [], paths, {
+      spawnDetached: (launch) => ({ pid: launch.role === 'app' ? 41101 : 41102 }),
+      waitForReadiness: async ({ state }) => {
+        // Drain the launcher's own "[daemon] spawned" log line first; the quiet period starts after it.
+        timers.fireAll();
+        clock += 10000;
+        timers.fireAll();
+        return { ok: true, identity: state };
+      },
+      processExists: () => false,
+      startupConsole: { timers, now: () => clock },
+    });
+  } finally {
+    captured.restore();
+  }
+
+  const waiting = captured.lines.filter((line) => /^\[start\] Still waiting/.test(line));
+  assert.equal(waiting.length, 1, captured.lines.join('\n'));
+  assert.match(waiting[0], /\b10s\b/);
+});
+
+test('FR-BGSTAB-044 AC-3: startDaemon fails within 5 seconds with the app error and the log path when the app exits before it is ready', { timeout: 3000 }, async () => {
+  const paths = createFixturePaths('buildergate-startup-console-app-exit-');
+  const timers = createFakeTimers();
+  const captured = captureConsole();
+  const killed = [];
+  let clock = 0;
+  let appAlive = true;
+  let exitCode;
+  try {
+    exitCode = await startDaemon(2002, 'cli', [], paths, {
+      spawnDetached: (launch) => {
+        if (launch.role !== 'app') {
+          return { pid: 42002 };
+        }
+        // The fake app logs its fatal error and is gone before the first readiness poll.
+        appendToLog(paths.logPath, [
+          '[Crypto] Master key loaded',
+          '[Fatal] Failed to start server: Error: listen EADDRINUSE: address already in use :::2002',
+          '',
+        ].join('\n'));
+        appAlive = false;
+        return { pid: 42001 };
+      },
+      waitForReadiness: (args) => waitForReadiness({
+        ...args,
+        fetchHealth: async () => {
+          clock += 500;
+          throw new Error('connect ECONNREFUSED 127.0.0.1:2002');
+        },
+        now: () => clock,
+        sleep: async (ms) => {
+          clock += ms;
+        },
+      }),
+      processExists: (pid) => pid === 42001 && appAlive,
+      killProcess: (pid) => killed.push(pid),
+      startupConsole: { timers, now: () => clock },
+      readinessTimeoutMs: 30000,
+    });
+  } finally {
+    captured.restore();
+  }
+
+  const shown = captured.all.join('\n');
+  assert.notEqual(exitCode, 0);
+  assert.ok(clock <= 5000, 'failure was decided after ' + clock + 'ms of the injected clock');
+  assert.match(captured.errors.join('\n'), /^\[start\] Failed: .*exited before it was ready/m);
+  assert.match(shown, /\[Fatal\] Failed to start server: Error: listen EADDRINUSE/);
+  assert.ok(shown.includes(paths.logPath), shown);
+  assert.equal(timers.active.size, 0, 'the log is no longer followed');
+
+  const state = readState(paths.statePath);
+  assert.equal(state.status, 'fatal');
+  assert.equal(state.fatalStage, 'app-startup');
+  assert.deepEqual(killed, [42002, 42001]);
+});
+
+test('FR-BGSTAB-044 AC-4: a readiness timeout shows its reason and the log file path', async () => {
+  const paths = createFixturePaths('buildergate-startup-console-timeout-');
+  const timers = createFakeTimers();
+  const captured = captureConsole();
+  let exitCode;
+  try {
+    exitCode = await startDaemon(2002, 'cli', [], paths, {
+      spawnDetached: (launch) => ({ pid: launch.role === 'app' ? 43001 : 43002 }),
+      waitForReadiness: async () => ({ ok: false, reason: 'readiness timeout: connect ECONNREFUSED 127.0.0.1:2002' }),
+      processExists: () => false,
+      killProcess: () => {},
+      startupConsole: { timers },
+    });
+  } finally {
+    captured.restore();
+  }
+
+  const shown = captured.errors.join('\n');
+  assert.equal(exitCode, 1);
+  assert.match(shown, /^\[start\] Failed: readiness timeout: connect ECONNREFUSED/m);
+  assert.ok(shown.includes(paths.logPath), shown);
+  assert.equal(timers.active.size, 0);
+});
+
+test('FR-BGSTAB-044 AC-4 AC-6: a failed TOTP preflight shows its reason with secrets masked and the log file path', async () => {
+  const paths = createFixturePaths('buildergate-startup-console-preflight-');
+  const timers = createFakeTimers();
+  const captured = captureConsole();
+  let exitCode;
+  try {
+    exitCode = await startDaemon(2002, 'cli', [], paths, {
+      daemonPreflight: async () => {
+        throw new Error('TOTP secret="JBSWY3DPEHPK3PXP" could not be validated');
+      },
+      spawnDetached: () => assert.fail('nothing is spawned after a failed preflight'),
+      waitForReadiness: async ({ state }) => ({ ok: true, identity: state }),
+      processExists: () => false,
+      startupConsole: { timers },
+    });
+  } finally {
+    captured.restore();
+  }
+
+  const shown = captured.errors.join('\n');
+  assert.equal(exitCode, 1);
+  assert.match(shown, /^\[start\] Failed: TOTP secret=.*could not be validated/m);
+  assert.equal(captured.all.join('\n').includes('JBSWY3DPEHPK3PXP'), false);
+  assert.ok(shown.includes(paths.logPath), shown);
+  assert.equal(timers.active.size, 0);
+});
+
+test('FR-BGSTAB-044 AC-4: a child that cannot be launched shows its reason and the log file path', async () => {
+  const paths = createFixturePaths('buildergate-startup-console-spawn-failure-');
+  const timers = createFakeTimers();
+  const captured = captureConsole();
+  let exitCode;
+  try {
+    exitCode = await startDaemon(2002, 'cli', [], paths, {
+      spawnDetached: () => {
+        throw new Error('Failed to spawn app child: PID was not assigned');
+      },
+      waitForReadiness: async ({ state }) => ({ ok: true, identity: state }),
+      processExists: () => false,
+      killProcess: () => {},
+      startupConsole: { timers },
+    });
+  } finally {
+    captured.restore();
+  }
+
+  const shown = captured.errors.join('\n');
+  assert.equal(exitCode, 1);
+  assert.match(shown, /^\[start\] Failed: Failed to spawn app child: PID was not assigned/m);
+  assert.ok(shown.includes(paths.logPath), shown);
+  assert.equal(timers.active.size, 0, 'a failed launch does not leave the log poll running');
+});
+
+test('FR-BGSTAB-044 AC-5: a ready app shows the URL, config path and log path, ends the log following and leaves the daemon running', async () => {
+  const paths = createFixturePaths('buildergate-startup-console-ready-');
+  const timers = createFakeTimers();
+  const captured = captureConsole();
+  const killed = [];
+  let exitCode;
+  let linesAtReturn;
+  try {
+    exitCode = await startDaemon(2002, 'cli', [], paths, {
+      spawnDetached: (launch) => ({ pid: launch.role === 'app' ? 44001 : 44002 }),
+      waitForReadiness: async ({ state }) => ({ ok: true, identity: state }),
+      processExists: () => false,
+      killProcess: (pid) => killed.push(pid),
+      startupConsole: { timers },
+    });
+    linesAtReturn = captured.all.length;
+
+    // Whatever the daemon logs from now on is its own business: the launcher has let go.
+    appendToLog(paths.logPath, 'written after the launcher returned\n');
+    for (const timer of timers.created) {
+      timer.fn();
+    }
+  } finally {
+    captured.restore();
+  }
+
+  const shown = captured.lines.join('\n');
+  assert.equal(exitCode, 0);
+  assert.ok(shown.includes('https://localhost:2002'), shown);
+  assert.ok(shown.includes(paths.configPath), shown);
+  assert.ok(shown.includes('[start] Log file: ' + paths.logPath), shown);
+  assert.equal(timers.created.length, 1);
+  assert.equal(timers.active.size, 0, 'the log poll timer is cleared');
+  assert.equal(captured.all.length, linesAtReturn, 'nothing is shown after the launcher returned');
+  assert.deepEqual(killed, []);
+  assert.equal(readState(paths.statePath).status, 'running');
+});
+
+test('FR-BGSTAB-044 AC-6: log lines reach the console masked and the daemon child keeps TOTP QR suppression', async () => {
+  const paths = createFixturePaths('buildergate-startup-console-mask-');
+  const timers = createFakeTimers();
+  const captured = captureConsole();
+  const spawns = [];
+  try {
+    await startDaemon(2002, 'cli', [], paths, {
+      spawnDetached: (launch) => {
+        spawns.push(launch);
+        return { pid: launch.role === 'app' ? 45001 : 45002 };
+      },
+      waitForReadiness: async ({ state }) => {
+        appendToLog(paths.logPath, '[Config] auth.password: "hunter2-plain"\nshutdownToken=abc123tokenvalue\n');
+        timers.fireAll();
+        return { ok: true, identity: state };
+      },
+      processExists: () => false,
+      startupConsole: { timers },
+    });
+  } finally {
+    captured.restore();
+  }
+
+  const shown = captured.all.join('\n');
+  assert.ok(captured.lines.includes('[Config] auth.password: "[REDACTED]"'), shown);
+  assert.ok(captured.lines.includes('shutdownToken=[REDACTED]'), shown);
+  assert.equal(shown.includes('hunter2-plain'), false);
+  assert.equal(shown.includes('abc123tokenvalue'), false);
+  assert.equal(shown.includes(readState(paths.statePath).shutdownToken), false);
+  assert.equal(spawns[0].role, 'app');
+  assert.equal(spawns[0].options.env.BUILDERGATE_SUPPRESS_TOTP_QR, '1');
+});
+
+test('FR-BGSTAB-044 AC-9: the TOTP check and the daemon launch are one console line each, shown before the step runs', async () => {
+  const paths = createFixturePaths('buildergate-startup-console-steps-');
+  const timers = createFakeTimers();
+  const captured = captureConsole();
+  const isTotpLine = (line) => /^\[start\] Checking TOTP/.test(line);
+  const isLaunchLine = (line) => /^\[start\] Starting BuilderGate daemon on port 2002/.test(line);
+  const seen = {};
+  try {
+    await startDaemon(2002, 'cli', [], paths, {
+      daemonPreflight: async () => {
+        seen.totpLineBeforePreflight = captured.lines.some(isTotpLine);
+        seen.launchLineBeforePreflight = captured.lines.some(isLaunchLine);
+      },
+      spawnDetached: (launch) => {
+        if (launch.role === 'app') {
+          seen.launchLineBeforeSpawn = captured.lines.some(isLaunchLine);
+        }
+        return { pid: launch.role === 'app' ? 46001 : 46002 };
+      },
+      waitForReadiness: async ({ state }) => ({ ok: true, identity: state }),
+      processExists: () => false,
+      startupConsole: { timers },
+    });
+  } finally {
+    captured.restore();
+  }
+
+  assert.equal(captured.lines.filter(isTotpLine).length, 1, captured.lines.join('\n'));
+  assert.equal(captured.lines.filter(isLaunchLine).length, 1, captured.lines.join('\n'));
+  assert.deepEqual(seen, {
+    totpLineBeforePreflight: true,
+    launchLineBeforePreflight: false,
+    launchLineBeforeSpawn: true,
+  });
 });

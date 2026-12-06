@@ -617,3 +617,65 @@ test('REL-BGSTAB-030 the packaged launcher refuses -e/--eval instead of booting 
   assert.equal(isRefusedPackagedEval(['-e', 'x'], false), false, 'source runs (node) are not affected');
   assert.equal(isRefusedPackagedEval(['-p', '2222', '--foreground'], true), false);
 });
+
+test('FR-BGSTAB-044 AC-9: the build check is one console line when the deployment is already built', () => {
+  const fixture = createRuntimeRootFixture({ prefix: 'buildergate-build-step-line-' });
+  const { startRuntime, restore } = loadStartRuntimeWithEnv({ BUILDERGATE_ROOT: fixture.root });
+  const lines = [];
+  const originalLog = console.log;
+  console.log = (...args) => lines.push(args.join(' '));
+  try {
+    startRuntime.ensureDependenciesAndBuild();
+  } finally {
+    console.log = originalLog;
+    restore();
+  }
+
+  assert.deepEqual(lines, ['[start] Deployment dist already exists. Skipping install/build.']);
+});
+
+test('FR-BGSTAB-044 AC-4 AC-6: a failed daemon preflight shows the reason masked and the log file path', () => {
+  const fixture = createRuntimeRootFixture({ prefix: 'buildergate-preflight-console-' });
+  const logPath = path.join(fixture.root, 'runtime', 'buildergate-daemon.log');
+  const { startRuntime, restore } = loadStartRuntimeWithEnv({ BUILDERGATE_ROOT: fixture.root });
+  const lines = [];
+  try {
+    startRuntime.reportDaemonStartFailure(
+      new Error('Invalid config: auth.password="hunter2-plain" is too short'),
+      { write: (line) => lines.push(line) },
+    );
+  } finally {
+    restore();
+  }
+
+  assert.match(lines[0], /^\[start\] Failed: Invalid config: auth\.password=/);
+  assert.equal(lines[lines.length - 1], '[start] Log file: ' + logPath);
+  assert.equal(lines.join('\n').includes('hunter2-plain'), false);
+  // The path that is shown leads to a file that holds the same reason.
+  const log = fs.readFileSync(logPath, 'utf8');
+  assert.match(log, /\[daemon\] preflight failed: Invalid config/);
+  assert.equal(log.includes('hunter2-plain'), false);
+});
+
+// Wiring. main cannot be run in a unit test without starting a daemon (see already-running.test.js),
+// so the order of its calls is pinned by source text.
+test('FR-BGSTAB-044 AC-4 AC-7 AC-9: main reports a failed preflight and shows the config step only after the already-running exits', () => {
+  const source = fs.readFileSync(startRuntimePath, 'utf8');
+  const mainStart = source.indexOf('async function main()');
+  assert.notEqual(mainStart, -1);
+  const main = source.slice(mainStart);
+  const at = (needle) => {
+    const index = main.indexOf(needle);
+    assert.notEqual(index, -1, 'main must contain ' + needle);
+    return index;
+  };
+
+  // AC-4: a preflight that throws in daemon mode is reported with the log path, before anything else runs.
+  assert.ok(at('runStrictConfigPreflight(') < at('reportDaemonStartFailure(error)'));
+  assert.ok(at('reportDaemonStartFailure(error)') < at('detectRunningBuilderGateOnPort('));
+  // AC-7: both already-running exits come before the first new step line, so a second start still prints one line.
+  assert.ok(at('reportRunning(own.port)') < at('[start] Config check passed'));
+  assert.ok(at('reportRunning(onPort.port)') < at('[start] Config check passed'));
+  // AC-9: the config step is shown before the daemon launch.
+  assert.ok(at('[start] Config check passed') < at('await startDaemon('));
+});
