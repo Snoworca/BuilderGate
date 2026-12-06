@@ -1,0 +1,730 @@
+{
+ "ok": true,
+ "violations": [],
+ "graph": {
+  "path": "docs/research/messenger-attachments/waves/waves.json",
+  "digest": "8e96a9d6a93ba343cee233c4f7d03eef45e7f15149e3767a4e22e95d2d6074c0"
+ },
+ "run": {
+  "runId": "2026-12-06.BuilderGate.messenger-attachments",
+  "engine": "kiwi-orchestrator"
+ },
+ "cited_checked": true,
+ "nodes": [
+  {
+   "wave": "wave-5",
+   "title": "Attachments across servers",
+   "purpose": "Grants, peer chunk fetch, HTTPS fetch, keeping-PC copy and room transfer with files (#361)",
+   "description": "Design wave W5",
+   "github_issues": [
+    361
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/messenger-attachments/design/00.design.md (your wave section and items) and constraints.json; the AC-to-design mapping is docs/research/messenger-attachments/design/srs-map.json",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation, never assert.equal/deepEqual on DOM nodes",
+    "Sealed paths (server/src/index.ts, server/src/ws/WsRouter.ts, TerminalResourcePolicy*) only where the design names them; the host reseals the consumer manifest",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits",
+    "ACs already checked in the SRS were verified earlier and must stay true; implement the unchecked ones"
+   ],
+   "files": [
+    "docs/design/messenger.contract.md",
+    "frontend/src/components/Messenger/AttachmentCard.tsx",
+    "frontend/tests/unit/attachmentModel.test.ts",
+    "frontend/tests/unit/msgrAttachmentsDom.test.ts",
+    "server/src/index.ts",
+    "server/src/services/messenger/fileGrant.ts"
+   ],
+   "sds": [],
+   "verification_cmd": null,
+   "requirements": [
+    "IR-MSG-001",
+    "SEC-MSG-002",
+    "FR-MSG-036"
+   ],
+   "prd_items": [
+    "PRD-11",
+    "PRD-12",
+    "PRD-21",
+    "PRD-22",
+    "PRD-31",
+    "PRD-34",
+    "PRD-39"
+   ],
+   "acs": [
+    {
+     "ac": "IR-MSG-001 AC-1",
+     "checked": false,
+     "covered": false,
+     "cited_count": 4,
+     "first_citation": {
+      "file": "server/src/services/messenger/roomServiceFileTransfer.test.ts",
+      "line": 59
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "IR-MSG-001 AC-2",
+     "checked": false,
+     "covered": false,
+     "cited_count": 1,
+     "first_citation": {
+      "file": "server/src/services/messenger/roomServiceFileTransfer.test.ts",
+      "line": 94
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "IR-MSG-001 AC-3",
+     "checked": false,
+     "covered": false,
+     "cited_count": 6,
+     "first_citation": {
+      "file": "server/src/services/messenger/fileHttp.test.ts",
+      "line": 1
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "IR-MSG-001 AC-4",
+     "checked": false,
+     "covered": false,
+     "cited_count": 9,
+     "first_citation": {
+      "file": "server/src/services/messenger/fileFetch.test.ts",
+      "line": 1
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "IR-MSG-001 AC-5",
+     "checked": false,
+     "covered": false,
+     "cited_count": 4,
+     "first_citation": {
+      "file": "frontend/tests/unit/msgrAttachmentsDom.test.ts",
+      "line": 184
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "IR-MSG-001 AC-6",
+     "checked": false,
+     "covered": false,
+     "cited_count": 5,
+     "first_citation": {
+      "file": "server/src/routes/messengerFileRoutes.test.ts",
+      "line": 305
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "IR-MSG-001 AC-7",
+     "checked": false,
+     "covered": false,
+     "cited_count": 2,
+     "first_citation": {
+      "file": "server/src/services/messenger/fileFetch.test.ts",
+      "line": 1
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "IR-MSG-001 AC-8",
+     "checked": false,
+     "covered": false,
+     "cited_count": 3,
+     "first_citation": {
+      "file": "server/src/services/messenger/fileFetch.test.ts",
+      "line": 169
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "IR-MSG-001 AC-9",
+     "checked": false,
+     "covered": false,
+     "cited_count": 5,
+     "first_citation": {
+      "file": "server/src/routes/messengerFileRoutes.test.ts",
+      "line": 276
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-MSG-002 AC-1",
+     "checked": false,
+     "covered": false,
+     "cited_count": 3,
+     "first_citation": {
+      "file": "server/src/services/messenger/fileHttp.test.ts",
+      "line": 1
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-MSG-002 AC-2",
+     "checked": false,
+     "covered": false,
+     "cited_count": 3,
+     "first_citation": {
+      "file": "server/src/services/messenger/fileGrant.test.ts",
+      "line": 1
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-MSG-002 AC-3",
+     "checked": false,
+     "covered": false,
+     "cited_count": 5,
+     "first_citation": {
+      "file": "server/src/services/messenger/fileGrant.test.ts",
+      "line": 1
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-MSG-002 AC-4",
+     "checked": false,
+     "covered": false,
+     "cited_count": 7,
+     "first_citation": {
+      "file": "server/src/services/messenger/fileGrant.test.ts",
+      "line": 1
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-MSG-002 AC-5",
+     "checked": false,
+     "covered": false,
+     "cited_count": 2,
+     "first_citation": {
+      "file": "server/src/services/messenger/fileHttp.test.ts",
+      "line": 1
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-MSG-002 AC-6",
+     "checked": false,
+     "covered": false,
+     "cited_count": 5,
+     "first_citation": {
+      "file": "server/src/services/messenger/fileGrant.test.ts",
+      "line": 1
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-MSG-002 AC-7",
+     "checked": false,
+     "covered": false,
+     "cited_count": 2,
+     "first_citation": {
+      "file": "server/src/services/messenger/fileHttp.test.ts",
+      "line": 1
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-MSG-002 AC-8",
+     "checked": false,
+     "covered": false,
+     "cited_count": 3,
+     "first_citation": {
+      "file": "server/src/services/messenger/fileHttp.test.ts",
+      "line": 1
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "SEC-MSG-002 AC-9",
+     "checked": false,
+     "covered": false,
+     "cited_count": 3,
+     "first_citation": {
+      "file": "server/src/services/messenger/fileGrant.test.ts",
+      "line": 1
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-MSG-036 AC-1",
+     "checked": false,
+     "covered": false,
+     "cited_count": 2,
+     "first_citation": {
+      "file": "server/src/services/messenger/roomServiceAttachments.test.ts",
+      "line": 233
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-MSG-036 AC-2",
+     "checked": false,
+     "covered": false,
+     "cited_count": 4,
+     "first_citation": {
+      "file": "server/src/services/messenger/roomServiceFileTransfer.test.ts",
+      "line": 157
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-MSG-036 AC-3",
+     "checked": false,
+     "covered": false,
+     "cited_count": 1,
+     "first_citation": {
+      "file": "server/src/services/messenger/roomServiceFileTransfer.test.ts",
+      "line": 326
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-MSG-036 AC-4",
+     "checked": false,
+     "covered": false,
+     "cited_count": 3,
+     "first_citation": {
+      "file": "server/src/services/messenger/fileFetch.test.ts",
+      "line": 1
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-MSG-036 AC-5",
+     "checked": false,
+     "covered": false,
+     "cited_count": 7,
+     "first_citation": {
+      "file": "frontend/tests/unit/attachmentView.test.ts",
+      "line": 53
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-MSG-036 AC-6",
+     "checked": false,
+     "covered": false,
+     "cited_count": 4,
+     "first_citation": {
+      "file": "frontend/tests/unit/attachmentView.test.ts",
+      "line": 59
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-MSG-036 AC-7",
+     "checked": false,
+     "covered": false,
+     "cited_count": 6,
+     "first_citation": {
+      "file": "frontend/tests/unit/attachmentView.test.ts",
+      "line": 59
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-MSG-036 AC-8",
+     "checked": false,
+     "covered": false,
+     "cited_count": 5,
+     "first_citation": {
+      "file": "frontend/tests/unit/attachmentView.test.ts",
+      "line": 53
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-MSG-036 AC-9",
+     "checked": false,
+     "covered": false,
+     "cited_count": 1,
+     "first_citation": {
+      "file": "server/src/services/messenger/roomServiceFileTransfer.test.ts",
+      "line": 346
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-MSG-036 AC-10",
+     "checked": false,
+     "covered": false,
+     "cited_count": 1,
+     "first_citation": {
+      "file": "server/src/services/messenger/roomServiceFileTransfer.test.ts",
+      "line": 346
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-MSG-036 AC-11",
+     "checked": false,
+     "covered": false,
+     "cited_count": 1,
+     "first_citation": {
+      "file": "server/src/services/messenger/roomServiceFileTransfer.test.ts",
+      "line": 346
+     },
+     "expired": false,
+     "done": false
+    }
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every new or changed AC of the wave requirements has a test that cites it and is green",
+     "confirmed": false
+    },
+    {
+     "id": "DW-2",
+     "text": "server tsc, monolithic runner, frontend tsc -b, i18nGuards and the messenger and decision suites stay green",
+     "confirmed": false
+    }
+   ],
+   "actions": [],
+   "state": "ready",
+   "started_at": null,
+   "completed_at": null,
+   "predecessors": [
+    {
+     "wave": "wave-4",
+     "reason": "serial order of the design; later waves build on the earlier store, settings and routes"
+    }
+   ],
+   "successors": [
+    {
+     "wave": "wave-6",
+     "reason": "serial order of the design; later waves build on the earlier store, settings and routes"
+    }
+   ],
+   "journal": [
+    {
+     "line": 659,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "freeze-lane-plan",
+     "stage": 5,
+     "outputs": {
+      "lock": "docs/research/messenger-attachments/waves/stage-5/lanes.lock.json",
+      "freeze_ok": true
+     },
+     "proof": {
+      "kind": "digest",
+      "ref": "docs/research/messenger-attachments/waves/stage-5/lanes.lock.json@sha256:15d66aa6f1f32965f12b5ce70743dfca67b65e79ba0a2a69a1bf132ebfed2efe"
+     },
+     "ts": "2026-12-05T23:17:19.644Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 660,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "review-partition",
+     "stage": 5,
+     "outputs": {
+      "partition_review": {
+       "verdict": "pass",
+       "digest": "docs/research/messenger-attachments/waves/stage-5/lanes.lock.json@sha256:15d66aa6f1f32965f12b5ce70743dfca67b65e79ba0a2a69a1bf132ebfed2efe",
+       "rule": "single-lane-stage (serial)",
+       "committee_size": 0
+      }
+     },
+     "proof": {
+      "kind": "digest",
+      "ref": "docs/research/messenger-attachments/waves/stage-5/lanes.lock.json@sha256:15d66aa6f1f32965f12b5ce70743dfca67b65e79ba0a2a69a1bf132ebfed2efe"
+     },
+     "ts": "2026-12-05T23:17:19.682Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 661,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+     "wave": "wave-5",
+     "event": "intent",
+     "verb": "commit-wave-inputs",
+     "inputs": {
+      "stage": 5
+     },
+     "inputs_digest": "sha256:08ebef906ba6a5ca3dc35747c51d1b859d7dff3000b56c5a56b317d020f59baa",
+     "ts": "2026-12-05T23:17:19.736Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 662,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "commit-wave-inputs",
+     "isolation": {
+      "base_sha": "0f51a7dc1b66080ad0f5b4cc904fd1a82f0c40fd"
+     },
+     "outputs": {
+      "base_sha": "0f51a7dc1b66080ad0f5b4cc904fd1a82f0c40fd"
+     },
+     "proof": {
+      "kind": "git-trailer",
+      "ref": "0f51a7dc Orch-Verb=commit-wave-inputs Orch-Wave=5"
+     },
+     "ts": "2026-12-05T23:17:19.893Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 663,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+     "wave": "wave-5",
+     "event": "intent",
+     "verb": "dispatch-lane",
+     "lane": "lane-2026-12-06.BuilderGate.messenger-attachments-wave-5",
+     "stage": 5,
+     "isolation": {
+      "base_sha": "0f51a7dc1b66080ad0f5b4cc904fd1a82f0c40fd"
+     },
+     "inputs": {
+      "card": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/waves/stage-5/lane-2026-12-06.BuilderGate.messenger-attachments-wave-5.dispatch.json"
+     },
+     "inputs_digest": "sha256:087388448c87488160e2a9e4c5816effeb89b9d625bfad2a366877c92a58af1f",
+     "ts": "2026-12-05T23:17:22.924Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 664,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "dispatch-lane",
+     "lane": "lane-2026-12-06.BuilderGate.messenger-attachments-wave-5",
+     "stage": 5,
+     "isolation": {
+      "base_sha": "0f51a7dc1b66080ad0f5b4cc904fd1a82f0c40fd"
+     },
+     "outputs": {
+      "agent_status": "async_launched",
+      "agent": "a288df0f1ecf80649",
+      "worktree": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-5",
+      "branch": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-5"
+     },
+     "proof": {
+      "kind": "git-ref",
+      "ref": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-5"
+     },
+     "ts": "2026-12-05T23:17:23.057Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 665,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "collect-lane",
+     "lane": "lane-2026-12-06.BuilderGate.messenger-attachments-wave-5",
+     "stage": 5,
+     "outputs": {
+      "manifest": "docs/research/messenger-attachments/waves/stage-5/lane-2026-12-06.BuilderGate.messenger-attachments-wave-5/lane-manifest.json",
+      "head_sha": "b699e935eb34cf29d077c6937795aba40eadc5b5"
+     },
+     "proof": {
+      "kind": "git-ref",
+      "ref": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-5@b699e935"
+     },
+     "ts": "2026-12-06T00:18:54.636Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 666,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "verify-lane",
+     "lane": "lane-2026-12-06.BuilderGate.messenger-attachments-wave-5",
+     "stage": 5,
+     "outputs": {
+      "verdict": "pass",
+      "commits": 6,
+      "red_evidence": 9,
+      "review_outcome": "PASS",
+      "outside_write_set_accepted": [
+       "frontend/public/locales/messages.en.json",
+       "frontend/public/locales/messages.ko.json",
+       "frontend/src/components/Messenger/Messenger.css",
+       "frontend/src/components/Messenger/PhotoGrid.tsx",
+       "frontend/src/components/Messenger/attachmentView.ts",
+       "frontend/src/components/Messenger/messengerErrors.ts",
+       "frontend/src/components/Messenger/messengerTypes.ts",
+       "frontend/tests/unit/attachmentView.test.ts",
+       "server/src/routes/messengerFileRoutes.test.ts",
+       "server/src/routes/messengerFileRoutes.ts",
+       "server/src/routes/messengerRoutes.ts",
+       "server/src/services/messenger/blobStore.ts",
+       "server/src/services/messenger/fileFetch.test.ts",
+       "server/src/services/messenger/fileFetch.ts",
+       "server/src/services/messenger/fileGrant.test.ts",
+       "server/src/services/messenger/fileHttp.test.ts",
+       "server/src/services/messenger/fileHttp.ts",
+       "server/src/services/messenger/keys.test.ts",
+       "server/src/services/messenger/keys.ts",
+       "server/src/services/messenger/roomFiles.test.ts",
+       "server/src/services/messenger/roomFiles.ts",
+       "server/src/services/messenger/roomPeerTools.ts",
+       "server/src/services/messenger/roomService.ts",
+       "server/src/services/messenger/roomServiceAttachments.test.ts",
+       "server/src/services/messenger/roomServiceFileTransfer.test.ts",
+       "server/src/services/messenger/roomServiceStorage.test.ts",
+       "server/src/services/messenger/testHarness.ts",
+       "server/src/services/peer/peerLinkManager.test.ts",
+       "server/src/services/peer/peerLinkManager.ts"
+      ],
+      "spec_touched": [],
+      "verification_exit": 0
+     },
+     "proof": {
+      "kind": "git-ref",
+      "ref": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-5@b699e935"
+     },
+     "ts": "2026-12-06T00:22:06.336Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 667,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+     "wave": "wave-5",
+     "event": "intent",
+     "verb": "integrate-lane",
+     "lane": "lane-2026-12-06.BuilderGate.messenger-attachments-wave-5",
+     "stage": 5,
+     "inputs": {
+      "branch": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-5",
+      "head": "b699e935eb34cf29d077c6937795aba40eadc5b5"
+     },
+     "inputs_digest": "sha256:19730e9d7edceec250bebb8af2c480f494bdf8d7527f4f346300f68c75d823cc",
+     "ts": "2026-12-06T00:22:06.401Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 668,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "integrate-lane",
+     "lane": "lane-2026-12-06.BuilderGate.messenger-attachments-wave-5",
+     "stage": 5,
+     "outputs": {
+      "merge": "83e564d0cef2816924967e8085d5eb5cf2c0135e",
+      "regression_exit": 0
+     },
+     "proof": {
+      "kind": "git-ancestor",
+      "ref": "b699e935 <= 83e564d0"
+     },
+     "ts": "2026-12-06T00:25:15.242Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 669,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "release-lane",
+     "lane": "lane-2026-12-06.BuilderGate.messenger-attachments-wave-5",
+     "stage": 5,
+     "outputs": {
+      "removed": 0,
+      "branch_kept": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-5"
+     },
+     "proof": {
+      "kind": "git-ref",
+      "ref": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-5"
+     },
+     "ts": "2026-12-06T00:25:57.122Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 670,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+     "wave": "wave-5",
+     "event": "result",
+     "verb": "commit-run-artifacts",
+     "stage": 5,
+     "outputs": {
+      "point": "stage-close",
+      "reseal": "resealed, check 0",
+      "host_review": "no-host-code-commits",
+      "duplication_audit": "single-lane stage"
+     },
+     "notes": "no-host-code-commits",
+     "proof": {
+      "kind": "git-trailer",
+      "ref": "8bbee983"
+     },
+     "ts": "2026-12-06T00:25:57.397Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    }
+   ]
+  }
+ ],
+ "warnings": [],
+ "exitCode": 0,
+ "mcpWorkspace": {
+  "workspaceRoot": "/home/beom/work/git/BuilderGate",
+  "rootSource": "server-cwd-discovery",
+  "indexPath": "docs/spec/00.index.md",
+  "packageVersion": "5.8.0"
+ }
+}
