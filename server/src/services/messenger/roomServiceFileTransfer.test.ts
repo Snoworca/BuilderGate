@@ -7,6 +7,7 @@ import { FakeNetwork, type FakeServer } from './testHarness.js';
 import { ROOM_PEER } from './roomService.js';
 import { callRoomPeerTool } from './roomPeerTools.js';
 import { FILE_CHUNK_BYTES } from './fileFetch.js';
+import { blobPath } from './blobStore.js';
 
 type Rec = Record<string, unknown>;
 const DAY = 24 * 3_600_000;
@@ -175,6 +176,65 @@ test('FR-MSG-036 AC-2: tick tries the copy again for messages of the last 7 days
   assert.ok(alice.files!.entry(fresh), 'the fresh file was copied');
   assert.equal(alice.files!.entry(old), undefined, 'a message older than 7 days is left');
   assert.deepEqual(grantCalls(net, 'alice').slice(before).map((call) => call.args.id), [fresh]);
+});
+
+test('FR-MSG-036 AC-2: a copy that keeps failing is tried again after a wait that starts at 5 s and doubles, not on every tick', async () => {
+  const { net, alice, bob, roomId } = await room3();
+  const id = await upload(bob, roomId, 'the right bytes');
+  const stored = blobPath(bob.files!.root(), id);
+  await bob.blobFs!.writeFile(stored, 'the wrong bytes');
+  await post(bob, roomId, 'cm_mismatch01', [{ id, name: 'm.txt' }]);
+  await net.idle();
+  assert.equal(alice.files!.entry(id), undefined, 'bytes that are not the file are not kept');
+  const attempts = () => grantCalls(net, 'alice').filter((call) => call.args.id === id).length;
+  const first = attempts();
+  assert.ok(first >= 1, 'the keeping PC tried the copy at once');
+  await alice.svc.tick();
+  await net.idle();
+  assert.equal(attempts(), first, 'the next tick does not download the same bytes again');
+  net.clock += 5_000;
+  await alice.svc.tick();
+  await net.idle();
+  const second = attempts();
+  assert.ok(second > first, 'after 5 s it is tried again');
+  net.clock += 5_000;
+  await alice.svc.tick();
+  await net.idle();
+  assert.equal(attempts(), second, 'the second failure waits 10 s');
+  await bob.blobFs!.writeFile(stored, 'the right bytes');
+  net.clock += 5_000;
+  await alice.svc.tick();
+  await net.idle();
+  const third = attempts();
+  assert.ok(third > second, 'after 10 s it is tried again');
+  assert.ok(alice.files!.entry(id), 'the copy succeeded');
+  net.clock += 10 * 60_000;
+  await alice.svc.tick();
+  await net.idle();
+  assert.equal(attempts(), third, 'a copy that succeeded is not tried again');
+});
+
+test('FR-MSG-036 AC-2: the wait between failed copies stops growing at 10 minutes', async () => {
+  const { net, alice, bob, roomId } = await room3();
+  const id = await upload(bob, roomId, 'the right bytes');
+  await bob.blobFs!.writeFile(blobPath(bob.files!.root(), id), 'the wrong bytes');
+  await post(bob, roomId, 'cm_mismatch02', [{ id, name: 'm.txt' }]);
+  await net.idle();
+  const attempts = () => grantCalls(net, 'alice').filter((call) => call.args.id === id).length;
+  for (let failure = 0; failure < 9; failure += 1) {
+    net.clock += 10 * 60_000;
+    await alice.svc.tick();
+    await net.idle();
+  }
+  const before = attempts();
+  net.clock += 10 * 60_000 - 1;
+  await alice.svc.tick();
+  await net.idle();
+  assert.equal(attempts(), before, 'not before the 10 minutes are up');
+  net.clock += 1;
+  await alice.svc.tick();
+  await net.idle();
+  assert.ok(attempts() > before, 'the wait never passes 10 minutes');
 });
 
 test('IR-MSG-001 AC-8 FR-MSG-036 AC-5: a member asks the keeping PC first and, on FILE_NOT_HERE, the uploader', async () => {

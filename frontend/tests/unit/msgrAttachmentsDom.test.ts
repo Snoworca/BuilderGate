@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { act, cleanupAll, fakeServer, message, pick, renderMessenger, roomOf, roomRow, settle, stateOf, summaryOf, view } from './msgrDomHarness.ts';
+import { React, act, cleanupAll, fakeServer, message, messengerLayer, pick, render, renderMessenger, roomOf, roomRow, settle, stateOf, summaryOf, view } from './msgrDomHarness.ts';
 import type { RoomAttachment, RoomDetail, RoomMessage } from '../../src/components/Messenger/messengerTypes.ts';
 
 const en = JSON.parse(readFileSync(new URL('../../public/locales/messages.en.json', import.meta.url), 'utf8')) as Record<string, string>;
@@ -204,6 +204,27 @@ test('FR-MSG-036 AC-7: when the PC that has the file is off the card says so and
   await settle(10);
   assert.equal(requests.length, 2, 'retry asks again');
   assert.deepEqual(clicked.map((entry) => entry.download), ['far.txt']);
+});
+
+test('FR-MSG-036 AC-7: a card a click left off follows the next server view of the file', async () => {
+  linkAnswers = [{ status: 503, body: { ok: false, code: 'FILE_UNAVAILABLE' } }];
+  const layer = messengerLayer(stateOf([summaryOf(room)]));
+  const rendered = await render(layer);
+  await settle(10);
+  await pick(roomRow('Files room'), 'Open');
+  await settle(20);
+  await act(async () => { cardOf('far.txt')?.querySelector('button')?.click(); });
+  await settle(10);
+  assert.equal(cardOf('far.txt')?.classList.contains('is-off'), true);
+  detail.messages = detail.messages.map((entry) => entry.seq === 3
+    ? { ...entry, attachments: entry.attachments?.map((item) => (item.id === FAR ? { ...item, state: 'here' as const } : item)) }
+    : entry);
+  await rendered.rerender(React.cloneElement(layer, { messenger: { ...layer.props.messenger, change: { seq: 1 } } }));
+  await settle(20);
+  const copied = cardOf('far.txt');
+  assert.equal(copied?.classList.contains('is-off'), false, `classes: ${copied?.className ?? 'no card'}`);
+  assert.equal(copied?.classList.contains('is-available'), true, `classes: ${copied?.className ?? 'no card'}`);
+  assert.deepEqual(buttonsOf(copied), [en['messenger.attachment.save']]);
 });
 
 test("FR-MSG-036 AC-8: a file above this PC's limit says so and offers no action", async () => {
