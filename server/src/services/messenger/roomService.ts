@@ -381,6 +381,8 @@ export class RoomService {
   private readonly receiptWriters = new Map<string, () => Promise<void>>();
   /** @req FR-MSG-024 AC-12: rooms whose periodic sync is running; a later run skips them. */
   private readonly syncing = new Set<string>();
+  /** @req FR-MSG-010 AC-5: rooms being entered after a join answer; a second join of the same room gets the first one's result. */
+  private readonly entering = new Map<string, Promise<Rec>>();
   private timer: ReturnType<typeof setInterval> | null = null;
   /** @req FR-MSG-030 AC-16: why the store could not be used at start; null when it is in use. */
   private storageProblem: { reason: string; path: string } | null = null;
@@ -2866,9 +2868,40 @@ export class RoomService {
     return this.join(invite, { sessions, personOnly, ...(enter !== undefined ? { enter } : {}) }, entering);
   }
 
-  /** The host admitted this server (its peer.join answer `result`): keep the room, its whole log and receipts here. */
-  private async enterJoinedRoom(hostNode: string, result: Rec, options: JoinedRoomOptions & { inviteId?: string }): Promise<Rec> {
+  // @req FR-MSG-010 AC-5 AC-6
+  /**
+   * The host admitted this server (its peer.join answer `result`). A room is entered by one call at a time: a second join of
+   * the same room (the invitation accepted twice, or joined again by the link coming up and by the tick) gets the first one's
+   * answer, so its later messages are pasted and its sessions are greeted once.
+   */
+  private enterJoinedRoom(hostNode: string, result: Rec, options: JoinedRoomOptions & { inviteId?: string }): Promise<Rec> {
     const room = asRecord(result.room) as unknown as Room;
+    const running = this.entering.get(room.id);
+    if (running) return running;
+    const entered = this.enterOrRefreshRoom(hostNode, room, result, options).finally(() => { this.entering.delete(room.id); });
+    this.entering.set(room.id, entered);
+    return entered;
+  }
+
+  private async enterOrRefreshRoom(hostNode: string, room: Room, result: Rec, options: JoinedRoomOptions & { inviteId?: string }): Promise<Rec> {
+    // @req FR-MSG-010 AC-5 AC-6
+    // An answer for a room this server is in (its first join ended before this answer came, or an invitation accepted after a
+    // directory join): the record stays. Pastes in flight settle into that record, and its settled list, outbox and read
+    // position are not in the answer. The sync brings the host's room and what is newer, in order.
+    const live = this.visible(room.id);
+    if (live) {
+      if (options.contacts) live.meta.joinContacts = { ...live.meta.joinContacts, asked: true };
+      await this.syncRoom(room.id);
+    }
+    const record = live ?? await this.keepJoinedRoom(hostNode, room, result, options);
+    if (options.inviteId !== undefined) this.invites = this.invites.filter((candidate) => candidate.id !== options.inviteId);
+    this.changed(room.id, 'room');
+    if (options.contacts === 'add') this.track(this.startJoinContacts(record));
+    return { ok: true, room: this.summary(record) };
+  }
+
+  /** Keeps a room this server just joined: the room, its whole log and receipts; what was numbered after the join answer is delivered. */
+  private async keepJoinedRoom(hostNode: string, room: Room, result: Rec, options: JoinedRoomOptions): Promise<RoomRecord> {
     const recent = Array.isArray(result.messages) ? result.messages.filter(isMessage).map(fromHost) : [];
     const { messages, receipts } = await this.fetchHistory(hostNode, room.id, recent);
     // @req FR-MSG-010 AC-5 AC-6 AC-7
@@ -2888,21 +2921,24 @@ export class RoomService {
     const record: RoomRecord = { room, meta: metaWithSettledLog(earlier, { mySeq: lastSeq, readSeq, pasted: history }) };
     if (options.joinNotice) record.meta.joinNotice = true;
     if (options.contacts) record.meta.joinContacts = { asked: true };
-    this.records.set(room.id, record);
-    this.outboxes.set(room.id, []);
-    await this.deps.store.writeLog(room.id, messages.map(stripReceipts));
-    this.logs.set(room.id, messages.map(stripReceipts));
-    this.roomFiles?.indexRoom(room.id, this.logOf(room.id), []);
-    await this.mergeReceipts(room.id, [receiptsFromMessages(messages), receipts]);
-    if (options.inviteId !== undefined) this.invites = this.invites.filter((candidate) => candidate.id !== options.inviteId);
+    const before = this.records.get(room.id);
+    // @req FR-MSG-010 AC-5: a push that arrives once the record is here waits behind this block, so it is pasted after `later`.
     await this.serial(room.id, async () => {
+      this.records.set(room.id, record);
+      this.outboxes.set(room.id, []);
+      await this.deps.store.writeLog(room.id, messages.map(stripReceipts));
+      this.logs.set(room.id, messages.map(stripReceipts));
+      this.roomFiles?.indexRoom(room.id, this.logOf(room.id), []);
+      await this.mergeReceipts(room.id, [receiptsFromMessages(messages), receipts]);
       this.deliverLocally(record, later);
-      // @req FR-MSG-010 AC-5: the paste outcome goes to the room as a receipt, as for a message the host pushed.
       this.receiptsAfterPaste(record, later);
+    }).catch((error: unknown) => {
+      // The room was not kept (its log could not be written): the next join must enter it, not find it here.
+      if (before) this.records.set(room.id, before);
+      else this.records.delete(room.id);
+      throw error;
     });
-    this.changed(room.id, 'room');
-    if (options.contacts === 'add') this.track(this.startJoinContacts(record));
-    return { ok: true, room: this.summary(record) };
+    return record;
   }
 
   // ---------------------------------------------------------------------------------------------
