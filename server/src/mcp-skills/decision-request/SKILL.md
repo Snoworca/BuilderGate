@@ -38,9 +38,12 @@ The request is one JSON object:
 - `title` (required): a short name for the whole decision.
 - `lang`: the language you write the request in, like `en` or `ko`. Write in the language the user speaks to you.
 - `background`: markdown that explains the situation, what you found and why a decision is needed.
+- `backgroundHtml`: the background as HTML, shown below `background` (see HTML background).
 - `references`: terms the user may want to look up, each `{ key, title, body, source }`.
 - `items` (required): 1 to 20 decisions, shown in order.
 - `replaces`: the id of an earlier request this one replaces, when you need to change a request you already sent.
+
+When you can, write the background as `backgroundHtml` and show the situation and options with tables and diagrams.
 
 Any field the format does not have is refused, so do not add your own.
 
@@ -63,12 +66,12 @@ Each item asks one thing. Give it a `title` (a short label) and a `question` (th
 - `recommended`: true on the option you would choose, with `recommendReason` saying why. Recommend at most one option in a single item. The window never picks it for the user.
 - `kind`: set to `decline` on an option that means not doing it at all, so the user can say no.
 
-## Markdown rules (GFM tables, no raw HTML, size limits)
+## Markdown rules (GFM tables, raw HTML as text, size limits)
 
 `background`, `detail` and each reference `body` are markdown. Every other field is plain text.
 
 - GFM is supported: headings, lists, tables, code blocks and links.
-- No raw HTML: the window does not render it. Do not write HTML.
+- Raw HTML inside `background` and the other markdown fields still shows as text. Put a styled background in `backgroundHtml`.
 - Links open only for http and https addresses. Images are not drawn; they appear as text.
 - A markdown field holds at most 20,000 characters, and the whole request at most 256 KB. Keep it far below: the user reads all of it.
 - Use a table to compare options side by side, not long paragraphs.
@@ -85,6 +88,26 @@ flowchart LR
 - Flowcharts and sequence diagrams work best. Keep a diagram to about 15 nodes.
 - At most 10 mermaid blocks in a request, each at most 20 KB.
 - A diagram that does not parse is shown as its source, and the user can still decide. Check the syntax anyway.
+
+## HTML background (backgroundHtml)
+
+`backgroundHtml` is the body of a small page, shown below the markdown background in a frame of its own. Use it to lay out the situation and the options with tables, inline SVG diagrams and your own styles.
+
+- Nothing outside the page ever loads: no network, and no external images, fonts, styles or scripts.
+- Scripts run only after the user allows them, so the page must read well without them.
+- Take colours from the CSS variables `var(--bg)`, `var(--fg)`, `var(--muted)`, `var(--line)`, `var(--accent)` and `var(--raised)`, which follow the light and dark theme. The fonts are `var(--font-sans)` and `var(--font-mono)`.
+- Draw pictures as inline SVG or as `data:` images.
+- It holds at most 128 KiB (131,072 bytes of UTF-8).
+- Mermaid is drawn only in the markdown `background`, never in `backgroundHtml`.
+
+```html
+<style>th,td{border:1px solid var(--line);padding:4px 8px}th{background:var(--raised)}</style>
+<table>
+  <tr><th>Option</th><th>Reload keeps the login</th><th>Risk</th></tr>
+  <tr><td>Cookie</td><td>Yes</td><td>CSRF, limited by SameSite</td></tr>
+  <tr><td>Local storage</td><td>Yes</td><td>Any script can read the token</td></tr>
+</table>
+```
 
 ## References (AC ids and other terms the user can expand)
 
@@ -201,6 +224,6 @@ Other mistakes to avoid:
 - Waiting for the tool result to carry the answer. It never does; the answer comes as terminal input.
 - Several decisions in one item. Split them into items.
 - Recommending every option, or giving a recommendation without a reason.
-- Writing HTML, or pasting whole files into `background`. Summarise and link instead.
+- Pasting whole files into `background` or `backgroundHtml`. Summarise and link instead.
 - Using a reference key in the text that differs from the reference, such as `AC 2` for `FR-AUTH-012 AC-2`.
 - Sending a new request to change an old one without `replaces`, which leaves the old one pending.

@@ -273,8 +273,9 @@ async function compose(element: Element, kind: 'compositionstart' | 'composition
 const card = (root: ParentNode, itemNo: number) => root.querySelector('[data-decision-item="' + itemNo + '"]');
 const option = (root: ParentNode, itemNo: number, key: string) => card(root, itemNo)?.querySelector('[data-option-key="' + key + '"]');
 const inputOf = (row: Element | null | undefined) => row?.querySelector('input') as HTMLInputElement | null | undefined;
-const decide = (root: ParentNode) => root.querySelector('.decision-summary button.decision-decide') as HTMLButtonElement | null;
-const checkedKeys = (root: ParentNode) => [...root.querySelectorAll('input:checked')].map((input) => input.closest('[data-option-key]')?.getAttribute('data-option-key'));
+// FR-DEC-007 AC-12: Decide sits on the line fixed at the bottom, outside the summary.
+const decide = (root: ParentNode) => root.querySelector('.decision-decide-bar button.decision-decide') as HTMLButtonElement | null;
+const checkedKeys = (root: ParentNode) => [...root.querySelectorAll('[data-option-key] input:checked')].map((input) => input.closest('[data-option-key]')?.getAttribute('data-option-key'));
 
 // ---- pure model ------------------------------------------------------------------------------
 
@@ -1399,7 +1400,7 @@ test('FR-DEC-007 AC-1: the summary shows the chosen answers, the target session,
   assert.match(summary()?.querySelector('.decision-summary-target')?.textContent ?? '', /api-server/);
   const enter = summary()?.querySelector('.decision-summary-enter input[type="checkbox"]') as HTMLInputElement | null;
   assert.ok(enter, 'the Press Enter too toggle');
-  assert.equal(enter.checked, false, 'off by default');
+  assert.equal(enter.checked, true, 'on by default (AC-2)');
   has(summary()?.querySelector('.decision-summary-enter')?.textContent, 'decision.summary.pressEnter');
   assert.equal(summary()?.querySelector('.decision-preview')?.textContent, SERVER_PREVIEW, 'the preview is the text the server built');
   client.deliveryView = deliveryOf({ text: 'second server preview' });
@@ -1422,51 +1423,47 @@ test('FR-DEC-007 AC-1: a request whose requester session is gone shows its targe
   has(summary()?.querySelector('.decision-summary-target')?.textContent, 'decision.summary.targetGone');
 });
 
-test('FR-DEC-007 AC-2: the one-time warning is due only with Press Enter too on and until it was shown once', () => {
-  const values = new Map<string, string>();
-  const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
-  assert.equal(model.enterWarningDue(false, storage), false);
-  assert.equal(model.enterWarningDue(true, storage), true);
-  model.rememberEnterWarning(storage);
-  assert.equal(model.enterWarningDue(true, storage), false);
-  assert.equal(model.enterWarningDue(true, null), true, 'without storage the warning is shown every time');
+const PRESS_ENTER_KEY = 'buildergate.decision.pressEnter';
+const enterSwitch = () => summary()?.querySelector('.decision-summary-enter input[type="checkbox"]') as HTMLInputElement | null;
+
+test('FR-DEC-007 AC-2: Press Enter too starts on, and inserting with it on asks nothing first and submits with Enter', async () => {
+  const client = fakeClient(record({ draft: fullDraft() }));
+  await openWindow(client);
+  assert.equal(enterSwitch()?.checked, true, 'on by default');
+  await click(decide(document));
+  assert.ok(document.querySelector('.decision-enter-warning') === null, 'no warning before inserting');
+  assert.equal(client.submits.length, 1, 'submitted at once');
+  assert.deepEqual(client.submitEnters, [true], 'with Press Enter too');
 });
 
-test('FR-DEC-007 AC-2: the first insert with Press Enter too on shows the warning before anything is submitted', async () => {
+test('FR-DEC-007 AC-2: the last choice, off or on again, is kept in localStorage buildergate.decision.pressEnter for every later request', async () => {
   const client = fakeClient(record({ draft: fullDraft() }));
-  const { cleanup } = await openWindow(client);
-  await click(summary()?.querySelector('.decision-summary-enter input'));
+  const first = await openWindow(client);
+  await click(enterSwitch());
+  assert.equal(view().localStorage.getItem(PRESS_ENTER_KEY), 'false');
   await click(decide(document));
-  const warning = summary()?.querySelector('.decision-enter-warning');
-  assert.ok(warning, 'the warning is shown');
-  has(warning.textContent, 'decision.summary.enterWarning');
-  assert.equal(client.submits.length, 0, 'nothing is inserted before the user confirms');
-  await click(warning.querySelector('button.decision-enter-confirm'));
-  assert.equal(client.submits.length, 1);
-  assert.deepEqual(client.submitEnters, [true], 'submitted with Press Enter too');
-  await cleanup();
-  const again = fakeClient(record({ draft: fullDraft() }));
-  await openWindow(again);
-  await click(summary()?.querySelector('.decision-summary-enter input'));
+  assert.deepEqual(client.submitEnters, [false], 'the decision went without Enter');
+  await first.cleanup();
+  const later = fakeClient(record({ draft: fullDraft() }));
+  const second = await openWindow(later);
+  assert.equal(enterSwitch()?.checked, false, 'the next request starts from the last choice');
   await click(decide(document));
-  assert.ok(summary()?.querySelector('.decision-enter-warning') === null, 'shown only once');
-  assert.deepEqual(again.submitEnters, [true]);
+  assert.deepEqual(later.submitEnters, [false]);
+  await second.cleanup();
+  await openWindow(fakeClient(record({ draft: fullDraft() })));
+  await click(enterSwitch());
+  assert.equal(view().localStorage.getItem(PRESS_ENTER_KEY), 'true', 'turned on again, on is kept');
+  assert.equal(enterSwitch()?.checked, true);
 });
 
-test('FR-DEC-007 AC-2: Back on the warning submits nothing, and with Press Enter too off no warning is shown', async () => {
-  const client = fakeClient(record({ draft: fullDraft() }));
-  const { cleanup } = await openWindow(client);
-  await click(summary()?.querySelector('.decision-summary-enter input'));
-  await click(decide(document));
-  await click(summary()?.querySelector('.decision-enter-warning button.decision-enter-back'));
-  assert.ok(summary()?.querySelector('.decision-enter-warning') === null);
-  assert.equal(client.submits.length, 0);
-  await cleanup();
-  const plain = fakeClient(record({ draft: fullDraft() }));
-  await openWindow(plain);
-  await click(decide(document));
-  assert.ok(summary()?.querySelector('.decision-enter-warning') === null);
-  assert.deepEqual(plain.submitEnters, [false], 'Press Enter too stays off');
+test('FR-DEC-007 AC-2: a stored value that is not true or false, or a blocked storage, starts the switch on', async () => {
+  view().localStorage.setItem(PRESS_ENTER_KEY, 'maybe');
+  await openWindow(fakeClient(record({ draft: fullDraft() })));
+  assert.equal(enterSwitch()?.checked, true);
+  const { readStoredFlag } = await import('../../src/components/decision/decisionStoredFlag.ts');
+  const blocked = { getItem: () => { throw new Error('SecurityError'); } };
+  assert.equal(readStoredFlag(blocked, PRESS_ENTER_KEY, true), true, 'a storage that throws reads as on');
+  assert.equal(readStoredFlag(null, PRESS_ENTER_KEY, true), true, 'no storage reads as on');
 });
 
 test('FR-DEC-007 AC-3: a waiting delivery is a banner with its reason, the elapsed wait and the actions offered', async () => {
@@ -1752,7 +1749,8 @@ test('FR-DEC-013 AC-2: a correction that lost to another screen shows the decisi
   await click(decide(document));
   assert.equal(decide(document), null, 'read-only');
   assert.deepEqual(checkedKeys(document).slice(0, 1), ['c'], 'the winning correction is shown');
-  assert.equal(summary()?.querySelector('.decision-error')?.textContent, 'conflict', 'the user is told the correction was not taken');
+  // FR-DEC-007 AC-12: the error of Decide shows on the fixed line beside it.
+  assert.equal(document.querySelector('.decision-decide-bar .decision-error')?.textContent, 'conflict', 'the user is told the correction was not taken');
 });
 
 test('FR-DEC-007 AC-1 FR-DEC-013 AC-3: while deciding again the summary shows the server-built preview of the correction it will type', async () => {
@@ -2835,4 +2833,174 @@ test('FR-DEC-003 AC-16: typing or pasting into the middle of a full text answer 
   await type(note, written.slice(0, 1000) + 'X' + written.slice(1000));
   assert.equal(note.value === written, true, 'a character typed into the middle of a full note is not taken');
   await type(note, '');
+});
+
+
+// ---- FR-DEC-007 AC-13 to AC-15, FR-DEC-010 AC-7, FR-DEC-013 AC-8: a decision delivered from this screen closes it and goes to the terminal ----
+
+const waitingView = (targetSessionKey = 'k-api') => deliveryOf({ state: 'waiting', targetSessionKey, reason: 'AGENT_NOT_FOREGROUND', reasons: ['AGENT_NOT_FOREGROUND'], elapsedMs: 0,
+  actions: ['insert-now', 'copy-text', 'choose-session', 'record-only', 'cancel-and-edit'] });
+/** The server now reports the decision this screen made (decided at 03:05) as typed into targetSessionKey at deliveredAt. */
+function deliverTo(client: FakeClient, targetSessionKey: string, deliveredAt = '2026-12-02T03:06:00.000Z', fields: Partial<DecisionRecord> = {}) {
+  client.current = decidedRecord({ deliveryState: 'delivered', deliveryTargetSessionKey: targetSessionKey, deliveredAt, deliveredText: 'TYPED TEXT', ...fields });
+  client.deliveryView = deliveryOf({ state: 'delivered', targetSessionKey, deliveredAt, text: 'TYPED TEXT' });
+}
+async function reread(id = 'DR-0042') {
+  await act(async () => { store.noteDecisionChanged(id); });
+  await settle();
+}
+/** The window as App draws it, counting closes and the sessions it was asked to go to. */
+async function openTracked(client: FakeClient, surface: 'window' | 'page' | 'mobile' = 'window', id = 'DR-0042') {
+  const closes: string[] = [];
+  const went: string[] = [];
+  const shown = await render(h(DecisionWindow, { id, surface, client, onClose: () => { closes.push(id); }, onGoToTerminal: (key: string) => { went.push(key); } }));
+  return { closes, went, ...shown };
+}
+
+test('FR-DEC-007 AC-13 AC-14 AC-15: a decision made here waits with the window open, and once delivered the window closes as its close button does and goes to the target session once', async () => {
+  const client = fakeClient(record({ draft: fullDraft() }));
+  client.deliveryView = waitingView();
+  const tracked = await openTracked(client);
+  await click(decide(document));
+  assert.equal(banner()?.getAttribute('data-delivery-state'), 'waiting');
+  assert.deepEqual(tracked.closes, [], 'a waiting delivery keeps the window open');
+  assert.deepEqual(tracked.went, []);
+  deliverTo(client, 'k-chosen');
+  await reread();
+  assert.deepEqual(tracked.closes, ['DR-0042'], 'the window closed');
+  assert.deepEqual(tracked.went, ['k-chosen'], 'to the session the delivery went to, the chosen one included');
+  const storage = view().localStorage;
+  const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index) ?? '');
+  assert.ok(keys.some((key) => key.includes('decision-window-DR-0042')), 'closed through its close button, so where it was is kept: ' + keys.join(','));
+  await reread();
+  assert.deepEqual(tracked.closes, ['DR-0042'], 'only once');
+  assert.deepEqual(tracked.went, ['k-chosen']);
+});
+
+test('FR-DEC-010 AC-7 FR-DEC-007 AC-13 AC-15: the decision page and the phone view close and go to the target session the same way', async () => {
+  for (const surface of ['page', 'mobile'] as const) {
+    const client = fakeClient(record({ draft: fullDraft() }));
+    client.deliveryView = waitingView();
+    const tracked = await openTracked(client, surface);
+    if (surface === 'mobile') {
+      // The phone view decides from its summary step, after the items.
+      for (let step = 0; step < 10 && document.querySelector('button.decision-mobile-next'); step += 1) await click(document.querySelector('button.decision-mobile-next'));
+      await click(document.querySelector('button.decision-mobile-decide'));
+    } else await click(decide(document));
+    assert.equal(client.submits.length, 1, surface + ' decided');
+    assert.deepEqual(tracked.closes, [], surface);
+    deliverTo(client, 'k-api');
+    await reread();
+    assert.deepEqual(tracked.closes, ['DR-0042'], surface + ' closed');
+    assert.deepEqual(tracked.went, ['k-api'], surface + ' went to the terminal');
+    await tracked.cleanup();
+  }
+});
+
+test('FR-DEC-007 AC-14: failed and recorded deliveries keep the window open and do not move', async () => {
+  for (const state of ['failed', 'recorded'] as const) {
+    const client = fakeClient(record({ draft: fullDraft() }));
+    client.deliveryView = state === 'failed'
+      ? deliveryOf({ state: 'failed', targetSessionKey: 'k-api', failure: 'SESSION_GONE', actions: ['retry', 'choose-session', 'copy-text'] })
+      : deliveryOf({ state: 'recorded', targetSessionKey: 'k-api', text: null });
+    const tracked = await openTracked(client);
+    await click(decide(document));
+    client.current = decidedRecord({ deliveryState: state });
+    await reread();
+    assert.equal(banner()?.getAttribute('data-delivery-state'), state, 'the banner shows the ' + state + ' delivery');
+    assert.deepEqual(tracked.closes, [], state);
+    assert.deepEqual(tracked.went, [], state);
+    await tracked.cleanup();
+  }
+});
+
+test('FR-DEC-007 AC-14: a request decided on another screen stays open read-only when it is delivered, and so does one opened already delivered', async () => {
+  const client = fakeClient(record({ draft: fullDraft() }));
+  const tracked = await openTracked(client);
+  deliverTo(client, 'k-api');
+  await reread();
+  assert.equal(document.querySelector('.decision-elsewhere')?.textContent, msg('decision.readOnly.decidedElsewhere'));
+  assert.deepEqual(tracked.closes, []);
+  assert.deepEqual(tracked.went, []);
+  await tracked.cleanup();
+  const opened = fakeClient(deliveredRecord());
+  opened.deliveryView = deliveryOf({ state: 'delivered', targetSessionKey: 'k-api', deliveredAt: '2026-12-02T03:06:00.000Z', text: 'TYPED TEXT' });
+  const later = await openTracked(opened);
+  assert.equal(banner()?.getAttribute('data-delivery-state'), 'delivered', 'shown as delivered when opened again');
+  assert.deepEqual(later.closes, []);
+  assert.deepEqual(later.went, []);
+});
+
+test('FR-DEC-007 AC-14: a window closed while its delivery waited does not move when the delivery later gets through', async () => {
+  const client = fakeClient(record({ draft: fullDraft() }));
+  client.deliveryView = waitingView();
+  const tracked = await openTracked(client);
+  await click(decide(document));
+  await tracked.cleanup();
+  deliverTo(client, 'k-api');
+  await reread();
+  assert.deepEqual(tracked.went, []);
+});
+
+test('FR-DEC-007 AC-15: of several open windows only the one whose decision was delivered closes', async () => {
+  const first = fakeClient(record({ draft: fullDraft() }));
+  first.deliveryView = waitingView();
+  const other = fakeClient(record({ id: 'DR-0043', urlPath: '/?decision=DR-0043', draft: fullDraft() }));
+  const a = await openTracked(first);
+  const b = await openTracked(other, 'window', 'DR-0043');
+  const buttons = [...document.querySelectorAll('.decision-decide-bar button.decision-decide')];
+  assert.equal(buttons.length, 2);
+  await click(buttons[0]);
+  assert.equal(first.submits.length, 1);
+  assert.equal(other.submits.length, 0);
+  deliverTo(first, 'k-api');
+  await reread();
+  assert.deepEqual(a.closes, ['DR-0042']);
+  assert.deepEqual(b.closes, [], 'the other window stays');
+  assert.deepEqual([...a.went, ...b.went], ['k-api']);
+});
+
+test('FR-DEC-013 AC-8: Decide again starts Press Enter too from the earlier decision and leaves the remembered choice alone', async () => {
+  view().localStorage.setItem(PRESS_ENTER_KEY, 'false');
+  const onBefore = fakeClient(deliveredRecord({ deliveryEnter: true }));
+  onBefore.deliveryView = deliveryOf({ state: 'delivered', targetSessionKey: 'k-api', deliveredAt: '2026-12-02T03:06:00.000Z', text: 'TYPED TEXT' });
+  const first = await openTracked(onBefore);
+  await click(decideAgain());
+  assert.equal(enterSwitch()?.checked, true, 'from deliveryEnter, not the remembered off');
+  await first.cleanup();
+  view().localStorage.removeItem(PRESS_ENTER_KEY);
+  const offBefore = fakeClient(deliveredRecord({ deliveryEnter: false }));
+  offBefore.deliveryView = deliveryOf({ state: 'delivered', targetSessionKey: 'k-api', deliveredAt: '2026-12-02T03:06:00.000Z', text: 'TYPED TEXT' });
+  const second = await openTracked(offBefore);
+  await click(decideAgain());
+  assert.equal(enterSwitch()?.checked, false, 'from deliveryEnter, not the default on');
+  await second.cleanup();
+  await openWindow(fakeClient(record({ draft: fullDraft() })));
+  assert.equal(enterSwitch()?.checked, true, 'a new request still starts from the default');
+});
+
+test('FR-DEC-013 AC-8 FR-DEC-007 AC-13: a correction made here closes and moves only once the correction itself is delivered', async () => {
+  const client = fakeClient(deliveredRecord());
+  client.deliveryView = deliveryOf({ state: 'delivered', targetSessionKey: 'k-api', deliveredAt: '2026-12-02T03:06:00.000Z', text: 'TYPED TEXT' });
+  const tracked = await openTracked(client);
+  assert.deepEqual(tracked.closes, [], 'opened on a decision delivered before');
+  await click(decideAgain());
+  await click(option(document, 1, 'b')?.querySelector('.decision-option-label'));
+  const corrected = { revision: 2, decidedAt: '2026-12-02T03:09:00.000Z', answers: [answerRow(1, { selectedOptionKeys: ['b'], revision: 2 }), ...fullDraft().slice(1).map((answer) => ({ ...answer, revision: 2 }))] };
+  client.submitAnswer = async () => {
+    client.current = deliveredRecord({ ...corrected, deliveryState: 'waiting', deliveredAt: null, deliveredText: null });
+    return { ok: true, decision: structuredClone(client.current) };
+  };
+  client.deliveryView = waitingView();
+  // The delivery on screen is still the earlier one, delivered at 03:06, until the delivery is read again.
+  client.delivery = async () => new Promise(() => undefined);
+  await click(decide(document));
+  assert.equal(client.submits.length, 1);
+  assert.equal(banner()?.getAttribute('data-delivery-state'), 'delivered', 'the earlier delivery is still on screen');
+  assert.deepEqual(tracked.closes, [], 'the earlier delivery is not the correction being delivered');
+  client.delivery = async () => ({ ok: true, decision: structuredClone(client.current), delivery: structuredClone(client.deliveryView) });
+  deliverTo(client, 'k-api', '2026-12-02T03:10:00.000Z', corrected);
+  await reread();
+  assert.deepEqual(tracked.closes, ['DR-0042'], 'the correction was delivered');
+  assert.deepEqual(tracked.went, ['k-api']);
 });

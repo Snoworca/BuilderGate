@@ -280,7 +280,8 @@ export function EditorWindow({
   // The document and window this window's DOM is in right now.
   const owner = popped?.owner ?? home;
   const hidden = isEditorWindowOffScreen({ hidden: hiddenInPage, detached });
-  const placementControls = editorPlacementControls({ detached });
+  const { isMobile } = useResponsive();
+  const placementControls = editorPlacementControls({ detached, isMobile });
   const actionsRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLElement | null>(null);
   const shownFrameDisplayRef = useRef<string | null>(null);
@@ -447,7 +448,6 @@ export function EditorWindow({
   });
   const paneShown = paneAvailability === 'available';
 
-  const { isMobile } = useResponsive();
   // Width and fold are the workspace's (AC-12). The saved width is what the
   // user chose; what is drawn is that width clipped to this window (AC-11), and
   // the clip never flows back into what is saved.
@@ -907,6 +907,7 @@ export function EditorWindow({
       popout={{ id: popoutId, titleKey: 'editor.window.title' }}
       onPopOutRefused={onShowInPage}
       titlebarActions={titlebarActions}
+      onTitlebarDoubleClick={placementControls.showMaximizeToggle ? onToggleMaximize : undefined}
       dirty={activeTab?.dirty === true}
     >
       {/* The pane sits left of the tab bar rather than under it: the tabs

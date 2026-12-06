@@ -52,7 +52,8 @@ import {
   sessionKeyReadyAfter,
   type DecisionTerminalSignals,
 } from './services/decision/decisionDelivery.js';
-import { createDecisionRoutes } from './routes/decisionRoutes.js';
+import { createDecisionFrameRoutes, createDecisionRoutes } from './routes/decisionRoutes.js';
+import { DecisionFrameTokens } from './services/decision/decisionFrameTokens.js';
 import { connectedScreenCount, createDecisionWebOrigin, rememberAuthenticatedOrigin } from './services/McpDecisionTools.js';
 import { createRoleRoutes } from './routes/roleRoutes.js';
 import { createMemoryRoutes } from './routes/memoryRoutes.js';
@@ -1110,7 +1111,11 @@ function setupRoutes(): void {
     : unavailableSearchStatus(memoryFeature?.reason ?? 'memory.db has not been opened', new Date()))));
   app.use('/api/usage-limits', authMiddleware, createUsageLimitsRoutes(usageLimitsService));
   // FR-DEC-001 AC-1 AC-9: the decision window, through DecisionService; 503 while decisions.db is off.
-  app.use('/api/decisions', authMiddleware, createDecisionRoutes(() => (decisionFeature?.ok ? decisionFeature.service : undefined)));
+  // SEC-DEC-004 AC-1: frame tokens are issued behind the JWT; the frame route takes them without one.
+  const decisionService = () => (decisionFeature?.ok ? decisionFeature.service : undefined);
+  const decisionFrames = new DecisionFrameTokens();
+  app.use('/api/decisions', authMiddleware, createDecisionRoutes(decisionService, decisionFrames));
+  app.use('/api/decision-frames', createDecisionFrameRoutes(decisionService, decisionFrames));
   // @req FR-MSG-035 AC-4: a browser link carries no login header; the one-use token is the permission, so this goes first.
   const messengerFileTokens = new DownloadTokenStore();
   // @req FR-MSG-039 AC-2 AC-3: one HTML view token store for session files and a room's decision files.

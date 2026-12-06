@@ -132,6 +132,10 @@ export const MCP_DECISION_TOOL_SCHEMAS: Record<McpDecisionToolName, Rec> = {
       title: text,
       lang: { type: 'string', description: 'Language of the request text, like en or ko.' },
       background: markdown,
+      backgroundHtml: {
+        type: 'string',
+        description: `Optional background as HTML (tables, diagrams, styles), shown below the markdown background in an isolated frame with no network; at most ${DECISION_REQUEST_LIMITS.backgroundHtmlBytes} UTF-8 bytes. Its scripts run only after the user allows them.`,
+      },
       references: referencesSchema,
       items: { type: 'array', minItems: 1, maxItems: DECISION_REQUEST_LIMITS.items, items: itemSchema },
       replaces: { ...idProperty, description: 'The id of an earlier request this one replaces.' },
@@ -199,7 +203,8 @@ export const MCP_DECISION_TOOL_SCHEMAS: Record<McpDecisionToolName, Rec> = {
 export const MCP_DECISION_TOOL_DESCRIPTIONS: Record<McpDecisionToolName, string> = {
   [DECISION_REQUEST_TOOL]: 'Ask the user to decide in the BuilderGate decision window instead of asking in the terminal; '
     + 'it returns at once with the request id and its address and does not wait. In a new session read buildergate.decision.guide first. '
-    + 'The user\'s answer arrives later as input typed into this session\'s terminal.',
+    + 'The user\'s answer arrives later as input typed into this session\'s terminal. '
+    + 'When you can, write the background as backgroundHtml with tables and diagrams.',
   'buildergate.decision.get': 'Read a decision request by id: the original request as sent, its status and the user\'s answers. '
     + 'Use it to re-read a request after compaction or from another session.',
   'buildergate.decision.list': 'List decision requests by status (pending by default), longest wait first, as summary rows without request bodies.',

@@ -118,6 +118,39 @@
   color: var(--warn-text);
 }
 
+/* SEC-DEC-004 AC-6: agent scripts in the HTML background wait for the user. */
+.decision-html-warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--warn-tint);
+  color: var(--warn-text);
+}
+
+.decision-html-warning-text {
+  flex: 1 1 16em;
+  min-width: 0;
+}
+
+.decision-html-allow-once,
+.decision-html-allow-always {
+  flex: none;
+}
+
+/* SEC-DEC-004 AC-1 AC-9: the frame is as tall as its document, so the window keeps one scroll. */
+.decision-background-html {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: var(--sp-2);
+  border: 0;
+  background: transparent;
+}
+
 .decision-section-title {
   margin: 0 0 var(--sp-1);
   font-size: var(--fs-sm);
@@ -133,23 +166,131 @@
   overflow-wrap: anywhere;
 }
 
-/* FR-DEC-003 SEC-DEC-002: a table the agent wrote has cell borders, padding and a bold header row; a wide one scrolls
-   sideways inside the view instead of widening it. */
+/* FR-DEC-003 AC-22: agent markdown in the GitHub markdown style, coloured by tokens only. */
+.decision-md {
+  line-height: 1.5;
+}
+
+/* A paragraph that holds a reference chip, drawn as a span so the expanded reference may hold blocks. */
+.decision-md-p {
+  display: block;
+}
+
+.decision-md p,
+.decision-md .decision-md-p,
+.decision-md ul,
+.decision-md ol,
+.decision-md table,
+.decision-md pre,
+.decision-md blockquote {
+  margin: 0 0 16px;
+}
+
+.decision-md h1,
+.decision-md h2,
+.decision-md h3,
+.decision-md h4,
+.decision-md h5,
+.decision-md h6 {
+  margin: 24px 0 16px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.decision-md h1 {
+  font-size: 2em;
+}
+
+.decision-md h2 {
+  font-size: 1.5em;
+}
+
+.decision-md h1,
+.decision-md h2 {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--line);
+}
+
+.decision-md h3 {
+  font-size: 1.25em;
+}
+
+.decision-md h4 {
+  font-size: 1em;
+}
+
+.decision-md h5 {
+  font-size: 0.875em;
+}
+
+.decision-md h6 {
+  font-size: 0.85em;
+  color: var(--fg-muted);
+}
+
+/* The markers sit inside the text box, so the background keeps its left offset. */
+.decision-md ul,
+.decision-md ol {
+  padding-left: 2em;
+}
+
+.decision-md ul ul,
+.decision-md ul ol,
+.decision-md ol ol,
+.decision-md ol ul {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.decision-md li + li {
+  margin-top: 0.25em;
+}
+
+.decision-md .task-list-item {
+  list-style-type: none;
+}
+
+.decision-md code {
+  padding: 0.2em 0.4em;
+  border-radius: 6px;
+  background: var(--bg-sunken);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+.decision-md pre {
+  padding: 16px;
+  overflow-x: auto;
+  border-radius: 6px;
+  background: var(--bg-sunken);
+}
+
+.decision-md pre code {
+  padding: 0;
+  background: transparent;
+  font-size: 100%;
+}
+
+.decision-md blockquote {
+  padding: 0 1em;
+  border-left: 0.25em solid var(--line-strong);
+  color: var(--fg-muted);
+}
+
+/* SEC-DEC-002: a wide table scrolls sideways inside the view instead of widening it. */
 .decision-md table {
   display: block;
   width: max-content;
   max-width: 100%;
   overflow-x: auto;
-  margin: var(--sp-2) 0;
   border-collapse: collapse;
-  font-size: var(--fs-sm);
   overflow-wrap: normal;
 }
 
 .decision-md th,
 .decision-md td {
-  padding: var(--sp-1) var(--sp-3);
-  border: 1px solid var(--line-strong);
+  padding: 6px 13px;
+  border: 1px solid var(--line);
   text-align: left;
   vertical-align: top;
 }
@@ -159,6 +300,21 @@
   color: var(--fg-strong);
   font-weight: var(--fw-semibold);
   white-space: nowrap;
+}
+
+.decision-md tr:nth-child(2n) {
+  background: var(--bg-sunken);
+}
+
+.decision-md hr {
+  height: 0;
+  margin: 24px 0;
+  border-width: 0;
+  border-top: 0.25em solid var(--line);
+}
+
+.decision-md a {
+  color: var(--accent-text);
 }
 
 /* SEC-DEC-002: a link that is not a web link is shown as text, marked so it does not pass for a working one. */
@@ -184,12 +340,6 @@
 .decision-md p:last-child,
 .decision-md .decision-md-p:last-child {
   margin-bottom: 0;
-}
-
-/* A paragraph that holds a reference chip, drawn as a span so the expanded reference may hold blocks. */
-.decision-md-p {
-  display: block;
-  margin: 1em 0;
 }
 
 /* SEC-DEC-002: an agent diagram, or its source when it cannot be drawn. */
@@ -512,10 +662,57 @@
   width: 100%;
 }
 
-/* FR-DEC-003 AC-2: the summary stays at the bottom of the view, as small as its content. The answers and the
-   target scroll on their own under a fixed height, so the items keep the room; the preview (FR-DEC-007 AC-8),
-   the notices and the row with Decide stay in view. */
+/* FR-DEC-007 AC-12: the summary is the last section of the scrolling content, after the item cards; it appears
+   when the user scrolls to the end and never covers the cards. */
 .decision-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line-strong);
+}
+
+.decision-summary-details {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  min-width: 0;
+}
+
+/* FR-DEC-007 AC-10: the heading of the chosen answers is the fold button; folded, the line names what is open. */
+.decision-summary-answers-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+}
+
+.decision-summary-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.decision-summary-fold[aria-expanded="false"] .decision-summary-fold-chevron {
+  transform: rotate(-90deg);
+}
+
+.decision-summary-unanswered {
+  font-weight: var(--fw-regular);
+  color: var(--fg-muted);
+}
+
+/* FR-DEC-007 AC-12: the one line that stays at the bottom of the view: the answered progress and Decide. */
+.decision-decide-bar {
   position: sticky;
   bottom: calc(-1 * var(--sp-4));
   z-index: 1;
@@ -527,18 +724,6 @@
   padding: var(--sp-2) var(--sp-4) var(--sp-3);
   border-top: 1px solid var(--line-strong);
   background: var(--bg-surface);
-}
-
-.decision-summary-details {
-  flex: 1 1 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2) var(--sp-4);
-  min-width: 0;
-  max-height: 8.5rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .decision-summary-answers,
@@ -637,7 +822,6 @@
 }
 
 /* The notices sit above the row with Decide, whatever their order in the markup. */
-.decision-enter-warning,
 .decision-correction,
 .decision-summary-questions-waiting,
 .decision-error {
@@ -649,24 +833,6 @@
 .decision-fill,
 .decision-decide {
   order: 2;
-}
-
-.decision-enter-warning {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--warn-line);
-  border-radius: var(--r-md);
-  background: var(--warn-tint);
-  color: var(--warn-text);
-  font-size: var(--fs-sm);
-}
-
-.decision-enter-warning p {
-  flex: 1 1 16rem;
-  margin: 0;
 }
 
 .decision-correction {
@@ -721,8 +887,6 @@
 .decision-decide,
 .decision-decide-again,
 .decision-correction-keep,
-.decision-enter-confirm,
-.decision-enter-back,
 .decision-fill-recommended,
 .decision-go-to-terminal,
 .decision-view-typed,
@@ -773,21 +937,11 @@
   min-height: var(--ctl-touch);
 }
 
-.decision-surface-mobile .decision-summary {
+/* The pager carries Decide on the summary step; the line only reports there, in the flow of the step. */
+.decision-surface-mobile .decision-decide-bar {
   position: static;
   margin: 0;
   padding: var(--sp-3) 0;
-}
-
-/* The summary is a step of its own on the phone, so it shows whole. */
-.decision-surface-mobile .decision-summary-details {
-  max-height: none;
-  overflow: visible;
-}
-
-/* The bar carries Decide on the summary step, so the summary's own button would be a second one. */
-.decision-surface-mobile .decision-summary .decision-decide {
-  display: none;
 }
 
 .decision-surface-mobile .decision-preview {
@@ -1348,16 +1502,21 @@
   font-size: var(--fs-sm);
 }
 
+/* FR-DEC-012 AC-15: the button stretches with the field, also after the user resizes the field. */
 .decision-explain-ask {
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   gap: var(--sp-2);
 }
 
 .decision-explain-question {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: var(--ctl-md);
+  min-height: calc(3lh + 2 * var(--sp-2) + 2px);
+}
+
+.decision-explain-ask .decision-explain-more {
+  height: auto;
 }
 
 .decision-explain-error {

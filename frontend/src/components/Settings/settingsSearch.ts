@@ -85,6 +85,8 @@ export const SETTINGS_CARD_SEARCH_KEYS = {
       'settings.messenger.filesDir', 'settings.messenger.logsDir', 'settings.messenger.agentDownloadDir',
     ],
   },
+  // @req SEC-DEC-004 AC-8
+  decision: { title: 'settings.decision.title', labels: ['settings.decision.htmlScripts'] },
 } as const satisfies Record<string, CardSearchKeys>;
 
 export type SettingsSearchCardId = keyof typeof SETTINGS_CARD_SEARCH_KEYS;

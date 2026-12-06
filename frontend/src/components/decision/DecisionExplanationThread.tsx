@@ -241,7 +241,7 @@ export const DecisionExplanationThread = memo(function DecisionExplanationThread
             aria-label={t('decision.explain.questionLabel', { item: itemNo })}
             placeholder={t('decision.explain.placeholder')}
             value={question}
-            rows={1}
+            rows={3}
             onChange={(event) => { setQuestion(event.target.value); setError(null); }}
             onKeyDown={(event) => {
               const intent = questionKeyIntent({

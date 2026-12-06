@@ -10,6 +10,7 @@ import {
 } from './decisionExportHtml.js';
 import { DECISION_EXPORT_FORM_SCRIPT, DECISION_EXPORT_STRINGS, DECISION_EXPORT_THEME_TOKENS, decisionExportLang } from './decisionExportForm.js';
 import type { DecisionRecord } from './DecisionService.js';
+import { buildDecisionHtmlDocument } from './decisionHtmlFrame.js';
 
 const FENCE = 'graph TD; A-->B';
 const sha = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
@@ -367,4 +368,35 @@ test('SEC-DEC-003 AC-8: the check takes time in step with the size: a diagram ne
   assert.ok(name.ms < 1000, 'an attribute name took ' + name.ms + ' ms');
   const escaped = judged(svgWrap('<text>' + 'x'.repeat(near) + '</text><rect style="fill:\\75rl(https://evil.example/x)"/>'));
   assert.deepEqual([escaped.taken, escaped.ms < 1000], [false, true], 'a late escape took ' + escaped.ms + ' ms');
+});
+
+// @req FR-DEC-017 AC-15
+// @req SEC-DEC-003 AC-2
+test('FR-DEC-017 AC-15 SEC-DEC-003 AC-2: a request with backgroundHtml gets one script-less sandboxed frame below the markdown background, from the shared wrapper', () => {
+  const agent = '<p onclick="x()">Hi &amp; "there"</p><script>alert(1)</script>';
+  for (const theme of ['dark', 'light'] as const) {
+    const { html } = build({ request: { ...request, backgroundHtml: agent }, theme });
+    assert.equal(count(html, /<iframe/g), 1, 'one frame and no other');
+    const dom = new JSDOM(html);
+    const frame = dom.window.document.querySelector('iframe');
+    assert.ok(frame);
+    const sandbox = frame.getAttribute('sandbox');
+    assert.equal(sandbox, '', 'sandboxed with no permission at all');
+    assert.equal(frame.getAttribute('srcdoc'), buildDecisionHtmlDocument(agent, { scripts: false, theme }), 'the escaped wrapped document, built without agent scripts');
+    assert.ok(frame.getAttribute('title'));
+    const section = dom.window.document.querySelector('.bgdr-background');
+    assert.ok(section?.contains(frame), 'inside the background section');
+    const markdown = section!.querySelector('strong');
+    assert.ok(markdown && (markdown.compareDocumentPosition(frame) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING), 'below the markdown background');
+    assert.equal(frame.hasAttribute('scrolling'), false, 'the frame keeps its own scroll');
+    const cls = frame.getAttribute('class') ?? '';
+    const css = html.slice(html.indexOf('<style>') + 7, html.indexOf('</style>'));
+    const rule = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find((match) => match[1].split(',').map((part) => part.trim()).includes('.' + cls));
+    assert.ok(cls !== '' && rule, 'a rule for the frame class ' + cls);
+    assert.match(rule[2], /(^|;)height:\s*\d+px/, 'a fixed height: ' + rule[2]);
+  }
+  const { html: only } = build({ request: { ...request, background: undefined, backgroundHtml: '<p>x</p>' } });
+  const section = new JSDOM(only).window.document.querySelector('.bgdr-background');
+  assert.ok(section?.querySelector('iframe'), 'the HTML background alone still has its section');
+  assert.equal(count(build().html, /<iframe/g), 0, 'no frame without backgroundHtml');
 });

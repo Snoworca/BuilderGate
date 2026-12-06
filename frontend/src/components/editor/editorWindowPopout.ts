@@ -18,11 +18,13 @@ export function isEditorWindowOffScreen(input: { hidden: boolean; detached: bool
 
 /**
  * The title bar buttons that place the window in the page. Out, the separate browser window is
- * what the user sizes and minimizes, so the window shows neither.
+ * what the user sizes and minimizes, so the window shows neither. In the mobile layout, as for the
+ * file explorer, there is no maximize (nor its title double click).
  * @req FR-MDE-036 AC-3
+ * @req FR-UIDS-033 AC-3
  */
-export function editorPlacementControls(input: { detached: boolean }): { showMaximizeToggle: boolean; showMinimize: boolean } {
-  return { showMaximizeToggle: !input.detached, showMinimize: !input.detached };
+export function editorPlacementControls(input: { detached: boolean; isMobile: boolean }): { showMaximizeToggle: boolean; showMinimize: boolean } {
+  return { showMaximizeToggle: !input.isMobile && !input.detached, showMinimize: !input.detached };
 }
 
 /** What opening a file does to the place of the editor window it opens in. */

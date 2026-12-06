@@ -15,6 +15,8 @@ export const DECISION_REQUEST_LIMITS = {
   totalBytes: 256 * 1024,
   mermaidBlockBytes: 20 * 1024,
   mermaidBlocks: 10,
+  /** IR-DEC-002 AC-15: the HTML background, counted in UTF-8 bytes and not as a markdown field. */
+  backgroundHtmlBytes: 131_072,
 } as const;
 
 export { DECISION_ITEM_TYPES };
@@ -28,7 +30,7 @@ export type DecisionRequestCheck =
 
 type Rec = Record<string, unknown>;
 
-const REQUEST_FIELDS = ['title', 'lang', 'background', 'references', 'items', 'replaces'];
+const REQUEST_FIELDS = ['title', 'lang', 'background', 'backgroundHtml', 'references', 'items', 'replaces'];
 /** The fields of a reference, in a request and in an explanation answer alike. */
 export const DECISION_REFERENCE_FIELDS = ['key', 'title', 'body', 'source'] as const;
 const ITEM_FIELDS = ['key', 'type', 'title', 'question', 'detail', 'min', 'max', 'placeholder', 'maxLength', 'allowOther', 'options'];
@@ -705,6 +707,18 @@ export function checkDecisionAnswer(answer: { markdown: string; references?: unk
   return oversize(JSON.stringify(answer), 'answer') ?? walk.markdownAndReferences(answer, 'markdown') ?? walk.shapeRefusal;
 }
 
+// @req IR-DEC-002 AC-15
+/** The HTML background is kept as the agent wrote it: only its type, a NUL and its size in bytes are checked. */
+function backgroundHtmlRefusal(html: unknown): Refusal | undefined {
+  if (html === undefined) return undefined;
+  if (typeof html !== 'string') return invalid('backgroundHtml', 'backgroundHtml must be a string of HTML');
+  if (html.includes('\u0000')) return invalid('backgroundHtml', 'backgroundHtml must not hold a NUL character');
+  const { backgroundHtmlBytes } = DECISION_REQUEST_LIMITS;
+  return Buffer.byteLength(html, 'utf8') > backgroundHtmlBytes
+    ? tooLarge('backgroundHtml', backgroundHtmlBytes, `backgroundHtml is larger than ${backgroundHtmlBytes} bytes`)
+    : undefined;
+}
+
 /** The size refusal of a whole request or answer, by the bytes of its JSON text. */
 function oversize(json: string, whole: CheckedWhole): DecisionRequestTooLarge | undefined {
   const { totalBytes } = DECISION_REQUEST_LIMITS;
@@ -729,6 +743,7 @@ class RequestWalk {
       ?? (isFilledText(request.title) ? undefined : invalid('title', 'title is required text'))
       ?? this.optionalText(request, 'lang', '')
       ?? this.markdownAndReferences(request, 'background')
+      ?? backgroundHtmlRefusal(request.backgroundHtml)
       ?? this.items(request.items)
       ?? (request.replaces === undefined || isFilledText(request.replaces) ? undefined : invalid('replaces', 'replaces must be the id of an earlier request, like DR-0040'));
   }
