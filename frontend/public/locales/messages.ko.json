@@ -334,7 +334,6 @@
   "decision.summary.unanswered": "답하지 않음",
   "decision.summary.target": "입력할 세션",
   "decision.summary.targetGone": "요청한 세션이 닫혔습니다. 결정한 뒤 입력할 세션을 고릅니다.",
-  "decision.summary.pressEnter": "Enter 도 누르기",
   "decision.summary.previewTitle": "입력될 내용",
   "decision.summary.previewUnavailable": "아직 미리 볼 수 없습니다.",
   "decision.summary.fillRecommended": "권장안으로 채우기",

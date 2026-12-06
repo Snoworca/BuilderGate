@@ -334,7 +334,6 @@
   "decision.summary.unanswered": "Not answered",
   "decision.summary.target": "Typed into",
   "decision.summary.targetGone": "The requester session is closed. You choose a session after deciding.",
-  "decision.summary.pressEnter": "Press Enter too",
   "decision.summary.previewTitle": "Text to be typed",
   "decision.summary.previewUnavailable": "The preview is not available yet.",
   "decision.summary.fillRecommended": "Fill with recommendations",

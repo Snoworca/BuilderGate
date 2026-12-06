@@ -37,7 +37,7 @@ import { DecisionItemCard } from './DecisionItemCard.tsx';
 import { DecisionList } from './DecisionList.tsx';
 import { showAllDecisions, type DecisionListClient } from './decisionListModel.ts';
 import { DecisionMarkdown } from './DecisionMarkdown.tsx';
-import { DecisionDecideBar, DecisionSummary, decisionPressEnterDefault } from './DecisionSummary.tsx';
+import { DecisionDecideBar, DecisionSummary } from './DecisionSummary.tsx';
 import { DecisionTargetPicker } from './DecisionTargetPicker.tsx';
 import { DecisionToc, type DecisionTocEntry } from './DecisionToc.tsx';
 import { decisionShortcut, isTextField, itemAfter, nextUnansweredItem, type DecisionShortcut } from './decisionKeyboard.ts';
@@ -188,10 +188,6 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   const [now, setNow] = useState(() => Date.now());
   // @req FR-DEC-008 AC-6: opened instead of the list, the window leads to the whole list.
   const insteadOfList = useOpenedInsteadOfList(id);
-  // @req FR-DEC-007 AC-2: a pending request starts from the last choice, kept for the browser.
-  const [rememberedEnter, setRememberedEnter] = useDecisionStoredFlag(decisionPressEnterDefault);
-  // @req FR-DEC-013 AC-8: a correction starts from the earlier decision's deliveryEnter and keeps its own choice.
-  const [correctionEnter, setCorrectionEnter] = useState(false);
   const [pickerAsked, setPickerAsked] = useState(false);
   const [targets, setTargets] = useState<DecisionTargetCandidate[]>([]);
   const [correcting, setCorrecting] = useState(false);
@@ -202,7 +198,6 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   const [activeItem, setActiveItem] = useState<number | null>(null);
   /** FR-DEC-013 AC-2: the revision of the decision being decided again, sent as expectedRevision; null when not correcting. */
   const correctingRef = useRef<number | null>(null);
-  const correctionEnterRef = useRef(false);
   const deliverySeqRef = useRef(0);
 
   const clientRef = useRef(client);
@@ -623,8 +618,10 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     submittingRef.current = true;
     const answers = doc.items.map((item, index) => answerOf(item, current[index] ?? EMPTY_CHOICE));
     lastSubmittedRef.current = answers;
+    // @req FR-DEC-007 AC-2
+    // @req FR-DEC-013 AC-8
     const result = await clientRef.current.submit(id, {
-      answers, uiLang: activeLanguage(), pressEnter: expectedRevision === null ? decisionPressEnterDefault.read() : correctionEnterRef.current, ...(expectedRevision === null ? {} : { expectedRevision }),
+      answers, uiLang: activeLanguage(), pressEnter: true, ...(expectedRevision === null ? {} : { expectedRevision }),
     })
       .catch((failure: unknown): DecisionCallResult => ({ ok: false, code: 'NETWORK', message: messageOf(failure) }));
     submittingRef.current = false;
@@ -644,19 +641,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     if (!result.ok && !result.decision && recordRef.current !== null) applyRecord(recordRef.current);
   }, [doc, id, takeAnswer, applyRecord, readDelivery, goToItem, paged]);
 
-  // @req FR-DEC-007 AC-2
-  // @req FR-DEC-013 AC-8
-  const changePressEnter = useCallback((on: boolean) => {
-    if (correctingRef.current === null) {
-      setRememberedEnter(on);
-      return;
-    }
-    correctionEnterRef.current = on;
-    setCorrectionEnter(on);
-  }, [setRememberedEnter]);
-
   // @req FR-DEC-013 AC-1 AC-2
-  /** Decide again: the choices open from the decision on screen, and its Press Enter too, until Decide or Keep. */
+  /** Decide again: the choices open from the decision on screen until Decide or Keep. */
   const startCorrection = useCallback(() => {
     const current = recordRef.current;
     if (current === null || !offersDecideAgain(current)) return;
@@ -666,8 +652,6 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     setPickerAsked(false);
     setHintItem(null);
     setError(null);
-    correctionEnterRef.current = current.deliveryEnter === true;
-    setCorrectionEnter(current.deliveryEnter === true);
     if (choicesRef.current !== null) readCorrectionPreview(choicesRef.current);
   }, [readCorrectionPreview]);
 
@@ -915,8 +899,6 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
         busy={busy}
         answers={chosen}
         targetAlias={targetAlias}
-        pressEnter={record.status === 'pending' ? rememberedEnter : correcting ? correctionEnter : record.deliveryEnter === true}
-        onPressEnterChange={changePressEnter}
         preview={correcting ? correctionPreview : delivery?.text ?? null}
         recorded={!correcting && decidedDelivery?.state === 'recorded'}
         correction={correcting ? 'correcting' : offersDecideAgain(record) ? 'offered' : null}

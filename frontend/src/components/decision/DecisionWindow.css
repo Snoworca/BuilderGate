@@ -792,10 +792,6 @@
   overflow-wrap: anywhere;
 }
 
-.decision-summary-enter {
-  font-size: var(--fs-sm);
-}
-
 /* The text typed into the terminal, before and after it was typed. */
 .decision-preview,
 .decision-typed-text {
