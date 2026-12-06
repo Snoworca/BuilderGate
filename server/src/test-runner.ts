@@ -17100,6 +17100,9 @@ function testWsTransportCancellationPreservesUnrelatedOrderAndCounters(): void {
     pushTransportMessage(state, message);
     if (message.kind === 'output') {
       state.outputBytes += message.byteLength;
+    } else if (message.type === 'screen-snapshot' || message.type === 'screen-repair') {
+      // FR-BGSTAB-016 AC-7: recovery snapshots wait in their own budget.
+      state.recoveryBytes += message.byteLength;
     } else {
       state.controlBytes += message.byteLength;
     }
@@ -17149,6 +17152,7 @@ function testWsTransportCancellationPreservesUnrelatedOrderAndCounters(): void {
   });
   assert.equal(state.outputBytes, expectedOutputBytes);
   assert.equal(state.controlBytes, expectedControlBytes);
+  assert.equal(state.recoveryBytes, 0, 'FR-BGSTAB-016 AC-7: removed recovery snapshots leave the recovery budget');
 }
 
 function testWsTransportRecoveryCancellationPredicateIsTokenExact(): void {

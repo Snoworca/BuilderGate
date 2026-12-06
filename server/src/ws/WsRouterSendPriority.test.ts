@@ -1510,6 +1510,179 @@ test('safe-send preserves output queued while a previous output send is in fligh
   }
 });
 
+const RECOVERY_BUDGET_WS_LIMITS = {
+  serverBufferedHighWaterBytes: 8 * 1024 * 1024,
+  serverBufferedHardLimitBytes: 32 * 1024 * 1024,
+  perClientOutputQueueMaxBytes: 2 * 1024 * 1024,
+  perClientControlQueueMaxBytes: 262_144,
+  outputCoalesceWindowMs: 1,
+};
+
+function createRecoveryBudgetRouter(snapshotDataBytes: number, maxSnapshotBytes = 2_097_152): WsRouter {
+  const router = createRouter(undefined, 'safe-send-enforce', {
+    seq: 7,
+    cols: 120,
+    rows: 40,
+    data: 'x'.repeat(snapshotDataBytes),
+    truncated: false,
+    generatedAt: 1,
+    health: 'healthy',
+    authorityEpoch: 'authority-7',
+    authorityRevision: 7,
+  }, RECOVERY_BUDGET_WS_LIMITS);
+  (router as unknown as { sessionManager: { getMaxSnapshotBytes(): number } })
+    .sessionManager.getMaxSnapshotBytes = () => maxSnapshotBytes;
+  return router;
+}
+
+function readTransportQueuedBytes(router: WsRouter): { recovery: number; control: number } {
+  const snapshot = router.getObservabilitySnapshot() as unknown as {
+    transportRecoveryQueuedBytes: number;
+    transportControlQueuedBytes: number;
+  };
+  return { recovery: snapshot.transportRecoveryQueuedBytes, control: snapshot.transportControlQueuedBytes };
+}
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-6 a 16-session subscribe behind an in-flight send queues every recovery snapshot and delivers them in subscription order', () => {
+  const router = createRecoveryBudgetRouter(64 * 1024);
+  const socket = createFakeWs({ deferSendCallbacks: true });
+  const sessionIds = Array.from({ length: 16 }, (_, index) => `session-${index + 1}`);
+
+  try {
+    subscribeForTest(router, socket.ws, 'client-recovery', []);
+    (router as unknown as { handleMessage(ws: typeof socket.ws, raw: string): void })
+      .handleMessage(socket.ws, JSON.stringify({ type: 'subscribe', sessionIds }));
+
+    assert.equal(socket.getCloseCode(), undefined,
+      `a multi-session subscribe must not close the client: ${socket.getCloseReason()}`);
+    assert.equal(socket.sent.length, 1, 'the first snapshot is in flight and the rest wait in the queue');
+    assert.ok(readTransportQueuedBytes(router).recovery > RECOVERY_BUDGET_WS_LIMITS.perClientControlQueueMaxBytes,
+      'the waiting snapshots are larger than the control budget, so this run exercises the overflow case');
+
+    for (let drained = 0; drained < sessionIds.length + 8; drained += 1) {
+      socket.flushNextSendCallback();
+    }
+
+    const delivered = socket.successful
+      .filter(message => message.type === 'screen-snapshot' || message.type === 'subscribed');
+    assert.deepEqual(
+      delivered.map(message => (message.type === 'subscribed' ? 'subscribed' : message.sessionId)),
+      [...sessionIds, 'subscribed'],
+    );
+    assert.deepEqual(
+      (delivered.at(-1)?.sessions as Array<{ sessionId: string }>).map(entry => entry.sessionId),
+      sessionIds,
+    );
+    assert.equal(socket.getCloseCode(), undefined);
+    assert.deepEqual(readTransportQueuedBytes(router), { recovery: 0, control: 0 });
+  } finally {
+    router.destroy();
+  }
+});
+
+for (const recoveryType of ['screen-snapshot', 'screen-repair'] as const) {
+  // @req FR-BGSTAB-016
+  test(`FR-BGSTAB-016 AC-7 a waiting ${recoveryType} is counted in the recovery budget and leaves the control budget whole`, () => {
+    const router = createRecoveryBudgetRouter(0);
+    const socket = createFakeWs({ deferSendCallbacks: true });
+    const recovery = { type: recoveryType, sessionId: 'session-1', data: 'r'.repeat(300 * 1024) };
+    const recoveryBytes = createWsTransportMessage(recovery).byteLength;
+    const control = { type: 'workspace:updated', data: 'c'.repeat(200 * 1024) };
+    const controlBytes = createWsTransportMessage(control).byteLength;
+
+    try {
+      subscribeForTest(router, socket.ws);
+      router.sendTo(socket.ws, { type: 'pong' });
+      assert.equal(socket.sent.length, 1, 'one send is in flight');
+
+      router.sendTo(socket.ws, recovery);
+      assert.equal(socket.getCloseCode(), undefined,
+        `a recovery snapshot above the control budget must wait, not close: ${socket.getCloseReason()}`);
+      assert.deepEqual(readTransportQueuedBytes(router), { recovery: recoveryBytes, control: recoveryBytes },
+        'transportControlQueuedBytes keeps counting every waiting non-output byte');
+
+      router.sendTo(socket.ws, control);
+      assert.equal(socket.getCloseCode(), undefined,
+        `control below perClientControlQueueMaxBytes must still queue: ${socket.getCloseReason()}`);
+      assert.deepEqual(readTransportQueuedBytes(router), {
+        recovery: recoveryBytes,
+        control: recoveryBytes + controlBytes,
+      });
+
+      router.sendTo(socket.ws, control);
+      assert.equal(socket.getCloseCode(), 1013);
+      assert.match(socket.getCloseReason() ?? '', /control-queue-overflow/);
+    } finally {
+      router.destroy();
+    }
+  });
+}
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-7 control messages that are not recovery snapshots keep lossless-or-close at perClientControlQueueMaxBytes', () => {
+  const router = createRecoveryBudgetRouter(0);
+  const socket = createFakeWs({ deferSendCallbacks: true });
+  const control = { type: 'workspace:updated', data: 'c'.repeat(100 * 1024) };
+
+  try {
+    subscribeForTest(router, socket.ws);
+    router.sendTo(socket.ws, { type: 'pong' });
+    router.sendTo(socket.ws, control);
+    router.sendTo(socket.ws, control);
+    assert.equal(socket.getCloseCode(), undefined);
+
+    router.sendTo(socket.ws, control);
+    assert.equal(socket.getCloseCode(), 1013);
+    assert.match(socket.getCloseReason() ?? '', /control-queue-overflow/);
+  } finally {
+    router.destroy();
+  }
+});
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-7 the recovery budget is the subscribed session count times pty.maxSnapshotBytes', () => {
+  const maxSnapshotBytes = 100 * 1024;
+  const snapshot = (replayToken: string) => ({
+    type: 'screen-snapshot',
+    sessionId: 'session-1',
+    replayToken,
+    data: 'r'.repeat(64 * 1024),
+  });
+
+  const oneSession = createRecoveryBudgetRouter(0, maxSnapshotBytes);
+  const oneSocket = createFakeWs({ deferSendCallbacks: true });
+  try {
+    subscribeForTest(oneSession, oneSocket.ws, 'client-one', ['session-1']);
+    oneSession.sendTo(oneSocket.ws, { type: 'pong' });
+    oneSession.sendTo(oneSocket.ws, snapshot('replay-1'));
+    assert.equal(oneSocket.getCloseCode(), undefined, 'one snapshot fits one session of budget');
+
+    oneSession.sendTo(oneSocket.ws, snapshot('replay-2'));
+    assert.equal(oneSocket.getCloseCode(), 1013);
+    assert.match(oneSocket.getCloseReason() ?? '', /recovery-queue-overflow/);
+  } finally {
+    oneSession.destroy();
+  }
+
+  const twoSessions = createRecoveryBudgetRouter(0, maxSnapshotBytes);
+  const twoSocket = createFakeWs({ deferSendCallbacks: true });
+  try {
+    subscribeForTest(twoSessions, twoSocket.ws, 'client-two', ['session-1', 'session-2']);
+    twoSessions.sendTo(twoSocket.ws, { type: 'pong' });
+    twoSessions.sendTo(twoSocket.ws, snapshot('replay-1'));
+    twoSessions.sendTo(twoSocket.ws, snapshot('replay-2'));
+    assert.equal(twoSocket.getCloseCode(), undefined,
+      `two sessions of budget hold both snapshots: ${twoSocket.getCloseReason()}`);
+
+    twoSessions.sendTo(twoSocket.ws, snapshot('replay-3'));
+    assert.equal(twoSocket.getCloseCode(), 1013);
+    assert.match(twoSocket.getCloseReason() ?? '', /recovery-queue-overflow/);
+  } finally {
+    twoSessions.destroy();
+  }
+});
+
 // @req REL-BGSTAB-010
 test('REL-BGSTAB-010 AC-6 RED — policy rollback does not direct-flush queued output past an in-flight callback', () => {
   const signature = 'REL-BGSTAB-010 AC-6 deferred WS rollback drain 계약 부재 때문에 실패';
