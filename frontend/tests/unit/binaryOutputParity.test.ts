@@ -110,3 +110,28 @@ test('SDS-AC-9 a screenSeq of 0 is absent, matching a JSON message with no scree
   assert.equal(binary.whole.screenSeq, json.whole.screenSeq);
   assert.equal(binary.chunks?.[0]?.screenSeq, json.chunks?.[0]?.screenSeq);
 });
+
+test('FR-BGSTAB-022 both codecs carry the output sourceSeq the same way', () => {
+  // #385 HIGH-1: the post-ACK convergence reads it to skip what the snapshot holds.
+  const data = 'x';
+  const binary = fromBinaryOutputFrame(frameFor(data, '0', '0', 0), {});
+  const json = fromJsonOutputMessage(
+    data,
+    { type: 'output', sessionId: 's', data, sourceSeq: '11' } as unknown as TerminalOutputMessage,
+  );
+  assert.equal(binary.sourceSeq, '11');
+  assert.equal(json.sourceSeq, binary.sourceSeq);
+
+  const jsonWithout = fromJsonOutputMessage(
+    data,
+    { type: 'output', sessionId: 's', data } as unknown as TerminalOutputMessage,
+  );
+  const binaryWithout = fromBinaryOutputFrame({ ...frameFor(data, '0', '0', 0), sourceSeq: '0' }, {});
+  assert.equal('sourceSeq' in jsonWithout, false);
+  const jsonZero = fromJsonOutputMessage(
+    data,
+    { type: 'output', sessionId: 's', data, sourceSeq: '0' } as unknown as TerminalOutputMessage,
+  );
+  assert.equal('sourceSeq' in jsonZero, false, 'the binary path cannot tell 0 from absent, so JSON must not either');
+  assert.equal('sourceSeq' in binaryWithout, false);
+});
