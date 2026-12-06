@@ -151,7 +151,7 @@ test('FR-MSG-032 AC-11: a message with files only is pasted as the prefix and th
 test('FR-MSG-037 AC-6: the attachment line ends with the room.file.save hint, and the 2,000-character cut never reaches it', () => {
   const room = { ...baseRoom, sessions: [session('alice', 's1', 'worker')] };
   const files = filesOf(Array.from({ length: 10 }, (_, index) => `${String(index).repeat(80)}.bin`));
-  const message = msg({ text: 'y'.repeat(TRUNCATE_AT * 2), attachments: files });
+  const message = msg({ text: 'y'.repeat(TRUNCATE_AT * 2), attachments: files.map((file) => ({ ...file, mime: 'application/octet-stream' as const })) });
   const [job] = planDelivery({ room, messages: [message], selfNode: 'alice', pasted: new Set(), now: NOW });
   assert.ok(job!.text.endsWith(`${SAVE_HINT}`), job!.text.slice(-80));
   assert.ok(job!.text.includes(`… (전문은 buildergate.room.history 로 읽으세요) (첨부 10개: `), 'the cut text comes first, then the whole line');

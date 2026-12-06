@@ -30,6 +30,9 @@ function hostOn(fs: MemoryBlobFs): AgentFileHost {
   };
 }
 
+/** The code of a refusal, or 'ok'. */
+const codeOf = (result: { ok: true } | { ok: false; code: string }) => (result.ok ? 'ok' : result.code);
+
 async function* bytesOf(text: string): AsyncGenerator<Uint8Array> { yield Buffer.from(text); }
 
 test('FR-MSG-037 AC-2 AC-3: a file in the session folder is read by its real path and named by its base name', async () => {
@@ -41,17 +44,17 @@ test('FR-MSG-037 AC-2 AC-3: a file in the session folder is read by its real pat
 test('FR-MSG-037 AC-2: a path outside the session folder is refused, by .. and through a link', async () => {
   const fs = await disk();
   const deps = { fs, host: hostOn(fs) };
-  assert.equal((await agentReadableFile(deps, 'a1', '../a2/secret.txt')).code, 'OUTSIDE_SESSION_FOLDER');
+  assert.equal(codeOf(await agentReadableFile(deps, 'a1', '../a2/secret.txt')), 'OUTSIDE_SESSION_FOLDER');
   fs.symlink(path.join(FOLDER, 'link.txt'), path.join(OTHER, 'secret.txt'));
-  assert.equal((await agentReadableFile(deps, 'a1', 'link.txt')).code, 'OUTSIDE_SESSION_FOLDER');
-  assert.equal((await agentReadableFile(deps, 'a1', 'missing.txt')).code, 'PATH_NOT_FOUND');
-  assert.equal((await agentReadableFile(deps, 'zz', 'plan.txt')).code, 'SESSION_NOT_FOUND');
+  assert.equal(codeOf(await agentReadableFile(deps, 'a1', 'link.txt')), 'OUTSIDE_SESSION_FOLDER');
+  assert.equal(codeOf(await agentReadableFile(deps, 'a1', 'missing.txt')), 'PATH_NOT_FOUND');
+  assert.equal(codeOf(await agentReadableFile(deps, 'zz', 'plan.txt')), 'SESSION_NOT_FOUND');
 });
 
 test('FR-MSG-037 AC-3: only a regular file is taken', async () => {
   const fs = await disk();
   await fs.mkdir(path.join(FOLDER, 'sub'));
-  assert.equal((await agentReadableFile({ fs, host: hostOn(fs) }, 'a1', 'sub')).code, 'NOT_A_FILE');
+  assert.equal(codeOf(await agentReadableFile({ fs, host: hostOn(fs) }, 'a1', 'sub')), 'NOT_A_FILE');
 });
 
 test('FR-MSG-038 AC-4: with no folder named, files go to downloads under the session folder, made when missing', async () => {
@@ -66,13 +69,13 @@ test('FR-MSG-038 AC-5: dir is a relative folder inside the session folder; one t
   const fs = await disk();
   assert.deepEqual(await downloadDirectory({ fs }, { folder: FOLDER, dir: 'in/box' }), { ok: true, dir: path.join(FOLDER, 'in', 'box') });
   for (const dir of ['..', '../a2', 'in/../../a2', '/etc', 'C:/Windows']) {
-    assert.equal((await downloadDirectory({ fs }, { folder: FOLDER, dir })).code, 'OUTSIDE_SESSION_FOLDER', dir);
+    assert.equal(codeOf(await downloadDirectory({ fs }, { folder: FOLDER, dir })), 'OUTSIDE_SESSION_FOLDER', dir);
   }
   fs.symlink(path.join(FOLDER, 'out'), OTHER);
-  assert.equal((await downloadDirectory({ fs }, { folder: FOLDER, dir: 'out/x' })).code, 'OUTSIDE_SESSION_FOLDER', 'a link out of the folder');
+  assert.equal(codeOf(await downloadDirectory({ fs }, { folder: FOLDER, dir: 'out/x' })), 'OUTSIDE_SESSION_FOLDER', 'a link out of the folder');
   assert.equal((await fs.lstat(path.join(OTHER, 'x'))), null, 'nothing was made through the link');
-  assert.equal((await downloadDirectory({ fs }, { folder: FOLDER, dir: 'con' })).code, 'VALIDATION_ERROR', 'a reserved device name');
-  assert.equal((await downloadDirectory({ fs }, { folder: FOLDER, dir: 5 })).code, 'VALIDATION_ERROR');
+  assert.equal(codeOf(await downloadDirectory({ fs }, { folder: FOLDER, dir: 'con' })), 'VALIDATION_ERROR', 'a reserved device name');
+  assert.equal(codeOf(await downloadDirectory({ fs }, { folder: FOLDER, dir: 5 })), 'VALIDATION_ERROR');
 });
 
 test('FR-MSG-038 AC-6: agentDownloadDir, when set, is the folder for every session, made when missing', async () => {
@@ -81,7 +84,7 @@ test('FR-MSG-038 AC-6: agentDownloadDir, when set, is the folder for every sessi
   assert.deepEqual(await downloadDirectory({ fs }, { folder: FOLDER, agentDownloadDir: shared }), { ok: true, dir: shared });
   assert.deepEqual(await downloadDirectory({ fs }, { folder: OTHER, agentDownloadDir: shared }), { ok: true, dir: shared });
   assert.deepEqual(await downloadDirectory({ fs }, { folder: FOLDER, agentDownloadDir: shared, dir: 'x' }), { ok: true, dir: path.join(shared, 'x') });
-  assert.equal((await downloadDirectory({ fs }, { folder: FOLDER, agentDownloadDir: shared, dir: '../a' })).code, 'OUTSIDE_SESSION_FOLDER');
+  assert.equal(codeOf(await downloadDirectory({ fs }, { folder: FOLDER, agentDownloadDir: shared, dir: '../a' })), 'OUTSIDE_SESSION_FOLDER');
 });
 
 test('FR-MSG-038 AC-7: a received name is cleaned and the reserved-name rule of uploadTemp.ts applies', () => {

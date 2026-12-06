@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMcpToolService } from './McpToolService.js';
 import { getDefaultMcpSessionScopes } from './McpSecurityContract.js';
-import { FakeNetwork } from './messenger/testHarness.js';
+import { FakeNetwork, type FakeServer } from './messenger/testHarness.js';
 import { takesServerArgument } from './McpFederation.js';
 import { MCP_ROOM_TOOL_DESCRIPTIONS, MCP_ROOM_TOOL_NAMES } from './McpRoomTools.js';
 import { createHash } from 'node:crypto';
@@ -114,6 +114,12 @@ async function filesSetup() {
   return { net, alice, bob, roomId, tools: toolsOf(alice.svc), call: caller(alice.svc, 'a1'), callBob: caller(bob.svc, 'b1') };
 }
 
+/** The store's limit removes every file, as it does when newer files push the oldest out; the room records them removed. */
+async function removeFromStore(server: FakeServer): Promise<void> {
+  server.storageLimitBytes = 1;
+  await server.files!.enforceLimit();
+}
+
 async function lastMessage(call: (name: string, args: Rec) => Promise<Rec>): Promise<Rec> {
   const history = await call('buildergate.room.history', { room: 'team', limit: 1 });
   return (history.messages as Rec[])[0]!;
@@ -209,7 +215,7 @@ test('FR-MSG-037 AC-5: room.history gives each attachment without thumb and with
   assert.deepEqual(here.map((file) => [file.name, file.state, 'thumb' in file]), [['pic.txt', 'here', false]]);
   const onBob = (await lastMessage(callBob)).attachments as Rec[];
   assert.deepEqual(onBob.map((file) => [file.name, file.state, 'thumb' in file]), [['pic.txt', 'not-here', false]]);
-  alice.svc.onFilesRemoved([put.id as string]);
+  await removeFromStore(alice);
   await net.idle();
   const history = await call('buildergate.room.history', { room: 'team' });
   const carrying = (history.messages as Rec[]).find((m) => m.text === 'see')!;
@@ -257,7 +263,7 @@ test('FR-MSG-038 AC-3: a removed file is answered FILE_REMOVED at once', async (
   const { call, alice, net } = await filesSetup();
   await call('buildergate.room.send', { room: 'team', text: 'here', files: ['plan.txt'] });
   const message = await lastMessage(call);
-  alice.svc.onFilesRemoved([String((message.attachments as Rec[])[0]!.id)]);
+  await removeFromStore(alice);
   await net.idle();
   assert.equal((await call('buildergate.room.file.save', { room: 'team', seq: message.seq, file: 'plan.txt' })).code, 'FILE_REMOVED');
 });
