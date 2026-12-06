@@ -1845,3 +1845,78 @@ test('FR-MSG-018 AC-7: withdrawing a relayed contact link that never connected g
   assert.deepEqual(bob.settings().links, [roomLink], 'bob stays in the room with its room key');
   assert.equal(bob.net.isContact('alice'), false);
 });
+
+
+// #281 FND-901: FR-MSG-008 AC-20 -- a consented sender removed before its background accept starts is not asked for a key,
+// and is told the request was declined.
+test('FR-MSG-008 AC-20 (#281 FND-901): removing a consented sender before its background accept starts sends no key request', async () => {
+  const bob = await makeSide('bob', {
+    links: [ROOM_LINK('alice')],
+    callAnswer: (call) => (call.tool === MESSENGER_CONTACT_KEY_TOOL ? { ok: true, key: 'contact-key-from-alice' } : { ok: true }),
+  });
+  bob.peers.push({ name: 'alice', direction: 'outbound', state: 'connected', queued: 0 });
+  await bob.net.addParticipantContact('alice');
+  const answer = await bob.net.receiveContactRequest('alice', peerRequest('alice'));
+  assert.equal(answer.state, 'accepted');
+  assert.deepEqual(await bob.net.removeContact('alice'), { ok: true });
+  await bob.net.whenIdle();
+  await settleMany();
+  assert.equal(bob.calls.filter((call) => call.tool === MESSENGER_CONTACT_KEY_TOOL).length, 0, 'a key was requested after the accept was cancelled');
+  assert.ok(
+    bob.calls.some((call) => call.tool === MESSENGER_CONTACT_REQUEST_ANSWER_TOOL && call.arguments.state === 'declined'),
+    'the sender is told the cancelled accept was declined',
+  );
+});
+
+// #281 FND-902: FR-MSG-008 AC-20 -- a consented accept that succeeds ends every card from that node.
+test('FR-MSG-008 AC-20 (#281 FND-902): an older contact request card from the same sender goes when a consented accept succeeds', async () => {
+  const bob = await makeSide('bob', {
+    links: [ROOM_LINK('alice')],
+    callAnswer: (call) => (call.tool === MESSENGER_CONTACT_KEY_TOOL ? { ok: true, key: 'contact-key-from-alice' } : { ok: true }),
+  });
+  bob.peers.push({ name: 'alice', direction: 'outbound', state: 'connected', queued: 0 });
+  assert.equal((await bob.net.receiveContactRequest('alice', peerRequest('alice'))).state, 'pending');
+  const posted = await bob.net.handleContactRequest({ method: 'POST', path: '/mcp/contact-request', query: {}, body: { fromNode: 'alice', secret: 'x'.repeat(32) }, remoteAddress: '192.168.0.9' });
+  assert.equal(posted.status, 200);
+  assert.deepEqual(await bob.net.acceptRequest(String((posted.body as Rec).id)), { ok: true });
+  assert.equal((await bob.net.receiveContactRequest('alice', peerRequest('alice'))).state, 'accepted');
+  await bob.net.whenIdle();
+  await settleMany();
+  assert.deepEqual(bob.settings().links.map((l) => [l.name, l.kind]), [['alice', 'contact']], 'alice is now a contact');
+  assert.deepEqual(bob.net.requestsView().filter((r) => r.kind === 'offer'), [], 'a stale card from alice is still shown');
+});
+
+// #281 FND-902: FR-MSG-008 AC-20 -- no card left behind can make the sender revoke the key the receiver has just saved.
+test('FR-MSG-008 AC-20 (#281 FND-902): declining what is left after a consented accept does not revoke the key just saved', async () => {
+  let alice: Side | undefined;
+  let bob: Side | undefined;
+  alice = await makeSide('alice', {
+    protocol: 'http',
+    callAnswer: async (call) => (call.tool === MESSENGER_CONTACT_REQUEST_TOOL ? { ...(await bob!.net.receiveContactRequest('alice', call.arguments)) } : { ok: true }),
+  });
+  bob = await makeSide('bob', {
+    callAnswer: async (call) => {
+      if (call.tool === MESSENGER_CONTACT_KEY_TOOL) return { ...(await alice!.net.receiveContactKeyRequest('bob', call.arguments)) };
+      if (call.tool === MESSENGER_CONTACT_REQUEST_ANSWER_TOOL) return { ...(await alice!.net.receiveContactRequestAnswer('bob', call.arguments)) };
+      return { ok: true };
+    },
+  });
+  await bob.net.ensureRoomLink({ hostNode: 'alice', urls: ['ws://192.168.0.5:3334/mcp/peer'], fp: '', token: 'ticket-1' });
+  bob.peers.push({ name: 'alice', direction: 'outbound', state: 'connected', queued: 0 });
+  alice.peers.push({ name: 'bob', direction: 'inbound', state: 'connected', queued: 0 });
+  alice.net.notePeerHello('bob', { listener: 'lan', messengerKey: true });
+  await alice.net.addParticipantContact('bob');
+  assert.equal(bob.net.requestsView().length, 1);
+  await alice.net.removeContact('bob');
+  const posted = await bob.net.handleContactRequest({ method: 'POST', path: '/mcp/contact-request', query: {}, body: { fromNode: 'alice', secret: 'x'.repeat(32) }, remoteAddress: '192.168.0.9' });
+  assert.deepEqual(await bob.net.acceptRequest(String((posted.body as Rec).id)), { ok: true });
+  await alice.net.addParticipantContact('bob');
+  await bob.net.whenIdle();
+  await settleMany();
+  const saved = bob.settings().links.find((l) => l.name === 'alice');
+  assert.equal(saved?.kind, 'contact');
+  assert.equal(alice.keys.authenticate(String(saved?.accessKey), 'bob')?.kind, 'contact', 'the saved key works');
+  for (const card of bob.net.requestsView().filter((r) => r.kind === 'offer')) await bob.net.declineRequest(card.id);
+  await settleMany();
+  assert.deepEqual(alice.keys.contactNodes(), ['bob'], 'alice revoked the contact key bob just saved on his contact link');
+});

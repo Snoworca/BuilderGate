@@ -211,6 +211,13 @@ test('FR-MSG-020 AC-7, AC-10, AC-15: the row button joins, requests, waits (canc
   assert.equal(publicRowAction(entry('a', { joinMode: 'approve', request: 'refused' }), false), 'request');
 });
 
+test('FR-MSG-020 AC-26 (#281 FE-2): a waiting request cannot be cancelled while the storage PC is off, and a click says why', () => {
+  const waitingOff = entry('a', { joinMode: 'approve', request: 'pending', hostOnline: false });
+  assert.equal(publicRowAction(waitingOff, false), 'waitingHostOff');
+  assert.equal(publicRowNote(waitingOff, { clickedOff: true, failure: null }), 'cancelHostOff');
+  assert.equal(publicRowNote(waitingOff, { clickedOff: false, failure: null }), null);
+});
+
 test('FR-MSG-020 AC-16, AC-18: one line under the row — why it is off, a retry note, a refusal, or no longer public', () => {
   assert.equal(publicRowNote(entry('a', { hostOnline: false }), { clickedOff: true, failure: null }), 'hostOff');
   assert.equal(publicRowNote(entry('a', { hostOnline: false }), { clickedOff: false, failure: null }), null);
