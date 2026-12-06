@@ -208,10 +208,8 @@
 }
 
 /* FR-TODO-003 AC-10: under the rows, drawn from the marks' measured boxes. */
+/* Its position is set on the element (FR-TODO-009 AC-11). */
 .todo-tree-lines {
-  position: absolute;
-  left: 0;
-  top: 0;
   pointer-events: none;
   overflow: visible;
 }

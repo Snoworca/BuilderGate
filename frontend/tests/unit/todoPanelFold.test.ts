@@ -330,7 +330,7 @@ function panelHarness(items: TodoItem[], panel: Record<string, unknown> = {}) {
     // FR-TODO-009: the pop-out, which these draws leave in the panel.
     useResponsive: () => ({ isTouchInput: false }), popoutControls: () => ({ popOut: true, dock: false }), usePoppedWindow: () => null,
     requestPopOut: noop, usePopOutRequest: () => null, TODO_WINDOW_WAIT_MS: 5000, panelRect: () => ({ x: 0, y: 0, width: 320, height: 600 }), TODO_POPOUT: { id: 'todo', titleKey: 'todo.title' },
-    TODO_WINDOW_MIN_SIZE: { width: 240, height: 200 }, WindowDialog: 'window-dialog', Banner: 'ui-banner',
+    TODO_WINDOW_MIN_SIZE: { width: 240, height: 200 }, TREE_LINES_STYLE: { position: 'absolute', left: 0, top: 0 }, WindowDialog: 'window-dialog', Banner: 'ui-banner',
     // FR-TODO-009 AC-10: the list drawn into its own container; here it stays in the tree.
     createPortal: (node: unknown) => node, PopoutCompanions: 'popout-companions', TodoContentSlot: 'todo-content-slot',
   });

@@ -34,6 +34,7 @@ const errorText = (reason: unknown) => (reason instanceof Error ? reason.message
 /** FR-TODO-009: the to-do list's name among the windows that are out. */
 const TODO_POPOUT = { id: 'todo', titleKey: 'todo.title' } as const;
 const TODO_WINDOW_MIN_SIZE: DialogSize = { width: TODO_PANEL_MIN_WIDTH, height: 200 };
+const TREE_LINES_STYLE: CSSProperties = { position: 'absolute', left: 0, top: 0 };
 /**
  * How long the list waits for its separate window to get its page. A window closed before that, or one
  * whose page never came, gives the list back to the panel instead of leaving it nowhere.
@@ -239,9 +240,13 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
   const openButtonRef = useRef<HTMLButtonElement>(null);
   const [windowRect, setWindowRect] = useState<DialogRect>(() => panelRect(null, panel.width));
   const [popoutBlocked, setPopoutBlocked] = useState(false);
+  // @req FR-TODO-009 AC-8: whether the user was last in the separate window or in the page.
+  const actedInWindowRef = useRef(false);
   const popOut = (event: ReactMouseEvent<HTMLButtonElement>) => {
     setWindowRect(panelRect(asideRef.current, panel.width));
     setPopoutBlocked(false);
+    // @req FR-TODO-009 AC-8: a press in a separate window closed before does not count for this one.
+    actedInWindowRef.current = false;
     todoPanelStore.popOut();
     requestPopOut(TODO_POPOUT.id, event.currentTarget.ownerDocument.defaultView ?? window);
   };
@@ -262,8 +267,8 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
     const timer = setTimeout(() => todoPanelStore.dock(), TODO_WINDOW_WAIT_MS);
     return () => clearTimeout(timer);
   }, [inWindow, popped, popOutRequest]);
-  // @req FR-TODO-009 AC-8: whether the user was last in the separate window or in the page.
-  const actedInWindowRef = useRef(false);
+  // The pop-out store's own record of where the user acted (actedInPoppedWindow) is cleared when the
+  // window is released, before the list learns that it docked; so the list keeps one of its own.
   useEffect(() => {
     if (popped === null) return undefined;
     actedInWindowRef.current = true;
@@ -361,7 +366,10 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
     <>
       {shownError && <div className="todo-panel__error" role="alert">{shownError}</div>}
       <div className="todo-panel__list" role="tree" ref={listRef}>
-        <svg className="todo-tree-lines" width={tree.width} height={tree.height} aria-hidden="true">
+        {/* @req FR-TODO-009 AC-11: out of the flow without waiting for a stylesheet. The list is measured
+            to size this svg; in the flow, as it is in a separate window whose copied stylesheet has not
+            loaded yet, it would add its own height to every measure and the update would never end. */}
+        <svg className="todo-tree-lines" style={TREE_LINES_STYLE} width={tree.width} height={tree.height} aria-hidden="true">
           <path d={tree.path} />
         </svg>
         {placeholder === 'loading' && <div className="todo-panel__empty" role="status">{t('todo.loading')}</div>}
