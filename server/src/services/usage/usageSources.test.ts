@@ -271,3 +271,73 @@ test('FR-USAGE-005 AC-5: a poll takes its baseline at once, so a write right aft
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// FR-USAGE-005 AC-5 (#365, review M1): a WSL distribution started after the last read is not in the
+// watch list until the next interval refresh; a BuilderGate session starting there reads at once.
+test('FR-USAGE-005 AC-5: a WSL session starting after the last read refreshes once, and that folder is then watched and announced within 2 s', async () => {
+  const { createUsageSources } = await import('./usageSources.js');
+  const { UsageLimitsService } = await import('./UsageLimitsService.js');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const local = { configDir: 'C:\\Users\\dev\\.claude', source: 'windows' as const };
+  const wsl = { configDir: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\.claude', source: 'wsl' as const };
+  let distroRuns = false;
+  let locationReads = 0;
+  const launches: Array<{ command: string; args: string[] }> = [];
+  let startListener: ((launch: { command: string; args: readonly string[] }) => void) | null = null;
+  const polled = new Map<string, () => void>();
+  const sources = createUsageSources({
+    locations: async () => { locationReads += 1; return { codex: [], claude: distroRuns ? [local, wsl] : [local] }; },
+    wslHeld: () => launches.length > 0,
+    shellStarts: (listener) => { startListener = listener; return () => { startListener = null; }; },
+    pollFile: (file, _intervalMs, onChange) => { polled.set(file, onChange); return () => { polled.delete(file); }; },
+  });
+  const wslFile = path.join(wsl.configDir, 'buildergate-usage.json');
+  let used = 10;
+  let announced = 0;
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-usage-start-'));
+  const service = new UsageLimitsService({
+    dataPath: path.join(dir, 'usage-limits.json'),
+    machine: 'm',
+    cipher: { encrypt: (v) => v, decrypt: (v) => v },
+    readReadings: async () => [...await sources.readReadings(), {
+      agent: 'claude', accountKey: 'k', email: null, plan: null, source: 'wsl', observedAt: 1, windows: { weekly: { usedPercent: used, resetsAt: null } },
+    }],
+    setClaudeCollection: async () => [],
+    claudeCollectionStatus: async () => [],
+    sendGoogleChat: async () => ({ ok: true, status: 200 }),
+    sendTelegram: async () => ({ ok: true, status: 200 }),
+    startTimer: false,
+    watchUsage: (onChange) => sources.watchUsage(onChange),
+    onUsageChanged: () => { announced += 1; },
+  });
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  try {
+    await service.initialize();
+    await service.refresh();
+    assert.equal(polled.has(wslFile), false, 'the stopped distribution is not watched');
+    const readsBefore = locationReads;
+
+    distroRuns = true; // a WSL tab opens in BuilderGate
+    launches.push({ command: 'wsl.exe', args: [] });
+    assert.ok(startListener, 'the sources listen for session starts');
+    startListener!(launches[0]);
+    await wait(1000);
+    assert.equal(locationReads - readsBefore, 1, 'one refresh on the session start');
+    assert.equal(polled.has(wslFile), true, 'the WSL folder is watched now');
+
+    const announcedBefore = announced;
+    used = 20;
+    polled.get(wslFile)!(); // the relay wrote in WSL
+    await wait(2000);
+    assert.equal(announced - announcedBefore, 1, 'the change is announced within 2 s');
+
+    startListener!({ command: 'powershell.exe', args: [] });
+    await wait(800);
+    assert.equal(locationReads - readsBefore, 2, 'a non-WSL session start reads nothing');
+  } finally {
+    service.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
