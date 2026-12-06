@@ -11,7 +11,7 @@ import { MessageBox } from '../dialog/MessageBox';
 import { WindowDialog } from '../dialog/WindowDialog';
 import type { DialogRect, DialogSize } from '../dialog/types';
 import { popoutControls } from '../popout/popoutModel.ts';
-import { requestPopOut, usePoppedWindow } from '../popout/popoutStore.ts';
+import { requestPopOut, usePoppedWindow, usePopOutRequest } from '../popout/popoutStore.ts';
 import { useResponsive } from '../../hooks/useResponsive';
 import { t, tn } from '../../i18n/i18n.ts';
 import { todoApi } from '../../services/api.ts';
@@ -32,6 +32,12 @@ const errorText = (reason: unknown) => (reason instanceof Error ? reason.message
 /** FR-TODO-009: the to-do list's name among the windows that are out. */
 const TODO_POPOUT = { id: 'todo', titleKey: 'todo.title' } as const;
 const TODO_WINDOW_MIN_SIZE: DialogSize = { width: TODO_PANEL_MIN_WIDTH, height: 200 };
+/**
+ * How long the list waits for its separate window to get its page. A window closed before that, or one
+ * whose page never came, gives the list back to the panel instead of leaving it nowhere.
+ * @req FR-TODO-009 AC-3
+ */
+export const TODO_WINDOW_WAIT_MS = 5000;
 
 /** Where the panel is on the screen, which the separate window opens at (FR-UIDS-028 AC-2). */
 function panelRect(aside: HTMLElement | null, width: number): DialogRect {
@@ -79,9 +85,11 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
   useLayoutEffect(measureTree);
   useEffect(() => {
     const list = listRef.current;
-    if (!list || typeof ResizeObserver === 'undefined') return undefined;
+    // @req FR-TODO-009 AC-2: the observer of the window the list is in; another window's does not report it.
+    const Observer = list?.ownerDocument.defaultView?.ResizeObserver ?? (typeof ResizeObserver === 'undefined' ? undefined : ResizeObserver);
+    if (!list || Observer === undefined) return undefined;
     // The list, and each row and detail in it: a growing editor or a wrapped title moves the rows below.
-    const observer = new ResizeObserver(() => measureTree());
+    const observer = new Observer(() => measureTree());
     observer.observe(list);
     for (const child of list.children) if (!(child instanceof SVGElement)) observer.observe(child);
     return () => observer.disconnect();
@@ -246,6 +254,12 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
     wasPoppedRef.current = popped !== null;
     if (was && popped === null) todoPanelStore.dock();
   }, [popped]);
+  const popOutRequest = usePopOutRequest(TODO_POPOUT.id);
+  useEffect(() => {
+    if (!inWindow || popped !== null || popOutRequest !== null) return undefined;
+    const timer = setTimeout(() => todoPanelStore.dock(), TODO_WINDOW_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [inWindow, popped, popOutRequest]);
   // @req FR-TODO-009 AC-8: the focus does not stay on a panel that went away.
   const wasInWindowRef = useRef(inWindow);
   useEffect(() => {

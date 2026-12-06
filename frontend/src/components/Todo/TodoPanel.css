@@ -602,10 +602,6 @@
   border-left: none;
 }
 
-.todo-window .window-dialog-titlebar .todo-panel__done-toggle {
-  flex-shrink: 0;
-}
-
 /* @req FR-TODO-009 AC-4: the header button while the list is out: a border and a small mark, not
    only a colour. */
 .header-action-button.is-popped-out {
