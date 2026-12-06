@@ -156,7 +156,8 @@ export async function downloadDirectory(
   } else {
     if (typeof input.dir !== 'string') return refuse('VALIDATION_ERROR', { fieldErrors: { dir: 'a relative folder' } });
     if (escapes(input.dir)) return refuse('OUTSIDE_SESSION_FOLDER', { dir: input.dir });
-    const parsed = validateUploadRelativePath(input.dir);
+    const named = input.dir.split(/[\\/]/u).filter((segment) => segment !== '' && segment !== '.');
+    const parsed = named.length === 0 ? [] : validateUploadRelativePath(named.join('/'));
     if (parsed === null) return refuse('VALIDATION_ERROR', { fieldErrors: { dir: 'a relative folder of valid names' } });
     segments = parsed;
   }
