@@ -728,7 +728,7 @@ test('FR-BGSTAB-022 the post-ACK convergence skips an unnumbered output the snap
   assert.doesNotMatch(skipBlock, /failCompatibilityPostAckConvergence|writeRecoveryTail|compatibilityPostAckConvergenceRef\.current = /u, signature);
 
   const payloadStart = source.indexOf('interface SnapshotPayload {');
-  const payload = source.slice(payloadStart, source.indexOf('}', payloadStart));
+  const payload = source.slice(payloadStart, source.indexOf('\n}\n', payloadStart));
   assert.match(payload, /coversThroughSourceSeq\?: string;/u, signature);
 });
 

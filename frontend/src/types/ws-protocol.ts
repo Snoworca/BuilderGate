@@ -862,6 +862,11 @@ export interface ScreenSnapshotMessage {
   authorityEpoch?: string;
   authorityRevision?: number;
   coversThroughSeq?: number;
+  /**
+   * The last terminal-authority sourceSeq the snapshot holds. Authority output is
+   * numbered by sourceSeq only and can be sent after the snapshot that holds it.
+   */
+  coversThroughSourceSeq?: string;
   supersedesReplayToken?: string;
   parserComplete?: boolean;
   pendingEscapeTailAnsi?: string;
@@ -971,6 +976,7 @@ export interface TerminalOutputMessage {
     authorityRevision?: number;
     chunkId: string;
   }>;
+  sourceSeq?: string;
   connectionEpoch?: string;
   deliverySeq?: number;
   deliveryKind?: 'output' | 'dataGap' | 'checkpoint' | 'readyBarrier' | 'control';

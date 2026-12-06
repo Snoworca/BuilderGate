@@ -5894,6 +5894,9 @@ export class WsRouter {
       authorityEpoch: snapshot.authorityEpoch,
       authorityRevision: snapshot.authorityRevision,
       coversThroughSeq: snapshot.seq,
+      ...(snapshot.coversThroughSourceSeq !== undefined
+        ? { coversThroughSourceSeq: snapshot.coversThroughSourceSeq }
+        : {}),
       supersedesReplayToken,
       parserComplete: snapshot.parserComplete,
       pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
@@ -6331,6 +6334,9 @@ export class WsRouter {
         authorityEpoch: snapshot.authorityEpoch,
         authorityRevision: snapshot.authorityRevision,
         coversThroughSeq: snapshot.seq,
+        ...(snapshot.coversThroughSourceSeq !== undefined
+          ? { coversThroughSourceSeq: snapshot.coversThroughSourceSeq }
+          : {}),
         supersedesReplayToken,
         parserComplete: snapshot.parserComplete,
         pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
@@ -6419,6 +6425,7 @@ export class WsRouter {
       authorityRevision: result.payload.authorityRevision,
       parserComplete: result.payload.parserComplete,
       pendingEscapeTailAnsi: result.payload.pendingEscapeTailAnsi,
+      coversThroughSourceSeq: result.payload.coversThroughSourceSeq,
     };
   }
 
