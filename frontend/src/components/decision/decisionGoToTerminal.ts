@@ -14,6 +14,7 @@ export interface DecisionTerminalMoves {
   /** Leaves the Settings screen. */
   showWorkspaceScreen(): void;
   activateWorkspace(workspaceId: string): void;
+  /** Shows the tab at once; what it returns (the server save of the tab choice) is not waited for. */
   activateTab(workspaceId: string, tabId: string): unknown;
   focusTerminal(tabId: string): void;
 }
@@ -30,6 +31,8 @@ export function createGoToTerminal(moves: DecisionTerminalMoves): (sessionKey: s
     }
     moves.showWorkspaceScreen();
     moves.activateWorkspace(tab.workspaceId);
-    void Promise.resolve(moves.activateTab(tab.workspaceId, tab.id)).then(() => moves.focusTerminal(tab.id), () => undefined);
+    // The tab shows at once; its save to the server may lag or fail without holding the focus back.
+    Promise.resolve(moves.activateTab(tab.workspaceId, tab.id)).catch(() => undefined);
+    moves.focusTerminal(tab.id);
   };
 }

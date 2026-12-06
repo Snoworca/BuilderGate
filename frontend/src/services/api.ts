@@ -33,6 +33,7 @@ import {
   type DecisionTargetCandidate,
 } from '../components/decision/decisionModel.ts';
 import type { DecisionListClient } from '../components/decision/decisionListModel.ts';
+import { readDecisionBackgroundFrameAnswer } from '../components/decision/decisionHtmlFrame.ts';
 
 import { waitForRefreshInFlight } from './refreshInFlight.ts';
 import type { FileSearchPage } from '../components/fileExplorer/fileSearchController.ts';
@@ -1317,6 +1318,11 @@ export const decisionApi: DecisionClient = {
   importResult: async (id, result) => readDecisionResponse(await decisionRequest({ method: 'POST', path: API_BASE + '/decisions' + decisionPath(id) + '/import', body: { result } }), readDecisionImportAnswer),
   fillImport: async (id) => readDecisionResponse(await decisionRequest({ method: 'POST', path: API_BASE + '/decisions' + decisionPath(id) + '/import/fill' }), readDecisionAnswer),
   discardImport: async (id) => readDecisionResponse(await decisionRequest({ method: 'DELETE', path: API_BASE + '/decisions' + decisionPath(id) + '/import' }), readDecisionAnswer),
+  // @req SEC-DEC-004 AC-1
+  backgroundFrame: async (id) => readDecisionResponse(
+    await decisionRequest({ method: 'POST', path: API_BASE + '/decisions' + decisionPath(id) + '/background-frame' }),
+    (status, data, message) => readDecisionBackgroundFrameAnswer(id, status, data, message),
+  ),
   explanation: explanationApi,
 };
 

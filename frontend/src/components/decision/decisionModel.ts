@@ -58,17 +58,20 @@ export interface DecisionRecord {
   answers: DecisionAnswerRecord[];
   /** FR-DEC-018: the imported result that waits for the user, or was filled into the draft; null or absent when there is none. */
   stagedImport?: DecisionStagedImport | null;
-  /** SEC-DEC-004: the server-built documents of the HTML background; absent when the request has none. */
-  backgroundFrame?: DecisionBackgroundFrame | null;
 }
 
-// @req SEC-DEC-004 AC-2 AC-7
-/** The HTML background as the server wrapped it: blocked always, allowed only when it has scripts to allow. */
+// @req SEC-DEC-004 AC-1 AC-7
+/** The frame addresses of the HTML background, issued for one window: blocked always, allowed only when it has scripts to allow. */
 export interface DecisionBackgroundFrame {
   scripted: boolean;
   blocked: string;
   allowed: string | null;
 }
+
+/** Fresh frame addresses of a request; frame is null when it has no HTML background. */
+export type DecisionBackgroundFrameResult =
+  | { ok: true; frame: DecisionBackgroundFrame | null }
+  | { ok: false; code: string; message: string };
 
 /** One answer of an imported result: an answer without the request, revision and time the server adds when it is stored. */
 export type DecisionStagedAnswer = Pick<DecisionAnswerRecord, 'itemNo' | 'itemKey' | 'selectedOptionKeys' | 'otherText' | 'text' | 'note' | 'via'>;
@@ -232,6 +235,8 @@ export interface DecisionClient {
   fillImport(id: string): Promise<DecisionCallResult>;
   /** FR-DEC-018: drops the kept result. */
   discardImport(id: string): Promise<DecisionCallResult>;
+  /** SEC-DEC-004 AC-1: fresh short-lived frame addresses of the HTML background, for one window. */
+  backgroundFrame(id: string): Promise<DecisionBackgroundFrameResult>;
   /** FR-DEC-012: the explanation calls; absent where the window offers no Explain more. */
   explanation?: DecisionExplanationClient;
 }

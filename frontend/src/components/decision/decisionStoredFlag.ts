@@ -30,8 +30,13 @@ export interface DecisionStoredFlag {
   subscribe(onChange: () => void): () => void;
 }
 
+export interface DecisionStoredFlagOptions {
+  /** Whether a choice the storage refused is still followed on this page until reload; off for a choice that must be stored to count. */
+  rememberWhenBlocked?: boolean;
+}
+
 // @req FR-DEC-007 AC-11
-export function createDecisionStoredFlag(key: string, fallback = false): DecisionStoredFlag {
+export function createDecisionStoredFlag(key: string, fallback = false, { rememberWhenBlocked = true }: DecisionStoredFlagOptions = {}): DecisionStoredFlag {
   const listeners = new Set<() => void>();
   // What the user chose while the storage refused it, so the page still follows the choice.
   let unstored: boolean | null = null;
@@ -50,7 +55,7 @@ export function createDecisionStoredFlag(key: string, fallback = false): Decisio
         storage.setItem(key, String(on));
         unstored = null;
       } catch {
-        unstored = on;
+        unstored = rememberWhenBlocked ? on : null;
       }
       notify();
     },

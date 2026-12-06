@@ -6,8 +6,8 @@ import { DecisionThemeContext } from './useDecisionTheme.ts';
 
 // @req SEC-DEC-004 AC-1 AC-9
 // @req FR-DEC-011 AC-14
-/** srcDoc is a document the server built; the frame name carries the theme the height script starts in. */
-export function DecisionHtmlBackground({ srcDoc }: { srcDoc: string }) {
+/** src is the frame route address of a document the server built; the frame name carries the theme the height script starts in. */
+export function DecisionHtmlBackground({ src }: { src: string }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const theme = useContext(DecisionThemeContext) ?? 'light';
   const [height, setHeight] = useState<number | null>(null);
@@ -36,7 +36,7 @@ export function DecisionHtmlBackground({ srcDoc }: { srcDoc: string }) {
       ref={frameRef}
       className="decision-background-html"
       sandbox={DECISION_HTML_FRAME_SANDBOX}
-      srcDoc={srcDoc}
+      src={src}
       name={theme}
       title={t('decision.background.htmlFrameTitle')}
       style={height === null ? undefined : { height: height + 'px' }}
