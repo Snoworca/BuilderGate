@@ -209,7 +209,22 @@ export interface UsageSourcesDeps {
   wslHeld?: (distro: string) => boolean;
   /** FR-USAGE-005 AC-5: calls the listener as each BuilderGate session starts; returns what unsubscribes. */
   shellStarts?: (listener: (launch: ShellLaunch) => void) => () => void;
+  /** Runs fn after ms; returns what cancels it. A fake clock in tests. */
+  schedule?: (fn: () => void, ms: number) => () => void;
 }
+
+/**
+ * FR-USAGE-005 AC-5: when the rereads after a WSL session start are asked for. A distribution the tab
+ * boots takes seconds to show as running; the service reads 500 ms after each ask, so about 0.5, 3
+ * and 10 seconds after the start. A fixed few, never per tick.
+ */
+export const WSL_START_REREAD_MS: readonly number[] = [0, 2500, 9500];
+
+const scheduleTimer = (fn: () => void, ms: number) => {
+  const timer = setTimeout(fn, ms);
+  timer.unref();
+  return () => clearTimeout(timer);
+};
 
 export function createUsageSources(deps: UsageSourcesDeps = {}) {
   const codex = createCodexUsageReader();
@@ -217,6 +232,7 @@ export function createUsageSources(deps: UsageSourcesDeps = {}) {
   const nodeExists = deps.nodeExists ?? defaultNodeExists;
   const pollFile = deps.pollFile ?? pollFileByStat;
   const wslHeld = deps.wslHeld ?? (() => false);
+  const schedule = deps.schedule ?? scheduleTimer;
   let heldWsl: UsageReading[] = [];
   // @req FR-USAGE-005 AC-5: the relay files of the folders the last read reached are watched. A WSL
   // file is looked at only while a BuilderGate session holds its distribution (FR-USAGE-008): no
@@ -224,6 +240,20 @@ export function createUsageSources(deps: UsageSourcesDeps = {}) {
   let onUsageChange: (() => void) | null = null;
   let claudeRead: ClaudeConfigRef[] = [];
   const polls = new Map<string, () => void>();
+  // @req FR-USAGE-005 AC-5: the tries after a WSL session start; the first read that lists the WSL
+  // folder (and so watches it) cancels the rest. A later start begins the tries again.
+  let retries: Array<() => void> = [];
+  const stopRetries = () => {
+    for (const cancel of retries) cancel();
+    retries = [];
+  };
+  const rereadUntilWslWatched = () => {
+    stopRetries();
+    retries = WSL_START_REREAD_MS.map((ms) => schedule(() => {
+      if (claudeRead.some((ref) => ref.source === 'wsl')) stopRetries();
+      else onUsageChange?.();
+    }, ms));
+  };
   const syncPolls = () => {
     const wanted = new Map(onUsageChange ? claudeRead.map((ref) => [path.join(ref.configDir, CLAUDE_USAGE_FILE), ref] as const) : []);
     for (const [file, stop] of polls) {
@@ -245,10 +275,11 @@ export function createUsageSources(deps: UsageSourcesDeps = {}) {
       // @req FR-USAGE-005 AC-5: a WSL session may start a distribution the last read skipped; one
       // reread puts its folder in the watch list without waiting for the interval.
       const unsubscribe = deps.shellStarts?.((launch) => {
-        if (isWslCommand(launch.command)) onUsageChange?.();
+        if (isWslCommand(launch.command)) rereadUntilWslWatched();
       });
       return () => {
         unsubscribe?.();
+        stopRetries();
         onUsageChange = null;
         syncPolls();
       };
