@@ -45,11 +45,13 @@ function closeListForPageRequest(id: string): boolean {
 // @req FR-DEC-003 AC-1
 // @req FR-DEC-010 AC-1
 /**
- * Opens the request in a decision window; one window per request. The request shown as the page opens no window:
- * an open list closes so the page is in front.
+ * Opens the request in a decision window, or brings its open window to the front; one window per request. The request
+ * shown as the page opens no window: an open list closes so the page is in front.
  */
+// @req FR-DEC-019 AC-10
 export function openDecision(id: string): void {
   if (closeListForPageRequest(id)) return;
+  if (openIds.includes(id)) raiseDialogById(decisionWindowDialogId(id), 'modeless');
   if (openIds.includes(id) && !listInFront) return;
   listInFront = false;
   if (!openIds.includes(id)) openIds = [...openIds, id];

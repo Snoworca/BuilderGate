@@ -78,6 +78,7 @@ const NOTE_LABEL = {
   HELD: 'decision.batch.note.HELD',
   AGENT_AWAY: 'decision.batch.note.AGENT_AWAY',
   NO_ENTER: 'decision.batch.note.NO_ENTER',
+  READ_FAILED: 'decision.batch.note.READ_FAILED',
 } satisfies Record<DecisionBatchNote, MessageKey>;
 
 const SUMMARY_LABEL = {

@@ -22,7 +22,7 @@ export type DecisionBatchItemStatus = (typeof DECISION_BATCH_ITEM_STATUSES)[numb
 
 // @req IR-DEC-008 AC-4 AC-5 AC-6 AC-7
 /** Why a result of a batch was left waiting. */
-export const DECISION_BATCH_NOTES = ['STOPPED', 'WAIT_LIMIT', 'AFTER_EARLIER', 'HELD', 'AGENT_AWAY', 'NO_ENTER'] as const;
+export const DECISION_BATCH_NOTES = ['STOPPED', 'WAIT_LIMIT', 'AFTER_EARLIER', 'HELD', 'AGENT_AWAY', 'NO_ENTER', 'READ_FAILED'] as const;
 export type DecisionBatchNote = (typeof DECISION_BATCH_NOTES)[number];
 
 // @req IR-DEC-008 AC-4
@@ -67,6 +67,8 @@ export interface DecisionBatchDeps {
   clock: { now(): Date };
   sleep: (ms: number) => Promise<void>;
   newId: () => string;
+  /** Told the id of each result a batch takes and of each that stops belonging to it, so lists refresh. */
+  notifier: { changed(id: string): void };
 }
 
 export interface DecisionBatchItemView {
@@ -122,6 +124,8 @@ interface Batch {
   excluded: DecisionBatchView['excluded'];
   modes: ReadonlyMap<string, DecisionBatchMode>;
   run: Promise<void>;
+  /** Results whose act or attempt was called: a later throw leaves their outcome unknown. */
+  acted: Set<string>;
 }
 
 const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((entry) => typeof entry === 'string' && entry !== '');
@@ -177,9 +181,11 @@ export class DecisionBatches {
       note: null, failure: null, reason: null, deliveredAt: null,
     })));
     const batch: Batch = {
-      id: this.deps.newId(), startedAt: this.deps.clock.now().toISOString(), stopped: false, done: items.length === 0, items, excluded, modes, run: Promise.resolve(),
+      id: this.deps.newId(), startedAt: this.deps.clock.now().toISOString(), stopped: false, done: items.length === 0, items, excluded, modes, run: Promise.resolve(), acted: new Set(),
     };
     this.keep(batch);
+    // @req IR-DEC-008 AC-10
+    for (const item of items) this.deps.notifier.changed(item.id);
     // @req IR-DEC-008 AC-4: the sessions run at once.
     batch.run = Promise.all([...sessions.keys()].map((sessionKey) => this.runSession(batch, sessionKey))).then(() => undefined).finally(() => {
       batch.done = true;
@@ -242,22 +248,35 @@ export class DecisionBatches {
   }
 
   private set(batch: Batch, id: string, change: Partial<DecisionBatchItemView>): void {
-    batch.items = batch.items.map((item) => (item.id === id ? { ...item, ...change } : item));
+    this.update(batch, (item) => (item.id === id ? { ...item, ...change } : item));
   }
 
   /** The results of the session not yet started stay waiting with this note. */
   private leaveRest(batch: Batch, sessionKey: string, note: DecisionBatchNote): void {
-    batch.items = batch.items.map((item) => (item.sessionKey === sessionKey && item.status === 'queued' ? { ...item, status: 'left-waiting', note } : item));
+    this.update(batch, (item) => (item.sessionKey === sessionKey && item.status === 'queued' ? { ...item, status: 'left-waiting', note } : item));
+  }
+
+  // @req IR-DEC-008 AC-10
+  /** A result that stops belonging to the batch is announced: the change may touch no stored column. */
+  private update(batch: Batch, change: (item: DecisionBatchItemView) => DecisionBatchItemView): void {
+    const owned = (item: DecisionBatchItemView): boolean => item.status === 'queued' || item.status === 'typing';
+    const before = batch.items;
+    batch.items = before.map(change);
+    batch.items.forEach((item, index) => {
+      if (owned(before[index]) && !owned(item)) this.deps.notifier.changed(item.id);
+    });
   }
 
   // @req IR-DEC-008 AC-9
-  /** A port call that throws fails the result at hand and leaves the rest of the session waiting; the batch still ends. */
+  /** A port call that throws fails the result at hand if it was acted on, else leaves it waiting; the rest of the session waits too and the batch still ends. */
   private async runSession(batch: Batch, sessionKey: string): Promise<void> {
     try {
       await this.typeSession(batch, sessionKey);
     } catch {
       const atHand = batch.items.find((item) => item.sessionKey === sessionKey && (item.status === 'typing' || item.status === 'queued'));
-      if (atHand !== undefined) this.set(batch, atHand.id, { status: 'failed', failure: 'PASTE_NOT_ACCEPTED' });
+      if (atHand !== undefined) {
+        this.set(batch, atHand.id, batch.acted.has(atHand.id) ? { status: 'failed', failure: 'PASTE_NOT_ACCEPTED' } : { status: 'left-waiting', note: 'READ_FAILED' });
+      }
       this.leaveRest(batch, sessionKey, 'AFTER_EARLIER');
     }
   }
@@ -323,6 +342,7 @@ export class DecisionBatches {
       }
       try {
         if ('action' in choice) {
+          batch.acted.add(id);
           const answer = await port.act(id, choice.action);
           if (!answer.ok && answer.code === 'DECISION_TARGET_GONE') {
             this.set(batch, id, { status: 'failed', failure: 'SESSION_GONE' });
@@ -334,6 +354,7 @@ export class DecisionBatches {
             return null;
           }
         } else if (choice.exclusion === 'TYPING_SOON') {
+          batch.acted.add(id);
           await port.attempt(id);
         }
       } catch {

@@ -7,7 +7,7 @@ export type DecisionBatchAction = 'insert-now' | 'retry';
 export type DecisionBatchExclusion = 'TYPING_SOON' | 'BRACKETED_PASTE_OFF' | 'AGENT_NOT_FOREGROUND' | 'SESSION_GONE' | 'ALREADY_SENDING' | 'NOT_WAITING';
 export type DecisionBatchMode = 'after-previous' | 'right-away';
 export type DecisionBatchItemStatus = 'queued' | 'typing' | 'delivered' | 'failed' | 'other-screen' | 'left-waiting';
-export type DecisionBatchNote = 'STOPPED' | 'WAIT_LIMIT' | 'AFTER_EARLIER' | 'HELD' | 'AGENT_AWAY' | 'NO_ENTER';
+export type DecisionBatchNote = 'STOPPED' | 'WAIT_LIMIT' | 'AFTER_EARLIER' | 'HELD' | 'AGENT_AWAY' | 'NO_ENTER' | 'READ_FAILED';
 
 /** FR-DEC-019 AC-3: a held result waiting under this long is marked Just held; it is sent all the same. */
 export const DECISION_JUST_HELD_MS = 60_000;
