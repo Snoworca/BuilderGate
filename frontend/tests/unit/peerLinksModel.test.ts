@@ -135,3 +135,13 @@ test('FR-MCP-024 AC-1/AC-7: the address field asks for the MCP address and the k
   assert.equal(koCatalog['mcp.peers.link.accessKey'], 'MCP 키');
   assert.equal('mcp.peers.link.fingerprint' in koCatalog, false);
 });
+
+test('FR-MCP-020 AC-6 (#267): a refused server name shows the same wording as a messenger rename', async () => {
+  const { describePeerFieldErrors } = await import('../../src/components/McpControlManager/peerLinksModel.ts');
+  assert.deepEqual(describePeerFieldErrors({ nodeName: 'NAME_HAS_CONTACTS' }), [
+    `${koCatalog['mcp.peers.nodeName']}: ${koCatalog['messenger.name.error.hasContacts']}`,
+  ]);
+  assert.deepEqual(describePeerFieldErrors({ nodeName: 'NAME_TAKEN' }), [
+    `${koCatalog['mcp.peers.nodeName']}: ${koCatalog['messenger.name.error.duplicate']}`,
+  ]);
+});

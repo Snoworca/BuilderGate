@@ -1920,3 +1920,15 @@ test('FR-MSG-008 AC-20 (#281 FND-902): declining what is left after a consented 
   await settleMany();
   assert.deepEqual(alice.keys.contactNodes(), ['bob'], 'alice revoked the contact key bob just saved on his contact link');
 });
+
+// #267: FR-MCP-020 AC-6 -- the remote links tab asks the messenger the same rename question as renameMe.
+test('FR-MCP-020 AC-6, FR-MSG-008 AC-1, AC-2 (#267): nodeNameRefusal answers what renameMe would refuse', async () => {
+  const side = await makeSide('bob', { links: [{ name: 'alice', url: 'ws://10.0.0.7:3334/mcp/peer', accessKey: 'k', enabled: true, kind: 'contact' }] });
+  assert.equal(side.net.nodeNameRefusal('bob 2'), 'NAME_HAS_SPACE');
+  assert.equal(side.net.nodeNameRefusal('Alice'), 'NAME_TAKEN');
+  assert.equal(side.net.nodeNameRefusal('carol'), 'NAME_HAS_CONTACTS');
+  const lonely = await makeSide('dave');
+  assert.equal(lonely.net.nodeNameRefusal(''), 'NAME_EMPTY');
+  assert.equal(lonely.net.nodeNameRefusal('erin'), null);
+  assert.deepEqual(await lonely.net.renameMe('erin'), { ok: true, name: 'erin' });
+});
