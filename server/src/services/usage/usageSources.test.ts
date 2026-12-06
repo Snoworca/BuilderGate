@@ -201,3 +201,24 @@ test('FR-USAGE-005 AC-5: polling by stat reports a change, skips while the guard
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('FR-USAGE-005 AC-5: a poll takes its baseline at once, so a write right after it starts is reported', async () => {
+  const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { pollFileByStat } = await import('./usageSources.js');
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-usage-poll-'));
+  const file = path.join(dir, 'buildergate-usage.json');
+  writeFileSync(file, '{"a":1}');
+  let changes = 0;
+  const stop = pollFileByStat(file, 400, () => { changes += 1; });
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    writeFileSync(file, '{"a":222}'); // before the first interval tick
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    assert.equal(changes, 1);
+  } finally {
+    stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
