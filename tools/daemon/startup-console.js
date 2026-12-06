@@ -14,44 +14,31 @@ const { maskSecretText } = require('./log');
 const LOG_POLL_INTERVAL_MS = 250;
 const QUIET_NOTICE_MS = 10000;
 const MAX_REMEMBERED_ERROR_LINES = 3;
-const ERROR_LINE_PATTERN = /\[fatal\]|\berror\b/i;
+// An exception line ("TypeError: ...", "Error: ...") or the server's own [Fatal] marker. The word
+// "error" alone is not enough: telemetry prints "error: null" and handlers log "error handler".
+const ERROR_LINE_PATTERN = /\[[Ff]atal\]|\b(?:[A-Z]\w*)?Error\b/;
 const READ_CHUNK_BYTES = 64 * 1024;
-
-function readLogSize(logPath) {
-  const stat = fs.statSync(logPath, { throwIfNoEntry: false });
-  return stat ? stat.size : 0;
-}
 
 /**
  * Reads what was appended to the log since the last call and returns the complete lines.
  * The tail of an unfinished line is kept for the next call.
+ *
+ * Following the log is a convenience: it must never stop the start it is reporting on. No call
+ * here throws; a log that cannot be read goes to onReadFailure and yields no lines.
  */
-function createLogFollower(logPath) {
-  let offset = readLogSize(logPath);
+function createLogFollower(logPath, fileSystem, onReadFailure) {
+  // Unknown until the size can be read once: following begins at the end of what is there then.
+  let offset = null;
   let decoder = new StringDecoder('utf8');
   let unfinishedLine = '';
 
-  function readAppendedText(size) {
-    let text = '';
-    const fd = fs.openSync(logPath, 'r');
-    try {
-      const buffer = Buffer.alloc(Math.min(size - offset, READ_CHUNK_BYTES));
-      while (offset < size) {
-        const bytesRead = fs.readSync(fd, buffer, 0, Math.min(buffer.length, size - offset), offset);
-        if (bytesRead <= 0) {
-          break;
-        }
-        offset += bytesRead;
-        text += decoder.write(buffer.subarray(0, bytesRead));
-      }
-    } finally {
-      fs.closeSync(fd);
+  function readAppendedText() {
+    const stat = fileSystem.statSync(logPath, { throwIfNoEntry: false });
+    const size = stat ? stat.size : 0;
+    if (offset === null) {
+      offset = size;
+      return '';
     }
-    return text;
-  }
-
-  function readNewLines() {
-    const size = readLogSize(logPath);
     if (size < offset) {
       // The log was rotated away or truncated: what is there now is a new file.
       offset = 0;
@@ -59,15 +46,39 @@ function createLogFollower(logPath) {
       unfinishedLine = '';
     }
     if (size === offset) {
-      return [];
+      return '';
     }
 
+    let text = '';
+    const fd = fileSystem.openSync(logPath, 'r');
+    try {
+      const buffer = Buffer.alloc(Math.min(size - offset, READ_CHUNK_BYTES));
+      while (offset < size) {
+        const bytesRead = fileSystem.readSync(fd, buffer, 0, Math.min(buffer.length, size - offset), offset);
+        if (bytesRead <= 0) {
+          break;
+        }
+        offset += bytesRead;
+        text += decoder.write(buffer.subarray(0, bytesRead));
+      }
+    } finally {
+      fileSystem.closeSync(fd);
+    }
+    return text;
+  }
+
+  function readNewLines() {
     let text;
     try {
-      text = readAppendedText(size);
-    } catch {
-      // The file can be rotated between the size check and the read. Following the log is a
-      // convenience; it must never stop the start it is reporting on.
+      text = readAppendedText();
+    } catch (error) {
+      // ENOENT is a rotation between the size check and the read, not a log that cannot be read.
+      if (error?.code !== 'ENOENT') {
+        onReadFailure(error);
+      }
+      return [];
+    }
+    if (text === '') {
       return [];
     }
 
@@ -76,6 +87,7 @@ function createLogFollower(logPath) {
     return pieces.map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line));
   }
 
+  readNewLines();
   return { readNewLines };
 }
 
@@ -94,8 +106,16 @@ function startStartupConsole({
   timers = { setInterval, clearInterval },
   pollIntervalMs = LOG_POLL_INTERVAL_MS,
   quietNoticeMs = QUIET_NOTICE_MS,
+  fileSystem = fs,
 }) {
-  const follower = createLogFollower(logPath);
+  let readFailureShown = false;
+  const follower = createLogFollower(logPath, fileSystem, (error) => {
+    if (readFailureShown) {
+      return;
+    }
+    readFailureShown = true;
+    write(`[start] Cannot read the daemon log, so its lines are not shown here: ${error.message}`);
+  });
   const startedAt = now();
   const errorLines = [];
   let lastActivityAt = startedAt;

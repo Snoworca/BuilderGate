@@ -587,8 +587,14 @@ async function runStrictConfigPreflight(options = {}) {
   }
 }
 
-// @req FR-BGSTAB-044 AC-4
-function reportDaemonStartFailure(error, options = {}) {
+// @req FR-BGSTAB-044 AC-4 AC-8
+// The exit code of a start whose config preflight failed. Only a daemon start is reported here:
+// a foreground start keeps its old path, so the error is thrown on to main's caller.
+function reportPreflightFailure(error, mode, options = {}) {
+  if (mode !== 'daemon') {
+    throw error;
+  }
+
   const paths = options.paths ?? RUNTIME_PATHS;
   const reason = error instanceof Error ? error.message : String(error);
   reportStartFailure({
@@ -598,6 +604,7 @@ function reportDaemonStartFailure(error, options = {}) {
   });
   // The log path shown above must lead to a file that holds the same reason.
   appendLog(paths.logPath, `[daemon] preflight failed: ${reason}`);
+  return 1;
 }
 
 async function runInternalApp(paths = RUNTIME_PATHS) {
@@ -708,12 +715,8 @@ async function main() {
   try {
     preflight = await runStrictConfigPreflight({ mode: parsedArgs.mode });
   } catch (error) {
-    if (parsedArgs.mode !== 'daemon') {
-      throw error;
-    }
     // @req FR-BGSTAB-044 AC-4
-    reportDaemonStartFailure(error);
-    process.exitCode = 1;
+    process.exitCode = reportPreflightFailure(error, parsedArgs.mode);
     return;
   }
   const resolvedPort = resolvePort(cliPort, preflight.config.server.port);
@@ -809,7 +812,7 @@ module.exports = {
   createRuntimeEnv,
   createForegroundLaunchOptions,
   runStrictConfigPreflight,
-  reportDaemonStartFailure,
+  reportPreflightFailure,
   runInternalApp,
   startDaemon,
   startForeground,
