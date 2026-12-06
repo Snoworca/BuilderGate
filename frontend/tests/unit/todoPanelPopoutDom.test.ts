@@ -115,12 +115,14 @@ view().open = ((_url?: string | URL, _name?: string, features?: string) => {
 
 const settle = async (ms = 20) => { await act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); }); };
 let unmount: (() => Promise<void>) | null = null;
+/** What React could not render, which leaves the page empty in a browser. */
+let uncaught: unknown[] = [];
 
 async function renderTodo() {
   todoPanelStore.setOpen(true);
   const container = document.createElement('div');
   document.body.appendChild(container);
-  const root = createRoot(container);
+  const root = createRoot(container, { onUncaughtError: (error) => { uncaught.push(error); } });
   await act(async () => {
     // A textarea stands in for a terminal, where the shortcut and the terminal menu are used.
     root.render(h('div', null, h('header', null, h(TodoButton)), h('textarea', { className: 'terminal-stand-in' }), h(TodoPanel, { isMobile: false })));
@@ -137,6 +139,7 @@ test.afterEach(async () => {
   for (const query of [...media.keys()]) await setMedia(query, false);
   opens = [];
   nextPopup = null;
+  uncaught = [];
 });
 
 const OPEN = '[aria-label="Open in a separate window"]';
@@ -405,4 +408,55 @@ test('FR-TODO-009 AC-10: detaching and docking move the same list, with the entr
   assert.equal(back.value, 'half-typed');
   assert.ok(treeOf(document) === list, 'the same list came back');
   assert.equal(list.scrollTop, 40);
+});
+
+// @req FR-TODO-009 AC-11
+test('FR-TODO-009 AC-11: in a separate window whose stylesheet has not arrived, the list update finishes', async () => {
+  await renderTodo();
+  const list = treeOf(document) as HTMLElement;
+  // jsdom lays nothing out. In a browser the dotted-tree svg adds its own height to the list's while it
+  // is in the flow, as it is in a document without the panel's stylesheet: the separate window, until
+  // the stylesheet copied there has loaded. The page has its stylesheet.
+  Object.defineProperty(list, 'scrollHeight', {
+    configurable: true,
+    get() {
+      const svg = list.querySelector('svg');
+      if (svg === null || list.ownerDocument === document) return 300;
+      const position = (svg.ownerDocument.defaultView as View).getComputedStyle(svg).position;
+      return 300 + (position === 'absolute' ? 0 : Number(svg.getAttribute('height') ?? 0));
+    },
+  });
+  const popup = await popOut();
+  assert.deepEqual(uncaught.map((error) => String(error).slice(0, 200)), [], 'every update finished');
+  assert.ok(treeOf(popup.win.document), 'the list is in the separate window');
+  assert.equal(popup.closes, 0, 'which stays open');
+  assert.ok(document.querySelector('header button'), 'the page is still drawn');
+});
+
+// @req FR-TODO-009 AC-8
+test('FR-TODO-009 AC-8: a press in a separate window closed before does not count for the next one', async () => {
+  await renderTodo();
+  const terminal = document.querySelector<HTMLTextAreaElement>('.terminal-stand-in');
+  assert.ok(terminal);
+  const first = await popOut();
+  await click(first.win.document.querySelector('.todo-row'));
+  await act(async () => {
+    first.win.close();
+    first.win.dispatchEvent(new first.win.Event('pagehide'));
+  });
+  await settle();
+  assert.ok(panelOf(document), 'the first window gave the list back');
+
+  // The next separate window never gets its page; the user went on in the terminal meanwhile.
+  const second = fakePopup(BLANK_PAGE);
+  nextPopup = second;
+  await click(panelOf(document)?.querySelector(OPEN));
+  assertAbsent(panelOf(document), 'out, waiting for the page');
+  await act(async () => {
+    terminal.focus();
+    second.win.close();
+  });
+  await settle(TODO_WINDOW_WAIT_MS + 700);
+  assert.ok(panelOf(document), 'the list came back to the panel');
+  assert.ok(document.activeElement === terminal, 'the focus is still in the terminal');
 });
