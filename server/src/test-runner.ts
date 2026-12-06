@@ -1263,7 +1263,7 @@ function testWsRouterSendRuntimeConfig(): void {
 
   const defaultRouter = new WsRouter(authServiceStub, sessionManagerStub);
   const defaultRuntime = (defaultRouter as any).runtimeSendPolicyConfig;
-  assert.equal(defaultRuntime.mode, 'direct');
+  assert.equal(defaultRuntime.mode, 'safe-send-enforce', 'MIG-BGSTAB-007 AC-1');
   assert.equal(defaultRuntime.limits.serverBufferedHighWaterBytes, 8388608);
   assert.equal(defaultRuntime.limits.serverBufferedHardLimitBytes, 33554432);
   defaultRouter.destroy();

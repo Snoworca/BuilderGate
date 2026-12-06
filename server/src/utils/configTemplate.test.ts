@@ -41,7 +41,7 @@ test('renderBootstrapConfigTemplate includes resourceLimits defaults', () => {
   assert.match(rendered, /hiddenRuntimeTtlMs:\s*600000/);
   assert.match(rendered, /stabilityModes:\s*\{/);
   assert.match(rendered, /headlessQueueMode:\s*"observe"/);
-  assert.match(rendered, /wsSendMode:\s*"direct"/);
+  assert.match(rendered, /wsSendMode:\s*"safe-send-enforce"/, 'MIG-BGSTAB-007 AC-3');
   assert.match(rendered, /frontendRuntimeResidency:\s*"bounded"/);
   assert.match(rendered, /processCleanup:\s*\{/);
   assert.match(rendered, /mode:\s*"observe"/);
@@ -71,7 +71,7 @@ test('config.json5.example documents resourceLimits defaults', async () => {
   assert.doesNotMatch(example, /sampleIntervalMs\s*:/);
   assert.match(example, /stabilityModes:\s*\{/);
   assert.match(example, /headlessQueueMode:\s*"observe"/);
-  assert.match(example, /wsSendMode:\s*"direct"/);
+  assert.match(example, /wsSendMode:\s*"safe-send-enforce"/, 'MIG-BGSTAB-007 AC-3');
   assert.match(example, /frontendRuntimeResidency:\s*"bounded"/);
   assert.match(example, /processCleanup:\s*\{/);
   assert.match(example, /mode:\s*"observe"/);

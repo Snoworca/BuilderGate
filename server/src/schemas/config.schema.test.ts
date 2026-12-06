@@ -114,9 +114,31 @@ test('configSchema applies resourceLimits defaults to legacy config files', () =
   assert.equal(parsed.resourceLimits.workspaceRuntime.hiddenRuntimeTtlMs, 600000);
   assert.equal(parsed.resourceLimits.telemetry.recentEventLimit, 256);
   assert.equal(parsed.stabilityModes.headlessQueueMode, 'observe');
-  assert.equal(parsed.stabilityModes.wsSendMode, 'direct');
+  assert.equal(parsed.stabilityModes.wsSendMode, 'safe-send-enforce', 'MIG-BGSTAB-007 AC-1');
   assert.equal(parsed.stabilityModes.frontendRuntimeResidency, 'bounded');
 });
+
+test('MIG-BGSTAB-007 AC-1 a configuration without stabilityModes.wsSendMode resolves to safe-send-enforce', () => {
+  const silent = configSchema.parse(minimalConfig());
+  const otherKeyOnly = configSchema.parse({
+    ...minimalConfig(),
+    stabilityModes: { headlessQueueMode: 'bounded' },
+  });
+
+  assert.equal(silent.stabilityModes.wsSendMode, 'safe-send-enforce');
+  assert.equal(otherKeyOnly.stabilityModes.wsSendMode, 'safe-send-enforce');
+});
+
+for (const explicitMode of ['direct', 'safe-send-observe'] as const) {
+  test(`MIG-BGSTAB-007 AC-2 a configuration that sets wsSendMode to ${explicitMode} keeps that mode`, () => {
+    const parsed = configSchema.parse({
+      ...minimalConfig(),
+      stabilityModes: { wsSendMode: explicitMode },
+    });
+
+    assert.equal(parsed.stabilityModes.wsSendMode, explicitMode);
+  });
+}
 
 test('configSchema applies session processCleanup observe-mode defaults', () => {
   const parsed = configSchema.parse(minimalConfig());
