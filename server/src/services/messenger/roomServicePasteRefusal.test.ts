@@ -1116,3 +1116,28 @@ test('FR-MSG-010 AC-5: after a person-only join the later message is pasted nowh
   assert.deepEqual(await receiptsOfText(alice, roomId, '참여 뒤 글'), { targets: 1, delivered: 2, pasted: 1 }, 'a pushed message');
   assert.deepEqual(await receiptsOfText(alice, roomId, '참여 응답 뒤 글'), { targets: 1, delivered: 2, pasted: 1 }, 'the later message');
 });
+
+// Review of #380 (M-1): a join that failed while the room was being kept leaves no room here and does not stand in the way
+// of the next try.
+test('FR-MSG-010 AC-3 AC-5: after a join that failed while the room was being kept, accepting again enters the room with its history and pastes once', async () => {
+  const { net, alice, bob, roomId, inviteId } = await invitedToRoom();
+  const writeLog = bob.store.writeLog.bind(bob.store);
+  let failed = false;
+  bob.store.writeLog = async (id, log) => {
+    if (failed) return writeLog(id, log);
+    failed = true;
+    throw new Error('disk full');
+  };
+  await assert.rejects(bob.svc.acceptInvite(inviteId, WITH_SESSIONS), /disk full/u);
+  await net.idle();
+  assert.deepEqual(bob.svc.state().rooms.map((room) => room.id), [], 'a room that was not kept is not listed');
+  const again = await bob.svc.acceptInvite(inviteId, WITH_SESSIONS) as Rec;
+  assert.equal(again.ok, true, JSON.stringify(again));
+  await net.idle();
+  await alice.svc.postFromUi(roomId, '다시 참여 뒤 글');
+  await net.idle();
+  const kept = ((await bob.svc.getRoom(roomId, {}) as Rec).messages as Rec[]).map((message) => message.text);
+  assert.ok(kept.includes('참여 전 글') && kept.includes('다시 참여 뒤 글'), `history missing: ${JSON.stringify(kept)}`);
+  assertPastedOnce(bob, '다시 참여 뒤 글', 'the join was tried again');
+  assert.equal(pasteCount(bob, 'b1', '참여 전 글'), 0, JSON.stringify(bob.pastes));
+});
