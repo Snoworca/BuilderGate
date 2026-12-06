@@ -1076,9 +1076,16 @@ function createProductionIntegrationFixture(
     promotionSafetyLimits?: { ackDeadlineMs: number; maxHeldOutputBytes: number; maxHeldOutputChunks: number };
     checkpointReadyHandshakeTimeoutMs?: number;
     viewAttributesHandshakeTimeoutMs?: number;
+    /**
+     * `direct` for a scenario that keeps several sends in flight on one socket, or that fails a
+     * send callback and goes on using the same socket. The default send mode (MIG-BGSTAB-007,
+     * safe-send-enforce) sends one frame at a time and closes the client on a failed callback,
+     * so it cannot reach either state. Every other fixture runs in the default mode.
+     */
+    wsSendMode?: 'direct';
   } = {},
 ): ProductionTerminalAuthorityIntegration {
-  return module.createProductionTerminalAuthorityIntegration({
+  const integration = module.createProductionTerminalAuthorityIntegration({
     authService: {
       verifyToken: () => ({
         valid: true,
@@ -1106,6 +1113,12 @@ function createProductionIntegrationFixture(
         : {}),
     },
   });
+  if (options.wsSendMode) {
+    (integration.wsRouter as unknown as {
+      updateRuntimeConfig(input: { stabilityModes: { wsSendMode: 'direct' } }): void;
+    }).updateRuntimeConfig({ stabilityModes: { wsSendMode: options.wsSendMode } });
+  }
+  return integration;
 }
 
 function createConfiguredProductionIntegrationFixture(
@@ -2694,7 +2707,7 @@ test('MIG-BGSTAB-002 promotion begin accepts a boundary ACK that wins the send-c
 test('MIG-BGSTAB-002 checkpoint send callback failure revokes server authority and starts fresh rollback', async () => {
   const productionModule = await loadProductionIntegration('MIG-AC-3');
   const fakePty = new AuthorityIntegrationFakePty();
-  const integration = createProductionIntegrationFixture(productionModule, 'split', fakePty);
+  const integration = createProductionIntegrationFixture(productionModule, 'split', fakePty, { wsSendMode: 'direct' });
   const manager = integration.sessionManager;
   (manager as unknown as { isCommandAvailable(command: string): boolean }).isCommandAvailable = () => true;
   try {
@@ -2774,7 +2787,7 @@ test('MIG-BGSTAB-002 checkpoint send callback failure revokes server authority a
 test('MIG-BGSTAB-002 retries a single failed authority-send rollback without another callback', async () => {
   const productionModule = await loadProductionIntegration('MIG-AC-5');
   const fakePty = new AuthorityIntegrationFakePty();
-  const integration = createProductionIntegrationFixture(productionModule, 'split', fakePty);
+  const integration = createProductionIntegrationFixture(productionModule, 'split', fakePty, { wsSendMode: 'direct' });
   const manager = integration.sessionManager;
   (manager as unknown as { isCommandAvailable(command: string): boolean }).isCommandAvailable = () => true;
   try {
@@ -3739,6 +3752,7 @@ test('MIG-BGSTAB-002 production rollback overflow coalesces one fresh compatibil
       maxHeldOutputBytes: 5,
       maxHeldOutputChunks: 1,
     },
+    wsSendMode: 'direct',
   });
   const manager = integration.sessionManager;
   (manager as unknown as { isCommandAvailable(command: string): boolean }).isCommandAvailable = () => true;
@@ -3822,7 +3836,7 @@ test('MIG-BGSTAB-002 production rollback overflow coalesces one fresh compatibil
 test('MIG-BGSTAB-002 topology replacement during rollback does not reset the fresh parser again', async () => {
   const productionModule = await loadProductionIntegration('MIG-AC-5');
   const fakePty = new AuthorityIntegrationFakePty();
-  const integration = createProductionIntegrationFixture(productionModule, 'split', fakePty);
+  const integration = createProductionIntegrationFixture(productionModule, 'split', fakePty, { wsSendMode: 'direct' });
   const manager = integration.sessionManager;
   (manager as unknown as { isCommandAvailable(command: string): boolean }).isCommandAvailable = () => true;
   try {
@@ -4977,7 +4991,7 @@ test('MIG-BGSTAB-002 refresh resolves only after manager acceptance and accepted
     productionModule,
     'unified',
     new AuthorityIntegrationFakePty(),
-    { viewAttributesHandshakeTimeoutMs: 250 },
+    { viewAttributesHandshakeTimeoutMs: 250, wsSendMode: 'direct' },
   );
   const manager = integration.sessionManager;
   (manager as unknown as { isCommandAvailable(command: string): boolean }).isCommandAvailable = () => true;
@@ -6164,7 +6178,7 @@ test('MIG-BGSTAB-002 destructive split output change fences a generation-retarge
       productionModule,
       'split',
       new AuthorityIntegrationFakePty(),
-      { viewAttributesHandshakeTimeoutMs: 500 },
+      { viewAttributesHandshakeTimeoutMs: 500, wsSendMode: 'direct' },
     );
     const manager = integration.sessionManager;
     (manager as unknown as { isCommandAvailable(command: string): boolean }).isCommandAvailable = () => true;
@@ -6455,7 +6469,7 @@ test('MIG-BGSTAB-002 held successor rebind resumes the latest generation with on
     productionModule,
     'unified',
     new AuthorityIntegrationFakePty(),
-    { viewAttributesHandshakeTimeoutMs: 500 },
+    { viewAttributesHandshakeTimeoutMs: 500, wsSendMode: 'direct' },
   );
   const manager = integration.sessionManager;
   (manager as unknown as { isCommandAvailable(command: string): boolean }).isCommandAvailable = () => true;

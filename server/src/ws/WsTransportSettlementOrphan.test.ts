@@ -69,7 +69,10 @@ function createRouter(): WsRouter {
     verifyToken: () => ({ valid: true, payload: { sub: 'test-user' } }),
   } as unknown as AuthService;
   const sessionManagerStub = { getSession: () => null } as unknown as SessionManager;
-  return new WsRouter(authServiceStub, sessionManagerStub);
+  // Two sends in flight on one socket is a state the default send mode cannot reach:
+  // safe-send-enforce (MIG-BGSTAB-007) holds the second send until the first callback fires.
+  // `direct` writes both at once, and that is the hazard this file guards.
+  return new WsRouter(authServiceStub, sessionManagerStub, { stabilityModes: { wsSendMode: 'direct' } });
 }
 
 test('two tracked sends on the same socket both settle; neither is displaced', async () => {

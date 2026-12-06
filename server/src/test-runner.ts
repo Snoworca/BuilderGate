@@ -1918,7 +1918,7 @@ async function testSettingsServiceAppliesWave4WsRuntimeSettings(): Promise<void>
     assert.ok(result.applySummary.immediate.includes('resourceLimits.ws.serverBufferedHighWaterBytes'));
     assert.equal(result.applySummary.new_sessions.includes('resourceLimits.ws.serverBufferedHighWaterBytes'), false);
     const runtime = (router as any).runtimeSendPolicyConfig;
-    assert.equal(runtime.mode, 'direct');
+    assert.equal(runtime.mode, 'safe-send-enforce', 'MIG-BGSTAB-007 AC-1: a limits-only patch leaves the default send mode in place');
     assert.equal(runtime.limits.serverBufferedHighWaterBytes, 4096);
     assert.equal(runtime.limits.serverBufferedHardLimitBytes, 8192);
     assert.equal(runtime.limits.perClientOutputQueueMaxBytes, 2048);
