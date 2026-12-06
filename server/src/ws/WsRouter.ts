@@ -3333,6 +3333,9 @@ export class WsRouter {
       }
 
       meta.subscribedSessions.delete(sessionId);
+      // @req REL-BGSTAB-012 AC-10
+      this.terminalDeliveryVisibilityBySocket.get(ws)?.delete(sessionId);
+      if (control) this.terminalDeliveryVisibilityBySocket.get(control)?.delete(sessionId);
       this.retireTerminalBinaryChannels(ws, sessionId, 'unsubscribed');
       meta.terminalAuthorityRecoveryEvidence?.delete(sessionId);
       if (viewGeneration !== undefined) {

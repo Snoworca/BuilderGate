@@ -769,6 +769,8 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
             });
           }
         }
+        // @req REL-BGSTAB-012 AC-11
+        flushTerminalDeliveryVisibility();
         return;
       }
       if (checkpoint.type === 'terminal-checkpoint:lease-revoked') {
@@ -978,6 +980,8 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
       for (const refused of refusedRebinds) {
         console.warn('[WS] refused channel rebind', refused);
       }
+      // @req REL-BGSTAB-012 AC-11
+      flushTerminalDeliveryVisibility();
       return;
     }
 
