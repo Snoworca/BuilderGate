@@ -1852,6 +1852,37 @@ test('FR-MSG-010 AC-5: a directory join and an invitation accepted with a sessio
   assert.deepEqual(restarted.svc.state().invites.filter((candidate) => candidate.room.id === roomId), [], 'the invitation is still gone');
 });
 
+test('FR-MSG-010 AC-5: a directory join and the invitation accepted twice with a session at once, with no push bringing the session: the later message is pasted once', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice);
+  assert.equal((await alice.svc.invite(roomId, { people: ['bob'] }) as Rec).ok, true);
+  await net.idle();
+  const invite = bob.svc.state().invites.find((candidate) => candidate.room.id === roomId)!;
+  net.hold = (call) => call.from === 'bob' && call.tool === 'buildergate.room.peer.sync';
+  const asPerson = bob.svc.joinPublic(roomId, 'alice');
+  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  const withSession = [1, 2].map(() => bob.svc.acceptInvite(invite.id, { sessions: ['b1'], personOnly: false }));
+  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  await alice.svc.postFromUi(roomId, '참여 응답 뒤 글');
+  await alice.svc.idle();
+  // Only the join answers tell bob of the session: the keeping PC's pushes (its receipt frames carry the room too) are lost.
+  net.dropTools.add('buildergate.room.peer.deliver');
+  net.hold = null;
+  net.releaseHeld(true);
+  assert.deepEqual((await Promise.all([asPerson, ...withSession]) as Rec[]).map((answer) => answer.ok), [true, true, true]);
+  await net.idle();
+  net.dropTools.delete('buildergate.room.peer.deliver');
+  await alice.svc.postFromUi(roomId, '참여 뒤 글');
+  await net.idle();
+  const pasted = JSON.stringify(bob.pastes);
+  assert.deepEqual((((await bob.svc.getRoom(roomId, {}) as Rec).room as Rec).sessions as Rec[]).map((session) => session.id), ['bob::b1']);
+  assert.equal(pastesOf(bob, 'b1', '이 세션이 방에 들어왔습니다'), 1, pasted);
+  assert.equal(pastesOf(bob, 'b1', '참여 응답 뒤 글'), 1, `not pasted exactly once: ${pasted}`);
+  assert.equal(pastesOf(bob, 'b1', '참여 뒤 글'), 1, pasted);
+  assert.ok(pasted.indexOf('참여 응답 뒤 글') < pasted.indexOf('참여 뒤 글'), `order lost: ${pasted}`);
+  assert.deepEqual(bob.svc.state().invites.filter((candidate) => candidate.room.id === roomId), [], 'the invitation is gone');
+});
+
 test('FR-MSG-017 AC-4: a host whose rooms.json was lost rebuilds the room from its log and takes each member\'s sessions at its first sync', async () => {
   const { net, alice, bob } = await trio();
   const roomId = await roomWithBob(net, alice, bob);
