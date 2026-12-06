@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import type { BlobFs } from './blobFs.js';
 import { cleanDisplayName } from './attachments.js';
 import { validateUploadRelativePath } from '../upload/uploadTemp.js';
+import { isPathBlocked } from '../../utils/pathValidator.js';
 import { AppError, ErrorCode } from '../../utils/errors.js';
 
 export type AgentFileFail = { ok: false; code: string; [key: string]: unknown };
@@ -18,6 +19,8 @@ export interface AgentFileHost {
   folderOf(sessionKey: string): Promise<string | null>;
   /** A path by the FileService rules resolveDownload uses: its real path, or why not. */
   resolveFile(sessionKey: string, filePath: string): Promise<{ ok: true; path: string } | AgentFileFail>;
+  /** @req FR-MSG-038 AC-5: true when a save folder (an absolute path) is on the FileService block list (blockedPaths). */
+  isBlockedFolder(folder: string): boolean;
 }
 
 /**
@@ -29,6 +32,7 @@ export function fileServiceAgentHost(deps: {
   sessionIdOf: (sessionKey: string) => string | undefined;
   realCwd: (sessionId: string) => Promise<string>;
   resolveDownload: (sessionId: string, filePath: string) => Promise<{ path: string }>;
+  blockedPaths: () => readonly string[];
 }): AgentFileHost {
   return {
     folderOf: async (sessionKey) => {
@@ -44,6 +48,7 @@ export function fileServiceAgentHost(deps: {
       if (found.ok) return { ok: true, path: found.value.path };
       return found.code === ErrorCode.PATH_TRAVERSAL ? refuse('OUTSIDE_SESSION_FOLDER') : found;
     },
+    isBlockedFolder: (folder) => isPathBlocked(folder, deps.blockedPaths()),
   };
 }
 
@@ -98,11 +103,12 @@ export async function agentReadableFile(
 }
 
 /**
- * @req FR-MSG-038 AC-7: a received name made safe to create: cleaned like a display name, no ':' and no trailing dot or space,
+ * @req FR-MSG-038 AC-1 AC-7: a received name made safe to create: cleaned like a display name, none of the characters Windows refuses
+ * (< > : " | ? *) and no trailing dot or space,
  * and a name the reserved-name rule of uploadTemp.ts refuses (a Windows device, an upload temp name) gets a leading '_'.
  */
 export function downloadName(raw: string): string {
-  const cleaned = withinNameBytes(cleanDisplayName(raw).replace(/:/gu, '_')).replace(/[. ]+$/u, '');
+  const cleaned = withinNameBytes(cleanDisplayName(raw).replace(/[<>:"|?*]/gu, '_')).replace(/[. ]+$/u, '');
   if (cleaned === '') return 'file';
   return validateUploadRelativePath(cleaned) === null ? `_${cleaned}` : cleaned;
 }
@@ -135,12 +141,14 @@ function escapes(dir: string): boolean {
  * @req FR-MSG-038 AC-4 AC-5 AC-6: the folder a save writes into, made when missing. The root is agentDownloadDir when set, else the
  * session folder; with no dir the folder is agentDownloadDir or <session folder>/downloads. A dir is relative and stays inside the
  * root: every part that exists is followed and checked before anything is made, so nothing is made through a link that leaves it.
+ * A folder on the FileService block list, by its name or its real path, is PATH_BLOCKED and is not made.
  */
 export async function downloadDirectory(
-  deps: { fs: Pick<BlobFs, 'mkdir' | 'lstat' | 'realpath'> },
+  deps: { fs: Pick<BlobFs, 'mkdir' | 'lstat' | 'realpath'>; host: Pick<AgentFileHost, 'isBlockedFolder'> },
   input: { folder: string; agentDownloadDir?: string; dir?: unknown },
 ): Promise<{ ok: true; dir: string } | AgentFileFail> {
-  const { fs } = deps;
+  const { fs, host } = deps;
+  const blocked = () => refuse('PATH_BLOCKED', { dir: input.dir ?? DOWNLOADS_DIR });
   const root = input.agentDownloadDir ?? input.folder;
   let segments: string[];
   if (input.dir === undefined || input.dir === '') {
@@ -152,6 +160,7 @@ export async function downloadDirectory(
     if (parsed === null) return refuse('VALIDATION_ERROR', { fieldErrors: { dir: 'a relative folder of valid names' } });
     segments = parsed;
   }
+  if (host.isBlockedFolder(path.join(root, ...segments))) return blocked();
   if (await fs.realpath(root) === null) {
     const refused = await madeFolder(fs, root);
     if (refused) return refused;
@@ -163,6 +172,7 @@ export async function downloadDirectory(
     const stat = await fs.lstat(next);
     if (stat === null) {
       current = path.join(current, ...segments.slice(index));
+      if (host.isBlockedFolder(current)) return blocked();
       const refused = await madeFolder(fs, current);
       if (refused) return refused;
       break;
@@ -178,6 +188,7 @@ export async function downloadDirectory(
     }
   }
   if ((await fs.lstat(current))?.kind !== 'directory') return refuse('NOT_A_DIRECTORY', { dir: input.dir ?? DOWNLOADS_DIR });
+  if (host.isBlockedFolder(current)) return blocked();
   return { ok: true, dir: current };
 }
 

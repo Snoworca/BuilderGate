@@ -1772,7 +1772,7 @@ export class RoomService {
     if (!storage || !host || !this.roomFiles) return fail('STORAGE_UNAVAILABLE');
     const folder = await host.folderOf(sessionKey);
     if (folder === null) return fail('SESSION_NOT_FOUND');
-    const target = await downloadDirectory({ fs: storage.fs }, { folder, agentDownloadDir: this.settings.agentDownloadDir, dir: args.dir });
+    const target = await downloadDirectory({ fs: storage.fs, host }, { folder, agentDownloadDir: this.settings.agentDownloadDir, dir: args.dir });
     if (!target.ok) return target;
     const { state, refusal } = await this.roomFiles.ensure(roomId, attachment.id);
     if (state !== 'here') return fail(AGENT_SAVE_REFUSALS[state] ?? refusal ?? 'STORAGE_UNAVAILABLE');

@@ -753,13 +753,14 @@ function createMessengerPaster(): (sessionKey: string, text: string, submit: boo
   return createTrustedPaster(ROOM_PASTE_SOURCE, 'messenger', 'Messenger');
 }
 
-// @req FR-MSG-037 AC-2 FR-MSG-038 AC-4: the folders of room agents' sessions, by the FileService rules of resolveDownload. A
-// FileService refusal (AppError) becomes the answer's code.
+// @req FR-MSG-037 AC-2 FR-MSG-038 AC-4 AC-5: the folders of room agents' sessions, by the FileService rules of resolveDownload and
+// its blockedPaths. A FileService refusal (AppError) becomes the answer's code.
 function createMessengerAgentFiles(): AgentFileHost {
   return fileServiceAgentHost({
     sessionIdOf: (sessionKey) => workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey)?.sessionId,
     realCwd: (sessionId) => fileService.realCwd(sessionId),
     resolveDownload: (sessionId, filePath) => fileService.resolveDownload(sessionId, filePath),
+    blockedPaths: () => fileService.blockRules.blockedPaths,
   });
 }
 
