@@ -44,6 +44,8 @@
     "./tests/unit/todoPanelInlineDetail.test.ts",
     "./tests/unit/todoPanelTree.test.ts",
     "./tests/unit/todoPanelFold.test.ts",
+    "./tests/unit/todoPanelPopout.test.ts",
+    "./tests/unit/todoPanelPopoutDom.test.ts",
     "./tests/unit/sessionComposerClickFocus.test.ts",
     "./tests/unit/xtermCompositionRace.test.ts",
     "./tests/unit/xtermInputProvenance.test.ts",
