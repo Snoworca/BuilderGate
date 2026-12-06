@@ -1546,7 +1546,9 @@ function readTransportQueuedBytes(router: WsRouter): { recovery: number; control
 
 // @req FR-BGSTAB-016
 test('FR-BGSTAB-016 AC-6 a 16-session subscribe behind an in-flight send queues every recovery snapshot and delivers them in subscription order', () => {
-  const router = createRecoveryBudgetRouter(64 * 1024);
+  // One session of budget (100 KiB) holds one 64 KiB snapshot, so only a budget that grows with
+  // every subscribed session lets all sixteen wait.
+  const router = createRecoveryBudgetRouter(64 * 1024, 100 * 1024);
   const socket = createFakeWs({ deferSendCallbacks: true });
   const sessionIds = Array.from({ length: 16 }, (_, index) => `session-${index + 1}`);
 
@@ -1558,7 +1560,8 @@ test('FR-BGSTAB-016 AC-6 a 16-session subscribe behind an in-flight send queues 
     assert.equal(socket.getCloseCode(), undefined,
       `a multi-session subscribe must not close the client: ${socket.getCloseReason()}`);
     assert.equal(socket.sent.length, 1, 'the first snapshot is in flight and the rest wait in the queue');
-    assert.ok(readTransportQueuedBytes(router).recovery > RECOVERY_BUDGET_WS_LIMITS.perClientControlQueueMaxBytes,
+    const queuedRecoveryBytes = readTransportQueuedBytes(router).recovery;
+    assert.ok(queuedRecoveryBytes > RECOVERY_BUDGET_WS_LIMITS.perClientControlQueueMaxBytes,
       'the waiting snapshots are larger than the control budget, so this run exercises the overflow case');
 
     for (let drained = 0; drained < sessionIds.length + 8; drained += 1) {
@@ -1574,6 +1577,11 @@ test('FR-BGSTAB-016 AC-6 a 16-session subscribe behind an in-flight send queues 
     assert.deepEqual(
       (delivered.at(-1)?.sessions as Array<{ sessionId: string }>).map(entry => entry.sessionId),
       sessionIds,
+    );
+    assert.equal(
+      queuedRecoveryBytes,
+      delivered.slice(1, -1).reduce((total, message) => total + Buffer.byteLength(JSON.stringify(message)), 0),
+      'the recovery budget held exactly the fifteen snapshots that waited behind the first',
     );
     assert.equal(socket.getCloseCode(), undefined);
     assert.deepEqual(readTransportQueuedBytes(router), { recovery: 0, control: 0 });
