@@ -11,6 +11,7 @@ import { createFileGrants, type FileGrants } from './fileGrant.js';
 import { answerRoomFileRequest, type FileHttpGet } from './fileHttp.js';
 import path from 'node:path';
 import type { AgentFileHost } from './agentFiles.js';
+import { isPathBlocked } from '../../utils/pathValidator.js';
 
 type Rec = Record<string, unknown>;
 
@@ -298,6 +299,8 @@ export class FakeNetwork {
   private agentHost(server: FakeServer): AgentFileHost {
     return {
       folderOf: async (sessionKey) => server.agentFolders.get(sessionKey) ?? null,
+      // FR-MSG-038 AC-5: FileService's default blockedPaths (configTemplate).
+      isBlockedFolder: (folder) => isPathBlocked(folder, ['.ssh', '.gnupg', '.aws']),
       resolveFile: async (sessionKey, filePath) => {
         const folder = server.agentFolders.get(sessionKey);
         if (!folder) return { ok: false, code: 'SESSION_NOT_FOUND' };

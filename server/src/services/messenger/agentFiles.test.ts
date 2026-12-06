@@ -7,6 +7,7 @@ import path from 'node:path';
 import { createMemoryBlobFs, type MemoryBlobFs } from './blobFsMemory.js';
 import type { BlobFs } from './blobFs.js';
 import { agentReadableFile, downloadDirectory, downloadName, saveAgentFile, type AgentFileHost } from './agentFiles.js';
+import { isPathBlocked } from '../../utils/pathValidator.js';
 
 const FOLDER = path.resolve('/work/a1');
 const OTHER = path.resolve('/work/a2');
@@ -20,10 +21,14 @@ async function disk(): Promise<MemoryBlobFs> {
   return fs;
 }
 
+/** FileService's default blockedPaths (configTemplate). */
+const BLOCKED_PATHS = ['.ssh', '.gnupg', '.aws'];
+
 /** Like FileService.resolveDownload, minus its folder rule, so the rule of agentFiles is what a test sees. */
 function hostOn(fs: MemoryBlobFs): AgentFileHost {
   return {
     folderOf: async (sessionKey) => (sessionKey === 'a1' ? FOLDER : null),
+    isBlockedFolder: (folder) => isPathBlocked(folder, BLOCKED_PATHS),
     resolveFile: async (_sessionKey, filePath) => {
       const real = await fs.realpath(path.resolve(FOLDER, filePath));
       return real === null ? { ok: false, code: 'PATH_NOT_FOUND' } : { ok: true, path: real };
@@ -60,32 +65,47 @@ test('FR-MSG-037 AC-3: only a regular file is taken', async () => {
 
 test('FR-MSG-038 AC-4: with no folder named, files go to downloads under the session folder, made when missing', async () => {
   const fs = await disk();
-  const made = await downloadDirectory({ fs }, { folder: FOLDER });
+  const made = await downloadDirectory({ fs, host: hostOn(fs) }, { folder: FOLDER });
   assert.deepEqual(made, { ok: true, dir: path.join(FOLDER, 'downloads') });
   assert.equal((await fs.lstat(path.join(FOLDER, 'downloads')))?.kind, 'directory');
-  assert.deepEqual(await downloadDirectory({ fs }, { folder: FOLDER }), made, 'an existing downloads folder is used as it is');
+  assert.deepEqual(await downloadDirectory({ fs, host: hostOn(fs) }, { folder: FOLDER }), made, 'an existing downloads folder is used as it is');
 });
 
 test('FR-MSG-038 AC-5: dir is a relative folder inside the session folder; one that escapes it is refused', async () => {
   const fs = await disk();
-  assert.deepEqual(await downloadDirectory({ fs }, { folder: FOLDER, dir: 'in/box' }), { ok: true, dir: path.join(FOLDER, 'in', 'box') });
+  assert.deepEqual(await downloadDirectory({ fs, host: hostOn(fs) }, { folder: FOLDER, dir: 'in/box' }), { ok: true, dir: path.join(FOLDER, 'in', 'box') });
   for (const dir of ['..', '../a2', 'in/../../a2', '/etc', 'C:/Windows']) {
-    assert.equal(codeOf(await downloadDirectory({ fs }, { folder: FOLDER, dir })), 'OUTSIDE_SESSION_FOLDER', dir);
+    assert.equal(codeOf(await downloadDirectory({ fs, host: hostOn(fs) }, { folder: FOLDER, dir })), 'OUTSIDE_SESSION_FOLDER', dir);
   }
   fs.symlink(path.join(FOLDER, 'out'), OTHER);
-  assert.equal(codeOf(await downloadDirectory({ fs }, { folder: FOLDER, dir: 'out/x' })), 'OUTSIDE_SESSION_FOLDER', 'a link out of the folder');
+  assert.equal(codeOf(await downloadDirectory({ fs, host: hostOn(fs) }, { folder: FOLDER, dir: 'out/x' })), 'OUTSIDE_SESSION_FOLDER', 'a link out of the folder');
   assert.equal((await fs.lstat(path.join(OTHER, 'x'))), null, 'nothing was made through the link');
-  assert.equal(codeOf(await downloadDirectory({ fs }, { folder: FOLDER, dir: 'con' })), 'VALIDATION_ERROR', 'a reserved device name');
-  assert.equal(codeOf(await downloadDirectory({ fs }, { folder: FOLDER, dir: 5 })), 'VALIDATION_ERROR');
+  assert.equal(codeOf(await downloadDirectory({ fs, host: hostOn(fs) }, { folder: FOLDER, dir: 'con' })), 'VALIDATION_ERROR', 'a reserved device name');
+  assert.equal(codeOf(await downloadDirectory({ fs, host: hostOn(fs) }, { folder: FOLDER, dir: 5 })), 'VALIDATION_ERROR');
+});
+
+test('FR-MSG-038 AC-5: a dir on the FileService blocked list is refused PATH_BLOCKED and nothing is made', async () => {
+  const fs = await disk();
+  const deps = { fs, host: hostOn(fs) };
+  for (const dir of ['.ssh', 'keys/.ssh', '.aws/x', '.gnupg']) {
+    assert.deepEqual(await downloadDirectory(deps, { folder: FOLDER, dir }), { ok: false, code: 'PATH_BLOCKED', dir }, dir);
+  }
+  assert.equal(await fs.lstat(path.join(FOLDER, '.ssh')), null, 'no blocked folder was made');
+  assert.equal(await fs.lstat(path.join(FOLDER, 'keys')), null, 'no folder on the way to a blocked one was made');
+  await fs.mkdir(path.join(FOLDER, '.ssh'));
+  fs.symlink(path.join(FOLDER, 'keys'), path.join(FOLDER, '.ssh'));
+  assert.deepEqual(await downloadDirectory(deps, { folder: FOLDER, dir: 'keys' }), { ok: false, code: 'PATH_BLOCKED', dir: 'keys' },
+    'a link whose real folder is blocked');
+  assert.deepEqual(await downloadDirectory(deps, { folder: FOLDER, dir: 'inbox' }), { ok: true, dir: path.join(FOLDER, 'inbox') });
 });
 
 test('FR-MSG-038 AC-6: agentDownloadDir, when set, is the folder for every session, made when missing', async () => {
   const fs = await disk();
   const shared = path.resolve('/shared/agents');
-  assert.deepEqual(await downloadDirectory({ fs }, { folder: FOLDER, agentDownloadDir: shared }), { ok: true, dir: shared });
-  assert.deepEqual(await downloadDirectory({ fs }, { folder: OTHER, agentDownloadDir: shared }), { ok: true, dir: shared });
-  assert.deepEqual(await downloadDirectory({ fs }, { folder: FOLDER, agentDownloadDir: shared, dir: 'x' }), { ok: true, dir: path.join(shared, 'x') });
-  assert.equal(codeOf(await downloadDirectory({ fs }, { folder: FOLDER, agentDownloadDir: shared, dir: '../a' })), 'OUTSIDE_SESSION_FOLDER');
+  assert.deepEqual(await downloadDirectory({ fs, host: hostOn(fs) }, { folder: FOLDER, agentDownloadDir: shared }), { ok: true, dir: shared });
+  assert.deepEqual(await downloadDirectory({ fs, host: hostOn(fs) }, { folder: OTHER, agentDownloadDir: shared }), { ok: true, dir: shared });
+  assert.deepEqual(await downloadDirectory({ fs, host: hostOn(fs) }, { folder: FOLDER, agentDownloadDir: shared, dir: 'x' }), { ok: true, dir: path.join(shared, 'x') });
+  assert.equal(codeOf(await downloadDirectory({ fs, host: hostOn(fs) }, { folder: FOLDER, agentDownloadDir: shared, dir: '../a' })), 'OUTSIDE_SESSION_FOLDER');
 });
 
 test('FR-MSG-038 AC-7: a received name is cleaned and the reserved-name rule of uploadTemp.ts applies', () => {
@@ -97,6 +117,14 @@ test('FR-MSG-038 AC-7: a received name is cleaned and the reserved-name rule of 
   assert.equal(downloadName('.bgupload-0123456789abcdef.part'), '_.bgupload-0123456789abcdef.part', 'never an upload temp name');
   assert.equal(downloadName('..'), 'file');
   assert.equal(downloadName('\u0000'), 'file');
+});
+
+test('FR-MSG-038 AC-1 AC-7: a received name keeps no character Windows refuses in a file name', () => {
+  assert.equal(downloadName('what?.txt'), 'what_.txt');
+  assert.equal(downloadName('say "hi".md'), 'say _hi_.md');
+  assert.equal(downloadName('a*b.log'), 'a_b.log');
+  assert.equal(downloadName('x<y>.txt'), 'x_y_.txt');
+  assert.equal(downloadName('a|b.txt'), 'a_b.txt');
 });
 
 test('FR-MSG-038 AC-7: an existing file is kept; the copy takes name (2).ext, then name (3).ext', async () => {
@@ -185,9 +213,9 @@ test('FR-MSG-038 AC-4 AC-6: a folder the disk will not make is answered, not thr
   const fs = await disk();
   const shared = path.resolve('/shared/agents');
   const restore = fs.failOn('mkdir', () => true);
-  assert.deepEqual(await downloadDirectory({ fs }, { folder: FOLDER }), { ok: false, code: 'SAVE_FAILED', dir: path.join(FOLDER, 'downloads') });
-  assert.deepEqual(await downloadDirectory({ fs }, { folder: FOLDER, agentDownloadDir: shared }), { ok: false, code: 'SAVE_FAILED', dir: shared });
+  assert.deepEqual(await downloadDirectory({ fs, host: hostOn(fs) }, { folder: FOLDER }), { ok: false, code: 'SAVE_FAILED', dir: path.join(FOLDER, 'downloads') });
+  assert.deepEqual(await downloadDirectory({ fs, host: hostOn(fs) }, { folder: FOLDER, agentDownloadDir: shared }), { ok: false, code: 'SAVE_FAILED', dir: shared });
   restore();
   await fs.writeFile(path.resolve('/shared'), 'a file in the way');
-  assert.equal(codeOf(await downloadDirectory({ fs }, { folder: FOLDER, agentDownloadDir: shared })), 'NOT_A_DIRECTORY');
+  assert.equal(codeOf(await downloadDirectory({ fs, host: hostOn(fs) }, { folder: FOLDER, agentDownloadDir: shared })), 'NOT_A_DIRECTORY');
 });

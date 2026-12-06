@@ -9,7 +9,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { FileService } from '../FileService.js';
 import { createNodeBlobFs } from './blobFs.js';
-import { agentReadableFile, fileServiceAgentHost } from './agentFiles.js';
+import { agentReadableFile, downloadDirectory, fileServiceAgentHost } from './agentFiles.js';
 
 const SESSION_ID = 'session-agent-host';
 const GONE_ID = 'session-gone';
@@ -39,6 +39,7 @@ async function bound(t: TestContext) {
     sessionIdOf: (sessionKey) => ({ a1: SESSION_ID, gone: GONE_ID } as Record<string, string>)[sessionKey],
     realCwd: (sessionId) => service.realCwd(sessionId),
     resolveDownload: (sessionId, filePath) => service.resolveDownload(sessionId, filePath),
+    blockedPaths: () => service.blockRules.blockedPaths,
   });
   return { root, folder, host };
 }
@@ -78,11 +79,21 @@ test('FR-MSG-037 AC-2: a link to a file outside and an absolute path outside are
   assert.deepEqual(read, { ok: false, code: 'OUTSIDE_SESSION_FOLDER', path: 'link.txt' });
 });
 
+test('FR-MSG-038 AC-5: a save folder on the FileService blocked list is PATH_BLOCKED and is not made', async (t) => {
+  const { folder, host } = await bound(t);
+  assert.equal(host.isBlockedFolder(path.join(folder, '.ssh')), true);
+  assert.equal(host.isBlockedFolder(path.join(folder, 'inbox')), false);
+  const saved = await downloadDirectory({ fs: createNodeBlobFs(), host }, { folder, dir: '.ssh' });
+  assert.deepEqual(saved, { ok: false, code: 'PATH_BLOCKED', dir: '.ssh' });
+  await assert.rejects(fs.lstat(path.join(folder, '.ssh')), { code: 'ENOENT' });
+});
+
 test('FR-MSG-037 AC-2: an error that is not a FileService refusal is not hidden', async () => {
   const host = fileServiceAgentHost({
     sessionIdOf: () => SESSION_ID,
     realCwd: async () => { throw new Error('disk gone'); },
     resolveDownload: async () => { throw new Error('disk gone'); },
+    blockedPaths: () => [],
   });
   await assert.rejects(host.folderOf('a1'), /disk gone/u);
   await assert.rejects(host.resolveFile('a1', 'plan.txt'), /disk gone/u);

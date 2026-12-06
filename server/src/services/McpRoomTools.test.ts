@@ -342,3 +342,13 @@ test('FR-MSG-038 AC-5 AC-6: dir is a folder inside the session folder; agentDown
   assert.equal((await alice.svc.patchSettings({ agentDownloadDir: path.resolve('/shared/agents') }) as Rec).ok, true);
   assert.deepEqual(await call('buildergate.room.file.save', args), { ok: true, path: path.resolve('/shared/agents/plan.txt'), size: 8 });
 });
+
+test('FR-MSG-038 AC-5: room.file.save refuses a dir on the FileService blocked list as room.send does (PATH_BLOCKED)', async () => {
+  const { call, alice } = await filesSetup();
+  await alice.blobFs!.writeFile('/work/a1/authorized_keys', 'ssh-ed25519 AAAA someone');
+  await call('buildergate.room.send', { room: 'team', text: 'k', files: ['authorized_keys'] });
+  const message = await lastMessage(call);
+  const saved = await call('buildergate.room.file.save', { room: 'team', seq: message.seq, file: 'authorized_keys', dir: '.ssh' });
+  assert.deepEqual(saved, { ok: false, code: 'PATH_BLOCKED', dir: '.ssh' });
+  assert.equal(await alice.blobFs!.lstat(path.resolve('/work/a1/.ssh')), null, 'nothing was made or written in the blocked folder');
+});
