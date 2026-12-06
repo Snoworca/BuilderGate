@@ -238,6 +238,30 @@ test('FR-MSG-036 AC-2: the wait between failed copies stops growing at 10 minute
   assert.ok(attempts() > before, 'the wait never passes 10 minutes');
 });
 
+test('FR-MSG-036 AC-2: a copy that runs across several ticks and then fails once waits 5 s, not once more per tick', async () => {
+  const { net, alice, bob, roomId } = await room3();
+  const id = await upload(bob, roomId, 'a slow copy');
+  net.hold = (call) => call.tool === ROOM_PEER.fileGrant && call.from === 'alice';
+  await post(bob, roomId, 'cm_slowcopy01', [{ id, name: 's.txt' }]);
+  await settle();
+  assert.equal(net.heldCount, 1, 'the first copy is running (its grant call is open)');
+  for (let i = 0; i < 4; i += 1) {
+    net.clock += 1_000;
+    await alice.svc.tick();
+    await settle();
+  }
+  const attempts = () => grantCalls(net, 'alice').filter((call) => call.args.id === id).length;
+  const before = attempts();
+  net.hold = null;
+  net.releaseHeld(false);
+  await settle(60);
+  net.clock += 5_000;
+  await alice.svc.tick();
+  await settle(60);
+  assert.ok(attempts() > before, 'after one failed copy the next try waits 5 s');
+  assert.ok(alice.files!.entry(id), 'copied on the 5 s retry');
+});
+
 test('IR-MSG-001 AC-8 FR-MSG-036 AC-5: a member asks the keeping PC first and, on FILE_NOT_HERE, the uploader', async () => {
   const { net, carol, bob, roomId } = await room3();
   net.dropTools.add(ROOM_PEER.fileGrant);
