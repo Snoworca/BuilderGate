@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-06T04:51:17.672Z",
+  "generatedAt": "2026-12-06T05:21:47.888Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "83abcf1f2bf86579d06a9ecbd8705131dc1958e8a5db96cea0935d3d863d3e70",
+    "value": "d1d6fb022a52db5d6bb0cad926bca8b07011af5ae1a62767fb15f3cbcfaca577",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -34,13 +34,13 @@
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
         "sha256": "c9344dd3d5c5ce03b4bc2f3b3dadb0a13bd52621a8a5bd9acd6c7a2f3f933a36",
         "size": 259212,
-        "mtimeMs": 1796532394776.5027
+        "mtimeMs": 1796532956405.2014
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
         "sha256": "d65d8e657cfdfa809f72ef83f24171274680b6f4272803598b7ede9ad33d9b08",
         "size": 353046,
-        "mtimeMs": 1796532397058.983
+        "mtimeMs": 1796532956405.2014
       },
       {
         "path": "docs/spec/42.file-explorer.srs.md",
@@ -58,7 +58,7 @@
         "path": "docs/spec/44.ui-design-system.srs.md",
         "sha256": "e19f551e4ea6e5d6273e8fec9895032128384a7b191fe8b8a6a81ebe36307e2f",
         "size": 131550,
-        "mtimeMs": 1796532404825.7908
+        "mtimeMs": 1796532956409.1326
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
@@ -88,13 +88,13 @@
         "path": "docs/spec/49.usage-limits.srs.md",
         "sha256": "e354865db691b6071f61141e1cd5c2903886926502c83ee856b1229402fa4cc2",
         "size": 32753,
-        "mtimeMs": 1796532417612.7288
+        "mtimeMs": 1796532956409.1326
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
         "sha256": "70c8ba328461530a518b2f54e4e9f3e2b26638950dfede92c5f37b5682f3bde7",
         "size": 311861,
-        "mtimeMs": 1796528272501.581
+        "mtimeMs": 1796532956409.1326
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",
@@ -122,9 +122,9 @@
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
-        "sha256": "c727508d32636aa606d85b9126f9ee280104e0f7e9fe9276b35c298b43fe2da0",
-        "size": 308852,
-        "mtimeMs": 1796532415895.8657
+        "sha256": "d4a6da517fd1baf418caae19cae4cfc928c737ca97cc56c68fedd146a5ac4d50",
+        "size": 309695,
+        "mtimeMs": 1796534507772.1174
       },
       {
         "path": "docs/spec/90.appendix.md",
