@@ -157,3 +157,17 @@ test('FR-MSG-037 AC-6: the attachment line ends with the room.file.save hint, an
   assert.ok(job!.text.includes(`… (전문은 buildergate.room.history 로 읽으세요) (첨부 10개: `), 'the cut text comes first, then the whole line');
   assert.ok(attachmentLine(files.slice(0, 1)).endsWith(SAVE_HINT));
 });
+
+test('FR-MSG-010 AC-6: a message numbered up to the number a session came into the room at is not planned for it; later and unnumbered ones are', () => {
+  const before = msg({ seq: 7, text: 'before' });
+  const atJoin = msg({ seq: 8, text: 'at' });
+  const after = msg({ seq: 9, text: 'after' });
+  const unnumbered = msg({ seq: null, text: 'local' });
+  const plan = planDelivery({
+    room: baseRoom, messages: [before, atJoin, after, unnumbered], selfNode: 'alice', pasted: new Set(), now: NOW,
+    joinSeq: (sessionKey) => (sessionKey === 's2' ? 8 : undefined),
+  });
+  const bodies = (sessionKey: string) => plan.filter((job) => job.sessionKey === sessionKey).map((job) => job.text.replace(/^\[[^\]]*\] /u, ''));
+  assert.deepEqual(bodies('s1'), ['before', 'at', 'after', 'local'], 'a session with no join number gets everything');
+  assert.deepEqual(bodies('s2'), ['after', 'local']);
+});

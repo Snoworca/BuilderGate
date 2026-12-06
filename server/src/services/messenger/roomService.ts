@@ -4,7 +4,7 @@
 // WebSocket, Express or MCP: it talks to the world through the ports in RoomServiceDeps.
 import { createHash, randomBytes } from 'node:crypto';
 import { addOfflineReport, OFFLINE_WINDOW_MS } from './offlineReports.js';
-import { BACKLOG_AGE_MS, entranceNotice, displayMember, hasInvalidNameChars, isForSession, planDelivery, senderLabel, stripControls, type PasteJob } from './delivery.js';
+import { BACKLOG_AGE_MS, entranceNotice, displayMember, hasInvalidNameChars, isForSession, numberedSinceJoin, planDelivery, senderLabel, stripControls, type PasteJob } from './delivery.js';
 import { resolveMentions, resolveTargets, type MentionRoster } from './mentions.js';
 import { resumeRoom, sequenceMessage } from './sequencing.js';
 import { rebuildRoomFromLog, rebuiltRoomName } from './roomRebuild.js';
@@ -383,11 +383,6 @@ export class RoomService {
   private readonly syncing = new Set<string>();
   /** @req FR-MSG-010 AC-5: join answers of one room are taken one after another, by room id. */
   private readonly entering = new Map<string, Promise<unknown>>();
-  /**
-   * @req FR-MSG-010 AC-5: room id → local session → the number this server had applied when the session came into the room
-   * here. Later numbers were delivered with the session in the room. In memory only: a session without an entry is owed nothing.
-   */
-  private readonly presentSince = new Map<string, Map<string, number>>();
   private timer: ReturnType<typeof setInterval> | null = null;
   /** @req FR-MSG-030 AC-16: why the store could not be used at start; null when it is in use. */
   private storageProblem: { reason: string; path: string } | null = null;
@@ -2425,6 +2420,7 @@ export class RoomService {
       ledger.set(message.seq, { targets, delivered: 0, pasted: 0, nodes: [], sessions: [] });
     }
     this.trimReceipts(ledger);
+    this.noteJoinLines(record, fresh);
     this.deliverLocally(record, fresh);
     this.afterApply(record, fresh, wasHeld);
     this.pushDeliver(record, fresh);
@@ -2711,8 +2707,15 @@ export class RoomService {
   private async applyFromHost(record: RoomRecord, room: Room, messages: RoomMessage[]): Promise<boolean> {
     const wasHeld = record.room.held;
     if (room && typeof room.id === 'string' && room.id === record.room.id) {
+      // FR-MSG-017 AC-4: the sessions the first room after a rebuild brings were in the room before it; none of them is new.
+      const arrived = record.meta.rebuiltFrom ? [] : this.localSessionsMissingIn(record.room, room).filter((session) => !this.onlyMissingHere(record, session));
       record.room = room;
-      this.notePresent(record, record.meta.mySeq);
+      // @req FR-MSG-010 AC-5 AC-6
+      // The host put a session this room brings in at or before the room's newest number; its session-added line, applied
+      // below or later, gives the exact number. A room older than what is applied here (made earlier, applied late) says
+      // nothing of what was applied since, so the session gets none of it; only a join answer does (joinedByAnswer).
+      const by = Math.max(answeredSeqOf(room) ?? record.meta.mySeq, record.meta.mySeq);
+      this.noteJoinSeq(record, arrived.map((session) => ({ sessionKey: session.sessionKey, handledTo: by })), by);
       if (record.meta.rebuiltFrom) {
         // FR-MSG-017 AC-4: these sessions were in the room before the rebuild and were greeted then.
         const self = this.self();
@@ -2738,6 +2741,7 @@ export class RoomService {
     this.roomFiles?.append(record.room.id, applied);
     if (applied.length > 0) await this.deps.store.appendLog(record.room.id, applied);
     if (this.dropFromOutbox(record, applied)) await this.deps.store.writeOutbox(record.room.id, this.outboxOf(record.room.id));
+    this.noteJoinLines(record, applied);
     this.deliverLocally(record, applied);
     this.afterApply(record, applied, wasHeld);
     this.receiptsAfterPaste(record, applied);
@@ -2905,7 +2909,7 @@ export class RoomService {
    * directory join). The record stays: pastes in flight settle into it, and its settled list, outbox and read position are not
    * in the answer. What the answer brings is its sessions. This server first catches up to the answer as the room was, so those
    * sessions get nothing numbered before it. What was numbered after it is theirs too, also when it was handled here before
-   * they were in the room. The sync then brings the host's room and what is newer, in order.
+   * they were in the room (noteJoinSeq). The sync then brings the host's room and what is newer, in order.
    */
   private async refreshJoinedRoom(hostNode: string, live: RoomRecord, room: Room, result: Rec): Promise<void> {
     const answeredSeq = answeredSeqOf(room);
@@ -2916,7 +2920,7 @@ export class RoomService {
         await this.applyFromHost(live, live.room, missed.filter((message) => !numberedAfter(answeredSeq, message)));
         await this.applyFromHost(live, room, []);
       }
-      this.deliverOwed(live, room, answeredSeq);
+      this.joinedByAnswer(live, room, answeredSeq);
     });
     await this.syncRoom(room.id);
   }
@@ -2924,40 +2928,79 @@ export class RoomService {
   /** Whether the join answer `room` has a local session the room here does not; never when the room here is the newer one. */
   private lacksSessionsOf(live: RoomRecord, room: Room): boolean {
     if (live.room.lastSeq > room.lastSeq) return false;
-    const self = this.self();
-    return room.sessions.some((session) => sameNode(session.node, self) && !live.room.sessions.some((known) => known.id === session.id));
+    return this.localSessionsMissingIn(live.room, room).length > 0;
   }
 
-  /** @req FR-MSG-010 AC-5: the local sessions of `record` not noted yet are in the room here from the number `at` on. */
-  private notePresent(record: RoomRecord, at: number): void {
+  /** The sessions of this server that `room` has and `known` does not. */
+  private localSessionsMissingIn(known: Room, room: Room): RoomSession[] {
     const self = this.self();
-    const present = this.presentSince.get(record.room.id) ?? new Map<string, number>();
-    for (const session of record.room.sessions) {
-      if (sameNode(session.node, self) && !present.has(session.sessionKey)) present.set(session.sessionKey, at);
+    return room.sessions.filter((session) => sameNode(session.node, self) && !known.sessions.some((candidate) => candidate.id === session.id));
+  }
+
+  // @req FR-MSG-010 AC-5 AC-6
+  /**
+   * Whether a session a host room brings never left the room and only went missing from the room here (an older room of the
+   * host was applied over a newer one): its number is noted and no session-removed line applied here follows that number.
+   * Such a session keeps its number; one that left came back at a later one.
+   */
+  private onlyMissingHere(record: RoomRecord, session: RoomSession): boolean {
+    const noted = record.meta.sessionJoinSeq?.[session.sessionKey];
+    if (noted === undefined) return false;
+    return !this.logOf(record.room.id).some((message) => message.seq !== null && message.seq > noted
+      && message.system?.event === 'session-removed' && message.system.subject === session.id);
+  }
+
+  // @req FR-MSG-010 AC-5 AC-6
+  /**
+   * The host had the local sessions `joined` in the room by its number `seq`. The number is kept with the room, so nothing
+   * numbered up to it is pasted into them (planDelivery through deliverLocally), also after a restart. What was applied here
+   * after `seq` and up to a session's `handledTo` went by without that session — it was not in the room here yet, or a later
+   * number was noted for it — so it goes to that session alone, once: it was settled here without it.
+   */
+  private noteJoinSeq(record: RoomRecord, joined: ReadonlyArray<{ sessionKey: string; handledTo: number }>, seq: number): void {
+    if (joined.length === 0) return;
+    const self = this.self();
+    const inRoom = new Set(record.room.sessions.filter((session) => sameNode(session.node, self)).map((session) => session.sessionKey));
+    record.meta.sessionJoinSeq = {
+      ...Object.fromEntries(Object.entries(record.meta.sessionJoinSeq ?? {}).filter(([sessionKey]) => inRoom.has(sessionKey))),
+      ...Object.fromEntries(joined.map(({ sessionKey }) => [sessionKey, seq])),
+    };
+    this.persist();
+    const delivered = new Set<RoomMessage>();
+    for (const { sessionKey, handledTo } of joined) {
+      const owed = this.logOf(record.room.id).filter((message) => message.seq !== null && message.seq > seq && message.seq <= handledTo);
+      if (owed.length === 0) continue;
+      this.deliverLocally(record, owed, new Set([sessionKey]));
+      for (const message of owed) delivered.add(message);
     }
-    this.presentSince.set(record.room.id, present);
+    this.receiptsAfterPaste(record, [...delivered]);
+  }
+
+  /** @req FR-MSG-010 AC-6: the session-added line of a local session in the room is the number that session came in at. */
+  private noteJoinLines(record: RoomRecord, applied: readonly RoomMessage[]): void {
+    const self = this.self();
+    for (const message of applied) {
+      if (message.seq === null || message.system?.event !== 'session-added') continue;
+      const session = record.room.sessions.find((candidate) => candidate.id === message.system!.subject && sameNode(candidate.node, self));
+      if (session) this.noteJoinSeq(record, [{ sessionKey: session.sessionKey, handledTo: message.seq }], message.seq);
+    }
   }
 
   // @req FR-MSG-010 AC-5
   /**
-   * What the host numbered after the join answer `room` and this server handled before a session of that answer was in the
-   * room here goes to that session alone, once: it was settled here without it (a first join as a person only settles it as
-   * for nobody).
+   * The join answer `room` had its local sessions in the room by the answer's number. A session noted here with a later number
+   * (the room that brought it here was newer than the answer) gets what was applied here between the two. A session with no
+   * number noted is owed nothing.
    */
-  private deliverOwed(live: RoomRecord, room: Room, answeredSeq: number | null): void {
-    const present = this.presentSince.get(room.id);
-    if (answeredSeq === null || !present) return;
+  private joinedByAnswer(live: RoomRecord, room: Room, answeredSeq: number | null): void {
+    if (answeredSeq === null) return;
     const self = this.self();
-    const delivered = new Set<RoomMessage>();
-    for (const session of room.sessions) {
-      const since = present.get(session.sessionKey);
-      if (!sameNode(session.node, self) || since === undefined || since <= answeredSeq) continue;
-      const owed = this.logOf(room.id).filter((message) => message.seq !== null && message.seq > answeredSeq && message.seq <= since);
-      present.set(session.sessionKey, answeredSeq);
-      this.deliverLocally(live, owed, new Set([session.sessionKey]));
-      for (const message of owed) delivered.add(message);
-    }
-    this.receiptsAfterPaste(live, [...delivered]);
+    const lowered = room.sessions.flatMap((session) => {
+      const noted = live.meta.sessionJoinSeq?.[session.sessionKey];
+      if (!sameNode(session.node, self) || noted === undefined || noted <= answeredSeq) return [];
+      return [{ sessionKey: session.sessionKey, handledTo: Math.min(noted, live.meta.mySeq) }];
+    });
+    this.noteJoinSeq(live, lowered, answeredSeq);
   }
 
   /** Keeps a room this server just joined: the room, its whole log and receipts; what was numbered after the join answer is delivered. */
@@ -2977,11 +3020,12 @@ export class RoomService {
     const readSeq = options.readSeq !== undefined ? Math.min(options.readSeq, lastSeq)
       : options.readAfter === undefined ? lastSeq
         : Math.max(0, ...messages.filter((message) => message.at <= options.readAfter!).map((message) => message.seq ?? 0));
-    const record: RoomRecord = { room, meta: metaWithSettledLog(earlier, { mySeq: lastSeq, readSeq, pasted: history }) };
+    const self = this.self();
+    // @req FR-MSG-010 AC-6 AC-7: the sessions of this join came in at the answer's number; without one, after all that was fetched.
+    const sessionJoinSeq = Object.fromEntries(room.sessions.filter((session) => sameNode(session.node, self)).map((session) => [session.sessionKey, answeredSeq ?? lastSeq]));
+    const record: RoomRecord = { room, meta: metaWithSettledLog(earlier, { mySeq: lastSeq, readSeq, pasted: history, sessionJoinSeq }) };
     if (options.joinNotice) record.meta.joinNotice = true;
     if (options.contacts) record.meta.joinContacts = { asked: true };
-    this.presentSince.delete(room.id);
-    this.notePresent(record, answeredSeq ?? lastSeq);
     const before = this.records.get(room.id);
     // @req FR-MSG-010 AC-5: a push that arrives once the record is here waits behind this block, so it is pasted after `later`.
     await this.serial(room.id, async () => {
@@ -3635,6 +3679,7 @@ export class RoomService {
    * Contract §6. Queues the pastes per session; a message counts as pasted once a paste of it succeeded (FR-MSG-004 AC-7).
    * @req FR-MSG-010 AC-5: with `only`, `arrived` is what was handled here before those sessions were in the room; it goes to
    * them alone, whatever is settled, because none of it was pasted into them.
+   * @req FR-MSG-010 AC-6: a message numbered up to the number a session came into the room at is not for that session.
    */
   private deliverLocally(record: RoomRecord, arrived: RoomMessage[], only?: ReadonlySet<string>): PasteJob[] {
     const self = this.self();
@@ -3650,7 +3695,8 @@ export class RoomService {
     // AC-6: the retry limit runs from the message time, never from later than its arrival here (a sender clock ahead).
     const sentAt = new Map(messages.map((message) => [message.clientMsgId, Math.min(Date.parse(message.at) || now, now)]));
     const alreadyPasted = new Set(only === undefined ? [...settledOf(record.meta), ...this.inFlight.keys()] : []);
-    const jobs = planDelivery({ room: record.room, messages, selfNode: self, pasted: alreadyPasted, now: this.now(), canPaste });
+    const joinSeq = (sessionKey: string) => record.meta.sessionJoinSeq?.[sessionKey];
+    const jobs = planDelivery({ room: record.room, messages, selfNode: self, pasted: alreadyPasted, now: this.now(), canPaste, joinSeq });
     const outcomes = new Map<string, Array<Promise<PasteOutcome>>>();
     const add = (id: string, outcome: Promise<PasteOutcome>) => {
       if (!late.has(id)) outcomes.set(id, [...(outcomes.get(id) ?? []), outcome]);
@@ -3670,6 +3716,7 @@ export class RoomService {
     for (const message of fresh) {
       for (const session of record.room.sessions) {
         if (!sameNode(session.node, self) || !takes(session.sessionKey) || canPaste(session.sessionKey) || !isForSession(message, session.id)) continue;
+        if (!numberedSinceJoin(message, joinSeq(session.sessionKey))) continue;
         add(message.clientMsgId, Promise.resolve({ pasted: [], skipped: { [session.id]: 'NO_AGENT' } }));
       }
     }
@@ -4325,7 +4372,7 @@ function emptyMeta(): RoomMeta {
   return { readSeq: 0, mySeq: 0, pasted: [], settled: [], greeted: [], pendingInvites: [] as PendingInvite[] };
 }
 
-/** @req FR-MSG-010 AC-7: the number the host had reached when it answered a join with `room`; null when the answer has none. */
+/** @req FR-MSG-010 AC-7: the number the host had reached when it sent `room` (a join answer, a push, a sync); null when it has none. */
 function answeredSeqOf(room: Room): number | null {
   return typeof room.lastSeq === 'number' && Number.isFinite(room.lastSeq) ? room.lastSeq : null;
 }
