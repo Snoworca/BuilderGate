@@ -437,6 +437,8 @@
     "./tests/unit/attachmentView.test.ts",
     "./tests/unit/roomSendQueueFiles.test.ts",
     "./tests/unit/msgrAttachmentsDom.test.ts",
+    "./tests/unit/msgrDecisionFileDom.test.ts",
+    "./tests/unit/decisionFileModel.test.ts",
     "./tests/unit/msgrComposerFilesDom.test.ts",
     "./tests/unit/appTheme.test.ts",
     "./tests/unit/lightThemeTokens.test.ts",

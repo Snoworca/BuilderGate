@@ -74,7 +74,7 @@ import {
   type DraftSaver,
 } from './decisionModel.ts';
 import { isDeliveryTargetGone, rankDecisionTargets, showsTargetPicker } from './decisionTargetModel.ts';
-import { decisionWindowDialogId, openDecision, useDecisionRereadToken, useOpenedInsteadOfList } from './decisionWindowStore.ts';
+import { decisionWindowDialogId, openDecision, takeDecisionImport, useDecisionRereadToken, useOpenedInsteadOfList, usePendingDecisionImport } from './decisionWindowStore.ts';
 import type { DecisionTheme } from './decisionTheme.ts';
 import { DecisionThemeContext, useDecisionTheme } from './useDecisionTheme.ts';
 import './DecisionWindow.css';
@@ -361,6 +361,13 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     setImportPanel((before) => ({ key: (before?.key ?? 0) + 1, text, preview, problemCode }));
   }, []);
   const closeImport = useCallback(() => setImportPanel(null), []);
+  // @req FR-MSG-039 AC-9: a result file from a room fills the import panel; the unchanged import and Decide do the rest.
+  const pendingImport = usePendingDecisionImport(id);
+  useEffect(() => {
+    if (pendingImport === null) return;
+    openImport(pendingImport.text, false);
+    takeDecisionImport(id, pendingImport.n);
+  }, [pendingImport, id, openImport]);
   /** Reads the request again after the server took a result, so the preview shows what the server keeps. */
   const rereadRecord = useCallback(() => {
     const seq = ++readSeqRef.current;

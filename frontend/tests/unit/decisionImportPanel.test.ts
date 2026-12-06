@@ -18,6 +18,8 @@ const React = await import('react');
 const { act } = React;
 const { createRoot } = await import('react-dom/client');
 const { DecisionWindow } = await import('../../src/components/decision/DecisionWindow.tsx');
+const { openDecisionWithImport, pendingDecisionImport, closeDecision, openDecision, openDecisionIds, showDecisionPage, subscribeDecisionList, takeDecisionImport, decisionWindowDialogId } = await import('../../src/components/decision/decisionWindowStore.ts');
+const dialogStack = await import('../../src/components/dialog/dialogStack.ts');
 type DecisionRecord = import('../../src/components/decision/decisionModel.ts').DecisionRecord;
 type DecisionClient = import('../../src/components/decision/decisionModel.ts').DecisionClient;
 type DecisionExportResult = import('../../src/components/decision/decisionModel.ts').DecisionExportResult;
@@ -350,5 +352,59 @@ test('FR-DEC-016 AC-13: the export and import strings are decision.export.* and 
     assert.ok(panel()?.textContent?.includes(ko['decision.import.nameNotVerified']) && !panel()?.textContent?.includes(en['decision.import.nameNotVerified']), panel()?.textContent ?? '');
   } finally {
     installCatalog('en', en);
+  }
+});
+
+test('FR-MSG-039 AC-9: a result file from a room opens the import panel with its text, and the unchanged import checks it', async () => {
+  const state = fake();
+  openDecisionWithImport('DR-0042', RESULT);
+  try {
+    await render(windowOf(state));
+    assert.equal(await eventually(() => panel() !== null), true, 'the import panel opens by itself');
+    assert.equal(field()?.value, RESULT);
+    assert.equal(pendingDecisionImport('DR-0042'), null, 'the text is taken once');
+    await press(one('.decision-import-check'));
+    assert.deepEqual(imports(state), [['importResult', 'DR-0042', RESULT]]);
+  } finally {
+    closeDecision('DR-0042');
+  }
+});
+
+/** Drops a pending import a test left, so no later window opens its panel with it. */
+function forgetPendingImport(id: string): void {
+  const pending = pendingDecisionImport(id);
+  if (pending !== null) takeDecisionImport(id, pending.n);
+}
+
+test('FR-MSG-039 AC-9 FR-DEC-010 AC-1: a result file for the request shown as the full page tells the page window and opens no second window', () => {
+  showDecisionPage('DR-0042');
+  let told = 0;
+  const stop = subscribeDecisionList(() => { told += 1; });
+  try {
+    openDecisionWithImport('DR-0042', RESULT);
+    assert.ok(told >= 1, 'the page window hears of the pending import, so its panel opens');
+    assert.equal(pendingDecisionImport('DR-0042')?.text, RESULT);
+    assert.equal(openDecisionIds().includes('DR-0042'), false, 'the page request opens no window');
+  } finally {
+    stop();
+    showDecisionPage(null);
+    forgetPendingImport('DR-0042');
+  }
+});
+
+test('FR-MSG-039 AC-9: a result file for a request whose window is open brings that window to the front', () => {
+  const unregisterWindow = dialogStack.registerDialogStackEntry({ token: 'decision-DR-0042', dialogId: decisionWindowDialogId('DR-0042'), mode: 'modeless' });
+  const unregisterOther = dialogStack.registerDialogStackEntry({ token: 'other-window', dialogId: 'other-window', mode: 'modeless' });
+  const frontId = () => dialogStack.getDialogStackEntries('modeless').at(-1)?.dialogId ?? '';
+  try {
+    openDecision('DR-0042');
+    assert.equal(frontId(), 'other-window', 'another window is in front');
+    openDecisionWithImport('DR-0042', RESULT);
+    assert.equal(frontId(), decisionWindowDialogId('DR-0042'), 'the window the text fills comes to the front');
+  } finally {
+    unregisterOther();
+    unregisterWindow();
+    closeDecision('DR-0042');
+    forgetPendingImport('DR-0042');
   }
 });

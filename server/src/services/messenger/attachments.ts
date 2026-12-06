@@ -1,4 +1,5 @@
 // @req FR-MSG-032 AC-1 AC-2 AC-3 AC-4 AC-5 SEC-MSG-001 AC-1 AC-2 AC-3
+// @req FR-MSG-039 AC-1 AC-2
 // The attachment list of a room message (contract §2): the one validator for every place a list enters (the REST send, a
 // peer message, a log line, an outbox line), the display-name cleaner and the type sniffer. Pure: no disk, no network.
 import { BLOB_ID } from './blobStore.js';
@@ -102,4 +103,21 @@ export function parseAttachments(value: unknown, { maxFileBytes }: { maxFileByte
     if (parsed && !attachments.some((kept) => kept.id === parsed.id)) attachments.push(parsed);
   }
   return { ok: true, attachments, dropped: value.length - attachments.length };
+}
+
+/** @req FR-MSG-039 AC-1: the name of a decision export; every other HTML file is a plain file. */
+const DECISION_FILE_NAME = /^DR-\d+-.+\.html?$/u;
+/** @req FR-MSG-039 AC-2: the request block every BuilderGate decision export carries. */
+const DECISION_EXPORT_MARKER = Buffer.from('id="bgdr-request"', 'utf8');
+/** @req FR-MSG-039 AC-2: the largest decision export opened in the isolated window. */
+export const DECISION_VIEW_MAX_BYTES = 5 * 1024 * 1024;
+
+/** @req FR-MSG-039 AC-1 */
+export function isDecisionFileName(name: string): boolean {
+  return DECISION_FILE_NAME.test(name);
+}
+
+/** @req FR-MSG-039 AC-2: a decision export by its name and the marker in its bytes. */
+export function isDecisionExport(name: string, bytes: Uint8Array): boolean {
+  return isDecisionFileName(name) && Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(DECISION_EXPORT_MARKER);
 }

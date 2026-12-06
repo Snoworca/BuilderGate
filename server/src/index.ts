@@ -1113,12 +1113,14 @@ function setupRoutes(): void {
   app.use('/api/decisions', authMiddleware, createDecisionRoutes(() => (decisionFeature?.ok ? decisionFeature.service : undefined)));
   // @req FR-MSG-035 AC-4: a browser link carries no login header; the one-use token is the permission, so this goes first.
   const messengerFileTokens = new DownloadTokenStore();
+  // @req FR-MSG-039 AC-2 AC-3: one HTML view token store for session files and a room's decision files.
+  const htmlViewTokens = new HtmlViewTokenStore();
   if (messengerRoomsRef) app.use('/api/messenger/file-links', createMessengerFileLinkRoutes({ rooms: messengerRoomsRef, tokens: messengerFileTokens }));
   if (messengerNetRef) app.use('/api/messenger', authMiddleware, createMessengerNetRoutes(messengerNetRef));
   if (messengerRoomsRef) {
     const net = messengerNetRef;
     // @req FR-MSG-031 AC-1 FR-MSG-035 AC-3: uploads and the file address, behind the login.
-    app.use('/api/messenger', authMiddleware, createMessengerFileRoutes({ rooms: messengerRoomsRef, tokens: messengerFileTokens }));
+    app.use('/api/messenger', authMiddleware, createMessengerFileRoutes({ rooms: messengerRoomsRef, tokens: messengerFileTokens, htmlViews: htmlViewTokens }));
     app.use('/api/messenger', authMiddleware, createMessengerRoutes({
       rooms: messengerRoomsRef,
       ...(messengerLabelsRef ? { labels: messengerLabelsRef } : {}),
@@ -1593,7 +1595,7 @@ function setupRoutes(): void {
   app.use('/api/sessions', authMiddleware, createArchiveRoutes(fileService));
   // SEC-MDE-002: the HTML viewer. Tokens are issued behind the JWT; the view route serves the
   // session folder by token alone and replaces the security headers with its sandbox policy.
-  const htmlViewRoutes = createHtmlViewRoutes(fileService, new HtmlViewTokenStore(), { auth: authMiddleware });
+  const htmlViewRoutes = createHtmlViewRoutes(fileService, htmlViewTokens, { auth: authMiddleware, ...(messengerRoomsRef ? { blobs: messengerRoomsRef } : {}) });
   app.use('/api/sessions', authMiddleware, htmlViewRoutes.sessionRouter);
   app.use('/api/html-view', htmlViewRoutes.viewRouter);
 

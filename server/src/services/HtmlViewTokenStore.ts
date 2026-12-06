@@ -24,13 +24,31 @@ export interface HtmlViewToken {
   filePath: string;
 }
 
+/** @req FR-MSG-039 AC-2: a token for one file of a room, a decision export served alone; it has no session folder. */
+export interface HtmlViewBlobToken {
+  kind: 'blob';
+  userId: string;
+  roomId: string;
+  /** The room file id (64 hex). */
+  id: string;
+}
+
+/** What a token stands for: a session file with its folder, or one room file. */
+export type HtmlViewTarget = HtmlViewToken | HtmlViewBlobToken;
+
+/** @req FR-MSG-039 AC-2 */
+export function isBlobTarget(target: HtmlViewTarget): target is HtmlViewBlobToken {
+  return 'kind' in target && target.kind === 'blob';
+}
+
 /** AC-6: the latest unsaved text of the token's page. */
 export interface HtmlViewDraft {
   n: number;
   body: Buffer;
 }
 
-interface Entry extends HtmlViewToken {
+interface Entry {
+  target: HtmlViewTarget;
   lastUsedAt: number;
   requests: HtmlViewRequestRecord[];
   draft: HtmlViewDraft | null;
@@ -56,7 +74,7 @@ export class HtmlViewTokenStore {
     this.draftBudgetBytes = options.draftBudgetBytes ?? HTML_VIEW_DRAFT_BUDGET_BYTES;
   }
 
-  issue(target: HtmlViewToken): string {
+  issue(target: HtmlViewTarget): string {
     this.sweep();
     // Bounded: the least recently used token goes first.
     while (this.entries.size >= this.capacity) {
@@ -72,23 +90,23 @@ export class HtmlViewTokenStore {
       this.entries.delete(oldest);
     }
     const token = crypto.randomBytes(32).toString('base64url');
-    this.entries.set(token, { ...target, lastUsedAt: this.now(), requests: [], draft: null, draftCount: 0 });
+    this.entries.set(token, { target: { ...target }, lastUsedAt: this.now(), requests: [], draft: null, draftCount: 0 });
     return token;
   }
 
   /** The token's target, its idle clock restarted; null when unknown or expired. */
-  use(token: string): HtmlViewToken | null {
+  use(token: string): HtmlViewTarget | null {
     const entry = this.live(token);
     if (entry === null) return null;
     entry.lastUsedAt = this.now();
-    return { sessionId: entry.sessionId, userId: entry.userId, root: entry.root, filePath: entry.filePath };
+    return { ...entry.target };
   }
 
-  /** The token's target without counting as a use, only for its own session and user. */
+  /** A session token's target without counting as a use, only for its own session and user; a blob token is never one. */
   peek(token: string, sessionId: string | null, userId: string): HtmlViewToken | null {
-    const entry = this.live(token);
-    if (entry === null || entry.userId !== userId || (sessionId !== null && entry.sessionId !== sessionId)) return null;
-    return { sessionId: entry.sessionId, userId: entry.userId, root: entry.root, filePath: entry.filePath };
+    const target = this.live(token)?.target;
+    if (target === undefined || isBlobTarget(target) || target.userId !== userId || (sessionId !== null && target.sessionId !== sessionId)) return null;
+    return { ...target };
   }
 
   /** AC-6: replaces the token's draft and answers its number; null when the token is not this user's in this session. */
@@ -129,7 +147,7 @@ export class HtmlViewTokenStore {
   /** Revokes the token when it belongs to userId. */
   revoke(token: string, userId: string): boolean {
     const entry = this.live(token);
-    if (entry === null || entry.userId !== userId) return false;
+    if (entry === null || entry.target.userId !== userId) return false;
     this.entries.delete(token);
     return true;
   }

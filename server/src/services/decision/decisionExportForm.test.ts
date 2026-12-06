@@ -8,7 +8,7 @@ import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { openDecisionDatabase, type DecisionAnswerInput } from './decisionDatabase.js';
 import { DecisionService } from './DecisionService.js';
 import { buildDecisionExportHtml } from './decisionExportHtml.js';
-import { DECISION_EXPORT_FORM_SCRIPT, DECISION_EXPORT_STRINGS } from './decisionExportForm.js';
+import { DECISION_EXPORT_FORM_SCRIPT, DECISION_EXPORT_STRINGS, decisionResultFileName } from './decisionExportForm.js';
 import { DECISION_RESULT_MAX_BYTES, formatDecisionResultText, parseDecisionResultText, type DecisionExportManifest, type DecisionResultState } from './decisionResultCodec.js';
 
 const request = {
@@ -122,13 +122,14 @@ test('FR-DEC-017 AC-13: an option key that already has brackets is written once,
 });
 
 interface Opened { window: JSDOM['window']; copied: string[]; downloads: Array<{ name: string; size: number }>; close(): void }
-function openFile(html: string, clipboard: 'works' | 'refuses' = 'works'): Opened {
+function openFile(html: string, clipboard: 'works' | 'refuses' = 'works', parent?: { postMessage(message: unknown, origin: string): void }): Opened {
   const copied: string[] = [];
   const downloads: Array<{ name: string; size: number }> = [];
   let lastBlobSize = 0;
   const dom = new JSDOM(html, {
     runScripts: 'dangerously',
     beforeParse(window) {
+      if (parent) Object.defineProperty(window, 'parent', { configurable: true, get: () => parent });
       Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: {
         writeText: (text: string) => (clipboard === 'works' ? (copied.push(text), Promise.resolve()) : Promise.reject(new Error('denied'))),
       } });
@@ -286,4 +287,55 @@ test('FR-DEC-017 AC-11: when the clipboard refuses, the result text stays select
   } finally {
     opened.close();
   }
+});
+
+test('FR-MSG-039 AC-5: inside a frame the form shows one send action that posts {type: bgdr-result, text} to the parent', async () => {
+  const { file, decision } = await registered();
+  const posts: Array<{ message: unknown; origin: string }> = [];
+  const opened = openFile(file.html, 'works', { postMessage: (message, origin) => { posts.push({ message, origin }); } });
+  try {
+    const doc = opened.window.document;
+    assert.equal(doc.querySelectorAll('#bgdr-send').length, 1);
+    const send = doc.getElementById('bgdr-send') as HTMLButtonElement;
+    assert.equal(send.textContent, labels.sendToRoom);
+    assert.equal(send.closest('.bgdr-actions') !== null, true, 'next to copy and save');
+    assert.equal(send.disabled, true, 'off like copy until the result is valid');
+    fill(opened, '#bgdr-name', 'Kim Lee');
+    check(opened, 'input[data-bgdr-option="1"][value="a"]');
+    assert.equal(send.disabled, false);
+    send.click();
+    await tick();
+    assert.equal(posts.length, 1);
+    const message = posts[0].message as { type?: unknown; text?: unknown };
+    assert.equal(message.type, 'bgdr-result');
+    assert.equal(typeof message.text, 'string');
+    const parsed = parseDecisionResultText(message.text);
+    assert.equal(parsed.ok, true, JSON.stringify(parsed));
+    assert.equal(parsed.ok && parsed.result.id, decision.id);
+    assert.equal(opened.copied.length + opened.downloads.length, 0, 'sending neither copies nor saves');
+  } finally {
+    opened.close();
+  }
+  assert.equal(DECISION_EXPORT_STRINGS.ko.labels.sendToRoom.length > 0, true);
+});
+
+test('FR-MSG-039 AC-5: a file opened outside a frame has no send action and behaves as before', async () => {
+  const { file } = await registered();
+  const opened = openFile(file.html);
+  try {
+    assert.equal(opened.window.document.getElementById('bgdr-send'), null);
+    assert.equal(opened.window.document.querySelectorAll('.bgdr-actions button').length, 2);
+  } finally {
+    opened.close();
+  }
+});
+
+test('FR-MSG-039 AC-8: decisionResultFileName is the save rule of the form script, DR-<n>-결과-<name>.txt', () => {
+  const context = vm.createContext({});
+  vm.runInContext(DECISION_EXPORT_FORM_SCRIPT, context);
+  const scriptPart = (context as unknown as { bgdrFileNamePart(text: string): string }).bgdrFileNamePart;
+  for (const name of ['Kim Lee', 'a/b\\c:d*e?f"g<h>i|j', 'tab\there', '홍 길동', 'x\u202ey']) {
+    assert.equal(decisionResultFileName('DR-0012', name), 'DR-0012-결과-' + scriptPart(name) + '.txt', name);
+  }
+  assert.equal(decisionResultFileName('DR-0012', 'Kim Lee'), 'DR-0012-결과-Kim-Lee.txt');
 });
