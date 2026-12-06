@@ -10,8 +10,11 @@ export type DecisionBatchMode = (typeof DECISION_BATCH_MODES)[number];
 export type DecisionBatchAction = Extract<DecisionDeliveryAction, 'insert-now' | 'retry'>;
 
 // @req IR-DEC-008 AC-1 AC-3
-/** Why a waiting or failed result is not sent: it is typed on its own soon, a person must copy it or choose a session, or it no longer waits. */
-export const DECISION_BATCH_EXCLUSIONS = ['TYPING_SOON', 'BRACKETED_PASTE_OFF', 'SESSION_GONE', 'NOT_WAITING'] as const;
+/**
+ * Why a waiting or failed result is not sent: it is typed on its own soon, a person must copy it, open it beside its
+ * agent or choose a session, a running batch is sending it already, or it no longer waits.
+ */
+export const DECISION_BATCH_EXCLUSIONS = ['TYPING_SOON', 'BRACKETED_PASTE_OFF', 'AGENT_NOT_FOREGROUND', 'SESSION_GONE', 'ALREADY_SENDING', 'NOT_WAITING'] as const;
 export type DecisionBatchExclusion = (typeof DECISION_BATCH_EXCLUSIONS)[number];
 
 export const DECISION_BATCH_ITEM_STATUSES = ['queued', 'typing', 'delivered', 'failed', 'other-screen', 'left-waiting'] as const;
@@ -19,7 +22,7 @@ export type DecisionBatchItemStatus = (typeof DECISION_BATCH_ITEM_STATUSES)[numb
 
 // @req IR-DEC-008 AC-4 AC-5 AC-6 AC-7
 /** Why a result of a batch was left waiting. */
-export const DECISION_BATCH_NOTES = ['STOPPED', 'WAIT_LIMIT', 'AFTER_EARLIER', 'HELD'] as const;
+export const DECISION_BATCH_NOTES = ['STOPPED', 'WAIT_LIMIT', 'AFTER_EARLIER', 'HELD', 'AGENT_AWAY', 'NO_ENTER'] as const;
 export type DecisionBatchNote = (typeof DECISION_BATCH_NOTES)[number];
 
 // @req IR-DEC-008 AC-4
@@ -31,6 +34,8 @@ export const DECISION_BATCH_POLL_MS = 1_000;
 export const DECISION_BATCH_WAIT_LIMIT_MS = 10 * 60_000;
 /** The holds that mean the agent is still working on what it was given; the others say nothing about the result before. */
 export const DECISION_BATCH_SETTLE_HOLDS: readonly DecisionHoldReason[] = ['AWAITING_INPUT', 'REPLAY_PENDING', 'SESSION_BUSY', 'EXPLANATION_UNANSWERED'];
+/** The hold that ends the wait at once: with no agent in front, Insert now would type into the shell. */
+export const DECISION_BATCH_AGENT_AWAY: DecisionHoldReason = 'AGENT_NOT_FOREGROUND';
 
 /** The delivery of one request as the batch reads it. */
 export interface DecisionBatchDeliveryFacts {
@@ -41,6 +46,8 @@ export interface DecisionBatchDeliveryFacts {
   targetSessionKey: string | null;
   decidedAt: string | null;
   deliveredAt: string | null;
+  /** Whether the result is typed with Enter; one typed without it leaves the next on the same input line. */
+  enter: boolean;
 }
 
 /** What the batch needs of the decision service; the service passes its delivery, tests pass a fake. */
@@ -97,6 +104,7 @@ export function decisionBatchChoice(delivery: Pick<DecisionBatchDeliveryFacts, '
   if (delivery.state !== 'waiting') return { exclusion: 'NOT_WAITING' };
   if (delivery.reasons.length === 0) return { exclusion: 'TYPING_SOON' };
   if (delivery.reasons.includes('BRACKETED_PASTE_OFF')) return { exclusion: 'BRACKETED_PASTE_OFF' };
+  if (delivery.reasons.includes(DECISION_BATCH_AGENT_AWAY)) return { exclusion: 'AGENT_NOT_FOREGROUND' };
   return delivery.actions.includes('insert-now') ? { action: 'insert-now' } : { exclusion: 'NOT_WAITING' };
 }
 
@@ -150,6 +158,10 @@ export class DecisionBatches {
     const included: Array<{ id: string; sessionKey: string; decidedAt: string | null; action: DecisionBatchAction }> = [];
     const excluded: DecisionBatchView['excluded'] = [];
     for (const id of new Set(ids)) {
+      if (this.owns(id)) {
+        excluded.push({ id, exclusion: 'ALREADY_SENDING' });
+        continue;
+      }
       const facts = this.deps.port.delivery(id);
       const choice = facts === null ? { exclusion: 'NOT_WAITING' as const } : decisionBatchChoice(facts);
       if ('exclusion' in choice || facts === null || facts.targetSessionKey === null) {
@@ -169,10 +181,25 @@ export class DecisionBatches {
     };
     this.keep(batch);
     // @req IR-DEC-008 AC-4: the sessions run at once.
-    batch.run = Promise.all([...sessions.keys()].map((sessionKey) => this.runSession(batch, sessionKey))).then(() => {
+    batch.run = Promise.all([...sessions.keys()].map((sessionKey) => this.runSession(batch, sessionKey))).then(() => undefined).finally(() => {
       batch.done = true;
     });
     return { ok: true, batch: this.view(batch) };
+  }
+
+  // @req IR-DEC-008 AC-3 AC-8
+  /** A result a running batch has not typed yet: no other batch and no backstop retry types it meanwhile. */
+  owns(id: string): boolean {
+    for (const batch of this.batches.values()) {
+      if (!batch.done && batch.items.some((item) => item.id === id && (item.status === 'queued' || item.status === 'typing'))) return true;
+    }
+    return false;
+  }
+
+  // @req IR-DEC-008 AC-2
+  /** The batches still running, oldest first. */
+  running(): DecisionBatchView[] {
+    return [...this.batches.values()].filter((batch) => !batch.done).map((batch) => this.view(batch));
   }
 
   // @req IR-DEC-008 AC-6
@@ -223,8 +250,20 @@ export class DecisionBatches {
     batch.items = batch.items.map((item) => (item.sessionKey === sessionKey && item.status === 'queued' ? { ...item, status: 'left-waiting', note } : item));
   }
 
-  // @req IR-DEC-008 AC-4 AC-5 AC-7
+  // @req IR-DEC-008 AC-9
+  /** A port call that throws fails the result at hand and leaves the rest of the session waiting; the batch still ends. */
   private async runSession(batch: Batch, sessionKey: string): Promise<void> {
+    try {
+      await this.typeSession(batch, sessionKey);
+    } catch {
+      const atHand = batch.items.find((item) => item.sessionKey === sessionKey && (item.status === 'typing' || item.status === 'queued'));
+      if (atHand !== undefined) this.set(batch, atHand.id, { status: 'failed', failure: 'PASTE_NOT_ACCEPTED' });
+      this.leaveRest(batch, sessionKey, 'AFTER_EARLIER');
+    }
+  }
+
+  // @req IR-DEC-008 AC-4 AC-5 AC-7
+  private async typeSession(batch: Batch, sessionKey: string): Promise<void> {
     const mode = batch.modes.get(sessionKey) ?? 'after-previous';
     const ids = batch.items.filter((item) => item.sessionKey === sessionKey).map((item) => item.id);
     for (const [index, id] of ids.entries()) {
@@ -240,9 +279,9 @@ export class DecisionBatches {
         return;
       }
       this.set(batch, id, { status: 'typing' });
-      const typed = await this.deliver(batch, id);
-      if (!typed) {
-        this.leaveRest(batch, sessionKey, 'AFTER_EARLIER');
+      const rest = await this.deliver(batch, id);
+      if (rest !== null) {
+        this.leaveRest(batch, sessionKey, rest);
         return;
       }
     }
@@ -257,6 +296,7 @@ export class DecisionBatches {
     for (;;) {
       if (batch.stopped) return 'STOPPED';
       const holds = port.sessionHolds(sessionKey);
+      if (holds?.includes(DECISION_BATCH_AGENT_AWAY)) return 'AGENT_AWAY';
       // A session that cannot be read is left to the attempt, which records it as failed or held.
       if (holds === null || !holds.some((hold) => DECISION_BATCH_SETTLE_HOLDS.includes(hold))) return null;
       if (clock.now().getTime() - begin >= DECISION_BATCH_WAIT_LIMIT_MS) return 'WAIT_LIMIT';
@@ -265,50 +305,57 @@ export class DecisionBatches {
   }
 
   // @req IR-DEC-008 AC-4 AC-5
-  /** Types one result; true when the next result of its session may follow. */
-  private async deliver(batch: Batch, id: string): Promise<boolean> {
+  /** Types one result; null when the next result of its session may follow, else the note the rest is left waiting with. */
+  private async deliver(batch: Batch, id: string): Promise<DecisionBatchNote | null> {
     const { port } = this.deps;
     const before = port.delivery(id);
     if (before === null || (before.state !== 'waiting' && before.state !== 'failed' && before.state !== 'delivered')) {
       this.set(batch, id, { status: 'other-screen' });
-      return true;
+      return null;
     }
     if (before.state !== 'delivered') {
       const choice = decisionBatchChoice(before);
+      // Insert now types past the holds; with no agent in front it would type into the shell (the plan read an older hold).
+      if ('action' in choice && choice.action === 'insert-now' && before.targetSessionKey !== null
+        && port.sessionHolds(before.targetSessionKey)?.includes(DECISION_BATCH_AGENT_AWAY)) {
+        this.set(batch, id, { status: 'left-waiting', note: 'AGENT_AWAY', reason: DECISION_BATCH_AGENT_AWAY });
+        return 'AFTER_EARLIER';
+      }
       try {
         if ('action' in choice) {
           const answer = await port.act(id, choice.action);
           if (!answer.ok && answer.code === 'DECISION_TARGET_GONE') {
             this.set(batch, id, { status: 'failed', failure: 'SESSION_GONE' });
-            return false;
+            return 'AFTER_EARLIER';
           }
           if (!answer.ok) {
             // DECISION_STATE_CONFLICT and the like: another screen took it meanwhile; the service never types it twice.
             this.set(batch, id, { status: 'other-screen' });
-            return true;
+            return null;
           }
         } else if (choice.exclusion === 'TYPING_SOON') {
           await port.attempt(id);
         }
       } catch {
         this.set(batch, id, { status: 'failed', failure: 'PASTE_NOT_ACCEPTED' });
-        return false;
+        return 'AFTER_EARLIER';
       }
     }
     const after = port.delivery(id);
     if (after?.state === 'delivered') {
       this.set(batch, id, { status: 'delivered', deliveredAt: after.deliveredAt });
-      return true;
+      // Typed without Enter, it stays on the input line; the next result would be typed onto it.
+      return after.enter ? null : 'NO_ENTER';
     }
     if (after?.state === 'failed') {
       this.set(batch, id, { status: 'failed', failure: after.failure });
-      return false;
+      return 'AFTER_EARLIER';
     }
     if (after?.state === 'waiting') {
       this.set(batch, id, { status: 'left-waiting', note: 'HELD', reason: after.reasons[0] ?? null });
-      return false;
+      return 'AFTER_EARLIER';
     }
     this.set(batch, id, { status: 'other-screen' });
-    return true;
+    return null;
   }
 }

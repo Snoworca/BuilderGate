@@ -247,6 +247,8 @@ export interface DecisionDeliveryDeps {
   resultText: (id: string) => { ok: true; text: string } | { ok: false };
   /** FR-DEC-012 AC-3: the explanation prompt of a question, built by the same formatter module. */
   promptText: (id: string, questionId: string) => { ok: true; text: string } | { ok: false };
+  /** IR-DEC-008 AC-8: a result a Send all batch has not typed yet, which the retries leave to that batch. */
+  ownedByBatch?: (id: string) => boolean;
 }
 
 /** WHERE condition of a delivery still to be typed. */
@@ -357,7 +359,12 @@ export class DecisionDelivery {
         WHERE ${questionStillWaiting('e.')} AND r.status = 'pending'
         ${sessionKey === undefined ? '' : 'AND e.delivered_session_key = ?'}
       ORDER BY since, id, question_id`).all(...one, ...one) as Array<{ id: string; question_id: string | null }>;
-    for (const row of rows) void (row.question_id === null ? this.enqueue(row.id) : this.enqueueQuestion(row.id, row.question_id));
+    for (const row of rows) {
+      if (row.question_id === null) {
+        // @req IR-DEC-008 AC-8: the batch types it in its own order and wait; a retry now would type it out of turn.
+        if (this.deps.ownedByBatch?.(row.id) !== true) void this.enqueue(row.id);
+      } else void this.enqueueQuestion(row.id, row.question_id);
+    }
   }
 
   /** Resolves when every queued attempt has run. */

@@ -69,7 +69,7 @@ function fakeClient(progress: DecisionBatchView[]) {
   const calls: Array<[string, ...unknown[]]> = [];
   const queue = [...progress];
   const client: DecisionBatchClient = {
-    plan: async () => ({ ok: true, plan }),
+    plan: async () => ({ ok: true, plan, running: [] }),
     start: async (ids, modes) => { calls.push(['start', ids, modes]); return { ok: true, batch: queue.shift() as DecisionBatchView }; },
     get: async (id) => { calls.push(['get', id]); return { ok: true, batch: (queue.length > 1 ? queue.shift() : queue[0]) as DecisionBatchView }; },
     stop: async (id) => { calls.push(['stop', id]); return { ok: true, batch: { ...(queue[0] as DecisionBatchView), stopped: true } }; },
@@ -325,7 +325,7 @@ test('FR-DEC-019 AC-5 a batch the server no longer knows says the server restart
   await view.unmount();
 
   const slow = scriptedClient({ start: running, reads: [running] });
-  const again = await mount(h(DecisionList, { rows, workspaceId: null, client: slow.client, nowMs: NOW, batch: { client: slow.client, pollMs: 60_000 } }));
+  const again = await mount(h(DecisionList, { rows, workspaceId: null, client: listClientStub, nowMs: NOW, batch: { client: slow.client, pollMs: 60_000 } }));
   await click(again.host.querySelector('.decision-batch-send-all'));
   await click(again.host.querySelector('.decision-batch-send'));
   assert.ok(again.host.querySelector('[data-batch-stage="running"]'));

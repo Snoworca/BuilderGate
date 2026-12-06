@@ -8,6 +8,8 @@ let openIds: readonly string[] = [];
 /** FR-DEC-008 AC-6: the request opened instead of the list, until its window closes or the list opens. */
 let insteadOfList: string | null = null;
 let listOpen = false;
+/** FR-DEC-019 AC-7: the list stands in front of the decision screens, which a phone draws in document order. */
+let listInFront = false;
 /** FR-DEC-010 AC-1: the request the decision address shows as a full page; it is not opened again in a window. */
 let pageId: string | null = null;
 let changes: ReadonlyMap<string, number> = new Map();
@@ -48,8 +50,9 @@ function closeListForPageRequest(id: string): boolean {
  */
 export function openDecision(id: string): void {
   if (closeListForPageRequest(id)) return;
-  if (openIds.includes(id)) return;
-  openIds = [...openIds, id];
+  if (openIds.includes(id) && !listInFront) return;
+  listInFront = false;
+  if (!openIds.includes(id)) openIds = [...openIds, id];
   publish();
 }
 
@@ -86,6 +89,7 @@ export function decisionWindowDialogId(id: string): string {
 export function openDecisionInsteadOfList(id: string): void {
   if (closeListForPageRequest(id)) return;
   insteadOfList = id;
+  listInFront = false;
   if (!openIds.includes(id)) openIds = [...openIds, id];
   publish();
   raiseDialogById(decisionWindowDialogId(id), 'modeless');
@@ -104,8 +108,12 @@ export function showDecisionList(): void {
 export function closeDecisionList(): void {
   if (!listOpen) return;
   listOpen = false;
+  listInFront = false;
   publish();
 }
+
+/** The id of the modeless window the list is drawn in. */
+export const DECISION_LIST_DIALOG_ID = 'decision-list';
 
 // @req FR-DEC-019 AC-7
 /** A request to show the list on its Send all confirm screen, numbered so the same request twice opens it twice. */
@@ -117,13 +125,21 @@ let batchRequest: DecisionBatchRequest | null = null;
 let batchRequests = 0;
 
 // @req FR-DEC-019 AC-7
-/** Opens the list on its Send all confirm screen, the session of firstId first. */
+/** Opens the list on its Send all confirm screen, the session of firstId first, in front of the decision windows. */
 export function openDecisionBatch(firstId: string | null): void {
   batchRequests += 1;
   batchRequest = { firstId, n: batchRequests };
   listOpen = true;
+  listInFront = true;
   insteadOfList = null;
   publish();
+  raiseDialogById(DECISION_LIST_DIALOG_ID, 'modeless');
+}
+
+// @req FR-DEC-019 AC-7
+/** Whether the list stands in front of the decision screens of a phone, until a decision opens over it again. */
+export function useDecisionListInFront(): boolean {
+  return useSyncExternalStore(subscribe, () => listInFront);
 }
 
 export function decisionBatchRequest(): DecisionBatchRequest | null {

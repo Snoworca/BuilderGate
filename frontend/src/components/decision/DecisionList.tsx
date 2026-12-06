@@ -63,7 +63,7 @@ interface DecisionListRowViewProps {
 
 // @req FR-DEC-008 AC-2 AC-3 AC-4 AC-5
 // @req FR-DEC-012 AC-8
-const DELIVERY_SYMBOL = { held: '◷', failed: '✕', soon: '↻' } as const;
+const DELIVERY_SYMBOL = { held: '◷', failed: '✕', soon: '↻', sending: '↻' } as const;
 
 // @req FR-DEC-019 AC-2
 /** Held with its reason, failed with its failure, or typing soon: a symbol beside the words. */
@@ -73,6 +73,7 @@ function deliveryMarkText(mark: DecisionRowDeliveryMark): string {
     const failure = mark.failure !== null && mark.failure in FAILURE_SHORT ? t(FAILURE_SHORT[mark.failure as keyof typeof FAILURE_SHORT]) : mark.failure ?? '';
     return t('decision.batch.mark.failed', { failure });
   }
+  if (mark.kind === 'sending') return t('decision.batch.mark.sending');
   return t('decision.batch.mark.soon');
 }
 
@@ -125,16 +126,12 @@ export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(() => Date.now());
-  /** FR-DEC-019 AC-3: the Send all screen in place of the list, with the request whose session goes first. */
-  const [batchFrom, setBatchFrom] = useState<{ firstId: string | null } | null>(null);
+  /**
+   * FR-DEC-019 AC-3 AC-9: the Send all screen in place of the list, with the request whose session goes first, the
+   * requests This workspace only keeps, and whether it opens the running batch (View sending).
+   */
+  const [batchFrom, setBatchFrom] = useState<{ firstId: string | null; scope: ReadonlySet<string> | null; resume: boolean } | null>(null);
   const batchRequest = useDecisionBatchRequest();
-
-  // @req FR-DEC-019 AC-7: the delivery bar link opens the list on its confirm screen.
-  useEffect(() => {
-    if (batchRequest === null || batch === undefined) return;
-    setBatchFrom({ firstId: batchRequest.firstId });
-    takeDecisionBatchRequest(batchRequest.n);
-  }, [batchRequest, batch]);
 
   useEffect(() => {
     if (nowMs !== undefined) return undefined;
@@ -146,6 +143,20 @@ export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = 
     nowMs: nowMs ?? tick,
     workspaceId: onlyHere ? workspaceId : null,
   });
+  // @req FR-DEC-019 AC-3: with This workspace only on, Send all keeps to the results the list shows, the ones n counts.
+  const scoped = onlyHere && workspaceId !== null;
+  const openBatch = (firstId: string | null, resume = false) => setBatchFrom({
+    firstId, resume, scope: scoped ? new Set(view.waitingDelivery.map((entry) => entry.id)) : null,
+  });
+
+  // @req FR-DEC-019 AC-7: the delivery bar link opens the list on its confirm screen.
+  useEffect(() => {
+    if (batchRequest === null || batch === undefined) return;
+    openBatch(batchRequest.firstId);
+    takeDecisionBatchRequest(batchRequest.n);
+    // openBatch reads the list as this render draws it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [batchRequest, batch]);
 
   // @req FR-DEC-008 AC-5
   // Close without deciding; the broadcast that follows redraws the list.
@@ -166,6 +177,9 @@ export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = 
         <DecisionBatchPanel
           client={batch.client}
           firstId={batchFrom.firstId}
+          scope={batchFrom.scope}
+          resume={batchFrom.resume}
+          knownTitles={new Map(rows.map((row) => [row.id, row.title]))}
           nowMs={nowMs}
           pollMs={batch.pollMs}
           onGoToTerminal={batch.onGoToTerminal}
@@ -176,11 +190,21 @@ export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = 
   }
 
   // @req FR-DEC-019 AC-1
-  const sendable = batch === undefined ? 0 : decisionBatchCount(rows.filter((row) => view.waitingDelivery.some((entry) => entry.id === row.id)));
-  const sendAll = sendable > 0 ? (
-    <Button size="sm" variant={phone ? 'primary' : 'secondary'} className="decision-batch-send-all" onClick={() => setBatchFrom({ firstId: null })}>
-      {t('decision.batch.sendAll', { count: sendable })}
-    </Button>
+  const shownRows = rows.filter((row) => view.waitingDelivery.some((entry) => entry.id === row.id));
+  const sendable = batch === undefined ? 0 : decisionBatchCount(shownRows);
+  // @req FR-DEC-019 AC-9: results a running batch has not typed yet lead back to its progress.
+  const sending = batch !== undefined && shownRows.some((row) => row.batchExclusion === 'ALREADY_SENDING');
+  const sendAll = sendable > 0 || sending ? (
+    <span className="decision-list-batch-actions">
+      {sending && (
+        <Button size="sm" className="decision-batch-view-running" onClick={() => openBatch(null, true)}>{t('decision.batch.viewSending')}</Button>
+      )}
+      {sendable > 0 && (
+        <Button size="sm" variant={phone ? 'primary' : 'secondary'} className="decision-batch-send-all" onClick={() => openBatch(null)}>
+          {t('decision.batch.sendAll', { count: sendable })}
+        </Button>
+      )}
+    </span>
   ) : null;
 
   const drawRows = (entries: readonly DecisionListEntry[]) => (

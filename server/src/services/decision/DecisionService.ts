@@ -512,6 +512,7 @@ export class DecisionService {
     const { db, clock, paster, notifier, terminal } = deps;
     this.delivery = new DecisionDelivery({
       db, clock, paster, notifier, terminal, resultText: (id) => this.resultText(id), promptText: (id, questionId) => this.promptText(id, questionId),
+      ownedByBatch: (id) => this.batches.owns(id),
     });
     // @req IR-DEC-008 AC-4 AC-5: a batch types through the same delivery actions as one request.
     this.batches = new DecisionBatches({
@@ -1403,7 +1404,7 @@ export class DecisionService {
   private batchFields(row: Omit<DecisionRequestRecord, 'deliveredText'>): Pick<DecisionListRow, 'deliveryReason' | 'batchAction' | 'batchExclusion'> {
     const facts = row.status === 'decided' && (row.deliveryState === 'waiting' || row.deliveryState === 'failed') ? this.batchFacts(row.id, row) : null;
     if (facts === null) return { deliveryReason: null, batchAction: null, batchExclusion: null };
-    const choice = decisionBatchChoice(facts);
+    const choice = this.batchChoice(row.id, facts);
     return {
       deliveryReason: facts.reasons[0] ?? null,
       batchAction: 'action' in choice ? choice.action : null,
@@ -1420,8 +1421,14 @@ export class DecisionService {
     const reasons = state === 'waiting' ? this.delivery.heldBy(id) : [];
     return {
       state, reasons, actions: decisionDeliveryActions(state, reasons), failure: state === 'failed' ? row.deliveryFailureCode : null,
-      targetSessionKey: row.deliveryTargetSessionKey, decidedAt: row.decidedAt, deliveredAt: row.deliveredAt,
+      targetSessionKey: row.deliveryTargetSessionKey, decidedAt: row.decidedAt, deliveredAt: row.deliveredAt, enter: row.deliveryEnter === true,
     };
+  }
+
+  // @req IR-DEC-008 AC-1 AC-2 AC-3
+  /** What Send all does with a request now: nothing more while a running batch has it, else the batch choice. */
+  private batchChoice(id: string, facts: Pick<DecisionBatchDeliveryFacts, 'state' | 'reasons' | 'actions' | 'failure'>): ReturnType<typeof decisionBatchChoice> {
+    return this.batches.owns(id) ? { exclusion: 'ALREADY_SENDING' } : decisionBatchChoice(facts);
   }
 
   // @req IR-DEC-008 AC-2
@@ -1432,7 +1439,7 @@ export class DecisionService {
       .sort((a, b) => (a.decidedAt ?? '').localeCompare(b.decidedAt ?? '') || a.id.localeCompare(b.id))
       .map((row) => {
         const view = this.delivery.view(row);
-        const choice = decisionBatchChoice(view);
+        const choice = this.batchChoice(row.id, view);
         return {
           id: row.id, title: row.title, targetSessionKey: view.targetSessionKey, decidedAt: row.decidedAt, waitingSince: view.waitingSince,
           state: view.state, reason: view.reason, failure: view.failure,
@@ -1440,6 +1447,12 @@ export class DecisionService {
           firstLine: (view.text ?? '').split('\n').find((line) => line.trim() !== '')?.trim() ?? '',
         };
       });
+  }
+
+  // @req IR-DEC-008 AC-2
+  /** The Send all batches still running, so a screen opened again can show their progress and stop them. */
+  runningDeliveryBatches(): DecisionBatchView[] {
+    return this.batches.running();
   }
 
   // @req IR-DEC-008 AC-3

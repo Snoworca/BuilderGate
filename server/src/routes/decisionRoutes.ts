@@ -155,7 +155,7 @@ export function createDecisionRoutes(service: () => DecisionService | undefined,
   // @req IR-DEC-008 AC-2
   // Declared before every /:id route, so delivery is never read as a request id.
   router.get('/delivery/batch/plan', using((decisions, _req, res) => {
-    res.json({ plan: decisions.deliveryBatchPlan() });
+    res.json({ plan: decisions.deliveryBatchPlan(), running: decisions.runningDeliveryBatches() });
   }));
 
   // @req IR-DEC-008 AC-3

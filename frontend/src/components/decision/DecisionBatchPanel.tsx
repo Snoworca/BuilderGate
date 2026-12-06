@@ -23,6 +23,10 @@ import { openDecision } from './decisionWindowStore.ts';
 
 /** How often the progress of a running batch is read. */
 const DEFAULT_POLL_MS = 1_000;
+/** A failed read is tried again after twice the wait of the one before, up to this many times the usual wait. */
+const MAX_READ_BACKOFF = 8;
+/** The server no longer knows the batch: it restarted (IR-DEC-008 AC-6). */
+const BATCH_NOT_FOUND = 'DECISION_BATCH_NOT_FOUND';
 
 const ACTION_LABEL = {
   'insert-now': 'decision.delivery.action.insertNow',
@@ -47,7 +51,9 @@ export const FAILURE_SHORT = {
 const EXCLUSION_LABEL = {
   TYPING_SOON: 'decision.batch.exclusion.TYPING_SOON',
   BRACKETED_PASTE_OFF: 'decision.batch.exclusion.BRACKETED_PASTE_OFF',
+  AGENT_NOT_FOREGROUND: 'decision.batch.exclusion.AGENT_NOT_FOREGROUND',
   SESSION_GONE: 'decision.batch.exclusion.SESSION_GONE',
+  ALREADY_SENDING: 'decision.batch.exclusion.ALREADY_SENDING',
   NOT_WAITING: 'decision.batch.exclusion.NOT_WAITING',
 } satisfies Record<DecisionBatchExclusion, MessageKey>;
 
@@ -70,6 +76,8 @@ const NOTE_LABEL = {
   WAIT_LIMIT: 'decision.batch.note.WAIT_LIMIT',
   AFTER_EARLIER: 'decision.batch.note.AFTER_EARLIER',
   HELD: 'decision.batch.note.HELD',
+  AGENT_AWAY: 'decision.batch.note.AGENT_AWAY',
+  NO_ENTER: 'decision.batch.note.NO_ENTER',
 } satisfies Record<DecisionBatchNote, MessageKey>;
 
 const SUMMARY_LABEL = {
@@ -97,13 +105,20 @@ export interface DecisionBatchPanelProps {
   onGoToTerminal?: (sessionKey: string) => void;
   nowMs?: number;
   pollMs?: number;
+  /** FR-DEC-019 AC-3: with This workspace only on, the requests the list shows; the confirm screen keeps to them. */
+  scope?: ReadonlySet<string> | null;
+  /** FR-DEC-019 AC-9: View sending; the one running batch opens at once. */
+  resume?: boolean;
+  /** The titles of the list rows, for a result of a running batch the plan no longer holds. */
+  knownTitles?: ReadonlyMap<string, string>;
 }
 
 type Stage =
   | { kind: 'loading' }
   | { kind: 'load-failed'; message: string }
-  | { kind: 'confirm'; plan: DecisionBatchPlanItem[] }
-  | { kind: 'batch'; view: DecisionBatchView };
+  | { kind: 'confirm'; plan: DecisionBatchPlanItem[]; running: DecisionBatchView[] }
+  | { kind: 'batch'; view: DecisionBatchView }
+  | { kind: 'lost' };
 
 /** The name, agent and folder of a session, or its key when no open session has it. */
 function SessionHead({ sessionKey, session, extra }: { sessionKey: string; session: DecisionTargetCandidate | undefined; extra?: string }) {
@@ -117,8 +132,8 @@ function SessionHead({ sessionKey, session, extra }: { sessionKey: string; sessi
   );
 }
 
-// @req FR-DEC-019 AC-3 AC-4 AC-5 AC-6 AC-8
-export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, nowMs, pollMs = DEFAULT_POLL_MS }: DecisionBatchPanelProps) {
+// @req FR-DEC-019 AC-3 AC-4 AC-5 AC-6 AC-8 AC-9
+export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, nowMs, pollMs = DEFAULT_POLL_MS, scope = null, resume = false, knownTitles }: DecisionBatchPanelProps) {
   const [stage, setStage] = useState<Stage>({ kind: 'loading' });
   const [sessions, setSessions] = useState<ReadonlyMap<string, DecisionTargetCandidate>>(new Map());
   const [unchecked, setUnchecked] = useState<ReadonlySet<string>>(new Set());
@@ -127,6 +142,8 @@ export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, no
   const [error, setError] = useState<string | null>(null);
   const [lineNotes, setLineNotes] = useState<Record<string, string>>({});
   const [titles, setTitles] = useState<ReadonlyMap<string, string>>(new Map());
+  /** Progress reads in a row that failed; each one doubles the wait before the next. */
+  const [misses, setMisses] = useState(0);
   const alive = useRef(true);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
@@ -141,7 +158,11 @@ export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, no
         return;
       }
       setTitles(new Map(answer.plan.map((item) => [item.id, item.title])));
-      setStage({ kind: 'confirm', plan: answer.plan });
+      if (resume && answer.running.length === 1) {
+        setStage({ kind: 'batch', view: answer.running[0] });
+        return;
+      }
+      setStage({ kind: 'confirm', plan: scope === null ? answer.plan : answer.plan.filter((item) => scope.has(item.id)), running: answer.running });
     }, (failure: unknown) => {
       if (alive.current) setStage({ kind: 'load-failed', message: failure instanceof Error ? failure.message : String(failure) });
     });
@@ -149,25 +170,32 @@ export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, no
       if (alive.current) setSessions(new Map(listed.map((session) => [session.sessionKey, session])));
     }, () => undefined);
     return () => { alive.current = false; };
-  }, [client]);
+  }, [client, scope, resume]);
 
   const confirming = stage.kind === 'confirm';
   useEffect(() => {
     if (confirming) titleRef.current?.focus();
   }, [confirming]);
 
-  // AC-5: the progress is read until the batch ends; a closed screen stops reading, the batch runs on.
+  // AC-5: the progress is read until the batch ends, a failed read again after a longer wait; a batch the server no
+  // longer knows ends the reading. A closed screen stops reading, the batch runs on.
   const running = stage.kind === 'batch' && !stage.view.done ? stage.view.id : null;
   const runningView = stage.kind === 'batch' ? stage.view : null;
   useEffect(() => {
     if (running === null) return undefined;
+    const missed = () => { if (alive.current) setMisses((count) => count + 1); };
     const timer = setTimeout(() => {
       client.get(running).then((answer) => {
-        if (alive.current && answer.ok) setStage({ kind: 'batch', view: answer.batch });
-      }, () => undefined);
-    }, pollMs);
+        if (!alive.current) return;
+        if (answer.ok) {
+          setMisses(0);
+          setStage({ kind: 'batch', view: answer.batch });
+        } else if (answer.code === BATCH_NOT_FOUND) setStage({ kind: 'lost' });
+        else missed();
+      }, missed);
+    }, pollMs * Math.min(2 ** misses, MAX_READ_BACKOFF));
     return () => clearTimeout(timer);
-  }, [client, running, runningView, pollMs]);
+  }, [client, running, runningView, pollMs, misses]);
 
   // AC-6: a failure puts the focus on the summary, announced once; else on Done.
   const finished = stage.kind === 'batch' && stage.view.done;
@@ -198,6 +226,15 @@ export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, no
   };
 
   const back = <button type="button" className="decision-batch-back" onClick={onBack}>{t('decision.batch.back')}</button>;
+
+  if (stage.kind === 'lost') {
+    return (
+      <div className="decision-batch" data-batch-stage="lost" onKeyDown={onKeyDown}>
+        {back}
+        <p className="decision-batch-lost" role="alert">{t('apiError.DECISION_BATCH_NOT_FOUND')}</p>
+      </div>
+    );
+  }
 
   if (stage.kind === 'loading' || stage.kind === 'load-failed') {
     return (
@@ -237,6 +274,12 @@ export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, no
           {t('decision.batch.confirmTitle', { results: tn('decisionBatch.count.results', input.ids.length), sessions: tn('decisionBatch.count.sessions', sessionCount) })}
         </h3>
         <p className="decision-batch-note">{t('decision.batch.confirmNote')}</p>
+        {stage.running.map((runningBatch) => (
+          <div key={runningBatch.id} className="decision-batch-running" role="status">
+            <span>{t('decision.batch.runningNotice', { done: decisionBatchSummary(runningBatch).delivered, total: runningBatch.items.length })}</span>
+            <Button size="sm" className="decision-batch-view" onClick={() => setStage({ kind: 'batch', view: runningBatch })}>{t('decision.batch.view')}</Button>
+          </div>
+        ))}
         {groups.map((group) => (
           <section key={group.sessionKey} className="decision-batch-group" data-session-key={group.sessionKey}>
             <SessionHead
@@ -288,6 +331,9 @@ export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, no
                   <span className="decision-batch-line-title">{item.title}</span>
                   {item.targetSessionKey !== null && <span className="decision-batch-session-name">{sessions.get(item.targetSessionKey)?.alias ?? item.targetSessionKey}</span>}
                   <span className="decision-batch-exclusion">{t(EXCLUSION_LABEL[item.exclusion ?? 'NOT_WAITING'])}</span>
+                  {item.exclusion === 'AGENT_NOT_FOREGROUND' && (
+                    <Button size="sm" className="decision-batch-open" onClick={() => openDecision(item.id)}>{t('decision.batch.open')}</Button>
+                  )}
                   {item.exclusion === 'SESSION_GONE' && (
                     <Button size="sm" className="decision-batch-open" onClick={() => openDecision(item.id)}>{t('decision.batch.openToChoose')}</Button>
                   )}
@@ -316,7 +362,9 @@ export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, no
   const counts = decisionBatchSummary(view);
   const stop = () => {
     client.stop(view.id).then((answer) => {
-      if (alive.current && answer.ok) setStage({ kind: 'batch', view: answer.batch });
+      if (!alive.current) return;
+      if (answer.ok) setStage({ kind: 'batch', view: answer.batch });
+      else if (answer.code === BATCH_NOT_FOUND) setStage({ kind: 'lost' });
     }, () => undefined);
   };
   const retry = (id: string) => {
@@ -333,7 +381,7 @@ export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, no
     return (
       <li key={item.id} className="decision-batch-row" data-batch-item={item.id} data-batch-status={item.status}>
         <span className="decision-batch-symbol" aria-hidden="true">{STATUS_SYMBOL[item.status]}</span>
-        <span className="decision-batch-line-title">{titles.get(item.id) ?? item.id}</span>
+        <span className="decision-batch-line-title">{titles.get(item.id) ?? knownTitles?.get(item.id) ?? item.id}</span>
         <span className="decision-batch-status-text">{t(STATUS_LABEL[item.status]) + (detail ? ' · ' + detail : '')}</span>
         {view.done && item.status === 'failed' && (
           <span className="decision-batch-line-actions">
@@ -361,8 +409,10 @@ export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, no
         </div>
       ) : (
         <>
+          {back}
           <p className="decision-batch-progress" role="status">{t('decision.batch.progress', { done: counts.delivered, total: view.items.length })}</p>
           <p className="decision-batch-note">{t('decision.batch.progressNote')}</p>
+          {misses > 0 && <p className="decision-batch-read-retry" role="status">{t('decision.batch.readRetrying')}</p>}
         </>
       )}
       {groups.map((group) => (

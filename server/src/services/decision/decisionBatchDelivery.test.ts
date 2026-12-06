@@ -423,16 +423,17 @@ test('IR-DEC-008 AC-4 after a result typed without Enter the rest of its session
 
 test('IR-DEC-008 AC-9 a port that throws fails the result at hand, leaves the rest of its session waiting and still ends the batch', { timeout: 10_000 }, async () => {
   const f = fakeRunner({ a1: { session: 'A' }, a2: { session: 'A' }, a3: { session: 'A' }, b1: { session: 'B' } });
-  f.hooks.throwOn = (call, key) => call === 'delivery' && key === 'a2';
+  // The store fails once the batch runs, not while it is started (AC-9 is about a running batch).
   started(f.batches.start({ ids: ['a1', 'a2', 'a3', 'b1'], modes: { A: 'right-away' } }));
+  f.hooks.throwOn = (call, key) => call === 'delivery' && key === 'a2';
   await f.batches.settled();
   assert.deepEqual(statusOf(f.batches.get('batch-1')), { a1: 'delivered', a2: 'failed', a3: 'left-waiting:AFTER_EARLIER', b1: 'delivered' });
   assert.equal(f.batches.get('batch-1')?.items.find((item) => item.id === 'a2')?.failure, 'PASTE_NOT_ACCEPTED');
   assert.equal(f.batches.get('batch-1')?.done, true, 'the batch ends');
 
   const g = fakeRunner({ a1: { session: 'A' }, a2: { session: 'A' } });
-  g.hooks.throwOn = (call) => call === 'sessionHolds';
   started(g.batches.start({ ids: ['a1', 'a2'] }));
+  g.hooks.throwOn = (call) => call === 'sessionHolds';
   await g.batches.settled();
   assert.deepEqual(statusOf(g.batches.get('batch-1')), { a1: 'delivered', a2: 'failed' }, 'a throw while waiting fails the next result');
   assert.equal(g.batches.get('batch-1')?.done, true);

@@ -4,10 +4,10 @@ import type { DecisionListSource } from './decisionListModel.ts';
 import type { DecisionTargetCandidate } from './decisionModel.ts';
 
 export type DecisionBatchAction = 'insert-now' | 'retry';
-export type DecisionBatchExclusion = 'TYPING_SOON' | 'BRACKETED_PASTE_OFF' | 'SESSION_GONE' | 'NOT_WAITING';
+export type DecisionBatchExclusion = 'TYPING_SOON' | 'BRACKETED_PASTE_OFF' | 'AGENT_NOT_FOREGROUND' | 'SESSION_GONE' | 'ALREADY_SENDING' | 'NOT_WAITING';
 export type DecisionBatchMode = 'after-previous' | 'right-away';
 export type DecisionBatchItemStatus = 'queued' | 'typing' | 'delivered' | 'failed' | 'other-screen' | 'left-waiting';
-export type DecisionBatchNote = 'STOPPED' | 'WAIT_LIMIT' | 'AFTER_EARLIER' | 'HELD';
+export type DecisionBatchNote = 'STOPPED' | 'WAIT_LIMIT' | 'AFTER_EARLIER' | 'HELD' | 'AGENT_AWAY' | 'NO_ENTER';
 
 /** FR-DEC-019 AC-3: a held result waiting under this long is marked Just held; it is sent all the same. */
 export const DECISION_JUST_HELD_MS = 60_000;
@@ -51,10 +51,12 @@ export interface DecisionBatchView {
 
 export type DecisionBatchFailure = { ok: false; code: string; message: string };
 export type DecisionBatchResult = { ok: true; batch: DecisionBatchView } | DecisionBatchFailure;
+/** The plan with the batches still running (IR-DEC-008 AC-2). */
+export type DecisionBatchPlanResult = { ok: true; plan: DecisionBatchPlanItem[]; running: DecisionBatchView[] } | DecisionBatchFailure;
 
 /** The calls of Send all; services/api.ts provides the real one. */
 export interface DecisionBatchClient {
-  plan(): Promise<{ ok: true; plan: DecisionBatchPlanItem[] } | DecisionBatchFailure>;
+  plan(): Promise<DecisionBatchPlanResult>;
   start(ids: string[], modes: Record<string, DecisionBatchMode>): Promise<DecisionBatchResult>;
   get(batchId: string): Promise<DecisionBatchResult>;
   stop(batchId: string): Promise<DecisionBatchResult>;
@@ -81,11 +83,14 @@ export function readDecisionBatchAnswer(status: number, data: unknown, message: 
   return batchFailure(status, data, message);
 }
 
-// @req FR-DEC-019 AC-3
-/** The answer of the plan route: the plan, or the refusal with its code. */
-export function readDecisionBatchPlanAnswer(status: number, data: unknown, message: string): { ok: true; plan: DecisionBatchPlanItem[] } | DecisionBatchFailure {
-  const plan = recordOf(data).plan;
-  if (status >= 200 && status < 300 && Array.isArray(plan)) return { ok: true, plan: plan as DecisionBatchPlanItem[] };
+// @req FR-DEC-019 AC-3 AC-9
+/** The answer of the plan route: the plan and the running batches (none from an older server), or the refusal with its code. */
+export function readDecisionBatchPlanAnswer(status: number, data: unknown, message: string): DecisionBatchPlanResult {
+  const { plan, running } = recordOf(data);
+  if (status >= 200 && status < 300 && Array.isArray(plan)) {
+    const batches = Array.isArray(running) ? running.filter((batch) => typeof recordOf(batch).id === 'string') as DecisionBatchView[] : [];
+    return { ok: true, plan: plan as DecisionBatchPlanItem[], running: batches };
+  }
   return batchFailure(status, data, message);
 }
 
@@ -103,12 +108,13 @@ export function decisionBatchOthers(rows: readonly DecisionListSource[], id: str
   return decisionBatchCount(rows.filter((row) => row.id !== id));
 }
 
-export type DecisionRowDeliveryMark = { kind: 'held'; reason: string } | { kind: 'failed'; failure: string | null } | { kind: 'soon' };
+export type DecisionRowDeliveryMark = { kind: 'held'; reason: string } | { kind: 'failed'; failure: string | null } | { kind: 'soon' } | { kind: 'sending' };
 
-// @req FR-DEC-019 AC-2
-/** The delivery state a waiting delivery row shows; null for any other row. */
+// @req FR-DEC-019 AC-2 AC-9
+/** The delivery state a waiting delivery row shows; null for any other row. A running batch's result is being sent. */
 export function decisionRowDeliveryMark(row: DecisionListSource): DecisionRowDeliveryMark | null {
   if (!isDeliveryOpen(row)) return null;
+  if (row.batchExclusion === 'ALREADY_SENDING') return { kind: 'sending' };
   if (row.deliveryState === 'failed') return { kind: 'failed', failure: row.deliveryFailureCode ?? null };
   return row.deliveryReason ? { kind: 'held', reason: row.deliveryReason } : { kind: 'soon' };
 }

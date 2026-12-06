@@ -1955,7 +1955,18 @@
   background: var(--bg-raised);
 }
 
-.decision-list-batch-bar > .decision-batch-send-all {
+.decision-list-batch-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.decision-list-batch-bar > .decision-list-batch-actions {
+  display: flex;
+  flex: 1 1 auto;
+}
+
+.decision-list-batch-bar .decision-list-batch-actions > button {
   flex: 1 1 auto;
   min-height: 44px;
 }
@@ -2250,4 +2261,45 @@
 .decision-surface-mobile .decision-batch-footer > button,
 .decision-surface-mobile .decision-batch-line-actions > button {
   min-height: 44px;
+}
+
+/* FR-DEC-019 AC-7: the list opened by Send all stands over the decision screens of a phone. */
+.decision-surface-front {
+  z-index: 2001;
+}
+
+/* FR-DEC-019 AC-5 AC-9: a sending still running, a progress read tried again, and a batch the server lost. */
+.decision-batch-running {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+  font-size: var(--fs-sm);
+}
+
+.decision-batch-view {
+  margin-left: auto;
+}
+
+.decision-batch-view-running {
+  flex: none;
+}
+
+.decision-batch-read-retry {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--warn-text);
+}
+
+.decision-batch-lost {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-lg);
+  background: var(--warn-tint);
+  color: var(--warn-text);
 }
