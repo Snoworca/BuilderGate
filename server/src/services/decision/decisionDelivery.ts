@@ -173,7 +173,7 @@ export interface DecisionDeliveryView {
 
 // @req FR-DEC-006 AC-4 AC-5 AC-9 AC-10
 export function decisionDeliveryActions(state: DecisionDeliveryState, reasons: readonly DecisionHoldReason[]): DecisionDeliveryAction[] {
-  if (state === 'failed') return ['retry', 'choose-session', 'copy-text'];
+  if (state === 'failed') return ['retry', 'choose-session', 'record-only', 'copy-text'];
   if (state !== 'waiting') return [];
   if (reasons.length === 0) return ['cancel-and-edit'];
   if (reasons.includes('BRACKETED_PASTE_OFF')) return ['copy-text', 'choose-session', 'record-only', 'cancel-and-edit'];

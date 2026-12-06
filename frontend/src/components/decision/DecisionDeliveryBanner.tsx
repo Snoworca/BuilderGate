@@ -1,9 +1,19 @@
-// FR-DEC-007: the delivery of a decided request as a banner: waiting with its reason, the elapsed wait and the
-// actions offered; delivered with the time, Go to terminal and View typed text; failed with its reason and actions.
-import { useState } from 'react';
+// FR-DEC-007: the delivery of a decided request as the bar in the bottom row: waiting with its reason, the elapsed wait
+// and the action box; delivered with the time, Go to terminal and View typed text; failed with its reason and the box.
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t, type MessageKey } from '../../i18n/i18n.ts';
-import { Button } from '../ui';
-import type { DecisionDeliveryAction, DecisionDeliveryFailure, DecisionDeliveryView, DecisionHoldReason } from './decisionModel.ts';
+import { Button, Select } from '../ui';
+import {
+  DECISION_DELIVERY_ACTIONS,
+  preselectedDeliveryAction,
+  type DecisionDeliveryAction,
+  type DecisionDeliveryFailure,
+  type DecisionDeliveryView,
+  type DecisionHoldReason,
+} from './decisionModel.ts';
+import { createDecisionStoredChoice } from './decisionStoredFlag.ts';
+import { pickedOrPreselected, type DecisionTargetList } from './decisionTargetModel.ts';
+import { DecisionTargetPicker } from './DecisionTargetPicker.tsx';
 
 /** Why a delivery or an explanation question is held, as catalog keys: the one reason-to-key table (FR-DEC-012 AC-14). */
 export const REASON_LABEL = {
@@ -30,8 +40,24 @@ const ACTION_LABEL = {
   'copy-text': 'decision.delivery.action.copyText',
 } satisfies Record<DecisionDeliveryAction, MessageKey>;
 
-/** Insert now is emphasised once a held delivery has waited this long (FR-DEC-006 AC-4). */
-const INSERT_NOW_EMPHASIS_MS = 60_000;
+const ACTION_HELP = {
+  'insert-now': 'decision.delivery.actionHelp.insertNow',
+  retry: 'decision.delivery.actionHelp.retry',
+  'choose-session': 'decision.delivery.actionHelp.chooseSession',
+  'record-only': 'decision.delivery.actionHelp.recordOnly',
+  'cancel-and-edit': 'decision.delivery.actionHelp.cancelAndEdit',
+  'copy-text': 'decision.delivery.actionHelp.copyText',
+} satisfies Record<DecisionDeliveryAction, MessageKey>;
+
+/** FR-DEC-007 AC-20: the action the user selected last, for the next action box. */
+const rememberedAction = createDecisionStoredChoice('buildergate.decision.deliveryAction', DECISION_DELIVERY_ACTIONS);
+
+const SHOWN_STATES: readonly string[] = ['waiting', 'delivered', 'failed', 'recorded'];
+
+/** The delivery states the bar shows; any other leaves the Decide row in place. */
+export function showsDeliveryBar(delivery: DecisionDeliveryView): boolean {
+  return SHOWN_STATES.includes(delivery.state);
+}
 
 /** The elapsed wait in whole seconds, as minutes and seconds from a minute on. */
 function elapsedLabel(ms: number): string {
@@ -47,68 +73,147 @@ export interface DecisionDeliveryBannerProps {
   /** The delivered time in the UI language. */
   deliveredAtLabel: string | null;
   busy: boolean;
-  onAction: (action: DecisionDeliveryAction) => void;
+  /** What the last call answered, shown here while the bar holds the bottom row. */
+  error: string | null;
+  /** The delivery types into a session that is gone. */
+  targetGone: boolean;
+  /** The sessions Choose another session offers, ranked; null where the delivery does not offer it. */
+  targets: DecisionTargetList | null;
+  /** The user decided on this screen, so the title takes the focus as the bar appears. */
+  focusTitle: boolean;
+  onAction: (action: DecisionDeliveryAction, sessionKey?: string) => void;
+  /** Reads the sessions again as the picker opens. */
+  onReadTargets: () => void;
   /** Absent where the window cannot reach the terminal tabs; the button is then shown disabled. */
   onGoToTerminal?: () => void;
 }
 
-// @req FR-DEC-007 AC-3 AC-6
-export function DecisionDeliveryBanner({ delivery, elapsedMs, deliveredAtLabel, busy, onAction, onGoToTerminal }: DecisionDeliveryBannerProps) {
+// @req FR-DEC-007 AC-3 AC-4 AC-5 AC-6 AC-16 AC-17 AC-18 AC-19 AC-20 AC-21 AC-22 AC-24 AC-25 AC-26
+export function DecisionDeliveryBanner({
+  delivery, elapsedMs, deliveredAtLabel, busy, error, targetGone, targets, focusTitle, onAction, onReadTargets, onGoToTerminal,
+}: DecisionDeliveryBannerProps) {
   const [showTyped, setShowTyped] = useState(false);
-  const { state } = delivery;
-  if (state !== 'waiting' && state !== 'delivered' && state !== 'failed' && state !== 'recorded') return null;
+  /** What the user selected in the box; it stands while the delivery offers it (AC-21). */
+  const [userChoice, setUserChoice] = useState<DecisionDeliveryAction | null>(null);
+  const [pickedTarget, setPickedTarget] = useState<string | undefined>(undefined);
+  const barRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const focusOnShow = useRef(focusTitle);
+  const { state, actions } = delivery;
+
+  const kept = userChoice !== null && actions.includes(userChoice) ? userChoice : null;
+  if (userChoice !== null && kept === null) setUserChoice(null);
+  const selected = kept ?? preselectedDeliveryAction(delivery, { elapsedMs, targetGone, remembered: rememberedAction.read() });
+  const pickerList = selected === 'choose-session' ? targets : null;
+  const chosenTarget = pickerList === null ? null : pickedOrPreselected(pickerList, pickedTarget);
+  const pickerShown = pickerList !== null;
+
+  useEffect(() => {
+    if (focusOnShow.current) titleRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (pickerShown) onReadTargets();
+  }, [pickerShown, onReadTargets]);
+
+  // AC-26: what the bar covers at the bottom of the scrolling view is kept clear of scrolled-to and focused content.
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const scroller = bar?.closest<HTMLElement>('.decision-view');
+    if (bar === null || bar === undefined || scroller === null || scroller === undefined) return undefined;
+    const apply = () => scroller.style.setProperty('scroll-padding-bottom', `${bar.getBoundingClientRect().height}px`);
+    apply();
+    const Observer = bar.ownerDocument.defaultView?.ResizeObserver;
+    const observer = Observer === undefined ? null : new Observer(apply);
+    observer?.observe(bar);
+    return () => {
+      observer?.disconnect();
+      scroller.style.removeProperty('scroll-padding-bottom');
+    };
+  }, [pickerShown]);
+
+  const choose = (action: DecisionDeliveryAction) => {
+    setUserChoice(action);
+    rememberedAction.write(action);
+  };
+  const submit = () => {
+    if (selected === 'choose-session') {
+      if (chosenTarget !== null) onAction('choose-session', chosenTarget);
+    } else if (selected !== null) onAction(selected);
+  };
 
   let title: string;
-  let detail: string | null = null;
-  if (state === 'waiting') {
-    title = t(delivery.reason === null ? 'decision.delivery.typingSoon' : 'decision.delivery.waiting');
-    detail = [delivery.reason === null ? null : t(REASON_LABEL[delivery.reason]), elapsedMs === null ? null : elapsedLabel(elapsedMs)]
-      .filter((part) => part !== null).join(' · ');
-  } else if (state === 'failed') {
-    title = t('decision.delivery.failed');
-    detail = delivery.failure === null ? null : t(FAILURE_LABEL[delivery.failure] ?? 'decision.delivery.failure.PASTE_NOT_ACCEPTED');
-  } else if (state === 'delivered') {
-    title = t('decision.delivery.delivered');
-  } else {
-    title = t('decision.delivery.recorded');
-  }
-  const emphasised = delivery.insertNowEmphasised || (elapsedMs !== null && elapsedMs >= INSERT_NOW_EMPHASIS_MS);
+  if (state === 'waiting') title = t(delivery.reason === null ? 'decision.delivery.typingSoon' : 'decision.delivery.waiting');
+  else if (state === 'failed') title = t('decision.delivery.failed');
+  else if (state === 'delivered') title = t('decision.delivery.delivered');
+  else title = t('decision.delivery.recorded');
+  const reason = state === 'waiting' && delivery.reason !== null ? t(REASON_LABEL[delivery.reason]) : null;
+  const failure = state === 'failed' && delivery.failure !== null ? t(FAILURE_LABEL[delivery.failure] ?? 'decision.delivery.failure.PASTE_NOT_ACCEPTED') : null;
+  const elapsed = state === 'waiting' && elapsedMs !== null ? elapsedLabel(elapsedMs) : null;
 
   return (
-    <div className="ui-banner ui-banner-info decision-delivery-banner" role="status" data-delivery-state={state}>
-      <span className="ui-banner-text">
-        <span className="ui-banner-title">{title}</span>
-        {detail !== null && detail !== '' && <span className="ui-banner-description decision-delivery-detail">{detail}</span>}
-        {state === 'delivered' && delivery.deliveredAt !== null && (
-          <time className="ui-banner-description decision-delivery-time" dateTime={delivery.deliveredAt}>{deliveredAtLabel ?? delivery.deliveredAt}</time>
-        )}
-      </span>
-      <span className="ui-banner-actions">
-        {delivery.actions.map((action) => (
-          <Button
-            key={action}
-            size="sm"
-            variant={action === 'insert-now' && emphasised ? 'primary' : 'secondary'}
-            data-delivery-action={action}
-            data-emphasised={action === 'insert-now' ? String(emphasised) : undefined}
-            disabled={busy}
-            onClick={() => onAction(action)}
-          >
-            {t(ACTION_LABEL[action])}
-          </Button>
-        ))}
-        {state === 'delivered' && (
-          <>
-            <Button size="sm" className="decision-go-to-terminal" disabled={onGoToTerminal === undefined} onClick={onGoToTerminal}>
-              {t('decision.delivery.goToTerminal')}
+    <div ref={barRef} className="decision-delivery-bar" data-delivery-state={state}>
+      {pickerList !== null && <DecisionTargetPicker list={pickerList} busy={busy} selected={chosenTarget} onSelect={setPickedTarget} />}
+      <div className="ui-banner ui-banner-info decision-delivery-banner" data-delivery-state={state}>
+        <span className="ui-banner-text">
+          <span className="decision-delivery-status" role="status">
+            <span ref={titleRef} className="ui-banner-title decision-delivery-title" tabIndex={-1}>{title}</span>
+            {reason !== null && <span className="ui-banner-description decision-delivery-detail">{reason}</span>}
+          </span>
+          {failure !== null && <span className="ui-banner-description decision-delivery-detail" role="alert">{failure}</span>}
+          {elapsed !== null && <span className="ui-banner-description decision-delivery-elapsed" aria-live="off">{elapsed}</span>}
+          {state === 'delivered' && delivery.deliveredAt !== null && (
+            <time className="ui-banner-description decision-delivery-time" dateTime={delivery.deliveredAt}>{deliveredAtLabel ?? delivery.deliveredAt}</time>
+          )}
+          {error !== null && <span className="decision-error" role="alert">{error}</span>}
+        </span>
+        <span className="ui-banner-actions">
+          {actions.length === 1 && (
+            <Button size="sm" data-delivery-action={actions[0]} disabled={busy} onClick={() => onAction(actions[0])}>
+              {t(ACTION_LABEL[actions[0]])}
             </Button>
-            <Button size="sm" className="decision-view-typed" aria-expanded={showTyped} onClick={() => setShowTyped((shown) => !shown)}>
-              {t('decision.delivery.viewTyped')}
-            </Button>
-          </>
+          )}
+          {actions.length > 1 && (
+            <>
+              <Select
+                className="decision-delivery-select"
+                aria-label={t('decision.delivery.actionBox')}
+                value={selected ?? ''}
+                disabled={busy}
+                onChange={(event) => choose(event.target.value as DecisionDeliveryAction)}
+              >
+                {selected === null && <option value="" disabled>{t('decision.delivery.actionNone')}</option>}
+                {actions.map((action) => <option key={action} value={action}>{t(ACTION_LABEL[action])}</option>)}
+              </Select>
+              <Button
+                variant="primary"
+                size="sm"
+                className="decision-delivery-submit"
+                disabled={busy || selected === null || (selected === 'choose-session' && chosenTarget === null)}
+                onClick={submit}
+              >
+                {t('decision.delivery.submit')}
+              </Button>
+            </>
+          )}
+          {state === 'delivered' && (
+            <>
+              <Button size="sm" className="decision-go-to-terminal" disabled={onGoToTerminal === undefined} onClick={onGoToTerminal}>
+                {t('decision.delivery.goToTerminal')}
+              </Button>
+              <Button size="sm" className="decision-view-typed" aria-expanded={showTyped} onClick={() => setShowTyped((shown) => !shown)}>
+                {t('decision.delivery.viewTyped')}
+              </Button>
+            </>
+          )}
+        </span>
+        {actions.length > 1 && (
+          <span className="decision-delivery-help" data-tone={selected === 'insert-now' ? 'warning' : undefined}>
+            {t(selected === null ? 'decision.delivery.actionHelp.none' : ACTION_HELP[selected])}
+          </span>
         )}
-      </span>
-      {state === 'delivered' && showTyped && <pre className="decision-typed-text">{delivery.text ?? ''}</pre>}
+        {state === 'delivered' && showTyped && <pre className="decision-typed-text">{delivery.text ?? ''}</pre>}
+      </div>
     </div>
   );
 }

@@ -172,7 +172,8 @@ export type DecisionImportResult =
 
 export type DecisionHoldReason = 'AGENT_NOT_FOREGROUND' | 'BRACKETED_PASTE_OFF' | 'AWAITING_INPUT' | 'REPLAY_PENDING' | 'SESSION_BUSY' | 'EXPLANATION_UNANSWERED';
 export type DecisionDeliveryFailure = 'SESSION_GONE' | 'PASTE_NOT_ACCEPTED' | 'INPUT_BUSY';
-export type DecisionDeliveryAction = 'insert-now' | 'retry' | 'choose-session' | 'record-only' | 'cancel-and-edit' | 'copy-text';
+export const DECISION_DELIVERY_ACTIONS = ['insert-now', 'retry', 'choose-session', 'record-only', 'cancel-and-edit', 'copy-text'] as const;
+export type DecisionDeliveryAction = (typeof DECISION_DELIVERY_ACTIONS)[number];
 /** The delivery actions that are a server call; Copy text needs none. */
 export type DecisionDeliveryIntent = Exclude<DecisionDeliveryAction, 'copy-text'>;
 /** The delivery actions of POST /api/decisions/:id/delivery. */
@@ -702,6 +703,32 @@ export function decisionDeliveryCall(id: string, intent: DecisionDeliveryIntent,
   const path = `/api/decisions/${encodeURIComponent(id)}/delivery`;
   if (intent === 'cancel-and-edit') return { method: 'DELETE', path };
   return { method: 'POST', path, body: sessionKey === undefined ? { action: intent } : { action: intent, sessionKey } };
+}
+
+/** Insert now is preselected once a held delivery has waited this long (FR-DEC-006 AC-4). */
+export const INSERT_NOW_PRESELECT_MS = 60_000;
+
+export interface DecisionDeliveryPreselection {
+  /** The wait so far, counted on from the server's elapsed wait. */
+  elapsedMs: number | null;
+  /** The delivery types into a session that is gone. */
+  targetGone: boolean;
+  /** The action the user selected last, or null. */
+  remembered: DecisionDeliveryAction | null;
+}
+
+// @req FR-DEC-007 AC-4 AC-18 AC-20
+/** The action the action box starts with: the remembered one where offered (Insert now only from a minute), else by state; null selects nothing. */
+export function preselectedDeliveryAction(
+  delivery: Pick<DecisionDeliveryView, 'state' | 'reasons' | 'failure' | 'insertNowEmphasised' | 'actions'>,
+  { elapsedMs, targetGone, remembered }: DecisionDeliveryPreselection,
+): DecisionDeliveryAction | null {
+  const offered = (action: DecisionDeliveryAction) => (delivery.actions.includes(action) ? action : null);
+  const insertNowDue = delivery.insertNowEmphasised || (elapsedMs !== null && elapsedMs >= INSERT_NOW_PRESELECT_MS);
+  if (remembered !== null && offered(remembered) !== null && (remembered !== 'insert-now' || insertNowDue)) return remembered;
+  if (targetGone || delivery.failure === 'SESSION_GONE' || delivery.reasons.includes('BRACKETED_PASTE_OFF')) return offered('choose-session');
+  if (delivery.state === 'failed') return offered('retry');
+  return insertNowDue ? offered('insert-now') : null;
 }
 
 // @req FR-DEC-007 AC-13 AC-14

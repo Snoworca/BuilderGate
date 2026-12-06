@@ -20,7 +20,7 @@ const nothing = () => undefined;
 const props = (fields: Partial<DecisionSummaryProps> = {}): DecisionSummaryProps => ({
   answered: 1, total: 2, readOnly: false, busy: false, error: null, onDecide: nothing,
   answers: [{ no: 1, title: 'Token store', later: false, parts: ['Cookie'] }, { no: 2, title: 'Notes', later: false, parts: [] }],
-  targetAlias: 'api-server', pressEnter: true, onPressEnterChange: nothing,
+  targetAlias: 'api-server',
   preview: Array.from({ length: 12 }, (_, n) => 'line ' + (n + 1)).join('\n'), recorded: false,
   ...fields,
 });
@@ -41,7 +41,8 @@ async function layout(fields: Partial<DecisionSummaryProps>) {
       previewRightAfterDetails: details.nextElementSibling === preview,
       afterPreview: preview.nextElementSibling?.className ?? null,
       previewText: preview.querySelector('.decision-preview')?.textContent ?? preview.textContent ?? '',
-      detailsHold: ['.decision-summary-answers', '.decision-summary-target', '.decision-summary-enter'].map((selector) => details.querySelector(selector) !== null),
+      detailsHold: ['.decision-summary-answers', '.decision-summary-target'].map((selector) => details.querySelector(selector) !== null),
+      enterSwitch: summary?.querySelector('.decision-summary-enter, input[type="checkbox"], [role="switch"]') !== null,
       decide: summary?.querySelector('button.decision-decide') !== null,
     };
   } finally {
@@ -54,9 +55,10 @@ test('FR-DEC-007 AC-8 AC-2: the editable summary shows the preview outside the s
   const drawn = await layout({});
   assert.equal(drawn.previewInDetails, false, 'the preview does not scroll with the details');
   assert.equal(drawn.previewRightAfterDetails, true);
-  assert.equal(drawn.afterPreview, null, 'inserting with Press Enter too on asks nothing first, so nothing follows the preview: ' + drawn.afterPreview);
+  assert.equal(drawn.afterPreview, null, 'inserting always presses Enter and asks nothing first, so nothing follows the preview: ' + drawn.afterPreview);
   assert.equal(drawn.previewText.startsWith('line 1\nline 2'), true, 'the server-built text is shown as it is');
-  assert.deepEqual(drawn.detailsHold, [true, true, true], 'the answers, the target and the press-Enter switch stay in the scrolling details');
+  assert.deepEqual(drawn.detailsHold, [true, true], 'the answers and the target stay in the scrolling details');
+  assert.equal(drawn.enterSwitch, false, 'FR-DEC-007 AC-1 AC-2: no Press Enter too switch');
   assert.equal(drawn.decide, false, 'Decide is on the line fixed at the bottom, not in the summary (AC-12)');
 });
 
@@ -65,7 +67,8 @@ test('FR-DEC-007 AC-8: the read-only summary shows the preview in the same place
   assert.equal(drawn.previewInDetails, false);
   assert.equal(drawn.previewRightAfterDetails, true);
   assert.equal(drawn.afterPreview, null, 'nothing follows the preview; the progress line is on the fixed decide line (AC-12): ' + drawn.afterPreview);
-  assert.deepEqual(drawn.detailsHold, [true, true, true]);
+  assert.deepEqual(drawn.detailsHold, [true, true]);
+  assert.equal(drawn.enterSwitch, false, 'FR-DEC-007 AC-1: no Press Enter too switch');
   assert.equal(drawn.decide, false, 'a read-only summary has no Decide');
   const recorded = await layout({ readOnly: true, recorded: true, preview: null });
   assert.equal(recorded.previewInDetails, false, 'a recorded decision keeps the place');

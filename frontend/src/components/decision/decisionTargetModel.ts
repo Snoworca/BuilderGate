@@ -64,9 +64,9 @@ export function isDeliveryTargetGone(record: RequesterFacts, delivery: DecisionD
   return !record.requesterAlive && intoRequester;
 }
 
-// @req FR-DEC-007 AC-4
-/** The picker shows where the delivery offers Choose another session, when its target is gone or the user asked. */
-export function showsTargetPicker(record: RequesterFacts, delivery: DecisionDeliveryView | null, asked: boolean): boolean {
-  if (delivery === null || !delivery.actions.includes('choose-session')) return false;
-  return asked || isDeliveryTargetGone(record, delivery);
+// @req FR-DEC-007 AC-4 AC-19
+/** The session the user picked while it is still listed, else none; before any pick, the preselection. */
+export function pickedOrPreselected(list: DecisionTargetList, picked: string | undefined): string | null {
+  if (picked === undefined) return list.preselected;
+  return list.targets.some((target) => target.sessionKey === picked) ? picked : null;
 }
