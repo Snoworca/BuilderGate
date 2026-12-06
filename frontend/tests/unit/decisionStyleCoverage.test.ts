@@ -95,6 +95,12 @@ test('FR-DEC-007 AC-12 AC-16 FR-DEC-010 AC-5: the delivery bar sticks to the bot
   assert.match(phone, /(?<![\w-])position:\s*static/, 'outside the scrolling area on the phone it needs no sticking: ' + phone);
 });
 
+// @req FR-DEC-010 AC-5
+test('FR-DEC-010 AC-5 FR-DEC-007 AC-19: on the phone the session list in the delivery bar is no taller than a share of the screen, so the content keeps room', () => {
+  const list = declarationsOf('.decision-surface-mobile .decision-delivery-bar .decision-target-list');
+  assert.match(list, /(?<![\w-])max-height:\s*min\([^;]*\d+dvh[^;]*\)/, 'max-height bound to the screen height: ' + list);
+});
+
 // @req FR-DEC-007 AC-22
 test('FR-DEC-007 AC-22: the description line of Insert now is drawn in the warning text colour', () => {
   const help = declarationsOf('.decision-delivery-help[data-tone="warning"]');
