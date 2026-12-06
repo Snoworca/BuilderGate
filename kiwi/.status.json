@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-06T02:31:10.747Z",
+  "generatedAt": "2026-12-06T02:59:20.924Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "25129c4f3b2f12f8f37d200685065667d9b8d13373d61726047da2a40070d741",
+    "value": "707c9af4b3dbdd9aa300961c2622558de4405cfe5a3acfc94e4a9ee5e396c4a2",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -32,9 +32,9 @@
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
-        "sha256": "99b8e4f9a11ec489783b1d1a24a8517b02106ef6984b0ca83b8bdb4ab72ba6ef",
-        "size": 251797,
-        "mtimeMs": 1796461721752.444
+        "sha256": "d9e7a03dfc69820795b74e99198f8dc607e2f69ddc7fbdf8bb8562c0df899a46",
+        "size": 256755,
+        "mtimeMs": 1796525960791.9556
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
@@ -139,7 +139,7 @@
       "ARCH": 19,
       "AITUI": 25,
       "BGSTAB": 43,
-      "MCP": 31,
+      "MCP": 32,
       "MDE": 36,
       "FEX": 34,
       "FOP": 8,
