@@ -8,13 +8,31 @@
 // call its API as the user. The application keeps frame-ancestors 'none' everywhere else.
 import fs from 'node:fs';
 import path from 'node:path';
+import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import type { FileService } from '../services/FileService.js';
-import type { HtmlViewResult, HtmlViewTokenStore } from '../services/HtmlViewTokenStore.js';
+import { isBlobTarget, type HtmlViewBlobToken, type HtmlViewResult, type HtmlViewTokenStore } from '../services/HtmlViewTokenStore.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
 
 export const HTML_VIEW_SANDBOX = 'sandbox allow-scripts allow-forms allow-modals allow-popups';
 export const HTML_VIEW_CSP = `${HTML_VIEW_SANDBOX}; frame-ancestors 'self'`;
+
+/** @req FR-MSG-039 AC-3: the one path a blob-source token answers. */
+export const HTML_VIEW_BLOB_PATH = 'decision.html';
+/** @req FR-MSG-039 AC-3: a room's decision export runs its inline form script and reaches no network address and no form target. */
+export const HTML_VIEW_BLOB_CSP = `${HTML_VIEW_CSP}; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'`;
+
+/** @req FR-MSG-039 AC-3: the room files a blob-source token reads (RoomService.openRoomFile). */
+export interface HtmlViewBlobSource {
+  openRoomFile(roomId: string, fileId: string): Promise<Record<string, unknown>>;
+}
+
+interface OpenedBlob {
+  size: number;
+  read(): Readable;
+  release(): void;
+}
 
 const HTML_EXTENSIONS = new Set(['.html', '.htm']);
 
@@ -138,7 +156,25 @@ export interface HtmlViewRoutes {
   viewRouter: Router;
 }
 
-export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTokenStore, options: { auth: RequestHandler }): HtmlViewRoutes {
+/** @req FR-MSG-039 AC-3: the token's one document from the room's files; any other path, or a file that is gone, is a 404. */
+async function sendBlob(req: Request, res: Response, target: HtmlViewBlobToken, relative: string, blobs: HtmlViewBlobSource | undefined): Promise<void> {
+  const opened = relative === HTML_VIEW_BLOB_PATH && blobs ? await blobs.openRoomFile(target.roomId, target.id) : null;
+  if (opened?.ok !== true) {
+    sendError(res, new AppError(ErrorCode.PATH_NOT_FOUND));
+    return;
+  }
+  const blob = opened as unknown as OpenedBlob;
+  res.status(200);
+  res.set({ 'Content-Security-Policy': HTML_VIEW_BLOB_CSP, 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': String(blob.size) });
+  try {
+    if (req.method === 'HEAD') res.end();
+    else await pipeline(blob.read(), res);
+  } finally {
+    blob.release();
+  }
+}
+
+export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTokenStore, options: { auth: RequestHandler; blobs?: HtmlViewBlobSource }): HtmlViewRoutes {
   const sessionRouter = Router();
 
   // POST /api/sessions/:id/files/html-view  { path }
@@ -264,6 +300,15 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
     } catch {
       store.record(token, match?.[2] ?? '', 'blocked');
       sendError(res, new AppError(ErrorCode.PATH_TRAVERSAL));
+      return;
+    }
+    if (isBlobTarget(target)) {
+      try {
+        await sendBlob(req, res, target, relative, options.blobs);
+      } catch (err) {
+        if (res.headersSent) res.destroy();
+        else sendError(res, err);
+      }
       return;
     }
     const logged = relative.replace(/\\/g, '/');

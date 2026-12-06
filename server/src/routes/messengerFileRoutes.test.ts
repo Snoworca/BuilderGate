@@ -369,7 +369,7 @@ test('FR-MSG-039 AC-2: html-view answers NOT_A_DECISION_FILE for other HTML, a f
       assert.equal(answer.json.code, 'NOT_A_DECISION_FILE', id);
       assert.equal(answer.json.token, undefined);
     }
-    const unsent = await put(fixture, DECISION_HTML);
+    const unsent = await put(fixture, DECISION_HTML + '<!-- never sent -->');
     assert.equal((await htmlView(fixture, unsent.json.id as string)).status, 404, 'an id in no message of the room');
     assert.equal((await fixture.http.request({ method: 'POST', path: `/api/messenger/rooms/${fixture.roomId}/files/${plain}/html-view` })).statusCode, 401);
   });
