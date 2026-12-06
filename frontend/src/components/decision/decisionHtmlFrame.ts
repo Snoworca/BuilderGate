@@ -13,7 +13,7 @@ export const DECISION_HTML_FRAME_MAX_HEIGHT = 20_000;
 
 // @req SEC-DEC-004 AC-7 AC-8
 /** Always allow: one value for the whole browser, missing, invalid or blocked meaning ask each time (never kept in memory). */
-export const decisionHtmlScriptsAlways = createDecisionStoredFlag('buildergate.decision.htmlScripts', false, { rememberWhenBlocked: false });
+export const decisionHtmlScriptsAlways = createDecisionStoredFlag('buildergate.decision.htmlScripts', { rememberWhenBlocked: false });
 
 // @req SEC-DEC-004 AC-1
 /** The frame route address of one issued token. */

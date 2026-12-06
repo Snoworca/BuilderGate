@@ -381,7 +381,7 @@ test('FR-DEC-006 AC-8 awaitingInput turning false retries the held deliveries of
   assert.equal(h.row(b).delivery_state, 'delivered', 'the backstop tick retries every held delivery');
 });
 
-test('FR-DEC-006 AC-9 a delivery that cannot happen fails with a one-line reason, the decision stays saved, and Retry, Choose another session and Copy text are offered', { timeout: 10_000 }, async () => {
+test('FR-DEC-006 AC-9 a delivery that cannot happen fails with a one-line reason, the decision stays saved, and Retry, Choose another session, Record only and Copy text are offered in that order', { timeout: 10_000 }, async () => {
   const cases: Array<[string, (h: Harness) => void, string]> = [
     ['session closed', (h) => h.set('key-a', { open: false }), 'SESSION_GONE'],
     ['paste not accepted', (h) => h.answersQueue.push({ ok: false, reason: 'INPUT_REFUSED' }), 'PASTE_NOT_ACCEPTED'],
@@ -397,7 +397,7 @@ test('FR-DEC-006 AC-9 a delivery that cannot happen fails with a one-line reason
     assert.equal(view.state, 'failed', label);
     assert.equal(view.failure, code, label);
     assert.doesNotMatch(view.failure ?? '', /\n/, label + ': one line');
-    assert.deepEqual([...view.actions].sort(), ['choose-session', 'copy-text', 'retry'], label);
+    assert.deepEqual(view.actions, ['retry', 'choose-session', 'record-only', 'copy-text'], label);
     assert.equal(h.row(id).status, 'decided', label + ': the decision stays saved');
     const got = h.service.get(id);
     assert.equal(got.ok && got.decision.answers.length, 2, label + ': its answers are kept');
@@ -432,7 +432,7 @@ test('FR-DEC-006 AC-9 Retry and Choose another session put a failed delivery bac
   assert.equal(!unknown.ok && unknown.code, 'DECISION_INVALID');
 });
 
-test('FR-DEC-006 AC-9 FR-DEC-007 AC-4 AC-5 a delivery that failed because the requester session is gone ends as recorded through Record only of the target picker', { timeout: 10_000 }, async () => {
+test('FR-DEC-006 AC-9 FR-DEC-007 AC-4 AC-5 a delivery that failed because the requester session is gone offers Record only itself and ends as recorded through it', { timeout: 10_000 }, async () => {
   const h = await harness();
   h.set('key-a', { open: false });
   const id = h.decide('key-a');
@@ -440,7 +440,7 @@ test('FR-DEC-006 AC-9 FR-DEC-007 AC-4 AC-5 a delivery that failed because the re
   const failed = h.view(id);
   assert.equal(failed.state, 'failed');
   assert.equal(failed.failure, 'SESSION_GONE');
-  assert.deepEqual([...failed.actions].sort(), ['choose-session', 'copy-text', 'retry'], 'the banner offers the picker, not a Record only of its own');
+  assert.deepEqual(failed.actions, ['retry', 'choose-session', 'record-only', 'copy-text'], 'the action box offers Record only of its own (FR-DEC-006 AC-9)');
 
   const insertNow = await h.service.deliveryAction(id, { action: 'insert-now' });
   assert.equal(!insertNow.ok && insertNow.code, 'DECISION_STATE_CONFLICT', 'Insert now stays refused for a failed delivery');

@@ -1,5 +1,6 @@
 // A yes-or-no choice of the decision surfaces kept for the whole browser in localStorage, read as React state by
-// every open surface, which all follow a change at once (this page) or on the storage event (another tab).
+// every open surface, which all follow a change at once (this page) or on the storage event (another tab); and a
+// choice among named values read only when it is needed.
 import { useCallback, useSyncExternalStore } from 'react';
 
 type FlagStorage = Pick<Storage, 'getItem'>;
@@ -13,14 +14,13 @@ function browserStorage(): Storage | null {
 }
 
 // @req FR-DEC-007 AC-11
-/** The stored value: 'true' or 'false'; anything else, or a blocked storage, is the fallback. */
-export function readStoredFlag(storage: FlagStorage | null, key: string, fallback = false): boolean {
-  if (storage === null) return fallback;
+/** The stored value: 'true' is on; anything else, or a blocked storage, is off. */
+export function readStoredFlag(storage: FlagStorage | null, key: string): boolean {
+  if (storage === null) return false;
   try {
-    const stored = storage.getItem(key);
-    return stored === 'true' ? true : stored === 'false' ? false : fallback;
+    return storage.getItem(key) === 'true';
   } catch {
-    return fallback;
+    return false;
   }
 }
 
@@ -36,7 +36,7 @@ export interface DecisionStoredFlagOptions {
 }
 
 // @req FR-DEC-007 AC-11
-export function createDecisionStoredFlag(key: string, fallback = false, { rememberWhenBlocked = true }: DecisionStoredFlagOptions = {}): DecisionStoredFlag {
+export function createDecisionStoredFlag(key: string, { rememberWhenBlocked = true }: DecisionStoredFlagOptions = {}): DecisionStoredFlag {
   const listeners = new Set<() => void>();
   // What the user chose while the storage refused it, so the page still follows the choice.
   let unstored: boolean | null = null;
@@ -47,7 +47,7 @@ export function createDecisionStoredFlag(key: string, fallback = false, { rememb
     notify();
   };
   return {
-    read: () => unstored ?? readStoredFlag(browserStorage(), key, fallback),
+    read: () => unstored ?? readStoredFlag(browserStorage(), key),
     write(on) {
       try {
         const storage = browserStorage();
@@ -66,6 +66,35 @@ export function createDecisionStoredFlag(key: string, fallback = false, { rememb
         listeners.delete(onChange);
         if (listeners.size === 0) window.removeEventListener('storage', onStorage);
       };
+    },
+  };
+}
+
+export interface DecisionStoredChoice<T extends string> {
+  read(): T | null;
+  write(value: T): void;
+}
+
+// @req FR-DEC-007 AC-20
+/** One of the allowed values kept under key: anything else, or a blocked storage, reads as null, and a write the storage refuses is dropped. */
+export function createDecisionStoredChoice<T extends string>(key: string, allowed: readonly T[]): DecisionStoredChoice<T> {
+  return {
+    read() {
+      const storage = browserStorage();
+      if (storage === null) return null;
+      try {
+        const stored = storage.getItem(key);
+        return allowed.find((value) => value === stored) ?? null;
+      } catch {
+        return null;
+      }
+    },
+    write(value) {
+      try {
+        browserStorage()?.setItem(key, value);
+      } catch {
+        // A blocked storage remembers nothing; the next box falls back to its preselection by state.
+      }
     },
   };
 }

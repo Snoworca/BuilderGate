@@ -1,11 +1,11 @@
 // FR-DEC-003: the summary at the end of the decision window, and the line with Decide fixed below it. Decide is
 // never disabled: on an unanswered item it moves there instead (AC-8).
 // FR-DEC-007: before deciding it shows what will be typed and where: the chosen answers, the target
-// session, Press Enter too and the preview the server built, which the browser never formats itself.
+// session and the preview the server built, which the browser never formats itself. Decide always presses Enter.
 // FR-DEC-014: Fill with recommendations fills the unanswered items that have a recommended option.
 import { t } from '../../i18n/i18n.ts';
 import { Icon } from '../common/Icon.tsx';
-import { Button, Switch } from '../ui';
+import { Button } from '../ui';
 import { createDecisionStoredFlag, useDecisionStoredFlag } from './decisionStoredFlag.ts';
 import type { DecisionChosenAnswer } from './decisionModel.ts';
 
@@ -15,8 +15,6 @@ export interface DecisionSummaryProps {
   answers: readonly DecisionChosenAnswer[];
   /** The alias of the session the result is typed into; null when that session is gone. */
   targetAlias: string | null;
-  pressEnter: boolean;
-  onPressEnterChange: (on: boolean) => void;
   /** The server-built text delivery types; null while the server has none. */
   preview: string | null;
   /** The decision was recorded without typing, so there is nothing to preview. */
@@ -37,10 +35,6 @@ const NO_ITEMS: readonly number[] = Object.freeze([]);
 /** FR-DEC-007 AC-11: whether the chosen answers are folded, one value for the whole browser. */
 export const decisionSummaryCollapsed = createDecisionStoredFlag('buildergate.decision.summaryCollapsed');
 
-// @req FR-DEC-007 AC-2
-/** The last Press Enter too choice, kept for every later request; on when nothing valid is stored. */
-export const decisionPressEnterDefault = createDecisionStoredFlag('buildergate.decision.pressEnter', true);
-
 // @req FR-DEC-003 AC-2 AC-8
 // @req FR-DEC-007 AC-1 AC-2
 // @req FR-DEC-007 AC-8
@@ -49,7 +43,7 @@ export const decisionPressEnterDefault = createDecisionStoredFlag('buildergate.d
 // @req FR-DEC-012 AC-11
 // @req FR-DEC-007 AC-10 AC-11 AC-12
 export function DecisionSummary({
-  readOnly, busy, answers, targetAlias, pressEnter, onPressEnterChange, preview, recorded,
+  readOnly, busy, answers, targetAlias, preview, recorded,
   correction = null, onDecideAgain, onKeepEarlier, fillable = 0, onFillRecommended, waitingQuestions = NO_ITEMS,
 }: DecisionSummaryProps) {
   const [collapsed, setCollapsed] = useDecisionStoredFlag(decisionSummaryCollapsed);
@@ -92,9 +86,6 @@ export function DecisionSummary({
           {' '}
           <span className="decision-summary-target-name">{targetAlias ?? t('decision.summary.targetGone')}</span>
         </div>
-        <Switch className="decision-summary-enter" checked={pressEnter} disabled={readOnly || busy} onChange={(event) => onPressEnterChange(event.currentTarget.checked)}>
-          {t('decision.summary.pressEnter')}
-        </Switch>
       </div>
       {/* FR-DEC-007 AC-8: outside the scrolling details, so its first lines show without scrolling the summary. */}
       <section className="decision-summary-preview">
