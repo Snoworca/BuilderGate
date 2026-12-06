@@ -318,3 +318,41 @@ test('SEC-DEC-004 AC-8: with the storage blocked, Always allow is not kept in me
     assert.equal(frameOf(again.container)?.getAttribute('src'), BLOCKED);
   });
 });
+
+// @req SEC-DEC-004 AC-1
+test('SEC-DEC-004 AC-1: a frame drawn again in the same window (it went out or came back) loads freshly issued addresses, never the ones it used before', async () => {
+  let issued = 0;
+  const base = client();
+  const reissuing = {
+    ...base,
+    backgroundFrame: async () => {
+      issued += 1;
+      return { ok: true as const, frame: { scripted: false, blocked: '/api/decision-frames/DR-9/blocked-' + issued, allowed: null } };
+    },
+  } as unknown as DecisionClient;
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const draw = async (surface: 'page' | 'window') => {
+    await act(async () => { root.render(h(DecisionWindow, { id: 'DR-9', surface, client: reissuing, onClose: nothing })); });
+    await settle();
+  };
+  try {
+    await draw('page');
+    assert.ok(await eventually(() => frameOf(document)?.getAttribute('src') === '/api/decision-frames/DR-9/blocked-1'), 'the first frame');
+    assert.equal(issued, 1);
+    const srcsSeen = new Set<string>();
+    const observer = new (view().MutationObserver)(() => {
+      for (const frame of document.querySelectorAll('.decision-background iframe')) srcsSeen.add(frame.getAttribute('src') ?? '');
+    });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
+    await draw('window');
+    assert.ok(await eventually(() => frameOf(document)?.getAttribute('src') === '/api/decision-frames/DR-9/blocked-2'), 'the frame drawn again has a fresh address');
+    observer.disconnect();
+    assert.equal(issued, 2, 'one more issue for the frame drawn again');
+    assert.equal(srcsSeen.has('/api/decision-frames/DR-9/blocked-1'), false, 'the frame drawn again never loaded the address it used before');
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
