@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-06T01:57:48.480Z",
+  "generatedAt": "2026-12-06T02:10:04.837Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "c9b56902a5aff99e54ef1ff6dff13228b86d6fc5a5f8d33bfeb9911194c9695f",
+    "value": "901a70384a8b40e1057252d277d21ebb2b382069fed7e9fc4ebfa80a453bfc6b",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -56,9 +56,9 @@
       },
       {
         "path": "docs/spec/44.ui-design-system.srs.md",
-        "sha256": "5e33fcefb512b8ed29f469644de7c550a1640fdc082f4d709706353f88756c32",
-        "size": 125657,
-        "mtimeMs": 1796461721752.444
+        "sha256": "5068543904b1dae0de301cb86601bf3208558c42fb8a9a8f814a1aa0a6cce81f",
+        "size": 129581,
+        "mtimeMs": 1796522941911.5435
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
@@ -86,9 +86,9 @@
       },
       {
         "path": "docs/spec/49.usage-limits.srs.md",
-        "sha256": "40976c8d946c32714dafcb3cba1c70dcf4347fb0fad8f31c8f26b984ce6f2828",
-        "size": 27569,
-        "mtimeMs": 1796522268361.3071
+        "sha256": "39e7df80ad686ebea739e3d1052f2813ac177c7a0f16094d0c52dc9c741c6374",
+        "size": 30275,
+        "mtimeMs": 1796522853383.1936
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
@@ -122,9 +122,9 @@
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
-        "sha256": "5b1d5bf9ea3e62828fd79fe805342d754fbd54f2c740fba88a2aff77f12dc086",
-        "size": 269115,
-        "mtimeMs": 1796483974917.1926
+        "sha256": "bb60876f4ae29c229c0bfb89bbf62913dffc7e36886e7ea54258cbadbdb4c62e",
+        "size": 287290,
+        "mtimeMs": 1796523004716.947
       },
       {
         "path": "docs/spec/90.appendix.md",
@@ -143,7 +143,7 @@
       "MDE": 36,
       "FEX": 34,
       "FOP": 8,
-      "UIDS": 32,
+      "UIDS": 33,
       "MKB": 15,
       "GIT": 14,
       "LOOP": 8,
@@ -173,7 +173,7 @@
       "GIT": 1,
       "MSG": 2,
       "MEM": 3,
-      "DEC": 3
+      "DEC": 4
     },
     "reliability": {
       "AITUI": 1,
