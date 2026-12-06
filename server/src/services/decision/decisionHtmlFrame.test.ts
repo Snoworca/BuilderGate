@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { JSDOM } from 'jsdom';
 import {
   DECISION_BACKGROUND_HTML_MAX_BYTES, DECISION_HTML_FRAME_SCRIPT, DECISION_HTML_FRAME_SCRIPT_CSP_SOURCE,
-  buildDecisionHtmlDocument, decisionBackgroundFrame, decisionHtmlHasScripts,
+  buildDecisionHtmlDocument, decisionBackgroundHtml, decisionHtmlFramePolicy, decisionHtmlHasScripts,
 } from './decisionHtmlFrame.js';
 import { DECISION_EXPORT_THEME_TOKENS } from './decisionExportForm.js';
 
@@ -165,17 +165,16 @@ test('SEC-DEC-004 AC-10: an http or https link opens a new tab without an opener
   assert.equal(run.opened.length, 2, 'only web links open');
 });
 
-// @req SEC-DEC-004 AC-2 AC-5 AC-7
-test('SEC-DEC-004 AC-2 AC-5 AC-7: the background frame of a request: none without backgroundHtml, the blocked document always, the allowed one only for HTML with scripts', () => {
-  assert.equal(decisionBackgroundFrame({ title: 't' }), null);
-  assert.equal(decisionBackgroundFrame({ title: 't', backgroundHtml: '  \n ' }), null, 'blank HTML is no background');
-  assert.equal(decisionBackgroundFrame({ title: 't', backgroundHtml: 42 }), null);
-  assert.equal(decisionBackgroundFrame(null), null);
-  assert.deepEqual(decisionBackgroundFrame({ backgroundHtml: '<p>x</p>' }), {
-    scripted: false, blocked: buildDecisionHtmlDocument('<p>x</p>', { scripts: false }), allowed: null,
-  });
-  assert.deepEqual(decisionBackgroundFrame({ backgroundHtml: AGENT }), {
-    scripted: true, blocked: buildDecisionHtmlDocument(AGENT, { scripts: false }), allowed: buildDecisionHtmlDocument(AGENT, { scripts: true }),
-  });
+// @req SEC-DEC-004 AC-2 AC-3 AC-4
+// @req FR-DEC-003 AC-23
+test('SEC-DEC-004 AC-2 AC-3 AC-4 FR-DEC-003 AC-23: blank or missing HTML is no background, and one policy function gives the meta and the frame route the same policy', () => {
+  assert.equal(decisionBackgroundHtml({ title: 't' }), null);
+  assert.equal(decisionBackgroundHtml({ title: 't', backgroundHtml: '  \n ' }), null, 'blank HTML is no background');
+  assert.equal(decisionBackgroundHtml({ title: 't', backgroundHtml: 42 }), null);
+  assert.equal(decisionBackgroundHtml(null), null);
+  assert.equal(decisionBackgroundHtml({ backgroundHtml: AGENT }), AGENT);
+  for (const scripts of [false, true]) assert.equal(policyOf(buildDecisionHtmlDocument(AGENT, { scripts })), decisionHtmlFramePolicy(scripts));
+  assert.equal(decisionHtmlFramePolicy(false), FIXED_POLICY + DECISION_HTML_FRAME_SCRIPT_CSP_SOURCE);
+  assert.equal(decisionHtmlFramePolicy(true), FIXED_POLICY + "'unsafe-inline'");
   assert.equal(DECISION_BACKGROUND_HTML_MAX_BYTES, 131_072);
 });

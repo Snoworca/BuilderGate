@@ -30,8 +30,11 @@ type DecisionClient = import('../../src/components/decision/decisionModel.ts').D
 const h = React.createElement;
 const KEY = 'buildergate.decision.htmlScripts';
 const SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox';
-const BLOCKED = '<!doctype html><html><head></head><body><p>blocked</p></body></html>';
-const ALLOWED = '<!doctype html><html><head></head><body><p>allowed</p></body></html>';
+/** The frame route URLs of the two documents, as the client turns the issued tokens into them. */
+const BLOCKED = '/api/decision-frames/DR-9/blocked-token';
+const ALLOWED = '/api/decision-frames/DR-9/allowed-token';
+/** How many times a window asked the server for frame tokens. */
+let frameCalls = 0;
 const nothing = () => undefined;
 
 const mounted = new Set<() => Promise<void>>();
@@ -46,7 +49,7 @@ async function render(element: React.ReactElement): Promise<{ container: HTMLEle
   mounted.add(cleanup);
   return { container, cleanup };
 }
-test.afterEach(async () => { for (const cleanup of [...mounted]) await cleanup(); view().localStorage.clear(); chooseDecisionTheme('light'); });
+test.afterEach(async () => { for (const cleanup of [...mounted]) await cleanup(); view().localStorage.clear(); chooseDecisionTheme('light'); frameCalls = 0; });
 
 const press = async (element: Element | null | undefined) => {
   assert.ok(element, 'the element to press is on screen');
@@ -77,7 +80,6 @@ function record(shape: Shape = {}): DecisionRecord {
         { key: 'store', type: 'single', title: 'Token store', detail: 'A **detail**.', options: [{ key: 'cookie', label: 'Cookie' }, { key: 'local', label: 'Local storage' }] },
       ],
     },
-    ...(html === null ? {} : { backgroundFrame: { scripted: html === 'scripted', blocked: BLOCKED, allowed: html === 'scripted' ? ALLOWED : null } }),
   } as unknown as DecisionRecord;
 }
 function client(shape: Shape = {}): DecisionClient {
@@ -88,6 +90,11 @@ function client(shape: Shape = {}): DecisionClient {
     deliveryAction: async () => ({ ok: false, code: 'x', message: 'x' }), targets: async () => [],
     correctionPreview: async () => ({ ok: true, previewText: '' }), exportHtml: async () => ({ ok: false, code: 'x', message: 'x' }),
     importResult: async () => ({ ok: false, code: 'x', message: 'x' }), fillImport: answer, discardImport: answer,
+    backgroundFrame: async () => {
+      frameCalls += 1;
+      const html = shape.html === undefined ? 'plain' : shape.html;
+      return { ok: true, frame: html === null ? null : { scripted: html === 'scripted', blocked: BLOCKED, allowed: html === 'scripted' ? ALLOWED : null } };
+    },
   } as unknown as DecisionClient;
 }
 async function openWindow(shape: Shape = {}) {
@@ -108,7 +115,8 @@ test('SEC-DEC-004 AC-1: the HTML background shows in one iframe of the server do
   assert.equal(frame.getAttribute('sandbox'), SANDBOX);
   const tokens = (frame.getAttribute('sandbox') ?? '').split(/\s+/);
   for (const token of ['allow-same-origin', 'allow-top-navigation', 'allow-forms', 'allow-modals']) assert.equal(tokens.includes(token), false, token);
-  assert.equal(frame.getAttribute('srcdoc'), BLOCKED);
+  assert.equal(frame.getAttribute('src'), BLOCKED, 'the blocked document from the frame route');
+  assert.equal(frame.hasAttribute('srcdoc'), false, 'not a srcdoc frame, which would inherit the app policy');
   assert.equal(frame.getAttribute('title'), en['decision.background.htmlFrameTitle']);
   const { DECISION_HTML_FRAME_SANDBOX } = await loadFrame();
   assert.equal(DECISION_HTML_FRAME_SANDBOX, SANDBOX);
@@ -151,7 +159,7 @@ test('SEC-DEC-004 AC-5 AC-6: HTML with scripts shows a warning bar at the top wi
   assert.ok(warning.textContent?.includes(en['decision.htmlScripts.warning']));
   const labels = [...warning.querySelectorAll('button')].map((button) => button.textContent);
   assert.deepEqual(labels, [en['decision.htmlScripts.allowOnce'], en['decision.htmlScripts.allowAlways']]);
-  assert.equal(frameOf(container)?.getAttribute('srcdoc'), BLOCKED, 'blocked until the user chooses');
+  assert.equal(frameOf(container)?.getAttribute('src'), BLOCKED, 'blocked until the user chooses');
 });
 
 // @req SEC-DEC-004 AC-7
@@ -159,12 +167,12 @@ test('SEC-DEC-004 AC-7: Allow this time runs the scripts in this window only and
   const first = await openWindow({ html: 'scripted' });
   await press(warningOf(first.container)?.querySelector('.decision-html-allow-once'));
   assert.equal(warningOf(first.container) === null, true);
-  assert.equal(frameOf(first.container)?.getAttribute('srcdoc'), ALLOWED);
+  assert.equal(frameOf(first.container)?.getAttribute('src'), ALLOWED);
   assert.equal(view().localStorage.getItem(KEY), null, 'nothing stored');
   await first.cleanup();
   const again = await openWindow({ html: 'scripted' });
   assert.ok(warningOf(again.container), 'asked again when the window opens again');
-  assert.equal(frameOf(again.container)?.getAttribute('srcdoc'), BLOCKED);
+  assert.equal(frameOf(again.container)?.getAttribute('src'), BLOCKED);
 });
 
 // @req SEC-DEC-004 AC-7
@@ -175,7 +183,7 @@ test('SEC-DEC-004 AC-7: Always allow stores the choice and every window shows sc
   assert.equal(view().localStorage.getItem(KEY), 'true');
   for (const shown of [first, second]) {
     assert.equal(warningOf(shown.container) === null, true);
-    assert.equal(frameOf(shown.container)?.getAttribute('srcdoc'), ALLOWED);
+    assert.equal(frameOf(shown.container)?.getAttribute('src'), ALLOWED);
   }
   await first.cleanup();
   await second.cleanup();
@@ -198,7 +206,7 @@ test('SEC-DEC-004 AC-8: a stored false, an invalid value or a blocked storage as
   await act(async () => { decisionHtmlScriptsAlways.write(false); });
   await settle();
   assert.ok(warningOf(shown.container), 'the warning is back');
-  assert.equal(frameOf(shown.container)?.getAttribute('srcdoc'), BLOCKED);
+  assert.equal(frameOf(shown.container)?.getAttribute('src'), BLOCKED);
 });
 
 // @req SEC-DEC-004 AC-9
@@ -249,7 +257,7 @@ test('FR-DEC-011 AC-14: the frame starts in the window theme and gets {type: bgd
   await settle();
   assert.deepEqual(posted, [{ data: { type: 'bgdr-theme', theme: 'light' }, origin: '*' }]);
   assert.equal(frameOf(container) === frame, true, 'the same frame');
-  assert.equal(frame.getAttribute('srcdoc'), BLOCKED, 'not rebuilt');
+  assert.equal(frame.getAttribute('src'), BLOCKED, 'not rebuilt');
 });
 
 // @req SEC-DEC-004 AC-12
@@ -261,4 +269,52 @@ test('SEC-DEC-004 AC-12: the frame title, the warning and its actions, and the S
     assert.ok(typeof en[key] === 'string' && en[key] !== '', 'en ' + key);
     assert.ok(typeof ko[key] === 'string' && ko[key] !== '', 'ko ' + key);
   }
+});
+
+// @req SEC-DEC-004 AC-1
+test('SEC-DEC-004 AC-1: frame URLs are the frame route of the request and the token; each window asks for fresh tokens, and a request without HTML asks nothing', async () => {
+  const { decisionFrameUrl } = await loadFrame();
+  assert.equal(decisionFrameUrl('DR-9', 'abc_-1'), '/api/decision-frames/DR-9/abc_-1');
+  assert.equal(decisionFrameUrl('DR 9/x', 't'), '/api/decision-frames/DR%209%2Fx/t');
+  const first = await openWindow();
+  assert.ok(await eventually(() => frameOf(first.container) !== null));
+  assert.equal(frameCalls, 1);
+  await first.cleanup();
+  await openWindow();
+  assert.ok(await eventually(() => frameCalls === 2), 'a window opened again gets tokens of its own');
+  frameCalls = 0;
+  const markdownOnly = await openWindow({ html: null });
+  assert.equal(frameOf(markdownOnly.container) === null, true);
+  assert.equal(frameCalls, 0, 'no HTML background, no token');
+});
+
+/** Runs with a localStorage that refuses every call, as a browser that blocks site data does. */
+async function withBlockedStorage(run: () => Promise<void>): Promise<void> {
+  const blocked = { getItem: () => { throw new Error('SecurityError'); }, setItem: () => { throw new Error('SecurityError'); }, removeItem: () => undefined, clear: () => undefined, key: () => null, length: 0 };
+  const own = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: () => blocked });
+  try {
+    await run();
+  } finally {
+    if (own) Object.defineProperty(globalThis, 'localStorage', own);
+    else delete (globalThis as Record<string, unknown>).localStorage;
+  }
+}
+
+// @req SEC-DEC-004 AC-8
+test('SEC-DEC-004 AC-8: with the storage blocked, Always allow is not kept in memory: the flag still reads off and the next window asks again', async () => {
+  const { decisionHtmlScriptsAlways } = await loadFrame();
+  await withBlockedStorage(async () => {
+    assert.equal(decisionHtmlScriptsAlways.read(), false);
+    decisionHtmlScriptsAlways.write(true);
+    assert.equal(decisionHtmlScriptsAlways.read(), false, 'nothing could be stored, so nothing is remembered');
+    const first = await openWindow({ html: 'scripted' });
+    await press(warningOf(first.container)?.querySelector('.decision-html-allow-always'));
+    assert.equal(warningOf(first.container) === null, true, 'the user asked to run them, so this window runs them');
+    assert.equal(frameOf(first.container)?.getAttribute('src'), ALLOWED);
+    await first.cleanup();
+    const again = await openWindow({ html: 'scripted' });
+    assert.ok(warningOf(again.container), 'asked again: the choice could not be stored');
+    assert.equal(frameOf(again.container)?.getAttribute('src'), BLOCKED);
+  });
 });

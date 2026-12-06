@@ -7,7 +7,9 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import { withLocalHttpServer } from '../testing/localHttpTestServer.js';
-import { createDecisionRoutes, DECISION_FAILURE_STATUS, DECISION_ROUTE_ERROR_CODES } from './decisionRoutes.js';
+import { createDecisionFrameRoutes, createDecisionRoutes, DECISION_FAILURE_STATUS, DECISION_ROUTE_ERROR_CODES } from './decisionRoutes.js';
+import { createSecurityHeadersMiddleware } from '../middleware/securityHeaders.js';
+import { DECISION_FRAME_TOKEN_TTL_MS, DecisionFrameTokens } from '../services/decision/decisionFrameTokens.js';
 import { createAuthMiddleware } from '../middleware/authMiddleware.js';
 import { AuthService } from '../services/AuthService.js';
 import { CryptoService } from '../services/CryptoService.js';
@@ -17,7 +19,7 @@ import type { SqliteDatabase } from '../utils/nodeSqlite.js';
 import type { DecisionService } from '../services/decision/DecisionService.js';
 import { decisionExportFileName } from '../services/decision/decisionExportHtml.js';
 import { createHash } from 'node:crypto';
-import { decisionBackgroundFrame } from '../services/decision/decisionHtmlFrame.js';
+import { buildDecisionHtmlDocument, DECISION_HTML_FRAME_SCRIPT_CSP_SOURCE, decisionHtmlFramePolicy } from '../services/decision/decisionHtmlFrame.js';
 
 const body = JSON.stringify({
   title: 'Login persistence',
@@ -584,25 +586,112 @@ test('IR-DEC-006 AC-4 AC-5 AC-6 AC-7 FR-DEC-007 AC-9: the import routes stage as
   });
 });
 
-// @req SEC-DEC-004 AC-2
+// @req SEC-DEC-004 AC-1 AC-2 AC-3 AC-4
 // @req FR-DEC-003 AC-23
-test('SEC-DEC-004 AC-2 FR-DEC-003 AC-23: the window REST answer carries the frame of the shared wrapper only for a request with backgroundHtml', async () => {
+/** The two routers as index.ts mounts them: the issuing route behind the JWT, the frame route without it, the app headers on both. */
+async function withFrameRoutes(service: DecisionService, run: (fixture: { request: (method: string, p: string, token?: string) => Promise<{ status: number; headers: Record<string, unknown>; body: string }> }, tokens: DecisionFrameTokens, clock: { now: number }) => Promise<void>): Promise<void> {
+  const authService = new AuthService({ password: 'unused-password', durationMs: 60000, jwtSecret: 'decision-frame-auth-jwt-secret' }, new CryptoService('decision-frame-auth-test'));
+  const clock = { now: 5_000_000 };
+  const tokens = new DecisionFrameTokens({ now: () => clock.now });
+  const app = express();
+  app.use(createSecurityHeadersMiddleware());
+  app.use(express.json());
+  app.use('/api/decisions', createAuthMiddleware(() => authService), createDecisionRoutes(() => service, tokens));
+  app.use('/api/decision-frames', createDecisionFrameRoutes(() => service, tokens));
+  await withLocalHttpServer(app, async (fixture) => {
+    await run({
+      request: async (method, p, bearer) => {
+        const response = await fixture.request({ method, path: p, headers: bearer === undefined ? {} : { authorization: 'Bearer ' + bearer } });
+        return { status: response.statusCode, headers: response.headers as Record<string, unknown>, body: response.body };
+      },
+    }, tokens, clock);
+  });
+}
+const scriptSrcOf = (policy: unknown) => String(policy ?? '').split(';').map((part) => part.trim()).find((part) => part.startsWith('script-src ')) ?? '';
+
+test('SEC-DEC-004 AC-1: frame tokens are issued only to a JWT request, name the request, and the window REST answers carry no frame documents', async () => {
   await withFeature(async (service) => {
     const html = '<p onclick="go()">Hi</p>';
-    const framedBody = JSON.stringify({ ...JSON.parse(body), backgroundHtml: html });
     assert.equal(service.register({ body, requester }).ok, true);
-    const registered = service.register({ body: framedBody, requester });
-    assert.equal(registered.ok, true, JSON.stringify(registered));
-    await withRoutes(service, async (call) => {
-      const plain = await call('GET', '/api/decisions/DR-0001');
-      assert.equal('backgroundFrame' in plain.json.decision, false);
-      const framed = await call('GET', '/api/decisions/DR-0002');
-      assert.equal(framed.status, 200);
-      assert.deepEqual(framed.json.decision.backgroundFrame, decisionBackgroundFrame(JSON.parse(framedBody)));
-      assert.equal(framed.json.decision.request.backgroundHtml, html, 'the stored HTML as it is');
-      const saved = await call('PUT', '/api/decisions/DR-0002/draft', draft);
+    assert.equal(service.register({ body: JSON.stringify({ ...JSON.parse(body), backgroundHtml: html }), requester }).ok, true);
+    assert.equal(service.register({ body: JSON.stringify({ ...JSON.parse(body), backgroundHtml: '<p>plain</p>' }), requester }).ok, true);
+    const authService = new AuthService({ password: 'unused-password', durationMs: 60000, jwtSecret: 'decision-frame-auth-jwt-secret' }, new CryptoService('decision-frame-auth-test'));
+    const tokens = new DecisionFrameTokens();
+    const app = express();
+    app.use(express.json());
+    app.use('/api/decisions', createAuthMiddleware(() => authService), createDecisionRoutes(() => service, tokens));
+    const { token: jwt } = authService.issueToken();
+    await withLocalHttpServer(app, async (fixture) => {
+      const call = async (method: string, p: string, bearer?: string, data?: unknown) => {
+        const headers: Record<string, string> = bearer === undefined ? {} : { authorization: 'Bearer ' + bearer };
+        if (data !== undefined) headers['content-type'] = 'application/json';
+        const response = await fixture.request({ method, path: p, headers, body: data === undefined ? undefined : JSON.stringify(data) });
+        return { status: response.statusCode, json: response.body ? JSON.parse(response.body) : null };
+      };
+      assert.equal((await call('POST', '/api/decisions/DR-0002/background-frame')).status, 401, 'no JWT, no token');
+      const none = await call('POST', '/api/decisions/DR-0001/background-frame', jwt);
+      assert.deepEqual([none.status, none.json.frame], [200, null], 'a request without backgroundHtml has no frame');
+      const scripted = await call('POST', '/api/decisions/DR-0002/background-frame', jwt);
+      assert.equal(scripted.status, 200);
+      assert.equal(scripted.json.frame.scripted, true);
+      assert.deepEqual(tokens.use(scripted.json.frame.blocked, 'DR-0002'), { decisionId: 'DR-0002', scripts: false });
+      assert.deepEqual(tokens.use(scripted.json.frame.allowed, 'DR-0002'), { decisionId: 'DR-0002', scripts: true });
+      const plain = await call('POST', '/api/decisions/DR-0003/background-frame', jwt);
+      assert.deepEqual([plain.json.frame.scripted, plain.json.frame.allowed], [false, null], 'nothing to allow');
+      assert.equal((await call('POST', '/api/decisions/DR-0099/background-frame', jwt)).status, 404);
+      const got = await call('GET', '/api/decisions/DR-0002', jwt);
+      assert.equal('backgroundFrame' in got.json.decision, false, 'no documents in the REST answer');
+      assert.equal(got.json.decision.request.backgroundHtml, html, 'the stored HTML as it is');
+      const saved = await call('PUT', '/api/decisions/DR-0002/draft', jwt, draft);
       assert.equal(saved.status, 200);
-      assert.deepEqual(saved.json.decision.backgroundFrame, framed.json.decision.backgroundFrame, 'every decision answer keeps the frame');
+      assert.equal('backgroundFrame' in saved.json.decision, false, 'nor in the draft save answer');
     });
   });
+});
+
+test('SEC-DEC-004 AC-1 AC-3 AC-4: the frame route serves the shared document with its own CSP header, frame-ancestors self and same-origin framing', async () => {
+  await withFeature(async (service) => {
+    const html = '<p onclick="go()">Hi</p><script>x()</script>';
+    assert.equal(service.register({ body: JSON.stringify({ ...JSON.parse(body), backgroundHtml: html }), requester }).ok, true);
+    await withFrameRoutes(service, async (fixture, tokens) => {
+      const blocked = tokens.issue({ decisionId: 'DR-0001', scripts: false });
+      const allowed = tokens.issue({ decisionId: 'DR-0001', scripts: true });
+      const shown = await fixture.request('GET', '/api/decision-frames/DR-0001/' + blocked);
+      assert.equal(shown.status, 200);
+      assert.match(String(shown.headers['content-type']), /^text\/html/);
+      assert.equal(shown.body, buildDecisionHtmlDocument(html, { scripts: false }), 'the one shared builder');
+      assert.equal(shown.headers['content-security-policy'], decisionHtmlFramePolicy(false) + "; frame-ancestors 'self'");
+      assert.equal(scriptSrcOf(shown.headers['content-security-policy']), 'script-src ' + DECISION_HTML_FRAME_SCRIPT_CSP_SOURCE, 'only the height script');
+      assert.equal(shown.headers['x-frame-options'], 'SAMEORIGIN', 'the app DENY is eased for this answer only');
+      assert.equal(shown.headers['cache-control'], 'no-store');
+      const open = await fixture.request('GET', '/api/decision-frames/DR-0001/' + allowed);
+      assert.equal(open.body, buildDecisionHtmlDocument(html, { scripts: true }));
+      assert.equal(scriptSrcOf(open.headers['content-security-policy']), "script-src 'unsafe-inline'", 'no hash or nonce beside it');
+      assert.match(String(open.headers['content-security-policy']), /default-src 'none'/);
+      assert.match(String(open.headers['content-security-policy']), /frame-ancestors 'self'/);
+    });
+  });
+});
+
+test('SEC-DEC-004 AC-1: the frame route refuses an unknown, expired or other-request token, and needs no JWT for a good one', async () => {
+  await withFeature(async (service) => {
+    for (const n of [1, 2]) assert.equal(service.register({ body: JSON.stringify({ ...JSON.parse(body), backgroundHtml: '<p>' + n + '</p>' }), requester }).ok, true);
+    await withFrameRoutes(service, async (fixture, tokens, clock) => {
+      const token = tokens.issue({ decisionId: 'DR-0002', scripts: false });
+      assert.equal((await fixture.request('GET', '/api/decision-frames/DR-0001/' + token)).status, 404, 'another request');
+      assert.equal((await fixture.request('GET', '/api/decision-frames/DR-0002/unknown-token')).status, 404);
+      assert.equal((await fixture.request('GET', '/api/decision-frames/DR-0002/' + token)).status, 200, 'no Authorization header needed');
+      clock.now += DECISION_FRAME_TOKEN_TTL_MS;
+      const expired = await fixture.request('GET', '/api/decision-frames/DR-0002/' + token);
+      assert.equal(expired.status, 404, 'expired');
+      assert.equal(expired.headers['x-frame-options'], 'DENY', 'a refusal keeps the app framing rule');
+    });
+  });
+});
+
+test('SEC-DEC-004 AC-1: index.ts mounts the frame route without the JWT, sharing one token store with the issuing route', () => {
+  const source = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+  assert.match(source, /const decisionFrames = new DecisionFrameTokens\(\);/);
+  assert.match(source, /app\.use\('\/api\/decisions', authMiddleware, createDecisionRoutes\([^\n]*, decisionFrames\)\);/);
+  assert.match(source, /app\.use\('\/api\/decision-frames', createDecisionFrameRoutes\([^\n]*, decisionFrames\)\);/);
 });
