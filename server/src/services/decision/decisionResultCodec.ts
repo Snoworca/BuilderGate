@@ -33,6 +33,8 @@ export interface DecisionExportLabels {
   copied: string;
   copyManually: string;
   saved: string;
+  /** @req FR-MSG-039 AC-5: the action shown only when the file is opened inside a frame. */
+  sendToRoom: string;
 }
 
 export interface DecisionExportManifestItem {

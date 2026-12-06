@@ -11,3 +11,52 @@ docs/analysis/terminal-fairness-authority/** -text
 # OBS-BGSTAB-009 asserts byte equality against a fresh producer run and
 # SHA256SUMS.txt pins the same bytes; CRLF translation would break both.
 docs/analysis/2026-09-16.refresh-retained-state-boundary/** -text
+# Preserve the committed bytes of everything the terminal resource consumer manifest pins by
+# sha256 (OPS-BGSTAB-008 AC-4, #160). Its verifier hashes raw working-tree bytes and is itself
+# one of the pinned sources, so it cannot normalise line endings without a re-seal.
+# server/tools/consumer-manifest-line-endings.test.mjs fails when a pinned path is missing here.
+docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.json -text
+docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json -text
+docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/ph-001/differential-green-output.json -text
+docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/ph-001/focused-green-output.txt -text
+docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/ph-001/green-evidence.json -text
+docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/ph-001/report.md -text
+frontend/src/components/Settings/settingsDraftHelpers.ts text eol=lf
+frontend/src/components/Terminal/TerminalContainer.tsx text eol=lf
+frontend/src/components/Terminal/TerminalView.tsx text eol=lf
+frontend/src/contexts/WebSocketContext.tsx text eol=lf
+frontend/src/hooks/useTerminalRuntimeResidency.ts text eol=lf
+frontend/src/services/tokenStorage.ts text eol=lf
+frontend/src/types/settings.ts text eol=lf
+frontend/src/utils/binaryFrameCodec.ts text eol=lf
+frontend/src/utils/inputReliabilityMode.ts text eol=lf
+frontend/src/utils/pendingInputExpiry.ts text eol=lf
+frontend/src/utils/terminalGraceBuffer.ts text eol=lf
+frontend/src/utils/terminalHiddenOutput.ts text eol=lf
+frontend/src/utils/terminalOutputHotPath.ts text eol=lf
+frontend/src/utils/terminalOutputScheduler.ts text eol=lf
+frontend/src/utils/terminalSnapshot.ts text eol=lf
+frontend/src/utils/terminalViewAttributes.ts text eol=lf
+frontend/src/utils/terminalWriteCoordinator.ts text eol=lf
+frontend/src/utils/visibleOutputRecovery.ts text eol=lf
+frontend/src/utils/webSocketBackpressure.ts text eol=lf
+server/src/index.ts text eol=lf
+server/src/schemas/config.schema.ts text eol=lf
+server/src/services/ConfigFileRepository.ts text eol=lf
+server/src/services/McpToolService.ts text eol=lf
+server/src/services/RuntimeConfigStore.test.ts text eol=lf
+server/src/services/RuntimeConfigStore.ts text eol=lf
+server/src/services/SessionManager.ts text eol=lf
+server/src/services/SettingsService.ts text eol=lf
+server/src/services/TerminalAuthorityProductionAdapter.ts text eol=lf
+server/src/services/TerminalResourcePolicy.test.ts text eol=lf
+server/src/services/TerminalResourcePolicyInventory.ts text eol=lf
+server/src/services/TerminalResourcePolicyObservations.ts text eol=lf
+server/src/types/config.types.ts text eol=lf
+server/src/types/settings.types.ts text eol=lf
+server/src/utils/config.ts text eol=lf
+server/src/utils/configStrictLoader.ts text eol=lf
+server/src/utils/headlessOutputQueue.ts text eol=lf
+server/src/utils/headlessTerminal.ts text eol=lf
+tools/wave3/terminal-resource-consumer-manifest.test.mjs text eol=lf
+tools/wave3/terminal-resource-policy-differential.ts text eol=lf

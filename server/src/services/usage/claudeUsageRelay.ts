@@ -11,6 +11,8 @@ import type { UsageReading, UsageSource, UsageWindowKind, UsageWindowReading } f
 
 export const CLAUDE_RELAY_FILE = 'buildergate-usage-relay.mjs';
 export const CLAUDE_USAGE_FILE = 'buildergate-usage.json';
+/** FR-USAGE-002 AC-7: what each Claude session last reported, and when the relay saw the login. */
+export const CLAUDE_SESSIONS_FILE = 'buildergate-usage-sessions.json';
 /** Holds the statusLine the relay replaced, so it can run it and so turning off can restore it. */
 export const CLAUDE_RELAY_STATE_FILE = 'buildergate-statusline.json';
 
@@ -21,7 +23,7 @@ export function claudeRelaySource(): string {
 // runs the statusline it replaced with the same input. Turn it off in BuilderGate to restore it.
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -87,51 +89,100 @@ function mergeWindow(previous, next, now) {
 const SESSION_KEEP_MS = 8 * 24 * 60 * 60 * 1000;
 const SESSION_MAX = 200;
 
-const SESSIONS_FILE = path.join(dir, 'buildergate-usage-sessions.json');
+const SESSIONS_FILE = path.join(dir, '${CLAUDE_SESSIONS_FILE}');
 
-function readSessions() {
+// On Windows a rename fails while another Claude session is renaming onto the same file; try a
+// few times, and never leave the temp file behind (the next render records again anyway).
+function writeAtomic(file, text) {
+  const tmp = file + '.' + process.pid + '.tmp';
+  writeFileSync(tmp, text, { mode: 0o600 });
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      renameSync(tmp, file);
+      return;
+    } catch (error) {
+      if (attempt >= 4) {
+        try { rmSync(tmp, { force: true }); } catch {}
+        throw error;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15);
+    }
+  }
+}
+
+function readMemory() {
   const stored = readJson(SESSIONS_FILE);
-  return stored && stored.version === 1 && stored.sessions ? stored.sessions : {};
+  const valid = stored && stored.version === 1 && stored.sessions;
+  return { sessions: valid ? stored.sessions : {}, login: valid && stored.login ? stored.login : null };
+}
+
+function saveMemory(memory) {
+  try { writeAtomic(SESSIONS_FILE, JSON.stringify({ version: 1, login: memory.login, sessions: memory.sessions })); } catch {}
 }
 
 /** Stores what this session reported. Called only once the report is settled (recorded or skipped). */
-function rememberSession(sessions, sessionId, signature, now) {
-  sessions[sessionId] = { signature, at: now };
-  const kept = Object.entries(sessions)
+function rememberSession(memory, sessionId, signature, now) {
+  memory.sessions[sessionId] = { signature, at: now };
+  memory.sessions = Object.fromEntries(Object.entries(memory.sessions)
     .filter(([, entry]) => entry && now - entry.at < SESSION_KEEP_MS)
     .sort((a, b) => b[1].at - a[1].at)
-    .slice(0, SESSION_MAX);
-  try {
-    const tmp = SESSIONS_FILE + '.' + process.pid + '.tmp';
-    writeFileSync(tmp, JSON.stringify({ version: 1, sessions: Object.fromEntries(kept) }), { mode: 0o600 });
-    renameSync(tmp, SESSIONS_FILE);
-  } catch {}
+    .slice(0, SESSION_MAX));
+  saveMemory(memory);
 }
+
+// @req FR-USAGE-002 AC-7: the time the relay first saw the account logged in now. A switch back
+// and forth starts it again, so sessions begun under the other account count as older.
+function noteLogin(memory, key, now) {
+  if (memory.login && memory.login.key === key) return false;
+  memory.login = { key, since: now };
+  return true;
+}
+
+/** When the session began: its transcript's creation. Null when that cannot be told. */
+function sessionStart(input) {
+  const file = typeof input.transcript_path === 'string' ? input.transcript_path : null;
+  const stat = file ? statSync(file, { throwIfNoEntry: false }) : undefined;
+  return stat && stat.birthtimeMs > 0 ? stat.birthtimeMs : null;
+}
+
+// File times come from a coarser clock than Date.now(), so a transcript made right after the login
+// was noted can look a little older than it.
+const CLOCK_SLACK_MS = 50;
 
 function record(input) {
   const limits = input && input.rate_limits;
   const fiveHour = windowOf(limits && limits.five_hour);
   const sevenDay = windowOf(limits && limits.seven_day);
-  if (!fiveHour && !sevenDay) return;
+  const sessionId = input && typeof input.session_id === 'string' ? input.session_id : null;
+  if (!fiveHour && !sevenDay && !sessionId) return;
   const who = account();
   const key = who ? who.key : 'unknown';
+  const now = Date.now();
+  const memory = sessionId ? readMemory() : null;
+  const loginMoved = memory ? noteLogin(memory, key, now) : false;
+  if (!fiveHour && !sevenDay) {
+    // @req FR-USAGE-002 AC-7: a new session renders before its first call. Remembered with no
+    // numbers, its first call counts as news; the render also marks the login it runs under.
+    if (!memory.sessions[sessionId]) rememberSession(memory, sessionId, null, now);
+    else if (loginMoved) saveMemory(memory);
+    return;
+  }
   const file = path.join(dir, '${CLAUDE_USAGE_FILE}');
   const current = readJson(file);
   const data = current && current.version === 1 && current.accounts ? current : { version: 1, accounts: {} };
   const previous = data.accounts[key] || {};
-  const now = Date.now();
   // FR-USAGE-002 AC-7: a re-render with the numbers this session already reported is not news, and
   // after an account switch those numbers may belong to the previous account. Only a change means
   // the session has just made a call, which runs as the account logged in now.
-  const sessionId = input && typeof input.session_id === 'string' ? input.session_id : null;
-  const sessions = sessionId ? readSessions() : null;
   const signature = JSON.stringify([fiveHour, sevenDay]);
   if (sessionId) {
-    const seen = sessions[sessionId];
-    // A first sighting cannot tell fresh numbers from old ones; it only fills an empty account.
-    const isNew = seen ? seen.signature !== signature : !data.accounts[key];
+    const seen = memory.sessions[sessionId];
+    // @req FR-USAGE-002 AC-7: a first sighting is news when the account has no record yet or the
+    // session began after this login; a session older than the login may hold the previous account's numbers.
+    const started = seen ? null : sessionStart(input);
+    const isNew = seen ? seen.signature !== signature : !data.accounts[key] || (started !== null && started >= memory.login.since - CLOCK_SLACK_MS);
     if (!isNew) {
-      rememberSession(sessions, sessionId, signature, now);
+      rememberSession(memory, sessionId, signature, now);
       return;
     }
   }
@@ -142,24 +193,9 @@ function record(input) {
     five_hour: mergeWindow(previous.five_hour, fiveHour, now),
     seven_day: mergeWindow(previous.seven_day, sevenDay, now),
   };
-  const tmp = file + '.' + process.pid + '.tmp';
-  writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
-  // On Windows a rename fails while another Claude session is renaming onto the same file; try a
-  // few times, and never leave the temp file behind (the next render records again anyway).
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      renameSync(tmp, file);
-      // Only now is the report recorded; a failed write leaves the session free to report it again.
-      if (sessionId) rememberSession(sessions, sessionId, signature, now);
-      return;
-    } catch (error) {
-      if (attempt >= 4) {
-        try { rmSync(tmp, { force: true }); } catch {}
-        throw error;
-      }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15);
-    }
-  }
+  writeAtomic(file, JSON.stringify(data, null, 2));
+  // Only now is the report recorded; a failed write leaves the session free to report it again.
+  if (sessionId) rememberSession(memory, sessionId, signature, now);
 }
 
 // Claude Code runs commands on Windows in Git Bash, so the original statusline does too. The bash
@@ -276,6 +312,22 @@ export async function installClaudeRelay(options: InstallOptions): Promise<void>
   const base = isRelayCommand(current?.command) ? current : (current ?? {});
   settings.statusLine = { ...base, type: 'command', command };
   await writeJsonAtomic(settingsPath, settings);
+  await removeStaleRelayTemps(options.configDir);
+}
+
+/** A temp file younger than this may belong to a relay writing right now. */
+const STALE_TEMP_MS = 60_000;
+
+/** @req FR-USAGE-002 AC-7: temp files earlier relays left when a rename failed. */
+async function removeStaleRelayTemps(configDir: string): Promise<void> {
+  const ours = (name: string) => name.endsWith('.tmp') && [CLAUDE_USAGE_FILE, CLAUDE_SESSIONS_FILE].some((base) => name.startsWith(`${base}.`));
+  const names = await fs.readdir(configDir).catch(() => [] as string[]);
+  const now = Date.now();
+  await Promise.all(names.filter(ours).map(async (name) => {
+    const file = path.join(configDir, name);
+    const stat = await fs.stat(file).catch(() => null);
+    if (stat && now - stat.mtimeMs > STALE_TEMP_MS) await fs.rm(file, { force: true });
+  }));
 }
 
 /** FR-USAGE-003 AC-2. */

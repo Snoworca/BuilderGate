@@ -51,9 +51,10 @@ test('TC-REQ-FR-MDE-023-AC2-01: the toggle shows a source icon in the md editor 
 test('TC-REQ-FR-MDE-023-AC4-01: switching views remounts with the text being edited and keeps the one save controller', () => {
   const panel = read('components/editor/EditorDocumentPanel.tsx');
   // The text currently in the editor, kept by the save listener, is what the next view mounts with.
-  assert.match(panel, /liveBodyRef\.current = update\.state\.sliceDoc\(\)/);
+  // FR-MDE-015: it is read in the saved form -- each line joined with the break it was read with.
+  assert.match(panel, /liveBodyRef\.current = \(\) => sliceWithLineEndings\(state\)/);
   assert.match(panel, /markdownSource: mountBody/);
-  assert.match(panel, /setMountBody\(liveBodyRef\.current\)/);
+  assert.match(panel, /setMountBody\(liveBodyRef\.current\(\)\)/);
   // The code editor draws markdown with the markdown grammar.
   assert.match(panel, /language=\{shown === 'markdown-raw' \? 'markdown' : mode\.language\}/);
   // Still exactly one save controller.

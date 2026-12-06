@@ -1,0 +1,71 @@
+{
+  "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+  "date": "2026-12-06",
+  "server": {
+    "port": 2222,
+    "mcp": 23333,
+    "production_ports_untouched": true
+  },
+  "checks": [
+    {
+      "head": "b3362d58",
+      "item": "#368 markdown GitHub style + HTML background frame (token route, CSP frame-ancestors self + sandbox, script warning, no allow-same-origin)",
+      "result": "pass"
+    },
+    {
+      "head": "b3362d58",
+      "item": "#366 maximize button and title-bar double-click",
+      "result": "pass"
+    },
+    {
+      "head": "b3362d58",
+      "item": "#367 question field wording, rows=3, button height matches",
+      "result": "pass"
+    },
+    {
+      "head": "b3362d58",
+      "item": "#369 fold chosen answers",
+      "result": "fail: .decision-summary-answer-list display:flex overrode [hidden]; fixed in 3c05d628 (test) + 26fd93b4 (fix), merged e7c0d228"
+    },
+    {
+      "head": "e7c0d228",
+      "item": "#369 recheck: folded list display none / height 0, kept after reload, shown again when expanded",
+      "result": "pass"
+    },
+    {
+      "head": "b3362d58",
+      "item": "#371 Press Enter on by default; after Insert now the window closed, the app moved to the target terminal and Enter was pressed",
+      "result": "pass (automatic delivery to an agent-foreground session not exercised)"
+    },
+    {
+      "head": "b3362d58",
+      "item": "#364/#365 usage grid with 5h and weekly bars",
+      "result": "pass"
+    },
+    {
+      "head": "b3362d58",
+      "item": "#372 mixed CRLF/LF file: no NL glyphs, saved bytes keep each untouched line ending (cmp equal)",
+      "result": "pass"
+    },
+    {
+      "head": "b3362d58",
+      "item": "#373 buildergate.usage.get over MCP 23333 answers servers[].accounts[] with email and windows",
+      "result": "pass"
+    }
+  ],
+  "regression": {
+    "command": "bash docs/research/messenger-attachments/waves/verify.sh",
+    "head": "b3362d58",
+    "exit_code": 0,
+    "server": "1126/1126",
+    "frontend": "815/815"
+  },
+  "reviews": {
+    "functional_rereview": "pass",
+    "security_rereview": "pass (low residuals: frame remount token -> fixed 12e9f0e5)"
+  },
+  "residual": [
+    "MCP serverInfo.version hardcoded 0.10.13 in server/src/services/McpToolService.ts:200 (out of scope)",
+    "FR-USAGE-007 AC-4 and FR-USAGE-002 AC-6 unchecked from before this run"
+  ]
+}

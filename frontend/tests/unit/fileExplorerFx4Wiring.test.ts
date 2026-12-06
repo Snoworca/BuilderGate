@@ -111,7 +111,7 @@ test('[FR-FEX-009 AC-2] 목록 요청 시점의 seq 를 sinceSeq 로 SYNC_LIST �
 });
 
 test('[FR-FEX-004 AC-6] useStageRect 는 비활성일 때 null 을 파생하고 effect 안에서 setRect(null) 을 부르지 않는다', () => {
-  const win = read('components/fileExplorer/FileExplorerWindow.tsx');
+  const win = read('hooks/useStageRect.ts');
   const hook = between(win, 'function useStageRect(', '\n}\n', 'useStageRect');
   lacks(hook, /setRect\(\s*null\s*\)/, 'useStageRect clears its state from the effect (react-hooks/set-state-in-effect)');
   has(hook, /return\s+active\s*\?\s*rect\s*:\s*null\s*;/, 'useStageRect does not derive null when inactive');

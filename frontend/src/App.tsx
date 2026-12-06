@@ -26,7 +26,8 @@ import {
   useResetLatchWhenNotMobile,
   useSpecialKeyboardPanel,
 } from './components/MobileKeyboard';
-import { commandPresetApi, decisionApi, decisionListApi, fileApi, loopApi, sessionApi } from './services/api';
+import { commandPresetApi, decisionApi, decisionBatchApi, decisionListApi, fileApi, loopApi, sessionApi } from './services/api';
+import { decisionBatchOthers } from './components/decision/decisionBatchModel';
 import { MessageBox } from './components/dialog/MessageBox';
 import { decideTerminalPathOpen, subscribeTerminalPathOpen } from './utils/terminalPathOpen';
 import type { TerminalPathsAtPoint } from './utils/terminalPathLinks';
@@ -121,6 +122,7 @@ import { useDecisionDeepLink } from './components/decision/decisionDeepLink';
 import { useDecisionListOpen } from './components/decision/DecisionList';
 import { useDecisions } from './components/decision/useDecisions';
 import { closeDecision, openDecision, openDecisionIds, showDecisionPage, useOpenDecisions } from './components/decision/decisionWindowStore';
+import { createGoToTerminal } from './components/decision/decisionGoToTerminal';
 import {
   closeDecisionList,
   decisionFeedClient,
@@ -606,6 +608,18 @@ function AppContent() {
     if (specialKeyboardOpenRef.current) return;
     terminalRefsMap.current.get(tabId)?.current?.focus();
   }, []);
+
+  // FR-DEC-007 AC-3 AC-13 AC-15: the one way every decision surface brings a session's terminal forward.
+  const goToDecisionTerminal = useMemo(() => createGoToTerminal({
+    tabs: () => wmRef.current.tabs,
+    focusMainWindow: () => window.focus(),
+    showWorkspaceScreen: () => setScreen('workspace'),
+    activateWorkspace: (workspaceId) => wmRef.current.setActiveWorkspaceId(workspaceId),
+    activateTab: (workspaceId, tabId) => wmRef.current.setActiveTab(workspaceId, tabId),
+    focusTerminal: (tabId) => { window.requestAnimationFrame(() => focusTerminal(tabId)); },
+  }), [focusTerminal]);
+  // @req FR-DEC-019 AC-1 AC-6: Send all of the decision list, whose typed lines go to their terminals the same way.
+  const decisionListBatch = useMemo(() => ({ client: decisionBatchApi, onGoToTerminal: goToDecisionTerminal }), [goToDecisionTerminal]);
 
   const handleRegisteredPresetPaste = useCallback((tabId: string, preset: CommandPreset) => {
     const validation = buildCommandPresetPasteInput(preset);
@@ -1729,14 +1743,14 @@ function AppContent() {
         onLater={() => setDecisionNotice(null)}
       />
       {decisionListOpen && (
-        <DecisionListWindow surface={decisionSurfaceFor({ touch: isTouchInput, page: false })} rows={decisions.rows} workspaceId={wm.activeWorkspaceId} client={decisionListApi} onClose={closeDecisionList} />
+        <DecisionListWindow surface={decisionSurfaceFor({ touch: isTouchInput, page: false })} rows={decisions.rows} workspaceId={wm.activeWorkspaceId} client={decisionListApi} onClose={closeDecisionList} batch={decisionListBatch} />
       )}
       {decisionAddress.id !== null && (
-        <DecisionWindow key={'page-' + decisionAddress.id} id={decisionAddress.id} surface={decisionSurfaceFor({ touch: isTouchInput, page: true })} client={decisionApi} onClose={decisionAddress.close} />
+        <DecisionWindow key={'page-' + decisionAddress.id} id={decisionAddress.id} surface={decisionSurfaceFor({ touch: isTouchInput, page: true })} client={decisionApi} onClose={decisionAddress.close} onGoToTerminal={goToDecisionTerminal} batchOthers={decisionBatchOthers(decisions.rows, decisionAddress.id)} />
       )}
       {/* FR-DEC-010: full-screen phone surfaces share one z-index, so a request opened from the list or the page comes last. */}
       {openDecisions.map((id) => (
-        <DecisionWindow key={id} id={id} surface={decisionSurfaceFor({ touch: isTouchInput, page: false })} client={decisionApi} onClose={() => closeDecision(id)} />
+        <DecisionWindow key={id} id={id} surface={decisionSurfaceFor({ touch: isTouchInput, page: false })} client={decisionApi} onClose={() => closeDecision(id)} onGoToTerminal={goToDecisionTerminal} batchOthers={decisionBatchOthers(decisions.rows, id)} />
       ))}
 
       <MessengerLayer

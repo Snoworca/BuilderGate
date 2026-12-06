@@ -4,7 +4,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import JSON5 from 'json5';
 import { renderBootstrapConfigTemplate } from './configTemplate.js';
-import { workspaceSchema } from '../schemas/config.schema.js';
+import { stabilityModesSchema, workspaceSchema } from '../schemas/config.schema.js';
 
 test('FR-BGSTAB-025 bootstrap templates omit every retired setting on both platforms', () => {
   for (const platform of ['linux', 'win32'] as const) {
@@ -41,7 +41,11 @@ test('renderBootstrapConfigTemplate includes resourceLimits defaults', () => {
   assert.match(rendered, /hiddenRuntimeTtlMs:\s*600000/);
   assert.match(rendered, /stabilityModes:\s*\{/);
   assert.match(rendered, /headlessQueueMode:\s*"observe"/);
-  assert.match(rendered, /wsSendMode:\s*"direct"/);
+  assert.equal(
+    JSON5.parse(rendered).stabilityModes.wsSendMode,
+    stabilityModesSchema.parse(undefined).wsSendMode,
+    'MIG-BGSTAB-007 AC-3: the template carries another wsSendMode than the schema default',
+  );
   assert.match(rendered, /frontendRuntimeResidency:\s*"bounded"/);
   assert.match(rendered, /processCleanup:\s*\{/);
   assert.match(rendered, /mode:\s*"observe"/);
@@ -71,7 +75,12 @@ test('config.json5.example documents resourceLimits defaults', async () => {
   assert.doesNotMatch(example, /sampleIntervalMs\s*:/);
   assert.match(example, /stabilityModes:\s*\{/);
   assert.match(example, /headlessQueueMode:\s*"observe"/);
-  assert.match(example, /wsSendMode:\s*"direct"/);
+  // Parsed, not matched as text: a comment in the example spells the default too.
+  assert.equal(
+    JSON5.parse(example).stabilityModes.wsSendMode,
+    stabilityModesSchema.parse(undefined).wsSendMode,
+    'MIG-BGSTAB-007 AC-3: the example carries another wsSendMode than the schema default',
+  );
   assert.match(example, /frontendRuntimeResidency:\s*"bounded"/);
   assert.match(example, /processCleanup:\s*\{/);
   assert.match(example, /mode:\s*"observe"/);

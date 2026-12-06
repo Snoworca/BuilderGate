@@ -200,6 +200,11 @@ const TEXT_CASES: ReadonlyArray<readonly [string, readonly Layer[]]> = [
       ['a code block in ' + where, [...base, D('.decision-md pre?'), D('.decision-md pre code?')]] as const,
       ['a table header in ' + where, [...base, D('.decision-md table?'), D('.decision-md th?')]] as const,
       ['a table cell in ' + where, [...base, D('.decision-md table?'), D('.decision-md td?')]] as const,
+      // FR-DEC-003 AC-22: the GitHub markdown style paints a striped row, a sixth heading, a quote and a link.
+      ['a striped table cell in ' + where, [...base, D('.decision-md table?'), D('.decision-md tr:nth-child(2n)'), D('.decision-md td?')]] as const,
+      ['a sixth-level heading in ' + where, [...base, D('.decision-md h6')]] as const,
+      ['a quote in ' + where, [...base, D('.decision-md blockquote')]] as const,
+      ['a link in ' + where, [...base, D('.decision-md a')]] as const,
     ]),
   ...ROW_STATES.map(([state, row]) => ['the decide-later label, ' + state, [SURFACE, CARD, row, D('.decision-later .decision-option-label')]] as const),
   ...([['the background', [SURFACE]], ['an item detail', [SURFACE, CARD]], ['a reference', [SURFACE, CARD, D('.decision-ref-panel')]]] as const)

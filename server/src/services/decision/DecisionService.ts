@@ -6,10 +6,20 @@ import { isFilledText, isLongerThan, textOf, textOrNull } from './decisionReques
 import { decisionExportLang, type DecisionExportTheme } from './decisionExportForm.js';
 import { DECISION_EXPORT_MAX_BYTES, buildDecisionExportHtml, type DecisionExportDiagram, type DecisionExportFile } from './decisionExportHtml.js';
 import { parseDecisionResultText } from './decisionResultCodec.js';
+import { randomUUID } from 'node:crypto';
+import {
+  DecisionBatches,
+  decisionBatchChoice,
+  type DecisionBatchAction,
+  type DecisionBatchDeliveryFacts,
+  type DecisionBatchExclusion,
+  type DecisionBatchView,
+} from './decisionBatchDelivery.js';
 import {
   DECISION_CANCELLABLE_REVISION,
   DecisionDelivery,
   decisionDeliveryAccepts,
+  decisionDeliveryActions,
   type DecisionDeliveryView,
   type DecisionExplanationAction,
   type DecisionHoldReason,
@@ -69,6 +79,8 @@ export interface DecisionServiceDeps {
   sessions: DecisionSessionDirectory;
   /** What the target terminal shows (FR-DEC-006); without it nothing is typed and deliveries stay waiting. */
   terminal?: DecisionTerminal;
+  /** IR-DEC-008 AC-4: the waits of a batch between the results of one session; a timer when not given. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 /** Who asked: read from the caller's connection, never from the request body. */
@@ -145,7 +157,32 @@ export interface DecisionListRow extends Omit<DecisionRequestRecord, 'deliveredT
   draftAnswered: number;
   /** FR-DEC-009 AC-1: the answered explanation questions not yet read (read_at NULL), the header dot. */
   unreadAnswers: number;
+  /** IR-DEC-008 AC-1: the first hold reason of a waiting delivery; null otherwise. */
+  deliveryReason: DecisionHoldReason | null;
+  /** IR-DEC-008 AC-1: what Send all calls for this request, or null when it is not sent. */
+  batchAction: DecisionBatchAction | null;
+  /** IR-DEC-008 AC-1: why Send all leaves a waiting or failed delivery out; null when it is sent or not waiting. */
+  batchExclusion: DecisionBatchExclusion | null;
 }
+
+// @req IR-DEC-008 AC-2
+/** One waiting or failed delivery as the Send all confirm screen shows it. */
+export interface DecisionBatchPlanItem {
+  id: string;
+  title: string;
+  targetSessionKey: string | null;
+  decidedAt: string | null;
+  waitingSince: string | null;
+  state: string;
+  reason: DecisionHoldReason | null;
+  failure: string | null;
+  action: DecisionBatchAction | null;
+  exclusion: DecisionBatchExclusion | null;
+  /** The first line of the text delivery would type, without its indentation. */
+  firstLine: string;
+}
+
+export type DecisionBatchOutcome = { ok: true; batch: DecisionBatchView } | DecisionFailure;
 
 export interface DecisionRecord extends DecisionRequestRecord {
   stale: boolean;
@@ -214,7 +251,9 @@ export type DecisionFailure =
   /** The exported file would be above DECISION_EXPORT_MAX_BYTES; nothing was answered or written (IR-DEC-006 AC-10). */
   | { ok: false; code: 'DECISION_EXPORT_TOO_LARGE'; id: string; bytes: number }
   /** The caller has no session folder the exported file could be written into. */
-  | { ok: false; code: 'DECISION_EXPORT_NO_FOLDER'; reason: string };
+  | { ok: false; code: 'DECISION_EXPORT_NO_FOLDER'; reason: string }
+  /** No batch of Send all has this id, or it was dropped after it ended (IR-DEC-008 AC-6). */
+  | { ok: false; code: 'DECISION_BATCH_NOT_FOUND'; id: string };
 
 /** One thing checked on an imported result; the answers entry also counts the items it answers. */
 export interface DecisionImportCheck {
@@ -349,9 +388,10 @@ const draftFieldParams = (input: DecisionDraftInput): [number, string | null, st
 
 // @req FR-DEC-001 AC-3
 // @req FR-DEC-013 AC-2
+// @req FR-DEC-006 AC-2: Enter unless the submit turned it off.
 /** What deciding sets, for a submit and a correction alike: a new revision, decided now, waiting to be typed; parameters from decideParams. */
 const DECIDE_FIELDS = `revision = revision + 1, decided_at = ?, delivery_state = 'waiting', delivery_enter = ?, ${KEEP_OR_SET_DRAFT_FIELDS}`;
-const decideParams = (at: string, input: DecisionDraftInput): unknown[] => [at, input.pressEnter === true ? 1 : 0, ...draftFieldParams(input)];
+const decideParams = (at: string, input: DecisionDraftInput): unknown[] => [at, input.pressEnter === false ? 0 : 1, ...draftFieldParams(input)];
 
 // @req FR-DEC-018 AC-12
 /** SET of a decision made without a filled result: a request that already names a decider now differs from that result. */
@@ -459,13 +499,36 @@ const noteTooLong = (reason: string): DecisionFailure => ({ ok: false, code: 'DE
 // @req IR-DEC-001 AC-8
 const textTooLong = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_TEXT_TOO_LONG', reason });
 
+const timerSleep = (ms: number): Promise<void> => new Promise((resolve) => {
+  const timer = setTimeout(resolve, ms);
+  timer.unref?.();
+});
+
 export class DecisionService {
   private readonly delivery: DecisionDelivery;
+  private readonly batches: DecisionBatches;
 
   constructor(private readonly deps: DecisionServiceDeps) {
     const { db, clock, paster, notifier, terminal } = deps;
     this.delivery = new DecisionDelivery({
       db, clock, paster, notifier, terminal, resultText: (id) => this.resultText(id), promptText: (id, questionId) => this.promptText(id, questionId),
+      ownedByBatch: (id) => this.batches.owns(id),
+    });
+    // @req IR-DEC-008 AC-4 AC-5: a batch types through the same delivery actions as one request.
+    this.batches = new DecisionBatches({
+      port: {
+        delivery: (id) => this.batchFacts(id),
+        act: async (id, action) => {
+          const outcome = await this.deliveryAction(id, { action });
+          return outcome.ok ? { ok: true } : { ok: false, code: outcome.code };
+        },
+        attempt: (id) => this.delivery.enqueue(id),
+        sessionHolds: (sessionKey) => this.delivery.sessionHolds(sessionKey),
+      },
+      clock,
+      sleep: deps.sleep ?? timerSleep,
+      newId: () => randomUUID(),
+      notifier: deps.notifier,
     });
   }
 
@@ -536,6 +599,7 @@ export class DecisionService {
         pendingQuestions: asked.get(row.id) ?? 0,
         draftAnswered: drafted.has(row.id) ? this.draftAnswered(row.id) : 0,
         unreadAnswers: unread.get(row.id) ?? 0,
+        ...this.batchFields(row),
       }));
     return { ok: true, decisions };
   }
@@ -1273,8 +1337,8 @@ export class DecisionService {
   // @req FR-DEC-007 AC-4 AC-5
   /**
    * Insert now, Retry, Choose another session or Record only; any other value is DECISION_INVALID. An action is accepted
-   * when the delivery view offers it, and Record only also wherever Choose another session is, because the target picker
-   * carries it. An action not accepted, or any action while the result is being typed, is refused with the current state.
+   * when the delivery view offers it. An action not accepted, or any action while the result is being typed, is refused
+   * with the current state.
    * Insert now only queues a forced attempt; the others change the delivery through one conditional update.
    */
   async deliveryAction(id: string, input: DecisionDeliveryActionInput): Promise<DecisionDeliveryOutcome> {
@@ -1323,15 +1387,92 @@ export class DecisionService {
     this.delivery.retryWaiting();
   }
 
-  /** Resolves when every delivery attempt queued so far has run. */
-  deliveriesSettled(): Promise<void> {
-    return this.delivery.settled();
+  /** Resolves when every delivery attempt queued so far, and every Send all batch started so far, has run. */
+  async deliveriesSettled(): Promise<void> {
+    await this.batches.settled();
+    await this.delivery.settled();
   }
 
   // @req FR-DEC-006 AC-7
-  /** Before the store closes: no new attempt, and the ones under way finish and are recorded. */
-  stopDeliveries(): Promise<void> {
-    return this.delivery.stop();
+  /** Before the store closes: no new attempt or batch result, and the ones under way finish and are recorded. */
+  async stopDeliveries(): Promise<void> {
+    await this.batches.stopAll();
+    await this.delivery.stop();
+  }
+
+  // @req IR-DEC-008 AC-1
+  /** The light Send all fields of a list row, read from the in-memory holds; no result text is built. */
+  private batchFields(row: Omit<DecisionRequestRecord, 'deliveredText'>): Pick<DecisionListRow, 'deliveryReason' | 'batchAction' | 'batchExclusion'> {
+    const facts = row.status === 'decided' && (row.deliveryState === 'waiting' || row.deliveryState === 'failed') ? this.batchFacts(row.id, row) : null;
+    if (facts === null) return { deliveryReason: null, batchAction: null, batchExclusion: null };
+    const choice = this.batchChoice(row.id, facts);
+    return {
+      deliveryReason: facts.reasons[0] ?? null,
+      batchAction: 'action' in choice ? choice.action : null,
+      batchExclusion: 'exclusion' in choice ? choice.exclusion : null,
+    };
+  }
+
+  // @req IR-DEC-008 AC-1 AC-3
+  /** The delivery of a request as Send all reads it; null for a request that does not exist. */
+  private batchFacts(id: string, known?: Omit<DecisionRequestRecord, 'deliveredText'>): DecisionBatchDeliveryFacts | null {
+    const row = known ?? getDecisionRequest(this.deps.db, id);
+    if (!row) return null;
+    const state = row.status === 'decided' ? row.deliveryState : 'none';
+    const reasons = state === 'waiting' ? this.delivery.heldBy(id) : [];
+    return {
+      state, reasons, actions: decisionDeliveryActions(state, reasons), failure: state === 'failed' ? row.deliveryFailureCode : null,
+      targetSessionKey: row.deliveryTargetSessionKey, decidedAt: row.decidedAt, deliveredAt: row.deliveredAt, enter: row.deliveryEnter === true,
+    };
+  }
+
+  // @req IR-DEC-008 AC-1 AC-2 AC-3
+  /** What Send all does with a request now: nothing more while a running batch has it, else the batch choice. */
+  private batchChoice(id: string, facts: Pick<DecisionBatchDeliveryFacts, 'state' | 'reasons' | 'actions' | 'failure'>): ReturnType<typeof decisionBatchChoice> {
+    return this.batches.owns(id) ? { exclusion: 'ALREADY_SENDING' } : decisionBatchChoice(facts);
+  }
+
+  // @req IR-DEC-008 AC-2
+  /** Every decided request whose delivery waits or failed, in decided order, with what Send all does with it. */
+  deliveryBatchPlan(): DecisionBatchPlanItem[] {
+    return listDecisionRequests(this.deps.db, 'decided')
+      .filter((row) => row.deliveryState === 'waiting' || row.deliveryState === 'failed')
+      .sort((a, b) => (a.decidedAt ?? '').localeCompare(b.decidedAt ?? '') || a.id.localeCompare(b.id))
+      .map((row) => {
+        const view = this.delivery.view(row);
+        const choice = this.batchChoice(row.id, view);
+        return {
+          id: row.id, title: row.title, targetSessionKey: view.targetSessionKey, decidedAt: row.decidedAt, waitingSince: view.waitingSince,
+          state: view.state, reason: view.reason, failure: view.failure,
+          action: 'action' in choice ? choice.action : null, exclusion: 'exclusion' in choice ? choice.exclusion : null,
+          firstLine: (view.text ?? '').split('\n').find((line) => line.trim() !== '')?.trim() ?? '',
+        };
+      });
+  }
+
+  // @req IR-DEC-008 AC-2
+  /** The Send all batches still running, so a screen opened again can show their progress and stop them. */
+  runningDeliveryBatches(): DecisionBatchView[] {
+    return this.batches.running();
+  }
+
+  // @req IR-DEC-008 AC-3
+  /** Starts a Send all batch; it answers at once and runs on. */
+  startDeliveryBatch(input: { ids?: unknown; modes?: unknown }): DecisionBatchOutcome {
+    const started = this.batches.start(input);
+    return started.ok ? started : invalid(started.reason);
+  }
+
+  // @req IR-DEC-008 AC-6
+  deliveryBatch(batchId: string): DecisionBatchOutcome {
+    const batch = this.batches.get(batchId);
+    return batch === null ? { ok: false, code: 'DECISION_BATCH_NOT_FOUND', id: batchId } : { ok: true, batch };
+  }
+
+  // @req IR-DEC-008 AC-7
+  stopDeliveryBatch(batchId: string): DecisionBatchOutcome {
+    const batch = this.batches.stop(batchId);
+    return batch === null ? { ok: false, code: 'DECISION_BATCH_NOT_FOUND', id: batchId } : { ok: true, batch };
   }
 
   // @req FR-DEC-006 AC-9

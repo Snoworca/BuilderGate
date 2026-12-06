@@ -1,4 +1,4 @@
-// @req FR-MSG-026 AC-5 FR-MSG-027 AC-7 FR-MSG-029 AC-7 AC-8 AC-10 FR-MSG-030 AC-1 AC-8 AC-12 AC-15 AC-16
+// @req FR-MSG-026 AC-5 FR-MSG-027 AC-7 FR-MSG-029 AC-7 AC-8 AC-10 FR-MSG-030 AC-1 AC-8 AC-12 AC-15 AC-16 FR-MSG-038 AC-6
 // The messenger settings in Settings. Each change is saved at once through the messenger settings
 // API, not through the page's Save button: these settings live in data/messenger/settings.json.
 import { useEffect, useRef, useState } from 'react';
@@ -116,6 +116,23 @@ function FolderField({ testId, label, value, unavailable, disabled, onMove }: {
         <TextInput id={testId} data-testid={testId} mono value={draft} disabled={disabled} onChange={(event) => setDraft(event.target.value)} />
         <Button size="sm" data-testid={`${testId}-move`} disabled={disabled || !changed} onClick={() => onMove(draft.trim())}>
           {unavailable ? t('settings.messenger.choose') : t('settings.messenger.move')}
+        </Button>
+      </span>
+    </Field>
+  );
+}
+
+/** @req FR-MSG-038 AC-6: the folder agents save room files into; empty means each session's downloads folder. */
+function AgentDownloadField({ value, disabled, onSave }: { value: string; disabled: boolean; onSave: (folder: string) => void }) {
+  const testId = 'settings-messenger-agent-download-dir';
+  const [draft, setDraft] = useState(value);
+  useEffect(() => { setDraft(value); }, [value]);
+  return (
+    <Field className="settings-field-row" label={t('settings.messenger.agentDownloadDir')} htmlFor={testId} help={t('settings.messenger.agentDownloadDirHelp')}>
+      <span className="settings-inline-row">
+        <TextInput id={testId} data-testid={testId} mono value={draft} disabled={disabled} onChange={(event) => setDraft(event.target.value)} />
+        <Button size="sm" data-testid={`${testId}-save`} disabled={disabled || draft.trim() === value} onClick={() => onSave(draft.trim())}>
+          {t('common.save')}
         </Button>
       </span>
     </Field>
@@ -291,6 +308,13 @@ export function MessengerCard({ order, hidden }: { order?: number; /** FR-UIDS-0
           >
             {null}
           </Field>
+        )}
+        {settings !== null && (
+          <AgentDownloadField
+            value={settings.agentDownloadDir ?? ''}
+            disabled={busy}
+            onSave={(folder) => void saveStorage(() => messengerApi.patchSettings({ agentDownloadDir: folder }))}
+          />
         )}
         {settings !== null && settings.storage && (
           <StorageSection

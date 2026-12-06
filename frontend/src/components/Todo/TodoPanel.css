@@ -208,10 +208,8 @@
 }
 
 /* FR-TODO-003 AC-10: under the rows, drawn from the marks' measured boxes. */
+/* Its position is set on the element (FR-TODO-009 AC-11). */
 .todo-tree-lines {
-  position: absolute;
-  left: 0;
-  top: 0;
   pointer-events: none;
   overflow: visible;
 }
@@ -586,4 +584,46 @@
   color: var(--todo-clear);
   font-size: 12px;
   cursor: pointer;
+}
+
+/* @req FR-TODO-009 AC-1: the list goes straight out into a separate window. Until that window has its
+   page the window waits in the page, out of sight and out of the way of the pointer. */
+.window-dialog-layer:has(.todo-window--pending) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* @req FR-TODO-009 AC-2: out in a separate window the list fills it and has no width handle. */
+.todo-panel--window {
+  width: 100%;
+  height: 100%;
+  border-left: none;
+}
+
+/* @req FR-TODO-009 AC-4: the header button while the list is out: a border and a small mark, not
+   only a colour. */
+.header-action-button.is-popped-out {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--accent-text);
+  color: var(--accent-text);
+}
+
+.todo-button__popped {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  display: inline-flex;
+  pointer-events: none;
+}
+
+/* @req FR-TODO-009 AC-10: the list's own container, moved between the panel and the separate window,
+   takes the room under the header like the list did. */
+.todo-panel__slot,
+.todo-panel__body,
+.todo-panel__content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
 }

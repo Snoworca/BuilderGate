@@ -125,6 +125,8 @@ export function createPeerLinkControl(deps: {
   initial: PeerLinkSettings;
   apply: (settings: PeerLinkSettings) => void;
   status: () => unknown[];
+  /** FR-MCP-020 AC-6: why a new node name may not be used (the messenger's rename check), or null. */
+  checkNodeName?: (name: string) => string | null;
 }): PeerLinkControl {
   let current = deps.initial;
   let saving: Promise<unknown> = Promise.resolve();
@@ -160,6 +162,8 @@ export function createPeerLinkControl(deps: {
     update: (patch) => serially(async () => {
       const checked = validatePeerLinkSettings(patch, current);
       if (!checked.ok) return { ok: false, code: 'VALIDATION_ERROR', fieldErrors: checked.fieldErrors };
+      const refusal = checked.settings.nodeName === current.nodeName ? null : deps.checkNodeName?.(checked.settings.nodeName) ?? null;
+      if (refusal) return { ok: false, code: 'VALIDATION_ERROR', fieldErrors: { nodeName: refusal } };
       return commit(checked.settings);
     }),
     learnFingerprint: (name, url, fingerprint) => serially(async () => {

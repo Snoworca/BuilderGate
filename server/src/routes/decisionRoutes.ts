@@ -2,9 +2,11 @@
 // reads the request and answers the service's outcome.
 import { Router, type Request, type Response } from 'express';
 import { DECISION_STORE_UNAVAILABLE } from '../services/decision/decisionDatabase.js';
+import type { DecisionFrameTokens } from '../services/decision/decisionFrameTokens.js';
+import { buildDecisionHtmlDocument, decisionBackgroundHtml, decisionHtmlFramePolicy, decisionHtmlHasScripts } from '../services/decision/decisionHtmlFrame.js';
 import {
   DECISION_IMPORT_BY_USER,
-  type DecisionDeliveryOutcome, type DecisionDraftInput, type DecisionExplanationsOutcome, type DecisionFailure, type DecisionOutcome, type DecisionService,
+  type DecisionBatchOutcome, type DecisionDeliveryOutcome, type DecisionDraftInput, type DecisionExplanationsOutcome, type DecisionFailure, type DecisionOutcome, type DecisionService,
 } from '../services/decision/DecisionService.js';
 
 const FAILURE_STATUS = {
@@ -24,6 +26,7 @@ const FAILURE_STATUS = {
   DECISION_RESULT_TOO_LARGE: 413,
   DECISION_EXPORT_TOO_LARGE: 413,
   DECISION_EXPORT_NO_FOLDER: 409,
+  DECISION_BATCH_NOT_FOUND: 404,
 } satisfies Record<DecisionFailure['code'], number>;
 
 const failureMessage = (failure: DecisionFailure): string => {
@@ -44,6 +47,7 @@ const failureMessage = (failure: DecisionFailure): string => {
     case 'DECISION_QUESTION_WAITING': return `item ${failure.itemNo} of decision request ${failure.id} already has a question waiting for its answer`;
     case 'DECISION_STATE_CONFLICT': return `decision request ${failure.decision.id} is ${failure.decision.status}`;
     case 'DECISION_TARGET_GONE': return `the target session of decision request ${failure.id} is closed`;
+    case 'DECISION_BATCH_NOT_FOUND': return `no Send all batch has the id ${failure.id}`;
   }
 };
 
@@ -82,6 +86,13 @@ function answerDelivery(res: Response, outcome: DecisionDeliveryOutcome): void {
   else answer(res, outcome);
 }
 
+// @req IR-DEC-008 AC-3 AC-6 AC-7
+/** A Send all batch with its progress. */
+function answerBatch(res: Response, outcome: DecisionBatchOutcome): void {
+  if (outcome.ok) res.json({ batch: outcome.batch });
+  else answer(res, outcome);
+}
+
 // @req FR-DEC-012 AC-2 AC-7 AC-8 AC-10
 /** The explanation questions of the request as the window shows them. */
 function answerExplanations(res: Response, outcome: DecisionExplanationsOutcome): void {
@@ -93,18 +104,69 @@ function answerExplanations(res: Response, outcome: DecisionExplanationsOutcome)
 /** A file name as the value of filename* (RFC 5987): UTF-8, every byte outside attr-char percent-encoded. */
 const rfc5987 = (name: string): string => encodeURIComponent(name).replace(/['()*]/g, (char) => '%' + char.charCodeAt(0).toString(16).toUpperCase());
 
-// @req FR-DEC-001 AC-1 AC-9
-/** service() is undefined while decisions.db could not be opened; every route then answers 503. */
-export function createDecisionRoutes(service: () => DecisionService | undefined): Router {
+type DecisionHandler = (decisions: DecisionService, req: Request, res: Response) => void;
+
+/** service() is undefined while decisions.db could not be opened; the handler then answers 503. */
+const withService = (service: () => DecisionService | undefined) => (handle: DecisionHandler) => (req: Request, res: Response) => {
+  const decisions = service();
+  if (!decisions) {
+    res.status(503).json({ error: { code: 'DECISION_STORE_UNAVAILABLE' satisfies typeof DECISION_STORE_UNAVAILABLE, message: 'The decision store could not be opened on this server.' } });
+    return;
+  }
+  handle(decisions, req, res);
+};
+
+// @req SEC-DEC-004 AC-1 AC-4
+/** Set on a frame answer only: the frame keeps an opaque origin even opened on its own, and only this origin may frame it. */
+const FRAME_SANDBOX = 'sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox';
+
+// @req SEC-DEC-004 AC-1 AC-2 AC-3 AC-4
+// @req FR-DEC-003 AC-23
+/**
+ * GET /:id/:token without a JWT: the document of the request's HTML background, built by the one builder, for a live
+ * token issued for that request. The answer carries its own CSP; anything refused keeps the app headers.
+ */
+export function createDecisionFrameRoutes(service: () => DecisionService | undefined, frames: DecisionFrameTokens): Router {
   const router = Router();
-  const using = (handle: (decisions: DecisionService, req: Request, res: Response) => void) => (req: Request, res: Response) => {
-    const decisions = service();
-    if (!decisions) {
-      res.status(503).json({ error: { code: 'DECISION_STORE_UNAVAILABLE' satisfies typeof DECISION_STORE_UNAVAILABLE, message: 'The decision store could not be opened on this server.' } });
+  router.get('/:id/:token', withService(service)((decisions, req, res) => {
+    const grant = frames.use(req.params.token, req.params.id);
+    const found = grant === null ? null : decisions.get(req.params.id);
+    const html = found?.ok ? decisionBackgroundHtml(found.decision.request) : null;
+    if (grant === null || html === null) {
+      res.status(404).json({ error: { code: 'DECISION_NOT_FOUND', message: 'decision frame not found' } });
       return;
     }
-    handle(decisions, req, res);
-  };
+    res.status(200).set({
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy': decisionHtmlFramePolicy(grant.scripts) + "; frame-ancestors 'self'; " + FRAME_SANDBOX,
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Cache-Control': 'no-store',
+    }).end(buildDecisionHtmlDocument(html, { scripts: grant.scripts }));
+  }));
+  return router;
+}
+
+// @req FR-DEC-001 AC-1 AC-9
+/** service() is undefined while decisions.db could not be opened; every route then answers 503. */
+export function createDecisionRoutes(service: () => DecisionService | undefined, frames: DecisionFrameTokens): Router {
+  const router = Router();
+  const using = withService(service);
+
+  // @req IR-DEC-008 AC-2
+  // Declared before every /:id route, so delivery is never read as a request id.
+  router.get('/delivery/batch/plan', using((decisions, _req, res) => {
+    res.json({ plan: decisions.deliveryBatchPlan(), running: decisions.runningDeliveryBatches() });
+  }));
+
+  // @req IR-DEC-008 AC-3
+  /** Send all: {ids, modes}; answered at once with the batch, which runs on. */
+  router.post('/delivery/batch', using((decisions, req, res) => answerBatch(res, decisions.startDeliveryBatch({ ids: req.body?.ids, modes: req.body?.modes }))));
+
+  // @req IR-DEC-008 AC-6
+  router.get('/delivery/batch/:batchId', using((decisions, req, res) => answerBatch(res, decisions.deliveryBatch(req.params.batchId))));
+
+  // @req IR-DEC-008 AC-7
+  router.post('/delivery/batch/:batchId/stop', using((decisions, req, res) => answerBatch(res, decisions.stopDeliveryBatch(req.params.batchId))));
 
   router.get('/', using((decisions, req, res) => {
     const listed = decisions.list(req.query.status);
@@ -113,6 +175,31 @@ export function createDecisionRoutes(service: () => DecisionService | undefined)
   }));
 
   router.get('/:id', using((decisions, req, res) => answer(res, decisions.get(req.params.id))));
+
+  // @req SEC-DEC-004 AC-1 AC-5 AC-7
+  // @req FR-DEC-003 AC-23
+  /** Fresh frame tokens for one window: the blocked document always, the allowed one only when there are scripts to allow. */
+  router.post('/:id/background-frame', using((decisions, req, res) => {
+    const found = decisions.get(req.params.id);
+    if (!found.ok) {
+      answer(res, found);
+      return;
+    }
+    const html = decisionBackgroundHtml(found.decision.request);
+    if (html === null) {
+      res.json({ frame: null });
+      return;
+    }
+    const scripted = decisionHtmlHasScripts(html);
+    const requestId = req.params.id;
+    res.json({
+      frame: {
+        scripted,
+        blocked: frames.issue({ requestId, scripts: false }),
+        allowed: scripted ? frames.issue({ requestId, scripts: true }) : null,
+      },
+    });
+  }));
 
   // @req FR-DEC-005 AC-6
   /** previewText is the text delivery would type for these answers, built by the same formatter. */

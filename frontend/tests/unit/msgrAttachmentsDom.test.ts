@@ -252,3 +252,49 @@ test('FR-MSG-035 AC-6 FR-MSG-036 AC-5: when no PC has the file the card falls ba
   assert.deepEqual(buttonsOf(away), []);
   assert.deepEqual(clicked, []);
 });
+
+/** jsdom lays nothing out: the log's heights and scroll position are made settable here. */
+function measurableLog(): { log: HTMLElement; grow(height: number): void } {
+  const log = document.querySelector<HTMLElement>('.msgr-log');
+  assert.ok(log, 'the room log');
+  let height = 345;
+  let top = 0;
+  Object.defineProperty(log, 'clientHeight', { configurable: true, get: () => 345 });
+  Object.defineProperty(log, 'scrollHeight', { configurable: true, get: () => height });
+  Object.defineProperty(log, 'scrollTop', { configurable: true, get: () => top, set: (value: number) => { top = Math.max(0, Math.min(value, height - 345)); } });
+  return { log, grow: (next: number) => { height = next; } };
+}
+
+test('FR-MSG-033 AC-10: a log at the bottom stays at the bottom while photos load and grow the content', async () => {
+  await openRoom();
+  const { log, grow } = measurableLog();
+  await act(async () => { log.dispatchEvent(new (view().Event)('scroll')); });
+  grow(698);
+  const photo = log.querySelector('img');
+  assert.ok(photo, 'a photo in the log');
+  await act(async () => { photo.dispatchEvent(new (view().Event)('load')); });
+  assert.equal(log.scrollTop, 698 - 345, 'scrolled to the new bottom');
+});
+
+test('FR-MSG-033 AC-10: a log at the bottom stays at the bottom when a photo fails to load and its fallback grows the content', async () => {
+  await openRoom();
+  const { log, grow } = measurableLog();
+  await act(async () => { log.dispatchEvent(new (view().Event)('scroll')); });
+  grow(698);
+  const photo = log.querySelector('img');
+  assert.ok(photo, 'a photo in the log');
+  await act(async () => { photo.dispatchEvent(new (view().Event)('error')); });
+  assert.equal(log.scrollTop, 698 - 345, 'scrolled to the new bottom');
+});
+
+test('FR-MSG-033 AC-10: a log the user scrolled up stays where it is while photos load', async () => {
+  await openRoom();
+  const { log, grow } = measurableLog();
+  grow(1000);
+  log.scrollTop = 100;
+  await act(async () => { log.dispatchEvent(new (view().Event)('scroll')); });
+  grow(1400);
+  const photo = log.querySelector('img');
+  await act(async () => { photo?.dispatchEvent(new (view().Event)('load')); });
+  assert.equal(log.scrollTop, 100);
+});

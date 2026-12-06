@@ -146,6 +146,8 @@ export interface MessengerNet {
   /** FR-MSG-020 AC-5: nodes holding a contact key I issued, and my contact-kind links; never room-key or MCP remote links, nor a name whose connection here came with the fixed MCP key. */
   contactScope(): string[];
   renameMe(name: string): Promise<NetResult>;
+  /** FR-MCP-020 AC-6: what renameMe would refuse for `name`, for the remote links tab of the MCP settings; null when it may be used. */
+  nodeNameRefusal(name: string): ContactNameCode | 'NAME_HAS_CONTACTS' | null;
   /** LAN_OFF when receiving is off: a code without addresses could not be used. */
   connectionCode(): { ok: true; code: string; expiresAt: string } | { ok: false; code: 'LAN_OFF' };
   /** FR-MSG-018 AC-4, AC-5: a connection code made right before connecting, single-use and good for the 20-second connect timeout. */
@@ -447,10 +449,13 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     };
   };
 
-  // @req FR-MSG-008 AC-14, FR-MSG-008 AC-16
+  // @req FR-MSG-008 AC-14, FR-MSG-008 AC-16, FR-MSG-008 AC-21
   const linkError = (name: string, lastError: string | undefined): string | undefined => {
     if (lastError === 'PEER_TLS_FINGERPRINT_MISMATCH') return 'TLS_FINGERPRINT_CHANGED';
     if (lastError === 'LAN_ADDRESS_DENIED') return 'LAN_ADDRESS_DENIED';
+    // A timeout stays PC off with its last-seen time: it is how a PC that is off mostly fails.
+    if (lastError === 'PEER_AUTH_FAILED') return findLink(name)?.kind === 'contact' ? 'PEER_AUTH_FAILED' : 'LINK_AUTH_FAILED';
+    if (lastError === 'ECONNREFUSED') return 'CONNECTION_REFUSED';
     return lastError === 'PEER_NAME_IN_USE' && refusals.get(name.toLowerCase()) === 'none' ? 'PEER_HAS_MCP_LINK' : undefined;
   };
 
@@ -546,12 +551,20 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   // -------------------------------------------------------------------------------------------
   // Me, codes
 
+  // @req FR-MSG-008 AC-1 AC-2, FR-MCP-020 AC-6
+  const nodeNameRefusal = (name: string): ContactNameCode | 'NAME_HAS_CONTACTS' | null => {
+    const code = checkContactName(name, { myName: '', taken: takenNames() });
+    if (code) return code;
+    // FR-MSG-008 AC-2 (review H4): contacts and room hosts bind the keys they gave me to my name; a new name would lock me out.
+    // An MCP remote link (no messenger kind) uses the fixed MCP key, which is not bound to my name (FR-MCP-020 AC-6).
+    const messengerLinks = links().filter((link) => link.kind !== undefined);
+    return messengerLinks.length > 0 || deps.keys.contactNodes().length > 0 ? 'NAME_HAS_CONTACTS' : null;
+  };
+
   const renameMe = async (name: string): Promise<NetResult> => {
     if (name === myName()) return { ok: true, name };
-    const code = checkContactName(name, { myName: '', taken: takenNames() });
+    const code = nodeNameRefusal(name);
     if (code) return { ok: false, code };
-    // FR-MSG-008 AC-2 (review H4): contacts and room hosts bind the keys they gave me to my name; a new name would lock me out.
-    if (links().length > 0 || deps.keys.contactNodes().length > 0) return { ok: false, code: 'NAME_HAS_CONTACTS' };
     const result = await deps.peerSettings.update({ nodeName: name });
     if (result.ok === false) return { ok: false, code: 'NAME_INVALID_CHAR', fieldErrors: result.fieldErrors };
     notify('me-renamed');
@@ -1052,6 +1065,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
 
   const fetchKeyAndSave = async (attempt: AcceptAttempt): Promise<NetResult> => {
     const { request } = attempt;
+    // FR-MSG-008 AC-20 (#281 FND-901): a removal or decline that came first ends the accept before anything else is checked.
+    if (attempt.cancelled) return endCancelledAccept(request);
     const conversion = conversionOf(request);
     if (!conversion.ok) return conversion;
     const answer = await deps.peers.call({ peer: request.fromNode, tool: MESSENGER_CONTACT_KEY_TOOL, arguments: { name: myName() }, scopes: [] });
@@ -1069,10 +1084,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
    */
   const saveAcceptedLink = async (attempt: AcceptAttempt, key: string): Promise<NetResult> => {
     const { request } = attempt;
-    if (attempt.cancelled) {
-      sendDecline(request.fromNode);
-      return acceptCancelled();
-    }
+    if (attempt.cancelled) return endCancelledAccept(request);
     const conversion = conversionOf(request);
     if (!conversion.ok) return conversion;
     const { keep, url } = conversion;
@@ -1088,11 +1100,18 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const saved = await saveLinks([...links().filter((entry) => entry !== keep), next]);
     if (!saved.ok) return saved;
     if (!keep) setCandidates(next.name, request.urls);
-    state.participantRequests = state.participantRequests.filter((entry) => entry !== request);
+    // FR-MSG-008 AC-20 (#281 FND-902): every card from that node ends, so declining an older one cannot revoke this key.
+    state.participantRequests = state.participantRequests.filter((entry) => !sameName(entry.fromNode, request.fromNode));
     giveConsent(request.fromNode);
     save();
     notify('contact-added');
     return { ok: true };
+  };
+
+  /** FR-MSG-008 AC-10, AC-20: a cancelled accept saves nothing and tells the sender its request was declined. */
+  const endCancelledAccept = (request: ParticipantRequest): NetResult => {
+    sendDecline(request.fromNode);
+    return acceptCancelled();
   };
 
   const acceptRequest: MessengerNet['acceptRequest'] = (id) => {
@@ -1347,6 +1366,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     isContact,
     contactScope,
     renameMe,
+    nodeNameRefusal,
     connectionCode,
     relayCode,
     consentsTo: hasConsent,

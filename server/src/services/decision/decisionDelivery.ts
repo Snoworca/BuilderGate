@@ -173,7 +173,7 @@ export interface DecisionDeliveryView {
 
 // @req FR-DEC-006 AC-4 AC-5 AC-9 AC-10
 export function decisionDeliveryActions(state: DecisionDeliveryState, reasons: readonly DecisionHoldReason[]): DecisionDeliveryAction[] {
-  if (state === 'failed') return ['retry', 'choose-session', 'copy-text'];
+  if (state === 'failed') return ['retry', 'choose-session', 'record-only', 'copy-text'];
   if (state !== 'waiting') return [];
   if (reasons.length === 0) return ['cancel-and-edit'];
   if (reasons.includes('BRACKETED_PASTE_OFF')) return ['copy-text', 'choose-session', 'record-only', 'cancel-and-edit'];
@@ -196,9 +196,9 @@ export function decisionExplanationActions(state: string, deliveryState: string,
 
 // @req FR-DEC-006 AC-4 AC-5 AC-9 AC-12 AC-13
 // @req FR-DEC-007 AC-4 AC-5
-/** What the delivery action endpoint accepts: the offered actions, and Record only of the target picker wherever Choose another session opens it. */
+/** What the delivery action endpoint accepts: the actions the delivery view offers. */
 export function decisionDeliveryAccepts(actions: readonly DecisionDeliveryAction[], action: DecisionDeliveryAction): boolean {
-  return actions.includes(action) || (action === 'record-only' && actions.includes('choose-session'));
+  return actions.includes(action);
 }
 
 // @req FR-DEC-006 AC-9
@@ -247,6 +247,8 @@ export interface DecisionDeliveryDeps {
   resultText: (id: string) => { ok: true; text: string } | { ok: false };
   /** FR-DEC-012 AC-3: the explanation prompt of a question, built by the same formatter module. */
   promptText: (id: string, questionId: string) => { ok: true; text: string } | { ok: false };
+  /** IR-DEC-008 AC-8: a result a Send all batch has not typed yet, which the retries leave to that batch. */
+  ownedByBatch?: (id: string) => boolean;
 }
 
 /** WHERE condition of a delivery still to be typed. */
@@ -357,7 +359,12 @@ export class DecisionDelivery {
         WHERE ${questionStillWaiting('e.')} AND r.status = 'pending'
         ${sessionKey === undefined ? '' : 'AND e.delivered_session_key = ?'}
       ORDER BY since, id, question_id`).all(...one, ...one) as Array<{ id: string; question_id: string | null }>;
-    for (const row of rows) void (row.question_id === null ? this.enqueue(row.id) : this.enqueueQuestion(row.id, row.question_id));
+    for (const row of rows) {
+      if (row.question_id === null) {
+        // @req IR-DEC-008 AC-8: the batch types it in its own order and wait; a retry now would type it out of turn.
+        if (this.deps.ownedByBatch?.(row.id) !== true) void this.enqueue(row.id);
+      } else void this.enqueueQuestion(row.id, row.question_id);
+    }
   }
 
   /** Resolves when every queued attempt has run. */
@@ -378,6 +385,20 @@ export class DecisionDelivery {
   // @req FR-DEC-006 AC-10
   isTyping(id: string): boolean {
     return this.typing.has(id);
+  }
+
+  // @req IR-DEC-008 AC-1
+  /** Why the waiting delivery of a request was held at its last attempt; empty before any attempt. */
+  heldBy(id: string): DecisionHoldReason[] {
+    return [...(this.holds.get(id) ?? [])];
+  }
+
+  // @req IR-DEC-008 AC-4
+  /** The one hold predicate as a session sees it now; null when there is no terminal or the session is closed. */
+  sessionHolds(sessionKey: string): DecisionHoldReason[] | null {
+    const signals = this.deps.terminal?.read(sessionKey);
+    if (signals === undefined || !signals.open) return null;
+    return this.holdReasons(sessionKey, signals);
   }
 
   /** A new wait begins now (retry, another session); the elapsed wait counts from here. */

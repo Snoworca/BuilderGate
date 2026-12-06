@@ -60,6 +60,19 @@ export interface DecisionRecord {
   stagedImport?: DecisionStagedImport | null;
 }
 
+// @req SEC-DEC-004 AC-1 AC-7
+/** The frame addresses of the HTML background, issued for one window: blocked always, allowed only when it has scripts to allow. */
+export interface DecisionBackgroundFrame {
+  scripted: boolean;
+  blocked: string;
+  allowed: string | null;
+}
+
+/** Fresh frame addresses of a request; frame is null when it has no HTML background. */
+export type DecisionBackgroundFrameResult =
+  | { ok: true; frame: DecisionBackgroundFrame | null }
+  | { ok: false; code: string; message: string };
+
 /** One answer of an imported result: an answer without the request, revision and time the server adds when it is stored. */
 export type DecisionStagedAnswer = Pick<DecisionAnswerRecord, 'itemNo' | 'itemKey' | 'selectedOptionKeys' | 'otherText' | 'text' | 'note' | 'via'>;
 
@@ -159,7 +172,8 @@ export type DecisionImportResult =
 
 export type DecisionHoldReason = 'AGENT_NOT_FOREGROUND' | 'BRACKETED_PASTE_OFF' | 'AWAITING_INPUT' | 'REPLAY_PENDING' | 'SESSION_BUSY' | 'EXPLANATION_UNANSWERED';
 export type DecisionDeliveryFailure = 'SESSION_GONE' | 'PASTE_NOT_ACCEPTED' | 'INPUT_BUSY';
-export type DecisionDeliveryAction = 'insert-now' | 'retry' | 'choose-session' | 'record-only' | 'cancel-and-edit' | 'copy-text';
+export const DECISION_DELIVERY_ACTIONS = ['insert-now', 'retry', 'choose-session', 'record-only', 'cancel-and-edit', 'copy-text'] as const;
+export type DecisionDeliveryAction = (typeof DECISION_DELIVERY_ACTIONS)[number];
 /** The delivery actions that are a server call; Copy text needs none. */
 export type DecisionDeliveryIntent = Exclude<DecisionDeliveryAction, 'copy-text'>;
 /** The delivery actions of POST /api/decisions/:id/delivery. */
@@ -222,6 +236,8 @@ export interface DecisionClient {
   fillImport(id: string): Promise<DecisionCallResult>;
   /** FR-DEC-018: drops the kept result. */
   discardImport(id: string): Promise<DecisionCallResult>;
+  /** SEC-DEC-004 AC-1: fresh short-lived frame addresses of the HTML background, for one window. */
+  backgroundFrame(id: string): Promise<DecisionBackgroundFrameResult>;
   /** FR-DEC-012: the explanation calls; absent where the window offers no Explain more. */
   explanation?: DecisionExplanationClient;
 }
@@ -689,20 +705,42 @@ export function decisionDeliveryCall(id: string, intent: DecisionDeliveryIntent,
   return { method: 'POST', path, body: sessionKey === undefined ? { action: intent } : { action: intent, sessionKey } };
 }
 
-/** Where the one-time Press Enter too warning is remembered once shown. */
-export const ENTER_WARNING_STORAGE_KEY = 'buildergate.decision.enterWarningShown';
+/** Insert now is preselected once a held delivery has waited this long (FR-DEC-006 AC-4). */
+export const INSERT_NOW_PRESELECT_MS = 60_000;
 
-export type DecisionWarningStorage = Pick<Storage, 'getItem' | 'setItem'>;
-
-// @req FR-DEC-007 AC-2
-/** The warning before an insert with Press Enter too is due until it was shown once; without storage, every time. */
-export function enterWarningDue(pressEnter: boolean, storage: DecisionWarningStorage | null): boolean {
-  return pressEnter && storage?.getItem(ENTER_WARNING_STORAGE_KEY) !== '1';
+export interface DecisionDeliveryPreselection {
+  /** The wait so far, counted on from the server's elapsed wait. */
+  elapsedMs: number | null;
+  /** The delivery types into a session that is gone. */
+  targetGone: boolean;
+  /** The action the user selected last, or null. */
+  remembered: DecisionDeliveryAction | null;
 }
 
-// @req FR-DEC-007 AC-2
-export function rememberEnterWarning(storage: DecisionWarningStorage | null): void {
-  storage?.setItem(ENTER_WARNING_STORAGE_KEY, '1');
+// @req FR-DEC-007 AC-4 AC-18 AC-20
+/** The action the action box starts with: the remembered one where offered (Insert now only from a minute), else by state; null selects nothing. */
+export function preselectedDeliveryAction(
+  delivery: Pick<DecisionDeliveryView, 'state' | 'reasons' | 'failure' | 'insertNowEmphasised' | 'actions'>,
+  { elapsedMs, targetGone, remembered }: DecisionDeliveryPreselection,
+): DecisionDeliveryAction | null {
+  const offered = (action: DecisionDeliveryAction) => (delivery.actions.includes(action) ? action : null);
+  const insertNowDue = delivery.insertNowEmphasised || (elapsedMs !== null && elapsedMs >= INSERT_NOW_PRESELECT_MS);
+  if (remembered !== null && offered(remembered) !== null && (remembered !== 'insert-now' || insertNowDue)) return remembered;
+  if (targetGone || delivery.failure === 'SESSION_GONE' || delivery.reasons.includes('BRACKETED_PASTE_OFF')) return offered('choose-session');
+  if (delivery.state === 'failed') return offered('retry');
+  return insertNowDue ? offered('insert-now') : null;
+}
+
+// @req FR-DEC-007 AC-13 AC-14
+/** The decision this screen made is the current one and its delivery was typed after it, not an earlier decision's delivery still on screen. */
+export function deliveredFromThisScreen(
+  record: Pick<DecisionRecord, 'status' | 'decidedAt'>,
+  delivery: Pick<DecisionDeliveryView, 'state' | 'deliveredAt'>,
+  ownDecidedAt: string | null,
+): boolean {
+  if (ownDecidedAt === null || record.status !== 'decided' || record.decidedAt !== ownDecidedAt) return false;
+  if (delivery.state !== 'delivered' || delivery.deliveredAt === null) return false;
+  return Date.parse(delivery.deliveredAt) >= Date.parse(ownDecidedAt);
 }
 
 // @req FR-DEC-013 AC-1

@@ -1,13 +1,19 @@
 // @req FR-MSG-031 AC-1 AC-2 AC-3 AC-5 AC-6 FR-MSG-035 AC-3 AC-4 AC-5 AC-6 SEC-MSG-001 AC-1 AC-4 AC-5 AC-6
+// @req FR-MSG-039 AC-2 AC-7 AC-8
 // The room file routes (contract §9, §12). Mounted at /api/messenger behind the login: the upload (one file per request, raw
 // bytes), the file address a message carries, and the one-use link a browser needs because a link carries no login header.
 // The link route itself (/api/messenger/file-links/:token) is mounted before the login: the token is the permission.
 import { Router, type Request, type Response } from 'express';
-import type { Readable } from 'node:stream';
+import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { DownloadTokenStore } from '../services/DownloadTokenStore.js';
-import type { RoomService } from '../services/messenger/roomService.js';
+import type { OpenedRoomFile, RoomService } from '../services/messenger/roomService.js';
 import type { Attachment } from '../services/messenger/types.js';
+import type { HtmlViewTokenStore } from '../services/HtmlViewTokenStore.js';
+import { DECISION_VIEW_MAX_BYTES, isDecisionExport, isDecisionFileName } from '../services/messenger/attachments.js';
+import { parseDecisionResultText } from '../services/decision/decisionResultCodec.js';
+import { DECISION_SEND_ACTION_MARK, decisionResultFileName } from '../services/decision/decisionExportForm.js';
+import { HTML_VIEW_BLOB_PATH, userOf } from './htmlViewRoutes.js';
 import { contentDisposition } from './downloadRoutes.js';
 import { handleMessengerRequest, messengerReply } from './messengerRoutes.js';
 
@@ -20,19 +26,25 @@ const refusal = (code: string): Rec => ({ ok: false, code });
 export const MESSENGER_UPLOADS_MAX = 6;
 
 export interface MessengerFileRoutesDeps {
-  rooms: Pick<RoomService, 'uploadFile' | 'openRoomFile' | 'roomFile'>;
+  rooms: Pick<RoomService, 'uploadFile' | 'openRoomFile' | 'roomFile' | 'postFromUi'>;
   tokens: DownloadTokenStore;
+  /** @req FR-MSG-039 AC-2: where a decision file's view token is issued; without it the route answers NOT_A_DECISION_FILE. */
+  htmlViews?: Pick<HtmlViewTokenStore, 'issue'>;
 }
 
-interface OpenedFile {
-  attachment: Attachment;
-  size: number;
-  read(): Readable;
-  release(): void;
+/** @req FR-MSG-039 AC-7: only the form script of a current export carries this mark; an older file has no send action. */
+const SEND_ACTION_MARK = Buffer.from(DECISION_SEND_ACTION_MARK, 'utf8');
+
+/** @req FR-MSG-039 AC-2: the bytes of an opened room file of at most DECISION_VIEW_MAX_BYTES, or null when it is larger. */
+async function smallFileBytes(file: OpenedRoomFile): Promise<Buffer | null> {
+  if (file.size > DECISION_VIEW_MAX_BYTES) return null;
+  const parts: Buffer[] = [];
+  for await (const chunk of file.read()) parts.push(Buffer.from(chunk as Uint8Array));
+  return Buffer.concat(parts);
 }
 
 /** @req SEC-MSG-001 AC-4 AC-5 AC-6: never sniffed, never cached, never active; inline only for a sniffed image. */
-async function sendFile(res: Response, opened: OpenedFile, inline: boolean): Promise<void> {
+async function sendFile(res: Response, opened: OpenedRoomFile, inline: boolean): Promise<void> {
   const image = inline && opened.attachment.kind === 'image';
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'no-store');
@@ -54,7 +66,7 @@ async function serveRoomFile(rooms: MessengerFileRoutesDeps['rooms'], res: Respo
     messengerReply(res, opened);
     return;
   }
-  await sendFile(res, opened as unknown as OpenedFile, inline);
+  await sendFile(res, opened as unknown as OpenedRoomFile, inline);
 }
 
 function declaredBytes(req: Request): number | undefined {
@@ -116,6 +128,37 @@ export function createMessengerFileRoutes(deps: MessengerFileRoutesDeps): Router
     const name = (found.attachment as Attachment).name;
     const token = tokens.issue({ kind: 'room-file', roomId, fileId, name, inline: req.query.inline === '1' });
     return { ok: true, url: `/api/messenger/file-links/${token}` } as Rec;
+  }));
+
+  // @req FR-MSG-039 AC-2 AC-7: a view token only for a decision export of this room; canSend tells the window which way the result returns.
+  router.post('/rooms/:id/files/:fileId/html-view', handleMessengerRequest(async (req) => {
+    const roomId = req.params.id as string;
+    const fileId = req.params.fileId as string;
+    const opened = await rooms.openRoomFile(roomId, fileId);
+    if (opened.ok !== true) return opened;
+    const file = opened as unknown as OpenedRoomFile;
+    try {
+      const name = file.attachment.name;
+      const bytes = isDecisionFileName(name) && deps.htmlViews ? await smallFileBytes(file) : null;
+      if (bytes === null || !deps.htmlViews || !isDecisionExport(name, bytes)) return refusal('NOT_A_DECISION_FILE');
+      const token = deps.htmlViews.issue({ kind: 'blob', userId: userOf(req), roomId, id: fileId });
+      return { ok: true, token, url: `/api/html-view/${token}/${HTML_VIEW_BLOB_PATH}`, canSend: bytes.includes(SEND_ACTION_MARK) } as Rec;
+    } finally {
+      file.release();
+    }
+  }));
+
+  // @req FR-MSG-039 AC-8: the result from the window is untrusted: the one parser judges it before it becomes a file and a message.
+  router.post('/rooms/:id/decision-result', handleMessengerRequest(async (req) => {
+    const roomId = req.params.id as string;
+    const body = (req.body ?? {}) as Rec;
+    const parsed = parseDecisionResultText(body.text);
+    if (!parsed.ok) return { ok: false, code: parsed.code, reason: parsed.reason } as Rec;
+    const bytes = Buffer.from(body.text as string, 'utf8');
+    const stored = await rooms.uploadFile(roomId, Readable.from([bytes]), { declaredBytes: bytes.length });
+    if (stored.ok !== true) return stored;
+    const name = decisionResultFileName(parsed.result.id, parsed.result.by);
+    return await rooms.postFromUi(roomId, '', { clientMsgId: body.clientMsgId, attachments: [{ id: stored.id, name }] }) as unknown as Rec;
   }));
 
   return router;

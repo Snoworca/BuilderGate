@@ -115,7 +115,7 @@ const releaseAll = async (h: Harness) => {
 
 test('FR-DEC-006 AC-1 a multi-line result is typed as one paste of the whole server-built text into the requester terminal', { timeout: 10_000 }, async () => {
   const h = await harness();
-  const id = h.decide();
+  const id = h.decide('key-a', { pressEnter: false });
   await h.service.deliveriesSettled();
   const text = resultTextOf(h, id);
   assert.ok(text.includes('\n'), 'the result has several lines');
@@ -163,14 +163,17 @@ test('FR-DEC-006 AC-1 AC-8 AC-11 FR-MCP-002 AC-10 index.ts factors the trusted p
     'the retry is called from inside the existing callback body, for the session key awaitingInput turned false on');
 });
 
-test('FR-DEC-006 AC-2 FR-MCP-002 AC-10 no Enter by default; with Press Enter too on, Enter is asked for as its own write after the paste', { timeout: 10_000 }, async () => {
+test('FR-DEC-006 AC-2 FR-MCP-002 AC-10 Enter by default, a submit that omits pressEnter included; Enter is its own write after the paste, and with Press Enter too off none is asked for', { timeout: 10_000 }, async () => {
   const h = await harness();
-  const plain = h.decide('key-a');
-  const withEnter = h.decide('key-b', { pressEnter: true });
+  const omitted = h.decide('key-a');
+  const off = h.decide('key-b', { pressEnter: false });
   await h.service.deliveriesSettled();
-  assert.deepEqual(h.pasted.map((p) => [p.sessionKey, p.enter]), [['key-a', false], ['key-b', true]]);
-  assert.equal(h.view(plain).enter, false);
-  assert.equal(h.view(withEnter).enter, true);
+  assert.deepEqual(h.pasted.map((p) => [p.sessionKey, p.enter]), [['key-a', true], ['key-b', false]]);
+  assert.equal(h.view(omitted).enter, true, 'a submit without pressEnter presses Enter');
+  assert.equal(h.view(off).enter, false);
+  const on = h.decide('key-a', { pressEnter: true });
+  await h.service.deliveriesSettled();
+  assert.equal(h.view(on).enter, true);
   const calls: boolean[] = [];
   const paster = createDecisionPaster(async (_key, _text, submit) => { calls.push(submit); return true; });
   await paster.paste('key-a', 'x', { enter: true });
@@ -182,6 +185,22 @@ test('FR-DEC-006 AC-2 FR-MCP-002 AC-10 no Enter by default; with Press Enter too
   const refused = h2.service.submit(id, { answers, pressEnter: 'yes' });
   assert.equal(refused.ok, false);
   assert.equal(!refused.ok && refused.code, 'DECISION_INVALID');
+});
+
+test('FR-DEC-006 AC-15 an accepted paste whose separate Enter write was refused is delivered without typing the text again', { timeout: 10_000 }, async () => {
+  const writes: string[] = [];
+  const paster = createDecisionPaster(async (_key, text) => { writes.push(text); return false; });
+  assert.deepEqual(await paster.paste('key-a', 'typed', { enter: true }), { ok: true }, 'the text is in the input field; only its Enter was refused');
+  const h = await harness();
+  h.answersQueue.push(await paster.paste('key-a', 'typed', { enter: true }));
+  const id = h.decide('key-a');
+  await h.service.deliveriesSettled();
+  h.advance(DECISION_DELIVERY_BACKSTOP_MS * 2);
+  h.service.sessionReady('key-a');
+  await h.service.deliveriesSettled();
+  assert.equal(h.row(id).delivery_state, 'delivered');
+  assert.equal(h.pasted.length, 1, 'typed once, never again');
+  assert.deepEqual(writes, ['typed', 'typed'], 'the decision paster itself never retried');
 });
 
 test('FR-DEC-006 AC-3 each signal that the agent is not ready holds the delivery and reports its reason and the elapsed wait', { timeout: 10_000 }, async () => {
@@ -362,7 +381,7 @@ test('FR-DEC-006 AC-8 awaitingInput turning false retries the held deliveries of
   assert.equal(h.row(b).delivery_state, 'delivered', 'the backstop tick retries every held delivery');
 });
 
-test('FR-DEC-006 AC-9 a delivery that cannot happen fails with a one-line reason, the decision stays saved, and Retry, Choose another session and Copy text are offered', { timeout: 10_000 }, async () => {
+test('FR-DEC-006 AC-9 a delivery that cannot happen fails with a one-line reason, the decision stays saved, and Retry, Choose another session, Record only and Copy text are offered in that order', { timeout: 10_000 }, async () => {
   const cases: Array<[string, (h: Harness) => void, string]> = [
     ['session closed', (h) => h.set('key-a', { open: false }), 'SESSION_GONE'],
     ['paste not accepted', (h) => h.answersQueue.push({ ok: false, reason: 'INPUT_REFUSED' }), 'PASTE_NOT_ACCEPTED'],
@@ -378,7 +397,7 @@ test('FR-DEC-006 AC-9 a delivery that cannot happen fails with a one-line reason
     assert.equal(view.state, 'failed', label);
     assert.equal(view.failure, code, label);
     assert.doesNotMatch(view.failure ?? '', /\n/, label + ': one line');
-    assert.deepEqual([...view.actions].sort(), ['choose-session', 'copy-text', 'retry'], label);
+    assert.deepEqual(view.actions, ['retry', 'choose-session', 'record-only', 'copy-text'], label);
     assert.equal(h.row(id).status, 'decided', label + ': the decision stays saved');
     const got = h.service.get(id);
     assert.equal(got.ok && got.decision.answers.length, 2, label + ': its answers are kept');
@@ -413,7 +432,7 @@ test('FR-DEC-006 AC-9 Retry and Choose another session put a failed delivery bac
   assert.equal(!unknown.ok && unknown.code, 'DECISION_INVALID');
 });
 
-test('FR-DEC-006 AC-9 FR-DEC-007 AC-4 AC-5 a delivery that failed because the requester session is gone ends as recorded through Record only of the target picker', { timeout: 10_000 }, async () => {
+test('FR-DEC-006 AC-9 FR-DEC-007 AC-4 AC-5 a delivery that failed because the requester session is gone offers Record only itself and ends as recorded through it', { timeout: 10_000 }, async () => {
   const h = await harness();
   h.set('key-a', { open: false });
   const id = h.decide('key-a');
@@ -421,7 +440,7 @@ test('FR-DEC-006 AC-9 FR-DEC-007 AC-4 AC-5 a delivery that failed because the re
   const failed = h.view(id);
   assert.equal(failed.state, 'failed');
   assert.equal(failed.failure, 'SESSION_GONE');
-  assert.deepEqual([...failed.actions].sort(), ['choose-session', 'copy-text', 'retry'], 'the banner offers the picker, not a Record only of its own');
+  assert.deepEqual(failed.actions, ['retry', 'choose-session', 'record-only', 'copy-text'], 'the action box offers Record only of its own (FR-DEC-006 AC-9)');
 
   const insertNow = await h.service.deliveryAction(id, { action: 'insert-now' });
   assert.equal(!insertNow.ok && insertNow.code, 'DECISION_STATE_CONFLICT', 'Insert now stays refused for a failed delivery');

@@ -160,8 +160,8 @@ export function WorkspaceSidebar({
       {drawerMenu}
 
       {/* FR-USAGE-007: Claude and Codex usage limits, above the version line.
-          FR-UIDS-016 AC-4: neither the limits nor the version line is drawn while folded. */}
-      {!collapsed && <UsageLimitsPanel />}
+          @req FR-UIDS-016 AC-4: folded, the limits stay as the rail and the version line goes. */}
+      <UsageLimitsPanel variant={collapsed ? 'rail' : 'grid'} />
 
       {/* FR-UIDS-012: which build this is, so an old dist left on a server shows. */}
       {!collapsed && (

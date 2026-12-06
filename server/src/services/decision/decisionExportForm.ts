@@ -16,6 +16,8 @@ export interface DecisionExportStrings {
   archiveNotice: string;
   savedAt: string;
   background: string;
+  /** FR-DEC-017 AC-15: the title of the frame that shows the HTML background. */
+  backgroundHtmlTitle: string;
   pickOne: string;
   pickSome: string;
   pickAtLeast: string;
@@ -60,6 +62,7 @@ export const DECISION_EXPORT_STRINGS: Readonly<Record<DecisionTerminalLang, Deci
     archiveNotice: 'This is a record of a decision request that is no longer open. It cannot be answered.',
     savedAt: 'File saved at',
     background: 'Background',
+    backgroundHtmlTitle: 'Background (HTML)',
     pickOne: 'Pick one.',
     pickSome: 'Pick any number.',
     pickAtLeast: 'Pick at least {min}.',
@@ -108,6 +111,7 @@ export const DECISION_EXPORT_STRINGS: Readonly<Record<DecisionTerminalLang, Deci
       copied: 'Copied. Paste it into your reply.',
       copyManually: 'Copying was refused. The text below is marked: copy it yourself.',
       saved: 'The result file was saved. Send it back.',
+      sendToRoom: 'Send the result to the room',
     },
   },
   ko: {
@@ -119,6 +123,7 @@ export const DECISION_EXPORT_STRINGS: Readonly<Record<DecisionTerminalLang, Deci
     archiveNotice: '이미 닫힌 결정 요청의 기록입니다. 여기서는 답할 수 없습니다.',
     savedAt: '파일을 저장한 시각',
     background: '배경',
+    backgroundHtmlTitle: '배경 (HTML)',
     pickOne: '하나를 고르세요.',
     pickSome: '여러 개를 고를 수 있습니다.',
     pickAtLeast: '{min}개 이상 고르세요.',
@@ -167,6 +172,7 @@ export const DECISION_EXPORT_STRINGS: Readonly<Record<DecisionTerminalLang, Deci
       copied: '복사했습니다. 답장에 붙여 넣으세요.',
       copyManually: '복사가 막혔습니다. 아래 글이 선택되어 있으니 직접 복사하세요.',
       saved: '결과 파일을 저장했습니다. 보낸 사람에게 돌려주세요.',
+      sendToRoom: '결과를 방으로 보내기',
     },
   },
 };
@@ -224,6 +230,7 @@ details{margin:4px 0}
 summary{color:var(--accent-text);cursor:pointer}
 .bgdr-notice{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent-text);border-radius:6px;padding:10px 14px}
 .bgdr-notice p{margin:4px 0}
+.bgdr-background-html{background:transparent;border:1px solid var(--line);border-radius:6px;display:block;height:480px;margin-top:12px;width:100%}
 .bgdr-meta,.bgdr-hint,.bgdr-reason,.bgdr-question{color:var(--muted)}
 .bgdr-item{background:var(--surface);border:1px solid var(--line);border-radius:8px;margin:18px 0;min-width:0;padding:12px 14px}
 .bgdr-item legend{color:var(--strong);font-weight:600;padding:0 6px}
@@ -272,8 +279,27 @@ export const DECISION_EXPORT_CSS: Readonly<Record<DecisionExportTheme, string>> 
   dark: themeVariables(DECISION_EXPORT_THEME_TOKENS.dark) + DECISION_EXPORT_RULES,
 };
 
+/** The characters a result file name replaces with '-': path and shell marks, controls, bidi controls and white space. */
+const FILE_NAME_UNSAFE = String.raw`[<>:"\/\\|?*\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\s]`;
+
+// @req FR-DEC-017 AC-12
+// @req FR-MSG-039 AC-8
+/** The result file name DR-<n>-결과-<name>.txt, the rule the form script saves with. */
+export function decisionResultFileName(id: string, by: string): string {
+  const part = (text: string): string => text.replace(new RegExp(FILE_NAME_UNSAFE, 'gu'), '-');
+  return part(id) + '-결과-' + part(by.trim()) + '.txt';
+}
+
+// @req FR-MSG-039 AC-7
+/**
+ * The mark only a form script with the send action carries: its send button has the attribute data-<mark>. The room route
+ * reads it to tell a current export from an older one, whose result box is also spelled bgdr-result.
+ */
+export const DECISION_SEND_ACTION_MARK = 'bgdr-send-action';
+
 // @req SEC-DEC-003 AC-3 AC-4 AC-11
 // @req FR-DEC-017 AC-8 AC-9 AC-10 AC-11 AC-12 AC-13
+// @req FR-MSG-039 AC-5 AC-7
 /**
  * The one script of an exported file. It reads the inputs, builds the result text, sets textContent, copies to the
  * clipboard and offers one Blob download; it calls no network API. The answer rules live in bgdrCheck(manifest, state),
@@ -438,7 +464,7 @@ function bgdrResultText(manifest, state) {
   return lines.join('\n');
 }
 function bgdrFileNamePart(text) {
-  return text.replace(/[<>:"\/\\|?*\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩\s]/g, '-');
+  return text.replace(/${FILE_NAME_UNSAFE}/g, '-');
 }
 (function () {
   if (typeof document === 'undefined') return;
@@ -452,6 +478,16 @@ function bgdrFileNamePart(text) {
   if (!block || !nameField || !copy || !save || !status || !result) return;
   var manifest = JSON.parse(block.textContent);
   var labels = manifest.labels;
+  var send = null;
+  if (window.parent !== window) {
+    send = document.createElement('button');
+    send.type = 'button';
+    send.id = 'bgdr-send';
+    send.setAttribute('data-${DECISION_SEND_ACTION_MARK}', '');
+    send.className = 'bgdr-primary';
+    send.textContent = labels.sendToRoom;
+    copy.parentNode.appendChild(send);
+  }
   function all(selector) {
     return Array.prototype.slice.call(document.querySelectorAll(selector));
   }
@@ -522,6 +558,7 @@ function bgdrFileNamePart(text) {
     parts.push(bgdrFill(labels.unanswered, { count: String(verdict.unanswered) }));
     copy.disabled = !ok;
     save.disabled = !ok;
+    if (send) send.disabled = !ok;
     baseline = parts.join(' ');
     status.textContent = baseline;
     return ok ? text : null;
@@ -576,6 +613,13 @@ function bgdrFileNamePart(text) {
     setTimeout(function () { URL.revokeObjectURL(url); }, 0);
     announce(labels.saved);
   });
+  if (send) {
+    send.addEventListener('click', function () {
+      var text = refresh();
+      if (text === null) return;
+      window.parent.postMessage({ type: 'bgdr-result', text: text }, '*');
+    });
+  }
   refresh();
 })();`;
 

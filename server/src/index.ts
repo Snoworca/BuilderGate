@@ -52,7 +52,8 @@ import {
   sessionKeyReadyAfter,
   type DecisionTerminalSignals,
 } from './services/decision/decisionDelivery.js';
-import { createDecisionRoutes } from './routes/decisionRoutes.js';
+import { createDecisionFrameRoutes, createDecisionRoutes } from './routes/decisionRoutes.js';
+import { DecisionFrameTokens } from './services/decision/decisionFrameTokens.js';
 import { connectedScreenCount, createDecisionWebOrigin, rememberAuthenticatedOrigin } from './services/McpDecisionTools.js';
 import { createRoleRoutes } from './routes/roleRoutes.js';
 import { createMemoryRoutes } from './routes/memoryRoutes.js';
@@ -62,7 +63,7 @@ import { LoopService, type LoopRuntimePort, type LoopTabInfo } from './services/
 import { loopDirectoryExists } from './services/loop/loopDirectory.js';
 import { createUsageLimitsRoutes } from './routes/usageLimitsRoutes.js';
 import { UsageLimitsService } from './services/usage/UsageLimitsService.js';
-import { createUsageSources } from './services/usage/usageSources.js';
+import { createUsageSources, sessionsHoldDistro } from './services/usage/usageSources.js';
 import { sendGoogleChat, sendTelegram } from './services/usage/usageNotifier.js';
 import { createTerminalShortcutRoutes } from './routes/terminalShortcutRoutes.js';
 import { createRecoveryOptionRoutes } from './routes/recoveryOptionRoutes.js';
@@ -169,6 +170,7 @@ import { createMessengerNetRoutes } from './routes/messengerNetRoutes.js';
 import { createRoomService, pasterAnswer, pasterTargetAnswer, type RoomService } from './services/messenger/roomService.js';
 import { createFileRoomStore, DEFAULT_MESSENGER_DIR } from './services/messenger/roomStore.js';
 import { createNodeBlobFs } from './services/messenger/blobFs.js';
+import { fileServiceAgentHost, type AgentFileHost } from './services/messenger/agentFiles.js';
 import { createBlobStore } from './services/messenger/blobStore.js';
 import { MESSENGER_SETTINGS_DEFAULTS, messengerStorageDirs } from './services/messenger/messengerSettings.js';
 import { resolveStorage } from './services/messenger/storageMove.js';
@@ -752,6 +754,17 @@ function createMessengerPaster(): (sessionKey: string, text: string, submit: boo
   return createTrustedPaster(ROOM_PASTE_SOURCE, 'messenger', 'Messenger');
 }
 
+// @req FR-MSG-037 AC-2 FR-MSG-038 AC-4 AC-5: the folders of room agents' sessions, by the FileService rules of resolveDownload and
+// its blockedPaths. A FileService refusal (AppError) becomes the answer's code.
+function createMessengerAgentFiles(): AgentFileHost {
+  return fileServiceAgentHost({
+    sessionIdOf: (sessionKey) => workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey)?.sessionId,
+    realCwd: (sessionId) => fileService.realCwd(sessionId),
+    resolveDownload: (sessionId, filePath) => fileService.resolveDownload(sessionId, filePath),
+    blockedPaths: () => fileService.blockRules.blockedPaths,
+  });
+}
+
 // FR-DEC-006 AC-3: what decision delivery holds on, read at every attempt.
 function readDecisionTerminal(sessionKey: string): DecisionTerminalSignals {
   const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
@@ -1098,15 +1111,21 @@ function setupRoutes(): void {
     : unavailableSearchStatus(memoryFeature?.reason ?? 'memory.db has not been opened', new Date()))));
   app.use('/api/usage-limits', authMiddleware, createUsageLimitsRoutes(usageLimitsService));
   // FR-DEC-001 AC-1 AC-9: the decision window, through DecisionService; 503 while decisions.db is off.
-  app.use('/api/decisions', authMiddleware, createDecisionRoutes(() => (decisionFeature?.ok ? decisionFeature.service : undefined)));
+  // SEC-DEC-004 AC-1: frame tokens are issued behind the JWT; the frame route takes them without one.
+  const decisionService = () => (decisionFeature?.ok ? decisionFeature.service : undefined);
+  const decisionFrames = new DecisionFrameTokens();
+  app.use('/api/decisions', authMiddleware, createDecisionRoutes(decisionService, decisionFrames));
+  app.use('/api/decision-frames', createDecisionFrameRoutes(decisionService, decisionFrames));
   // @req FR-MSG-035 AC-4: a browser link carries no login header; the one-use token is the permission, so this goes first.
   const messengerFileTokens = new DownloadTokenStore();
+  // @req FR-MSG-039 AC-2 AC-3: one HTML view token store for session files and a room's decision files.
+  const htmlViewTokens = new HtmlViewTokenStore();
   if (messengerRoomsRef) app.use('/api/messenger/file-links', createMessengerFileLinkRoutes({ rooms: messengerRoomsRef, tokens: messengerFileTokens }));
   if (messengerNetRef) app.use('/api/messenger', authMiddleware, createMessengerNetRoutes(messengerNetRef));
   if (messengerRoomsRef) {
     const net = messengerNetRef;
     // @req FR-MSG-031 AC-1 FR-MSG-035 AC-3: uploads and the file address, behind the login.
-    app.use('/api/messenger', authMiddleware, createMessengerFileRoutes({ rooms: messengerRoomsRef, tokens: messengerFileTokens }));
+    app.use('/api/messenger', authMiddleware, createMessengerFileRoutes({ rooms: messengerRoomsRef, tokens: messengerFileTokens, htmlViews: htmlViewTokens }));
     app.use('/api/messenger', authMiddleware, createMessengerRoutes({
       rooms: messengerRoomsRef,
       ...(messengerLabelsRef ? { labels: messengerLabelsRef } : {}),
@@ -1581,7 +1600,7 @@ function setupRoutes(): void {
   app.use('/api/sessions', authMiddleware, createArchiveRoutes(fileService));
   // SEC-MDE-002: the HTML viewer. Tokens are issued behind the JWT; the view route serves the
   // session folder by token alone and replaces the security headers with its sandbox policy.
-  const htmlViewRoutes = createHtmlViewRoutes(fileService, new HtmlViewTokenStore(), { auth: authMiddleware });
+  const htmlViewRoutes = createHtmlViewRoutes(fileService, htmlViewTokens, { auth: authMiddleware, ...(messengerRoomsRef ? { blobs: messengerRoomsRef } : {}) });
   app.use('/api/sessions', authMiddleware, htmlViewRoutes.sessionRouter);
   app.use('/api/html-view', htmlViewRoutes.viewRouter);
 
@@ -1779,7 +1798,12 @@ async function startServer(): Promise<void> {
     if (decisionFeature.ok) console.log('[Decision] decisions.db opened');
     else console.warn(`[Decision] decision requests are off: ${decisionFeature.reason}`);
     // FR-USAGE-005: polls local usage files; FR-USAGE-006 AC-4: alert secrets go through the config cipher.
-    const usageSources = createUsageSources();
+    const usageSources = createUsageSources({
+      // @req FR-USAGE-005 AC-5 FR-USAGE-008: the WSL folder is the default distribution's home unless
+      // BUILDERGATE_AGENT_WSL_HOME names another, so only then does a default-distribution session hold it.
+      wslHeld: (distro) => sessionsHoldDistro(sessionManager.listShellLaunches(), distro, process.env.BUILDERGATE_AGENT_WSL_HOME ? null : distro),
+      shellStarts: (listener) => sessionManager.addShellStartListener(listener),
+    });
     usageLimitsService = new UsageLimitsService({
       machine: os.hostname(),
       cipher: { encrypt: (plain) => cryptoService.encrypt(plain), decrypt: (stored) => cryptoService.decrypt(stored) },
@@ -1788,6 +1812,9 @@ async function startServer(): Promise<void> {
       claudeCollectionStatus: () => usageSources.claudeCollectionStatus(),
       sendGoogleChat: (config, text) => sendGoogleChat(config, text),
       sendTelegram: (config, text) => sendTelegram(config, text),
+      watchUsage: (onChange) => usageSources.watchUsage(onChange),
+      // @req FR-USAGE-005 AC-5: the browsers read the new values at once.
+      onUsageChanged: () => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll('usage:changed', {}),
     });
     await usageLimitsService.initialize();
     // FR-AITUI-007/008: load the saved sessions before orphan recovery so the
@@ -2011,6 +2038,8 @@ async function startServer(): Promise<void> {
       initial: initialPeerLinkSettings,
       apply: (settings) => peerLinkManager.applySettings(settings),
       status: () => peerLinkManager.list(),
+      // FR-MCP-020 AC-6 (#267): the remote links tab renames this server under the messenger's rename check.
+      checkNodeName: (name) => messengerNetRef?.nodeNameRefusal(name) ?? null,
     });
     peerLinkControl = peerLinks;
     // FR-MSG-014 (decision A): a second listener on its own port, http or https (AC-3); the MCP listener is untouched.
@@ -2099,6 +2128,8 @@ async function startServer(): Promise<void> {
       // @req SEC-MSG-002 AC-2 AC-3: file grants signed with keys.json fileGrantKey; IR-MSG-001 AC-4: the pinned https getter.
       grants: messengerFileGrants,
       httpGet: createFileHttpGet(),
+      // @req FR-MSG-037 FR-MSG-038: room.send files and room.file.save act in the calling session's folder.
+      agentFiles: createMessengerAgentFiles(),
     });
     await messengerRooms.start();
     messengerRoomsRef = messengerRooms;
@@ -2225,6 +2256,8 @@ async function startServer(): Promise<void> {
     process.once('exit', () => systemStatsSampler.stop());
     const mcpToolService = createMcpToolService({
       systemStats: systemStatsSampler,
+      // FR-MCP-032
+      usage: { snapshot: (input) => usageLimitsService.agentSnapshot(input) },
       // FR-MCP-010: tell MCP clients about the user's agent launch aliases.
       getAgentAliases: () => {
         const all = agentAliasService?.getAll();

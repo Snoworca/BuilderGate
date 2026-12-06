@@ -84,3 +84,50 @@ test('FR-DEC-007 AC-3: the delivery banner is never squeezed below its content a
   assert.match(actions, /(?<![\w-])flex:\s*1 1 auto|(?<![\w-])flex-shrink:\s*1/, 'the button row may be narrower than its buttons in one line: ' + actions);
   assert.doesNotMatch(actions, /(?<![\w-])(?:max-)?height\s*:/);
 });
+
+// @req FR-DEC-007 AC-12 AC-16
+// @req FR-DEC-010 AC-5
+test('FR-DEC-007 AC-12 AC-16 FR-DEC-010 AC-5: the delivery bar sticks to the bottom of the scrolling view as the Decide row does, and stands in the flow on the phone', () => {
+  const bar = declarationsOf('.decision-delivery-bar');
+  assert.match(bar, /(?<![\w-])position:\s*sticky/, 'sticky: ' + bar);
+  assert.match(bar, /(?<![\w-])bottom:/, 'at the bottom: ' + bar);
+  const phone = declarationsOf('.decision-surface-mobile .decision-delivery-bar');
+  assert.match(phone, /(?<![\w-])position:\s*static/, 'outside the scrolling area on the phone it needs no sticking: ' + phone);
+});
+
+// @req FR-DEC-010 AC-5
+test('FR-DEC-010 AC-5 FR-DEC-007 AC-19: on the phone the session list in the delivery bar is no taller than a share of the screen, so the content keeps room', () => {
+  const list = declarationsOf('.decision-surface-mobile .decision-delivery-bar .decision-target-list');
+  assert.match(list, /(?<![\w-])max-height:\s*min\([^;]*\d+dvh[^;]*\)/, 'max-height bound to the screen height: ' + list);
+});
+
+// @req FR-DEC-007 AC-22
+test('FR-DEC-007 AC-22: the description line of Insert now is drawn in the warning text colour', () => {
+  const help = declarationsOf('.decision-delivery-help[data-tone="warning"]');
+  assert.match(help, /(?<![\w-])color:\s*var\(--warn-text\)/, help);
+});
+
+/** The decision-* classes of every element the decision components draw with a hidden attribute. */
+function classesDrawnHidden(tsx: string): Set<string> {
+  const found = new Set<string>();
+  for (const match of tsx.matchAll(/<\w+\b[^<>]*?className="([^"]*)"[^<>]*?\bhidden=\{/g)) {
+    for (const name of match[1].split(/\s+/)) if (name.startsWith('decision-')) found.add(name);
+  }
+  return found;
+}
+
+// @req FR-DEC-007 AC-12
+// @req FR-DEC-010 AC-5
+test('FR-DEC-007 AC-12 FR-DEC-010 AC-5: an element drawn with hidden stays hidden: a class that sets display has a [hidden] rule with display: none', () => {
+  const hidden = [...new Set(files('.tsx').flatMap((name) => [...classesDrawnHidden(read(name))]))].sort();
+  assert.ok(hidden.includes('decision-summary-answer-list'), 'the scan finds the folded answer list (' + hidden.join(' ') + ')');
+  const rules = files('.css').flatMap((name) => [...read(name).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)])
+    .map((match) => ({ selectors: match[1].split(',').map((selector) => selector.trim()), body: match[2] }));
+  const displayOf = (body: string) => /(?:^|;)\s*display\s*:\s*([^;]+)/.exec(body)?.[1].trim() ?? null;
+  const overridden = hidden.filter((name) => {
+    const shows = rules.some((rule) => rule.selectors.some((selector) => new RegExp('\\.' + name + '(?![\\w-])(?!\\[hidden\\])').test(selector)) && ![null, 'none'].includes(displayOf(rule.body)));
+    const hides = rules.some((rule) => rule.selectors.some((selector) => new RegExp('\\.' + name + '\\[hidden\\]$').test(selector)) && /^none(?:\s*!important)?$/.test(displayOf(rule.body) ?? ''));
+    return shows && !hides;
+  });
+  assert.deepEqual(overridden, [], 'classes whose display rule shows an element drawn hidden');
+});

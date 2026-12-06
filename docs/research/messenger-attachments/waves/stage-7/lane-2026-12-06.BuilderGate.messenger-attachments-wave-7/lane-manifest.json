@@ -1,0 +1,127 @@
+{
+  "branch": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-7",
+  "head_sha": "a6c8e30e12ce141330f35add5cbac1462a368930",
+  "commits": [
+    "8ba264111449cdd52f3a373c8a1564397828a41c",
+    "b7076bda714624f9a60c88a599c64c5eda7d3a86",
+    "4147504a873d17af943e8b217711e76f94b5c0a8",
+    "db12f9509a428fa0ec4ebd294aeee18e8ea32e59",
+    "c72592e78f45cd37423402c2e3850795c2bad2e4",
+    "a6c8e30e12ce141330f35add5cbac1462a368930"
+  ],
+  "requirements": {
+    "landed": [
+      "FR-MSG-039"
+    ],
+    "failed": null,
+    "held": []
+  },
+  "deferred_queue": [],
+  "red_evidence": [
+    {
+      "test_id": "server HtmlViewTokenStore/htmlViewRoutes/messengerFileRoutes/decisionExportForm/attachments FR-MSG-039 AC-1..AC-8",
+      "failure": "missing exports: isBlobTarget, HTML_VIEW_BLOB_CSP, isDecisionExport, DECISION_VIEW_MAX_BYTES, decisionResultFileName"
+    },
+    {
+      "test_id": "frontend decisionFileModel.test.ts FR-MSG-039 AC-1 AC-6 AC-9",
+      "failure": "module decisionFileModel not found"
+    },
+    {
+      "test_id": "frontend decisionImportPanel.test.ts FR-MSG-039 AC-9",
+      "failure": "pendingDecisionImport export missing / openDecisionWithImport is not a function"
+    },
+    {
+      "test_id": "frontend msgrAttachmentsDom.test.ts FR-MSG-033 AC-10 (carried scroll follow on photo load)",
+      "failure": "AssertionError: scrolled to the new bottom"
+    },
+    {
+      "test_id": "review FND-001 messengerFileRoutes.test.ts FR-MSG-039 AC-7 realistic older export",
+      "failure": "AssertionError: canSend actual true, expected false"
+    },
+    {
+      "test_id": "review FND-002 decisionImportPanel.test.ts FR-MSG-039 AC-9 FR-DEC-010 AC-1 page request",
+      "failure": "AssertionError: the page window hears of the pending import; actual false"
+    },
+    {
+      "test_id": "review FND-003 decisionImportPanel.test.ts FR-MSG-039 AC-9 raise open window",
+      "failure": "AssertionError: actual 'other-window', expected 'decision-window-DR-0042'"
+    },
+    {
+      "test_id": "review FND-006 msgrAttachmentsDom.test.ts FR-MSG-033 AC-10 photo error",
+      "failure": "AssertionError: scrolled to the new bottom; actual 0, expected 353"
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "kept_findings": [],
+    "fixed": [
+      "FND-001",
+      "FND-002",
+      "FND-003",
+      "FND-006",
+      "CC-001",
+      "CC-002",
+      "CC-003",
+      "CC-005",
+      "CC-006"
+    ],
+    "declared_limits": [
+      {
+        "id": "FND-005",
+        "reason": "html-view calls ensure (possible peer fetch) before the decision name check; the existing file-link route already allows the same effect; skipping it needs a new RoomService API"
+      }
+    ],
+    "residual": [
+      {
+        "id": "FND-004",
+        "reason": "unproven without a real browser: in the sandboxed frame an older file's copy button may be blocked by Permissions Policy clipboard-write; choosing allow=\"clipboard-write\" or rewording the paste hint is a security/product decision AC-4 does not settle"
+      }
+    ],
+    "rejected": [
+      {
+        "id": "FND-007",
+        "reason": "send button in any parent frame follows AC-5/D-101 wording"
+      }
+    ],
+    "clean_code_dismissed": [
+      {
+        "id": "CC-004",
+        "reason": "frontend/server boundary copy of the decision file name rule and 64 KiB limit; no shared module"
+      }
+    ],
+    "rounds": 1
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "srs_deltas": [],
+  "out_of_lease_paths": [
+    "server/src/index.ts",
+    "server/src/services/messenger/attachments.ts",
+    "server/src/services/messenger/attachments.test.ts",
+    "server/src/services/decision/decisionResultCodec.ts",
+    "server/src/routes/htmlViewRoutes.test.ts",
+    "server/src/services/HtmlViewTokenStore.test.ts",
+    "server/src/routes/messengerFileRoutes.test.ts",
+    "server/src/services/decision/decisionExportForm.test.ts",
+    "server/src/services/messenger/roomService.ts",
+    "docs/design/messenger.contract.md",
+    "frontend/src/components/Messenger/DecisionFileWindow.tsx",
+    "frontend/src/components/Messenger/decisionFileModel.ts",
+    "frontend/src/components/Messenger/Messenger.css",
+    "frontend/src/components/Messenger/RoomView.tsx",
+    "frontend/src/components/Messenger/messengerErrors.ts",
+    "frontend/src/components/decision/decisionWindowStore.ts",
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/tests/unit/decisionImportPanel.test.ts",
+    "frontend/tests/unit/msgrAttachmentsDom.test.ts"
+  ],
+  "notes": [
+    "server/src/index.ts and other hash-pinned sources changed: the host must reseal the consumer manifest (verify.sh does not run check:consumer-manifest).",
+    "CC-001 side effect: html-view for a file indexed as here but missing its blob now answers FILE_NOT_ON_THIS_PC instead of NOT_A_DECISION_FILE."
+  ],
+  "verification": {
+    "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit": 0
+  }
+}

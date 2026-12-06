@@ -1,0 +1,56 @@
+{
+ "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+ "wave": "wave-7",
+ "unit_id": "2026-12-06.BuilderGate.messenger-attachments-wave-7",
+ "stage": 7,
+ "laneId": "lane-2026-12-06.BuilderGate.messenger-attachments-wave-7",
+ "requirements": [
+  "FR-MSG-039"
+ ],
+ "base_sha": "61ca4c5f915e80f40ab0da2707ccd33de8968454",
+ "branch": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-7",
+ "worktree": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-7",
+ "write_set": [
+  "frontend/package.json",
+  "frontend/src/components/Messenger/AttachmentCard.tsx",
+  "frontend/src/components/Messenger/DecisionFileCard.tsx",
+  "frontend/src/components/decision/DecisionWindow.tsx",
+  "frontend/src/services/api.ts",
+  "frontend/tests/unit/decisionFileModel.test.ts",
+  "frontend/tests/unit/msgrDecisionFileDom.test.ts",
+  "frontend/tsconfig.test.json",
+  "server/src/routes/htmlViewRoutes.ts",
+  "server/src/routes/messengerFileRoutes.ts",
+  "server/src/services/HtmlViewTokenStore.ts",
+  "server/src/services/decision/decisionExportForm.ts",
+  "server/src/services/messenger/roomService.ts"
+ ],
+ "verification_cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/messenger-attachments/waves/verify.sh",
+ "regression_baseline_path": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/waves/regression-baseline.json",
+ "queue": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-7/.kiwi/deferred-srs-mutations.jsonl",
+ "manifest": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-7/.kiwi/lane-manifest.json",
+ "lane_plan": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/waves/stage-7/lanes.lock.json",
+ "design": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/design/00.design.md",
+ "constraints": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/design/constraints.json",
+ "prd": "/home/beom/work/git/BuilderGate/docs/prd/2026-12-06.messenger-attachments.prd.md",
+ "flags": [
+  "--auto"
+ ],
+ "carried": [
+  "From the v0.11.26 live check: after a photo message renders, the room log (msgr-log) does not stay scrolled to the bottom (221 px left after 3 s; scrollHeight 698, clientHeight 345, scrollTop 132), so the photo bottom and file card are hidden. When the user was at the bottom, keep the log at the bottom as images load and grow the content. Fix test-first (cite FR-MSG-032 or the room view requirement that pins following the newest message)."
+ ],
+ "forbidden": [
+  "SRS mutation tools or any write under docs/spec/ or docs/sds/",
+  "writing kiwi/pipeline.jsonl or kiwi/waves.jsonl",
+  "merge, push, PR",
+  "weakening or deleting existing tests",
+  "git add -A / git commit -a (stage explicit pathspecs)",
+  "AI signatures or Co-Authored-By in commit messages; step markers in commit titles",
+  "stopping or killing processes on TCP 2001/2002/3333/3334 (production daemon); pkill pattern kills; taskkill /T",
+  "starting servers on 3333/3334; running Playwright or any browser",
+  "writing BUILDERGATE_PASSWORD values or any secret to files",
+  "running the consumer manifest reseal (host does it)",
+  "editing sealed files server/src/ws/WsRouter.ts, wsSendPolicy.ts, TerminalResourcePolicy*.ts, fairSchedulerAuthorityLocator.ts, terminalFairnessCharacterization.ts",
+  "npm run build / vite build / dev servers"
+ ]
+}

@@ -33,6 +33,8 @@ import {
   type DecisionTargetCandidate,
 } from '../components/decision/decisionModel.ts';
 import type { DecisionListClient } from '../components/decision/decisionListModel.ts';
+import { readDecisionBatchAnswer, readDecisionBatchPlanAnswer, type DecisionBatchClient } from '../components/decision/decisionBatchModel.ts';
+import { readDecisionBackgroundFrameAnswer } from '../components/decision/decisionHtmlFrame.ts';
 
 import { waitForRefreshInFlight } from './refreshInFlight.ts';
 import type { FileSearchPage } from '../components/fileExplorer/fileSearchController.ts';
@@ -1236,7 +1238,7 @@ const decisionPath = (id: string) => `/${encodeURIComponent(id)}`;
 
 // @req FR-DEC-007 AC-6
 /** A decision request at its whole path, behind the JWT, with a JSON body when there is one. */
-function decisionRequest(call: DecisionDeliveryCall | { method: 'GET' | 'PUT' | 'POST' | 'DELETE'; path: string; body?: DecisionDraftBody | DecisionExplanationBody | DecisionExportBody | { result: string } }): Promise<Response> {
+function decisionRequest(call: DecisionDeliveryCall | { method: 'GET' | 'PUT' | 'POST' | 'DELETE'; path: string; body?: DecisionDraftBody | DecisionExplanationBody | DecisionExportBody | { result: string } | { ids: string[]; modes: Record<string, string> } }): Promise<Response> {
   const { body } = call;
   return authFetch(call.path, {
     method: call.method,
@@ -1317,6 +1319,11 @@ export const decisionApi: DecisionClient = {
   importResult: async (id, result) => readDecisionResponse(await decisionRequest({ method: 'POST', path: API_BASE + '/decisions' + decisionPath(id) + '/import', body: { result } }), readDecisionImportAnswer),
   fillImport: async (id) => readDecisionResponse(await decisionRequest({ method: 'POST', path: API_BASE + '/decisions' + decisionPath(id) + '/import/fill' }), readDecisionAnswer),
   discardImport: async (id) => readDecisionResponse(await decisionRequest({ method: 'DELETE', path: API_BASE + '/decisions' + decisionPath(id) + '/import' }), readDecisionAnswer),
+  // @req SEC-DEC-004 AC-1
+  backgroundFrame: async (id) => readDecisionResponse(
+    await decisionRequest({ method: 'POST', path: API_BASE + '/decisions' + decisionPath(id) + '/background-frame' }),
+    (status, data, message) => readDecisionBackgroundFrameAnswer(id, status, data, message),
+  ),
   explanation: explanationApi,
 };
 
@@ -1325,6 +1332,26 @@ export const decisionApi: DecisionClient = {
 export const decisionListApi: DecisionListClient = {
   listAll: () => listDecisionRows('?status=all'),
   dismiss: (id) => decisionCall('POST', `${decisionPath(id)}/dismiss`),
+};
+
+const batchPath = (path = '') => `${API_BASE}/decisions/delivery/batch${path}`;
+
+// @req FR-DEC-019 AC-3 AC-5 AC-6
+/** Send all: the plan, a batch and its progress, and the delivery calls of one failed line. */
+export const decisionBatchApi: DecisionBatchClient = {
+  plan: async () => readDecisionResponse(await decisionRequest({ method: 'GET', path: batchPath('/plan') }), readDecisionBatchPlanAnswer),
+  start: async (ids, modes) => readDecisionResponse(await decisionRequest({ method: 'POST', path: batchPath(), body: { ids, modes } }), readDecisionBatchAnswer),
+  get: async (batchId) => readDecisionResponse(await decisionRequest({ method: 'GET', path: batchPath('/' + encodeURIComponent(batchId)) }), readDecisionBatchAnswer),
+  stop: async (batchId) => readDecisionResponse(await decisionRequest({ method: 'POST', path: batchPath('/' + encodeURIComponent(batchId) + '/stop') }), readDecisionBatchAnswer),
+  retry: async (id) => {
+    const answer = await decisionApi.deliveryAction(id, 'retry');
+    return answer.ok ? { ok: true } : { ok: false, code: answer.code, message: answer.message };
+  },
+  text: async (id) => {
+    const answer = await decisionApi.delivery(id);
+    return answer.ok ? answer.delivery.text : null;
+  },
+  targets: () => decisionApi.targets(),
 };
 
 // FR-MEM-021 / FR-MEM-022: the memory search state for the header indicator and the settings card.
@@ -1474,6 +1501,12 @@ export const messengerApi = {
   // @req FR-MSG-035 AC-4: a one-use 60 s link to a room file; inline only for a photo.
   fileLink: (id: string, fileId: string, inline: boolean) =>
     messengerCall<{ ok: true; url: string }>('POST', `${roomPath(id)}/files/${encodeURIComponent(fileId)}/link${inline ? '?inline=1' : ''}`),
+  // @req FR-MSG-039 AC-2 AC-7: a view token for a decision file of the room; canSend is false for a file of an older build.
+  decisionView: (id: string, fileId: string) =>
+    messengerCall<{ ok: true; token: string; url: string; canSend: boolean }>('POST', `${roomPath(id)}/files/${encodeURIComponent(fileId)}/html-view`),
+  // @req FR-MSG-039 AC-8: the server checks the result text and sends it to the room as a result file.
+  decisionResult: (id: string, text: string, clientMsgId: string) =>
+    messengerCall<SendResult>('POST', `${roomPath(id)}/decision-result`, { text, clientMsgId }),
   // @req FR-MSG-031 AC-8: drops an outbox row the keeping PC refused.
   discardFailed: (id: string, clientMsgId: string) =>
     messengerCall<{ ok: true }>('DELETE', `${roomPath(id)}/outbox/${encodeURIComponent(clientMsgId)}`),

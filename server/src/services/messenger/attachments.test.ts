@@ -2,7 +2,7 @@
 // type sniffer. Pure: no disk, no network, no clock.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ATTACHMENTS_MAX, PEER_FILE_BYTES_MAX, cleanDisplayName, parseAttachments, sniffImageType } from './attachments.js';
+import { ATTACHMENTS_MAX, PEER_FILE_BYTES_MAX, cleanDisplayName, isDecisionExport, isDecisionFileName, parseAttachments, sniffImageType } from './attachments.js';
 
 const ID = 'a'.repeat(64);
 const id = (n: number) => n.toString(16).padStart(64, '0');
@@ -123,4 +123,16 @@ test('SEC-MSG-001 AC-3: sniffImageType knows PNG, JPEG, GIF and WebP by signatur
   for (const other of ['<svg xmlns="http://www.w3.org/2000/svg">', '<!doctype html><html>', 'RIFF\u0000\u0000\u0000\u0000WAVEfmt ', '', 'GIF8']) {
     assert.deepEqual(sniff(other), { mime: 'application/octet-stream', kind: 'file' }, other);
   }
+});
+
+test('FR-MSG-039 AC-1 AC-2: a decision export is a DR-<n>-<name>.html file that holds the request block marker', () => {
+  const marked = Buffer.from('<html><script type="application/json" id="bgdr-request">{}</script></html>');
+  assert.equal(isDecisionExport('DR-0001-Login plan.html', marked), true);
+  assert.equal(isDecisionExport('DR-12-x.htm', marked), true);
+  assert.equal(isDecisionExport('page.html', marked), false, 'other HTML');
+  assert.equal(isDecisionExport('DR-0001-x.txt', marked), false);
+  assert.equal(isDecisionExport('DR-0001-.html', marked), false, 'a name after the number');
+  assert.equal(isDecisionExport('DR-0001-x.html', Buffer.from('<html id="bgdr-requests">')), false, 'no marker');
+  for (const name of ['DR-0001-a.html', 'DR-1-b.htm']) assert.equal(isDecisionFileName(name), true, name);
+  for (const name of ['XDR-0001-a.html', 'DR-x-a.html', 'DR-0001-a.html.txt', 'dr-0001-a.html']) assert.equal(isDecisionFileName(name), false, name);
 });

@@ -12,7 +12,8 @@ import { SETTINGS_CARD_PAIRS, settingsCardOrder } from '../../src/components/Set
 test('FR-UIDS-021 AC-8: every card has one place and the rows pair cards of similar size', () => {
   const ids = SETTINGS_CARD_PAIRS.flat();
   assert.equal(new Set(ids).size, ids.length, 'a card appears twice');
-  assert.equal(ids.length, 21);
+  assert.equal(ids.length, 22);
+  assert.ok((ids as readonly string[]).includes('decision'), 'SEC-DEC-004 AC-8: the decision card has a place');
   assert.ok((ids as readonly string[]).includes('messenger'), 'FR-MSG-026 AC-5: the messenger card has a place');
   assert.ok((ids as readonly string[]).includes('diagnostics'), 'OBS-BGSTAB-012 AC-8: the diagnostics card has a place');
   assert.equal((ids as readonly string[]).includes('sessionRoles'), false, 'FR-MEM-026 AC-4: no lead and coordinator card');
@@ -31,6 +32,8 @@ test('FR-UIDS-021 AC-8: every card has one place and the rows pair cards of simi
     diagnostics: 114,
     // FR-MSG-026 AC-5: not measured in a browser. One switch with a one-line help, the memory card's shape.
     messenger: 114,
+    // SEC-DEC-004 AC-8: not measured in a browser. One switch with a one-line help, the memory card's shape.
+    decision: 114,
   };
   const rows = SETTINGS_CARD_PAIRS as readonly (readonly string[])[];
   rows.forEach((row, index) => {
