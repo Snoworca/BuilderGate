@@ -132,6 +132,10 @@ export const MCP_DECISION_TOOL_SCHEMAS: Record<McpDecisionToolName, Rec> = {
       title: text,
       lang: { type: 'string', description: 'Language of the request text, like en or ko.' },
       background: markdown,
+      backgroundHtml: {
+        type: 'string',
+        description: `Optional background as HTML (tables, diagrams, styles), shown below the markdown background in an isolated frame with no network; at most ${DECISION_REQUEST_LIMITS.backgroundHtmlBytes} UTF-8 bytes. Its scripts run only after the user allows them.`,
+      },
       references: referencesSchema,
       items: { type: 'array', minItems: 1, maxItems: DECISION_REQUEST_LIMITS.items, items: itemSchema },
       replaces: { ...idProperty, description: 'The id of an earlier request this one replaces.' },

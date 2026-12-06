@@ -2,6 +2,7 @@
 // reads the request and answers the service's outcome.
 import { Router, type Request, type Response } from 'express';
 import { DECISION_STORE_UNAVAILABLE } from '../services/decision/decisionDatabase.js';
+import { decisionBackgroundFrame } from '../services/decision/decisionHtmlFrame.js';
 import {
   DECISION_IMPORT_BY_USER,
   type DecisionDeliveryOutcome, type DecisionDraftInput, type DecisionExplanationsOutcome, type DecisionFailure, type DecisionOutcome, type DecisionService,
@@ -62,23 +63,31 @@ const draftOf = (req: Request): DecisionDraftInput => ({
   expectedRevision: req.body?.expectedRevision,
 });
 
+// @req SEC-DEC-004 AC-2
+// @req FR-DEC-003 AC-23
+/** The decision as the window takes it: with the frame of its HTML background, when it has one. */
+function forWindow<T extends { request: unknown }>(decision: T): T {
+  const frame = decisionBackgroundFrame(decision.request);
+  return frame === null ? decision : { ...decision, backgroundFrame: frame };
+}
+
 // @req FR-DEC-001 AC-1 AC-10
 /** A refused change also carries the current state, so the screen can show it. */
 function answer(res: Response, outcome: DecisionOutcome): void {
   if (outcome.ok) {
-    res.json({ decision: outcome.decision });
+    res.json({ decision: forWindow(outcome.decision) });
     return;
   }
   res.status(FAILURE_STATUS[outcome.code]).json({
     error: { code: outcome.code, message: failureMessage(outcome) },
-    ...(outcome.code === 'DECISION_STATE_CONFLICT' ? { decision: outcome.decision } : {}),
+    ...(outcome.code === 'DECISION_STATE_CONFLICT' ? { decision: forWindow(outcome.decision) } : {}),
   });
 }
 
 // @req FR-DEC-006 AC-3 AC-4 AC-5 AC-9
 /** The decision with its delivery as the window shows it. */
 function answerDelivery(res: Response, outcome: DecisionDeliveryOutcome): void {
-  if (outcome.ok) res.json({ decision: outcome.decision, delivery: outcome.delivery });
+  if (outcome.ok) res.json({ decision: forWindow(outcome.decision), delivery: outcome.delivery });
   else answer(res, outcome);
 }
 
@@ -123,7 +132,7 @@ export function createDecisionRoutes(service: () => DecisionService | undefined)
       return;
     }
     const preview = decisions.resultText(req.params.id);
-    res.json({ decision: saved.decision, ...(preview.ok ? { previewText: preview.text } : {}) });
+    res.json({ decision: forWindow(saved.decision), ...(preview.ok ? { previewText: preview.text } : {}) });
   }));
 
   // @req FR-DEC-007 AC-1

@@ -8,6 +8,7 @@
 import helmet from 'helmet';
 import type { RequestHandler } from 'express';
 import { SECURITY_HEADERS } from '../utils/constants.js';
+import { DECISION_HTML_FRAME_SCRIPT_CSP_SOURCE } from '../services/decision/decisionHtmlFrame.js';
 
 export interface SecurityHeadersOptions {
   /** Enable HSTS (HTTP Strict Transport Security) */
@@ -36,7 +37,9 @@ export function createSecurityHeadersMiddleware(
   // Default CSP directives for terminal application
   const defaultCspDirectives = {
     defaultSrc: ["'self'"],
-    scriptSrc: ["'self'"],
+    // SEC-DEC-004 AC-9: a srcdoc frame keeps this policy, so the fixed height script of a decision HTML background
+    // runs only when its hash is here too.
+    scriptSrc: ["'self'", DECISION_HTML_FRAME_SCRIPT_CSP_SOURCE],
     styleSrc: ["'self'", "'unsafe-inline'"],  // xterm.js requires inline styles
     connectSrc: ["'self'"],                    // SSE connections
     imgSrc: ["'self'", 'data:', 'blob:'],     // data: icons, blob: image viewer

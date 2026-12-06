@@ -25,6 +25,9 @@ import { useStageRect } from '../../hooks/useStageRect';
 import { toggleMaximize, type EditorWindowPlacementState } from '../editor/editorWindowPlacement.ts';
 import { usePoppedWindow } from '../popout/popoutStore.ts';
 import { DecisionDeliveryBanner } from './DecisionDeliveryBanner.tsx';
+import { DecisionHtmlBackground } from './DecisionHtmlBackground.tsx';
+import { decisionHtmlScriptsAlways } from './decisionHtmlFrame.ts';
+import { useDecisionStoredFlag } from './decisionStoredFlag.ts';
 import { DecisionExportButton, DecisionExportLine, useDecisionExport } from './DecisionExportButton.tsx';
 import { DECISION_RESULT_TOO_LARGE, collectMermaidSources, isResultFileTooLarge } from './decisionExportModel.ts';
 import { DecisionImportPanel, readFileText } from './DecisionImportPanel.tsx';
@@ -167,6 +170,9 @@ function hintFor(item: DecisionDocItem, choice: DecisionChoice): string {
 // @req FR-DEC-010 AC-5
 export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }: DecisionWindowProps) {
   const [record, setRecord] = useState<DecisionRecord | null>(null);
+  // @req SEC-DEC-004 AC-6 AC-7: Allow this time lasts while this window is open; Always allow is the browser's choice.
+  const [scriptsAllowedOnce, setScriptsAllowedOnce] = useState(false);
+  const [scriptsAlwaysAllowed, setScriptsAlwaysAllowed] = useDecisionStoredFlag(decisionHtmlScriptsAlways);
   const [choices, setChoices] = useState<DecisionChoice[] | null>(null);
   const [elsewhere, setElsewhere] = useState(false);
   const [hintItem, setHintItem] = useState<number | null>(null);
@@ -819,6 +825,10 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
 
   // @req FR-DEC-018 AC-4: the result that waits for the user, on a request that can still take it.
   const stagedImport = record?.status === 'pending' && record.stagedImport && !record.stagedImport.filled ? record.stagedImport : null;
+  // @req SEC-DEC-004 AC-5 AC-6 AC-7: HTML with scripts shows blocked, under a warning, until the user allows them.
+  const htmlFrame = record?.backgroundFrame ?? null;
+  const scriptsOn = htmlFrame !== null && htmlFrame.scripted && (scriptsAllowedOnce || scriptsAlwaysAllowed);
+  const askScripts = htmlFrame !== null && htmlFrame.scripted && !scriptsOn;
   let body;
   let bar: ReactNode = null;
   if (record === null || choices === null) {
@@ -896,6 +906,14 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
         onDragOver={record.status === 'pending' ? allowDrop : undefined}
         onDrop={dropResult}
       >
+        {askScripts && (
+          <div className="decision-html-warning" role="status">
+            <Icon name="alert" />
+            <span className="decision-html-warning-text">{t('decision.htmlScripts.warning')}</span>
+            <Button size="md" className="decision-html-allow-once" onClick={() => setScriptsAllowedOnce(true)}>{t('decision.htmlScripts.allowOnce')}</Button>
+            <Button size="md" className="decision-html-allow-always" onClick={() => setScriptsAlwaysAllowed(true)}>{t('decision.htmlScripts.allowAlways')}</Button>
+          </div>
+        )}
         <header className="decision-header">
           <div className="decision-title">{record.title || doc.title}</div>
           <div className="decision-meta">
@@ -971,10 +989,11 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
             onClose={pickerAsked ? () => setPickerAsked(false) : undefined}
           />
         )}
-        {doc.background !== null && (
+        {(doc.background !== null || htmlFrame !== null) && (
           <section className="decision-background" hidden={paged && currentStep !== 0}>
             <h3 className="decision-section-title">{t('decision.background.title')}</h3>
-            <div className="decision-background-text"><DecisionMarkdown text={doc.background} references={doc.references} /></div>
+            {doc.background !== null && <div className="decision-background-text"><DecisionMarkdown text={doc.background} references={doc.references} /></div>}
+            {htmlFrame !== null && <DecisionHtmlBackground srcDoc={scriptsOn && htmlFrame.allowed !== null ? htmlFrame.allowed : htmlFrame.blocked} />}
           </section>
         )}
         {arrived.length > 0 && (

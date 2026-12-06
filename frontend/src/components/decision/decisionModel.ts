@@ -58,6 +58,16 @@ export interface DecisionRecord {
   answers: DecisionAnswerRecord[];
   /** FR-DEC-018: the imported result that waits for the user, or was filled into the draft; null or absent when there is none. */
   stagedImport?: DecisionStagedImport | null;
+  /** SEC-DEC-004: the server-built documents of the HTML background; absent when the request has none. */
+  backgroundFrame?: DecisionBackgroundFrame | null;
+}
+
+// @req SEC-DEC-004 AC-2 AC-7
+/** The HTML background as the server wrapped it: blocked always, allowed only when it has scripts to allow. */
+export interface DecisionBackgroundFrame {
+  scripted: boolean;
+  blocked: string;
+  allowed: string | null;
 }
 
 /** One answer of an imported result: an answer without the request, revision and time the server adds when it is stored. */

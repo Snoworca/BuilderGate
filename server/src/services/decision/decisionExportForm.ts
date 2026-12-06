@@ -16,6 +16,8 @@ export interface DecisionExportStrings {
   archiveNotice: string;
   savedAt: string;
   background: string;
+  /** FR-DEC-017 AC-15: the title of the frame that shows the HTML background. */
+  backgroundHtmlTitle: string;
   pickOne: string;
   pickSome: string;
   pickAtLeast: string;
@@ -60,6 +62,7 @@ export const DECISION_EXPORT_STRINGS: Readonly<Record<DecisionTerminalLang, Deci
     archiveNotice: 'This is a record of a decision request that is no longer open. It cannot be answered.',
     savedAt: 'File saved at',
     background: 'Background',
+    backgroundHtmlTitle: 'Background (HTML)',
     pickOne: 'Pick one.',
     pickSome: 'Pick any number.',
     pickAtLeast: 'Pick at least {min}.',
@@ -119,6 +122,7 @@ export const DECISION_EXPORT_STRINGS: Readonly<Record<DecisionTerminalLang, Deci
     archiveNotice: '이미 닫힌 결정 요청의 기록입니다. 여기서는 답할 수 없습니다.',
     savedAt: '파일을 저장한 시각',
     background: '배경',
+    backgroundHtmlTitle: '배경 (HTML)',
     pickOne: '하나를 고르세요.',
     pickSome: '여러 개를 고를 수 있습니다.',
     pickAtLeast: '{min}개 이상 고르세요.',
@@ -224,6 +228,7 @@ details{margin:4px 0}
 summary{color:var(--accent-text);cursor:pointer}
 .bgdr-notice{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent-text);border-radius:6px;padding:10px 14px}
 .bgdr-notice p{margin:4px 0}
+.bgdr-background-html{background:transparent;border:1px solid var(--line);border-radius:6px;display:block;height:480px;margin-top:12px;width:100%}
 .bgdr-meta,.bgdr-hint,.bgdr-reason,.bgdr-question{color:var(--muted)}
 .bgdr-item{background:var(--surface);border:1px solid var(--line);border-radius:8px;margin:18px 0;min-width:0;padding:12px 14px}
 .bgdr-item legend{color:var(--strong);font-weight:600;padding:0 6px}
