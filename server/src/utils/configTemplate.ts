@@ -102,7 +102,7 @@ export function renderBootstrapConfigTemplate(platform: NodeJS.Platform): string
 
   stabilityModes: {
     headlessQueueMode: "observe",
-    wsSendMode: "direct",
+    wsSendMode: "safe-send-enforce",
     frontendRuntimeResidency: "bounded",
   },
 

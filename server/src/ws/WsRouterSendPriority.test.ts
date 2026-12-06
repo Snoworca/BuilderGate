@@ -109,7 +109,7 @@ function createRouter(terminalResourcePolicyAuthority?: {
   validate(value: unknown): boolean;
   getLeaseMetadata(value: unknown): Readonly<{ issuanceSequence: number; targetEpoch: number }> | undefined;
   revokeTarget(target: unknown): number;
-}, wsSendMode: 'direct' | 'safe-send-observe' | 'safe-send-enforce' = 'safe-send-enforce', screenSnapshot: Record<string, unknown> | null = null, wsLimits = {
+}, wsSendMode: 'direct' | 'safe-send-observe' | 'safe-send-enforce' | 'schema-default' = 'safe-send-enforce', screenSnapshot: Record<string, unknown> | null = null, wsLimits = {
   serverBufferedHighWaterBytes: 1024,
   serverBufferedHardLimitBytes: 2048,
   perClientOutputQueueMaxBytes: 4096,
@@ -150,7 +150,7 @@ function createRouter(terminalResourcePolicyAuthority?: {
     resourceLimits: {
       ws: wsLimits as never,
     },
-    stabilityModes: {
+    stabilityModes: wsSendMode === 'schema-default' ? undefined : {
       wsSendMode,
     },
     terminalResourcePolicyAuthority,
@@ -1521,8 +1521,12 @@ const RECOVERY_BUDGET_WS_LIMITS = {
   outputCoalesceWindowMs: 1,
 };
 
-function createRecoveryBudgetRouter(snapshotData: string, maxSnapshotBytes = 2_097_152): WsRouter {
-  const router = createRouter(undefined, 'safe-send-enforce', {
+function createRecoveryBudgetRouter(
+  snapshotData: string,
+  maxSnapshotBytes = 2_097_152,
+  wsSendMode: 'safe-send-enforce' | 'schema-default' = 'safe-send-enforce',
+): WsRouter {
+  const router = createRouter(undefined, wsSendMode, {
     seq: 7,
     cols: 120,
     rows: 40,
@@ -1584,6 +1588,41 @@ test('FR-BGSTAB-016 AC-6 a 16-session subscribe behind an in-flight send queues 
       queuedRecoveryBytes,
       delivered.slice(1, -1).reduce((total, message) => total + Buffer.byteLength(JSON.stringify(message)), 0),
       'the recovery budget held exactly the fifteen snapshots that waited behind the first',
+    );
+    assert.equal(socket.getCloseCode(), undefined);
+    assert.deepEqual(readTransportQueuedBytes(router), { recovery: 0, control: 0 });
+  } finally {
+    router.destroy();
+  }
+});
+
+// @req MIG-BGSTAB-007
+test('MIG-BGSTAB-007 AC-5 a router built without stabilityModes.wsSendMode queues a 16-session reconnect behind an in-flight send and does not close the client', () => {
+  const router = createRecoveryBudgetRouter('x'.repeat(64 * 1024), 100 * 1024, 'schema-default');
+  const socket = createFakeWs({ deferSendCallbacks: true });
+  const sessionIds = Array.from({ length: 16 }, (_, index) => `session-${index + 1}`);
+
+  try {
+    subscribeForTest(router, socket.ws, 'client-recovery', []);
+    (router as unknown as { handleMessage(ws: typeof socket.ws, raw: string): void })
+      .handleMessage(socket.ws, JSON.stringify({ type: 'subscribe', sessionIds }));
+
+    assert.equal(socket.getCloseCode(), undefined,
+      `the default send mode must not close a reconnecting client: ${socket.getCloseReason()}`);
+    assert.equal(socket.sent.length, 1,
+      'the default send mode holds the rest behind the in-flight send; direct writes every frame at once');
+    assert.ok(readTransportQueuedBytes(router).recovery > RECOVERY_BUDGET_WS_LIMITS.perClientControlQueueMaxBytes,
+      'the waiting snapshots are larger than the control budget, so this run exercises the overflow case');
+
+    for (let drained = 0; drained < sessionIds.length + 8; drained += 1) {
+      socket.flushNextSendCallback();
+    }
+
+    assert.deepEqual(
+      socket.successful
+        .filter(message => message.type === 'screen-snapshot' || message.type === 'subscribed')
+        .map(message => (message.type === 'subscribed' ? 'subscribed' : message.sessionId)),
+      [...sessionIds, 'subscribed'],
     );
     assert.equal(socket.getCloseCode(), undefined);
     assert.deepEqual(readTransportQueuedBytes(router), { recovery: 0, control: 0 });

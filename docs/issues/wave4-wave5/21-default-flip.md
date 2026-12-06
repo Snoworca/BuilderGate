@@ -21,14 +21,14 @@ wave-2~wave-4 에서 만들어 옵션 뒤에 숨겨 두었던 새 터미널 경�
 | 설정 키 | 현재 기본값 | 그 기본값이 가리키는 경로 | 선언 위치 |
 | --- | --- | --- | --- |
 | `stabilityModes.frontendRuntimeResidency` | `bounded` | **새 경로.** `bounded` 가 아니면 모든 탭을 그대로 상주시키는 옛 동작으로 빠진다 | `server/src/schemas/config.schema.ts:202` |
-| `stabilityModes.wsSendMode` | `direct` | **옛 경로.** 새 경로는 `safe-send-observe` / `safe-send-enforce` | 같은 파일 `:201` |
+| `stabilityModes.wsSendMode` | `safe-send-enforce` | **새 경로.** 2026-12-07 에 `direct` 에서 바꿨다(#377, `MIG-BGSTAB-007`). 옛 경로는 `direct` 이고 `safe-send-observe` 는 관측만 한다 | 같은 파일의 `stabilityModesSchema` |
 | `stabilityModes.headlessQueueMode` | `observe` | ⚠️ **경로를 고르지 않는다.** 서버 런타임에 `observe`/`bounded` 분기가 없어 두 값이 같은 bounded 큐를 쓴다(#22 참고) | 같은 파일 `:200` |
 | `realtime.wsTransportMode` | `unified` | **옛 경로(단일 소켓).** split 소켓은 `split-shadow` / `split` | 같은 파일 `:56` |
 
 읽는 법:
 
 - `frontendRuntimeResidency` 의 소비 지점은 `frontend/src/hooks/useTerminalRuntimeResidency.ts:137` 이며, 값이 `'bounded'` **가 아닐 때** 실행 가능한 탭 전부를 상주 목록에 넣는 옛 동작으로 되돌아간다. 즉 이 항목은 **이미 새 경로가 기본값**이다.
-- `server/config.json5` 는 `stabilityModes.wsSendMode` 를 `"safe-send-enforce"` 로 **오버라이드**해 두었다(`:90-91`). 저장소에 들어 있는 이 설정 파일을 쓰는 환경에서는 이 키만 이미 새 경로다. `realtime` 블록은 아예 없으므로 `wsTransportMode` 는 스키마 기본값 `unified` 그대로다.
+- `stabilityModes.wsSendMode` 는 2026-12-07 부터 스키마 기본값이 `"safe-send-enforce"` 다(#377, `MIG-BGSTAB-007`). 저장소가 싣는 `server/config.json5.example` 과 첫 실행 때 만드는 설정 템플릿도 같은 값을 쓴다. `server/config.json5` 는 추적하지 않는 기계별 파일이다. 이 파일에 `wsSendMode: "direct"` 가 적혀 있으면 그 값이 기본값보다 우선하므로, 예전 템플릿으로 만든 설정은 그 줄을 지우거나 고쳐야 새 경로로 넘어간다. 옛 경로로 되돌리려면 `"direct"` 를 명시한다. `wsTransportMode` 는 스키마 기본값 `unified` 그대로다.
 - 프론트엔드 쪽 타입 선언은 `frontend/src/types/settings.ts:125-127`, 서버 타입은 `server/src/types/config.types.ts:184-186` 에 있다. 값을 하나 바꾸면 이 네 곳(스키마·서버 타입·프론트 타입·`config.json5`)이 함께 움직인다.
 
 **그리고 플래그와 무관하게 살아 있는 옛 경로가 하나 더 있다** — 브라우저 localStorage 스냅샷 복원(`frontend/src/utils/terminalSnapshot.ts`)이다. 위 어느 값을 바꿔도 이 경로는 꺼지지 않는다. 이것을 지우는 것은 #22 의 일이다.

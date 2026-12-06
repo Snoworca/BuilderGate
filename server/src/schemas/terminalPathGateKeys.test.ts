@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import JSON5 from 'json5';
+
+import { stabilityModesSchema } from './config.schema.js';
 import {
   NON_GATE_CONFIG_ENUMS as NON_GATE_ENUMS,
   TERMINAL_PATH_GATE_KEYS as GATE_KEYS,
@@ -90,15 +93,20 @@ test('#21 step 0 — every gate key still has its inventoried consumption site',
   }
 });
 
-test('#21 step 0 — the operational config still pins wsSendMode to the old path', () => {
-  // Issue #21 states that server/config.json5 overrides this to 'safe-send-enforce', which
-  // was the single key it called "already on the new path". It is 'direct' today, and that
-  // inverts the issue's starting premise. Whichever value is true, it must be a measured
-  // one: this asserts what was measured at 936e0e8c so a change is a decision, not drift.
+test('MIG-BGSTAB-007 AC-3 — the inventory, the schema and the example config carry safe-send-enforce for wsSendMode', () => {
+  // Until MIG-BGSTAB-007 this test pinned 'direct', the value measured at 936e0e8c, so that a
+  // change would be a decision and not drift. Issue #377 is that decision: the default moved
+  // to the new path, and the three places that state it must move together.
   // It reads the tracked config.json5.example (see OPERATIONAL_CONFIG), not a machine's copy.
   const signature = 'server/config.json5.example changed which path wsSendMode selects';
   const config = readFileSync(OPERATIONAL_CONFIG, 'utf8');
+  const schemaDefault = stabilityModesSchema.parse(undefined).wsSendMode;
 
-  assert.match(config, /wsSendMode:\s*"direct"/u, signature);
+  assert.equal(schemaDefault, 'safe-send-enforce', 'MIG-BGSTAB-007 AC-1: the schema default is not safe-send-enforce');
+  assert.equal(GATE_KEYS.get('wsSendMode')?.schemaDefault, schemaDefault, 'the gate-key inventory names another default than the schema');
+  // Parsed, not matched as text: the example's own comment spells the default, so a text match
+  // still passes after the value itself is set back to "direct".
+  const example = JSON5.parse(config) as { stabilityModes?: { wsSendMode?: unknown } };
+  assert.equal(example.stabilityModes?.wsSendMode, schemaDefault, signature);
   assert.match(config, /realtime:\s*\{/u, `${signature}: the realtime block is gone`);
 });
