@@ -342,6 +342,7 @@
     "tests/unit/messengerNames.test.ts",
     "tests/unit/usageCompact.test.ts",
     "tests/unit/usageCells.test.ts",
+    "tests/unit/usageLimitsPanelDom.test.ts",
     "tests/unit/headerSessionMenu.test.ts",
     "tests/unit/mobileDrawerMenu.test.ts",
     "tests/unit/iconCrispness.test.ts",

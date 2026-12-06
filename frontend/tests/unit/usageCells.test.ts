@@ -194,7 +194,7 @@ test('FR-USAGE-007 AC-2 AC-7: a grid cell holds the mark, a bar and a % per reco
   ] };
   const [red, weekOnly] = usageCells(view, 'ko');
   const render = await cellView();
-  const tree = render({ cell: red, variant: 'grid', now: 0, cellRef: () => {}, handlers: {} });
+  const tree = render({ cell: red, variant: 'grid', now: 0, handlers: {} });
   const [button] = elements(tree, (element) => element.type === 'button');
   assert.equal(button.props['aria-label'], 'Claude · a@x · Windows — 5시간 93% · 1분 후, 주간 78% · 1분 후. 눌러서 자세히 보기');
   assert.equal(elements(tree, (element) => element.type === 'agent-mark').length, 1);
@@ -206,7 +206,7 @@ test('FR-USAGE-007 AC-2 AC-7: a grid cell holds the mark, a bar and a % per reco
   const shown = texts(tree).join(' ');
   assert.doesNotMatch(shown, /5h|1w|5시간|주간/u, 'no window names inside the cell');
 
-  const single = render({ cell: weekOnly, variant: 'grid', now: 0, cellRef: () => {}, handlers: {} });
+  const single = render({ cell: weekOnly, variant: 'grid', now: 0, handlers: {} });
   assert.equal(elements(single, withClass('usage-cell-bar')).length, 1, 'AC-7: the missing window draws no bar');
   assert.deepEqual(elements(single, withClass('usage-cell-pct')).map((pct) => texts(pct.props.children).join('')), ['35%'], 'and no %');
   assert.ok(withClass('usage-cell-single')(elements(single, (element) => element.type === 'button')[0]));
@@ -220,13 +220,13 @@ test('FR-UIDS-016 AC-4: a rail cell shows the mark, its number and the two short
   ] }] };
   const [first, second] = usageCells(view, 'ko');
   const render = await cellView();
-  const tree = render({ cell: first, variant: 'rail', now: 0, cellRef: () => {}, handlers: {} });
+  const tree = render({ cell: first, variant: 'rail', now: 0, handlers: {} });
   assert.equal(elements(tree, withClass('usage-rail-bar')).length, 2);
   assert.equal(elements(tree, withClass('usage-cell-pct')).length, 0, 'no %');
   assert.doesNotMatch(texts(tree).join(''), /%/u);
   assert.deepEqual(texts(elements(tree, withClass('usage-cell-idx'))[0]?.props.children).join(''), '1');
   assert.ok(String(elements(tree, (element) => element.type === 'button')[0].props['aria-label']).includes('5시간 93%'), 'the % is in the label');
-  const one = render({ cell: second, variant: 'rail', now: 0, cellRef: () => {}, handlers: {} });
+  const one = render({ cell: second, variant: 'rail', now: 0, handlers: {} });
   assert.equal(elements(one, withClass('usage-rail-bar')).length, 1);
 });
 
@@ -262,4 +262,89 @@ test('FR-USAGE-007 AC-1 AC-3 AC-8 AC-9: the panel wraps the cells in a usage-lim
       assert.ok(json[key], catalog + ' has ' + key);
     }
   }
+});
+
+// --- review fixes (H1, M2, L8) ---
+
+test('FR-UIDS-016 AC-4 FR-USAGE-007 AC-8: the tooltip stays inside the window -- rail bottom cell, grid top cell, narrow screen', async () => {
+  const { tipPlacement } = await model();
+  const tip = { width: 244, height: 117 };
+  const inside = (p: { left: number; top: number }, viewport: { width: number; height: number }, what: string) => {
+    assert.ok(p.top >= 0 && p.top + tip.height <= viewport.height, what + ': vertical ' + JSON.stringify(p));
+    assert.ok(p.left >= 0 && p.left + tip.width <= viewport.width, what + ': horizontal ' + JSON.stringify(p));
+  };
+  const desktop = { width: 1280, height: 844 };
+  const railBottom = tipPlacement({ left: 5, right: 51, top: 800, bottom: 836 }, 'rail', desktop, tip);
+  inside(railBottom, desktop, 'rail bottom cell');
+  assert.ok(railBottom.left >= 51, 'the rail tooltip opens to the right of the cell');
+  const railTop = tipPlacement({ left: 5, right: 51, top: 300, bottom: 336 }, 'rail', desktop, tip);
+  assert.equal(railTop.top, 300, 'with room, the rail tooltip lines up with the cell');
+
+  const gridTop = tipPlacement({ left: 8, right: 109, top: 20, bottom: 54 }, 'grid', desktop, tip);
+  inside(gridTop, desktop, 'grid top cell');
+  assert.ok(gridTop.top >= 54, 'no room above: it goes below the cell');
+  const gridLow = tipPlacement({ left: 8, right: 109, top: 700, bottom: 734 }, 'grid', desktop, tip);
+  inside(gridLow, desktop, 'grid low cell');
+  assert.ok(gridLow.top + tip.height <= 700, 'with room above it sits above the cell');
+
+  const narrow = { width: 300, height: 600 };
+  inside(tipPlacement({ left: 200, right: 290, top: 400, bottom: 434 }, 'grid', narrow, tip), narrow, 'narrow screen');
+  const short = { width: 1280, height: 100 };
+  const squeezed = tipPlacement({ left: 5, right: 51, top: 60, bottom: 96 }, 'rail', short, tip);
+  assert.ok(squeezed.top >= 0, 'a window shorter than the tooltip keeps its top on screen');
+});
+
+async function tipView() {
+  const m = await model();
+  return component('../../src/components/UsageLimits/UsageCells.tsx', 'UsageTip', {
+    AgentMark: 'agent-mark', Fragment: React.Fragment, SOURCE_KEYS: { windows: 'usage.source.windows', wsl: 'usage.source.wsl', local: 'usage.source.local' },
+    WINDOW_KEYS: { fiveHour: 'usage.window.fiveHour', weekly: 'usage.window.weekly' },
+    ageText: m.ageText, resetText: m.resetText, cellAccountName: m.cellAccountName, cellAgentName: m.cellAgentName,
+  });
+}
+
+test('FR-USAGE-007 AC-8: the tooltip names the account, where and when it was read, and both windows with % and reset', async () => {
+  const { usageCells } = await model();
+  const now = 10_000_000;
+  const view: UsageView = { agents: [{ agent: 'claude', accounts: [
+    account({ accountKey: 'a', label: 'a@x', windows: both }),
+    account({ accountKey: 'b', label: 'alex@example.com', source: 'wsl', observedAt: now - 3 * 60_000, stale: true,
+      windows: [win('fiveHour', 71, 'low', false, now + 38 * 60_000)] }),
+  ] }] };
+  const [, second] = usageCells(view, 'ko');
+  const render = await tipView();
+  const tree = render({ cell: second, now, pinned: false, style: {}, tipRef: null, onOpenDetail: () => {} });
+  const text = texts(tree).join('');
+  assert.ok(text.includes('alex@example.com'), 'account name');
+  assert.ok(text.includes('Claude 2'), 'agent and number');
+  assert.ok(text.includes('WSL'), 'where');
+  assert.ok(text.includes('3분 전'), 'when it was read');
+  assert.ok(withClass('usage-tip-stale')(elements(tree, withClass('usage-tip-stale'))[0]), 'a stale age is marked');
+  const rows = elements(tree, withClass('usage-tip-rows'))[0];
+  assert.deepEqual(texts(rows.props.children), ['5시간', '71%', '38분 후', '주간', '', '기록 없음']);
+  assert.deepEqual(elements(tree, withClass('usage-tip-v')).map((v) => v.props.className), ['usage-tip-v usage-low', 'usage-tip-v']);
+  assert.ok(texts(elements(tree, withClass('usage-tip-foot'))[0]?.props.children).join('').includes('자세히'), 'hover: a hint to press');
+  assert.equal(elements(tree, (element) => element.type === 'button').length, 0);
+
+  let opened = 0;
+  const pinned = render({ cell: second, now, pinned: true, style: {}, tipRef: null, onOpenDetail: () => { opened += 1; } });
+  const [open] = elements(pinned, (element) => element.type === 'button');
+  assert.equal(texts(open.props.children).join(''), '자세히 보기');
+  (open.props.onClick as () => void)();
+  assert.equal(opened, 1, 'pinned: the button opens the detail');
+});
+
+test('FR-USAGE-007 AC-8: an unknown account reads ? beside the mark in --fg-faint, not in italics', async () => {
+  const { usageCells } = await model();
+  const view: UsageView = { agents: [{ agent: 'codex', accounts: [account({ accountKey: 'u', unknownAccount: true, label: '', windows: both })] }] };
+  const [cell] = usageCells(view, 'ko');
+  const render = await cellView();
+  const tree = render({ cell, variant: 'grid', now: 0, handlers: {} });
+  const [idx] = elements(tree, withClass('usage-cell-idx'));
+  assert.equal(texts(idx.props.children).join(''), '?');
+  assert.equal(idx.props.className, 'usage-cell-idx usage-cell-idx-unknown');
+  const css = read('../../src/components/UsageLimits/UsageLimits.css').replace(/\/\*[\s\S]*?\*\//gu, '');
+  const unknown = rule(css, '.usage-cell-idx-unknown');
+  assert.match(unknown, /color:\s*var\(--fg-faint\)/u);
+  assert.doesNotMatch(unknown, /font-style/u);
 });
