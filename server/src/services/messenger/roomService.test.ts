@@ -1818,6 +1818,146 @@ test('FR-MSG-010 AC-6: when a second session joins a room already here, a missed
   for (const key of ['b1', 'b2']) assert.equal(pastesOf(bob, key, '둘째 세션이 들어온 뒤 글'), 1, `${key}: ${pasted}`);
 });
 
+// Issue #384: the keeping PC pushes the room that holds a new session before this server has what it missed, and the sync
+// that follows applies the missed message with that session in the room.
+const DELIVER_TOOL = 'buildergate.room.peer.deliver';
+const SYNC_TOOL = 'buildergate.room.peer.sync';
+
+/** bob misses '놓친 글': the push of it is lost and nothing makes him sync. */
+async function missOneMessage(net: FakeNetwork, alice: FakeServer, roomId: string): Promise<void> {
+  net.dropTools.add(DELIVER_TOOL);
+  await alice.svc.postFromUi(roomId, '놓친 글');
+  await net.idle();
+  net.dropTools.delete(DELIVER_TOOL);
+}
+
+const ADD_SESSION: Array<[label: string, add: (bob: FakeServer, roomId: string, inviteId: string, sessionKey: string) => Promise<unknown>]> = [
+  ['accepting the invitation again with the session', (bob, _roomId, inviteId, sessionKey) => bob.svc.acceptInvite(inviteId, { sessions: [sessionKey], personOnly: false })],
+  ['adding the session in the room', (bob, roomId, _inviteId, sessionKey) => bob.svc.invite(roomId, { sessions: [sessionKey] })],
+];
+
+for (const [label, add] of ADD_SESSION) {
+  test(`FR-MSG-010 AC-6 repro #384: a session that comes into a room already here by ${label}, while this server is behind and the push of the session arrives, is not given the message from before it`, async () => {
+    const { net, alice, bob, roomId, invite } = await joinedFromDirectoryWithInvite();
+    await missOneMessage(net, alice, roomId);
+    const added = await add(bob, roomId, invite.id, 'b1') as Rec;
+    assert.equal(added.ok, true, JSON.stringify(added));
+    await net.idle();
+    await alice.svc.postFromUi(roomId, '세션이 들어온 뒤 글');
+    await net.idle();
+    const onBob = await bob.svc.getRoom(roomId, {}) as Rec & { room: Rec; messages: Rec[] };
+    assert.deepEqual((onBob.room.sessions as Rec[]).map((session) => session.id), ['bob::b1']);
+    assert.ok(onBob.messages.some((message) => message.text === '놓친 글'), 'the missed message is in the log here');
+    const pasted = JSON.stringify(bob.pastes);
+    assert.equal(pastesOf(bob, 'b1', '놓친 글') + pastesOf(bob, 'b1', '자리를 비운 동안'), 0, `a message from before the session came in was pasted: ${pasted}`);
+    assert.equal(pastesOf(bob, 'b1', '이 세션이 방에 들어왔습니다'), 1, pasted);
+    // Without this the lines above hold for a session that is given nothing at all.
+    assert.equal(pastesOf(bob, 'b1', '세션이 들어온 뒤 글'), 1, `a message from after the session came in was not pasted exactly once: ${pasted}`);
+    net.clock += 60_000;
+    const restarted = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }], bob.store);
+    await alice.svc.postFromUi(roomId, '재시작 뒤 글');
+    await net.idle();
+    assert.equal(pastesOf(restarted, 'b1', '재시작 뒤 글'), 1, JSON.stringify(restarted.pastes));
+    assert.equal(pastesOf(restarted, 'b1', '놓친 글') + pastesOf(restarted, 'b1', '자리를 비운 동안'), 0, `pasted after the restart: ${JSON.stringify(restarted.pastes)}`);
+  });
+}
+
+test('FR-MSG-010 AC-6 #384: when a second session comes into a room already here while this server is behind and the push of it arrives, the missed message goes to the session that was there, not to the new one', async () => {
+  const { net, alice, bob, roomId, invite } = await joinedFromDirectoryWithInvite();
+  bob.sessions.push({ sessionKey: 'b2', name: 'helper', agent: { kind: 'claude', status: 'ready' } });
+  assert.equal((await bob.svc.invite(roomId, { sessions: ['b1'] }) as Rec).ok, true);
+  await net.idle();
+  bob.pastes.length = 0;
+  await missOneMessage(net, alice, roomId);
+  const accepted = await bob.svc.acceptInvite(invite.id, { sessions: ['b2'], personOnly: false }) as Rec;
+  assert.equal(accepted.ok, true, JSON.stringify(accepted));
+  await net.idle();
+  await alice.svc.postFromUi(roomId, '둘째 세션이 들어온 뒤 글');
+  await net.idle();
+  const pasted = JSON.stringify(bob.pastes);
+  assert.equal(pastesOf(bob, 'b1', '놓친 글'), 1, `the session that was there did not get what it missed exactly once: ${pasted}`);
+  assert.equal(pastesOf(bob, 'b2', '놓친 글') + pastesOf(bob, 'b2', '자리를 비운 동안'), 0, `a message from before the session came in was pasted into the new session: ${pasted}`);
+  assert.equal(pastesOf(bob, 'b2', '이 세션이 방에 들어왔습니다'), 1, pasted);
+  for (const key of ['b1', 'b2']) assert.equal(pastesOf(bob, key, '둘째 세션이 들어온 뒤 글'), 1, `${key}: ${pasted}`);
+});
+
+test('FR-MSG-010 AC-6 #384: a server restarted between the push of a new session and the sync of what it missed does not give the session the message from before it', async () => {
+  const { net, alice, bob, roomId } = await joinedFromDirectoryWithInvite();
+  await missOneMessage(net, alice, roomId);
+  // The push brings the room with the session; the sync that would bring the missed message does not get through.
+  net.dropTools.add(SYNC_TOOL);
+  assert.equal((await bob.svc.invite(roomId, { sessions: ['b1'] }) as Rec).ok, true);
+  await net.idle();
+  const behind = await bob.svc.getRoom(roomId, {}) as Rec & { room: Rec; messages: Rec[] };
+  assert.deepEqual((behind.room.sessions as Rec[]).map((session) => session.id), ['bob::b1'], 'the session is in the room here');
+  assert.equal(behind.messages.some((message) => message.text === '놓친 글'), false, 'this server is still behind');
+  net.clock += 60_000;
+  const restarted = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }], bob.store);
+  net.dropTools.delete(SYNC_TOOL);
+  await alice.svc.postFromUi(roomId, '재시작 뒤 글');
+  await net.idle();
+  const caughtUp = ((await restarted.svc.getRoom(roomId, {}) as Rec).messages as Rec[]).map((message) => message.text);
+  assert.ok(caughtUp.includes('놓친 글') && caughtUp.includes('재시작 뒤 글'), `not caught up: ${JSON.stringify(caughtUp)}`);
+  const pasted = JSON.stringify(restarted.pastes);
+  assert.equal(pastesOf(restarted, 'b1', '놓친 글') + pastesOf(restarted, 'b1', '자리를 비운 동안'), 0, `a message from before the session came in was pasted after the restart: ${pasted}`);
+  assert.equal(pastesOf(restarted, 'b1', '재시작 뒤 글'), 1, pasted);
+});
+
+test('FR-MSG-010 AC-6 #384: a message still being retried in one session when another comes into the room is not given to the new session after a restart, on the keeping PC and on a member', async () => {
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }, { sessionKey: 'a2', name: 'reviewer' }]);
+  const bob = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }, { sessionKey: 'b2', name: 'helper' }]);
+  net.befriend('alice', 'bob');
+  const roomId = await roomWithBob(net, alice, bob, ['b1']);
+  for (const [server, key] of [[alice, 'a1'], [bob, 'b1']] as const) server.refusePaste.set(key, 'INPUT_REJECTED_REPLAY_PENDING');
+  await alice.svc.postFromUi(roomId, '세션이 들어오기 전 글');
+  await net.idle();
+  assert.equal((await alice.svc.invite(roomId, { sessions: ['a2'] }) as Rec).ok, true);
+  assert.equal((await bob.svc.invite(roomId, { sessions: ['b2'] }) as Rec).ok, true);
+  await net.idle();
+  net.clock += 60_000;
+  const restarted = [
+    await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }, { sessionKey: 'a2', name: 'reviewer' }], alice.store),
+    await net.add('bob', [{ sessionKey: 'b1', name: 'api' }, { sessionKey: 'b2', name: 'helper' }], bob.store),
+  ];
+  for (const server of restarted) for (const key of ['a1', 'a2', 'b1', 'b2']) server.bracketed.add(key);
+  await restarted[0]!.svc.postFromUi(roomId, '재시작 뒤 글');
+  await net.idle();
+  for (const [server, there, added] of [[restarted[0]!, 'a1', 'a2'], [restarted[1]!, 'b1', 'b2']] as const) {
+    const pasted = JSON.stringify(server.pastes);
+    assert.equal(pastesOf(server, there, '세션이 들어오기 전 글'), 1, `${there}: the retried message was not pasted exactly once after the restart: ${pasted}`);
+    assert.equal(pastesOf(server, added, '세션이 들어오기 전 글') + pastesOf(server, added, '자리를 비운 동안'), 0, `${added}: a message from before the session came in was pasted: ${pasted}`);
+    for (const key of [there, added]) assert.equal(pastesOf(server, key, '재시작 뒤 글'), 1, `${key}: ${pasted}`);
+  }
+});
+
+test('FR-MSG-010 AC-6 #384: a room stored before the join numbers of its sessions were kept still gives a session what this server missed', async () => {
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }]);
+  const bob = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }]);
+  net.befriend('alice', 'bob');
+  const roomId = await roomWithBob(net, alice, bob, ['b1']);
+  await missOneMessage(net, alice, roomId);
+  const stored = await bob.store.load();
+  assert.deepEqual(stored.rooms.map((record) => Object.keys(((record.meta as unknown as Rec).sessionJoinSeq ?? {}) as Rec)), [['b1']], 'the join number of the session is stored');
+  await bob.store.saveState({
+    rooms: stored.rooms.map((record) => {
+      const { sessionJoinSeq: _none, ...meta } = record.meta as unknown as Rec;
+      return { room: record.room, meta: meta as unknown as typeof record.meta };
+    }),
+    invites: stored.invites,
+    approvals: stored.approvals,
+  });
+  net.clock += 60_000;
+  const restarted = await net.add('bob', [{ sessionKey: 'b1', name: 'api' }], bob.store);
+  restarted.bracketed.add('b1');
+  await alice.svc.postFromUi(roomId, '재시작 뒤 글');
+  await net.idle();
+  const pasted = JSON.stringify(restarted.pastes);
+  assert.equal(pastesOf(restarted, 'b1', '놓친 글'), 1, `a session without a stored join number did not get what was missed: ${pasted}`);
+  assert.equal(pastesOf(restarted, 'b1', '재시작 뒤 글'), 1, pasted);
+});
+
 test('FR-MSG-010 AC-5: a directory join and an invitation accepted with a session at once: the later message is pasted once into the session and the invitation goes', async () => {
   const { net, alice, bob } = await directoryNet();
   const roomId = await publicRoom(net, alice);
