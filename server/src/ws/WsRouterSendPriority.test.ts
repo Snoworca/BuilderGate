@@ -2012,6 +2012,9 @@ function createNegotiationBurstHarness(sessionCount: number) {
         views,
       }));
     },
+    answerViewAttributesChallengesWith(prefix: string): void {
+      internals.terminalAuthorityViewAttributesChallengeReader = input => `${prefix}-${input.sessionId}`;
+    },
     negotiateBinary(): void {
       internals.handleMessage(socket.ws, JSON.stringify({
         type: 'terminal-binary:negotiate',
@@ -2118,6 +2121,29 @@ test('FR-BGSTAB-016 AC-8 the waiting replies are those of the latest negotiation
         viewAttributesChallengeId: `challenge-${first}`,
       }]],
       'the reply for the replaced generation and the reply for the view the client dropped do not wait',
+    );
+  } finally {
+    h.router.destroy();
+  }
+});
+
+// @req FR-BGSTAB-016
+test('FR-BGSTAB-016 AC-8 a negotiation of the same views keeps the replies the server built last', () => {
+  const h = createNegotiationBurstHarness(2);
+
+  try {
+    h.router.sendTo(h.socket.ws, { type: 'pong' });
+    h.negotiateCheckpoint();
+    h.answerViewAttributesChallengesWith('later-challenge');
+    h.negotiateCheckpoint();
+
+    assert.deepEqual(
+      h.waiting('terminal-checkpoint:capability').flatMap(capability => (
+        (capability.registeredViews as Array<{ viewAttributesChallengeId: string }>)
+          .map(view => view.viewAttributesChallengeId)
+      )),
+      h.sessionIds.map(sessionId => `later-challenge-${sessionId}`),
+      'the replies of the negotiation before do not wait, and those of the latest one are not dropped',
     );
   } finally {
     h.router.destroy();
