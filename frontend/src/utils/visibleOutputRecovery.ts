@@ -600,7 +600,8 @@ export type TerminalCompatibilityPostAckConvergenceEvent =
   | (TerminalCompatibilityPostAckIdentity & {
       readonly type: 'output-arrived';
       readonly outputId: string;
-      readonly screenSeq: number;
+      /** Absent on the terminal-authority delivery path, which numbers output by sourceSeq only. */
+      readonly screenSeq?: number;
       readonly byteLength: number;
     })
   | (TerminalCompatibilityPostAckIdentity & {
@@ -695,12 +696,18 @@ function refuseTerminalCompatibilityPostAckEvent(
 // @req FR-BGSTAB-022 AC-8
 function findTerminalCompatibilityPostAckOutputRejection(
   state: TerminalCompatibilityPostAckConvergenceState,
-  output: { readonly outputId: string; readonly screenSeq: number; readonly byteLength: number },
+  output: { readonly outputId: string; readonly screenSeq?: number; readonly byteLength: number },
   nextHeldOutputBytes: number,
 ): TerminalCompatibilityPostAckRejection | null {
   if (output.outputId.length === 0) return 'invalid-output-id';
-  if (!Number.isSafeInteger(output.screenSeq)) return 'invalid-screen-seq';
-  if (output.screenSeq <= state.lastAcceptedScreenSeq) return 'covered-screen-seq';
+  // @req FR-BGSTAB-022
+  // An output with no screen sequence has nothing to compare with the snapshot.
+  // It was sent after the snapshot on the same socket, so it is kept in the
+  // order it arrived -- the rule the visible-resync coordinator already applies.
+  if (output.screenSeq !== undefined) {
+    if (!Number.isSafeInteger(output.screenSeq)) return 'invalid-screen-seq';
+    if (output.screenSeq <= state.lastAcceptedScreenSeq) return 'covered-screen-seq';
+  }
   if (!Number.isSafeInteger(output.byteLength) || output.byteLength < 0) return 'invalid-byte-length';
   if (!Number.isSafeInteger(nextHeldOutputBytes) || nextHeldOutputBytes > state.maxHeldBytes) {
     return 'held-byte-cap';
@@ -737,7 +744,7 @@ export function advanceTerminalCompatibilityPostAckConvergence(
         { outputId: event.outputId, byteLength: event.byteLength },
       ],
       seenOutputIds: [...state.seenOutputIds, event.outputId],
-      lastAcceptedScreenSeq: event.screenSeq,
+      lastAcceptedScreenSeq: event.screenSeq ?? state.lastAcceptedScreenSeq,
       receivedOutputChunks: state.receivedOutputChunks + 1,
       receivedOutputBytes: state.receivedOutputBytes + event.byteLength,
     };

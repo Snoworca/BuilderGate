@@ -3536,10 +3536,8 @@ export const TerminalContainer = memo(
               return;
             }
             const postAckChunks = delivery.chunks;
-            if (postAckChunks === null || postAckChunks.some(chunk => chunk.screenSeq === undefined)) {
-              failCompatibilityPostAckConvergence(
-                postAckChunks === null ? 'invalid-source-segments' : 'missing-screen-sequence',
-              );
+            if (postAckChunks === null) {
+              failCompatibilityPostAckConvergence('invalid-source-segments');
               return;
             }
             for (const chunk of postAckChunks) {
@@ -3548,7 +3546,7 @@ export const TerminalContainer = memo(
                 return;
               }
               const outputId = chunk.chunkId
-                ?? `${current.connectionGeneration}:${current.receivedOutputChunks + 1}:${chunk.screenSeq}`;
+                ?? `${current.connectionGeneration}:${current.receivedOutputChunks + 1}:${chunk.screenSeq ?? 'unnumbered'}`;
               const arrival = advanceTerminalCompatibilityPostAckConvergence(current, {
                 type: 'output-arrived',
                 sessionId,
@@ -3558,7 +3556,7 @@ export const TerminalContainer = memo(
                 sessionGeneration: current.sessionGeneration,
                 viewGeneration: current.viewGeneration,
                 outputId,
-                screenSeq: chunk.screenSeq!,
+                screenSeq: chunk.screenSeq,
                 byteLength: chunk.byteLength,
               });
               // @req FR-BGSTAB-022 AC-8
