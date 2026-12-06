@@ -711,19 +711,30 @@
   color: var(--fg-muted);
 }
 
-/* FR-DEC-007 AC-12: the one line that stays at the bottom of the view: the answered progress and Decide. */
-.decision-decide-bar {
+/* FR-DEC-007 AC-12 AC-16: the one row that stays at the bottom of the view: the answered progress and Decide, and once
+   the request is decided the delivery bar in its place. */
+.decision-decide-bar,
+.decision-delivery-bar {
   position: sticky;
   bottom: calc(-1 * var(--sp-4));
   z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2) var(--sp-3);
   margin: 0 calc(-1 * var(--sp-4));
   padding: var(--sp-2) var(--sp-4) var(--sp-3);
   border-top: 1px solid var(--line-strong);
   background: var(--bg-surface);
+}
+
+.decision-decide-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.decision-delivery-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
 }
 
 .decision-summary-answers,
@@ -943,6 +954,14 @@
   position: static;
   margin: 0;
   padding: var(--sp-3) 0;
+}
+
+/* FR-DEC-010 AC-5: on the phone the delivery bar stands outside the scrolling area, above the pager. */
+.decision-surface-mobile .decision-delivery-bar {
+  position: static;
+  flex: none;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
 }
 
 .decision-surface-mobile .decision-preview {
@@ -1238,7 +1257,7 @@
   overflow-wrap: anywhere;
 }
 
-/* FR-DEC-007 AC-3 AC-6: the delivery banner; its buttons wrap under the words on a narrow window. */
+/* FR-DEC-007 AC-3 AC-6 AC-17: the delivery banner; its action box and buttons wrap under the words on a narrow window. */
 .decision-delivery-banner {
   /* .ui-banner sets a min-height, so the scrolling view could shrink the banner down to it and let the buttons hang
      out over the next heading; the banner keeps the height of its content. */
@@ -1253,9 +1272,40 @@
   min-width: 0;
 }
 
+.decision-delivery-status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .decision-delivery-detail,
+.decision-delivery-elapsed,
 .decision-delivery-time {
   font-variant-numeric: tabular-nums;
+}
+
+.decision-delivery-select {
+  min-width: 12rem;
+}
+
+.decision-delivery-submit {
+  flex: none;
+}
+
+/* FR-DEC-007 AC-24: the title takes the focus after Decide; a ring shows only for keyboard focus. */
+.decision-delivery-title:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* FR-DEC-007 AC-17 AC-22: what the selected action does, in one line; Insert now warns. */
+.decision-delivery-help {
+  flex: 1 1 100%;
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+}
+
+.decision-delivery-help[data-tone="warning"] {
+  color: var(--warn-text);
 }
 
 .decision-delivery-banner .decision-typed-text {

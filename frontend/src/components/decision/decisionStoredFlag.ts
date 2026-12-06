@@ -1,5 +1,6 @@
 // A yes-or-no choice of the decision surfaces kept for the whole browser in localStorage, read as React state by
-// every open surface, which all follow a change at once (this page) or on the storage event (another tab).
+// every open surface, which all follow a change at once (this page) or on the storage event (another tab); and a
+// choice among named values read only when it is needed.
 import { useCallback, useSyncExternalStore } from 'react';
 
 type FlagStorage = Pick<Storage, 'getItem'>;
@@ -65,6 +66,35 @@ export function createDecisionStoredFlag(key: string, { rememberWhenBlocked = tr
         listeners.delete(onChange);
         if (listeners.size === 0) window.removeEventListener('storage', onStorage);
       };
+    },
+  };
+}
+
+export interface DecisionStoredChoice<T extends string> {
+  read(): T | null;
+  write(value: T): void;
+}
+
+// @req FR-DEC-007 AC-20
+/** One of the allowed values kept under key: anything else, or a blocked storage, reads as null, and a write the storage refuses is dropped. */
+export function createDecisionStoredChoice<T extends string>(key: string, allowed: readonly T[]): DecisionStoredChoice<T> {
+  return {
+    read() {
+      const storage = browserStorage();
+      if (storage === null) return null;
+      try {
+        const stored = storage.getItem(key);
+        return allowed.find((value) => value === stored) ?? null;
+      } catch {
+        return null;
+      }
+    },
+    write(value) {
+      try {
+        browserStorage()?.setItem(key, value);
+      } catch {
+        // A blocked storage remembers nothing; the next box falls back to its preselection by state.
+      }
     },
   };
 }

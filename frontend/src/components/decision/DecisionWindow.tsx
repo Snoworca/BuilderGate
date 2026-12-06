@@ -25,7 +25,7 @@ import { useStageRect } from '../../hooks/useStageRect';
 import { measureStage } from '../../hooks/useStageRect.ts';
 import { toggleMaximize, type EditorWindowPlacementState } from '../editor/editorWindowPlacement.ts';
 import { usePoppedWindow } from '../popout/popoutStore.ts';
-import { DecisionDeliveryBanner } from './DecisionDeliveryBanner.tsx';
+import { DecisionDeliveryBanner, showsDeliveryBar } from './DecisionDeliveryBanner.tsx';
 import { DecisionHtmlBackground } from './DecisionHtmlBackground.tsx';
 import { decisionBackgroundHtmlOf, decisionHtmlScriptsAlways } from './decisionHtmlFrame.ts';
 import { useDecisionStoredFlag } from './decisionStoredFlag.ts';
@@ -38,7 +38,6 @@ import { DecisionList } from './DecisionList.tsx';
 import { showAllDecisions, type DecisionListClient } from './decisionListModel.ts';
 import { DecisionMarkdown } from './DecisionMarkdown.tsx';
 import { DecisionDecideBar, DecisionSummary } from './DecisionSummary.tsx';
-import { DecisionTargetPicker } from './DecisionTargetPicker.tsx';
 import { DecisionToc, type DecisionTocEntry } from './DecisionToc.tsx';
 import { decisionShortcut, isTextField, itemAfter, nextUnansweredItem, type DecisionShortcut } from './decisionKeyboard.ts';
 import {
@@ -80,7 +79,7 @@ import {
   type DecisionTargetCandidate,
   type DraftSaver,
 } from './decisionModel.ts';
-import { isDeliveryTargetGone, rankDecisionTargets, showsTargetPicker } from './decisionTargetModel.ts';
+import { isDeliveryTargetGone, rankDecisionTargets } from './decisionTargetModel.ts';
 import { decisionWindowDialogId, openDecision, takeDecisionImport, useDecisionRereadToken, useOpenedInsteadOfList, usePendingDecisionImport } from './decisionWindowStore.ts';
 import type { DecisionTheme } from './decisionTheme.ts';
 import { DecisionThemeContext, useDecisionTheme } from './useDecisionTheme.ts';
@@ -188,9 +187,10 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   const [now, setNow] = useState(() => Date.now());
   // @req FR-DEC-008 AC-6: opened instead of the list, the window leads to the whole list.
   const insteadOfList = useOpenedInsteadOfList(id);
-  const [pickerAsked, setPickerAsked] = useState(false);
   const [targets, setTargets] = useState<DecisionTargetCandidate[]>([]);
   const [correcting, setCorrecting] = useState(false);
+  /** FR-DEC-007 AC-24: the user decided on this screen, so the delivery bar takes the focus as it appears. */
+  const [focusDeliveryBar, setFocusDeliveryBar] = useState(false);
   /** FR-DEC-007 AC-1: the server preview of the correction being decided again; null until it comes. */
   const [correctionPreview, setCorrectionPreview] = useState<string | null>(null);
   const correctionPreviewSeqRef = useRef(0);
@@ -264,11 +264,10 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
   const currentStep = Math.min(step, summaryStep);
 
   // @req FR-DEC-007 AC-1 AC-3 AC-4
-  /** The delivery and, while pending, the server preview of the draft; a Choose another session request ends once the delivery no longer offers it. */
+  /** The delivery and, while pending, the server preview of the draft. */
   const showDelivery = useCallback((next: DecisionDeliveryView) => {
     setDelivery(next);
     setDeliveryReadAt(Date.now());
-    if (!next.actions.includes('choose-session')) setPickerAsked(false);
   }, []);
   /** A delivery that came with an answer; a read sent before it cannot overwrite it, and a later read wins over an earlier one. */
   const takeDelivery = useCallback((next: DecisionDeliveryView) => {
@@ -628,6 +627,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     if (result.ok) {
       ownDecidedAtRef.current = result.decision.decidedAt;
       lastSubmittedRef.current = null;
+      setFocusDeliveryBar(true);
       readDelivery();
     }
     setBusy(false);
@@ -649,7 +649,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     correctingRef.current = current.revision;
     setCorrecting(true);
     setCorrectionPreview(null);
-    setPickerAsked(false);
+    setFocusDeliveryBar(false);
     setHintItem(null);
     setError(null);
     if (choicesRef.current !== null) readCorrectionPreview(choicesRef.current);
@@ -747,17 +747,12 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     detachKeysRef.current = () => host.removeEventListener('keydown', listener);
   }, []);
 
-  // @req FR-DEC-007 AC-3 AC-4 AC-5 AC-6 AC-7
-  /** A banner or picker action: Copy text stays in the browser, Choose another session without a session opens the picker. */
+  // @req FR-DEC-007 AC-3 AC-4 AC-5 AC-6 AC-7 AC-19
+  /** An action submitted from the delivery bar: Copy text stays in the browser, the others are a server call. */
   const deliveryAction = useCallback(async (action: DecisionDeliveryAction, sessionKey?: string) => {
     if (action === 'copy-text') {
       const text = delivery?.text;
       if (text) void navigator.clipboard?.writeText(text).catch(() => undefined);
-      return;
-    }
-    if (action === 'choose-session' && sessionKey === undefined) {
-      setPickerAsked(true);
-      readTargets();
       return;
     }
     setBusy(true);
@@ -766,7 +761,6 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
       const result = await clientRef.current.cancelDelivery(id).catch(failed);
       setBusy(false);
       takeAnswer(result);
-      setPickerAsked(false);
       readDelivery();
       return;
     }
@@ -775,12 +769,11 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     if (result.ok) {
       takeDelivery(result.delivery);
       takeAnswer({ ok: true, decision: result.decision });
-      setPickerAsked(false);
       return;
     }
     takeAnswer({ ...result, message: result.message || result.code });
     readDelivery();
-  }, [delivery, id, takeAnswer, takeDelivery, readDelivery, readTargets]);
+  }, [delivery, id, takeAnswer, takeDelivery, readDelivery]);
 
   // @req FR-DEC-012 AC-2 AC-5 AC-9 AC-10 AC-12
   /** What every item thread does; its answers replace the explanations on screen and never the choices. */
@@ -864,8 +857,9 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
     const targetAlias = targetGone ? null
       : targetKey === record.requesterSessionKey ? record.requesterAlias
       : targets.find((target) => target.sessionKey === targetKey)?.alias ?? targetKey;
-    const pickerShown = showsTargetPicker(record, decidedDelivery, pickerAsked);
-    const targetList = pickerShown && decidedDelivery !== null
+    // @req FR-DEC-007 AC-12 AC-16: once decided the delivery bar holds the bottom row, until Decide again brings Decide back.
+    const deliveryShown = decidedDelivery !== null && !correcting && showsDeliveryBar(decidedDelivery);
+    const targetList = deliveryShown && decidedDelivery.actions.includes('choose-session')
       ? rankDecisionTargets({ cwd: record.cwd, agentKind: record.agentKind, workspaceId: record.workspaceId }, targets, decidedDelivery.targetSessionKey)
       : null;
     const elapsedMs = decidedDelivery?.elapsedMs == null ? null : decidedDelivery.elapsedMs + Math.max(0, now - deliveryReadAt);
@@ -893,6 +887,21 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
         onDecide={readOnly || paged ? undefined : () => { void decide(); }}
       />
     );
+    const deliveryBar = deliveryShown ? (
+      <DecisionDeliveryBanner
+        delivery={decidedDelivery}
+        elapsedMs={elapsedMs}
+        deliveredAtLabel={decidedDelivery.deliveredAt === null ? null : formatRequestTime(decidedDelivery.deliveredAt)}
+        busy={busy}
+        error={error}
+        targetGone={targetGone}
+        targets={targetList}
+        focusTitle={focusDeliveryBar}
+        onAction={(action, sessionKey) => { void deliveryAction(action, sessionKey); }}
+        onReadTargets={readTargets}
+        onGoToTerminal={onGoToTerminal === undefined || targetKey === null ? undefined : () => onGoToTerminal(targetKey)}
+      />
+    ) : null;
     const summary = (
       <DecisionSummary
         readOnly={readOnly}
@@ -980,25 +989,6 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
             </Button>
           </p>
         ) : null}
-        {decidedDelivery !== null && (
-          <DecisionDeliveryBanner
-            delivery={decidedDelivery}
-            elapsedMs={elapsedMs}
-            deliveredAtLabel={decidedDelivery.deliveredAt === null ? null : formatRequestTime(decidedDelivery.deliveredAt)}
-            busy={busy}
-            onAction={(action) => { void deliveryAction(action); }}
-            onGoToTerminal={onGoToTerminal === undefined || targetKey === null ? undefined : () => onGoToTerminal(targetKey)}
-          />
-        )}
-        {targetList !== null && (
-          <DecisionTargetPicker
-            list={targetList}
-            busy={busy}
-            onChoose={(sessionKey) => { void deliveryAction('choose-session', sessionKey); }}
-            onRecordOnly={() => { void deliveryAction('record-only'); }}
-            onClose={pickerAsked ? () => setPickerAsked(false) : undefined}
-          />
-        )}
         {(doc.background !== null || backgroundFrame !== null) && (
           <section className="decision-background" hidden={paged && currentStep !== 0}>
             <h3 className="decision-section-title">{t('decision.background.title')}</h3>
@@ -1048,11 +1038,15 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
             return paged ? <div key={item.no} className="decision-step" hidden={currentStep !== index}>{itemCard}</div> : itemCard;
           })}
         </div>
-        {paged ? <div className="decision-step" hidden={currentStep !== summaryStep}>{summary}{decideBar}</div> : <>{summary}{decideBar}</>}
+        {paged
+          ? <div className="decision-step" hidden={currentStep !== summaryStep}>{summary}{deliveryBar === null && decideBar}</div>
+          : <>{summary}{deliveryBar ?? decideBar}</>}
       </div>
     );
-    // @req FR-DEC-010 AC-5
+    // @req FR-DEC-010 AC-5: the delivery bar sits outside the scrolling area, directly above the pager.
     bar = paged ? (
+      <>
+      {deliveryBar}
       <nav className="decision-mobile-bar" aria-label={t('decision.mobile.pager')}>
         <Button size="md" className="decision-mobile-previous" disabled={currentStep === 0} onClick={() => goToStep(currentStep - 1)}>
           {t('decision.mobile.previous')}
@@ -1067,6 +1061,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal }:
           </Button>
         )}
       </nav>
+      </>
     ) : null;
   }
 
