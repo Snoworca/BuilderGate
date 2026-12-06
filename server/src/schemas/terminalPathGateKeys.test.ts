@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import JSON5 from 'json5';
+
 import { stabilityModesSchema } from './config.schema.js';
 import {
   NON_GATE_CONFIG_ENUMS as NON_GATE_ENUMS,
@@ -102,6 +104,9 @@ test('MIG-BGSTAB-007 AC-3 — the inventory, the schema and the example config c
 
   assert.equal(schemaDefault, 'safe-send-enforce', 'MIG-BGSTAB-007 AC-1: the schema default is not safe-send-enforce');
   assert.equal(GATE_KEYS.get('wsSendMode')?.schemaDefault, schemaDefault, 'the gate-key inventory names another default than the schema');
-  assert.match(config, new RegExp(`wsSendMode:\\s*"${schemaDefault}"`, 'u'), signature);
+  // Parsed, not matched as text: the example's own comment spells the default, so a text match
+  // still passes after the value itself is set back to "direct".
+  const example = JSON5.parse(config) as { stabilityModes?: { wsSendMode?: unknown } };
+  assert.equal(example.stabilityModes?.wsSendMode, schemaDefault, signature);
   assert.match(config, /realtime:\s*\{/u, `${signature}: the realtime block is gone`);
 });
