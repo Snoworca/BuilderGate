@@ -24,6 +24,8 @@ const MERGED_LISTS: Readonly<Record<string, readonly string[]>> = {
   'buildergate.terminal.list': ['terminals'],
   // FR-MCP-028 AC-5: every server's load in one call.
   'buildergate.system.stats': ['servers'],
+  // FR-MCP-032 AC-7: every server's agent usage in one call, per server.
+  'buildergate.usage.get': ['servers'],
 };
 
 /** FR-MCP-022 AC-6: tools that never run elsewhere. */

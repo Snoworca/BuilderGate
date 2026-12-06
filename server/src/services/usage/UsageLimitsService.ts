@@ -10,7 +10,10 @@ import {
   decideAlerts,
   labelFor,
   mergeReadings,
+  toAgentUsage,
   toUsageView,
+  type AgentUsageAccount,
+  type AgentUsageFilter,
   type LastUsedByWindow,
   type UsageAgent,
   type UsageReading,
@@ -55,6 +58,8 @@ export const REFRESH_SECONDS_MIN = 15;
 export const REFRESH_SECONDS_MAX = 3600;
 /** FR-USAGE-005 AC-5: a burst of writes (several Claude sessions) is read once, this long after the first. */
 export const USAGE_CHANGE_DELAY_MS = 500;
+/** FR-MCP-032 AC-2: a call this soon after the last read answers with it instead of reading again. */
+export const USAGE_SNAPSHOT_REUSE_MS = 3000;
 const AGENTS: readonly UsageAgent[] = ['claude', 'codex'];
 const WINDOWS: readonly UsageWindowKind[] = ['fiveHour', 'weekly'];
 
@@ -92,6 +97,19 @@ export interface UsageSettingsInput {
     telegram?: { enabled?: boolean; botToken?: string; chatId?: string };
     clear?: Array<'googleChatWebhook' | 'telegramBotToken'>;
   };
+}
+
+export interface UsageSnapshotInput extends AgentUsageFilter {
+  /** Read again first; true when left out. */
+  refresh?: boolean;
+}
+
+/** FR-MCP-032 AC-1: this server's item of buildergate.usage.get. */
+export interface UsageSnapshot {
+  hostname: string;
+  refreshed: boolean;
+  lastRefreshAt: string | null;
+  accounts: AgentUsageAccount[];
 }
 
 export class UsageSettingsError extends Error {
@@ -184,6 +202,29 @@ export class UsageLimitsService {
       this.refreshing = null;
     });
     return this.refreshing;
+  }
+
+  /**
+   * @req FR-MCP-032 AC-1 AC-2 AC-3 AC-5 AC-9
+   * For MCP: not the REST state, and not shaped by showInSidebar. The read goes through refresh(),
+   * so it shares a refresh under way, keeps the WSL rule and decides alerts like any other.
+   */
+  async agentSnapshot(input: UsageSnapshotInput): Promise<UsageSnapshot> {
+    const refreshed = await this.refreshUnlessRecent(input.refresh ?? true);
+    return {
+      hostname: this.deps.machine,
+      refreshed,
+      lastRefreshAt: this.lastRefreshAt === null ? null : new Date(this.lastRefreshAt).toISOString(),
+      accounts: toAgentUsage(this.readings, { nicknames: this.settings.nicknames, hidden: this.settings.hidden }, this.now(), input),
+    };
+  }
+
+  private async refreshUnlessRecent(wanted: boolean): Promise<boolean> {
+    if (!wanted) return false;
+    const recent = !this.refreshing && this.lastRefreshAt !== null && this.now() - this.lastRefreshAt < USAGE_SNAPSHOT_REUSE_MS;
+    if (recent) return false;
+    await this.refresh();
+    return true;
   }
 
   async getState() {
