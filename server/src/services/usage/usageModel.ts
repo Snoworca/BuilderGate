@@ -72,7 +72,8 @@ export function levelFor(usedPercent: number): UsageLevel {
   return remaining >= LOW_REMAINING ? 'low' : 'critical';
 }
 
-const groupKey = (reading: UsageReading) => `${reading.agent}\u0000${reading.accountKey ?? `?${reading.source}`}`;
+type AccountIdentity = Pick<UsageReading, 'agent' | 'accountKey' | 'source'>;
+const groupKey = (reading: AccountIdentity) => `${reading.agent}\u0000${reading.accountKey ?? `?${reading.source}`}`;
 
 /** Reset times this close apart are the same window of the same quota. */
 const SAME_RESET_TOLERANCE_MS = 5000;
@@ -169,6 +170,74 @@ export function toUsageView(readings: readonly UsageReading[], prefs: UsageDispl
     if (accounts.length > 0) agents.push({ agent, accounts });
   }
   return { agents };
+}
+
+/** FR-MCP-032 AC-1: one window as buildergate.usage.get gives it -- ISO times, seconds counted here. */
+export interface AgentUsageWindow {
+  kind: UsageWindowKind;
+  usedPercent: number;
+  remainingPercent: number;
+  level: UsageLevel;
+  resetsAt: string | null;
+  resetsInSeconds: number | null;
+  reset: boolean;
+}
+
+/** FR-MCP-032 AC-1 AC-6: one account as buildergate.usage.get gives it. */
+export interface AgentUsageAccount {
+  agent: UsageAgent;
+  accountKey: string | null;
+  label: string;
+  email: string | null;
+  plan: string | null;
+  source: UsageSource;
+  observedAt: string;
+  ageSeconds: number;
+  stale: boolean;
+  loggedOut: boolean;
+  windows: AgentUsageWindow[];
+}
+
+export interface AgentUsageFilter {
+  agent?: UsageAgent;
+  includeLoggedOut?: boolean;
+}
+
+/**
+ * @req FR-MCP-032 AC-1 AC-4 AC-5 AC-6
+ * The accounts of the usage view (hidden ones already left out), with the plan and email of the
+ * reading behind each, for an agent rather than a screen.
+ */
+export function toAgentUsage(readings: readonly UsageReading[], prefs: UsageDisplayPrefs, now: number, filter: AgentUsageFilter): AgentUsageAccount[] {
+  const behind = new Map(mergeReadings(readings).map((reading) => [groupKey(reading), reading]));
+  return toUsageView(readings, prefs, now).agents
+    .filter((group) => !filter.agent || group.agent === filter.agent)
+    .flatMap((group) => group.accounts
+      .filter((account) => filter.includeLoggedOut || !account.loggedOut)
+      .map((account): AgentUsageAccount => {
+        const reading = behind.get(groupKey({ agent: group.agent, accountKey: account.accountKey, source: account.source }));
+        return {
+          agent: group.agent,
+          accountKey: account.accountKey,
+          label: account.label,
+          email: reading?.email ?? null,
+          plan: reading?.plan ?? null,
+          source: account.source,
+          observedAt: new Date(account.observedAt).toISOString(),
+          ageSeconds: Math.max(0, Math.floor((now - account.observedAt) / 1000)),
+          stale: account.stale,
+          loggedOut: account.loggedOut,
+          windows: account.windows.map((window) => ({
+            kind: window.kind,
+            usedPercent: window.usedPercent,
+            remainingPercent: window.remainingPercent,
+            level: window.level,
+            resetsAt: window.resetsAt === null ? null : new Date(window.resetsAt).toISOString(),
+            resetsInSeconds: window.resetsAt === null ? null : Math.max(0, Math.ceil((window.resetsAt - now) / 1000)),
+            reset: window.reset,
+          })),
+        };
+      }));
 }
 
 export interface UsageAlertSettings {

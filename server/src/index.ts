@@ -2247,6 +2247,8 @@ async function startServer(): Promise<void> {
     process.once('exit', () => systemStatsSampler.stop());
     const mcpToolService = createMcpToolService({
       systemStats: systemStatsSampler,
+      // FR-MCP-032
+      usage: { snapshot: (input) => usageLimitsService.agentSnapshot(input) },
       // FR-MCP-010: tell MCP clients about the user's agent launch aliases.
       getAgentAliases: () => {
         const all = agentAliasService?.getAll();
