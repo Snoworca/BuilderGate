@@ -1728,6 +1728,30 @@ test('FR-MSG-020 AC-7: an invitation accepted with sessions after the person alr
   assert.equal(lines.filter((event) => event === 'session-added').length, added.length, 'a session-added line for each session bob added');
 });
 
+test('FR-MSG-020 AC-7 FR-MSG-010 AC-5: an invitation accepted with sessions after a directory join brings the session here even when the push of it was lost', async () => {
+  const { net, alice, bob } = await directoryNet();
+  const roomId = await publicRoom(net, alice);
+  assert.equal((await alice.svc.invite(roomId, { people: ['bob'] }) as Rec).ok, true);
+  await net.idle();
+  const invite = bob.svc.state().invites.find((candidate) => candidate.room.id === roomId)!;
+  assert.equal((await bob.svc.joinPublic(roomId, 'alice') as Rec).ok, true);
+  await net.idle();
+  await alice.svc.postFromUi(roomId, '세션이 들어오기 전 글');
+  await net.idle();
+  // The room is already here, so the join answer does not replace it; without the push only a sync can bring the session.
+  net.dropTools.add('buildergate.room.peer.deliver');
+  const accepted = await bob.svc.acceptInvite(invite.id, { sessions: ['b1'], personOnly: false }) as Rec;
+  assert.equal(accepted.ok, true, JSON.stringify(accepted));
+  await net.idle();
+  const onBob = await bob.svc.getRoom(roomId, {}) as Rec & { room: Rec; messages: Rec[] };
+  assert.deepEqual((onBob.room.sessions as Rec[]).map((session) => session.id), ['bob::b1'], 'the session is in the room here');
+  assert.ok(onBob.messages.some((message) => message.text === '세션이 들어오기 전 글'), 'the log from before is kept');
+  const pasted = bob.pastes.filter((paste) => paste.sessionKey === 'b1').map((paste) => paste.text);
+  assert.equal(pasted.filter((text) => text.includes('이 세션이 방에 들어왔습니다')).length, 1, `the session is greeted once: ${JSON.stringify(pasted)}`);
+  assert.equal(pasted.some((text) => text.includes('세션이 들어오기 전 글')), false, `a message from before the session joined was pasted: ${JSON.stringify(pasted)}`);
+  assert.deepEqual(bob.svc.state().invites.filter((candidate) => candidate.room.id === roomId), [], 'the invitation is gone');
+});
+
 test('FR-MSG-017 AC-4: a host whose rooms.json was lost rebuilds the room from its log and takes each member\'s sessions at its first sync', async () => {
   const { net, alice, bob } = await trio();
   const roomId = await roomWithBob(net, alice, bob);
