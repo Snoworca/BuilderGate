@@ -4479,6 +4479,11 @@ export class SessionManager {
     return this.sessions.get(sessionId)?.processMetadata.shellCommand ?? null;
   }
 
+  /** How each live session's shell was started, so usage can tell which WSL distribution is held. @req FR-USAGE-005 AC-5 */
+  listShellLaunches(): Array<{ command: string; args: readonly string[] }> {
+    return Array.from(this.sessions.values(), (data) => ({ command: data.processMetadata.shellCommand, args: data.processMetadata.shellArgs }));
+  }
+
   getCwdFilePath(sessionId: string): string | null {
     const data = this.sessions.get(sessionId);
     return data?.cwdFilePath ?? null;

@@ -134,7 +134,7 @@ export function bareNodeLookup(ref: ClaudeConfigRef, platform: NodeJS.Platform, 
  * FR-USAGE-005 AC-5: watches one file for changes; returns what stops watching. While canRead
  * answers false the file is not touched.
  */
-export type PollFile = (file: string, intervalMs: number, onChange: () => void, canRead?: () => Promise<boolean>) => () => void;
+export type PollFile = (file: string, intervalMs: number, onChange: () => void, canRead?: () => boolean) => () => void;
 
 /** With the read delay this keeps a new record on screen within 2 seconds. */
 export const USAGE_POLL_MS = 1000;
@@ -147,7 +147,7 @@ export const pollFileByStat: PollFile = (file, intervalMs, onChange, canRead) =>
   let last: string | null = null;
   let busy = false;
   const look = async () => {
-    if (canRead && !(await canRead())) return;
+    if (canRead && !canRead()) return;
     const stat = await fs.stat(file).catch(() => null);
     const mark = stat ? `${stat.mtimeMs}:${stat.size}` : '';
     if (last !== null && mark !== last) onChange();
@@ -169,11 +169,42 @@ function wslDistroOf(configDir: string): string | null {
   return /^\\\\wsl(?:\.localhost|\$)\\([^\\]+)/iu.exec(configDir)?.[1] ?? null;
 }
 
+/** How a terminal session's shell was started. */
+export interface ShellLaunch {
+  command: string;
+  args: readonly string[];
+}
+
+/**
+ * The distribution a session runs in: the -d/--distribution name, null for the default one, and
+ * undefined when it is not a WSL session or the name cannot be told.
+ */
+function launchDistro(launch: ShellLaunch): string | null | undefined {
+  if (!/(^|[\\/])wsl(\.exe)?$/iu.test(launch.command.replace(/^['"]|['"]$/g, ''))) return undefined;
+  const at = launch.args.findIndex((arg) => arg === '-d' || arg === '--distribution');
+  if (at < 0) return null;
+  return launch.args[at + 1] || undefined;
+}
+
+/**
+ * @req FR-USAGE-005 AC-5 FR-USAGE-008: whether a live session keeps this distribution running, so
+ * reading its files cannot start it. A session in the default distribution counts only when the
+ * default is known to be this one; anything unclear counts as not held.
+ */
+export function sessionsHoldDistro(launches: readonly ShellLaunch[], distro: string, defaultDistro: string | null): boolean {
+  const same = (name: string | null) => name !== null && name.toLowerCase() === distro.toLowerCase();
+  return launches.some((launch) => {
+    const held = launchDistro(launch);
+    return held === null ? same(defaultDistro) : held !== undefined && same(held);
+  });
+}
+
 export interface UsageSourcesDeps {
   locations?: () => Promise<Locations>;
   nodeExists?: (ref: ClaudeConfigRef, nodeCommand: string) => Promise<boolean>;
   pollFile?: PollFile;
-  runningDistros?: () => Promise<string[]>;
+  /** FR-USAGE-005 AC-5: whether a live BuilderGate session holds this WSL distribution. */
+  wslHeld?: (distro: string) => boolean;
 }
 
 export function createUsageSources(deps: UsageSourcesDeps = {}) {
@@ -181,11 +212,11 @@ export function createUsageSources(deps: UsageSourcesDeps = {}) {
   const locations = deps.locations ?? createUsageLocations({ platform: process.platform, local: defaultAgentRoots(), wsl: defaultWslProbe });
   const nodeExists = deps.nodeExists ?? defaultNodeExists;
   const pollFile = deps.pollFile ?? pollFileByStat;
-  const runningDistros = deps.runningDistros ?? defaultWslProbe.runningDistros;
-  const distroRuns = (distro: string) => async () => (await runningDistros()).some((name) => name.toLowerCase() === distro.toLowerCase());
+  const wslHeld = deps.wslHeld ?? (() => false);
   let heldWsl: UsageReading[] = [];
-  // @req FR-USAGE-005 AC-5: the relay files of the folders the last read reached are watched, so a
-  // stopped WSL distribution, which is not read (FR-USAGE-008), is not watched either.
+  // @req FR-USAGE-005 AC-5: the relay files of the folders the last read reached are watched. A WSL
+  // file is looked at only while a BuilderGate session holds its distribution (FR-USAGE-008): no
+  // wsl.exe runs on this path, and a held distribution cannot be started by the stat.
   let onUsageChange: (() => void) | null = null;
   let claudeRead: ClaudeConfigRef[] = [];
   const polls = new Map<string, () => void>();
@@ -200,7 +231,7 @@ export function createUsageSources(deps: UsageSourcesDeps = {}) {
       if (polls.has(file)) continue;
       const distro = ref.source === 'wsl' ? wslDistroOf(ref.configDir) : null;
       if (ref.source === 'wsl' && !distro) continue;
-      polls.set(file, pollFile(file, USAGE_POLL_MS, () => onUsageChange?.(), distro ? distroRuns(distro) : undefined));
+      polls.set(file, pollFile(file, USAGE_POLL_MS, () => onUsageChange?.(), distro ? () => wslHeld(distro) : undefined));
     }
   };
   return {
