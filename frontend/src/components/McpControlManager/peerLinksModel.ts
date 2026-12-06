@@ -2,6 +2,7 @@
 // seconds; the server keeps milliseconds, turns the MCP address into the link address and does the
 // full validation.
 import { t, type MessageKey } from '../../i18n/i18n.ts';
+import { messengerErrorKey } from '../Messenger/messengerErrors.ts';
 
 export interface PeerLinkView {
   name: string;
@@ -239,9 +240,14 @@ const FIELD_LABELS: Record<string, MessageKey> = {
   accessKey: 'mcp.peers.link.accessKey',
 };
 
-/** FR-MCP-020 AC-3: the server's field errors as lines naming the field ("Address (remote 2): ..."). */
+/**
+ * FR-MCP-020 AC-3: the server's field errors as lines naming the field ("Address (remote 2): ..."). AC-6: a messenger rename
+ * code on the server name reads as the messenger words it.
+ */
 export function describePeerFieldErrors(fieldErrors: Record<string, string>): string[] {
-  return Object.entries(fieldErrors).map(([field, message]) => {
+  return Object.entries(fieldErrors).map(([field, raw]) => {
+    const worded = messengerErrorKey(raw);
+    const message = worded === null ? raw : t(worded);
     const link = /^links\.(\d+)\.(\w+)$/u.exec(field);
     const key = FIELD_LABELS[link ? link[2]! : field];
     if (!key) return `${field}: ${message}`;

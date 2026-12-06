@@ -571,3 +571,24 @@ test('FR-MSG-018 AC-17: every join contacts text is in both catalogs under the s
     }
   }
 });
+
+import { codeRedeemedKey } from '../../src/components/Messenger/messengerModel.ts';
+import { readFileSync as readCatalogFile } from 'node:fs';
+
+const koMessages = JSON.parse(readCatalogFile(new URL('../../public/locales/messages.ko.json', import.meta.url), 'utf8')) as Record<string, string>;
+
+test('FR-MSG-008 AC-21 (#266): an auth failure, a refusal and a timeout each have their own line; the auth line says to re-add on both PCs', () => {
+  const now = new Date('2026-11-07T12:00:00Z');
+  const seen = '2026-11-07T09:00:00Z';
+  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'PEER_AUTH_FAILED', lastSeen: seen }, now), { key: 'messenger.contact.authFailed' });
+  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'CONNECTION_REFUSED', lastSeen: seen }, now), { key: 'messenger.contact.refused' });
+  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'LINK_AUTH_FAILED', lastSeen: seen }, now), { key: 'messenger.contact.authFailedPlain' });
+  assert.match(koMessages['messenger.contact.authFailed'] ?? '', /상대 PC에서도/);
+  assert.doesNotMatch(koMessages['messenger.contact.authFailedPlain'] ?? '상대 PC에서도', /상대 PC에서도/, 'only a messenger contact link gets the re-add hint');
+});
+
+test('FR-MSG-008 AC-22 (#266): a pasted connection code says it is connecting, not connected', () => {
+  assert.equal(codeRedeemedKey('contact'), 'messenger.contacts.codeConnecting');
+  assert.equal(codeRedeemedKey('invite'), 'messenger.contacts.inviteRedeemed');
+  assert.match(koMessages['messenger.contacts.codeConnecting'] ?? '', /연결하는 중/);
+});

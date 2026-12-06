@@ -9,7 +9,7 @@ import { messengerApi, MessengerError } from '../../services/api.ts';
 import { messengerActions } from './messengerActions.ts';
 import { clipboardDepsOf, copyTextToClipboard } from '../../utils/clipboardCopy.ts';
 import { useOwnerDocument } from '../popout/ownerDocument.ts';
-import { classifyContactInput, connectFailureKey, contactPortNote, contactRequestNote, validatePersonName } from './messengerModel.ts';
+import { classifyContactInput, codeRedeemedKey, connectFailureKey, contactPortNote, contactRequestNote, validatePersonName } from './messengerModel.ts';
 import { knownLanPort, lanAllowListText, lanFirewallNoteKey, lanMode, lanPatchBody, lanSettingsChanges, lanWarnings, parseLanPort, runDialogAction, visibleConnectionCode, type LanProtocol } from './messengerWindowModel.ts';
 import { errorText } from './messengerFormat.ts';
 import { messengerErrorKey } from './messengerErrors.ts';
@@ -103,7 +103,7 @@ export function ContactsDialog({ state, initialName, focusAddress = false, onInv
         onInvite(result.invite);
         return;
       }
-      setDone(result.kind === 'invite' ? t('messenger.contacts.inviteRedeemed') : t('messenger.contacts.codeConnected'));
+      setDone(t(codeRedeemedKey(result.kind)));
     } else {
       await messengerApi.addContact(name.trim(), address.trim());
       setDone(t('messenger.contacts.requestSent', { name: name.trim() }));
