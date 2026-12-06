@@ -114,3 +114,37 @@ test('FR-USAGE-003 AC-1: a bare node is looked up the way Claude Code finds it -
     ['wsl.exe', ['-d', 'Ubuntu', '-e', 'bash', '-lc', 'command -v node']],
   );
 });
+
+// FR-USAGE-005 AC-5 (#365): the relay file of each Claude folder read is polled by stat, which
+// works on \\wsl.localhost too; a WSL folder is watched only while its distribution is read.
+test('FR-USAGE-005 AC-5: the Claude usage files of the folders read are polled at least every second and follow the folders', async () => {
+  const path = await import('node:path');
+  const { createUsageSources } = await import('./usageSources.js');
+  const local = { configDir: path.join('/nonexistent-bg', 'win', '.claude'), source: 'windows' as const };
+  const wsl = { configDir: path.join('/nonexistent-bg', 'wsl', '.claude'), source: 'wsl' as const };
+  let claude = [local, wsl];
+  const polled = new Map<string, { intervalMs: number; onChange: () => void }>();
+  const sources = createUsageSources({
+    locations: async () => ({ codex: [], claude }),
+    pollFile: (file, intervalMs, onChange) => {
+      polled.set(file, { intervalMs, onChange });
+      return () => { polled.delete(file); };
+    },
+  });
+  let changes = 0;
+  const stop = sources.watchUsage(() => { changes += 1; });
+  await sources.readReadings();
+  const usageFile = (dir: string) => path.join(dir, 'buildergate-usage.json');
+  assert.deepEqual([...polled.keys()].sort(), [usageFile(local.configDir), usageFile(wsl.configDir)].sort());
+  for (const { intervalMs } of polled.values()) assert.ok(intervalMs <= 1000, `polled every ${intervalMs} ms`);
+
+  polled.get(usageFile(wsl.configDir))!.onChange();
+  assert.equal(changes, 1, 'a change of a polled file is reported');
+
+  claude = [local]; // the distribution stopped: its folder is no longer read, nor polled
+  await sources.readReadings();
+  assert.deepEqual([...polled.keys()], [usageFile(local.configDir)]);
+
+  stop();
+  assert.equal(polled.size, 0, 'stopping ends every poll');
+});

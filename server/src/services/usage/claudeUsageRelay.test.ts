@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -362,6 +362,91 @@ test('FR-USAGE-002 AC-7: after an account switch, an idle session re-rendering o
     render('s1', 6); // s1 makes a call now, under B
     assert.equal(accounts()[keyB].seven_day.used_percentage, 6);
     assert.equal(accounts()[keyA].seven_day.used_percentage, 31, 'A keeps its own value');
+  } finally {
+    c.done();
+  }
+});
+
+// FR-USAGE-002 AC-7 (#365): a session's first report must not be dropped just because the account
+// already has a record, while a first-seen session that started before the login stays unrecorded.
+function transcript(dir: string, name: string) {
+  const file = path.join(dir, `${name}.jsonl`);
+  writeFileSync(file, '{}\n');
+  return file;
+}
+
+test('FR-USAGE-002 AC-7: a session that started after the current account logged in has its first report recorded', () => {
+  const c = configDir();
+  try {
+    const week = Math.floor(Date.now() / 1000) + 4 * 86400;
+    const render = (session: string, file: string, used: number) =>
+      runRelay(c.dir, JSON.stringify({ session_id: session, transcript_path: file, rate_limits: { seven_day: { used_percentage: used, resets_at: week } } }));
+    const recorded = () => (Object.values(JSON.parse(readFileSync(path.join(c.dir, CLAUDE_USAGE_FILE), 'utf8')).accounts)[0] as any).seven_day.used_percentage;
+
+    render('s1', transcript(c.dir, 's1'), 50);
+    assert.equal(recorded(), 50);
+    render('s2', transcript(c.dir, 's2'), 55); // a new session's first API response
+    assert.equal(recorded(), 55, 'the first report of a new session is recorded');
+  } finally {
+    c.done();
+  }
+});
+
+test('FR-USAGE-002 AC-7: after an account switch, a first-seen session that started before the login is not recorded under the new account', () => {
+  const c = configDir();
+  try {
+    const week = Math.floor(Date.now() / 1000) + 4 * 86400;
+    const old = transcript(c.dir, 'old'); // a session running under account A, never seen by the relay
+    const render = (session: string, file: string, used: number) =>
+      runRelay(c.dir, JSON.stringify({ session_id: session, transcript_path: file, rate_limits: { seven_day: { used_percentage: used, resets_at: week } } }));
+    const accounts = () => JSON.parse(readFileSync(path.join(c.dir, CLAUDE_USAGE_FILE), 'utf8')).accounts as Record<string, any>;
+
+    render('s1', transcript(c.dir, 's1'), 30);
+    const [keyA] = Object.keys(accounts());
+    writeFileSync(path.join(c.dir, '.claude.json'), JSON.stringify({
+      oauthAccount: { accountUuid: 'acc-uuid-2', organizationUuid: 'org-uuid-2', emailAddress: 'other@example.com', planDisplayName: 'Pro' },
+    }));
+    render('s2', transcript(c.dir, 's2'), 5); // B's first record
+    const keyB = Object.keys(accounts()).find((key) => key !== keyA)!;
+    assert.equal(accounts()[keyB].seven_day.used_percentage, 5);
+
+    render('old', old, 40); // A's numbers, first seen after the switch
+    assert.equal(accounts()[keyB].seven_day.used_percentage, 5, 'A\'s numbers were recorded under B');
+    render('nofile', path.join(c.dir, 'missing.jsonl'), 41); // no transcript: its start cannot be told
+    assert.equal(accounts()[keyB].seven_day.used_percentage, 5);
+    assert.equal(accounts()[keyA].seven_day.used_percentage, 30, 'A keeps its own value');
+  } finally {
+    c.done();
+  }
+});
+
+test('FR-USAGE-002 AC-7: a failed write of the session memory leaves no temp file behind', () => {
+  const c = configDir();
+  try {
+    mkdirSync(path.join(c.dir, 'buildergate-usage-sessions.json')); // a directory where the file goes
+    const run = runRelay(c.dir, statusInput);
+    assert.equal(run.status, 0);
+    assert.ok(existsSync(path.join(c.dir, CLAUDE_USAGE_FILE)), 'the usage is still recorded');
+    assert.deepEqual(readdirSync(c.dir).filter((name) => name.endsWith('.tmp')), [], 'no temp file is left');
+  } finally {
+    c.done();
+  }
+});
+
+test('FR-USAGE-002 AC-7: turning on removes temp files earlier relays left behind, not one being written now', async () => {
+  const c = configDir(false);
+  try {
+    writeFileSync(path.join(c.dir, 'settings.json'), JSON.stringify({}));
+    const stale = ['buildergate-usage-sessions.json.111.tmp', 'buildergate-usage.json.222.tmp'];
+    for (const name of stale) {
+      writeFileSync(path.join(c.dir, name), '{}');
+      utimesSync(path.join(c.dir, name), new Date(Date.now() - 3_600_000), new Date(Date.now() - 3_600_000));
+    }
+    writeFileSync(path.join(c.dir, 'buildergate-usage-sessions.json.333.tmp'), '{}'); // a relay writing right now
+    writeFileSync(path.join(c.dir, 'other.json.444.tmp'), '{}'); // not ours
+    utimesSync(path.join(c.dir, 'other.json.444.tmp'), new Date(Date.now() - 3_600_000), new Date(Date.now() - 3_600_000));
+    await installClaudeRelay({ configDir: c.dir, commandPath: 'C:/cfg', nodeCommand: 'node' });
+    assert.deepEqual(readdirSync(c.dir).filter((name) => name.endsWith('.tmp')).sort(), ['buildergate-usage-sessions.json.333.tmp', 'other.json.444.tmp']);
   } finally {
     c.done();
   }
