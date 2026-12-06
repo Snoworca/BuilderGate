@@ -697,3 +697,40 @@ test('SEC-DEC-004 AC-1: index.ts mounts the frame route without the JWT, sharing
   assert.match(source, /app\.use\('\/api\/decisions', authMiddleware, createDecisionRoutes\([^\n]*, decisionFrames\)\);/);
   assert.match(source, /app\.use\('\/api\/decision-frames', createDecisionFrameRoutes\([^\n]*, decisionFrames\)\);/);
 });
+
+test('IR-DEC-008 AC-1 AC-2 AC-3 AC-6 AC-7 the batch routes: the plan, a start that answers at once with its exclusions, its progress, stop, and an unknown batch', { timeout: 20_000 }, async () => {
+  await withFeature(async (service) => {
+    assert.equal(service.register({ body, requester }).ok, true);
+    await withRoutes(service, async (call) => {
+      assert.equal((await call('POST', '/api/decisions/DR-0001/submit', draft)).status, 200);
+      // With no terminal connected nothing is attempted, so the waiting delivery is typing soon and the batch excludes it.
+      const listed = await call('GET', '/api/decisions?status=all');
+      assert.equal(listed.json.decisions[0].batchExclusion, 'TYPING_SOON');
+      assert.equal(listed.json.decisions[0].batchAction, null);
+      const plan = await call('GET', '/api/decisions/delivery/batch/plan');
+      assert.equal(plan.status, 200, JSON.stringify(plan.json));
+      assert.deepEqual(plan.json.plan.map((item: { id: string; exclusion: string; targetSessionKey: string }) => [item.id, item.exclusion, item.targetSessionKey]), [['DR-0001', 'TYPING_SOON', 'A']]);
+      assert.ok(typeof plan.json.plan[0].firstLine === 'string' && plan.json.plan[0].firstLine !== '');
+      const startedBatch = await call('POST', '/api/decisions/delivery/batch', { ids: ['DR-0001'], modes: { A: 'after-previous' } });
+      assert.equal(startedBatch.status, 200, JSON.stringify(startedBatch.json));
+      assert.deepEqual(startedBatch.json.batch.items, []);
+      assert.deepEqual(startedBatch.json.batch.excluded, [{ id: 'DR-0001', exclusion: 'TYPING_SOON' }]);
+      const batchId = startedBatch.json.batch.id as string;
+      const progress = await call('GET', '/api/decisions/delivery/batch/' + encodeURIComponent(batchId));
+      assert.equal(progress.status, 200);
+      assert.equal(progress.json.batch.done, true);
+      const stopped = await call('POST', '/api/decisions/delivery/batch/' + encodeURIComponent(batchId) + '/stop');
+      assert.equal(stopped.status, 200);
+      assert.equal(stopped.json.batch.stopped, true);
+      const invalid = await call('POST', '/api/decisions/delivery/batch', { ids: 'DR-0001' });
+      assert.equal(invalid.status, 400);
+      assert.equal(invalid.json.error.code, 'DECISION_INVALID');
+      const missing = await call('GET', '/api/decisions/delivery/batch/nope');
+      assert.equal(missing.status, 404);
+      assert.equal(missing.json.error.code, 'DECISION_BATCH_NOT_FOUND');
+      assert.equal((await call('POST', '/api/decisions/delivery/batch/nope/stop')).status, 404);
+    });
+  });
+  assert.equal(DECISION_FAILURE_STATUS.DECISION_BATCH_NOT_FOUND, 404);
+  assert.ok(DECISION_ROUTE_ERROR_CODES.includes('DECISION_BATCH_NOT_FOUND'));
+});

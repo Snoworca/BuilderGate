@@ -480,7 +480,9 @@
     "./tests/unit/decisionExportParity.test.ts",
     "./tests/unit/decisionExportButton.test.ts",
     "./tests/unit/decisionExportModel.test.ts",
-    "./tests/unit/decisionImportPanel.test.ts"
+    "./tests/unit/decisionImportPanel.test.ts",
+    "./tests/unit/decisionBatchModel.test.ts",
+    "./tests/unit/decisionBatchPanel.test.ts"
   ],
   // src/editor 는 tsconfig.editor.json 이 검사한다. exclude 는 tsconfig.app.json 에서
   // extends 로 물려받지만 references 는 상속되지 않으므로 여기에 다시 적는다 — 없으면
