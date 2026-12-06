@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-06T08:48:58.788Z",
+  "generatedAt": "2026-12-06T08:55:56.235Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "f0f4ce916ecc1949e0fd4feb076f63b09efe13202778dd4de11e84bf04a2a687",
+    "value": "e77796e1e409a30cd6ebb1c3fcae46e9217a310876663c9725d07f78b011383d",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -56,9 +56,9 @@
       },
       {
         "path": "docs/spec/44.ui-design-system.srs.md",
-        "sha256": "010df81e8cdc2d7e5b1fce1597bc9ada444b7381c96cedd8801012acf17a5e3c",
-        "size": 132430,
-        "mtimeMs": 1796546938042.9177
+        "sha256": "d331d0d2308d099c7f03df033e2586b1eeb994707099b17a8a1016b5d493a133",
+        "size": 132861,
+        "mtimeMs": 1796547356017.1611
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
@@ -104,9 +104,9 @@
       },
       {
         "path": "docs/spec/52.todo-panel.srs.md",
-        "sha256": "a259203f4b43964c728c4324660b2ea9fe39d5bbbbcefdb123ee3438313c5808",
-        "size": 37723,
-        "mtimeMs": 1796546938042.9177
+        "sha256": "6a995f05dd2fcd5ab17a00321e931c5486c32fdacf8ba4931ec93564cd5208cf",
+        "size": 38154,
+        "mtimeMs": 1796547354385.1677
       },
       {
         "path": "docs/spec/53.passkey-login.srs.md",
