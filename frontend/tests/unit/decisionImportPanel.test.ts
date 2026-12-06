@@ -18,6 +18,7 @@ const React = await import('react');
 const { act } = React;
 const { createRoot } = await import('react-dom/client');
 const { DecisionWindow } = await import('../../src/components/decision/DecisionWindow.tsx');
+const { openDecisionWithImport, pendingDecisionImport, closeDecision } = await import('../../src/components/decision/decisionWindowStore.ts');
 type DecisionRecord = import('../../src/components/decision/decisionModel.ts').DecisionRecord;
 type DecisionClient = import('../../src/components/decision/decisionModel.ts').DecisionClient;
 type DecisionExportResult = import('../../src/components/decision/decisionModel.ts').DecisionExportResult;
@@ -350,5 +351,20 @@ test('FR-DEC-016 AC-13: the export and import strings are decision.export.* and 
     assert.ok(panel()?.textContent?.includes(ko['decision.import.nameNotVerified']) && !panel()?.textContent?.includes(en['decision.import.nameNotVerified']), panel()?.textContent ?? '');
   } finally {
     installCatalog('en', en);
+  }
+});
+
+test('FR-MSG-039 AC-9: a result file from a room opens the import panel with its text, and the unchanged import checks it', async () => {
+  const state = fake();
+  openDecisionWithImport('DR-0042', RESULT);
+  try {
+    await render(windowOf(state));
+    assert.equal(await eventually(() => panel() !== null), true, 'the import panel opens by itself');
+    assert.equal(field()?.value, RESULT);
+    assert.equal(pendingDecisionImport('DR-0042'), null, 'the text is taken once');
+    await press(one('.decision-import-check'));
+    assert.deepEqual(imports(state), [['importResult', 'DR-0042', RESULT]]);
+  } finally {
+    closeDecision('DR-0042');
   }
 });
