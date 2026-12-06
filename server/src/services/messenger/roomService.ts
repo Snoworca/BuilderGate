@@ -1713,7 +1713,8 @@ export class RoomService {
 
   /**
    * @req FR-MSG-037 AC-1 AC-2 AC-3: at most 10 paths in the calling session's folder, each a regular file within maxFileBytes; all
-   * are checked before the first is read. Each is streamed into the store and named by its base name, with no preview.
+   * are checked before the first is read. Each is streamed into the store and named by its base name, with no preview. A message
+   * holds one attachment per content: one file named twice, or two files with the same bytes, is DUPLICATE_FILE naming both paths.
    */
   private async agentAttachments(sessionKey: string, raw: unknown): Promise<{ ok: true; attachments: Attachment[] } | Fail> {
     if (raw === undefined) return { ok: true, attachments: [] };
@@ -1724,24 +1725,29 @@ export class RoomService {
     const host = this.deps.agentFiles;
     if (!storage || !host) return fail('STORAGE_UNAVAILABLE');
     const limitBytes = this.settings.maxFileBytes;
-    const found: Array<{ path: string; name: string; size: number }> = [];
+    const found: Array<{ given: string; path: string; name: string; size: number }> = [];
     for (const filePath of raw) {
       const file = await agentReadableFile({ fs: storage.fs, host }, sessionKey, filePath);
       if (!file.ok) return file;
+      const named = found.find((earlier) => earlier.path === file.path);
+      if (named) return fail('DUPLICATE_FILE', { paths: [named.given, filePath] });
       if (file.size > limitBytes) return fail('FILE_TOO_LARGE', { path: filePath, limitBytes });
       if (file.size === 0) return fail('VALIDATION_ERROR', { path: filePath, fieldErrors: { files: 'files of 1 byte or more' } });
-      found.push(file);
+      found.push({ ...file, given: filePath });
     }
     const entries: Rec[] = [];
     for (const file of found) {
       const source = storage.fs.createReadStream(file.path);
       const stored = await this.storeFile(storage.files, source, file.size).finally(() => source.destroy());
       if (stored.ok !== true) return { ...(stored as Fail), path: file.path };
+      const same = entries.findIndex((entry) => entry.id === stored.id);
+      if (same >= 0) return fail('DUPLICATE_FILE', { paths: [found[same]!.given, file.given] });
       entries.push({ id: stored.id, name: file.name, size: stored.size, mime: stored.mime, kind: stored.kind });
     }
     const parsed = parseAttachments(entries, { maxFileBytes: limitBytes });
     if (!parsed.ok) return fail(parsed.code);
-    if (parsed.dropped > 0) return fail('VALIDATION_ERROR', { fieldErrors: { files: 'each file once, with a name of 1 to 255 characters' } });
+    const badName = found.find((_file, index) => !parsed.attachments.some((kept) => kept.id === entries[index]!.id));
+    if (badName) return fail('VALIDATION_ERROR', { path: badName.given, fieldErrors: { files: 'a file name of 1 to 255 characters' } });
     return { ok: true, attachments: parsed.attachments };
   }
 

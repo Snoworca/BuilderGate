@@ -3,12 +3,12 @@
 // saved under. The session folder comes from a host port that index.ts binds to FileService; bytes go through the BlobFs port,
 // so tests run on the memory disk. A refusal is an answer ({ok: false, code}), never an exception.
 import path from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, type Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { BlobFs } from './blobFs.js';
 import { cleanDisplayName } from './attachments.js';
 import { validateUploadRelativePath } from '../upload/uploadTemp.js';
-import { AppError } from '../../utils/errors.js';
+import { AppError, ErrorCode } from '../../utils/errors.js';
 
 export type AgentFileFail = { ok: false; code: string; [key: string]: unknown };
 
@@ -22,7 +22,8 @@ export interface AgentFileHost {
 
 /**
  * @req FR-MSG-037 AC-2 FR-MSG-038 AC-4: the host port over FileService, as index.ts binds it. A FileService refusal (AppError) is
- * the answer's code; any other error is unexpected and propagates.
+ * the answer's code, except that a path leaving the folder (PATH_TRAVERSAL) is OUTSIDE_SESSION_FOLDER as contract §8 names it;
+ * any other error is unexpected and propagates.
  */
 export function fileServiceAgentHost(deps: {
   sessionIdOf: (sessionKey: string) => string | undefined;
@@ -40,7 +41,8 @@ export function fileServiceAgentHost(deps: {
       const sessionId = deps.sessionIdOf(sessionKey);
       if (!sessionId) return refuse('SESSION_NOT_FOUND');
       const found = await answered(() => deps.resolveDownload(sessionId, filePath));
-      return found.ok ? { ok: true, path: found.value.path } : found;
+      if (found.ok) return { ok: true, path: found.value.path };
+      return found.code === ErrorCode.PATH_TRAVERSAL ? refuse('OUTSIDE_SESSION_FOLDER') : found;
     },
   };
 }
@@ -187,6 +189,11 @@ async function madeFolder(fs: Pick<BlobFs, 'mkdir'>, dir: string): Promise<Agent
   });
 }
 
+/** A refusal of the disk (an errno code such as EACCES); anything else is a bug and is not answered as one. */
+function hasErrnoCode(error: unknown): error is NodeJS.ErrnoException {
+  return typeof (error as NodeJS.ErrnoException | null)?.code === 'string';
+}
+
 /** "plan.txt" → "plan (n).txt"; a name without an extension gets " (n)" at the end. */
 function numbered(name: string, n: number): string {
   if (n === 1) return name;
@@ -204,8 +211,13 @@ export async function saveAgentFile(
 ): Promise<{ ok: true; path: string; size: number } | AgentFileFail> {
   for (let n = 1; n <= NAME_TRIES; n += 1) {
     const target = path.join(input.dir, numbered(input.name, n));
-    const out = await deps.fs.createExclusive(target).catch(() => undefined);
-    if (out === undefined) return refuse('SAVE_FAILED');
+    let out: Writable | null;
+    try {
+      out = await deps.fs.createExclusive(target);
+    } catch (error) {
+      if (!hasErrnoCode(error)) throw error;
+      return refuse('SAVE_FAILED');
+    }
     if (out === null) continue;
     let size = 0;
     const counted = async function* (): AsyncGenerator<Uint8Array> {
