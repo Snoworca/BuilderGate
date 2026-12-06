@@ -587,3 +587,37 @@
   font-size: 12px;
   cursor: pointer;
 }
+
+/* @req FR-TODO-009 AC-1: the list goes straight out into a separate window. Until that window has its
+   page the window waits in the page, out of sight and out of the way of the pointer. */
+.window-dialog-layer:has(.todo-window--pending) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* @req FR-TODO-009 AC-2: out in a separate window the list fills it and has no width handle. */
+.todo-panel--window {
+  width: 100%;
+  height: 100%;
+  border-left: none;
+}
+
+.todo-window .window-dialog-titlebar .todo-panel__done-toggle {
+  flex-shrink: 0;
+}
+
+/* @req FR-TODO-009 AC-4: the header button while the list is out: a border and a small mark, not
+   only a colour. */
+.header-action-button.is-popped-out {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--accent-text);
+  color: var(--accent-text);
+}
+
+.todo-button__popped {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  display: inline-flex;
+  pointer-events: none;
+}

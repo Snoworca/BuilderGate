@@ -93,7 +93,7 @@ export interface BuildTerminalMenuOptions {
    * onOpenFileExplorer.
    * @req FR-TODO-002
    */
-  todoPanel?: ComposerMenuOptions;
+  todoPanel?: TodoPanelMenuOptions;
   /**
    * The lead and coordinator items at the very top. Optional for the same reason as
    * onOpenFileExplorer.
@@ -105,6 +105,11 @@ export interface BuildTerminalMenuOptions {
 export interface ComposerMenuOptions {
   open: boolean;
   onToggle: () => void;
+}
+
+/** FR-TODO-009 AC-4: while the list is in a separate window the entry brings it back. */
+export interface TodoPanelMenuOptions extends ComposerMenuOptions {
+  poppedOut?: boolean;
 }
 
 export interface TerminalMenuPathOptions {
@@ -268,7 +273,7 @@ export function buildTerminalContextMenuItems(
     ...(todoPanel
       ? [
           {
-            label: todoPanel.open ? t('contextMenu.todo.hide') : t('contextMenu.todo.show'),
+            label: todoPanel.poppedOut ? t('contextMenu.todo.dock') : todoPanel.open ? t('contextMenu.todo.hide') : t('contextMenu.todo.show'),
             icon: 'clipboard',
             onClick: todoPanel.onToggle,
           } satisfies ContextMenuItem,

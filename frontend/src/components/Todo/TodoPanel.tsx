@@ -1,16 +1,22 @@
 // The to-do panel: a tall resizable column on the right (the whole screen on a phone) with the
 // server's list, a show/hide-completed toggle at the top and per category. Each entry's detail sits
 // right under it and is written in place; a right-click on a row opens its actions.
-// @req FR-TODO-002 FR-TODO-003 FR-TODO-006 FR-TODO-007 FR-TODO-008
+// The list can go out into a separate browser window and come back (FR-TODO-009).
+// @req FR-TODO-002 FR-TODO-003 FR-TODO-006 FR-TODO-007 FR-TODO-008 FR-TODO-009
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Icon } from '../common';
-import { Button } from '../ui';
+import { Banner, Button } from '../ui';
 import { ContextMenu } from '../ContextMenu';
 import { MessageBox } from '../dialog/MessageBox';
+import { WindowDialog } from '../dialog/WindowDialog';
+import type { DialogRect, DialogSize } from '../dialog/types';
+import { popoutControls } from '../popout/popoutModel.ts';
+import { requestPopOut, usePoppedWindow } from '../popout/popoutStore.ts';
+import { useResponsive } from '../../hooks/useResponsive';
 import { t, tn } from '../../i18n/i18n.ts';
 import { todoApi } from '../../services/api.ts';
 import { canAddTodoChild, categoryShowsDone, detailSaveRemoves, siblingMove, todoDescendantCount, todoListPlaceholder, siblingParentId, TODO_DETAIL_MAX, TODO_TITLE_MAX, todoAuthorLabel, todoDropMove, todoDropZone, todoRows, type TodoDropZone, type TodoItem, type TodoMove, type TodoRow } from './todoModel.ts';
-import { todoPanelStore, useTodoPanelState } from './todoPanelStore.ts';
+import { TODO_PANEL_MIN_WIDTH, todoPanelStore, useTodoPanelState } from './todoPanelStore.ts';
 import { todoPanelBackClose } from './todoPanelBack.ts';
 import { todoDeleteMessage, todoPanelMenuItems, todoRowMenuItems, type TodoRowMenuActions } from './todoRowMenu.ts';
 import { todoPieSlicePath, todoProgress, todoTreePath, type TodoTreeAnchor } from './todoTree.ts';
@@ -22,6 +28,17 @@ interface TodoPanelProps {
 }
 
 const errorText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
+
+/** FR-TODO-009: the to-do list's name among the windows that are out. */
+const TODO_POPOUT = { id: 'todo', titleKey: 'todo.title' } as const;
+const TODO_WINDOW_MIN_SIZE: DialogSize = { width: TODO_PANEL_MIN_WIDTH, height: 200 };
+
+/** Where the panel is on the screen, which the separate window opens at (FR-UIDS-028 AC-2). */
+function panelRect(aside: HTMLElement | null, width: number): DialogRect {
+  const box = aside?.getBoundingClientRect();
+  if (box !== undefined && box.width > 0 && box.height > 0) return { x: box.left, y: box.top, width: box.width, height: box.height };
+  return { x: Math.max(0, window.innerWidth - width), y: 0, width, height: window.innerHeight };
+}
 
 export function TodoPanel({ isMobile }: TodoPanelProps) {
   const panel = useTodoPanelState();
@@ -203,6 +220,41 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
     return todoPanelBackClose.attach(() => todoPanelStore.setOpen(false));
   }, [isMobile, panel.open]);
 
+  // @req FR-TODO-009 AC-1 AC-6 AC-7 AC-8
+  const { isTouchInput } = useResponsive();
+  const canPopOut = !isMobile && popoutControls({ enabled: true, popped: false, isTouchInput }).popOut;
+  const popped = usePoppedWindow(TODO_POPOUT.id);
+  const inWindow = panel.open && panel.placement === 'window';
+  const asideRef = useRef<HTMLElement>(null);
+  const openButtonRef = useRef<HTMLButtonElement>(null);
+  const [windowRect, setWindowRect] = useState<DialogRect>(() => panelRect(null, panel.width));
+  const [popoutBlocked, setPopoutBlocked] = useState(false);
+  const popOut = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    setWindowRect(panelRect(asideRef.current, panel.width));
+    setPopoutBlocked(false);
+    todoPanelStore.popOut();
+    requestPopOut(TODO_POPOUT.id, event.currentTarget.ownerDocument.defaultView ?? window);
+  };
+  const onPopOutRefused = useCallback(() => {
+    setPopoutBlocked(true);
+    todoPanelStore.dock();
+  }, []);
+  // @req FR-TODO-009 AC-3 AC-6: the separate window closed, docked or left on a touch device.
+  const wasPoppedRef = useRef(false);
+  useEffect(() => {
+    const was = wasPoppedRef.current;
+    wasPoppedRef.current = popped !== null;
+    if (was && popped === null) todoPanelStore.dock();
+  }, [popped]);
+  // @req FR-TODO-009 AC-8: the focus does not stay on a panel that went away.
+  const wasInWindowRef = useRef(inWindow);
+  useEffect(() => {
+    if (wasInWindowRef.current === inWindow) return;
+    wasInWindowRef.current = inWindow;
+    if (inWindow) document.querySelector<HTMLElement>('[data-todo-button]')?.focus();
+    else openButtonRef.current?.focus();
+  }, [inWindow]);
+
   if (!panel.open) return null;
 
   const shownError = error ?? (loadError ? t('todo.error.load') : null);
@@ -230,48 +282,33 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
     remove: () => remove(row.item),
   });
 
-  return (
-    <aside
-      className={`todo-panel${isMobile ? ' todo-panel--mobile' : ''}`}
-      style={{ ...(isMobile ? {} : { width: panel.width }), '--todo-font-size': `${panel.fontSize}px` } as CSSProperties}
-      aria-label={t('todo.title')}
-      onContextMenu={(event) => openMenu(event, null)}
-    >
-      {!isMobile && (
-        <div className="todo-panel__resize" role="separator" aria-orientation="vertical" aria-label={t('todo.resize')} onPointerDown={onResizeStart} />
-      )}
-      <header className="todo-panel__header">
-        {isMobile && (
-          // @req FR-UIDS-026 AC-1
-          <button type="button" className="todo-panel__back" aria-label={t('todo.back')} onClick={() => todoPanelStore.setOpen(false)}>
-            <Icon name="chevron-left" size={18} />
-            <span>{t('todo.back')}</span>
-          </button>
-        )}
-        <span className="todo-panel__title">{t('todo.title')}</span>
-        <button
-          type="button"
-          className={`todo-panel__done-toggle${panel.hideDone ? '' : ' is-on'}`}
-          aria-pressed={!panel.hideDone}
-          onClick={() => todoPanelStore.setHideDone(!panel.hideDone)}
-        >
-          <Icon name="check-circle" size={14} />
-          {panel.hideDone ? t('todo.showDone') : t('todo.hideDone')}
-        </button>
-        {/* FR-TODO-002 AC-5 */}
-        <button type="button" className="icon-button todo-panel__icon" title={t('todo.fontSmaller')} aria-label={t('todo.fontSmaller')} onClick={() => todoPanelStore.changeFontSize(-1)}>
-          <Icon name="text-smaller" size={16} />
-        </button>
-        <button type="button" className="icon-button todo-panel__icon" title={t('todo.fontLarger')} aria-label={t('todo.fontLarger')} onClick={() => todoPanelStore.changeFontSize(1)}>
-          <Icon name="text-larger" size={16} />
-        </button>
-        <button type="button" className="icon-button todo-panel__icon" title={t('todo.addCategory')} aria-label={t('todo.addCategory')} onClick={() => setAdding({ parentId: null, anchorId: null, depth: 1 })}>
-          <Icon name="plus" size={16} />
-        </button>
-        <button type="button" className="icon-button todo-panel__icon" title={t('todo.close')} aria-label={t('todo.close')} onClick={() => todoPanelStore.setOpen(false)}>
-          <Icon name="close" size={16} />
-        </button>
-      </header>
+  // FR-TODO-002 AC-5, FR-TODO-003: the view controls sit in the panel header, or in the title bar of the
+  // separate window while the list is out there.
+  const viewControls = (
+    <>
+      <button
+        type="button"
+        className={`todo-panel__done-toggle${panel.hideDone ? '' : ' is-on'}`}
+        aria-pressed={!panel.hideDone}
+        onClick={() => todoPanelStore.setHideDone(!panel.hideDone)}
+      >
+        <Icon name="check-circle" size={14} />
+        {panel.hideDone ? t('todo.showDone') : t('todo.hideDone')}
+      </button>
+      {/* FR-TODO-002 AC-5 */}
+      <button type="button" className="icon-button todo-panel__icon" title={t('todo.fontSmaller')} aria-label={t('todo.fontSmaller')} onClick={() => todoPanelStore.changeFontSize(-1)}>
+        <Icon name="text-smaller" size={16} />
+      </button>
+      <button type="button" className="icon-button todo-panel__icon" title={t('todo.fontLarger')} aria-label={t('todo.fontLarger')} onClick={() => todoPanelStore.changeFontSize(1)}>
+        <Icon name="text-larger" size={16} />
+      </button>
+      <button type="button" className="icon-button todo-panel__icon" title={t('todo.addCategory')} aria-label={t('todo.addCategory')} onClick={() => setAdding({ parentId: null, anchorId: null, depth: 1 })}>
+        <Icon name="plus" size={16} />
+      </button>
+    </>
+  );
+  const content = (
+    <>
       {shownError && <div className="todo-panel__error" role="alert">{shownError}</div>}
       <div className="todo-panel__list" role="tree" ref={listRef}>
         <svg className="todo-tree-lines" width={tree.width} height={tree.height} aria-hidden="true">
@@ -367,6 +404,80 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
           onCancel={() => { if (!pendingDelete.busy) setPendingDelete(null); }}
         />
       )}
+    </>
+  );
+
+  if (inWindow) {
+    return (
+      // @req FR-TODO-009 AC-1 AC-2: straight out into a separate window; the in-page window only waits
+      // there, out of sight, until that window has its page.
+      <WindowDialog
+        dialogId="todo-window"
+        title={t('todo.title')}
+        mode="modeless"
+        defaultRect={windowRect}
+        rect={windowRect}
+        minSize={TODO_WINDOW_MIN_SIZE}
+        resizable={false}
+        persistGeometry={false}
+        surfaceClassName={popped === null ? 'todo-window todo-window--pending' : 'todo-window'}
+        titlebarActions={viewControls}
+        popout={TODO_POPOUT}
+        onPopOutRefused={onPopOutRefused}
+        onClose={() => todoPanelStore.setOpen(false)}
+      >
+        <div
+          className="todo-panel todo-panel--window"
+          style={{ '--todo-font-size': `${panel.fontSize}px` } as CSSProperties}
+          onContextMenu={(event) => openMenu(event, null)}
+        >
+          {content}
+        </div>
+      </WindowDialog>
+    );
+  }
+
+  return (
+    <aside
+      ref={asideRef}
+      className={`todo-panel${isMobile ? ' todo-panel--mobile' : ''}`}
+      style={{ ...(isMobile ? {} : { width: panel.width }), '--todo-font-size': `${panel.fontSize}px` } as CSSProperties}
+      aria-label={t('todo.title')}
+      onContextMenu={(event) => openMenu(event, null)}
+    >
+      {!isMobile && (
+        <div className="todo-panel__resize" role="separator" aria-orientation="vertical" aria-label={t('todo.resize')} onPointerDown={onResizeStart} />
+      )}
+      <header className="todo-panel__header">
+        {isMobile && (
+          // @req FR-UIDS-026 AC-1
+          <button type="button" className="todo-panel__back" aria-label={t('todo.back')} onClick={() => todoPanelStore.setOpen(false)}>
+            <Icon name="chevron-left" size={18} />
+            <span>{t('todo.back')}</span>
+          </button>
+        )}
+        <span className="todo-panel__title">{t('todo.title')}</span>
+        {viewControls}
+        {canPopOut && (
+          // @req FR-TODO-009 AC-1 AC-6: the same button as every other window's, left of Close; none on touch.
+          <button ref={openButtonRef} type="button" className="icon-button todo-panel__icon" title={t('dialog.popout.open')} aria-label={t('dialog.popout.open')} onClick={popOut}>
+            <Icon name="external" size={16} />
+          </button>
+        )}
+        <button type="button" className="icon-button todo-panel__icon" title={t('todo.close')} aria-label={t('todo.close')} onClick={() => todoPanelStore.setOpen(false)}>
+          <Icon name="close" size={16} />
+        </button>
+      </header>
+      {popoutBlocked && (
+        // @req FR-TODO-009 AC-7
+        <Banner
+          tone="warn"
+          icon="alert"
+          title={t('dialog.popout.blocked')}
+          actions={<Button size="sm" variant="secondary" onClick={() => setPopoutBlocked(false)}>{t('common.close')}</Button>}
+        />
+      )}
+      {content}
     </aside>
   );
 }
@@ -686,16 +797,25 @@ function NewEntryInput({ depth, onSubmit, onCancel }: { depth: number; onSubmit:
 /** FR-TODO-002 AC-2: the header button. */
 export function TodoButton() {
   const panel = useTodoPanelState();
+  // @req FR-TODO-009 AC-4: out in a separate window, said by a mark and the name, not by colour alone.
+  const poppedOut = panel.open && panel.placement === 'window';
+  const label = poppedOut ? t('todo.buttonPoppedOut') : t('todo.button');
   return (
     <button
       type="button"
-      className={`icon-button icon-button-md header-action-button${panel.open ? ' is-active' : ''}`}
+      data-todo-button
+      className={`icon-button icon-button-md header-action-button${panel.open ? ' is-active' : ''}${poppedOut ? ' is-popped-out' : ''}`}
       onClick={() => todoPanelStore.toggle()}
       aria-pressed={panel.open}
-      aria-label={t('todo.button')}
-      title={t('todo.button')}
+      aria-label={label}
+      title={label}
     >
       <Icon name="checklist" size={18} />
+      {poppedOut && (
+        <span className="todo-button__popped" aria-hidden="true">
+          <Icon name="external" size={10} />
+        </span>
+      )}
     </button>
   );
 }

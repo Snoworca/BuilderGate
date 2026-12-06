@@ -327,6 +327,10 @@ function panelHarness(items: TodoItem[], panel: Record<string, unknown> = {}) {
     todoDeleteMessage, todoPanelMenuItems, todoRowMenuItems, todoPieSlicePath, todoProgress, todoTreePath,
     Icon: 'icon', Button: 'ui-button', ContextMenu: 'context-menu', MessageBox: 'message-box',
     TodoRowView: 'todo-row-view', NewEntryInput: 'new-entry-input',
+    // FR-TODO-009: the pop-out, which these draws leave in the panel.
+    useResponsive: () => ({ isTouchInput: false }), popoutControls: () => ({ popOut: true, dock: false }), usePoppedWindow: () => null,
+    requestPopOut: noop, panelRect: () => ({ x: 0, y: 0, width: 320, height: 600 }), TODO_POPOUT: { id: 'todo', titleKey: 'todo.title' },
+    TODO_WINDOW_MIN_SIZE: { width: 240, height: 200 }, WindowDialog: 'window-dialog', Banner: 'ui-banner',
   });
   const draw = () => { next = 0; return render({ isMobile: false }); };
   const rowOf = (tree: React.ReactNode, id: number) =>
