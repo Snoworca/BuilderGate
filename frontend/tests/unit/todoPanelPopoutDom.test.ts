@@ -45,7 +45,7 @@ const React = await import('react');
 const { act } = React;
 const { createRoot } = await import('react-dom/client');
 const { TodoButton, TodoPanel, TODO_WINDOW_WAIT_MS } = await import('../../src/components/Todo/TodoPanel.tsx');
-const { todoPanelStore } = await import('../../src/components/Todo/todoPanelStore.ts');
+const { todoPanelMenuOption, todoPanelStore } = await import('../../src/components/Todo/todoPanelStore.ts');
 const { TOUCH_INPUT_QUERY } = await import('../../src/utils/touchInput.ts');
 const { MOBILE_LAYOUT_QUERY } = await import('../../src/utils/layoutMode.ts');
 
@@ -122,7 +122,8 @@ async function renderTodo() {
   document.body.appendChild(container);
   const root = createRoot(container);
   await act(async () => {
-    root.render(h('div', null, h('header', null, h(TodoButton)), h(TodoPanel, { isMobile: false })));
+    // A textarea stands in for a terminal, where the shortcut and the terminal menu are used.
+    root.render(h('div', null, h('header', null, h(TodoButton)), h('textarea', { className: 'terminal-stand-in' }), h(TodoPanel, { isMobile: false })));
   });
   await settle();
   unmount = async () => { await act(async () => { root.unmount(); }); container.remove(); };
@@ -152,7 +153,12 @@ function assertAbsent(element: Element | null | undefined, message: string): voi
 async function click(element: Element | null | undefined) {
   assert.ok(element, 'nothing to click');
   const win = element.ownerDocument.defaultView as View;
-  await act(async () => { element.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true })); });
+  // A press comes before the click, as in a browser.
+  const Pointer = (win as unknown as { PointerEvent?: typeof MouseEvent }).PointerEvent ?? win.MouseEvent;
+  await act(async () => {
+    element.dispatchEvent(new Pointer('pointerdown', { bubbles: true, cancelable: true }));
+    element.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true }));
+  });
   await settle();
 }
 
@@ -270,6 +276,8 @@ test('FR-TODO-009 AC-3, AC-4, AC-8: while out the header button says so, keeps t
   assert.equal(todoPanelStore.getState().open, true, 'and the list stays open');
   assert.equal(headerButton()?.getAttribute('aria-label'), en['todo.button']);
   assertAbsent(headerButton()?.querySelector('.todo-button__popped'), 'the mark is gone');
+  const open = panelOf(document)?.querySelector(OPEN);
+  assert.ok(open !== null && open !== undefined && document.activeElement === open, 'docked from the header button, the focus goes to the open button');
 });
 
 // @req FR-TODO-009 AC-3
@@ -345,4 +353,53 @@ test('FR-TODO-009 AC-6: the main tab turning into a phone brings a list that is 
   await settle();
   assert.ok(panelOf(document), 'the list came back');
   assert.equal(popup.closes, 1, 'the separate window closed');
+});
+
+// @req FR-TODO-009 AC-8
+test('FR-TODO-009 AC-8: docked from the terminal by the shortcut or the menu, the focus stays in the terminal', async () => {
+  await renderTodo();
+  const terminal = document.querySelector<HTMLTextAreaElement>('.terminal-stand-in');
+  assert.ok(terminal);
+  for (const dock of ['shortcut', 'menu'] as const) {
+    await popOut();
+    await act(async () => {
+      terminal.focus();
+      terminal.dispatchEvent(new (view().KeyboardEvent)('keydown', { key: 't', code: 'KeyT', altKey: true, bubbles: true, cancelable: true }));
+      if (dock === 'shortcut') todoPanelStore.toggle();
+      else todoPanelMenuOption().onToggle();
+    });
+    await settle();
+    assert.ok(panelOf(document), `docked by the ${dock}`);
+    assert.ok(document.activeElement === terminal, `after the ${dock} the focus is still in the terminal`);
+  }
+});
+
+// @req FR-TODO-009 AC-10
+test('FR-TODO-009 AC-10: detaching and docking move the same list, with the entry being typed and the scroll position', async () => {
+  await renderTodo();
+  await click(panelOf(document)?.querySelector(`.todo-panel__header [aria-label="${en['todo.addCategory']}"]`));
+  const input = document.querySelector<HTMLInputElement>('.todo-row--new input');
+  assert.ok(input, 'the new-entry box is open');
+  const setValue = Object.getOwnPropertyDescriptor(view().HTMLInputElement.prototype, 'value')?.set;
+  await act(async () => {
+    setValue?.call(input, 'half-typed');
+    input.dispatchEvent(new (view().Event)('input', { bubbles: true }));
+  });
+  const list = treeOf(document) as HTMLElement;
+  list.scrollTop = 40;
+
+  const popup = await popOut();
+  const outInput = popup.win.document.querySelector<HTMLInputElement>('.todo-row--new input');
+  assert.ok(outInput !== null && outInput === input, 'the same box went out, not a new one');
+  assert.equal(outInput.value, 'half-typed');
+  const outList = treeOf(popup.win.document);
+  assert.ok(outList !== null && outList === list, 'the same list went out');
+  assert.equal((outList as HTMLElement).scrollTop, 40, 'at the same scroll position');
+
+  await click(popup.win.document.querySelector(DOCK));
+  const back = document.querySelector<HTMLInputElement>('.todo-row--new input');
+  assert.ok(back !== null && back === input, 'the same box came back');
+  assert.equal(back.value, 'half-typed');
+  assert.ok(treeOf(document) === list, 'the same list came back');
+  assert.equal(list.scrollTop, 40);
 });

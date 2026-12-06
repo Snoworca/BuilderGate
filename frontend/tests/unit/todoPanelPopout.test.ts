@@ -99,3 +99,9 @@ test('FR-TODO-009 AC-9: the new strings are in both catalogs under the same keys
     assert.equal(typeof ko[key], 'string', `ko ${key}`);
   }
 });
+
+test('FR-TODO-009 AC-4: the terminal menu entry reads as returning the list to the page', () => {
+  const read = (lang: string) => JSON.parse(readFileSync(new URL(`../../public/locales/messages.${lang}.json`, import.meta.url), 'utf8')) as Record<string, string>;
+  assert.equal(read('ko')['contextMenu.todo.dock'], '할 일 목록을 페이지로 되돌리기');
+  assert.equal(read('en')['contextMenu.todo.dock'], 'Return the to-do list to the page');
+});
