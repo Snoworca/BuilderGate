@@ -248,6 +248,7 @@ interface SnapshotPayload {
   authorityEpoch?: string;
   authorityRevision?: number;
   coversThroughSeq?: number;
+  coversThroughSourceSeq?: string;
   supersedesReplayToken?: string;
   parserComplete?: boolean;
   pendingEscapeTailAnsi?: string;
@@ -3135,6 +3136,7 @@ export const TerminalContainer = memo(
                   maxHeldBytes: terminalLimits.visibleOutputQueueMaxBytes,
                   maxHeldChunks: terminalLimits.visibleOutputMaxChunks,
                 },
+                { coversThroughSourceSeq: nextSnapshot.coversThroughSourceSeq },
               );
               compatibilityPostAckConvergenceRef.current = compatibilityPostAckState;
               armCompatibilityPostAckTimeout(compatibilityPostAckState);
@@ -3557,6 +3559,7 @@ export const TerminalContainer = memo(
                 viewGeneration: current.viewGeneration,
                 outputId,
                 screenSeq: chunk.screenSeq,
+                sourceSeq: delivery.sourceSeq,
                 byteLength: chunk.byteLength,
               });
               // @req FR-BGSTAB-022 AC-8
@@ -3564,8 +3567,16 @@ export const TerminalContainer = memo(
                 failCompatibilityPostAckConvergence(`stale-or-covered-output:${arrival.rejection}`);
                 return;
               }
-              compatibilityPostAckConvergenceRef.current = arrival.state;
               recordCompatibilityPostAckProgress();
+              // @req FR-BGSTAB-022
+              if (arrival.coveredBySnapshot) {
+                recordTerminalDebugEvent(sessionId, 'terminal_compatibility_post_ack_output_covered', {
+                  sourceSeq: delivery.sourceSeq ?? null,
+                  coversThroughSourceSeq: current.coversThroughSourceSeq ?? null,
+                });
+                continue;
+              }
+              compatibilityPostAckConvergenceRef.current = arrival.state;
               recordCompatibilityPostAckState(arrival.state, 'compatibility-post-ack-output-held');
               const completion = terminalRef.current?.writeRecoveryTailAndWait(chunk.data)
                 ?? Promise.resolve(false);

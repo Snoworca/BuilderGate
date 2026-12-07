@@ -1,3 +1,5 @@
+import { isCanonicalOrdinal64 } from '../types/ws-protocol.ts';
+
 export interface VisibleOutputRecoveryState {
   pending: boolean;
   retryCount: number;
@@ -589,11 +591,17 @@ export interface TerminalCompatibilityPostAckConvergenceState
   readonly lastAcceptedScreenSeq: number;
   readonly receivedOutputChunks: number;
   readonly receivedOutputBytes: number;
+  /** The last terminal-authority sourceSeq the snapshot holds, when the server sent it. */
+  readonly coversThroughSourceSeq?: string;
 }
 
 export interface TerminalCompatibilityPostAckConvergenceLimits {
   readonly maxHeldBytes: number;
   readonly maxHeldChunks: number;
+}
+
+export interface TerminalCompatibilityPostAckSnapshotCoverage {
+  readonly coversThroughSourceSeq?: string;
 }
 
 export type TerminalCompatibilityPostAckConvergenceEvent =
@@ -602,6 +610,7 @@ export type TerminalCompatibilityPostAckConvergenceEvent =
       readonly outputId: string;
       /** Absent on the terminal-authority delivery path, which numbers output by sourceSeq only. */
       readonly screenSeq?: number;
+      readonly sourceSeq?: string;
       readonly byteLength: number;
     })
   | (TerminalCompatibilityPostAckIdentity & {
@@ -636,12 +645,15 @@ export type TerminalCompatibilityPostAckConvergenceResult =
       readonly rejection: null;
       readonly converged: boolean;
       readonly state: TerminalCompatibilityPostAckConvergenceState;
+      /** The snapshot already holds this output: it is neither held nor written. */
+      readonly coveredBySnapshot?: true;
     }
   | {
       readonly accepted: false;
       readonly rejection: TerminalCompatibilityPostAckRejection;
       readonly converged: false;
       readonly state: TerminalCompatibilityPostAckConvergenceState;
+      readonly coveredBySnapshot?: undefined;
     };
 
 function hasSameTerminalCompatibilityPostAckIdentity(
@@ -662,6 +674,7 @@ export function createTerminalCompatibilityPostAckConvergence(
     maxHeldBytes: Number.MAX_SAFE_INTEGER,
     maxHeldChunks: Number.MAX_SAFE_INTEGER,
   },
+  coverage: TerminalCompatibilityPostAckSnapshotCoverage = {},
 ): TerminalCompatibilityPostAckConvergenceState {
   const maxHeldBytes = Number.isSafeInteger(limits.maxHeldBytes) && limits.maxHeldBytes >= 0
     ? limits.maxHeldBytes
@@ -683,6 +696,9 @@ export function createTerminalCompatibilityPostAckConvergence(
     lastAcceptedScreenSeq: identity.snapshotSeq,
     receivedOutputChunks: 0,
     receivedOutputBytes: 0,
+    ...(isCanonicalOrdinal64(coverage.coversThroughSourceSeq)
+      ? { coversThroughSourceSeq: coverage.coversThroughSourceSeq }
+      : {}),
   };
 }
 
@@ -691,6 +707,21 @@ function refuseTerminalCompatibilityPostAckEvent(
   rejection: TerminalCompatibilityPostAckRejection,
 ): TerminalCompatibilityPostAckConvergenceResult {
   return { accepted: false, rejection, converged: false, state };
+}
+
+// @req FR-BGSTAB-022
+// An unnumbered output at or below the snapshot's source coverage was written into the
+// server model before the snapshot was taken and sent after it, so the snapshot already
+// shows it. A value that cannot be compared keeps the output: keeping can show an output
+// twice, skipping could lose one.
+function isTerminalCompatibilityPostAckOutputCoveredBySnapshot(
+  state: TerminalCompatibilityPostAckConvergenceState,
+  output: { readonly screenSeq?: number; readonly sourceSeq?: string },
+): boolean {
+  return output.screenSeq === undefined
+    && state.coversThroughSourceSeq !== undefined
+    && isCanonicalOrdinal64(output.sourceSeq)
+    && BigInt(output.sourceSeq) <= BigInt(state.coversThroughSourceSeq);
 }
 
 // @req FR-BGSTAB-022 AC-8
@@ -730,6 +761,9 @@ export function advanceTerminalCompatibilityPostAckConvergence(
   }
 
   if (event.type === 'output-arrived') {
+    if (isTerminalCompatibilityPostAckOutputCoveredBySnapshot(state, event)) {
+      return { accepted: true, rejection: null, converged: false, state, coveredBySnapshot: true };
+    }
     const nextHeldOutputBytes = state.heldOutputBytes + event.byteLength;
     const rejection = findTerminalCompatibilityPostAckOutputRejection(state, event, nextHeldOutputBytes);
     if (rejection !== null) {

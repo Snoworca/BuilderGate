@@ -218,6 +218,7 @@ interface SessionScreenSnapshot {
   authorityRevision?: number;
   parserComplete?: boolean;
   pendingEscapeTailAnsi?: string;
+  coversThroughSourceSeq?: string;
 }
 
 export type AtomicRestoreSnapshotResult =
@@ -237,6 +238,12 @@ export type AtomicRestoreSnapshotResult =
         generatedAt: number;
         health: 'healthy';
         windowsPty?: WindowsPtyInfo;
+        /**
+         * The sourceSeq of the last output the snapshot holds. Terminal-authority output
+         * is sent in sourceSeq order behind earlier sends, so outputs already in the model
+         * can be sent after this snapshot; the browser skips those at or below this value.
+         */
+        coversThroughSourceSeq: string;
       };
     };
 
@@ -7286,6 +7293,12 @@ export class SessionManager {
       const snapshotSeq = data.screenSeq;
       const parserComplete = data.parserComplete;
       const pendingEscapeTailAnsi = data.pendingEscapeTailAnsi;
+      // @req FR-BGSTAB-022
+      // Advanced in the same synchronous step that ends a model write
+      // (`applyHeadlessOutput` -> `commitRetainedTerminalOutput`), so with no write
+      // applying it names exactly the outputs the model holds, never a queued one.
+      const retained = this.ensureRetainedTerminalSessionState(data);
+      const coversThroughSourceSeq = retained.sourceSeq;
       try {
         const serialized = this.serializeRetainedRestoreSnapshot(headless);
         if (
@@ -7298,6 +7311,7 @@ export class SessionManager {
           || data.screenSeq !== snapshotSeq
           || data.parserComplete !== parserComplete
           || data.pendingEscapeTailAnsi !== pendingEscapeTailAnsi
+          || retained.sourceSeq !== coversThroughSourceSeq
         ) {
           continue;
         }
@@ -7316,6 +7330,7 @@ export class SessionManager {
             generatedAt: Date.now(),
             health: 'healthy',
             windowsPty: data.windowsPty,
+            coversThroughSourceSeq,
           },
         };
       } catch {

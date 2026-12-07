@@ -700,6 +700,38 @@ test('FR-BGSTAB-022 a post-ACK output chunk without a screen sequence reaches th
   );
 });
 
+test('FR-BGSTAB-022 the post-ACK convergence skips an unnumbered output the snapshot already holds without writing it', () => {
+  // #385 HIGH-1. Terminal-authority outputs that were already in the headless model when
+  // the snapshot was taken can be sent after it. The snapshot names the last sourceSeq it
+  // holds; an unnumbered chunk at or below it must not be written a second time.
+  const signature = 'FR-BGSTAB-022: an output the snapshot already holds was written again after the snapshot';
+  const createStart = source.indexOf('compatibilityPostAckState = createTerminalCompatibilityPostAckConvergence(');
+  assert.notEqual(createStart, -1, signature);
+  const createCall = source.slice(
+    createStart,
+    source.indexOf('compatibilityPostAckConvergenceRef.current = compatibilityPostAckState;', createStart),
+  );
+  assert.match(createCall, /coversThroughSourceSeq: nextSnapshot\.coversThroughSourceSeq/u, signature);
+
+  const outputStart = source.indexOf('const compatibilityPostAckConvergence = compatibilityPostAckConvergenceRef.current');
+  assert.notEqual(outputStart, -1, signature);
+  const outputChunk = source.slice(outputStart, source.indexOf('const activeResync = activeVisibleOutputResyncRef.current', outputStart));
+  assert.match(outputChunk, /sourceSeq: delivery\.sourceSeq,/u, signature);
+  const skipIndex = outputChunk.search(/if \(arrival\.coveredBySnapshot\) \{/u);
+  const writeIndex = outputChunk.indexOf('writeRecoveryTailAndWait(chunk.data)');
+  assert.notEqual(skipIndex, -1, signature);
+  assert.notEqual(writeIndex, -1, signature);
+  assert.ok(skipIndex < writeIndex, `${signature}: the skip is not before the write`);
+  const continueIndex = outputChunk.indexOf('continue;', skipIndex);
+  assert.ok(continueIndex !== -1 && continueIndex < writeIndex, `${signature}: the skip does not leave before the write`);
+  const skipBlock = outputChunk.slice(skipIndex, continueIndex);
+  assert.doesNotMatch(skipBlock, /failCompatibilityPostAckConvergence|writeRecoveryTail|compatibilityPostAckConvergenceRef\.current = /u, signature);
+
+  const payloadStart = source.indexOf('interface SnapshotPayload {');
+  const payload = source.slice(payloadStart, source.indexOf('\n}\n', payloadStart));
+  assert.match(payload, /coversThroughSourceSeq\?: string;/u, signature);
+});
+
 test('FR-BGSTAB-022 AC-8 the close reason of a refused post-ACK output chunk names the refusing condition', () => {
   const signature = 'FR-BGSTAB-022 AC-8: a refused post-ACK output chunk closed without naming the refusing condition';
   const failStart = source.indexOf('const failCompatibilityPostAckConvergence = useCallback((reason: string) => {');

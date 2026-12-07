@@ -77,6 +77,37 @@ test('screenSeq 0 means absent, because an output is numbered from 1', () => {
   assert.equal(delivery.chunks?.[0]?.screenSeq, undefined);
 });
 
+test('the frame header sourceSeq is the delivery sourceSeq, and 0 means absent', () => {
+  // #385 HIGH-1. Terminal-authority output is numbered by sourceSeq only, and the
+  // post-ACK convergence compares it with the snapshot's coversThroughSourceSeq.
+  // The encoder writes a missing sourceSeq as 0 (`WsRouter.buildTerminalBinaryFrame`).
+  assert.equal(fromBinaryOutputFrame(outputFrame({ sourceSeq: '41' })).sourceSeq, '41');
+  assert.equal(fromBinaryOutputFrame(outputFrame({ sourceSeq: '18446744073709551615' })).sourceSeq, '18446744073709551615');
+  const absent = fromBinaryOutputFrame(outputFrame({ sourceSeq: '0' }));
+  assert.equal('sourceSeq' in absent, false, 'absence must be a missing key, not "0"');
+});
+
+test('a segment has no screenSeq when the prologue has none', () => {
+  // #385 LOW-1. A prologue screenSeq of 0 is absent for the whole chunk, so a segment
+  // built on it must not come out numbered 0 + delta.
+  const segments = [
+    { byteStart: 0, byteEnd: 5, screenSeqDelta: 0, authorityRevisionDelta: 0, chunkIdDelta: 0 },
+    { byteStart: 5, byteEnd: BODY.byteLength, screenSeqDelta: 2, authorityRevisionDelta: 0, chunkIdDelta: 1 },
+  ];
+  const unnumbered = fromBinaryOutputFrame(outputFrame({
+    prologue: { screenSeq: '0', chunkIdBase: '42', authorityRevision: 3, authorityEpochIndex: 0 },
+    segments,
+  }));
+  assert.equal(unnumbered.chunks?.length, 2);
+  for (const chunk of unnumbered.chunks!) {
+    assert.equal('screenSeq' in chunk, false, 'a segment of an unnumbered chunk came out numbered');
+  }
+  assert.deepEqual(unnumbered.chunks!.map(chunk => chunk.chunkId), ['42', '43']);
+
+  const numbered = fromBinaryOutputFrame(outputFrame({ segments }));
+  assert.deepEqual(numbered.chunks?.map(chunk => chunk.screenSeq), [100, 102]);
+});
+
 // ---------------------------------------------------------------------------
 // 2. Parity with the JSON adapter.
 // ---------------------------------------------------------------------------
