@@ -1,4 +1,4 @@
-// SEC-GIT-001, FR-GIT-001..008, FR-GIT-015..018, REL-GIT-001 AC-4/AC-7, SEC-GIT-002 AC-1/AC-3: the git routes over real HTTP on real repositories.
+// SEC-GIT-001, FR-GIT-001..008, FR-GIT-015..018, FR-GIT-022, REL-GIT-001 AC-4/AC-7, SEC-GIT-002 AC-1/AC-3: the git routes over real HTTP on real repositories.
 // Run: cwd=server/, npm run test:git
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import express from 'express';
 import { createGitRoutes, GIT_ERROR_STATUS } from './gitRoutes.js';
 import { GitService } from '../services/git/GitService.js';
 import { createGitRunner } from '../services/git/gitRunner.js';
-import { initRepo, tempRoot, type TestRepo } from '../services/git/testRepo.js';
+import { initBare, initRepo, repoAt, tempRoot, type TestRepo } from '../services/git/testRepo.js';
 import { withLocalHttpServer } from '../testing/localHttpTestServer.js';
 
 async function withRoutes(cwd: string, run: (get: (p: string) => Promise<{ status: number; body: any }>) => Promise<void>) {
@@ -303,5 +303,64 @@ test('FR-GIT-016 ~ FR-GIT-018: branch errors answer their own status', () => {
       GIT_ERROR_STATUS.BRANCH_NOT_FOUND, GIT_ERROR_STATUS.BRANCH_CHECKED_OUT, GIT_ERROR_STATUS.BRANCH_IS_CURRENT, GIT_ERROR_STATUS.OPERATION_IN_PROGRESS,
       GIT_ERROR_STATUS.CONFLICTED_FILES, GIT_ERROR_STATUS.WOULD_OVERWRITE, GIT_ERROR_STATUS.STASH_SUBMODULES, GIT_ERROR_STATUS.STASH_FAILED],
     [503, 400, 409, 409, 404, 409, 409, 409, 409, 409, 409, 409],
+  );
+});
+
+// @req FR-GIT-022 AC-3, FR-GIT-022 AC-5, FR-GIT-022 AC-6, FR-GIT-022 AC-9, REL-GIT-001 AC-7, SEC-GIT-002 AC-1, SEC-GIT-002 AC-3
+test('FR-GIT-022: the remote delete check takes GET; delete, restore and the remote-tracking cleanup take POST and answer a job id; inputs are checked first', async (t) => {
+  const { r, sha } = sample(t);
+  const remote = initBare(path.join(path.dirname(r.dir), 'remote.git'));
+  r.git('remote', 'add', 'origin', remote.replace(/\\/g, '/'));
+  r.git('push', '-q', 'origin', 'main', 'HEAD:refs/heads/feat');
+  const ref = 'refs/remotes/origin/feat';
+  const base = '/api/sessions/s1/git/branches/';
+  await withService({ s1: r.dir }, async (_service, call) => {
+    const check = await call('GET', base + 'remote-delete-check?ref=' + ref);
+    assert.deepEqual([check.status, check.body.remote, check.body.name, check.body.sha, check.body.unique], [200, 'origin', 'feat', sha, 0]);
+    const del = await call('POST', base + 'remote-delete', { ref, sha, head: sha });
+    assert.equal(del.status, 200);
+    const delSt = await settled(call, '/api/sessions/s1/git/jobs/' + del.body.jobId);
+    assert.deepEqual([delSt.body.kind, delSt.body.state, delSt.body.result], ['remote-branch-delete', 'succeeded', { remote: 'origin', branch: 'feat', sha }]);
+    const back = await call('POST', base + 'remote-restore', { ref, sha, head: sha });
+    const backSt = await settled(call, '/api/sessions/s1/git/jobs/' + back.body.jobId);
+    assert.deepEqual([backSt.body.kind, backSt.body.state], ['remote-branch-restore', 'succeeded'], JSON.stringify(backSt.body));
+    repoAt(remote).git('update-ref', '-d', 'refs/heads/feat');
+    const gone = await call('POST', base + 'remote-delete', { ref, sha, head: sha });
+    const goneSt = await settled(call, '/api/sessions/s1/git/jobs/' + gone.body.jobId);
+    assert.deepEqual([goneSt.body.state, goneSt.body.error.code, goneSt.body.error.data.trackingRef], ['failed', 'REMOTE_GONE', ref]);
+    const prune = await call('POST', base + 'remote-prune', { ref, sha, head: sha });
+    const pruneSt = await settled(call, '/api/sessions/s1/git/jobs/' + prune.body.jobId);
+    assert.deepEqual([pruneSt.body.kind, pruneSt.body.state], ['remote-branch-prune', 'succeeded']);
+    assert.equal(r.gitMayFail('rev-parse', '-q', '--verify', ref).trim(), '');
+    for (const p of ['remote-delete', 'remote-restore', 'remote-prune']) {
+      assert.equal((await call('GET', base + p)).status, 404, 'no GET route writes: ' + p);
+    }
+    const body = { ref, sha, head: sha };
+    const bad: Array<[string, string, unknown]> = [
+      ['GET', base + 'remote-delete-check', undefined],
+      ['GET', base + 'remote-delete-check?ref=refs/heads/main', undefined],
+      ['GET', base + 'remote-delete-check?ref=--all', undefined],
+      ['GET', base + 'remote-delete-check?ref=' + ref + '&ref=' + ref, undefined],
+      ['POST', base + 'remote-delete', { ...body, ref: 'refs/heads/feat' }],
+      ['POST', base + 'remote-delete', { ...body, ref: 'origin/feat' }],
+      ['POST', base + 'remote-delete', { ...body, ref: 'refs/remotes/origin/a b' }],
+      ['POST', base + 'remote-delete', { ...body, sha: sha.slice(0, 7) }],
+      ['POST', base + 'remote-delete', { ...body, head: 'main' }],
+      ['POST', base + 'remote-restore', { ...body, sha: 'HEAD' }],
+      ['POST', base + 'remote-prune', { ...body, ref: undefined }],
+    ];
+    for (const [method, p, b] of bad) {
+      const res = await call(method, p, b);
+      assert.deepEqual([res.status, res.body?.error?.code], [400, 'INVALID_INPUT'], method + ' ' + p + ' ' + JSON.stringify(b));
+    }
+  });
+});
+
+// @req FR-GIT-022 AC-2, FR-GIT-022 AC-6, FR-GIT-022 AC-7
+test('FR-GIT-022: remote branch errors answer their own status', () => {
+  assert.deepEqual(
+    [GIT_ERROR_STATUS.REMOTE_DEFAULT_BRANCH, GIT_ERROR_STATUS.REMOTE_DEFAULT_UNKNOWN, GIT_ERROR_STATUS.REMOTE_AUTH_FAILED, GIT_ERROR_STATUS.REMOTE_PERMISSION_DENIED,
+      GIT_ERROR_STATUS.REMOTE_REJECTED, GIT_ERROR_STATUS.REMOTE_CHANGED, GIT_ERROR_STATUS.REMOTE_GONE, GIT_ERROR_STATUS.REMOTE_BRANCH_ALIAS, GIT_ERROR_STATUS.REMOTE_PARTIAL],
+    [409, 502, 502, 502, 409, 409, 409, 409, 502],
   );
 });

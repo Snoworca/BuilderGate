@@ -18,6 +18,10 @@
  * @req FR-GIT-017 AC-3
  * @req FR-GIT-018 AC-5
  * @req FR-GIT-018 AC-7
+ * @req FR-GIT-022 AC-3
+ * @req FR-GIT-022 AC-5
+ * @req FR-GIT-022 AC-6
+ * @req FR-GIT-022 AC-9
  * @req SEC-GIT-002 AC-1
  */
 
@@ -58,6 +62,16 @@ export const GIT_ERROR_STATUS: Record<GitErrorCode, number> = {
   WOULD_OVERWRITE: 409,
   STASH_SUBMODULES: 409,
   STASH_FAILED: 409,
+  // FR-GIT-022: 401 and 403 would read as the BuilderGate sign-in failing.
+  REMOTE_DEFAULT_BRANCH: 409,
+  REMOTE_DEFAULT_UNKNOWN: 502,
+  REMOTE_AUTH_FAILED: 502,
+  REMOTE_PERMISSION_DENIED: 502,
+  REMOTE_REJECTED: 409,
+  REMOTE_CHANGED: 409,
+  REMOTE_GONE: 409,
+  REMOTE_BRANCH_ALIAS: 409,
+  REMOTE_PARTIAL: 502,
 };
 
 const SHA = /^[0-9a-f]{7,64}$/;
@@ -70,6 +84,8 @@ const flag = (v: unknown) => one(v) === '1' || one(v) === 'true';
 // SEC-GIT-002 AC-1: branch requests. The names themselves are checked by git in the job (FR-GIT-016 AC-3).
 const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const BRANCH_REF = /^refs\/(?:heads|remotes)\/[^\x00-\x20\x7f]+$/;
+/** FR-GIT-022: a remote-tracking branch; the job checks its remote against `git remote` (SEC-GIT-002 AC-1). */
+const REMOTE_REF = /^refs\/remotes\/[^\x00-\x20\x7f]+$/;
 /** An existing branch's short name. */
 const BRANCH_NAME = /^[^\x00-\x20\x7f-][^\x00-\x20\x7f]*$/;
 const CONTROL = /[\x00-\x1f\x7f]/;
@@ -93,6 +109,15 @@ function name(v: unknown, existing: boolean): string {
 function branchRef(v: unknown): string {
   if (typeof v === 'string' && v.length <= 1024 && BRANCH_REF.test(v)) return v;
   throw new GitError('INVALID_INPUT', 'ref');
+}
+function remoteRef(v: unknown): string {
+  if (typeof v === 'string' && v.length <= 1024 && REMOTE_REF.test(v)) return v;
+  throw new GitError('INVALID_INPUT', 'ref');
+}
+/** FR-GIT-022: the remote-tracking ref, its sha (the sha deleted, for a restore) and HEAD as the screen saw them. */
+function remoteRequestOf(req: Request): { ref: string; sha: string; head: string | null } {
+  const b = bodyOf(req);
+  return { ref: remoteRef(b.ref), sha: sha(b.sha, 'sha'), head: headOf(b.head) };
 }
 function choiceOf(v: unknown): SwitchChoice {
   const c = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
@@ -210,6 +235,14 @@ export function createGitRoutes(git: GitService): Router {
     const b = bodyOf(req);
     return git.restoreBranch(req.params.id, { name: name(b.name, true), sha: sha(b.sha, 'sha'), head: headOf(b.head), upstream: upstreamOf(b.upstream) });
   }));
+
+  // FR-GIT-022 AC-3: the first confirmation of a remote branch delete.
+  router.get('/:id/git/branches/remote-delete-check', route(async (req) => git.remoteDeleteCheck(req.params.id, remoteRef(req.query.ref))));
+
+  // FR-GIT-022 AC-5, AC-9, and AC-6: the remote-tracking ref of a branch the remote no longer has.
+  router.post('/:id/git/branches/remote-delete', route(async (req) => git.deleteRemoteBranch(req.params.id, remoteRequestOf(req))));
+  router.post('/:id/git/branches/remote-restore', route(async (req) => git.restoreRemoteBranch(req.params.id, remoteRequestOf(req))));
+  router.post('/:id/git/branches/remote-prune', route(async (req) => git.pruneRemoteBranch(req.params.id, remoteRequestOf(req))));
 
   // REL-GIT-001 AC-7: a write job of this session.
   router.get('/:id/git/jobs/:jobId', route(async (req) => git.writeJob(req.params.id, req.params.jobId)));

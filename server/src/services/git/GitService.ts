@@ -22,6 +22,10 @@
  * @req REL-GIT-001 AC-4
  * @req FR-GIT-018 AC-6
  * @req FR-GIT-018 AC-7
+ * @req FR-GIT-022 AC-3
+ * @req FR-GIT-022 AC-5
+ * @req FR-GIT-022 AC-6
+ * @req FR-GIT-022 AC-9
  */
 
 import { execFile, spawn } from 'node:child_process';
@@ -40,6 +44,9 @@ import {
   LOG_FORMAT, parseLfsPointer, parseLog, parseNameStatusZ, parseNumstatZ, parseRefs, parseStatusV2, parseUnifiedDiff,
   type DiffHunk, type FileArea, type FileKind, type LogCommit, type ParsedStatus, type Ref, type StatusFile,
 } from './gitParsers.js';
+import {
+  REMOTE_BRANCH_TIMEOUT_MS, remoteDeleteJob, remoteDeleteSnapshot, remotePruneJob, remoteRestoreJob, type RemoteBranchRequest, type RemoteDeleteCheck,
+} from './gitRemoteBranches.js';
 import { createWslPathConverter } from '../../utils/wslPathConverter.js';
 
 export type OperationKind = 'merge' | 'rebase' | 'cherryPick' | 'revert' | 'bisect';
@@ -141,6 +148,8 @@ export interface GitServiceDeps {
   watchRepo?: WatchRepo;
   /** FR-GIT-017 AC-8: a session's name and whether a coding agent runs in it. */
   sessionAgent?: (sessionId: string) => { name: string; agentRunning: boolean } | null;
+  /** REL-GIT-001 AC-4: the time limit of a remote branch delete or restore (2 minutes). */
+  remoteBranchTimeoutMs?: number;
 }
 
 /** `generation` goes up each time a change is taken; a status started before that cannot be reused. */
@@ -452,6 +461,29 @@ export class GitService {
     return this.startBranchJob(sessionId, 'branch-restore', ['refs/heads/' + req.name], (job) => restoreJob(job, req));
   }
 
+  /** FR-GIT-022 AC-3: what the first confirmation of a remote branch delete shows. */
+  async remoteDeleteCheck(sessionId: string, ref: string): Promise<RemoteDeleteCheck> {
+    const target = this.branchTarget(sessionId);
+    return remoteDeleteSnapshot(this.screenReads(target, await this.repoOrThrow(target)), ref);
+  }
+
+  /** FR-GIT-022 AC-5: a network write, stopped without the work tree warning (REL-GIT-001 AC-4). */
+  deleteRemoteBranch(sessionId: string, req: RemoteBranchRequest): Promise<{ jobId: string }> {
+    const limit = this.deps.remoteBranchTimeoutMs ?? REMOTE_BRANCH_TIMEOUT_MS;
+    return this.startBranchJob(sessionId, 'remote-branch-delete', [req.ref], (job) => remoteDeleteJob(job, req, limit), false);
+  }
+
+  /** FR-GIT-022 AC-9: like the delete. */
+  restoreRemoteBranch(sessionId: string, req: RemoteBranchRequest): Promise<{ jobId: string }> {
+    const limit = this.deps.remoteBranchTimeoutMs ?? REMOTE_BRANCH_TIMEOUT_MS;
+    return this.startBranchJob(sessionId, 'remote-branch-restore', [req.ref], (job) => remoteRestoreJob(job, req, limit), false);
+  }
+
+  /** FR-GIT-022 AC-6: the remote-tracking ref of a branch the remote no longer has; a local write. */
+  pruneRemoteBranch(sessionId: string, req: RemoteBranchRequest): Promise<{ jobId: string }> {
+    return this.startBranchJob(sessionId, 'remote-branch-prune', [req.ref], (job) => remotePruneJob(job, req));
+  }
+
   /** A branch check for the screen: through the read runner, in the top folder. */
   private screenReads(target: GitTarget, info: RepoInfo): BranchReads {
     const top: GitTarget = { ...target, cwd: info.root };
@@ -462,9 +494,9 @@ export class GitService {
     };
   }
 
-  /** A local branch write; the screen confirms a stop (REL-GIT-001 AC-4). */
-  private startBranchJob<T>(sessionId: string, kind: string, refs: readonly string[], run: (job: BranchJob) => Promise<T>): Promise<{ jobId: string }> {
-    return this.startWriteAt(sessionId, this.branchTarget(sessionId), { kind, confirmAbort: true, refs, run: (w, dirs) => run(this.branchJob(w, dirs)) });
+  /** A branch write; the screen confirms the stop of a local one (REL-GIT-001 AC-4). */
+  private startBranchJob<T>(sessionId: string, kind: string, refs: readonly string[], run: (job: BranchJob) => Promise<T>, confirmAbort = true): Promise<{ jobId: string }> {
+    return this.startWriteAt(sessionId, this.branchTarget(sessionId), { kind, confirmAbort, refs, run: (w, dirs) => run(this.branchJob(w, dirs)) });
   }
 
   /** A job's checks read through the writer, not the read runner (REL-GIT-001 AC-6). */
@@ -480,7 +512,7 @@ export class GitService {
       read,
       operation: async () => (await this.operation(top, info))?.kind ?? null,
       agents: () => this.agentSessions(top, dirs.toplevel, (t) => this.writer.repo(t).then((d) => d.toplevel, () => null)),
-      git: (args) => w.git(top, args),
+      git: (args, opts) => w.git(top, args, opts),
       step: (name) => w.step(name),
       note: (fields) => w.note(fields),
       keep: (fields) => w.keep(fields),

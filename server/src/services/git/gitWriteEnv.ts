@@ -99,5 +99,5 @@ export function effectiveSshCommand(sources: { envCommand?: string; configComman
 
 /** Removes the user (and password or token) part of every URL. */
 export function redactCredentials(text: string): string {
-  return text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@'"]+@/gi, '$1');
+  return text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@"]+@/gi, '$1');
 }

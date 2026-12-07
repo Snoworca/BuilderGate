@@ -89,6 +89,8 @@ test('SEC-GIT-002 AC-6: credentials in a URL are removed; an scp-style ssh addre
   assert.equal(redactCredentials('https://user:secret@example.com/r.git'), 'https://example.com/r.git');
   assert.equal(redactCredentials("fatal: unable to access 'https://ghp_TOKEN@github.com/o/r/': 403"), "fatal: unable to access 'https://github.com/o/r/': 403");
   assert.equal(redactCredentials('ssh://git:pw@host:22/r and http://a:b@c/d'), 'ssh://host:22/r and http://c/d');
+  // RFC 3986 lets the user part hold ' unencoded.
+  assert.equal(redactCredentials("https://user:pa'ss@example.com/r.git"), 'https://example.com/r.git');
   assert.equal(redactCredentials('git@github.com:o/r.git'), 'git@github.com:o/r.git');
   assert.equal(redactCredentials('no url here'), 'no url here');
 });

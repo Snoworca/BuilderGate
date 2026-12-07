@@ -37,12 +37,13 @@
  * @req SEC-GIT-002 AC-6
  * @req REL-GIT-001 AC-2
  * @req REL-GIT-001 AC-5
+ * @req FR-GIT-022 AC-2
  */
 
 import { createHash } from 'node:crypto';
 import { LOG_FORMAT, parseLog, type LogCommit } from './gitParsers.js';
 import { GitError } from './gitRunner.js';
-import type { RefState, WriteGitResult } from './gitWriteJobs.js';
+import type { RefState, WriteGitResult, WriteRunOptions } from './gitWriteJobs.js';
 
 export interface Worktree {
   path: string;
@@ -115,10 +116,14 @@ export interface LocalBranch extends BranchRow {
   /** FR-GIT-015 AC-5: the other worktree that has it checked out. */
   worktree: string | null;
 }
+export interface RemoteBranch extends BranchRow {
+  /** FR-GIT-022 AC-2: the local <remote>/HEAD points to it; the screen turns its delete off. */
+  remoteDefault?: true;
+}
 export interface BranchList {
   head: { branch: string | null; detached: boolean; sha: string | null };
   local: LocalBranch[];
-  remote: BranchRow[];
+  remote: RemoteBranch[];
 }
 
 export const shortBranch = (ref: string) => ref.replace(/^refs\/(?:heads|remotes)\//, '');
@@ -145,7 +150,9 @@ export function branchList(rows: readonly RefRow[], worktrees: readonly Worktree
     upstream: upstreamOf(r),
     worktree: others.get(r.ref) ?? null,
   }));
-  const remote = rows.filter((r) => r.ref.startsWith('refs/remotes/') && !isRemoteHead(r)).map(row);
+  const defaults = new Set(rows.filter((r) => r.ref.startsWith('refs/remotes/') && r.symref && r.ref.endsWith('/HEAD')).map((r) => r.symref));
+  const remote = rows.filter((r) => r.ref.startsWith('refs/remotes/') && !isRemoteHead(r))
+    .map((r): RemoteBranch => (defaults.has(r.ref) ? { ...row(r), remoteDefault: true } : row(r)));
   const headRow = rows.find((r) => r.head && r.ref.startsWith('refs/heads/'));
   const head = current
     ? { branch: current.branch ? shortBranch(current.branch) : null, detached: current.detached, sha: current.head }
@@ -350,8 +357,8 @@ export interface BranchReads {
 
 /** A write job's view of its repository: the reads above and the writes. */
 export interface BranchJob extends BranchReads {
-  /** One write; the caller judges the result (REL-GIT-001 AC-5). */
-  git(args: readonly string[]): Promise<WriteGitResult>;
+  /** One write; the caller judges the result (REL-GIT-001 AC-5). A network write has a time limit (REL-GIT-001 AC-4). */
+  git(args: readonly string[], opts?: WriteRunOptions): Promise<WriteGitResult>;
   step(name: string): void;
   /** SEC-GIT-002 AC-6: fields of the job's log line. */
   note(fields: Record<string, string | number | null>): void;
@@ -370,12 +377,12 @@ export interface BranchJob extends BranchReads {
 }
 
 /** null when git said no (an exit code); a timeout or a git that cannot run stays an error. */
-const tryRead = (read: GitRead, args: readonly string[]) => read(args).then((s): string | null => s, (err: unknown) => {
+export const tryRead = (read: GitRead, args: readonly string[]) => read(args).then((s): string | null => s, (err: unknown) => {
   if (err instanceof GitError && err.code === 'GIT_FAILED') return null;
   throw err;
 });
 /** git's own message, shown as it is (FR-GIT-016 AC-3). */
-const gitMessage = (stderr: string) => stderr.replace(/\r/g, '').trim();
+export const gitMessage = (stderr: string) => stderr.replace(/\r/g, '').trim();
 const HEX_NAME = /^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
 const REF_ROWS: readonly string[] = ['for-each-ref', `--format=${BRANCH_FORMAT}`, 'refs/heads', 'refs/remotes'];
 const LOCAL_ROWS: readonly string[] = ['for-each-ref', `--format=${BRANCH_FORMAT}`, 'refs/heads'];
@@ -405,7 +412,7 @@ export async function checkNewBranchName(read: GitRead, input: string, rows: rea
 }
 
 /** SEC-GIT-002 AC-1: the commit a sha names, checked with rev-parse --verify; COMMIT_NOT_FOUND otherwise. */
-async function commitOf(read: GitRead, sha: string): Promise<string> {
+export async function commitOf(read: GitRead, sha: string): Promise<string> {
   const out = (await tryRead(read, ['rev-parse', '-q', '--verify', sha + '^{commit}']))?.trim();
   if (!out) throw new GitError('COMMIT_NOT_FOUND');
   return out;
