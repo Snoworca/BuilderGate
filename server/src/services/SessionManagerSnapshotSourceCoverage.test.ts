@@ -28,7 +28,7 @@ interface RoutedOutput {
   sourceSeq: string | undefined;
 }
 
-function createHarness() {
+function createHarness(options: { maxSnapshotBytes?: number } = {}) {
   const manager = new SessionManager({
     pty: {
       termName: 'xterm-256color',
@@ -36,7 +36,7 @@ function createHarness() {
       defaultRows: 4,
       useConpty: false,
       scrollbackLines: 100,
-      maxSnapshotBytes: 64 * 1024,
+      maxSnapshotBytes: options.maxSnapshotBytes ?? 64 * 1024,
       shell: 'auto',
     },
     session: { idleDelayMs: 200 },
@@ -177,6 +177,63 @@ test('FR-BGSTAB-022 an output queued but not yet in the model is not claimed by 
     assert.equal(queued?.data, 'queued\\r\\n');
     assert.notEqual(queued?.sourceSeq, applied);
     assert.equal(harness.snapshot().payload?.coversThroughSourceSeq, queued?.sourceSeq);
+  } finally {
+    harness.dispose();
+  }
+});
+
+test('FR-BGSTAB-022 a snapshot taken inside an unfinished escape sequence claims no coverage', async () => {
+  // The default apply path does not write pendingEscapeTailAnsi to xterm, so the browser
+  // screen lacks the start of that sequence. Skipping the output that finishes it would
+  // leave its remainder to print as text; sending it twice is the lesser fault.
+  const harness = createHarness();
+  try {
+    await harness.ingest('held\r\n');
+    await harness.ingest('\x1b[38;2;255');
+    const split = harness.snapshot();
+    assert.equal(split.ok, true, `snapshot refused: ${split.reason}`);
+    assert.equal(split.payload?.parserComplete, false, 'the ingest did not leave the parser inside a sequence');
+    assert.notEqual(split.payload?.pendingEscapeTailAnsi, '');
+    assert.equal('coversThroughSourceSeq' in split.payload!, false, 'a split sequence was claimed as covered');
+    assert.equal('coversStreamEpoch' in split.payload!, false);
+
+    await harness.ingest(';0;0m');
+    const complete = harness.snapshot();
+    assert.equal(complete.payload?.parserComplete, true);
+    assert.equal(complete.payload?.coversThroughSourceSeq, harness.routed.at(-1)?.sourceSeq);
+  } finally {
+    harness.dispose();
+  }
+});
+
+test('FR-BGSTAB-022 the snapshot names the retained stream epoch its coverage is counted in', async () => {
+  // sourceSeq starts again in a new retained stream; a coverage without its epoch cannot
+  // tell a later stream's output from one the snapshot holds.
+  const harness = createHarness();
+  try {
+    await harness.ingest('held\r\n');
+    const retained = harness.manager.getRetainedTerminalAuthorityOrdinal(harness.sessionId);
+    assert.match(String(retained?.streamEpoch), /^[0-9]+$/u);
+    const snapshot = harness.snapshot();
+    assert.equal(snapshot.payload?.coversThroughSourceSeq, retained?.sourceSeq);
+    assert.equal(snapshot.payload?.coversStreamEpoch, retained?.streamEpoch);
+  } finally {
+    harness.dispose();
+  }
+});
+
+test('FR-BGSTAB-022 a snapshot that could not fit any screen claims no coverage', async () => {
+  // Past maxSnapshotBytes the serializer returns no data; the router sends that as a
+  // fallback replay, so the browser screen holds none of the covered outputs.
+  const harness = createHarness({ maxSnapshotBytes: 8 });
+  try {
+    await harness.ingest('held output longer than the limit\r\n');
+    const empty = harness.snapshot();
+    assert.equal(empty.ok, true, `snapshot refused: ${empty.reason}`);
+    assert.equal(empty.payload?.truncated, true, 'the limit did not truncate the snapshot');
+    assert.equal(empty.payload?.serializedData, '');
+    assert.equal('coversThroughSourceSeq' in empty.payload!, false, 'an empty snapshot claimed the outputs it dropped');
+    assert.equal('coversStreamEpoch' in empty.payload!, false);
   } finally {
     harness.dispose();
   }

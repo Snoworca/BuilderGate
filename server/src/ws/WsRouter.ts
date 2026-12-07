@@ -618,6 +618,10 @@ export class WsRouter {
   private wss: WebSocketServer;
   private clients: Map<WebSocket, WsClientMeta> = new Map();
   private readonly terminalAuthorityTransportBindings = new WeakMap<WebSocket, string>();
+  private readonly snapshotSourceCoverage = new WeakMap<
+    WebSocket,
+    Map<string, { throughSourceSeq: string; streamEpoch: string }>
+  >();
   private sessionSubscribers: Map<string, Set<WebSocket>> = new Map();
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private sessionManager: SessionManager;
@@ -1247,28 +1251,78 @@ export class WsRouter {
       ? group.output
       : control;
     const transportBindingId = this.getTerminalAuthorityTransportBindingId(target);
+    const socketRole = target === control
+      ? (meta.wsTransportMode === 'unified' ? 'unified' : 'control')
+      : 'output';
     if (expectedTransportBindingId && expectedTransportBindingId !== transportBindingId) {
       onSettled?.(new Error('terminal-authority-transport-binding-replaced'));
-      return {
-        sent: false,
-        socketRole: target === control
-          ? (meta.wsTransportMode === 'unified' ? 'unified' : 'control')
-          : 'output',
-        transportBindingId,
-      };
+      return { sent: false, socketRole, transportBindingId };
+    }
+    if (this.isAuthorityOutputCoveredBySnapshot(control, message)) {
+      // Settled as delivered: the view's snapshot already holds it, and the adapter pump
+      // sends this view's next frame only after this one settles.
+      onSettled?.();
+      return { sent: true, socketRole, transportBindingId };
     }
     const sent = this.sendTo(target, message, onSettled, {
       connectionId,
       lane,
       bindingId: transportBindingId,
     });
-    return {
-      sent,
-      socketRole: target === control
-        ? (meta.wsTransportMode === 'unified' ? 'unified' : 'control')
-        : 'output',
-      transportBindingId,
-    };
+    return { sent, socketRole, transportBindingId };
+  }
+
+  // @req FR-BGSTAB-022
+  // A view's snapshot holds every authority output through its coverage, but frames for
+  // those outputs can still be queued behind it (the controller settlement chain and the
+  // adapter's per-view pump), and session:ready does not wait for them. Each snapshot sent
+  // to a view replaces that view's coverage; a snapshot that names none clears it.
+  private rememberSnapshotSourceCoverage(
+    ws: WebSocket,
+    sessionId: string,
+    snapshot: { coversThroughSourceSeq?: string; coversStreamEpoch?: string },
+  ): void {
+    let bySession = this.snapshotSourceCoverage.get(ws);
+    if (!isCanonicalOrdinal64(snapshot.coversThroughSourceSeq)
+      || !isCanonicalOrdinal64(snapshot.coversStreamEpoch)) {
+      bySession?.delete(sessionId);
+      return;
+    }
+    if (!bySession) {
+      bySession = new Map();
+      this.snapshotSourceCoverage.set(ws, bySession);
+    }
+    bySession.set(sessionId, {
+      throughSourceSeq: snapshot.coversThroughSourceSeq,
+      streamEpoch: snapshot.coversStreamEpoch,
+    });
+  }
+
+  // @req FR-BGSTAB-022
+  // Withholds only while the retained stream is the one the coverage was counted in;
+  // the first frame past the coverage, or from another stream, ends it.
+  private isAuthorityOutputCoveredBySnapshot(control: WebSocket, message: object): boolean {
+    const record = message as Record<string, unknown>;
+    if (record.type !== 'output' || typeof record.sessionId !== 'string') return false;
+    const bySession = this.snapshotSourceCoverage.get(control);
+    const coverage = bySession?.get(record.sessionId);
+    if (!coverage || !isCanonicalOrdinal64(record.sourceSeq)) return false;
+    const streamEpoch = this.sessionManager.getRetainedTerminalAuthorityOrdinal?.(record.sessionId)?.streamEpoch;
+    if (streamEpoch !== coverage.streamEpoch
+      || BigInt(record.sourceSeq) > BigInt(coverage.throughSourceSeq)) {
+      bySession!.delete(record.sessionId);
+      return false;
+    }
+    this.recordReplayEvent({
+      kind: 'authority_output_covered_by_snapshot',
+      sessionId: record.sessionId,
+      details: {
+        sourceSeq: record.sourceSeq,
+        coversThroughSourceSeq: coverage.throughSourceSeq,
+        outputBytes: typeof record.data === 'string' ? utf8ByteLength(record.data) : 0,
+      },
+    });
+    return true;
   }
 
   private getTerminalAuthorityTransportBindingId(ws: WebSocket): string {
@@ -3326,6 +3380,8 @@ export class WsRouter {
         : ws;
       if (control) this.terminateFairDeliverySession(control, sessionId);
       this.discardQueuedRecoverySnapshots(ws, sessionId);
+      // @req FR-BGSTAB-022 -- the discarded snapshot may be the one the coverage came from.
+      this.snapshotSourceCoverage.get(ws)?.delete(sessionId);
 
       const subscribers = this.sessionSubscribers.get(sessionId);
       if (subscribers) {
@@ -5901,6 +5957,7 @@ export class WsRouter {
       parserComplete: snapshot.parserComplete,
       pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
     });
+    this.rememberSnapshotSourceCoverage(ws, sessionId, snapshot);
     this.recordReplayEvent({
       kind: 'snapshot_sent',
       sessionId,
@@ -6341,6 +6398,7 @@ export class WsRouter {
         parserComplete: snapshot.parserComplete,
         pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
       });
+      this.rememberSnapshotSourceCoverage(ws, sessionId, snapshot);
       const queuedMetrics = this.getReplayQueuedByteMetrics(pending);
       this.recordReplayEvent({
         kind: 'snapshot_refreshed',
@@ -6426,6 +6484,7 @@ export class WsRouter {
       parserComplete: result.payload.parserComplete,
       pendingEscapeTailAnsi: result.payload.pendingEscapeTailAnsi,
       coversThroughSourceSeq: result.payload.coversThroughSourceSeq,
+      coversStreamEpoch: result.payload.coversStreamEpoch,
     };
   }
 

@@ -219,6 +219,7 @@ interface SessionScreenSnapshot {
   parserComplete?: boolean;
   pendingEscapeTailAnsi?: string;
   coversThroughSourceSeq?: string;
+  coversStreamEpoch?: string;
 }
 
 export type AtomicRestoreSnapshotResult =
@@ -242,8 +243,13 @@ export type AtomicRestoreSnapshotResult =
          * The sourceSeq of the last output the snapshot holds. Terminal-authority output
          * is sent in sourceSeq order behind earlier sends, so outputs already in the model
          * can be sent after this snapshot; the browser skips those at or below this value.
+         * Absent when the parser is inside an escape sequence: the browser does not apply
+         * that partial sequence, so the output that finishes it must still be sent. Absent
+         * when the snapshot carries no data, which the router replays as a fallback.
          */
-        coversThroughSourceSeq: string;
+        coversThroughSourceSeq?: string;
+        /** The retained stream epoch `coversThroughSourceSeq` is counted in; present with it. */
+        coversStreamEpoch?: string;
       };
     };
 
@@ -7299,6 +7305,7 @@ export class SessionManager {
       // applying it names exactly the outputs the model holds, never a queued one.
       const retained = this.ensureRetainedTerminalSessionState(data);
       const coversThroughSourceSeq = retained.sourceSeq;
+      const coversStreamEpoch = retained.streamEpoch;
       try {
         const serialized = this.serializeRetainedRestoreSnapshot(headless);
         if (
@@ -7312,6 +7319,7 @@ export class SessionManager {
           || data.parserComplete !== parserComplete
           || data.pendingEscapeTailAnsi !== pendingEscapeTailAnsi
           || retained.sourceSeq !== coversThroughSourceSeq
+          || retained.streamEpoch !== coversStreamEpoch
         ) {
           continue;
         }
@@ -7330,7 +7338,10 @@ export class SessionManager {
             generatedAt: Date.now(),
             health: 'healthy',
             windowsPty: data.windowsPty,
-            coversThroughSourceSeq,
+            ...(parserComplete && pendingEscapeTailAnsi === ''
+              && !(serialized.truncated && serialized.data.length === 0)
+              ? { coversThroughSourceSeq, coversStreamEpoch }
+              : {}),
           },
         };
       } catch {
