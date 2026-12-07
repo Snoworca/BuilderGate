@@ -4,15 +4,22 @@
  * Every call resolves the session's cwd and launch command into a git target
  * (gitRunner), so a WSL session reads its repository with WSL's git.
  *
+ * Writes start here too (gitWriteJobs): the writer, not the read runner, reads the repository,
+ * and when a write ends every reuse cache is dropped.
+ *
  * @req FR-GIT-001
  * @req FR-GIT-008
  * @req PERF-GIT-001
+ * @req REL-GIT-001 AC-6
+ * @req REL-GIT-001 AC-7
+ * @req REL-GIT-001 AC-8
  */
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { RepoWatch, WatchRepo } from './gitRepoWatcher.js';
-import { createGitRunner, gitTargetForSession, GitError, type GitTarget, type RunGit, type SessionGitSource } from './gitRunner.js';
+import { createGitRunner, gitTargetForSession, GitError, type GitTarget, type RunGit, type RunGitOptions, type SessionGitSource } from './gitRunner.js';
+import { createGitWriter, GitWriteJobs, type GitWriter, type WriteContext, type WriteJobStatus } from './gitWriteJobs.js';
 import {
   LOG_FORMAT, parseLfsPointer, parseLog, parseNameStatusZ, parseNumstatZ, parseRefs, parseStatusV2, parseUnifiedDiff,
   type DiffHunk, type FileArea, type FileKind, type LogCommit, type ParsedStatus, type Ref, type StatusFile,
@@ -187,9 +194,14 @@ export class GitService {
   private readonly baseAheadCache = new Map<string, number>();
   private readonly baseRefCache = new Map<string, { ref: string | null; at: number }>();
   private readonly hostPath: (target: GitTarget, p: string) => Promise<string>;
+  private readonly writer: GitWriter;
+  private readonly writeJobs: GitWriteJobs;
+  /** REL-GIT-001 AC-8: goes up each time a write ends; a read begun before is neither kept nor joined. */
+  private writeEpoch = 0;
 
   constructor(private readonly deps: GitServiceDeps) {
-    this.runGit = deps.runGit ?? createGitRunner();
+    const run = deps.runGit ?? createGitRunner();
+    this.runGit = ((target: GitTarget, args: readonly string[], opts: RunGitOptions) => run(target, args, { ...opts, epoch: this.writeEpoch })) as RunGit;
     this.platform = deps.platform ?? process.platform;
     this.now = deps.now ?? Date.now;
     const toHost = createWslPathConverter({ platform: this.platform });
@@ -205,6 +217,8 @@ export class GitService {
     this.readGitFile = deps.readGitFile ?? (async (target, gitDir, rel) => {
       try { return (await fs.readFile(path.join(await hostPath(target, gitDir), rel), 'utf8')).trim(); } catch { return null; }
     });
+    this.writer = createGitWriter({ platform: this.platform });
+    this.writeJobs = new GitWriteJobs({ writer: this.writer, hostPath, onFinished: () => this.invalidateReads() });
   }
 
   /** The session's git target, or SESSION_NOT_FOUND. */
@@ -219,6 +233,7 @@ export class GitService {
     const key = JSON.stringify(target);
     const hit = this.repoCache.get(key);
     if (hit && (hit.info || this.now() - hit.at < 10_000)) return hit.info;
+    const epoch = this.writeEpoch;
     let info: RepoInfo | null;
     try {
       const out = await this.runGit(target, ['rev-parse', '--show-toplevel', '--absolute-git-dir', '--git-common-dir', '--show-prefix'], { repoKey: target.cwd, quick: true, join: true });
@@ -228,7 +243,7 @@ export class GitService {
       if (err instanceof GitError && err.code === 'NOT_A_REPO') info = null;
       else throw err;
     }
-    this.repoCache.set(key, { info, at: this.now() });
+    if (this.writeEpoch === epoch) this.repoCache.set(key, { info, at: this.now() });
     return info;
   }
 
@@ -239,15 +254,19 @@ export class GitService {
     if (cached && this.now() - cached.at < SUMMARY_REUSE_MS) return cached.value;
     const pending = this.summaryInFlight.get(key);
     if (pending) return pending;
-    const p = this.computeSummary(target).then((value) => {
-      this.summaryCache.set(key, { at: this.now(), value });
+    const epoch = this.writeEpoch;
+    const p: Promise<GitSummary> = this.computeSummary(target, epoch).then((value) => {
+      // REL-GIT-001 AC-8: a summary begun before a write ended is answered, not kept.
+      if (this.writeEpoch === epoch) this.summaryCache.set(key, { at: this.now(), value });
       return value;
-    }).finally(() => this.summaryInFlight.delete(key));
+    }).finally(() => {
+      if (this.summaryInFlight.get(key) === p) this.summaryInFlight.delete(key);
+    });
     this.summaryInFlight.set(key, p);
     return p;
   }
 
-  private async computeSummary(target: GitTarget): Promise<GitSummary> {
+  private async computeSummary(target: GitTarget, epoch: number): Promise<GitSummary> {
     const info = await this.repo(target);
     const checkedAt = this.now();
     if (!info) return { repo: false, checkedAt };
@@ -287,12 +306,15 @@ export class GitService {
       throw err;
     }
     const status = parseStatusV2(out);
-    // PERF-GIT-001 AC-7: the file list and the first diff reuse this status (with its blob ids).
-    this.statusCache.delete(targetKey);
-    this.statusCache.set(targetKey, { checkedAt, parsed: status });
-    for (const k of this.statusCache.keys()) {
-      if (this.statusCache.size <= MAX_KEPT_STATUS) break;
-      this.statusCache.delete(k);
+    // PERF-GIT-001 AC-7: the file list and the first diff reuse this status (with its blob ids),
+    // unless a write ended since it began (REL-GIT-001 AC-8).
+    if (this.writeEpoch === epoch) {
+      this.statusCache.delete(targetKey);
+      this.statusCache.set(targetKey, { checkedAt, parsed: status });
+      for (const k of this.statusCache.keys()) {
+        if (this.statusCache.size <= MAX_KEPT_STATUS) break;
+        this.statusCache.delete(k);
+      }
     }
     const operation = await operationLookup;
     let branch = status.branch.head;
@@ -325,6 +347,60 @@ export class GitService {
     // Only when no change was taken (by any session or folder) since this status started.
     if (watched && watched.generation === generation) watched.results.set(targetKey, { summary, gitAt: checkedAt });
     return summary;
+  }
+
+  /**
+   * REL-GIT-001 AC-7: starts a write on the session's repository and answers its job id at once.
+   * The writer reads the repository, not the read runner (AC-6). The job runs in the top folder;
+   * REPO_BUSY while another write holds the repository or one of extraKeys (AC-1).
+   */
+  async startWrite<T>(sessionId: string, spec: {
+    kind: string;
+    confirmAbort: boolean;
+    extraKeys?: readonly string[];
+    refs?: readonly string[];
+    run: (w: WriteContext) => Promise<T>;
+  }): Promise<{ jobId: string }> {
+    const target = this.target(sessionId);
+    const dirs = await this.writer.repo(target);
+    return this.writeJobs.start({
+      sessionId,
+      kind: spec.kind,
+      target: { ...target, cwd: dirs.toplevel },
+      keys: [dirs.key, ...(spec.extraKeys ?? [])],
+      confirmAbort: spec.confirmAbort,
+      refs: spec.refs,
+      run: spec.run,
+    });
+  }
+
+  writeJob(sessionId: string, jobId: string): WriteJobStatus {
+    return this.writeJobs.get(sessionId, jobId);
+  }
+
+  abortWriteJob(sessionId: string, jobId: string, confirm: boolean): WriteJobStatus {
+    return this.writeJobs.abort(sessionId, jobId, confirm);
+  }
+
+  /**
+   * REL-GIT-001 AC-8: when a write ends, every repository is read from git again: no summary
+   * reuse, no watch result, no kept status, base ref, base distance or repository identity ("not
+   * a repository" too: a write can make one), and a read begun before is neither kept nor joined.
+   * Every repository, not only the written one: a repository can be reached by several paths (a
+   * junction, a WSL distro by name or as the default), and writes are rare.
+   */
+  invalidateReads(): void {
+    this.writeEpoch += 1;
+    this.repoCache.clear();
+    this.statusCache.clear();
+    this.summaryCache.clear();
+    this.summaryInFlight.clear();
+    this.baseRefCache.clear();
+    this.baseAheadCache.clear();
+    for (const entry of this.watches.values()) {
+      entry.results.clear();
+      entry.generation += 1;
+    }
   }
 
   /** Closes idle watches even when no summary is asked any more (a watch holds the folder open). */
@@ -414,8 +490,9 @@ export class GitService {
   async baseRef(target: GitTarget, info: RepoInfo): Promise<string | null> {
     const hit = this.baseRefCache.get(info.root);
     if (hit && this.now() - hit.at < 30_000) return hit.ref;
+    const epoch = this.writeEpoch;
     const ref = await this.findBaseRef(target, info);
-    this.baseRefCache.set(info.root, { ref, at: this.now() });
+    if (this.writeEpoch === epoch) this.baseRefCache.set(info.root, { ref, at: this.now() });
     return ref;
   }
 
@@ -507,11 +584,14 @@ export class GitService {
     const key = `${info.root}\0${head}\0${ref}`;
     let ahead = this.baseAheadCache.get(key);
     if (ahead === undefined) {
+      const epoch = this.writeEpoch;
       const out = await this.runGit(target, ['rev-list', '--count', `${ref}..HEAD`], { repoKey: info.root, quick: true, join: true }).catch(() => null);
       if (out === null) return null;
       ahead = Number(out.trim()) || 0;
-      if (this.baseAheadCache.size > 512) this.baseAheadCache.clear();
-      this.baseAheadCache.set(key, ahead);
+      if (this.writeEpoch === epoch) {
+        if (this.baseAheadCache.size > 512) this.baseAheadCache.clear();
+        this.baseAheadCache.set(key, ahead);
+      }
     }
     return { ref: shortRef(ref), ahead };
   }

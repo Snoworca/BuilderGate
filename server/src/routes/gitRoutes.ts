@@ -1,9 +1,13 @@
 /**
  * Git viewer routes, mounted under /api/sessions behind authMiddleware.
- * Read-only. The client sends no git arguments: every value is checked here and the
- * service builds the command.
+ * The client sends no git arguments: every value is checked here and the service builds the
+ * command. Besides the reads: the status of a write job and its stop. Whatever changes a
+ * repository takes POST only.
  *
  * @req SEC-GIT-001
+ * @req SEC-GIT-002 AC-3
+ * @req REL-GIT-001 AC-4
+ * @req REL-GIT-001 AC-7
  * @req FR-GIT-001
  * @req FR-GIT-005
  * @req FR-GIT-006
@@ -30,6 +34,11 @@ export const GIT_ERROR_STATUS: Record<GitErrorCode, number> = {
   GIT_FAILED: 500,
   GIT_UNAVAILABLE: 503,
   GIT_TIMEOUT: 504,
+  JOB_NOT_FOUND: 404,
+  REPO_BUSY: 409,
+  GIT_LOCKED: 409,
+  STALE: 409,
+  NOT_TOPLEVEL: 409,
 };
 
 const SHA = /^[0-9a-f]{7,64}$/;
@@ -92,6 +101,16 @@ export function createGitRoutes(git: GitService): Router {
   }));
 
   router.get('/:id/git/compare', route((req) => git.compare(req.params.id, { wt: flag(req.query.wt) })));
+
+  // REL-GIT-001 AC-7: a write job of this session.
+  router.get('/:id/git/jobs/:jobId', route(async (req) => git.writeJob(req.params.id, req.params.jobId)));
+
+  // REL-GIT-001 AC-4: a local write stops only with { confirm: true }, sent after the screen's warning.
+  router.post('/:id/git/jobs/:jobId/abort', route(async (req) => {
+    const confirm = (req.body as { confirm?: unknown } | undefined)?.confirm;
+    if (confirm !== undefined && typeof confirm !== 'boolean') throw new GitError('INVALID_INPUT', 'confirm');
+    return git.abortWriteJob(req.params.id, req.params.jobId, confirm === true);
+  }));
 
   return router;
 }

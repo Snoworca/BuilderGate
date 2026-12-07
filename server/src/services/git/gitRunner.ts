@@ -14,6 +14,7 @@
  * @req FR-GIT-001
  * @req PERF-GIT-001
  * @req SEC-GIT-001
+ * @req REL-GIT-001 AC-8
  */
 
 import path from 'node:path';
@@ -24,7 +25,9 @@ import { createWslGitHelper, type WslGitHelper } from './gitWslHelper.js';
 export type GitErrorCode =
   | 'GIT_UNAVAILABLE' | 'GIT_UNSAFE_REPO' | 'NOT_A_REPO' | 'GIT_TIMEOUT' | 'GIT_FAILED'
   | 'SESSION_NOT_FOUND' | 'NO_COMMITS' | 'SHALLOW_HISTORY' | 'COMMIT_NOT_FOUND'
-  | 'PATH_OUTSIDE_REPO' | 'BASE_NOT_FOUND' | 'DIFF_TOO_LARGE' | 'INVALID_INPUT';
+  | 'PATH_OUTSIDE_REPO' | 'BASE_NOT_FOUND' | 'DIFF_TOO_LARGE' | 'INVALID_INPUT'
+  // REL-GIT-001, SEC-GIT-002: writes.
+  | 'REPO_BUSY' | 'GIT_LOCKED' | 'JOB_NOT_FOUND' | 'STALE' | 'NOT_TOPLEVEL';
 
 export class GitError extends Error {
   constructor(readonly code: GitErrorCode, readonly detail = '') {
@@ -141,6 +144,8 @@ export interface RunGitOptions {
   quick?: boolean;
   /** Share one process with an identical request already in flight. */
   join?: boolean;
+  /** REL-GIT-001 AC-8: requests of different epochs never share one (a write ended between them). */
+  epoch?: number;
   raw?: boolean;
   maxBuffer?: number;
   /** Filled with the run time after a slot was free (not the wait); left alone for a joined request. */
@@ -244,7 +249,7 @@ export function createGitRunner(options: GitRunnerOptions = {}): RunGit {
 
   return ((target: GitTarget, args: readonly string[], opts: RunGitOptions) => {
     if (!opts.join) return execute(target, args, opts);
-    const key = JSON.stringify([target, args, !!opts.raw]);
+    const key = JSON.stringify([target, args, !!opts.raw, opts.epoch ?? 0]);
     const existing = inFlight.get(key);
     if (existing) return existing;
     const p = execute(target, args, opts).finally(() => inFlight.delete(key));

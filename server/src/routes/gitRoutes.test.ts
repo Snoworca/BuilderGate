@@ -1,11 +1,12 @@
-// SEC-GIT-001, FR-GIT-001..008: the git routes over real HTTP on real repositories.
+// SEC-GIT-001, FR-GIT-001..008, REL-GIT-001 AC-4/AC-7, SEC-GIT-002 AC-3: the git routes over real HTTP on real repositories.
 // Run: cwd=server/, npm run test:git
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { createGitRoutes } from './gitRoutes.js';
+import { createGitRoutes, GIT_ERROR_STATUS } from './gitRoutes.js';
 import { GitService } from '../services/git/GitService.js';
 import { createGitRunner } from '../services/git/gitRunner.js';
 import { initRepo, tempRoot, type TestRepo } from '../services/git/testRepo.js';
@@ -132,4 +133,87 @@ test('SEC-GIT-001: fsmonitor, external diff and textconv set by the repository d
   }
   // Measured residual risk: status normalises the working tree file through the clean filter.
   assert.equal(existsSync(marker('clean')), true, 'the clean filter runs (documented residual risk, SEC-GIT-001 AC-3)');
+});
+
+type Call = (method: string, p: string, body?: unknown) => Promise<{ status: number; body: any }>;
+
+async function withService(cwds: Record<string, string>, run: (service: GitService, call: Call) => Promise<void>) {
+  const service = new GitService({
+    sessions: { getLastCwd: (id) => cwds[id] ?? null, getSessionLaunchCommand: () => 'powershell.exe' },
+    runGit: createGitRunner(),
+  });
+  const app = express();
+  app.use(express.json());
+  app.use('/api/sessions', createGitRoutes(service));
+  await withLocalHttpServer(app, async (fx) => {
+    await run(service, async (method, p, body) => {
+      const r = await fx.request({
+        method, path: p,
+        headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      let parsed: unknown = r.body;
+      try { parsed = r.body ? JSON.parse(r.body) : null; } catch { /* not JSON: Express's own 404 page */ }
+      return { status: r.statusCode, body: parsed };
+    });
+  });
+}
+
+async function settled(call: Call, url: string): Promise<{ status: number; body: any }> {
+  for (let i = 0; ; i += 1) {
+    const res = await call('GET', url);
+    if (res.body?.state !== 'running' || i > 1000) return res;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+// @req REL-GIT-001 AC-7
+test('REL-GIT-001 AC-7: a write job is read by its id, only from the session that started it', async (t) => {
+  const { r } = sample(t);
+  await withService({ s1: r.dir, s2: r.dir }, async (service, call) => {
+    const { jobId } = await service.startWrite('s1', { kind: 'test', confirmAbort: true, run: async () => 'ok' });
+    const st = await settled(call, `/api/sessions/s1/git/jobs/${jobId}`);
+    assert.equal(st.status, 200);
+    assert.deepEqual([st.body.id, st.body.kind, st.body.state, st.body.result], [jobId, 'test', 'succeeded', 'ok']);
+    const other = await call('GET', `/api/sessions/s2/git/jobs/${jobId}`);
+    assert.deepEqual([other.status, other.body.error.code], [404, 'JOB_NOT_FOUND']);
+    const none = await call('GET', '/api/sessions/s1/git/jobs/not-a-job');
+    assert.deepEqual([none.status, none.body.error.code], [404, 'JOB_NOT_FOUND']);
+  });
+});
+
+// @req REL-GIT-001 AC-4, SEC-GIT-002 AC-3
+test('REL-GIT-001 AC-4: a local write stops over HTTP only with confirm: true; SEC-GIT-002 AC-3: the stop takes POST only', async (t) => {
+  const { r } = sample(t);
+  await withService({ s1: r.dir }, async (service, call) => {
+    let open!: () => void;
+    const gate = new Promise<void>((res) => { open = res; });
+    const { jobId } = await service.startWrite('s1', { kind: 'switch', confirmAbort: true, run: async (w) => { await gate; await w.git(w.target, ['branch', 'never']); } });
+    const url = `/api/sessions/s1/git/jobs/${jobId}/abort`;
+    assert.equal((await call('GET', url)).status, 404, 'no GET route stops a job');
+    const noConfirm = await call('POST', url);
+    assert.deepEqual([noConfirm.status, noConfirm.body.error.code], [400, 'INVALID_INPUT']);
+    const wrongType = await call('POST', url, { confirm: 'yes' });
+    assert.deepEqual([wrongType.status, wrongType.body.error.code], [400, 'INVALID_INPUT']);
+    const ok = await call('POST', url, { confirm: true });
+    assert.deepEqual([ok.status, ok.body.state, ok.body.abortable], [200, 'running', false]);
+    open();
+    const st = await settled(call, `/api/sessions/s1/git/jobs/${jobId}`);
+    assert.equal(st.body.state, 'aborted');
+    assert.equal(r.gitMayFail('rev-parse', '-q', '--verify', 'refs/heads/never').trim(), '', 'nothing ran after the stop');
+  });
+});
+
+// @req REL-GIT-001 AC-1, REL-GIT-001 AC-2, REL-GIT-001 AC-3, SEC-GIT-002 AC-1
+test('REL-GIT-001: write errors answer their own status: busy, locked, stale and not-top-level 409; an unknown job 404', () => {
+  assert.deepEqual(
+    [GIT_ERROR_STATUS.REPO_BUSY, GIT_ERROR_STATUS.GIT_LOCKED, GIT_ERROR_STATUS.STALE, GIT_ERROR_STATUS.NOT_TOPLEVEL, GIT_ERROR_STATUS.JOB_NOT_FOUND],
+    [409, 409, 409, 409, 404],
+  );
+});
+
+// @req SEC-GIT-002 AC-3
+test('SEC-GIT-002 AC-3: the git routes, write jobs included, are mounted behind authMiddleware', () => {
+  const index = readFileSync(fileURLToPath(new URL('../index.ts', import.meta.url)), 'utf8');
+  assert.match(index, /app\.use\('\/api\/sessions', authMiddleware, createGitRoutes\(gitService\)\);/);
 });
