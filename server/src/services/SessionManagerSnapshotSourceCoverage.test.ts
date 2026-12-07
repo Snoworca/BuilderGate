@@ -28,7 +28,7 @@ interface RoutedOutput {
   sourceSeq: string | undefined;
 }
 
-function createHarness() {
+function createHarness(options: { maxSnapshotBytes?: number } = {}) {
   const manager = new SessionManager({
     pty: {
       termName: 'xterm-256color',
@@ -36,7 +36,7 @@ function createHarness() {
       defaultRows: 4,
       useConpty: false,
       scrollbackLines: 100,
-      maxSnapshotBytes: 64 * 1024,
+      maxSnapshotBytes: options.maxSnapshotBytes ?? 64 * 1024,
       shell: 'auto',
     },
     session: { idleDelayMs: 200 },
@@ -217,6 +217,23 @@ test('FR-BGSTAB-022 the snapshot names the retained stream epoch its coverage is
     const snapshot = harness.snapshot();
     assert.equal(snapshot.payload?.coversThroughSourceSeq, retained?.sourceSeq);
     assert.equal(snapshot.payload?.coversStreamEpoch, retained?.streamEpoch);
+  } finally {
+    harness.dispose();
+  }
+});
+
+test('FR-BGSTAB-022 a snapshot that could not fit any screen claims no coverage', async () => {
+  // Past maxSnapshotBytes the serializer returns no data; the router sends that as a
+  // fallback replay, so the browser screen holds none of the covered outputs.
+  const harness = createHarness({ maxSnapshotBytes: 8 });
+  try {
+    await harness.ingest('held output longer than the limit\r\n');
+    const empty = harness.snapshot();
+    assert.equal(empty.ok, true, `snapshot refused: ${empty.reason}`);
+    assert.equal(empty.payload?.truncated, true, 'the limit did not truncate the snapshot');
+    assert.equal(empty.payload?.serializedData, '');
+    assert.equal('coversThroughSourceSeq' in empty.payload!, false, 'an empty snapshot claimed the outputs it dropped');
+    assert.equal('coversStreamEpoch' in empty.payload!, false);
   } finally {
     harness.dispose();
   }

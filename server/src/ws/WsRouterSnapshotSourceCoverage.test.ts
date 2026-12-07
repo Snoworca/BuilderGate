@@ -119,6 +119,7 @@ function createHarness(readAtomic: () => unknown) {
     snapshots: () => sent.filter(message => message.type === 'screen-snapshot'),
     subscribe: () => (router as any).handleSubscribe(ws, [SESSION_ID]),
     subscribeOther: () => (router as any).handleSubscribe(otherWs, [SESSION_ID]),
+    unsubscribe: () => (router as any).handleUnsubscribe(ws, [SESSION_ID]),
     /** Sends one terminal-authority output frame the way the adapter's per-view pump does. */
     sendAuthorityOutput(clientId: string, sourceSeq: string) {
       const settlements: Array<Error | undefined> = [];
@@ -285,6 +286,26 @@ test('FR-BGSTAB-022 an output from another retained stream epoch is sent without
     harness.retained.streamEpoch = '8';
     harness.sendAuthorityOutput('client-1', '5');
     assert.deepEqual(harness.outputsTo('client-1'), ['5'], 'output of a new stream was dropped as covered');
+  } finally {
+    harness.router.destroy();
+  }
+});
+
+test('FR-BGSTAB-022 unsubscribing ends the coverage, so a resubscribe that has no snapshot yet withholds nothing', () => {
+  // The old snapshot may still have been queued, and unsubscribe discards queued recovery
+  // snapshots, so the view's screen cannot be assumed to hold it.
+  const reads: unknown[] = [
+    { ok: true, payload: atomicPayload(7, '10') },
+    { ok: false, reason: 'generation-failed' },
+  ];
+  const harness = createHarness(() => reads.shift() ?? { ok: false, reason: 'generation-failed' });
+  try {
+    harness.subscribe();
+    harness.unsubscribe();
+    harness.subscribe();
+    assert.equal(harness.snapshots().length, 1, 'the resubscribe was expected to wait for a retry');
+    harness.sendAuthorityOutput('client-1', '9');
+    assert.deepEqual(harness.outputsTo('client-1'), ['9'], 'a coverage outlived the subscription it was recorded for');
   } finally {
     harness.router.destroy();
   }
