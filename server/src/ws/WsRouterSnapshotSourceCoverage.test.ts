@@ -53,6 +53,7 @@ function atomicPayload(
 function createHarness(readAtomic: () => unknown) {
   const sent: Array<Record<string, unknown>> = [];
   const retained = { streamEpoch: RETAINED_STREAM_EPOCH, sourceSeq: '0' };
+  const authority: { mode: string } = { mode: 'legacy' };
   const session = {
     id: SESSION_ID,
     name: 'Session 1',
@@ -76,6 +77,7 @@ function createHarness(readAtomic: () => unknown) {
     } : null,
     getAtomicRestoreSnapshot: readAtomic,
     getRetainedTerminalAuthorityOrdinal: (id: string) => id === SESSION_ID ? { ...retained } : undefined,
+    getTerminalAuthorityState: (id: string) => id === SESSION_ID ? { ...authority } : undefined,
     getReplayQueueLimit: () => 64,
     getMaxSnapshotBytes: () => 2_097_152,
   } as unknown as SessionManager;
@@ -116,6 +118,7 @@ function createHarness(readAtomic: () => unknown) {
   return {
     router,
     retained,
+    authority,
     snapshots: () => sent.filter(message => message.type === 'screen-snapshot'),
     subscribe: () => (router as any).handleSubscribe(ws, [SESSION_ID]),
     subscribeOther: () => (router as any).handleSubscribe(otherWs, [SESSION_ID]),
@@ -306,6 +309,41 @@ test('FR-BGSTAB-022 unsubscribing ends the coverage, so a resubscribe that has n
     assert.equal(harness.snapshots().length, 1, 'the resubscribe was expected to wait for a retry');
     harness.sendAuthorityOutput('client-1', '9');
     assert.deepEqual(harness.outputsTo('client-1'), ['9'], 'a coverage outlived the subscription it was recorded for');
+  } finally {
+    harness.router.destroy();
+  }
+});
+
+// A browser whose checkpoint runtime is active does not apply an authoritative snapshot
+// (TerminalContainer screen_snapshot_checkpoint_authority_ignored); its screen is built from
+// the checkpoint and the output after it. Withholding output there loses it, so coverage
+// applies only while the session is in a mode whose views apply the snapshot.
+
+test('FR-BGSTAB-022 in server authority mode a snapshot records no coverage, so every output is sent', () => {
+  const harness = createHarness(() => ({ ok: true, payload: atomicPayload(7, '10') }));
+  try {
+    harness.authority.mode = 'server';
+    harness.subscribe();
+    harness.sendAuthorityOutput('client-1', '9');
+    harness.authority.mode = 'legacy';
+    harness.sendAuthorityOutput('client-1', '10');
+    assert.deepEqual(harness.outputsTo('client-1'), ['9', '10'], 'output was withheld from a view that ignored the snapshot');
+  } finally {
+    harness.router.destroy();
+  }
+});
+
+test('FR-BGSTAB-022 a coverage recorded in legacy mode stops applying once the session leaves it', () => {
+  const harness = createHarness(() => ({ ok: true, payload: atomicPayload(7, '10') }));
+  try {
+    harness.subscribe();
+    harness.sendAuthorityOutput('client-1', '8');
+    assert.deepEqual(harness.outputsTo('client-1'), [], 'legacy mode no longer withholds a covered output');
+    harness.authority.mode = 'server';
+    harness.sendAuthorityOutput('client-1', '9');
+    harness.authority.mode = 'legacy';
+    harness.sendAuthorityOutput('client-1', '10');
+    assert.deepEqual(harness.outputsTo('client-1'), ['9', '10'], 'a coverage outlived the mode it was recorded in');
   } finally {
     harness.router.destroy();
   }
