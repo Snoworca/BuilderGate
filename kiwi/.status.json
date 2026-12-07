@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-06T22:51:00.298Z",
+  "generatedAt": "2026-12-07T01:42:20.650Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "13b96ecadc3316fe49dc979bf09f1da8dcb49ce916ba828e54f1b65887bc6b59",
+    "value": "b2d3403dc47cf6b2ff304a47d76599d2dec8820a4e6aceb1ba3b50fa1c5d006e",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -74,9 +74,9 @@
       },
       {
         "path": "docs/spec/47.git-viewer.srs.md",
-        "sha256": "727721825de5d01e3b9c01bded7af94b0dfbf7e7b808967fd70a6a087d524af5",
-        "size": 113387,
-        "mtimeMs": 1796597414066.7046
+        "sha256": "c0c23dc38d4067156d80dbba339b1b916bafe8cd36835abb7ec40bafb3bc7190",
+        "size": 113758,
+        "mtimeMs": 1796607735642.5066
       },
       {
         "path": "docs/spec/48.loop-scheduler.srs.md",
