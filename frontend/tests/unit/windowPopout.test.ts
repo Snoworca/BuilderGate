@@ -195,6 +195,39 @@ test('FR-UIDS-028 AC-2 AC-7: the window never lands in the doctype-less page a n
   }
 });
 
+test('FR-UIDS-028 AC-11: a separate window held on a certificate warning page is waited for, and filled once the pop-out page arrives', async (t) => {
+  const target = new JSDOM(POPOUT_PAGE, { url: POPOUT_URL, pretendToBeVisual: true }).window as unknown as View;
+  await loaded(target);
+  let onWarningPage = true;
+  const win = new Proxy(target, {
+    get(object, property) {
+      if (property === 'document' && onWarningPage) {
+        throw new target.DOMException('Blocked a frame from accessing a cross-origin frame.', 'SecurityError');
+      }
+      const value = Reflect.get(object, property, object) as unknown;
+      return typeof value === 'function' && !/^[A-Z]/.test(String(property)) ? (value as (...args: unknown[]) => unknown).bind(object) : value;
+    },
+  });
+  const popup = withWindowControls(target, win);
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const tab = mainTab(() => popup.win);
+  try {
+    assert.equal(popOutWindow({ id: 'w-warn', element: tab.element, rect: RECT, title: 'Messenger' }), 'opened');
+    assert.doesNotThrow(() => t.mock.timers.tick(2000), 'the wait threw while the separate window showed the warning page');
+    assert.ok(childOf(tab.element, tab.win.document.body), 'the window left the page before its separate window was ready');
+    assert.equal(popup.closes, 0, 'the warning page closed the separate window');
+
+    // The user proceeds past the warning. The page arrives in a new window object behind the same
+    // handle, so no load reaches the listener added before; the wait finds it.
+    onWarningPage = false;
+    t.mock.timers.tick(500);
+    assert.ok(childOf(tab.element, popup.win.document.body), 'the window did not move into the pop-out page');
+    assert.equal(getPoppedWindow('w-warn')?.owner.document, target.document);
+  } finally {
+    dockWindow('w-warn');
+  }
+});
+
 test('FR-UIDS-028 AC-7 AC-9: the pop-out page is a static page of the app: a doctype, the pop-out mark and no script', () => {
   const html = readFileSync(new URL('../../public/popout.html', import.meta.url), 'utf8');
   const popoutPage = new JSDOM(html).window.document;

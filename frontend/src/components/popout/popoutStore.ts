@@ -131,6 +131,15 @@ export interface PopoutPageRequest {
   onClosed(): void;
 }
 
+/** @req FR-UIDS-028 AC-11 */
+function readablePopupDocument(popup: Window): Document | null {
+  try {
+    return popup.document;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Opens a separate browser window on the pop-out page and watches it: the one way such a window
  * is opened, waited for and seen to close. Answers null when the browser refused the window.
@@ -170,8 +179,8 @@ export function openPopoutPage({ id, opening, home, features, title, onReady, on
   };
   const checkReady = () => {
     if (ready || stopped) return;
-    const popupDocument = popup.document;
-    if (!isPopoutPageReady(popupDocument)) return;
+    const popupDocument = readablePopupDocument(popup);
+    if (popupDocument === null || !isPopoutPageReady(popupDocument)) return;
     ready = true;
     cleanups.push(preparePopupDocument(popupDocument, home, title));
     // Closing, reloading or navigating the separate window ends it, so nothing is ever drawn in
