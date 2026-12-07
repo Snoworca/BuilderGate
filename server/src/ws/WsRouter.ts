@@ -3380,6 +3380,8 @@ export class WsRouter {
         : ws;
       if (control) this.terminateFairDeliverySession(control, sessionId);
       this.discardQueuedRecoverySnapshots(ws, sessionId);
+      // @req FR-BGSTAB-022 -- the discarded snapshot may be the one the coverage came from.
+      this.snapshotSourceCoverage.get(ws)?.delete(sessionId);
 
       const subscribers = this.sessionSubscribers.get(sessionId);
       if (subscribers) {

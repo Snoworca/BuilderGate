@@ -244,7 +244,8 @@ export type AtomicRestoreSnapshotResult =
          * is sent in sourceSeq order behind earlier sends, so outputs already in the model
          * can be sent after this snapshot; the browser skips those at or below this value.
          * Absent when the parser is inside an escape sequence: the browser does not apply
-         * that partial sequence, so the output that finishes it must still be sent.
+         * that partial sequence, so the output that finishes it must still be sent. Absent
+         * when the snapshot carries no data, which the router replays as a fallback.
          */
         coversThroughSourceSeq?: string;
         /** The retained stream epoch `coversThroughSourceSeq` is counted in; present with it. */
@@ -7338,6 +7339,7 @@ export class SessionManager {
             health: 'healthy',
             windowsPty: data.windowsPty,
             ...(parserComplete && pendingEscapeTailAnsi === ''
+              && !(serialized.truncated && serialized.data.length === 0)
               ? { coversThroughSourceSeq, coversStreamEpoch }
               : {}),
           },
