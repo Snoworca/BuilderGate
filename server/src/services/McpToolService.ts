@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { McpCallerSession } from './mcpCallerSession.js';
+import type { McpCallerRecheck, McpCallerSession } from './mcpCallerSession.js';
 import net from 'node:net';
 import {
   createDefaultMcpSecurityConfig,
@@ -185,7 +185,7 @@ type McpHttpHandlerInput = {
   sessionTtlMs?: number;
   maxSessions?: number;
   /** FR-MCP-026: the BuilderGate terminal session the client was started in, if any. */
-  resolveCallerSession?: (request: { remoteAddress: string; listenerPort: number; clientPort: number }) => Promise<McpCallerSession | undefined>;
+  resolveCallerSession?: (request: { remoteAddress: string; listenerPort: number; clientPort: number }) => Promise<McpCallerSession | McpCallerRecheck | undefined>;
 };
 
 const MCP_SESSION_HEADER = 'mcp-session-id';
@@ -2582,6 +2582,10 @@ type McpCallerCache = {
 };
 
 const CALLER_CACHE_TTL_MS = 10 * 60 * 1000;
+
+function callerOf(answer: McpCallerSession | McpCallerRecheck | undefined): McpCallerSession | undefined {
+  return answer?.sessionKey !== undefined ? answer : undefined;
+}
 const CALLER_CACHE_MAX_ENTRIES = 512;
 
 /**
@@ -2600,7 +2604,8 @@ function createMcpCallerCache(): McpCallerCache {
       const clientPort = Number(request.remotePort);
       if (!resolve || !Number.isInteger(listenerPort) || !Number.isInteger(clientPort)) return undefined;
       const remoteAddress = asString(request.remoteAddress) ?? '';
-      const lookup = () => resolve({ remoteAddress, listenerPort, clientPort }).catch(() => undefined);
+      const raw = () => resolve({ remoteAddress, listenerPort, clientPort }).catch(() => undefined);
+      const lookup = () => raw().then(callerOf);
       // Review L2: without a socket identity a port could be reused by another process; no caching.
       const connectionId = asString(request.connectionId);
       if (!connectionId) return lookup();
@@ -2610,7 +2615,13 @@ function createMcpCallerCache(): McpCallerCache {
       if (!entry || entry.expiresAt <= now) {
         for (const [key, value] of bySocket) if (value.expiresAt <= now) bySocket.delete(key);
         while (bySocket.size >= CALLER_CACHE_MAX_ENTRIES) bySocket.delete(bySocket.keys().next().value as string);
-        entry = { expiresAt: now + CALLER_CACHE_TTL_MS, caller: lookup() };
+        const found = raw();
+        const fresh: { expiresAt: number; caller: Promise<McpCallerSession | undefined> } = { expiresAt: now + CALLER_CACHE_TTL_MS, caller: found.then(callerOf) };
+        // @req FR-MCP-033 AC-4
+        void found.then((answer) => {
+          if (answer?.recheckAfterMs !== undefined) fresh.expiresAt = Math.min(fresh.expiresAt, Date.now() + answer.recheckAfterMs);
+        });
+        entry = fresh;
         bySocket.set(socketKey, entry);
       }
       return entry.caller;
