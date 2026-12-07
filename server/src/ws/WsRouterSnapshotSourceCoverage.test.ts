@@ -324,8 +324,9 @@ test('FR-BGSTAB-022 in server authority mode a snapshot records no coverage, so 
   try {
     harness.authority.mode = 'server';
     harness.subscribe();
-    harness.sendAuthorityOutput('client-1', '9');
+    // Back to legacy before any frame goes out, so only the mode at recording decides.
     harness.authority.mode = 'legacy';
+    harness.sendAuthorityOutput('client-1', '9');
     harness.sendAuthorityOutput('client-1', '10');
     assert.deepEqual(harness.outputsTo('client-1'), ['9', '10'], 'output was withheld from a view that ignored the snapshot');
   } finally {
