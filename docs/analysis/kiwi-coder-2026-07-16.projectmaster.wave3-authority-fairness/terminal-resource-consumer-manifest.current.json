@@ -61,12 +61,12 @@
       "server/src/utils/configStrictLoader.ts": "a48552fc4963b921f32a73c75a010f5b6636bc39832c2e0e46ede371524fb2a2",
       "server/src/utils/headlessOutputQueue.ts": "ed47eceab0b9e749fac589f59bfe7b9bf357da9749ea0aa2b08cc68a56e33ee8",
       "server/src/utils/headlessTerminal.ts": "5642ddcc934b7f02037ad87d5d386b6e002a2ed1efa71f90e7c1e8909054d62f",
-      "server/src/ws/WsRouter.ts": "f5c8e23be58fe9a346106103ba0a41f64a0e891f21569667cd4a7f272072ff7d",
+      "server/src/ws/WsRouter.ts": "9f7fa567f120c75657418e003979df774e982fa57fb8ff648e54780890173c2b",
       "server/src/ws/wsSendPolicy.ts": "e37b50a6eb17a4185be0996ca837fc982b99c0f59e67b9b96f8bbe468b28c316",
       "tools/wave3/terminal-resource-consumer-manifest.test.mjs": "1951ebfc4b7d5ff0917d115d8c2c04c71340d145c77a19ae10ddab04cf84ca70",
       "tools/wave3/terminal-resource-policy-differential.ts": "7ccc4d1af735cbbdaf53d821458faff1d3faad2d54d11d33e734267788a2c0fe"
     },
-    "sourceSetSha256": "84875bc0b4afd6a9f2f8278c7bee35c1bcdd9944499385e99ce4a9724a49b429",
+    "sourceSetSha256": "5b9bbb295804f79b20fed78db56239a977a1a607a69ffe6dde9ace4d5f5e7b0a",
     "rawGreenEvidence": {
       "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/ph-001/differential-green-output.json": "e721dbb196ac3a82ad30b2095e55b894a358df6bee73a6a6fd9bea3a8b7a01d1",
       "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/ph-001/focused-green-output.txt": "c10f00e503ac73eaf5296b02ecd224f81968697192991bfe5dd62bd2ebd5a23f"
